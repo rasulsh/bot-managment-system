@@ -259,7 +259,7 @@ function gv_panel_data_migrate($dir) {
 	if (!is_dir($dir)) { @mkdir($dir, 0700, true); }
 	if (!is_dir($dir) || !is_writable($dir)) { return false; }
 	@chmod($dir, 0700);
-	if ($default && is_dir($parent)) { gv_panel_deny_file($parent); }
+	if ($default && is_dir($parent)) { @chmod($parent, 0700); gv_panel_deny_file($parent); }
 	gv_panel_deny_file($dir);
 	$old = gv_panel_old_dir();
 	$marker = $dir . '/.migrated';
