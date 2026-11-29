@@ -138,6 +138,44 @@ fi
 # The job status records which idle-priority tools were used.
 ok "the job status records the idle priority tools used (lowprio)" "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if "lowprio" in d else 1)' "$GV_JOBSTATUS_DIR/.jobstatus-logrotate.json" && echo 1 || echo 0)"
 
+# --- 7. several old plain day files: every run compresses ALL of them (the 2026-11-29 production listing) ----------------------------------
+# guard-20261126/27/28 were still plain after three cron runs. Each run must look at every finished day, not at the latest one only.
+L="$WORK/logs10"; mkdir -p "$L"
+for n in 2 3 4 5 6; do mkfile "$L/guard-$(day "$n").jsonl" "$n" 64; done                 # five finished days, all plain, old mtimes
+printf '{"live":1}\n' > "$L/guard-$(day 1).jsonl"                                        # the live file (newest date)
+printf '{"x":1}\n' | gzip -c > "$L/guard-$(day 8).jsonl.gz"; touch -d "8 days ago" "$L/guard-$(day 8).jsonl.gz"
+env -i PATH="$PATH" HOME="$HOME" GV_JOBSTATUS_DIR="$GV_JOBSTATUS_DIR" GV_PHP=/nonexistent GV_LOG_DIR="$L" nice -n 19 bash "$ROT" </dev/null > "$WORK/out11" 2>&1
+left=0; for n in 2 3 4 5 6; do [ -e "$L/guard-$(day "$n").jsonl" ] && left=$((left + 1)); done
+ok "five old plain days are ALL compressed by one run under a cron-like environment ($left left)" "$(yes_if [ "$left" -eq 0 ] )"
+ok "...each as a valid archive" "$(n_ok=0; for n in 2 3 4 5 6; do gzip -t "$L/guard-$(day "$n").jsonl.gz" 2>/dev/null && n_ok=$((n_ok + 1)); done; yes_if [ "$n_ok" -eq 5 ])"
+ok "...the live file is untouched" "$(yes_if test -f "$L/guard-$(day 1).jsonl")"
+ok "...the marker says five compressed and names the live file" "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if d["compressed"]==5 and d["failures"]==0 and d["newest"]=="'"$(day 1)"'" else 1)' "$L/.last-rotate" && echo 1 || echo 0)"
+ok "an archive keeps the modification time of its day" "$([ "$(stat -c %Y "$L/guard-$(day 6).jsonl.gz")" -lt "$(( $(date +%s) - 5 * 86400 ))" ] && echo 1 || echo 0)"
+
+# Old plain days whose modification time is RECENT (a backup tool or a restore touched them) are still compressed: nothing writes two days back.
+L="$WORK/logs11"; mkdir -p "$L"
+for n in 2 3 4; do mkfile "$L/guard-$(day "$n").jsonl" 0 16; done                         # touched just now
+printf '{"live":1}\n' > "$L/guard-$(day 0).jsonl"
+GV_PHP=/nonexistent GV_LOG_DIR="$L" bash "$ROT" > "$WORK/out12" 2>&1
+ok "days two or more days older than the live file are compressed even when their mtime is fresh" "$(yes_if test -f "$L/guard-$(day 2).jsonl.gz" -a -f "$L/guard-$(day 3).jsonl.gz" -a -f "$L/guard-$(day 4).jsonl.gz" -a ! -e "$L/guard-$(day 2).jsonl")"
+ok "...but yesterday (next to the live file) still waits for the idle window, and the run says which file and why" "$(yes_if test -f "$L/guard-$(day 0).jsonl")"
+L="$WORK/logs12"; mkdir -p "$L"
+mkfile "$L/guard-$(day 1).jsonl" 0 16; printf '{"live":1}\n' > "$L/guard-$(day 0).jsonl"
+GV_PHP=/nonexistent GV_LOG_DIR="$L" bash "$ROT" > "$WORK/out13" 2>&1
+ok "a day next to the live file written to a moment ago waits, and the output names it with its age" "$(grep -q "guard-$(day 1).jsonl: written" "$WORK/out13" && test -f "$L/guard-$(day 1).jsonl" && echo 1 || echo 0)"
+touch -d "30 minutes ago" "$L/guard-$(day 1).jsonl"
+GV_PHP=/nonexistent GV_LOG_DIR="$L" bash "$ROT" > "$WORK/out14" 2>&1
+ok "...and the next run compresses it" "$(yes_if test -f "$L/guard-$(day 1).jsonl.gz" -a ! -e "$L/guard-$(day 1).jsonl")"
+
+# Retention follows the day in the name, not the moment the archive was written.
+L="$WORK/logs13"; mkdir -p "$L"
+printf '{"live":1}\n' > "$L/guard-$(day 0).jsonl"
+mkfile "$L/guard-$(day 15).jsonl" 15 4                                                    # a 15-day-old day that was never compressed
+mkfile "$L/guard-$(day 5).jsonl" 5 4
+GV_PHP=/nonexistent GV_LOG_DIR="$L" GV_RETENTION_DAYS=10 bash "$ROT" > "$WORK/out15" 2>&1
+ok "an old plain day is compressed and then deleted by the SAME run when the retention window has passed (named day, not archive time)" "$(yes_if test ! -e "$L/guard-$(day 15).jsonl.gz" -a ! -e "$L/guard-$(day 15).jsonl" -a -f "$L/guard-$(day 5).jsonl.gz")"
+ok "...the marker counts the deletion" "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if d["deleted"]==1 and d["compressed"]==2 else 1)' "$L/.last-rotate" && echo 1 || echo 0)"
+
 echo
 echo "PASS $PASS  FAIL $FAIL"
 [ "$FAIL" -eq 0 ]

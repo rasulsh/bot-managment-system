@@ -24,6 +24,10 @@
 # training history. Deleting for the floor is opt-in (log_floor_delete), never touches an archive
 # newer than log_floor_keep_days (default 7), and removes at most 10 files per run.
 #
+# Every run looks at EVERY finished day file (all of them, not only the latest). Only the live file (newest date in the names) and a day
+# written to in the last GV_MIN_IDLE_MINUTES wait; a day two or more days older than the live file never waits. Retention counts the day in
+# the file name, and an archive keeps the modification time of its day.
+#
 # What this script is careful about:
 #   * It never compresses the live file. The guard names its file by PHP's date and this script runs in the shell's time zone, and
 #     the two can differ (and cron's php may use another php.ini than the web server's), so "today" is NOT taken from the clock: the
@@ -135,15 +139,46 @@ compress_day() {
 		fail_notes="${fail_notes}${fail_notes:+; }$(basename "$f"): compressing failed (disk full or no permission?)"
 		return 1
 	fi
+	touch -r "$f" -- "$tmp" 2>/dev/null     # the archive carries the day's own modification time: retention and the size cap order by the day, not by when it was compressed
 	mv -f -- "$tmp" "$gz" || { rm -f -- "$tmp"; fail_notes="${fail_notes}${fail_notes:+; }$(basename "$f"): could not rename the archive"; return 1; }
 	rm -f -- "$f" || { fail_notes="${fail_notes}${fail_notes:+; }$(basename "$f"): archived but the plain file could not be removed"; return 1; }
 	return 0
 }
 
+# A day as a number (days since 1970), from the date in a guard-YYYYMMDD name; empty when the name is not a real date.
+day_index() {
+	local d
+	[[ "$1" =~ ([0-9]{4})([0-9]{2})([0-9]{2}) ]] || return 0
+	d="$(date -u -d "${BASH_REMATCH[1]}-${BASH_REMATCH[2]}-${BASH_REMATCH[3]} 12:00:00" +%s 2>/dev/null)" || return 0
+	echo $((d / 86400))
+}
+file_mtime() { stat -c %Y -- "$1" 2>/dev/null || stat -f %m -- "$1" 2>/dev/null; }
+NOW="$(date +%s)"
+NEWEST_IDX=""
+[ -z "$NEWEST" ] || NEWEST_IDX="$(day_index "$NEWEST")"
+TODAY_IDX="$(day_index "$(date +%Y%m%d)")"
+skip_notes=""
+
+# EVERY finished day file is looked at on EVERY run, not only the latest one. A day is finished when it is not the live file (the newest
+# date in the names). The newest day's neighbour (yesterday by the guard's calendar) must also have been idle for MIN_IDLE_MINUTES: a
+# request that was in flight at midnight may still append to it. A day two or more days older than the live file is settled whatever
+# its modification time says: nothing legitimate writes there, and a stray touch (a backup tool, a restore, a clock step) must not keep a
+# 170 MB file uncompressed for ever. If a row does arrive later, compress_day merges it into the archive.
 while IFS= read -r -d '' f; do
 	name="$(basename "$f")"
 	if [ "$name" = "$NEWEST" ]; then skipped_live=$((skipped_live + 1)); continue; fi
-	if [ -z "$(find "$f" -maxdepth 0 -mmin "+$MIN_IDLE_MINUTES" 2>/dev/null)" ]; then skipped_idle=$((skipped_idle + 1)); continue; fi
+	didx="$(day_index "$name")"
+	if [ -n "$didx" ] && [ -n "$NEWEST_IDX" ] && [ $((NEWEST_IDX - didx)) -ge 2 ]; then
+		:      # settled by its date
+	else
+		mt="$(file_mtime "$f")"
+		case "$mt" in ''|*[!0-9]*) mt="" ;; esac
+		if [ -z "$mt" ] || [ $((NOW - mt)) -lt $((MIN_IDLE_MINUTES * 60)) ]; then
+			skipped_idle=$((skipped_idle + 1))
+			skip_notes="${skip_notes}${skip_notes:+; }${name}: $([ -z "$mt" ] && echo 'no modification time' || echo "written $((NOW - mt)) s ago")"
+			continue
+		fi
+	fi
 	if compress_day "$f"; then gzipped=$((gzipped + 1)); else failed=$((failed + 1)); fi
 done < <(find "$LOG_DIR" -maxdepth 1 -type f -name 'guard-????????.jsonl' -print0 | sort -z)
 
@@ -170,7 +205,18 @@ for jl in jobs jobs-errors; do
 done
 find "$LOG_DIR" -maxdepth 1 \( -name 'jobs-*.log.gz' -o -name 'jobs-errors-*.log.gz' \) -type f -mtime "+$RETENTION_DAYS" -delete || failed=$((failed + 1))
 
-deleted=$(find "$LOG_DIR" -maxdepth 1 -name '*.jsonl.gz' -type f -mtime "+$RETENTION_DAYS" -print -delete | wc -l | tr -d ' ')
+# Retention follows the DAY in the name (guard-YYYYMMDD.jsonl.gz), not the time the archive was written: an archive made late by a
+# manual run is not kept for a further retention window. Other *.jsonl.gz names fall back to their modification time.
+deleted=0
+while IFS= read -r -d '' g; do
+	gidx="$(day_index "$(basename "$g")")"
+	if [[ "$(basename "$g")" =~ ^guard-[0-9]{8}\.jsonl\.gz$ ]] && [ -n "$gidx" ] && [ -n "$TODAY_IDX" ]; then
+		[ $((TODAY_IDX - gidx)) -gt "$RETENTION_DAYS" ] || continue
+	else
+		[ -n "$(find "$g" -maxdepth 0 -mtime "+$RETENTION_DAYS" 2>/dev/null)" ] || continue
+	fi
+	if rm -f -- "$g"; then deleted=$((deleted + 1)); else failed=$((failed + 1)); fi
+done < <(find "$LOG_DIR" -maxdepth 1 -type f -name '*.jsonl.gz' -print0)
 [ "$deleted" -eq 0 ] || reasons="retention"
 
 # Size cap: delete the oldest daily archives until every guard-* file together
@@ -220,19 +266,20 @@ done
 
 bytes="$(total_bytes)"
 freed=$((bytes_before > bytes ? bytes_before - bytes : 0))
-JS_EXTRA_RESULT="$(printf '{"compressed":%s,"deleted_retention":%s,"deleted_size_cap":%s,"deleted_disk_floor":%s,"bytes_freed":%s,"bytes_now":%s,"reasons":"%s","over_cap":%s,"disk_low":%s,"free_mb":%s,"floor_delete":%s,"floor_keep_days":%s,"floor_limit_hit":%s,"quota":"%s","skipped_live":%s,"skipped_idle":%s,"newest":"%s","failed_notes":"%s"}' \
+JS_EXTRA_RESULT="$(printf '{"compressed":%s,"deleted_retention":%s,"deleted_size_cap":%s,"deleted_disk_floor":%s,"bytes_freed":%s,"bytes_now":%s,"reasons":"%s","over_cap":%s,"disk_low":%s,"free_mb":%s,"floor_delete":%s,"floor_keep_days":%s,"floor_limit_hit":%s,"quota":"%s","skipped_live":%s,"skipped_idle":%s,"newest":"%s","skipped_notes":"%s","failed_notes":"%s"}' \
 	"$gzipped" "$deleted" "$capped" "$floor_deleted" "$freed" "$bytes" "$reasons" "$over" "$disk_low" "$(free_mb | grep -E '^[0-9]+$' || echo 0)" \
-	"$([ "$FLOOR_DELETE" = true ] && echo true || echo false)" "$FLOOR_KEEP_DAYS" "$floor_limit_hit" "$quota_text" "$skipped_live" "$skipped_idle" "${NEWEST#guard-}" "$(printf '%s' "$fail_notes" | js_esc | cut -c1-300)")"
+	"$([ "$FLOOR_DELETE" = true ] && echo true || echo false)" "$FLOOR_KEEP_DAYS" "$floor_limit_hit" "$quota_text" "$skipped_live" "$skipped_idle" "${NEWEST#guard-}" "$(printf '%s' "$skip_notes" | js_esc | cut -c1-300)" "$(printf '%s' "$fail_notes" | js_esc | cut -c1-300)")"
 [ "$over" -eq 0 ] || JS_WARN_EXTRA="the uncompressed log files alone exceed log_max_mb (${MAX_MB} MiB)"
 if [ "$disk_low" -eq 1 ]; then
 	JS_WARN_EXTRA="${JS_WARN_EXTRA:+$JS_WARN_EXTRA
 }free disk space is below log_min_free_mb (${MIN_FREE_MB} MiB)$([ "$FLOOR_DELETE" = true ] || echo '; log_floor_delete is off, nothing was deleted for it')$([ "$floor_limit_hit" -eq 0 ] || echo "; stopped at the limit of $FLOOR_MAX_FILES files per run")"
 fi
-printf '{"ts":%s,"compressed":%s,"deleted":%s,"capped":%s,"over_cap":%s,"failures":%s,"retention_days":%s,"max_mb":%s,"bytes":%s}\n' \
-	"$(date +%s)" "$gzipped" "$deleted" "$capped" "$over" "$failed" "$RETENTION_DAYS" "$MAX_MB" "$bytes" \
+printf '{"ts":%s,"compressed":%s,"deleted":%s,"capped":%s,"over_cap":%s,"failures":%s,"retention_days":%s,"max_mb":%s,"bytes":%s,"newest":"%s","waiting":%s}\n' \
+	"$(date +%s)" "$gzipped" "$deleted" "$capped" "$over" "$failed" "$RETENTION_DAYS" "$MAX_MB" "$bytes" "$(n="${NEWEST#guard-}"; echo "${n%.jsonl}")" "$skipped_idle" \
 	> "$LOG_DIR/.last-rotate.tmp" && mv -f -- "$LOG_DIR/.last-rotate.tmp" "$LOG_DIR/.last-rotate" || failed=$((failed + 1))
 
-[ "$skipped_idle" -eq 0 ] || echo "NOTE: $skipped_idle finished day(s) were written to in the last $MIN_IDLE_MINUTES minute(s) and are left for the next run."
+[ "$skipped_idle" -eq 0 ] || echo "NOTE: $skipped_idle finished day(s) were written to in the last $MIN_IDLE_MINUTES minute(s) and are left for the next run: $skip_notes"
+echo "Live file (never compressed): ${NEWEST:-none}; finished days compressed this run: $gzipped; waiting for the idle window: $skipped_idle."
 [ -z "$fail_notes" ] || echo "FAILED: $fail_notes"
 echo "Bot Guard log rotation: compressed $gzipped file(s), deleted $deleted archive(s) older than $RETENTION_DAYS days, $capped more for the ${MAX_MB} MiB cap, skipped $skipped non-regular entr(ies), $failed failure(s) in $LOG_DIR ($bytes bytes now)"
 [ "$over" -eq 0 ] || echo "WARNING: the uncompressed log files alone exceed log_max_mb (${MAX_MB} MiB); lower traffic logging (log_skip_paths) or raise the cap."

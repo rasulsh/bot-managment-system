@@ -239,18 +239,28 @@ function gv_panel_data_path($name) {
 	return gv_panel_old_dir() . '/' . $name;
 }
 
+// A deny-all .htaccess in $d (the two mechanisms of the file the repository used to ship in data/), unless one is already there.
+function gv_panel_deny_file($d) {
+	if (is_file($d . '/.htaccess') || !is_dir($d) || !is_writable($d)) { return; }
+	@file_put_contents($d . '/.htaccess', "# Runtime data of the panel: never served.\n<IfModule mod_authz_core.c>\n\tRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\n\tOrder allow,deny\n\tDeny from all\n</IfModule>\n<IfModule mod_rewrite.c>\n\tRewriteEngine On\n\tRewriteRule ^ - [F,L]\n</IfModule>\n");
+}
+
 // Create the data directory (0700, with an .htaccess that denies everything for the day somebody points a web server at it) and copy
 // the old files in, once. A file that already exists in the new place is NEVER overwritten. The old copies stay in panel/ so that a
 // rollback to the release that read them there still finds them (they are as old as the migration: changes made afterwards are in
 // the new files only); they are removed by the first run of a LATER release (gv_panel_data_cleanup). Returns true when the directory is
 // usable.
 function gv_panel_data_migrate($dir) {
+	// data/ itself is NOT in the release ZIP (the 2026.11.38 updater refuses a ZIP with a file in a folder it does not know), so it is
+	// created here, private, with its own deny rule, and so is the data directory under it. A custom panel_data_dir is the operator's.
+	$parent = dirname($dir);
+	$default = ($dir === dirname(__DIR__) . '/data/panel');
+	if ($default && !is_dir($parent)) { @mkdir($parent, 0700, true); }
 	if (!is_dir($dir)) { @mkdir($dir, 0700, true); }
 	if (!is_dir($dir) || !is_writable($dir)) { return false; }
 	@chmod($dir, 0700);
-	if (!is_file($dir . '/.htaccess')) {
-		@file_put_contents($dir . '/.htaccess', "# Runtime data of the panel: never served.\n<IfModule mod_authz_core.c>\n\tRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\n\tOrder allow,deny\n\tDeny from all\n</IfModule>\n");
-	}
+	if ($default && is_dir($parent)) { gv_panel_deny_file($parent); }
+	gv_panel_deny_file($dir);
 	$old = gv_panel_old_dir();
 	$marker = $dir . '/.migrated';
 	foreach (gv_panel_data_files() as $name) {

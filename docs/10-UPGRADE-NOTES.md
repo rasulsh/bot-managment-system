@@ -2,6 +2,13 @@
 
 What changed in each release and what to do about it. Newest first.
 
+## Hotfix (2026.11.40)
+
+* **What changed:** see the CHANGELOG entry. The release ZIP no longer contains a `data/` folder (the 2026.11.38 updater refused it); the panel creates `data/` and `data/panel/` (0700, deny `.htaccess`) on the first request. Log rotation compresses every finished day on every run and reports which days waited and why; retention follows the date in the file name. The crontab check names a crontab line it could not understand.
+* **Upgrade:** from 2026.11.38 use the Update page with the ZIP of this release (no editing). From 2026.11.39 just update. A `data/` folder that already exists is kept; if the update lists `data/.htaccess` and `data/.gitkeep` as removed, that is expected (the panel writes `data/.htaccess` again on the next request).
+* **Log files:** the first run of `guard-logrotate.sh` after the update compresses the old plain days (170 MB each takes a few seconds at idle priority). Run it once by hand to see the report: `bash scripts/guard-logrotate.sh; cat analyzer/.jobstatus-logrotate.json`.
+* **Rollback:** Update page *Roll back*; nothing else changes.
+
 ## Audit fixes (2026.11.39)
 
 * **What changed:** see the CHANGELOG entry (security, logic, performance). Things an operator can notice: (1) the panel's runtime files live in **`data/panel/`** (new config key `panel_data_dir`); (2) the sign-in form has a hidden token (a script that logs in with curl must fetch the login page first and send its `csrf` field and cookie); (3) an update that changes `analyzer/requirements.txt` **no longer installs the packages by itself**: the result page has a button (or run `pip install -r analyzer/requirements.txt` yourself); (4) the packages are pinned to exact versions (`scikit-learn==1.6.1` ...: if your environment has newer ones and a saved model loads fine, pip will downgrade them when you press the button, retrain afterwards); (5) `X-Forwarded-Proto` is believed only from `trusted_proxies` / `cdn_ranges`: **behind a TLS-terminating proxy put the proxy's address there**, or the panel and the challenge set non-Secure cookies; (6) query-string values of sensitive parameters are logged as `***` (setting `log_redact_params`); (7) a model file must be owned by the user running the analyzer and not group/world writable, or it is not loaded (`inspect` says "refused to load"); (8) the honeypot mark of an IPv4 address without a device now lasts an hour (`honeypot_ip_ttl`).
