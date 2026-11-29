@@ -2996,6 +2996,25 @@ fd_ok = cron_check.evaluate(CC_FULL + '27 3 * * * %s/scripts/analyzer-cron.sh fe
 ok('cron-check: a daily feeds entry is ok; an entry that runs only weekly is a wrong schedule', cc_state(fd_ok, 'feeds')['state'] == 'ok'
    and cc_state(cron_check.evaluate(CC_FULL + '27 3 * * 1 %s/scripts/analyzer-cron.sh feeds\n' % CC_ROOT, CC_ROOT, geo_used=False, feeds_used=True), 'feeds')['state'] == 'wrong_schedule')
 ok('cron-check: a corrupt or missing feeds.json is "no scheduled feed", never an error', cron_check.feeds_scheduled(os.path.join(fd_tmp, 'nope')) is False)
+# Production 2026-11-29: this exact line (hourly, through bash, a cPanel-style crontab with SHELL= / MAILTO= / PATH= / GV_PYTHON= lines
+# around every entry) must be recognised as the feeds job, alone and inside the whole crontab.
+PROD_ROOT = '/home/psproir/bot-guard'
+PROD_FEEDS = '23 * * * * bash /home/psproir/bot-guard/scripts/analyzer-cron.sh feeds >/dev/null 2>&1'
+PROD_TAB = '\n'.join(['MAILTO=""', 'PATH="/usr/local/bin:/usr/bin:/bin"', 'GV_PYTHON="/home/psproir/bot-guard/.venv/bin/python"', 'SHELL="/bin/bash"',
+    '40 3 * * * nice -n 19 ionice -c3 bash /home/psproir/bot-guard/scripts/guard-logrotate.sh >/dev/null 2>&1', 'SHELL="/bin/bash"', PROD_FEEDS]) + '\n'
+for label, text in (('alone', PROD_FEEDS + '\n'), ('in the whole crontab', PROD_TAB), ('without a final newline', PROD_TAB.rstrip('\n')), ('with CRLF line ends', PROD_TAB.replace('\n', '\r\n')),
+                    ('after a byte order mark', '\ufeff' + PROD_TAB), ('with a NUL byte in a comment', '# a\x00b\n' + PROD_TAB)):
+    pr = cron_check.evaluate(text, PROD_ROOT, geo_used=False, feeds_used=True)
+    ok('cron-check: the production feeds line (23 * * * * bash .../analyzer-cron.sh feeds) is recognised %s' % label,
+       cc_state(pr, 'feeds')['state'] == 'ok' and cc_state(pr, 'feeds')['schedule'] == '23 * * * *' and (label == 'alone' or cc_state(pr, 'logrotate')['state'] == 'ok'))
+ok('cron-check: a line that mentions the job but is not understood is named in the "missing" message (what the operator sees instead of a silent miss)',
+   'crontab line 1 mentions it' in cc_state(cron_check.evaluate('23 * * ** bash %s/scripts/analyzer-cron.sh feeds\n' % PROD_ROOT, PROD_ROOT, geo_used=False, feeds_used=True), 'feeds')['message'])
+with tempfile.NamedTemporaryFile('wb', suffix='.cron', delete=False) as cc_f:
+    cc_f.write(PROD_TAB.encode('utf-8') + '# \u067e\u0627\u06cc\u06af\u0627\u0647\n'.encode('utf-8'))
+cc_run = sp_cc.run([sys.executable, cc_path, '--file', cc_f.name, '--root', PROD_ROOT, '--json'], stdout=sp_cc.PIPE, stderr=sp_cc.PIPE, env={'PATH': os.environ.get('PATH', ''), 'LANG': 'C', 'GV_LISTS_DIR': os.path.join(fd_tmp, 'lists')})
+ok('cron-check: the CLI under LANG=C reads a crontab with non-ASCII text and reports the feeds job as present',
+   cc_run.returncode in (0, 1) and [j['state'] for j in json_cc.loads(cc_run.stdout.decode())['jobs'] if j['job'] == 'feeds'] == ['ok'])
+os.unlink(cc_f.name)
 shutil.rmtree(fd_tmp, ignore_errors=True)
 
 # Entries prefixed with a delay (`sleep N;` is a common workaround for jobs that start in the same second) and the environment lines

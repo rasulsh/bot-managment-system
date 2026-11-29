@@ -239,6 +239,22 @@ jobs:
       - name: in-panel updater end to end (upload, review, apply, health check, recovery token, automatic rollback)
         run: bash scripts/update-e2e.sh
 
+  # N-1 -> N: the ZIP of this tree must install with the in-panel updater of the PREVIOUS release (the one already running on a server
+  # judges the next ZIP; 2026.11.39 added a data/ folder that the 2026.11.38 updater refused). Needs the full history to find that release.
+  update-from-previous-release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with:
+          fetch-depth: 0
+      - uses: shivammathur/setup-php@2.31.1
+        with:
+          php-version: '8.3'
+          coverage: none
+          extensions: gd
+      - name: the release ZIP of this tree applied by the previous release's updater
+        run: bash scripts/update-prev-e2e.sh
+
   # ------------------------------------------------------------ web servers
   webservers:
     runs-on: ubuntu-24.04

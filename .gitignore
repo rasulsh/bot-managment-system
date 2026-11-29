@@ -37,10 +37,9 @@ analyzer/snapshot.json
 analyzer/snapshot.json.tmp
 analyzer/.lastrun-*
 
-# Runtime data of the panel (users.json, audit.jsonl, sign-in counters): never committed.
-data/*
-!data/.htaccess
-!data/.gitkeep
+# Runtime data of the panel (users.json, audit.jsonl, sign-in counters): never committed, and the folder is not in the repository at all:
+# the 2026.11.38 updater refuses a ZIP with a file in a folder it does not know. The panel creates data/ and data/panel/ (0700, deny .htaccess).
+/data/
 
 # Runtime files the guard writes into logs/ (error log, throttle markers, circuit-breaker marker).
 logs/guard-errors.log

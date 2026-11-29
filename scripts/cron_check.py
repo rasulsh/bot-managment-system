@@ -113,11 +113,30 @@ def period_minutes(schedule):
     return 10080.0 / runs_per_week if runs_per_week > 0 else None
 
 
+def _lines(text):
+    """The crontab text as lines: CRLF / CR ends, a leading byte order mark and NUL bytes (a crontab saved by a Windows editor or
+    copied through a terminal) do not hide an entry."""
+    text = text.lstrip('\ufeff').replace('\x00', '')
+    return text.replace('\r\n', '\n').replace('\r', '\n').split('\n')
+
+
+def unrecognised(text, entries):
+    """Lines that mention one of our scripts but that parse_crontab did not take as an entry: [(line number, text)]. They explain a
+    job reported as missing (a typo in the schedule, an unknown mode word, a line that is part of something else). Pure."""
+    seen = set(e['line'] for e in entries)
+    out = []
+    for n, raw in enumerate(_lines(text), 1):
+        line = raw.strip()
+        if line and not line.startswith('#') and line not in seen and re.search(r'analyzer-cron|guard-logrotate', line):
+            out.append((n, line))
+    return out
+
+
 def parse_crontab(text):
     """(env dict, entries list). An entry: {'schedule','command','path','mode','script','disabled','line'}. Pure."""
     env = {}
     entries = []
-    for raw in text.replace('\r\n', '\n').replace('\r', '\n').split('\n'):
+    for raw in _lines(text):
         line = raw.strip()
         if not line:
             continue
@@ -221,6 +240,7 @@ def evaluate(text, root, source='file', now=None, geo_used=None, default_path=No
     """Compare a crontab with the install. Returns the report dict. Pure apart from path checks."""
     now = int(time.time() if now is None else now)
     env, entries = parse_crontab(text)
+    loose = unrecognised(text, entries)
     geo_used = geo_in_use(root) if geo_used is None else geo_used
     feeds_used = feeds_scheduled(root) if feeds_used is None else feeds_used
     jobs = []
@@ -267,6 +287,9 @@ def evaluate(text, root, source='file', now=None, geo_used=None, default_path=No
         else:
             state = 'missing'
             message = 'there is no entry for it'
+            near = [l for l in loose if script in l[1] and (not mode or re.search(r'\b' + re.escape(mode) + r'\b', l[1]))]
+            if near:
+                message += '; crontab line %d mentions it but was not understood as an entry: %s' % (near[0][0], near[0][1][:120])
         severity = 'ok'
         if state == 'not_executable':
             severity = 'critical'
@@ -318,16 +341,24 @@ def install_line(root, name, script, mode, default):
     return '%s bash %s%s >/dev/null 2>&1' % (default, path, tail)
 
 
+def _text(value):
+    """Output of a command as text, whatever the locale: bytes are decoded as UTF-8 with replacement (cron runs with LANG=C)."""
+    if isinstance(value, bytes):
+        return value.decode('utf-8', 'replace')
+    return value or ''
+
+
 def read_live():
     """(text, source). Tries crontab.cagefs then crontab; None text = unreadable."""
     for cmd, label in ((['/usr/bin/crontab.cagefs', '-l'], 'crontab.cagefs'), (['crontab', '-l'], 'crontab')):
         try:
-            p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=5, universal_newlines=True)
+            p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=5)
         except (OSError, subprocess.SubprocessError):
             continue
+        out, err = _text(p.stdout), _text(p.stderr)
         if p.returncode == 0:
-            return p.stdout, label
-        if 'no crontab' in (p.stderr or '').lower():
+            return out, label
+        if 'no crontab' in err.lower():
             return '', label
     return None, ''
 
@@ -381,8 +412,8 @@ def main(argv):
         if a == '--json':
             as_json = True
         elif a == '--file' and i + 1 < len(argv):
-            with open(argv[i + 1], 'r') as handle:
-                text = handle.read()
+            with open(argv[i + 1], 'rb') as handle:
+                text = handle.read().decode('utf-8', 'replace')
             source = 'file'
             i += 1
         elif a == '--root' and i + 1 < len(argv):

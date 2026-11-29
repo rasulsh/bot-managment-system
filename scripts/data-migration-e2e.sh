@@ -15,7 +15,8 @@ ok() { if [ "$2" = 1 ]; then echo "PASS  $1"; PASS=$((PASS + 1)); else echo "FAI
 mode() { stat -c '%a' "$1" 2>/dev/null; }
 T="$WORK/t"; mkdir -p "$T"
 (cd "$REPO" && tar --exclude=.git -cf - .) | tar -xf - -C "$T"
-rm -rf "$T/data/panel"
+rm -rf "$T/data"                                      # the repository and the release ZIP carry no data/ folder: the panel creates it
+ok "the tree has no data/ folder before the first request (as in the release ZIP)" "$([ ! -e "$T/data" ] && echo 1 || echo 0)"
 (cd "$T" && printf 'admin\nmigrate-pass-12345\nmigrate-pass-12345\n' | php panel/setpass.php >/dev/null 2>&1)
 (cd "$T" && exec env -u GV_PANEL_DATA PHP_CLI_SERVER_WORKERS=6 php -S "127.0.0.1:$PORT" -t . >"$WORK/php.log" 2>&1) &
 PID=$!
@@ -31,7 +32,7 @@ if ! grep -q 'data-chip="kill"' <<<"$page"; then echo "--- login response:"; hea
 
 # Put the files back where the PREVIOUS release kept them, as an install that has just been updated looks.
 mv "$T/data/panel/users.json" "$T/panel/users.json"; [ -f "$T/data/panel/audit.jsonl" ] && mv "$T/data/panel/audit.jsonl" "$T/panel/audit.jsonl"
-rm -rf "$T/data/panel"
+rm -rf "$T/data"
 chmod 600 "$T/panel/users.json"
 # The first requests after the update arrive TOGETHER (several workers, so they really overlap): eight page loads of the signed-in administrator
 # and three new sign-ins, all while the files are still only in panel/. Every one of them must succeed, none may lose the session.
@@ -51,6 +52,7 @@ ok "the FIRST request after the move: the signed-in administrator is still signe
 ok "...the store was migrated to data/panel/users.json (same user, password hash, role and session version)" "$(php -r '$a=json_decode(file_get_contents($argv[1]),true)["users"][0]; $b=json_decode(file_get_contents($argv[2]),true)["users"][0]; echo ($a["username"]===$b["username"] && $a["password_hash"]===$b["password_hash"] && $a["session_version"]===$b["session_version"] && $a["role"]===$b["role"]) ? 1 : 0;' "$T/panel/users.json" "$T/data/panel/users.json" 2>/dev/null)"
 ok "...data/panel is 0700, users.json 0600, the audit trail 0600 (private to the web user)" "$([ "$(mode "$T/data/panel")" = 700 ] && [ "$(mode "$T/data/panel/users.json")" = 600 ] && [ "$(mode "$T/data/panel/audit.jsonl")" = 600 ] && echo 1 || echo 0)"
 ok "...the old copy is left in panel/ for a rollback" "$([ -f "$T/panel/users.json" ] && echo 1 || echo 0)"
+ok "...data/ itself was created too: 0700 with its own deny .htaccess, although the ZIP never had it" "$([ "$(mode "$T/data")" = 700 ] && grep -q 'Require all denied' "$T/data/.htaccess" 2>/dev/null && echo 1 || echo 0)"
 ok "...a deny .htaccess is in data/panel and the marker names the migrating version" "$([ -f "$T/data/panel/.htaccess" ] && [ "$(cat "$T/data/panel/.migrated")" = "$(cat "$T/VERSION")" ] && echo 1 || echo 0)"
 JAR2="$WORK/jar2"
 code="$(curl -s -o /dev/null -w '%{http_code}' -c "$JAR2" -b "$JAR2" --data-urlencode "csrf=$(tok "$JAR2")" --data-urlencode "username=admin" --data-urlencode "password=migrate-pass-12345" "$URL?r=login")"
