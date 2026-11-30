@@ -79,7 +79,7 @@ $stale_badge = $snapshot_stale ? ' <span class="gp-badge gp-badge-warn">' . gp_e
 	<div class="gp-dchip" data-chip="jobs">
 		<span class="gp-dchip-k"><?= gp_e(gp_t('dash_jobs')) ?></span>
 		<span class="gp-dchip-v"><span class="gp-badge <?= $sc['jobs_bad'] ? 'gp-badge-bad' : 'gp-badge-on' ?>"><?= gp_num($sc['jobs_ok']) ?> / <?= gp_num($sc['jobs_total']) ?> <?= gp_e(gp_t('dash_jobs_ok')) ?></span></span>
-		<span class="gp-dchip-s"><a href="index.php?r=jobs"><?= gp_e(gp_t('al_open')) ?></a></span>
+		<span class="gp-dchip-s"><?php if ($sc['jobs_neutral']): ?><span title="<?= gp_e(gp_t('dash_jobs_neutral_tip')) ?>"><?= gp_num($sc['jobs_neutral']) ?> <?= gp_e(gp_t('dash_jobs_neutral')) ?></span> · <?php endif; ?><a href="index.php?r=jobs"><?= gp_e(gp_t('al_open')) ?></a></span>
 	</div>
 	<div class="gp-dchip" data-chip="snapshot">
 		<span class="gp-dchip-k"><?= gp_e(gp_t('dash_snapshot_age')) ?></span>
@@ -162,8 +162,8 @@ $tiles = array(
 	<span class="gp-dtile-delta <?= $bad ? 'gp-text-bad' : '' ?>"><?= $chg === '' ? '' : gp_e($chg) . ' ' . gp_e(gp_t('dash_vs_prev')) ?></span>
 	<?php if ($k === 'challenged'): $cs = $kcur['challenge_success'] ?? null; $cp = $kprev['challenge_success'] ?? null; ?>
 	<span class="gp-dtile-extra"><?= gp_e(gp_t('dash_solve_rate')) ?>: <b><?= $cs === null ? '—' : gp_e(gp_num((float)$cs, 1)) . '%' ?></b><?= ($cs !== null && $cp !== null) ? ' (' . gp_e(sprintf('%+.1f pt', $cs - $cp)) . ')' : '' ?></span>
-	<?php elseif ($k === 'would_act'): ?>
-	<span class="gp-dtile-extra"><?= gp_e(gp_t('dash_would_sub')) ?></span>
+	<?php elseif ($k === 'would_act'): $nt = $kcur['no_token'] ?? null; ?>
+	<span class="gp-dtile-extra"><?= gp_e(gp_t('dash_would_sub')) ?><?= $nt === null ? '' : '<br>' . gp_e(sprintf(gp_t('dash_would_notoken'), gp_num((int)$nt))) ?></span>
 	<?php else: ?>
 	<span class="gp-dtile-extra"><?= gp_e(gp_t('dash_period_24h')) ?></span>
 	<?php endif; ?>
@@ -328,7 +328,7 @@ $perms = isset($perms) && is_array($perms) ? $perms : null;
 	<?php foreach ($jobs as $jn => $h): ?>
 	<div class="gp-stat-row"><span class="gp-stat-key gp-mono"><a href="index.php?r=jobs&amp;job=<?= gp_u($jn) ?>"><?= gp_e($jn) ?></a></span>
 		<?php $jst = gp_dash_job_state($jn, $h, $cron); ?>
-		<span class="gp-stat-val"><span class="gp-badge <?= $jst === 'unscheduled' ? 'gp-badge-off' : gp_job_badge($h['state']) ?>" data-job-state="<?= gp_e($jst) ?>"><?= gp_e(gp_t($jst === 'unscheduled' ? 'job_s_unscheduled' : 'job_s_' . $h['state'])) ?></span>
+		<span class="gp-stat-val"><span class="gp-badge <?= gp_job_badge($jst) ?>" data-job-state="<?= gp_e($jst) ?>"><?= gp_e(gp_t('job_s_' . $jst)) ?></span>
 			<span class="gp-mono"><?= $h['last_success'] > 0 ? gp_e(gp_age($h['last_success'])) : '—' ?></span></span></div>
 	<?php endforeach; ?>
 	<p class="gp-help"><?= gp_e(gp_t('job_queue')) ?>: <span class="gp-mono"><?= gp_num((int)$queue['length']) ?></span><?= $queue['oldest_age'] !== null ? ' · ' . gp_e(gp_t('job_oldest')) . ' ' . gp_e(gp_age(time() - (int)$queue['oldest_age'])) : '' ?></p>
@@ -357,8 +357,11 @@ $perms = isset($perms) && is_array($perms) ? $perms : null;
 	<div class="gp-stat-row"><span class="gp-stat-key"><?= gp_e(gp_t('ls_total')) ?></span><span class="gp-stat-val"><?= gp_e(gp_bytes($storage['total'])) ?><?php if ($storage['max_mb'] > 0): ?> / <?= gp_e(gp_bytes($storage['max_mb'] * 1048576)) ?><?php endif; ?></span></div>
 	<div class="gp-stat-row"><span class="gp-stat-key"><?= gp_e(gp_t('ls_today')) ?></span><span class="gp-stat-val"><?= gp_e(gp_bytes($storage['today'])) ?></span></div>
 	<div class="gp-stat-row"><span class="gp-stat-key"><?= gp_e(gp_t('ls_archives')) ?></span><span class="gp-stat-val"><?= gp_e(gp_num($storage['archives'])) ?> · <?= gp_e(sprintf(gp_t('ls_kept'), gp_num($storage['retention_days']))) ?></span></div>
+	<?php if (!empty($storage['waiting_days'])): ?>
+	<div class="gp-stat-row" data-ls="waiting"><span class="gp-stat-key"><?= gp_e(gp_t('ls_waiting')) ?><?= gp_tip('ls_waiting') ?></span><span class="gp-stat-val"><span class="gp-badge gp-badge-warn"><?= gp_e(gp_num($storage['waiting_days'])) ?> · <?= gp_e(gp_bytes($storage['waiting_bytes'])) ?></span></span></div>
+	<p class="gp-help" data-ls="waiting-reason"><?= gp_e(gp_t('ls_waiting_why')) ?> <?= gp_e($storage['waiting_reason']) ?><?= $storage['failed_notes'] !== '' ? ' · ' . gp_e(gp_t('ls_waiting_failed')) . ' ' . gp_e($storage['failed_notes']) : '' ?></p><?php endif; ?>
 	<?php if (!empty($storage['avg_day'])): ?>
-	<div class="gp-stat-row"><span class="gp-stat-key"><?= gp_e(gp_t('ls_projected')) ?><?= gp_tip('ls_projected') ?></span><span class="gp-stat-val"><?= gp_e(gp_bytes($storage['projected'])) ?> · <?= gp_e(sprintf(gp_t('ls_projected_avg'), gp_bytes($storage['avg_day']), gp_num($storage['retention_days']))) ?></span></div><?php endif; ?>
+	<div class="gp-stat-row"><span class="gp-stat-key"><?= gp_e(gp_t('ls_projected')) ?><?= gp_tip('ls_projected') ?></span><span class="gp-stat-val"><?= gp_e(gp_bytes($storage['projected'])) ?> · <?= gp_e(sprintf(gp_t('ls_projected_avg'), gp_bytes($storage['avg_day']), gp_num($storage['retention_days']))) ?><?= !empty($storage['projection_estimated']) ? ' · ' . gp_e(sprintf(gp_t('ls_projected_est'), gp_num($storage['projection_estimated']))) : '' ?></span></div><?php endif; ?>
 	<?php if (!empty($storage['store'])): ?>
 	<div class="gp-stat-row"><span class="gp-stat-key"><?= gp_e(gp_t('ls_store')) ?><?= gp_tip('ls_store') ?></span><span class="gp-stat-val"><?= gp_e(gp_bytes($storage['store'])) ?></span></div><?php endif; ?>
 	<div class="gp-stat-row"><span class="gp-stat-key"><?= gp_e(gp_t('ls_free')) ?></span><span class="gp-stat-val"><?= $storage['free'] === null ? gp_e(gp_t('unknown')) : gp_e(gp_bytes($storage['free'])) ?><?php if ($storage['disk']): ?> / <?= gp_e(gp_bytes($storage['disk'])) ?><?php endif; ?></span></div>

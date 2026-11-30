@@ -129,7 +129,7 @@ function gp_flash($kind, $message, $section = null) {
 }
 
 // Persist any pending flashes into a short-lived signed cookie (gp_flash_encode
-// lives in auth.php). SameSite=Strict like the session and csrf cookies, so it
+// lives in auth.php). SameSite=Strict (like the login and known-device cookies; the session cookie is Lax), so it
 // rides the same-site 303 and is never sent cross-site.
 function gp_flash_save_to_cookie() {
 	global $gp_flash, $gp_cfg;

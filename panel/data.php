@@ -11,6 +11,7 @@ if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 require_once __DIR__ . '/../guard/guard.php';
 require_once __DIR__ . '/config_io.php';
 require_once __DIR__ . '/filters.php';
+require_once __DIR__ . '/monitor.php';
 
 define('GP_MAX_ROWS', 200);              // rows returned per page, hard cap
 define('GP_MAX_SCAN_BYTES', 4194304);    // bytes scanned per query, hard cap
@@ -492,6 +493,9 @@ function gp_log_filter_spec() {
 		// IP list membership AT REQUEST TIME, read from the row's reasons (IPL_ALLOW:<id> / IPL_BLOCK:<id>, SH_ prefixed
 		// for a monitor list): allow / block / (none) = not listed. ipln = the list id. Derived in gp_log_ipl_kinds().
 		'ipl' => array('_ipl', 'choice', true, false, true), 'ipln' => array('_ipln', 'choice', false, false, true),
+		// "Would act if enforced" (panel/monitor.php, the same definition as the dashboard's): yes = something switched off would have
+		// blocked, limited or challenged it; no_token = the built-in check page of an install in monitor mode (nobody holds a token).
+		'wa' => array('_wa', 'choice', false, false, true),
 	);
 }
 
@@ -528,6 +532,7 @@ function gp_log_status_is($row, $want) {
 // Fields are AND-ed; the score ranges keep no operator.
 function gp_log_match(array $row, array $f) {
 	if (isset($f['ipl']) || isset($f['ipln'])) { $ik = gp_log_ipl_kinds($row); $row['_ipl'] = $ik[0]; $row['_ipln'] = $ik[1]; }
+	if (isset($f['wa'])) { $row['_wa'] = gp_would_act($row) ? array('yes') : (gp_no_token($row) ? array('no_token') : array()); }
 	foreach (gp_log_filter_spec() as $key => $def) {
 		if (!isset($f[$key])) { continue; }
 		$fd = gp_filter_def($f[$key]);
@@ -545,7 +550,7 @@ function gp_log_match(array $row, array $f) {
 			continue;
 		}
 		$actual = isset($row[$def[0]]) ? $row[$def[0]] : '';
-		if (is_array($actual) && !in_array($def[0], array('rs', '_ipl', '_ipln'), true)) { $actual = ''; }
+		if (is_array($actual) && !in_array($def[0], array('rs', '_ipl', '_ipln', '_wa'), true)) { $actual = ''; }
 		if ($def[0] === 'rs') { $actual = array_values(array_filter((array)$actual, 'is_string')); }
 		elseif (is_int($actual) || is_float($actual)) { $actual = (string)(int)$actual; }
 		if ($key === 'asn' && $actual === '0') { $actual = ''; }          // 0 = looked up, no AS found
@@ -689,18 +694,21 @@ function gp_log_storage($now = null) {
 		'oldest' => '', 'free' => null, 'disk' => null, 'min_free_mb' => (int)$cfg['log_min_free_mb'],
 		'max_mb' => (int)$cfg['log_max_mb'], 'retention_days' => (int)$cfg['log_retention_days'],
 		'skip_paths' => (array)$cfg['log_skip_paths'], 'rotate' => null, 'warnings' => array(),
-		'avg_day' => 0, 'projected' => 0, 'store' => gp_analyzer_store_bytes());
+		'avg_day' => 0, 'projected' => 0, 'projection_estimated' => 0, 'store' => gp_analyzer_store_bytes(),
+		'waiting_days' => 0, 'waiting_bytes' => 0, 'waiting_reason' => '', 'failed_notes' => '');
 	if (!is_dir($dir)) { return $out; }
 	$today = 'guard-' . date('Ymd', $now) . '.jsonl';
 	$oldest_old = 0;
-	$per_day = array();
+	$gz_days = array();
+	$plain_days = array();
 	foreach ((array)glob($dir . '/guard-*') as $file) {
 		if (!is_file($file) || is_link($file)) { continue; }
 		$size = (int)@filesize($file);
 		$name = basename($file);
 		$out['total'] += $size;
 		if (preg_match('/^guard-(\d{8})\.jsonl(\.gz)?$/', $name, $mday) && $name !== $today) {
-			$per_day[$mday[1]] = (isset($per_day[$mday[1]]) ? $per_day[$mday[1]] : 0) + $size;
+			if (isset($mday[2])) { $gz_days[$mday[1]] = (isset($gz_days[$mday[1]]) ? $gz_days[$mday[1]] : 0) + $size; }
+			else { $plain_days[$mday[1]] = $size; }
 		}
 		if ($name === $today) { $out['today'] = $size; }
 		if (substr($name, -6) === '.jsonl') {
@@ -714,10 +722,14 @@ function gp_log_storage($now = null) {
 			if ($out['oldest'] === '' || strcmp($day, $out['oldest']) < 0) { $out['oldest'] = $day; }
 		}
 	}
-	// What the retention will cost: the average size of the last finished days (as they are stored now) times the days kept.
-	$proj = gp_log_projection_from($per_day, (int)$out['retention_days']);
+	// What the retention will cost: every closed day counted at its COMPRESSED size (a day still waiting for rotation at the size it will have),
+	// averaged over the last seven, times the days kept.
+	$proj = gp_log_projection_days($gz_days, $plain_days, (int)$out['retention_days'], $dir);
 	$out['avg_day'] = $proj['avg_day'];
 	$out['projected'] = $proj['projected'];
+	$out['projection_estimated'] = $proj['estimated'];
+	$out['waiting_days'] = count($plain_days);
+	$out['waiting_bytes'] = (int)array_sum($plain_days);
 	$free = @disk_free_space($dir);
 	$disk = @disk_total_space($dir);
 	$out['free'] = $free === false ? null : (float)$free;
@@ -725,6 +737,11 @@ function gp_log_storage($now = null) {
 	$raw = @file_get_contents($dir . '/.last-rotate');
 	$rot = is_string($raw) ? json_decode(trim($raw), true) : null;
 	if (is_array($rot) && isset($rot['ts']) && is_numeric($rot['ts'])) { $out['rotate'] = $rot; }
+	if ($out['waiting_days'] > 0) {
+		$out['waiting_reason'] = gp_log_waiting_reason($out['rotate'], $now);
+		$lr = gp_job_status_read_light('logrotate');
+		if ($lr !== null && isset($lr['failed_notes'])) { $out['failed_notes'] = (string)$lr['failed_notes']; }
+	}
 
 	if ($out['rotate'] === null) {
 		if ($oldest_old || $out['live_files'] > 2) { $out['warnings'][] = 'rotate_never'; }
@@ -739,8 +756,8 @@ function gp_log_storage($now = null) {
 	return $out;
 }
 
-// What the retention will cost: the average size of the last seven finished days (day => bytes, as they are stored now: a
-// compressed day is smaller than the day in progress was) times the days kept. A forecast, not a limit.
+// What the retention will cost, from per-day sizes only: the average size of the last seven finished days times the days kept. A forecast,
+// not a limit. (Kept for the callers that have one table of sizes; the panel uses gp_log_projection_days below.)
 function gp_log_projection_from(array $per_day, $retention_days) {
 	krsort($per_day);
 	$recent = array_slice($per_day, 0, 7);
@@ -749,19 +766,77 @@ function gp_log_projection_from(array $per_day, $retention_days) {
 	return array('avg_day' => $avg, 'projected' => $avg * max(1, (int)$retention_days));
 }
 
+// The size a plain log compresses to, as a fraction (0..1): the total of the newest archives over the uncompressed size gzip recorded in them
+// (the last four bytes of a .gz file, modulo 4 GiB, read with one seek each). 0.12 when there is no archive to measure (JSON log lines
+// compress about 8 to 1).
+function gp_log_gz_ratio($dir, array $gz_days) {
+	krsort($gz_days);
+	$packed = 0; $raw = 0;
+	foreach (array_slice(array_keys($gz_days), 0, 5) as $day) {
+		$f = $dir . '/guard-' . $day . '.jsonl.gz';
+		$size = (int)@filesize($f);
+		$fh = $size > 18 ? @fopen($f, 'rb') : false;
+		if (!$fh) { continue; }
+		fseek($fh, -4, SEEK_END);
+		$b = (string)fread($fh, 4);
+		fclose($fh);
+		if (strlen($b) !== 4) { continue; }
+		$isize = (int)unpack('V', $b)[1];
+		if ($isize > 0) { $packed += $size; $raw += $isize; }
+	}
+	return $raw > 0 ? max(0.01, min(1.0, $packed / $raw)) : 0.12;
+}
+
+// The projection on COMPRESSED sizes. $gz = day => size of its archive, $plain = day => size of a finished day that still waits for
+// compression (estimated at size x ratio). Returns avg_day, projected, estimated (how many of the averaged days are estimates), ratio.
+function gp_log_projection_days(array $gz, array $plain, $retention_days, $dir = '') {
+	$ratio = ($plain && $dir !== '') ? gp_log_gz_ratio($dir, $gz) : 0.12;
+	$days = $gz;
+	$est = array();
+	foreach ($plain as $day => $bytes) {
+		if (isset($days[$day])) { continue; }          // both exist: the archive is the day (a half-finished rotation)
+		$days[$day] = (int)round($bytes * $ratio);
+		$est[$day] = true;
+	}
+	krsort($days);
+	$recent = array_slice($days, 0, 7, true);
+	if (!$recent) { return array('avg_day' => 0, 'projected' => 0, 'estimated' => 0, 'ratio' => $ratio); }
+	$avg = (int)(array_sum($recent) / count($recent));
+	return array('avg_day' => $avg, 'projected' => $avg * max(1, (int)$retention_days),
+		'estimated' => count(array_intersect_key($recent, $est)), 'ratio' => $ratio);
+}
+
+// Why closed days are still plain: the rotation's own reason (its skipped_notes), else what the timing says. A short text, never HTML.
+function gp_log_waiting_reason($rot, $now) {
+	$lr = gp_job_status_read_light('logrotate');
+	$notes = ($lr !== null && isset($lr['skipped_notes'])) ? trim((string)$lr['skipped_notes']) : '';
+	if ($notes !== '') { return $notes; }
+	if ($rot === null) { return 'the rotation has not run yet'; }
+	return ($now - (int)$rot['ts'] > 2 * 86400) ? 'the last rotation run was more than two days ago' : 'no reason recorded: it is compressed at the next rotation run';
+}
+
+// The "result" object of a job's status file, or null. Light: one small file.
+function gp_job_status_read_light($job) {
+	$p = (function_exists('gp_status_dir') ? gp_status_dir() : dirname(__DIR__) . '/analyzer') . '/.jobstatus-' . $job . '.json';
+	$raw = @file_get_contents($p);
+	$d = is_string($raw) ? json_decode($raw, true) : null;
+	$r = (is_array($d) && isset($d['result_json']) && is_string($d['result_json'])) ? json_decode($d['result_json'], true) : null;
+	return is_array($r) ? $r : null;
+}
+
 // The same forecast for the Settings page, from the file names and sizes alone (no marker file, no disk figures).
 function gp_log_projection($now = null) {
 	$now = $now === null ? time() : (int)$now;
 	$cfg = gv_cfg_load();
 	$dir = rtrim((string)$cfg['log_dir'], '/\\');
-	$per_day = array();
+	$gz = array(); $plain = array();
 	foreach ((array)glob($dir . '/guard-*') as $file) {
 		if (!is_file($file) || is_link($file)) { continue; }
 		if (preg_match('/^guard-(\d{8})\.jsonl(\.gz)?$/', basename($file), $m) && $m[1] !== date('Ymd', $now)) {
-			$per_day[$m[1]] = (isset($per_day[$m[1]]) ? $per_day[$m[1]] : 0) + (int)@filesize($file);
+			if (isset($m[2])) { $gz[$m[1]] = (isset($gz[$m[1]]) ? $gz[$m[1]] : 0) + (int)@filesize($file); } else { $plain[$m[1]] = (int)@filesize($file); }
 		}
 	}
-	$out = gp_log_projection_from($per_day, (int)$cfg['log_retention_days']);
+	$out = gp_log_projection_days($gz, $plain, (int)$cfg['log_retention_days'], $dir);
 	$out['retention_days'] = (int)$cfg['log_retention_days'];
 	return $out;
 }

@@ -161,28 +161,31 @@ function gp_dash_top_link($kind, $value) {
 function gp_dash_tile_link($key) {
 	$map = array('requests' => 'index.php?r=logs', 'allowed' => 'index.php?r=logs&amp;act=allow,allow_bot,allow_preview,allow_override,exempt',
 		'challenged' => 'index.php?r=logs&amp;act=challenge&amp;sh=0', 'blocked' => 'index.php?r=logs&amp;act=403&amp;sh=0',
-		'limited' => 'index.php?r=logs&amp;act=429&amp;sh=0', 'would_act' => 'index.php?r=logs&amp;act=403,429,challenge&amp;sh=1');
+		'limited' => 'index.php?r=logs&amp;act=429&amp;sh=0', 'would_act' => 'index.php?r=logs&amp;wa=yes');
 	return $map[$key] ?? 'index.php?r=logs';
 }
 
-// The status strip numbers from the live inputs: alerts by level and jobs by health. Pure.
+// The status strip numbers from the live inputs: alerts by level and jobs by health. Neutral jobs (first run not due yet, optional
+// and not scheduled) are counted on their own: they are neither in the healthy nor in the total. Pure.
 function gp_dash_strip_counts(array $alerts, array $jobs) {
-	$o = array('critical' => 0, 'warning' => 0, 'jobs_ok' => 0, 'jobs_bad' => 0, 'jobs_total' => 0);
+	$o = array('critical' => 0, 'warning' => 0, 'jobs_ok' => 0, 'jobs_bad' => 0, 'jobs_neutral' => 0, 'jobs_total' => 0);
 	foreach ($alerts as $a) { if (($a['level'] ?? '') === 'critical') { $o['critical']++; } else { $o['warning']++; } }
 	foreach ($jobs as $h) {
-		$s = (string)($h['state'] ?? '');
+		$c = gp_job_class($h);
+		if ($c === 'neutral') { $o['jobs_neutral']++; continue; }
 		$o['jobs_total']++;
-		if ($s === 'ok') { $o['jobs_ok']++; }
-		elseif (in_array($s, array('failing', 'late', 'warning'), true) || (in_array($s, array('never', 'skipped'), true) && !empty($h['required']))) { $o['jobs_bad']++; }
+		if ($c === 'ok') { $o['jobs_ok']++; } else { $o['jobs_bad']++; }
 	}
 	return $o;
 }
 
-// "not scheduled" for a job that has no crontab entry (the crontab check says missing or disabled), instead of "never ran".
-// Returns the state word to show: the job's own state, or 'unscheduled'. Pure.
+// The state word to show for a job: its own state, or 'unscheduled' for a job that never ran and has no crontab entry (the crontab
+// check says missing or disabled, or it is not one of the documented entries, like the optional report). Pure.
 function gp_dash_job_state($job, array $h, array $cron) {
 	$state = (string)($h['state'] ?? '');
-	if ($state !== 'never' || !is_array($cron['report'] ?? null)) { return $state; }
+	if ($state !== 'never' && $state !== 'pending') { return $state; }
+	if (!isset(gp_cron_defaults()[$job]) && empty($h['required'])) { return 'unscheduled'; }
+	if ($state === 'pending' || !is_array($cron['report'] ?? null)) { return $state; }
 	foreach ((array)($cron['report']['jobs'] ?? array()) as $cj) {
 		if (($cj['job'] ?? '') === $job && in_array($cj['state'] ?? '', array('missing', 'disabled'), true)) { return 'unscheduled'; }
 	}

@@ -73,3 +73,4 @@ A code that starts with `SH_` (for example `SH_RULE:<id>`, `SH_IPL_BLOCK:<id>`, 
 | `hold` | Measurement holdout | `0` normal; `1` holdout |
 | `cap` | CAPTCHA step | `show` shown; `ok` solved; `wrong` wrong answer; `fail` failed; `exp` expired; `inv` invalid; `esc` escalated from proof of work |
 | `tl` | Token level | `c` CAPTCHA level |
+| `wa` | Would act if enforced | `yes` would act (a rule, list, rate limit or score block); `no_token` only the check page (no token yet) |

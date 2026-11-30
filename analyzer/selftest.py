@@ -3733,13 +3733,15 @@ dv_now = 1000000 * 3600 + 1800.0
 dv_rows = [
     {'ts': dv_now - 100, 'act': 'allow', 'ip': '1.1.1.1', 'dev': 'd1', 'tok': 'v', 'cc': 'IR', 'asn': 123},
     {'ts': dv_now - 90, 'act': 'challenge', 'ip': '2.2.2.2', 'dev': 'd2', 'rs': ['RULE:r1'], 'tok': 'm'},
-    {'ts': dv_now - 80, 'act': 'challenge', 'sh': 1, 'ip': '2.2.2.2', 'dev': 'd2', 'rs': ['SH_RULE:r1'], 'tok': 'v'},
+    {'ts': dv_now - 80, 'act': 'challenge', 'sh': 1, 'ip': '2.2.2.2', 'dev': 'd2', 'rs': ['SH_RULE:r1'], 'tok': 'm'},
     {'ts': dv_now - 70, 'act': 'allow', 'ip': '2.2.2.2', 'dev': 'd2', 'tok': 'v'},
     {'ts': dv_now - 60, 'act': 'challenge', 'cap': 'show', 'ip': '3.3.3.3', 'dev': 'd3'},
     {'ts': dv_now - 50, 'act': '403', 'ip': '3.3.3.3', 'dev': 'd3', 'rs': ['IPL_BLOCK:l1']},
     {'ts': dv_now - 40, 'act': '429', 'ip': '4.4.4.4', 'dev': 'd4'},
     {'ts': dv_now - 3 * 3600, 'act': 'allow', 'ip': '5.5.5.5', 'dev': 'd5', 'rs': ['RULE:r1'], 'tok': 'v'},
 ]
+from analyzer import wouldact as dv_wa
+dv_wa.configure({'r1': 'challenge'})
 ok('outcome classes: allowed, challenged, CAPTCHA, blocked, rate limited, monitor-only (a shadow row that WOULD have acted)',
    [dv_snap.outcome_class(r) for r in dv_rows[:7]] == ['a', 'c', 'm', 'a', 'p', 'b', 'r'])
 dv_d = dv_snap.build_dash(dv_rows, dv_rows, dv_now)
@@ -3750,11 +3752,45 @@ ok('hourly buckets: the current hour counts every outcome and the distinct addre
    dv_d['hours'][-1]['n'] == 7 and dv_d['hours'][-1]['a'] == 2 and dv_d['hours'][-1]['c'] == 1 and dv_d['hours'][-1]['p'] == 1 and dv_d['hours'][-1]['b'] == 1
    and dv_d['hours'][-1]['r'] == 1 and dv_d['hours'][-1]['m'] == 1 and dv_d['hours'][-1]['ips'] == 4)
 ok('hourly buckets: a row outside the window is not counted', sum(b['n'] for b in dv_snap.hour_buckets(dv_rows, dv_now, 2)) == 7)
-ok('kpi: would_act counts the monitor-only rows (and they stay in "allowed" as before)',
-   dv_snap.kpi_counts(dv_rows)['would_act'] == 1 and dv_snap.kpi_counts([])['would_act'] == 0)
+ok('kpi: would_act counts the monitor-only rows that something would have acted on (and they stay in "allowed" as before)',
+   dv_snap.kpi_counts(dv_rows)['would_act'] == 1 and dv_snap.kpi_counts([])['would_act'] == 0 and dv_snap.kpi_counts(dv_rows)['no_token'] == 0)
+# "Would act if enforced": an install in monitor mode. Nobody is ever served the check page, so nobody holds a token, so every gated request is a
+# shadow challenge (the built-in rule) with no rule behind it. That was 90 % "would act" on production (214,026 of 237,633 requests).
+wa_mon = [{'ts': dv_now - 10 - i, 'act': 'challenge', 'sh': 1, 'ip': '10.1.%d.%d' % (i // 250, i % 250 + 1), 'tok': 'm', 'sc': 0, 'esc': 0, 'rs': [], 'gate': 1} for i in range(900)]
+wa_mon += [{'ts': dv_now - 10 - i, 'act': 'allow', 'sh': 0, 'ip': '10.2.0.%d' % (i % 250 + 1), 'tok': 'v', 'sc': 0, 'esc': 0, 'rs': [], 'gate': 1} for i in range(100)]
+wa_k = dv_snap.kpi_counts(wa_mon)
+ok('would act: 1000 requests of an install in monitor mode (900 without a token, score 0, no rule) -> would_act 0 (it was 900), no_token 900',
+   wa_k['would_act'] == 0 and wa_k['no_token'] == 900 and wa_k['requests'] == 1000 and wa_k['allowed'] == 1000)
+ok('would act: the hourly chart has no monitor-only layer for them (900 allowed, 100 allowed): "m" is 0',
+   sum(b['m'] for b in dv_snap.hour_buckets(wa_mon, dv_now, 2)) == 0 and sum(b['a'] for b in dv_snap.hour_buckets(wa_mon, dv_now, 2)) == 1000)
+wa_acts = {'blk': 'block', 'chl': 'challenge', 'cap': 'captcha', 'lg': 'log'}
+wa_cases = [
+    ('a monitored block rule matched (token or not): acts', {'act': 'allow', 'sh': 0, 'tok': 'v', 'rs': ['SH_RULE:blk']}, True),
+    ('a monitored challenge rule, no token: acts', {'act': 'challenge', 'sh': 1, 'tok': 'm', 'rs': ['SH_RULE:chl']}, True),
+    ('a monitored challenge rule, valid token: does not act', {'act': 'allow', 'sh': 0, 'tok': 'v', 'rs': ['SH_RULE:chl']}, False),
+    ('a monitored CAPTCHA rule, JS-level token: acts; CAPTCHA-level token: does not', {'act': 'allow', 'sh': 0, 'tok': 'v', 'tl': '', 'rs': ['SH_RULE:cap']}, True),
+    ('a monitored CAPTCHA rule, CAPTCHA-level token: does not act', {'act': 'allow', 'sh': 0, 'tok': 'v', 'tl': 'c', 'rs': ['SH_RULE:cap']}, False),
+    ('a log-only rule never acts', {'act': 'challenge', 'sh': 1, 'tok': 'm', 'rs': ['SH_RULE:lg']}, False),
+    ('a rule that was deleted does not act', {'act': 'challenge', 'sh': 1, 'tok': 'm', 'rs': ['SH_RULE:gone']}, False),
+    ('a monitored block list: acts even with a valid token', {'act': 'allow', 'sh': 0, 'tok': 'v', 'rs': ['SH_IPL_BLOCK:l1']}, True),
+    ('a monitored allow list does not act', {'act': 'challenge', 'sh': 1, 'tok': 'm', 'rs': ['SH_IPL_ALLOW:l1']}, False),
+    ('the rate limit over and not enforced (shadow 429): acts', {'act': '429', 'sh': 1, 'tok': 'v'}, True),
+    ('the score block not enforced (shadow 403): acts', {'act': '403', 'sh': 1, 'tok': 'm', 'esc': 90}, True),
+    ('...but not for the holdout, which is never enforced against', {'act': '403', 'sh': 1, 'hold': 1, 'tok': 'm', 'esc': 90}, False),
+    ('a proof-of-work rejection that monitor mode let through: acts', {'act': 'pow_bad', 'sh': 1, 'tok': 'm'}, True),
+    ('an ENFORCED rule (RULE:) answered it: that is "blocked", not "would act"', {'act': '403', 'sh': 0, 'tok': 'm', 'rs': ['RULE:blk']}, False),
+]
+for wa_name, wa_row, wa_want in wa_cases:
+    ok('would act: ' + wa_name, dv_wa.would_act(wa_row, wa_acts) is wa_want)
+dv_wa.configure(wa_acts)
+ok('would act: a monitor-only rule row counts as the "m" layer in the chart even when the request was allowed (token valid, block rule)',
+   dv_snap.outcome_class({'act': 'allow', 'sh': 0, 'tok': 'v', 'rs': ['SH_RULE:blk']}) == 'm' and dv_snap.outcome_class({'act': 'challenge', 'sh': 1, 'tok': 'm', 'rs': []}) == 'a')
+dv_wa.configure({'r1': 'challenge'})
+ok('would act: rules.json is the source of the actions (a missing or damaged file gives none, never an error)',
+   dv_wa.load_rule_actions('/nonexistent/rules.json') == {} and (lambda p: (open(p, 'w').write('{"v":1,"crc":"x","rules":[{"id":"a1","action":"block"},{"id":2},"x"]}'), dv_wa.load_rule_actions(p))[1] == {'a1': 'block'})(os.path.join(tempfile.mkdtemp(prefix='gv-wa-'), 'rules.json')))
 dv_r = dv_d['readiness']
 ok('readiness: hits in 24 h and 7 d, distinct addresses and devices, the share with a valid token, per rule and per IP list',
-   dv_r['rules']['r1'] == {'h24': 3, 'd7': 3, 'ips': 2, 'devs': 2, 'tok': 66.7} and dv_r['lists']['block:l1']['d7'] == 1 and dv_r['lists']['block:l1']['tok'] == 0.0)
+   dv_r['rules']['r1'] == {'h24': 3, 'd7': 3, 'ips': 2, 'devs': 2, 'tok': 33.3} and dv_r['lists']['block:l1']['d7'] == 1 and dv_r['lists']['block:l1']['tok'] == 0.0)
 dv_big = [{'ts': dv_now - 10, 'act': 'allow', 'ip': '10.0.%d.%d' % (i // 250, i % 250), 'dev': 'x%d' % i, 'rs': ['RULE:r9']} for i in range(2600)]
 ok('readiness: the distinct sets are bounded (a flood cannot grow the snapshot without limit)', dv_snap.readiness(dv_big, dv_now)['rules']['r9']['ips'] == dv_snap.SET_CAP and dv_snap.readiness(dv_big, dv_now)['rules']['r9']['d7'] == 2600)
 dv_f = dv_d['funnel']

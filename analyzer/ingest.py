@@ -41,8 +41,9 @@ import zlib
 
 from analyzer import fsmode
 from analyzer import logs as logs_mod
+from analyzer import wouldact as wouldact_mod
 
-STORE_VERSION = 1
+STORE_VERSION = 2                # 2: the hourly cells hold the new "would act" definition (analyzer/wouldact.py) and rows carry tl; a v1 store is rebuilt once
 HOUR = 3600
 INGEST_DAYS = 9                  # log days kept in the store: the 7-day dashboard, plus the two the old 9-day read covered
 DEFAULT_ROWSTORE_HOURS = 50      # hours of slim rows kept: the 24 h window and the 24 h before it, plus a boundary hour
@@ -54,7 +55,7 @@ FUTURE_SLACK_S = 86400           # a row stamped further ahead than this is garb
 # The keys of a decision row that snapshot.py's functions read (build, kpi_counts, top_lists, top_mix, funnel_by_level,
 # hour_buckets, readiness). A missing key and a null are the same to every reader.
 ROW_FIELDS = ('ts', 'ip', 'dev', 'act', 'sh', 'hold', 'rd', 'rs', 'sc', 'esc', 'rep', 'ml', 'clf', 'hp', 'cap', 'ct',
-              'cc', 'asn', 'ua', 'p', 'tok', 'rid')
+              'cc', 'asn', 'ua', 'p', 'tok', 'tl', 'rid')
 HIT_FIELDS = ('ts', 'ip', 'dev', 'tok', 'rs')
 
 
@@ -544,6 +545,7 @@ def update(cfg, now=None, ingest_days=None, rowstore_hours=None, wait=300):
     the logs directly.
     """
     now = time.time() if now is None else now
+    wouldact_mod.configure()                    # a day's hourly cells are written with the rule actions in force now
     ingest_days = int(ingest_days or max(INGEST_DAYS, int(cfg.get('window_days', 7)) + 2))
     # Never fewer than the 24 h window and the 24 h before it (plus a boundary hour): the store must hold what the snapshot reads.
     rowstore_hours = max(DEFAULT_ROWSTORE_HOURS, int(rowstore_hours or cfg.get('rowstore_hours') or DEFAULT_ROWSTORE_HOURS))

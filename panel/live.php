@@ -238,10 +238,13 @@ function gp_live_window_cursor($start_ts) {
 // --------------------------------------------------------------------------- classes, filters, watch
 
 // The outcome class of a row, for the colours and the quick toggles: allowed, challenged, captcha, blocked, ratelimited, monitor.
-// A shadow row (sh = 1) is "monitor": it WOULD have acted and did nothing.
+// "monitor" = a request that something switched off WOULD have acted on (gp_would_act: a monitored rule or block list, the rate limit, the score
+// block). The built-in check page of an install in monitor mode (a shadow challenge, nothing else on the row) is an ordinary allowed request.
 function gp_live_class(array $row) {
 	$act = (string)($row['act'] ?? '');
-	if ((int)($row['sh'] ?? 0) === 1) { return 'monitor'; }
+	$shadow = (int)($row['sh'] ?? 0) === 1;
+	if (($shadow || in_array($act, array('allow', 'allow_bot', 'allow_preview', 'allow_override', 'exempt'), true)) && gp_would_act($row)) { return 'monitor'; }
+	if ($shadow && in_array($act, array('403', '429', 'challenge'), true)) { return 'allowed'; }
 	if ($act === '403' || $act === '404_hp') { return 'blocked'; }
 	if ($act === '429' || $act === 'mint_limited') { return 'ratelimited'; }
 	if ($act === 'challenge') { return in_array((string)($row['cap'] ?? ''), array('show', 'esc'), true) ? 'captcha' : 'challenged'; }

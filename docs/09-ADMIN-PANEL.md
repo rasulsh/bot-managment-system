@@ -70,9 +70,12 @@ generates a session secret distinct from the guard's, and writes
    `worker` drains the job queue; without it the panel's action buttons queue
    jobs that nobody runs. `worker` takes the write lock only around a job that writes models or verdicts (see README Part 2, *The write lock*).
 
-3. Serve `panel/` over HTTPS. The session cookie sets `Secure` on HTTPS,
-   `HttpOnly` and `SameSite=Strict` always, with `Path` scoped to the panel
-   directory.
+3. Serve `panel/` over HTTPS. The session cookie (`gp_sess`) sets `Secure` on HTTPS, `HttpOnly` and `SameSite=Lax` always, with `Path`
+   scoped to the panel directory (Lax so that a link to the panel from a mail or chat does not land on the login page; every POST carries
+   the CSRF token, which Lax does not replace). The login CSRF cookie (`gp_login_csrf`), the known-device cookie (`gp_kd`) and the flash
+   cookie are `SameSite=Strict`. If your browser's developer tools show `SameSite=None` for them, something between PHP and the browser
+   rewrites the header (a CDN or proxy rule, a security module): the panel sends `Lax` / `Strict` (`scripts/panel-smoke.sh` checks the
+   real headers).
 
 How to expose the panel on a URL (symlink, permissions, web server settings,
 troubleshooting): [13-PANEL-WEB-ACCESS.md](13-PANEL-WEB-ACCESS.md).

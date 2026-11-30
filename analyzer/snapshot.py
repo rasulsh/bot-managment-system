@@ -40,6 +40,7 @@ from analyzer import logs as logs_mod
 from analyzer import model as model_mod
 from analyzer import outcomes as outcomes_mod
 from analyzer import redis_io
+from analyzer import wouldact as wouldact_mod
 
 DECISION_ACTS = ('allow', 'challenge', '403', '429')
 SCORE_BUCKETS = ((0, 0), (1, 14), (15, 29), (30, 44), (45, 59), (60, 79), (80, 10 ** 9))
@@ -203,7 +204,7 @@ SERVED_ACTS = ('403', '429', 'challenge')
 def kpi_counts(rows):
     """The dashboard's headline numbers over one window of decision rows. Pure."""
     out = {'requests': 0, 'allowed': 0, 'blocked': 0, 'limited': 0, 'challenged': 0, 'token_issued': 0,
-           'rule_hits': 0, 'honeypot': 0, 'degraded': 0, 'would_act': 0,
+           'rule_hits': 0, 'honeypot': 0, 'degraded': 0, 'would_act': 0, 'no_token': 0,
            'captcha_shown': 0, 'captcha_solved': 0, 'captcha_failed': 0, 'captcha_expired': 0}
     solve_times = []
     for row in rows:
@@ -214,8 +215,13 @@ def kpi_counts(rows):
             out[{'403': 'blocked', '429': 'limited', 'challenge': 'challenged'}[act]] += 1
         elif act in ALLOW_ACTS or (act in SERVED_ACTS and shadow):
             out['allowed'] += 1
-            if act in SERVED_ACTS:
-                out['would_act'] += 1             # monitor-only: it WOULD have been blocked, limited or challenged
+        # would_act: something that is switched off (a monitored rule or block list, the rate limit, the score block) would have acted on
+        # this request (analyzer/wouldact.py). no_token: the built-in check page that monitor mode never serves, so nobody holds a token;
+        # it was counted as "would act" until 2026.11.41 and is 90 % of the requests of an install in monitor mode.
+        if wouldact_mod.would_act(row):
+            out['would_act'] += 1
+        elif shadow and act == 'challenge':
+            out['no_token'] += 1
         if logs_mod.token_was_issued(row):
             out['token_issued'] += 1
         if rule_ids(row):
@@ -289,10 +295,17 @@ TOP_KINDS = (('ips', 'ip'), ('devices', 'dev'), ('uas', 'ua'), ('paths', 'p'), (
 
 
 def outcome_class(row):
-    """One of OUTCOMES for a decision row (the same classes as the panel's Live page). Pure."""
+    """One of OUTCOMES for a decision row (the same classes as the panel's Live page). Pure.
+
+    'm' = monitor-only AND would act (analyzer/wouldact.py). The built-in check page of an install in monitor mode (a shadow challenge
+    with no rule behind it) is an allowed request."""
     act = str(row.get('act') or '')
-    if int(row.get('sh') or 0) == 1 and act in SERVED_ACTS:
-        return 'm'
+    shadow = int(row.get('sh') or 0) == 1
+    if shadow or act in ALLOW_ACTS:
+        if wouldact_mod.would_act(row):
+            return 'm'
+        if shadow and act in SERVED_ACTS:
+            return 'a'
     if act in ('403', '404_hp'):
         return 'b'
     if act in ('429', 'mint_limited'):
@@ -826,6 +839,7 @@ def main(argv=None):
     except Exception as exc:
         print('ERROR: bad configuration: %s' % exc, file=sys.stderr)
         return 2
+    wouldact_mod.configure()                  # the rule actions "would act" depends on (guard/rules.json)
     # Files an earlier run (cron umask 002) left group- or world-writable in the analyzer directory (the model, the markers, the status
     # files) are corrected now; new files are created 0644 by analyzer/fsmode.py.
     fsmode.tidy_for(cfg)

@@ -26,7 +26,7 @@ $cron_lines = isset($cron_lines) && is_array($cron_lines) ? $cron_lines : array(
 <?php if ($detail !== '' && isset($health[$detail])): $h = $health[$detail]; ?>
 <div class="gp-card" id="job-detail">
 	<div class="gp-card-title"><span class="gp-mono"><?= gp_e($detail) ?></span>
-		<span class="gp-badge <?= gp_job_badge($h['state']) ?>"><?= gp_e(gp_t('job_s_' . $h['state'])) ?></span></div>
+		<?php $jst = gp_dash_job_state($detail, $h, $cron); ?><span class="gp-badge <?= gp_job_badge($jst) ?>"><?= gp_e(gp_t('job_s_' . $jst)) ?></span></div>
 	<dl class="gp-props">
 		<div class="gp-prop"><dt class="gp-prop-name"><?= gp_e(gp_t('job_c_success')) ?></dt><dd class="gp-prop-val"><?= $h['last_success'] > 0 ? gp_e(gmdate('Y-m-d H:i:s', $h['last_success'])) . ' UTC (' . gp_e(gp_age($h['last_success'])) . ' ' . gp_e(gp_t('ago')) . ')' : '—' ?></dd></div>
 		<div class="gp-prop"><dt class="gp-prop-name"><?= gp_e(gp_t('job_c_failure')) ?></dt><dd class="gp-prop-val"><?= $h['last_failure'] > 0 ? gp_e(gmdate('Y-m-d H:i:s', $h['last_failure'])) . ' UTC (' . gp_e(gp_age($h['last_failure'])) . ' ' . gp_e(gp_t('ago')) . ')' : '—' ?></dd></div>
@@ -81,7 +81,7 @@ $cron_lines = isset($cron_lines) && is_array($cron_lines) ? $cron_lines : array(
 		<tr>
 			<td><a class="gp-mono" href="index.php?r=jobs&amp;job=<?= gp_u($jn) ?>#job-detail"><?= gp_e($jn) ?></a><br>
 				<span class="gp-help"><?= gp_e(gp_t($h['required'] ? 'job_required' : 'job_recommended')) ?> · <?= gp_e(gp_t('job_every')) ?> <?= gp_e(gp_num((int)($h['interval'] / 60))) ?> min</span></td>
-			<td><span class="gp-badge <?= gp_job_badge($h['state']) ?>"><?= gp_e(gp_t('job_s_' . $h['state'])) ?></span><?= $h['seen'] ? ' <span class="gp-help">' . gp_e(gp_t('job_seen')) . '</span>' : '' ?></td>
+			<td><?php $jst = gp_dash_job_state($jn, $h, $cron); ?><span class="gp-badge <?= gp_job_badge($jst) ?>"><?= gp_e(gp_t('job_s_' . $jst)) ?></span><?= $h['seen'] ? ' <span class="gp-help">' . gp_e(gp_t('job_seen')) . '</span>' : '' ?></td>
 			<td class="gp-mono"><?= $h['last_success'] > 0 ? gp_e(gp_age($h['last_success'])) . ' ' . gp_e(gp_t('ago')) : '—' ?></td>
 			<td class="gp-mono"><?= $h['last_failure'] > 0 ? gp_e(gp_age($h['last_failure'])) . ' ' . gp_e(gp_t('ago')) : '—' ?></td>
 			<td class="gp-mono"><?= $h['next_expected'] > 0 ? gp_e(gmdate('m-d H:i', $h['next_expected'])) . ' UTC' : '—' ?></td>

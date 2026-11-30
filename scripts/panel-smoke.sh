@@ -71,6 +71,13 @@ check "...and so is a wrong token" "$(grep -qi '^set-cookie: gp_sess' <<<"$wrong
 CJ="$(newjar)"
 crosssite="$(curl -sk -D - -c "$CJ" --data-urlencode "csrf=$(login_token "$CJ")" --data-urlencode "username=$USER_NAME" --data-urlencode "password=$PASS" "$URL?r=login")"
 check "...and a right token WITHOUT the cookie (what a cross-site form can send) is refused too" "$(grep -qi '^set-cookie: gp_sess' <<<"$crosssite" && echo 0 || (grep -q 'open too long' <<<"$crosssite" && echo 1 || echo 0))"
+# Cookie attributes, read from the real headers: the session cookie is Lax, the login CSRF cookie Strict, both HttpOnly (Secure only over https).
+CJ="$(newjar)"
+lh="$(curl -sk -D - -o /dev/null -c "$CJ" -b "$CJ" "$URL?r=login" | tr -d '\r')"
+check "the login CSRF cookie is HttpOnly and SameSite=Strict" "$(grep -i '^set-cookie: gp_login_csrf=' <<<"$lh" | grep -qi 'httponly' && grep -i '^set-cookie: gp_login_csrf=' <<<"$lh" | grep -qi 'samesite=strict' && echo 1 || echo 0)"
+sh_="$(curl -sk -D - -o /dev/null -c "$CJ" -b "$CJ" --data-urlencode "csrf=$(login_token "$CJ")" --data-urlencode "username=$USER_NAME" --data-urlencode "password=$PASS" "$URL?r=login" | tr -d '\r')"
+check "the session cookie is HttpOnly and SameSite=Lax (never None)" "$(grep -i '^set-cookie: gp_sess=' <<<"$sh_" | grep -qi 'httponly' && grep -i '^set-cookie: gp_sess=' <<<"$sh_" | grep -qi 'samesite=lax' && ! grep -i '^set-cookie: gp_' <<<"$sh_$lh" | grep -qi 'samesite=none' && echo 1 || echo 0)"
+case "$BASE" in https://*) check "...and Secure over https" "$(grep -i '^set-cookie: gp_sess=' <<<"$sh_" | grep -qi '; secure' && echo 1 || echo 0)";; esac
 dash="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=dashboard")"
 check "dashboard is shown after login (session cookie works on this path)" "$(grep -q 'data-chip="kill"' <<<"$dash" && echo 1 || echo 0)"
 cpath="$(awk '$6 ~ /^gp_/ {print $3; exit}' "$JAR")"

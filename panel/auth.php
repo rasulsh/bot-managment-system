@@ -289,6 +289,13 @@ function gp_is_https() {
 	return $trusted && gp_ip_parse($remote) !== null && strpos($remote, '/') === false && gp_ip_in_any(gv_ip_canon($remote), $trusted);
 }
 
+// The session cookie is SameSite=Lax: a link to the panel from a mail or a chat is a cross-site top-level GET, and Strict would show the login
+// page on that one click (the session is still valid). Lax is not sent on a cross-site POST or sub-request, and every state-changing request
+// carries the CSRF token bound to the session, so nothing weakens. The login CSRF cookie and the known-device cookie stay Strict: they are
+// only ever needed by a request that starts on the panel's own login page.
+define('GP_SESSION_SAMESITE', 'Lax');
+define('GP_LOGIN_CSRF_SAMESITE', 'Strict');
+
 function gp_session_set_cookie($token, $ttl) {
 	if (headers_sent()) { return; }
 	setcookie(GP_SESSION_COOKIE, $token, array(
@@ -296,7 +303,7 @@ function gp_session_set_cookie($token, $ttl) {
 		'path'     => gp_cookie_path(),
 		'secure'   => gp_is_https(),
 		'httponly' => true,
-		'samesite' => 'Strict',
+		'samesite' => GP_SESSION_SAMESITE,
 	));
 }
 
@@ -307,7 +314,7 @@ function gp_session_clear() {
 		'path'     => gp_cookie_path(),
 		'secure'   => gp_is_https(),
 		'httponly' => true,
-		'samesite' => 'Strict',
+		'samesite' => GP_SESSION_SAMESITE,
 	));
 }
 
@@ -464,7 +471,7 @@ function gp_login_csrf_issue() {
 		$_COOKIE[GP_LOGIN_CSRF_COOKIE] = $cur;
 		if (!headers_sent()) {
 			setcookie(GP_LOGIN_CSRF_COOKIE, $cur, array('expires' => time() + 3600, 'path' => gp_cookie_path(), 'secure' => gp_is_https(),
-				'httponly' => true, 'samesite' => 'Strict'));
+				'httponly' => true, 'samesite' => GP_LOGIN_CSRF_SAMESITE));
 		}
 	}
 	return gp_login_csrf_expected($cur);

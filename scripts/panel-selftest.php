@@ -3438,7 +3438,9 @@ t_ok('outcome mix bar: widths add up, the words are in the title, an empty row d
 t_ok('ready-to-enforce hint: no hits, too few, many valid-token hits, ready',
 	gp_dash_ready_hint(array('d7' => 0))[0] === 'none' && gp_dash_ready_hint(array('d7' => 19, 'tok' => 0))[0] === 'more' && gp_dash_ready_hint(array('d7' => 50, 'tok' => 5.0))[0] === 'review' && gp_dash_ready_hint(array('d7' => 50, 'tok' => 4.9))[0] === 'ready' && gp_dash_ready_hint(array('d7' => 20, 'tok' => 0))[0] === 'ready');
 $dv_sc = gp_dash_strip_counts(array(array('level' => 'critical'), array('level' => 'warning'), array('level' => 'warning')), array('a' => array('state' => 'ok'), 'b' => array('state' => 'failing'), 'c' => array('state' => 'never', 'required' => false), 'd' => array('state' => 'never', 'required' => true)));
-t_ok('status strip counts: alerts by level, jobs healthy / unhealthy / total', $dv_sc === array('critical' => 1, 'warning' => 2, 'jobs_ok' => 1, 'jobs_bad' => 2, 'jobs_total' => 4));
+t_ok('status strip counts: alerts by level, jobs healthy / unhealthy / total; an optional job that never ran is NEUTRAL (in neither number)', $dv_sc === array('critical' => 1, 'warning' => 2, 'jobs_ok' => 1, 'jobs_bad' => 2, 'jobs_neutral' => 1, 'jobs_total' => 3));
+$dv_sc2 = gp_dash_strip_counts(array(), array('a' => array('state' => 'ok'), 'b' => array('state' => 'pending', 'required' => true), 'c' => array('state' => 'never', 'required' => false), 'd' => array('state' => 'skipped', 'required' => false)));
+t_ok('status strip counts: a required job whose first run is not due yet (pending) and optional jobs that have not run are neutral, so 1 / 1 healthy and nothing unhealthy', $dv_sc2['jobs_ok'] === 1 && $dv_sc2['jobs_total'] === 1 && $dv_sc2['jobs_bad'] === 0 && $dv_sc2['jobs_neutral'] === 3);
 
 // The layout spec (docs/15) and the CSS agree: every card class the view uses has a span at each breakpoint.
 $dv_css = file_get_contents(__DIR__ . '/../panel/assets/app.src.css');
@@ -3462,9 +3464,9 @@ t_ok('no snapshot: every report card has an empty state that says what is missin
 list($dv_h1, $dv_e1) = $jh_render('dashboard', array('snapshot' => array_merge($kpi_snap, array('generated_at' => $jh_now - 9999))));
 t_ok('stale snapshot: the Stale badge shows in the status strip and on the report cards, the old numbers stay', !$dv_e1 && substr_count($dv_h1, 'Stale') >= 4 && strpos($dv_h1, 'data-tile="requests"') !== false);
 t_ok('fresh snapshot: no Stale badge anywhere', strpos($h_ok, 'Stale') === false);
-t_ok('the page has the six tiles in order, each a link to Logs with the filter it counts (would act = monitor-only rows)', (function () use ($h_ok) {
+t_ok('the page has the six tiles in order, each a link to Logs with the filter it counts (would act = the Logs filter wa=yes, not every shadow row)', (function () use ($h_ok) {
 	preg_match_all('/data-tile="([a-z_]+)"/', $h_ok, $m); return $m[1] === array('requests', 'allowed', 'challenged', 'blocked', 'limited', 'would_act'); })()
-	&& strpos($h_ok, 'href="index.php?r=logs&amp;act=403&amp;sh=0" data-tile="blocked"') !== false && strpos($h_ok, 'href="index.php?r=logs&amp;act=403,429,challenge&amp;sh=1" data-tile="would_act"') !== false);
+	&& strpos($h_ok, 'href="index.php?r=logs&amp;act=403&amp;sh=0" data-tile="blocked"') !== false && strpos($h_ok, 'href="index.php?r=logs&amp;wa=yes" data-tile="would_act"') !== false);
 t_ok('every tile names its period and its comparison, the challenged tile adds the solve rate, and the sparklines come from the snapshot hours', strpos($h_ok, 'vs previous 24 h') !== false && substr_count($h_ok, 'last 24 h') >= 4 && strpos($h_ok, 'solve rate: <b>91.5%</b>') !== false && substr_count($h_ok, 'gp-dspark-line') === 6);
 t_ok('the main chart has the 24 h and 7 d tabs and a legend, and the top lists have the six tabs', strpos($h_ok, 'data-tabs="dmain"') !== false && strpos($h_ok, 'data-tabs="dtop"') !== false && substr_count($h_ok, 'data-tab="') >= 8
 	&& preg_match('/data-tab="(ips|devices|uas|paths|countries|asns)"/', $h_ok) === 1 && strpos($h_ok, 'gp-dlegend') !== false);
@@ -3595,10 +3597,41 @@ t_ok('Response status with data still draws the bars', !$po_ef && strpos($po_hf,
 $po_cron = array('mode' => 'live', 'report' => array('jobs' => array(array('job' => 'report', 'state' => 'missing'), array('job' => 'geo', 'state' => 'ok'), array('job' => 'feeds', 'state' => 'disabled'), array('job' => 'train', 'state' => 'missing'))), 'age' => 0);
 t_ok('job state: a job that never ran and has no crontab entry (missing or disabled) is "unscheduled"; one that is scheduled and never ran stays "never"; a job that ran keeps its state',
 	gp_dash_job_state('report', array('state' => 'never'), $po_cron) === 'unscheduled' && gp_dash_job_state('feeds', array('state' => 'never'), $po_cron) === 'unscheduled' && gp_dash_job_state('geo', array('state' => 'never'), $po_cron) === 'never'
-	&& gp_dash_job_state('train', array('state' => 'ok'), $po_cron) === 'ok' && gp_dash_job_state('report', array('state' => 'never'), array('mode' => 'none', 'report' => null, 'age' => null)) === 'never');
+	&& gp_dash_job_state('train', array('state' => 'ok'), $po_cron) === 'ok' && gp_dash_job_state('geo', array('state' => 'never'), array('mode' => 'none', 'report' => null, 'age' => null)) === 'never'
+	&& gp_dash_job_state('report', array('state' => 'never', 'required' => false), array('mode' => 'none', 'report' => null, 'age' => null)) === 'unscheduled'     // report has no line in the documented crontab at all
+	&& gp_dash_job_state('snapshot', array('state' => 'never', 'required' => true), $po_cron) === 'never' && gp_dash_job_state('geo', array('state' => 'pending', 'required' => false), $po_cron) === 'pending');
 $po_jobs = $healthy['jobs']; $po_jobs['report'] = gp_job_health_one('report', gp_job_defs()['report'], null, 0, 600, $jh_now); $po_jobs['geo'] = gp_job_health_one('geo', gp_job_defs()['geo'], null, 0, 600, $jh_now);
 list($po_hj, $po_ej) = $jh_render('dashboard', array('snapshot' => $po_snap, 'jobs' => $po_jobs), array('cron' => $po_cron));
 t_ok('dashboard System, Background jobs: the report job without a crontab entry reads "not scheduled", the scheduled one that never ran still reads "never ran"', !$po_ej && preg_match('/data-job-state="unscheduled">not scheduled<.{0,400}?/s', $po_hj) === 1 && substr_count($po_hj, 'data-job-state="unscheduled"') === 1 && strpos($po_hj, 'data-job-state="never">never ran<') !== false);
+// Job health: neutral states and informational warnings (2026.11.41)
+$nj_def = gp_job_defs();
+$nj_first = $jh_now - 600;                                           // the panel first saw the job 10 minutes ago
+$nj_a = gp_job_health_one('nightly', $nj_def['nightly'], null, 0, 86400, $jh_now, 0, $nj_first);
+$nj_b = gp_job_health_one('nightly', $nj_def['nightly'], null, 0, 86400, $jh_now, 0, $jh_now - 2 * 86400);
+$nj_c = gp_job_health_one('nightly', $nj_def['nightly'], null, 0, 86400, $jh_now, 0, 0);
+t_ok('job health: a required job with no record whose first run is NOT due yet is "pending" (neutral), after its first due time it is "never ran" (a problem), with no first-seen time it stays "never"',
+	$nj_a['state'] === 'pending' && gp_job_class($nj_a) === 'neutral' && $nj_b['state'] === 'never' && gp_job_class($nj_b) === 'bad' && $nj_c['state'] === 'never');
+t_ok('job health: a pending job raises no alert and no cron card; a job that never ran after its first due time still raises the warning',
+	!array_filter(gp_health_alerts(array('now' => $jh_now, 'redis_up' => true, 'jobs' => array('nightly' => $nj_a))), function ($x) { return strpos($x['id'], 'job_never') === 0; })
+	&& count(array_filter(gp_health_alerts(array('now' => $jh_now, 'redis_up' => true, 'jobs' => array('nightly' => $nj_b))), function ($x) { return $x['id'] === 'job_never_nightly'; })) === 1
+	&& !gp_cron_card_needed(array('nightly' => $nj_a), array('mode' => 'none', 'report' => null)) && gp_cron_card_needed(array('nightly' => $nj_b), array('mode' => 'none', 'report' => null)));
+$nj_st = function ($warnings, $status = 'warning') use ($jh_now) { return array('v' => 1, 'mode' => 'train-clf', 'status' => $status, 'last_start' => $jh_now - 50, 'last_end' => $jh_now - 40, 'last_success' => $jh_now - 40, 'last_failure' => 0, 'last_exit' => 0, 'duration' => 10, 'skipped' => 0, 'runs' => 3, 'failures' => 0, 'last_error' => (string)($warnings[0] ?? ''), 'warnings' => $warnings, 'notes' => array()); };
+$nj_w1 = gp_job_health_one('train-clf', $nj_def['train-clf'], $nj_st(array('classifier training produced no candidate: skipped: 0 bot-labelled sessions is below clf_min_positive=50, or one class was missing')), 0, 604800, $jh_now);
+$nj_w2 = gp_job_health_one('nightly', $nj_def['nightly'], $nj_st(array('classifier waiting for labels: 0 / 50 positives')), 0, 86400, $jh_now);
+$nj_w3 = gp_job_health_one('nightly', $nj_def['nightly'], $nj_st(array('classifier waiting for labels: 0 / 50 positives', 'no input rows: the log directory has no decision rows')), 0, 86400, $jh_now);
+$nj_w4 = gp_job_health_one('train-clf', $nj_def['train-clf'], $nj_st(array('classifier training produced no candidate: failed: boom')), 0, 604800, $jh_now);
+t_ok('job health: "classifier waiting for labels" / "skipped: ... below clf_min_positive" alone is OK with a note (an older analyzer wrote them as warnings), no alert',
+	$nj_w1['state'] === 'ok' && $nj_w2['state'] === 'ok' && !$nj_w1['warnings'] && count($nj_w1['notes']) === 1 && gp_job_class($nj_w1) === 'ok'
+	&& !array_filter(gp_health_alerts(array('now' => $jh_now, 'redis_up' => true, 'jobs' => array('train-clf' => $nj_w1, 'nightly' => $nj_w2))), function ($x) { return strpos($x['id'], 'job_warning') === 0; }));
+t_ok('job health: with a REAL warning next to it the job is still a warning (only the label note moved), and a failed training is a warning too',
+	$nj_w3['state'] === 'warning' && count($nj_w3['warnings']) === 1 && strpos($nj_w3['warnings'][0], 'no input rows') === 0 && count($nj_w3['notes']) === 1 && $nj_w4['state'] === 'warning' && gp_job_class($nj_w4) === 'bad');
+t_ok('job health: gp_job_health() records the first-seen time of each job once (and a second call does not move it)', (function () use ($jh_now) {
+	$p = gp_jobs_first_path(); @unlink($p);                       // the self-test's own panel data directory
+	$a = gp_jobs_first(array('verify', 'report'), $jh_now); $b = gp_jobs_first(array('verify', 'report', 'geo'), $jh_now + 500);
+	@unlink($p);
+	return $a['verify'] === $jh_now && $b['verify'] === $jh_now && $b['geo'] === $jh_now + 500; })());
+t_ok('job health: the dashboard says "N neutral" next to the healthy count and the Jobs page names the "not due yet" state',
+	strpos(file_get_contents(__DIR__ . '/../panel/views/dashboard.php'), "dash_jobs_neutral") !== false && gp_t('job_s_pending') === 'not due yet' && gp_job_badge('pending') === 'gp-badge-off' && gp_job_badge('unscheduled') === 'gp-badge-off');
 // geo empty-state sentence
 $po_geo_ok = array('country' => array('valid' => true, 'age_days' => 3), 'asn' => array('valid' => true, 'age_days' => 3));
 $po_geo_none = array('country' => null, 'asn' => null);
