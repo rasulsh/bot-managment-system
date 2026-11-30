@@ -305,6 +305,31 @@ ok "a feed that fails (here: refused by the SSRF guard) makes the run failed, ex
 ok "...and the feed keeps its error and streak in lists/feeds.json (last good entries untouched)" "$(yes_if python3 -c 'import json,sys; f=json.load(open(sys.argv[1]))["feeds"][0]["st"]; sys.exit(0 if f["fail_streak"]==1 and "ssrf" in f["error"] else 1)' "$FD/lists/feeds.json")"
 unset GV_LISTS_DIR GV_OVERLAY GV_AUDIT
 
+echo "== crontab check started as root on an install that another user owns (2026.11.41): root's crontab is not read"
+if [ "$(id -u)" -eq 0 ]; then AS_ROOT=""; elif sudo -n true 2>/dev/null; then AS_ROOT="sudo -n"; else AS_ROOT="none"; fi
+if [ "$AS_ROOT" = none ] || ! id nobody >/dev/null 2>&1; then
+	echo "SKIP  needs root (or passwordless sudo) and a user called nobody"
+else
+	OWN="$WORK/owned-install"; mkdir -p "$OWN/scripts"; $AS_ROOT chown nobody "$OWN"
+	# shellcheck disable=SC2086
+	out="$($AS_ROOT python3 "$ROOT/scripts/cron_check.py" --root "$OWN" 2>&1)"; rc=$?
+	ok "as root on an install owned by nobody: exit 2, a warning naming the owner and the command to run, no job reported missing" "$( { [ $rc -eq 2 ] && grep -q 'started as root' <<<"$out" && grep -q 'belongs to the user "nobody"' <<<"$out" && grep -q "sudo -u nobody bash " <<<"$out" && ! grep -q 'MISSING' <<<"$out"; } && echo 1 || echo 0)"
+	# shellcheck disable=SC2086
+	json="$($AS_ROOT python3 "$ROOT/scripts/cron_check.py" --json --root "$OWN" 2>&1)"
+	ok "the JSON (what the panel reads) says wrong_user with the owner, is unreadable (no false 'every job missing') and has no jobs" "$(yes_if python3 -c 'import json,sys; d=json.loads(sys.argv[1]); sys.exit(0 if d.get("wrong_user",{}).get("owner")=="nobody" and d.get("unreadable") and d.get("jobs")==[] else 1)' "$json")"
+	printf 'GV_PYTHON=/usr/bin/python3\n' > "$WORK/root-crontab.txt"
+	# shellcheck disable=SC2086
+	out2="$($AS_ROOT python3 "$ROOT/scripts/cron_check.py" --root "$OWN" --file "$WORK/root-crontab.txt" 2>&1)"
+	ok "a crontab given with --file is checked as always (no wrong-user refusal): it reports the missing jobs" "$(yes_if grep -q 'MISSING' <<<"$out2")"
+	# shellcheck disable=SC2086
+	out3="$($AS_ROOT python3 "$ROOT/scripts/cron_check.py" --root "$OWN" --as-root 2>&1)"
+	ok "--as-root reads root's crontab on purpose (no wrong-user warning)" "$(grep -q 'started as root' <<<"$out3" && echo 0 || echo 1)"
+	$AS_ROOT chown 0 "$OWN"
+	# shellcheck disable=SC2086
+	out4="$($AS_ROOT python3 "$ROOT/scripts/cron_check.py" --root "$OWN" 2>&1)"
+	ok "an install owned by root itself is checked normally" "$(grep -q 'started as root' <<<"$out4" && echo 0 || echo 1)"
+fi
+
 echo
 echo "PASS $PASS  FAIL $FAIL"
 [ "$FAIL" -eq 0 ]

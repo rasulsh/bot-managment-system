@@ -6,6 +6,8 @@
 #   scripts/cron-check.sh --json    the same as JSON (the panel reads it)
 #
 # Tries /usr/bin/crontab.cagefs -l (CloudLinux / CageFS), then crontab -l. Reads only; changes nothing.
+# Run it as the user that OWNS the install. Started as root on an install another user owns, it does not read root's crontab (every job would look
+# missing): it names the owner to run it as (sudo -u <owner> bash scripts/cron-check.sh) and exits 2; --as-root checks root's crontab on purpose.
 # Uses the SYSTEM python3 (standard library only), not GV_PYTHON: it must work when the
 # virtualenv is exactly what is broken. All output is English.
 set -uo pipefail

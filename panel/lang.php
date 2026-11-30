@@ -1068,7 +1068,7 @@ return array(
 	'dash_details' => 'Details: log storage, data pipeline, jobs, models, charts',
 	'dash_jobs' => 'Background jobs',
 	'job_health' => 'Job health',
-	'job_health_help' => 'State comes from the status the cron wrapper records on every run. Late = no success for more than twice the expected interval (Settings > Analyzer). Failing = the last run failed.',
+	'job_health_help' => 'State comes from the status the cron wrapper records on every run. Not due yet = the job has not had time for its first scheduled run; not scheduled = an optional job with no crontab line (the report); both are neutral and counted in neither number. Late = no success for more than twice the expected interval (Settings > Analyzer). Failing = the last run failed.',
 	'job_c_job' => 'Job',
 	'job_c_state' => 'State',
 	'job_c_success' => 'Last success',

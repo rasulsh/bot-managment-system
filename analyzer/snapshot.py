@@ -289,7 +289,7 @@ def top_lists(rows):
 # ---------------------------------------------------------------------------- dashboard v2 data (key "dash")
 # Everything the redesigned dashboard shows beyond the KPI tiles is computed HERE, never in the page request.
 
-OUTCOMES = ('a', 'c', 'p', 'b', 'r', 'm')       # allowed, challenged, CAPTCHA, blocked, rate limited, monitor-only (would act)
+OUTCOMES = ('a', 'c', 'p', 'b', 'r', 'm')       # allowed, challenged, CAPTCHA, blocked, rate limited, monitor-only AND would act (analyzer/wouldact.py; the bare check page is 'a')
 HOUR = 3600
 SET_CAP = 2000                                    # distinct-set size cap per rule / list (the count stops growing there)
 TOP_KINDS = (('ips', 'ip'), ('devices', 'dev'), ('uas', 'ua'), ('paths', 'p'), ('countries', 'cc'), ('asns', 'asn'))

@@ -118,7 +118,7 @@ connection, and then skips Redis for `breaker_ttl` (5 s).
 - The safety caps are enforced by the compile itself, so also for a file copied over SFTP and for the worker: `0.0.0.0/0` and `::/0`
   are always dropped (even for a forced list); allow entries wider than /16 (IPv4) or /32 (IPv6), block entries wider than /8 or /32, and
   block entries covering private, loopback, link-local space or the server's own addresses are dropped unless the list was saved with
-  "I know what I'm doing". Dropped entries and unparseable lines are counted and shown (never fatal) and the dashboard warns; it is
+  "Keep entries the safety caps would drop" (the list's name must be typed to confirm). Dropped entries and unparseable lines are counted and shown (never fatal) and the dashboard warns; it is
   critical when an allow list lost an entry wider than /8. The "server's own addresses" are the ones the panel saw (`SERVER_ADDR`) and
   stored in `lists/lists.json`: on an install where nothing was ever saved from the panel, only the private ranges are protected.
 - Changes apply when the compile finishes. Small lists compile in the save request; a big list (over 512 KiB of source)
@@ -136,7 +136,7 @@ connection, and then skips Redis for `breaker_ttl` (5 s).
 - IPv6: one list entry is a range, and a /64 or /48 entry blocks every host in it; the per-/64 grouping used by the rate
   counters does not apply here. The number of addresses in the table is shown for IPv4 only (IPv6 counts ranges).
 - A block list that covers the **operator's own address** is refused at save time (and so are private, loopback and
-  link-local ranges and the server's own address) unless "I know what I'm doing" is ticked. The panel only knows the
+  link-local ranges and the server's own address) unless "Keep entries the safety caps would drop" is ticked. The panel only knows the
   address it sees: an operator behind a proxy the panel does not trust can still lock themselves out. The kill switch
   (`guard.off`) is the way back in.
 
