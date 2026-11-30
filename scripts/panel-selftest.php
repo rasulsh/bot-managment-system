@@ -5889,5 +5889,15 @@ t_ok('log_skip_params is in Settings -> Log storage with label, help and tooltip
 if (!$GP_HAS_DOM) {
 	echo "NOTE: ext-dom was unavailable; the DOM-level XSS assertions did not run.\n";
 }
+// The operator's labels (analyzer/ground-truth.txt, written by panel/labels.php) are install-local data: the in-panel updater never overwrites,
+// deletes or restores them. Either list alone is enough (the installed update-protected.txt, or the .gitignore), and the file is not in the repository.
+$gt_rel = 'analyzer/ground-truth.txt';
+$gt_a = gp_upd_parse_patterns((string)file_get_contents(__DIR__ . '/../panel/update-protected.txt'));
+$gt_b = gp_upd_parse_patterns((string)file_get_contents(__DIR__ . '/../.gitignore'));
+t_ok('the updater protects analyzer/ground-truth.txt from update-protected.txt alone and from .gitignore alone (so a ZIP or a rollback never touches the operator labels)',
+	gp_upd_is_protected($gt_rel, $gt_a) && gp_upd_is_protected($gt_rel, $gt_b) && gp_upd_is_protected($gt_rel, gp_upd_patterns()));
+$gt_tracked = null;
+if (is_dir(__DIR__ . '/../.git') && function_exists('shell_exec')) { $gt_tracked = trim((string)shell_exec('git -C ' . escapeshellarg(dirname(__DIR__)) . ' ls-files -- analyzer/ground-truth.txt 2>/dev/null')); }
+t_ok('analyzer/ground-truth.txt is not tracked by git (so it is not in the release ZIP)', $gt_tracked === null || $gt_tracked === '');
 echo "PASS " . $GP_PASS . "  FAIL " . $GP_FAIL . "  SKIP " . $GP_SKIP . "\n";
 exit($GP_FAIL === 0 ? 0 : 1);
