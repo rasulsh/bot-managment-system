@@ -115,8 +115,13 @@ fi
 # Leftovers of an interrupted run: a half-written archive is never used.
 find "$LOG_DIR" -maxdepth 1 -type f -name 'guard-*.jsonl.gz.tmp' -mmin +30 -delete 2>/dev/null
 
-# The live file is the one with the newest date in its name (see the header): finished days are the older ones.
-NEWEST="$(find "$LOG_DIR" -maxdepth 1 -type f -name 'guard-????????.jsonl' -printf '%f\n' 2>/dev/null | sort | tail -1)"
+# The day files, as ONE plain-text listing (names only, one per line, oldest first), and the live file out of it. The loop below walks THIS
+# listing. It used to walk a second, different one (`find -print0 | sort -z` through a process substitution); on production that stream was
+# empty (skipped_live 0, compressed 0, no failure: the loop body never ran) although the line above, on the same directory, found the
+# live file. One listing, no NUL separators, no sort -z, no process substitution, no file descriptor: nothing but a variable in between.
+# Only real day names count (guard-YYYYMMDD.jsonl): a stray guard-backup01.jsonl is neither the live file nor a finished day.
+DAY_LIST="$(find "$LOG_DIR" -maxdepth 1 -type f -name 'guard-????????.jsonl' -printf '%f\n' 2>/dev/null | grep -E '^guard-[0-9]{8}\.jsonl$' | sort)"
+NEWEST="$(printf '%s\n' "$DAY_LIST" | tail -n 1)"
 
 # compress_day <plain file>: archive one finished day atomically. Returns 0 on success.
 compress_day() {
@@ -164,8 +169,12 @@ skip_notes=""
 # request that was in flight at midnight may still append to it. A day two or more days older than the live file is settled whatever
 # its modification time says: nothing legitimate writes there, and a stray touch (a backup tool, a restore, a clock step) must not keep a
 # 170 MB file uncompressed for ever. If a row does arrive later, compress_day merges it into the archive.
-while IFS= read -r -d '' f; do
-	name="$(basename "$f")"
+listed=0
+OLD_IFS="$IFS"; IFS=$'\n'; set -f      # split the listing on newlines only, never glob it
+for name in $DAY_LIST; do
+	IFS="$OLD_IFS"; set +f
+	listed=$((listed + 1))
+	f="$LOG_DIR/$name"
 	if [ "$name" = "$NEWEST" ]; then skipped_live=$((skipped_live + 1)); continue; fi
 	didx="$(day_index "$name")"
 	if [ -n "$didx" ] && [ -n "$NEWEST_IDX" ] && [ $((NEWEST_IDX - didx)) -ge 2 ]; then
@@ -180,7 +189,20 @@ while IFS= read -r -d '' f; do
 		fi
 	fi
 	if compress_day "$f"; then gzipped=$((gzipped + 1)); else failed=$((failed + 1)); fi
-done < <(find "$LOG_DIR" -maxdepth 1 -type f -name 'guard-????????.jsonl' -print0 | sort -z)
+	IFS=$'\n'; set -f
+done
+IFS="$OLD_IFS"; set +f
+
+# The check that would have caught production: afterwards every finished day that is still plain must be one that was reported as waiting.
+# Anything else means the loop did not do its job, and that is a FAILURE (exit 1, a job warning on the dashboard), never a quiet "ok".
+plain_left=0
+for name in $(find "$LOG_DIR" -maxdepth 1 -type f -name 'guard-????????.jsonl' -printf '%f\n' 2>/dev/null | grep -E '^guard-[0-9]{8}\.jsonl$'); do
+	[ "$name" = "$NEWEST" ] || plain_left=$((plain_left + 1))
+done
+if [ "$plain_left" -gt "$skipped_idle" ] && [ "$failed" -eq 0 ]; then
+	failed=$((failed + 1))
+	fail_notes="${fail_notes}${fail_notes:+; }$plain_left finished day file(s) are still plain but only $skipped_idle waited for the idle window ($listed listed, $gzipped compressed): the rotation did not look at them"
+fi
 
 # Anything named like a log that is not a regular file is reported, not touched.
 skipped=$(find "$LOG_DIR" -maxdepth 1 -name 'guard-*.jsonl' ! -type f -print | wc -l | tr -d ' ')
@@ -208,7 +230,10 @@ find "$LOG_DIR" -maxdepth 1 \( -name 'jobs-*.log.gz' -o -name 'jobs-errors-*.log
 # Retention follows the DAY in the name (guard-YYYYMMDD.jsonl.gz), not the time the archive was written: an archive made late by a
 # manual run is not kept for a further retention window. Other *.jsonl.gz names fall back to their modification time.
 deleted=0
-while IFS= read -r -d '' g; do
+OLD_IFS="$IFS"; IFS=$'\n'; set -f
+for gname in $(find "$LOG_DIR" -maxdepth 1 -type f -name '*.jsonl.gz' -printf '%f\n' 2>/dev/null | sort); do
+	IFS="$OLD_IFS"; set +f
+	g="$LOG_DIR/$gname"
 	gidx="$(day_index "$(basename "$g")")"
 	if [[ "$(basename "$g")" =~ ^guard-[0-9]{8}\.jsonl\.gz$ ]] && [ -n "$gidx" ] && [ -n "$TODAY_IDX" ]; then
 		[ $((TODAY_IDX - gidx)) -gt "$RETENTION_DAYS" ] || continue
@@ -216,7 +241,9 @@ while IFS= read -r -d '' g; do
 		[ -n "$(find "$g" -maxdepth 0 -mtime "+$RETENTION_DAYS" 2>/dev/null)" ] || continue
 	fi
 	if rm -f -- "$g"; then deleted=$((deleted + 1)); else failed=$((failed + 1)); fi
-done < <(find "$LOG_DIR" -maxdepth 1 -type f -name '*.jsonl.gz' -print0)
+	IFS=$'\n'; set -f
+done
+IFS="$OLD_IFS"; set +f
 [ "$deleted" -eq 0 ] || reasons="retention"
 
 # Size cap: delete the oldest daily archives until every guard-* file together

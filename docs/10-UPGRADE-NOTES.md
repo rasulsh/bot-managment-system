@@ -2,6 +2,11 @@
 
 What changed in each release and what to do about it. Newest first.
 
+## Hotfix (2026.11.41)
+
+* **What changed:** log rotation walks one plain-text listing of the day files (it used `find -print0 | sort -z` through a process substitution, which on production produced an empty list). A finished day that is still plain without having waited for the idle window now makes the run FAIL instead of reporting ok.
+* **Upgrade:** just update; the next run (or `bash scripts/guard-logrotate.sh` by hand) compresses the old days.
+
 ## Hotfix (2026.11.40)
 
 * **What changed:** see the CHANGELOG entry. The release ZIP no longer contains a `data/` folder (the 2026.11.38 updater refused it); the panel creates `data/` and `data/panel/` (0700, deny `.htaccess`) on the first request. Log rotation compresses every finished day on every run and reports which days waited and why; retention follows the date in the file name. The crontab check names a crontab line it could not understand.

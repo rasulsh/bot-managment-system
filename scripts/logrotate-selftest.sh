@@ -176,6 +176,34 @@ GV_PHP=/nonexistent GV_LOG_DIR="$L" GV_RETENTION_DAYS=10 bash "$ROT" > "$WORK/ou
 ok "an old plain day is compressed and then deleted by the SAME run when the retention window has passed (named day, not archive time)" "$(yes_if test ! -e "$L/guard-$(day 15).jsonl.gz" -a ! -e "$L/guard-$(day 15).jsonl" -a -f "$L/guard-$(day 5).jsonl.gz")"
 ok "...the marker counts the deletion" "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if d["deleted"]==1 and d["compressed"]==2 else 1)' "$L/.last-rotate" && echo 1 || echo 0)"
 
+# --- 8. 2026-11-30 production: the loop over the day files ran ZERO times (skipped_live 0, compressed 0, no failure) while the line that finds
+# the live file, on the same directory, worked. The two used different listings: `find -print0 | sort -z` through a process substitution
+# for the loop, `find -printf | sort` for the live file. A `sort` that does not understand -z (an old or reduced one, a wrapper on a shared
+# host) empties the first and leaves the second intact. The listing is now one plain-text stream, so that sort is never asked for -z.
+SHIM="$WORK/shim"; mkdir -p "$SHIM"
+cat > "$SHIM/sort" <<'SH'
+#!/bin/sh
+# a sort that rejects -z, as an old / reduced one does: prints an error and nothing else
+for a in "$@"; do case "$a" in -z|-*z*) echo "sort: invalid option -- 'z'" >&2; exit 2 ;; esac; done
+exec /usr/bin/sort "$@"
+SH
+chmod +x "$SHIM/sort"
+L="$WORK/logs14"; mkdir -p "$L"
+for n in 1 2 3 4; do mkfile "$L/guard-$(day "$n").jsonl" "$n" 64; done
+printf '{"live":1}\n' > "$L/guard-$(day 0).jsonl"
+PATH="$SHIM:$PATH" GV_PHP=/nonexistent GV_LOG_DIR="$L" bash "$ROT" > "$WORK/out16" 2>&1
+ok "with a sort that rejects -z every finished day is still compressed" "$(yes_if test -f "$L/guard-$(day 1).jsonl.gz" -a -f "$L/guard-$(day 2).jsonl.gz" -a -f "$L/guard-$(day 3).jsonl.gz" -a -f "$L/guard-$(day 4).jsonl.gz")"
+ok "...the live file is untouched and the marker names it" "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if d["compressed"]==4 and d["failures"]==0 and d["newest"]=="'"$(day 0)"'" else 1)' "$L/.last-rotate" && echo 1 || echo 0)"
+ok "...and the sort error never reaches the output (the script does not ask that sort for -z at all)" "$(grep -q "invalid option" "$WORK/out16" && echo 0 || echo 1)"
+
+# A name that only looks like a day (guard-backup01.jsonl) is neither the live file (it sorts after every digit) nor a day to compress.
+L="$WORK/logs15"; mkdir -p "$L"
+for n in 1 2; do mkfile "$L/guard-$(day "$n").jsonl" "$n" 16; done
+printf '{"live":1}\n' > "$L/guard-$(day 0).jsonl"
+printf 'x\n' > "$L/guard-backup01.jsonl"
+GV_PHP=/nonexistent GV_LOG_DIR="$L" bash "$ROT" > "$WORK/out17" 2>&1
+ok "a stray guard-backup01.jsonl is not taken for the live file: the real days are compressed" "$(yes_if test -f "$L/guard-$(day 1).jsonl.gz" -a -f "$L/guard-$(day 2).jsonl.gz" -a -f "$L/guard-backup01.jsonl" -a -f "$L/guard-$(day 0).jsonl")"
+
 echo
 echo "PASS $PASS  FAIL $FAIL"
 [ "$FAIL" -eq 0 ]

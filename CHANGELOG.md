@@ -4,6 +4,14 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.11.41
+
+Hotfix for 2026.11.40: log rotation still compressed nothing on production (Nov 30 03:40 and a manual run as the cron user).
+
+- **The loop over the day files never ran.** The result of that run (`compressed 0`, `skipped_live 0`, `skipped_idle 0`, exit 0, no failure) means the loop body was not entered once, not even for the live file, although the line above it found that file in the same directory. The two used different listings: the live file came from `find -printf | sort`, the loop from `find -print0 | sort -z` read through a process substitution. With a `sort` that does not accept `-z` (the script's output is then identical, byte for byte, to the production output) or a process substitution that yields nothing, the loop sees an empty stream and the run reports success. Both the loop and the retention loop now walk one plain-text listing held in a variable (no NUL separators, no `sort -z`, no process substitution, no extra file descriptor), restricted to real day names (`guard-YYYYMMDD.jsonl`; a stray `guard-backup01.jsonl` is neither the live file nor a day to compress). The exact production trace was not available when this was written; the cause above is the only difference between the listing that worked and the one that did not, and the fix removes the whole class.
+- **A quiet "ok" is no longer possible.** After the loop the script checks that every finished day file that is still plain was reported as waiting for the idle window; anything else is a failure (exit 1, a failed job on the dashboard, the reason in `failed_notes`).
+- Tests: `logrotate-selftest.sh` runs with a `sort` that rejects `-z` (fails on 2026.11.40, passes now) and with a stray non-date `guard-*.jsonl`.
+
 ## 2026.11.40
 
 Hotfix for 2026.11.39 (production runs 2026.11.38). Three things; nothing else changed.
