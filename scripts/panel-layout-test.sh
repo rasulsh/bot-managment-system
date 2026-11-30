@@ -56,7 +56,7 @@ for i in range(59, -1, -1):
                  'sf': 'navigate', 'al': 1, 'hc': 8, 'sc': 40 if bad else 0, 'esc': 40 if bad else 0, 'rs': ['UA_SCRIPT', 'SH_RULE:r1'] if bad else [], 'cd': 1, 'cdh': 1, 'cdd': 1, 'ciu': 1, 'ci': 1,
                  'rd': 0, 'hp': 0, 'bot': '', 'ref': '', 'botv': '', 'rep': 0, 'ml': -1, 'clf': -1, 'hold': 0, 'ovr': '', 'act': '403' if bad else 'allow', 'sh': 1 if bad else 0,
                  'cc': 'IR' if i % 2 else 'US', 'asn': 12880 if i % 2 else 15169, 'ms': 1.2})
-# Requests the monitoring exclusions leave out by default (2026.11.41): the panel's own page, an enforced allow list, the server itself.
+# Requests the monitoring exclusions leave out by default (2026.11.42): the panel's own page, an enforced allow list, the server itself.
 extra = []
 for k, (path, ip, rs) in enumerate([('/panel/index.php', '203.0.113.50', []), ('/panel/index.php', '203.0.113.50', []), ('/shop/pay', '192.0.2.5', ['IPL_ALLOW:partners-allow']),
                                     ('/shop/pay', '192.0.2.5', ['IPL_ALLOW:partners-allow']), ('/cron', '127.0.0.1', []), ('/cron', '127.0.0.1', [])]):
@@ -162,7 +162,7 @@ rc=0
 if [ -z "${UX_ONLY:-}" ]; then
 	LAYOUT_LOG_FILE="$WORK/bg/logs/guard-$(date +%Y%m%d).jsonl" node "$ROOT/scripts/panel-layout-test.js" "http://127.0.0.1:$PORT" /panel admin layout-pass-12345 "$SHOTS" layout-op op-layout-pass-12345 layout-demo demo-layout-pass-12345 || rc=1
 fi
-# 2026.11.41: the phone menu at 390 and 360 px, flags, monitoring exclusions, the Logs pager, the IP list editor (own file: scripts/panel-ux-test.js).
+# 2026.11.42: the phone menu at 390 and 360 px, flags, monitoring exclusions, the Logs pager, the IP list editor (own file: scripts/panel-ux-test.js).
 node "$ROOT/scripts/panel-ux-test.js" "http://127.0.0.1:$PORT" /panel admin layout-pass-12345 "$SHOTS" || rc=1
 exit $rc
 rc=$?

@@ -305,7 +305,7 @@ ok "a feed that fails (here: refused by the SSRF guard) makes the run failed, ex
 ok "...and the feed keeps its error and streak in lists/feeds.json (last good entries untouched)" "$(yes_if python3 -c 'import json,sys; f=json.load(open(sys.argv[1]))["feeds"][0]["st"]; sys.exit(0 if f["fail_streak"]==1 and "ssrf" in f["error"] else 1)' "$FD/lists/feeds.json")"
 unset GV_LISTS_DIR GV_OVERLAY GV_AUDIT
 
-echo "== crontab check started as root on an install that another user owns (2026.11.41): root's crontab is not read"
+echo "== crontab check started as root on an install that another user owns (2026.11.42): root's crontab is not read"
 if [ "$(id -u)" -eq 0 ]; then AS_ROOT=""; elif sudo -n true 2>/dev/null; then AS_ROOT="sudo -n"; else AS_ROOT="none"; fi
 if [ "$AS_ROOT" = none ] || ! id nobody >/dev/null 2>&1; then
 	echo "SKIP  needs root (or passwordless sudo) and a user called nobody"

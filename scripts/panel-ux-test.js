@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Panel UX test in a real browser (Playwright, headless Chromium): the 2026.11.41 additions.
+// Panel UX test in a real browser (Playwright, headless Chromium): the 2026.11.42 additions.
 //
 //   node scripts/panel-ux-test.js <BASE_URL> <panel-path> <user> <password> [screenshot-dir]
 //

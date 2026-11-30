@@ -2829,7 +2829,7 @@ t_ok('edit: without text the entries stay; the name, mode and note change; the T
 $edit2 = gp_iplists_save(array('id' => 'second', 'name' => 'Second renamed', 'mode' => 'monitor', 'enabled' => '1', 'text' => "192.0.2.128/25\n"), null, 'tester', '198.18.77.7');
 t_ok('edit: pasted text REPLACES the entries', $edit2['ok'] && file_get_contents($il_tmp . '/lists/second.txt') === "192.0.2.128/25\n");
 t_ok('edit: an unknown id is refused', gp_iplists_save(array('id' => 'nope', 'name' => 'x'), null, 'tester', '1.1.1.1')['msg'] === 'ipl_not_found');
-// ---- editor modes (Replace all / Add these / Remove these), the preview, the typed confirmation and the single-entry actions (2026.11.41)
+// ---- editor modes (Replace all / Add these / Remove these), the preview, the typed confirmation and the single-entry actions (2026.11.42)
 $em = function (array $p) { return gp_iplists_save(array_merge(array('id' => 'second', 'name' => 'Second renamed', 'mode' => 'monitor', 'enabled' => '1', 'note' => 'n'), $p), null, 'tester', '198.18.77.7'); };
 $em_src = function () use ($il_tmp) { return file_get_contents($il_tmp . '/lists/second.txt'); };
 $em_pv = $em(array('do' => 'preview', 'edit_mode' => 'add', 'text' => "192.0.2.128/25\n198.51.100.9\n198.51.100.10\n"));
@@ -3670,7 +3670,7 @@ t_ok('job state: a job that never ran and has no crontab entry (missing or disab
 $po_jobs = $healthy['jobs']; $po_jobs['report'] = gp_job_health_one('report', gp_job_defs()['report'], null, 0, 600, $jh_now); $po_jobs['geo'] = gp_job_health_one('geo', gp_job_defs()['geo'], null, 0, 600, $jh_now);
 list($po_hj, $po_ej) = $jh_render('dashboard', array('snapshot' => $po_snap, 'jobs' => $po_jobs), array('cron' => $po_cron));
 t_ok('dashboard System, Background jobs: the report job without a crontab entry reads "not scheduled", the scheduled one that never ran still reads "never ran"', !$po_ej && preg_match('/data-job-state="unscheduled">not scheduled<.{0,400}?/s', $po_hj) === 1 && substr_count($po_hj, 'data-job-state="unscheduled"') === 1 && strpos($po_hj, 'data-job-state="never">never ran<') !== false);
-// Job health: neutral states and informational warnings (2026.11.41)
+// Job health: neutral states and informational warnings (2026.11.42)
 $nj_def = gp_job_defs();
 $nj_first = $jh_now - 600;                                           // the panel first saw the job 10 minutes ago
 $nj_a = gp_job_health_one('nightly', $nj_def['nightly'], null, 0, 86400, $jh_now, 0, $nj_first);
@@ -5590,7 +5590,7 @@ foreach ((array)glob($pp_dir . '/{,.}*', GLOB_BRACE) as $pp_f) { if (is_file($pp
 @rmdir($pp_dir);
 
 // ======================================================================================================================================
-// 2026.11.41: "would act if enforced", the monitoring exclusions, flags, cookies, the log storage card
+// 2026.11.42: "would act if enforced", the monitoring exclusions, flags, cookies, the log storage card
 // ======================================================================================================================================
 $wa_acts = array('blk' => 'block', 'chl' => 'challenge', 'cap' => 'captcha', 'lg' => 'log');
 $wa_cases = array(   // the same cases as analyzer/selftest.py: one definition in two languages

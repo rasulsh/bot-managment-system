@@ -218,7 +218,7 @@ def kpi_counts(rows):
             out['allowed'] += 1
         # would_act: something that is switched off (a monitored rule or block list, the rate limit, the score block) would have acted on
         # this request (analyzer/wouldact.py). no_token: the built-in check page that monitor mode never serves, so nobody holds a token;
-        # it was counted as "would act" until 2026.11.41 and is 90 % of the requests of an install in monitor mode.
+        # it was counted as "would act" until 2026.11.42 and is 90 % of the requests of an install in monitor mode.
         if wouldact_mod.would_act(row):
             out['would_act'] += 1
         elif shadow and act == 'challenge':

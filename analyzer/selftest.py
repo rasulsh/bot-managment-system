@@ -4376,12 +4376,12 @@ ok('nightly: rows but NO device id (devices_scored 0) and the classifier waiting
    and any('classifier waiting for labels' in n for n in jobreport_nt.parse_notes(err_dl)))
 
 notes_dl = jobreport_nt.parse_notes(err_dl)
-ok('nightly (2026.11.41): a run with rows but no device id says WHY no ml / clf / reputation verdict can be written (they are per device and no token was ever issued): an informational note, never a warning',
+ok('nightly (2026.11.42): a run with rows but no device id says WHY no ml / clf / reputation verdict can be written (they are per device and no token was ever issued): an informational note, never a warning',
    any(n.startswith('no verdicts can be written yet') and 'device id' in n for n in notes_dl) and not [w for w in w_dl if 'verdict' in w.lower()])
-ok('nightly (2026.11.41): EVERY run reports what it did, trained or not (it used to report only a training run): devices scored 0, identities without a device, verdicts written, whether the live models loaded, and why ml_samples is 0',
+ok('nightly (2026.11.42): EVERY run reports what it did, trained or not (it used to report only a training run): devices scored 0, identities without a device, verdicts written, whether the live models loaded, and why ml_samples is 0',
    isinstance(_res_dl, dict) and _res_dl.get('devices_scored') == 0 and _res_dl.get('identities_without_device', 0) > 0 and _res_dl.get('ml_verdicts_written') == 0 and _res_dl.get('clf_verdicts_written') == 0
    and 'ml_model_loaded' in _res_dl and _res_dl.get('ml_samples') == 0 and 'no training this run' in str(_res_dl.get('ml_note')) and 'reputation_written' in _res_dl)
-ok('nightly (2026.11.41): with device ids there is no such note and the result counts the devices', not any('no verdicts can be written' in n for n in notes_nt) and isinstance(res_nt, dict) and res_nt.get('devices_scored', 0) > 0)
+ok('nightly (2026.11.42): with device ids there is no such note and the result counts the devices', not any('no verdicts can be written' in n for n in notes_nt) and isinstance(res_nt, dict) and res_nt.get('devices_scored', 0) > 0)
 
 # the entry points do not write bytecode and a loose __pycache__ is removed by the next run
 ok('every analyzer entry point sets sys.dont_write_bytecode and umask 022 when run as a script',
