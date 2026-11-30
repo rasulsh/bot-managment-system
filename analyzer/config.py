@@ -264,6 +264,10 @@ def load(path=None):
     # The guard names its daily files by PHP's date; every day this analyzer picks (read_lines, the store, the rule hits) follows it.
     cfg['php_timezone'] = bridge.php_timezone(php=bridge.php_binary(cfg), config_path=cfg.get('guard_config_path') or None)
     logs.configure_timezone(cfg['php_timezone'])
+    mon = bridge.monitor_settings(php=bridge.php_binary(cfg), config_path=cfg.get('guard_config_path') or None)
+    cfg['monitor_settings'] = mon.get('monitor') or {}
+    cfg['server_addresses'] = mon.get('server_addresses') or []
+    cfg['panel_prefix'] = mon.get('panel_prefix') or ''
     cfg['bot_suffixes'] = botverify.clean_suffixes(cfg.get('bot_suffixes'), warn=lambda text: print('WARN: ' + text, file=sys.stderr))
     return validate(cfg)
 

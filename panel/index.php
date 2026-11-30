@@ -28,6 +28,8 @@ require_once __DIR__ . '/ui.php';
 require_once __DIR__ . '/reasons.php';
 require_once __DIR__ . '/overrides.php';
 require_once __DIR__ . '/live.php';
+require_once __DIR__ . '/flags.php';
+require_once __DIR__ . '/logpage.php';
 require_once __DIR__ . '/dash.php';
 require_once __DIR__ . '/health.php';
 require_once __DIR__ . '/geo.php';
@@ -320,14 +322,32 @@ switch ($gp_route) {
 
 	case 'logs':
 		$filter = gp_logs_filter_from_request();
-		$page = gp_log_query($filter, (int)($_GET['cursor'] ?? 0),
-			(int)($_GET['limit'] ?? 50));
+		// The day (YYYYMMDD or YYYY-MM-DD), the page size, the position (pos / dir: byte offsets, so a page can be shared) and a time to jump to.
+		$ldays = gp_logp_dates(400);
+		$lday = preg_replace('/\D/', '', (string)($filter['date'] ?? ''));
+		if (strlen($lday) !== 8) { $lday = $ldays ? $ldays[0] : date('Ymd'); }
+		$filter['date'] = $lday;
+		$lsize = gp_logp_size($_GET['n'] ?? ($_GET['limit'] ?? 50));
+		$lopts = array();
+		if (isset($_GET['first'])) { $lopts = array('pos' => 0, 'dir' => 'fwd'); }
+		elseif (isset($_GET['pos']) && is_string($_GET['pos']) && ctype_digit($_GET['pos']) && strlen($_GET['pos']) <= 12) { $lopts = array('pos' => (int)$_GET['pos'], 'dir' => (($_GET['dir'] ?? '') === 'fwd') ? 'fwd' : 'back'); }
+		elseif (isset($_GET['cursor']) && is_string($_GET['cursor']) && ctype_digit($_GET['cursor']) && (int)$_GET['cursor'] > 0) {       // the old link: bytes from the end
+			$lf = gp_logp_find($lday); $lopts = array('pos' => max(0, ($lf ? $lf['size'] : 0) - (int)$_GET['cursor']), 'dir' => 'back');
+		}
+		$ljump = is_string($_GET['t'] ?? null) ? trim($_GET['t']) : '';
+		if (preg_match('/^([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/', $ljump, $jm)) {
+			$jts = gp_live_parse_time(substr($lday, 0, 4) . '-' . substr($lday, 4, 2) . '-' . substr($lday, 6, 2) . 'T' . sprintf('%02d:%02d:%02d', (int)$jm[1], (int)$jm[2], isset($jm[3]) ? (int)$jm[3] : 0));
+			if ($jts > 0) { $lopts = array('jump' => $jts); }
+		}
+		$lmctx = gp_monitor_ctx();
+		$lhide = gp_monitor_apply($_GET, $lmctx['logs_default']);
+		$page = gp_logp_page($filter, $lday, $lsize, $lopts, $lhide ? $lmctx : null);
 		if (($_GET['export'] ?? '') === 'csv') {
 			gp_logs_export_csv($page[0]);
 		}
 		gp_render('logs', array(
 			'filter' => $filter, 'rows' => $page[0], 'meta' => $page[1],
-			'dates' => gp_log_dates(),
+			'dates' => $ldays, 'size' => $lsize, 'hide' => $lhide, 'jump' => $ljump,
 			'pipeline' => $page[0] ? null : gp_pipeline_status(),
 		));
 

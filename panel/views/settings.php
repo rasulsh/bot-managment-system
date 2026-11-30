@@ -18,6 +18,7 @@ $groups = array(
 	'strings'  => array('set_group_strings', 'set_group_strings_sub', array('strings.lang', 'strings.dir', 'strings.title', 'strings.sub',
 		'strings.noscript', 'strings.failed', 'strings.nocookie', 'strings.retry', 'strings.cap_title', 'strings.cap_sub', 'strings.cap_label', 'strings.cap_submit',
 		'strings.cap_new', 'strings.cap_wrong', 'strings.cap_failed', 'strings.cap_expired')),
+	'monitor'  => array('set_group_monitor', 'set_group_monitor_sub', array('monitor.hide_panel', 'monitor.hide_server', 'monitor.server_ips', 'monitor.hide_allow', 'monitor.allow_lists', 'monitor.hide_exempt', 'monitor.hide_crawlers', 'monitor.logs_default')),
 	'holdout'  => array('set_group_holdout', '', array('holdout_pct', 'capture_outcomes')),
 	'paths'    => array('set_group_paths', '', array('exempt_paths', 'exempt_params', 'exempt_params_paths', 'honeypot_path', 'honeypot_ip_ttl')),
 	'network'  => array('set_group_network', '', array('cdn_ranges', 'cdn_ranges_feed')),

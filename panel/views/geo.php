@@ -189,7 +189,7 @@ $mb = function ($b) { return $b >= 1048576 ? sprintf('%.1f MiB', $b / 1048576) :
 	<?php elseif ($test !== null): ?>
 	<div class="gp-note" role="status">
 		<dl class="gp-dl">
-			<dt><?= gp_e(gp_t('geo_cc')) ?></dt><dd class="gp-mono"><?= gp_e($test['cc'] !== '' ? $test['cc'] : gp_t('geo_unknown')) ?></dd>
+			<dt><?= gp_e(gp_t('geo_cc')) ?></dt><dd class="gp-mono"><?= $test['cc'] !== '' ? gp_flag_html($test['cc']) : gp_e(gp_t('geo_unknown')) ?></dd>
 			<dt><?= gp_e(gp_t('geo_asn')) ?></dt><dd class="gp-mono"><?= gp_e($test['asn'] > 0 ? 'AS' . $test['asn'] : gp_t('geo_unknown')) ?></dd>
 		</dl>
 		<?php if ($test['winner']): $w = $test['winner']; ?>

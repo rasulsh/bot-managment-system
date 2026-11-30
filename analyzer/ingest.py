@@ -41,6 +41,7 @@ import zlib
 
 from analyzer import fsmode
 from analyzer import logs as logs_mod
+from analyzer import exclusions as exclusions_mod
 from analyzer import wouldact as wouldact_mod
 
 STORE_VERSION = 2                # 2: the hourly cells hold the new "would act" definition (analyzer/wouldact.py) and rows carry tl; a v1 store is rebuilt once
@@ -366,7 +367,7 @@ class _DayWriter(object):
         self.count = 0
 
 
-def _ingest_day(p, state, log_dir, day, now, stats):
+def _ingest_day(p, state, log_dir, day, now, stats, xfp=''):
     """Bring one source day up to date. Returns nothing; state and the store are updated in place."""
     daystr = _daystr(day)
     files = _day_files_for(log_dir, day)
@@ -479,7 +480,7 @@ def _day_of(name):
     return None, None
 
 
-def _prune(p, state, now, rowstore_hours, ingest_days):
+def _prune(p, state, now, rowstore_hours, ingest_days, excl=None):
     """Hours older than the row store keep only their bucket (daily/<day>.json); days older than the ingest window go entirely."""
     from analyzer import snapshot as snapshot_mod
     edge = int(now) // HOUR - int(rowstore_hours) + 1

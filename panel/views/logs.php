@@ -5,6 +5,7 @@
 // was written by the clients this system is fighting. Every single value goes
 // through gp_e(). There is no field here that is "safe".
 $f = is_array($filter) ? $filter : array();
+$f_filtered = (bool)array_diff_key($f, array('date' => 1));
 $act_options = array('') + gp_field_options('act');
 $ipl_names = array_map(function ($l) { return (string)$l['id']; }, function_exists('gp_iplists_state') ? gp_iplists_state()['lists'] : array());
 $reason_options = array('' => '') + gp_reason_options();
@@ -23,7 +24,12 @@ $dash = '—';
 		<span><?= gp_e(gp_t('logs_scanned')) ?>: <?= gp_e(gp_latin((int)$meta['scanned_lines'])) ?></span>
 		<span class="gp-sep">·</span>
 		<span><?= gp_e(gp_t('logs_shown')) ?>: <?= gp_e(gp_latin(count($rows))) ?></span>
+		<?php if ($rows && !empty($meta['to'])): ?>
+		<span class="gp-sep">·</span>
+		<span data-logs="range"><?= gp_e(sprintf(gp_t('logs_range'), gp_num((int)$meta['from']), gp_num((int)$meta['to']), gp_num($f_filtered ? $meta['filtered_total'] : $meta['total']))) ?></span>
+		<?php endif; ?>
 	</p>
+	<?php if (!empty($meta['gz'])): ?><p class="gp-note" data-logs="gz" role="status"><?= gp_e(gp_t('logs_gz_note')) ?></p><?php endif; ?>
 </div>
 
 <?php
@@ -73,16 +79,22 @@ $chips = gp_filter_chips($f, array_map(function ($d) { return gp_t($d[0]); }, $f
 <form method="get" action="index.php" class="gp-card gp-form">
 	<input type="hidden" name="r" value="logs">
 	<div class="gp-filters gp-filters-3">
+		<?php $day_iso = substr((string)($f['date'] ?? ''), 0, 4) . '-' . substr((string)($f['date'] ?? ''), 4, 2) . '-' . substr((string)($f['date'] ?? ''), 6, 2); ?>
 		<label class="gp-field">
 			<span class="gp-label"><?= gp_e(gp_t('logs_date')) ?><?= gp_tip('flt_date') ?></span>
-			<select class="gp-input gp-ltr" name="date">
-				<?php foreach ($dates as $d): ?>
-				<option value="<?= gp_e($d) ?>" <?= (($f['date'] ?? '') === $d) ? 'selected' : '' ?>>
-					<?= gp_e(substr($d, 0, 4) . '-' . substr($d, 4, 2) . '-' . substr($d, 6, 2)) ?>
-				</option>
-				<?php endforeach; ?>
+			<input class="gp-input gp-ltr" type="date" name="date" value="<?= gp_e($day_iso) ?>"<?= $dates ? ' min="' . gp_e(substr($dates[count($dates) - 1], 0, 4) . '-' . substr($dates[count($dates) - 1], 4, 2) . '-' . substr($dates[count($dates) - 1], 6, 2)) . '" max="' . gp_e(substr($dates[0], 0, 4) . '-' . substr($dates[0], 4, 2) . '-' . substr($dates[0], 6, 2)) . '"' : '' ?> data-logs="day">
+		</label>
+		<label class="gp-field">
+			<span class="gp-label"><?= gp_e(gp_t('logs_jump')) ?><?= gp_tip('logs_jump') ?></span>
+			<input class="gp-input gp-ltr" type="time" name="t" step="60" value="<?= gp_e((string)($jump ?? '')) ?>" placeholder="14:30" data-logs="jump">
+		</label>
+		<label class="gp-field">
+			<span class="gp-label"><?= gp_e(gp_t('logs_page_size')) ?></span>
+			<select class="gp-input gp-ltr" name="n" data-logs="size">
+				<?php foreach (gp_logp_sizes() as $psz): ?><option value="<?= (int)$psz ?>"<?= (int)$size === $psz ? ' selected' : '' ?>><?= (int)$psz ?></option><?php endforeach; ?>
 			</select>
 		</label>
+		<input type="hidden" name="x" value="<?= !empty($hide) ? '1' : '0' ?>">
 		<?php foreach (array('act', 'method', 'ip', 'path', 'ua', 'status', 'cc') as $k) { echo $flt_field($k); } ?>
 	</div>
 
@@ -116,6 +128,38 @@ $chips = gp_filter_chips($f, array_map(function ($d) { return gp_t($d[0]); }, $f
 	<?= gp_filter_chips_html($chips) ?>
 </form>
 
+<?php
+// Position links: byte offsets (pos / dir) in the URL, so a page can be shared and reloaded. Newer / Older continue exactly where this page's
+// scan stopped; First / Last of the day jump to its ends.
+$lq = function (array $extra) use ($f, $size, $hide) { return gp_e(gp_logs_qs($f, array_merge(array('n' => (int)$size, 'x' => !empty($hide) ? '1' : '0'), $extra))); };
+$nav_html = function ($where) use ($lq, $meta, $rows) {
+	ob_start(); ?>
+	<nav class="gp-logs-nav" aria-label="<?= gp_e(gp_t('logs_pager')) ?>" data-logs="nav-<?= gp_e($where) ?>">
+		<a class="gp-btn gp-btn-ghost gp-btn-sm" data-logs="first" href="<?= $lq(array('first' => 1)) ?>"><?= gp_e(gp_t('logs_first')) ?></a>
+		<?php if ($meta['older_pos'] !== null): ?><a class="gp-btn gp-btn-ghost gp-btn-sm" data-logs="older" rel="next" href="<?= $lq(array('pos' => (int)$meta['older_pos'], 'dir' => 'back')) ?>"><?= gp_e(gp_t('logs_older')) ?></a>
+		<?php else: ?><span class="gp-btn gp-btn-ghost gp-btn-sm gp-btn-off" aria-disabled="true"><?= gp_e(gp_t('logs_older')) ?></span><?php endif; ?>
+		<?php if ($meta['newer_pos'] !== null): ?><a class="gp-btn gp-btn-ghost gp-btn-sm" data-logs="newer" rel="prev" href="<?= $lq(array('pos' => (int)$meta['newer_pos'], 'dir' => 'fwd')) ?>"><?= gp_e(gp_t('logs_newer')) ?></a>
+		<?php else: ?><span class="gp-btn gp-btn-ghost gp-btn-sm gp-btn-off" aria-disabled="true"><?= gp_e(gp_t('logs_newer')) ?></span><?php endif; ?>
+		<a class="gp-btn gp-btn-ghost gp-btn-sm" data-logs="last" href="<?= $lq(array()) ?>"><?= gp_e(gp_t('logs_last')) ?></a>
+	</nav>
+	<?php return ob_get_clean();
+};
+$mctx_v = gp_monitor_ctx();
+$any_sel = (bool)$mctx_v['select'];
+?>
+<?php if ($any_sel): ?>
+<p class="gp-note" data-logs="hidden-chip" role="status">
+	<?php if (!empty($hide)): ?>
+		<?= gp_e(sprintf(gp_t('mon_hidden_logs'), gp_num((int)$meta['hidden']))) ?>
+		<a href="<?= $lq(array('x' => '0')) ?>" data-logs="show-hidden"><?= gp_e(gp_t('mon_show')) ?></a>
+		<?php if (!empty($meta['hidden_by'])): ?><span class="gp-help">(<?= gp_e(implode(', ', array_map(function ($k, $n) { return gp_t('mon_cat_' . $k) . ' ' . gp_num($n); }, array_keys($meta['hidden_by']), $meta['hidden_by']))) ?>)</span><?php endif; ?>
+	<?php else: ?>
+		<?= gp_e(gp_t('mon_shown_logs')) ?> <a href="<?= $lq(array('x' => '1')) ?>" data-logs="hide-hidden"><?= gp_e(gp_t('mon_hide')) ?></a>
+	<?php endif; ?>
+	<a class="gp-link" href="index.php?r=settings#set-monitor"><?= gp_e(gp_t('mon_settings')) ?></a>
+</p>
+<?php endif; ?>
+<?= $nav_html('top') ?>
 <?php if (!empty($meta['capped'])): ?>
 <div class="gp-note gp-note-strong"><?= gp_e(gp_t('logs_capped')) ?></div>
 <?php endif; ?>
@@ -173,7 +217,7 @@ $chips = gp_filter_chips($f, array_map(function ($d) { return gp_t($d[0]); }, $f
 				<span class="gp-log-path"><?= gp_e($row['p'] ?? '') ?></span>
 			</div>
 			<div class="gp-log-ip gp-ltr"><?= gp_e($row['ip'] ?? '') ?>
-				<?php if ((string)($row['cc'] ?? '') !== ''): ?><span class="gp-badge gp-badge-off" title="<?= gp_e(gp_t('geo_cc')) ?>"><?= gp_e($row['cc']) ?></span><?php endif; ?></div>
+				<?php if ((string)($row['cc'] ?? '') !== ''): ?><span class="gp-badge gp-badge-off" data-cc><?= gp_flag_html((string)$row['cc']) ?></span><?php endif; ?></div>
 			<div class="gp-log-score gp-ltr"
 				title="<?= gp_e(gp_t('logs_sc')) ?> / <?= gp_e(gp_t('logs_esc')) ?>">
 				<?php if ($sc !== $esc): ?><span class="gp-log-base"><?= gp_e(gp_latin($sc)) ?> →</span><?php endif; ?>
@@ -341,11 +385,5 @@ $chips = gp_filter_chips($f, array_map(function ($d) { return gp_t($d[0]); }, $f
 	<?php endforeach; ?>
 </div>
 
-<?php if (!empty($meta['next_cursor'])): ?>
-<div class="gp-row-head" style="justify-content:center">
-	<a class="gp-btn gp-btn-ghost"
-		href="<?= gp_e(gp_logs_qs($f, array('cursor' => (int)$meta['next_cursor']))) ?>">
-		<?= gp_e(gp_t('logs_next')) ?></a>
-</div>
-<?php endif; ?>
+<?= $nav_html('bottom') ?>
 <?php endif; ?>

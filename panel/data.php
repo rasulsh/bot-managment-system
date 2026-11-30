@@ -672,7 +672,13 @@ function gp_note_panel_prefix($script_name = null, $allow_cli = false) {
 		$prefix = gp_panel_prefix_of($script_name === null ? (isset($_SERVER['SCRIPT_NAME']) ? (string)$_SERVER['SCRIPT_NAME'] : '') : $script_name);
 		if ($prefix === '') { return false; }
 		$cfg = gv_cfg_load();
-		if (empty($cfg['log_skip_panel']) || (string)$cfg['log_dir'] === '' || !is_dir((string)$cfg['log_dir'])) { return false; }
+		if ((string)$cfg['log_dir'] === '' || !is_dir((string)$cfg['log_dir'])) { return false; }
+		// .panel-prefix: the same prefix for the monitoring exclusions ("hide the panel's own requests", Dashboard / Live / Logs), whether or not
+		// the guard skips them; .panel-path (below) is what the GUARD reads, and only while log_skip_panel is on.
+		$pfile = rtrim((string)$cfg['log_dir'], '/\\') . '/.panel-prefix';
+		$pcur = @file_get_contents($pfile, false, null, 0, 202);
+		if (!is_string($pcur) || trim($pcur) !== $prefix) { @file_put_contents($pfile, $prefix . "\n", LOCK_EX); }
+		if (empty($cfg['log_skip_panel'])) { return false; }
 		$file = rtrim((string)$cfg['log_dir'], '/\\') . '/.panel-path';
 		$cur = @file_get_contents($file, false, null, 0, 202);
 		if (is_string($cur) && trim($cur) === $prefix) { return true; }

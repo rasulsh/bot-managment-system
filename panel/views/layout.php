@@ -103,6 +103,10 @@
 			$gp_top .= '<div class="gp-flash gp-flash-' . gp_e($gp_m['kind']) . '" role="' . ($gp_m['kind'] === 'error' ? 'alert' : 'status') . '">' . gp_e($gp_m['message']) . '</div>';
 		}
 		if ($gp_top !== '') { echo '<div class="gp-msg" id="msg-top" tabindex="-1" data-gp-msg>' . $gp_top . '</div>'; }
+		// A page that shows a country flag loads the flag stylesheet (one versioned file, cached for a year); the others never fetch it.
+		if (!empty($GLOBALS['gp_flags_used']) && function_exists('gp_flags_css_url')): ?>
+		<link rel="stylesheet" href="<?= gp_e(gp_flags_css_url()) ?>" data-flags>
+		<?php endif;
 		echo $gp_view_html;
 		?>
 

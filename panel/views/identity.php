@@ -137,6 +137,7 @@ $v = is_array($verdicts) ? $verdicts : array();
 			<div class="gp-row-meta">
 				<span><?= gp_e(gp_t('logs_sc')) ?>: <?= gp_num((int)($row['sc'] ?? 0)) ?></span>
 				<span><?= gp_e(gp_t('logs_esc')) ?>: <?= gp_num((int)($row['esc'] ?? 0)) ?></span>
+				<?php if ((string)($row['cc'] ?? '') !== ''): ?><span data-cc><?= gp_flag_html((string)$row['cc']) ?></span><?php endif; ?>
 				<?php foreach ((array)($row['rs'] ?? array()) as $reason): ?>
 					<?= gp_reason_badge($reason) ?>
 				<?php endforeach; ?>

@@ -2,6 +2,7 @@
 // Live requests. The page is a shell: everything on screen comes from index.php?r=live&poll=1 (JSON), polled by the script at the
 // bottom. EVERY value that reaches the screen is a log field written by a client (User-Agent, path, query): the script puts it in
 // with textContent and never as markup, and links only to same-site addresses.
+$GLOBALS['gp_flags_used'] = true;                  // the flags are drawn by the script: the layout adds flags.css
 $f = isset($req['filter']) && is_array($req['filter']) ? $req['filter'] : array();
 $ipl_names = array_map(function ($l) { return (string)$l['id']; }, function_exists('gp_iplists_state') ? gp_iplists_state()['lists'] : array());
 $flt = array(
@@ -44,6 +45,7 @@ foreach (array('logs_time', 'logs_act', 'logs_request', 'logs_ip', 'logs_device'
 $cfg = array(
 	'tzOffset' => (int)date('Z'), 'labels' => $labels, 'canQuick' => $can_quick, 'csrf' => $can_quick ? gp_csrf_token() : '',
 	'quick' => array_map(function ($k, $spec) { return array('key' => $k, 'label' => gp_t($spec[2])); }, array_keys(gp_quick_specs()), array_values(gp_quick_specs())),
+	'flags' => array('names' => gp_country_names()),
 	'quickWho' => array('ip' => gp_t('ovr_q_ip'), 'dev' => gp_t('ovr_q_dev'), 'custom' => gp_t('ovr_q_custom')),
 	'fieldNames' => array('act' => gp_field_name('act'), 'tok' => gp_field_name('tok'), 'ovr' => gp_field_name('ovr'), 'botv' => gp_field_name('botv'), 'sh' => gp_field_name('sh'),
 		'hold' => gp_field_name('hold'), 'cap' => gp_field_name('cap'), 'tl' => gp_field_name('tl')),
@@ -95,6 +97,14 @@ $cfg = array(
 			</select>
 		</div>
 	</div>
+	<?php $mctx_l = gp_monitor_ctx(); $hide_l = !isset($req['hide']) || !empty($req['hide']); ?>
+	<?php if ($mctx_l['select']): ?>
+	<div class="gp-field" data-live="exclusions">
+		<input type="hidden" name="x" id="live-x" value="<?= $hide_l ? '1' : '0' ?>">
+		<label class="gp-check"><input type="checkbox" id="live-x-chk" <?= $hide_l ? 'checked' : '' ?>> <span><?= gp_e(gp_t('mon_live_hide')) ?></span></label>
+		<span class="gp-help" data-live="hidden-chip" role="status"><span id="live-hidden-n">0</span> <?= gp_e(gp_t('mon_live_hidden')) ?> <a href="index.php?r=settings#set-monitor"><?= gp_e(gp_t('mon_settings')) ?></a></span>
+	</div>
+	<?php endif; ?>
 	<fieldset class="gp-field gp-fieldset">
 		<legend class="gp-label"><?= gp_e(gp_t('live_show')) ?><?= gp_tip('live_show') ?></legend>
 		<div class="gp-live-toggles">
@@ -152,12 +162,20 @@ $cfg = array(
 (function () {
 	'use strict';
 	var cfg = JSON.parse(document.getElementById('live-cfg').textContent);
-	var L = cfg.labels;
+	var L = cfg.labels; L.flagCfg = cfg.flags;
 	var $ = function (id) { return document.getElementById(id); };
 	var form = $('live-form'), rowsEl = $('live-rows'), emptyEl = $('live-empty'), stateEl = $('live-state');
 	var CLASSES = ['allowed', 'challenged', 'captcha', 'blocked', 'ratelimited', 'monitor'];
 	var st = { cursor: null, rows: [], byRid: {}, reasons: {}, timer: null, busy: false, gen: 0, userPaused: false, hover: false, hidden: document.hidden, done: false, err: false, watch: [], selected: null, lastPoll: 0 };
 
+	// A country: the local flag (lazy, decorative) and the code as text; the name is the title. No flag file for the code = the text alone.
+	function ccNode(code, cls) {
+		var c = String(code || '').toLowerCase(), box = el('span', (cls || '') + ' gp-cc'), names = (L.flagCfg && L.flagCfg.names) || {};
+		box.title = names[c] || String(code).toUpperCase();
+		if (/^[a-z]{2}$/.test(c) && names[c]) { var f = el('span', 'gp-flag gp-flag-' + c); f.setAttribute('aria-hidden', 'true'); box.appendChild(f); box.appendChild(document.createTextNode(' ')); }
+		box.appendChild(el('span', 'gp-cc-code', String(code).toUpperCase()));
+		return box;
+	}
 	function el(tag, cls, text) { var e = document.createElement(tag); if (cls) { e.className = cls; } if (text !== undefined && text !== null) { e.textContent = String(text); } return e; }
 	function svgEl(tag, attrs) { var e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (var k in attrs) { e.setAttribute(k, attrs[k]); } return e; }
 	function pad(n) { return (n < 10 ? '0' : '') + n; }
@@ -223,6 +241,8 @@ $cfg = array(
 	function handle(d) {
 		if (!d || !d.ok) { st.err = false; stateEl.textContent = L.live_err_window; st.done = true; return; }
 		st.cursor = d.cursor; st.lastPoll = d.now;
+		st.hid = (st.hid || 0) + (d.hidden || 0);
+		var hn = $('live-hidden-n'); if (hn) { hn.textContent = String(st.hid); }
 		for (var k in (d.reasons || {})) { st.reasons[k] = d.reasons[k]; }
 		var oc = d.outcomes || {};
 		for (var rid in oc) { var row = st.byRid[rid]; if (row) { row.st = oc[rid].st; row.by = oc[rid].by; row.dur = oc[rid].dur; if (row._el) { fillStatus(row); } } }
@@ -267,7 +287,7 @@ $cfg = array(
 		act.appendChild(ab); if (r.w) { act.appendChild(el('span', 'gp-badge gp-badge-info', L.live_watched)); }
 		e.appendChild(act);
 		var req = el('span', 'gp-live-req gp-ltr'); req.appendChild(el('span', 'gp-log-method', r.m || '')); req.appendChild(document.createTextNode(' ')); req.appendChild(el('span', 'gp-live-path', r.p || '')); e.appendChild(req);
-		var ip = el('span', 'gp-live-ip gp-ltr', r.ip || ''); if (r.cc) { ip.appendChild(document.createTextNode(' ')); ip.appendChild(el('span', 'gp-badge gp-badge-off', r.cc)); } e.appendChild(ip);
+		var ip = el('span', 'gp-live-ip gp-ltr', r.ip || ''); if (r.cc) { ip.appendChild(document.createTextNode(' ')); ip.appendChild(ccNode(r.cc, 'gp-badge gp-badge-off')); } e.appendChild(ip);
 		e.appendChild(el('span', 'gp-live-dev gp-mono gp-ltr', r.dev ? String(r.dev).slice(0, 10) : '—'));
 		var rs = el('span', 'gp-live-rs'); (r.rs || []).forEach(function (c) { if (typeof c === 'string') { rs.appendChild(badgeFor(c)); } }); e.appendChild(rs);
 		e.appendChild(el('span', 'gp-live-score gp-ltr', (r.esc !== undefined ? r.esc : r.sc) + ''));
@@ -330,7 +350,7 @@ $cfg = array(
 			var sec = el('div', 'gp-live-top-sec'); sec.appendChild(el('div', 'gp-label', L[d[1]]));
 			arr.forEach(function (x) {
 				var b = el('button', 'gp-live-top-i', ''); b.type = 'button';
-				b.appendChild(el('span', 'gp-live-top-v gp-mono gp-ltr', String(x[0]).slice(0, 60))); b.appendChild(el('span', 'gp-live-top-n', x[1]));
+				b.appendChild(d[0] === 'cc' ? ccNode(x[0], 'gp-live-top-v gp-mono gp-ltr') : el('span', 'gp-live-top-v gp-mono gp-ltr', String(x[0]).slice(0, 60))); b.appendChild(el('span', 'gp-live-top-n', x[1]));
 				b.title = String(x[0]); b.addEventListener('click', function () { addFilter(d[0], x[0]); });
 				sec.appendChild(b);
 			});
@@ -407,11 +427,13 @@ $cfg = array(
 
 	// ---- controls
 	function whenModes() { var m = mode(); Array.prototype.forEach.call(form.querySelectorAll('[data-live-when]'), function (e) { e.hidden = e.getAttribute('data-live-when') !== m; }); }
-	function reset() { st.gen++; st.cursor = null; st.rows = []; st.byRid = {}; st.done = false; st.err = false; st.busy = false; rowsEl.textContent = ''; emptyEl.hidden = false; closeDrawerQuiet(); stats(); tops(); }
+	function reset() { st.gen++; st.hid = 0; var hn0 = $('live-hidden-n'); if (hn0) { hn0.textContent = '0'; } st.cursor = null; st.rows = []; st.byRid = {}; st.done = false; st.err = false; st.busy = false; rowsEl.textContent = ''; emptyEl.hidden = false; closeDrawerQuiet(); stats(); tops(); }
 	function closeDrawerQuiet() { $('live-drawer').hidden = true; st.selected = null; }
 	function url() { return 'index.php?r=live&' + queryParams(false).toString(); }
 	function restart() { reset(); try { history.replaceState(null, '', url()); } catch (e) { /* no history API */ } clearTimeout(st.timer); st.timer = null; setState(); poll(true); }
 	form.addEventListener('submit', function (e) { e.preventDefault(); if (mode() === 'window' && !(form.elements.start.value && form.elements.end.value)) { stateEl.textContent = L.live_err_window; return; } restart(); });
+	var xchk = $('live-x-chk');
+	if (xchk) { xchk.addEventListener('change', function () { $('live-x').value = xchk.checked ? '1' : '0'; restart(); }); }
 	form.addEventListener('change', function (e) { if (e.target.name === 'mode') { whenModes(); } if (e.target.name === 'interval_s') { schedule(); } if (e.target.name === 'keep') { /* applied at the next row */ } });
 	$('live-pause').addEventListener('click', function () { st.userPaused = !st.userPaused; if (st.userPaused) { clearTimeout(st.timer); st.timer = null; setState(); } else { poll(); schedule(); } });
 	$('live-clear').addEventListener('click', function () { restart(); });

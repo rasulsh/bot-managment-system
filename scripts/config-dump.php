@@ -76,6 +76,7 @@ if ($gv_get !== '') {
 // panel_* is stripped defensively - the panel keeps its credentials in
 // panel/panel.config.php and they can never reach the guard config, but an
 // operator who pastes something into the wrong file should not publish a hash.
+$gv_cfg_all = $gv_cfg;
 if ($gv_creds) {
 	// The analyzer settings saved in the panel ride along: config.load() needs
 	// both, and one PHP process per load is enough.
@@ -83,6 +84,10 @@ if ($gv_creds) {
 		'redis'    => isset($gv_cfg['redis']) && is_array($gv_cfg['redis']) ? $gv_cfg['redis'] : array(),
 		'analyzer' => isset($gv_cfg['analyzer']) && is_array($gv_cfg['analyzer']) ? $gv_cfg['analyzer'] : array(),
 		'php_timezone' => date_default_timezone_get(),
+		// What the dashboard snapshot leaves out (panel Settings -> Monitoring), the server's own addresses and the panel's URL prefix.
+		'monitor' => gv_monitor_cfg($gv_cfg_all),
+		'server_addresses' => gv_server_addresses(),
+		'panel_prefix' => trim((string)@file_get_contents(rtrim((string)$gv_cfg_all['log_dir'], '/\\') . '/.panel-prefix', false, null, 0, 300)),
 	);
 } else {
 	if (isset($gv_cfg['redis']) && is_array($gv_cfg['redis'])) {

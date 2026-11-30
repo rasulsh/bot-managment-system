@@ -793,3 +793,16 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
 .gp-dlegend-sw-partial { background: rgb(var(--gp-chart-ok)); opacity: .45; }
 .gp-dchart-now { font-weight: 700; }
 .gp-dchart-partial { fill-opacity: .45; }          /* the hour in progress: lighter bar (the legend chip gp-dlegend-sw-partial carries the same signal) */
+
+/* The monitoring-exclusions chip under the KPI tiles: one quiet line. */
+.gp-dchipnote { @apply col-span-full text-sm text-muted; padding-block: .5rem; }
+
+/* Country flags (panel/flags.php): a small round local SVG next to the code; the code stays as text. */
+.gp-cc { @apply inline-flex items-center gap-1 whitespace-nowrap; }
+.gp-cc-code { @apply font-mono; }
+/* The "who is this" hint of the dashboard's top addresses. */
+.gp-dident { @apply mb-3 space-y-1; }
+.gp-ident-ua { @apply inline-block max-w-full break-all; }
+/* Logs pager: First / Older / Newer / Last of the day, wrapped on a phone. */
+.gp-logs-nav { @apply my-3 flex flex-wrap items-center gap-2; }
+.gp-btn-off { @apply pointer-events-none opacity-50; }

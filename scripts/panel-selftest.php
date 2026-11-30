@@ -706,6 +706,9 @@ require_once __DIR__ . '/../panel/dash.php';
 require_once __DIR__ . '/../panel/demo.php';
 require_once __DIR__ . '/../panel/reasons.php';
 require_once __DIR__ . '/../panel/overrides.php';
+require_once __DIR__ . '/../panel/live.php';
+require_once __DIR__ . '/../panel/logpage.php';
+require_once __DIR__ . '/../panel/flags.php';
 if (!function_exists('gp_csrf_token_stub')) {
 	// gp_csrf_token() needs an installed panel; the view only echoes it.
 	function gp_csrf_token_stub() { return str_repeat('a', 64); }
@@ -729,7 +732,9 @@ $xss_row = array(
 $filter = array('date' => date('Ymd'), 'path' => $XSS, 'dev' => $XSS, 'ip' => $XSS);
 $rows = array($xss_row);
 $meta = array('file' => 'guard-' . $XSS . '.jsonl', 'scanned_lines' => 1,
-	'scanned_bytes' => 1, 'capped' => false, 'next_cursor' => null, 'exists' => true);
+	'scanned_bytes' => 1, 'capped' => false, 'exists' => true, 'gz' => false, 'older_pos' => null, 'newer_pos' => null, 'hidden' => 0, 'hidden_by' => array(),
+	'from' => 1, 'to' => 1, 'total' => 1, 'filtered_total' => 1);
+$size = 50; $hide = true; $jump = '';
 $dates = array(date('Ymd'));
 $route = 'logs';
 $user = 'tester';

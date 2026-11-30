@@ -45,3 +45,75 @@ function gp_would_act(array $row, ?array $acts = null) {
 function gp_no_token(array $row, ?array $acts = null) {
 	return (int)($row['sh'] ?? 0) === 1 && (string)($row['act'] ?? '') === 'challenge' && !gp_would_act($row, $acts);
 }
+
+// ---------------------------------------------------------------------------------------------------------------- exclusions
+// What the monitoring pages leave out (Settings -> Monitoring). One definition for Live and Logs here, and for the Dashboard in
+// analyzer/exclusions.py (the snapshot): both are tested against the same rows. A hidden request is never lost: every page says how many
+// were left out and links to the same view with them shown.
+
+function gp_monitor_categories() { return array('panel', 'exempt', 'allow', 'server', 'crawler'); }
+
+// What the monitoring settings select, prepared once per request: the categories to hide, the panel's URL prefix, the server's own
+// addresses (exact ones in a hash, ranges apart) and the allow list ids. $cfg is the 'monitor' block (gv_monitor_cfg) or null = the effective one.
+function gp_monitor_ctx(?array $cfg = null, $prefix = null, ?array $server = null, $reset = false) {
+	static $cache = null;
+	if ($reset) { $cache = null; }
+	if ($cfg === null && $cache !== null) { return $cache; }
+	$own = $cfg === null;
+	if ($cfg === null) { $c = gp_effective_config(); $cfg = $c['monitor']; }
+	if ($prefix === null) {
+		$logdir = rtrim((string)gv_cfg_load()['log_dir'], '/\\');
+		$prefix = trim((string)@file_get_contents($logdir . '/.panel-prefix', false, null, 0, 202));
+	}
+	if ($server === null) { $server = gv_server_addresses(); }
+	$sel = array();
+	foreach (array('hide_panel' => 'panel', 'hide_exempt' => 'exempt', 'hide_allow' => 'allow', 'hide_server' => 'server', 'hide_crawlers' => 'crawler') as $k => $cat) {
+		if (!empty($cfg[$k])) { $sel[] = $cat; }
+	}
+	$exact = array(); $ranges = array();
+	foreach (array_merge((array)($cfg['server_ips'] ?? array()), $server) as $e) {
+		if (!is_string($e) || $e === '') { continue; }
+		if (strpos($e, '/') === false) { $exact[gv_ip_canon($e)] = true; } else { $ranges[] = $e; }
+	}
+	$ctx = array('select' => $sel, 'prefix' => rtrim((string)$prefix, '/'), 'exact' => $exact, 'ranges' => $ranges,
+		'lists' => array_values(array_filter((array)($cfg['allow_lists'] ?? array()), 'is_string')), 'logs_default' => !empty($cfg['logs_default']));
+	if ($own) { $cache = $ctx; }
+	return $ctx;
+}
+
+// The categories this row falls in (any of the five), regardless of what is selected. Pure given $ctx.
+function gp_monitor_row_categories(array $row, array $ctx) {
+	$out = array();
+	$p = (string)($row['p'] ?? '');
+	if ($ctx['prefix'] !== '' && ($p === $ctx['prefix'] || strncmp($p, $ctx['prefix'] . '/', strlen($ctx['prefix']) + 1) === 0)) { $out[] = 'panel'; }
+	if ((string)($row['act'] ?? '') === 'exempt') { $out[] = 'exempt'; }
+	foreach ((isset($row['rs']) && is_array($row['rs'])) ? $row['rs'] : array() as $r) {
+		if (!is_string($r)) { continue; }
+		if (strncmp($r, 'IPL_ALLOW:', 10) === 0 || strncmp($r, 'SH_IPL_ALLOW:', 13) === 0) {
+			$id = substr($r, strpos($r, ':') + 1);
+			$enforced = $r[0] === 'I';
+			if ($ctx['lists'] ? in_array($id, $ctx['lists'], true) : $enforced) { $out[] = 'allow'; break; }
+		}
+	}
+	$ip = (string)($row['ip'] ?? '');
+	if ($ip !== '') {
+		$hit = isset($ctx['exact'][gv_ip_canon($ip)]);
+		if (!$hit) { foreach ($ctx['ranges'] as $c) { if (gp_filter_in_cidr($ip, $c)) { $hit = true; break; } } }
+		if ($hit) { $out[] = 'server'; }
+	}
+	if ((string)($row['botv'] ?? '') === 'ok' || (string)($row['act'] ?? '') === 'allow_bot') { $out[] = 'crawler'; }
+	return $out;
+}
+
+// The first SELECTED category this row falls in, or '' when it is shown.
+function gp_monitor_hidden(array $row, array $ctx) {
+	if (!$ctx['select']) { return ''; }
+	foreach (gp_monitor_row_categories($row, $ctx) as $c) { if (in_array($c, $ctx['select'], true)) { return $c; } }
+	return '';
+}
+
+// Whether a view applies the exclusions: the query string wins (x=0 shows everything, x=1 hides), else the default of that view.
+function gp_monitor_apply($get, $default) {
+	if (isset($get['x']) && is_string($get['x'])) { return $get['x'] !== '0'; }
+	return (bool)$default;
+}

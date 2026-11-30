@@ -191,6 +191,9 @@ def redis_block_status(php='php', config_path=None):
         block = data.get('redis') if isinstance(data, dict) else None
         panel = data.get('analyzer') if isinstance(data, dict) else None
         _TZ_CACHE[key] = str(data.get('php_timezone') or '') if isinstance(data, dict) else ''
+        _MON_CACHE[key] = {'monitor': dict(data.get('monitor') or {}) if isinstance(data, dict) and isinstance(data.get('monitor'), dict) else {},
+                           'server_addresses': list(data.get('server_addresses') or []) if isinstance(data, dict) and isinstance(data.get('server_addresses'), list) else [],
+                           'panel_prefix': str(data.get('panel_prefix') or '') if isinstance(data, dict) else ''}
         _PANEL_CACHE[key] = dict(panel) if isinstance(panel, dict) else {}
         if isinstance(block, dict):
             _REDIS_CACHE[key] = (dict(block), '')
@@ -202,6 +205,14 @@ def redis_block_status(php='php', config_path=None):
 
 _PANEL_CACHE = {}
 _TZ_CACHE = {}
+_MON_CACHE = {}
+
+
+def monitor_settings(php='php', config_path=None):
+    """The monitoring exclusions of the panel (Settings -> Monitoring), the server's own addresses and the panel's URL prefix, read with the
+    same dump as the Redis block: {'monitor': {...}, 'server_addresses': [...], 'panel_prefix': ''}. Empty values when the dump is unavailable."""
+    redis_block_status(php, config_path)
+    return dict(_MON_CACHE.get((php, config_path or ''), {}))
 
 
 def php_timezone(php='php', config_path=None):
