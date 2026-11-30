@@ -247,6 +247,14 @@
 	gap-0.5 py-2 text-[11px] text-muted no-underline; }
 .gp-bottom-item.gp-nav-active { @apply bg-transparent text-accent shadow-none; }
 .gp-bottom-label { @apply leading-none; }
+/* "More": a <details> in the bottom bar. The sheet opens above the bar, scrolls inside itself, and lists every page of the side menu. */
+.gp-bottom-more { @apply flex-1; }
+.gp-bottom-more > summary { @apply w-full cursor-pointer; list-style: none; }
+.gp-bottom-more > summary::-webkit-details-marker { display: none; }
+.gp-bottom-more[open] > summary { @apply text-accent; }
+.gp-more-sheet { @apply fixed inset-x-0 z-40 grid max-h-[70vh] grid-cols-2 gap-1 overflow-y-auto overscroll-contain border-t border-line bg-surface p-2 shadow-lg sm:grid-cols-3; bottom: 56px; }
+.gp-more-link { @apply flex min-h-[44px] items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted no-underline hover:bg-sunken hover:text-ink; }
+.gp-more-link.gp-nav-active { @apply bg-sunken font-bold text-ink shadow-none; }
 
 /* --- theme switcher ------------------------------------------------ */
 .gp-theme { @apply inline-flex overflow-hidden rounded-lg border border-field bg-surface; }
@@ -785,3 +793,27 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
 .gp-dlegend-sw-partial { background: rgb(var(--gp-chart-ok)); opacity: .45; }
 .gp-dchart-now { font-weight: 700; }
 .gp-dchart-partial { fill-opacity: .45; }          /* the hour in progress: lighter bar (the legend chip gp-dlegend-sw-partial carries the same signal) */
+
+/* The monitoring-exclusions chip under the KPI tiles: one quiet line. */
+.gp-dchipnote { @apply col-span-full text-sm text-muted; padding-block: .5rem; }
+
+/* Country flags (panel/flags.php): a small round local SVG next to the code; the code stays as text. */
+.gp-cc { @apply inline-flex items-center gap-1 whitespace-nowrap; }
+.gp-cc-code { @apply font-mono; }
+/* The "who is this" hint of the dashboard's top addresses. */
+.gp-dident { @apply mb-3 space-y-1; }
+.gp-ident-ua { @apply inline-block max-w-full break-all; }
+/* Logs pager: First / Older / Newer / Last of the day, wrapped on a phone. */
+.gp-logs-nav { @apply my-3 flex flex-wrap items-center gap-2; }
+.gp-btn-off { @apply pointer-events-none opacity-50; }
+
+/* A phone or a tablet: every control is at least 40 px high (tap targets), so a thumb does not hit its neighbour. The "?" help icons keep their
+   look and get a larger invisible hit area instead. */
+@media (max-width: 1023px) {
+	.gp-btn, .gp-btn-sm, .gp-theme-btn, .gp-live-top-i, [role=tab], input.gp-input, select.gp-input, .gp-ms-toggle { min-height: 40px; }
+	.gp-ms-toggle { min-width: 40px; }
+	main summary { min-height: 40px; padding-block: 0.5rem; }
+	.gp-range { height: 40px; }
+	.gp-tip-btn { position: relative; }
+	.gp-tip-btn::after { content: ''; position: absolute; inset: -11px; }
+}

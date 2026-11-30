@@ -49,7 +49,11 @@ $err_text = function ($field) use ($errors, $details) {
 	<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 	<input type="hidden" name="do" value="save">
 	<input type="hidden" name="id" value="<?= gp_e($form['id']) ?>">
+	<?php if (!empty($ua_flow)): ?><input type="hidden" name="ua_token" value="1"><?php endif; ?>
 	<div class="gp-card-title"><?= gp_e(gp_t($is_new ? 'rules_new' : 'rules_edit')) ?></div>
+	<?php if (!empty($ua_flow)): ?>
+	<div class="gp-note" role="status" data-ua="intro"><?= gp_e(gp_t(!empty($ua_none) ? 'ua_intro_none' : 'ua_intro')) ?></div>
+	<?php endif; ?>
 
 	<?php if (isset($errors['_rule'])): ?><div class="gp-flash gp-flash-error"><?= gp_e($err_text('_rule')) ?></div><?php endif; ?>
 	<?php if (!empty($warnings)): ?>
@@ -214,7 +218,25 @@ $err_text = function ($field) use ($errors, $details) {
 	</div>
 	<?php gp_tab_end(); gp_tabs_end(); ?>
 
-	<?php if (!is_array($impact ?? null) && $draft !== null): ?>
+	<?php if (!empty($ua_flow) && is_array($ua_preview ?? null)): $up = $ua_preview; ?>
+	<div class="gp-note gp-note-strong" role="status" data-ua="preview">
+		<strong><?= gp_e(gp_t('ua_preview')) ?></strong>: <span class="gp-mono gp-ltr"><?= gp_e($up['token']) ?></span>
+		<dl class="gp-props">
+			<div class="gp-prop"><dt class="gp-prop-name"><?= gp_e(gp_t('ua_pv_24h')) ?></dt><dd class="gp-prop-val gp-mono" data-ua="n24"><?= gp_e(gp_num($up['requests24'])) ?></dd></div>
+			<div class="gp-prop"><dt class="gp-prop-name"><?= gp_e(gp_t('ua_pv_7d')) ?></dt><dd class="gp-prop-val gp-mono" data-ua="n7"><?= gp_e(gp_num($up['requests7'])) ?></dd></div>
+			<div class="gp-prop"><dt class="gp-prop-name"><?= gp_e(gp_t('ua_pv_ips')) ?></dt><dd class="gp-prop-val gp-mono"><?= gp_e(gp_num($up['ips7'])) ?></dd></div>
+		</dl>
+		<div class="gp-help"><?= gp_e(gp_t('ua_pv_top')) ?>:</div>
+		<?php if (!$up['top']): ?><div class="gp-help"><?= gp_e(gp_t('ua_pv_none')) ?></div><?php else: ?>
+		<ol class="gp-ua-top" data-ua="top"><?php foreach ($up['top'] as $t): ?>
+			<li><span class="gp-mono gp-ltr gp-ident-ua"><?= gp_e($t[0] === '' ? '(empty)' : $t[0]) ?></span> <b><?= gp_e(gp_num($t[1])) ?></b><?= $t[2] ? ' <span class="gp-badge gp-badge-warn">' . gp_e(gp_t('ua_pv_browser')) . '</span>' : '' ?></li>
+		<?php endforeach; ?></ol><?php endif; ?>
+		<div class="gp-help"><?= gp_e(sprintf(gp_t($up['complete'] ? 'ua_pv_complete' : 'ua_pv_partial'), gp_num((int)round($up['scanned_bytes'] / 1048576)), $up['seconds'])) ?></div>
+	</div>
+	<?php elseif (!empty($ua_flow)): ?>
+	<p class="gp-help"><?= gp_e(gp_t('ua_pv_help')) ?></p>
+	<?php endif; ?>
+	<?php if (empty($ua_flow) && !is_array($impact ?? null) && $draft !== null): ?>
 	<p class="gp-help"><a class="gp-btn gp-btn-ghost gp-btn-sm" href="index.php?<?= gp_e(preg_replace('/&?impact=1/', '', (string)($_SERVER['QUERY_STRING'] ?? 'r=rules'))) ?>&amp;impact=1"><?= gp_e(gp_t('rules_impact_button')) ?></a> <?= gp_e(gp_t('rules_impact_button_help')) ?></p>
 	<?php endif; ?>
 	<?php if (is_array($impact ?? null)): $im = $impact; $mt = $im['meta']; ?>
@@ -286,7 +308,7 @@ $err_text = function ($field) use ($errors, $details) {
 	<div class="gp-row-head"><button class="gp-btn gp-btn-primary" type="submit" name="test" value="1"><?= gp_e(gp_t('rules_test_run')) ?></button></div>
 	<?php if ($test !== null): ?>
 	<div class="gp-note<?= $test['winner'] ? ' gp-note-strong' : '' ?>" role="status">
-		<?php if ($test['ip'] !== ''): ?><div><?= gp_e(gp_t('rules_test_geo')) ?>: <code class="gp-mono"><?= gp_e($test['cc'] !== '' ? $test['cc'] : gp_t('geo_unknown')) ?></code>
+		<?php if ($test['ip'] !== ''): ?><div><?= gp_e(gp_t('rules_test_geo')) ?>: <code class="gp-mono"><?= $test['cc'] !== '' ? gp_flag_html($test['cc']) : gp_e(gp_t('geo_unknown')) ?></code>
 			/ <code class="gp-mono"><?= gp_e($test['asn'] > 0 ? 'AS' . $test['asn'] : gp_t('geo_unknown')) ?></code></div><?php endif; ?>
 		<?php if ($test['bot'] !== ''): ?><div><?= gp_e(gp_t('rules_test_bot')) ?>: <code class="gp-mono"><?= gp_e($test['bot']) ?></code></div><?php endif; ?>
 		<?php if ($test['winner']): $w = $test['winner']; ?>

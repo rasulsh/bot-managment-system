@@ -238,10 +238,13 @@ function gp_live_window_cursor($start_ts) {
 // --------------------------------------------------------------------------- classes, filters, watch
 
 // The outcome class of a row, for the colours and the quick toggles: allowed, challenged, captcha, blocked, ratelimited, monitor.
-// A shadow row (sh = 1) is "monitor": it WOULD have acted and did nothing.
+// "monitor" = a request that something switched off WOULD have acted on (gp_would_act: a monitored rule or block list, the rate limit, the score
+// block). The built-in check page of an install in monitor mode (a shadow challenge, nothing else on the row) is an ordinary allowed request.
 function gp_live_class(array $row) {
 	$act = (string)($row['act'] ?? '');
-	if ((int)($row['sh'] ?? 0) === 1) { return 'monitor'; }
+	$shadow = (int)($row['sh'] ?? 0) === 1;
+	if (($shadow || in_array($act, array('allow', 'allow_bot', 'allow_preview', 'allow_override', 'exempt'), true)) && gp_would_act($row)) { return 'monitor'; }
+	if ($shadow && in_array($act, array('403', '429', 'challenge'), true)) { return 'allowed'; }
 	if ($act === '403' || $act === '404_hp') { return 'blocked'; }
 	if ($act === '429' || $act === 'mint_limited') { return 'ratelimited'; }
 	if ($act === 'challenge') { return in_array((string)($row['cap'] ?? ''), array('show', 'esc'), true) ? 'captcha' : 'challenged'; }
@@ -311,11 +314,17 @@ function gp_live_answer(array $req) {
 	$out = array();
 	$reasons = array();
 	$scanned = count($rows);
+	// The monitoring exclusions (Settings -> Monitoring): hidden rows are counted, never dropped silently; a watched identity always shows.
+	$hide = !isset($req['hide']) || !empty($req['hide']);
+	$mctx = $hide ? gp_monitor_ctx() : null;
+	$hidden = 0;
+	$hidden_by = array();
 	foreach ($rows as $row) {
 		// The outcome of the same poll joins before the filter: the status filter reads it.
 		$rid = (string)($row['rid'] ?? '');
 		$row['_out'] = ($rid !== '' && isset($outcomes[$rid])) ? $outcomes[$rid] : null;
 		$watched = $watch && (in_array((string)($row['ip'] ?? ''), $watch, true) || in_array((string)($row['dev'] ?? ''), $watch, true));
+		if ($mctx !== null && !$watched && ($why = gp_monitor_hidden($row, $mctx)) !== '') { $hidden++; $hidden_by[$why] = ($hidden_by[$why] ?? 0) + 1; continue; }
 		if (!gp_live_row_passes($row, $filter, $show, $watch)) { continue; }
 		$out_row = gp_live_row_out($row);
 		$out_row['cls'] = gp_live_class($row);
@@ -324,9 +333,13 @@ function gp_live_answer(array $req) {
 		foreach ((array)($row['rs'] ?? array()) as $code) { if (is_string($code) && !isset($reasons[$code])) { $reasons[$code] = gp_live_reason_out($code); } }
 		$out[] = $out_row;
 	}
-	return array('ok' => true, 'rows' => $out, 'outcomes' => $outcomes, 'cursor' => $next, 'more' => $more, 'done' => !empty($info['done']),
+	// The operator label (bot / human) of every identity in these rows, so the details drawer can show it without another request.
+	$gt = function_exists('gp_gt_read') ? gp_gt_read() : array();
+	$labels = array();
+	if ($gt) { foreach ($out as $o) { foreach (array('ip', 'dev') as $k) { $v = (string)($o[$k] ?? ''); if ($v !== '' && isset($gt[$v])) { $labels[$v] = $gt[$v]; } } } }
+	return array('ok' => true, 'rows' => $out, 'outcomes' => $outcomes, 'labels' => $labels, 'cursor' => $next, 'more' => $more, 'done' => !empty($info['done']),
 		'now' => round(microtime(true), 3), 'scanned' => $scanned, 'bytes' => (int)$info['bytes'], 'file' => $info['file'], 'reasons' => $reasons,
-		'first' => $first);
+		'first' => $first, 'hidden' => $hidden, 'hidden_by' => $hidden_by);
 }
 
 function gp_live_parse_or_null($s) { $c = gp_live_cursor_parse($s); return $c === null ? array(date('Ymd'), 0) : $c; }
@@ -369,5 +382,6 @@ function gp_live_request_from_get(array $get) {
 		'minutes' => in_array($minutes, array(1, 5, 15, 60), true) ? $minutes : 5,
 		'start' => gp_live_parse_time($get['start'] ?? ''), 'end' => gp_live_parse_time($get['end'] ?? ''),
 		'filter' => $filter, 'show' => gp_live_show_from($get['show'] ?? ''), 'watch' => gp_live_watch_from($get['watch'] ?? ''),
+		'hide' => gp_monitor_apply($get, true),
 	);
 }

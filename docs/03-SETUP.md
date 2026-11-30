@@ -279,7 +279,7 @@ The expected interval of each job is editable in Settings > Analyzer; a job is *
 * **A wrong `GV_PYTHON`.** The wrapper first checks that the chosen Python can import what the mode needs (`redis`; plus
   `numpy` and `sklearn` for `nightly`, `train`, `train-clf`). If not, the run exits non-zero with the fix in the message and is
   recorded as a failure. It no longer "succeeds" having stored nothing.
-* **Crontab check.** `bash scripts/cron-check.sh` (English output; exit 0 = all required entries present and right, 1 =
+* **Crontab check.** Run it as the user that owns the install (not as root: root's crontab is another crontab, and a check started as root on an install that another user owns refuses to read it, names the owner (`sudo -u <owner> bash scripts/cron-check.sh`) and exits 2; `--as-root` overrides when the jobs really run from root's crontab). `bash scripts/cron-check.sh` (English output; exit 0 = all required entries present and right, 1 =
   something required is missing or wrong, 2 = the crontab could not be read) reads the crontab (`/usr/bin/crontab.cagefs -l`
   on CloudLinux / CageFS, then `crontab -l`) and reports, per job: missing, **disabled** (commented out), **wrong path**
   (another install directory), **runs too rarely** for its interval, duplicates, and **not executable** (an ERROR, exit 1: a direct entry such as `/path/scripts/analyzer-cron.sh worker` whose script lacks the execute bit fails silently in cron; fix with `chmod 755 <script>` or by writing the line with `bash` in front, which both forms of the check accept); and a missing or invalid `GV_PYTHON=` line.

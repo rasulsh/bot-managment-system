@@ -18,11 +18,12 @@ $groups = array(
 	'strings'  => array('set_group_strings', 'set_group_strings_sub', array('strings.lang', 'strings.dir', 'strings.title', 'strings.sub',
 		'strings.noscript', 'strings.failed', 'strings.nocookie', 'strings.retry', 'strings.cap_title', 'strings.cap_sub', 'strings.cap_label', 'strings.cap_submit',
 		'strings.cap_new', 'strings.cap_wrong', 'strings.cap_failed', 'strings.cap_expired')),
+	'monitor'  => array('set_group_monitor', 'set_group_monitor_sub', array('monitor.hide_panel', 'monitor.hide_server', 'monitor.server_ips', 'monitor.hide_allow', 'monitor.allow_lists', 'monitor.hide_exempt', 'monitor.hide_crawlers', 'monitor.logs_default')),
 	'holdout'  => array('set_group_holdout', '', array('holdout_pct', 'capture_outcomes')),
 	'paths'    => array('set_group_paths', '', array('exempt_paths', 'exempt_params', 'exempt_params_paths', 'honeypot_path', 'honeypot_ip_ttl')),
 	'network'  => array('set_group_network', '', array('cdn_ranges', 'cdn_ranges_feed')),
 	'bots'     => array('set_group_bots', '', array('known_bots', 'preview_bots', 'bot_suffixes')),
-	'logs'     => array('set_group_logs', 'set_group_logs_sub', array('log_skip_paths', 'log_skip_ips', 'log_redact_params', 'log_skip_panel', 'log_sample.exempt', 'log_write_timeout_ms', 'log_retention_days', 'log_max_mb', 'log_min_free_mb', 'log_floor_delete', 'log_floor_keep_days')),
+	'logs'     => array('set_group_logs', 'set_group_logs_sub', array('log_skip_paths', 'log_skip_params', 'log_skip_ips', 'log_redact_params', 'log_skip_panel', 'log_sample.exempt', 'log_write_timeout_ms', 'log_retention_days', 'log_max_mb', 'log_min_free_mb', 'log_floor_delete', 'log_floor_keep_days')),
 	'geo'      => array('set_group_geo', 'set_group_geo_sub', array('geo.log', 'geo.upload_max_mb')),
 	'captcha'  => array('set_group_captcha', 'set_group_captcha_sub', array('captcha.level', 'captcha.length', 'captcha.charset', 'captcha.warp', 'captcha.noise', 'captcha.overlap',
 		'captcha.time_limit', 'captcha.max_attempts', 'captcha.ip_budget', 'captcha.ip_window', 'captcha.require_pow', 'captcha.escalate_score', 'captcha.device_budget',
@@ -171,7 +172,7 @@ $field = function ($key) use ($rules, $overlay, $errors, $value_of, $lbl) {
 		<div class="gp-card">
 		<?php if ($g[1] !== ''): ?><p class="gp-help" style="margin-bottom:.75rem"><?= gp_e(gp_t($g[1])) ?></p><?php endif; ?>
 		<?php if ($gid === 'logs'): $ls_now = gp_log_projection(); if (!empty($ls_now['avg_day'])): ?>
-		<p class="gp-note" id="set-log-projection"><?= gp_e(gp_t('ls_projected')) ?>: <strong><?= gp_e(gp_bytes($ls_now['projected'])) ?></strong> · <?= gp_e(sprintf(gp_t('ls_projected_avg'), gp_bytes($ls_now['avg_day']), gp_num($ls_now['retention_days']))) ?></p>
+		<p class="gp-note" id="set-log-projection"><?= gp_e(gp_t('ls_projected')) ?>: <strong><?= gp_e(gp_bytes($ls_now['projected'])) ?></strong> · <?= gp_e(sprintf(gp_t('ls_projected_avg'), gp_bytes($ls_now['avg_day']), gp_num($ls_now['retention_days']))) ?><?= !empty($ls_now['estimated']) ? ' · ' . gp_e(sprintf(gp_t('ls_projected_est'), gp_num($ls_now['estimated']))) : '' ?></p>
 		<?php endif; endif; ?>
 		<?php if ($gid === 'captcha'): $gd_ok = gv_captcha_available(); ?>
 		<div class="gp-note<?= $gd_ok ? '' : ' gp-note-strong' ?>" role="status" id="cap-gd"><?= gp_e(gp_t($gd_ok ? 'cap_gd_ok' : 'cap_gd_missing')) ?></div>

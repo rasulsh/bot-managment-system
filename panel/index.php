@@ -27,7 +27,11 @@ require_once __DIR__ . '/filters.php';
 require_once __DIR__ . '/ui.php';
 require_once __DIR__ . '/reasons.php';
 require_once __DIR__ . '/overrides.php';
+require_once __DIR__ . '/labels.php';
+require_once __DIR__ . '/uarule.php';
 require_once __DIR__ . '/live.php';
+require_once __DIR__ . '/flags.php';
+require_once __DIR__ . '/logpage.php';
 require_once __DIR__ . '/dash.php';
 require_once __DIR__ . '/health.php';
 require_once __DIR__ . '/geo.php';
@@ -129,7 +133,7 @@ function gp_flash($kind, $message, $section = null) {
 }
 
 // Persist any pending flashes into a short-lived signed cookie (gp_flash_encode
-// lives in auth.php). SameSite=Strict like the session and csrf cookies, so it
+// lives in auth.php). SameSite=Strict (like the login and known-device cookies; the session cookie is Lax), so it
 // rides the same-site 303 and is never sent cross-site.
 function gp_flash_save_to_cookie() {
 	global $gp_flash, $gp_cfg;
@@ -320,14 +324,32 @@ switch ($gp_route) {
 
 	case 'logs':
 		$filter = gp_logs_filter_from_request();
-		$page = gp_log_query($filter, (int)($_GET['cursor'] ?? 0),
-			(int)($_GET['limit'] ?? 50));
+		// The day (YYYYMMDD or YYYY-MM-DD), the page size, the position (pos / dir: byte offsets, so a page can be shared) and a time to jump to.
+		$ldays = gp_logp_dates(400);
+		$lday = preg_replace('/\D/', '', (string)($filter['date'] ?? ''));
+		if (strlen($lday) !== 8) { $lday = $ldays ? $ldays[0] : date('Ymd'); }
+		$filter['date'] = $lday;
+		$lsize = gp_logp_size($_GET['n'] ?? ($_GET['limit'] ?? 50));
+		$lopts = array();
+		if (isset($_GET['first'])) { $lopts = array('pos' => 0, 'dir' => 'fwd'); }
+		elseif (isset($_GET['pos']) && is_string($_GET['pos']) && ctype_digit($_GET['pos']) && strlen($_GET['pos']) <= 12) { $lopts = array('pos' => (int)$_GET['pos'], 'dir' => (($_GET['dir'] ?? '') === 'fwd') ? 'fwd' : 'back'); }
+		elseif (isset($_GET['cursor']) && is_string($_GET['cursor']) && ctype_digit($_GET['cursor']) && (int)$_GET['cursor'] > 0) {       // the old link: bytes from the end
+			$lf = gp_logp_find($lday); $lopts = array('pos' => max(0, ($lf ? $lf['size'] : 0) - (int)$_GET['cursor']), 'dir' => 'back');
+		}
+		$ljump = is_string($_GET['t'] ?? null) ? trim($_GET['t']) : '';
+		if (preg_match('/^([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/', $ljump, $jm)) {
+			$jts = gp_live_parse_time(substr($lday, 0, 4) . '-' . substr($lday, 4, 2) . '-' . substr($lday, 6, 2) . 'T' . sprintf('%02d:%02d:%02d', (int)$jm[1], (int)$jm[2], isset($jm[3]) ? (int)$jm[3] : 0));
+			if ($jts > 0) { $lopts = array('jump' => $jts); }
+		}
+		$lmctx = gp_monitor_ctx();
+		$lhide = gp_monitor_apply($_GET, $lmctx['logs_default']);
+		$page = gp_logp_page($filter, $lday, $lsize, $lopts, $lhide ? $lmctx : null);
 		if (($_GET['export'] ?? '') === 'csv') {
 			gp_logs_export_csv($page[0]);
 		}
 		gp_render('logs', array(
 			'filter' => $filter, 'rows' => $page[0], 'meta' => $page[1],
-			'dates' => gp_log_dates(),
+			'dates' => $ldays, 'size' => $lsize, 'hide' => $lhide, 'jump' => $ljump,
 			'pipeline' => $page[0] ? null : gp_pipeline_status(),
 		));
 
@@ -346,6 +368,14 @@ switch ($gp_route) {
 
 	case 'identity':
 		$identity = (string)($_GET['id'] ?? '');
+		if ($gp_post && isset($_POST['label'])) {
+			// Operator labelling (panel/labels.php): writes the classifier's ground-truth file; admin only (the ACL map), audit-logged.
+			$lr = gp_gt_handle_post($_POST, $gp_user, $gp_ip);
+			gp_flash($lr[0] ? 'ok' : 'error', gp_t($lr[1]) . ($lr[2] !== '' ? ': ' . $lr[2] : ''), 'identity-label');
+			$lb = gp_quick_back($_POST['back'] ?? '');
+			if ($lb !== null) { gp_redirect($lb[0], $lb[1]); }
+			gp_redirect('identity', array('id' => (string)($_POST['identity'] ?? '')));
+		}
 		if ($gp_post && isset($_POST['override'])) {
 			gp_handle_override_post($gp_user, $gp_ip);
 			gp_redirect('identity', array('id' => $identity));
@@ -388,6 +418,9 @@ switch ($gp_route) {
 		$details = array();
 		$warnings = array();
 		$impact = null;
+		$ua_flow = !empty($_POST['ua_token']);          // the form came from "Block / Challenge this User-Agent" (panel/uarule.php)
+		$ua_preview = null;
+		$ua_none = false;
 		if ($gp_post && isset($_POST['do']) && is_string($_POST['do'])) {
 			$res = gp_rules_action($_POST['do'], $_POST, $gp_user, $gp_ip, $rcfg);
 			if ($res['ok']) {
@@ -406,8 +439,19 @@ switch ($gp_route) {
 			foreach ($rstate['rules'] as $r) { if ($r['id'] === $_GET['edit']) { $draft = $r; } }
 		}
 		if ($draft === null && isset($_GET['new'])) {
-			// "Quick block" from a log row passes the UA: a monitor-mode rule pre-filled from it.
-			$draft = isset($_GET['qua']) && is_string($_GET['qua']) ? gp_rule_from_ua(substr($_GET['qua'], 0, 300)) : gp_rule_blank();
+			if (isset($_GET['uaft']) && is_string($_GET['uaft'])) {
+				// "Block / Challenge this User-Agent" from the request details: a token chosen from the UA, "contains", Monitor mode.
+				$ua_flow = true;
+				$tok = gp_ua_token_suggest(substr($_GET['uaft'], 0, 300));
+				$ua_none = ($tok === '');
+				$draft = gp_rule_from_ua_token($tok, ($_GET['uact'] ?? '') === 'challenge' ? 'challenge' : 'block');
+			} else {
+				// "Quick block" from a log row passes the UA: a monitor-mode rule pre-filled from it.
+				$draft = isset($_GET['qua']) && is_string($_GET['qua']) ? gp_rule_from_ua(substr($_GET['qua'], 0, 300)) : gp_rule_blank();
+			}
+		}
+		if ($ua_flow && $draft !== null && is_array($draft['ua'] ?? null) && !empty($draft['ua']['values']) && (($gp_post && ($_POST['do'] ?? '') === 'preview') || ($_GET['uapv'] ?? '') === '1')) {
+			$ua_preview = gp_ua_preview((string)$draft['ua']['values'][0]);
 		}
 		// Opening the form does NOT scan the logs any more (a 4 MiB read on a plain GET): the form has a button that adds ?impact=1.
 		if ($impact === null && $draft !== null && !$gp_post && ($_GET['impact'] ?? '') === '1') {
@@ -427,6 +471,7 @@ switch ($gp_route) {
 		gp_render('rules', array(
 			'state' => $rstate, 'all' => $rstate['rules'], 'visible' => $rvisible, 'filter' => $rfilter,
 			'draft' => $draft, 'errors' => $errors, 'details' => $details, 'warnings' => $warnings, 'impact' => $impact,
+			'ua_flow' => $ua_flow, 'ua_preview' => $ua_preview, 'ua_none' => $ua_none,
 			'test' => $rtest, 'test_in' => $test_in, 'snapshot' => gp_snapshot(),
 		));
 
@@ -493,10 +538,16 @@ switch ($gp_route) {
 					gp_flash($r[0] ? ($r[1] === 'feed_upd_held' ? 'warn' : 'ok') : 'error', gp_t($r[1]) . ($r[2] !== '' ? ': ' . $r[2] : ''), isset($sec_override) ? $sec_override : null);
 					gp_redirect('iplists');
 				}
-			} elseif ($do === 'save') {
+			} elseif ($do === 'entry_add' || $do === 'entry_remove') {
+				// One entry of a list, from the Entries tab (admin only like every POST of this page).
+				$eid_post = is_string($_POST['id'] ?? null) ? $_POST['id'] : '';
+				$r = gp_iplists_entry($do, $eid_post, $_POST['entry'] ?? '', $gp_user, $gp_ip);
+				gp_flash($r[0] ? 'ok' : 'error', gp_t($r[1]) . ($r[2] !== '' ? ': ' . $r[2] : ''), 'ipl-entries');
+				gp_redirect('iplists', array('list' => $eid_post));
+			} elseif ($do === 'save' || $do === 'preview') {
 				$sv = gp_iplists_save($_POST, isset($_FILES['file']) && is_array($_FILES['file']) ? $_FILES['file'] : null, $gp_user, $gp_ip);
 				if ($sv['ok']) { gp_flash('ok', gp_t($sv['msg']) . ($sv['detail'] !== '' ? ': ' . $sv['detail'] : ''), 'ipl-lists'); gp_redirect('iplists'); }
-				gp_flash($sv['msg'] === 'ipl_confirm' ? 'warn' : 'error', gp_t($sv['msg']) . ($sv['detail'] !== '' ? ': ' . $sv['detail'] : ''));
+				gp_flash($sv['msg'] === 'ipl_confirm' ? 'warn' : ($sv['msg'] === 'ipl_preview' ? 'ok' : 'error'), gp_t($sv['msg']) . ($sv['detail'] !== '' ? ': ' . $sv['detail'] : ''));
 				$ipl_save = $sv;
 			} else {
 				if ($do === 'delete') { $r = gp_iplists_delete(is_string($_POST['id'] ?? null) ? $_POST['id'] : '', $gp_user, $gp_ip); }
@@ -529,7 +580,11 @@ switch ($gp_route) {
 		$irows = gp_iplists_rows($istate['lists'], $istatus, gp_snapshot());
 		$iedit = null;
 		if (isset($ipl_save)) { $iedit = $ipl_save['draft']; }
-		elseif (isset($_GET['edit']) && is_string($_GET['edit'])) { $iedit = gp_ipl_find($istate['lists'], $_GET['edit']); if ($iedit) { $iedit['text'] = ''; } }
+		elseif (isset($_GET['edit']) && is_string($_GET['edit'])) {
+			// The editor opens with the list's current entries in the box (one per line, with their expiry), unless the list is too big for a box.
+			$iedit = gp_ipl_find($istate['lists'], $_GET['edit']);
+			if ($iedit) { $et = gp_ipl_editor_text($iedit['id'], gp_ipl_editor_lines()); $iedit['text'] = (string)$et[0]; $iedit['text_big'] = $et[0] === null; $iedit['text_lines'] = $et[1]; $iedit['edit_mode'] = 'add'; }
+		}
 		elseif (isset($_GET['new'])) { $iedit = array('id' => '', 'name' => '', 'type' => (($_GET['type'] ?? '') === 'allow' ? 'allow' : 'block'), 'mode' => 'monitor', 'enabled' => true, 'force' => false, 'note' => '', 'text' => ''); }
 		$eid = isset($_GET['list']) && is_string($_GET['list']) ? $_GET['list'] : '';
 		$efilter = gp_filter_parse($_GET, array('entry' => 'text', 'family' => 'choice'));

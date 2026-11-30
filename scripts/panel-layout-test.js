@@ -368,8 +368,8 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			await page.locator('#live-rows .gp-live-row:has(.gp-live-path:text("live-xss-' + sfx + '"))').first().click();
 			check(v.name + ' live: a row opens the details drawer with the reasons, the identity links and all fields', await page.locator('#live-drawer').isVisible() && (await page.locator('#live-drawer .gp-prop').count()) >= 10 && (await page.locator('#live-drawer a[href*="r=identity"]').count()) >= 1 && (await page.locator('#live-drawer .gp-reason').count()) >= 1);
 			check(v.name + ' live: the drawer has the quick actions for the address and the device (Block 15 min, Challenge 1 h, CAPTCHA 1 h, Allow 1 h, Custom...), CSRF-protected, returning to Live',
-				(await page.locator('#live-drawer form.gp-quick').count()) === 2 && (await page.locator('#live-drawer form.gp-quick').first().locator('button[name=quick]').count()) === 4 && (await page.locator('#live-drawer form.gp-quick input[name=csrf]').first().inputValue()).length >= 32
-				&& /^index\.php\?r=live/.test(await page.locator('#live-drawer form.gp-quick input[name=back]').first().inputValue()));
+				(await page.locator('#live-drawer form.gp-quick:not(.gp-label-form)').count()) === 2 && (await page.locator('#live-drawer form.gp-quick:not(.gp-label-form)').first().locator('button[name=quick]').count()) === 4 && (await page.locator('#live-drawer form.gp-quick:not(.gp-label-form) input[name=csrf]').first().inputValue()).length >= 32
+				&& /^index\.php\?r=live/.test(await page.locator('#live-drawer form.gp-quick:not(.gp-label-form) input[name=back]').first().inputValue()));
 			const dbox = await page.locator('#live-drawer').boundingBox();
 			check(v.name + ' live: the drawer fits the screen', !!dbox && dbox.x >= -1 && dbox.x + dbox.width <= v.width + 1, JSON.stringify(dbox));
 			await page.locator('#live-drawer button:has-text("Watch")').first().click();
@@ -575,6 +575,9 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				if (role.name === 'operator') {
 					await page.goto(ROOT + '?r=live&minutes=60');
 					check(v.name + ' operator live: the page shows no quick actions (read only role)', (await page.evaluate(() => JSON.parse(document.getElementById('live-cfg').textContent).canQuick)) === false);
+					check(v.name + ' operator live: no label buttons and no User-Agent block / challenge buttons (they need the administrator)', await page.evaluate(() => { const c = JSON.parse(document.getElementById('live-cfg').textContent); return c.canLabel === false && c.canUa === false; }));
+					await page.goto(ROOT + '?r=logs&x=0&n=100');
+					check(v.name + ' operator logs: no label buttons and no User-Agent actions in the request details', (await page.locator('[data-label-form], [data-ua-actions]').count()) === 0);
 				}
 				if (role.name === 'demo') {
 					await page.goto(ROOT + '?r=dashboard');

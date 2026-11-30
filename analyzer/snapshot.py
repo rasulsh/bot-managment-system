@@ -40,6 +40,8 @@ from analyzer import logs as logs_mod
 from analyzer import model as model_mod
 from analyzer import outcomes as outcomes_mod
 from analyzer import redis_io
+from analyzer import exclusions as exclusions_mod
+from analyzer import wouldact as wouldact_mod
 
 DECISION_ACTS = ('allow', 'challenge', '403', '429')
 SCORE_BUCKETS = ((0, 0), (1, 14), (15, 29), (30, 44), (45, 59), (60, 79), (80, 10 ** 9))
@@ -203,7 +205,7 @@ SERVED_ACTS = ('403', '429', 'challenge')
 def kpi_counts(rows):
     """The dashboard's headline numbers over one window of decision rows. Pure."""
     out = {'requests': 0, 'allowed': 0, 'blocked': 0, 'limited': 0, 'challenged': 0, 'token_issued': 0,
-           'rule_hits': 0, 'honeypot': 0, 'degraded': 0, 'would_act': 0,
+           'rule_hits': 0, 'honeypot': 0, 'degraded': 0, 'would_act': 0, 'no_token': 0,
            'captcha_shown': 0, 'captcha_solved': 0, 'captcha_failed': 0, 'captcha_expired': 0}
     solve_times = []
     for row in rows:
@@ -214,8 +216,13 @@ def kpi_counts(rows):
             out[{'403': 'blocked', '429': 'limited', 'challenge': 'challenged'}[act]] += 1
         elif act in ALLOW_ACTS or (act in SERVED_ACTS and shadow):
             out['allowed'] += 1
-            if act in SERVED_ACTS:
-                out['would_act'] += 1             # monitor-only: it WOULD have been blocked, limited or challenged
+        # would_act: something that is switched off (a monitored rule or block list, the rate limit, the score block) would have acted on
+        # this request (analyzer/wouldact.py). no_token: the built-in check page that monitor mode never serves, so nobody holds a token;
+        # it was counted as "would act" until 2026.11.42 and is 90 % of the requests of an install in monitor mode.
+        if wouldact_mod.would_act(row):
+            out['would_act'] += 1
+        elif shadow and act == 'challenge':
+            out['no_token'] += 1
         if logs_mod.token_was_issued(row):
             out['token_issued'] += 1
         if rule_ids(row):
@@ -282,17 +289,24 @@ def top_lists(rows):
 # ---------------------------------------------------------------------------- dashboard v2 data (key "dash")
 # Everything the redesigned dashboard shows beyond the KPI tiles is computed HERE, never in the page request.
 
-OUTCOMES = ('a', 'c', 'p', 'b', 'r', 'm')       # allowed, challenged, CAPTCHA, blocked, rate limited, monitor-only (would act)
+OUTCOMES = ('a', 'c', 'p', 'b', 'r', 'm')       # allowed, challenged, CAPTCHA, blocked, rate limited, monitor-only AND would act (analyzer/wouldact.py; the bare check page is 'a')
 HOUR = 3600
 SET_CAP = 2000                                    # distinct-set size cap per rule / list (the count stops growing there)
 TOP_KINDS = (('ips', 'ip'), ('devices', 'dev'), ('uas', 'ua'), ('paths', 'p'), ('countries', 'cc'), ('asns', 'asn'))
 
 
 def outcome_class(row):
-    """One of OUTCOMES for a decision row (the same classes as the panel's Live page). Pure."""
+    """One of OUTCOMES for a decision row (the same classes as the panel's Live page). Pure.
+
+    'm' = monitor-only AND would act (analyzer/wouldact.py). The built-in check page of an install in monitor mode (a shadow challenge
+    with no rule behind it) is an allowed request."""
     act = str(row.get('act') or '')
-    if int(row.get('sh') or 0) == 1 and act in SERVED_ACTS:
-        return 'm'
+    shadow = int(row.get('sh') or 0) == 1
+    if shadow or act in ALLOW_ACTS:
+        if wouldact_mod.would_act(row):
+            return 'm'
+        if shadow and act in SERVED_ACTS:
+            return 'a'
     if act in ('403', '404_hp'):
         return 'b'
     if act in ('429', 'mint_limited'):
@@ -483,6 +497,32 @@ def top_mix(rows, n=10):
             rec[{'a': 1, 'c': 2, 'p': 2, 'b': 3, 'r': 4, 'm': 5}[cls]] += 1
     return dict((name, [[k] + v for k, v in sorted(tab.items(), key=lambda kv: (-kv[1][0], kv[0]))[:n]])
                 for name, tab in tables.items())
+
+
+def identify(rows, ip, top_n=3):
+    """What the dashboard's "who is the busiest client?" hint shows for one address over one window: requests, country, AS number, first and
+    last time seen, the most used User-Agents and paths. The organisation name is not known (the GeoIP files hold numbers). Pure."""
+    uas, paths = {}, {}
+    n, first, last, cc, asn = 0, None, None, '', 0
+    for row in rows:
+        if str(row.get('ip') or '') != ip:
+            continue
+        n += 1
+        ts = _row_ts(row)
+        first = ts if first is None or ts < first else first
+        last = ts if last is None or ts > last else last
+        ua = str(row.get('ua') or '')
+        if ua and (ua in uas or len(uas) < 200):
+            uas[ua] = uas.get(ua, 0) + 1
+        path = str(row.get('p') or '')
+        if path and (path in paths or len(paths) < 2000):
+            paths[path] = paths.get(path, 0) + 1
+        cc = str(row.get('cc') or '') or cc
+        a = row.get('asn')
+        asn = int(a) if isinstance(a, (int, float)) and int(a) > 0 else asn
+    if not n:
+        return {}
+    return {'ip': ip, 'n': n, 'first': first, 'last': last, 'cc': cc, 'asn': asn, 'uas': _top(uas, top_n), 'paths': _top(paths, 5)}
 
 
 def dash_block(hours, days7, ready, funnel, top):
@@ -775,24 +815,34 @@ def full_read_inputs(cfg, now, days):
     Used for --full-read, for --days other than 1, and when the incremental store cannot be used.
     """
     window = days * 86400
-    all_rows = list(logs_mod.read_lines(cfg['log_dir'], max(days * 2 + 1, 9), today=logs_mod.day_of(now)))   # 9 days: 24 h + 24 h before it, and 7 d for the dashboard
+    excl = exclusions_mod.from_config(cfg)
+    all_seen = list(logs_mod.read_lines(cfg['log_dir'], max(days * 2 + 1, 9), today=logs_mod.day_of(now)))   # 9 days: 24 h + 24 h before it, and 7 d for the dashboard
+    all_rows, _ = exclusions_mod.split(all_seen, excl)
+    hidden = exclusions_mod.split([r for r in all_seen if _ts_of(r) >= now - window], excl)[1]
     rows = [r for r in all_rows if _ts_of(r) >= now - window]
     prev_rows = [r for r in all_rows if now - 2 * window <= _ts_of(r) < now - window]
     rows24 = [r for r in all_rows if _ts_of(r) >= now - 86400]
     rows7 = [r for r in all_rows if _ts_of(r) >= now - 7 * 86400]
-    return {'rows': rows, 'rows24': rows24, 'prev_kpi': kpi_counts(prev_rows), 'any_rows': bool(all_rows), 'hit_totals': None,
-            'days7': hour_buckets(rows7, now, 168), 'readiness': readiness(rows7, now)}
+    return {'rows': rows, 'rows24': rows24, 'prev_kpi': kpi_counts(prev_rows), 'any_rows': bool(all_seen), 'hit_totals': None,
+            'days7': hour_buckets(rows7, now, 168), 'hidden': hidden,
+            # the rollout readiness counts EVERY request (a rule's hits do not depend on what the monitoring pages hide), like the store's hit rows
+            'readiness': readiness([r for r in all_seen if _ts_of(r) >= now - 7 * 86400], now)}
 
 
 def incremental_inputs(cfg, now):
     """The same inputs from the ingest store: only the bytes appended since the last run are parsed (analyzer/ingest.py)."""
     ingest_mod.update(cfg, now)
     window = 86400
+    excl = exclusions_mod.from_config(cfg)
+
+    def shown(it):
+        return (r for r in it if not excl.hidden(r)) if excl.select else it
     with ingest_mod.reader(cfg) as store:
-        rows = list(store.rows(now - window))
-        prev_kpi = kpi_counts(store.rows(now - 2 * window, until=now - window))
+        seen = list(store.rows(now - window))
+        rows, hidden = exclusions_mod.split(seen, excl)
+        prev_kpi = kpi_counts(shown(store.rows(now - 2 * window, until=now - window)))
         edge_ts = store.edge * 3600
-        days7 = hour_buckets(store.rows(max(edge_ts, now - 7 * 86400)), now, 168)
+        days7 = hour_buckets(shown(store.rows(max(edge_ts, now - 7 * 86400))), now, 168)
         cells = store.cells()
         for bucket in days7:
             if bucket['t'] < edge_ts and bucket['t'] in cells:
@@ -801,9 +851,9 @@ def incremental_inputs(cfg, now):
         for key, _path in store.hit_days():
             hits7.extend(r for r in store.hit_rows(key) if _ts_of(r) >= now - 7 * 86400)
         hit_totals = collect_rule_hits_store(store, now)
-    any_rows = bool(rows) or prev_kpi['requests'] > 0 or any(b['n'] for b in days7)
+    any_rows = bool(seen) or prev_kpi['requests'] > 0 or any(b['n'] for b in days7)
     return {'rows': rows, 'rows24': rows, 'prev_kpi': prev_kpi, 'any_rows': any_rows, 'hit_totals': hit_totals,
-            'days7': days7, 'readiness': readiness(hits7, now)}
+            'days7': days7, 'readiness': readiness(hits7, now), 'hidden': hidden}
 
 
 def assemble(cfg, inputs, now, days):
@@ -814,6 +864,13 @@ def assemble(cfg, inputs, now, days):
     payload['top'] = top_lists(rows)
     payload['dash'] = dash_block(hour_buckets(rows24, now, 24), inputs['days7'], inputs['readiness'],
                                  funnel_by_level(rows24), top_mix(rows24))
+    # What the monitoring exclusions left out of the 24 h numbers above (Settings -> Monitoring). The KPIs, the top lists, the charts and
+    # the funnel count the visible requests only; the rule / list readiness table counts every request. `select` lists the categories hidden.
+    hidden = dict(inputs.get('hidden') or {})
+    excl = exclusions_mod.from_config(cfg)
+    payload['monitor'] = {'v': 1, 'hidden': sum(hidden.values()), 'by': hidden, 'select': list(excl.select), 'window_h': days * 24}
+    ips = (payload['dash'].get('top') or {}).get('ips') or []
+    payload['identify'] = identify(rows24, ips[0][0]) if ips else {}
     return payload
 
 
@@ -826,6 +883,7 @@ def main(argv=None):
     except Exception as exc:
         print('ERROR: bad configuration: %s' % exc, file=sys.stderr)
         return 2
+    wouldact_mod.configure()                  # the rule actions "would act" depends on (guard/rules.json)
     # Files an earlier run (cron umask 002) left group- or world-writable in the analyzer directory (the model, the markers, the status
     # files) are corrected now; new files are created 0644 by analyzer/fsmode.py.
     fsmode.tidy_for(cfg)

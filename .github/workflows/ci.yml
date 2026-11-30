@@ -89,6 +89,8 @@ jobs:
         run: php -d display_errors=1 -d error_reporting=-1 scripts/guard-selftest.php
       - name: panel self-test
         run: php -d display_errors=1 -d error_reporting=-1 scripts/panel-selftest.php
+      - name: Logs pager (byte-offset paging both ways, jump, First / Last, page sizes, filters, a compressed day)
+        run: php -d display_errors=1 -d error_reporting=-1 scripts/logpage-selftest.php
       - name: reason-code docs are generated from the registry and up to date
         run: php scripts/gen-reason-docs.php --check
       - name: access rules end-to-end (block, challenge, log, monitor, precedence)
@@ -117,8 +119,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 3.8 is end-of-life and not offered on current runners; 3.9 is the floor.
-        python: ['3.9', '3.13']
+        # 3.8 is end-of-life and not offered on current runners; 3.9 is the floor; 3.11 is the production virtualenv (3.11.18).
+        python: ['3.9', '3.11', '3.13']
     steps:
       - uses: actions/checkout@v4.2.2
       - uses: shivammathur/setup-php@2.31.1
@@ -232,7 +234,7 @@ jobs:
           npx --prefix "$RUNNER_TEMP/pw" playwright install --with-deps chromium firefox
           node scripts/browser-test.js chromium
           node scripts/browser-test.js firefox
-      - name: panel layout in a real browser (1600 px and 390 px, no horizontal scroll, tabs, tooltips, filters)
+      - name: panel layout in a real browser (1600 px and 390 px, no horizontal scroll, tabs, tooltips, filters) and the 2026.11.42 UX (phone menu at 390 and 360 px, tap targets, flags, exclusions, Logs pager, IP list editor)
         run: |
           export NODE_PATH="$RUNNER_TEMP/pw/node_modules"
           bash scripts/panel-layout-test.sh

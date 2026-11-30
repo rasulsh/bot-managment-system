@@ -3733,13 +3733,15 @@ dv_now = 1000000 * 3600 + 1800.0
 dv_rows = [
     {'ts': dv_now - 100, 'act': 'allow', 'ip': '1.1.1.1', 'dev': 'd1', 'tok': 'v', 'cc': 'IR', 'asn': 123},
     {'ts': dv_now - 90, 'act': 'challenge', 'ip': '2.2.2.2', 'dev': 'd2', 'rs': ['RULE:r1'], 'tok': 'm'},
-    {'ts': dv_now - 80, 'act': 'challenge', 'sh': 1, 'ip': '2.2.2.2', 'dev': 'd2', 'rs': ['SH_RULE:r1'], 'tok': 'v'},
+    {'ts': dv_now - 80, 'act': 'challenge', 'sh': 1, 'ip': '2.2.2.2', 'dev': 'd2', 'rs': ['SH_RULE:r1'], 'tok': 'm'},
     {'ts': dv_now - 70, 'act': 'allow', 'ip': '2.2.2.2', 'dev': 'd2', 'tok': 'v'},
     {'ts': dv_now - 60, 'act': 'challenge', 'cap': 'show', 'ip': '3.3.3.3', 'dev': 'd3'},
     {'ts': dv_now - 50, 'act': '403', 'ip': '3.3.3.3', 'dev': 'd3', 'rs': ['IPL_BLOCK:l1']},
     {'ts': dv_now - 40, 'act': '429', 'ip': '4.4.4.4', 'dev': 'd4'},
     {'ts': dv_now - 3 * 3600, 'act': 'allow', 'ip': '5.5.5.5', 'dev': 'd5', 'rs': ['RULE:r1'], 'tok': 'v'},
 ]
+from analyzer import wouldact as dv_wa
+dv_wa.configure({'r1': 'challenge'})
 ok('outcome classes: allowed, challenged, CAPTCHA, blocked, rate limited, monitor-only (a shadow row that WOULD have acted)',
    [dv_snap.outcome_class(r) for r in dv_rows[:7]] == ['a', 'c', 'm', 'a', 'p', 'b', 'r'])
 dv_d = dv_snap.build_dash(dv_rows, dv_rows, dv_now)
@@ -3750,11 +3752,45 @@ ok('hourly buckets: the current hour counts every outcome and the distinct addre
    dv_d['hours'][-1]['n'] == 7 and dv_d['hours'][-1]['a'] == 2 and dv_d['hours'][-1]['c'] == 1 and dv_d['hours'][-1]['p'] == 1 and dv_d['hours'][-1]['b'] == 1
    and dv_d['hours'][-1]['r'] == 1 and dv_d['hours'][-1]['m'] == 1 and dv_d['hours'][-1]['ips'] == 4)
 ok('hourly buckets: a row outside the window is not counted', sum(b['n'] for b in dv_snap.hour_buckets(dv_rows, dv_now, 2)) == 7)
-ok('kpi: would_act counts the monitor-only rows (and they stay in "allowed" as before)',
-   dv_snap.kpi_counts(dv_rows)['would_act'] == 1 and dv_snap.kpi_counts([])['would_act'] == 0)
+ok('kpi: would_act counts the monitor-only rows that something would have acted on (and they stay in "allowed" as before)',
+   dv_snap.kpi_counts(dv_rows)['would_act'] == 1 and dv_snap.kpi_counts([])['would_act'] == 0 and dv_snap.kpi_counts(dv_rows)['no_token'] == 0)
+# "Would act if enforced": an install in monitor mode. Nobody is ever served the check page, so nobody holds a token, so every gated request is a
+# shadow challenge (the built-in rule) with no rule behind it. That was 90 % "would act" on production (214,026 of 237,633 requests).
+wa_mon = [{'ts': dv_now - 10 - i, 'act': 'challenge', 'sh': 1, 'ip': '10.1.%d.%d' % (i // 250, i % 250 + 1), 'tok': 'm', 'sc': 0, 'esc': 0, 'rs': [], 'gate': 1} for i in range(900)]
+wa_mon += [{'ts': dv_now - 10 - i, 'act': 'allow', 'sh': 0, 'ip': '10.2.0.%d' % (i % 250 + 1), 'tok': 'v', 'sc': 0, 'esc': 0, 'rs': [], 'gate': 1} for i in range(100)]
+wa_k = dv_snap.kpi_counts(wa_mon)
+ok('would act: 1000 requests of an install in monitor mode (900 without a token, score 0, no rule) -> would_act 0 (it was 900), no_token 900',
+   wa_k['would_act'] == 0 and wa_k['no_token'] == 900 and wa_k['requests'] == 1000 and wa_k['allowed'] == 1000)
+ok('would act: the hourly chart has no monitor-only layer for them (900 allowed, 100 allowed): "m" is 0',
+   sum(b['m'] for b in dv_snap.hour_buckets(wa_mon, dv_now, 2)) == 0 and sum(b['a'] for b in dv_snap.hour_buckets(wa_mon, dv_now, 2)) == 1000)
+wa_acts = {'blk': 'block', 'chl': 'challenge', 'cap': 'captcha', 'lg': 'log'}
+wa_cases = [
+    ('a monitored block rule matched (token or not): acts', {'act': 'allow', 'sh': 0, 'tok': 'v', 'rs': ['SH_RULE:blk']}, True),
+    ('a monitored challenge rule, no token: acts', {'act': 'challenge', 'sh': 1, 'tok': 'm', 'rs': ['SH_RULE:chl']}, True),
+    ('a monitored challenge rule, valid token: does not act', {'act': 'allow', 'sh': 0, 'tok': 'v', 'rs': ['SH_RULE:chl']}, False),
+    ('a monitored CAPTCHA rule, JS-level token: acts; CAPTCHA-level token: does not', {'act': 'allow', 'sh': 0, 'tok': 'v', 'tl': '', 'rs': ['SH_RULE:cap']}, True),
+    ('a monitored CAPTCHA rule, CAPTCHA-level token: does not act', {'act': 'allow', 'sh': 0, 'tok': 'v', 'tl': 'c', 'rs': ['SH_RULE:cap']}, False),
+    ('a log-only rule never acts', {'act': 'challenge', 'sh': 1, 'tok': 'm', 'rs': ['SH_RULE:lg']}, False),
+    ('a rule that was deleted does not act', {'act': 'challenge', 'sh': 1, 'tok': 'm', 'rs': ['SH_RULE:gone']}, False),
+    ('a monitored block list: acts even with a valid token', {'act': 'allow', 'sh': 0, 'tok': 'v', 'rs': ['SH_IPL_BLOCK:l1']}, True),
+    ('a monitored allow list does not act', {'act': 'challenge', 'sh': 1, 'tok': 'm', 'rs': ['SH_IPL_ALLOW:l1']}, False),
+    ('the rate limit over and not enforced (shadow 429): acts', {'act': '429', 'sh': 1, 'tok': 'v'}, True),
+    ('the score block not enforced (shadow 403): acts', {'act': '403', 'sh': 1, 'tok': 'm', 'esc': 90}, True),
+    ('...but not for the holdout, which is never enforced against', {'act': '403', 'sh': 1, 'hold': 1, 'tok': 'm', 'esc': 90}, False),
+    ('a proof-of-work rejection that monitor mode let through: acts', {'act': 'pow_bad', 'sh': 1, 'tok': 'm'}, True),
+    ('an ENFORCED rule (RULE:) answered it: that is "blocked", not "would act"', {'act': '403', 'sh': 0, 'tok': 'm', 'rs': ['RULE:blk']}, False),
+]
+for wa_name, wa_row, wa_want in wa_cases:
+    ok('would act: ' + wa_name, dv_wa.would_act(wa_row, wa_acts) is wa_want)
+dv_wa.configure(wa_acts)
+ok('would act: a monitor-only rule row counts as the "m" layer in the chart even when the request was allowed (token valid, block rule)',
+   dv_snap.outcome_class({'act': 'allow', 'sh': 0, 'tok': 'v', 'rs': ['SH_RULE:blk']}) == 'm' and dv_snap.outcome_class({'act': 'challenge', 'sh': 1, 'tok': 'm', 'rs': []}) == 'a')
+dv_wa.configure({'r1': 'challenge'})
+ok('would act: rules.json is the source of the actions (a missing or damaged file gives none, never an error)',
+   dv_wa.load_rule_actions('/nonexistent/rules.json') == {} and (lambda p: (open(p, 'w').write('{"v":1,"crc":"x","rules":[{"id":"a1","action":"block"},{"id":2},"x"]}'), dv_wa.load_rule_actions(p))[1] == {'a1': 'block'})(os.path.join(tempfile.mkdtemp(prefix='gv-wa-'), 'rules.json')))
 dv_r = dv_d['readiness']
 ok('readiness: hits in 24 h and 7 d, distinct addresses and devices, the share with a valid token, per rule and per IP list',
-   dv_r['rules']['r1'] == {'h24': 3, 'd7': 3, 'ips': 2, 'devs': 2, 'tok': 66.7} and dv_r['lists']['block:l1']['d7'] == 1 and dv_r['lists']['block:l1']['tok'] == 0.0)
+   dv_r['rules']['r1'] == {'h24': 3, 'd7': 3, 'ips': 2, 'devs': 2, 'tok': 33.3} and dv_r['lists']['block:l1']['d7'] == 1 and dv_r['lists']['block:l1']['tok'] == 0.0)
 dv_big = [{'ts': dv_now - 10, 'act': 'allow', 'ip': '10.0.%d.%d' % (i // 250, i % 250), 'dev': 'x%d' % i, 'rs': ['RULE:r9']} for i in range(2600)]
 ok('readiness: the distinct sets are bounded (a flood cannot grow the snapshot without limit)', dv_snap.readiness(dv_big, dv_now)['rules']['r9']['ips'] == dv_snap.SET_CAP and dv_snap.readiness(dv_big, dv_now)['rules']['r9']['d7'] == 2600)
 dv_f = dv_d['funnel']
@@ -4339,6 +4375,14 @@ ok('nightly: rows but NO device id (devices_scored 0) and the classifier waiting
    rc_dl == 0 and 'devices scored' in out_dl and not [w for w in w_dl if 'classifier' in w.lower() or 'did nothing' in w.lower()]
    and any('classifier waiting for labels' in n for n in jobreport_nt.parse_notes(err_dl)))
 
+notes_dl = jobreport_nt.parse_notes(err_dl)
+ok('nightly (2026.11.42): a run with rows but no device id says WHY no ml / clf / reputation verdict can be written (they are per device and no token was ever issued): an informational note, never a warning',
+   any(n.startswith('no verdicts can be written yet') and 'device id' in n for n in notes_dl) and not [w for w in w_dl if 'verdict' in w.lower()])
+ok('nightly (2026.11.42): EVERY run reports what it did, trained or not (it used to report only a training run): devices scored 0, identities without a device, verdicts written, whether the live models loaded, and why ml_samples is 0',
+   isinstance(_res_dl, dict) and _res_dl.get('devices_scored') == 0 and _res_dl.get('identities_without_device', 0) > 0 and _res_dl.get('ml_verdicts_written') == 0 and _res_dl.get('clf_verdicts_written') == 0
+   and 'ml_model_loaded' in _res_dl and _res_dl.get('ml_samples') == 0 and 'no training this run' in str(_res_dl.get('ml_note')) and 'reputation_written' in _res_dl)
+ok('nightly (2026.11.42): with device ids there is no such note and the result counts the devices', not any('no verdicts can be written' in n for n in notes_nt) and isinstance(res_nt, dict) and res_nt.get('devices_scored', 0) > 0)
+
 # the entry points do not write bytecode and a loose __pycache__ is removed by the next run
 ok('every analyzer entry point sets sys.dont_write_bytecode and umask 022 when run as a script',
    all('sys.dont_write_bytecode = True' in open(os.path.join(IL_ROOT, 'analyzer', f)).read() for f in ('snapshot.py', 'run_verify.py', 'run_nightly.py', 'worker.py', 'report.py', 'replay.py', 'ctl.py')))
@@ -4374,6 +4418,115 @@ os.environ['GV_LOWPRIO'] = '0'
 ok('GV_LOWPRIO=0 turns the Python fallback off', ig_lowprio.apply() is False)
 del os.environ['GV_LOWPRIO']
 ok('the Python fallback never raises (nice 19 where the OS allows it)', ig_lowprio.apply() in (True, False))
+
+section('Monitoring exclusions (PR L): the same definition as the panel, in the snapshot, with the store')
+from analyzer import exclusions as ex_mod
+ex_all = ex_mod.Exclusions({'hide_panel': True, 'hide_exempt': True, 'hide_allow': True, 'hide_server': True, 'hide_crawlers': True, 'allow_lists': [], 'server_ips': ['198.51.100.0/28', '2001:db8::5']}, '/panel/', ['192.0.2.77'])
+ex_rows = {   # the same rows and answers as scripts/panel-selftest.php ($mx_rows)
+    'panel': ({'p': '/panel/index.php', 'ip': '203.0.113.9', 'act': 'allow'}, 'panel'), 'panelexact': ({'p': '/panel', 'ip': '203.0.113.9'}, 'panel'), 'notpanel': ({'p': '/panelist/x', 'ip': '203.0.113.9'}, ''),
+    'exempt': ({'p': '/pay', 'act': 'exempt', 'ip': '203.0.113.9'}, 'exempt'), 'allow': ({'p': '/', 'ip': '203.0.113.9', 'rs': ['IPL_ALLOW:partners']}, 'allow'),
+    'allow_monitor': ({'p': '/', 'ip': '203.0.113.9', 'rs': ['SH_IPL_ALLOW:partners']}, ''), 'server': ({'p': '/', 'ip': '192.0.2.77'}, 'server'), 'range': ({'p': '/', 'ip': '198.51.100.9'}, 'server'),
+    'v6': ({'p': '/', 'ip': '2001:db8::5'}, 'server'), 'crawler': ({'p': '/', 'ip': '203.0.113.9', 'botv': 'ok'}, 'crawler'), 'crawler2': ({'p': '/', 'ip': '203.0.113.9', 'act': 'allow_bot'}, 'crawler'),
+    'plain': ({'p': '/shop', 'ip': '203.0.113.9', 'act': 'allow'}, '')}
+ok('exclusions: panel prefix (exact or below it, not a look-alike), exempt, an ENFORCED allow list only, the server\'s own address / a range / IPv6, verified crawlers (the same answers as the panel)',
+   all(ex_all.hidden(row) == want for row, want in ex_rows.values()))
+ex_pick = ex_mod.Exclusions({'hide_allow': True, 'allow_lists': ['partners'], 'hide_panel': False, 'hide_server': False}, '', [])
+ok('exclusions: picked allow lists count whether monitor or enforced, others do not; nothing selected hides nothing; disabled() hides nothing',
+   ex_pick.hidden({'rs': ['SH_IPL_ALLOW:partners']}) == 'allow' and ex_pick.hidden({'rs': ['IPL_ALLOW:other']}) == '' and ex_mod.Exclusions.disabled().hidden({'p': '/panel/x', 'ip': '127.0.0.1', 'act': 'exempt'}) == ''
+   and ex_mod.split([{'ip': '1.1.1.1'}], ex_mod.Exclusions.disabled())[0] == [{'ip': '1.1.1.1'}])
+ex_php = None
+try:
+    ex_php = subprocess.run(['php', '-r', 'define("GV_BOOT",1);define("GV_NO_AUTORUN",1);require "guard/guard.php";echo json_encode(gv_monitor_defaults());'], cwd=IL_ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=20)
+except Exception:
+    pass
+if ex_php is not None and ex_php.returncode == 0:
+    ok('exclusions: analyzer/exclusions.py DEFAULTS equal gv_monitor_defaults() in guard/guard.php', json.loads(ex_php.stdout.decode()) == ex_mod.DEFAULTS)
+else:
+    skip('exclusions defaults parity with PHP', 'php not available')
+ok('exclusions: the fingerprint changes with the selection, the prefix and the addresses (a closed day is rebuilt then) and not with the order',
+   ex_all.fingerprint() != ex_mod.Exclusions({'hide_panel': True}, '/panel/', ['192.0.2.77']).fingerprint() and ex_mod.Exclusions({}, '/a/', []).fingerprint() != ex_mod.Exclusions({}, '/b/', []).fingerprint()
+   and ex_mod.Exclusions({'server_ips': ['10.0.0.1', '10.0.0.2']}, '', []).fingerprint() == ex_mod.Exclusions({'server_ips': ['10.0.0.2', '10.0.0.1']}, '', []).fingerprint())
+
+# the snapshot and the store with exclusions on: parity of an incremental and a full read, the hidden numbers, a change of selection rebuilds
+ex_rnd = random.Random(11)
+ex_c, ex_d = ig_cfg('excl')
+ex_c['monitor_settings'] = {'hide_panel': True, 'hide_server': True, 'hide_allow': True, 'hide_crawlers': True, 'server_ips': ['10.0.1.0/24']}
+ex_c['panel_prefix'] = '/panel/'
+ex_c['server_addresses'] = ['127.0.0.1']
+
+
+def ex_mark(rows):
+    n = 0
+    for r in rows:
+        if r.get('o') == 1:
+            continue
+        n += 1
+        if n % 11 == 0:
+            r['p'] = '/panel/index.php'
+        elif n % 13 == 0:
+            r['ip'] = '127.0.0.1'
+        elif n % 17 == 0:
+            r['rs'] = list(r.get('rs') or []) + ['IPL_ALLOW:partners']
+        elif n % 19 == 0:
+            r['botv'] = 'ok'
+    return rows
+
+
+for ex_off in range(7, 0, -1):
+    ex_day = ig_today - ig_dt.timedelta(days=ex_off)
+    ig_write(os.path.join(ex_c['log_dir'], 'guard-%s.jsonl' % ex_day.strftime('%Y%m%d')), ex_mark(ig_make_rows(ex_rnd, ex_day, 700)))
+ig_write(os.path.join(ex_c['log_dir'], 'guard-%s.jsonl' % ig_today.strftime('%Y%m%d')), ex_mark(ig_make_rows(ex_rnd, ig_today, 400, end_ts=ig_now - 3600)))
+ex_same, ex_hits_same, ex_a, ex_b = ig_view(ex_c, ig_now)
+ok('exclusions: the snapshot built from the store equals the one built from a full read of the same logs, with the exclusions on (KPIs, top lists, hours, the 7-day chart whose old hours are folded cells)', ex_same)
+ex_none_c, ex_none_d = ig_cfg('excl-off')
+ex_none_c['monitor_settings'] = {'hide_panel': False, 'hide_server': False, 'hide_allow': False, 'hide_crawlers': False, 'hide_exempt': False}
+for ex_off in range(7, 0, -1):
+    ex_day = ig_today - ig_dt.timedelta(days=ex_off)
+    shutil.copyfile(os.path.join(ex_c['log_dir'], 'guard-%s.jsonl' % ex_day.strftime('%Y%m%d')), os.path.join(ex_none_c['log_dir'], 'guard-%s.jsonl' % ex_day.strftime('%Y%m%d')))
+shutil.copyfile(os.path.join(ex_c['log_dir'], 'guard-%s.jsonl' % ig_today.strftime('%Y%m%d')), os.path.join(ex_none_c['log_dir'], 'guard-%s.jsonl' % ig_today.strftime('%Y%m%d')))
+ex_s_off, _h, ex_all_a, _b = ig_view(ex_none_c, ig_now)
+ok('exclusions: the same logs with every exclusion off count more requests; the difference is exactly what the "monitor" block says was hidden (24 h)',
+   ex_s_off and ex_all_a['kpi']['cur']['requests'] - ex_a['kpi']['cur']['requests'] == ex_a['monitor']['hidden'] > 0 and sum(ex_a['monitor']['by'].values()) == ex_a['monitor']['hidden']
+   and set(ex_a['monitor']['by']) <= {'panel', 'server', 'allow', 'crawler'} and ex_all_a['monitor']['hidden'] == 0 and ex_a['monitor']['select'] == ['panel', 'allow', 'server', 'crawler'])
+ok('exclusions: the 7-day chart (hours folded into cells) excludes them too: fewer requests than with the exclusions off', sum(b['n'] for b in ex_a['dash']['days7']) < sum(b['n'] for b in ex_all_a['dash']['days7']))
+ok('exclusions: the top lists and the identify hint never name a hidden address (127.0.0.1) and the busiest visible address is described',
+   not any(r[0] == '127.0.0.1' for r in ex_a['dash']['top']['ips']) and (not ex_a['identify'] or (ex_a['identify']['ip'] == ex_a['dash']['top']['ips'][0][0] and ex_a['identify']['n'] == ex_a['dash']['top']['ips'][0][1] and ex_a['identify']['uas'])))
+ex_st = ig.update(ex_c, ig_now)
+ok('exclusions: nothing is parsed again while the selection is unchanged', ex_st['bytes'] == 0 and not ex_st['rebuilt'])
+ex_c['monitor_settings'] = dict(ex_c['monitor_settings'], hide_crawlers=False)
+ex_st = ig.update(ex_c, ig_now)
+ex_same2, _h2, ex_a2, _b2 = ig_view(ex_c, ig_now)
+ok('exclusions: a changed selection rebuilds the days once (their summaries carry the old selection\'s stamp) and the two paths still agree; the crawlers are back in the numbers',
+   len(ex_st['rebuilt']) >= 7 and ex_same2 and ex_a2['kpi']['cur']['requests'] > ex_a['kpi']['cur']['requests'] and 'crawler' not in ex_a2['monitor']['by'])
+ok('exclusions: the identify hint of the busiest address: requests, first and last seen, top User-Agents and paths, country and AS from the rows; the organisation is not claimed',
+   dv_snap.identify([{'ip': '1.1.1.1', 'ts': 5, 'ua': 'a', 'p': '/x', 'cc': 'IR', 'asn': 12880}, {'ip': '1.1.1.1', 'ts': 9, 'ua': 'a', 'p': '/y'}, {'ip': '1.1.1.1', 'ts': 7, 'ua': 'b', 'p': '/x'}, {'ip': '2.2.2.2', 'ts': 1}], '1.1.1.1')
+   == {'ip': '1.1.1.1', 'n': 3, 'first': 5.0, 'last': 9.0, 'cc': 'IR', 'asn': 12880, 'uas': [['a', 2], ['b', 1]], 'paths': [['/x', 2], ['/y', 1]]} and dv_snap.identify([], '1.1.1.1') == {})
+ok('the store version was bumped (2): a v1 store of 2026.11.40 is rebuilt once, a rollback to 2026.11.40 rebuilds it again (its version check), nothing manual', ig.STORE_VERSION == 2 and 'tl' in ig.ROW_FIELDS)
+dv_wa.configure({})
+
+section('Operator labelling (panel/labels.php) writes the file the analyzer reads')
+gt_file = os.path.join(tempfile.mkdtemp(prefix='gv-gt-'), 'ground-truth.txt')
+with open(gt_file, 'w') as gt_fh:
+    gt_fh.write('# hand-written\n9f8e7d6c5b4a9f8e7d6c5b4a,0\n')
+gt_code = ('define("GP_BOOT",1);define("GV_BOOT",1);define("GV_NO_AUTORUN",1);foreach(array("config_io","auth","data","filters","labels") as $f){require_once "panel/".$f.".php";}'
+           'gp_gt_set("203.0.113.5",1,"t","1.1.1.1");gp_gt_set("devABCD1234",0,"t","1.1.1.1");gp_gt_set("198.51.100.9",1,"t","1.1.1.1");gp_gt_set("198.51.100.9",null,"t","1.1.1.1");')
+try:
+    gt_run = subprocess.run(['php', '-r', gt_code], cwd=IL_ROOT, env=dict(os.environ, GV_GROUND_TRUTH=gt_file), stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+except Exception:
+    gt_run = None
+if gt_run is not None and gt_run.returncode == 0:
+    gt_loaded = labels_mod.load_ground_truth(gt_file)
+    ok('labelling: the file the panel wrote is read by load_ground_truth() as {identity: label}, next to the hand-written line; a removed label is gone',
+       gt_loaded == {'9f8e7d6c5b4a9f8e7d6c5b4a': 0, '203.0.113.5': 1, 'devABCD1234': 0})
+    ok('labelling: the operator label beats the inferred ones for the device, the key and the address (bot_label_source), source ground_truth, which the Models page counts',
+       labels_mod.bot_label_source({'dev': 'devABCD1234'}, {'hp_any': 1}, [], gt_loaded) == (0, 'ground_truth') and labels_mod.bot_label_source({'ip': '203.0.113.5', 'dev': ''}, {}, [], gt_loaded) == (1, 'ground_truth')
+       and labels_mod.bot_label_source({'ip': '203.0.113.6', 'dev': ''}, {}, [], gt_loaded)[1] != 'ground_truth')
+else:
+    skip('operator labelling file round trip', 'php not available')
+
+section('CI: the Python matrix has the production interpreter')
+ok('python-tests runs on 3.9, 3.11 (the production virtualenv, 3.11.18) and 3.13', "python: ['3.9', '3.11', '3.13']" in open(os.path.join(IL_ROOT, '.github', 'workflows', 'ci.yml')).read())
+
 shutil.rmtree(ig_root, ignore_errors=True)
 
 print('PASS %d  FAIL %d  SKIP %d' % (PASS, FAIL, SKIP))

@@ -60,6 +60,9 @@ function gv_cfg_defaults(array $cfg) {
 		// log_skip_ips: client addresses (IPv4 / IPv6, single or CIDR, at most 200) whose requests are decided as always but never written to the
 		// log, e.g. the operator's own network. Compiled once into guard/logskip.cache.php; free while the list is empty.
 		'log_skip_ips'     => array(),
+		// log_skip_params: like exempt_params (same shape, same prefix match, same exempt_params_paths) but it only keeps the request out of the LOG:
+		// the request is decided as always. e.g. 'route' => array('newcheckout/shipping/save') for a route behind /index.php. Default empty: no work per request.
+		'log_skip_params'  => array(),
 		// log_redact_params: query-string parameters whose VALUE is replaced by *** before the request is logged (reset tokens, gateway
 		// references, e-mail addresses ...). Matched case-insensitively on the decoded name; name[...] counts as name.
 		'log_redact_params' => array('token', 'key', 'password', 'pass', 'pwd', 'secret', 'code', 'authority', 'refid', 'resnum', 'trackingcode', 'email', 'mobile', 'phone'),
@@ -189,10 +192,62 @@ function gv_cfg_defaults(array $cfg) {
 			if (!is_bool($v)) { $cfg[$grp][$k] = (bool)filter_var($v, FILTER_VALIDATE_BOOLEAN); }
 		}
 	}
-	foreach (array('exempt_paths', 'exempt_params', 'exempt_params_paths', 'known_bots', 'preview_bots', 'cdn_ranges', 'cdn_ranges_feed', 'bot_suffixes', 'log_skip_paths', 'log_skip_ips', 'log_redact_params') as $k) {
+	foreach (array('exempt_paths', 'exempt_params', 'exempt_params_paths', 'known_bots', 'preview_bots', 'cdn_ranges', 'cdn_ranges_feed', 'bot_suffixes', 'log_skip_paths', 'log_skip_ips', 'log_skip_params', 'log_redact_params') as $k) {
 		if (!is_array($cfg[$k])) { $cfg[$k] = array(); }
 	}
 	return $cfg;
+}
+
+// --------------------------------------------------------------------------
+// Monitoring exclusions (the panel's Dashboard / Live / Logs, and the analyzer's snapshot). Not used on the request path.
+// --------------------------------------------------------------------------
+
+// The shipped values: the panel's own page views, the server's own addresses and the enforced allow lists are hidden; exempt traffic and
+// verified crawlers are shown. allow_lists = [] means "every ENFORCED allow list"; a list of ids means exactly those lists (monitor or
+// enforced). logs_default: Logs applies the exclusions unless the view switches them off (Live and the Dashboard always do).
+function gv_monitor_defaults() {
+	return array('hide_panel' => true, 'hide_exempt' => false, 'hide_allow' => true, 'allow_lists' => array(), 'hide_server' => true,
+		'server_ips' => array(), 'hide_crawlers' => false, 'logs_default' => false);
+}
+
+// The effective block: the defaults under whatever the config / overlay set, every value coerced to its type.
+function gv_monitor_cfg(array $cfg) {
+	$m = gv_monitor_defaults();
+	$set = (isset($cfg['monitor']) && is_array($cfg['monitor'])) ? $cfg['monitor'] : array();
+	foreach ($m as $k => $def) {
+		if (!array_key_exists($k, $set)) { continue; }
+		if (is_bool($def)) { $m[$k] = (bool)filter_var($set[$k], FILTER_VALIDATE_BOOLEAN); }
+		elseif (is_array($set[$k])) { $m[$k] = array_values(array_filter($set[$k], 'is_string')); }
+	}
+	return $m;
+}
+
+// The server's own addresses, for "hide the server's own requests": the address of this request, the network interfaces (when PHP can list
+// them), the ones the panel saved (lists.json "own") and loopback. Canonical text, at most 64. Never throws.
+function gv_server_addresses() {
+	$out = array('127.0.0.1', '::1');
+	foreach (array('SERVER_ADDR', 'LOCAL_ADDR') as $k) {
+		if (!empty($_SERVER[$k]) && is_string($_SERVER[$k])) { $out[] = $_SERVER[$k]; }
+	}
+	try {
+		if (function_exists('net_get_interfaces')) {
+			foreach ((array)@net_get_interfaces() as $if) {
+				foreach ((array)($if['unicast'] ?? array()) as $u) { if (!empty($u['address']) && is_string($u['address'])) { $out[] = $u['address']; } }
+			}
+		}
+		$raw = function_exists('gv_iplist_meta_path') ? @file_get_contents(gv_iplist_meta_path(), false, null, 0, 1048576) : false;
+		$d = is_string($raw) ? json_decode($raw, true) : null;
+		foreach ((array)($d['own'] ?? array()) as $o) { if (is_string($o)) { $out[] = $o; } }
+	} catch (\Throwable $e) {
+	}
+	$seen = array();
+	foreach ($out as $ip) {
+		$ip = trim((string)$ip);
+		if (strpos($ip, '%') !== false) { $ip = substr($ip, 0, strpos($ip, '%')); }
+		if ($ip !== '' && filter_var($ip, FILTER_VALIDATE_IP) !== false) { $seen[gv_ip_canon($ip)] = true; }
+		if (count($seen) >= 64) { break; }
+	}
+	return array_keys($seen);
 }
 
 // --------------------------------------------------------------------------
@@ -355,7 +410,18 @@ function gv_overlay_whitelist() {
 		'log_skip_paths'     => array('paths'),
 		'log_skip_panel'     => array('bool'),
 		'log_skip_ips'       => array('ips'),
+		'log_skip_params'    => array('params'),
 		'log_redact_params'  => array('names'),
+		// What the panel's Dashboard, Live and Logs leave out of what they show (panel Settings -> Monitoring). Nothing here changes a
+		// decision or a log row; the guard never reads it on a request (gv_monitor_cfg() is for the panel and the analyzer).
+		'monitor.hide_panel'    => array('bool'),
+		'monitor.hide_exempt'   => array('bool'),
+		'monitor.hide_allow'    => array('bool'),
+		'monitor.allow_lists'   => array('names'),
+		'monitor.hide_server'   => array('bool'),
+		'monitor.server_ips'    => array('ips'),
+		'monitor.hide_crawlers' => array('bool'),
+		'monitor.logs_default'  => array('bool'),
 		'log_sample.exempt'  => array('float', 0.0, 1.0),
 		'log_write_timeout_ms' => array('int', 0, 2000),
 		'log_retention_days' => array('int', 1, 3650),
@@ -1024,6 +1090,12 @@ function gv_is_exempt(array $f, array $exempt_paths, array $exempt_params, $para
 	return false;
 }
 
+// log_skip_params: true when this request is to be left out of the log because one of its query parameters starts with a configured value
+// (the matching of exempt_params, through the same function, on the same front-controller paths). Free while the list is empty. Pure.
+function gv_log_params_skipped(array $f, array $cfg) {
+	return !empty($cfg['log_skip_params']) && gv_is_exempt($f, array(), (array)$cfg['log_skip_params'], isset($cfg['exempt_params_paths']) ? $cfg['exempt_params_paths'] : null);
+}
+
 // log_sample.exempt: true when this exempt request is NOT to be logged. 1 logs every one, 0 none, in between a random share.
 // $draw (0..1) is injectable for tests.
 function gv_exempt_sampled_out($share, $draw = null) {
@@ -1557,7 +1629,7 @@ function gv_run($t0) {
 	}
 	gv_log_policy(array(
 		// GV_DRY_RUN: the updater's health check (updates/verify.php) runs one synthetic request and must leave no log row.
-		'skip'     => defined('GV_DRY_RUN') || gv_path_has_prefix($f['path'], $skip_paths) || gv_ip_log_skipped($f['ip'], (array)$cfg['log_skip_ips']),
+		'skip'     => defined('GV_DRY_RUN') || gv_path_has_prefix($f['path'], $skip_paths) || gv_ip_log_skipped($f['ip'], (array)$cfg['log_skip_ips']) || gv_log_params_skipped($f, $cfg),
 		'min_free' => max(0, (int)$cfg['log_min_free_mb']),
 		'timeout_ms' => max(0, (int)$cfg['log_write_timeout_ms']),
 	));

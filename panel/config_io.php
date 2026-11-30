@@ -162,6 +162,7 @@ function gp_effective_config() {
 	$cfg = gv_cfg_load();
 	$cfg['analyzer'] = array_merge(gp_analyzer_defaults(),
 		isset($cfg['analyzer']) && is_array($cfg['analyzer']) ? $cfg['analyzer'] : array());
+	$cfg['monitor'] = gv_monitor_cfg($cfg);                    // the monitoring exclusions: defaults under what the overlay sets
 	return $cfg;
 }
 

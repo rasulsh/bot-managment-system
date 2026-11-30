@@ -17,8 +17,12 @@ require_once __DIR__ . '/perms.php';
 // duration, skip count, the last error lines, warnings, a result. Until the new wrapper has
 // run, the old .lastrun-<name> marker gives a last-success time.
 //
-// States: never (no record) | ok | warning (ran, but said it did nothing useful) |
-//         late (no success for more than twice the expected interval) | failing (the last run failed).
+// States: never (no record, and its first scheduled run is past due) | pending (no record yet, the first run is not due yet:
+//         neutral) | ok | warning (ran, but said it did nothing useful) | late (no success for more than twice the expected
+//         interval) | failing (the last run failed) | skipped (every firing found the lock busy).
+// A warning that only says the classifier is waiting for labels is NOT a warning: it moves to the job's notes (gp_job_warning_is_info).
+// A job with no crontab entry in the documented set (report), or an optional job the crontab check cannot find, is shown "not scheduled"
+// (neutral); neutral jobs are counted in neither the healthy nor the unhealthy number (gp_job_class).
 
 define('GP_JOB_LATE_FACTOR', 2);
 define('GP_QUEUE_STUCK_S', 300);
@@ -75,14 +79,51 @@ function gp_job_marker($marker, $dir = null) {
 	return (is_string($raw) && is_numeric(trim($raw))) ? (int)$raw : 0;
 }
 
+// Warning texts that are really informational: the classifier has no labelled sessions yet. An install that has not enforced
+// the challenge has no device ids and no honeypot hits, so there is nothing to train on; that is a state, not a failed run.
+// Status files written by an older analyzer carry these as warnings, so the panel sorts them out too. A failed training
+// ("failed: ...") or a missing library is NOT matched.
+function gp_job_warning_is_info($text) {
+	return (bool)preg_match('/^classifier (waiting for labels|training produced no candidate: skipped)/i', trim((string)$text));
+}
+
+// ok | bad | neutral. Neutral = neither a sign of trouble nor of health: the first scheduled run is not due yet (pending), or an
+// optional job that has not run. A required job that never ran after its first run was due is bad (the crontab is the fix). Pure.
+function gp_job_class(array $h) {
+	$state = (string)($h['state'] ?? '');
+	if ($state === 'ok') { return 'ok'; }
+	if (in_array($state, array('failing', 'late', 'warning'), true)) { return 'bad'; }
+	if (in_array($state, array('never', 'skipped'), true) && !empty($h['required'])) { return 'bad'; }
+	return 'neutral';
+}
+
+// The first time the panel saw each job (a unix time), so "never ran" can wait for the first scheduled run. {job: time}.
+function gp_jobs_first_path() { return gv_panel_data_path('jobs-first.json'); }
+function gp_jobs_first($jobs = null, $now = null) {
+	$raw = @file_get_contents(gp_jobs_first_path());
+	$d = is_string($raw) ? json_decode($raw, true) : null;
+	$out = array();
+	if (is_array($d)) { foreach ($d as $k => $v) { if (is_string($k) && is_numeric($v)) { $out[$k] = (int)$v; } } }
+	if ($jobs === null) { return $out; }
+	$now = $now === null ? time() : (int)$now;
+	$new = false;
+	foreach ($jobs as $j) { if (!isset($out[$j])) { $out[$j] = $now; $new = true; } }
+	if ($new) {                                   // best effort: a read-only data directory just means "now" every time
+		$p = gp_jobs_first_path();
+		$tmp = $p . '.tmp' . getmypid();
+		if (@file_put_contents($tmp, json_encode($out), LOCK_EX) !== false) { @chmod($tmp, 0640); if (!@rename($tmp, $p)) { @unlink($tmp); } }
+	}
+	return $out;
+}
+
 // The health of one job. Pure given the status record, the marker time and "now".
 // $st: the decoded status file, null (none) or false (corrupt).
-function gp_job_health_one($job, array $def, $st, $marker_ts, $interval, $now, $seen = 0) {
+function gp_job_health_one($job, array $def, $st, $marker_ts, $interval, $now, $seen = 0, $first_seen = 0) {
 	$h = array('job' => $job, 'label' => $def['label'], 'required' => $def['required'], 'interval' => (int)$interval,
 		'state' => 'never', 'source' => 'none', 'status' => '', 'last_start' => 0, 'last_end' => 0, 'last_success' => 0, 'last_failure' => 0,
 		'last_exit' => 0, 'duration' => 0, 'skipped' => 0, 'runs' => 0, 'failures' => 0, 'last_error' => '', 'first_line' => '',
 		'warnings' => array(), 'result' => null, 'next_expected' => 0, 'overdue' => 0, 'skew' => false, 'seen' => false, 'corrupt' => ($st === false),
-		'lock_holder' => '', 'lock_skipped' => false, 'notes' => array());
+		'lock_holder' => '', 'lock_skipped' => false, 'notes' => array(), 'info_only' => false, 'first_due' => 0);
 	if (is_array($st)) {
 		$h['source'] = 'status';
 		$h['status'] = (string)($st['status'] ?? '');
@@ -96,6 +137,13 @@ function gp_job_health_one($job, array $def, $st, $marker_ts, $interval, $now, $
 		$h['first_line'] = strtok($h['last_error'], "\n") ?: '';
 		$h['notes'] = (isset($st['notes']) && is_array($st['notes'])) ? array_slice(array_values(array_filter($st['notes'], 'is_string')), 0, 5) : array();     // informational, never an alert
 		$h['warnings'] = (isset($st['warnings']) && is_array($st['warnings'])) ? array_values(array_filter($st['warnings'], 'is_string')) : array();
+		// A warning that only says "the classifier is waiting for labels" (an older analyzer wrote it as one) is a note.
+		$info = array_values(array_filter($h['warnings'], 'gp_job_warning_is_info'));
+		if ($info) {
+			$h['warnings'] = array_values(array_diff($h['warnings'], $info));
+			$h['notes'] = array_slice(array_values(array_unique(array_merge($h['notes'], $info))), 0, 5);
+			$h['info_only'] = !$h['warnings'];
+		}
 		if (isset($st['result_json']) && is_string($st['result_json']) && $st['result_json'] !== '') {
 			$r = json_decode($st['result_json'], true);
 			if (is_array($r)) { $h['result'] = $r; }
@@ -106,7 +154,13 @@ function gp_job_health_one($job, array $def, $st, $marker_ts, $interval, $now, $
 		$h['last_end'] = $marker_ts;
 		$h['status'] = 'ok';
 	}
-	if ($h['source'] === 'none') { return $h; }
+	// The first scheduled run is not due before the panel first saw the job plus one interval (an upper bound for a daily or weekly
+	// cron line): until then "no record" is expected and neutral, not a missing crontab entry.
+	$h['first_due'] = ($first_seen > 0) ? (int)$first_seen + (int)$interval : 0;
+	if ($h['source'] === 'none') {
+		if ($h['first_due'] > $now) { $h['state'] = 'pending'; }
+		return $h;
+	}
 	// A clock that is ahead (the host moved back, or two machines disagree): never negative ages, flagged.
 	foreach (array('last_end', 'last_success', 'last_start', 'last_failure') as $k) {
 		if ($h[$k] > $now + 300) { $h['skew'] = true; $h[$k] = $now; }
@@ -121,11 +175,11 @@ function gp_job_health_one($job, array $def, $st, $marker_ts, $interval, $now, $
 	} elseif ($age === null && $h['status'] === 'skipped' && $h['skipped'] > 0 && $h['runs'] === 0) {
 		$h['state'] = 'skipped';               // the job DID start from cron, but every firing found the lock busy: not "never ran, check the crontab"
 	} elseif ($age === null) {
-		$h['state'] = 'never';                 // only failures so far, never a success
+		$h['state'] = ($h['first_due'] > $now) ? 'pending' : 'never';        // only failures so far, never a success
 	} elseif ($age > GP_JOB_LATE_FACTOR * $interval) {
 		$h['state'] = 'late';
 		$h['overdue'] = $age - GP_JOB_LATE_FACTOR * $interval;
-	} elseif ($h['status'] === 'warning') {
+	} elseif ($h['status'] === 'warning' && !($h['info_only'] && !$h['warnings'])) {
 		$h['state'] = 'warning';
 	} else {
 		$h['state'] = 'ok';
@@ -140,9 +194,10 @@ function gp_job_health($now = null, $dir = null, ?array $intervals = null, ?arra
 	$intervals = $intervals === null ? gp_job_intervals() : $intervals;
 	$seen = $seen === null ? gp_jobs_seen() : $seen;
 	$out = array();
+	$first = ($dir === null) ? gp_jobs_first(array_keys(gp_job_defs()), $now) : array();      // tests pass a directory and get no file written
 	foreach (gp_job_defs() as $job => $def) {
 		$out[$job] = gp_job_health_one($job, $def, gp_job_status_read($job, $dir), gp_job_marker($def['marker'], $dir),
-			$intervals[$job], $now, isset($seen[$job]) ? (int)$seen[$job] : 0);
+			$intervals[$job], $now, isset($seen[$job]) ? (int)$seen[$job] : 0, isset($first[$job]) ? (int)$first[$job] : 0);
 	}
 	return $out;
 }
@@ -607,7 +662,7 @@ function gp_kpi_change($cur, $prev) {
 }
 
 function gp_job_badge($state) {
-	return array('ok' => 'gp-badge-on', 'warning' => 'gp-badge-warn', 'late' => 'gp-badge-bad', 'failing' => 'gp-badge-bad', 'skipped' => 'gp-badge-warn', 'never' => 'gp-badge-off')[$state] ?? 'gp-badge-off';
+	return array('ok' => 'gp-badge-on', 'warning' => 'gp-badge-warn', 'late' => 'gp-badge-bad', 'failing' => 'gp-badge-bad', 'skipped' => 'gp-badge-warn', 'never' => 'gp-badge-off', 'pending' => 'gp-badge-off', 'unscheduled' => 'gp-badge-off')[$state] ?? 'gp-badge-off';
 }
 
 // The documented crontab: job => array(schedule, mode argument, script). Mirrors scripts/cron_check.py.

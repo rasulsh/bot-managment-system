@@ -350,7 +350,7 @@ def first_pass(spool, cfg, ground_truth, ml_sample, clf_sample, on_rep):
     this run). Returns the label progress (additive over buckets), the counts and the number of sessions."""
     progress = {'positives': 0, 'humans': 0, 'needed': int(cfg['clf_min_positive']), 'positive_identities': 0,
                 'sources': {labels_mod.SOURCE_HONEYPOT: 0, labels_mod.SOURCE_REFUTED: 0, labels_mod.SOURCE_GROUND_TRUTH: 0}}
-    holdout_skipped = device_keys = session_count = 0
+    holdout_skipped = device_keys = session_count = ip_identities = 0
     for rows in spool.buckets():
         sessions = logs_mod.sessionize(rows, cfg['session_gap_s'])
         session_count += len(sessions)
@@ -358,6 +358,7 @@ def first_pass(spool, cfg, ground_truth, ml_sample, clf_sample, on_rep):
         del rows, sessions
         for entry in devices.values():
             if not entry['is_device']:
+                ip_identities += 1
                 continue          # rep/ml are per browsing identity, not per IP
             if entry.get('holdout'):
                 holdout_skipped += 1
@@ -383,7 +384,8 @@ def first_pass(spool, cfg, ground_truth, ml_sample, clf_sample, on_rep):
                 for i, feats in enumerate(entry['features']):
                     clf_sample.add((entry['sessions'][0]['key'], i), (features_mod.clf_vector(feats, entry['sessions'][i]), label))
         del devices
-    return {'progress': progress, 'holdout_skipped': holdout_skipped, 'device_keys': device_keys, 'sessions': session_count}
+    return {'progress': progress, 'holdout_skipped': holdout_skipped, 'device_keys': device_keys, 'sessions': session_count,
+            'ip_identities': ip_identities}
 
 
 def run_window(args, cfg, spool, row_count, phases):
@@ -430,6 +432,7 @@ def run_window(args, cfg, spool, row_count, phases):
     first = first_pass(spool, cfg, ground_truth, ml_sample if (want_train and model_mod.SKLEARN_AVAILABLE) else None,
                        clf_sample if (want_clf_train and clf_mod.SKLEARN_AVAILABLE) else None, on_rep)
     progress, holdout_skipped, device_keys, session_count = first['progress'], first['holdout_skipped'], first['device_keys'], first['sessions']
+    ip_identities = first.get('ip_identities', 0)
     rep_written = rep_written[0]
     phases['sessions+features'] = round(time.time() - t_phase, 1)
 
@@ -537,17 +540,26 @@ def run_window(args, cfg, spool, row_count, phases):
         # (It used to warn whenever no identity carried a device id, i.e. on every install that has not enforced the challenge yet.)
         # Real problems keep their own warnings above: no rows, Redis unreachable, scikit-learn missing, a model that failed to train.
         jobreport.info(label_note(progress))
-    if args.train or args.train_clf or want_train or want_clf_train:
-        metrics = clf_bundle.get('metrics') if clf_bundle is not None and isinstance(clf_bundle.get('metrics'), dict) else None
-        jobreport.result({
-            'candidate_mode': bool(args.candidate),
-            'ml_trained': bool(trained), 'ml_samples': train_n, 'ml_note': train_note,
-            'clf_note': clf_note,
-            'clf_metrics': {k: v for k, v in (metrics or {}).items() if isinstance(v, (int, float, str))},
-            'rows': row_count[0], 'devices_scored': device_keys,
-            'clf_labels': progress,
-            'iplists_expired': lists_expired,
-        })
+    # Verdicts (ml:<device>, clf:<device>, rep:<device>) are keyed by the device id the guard puts in a token. An install that has not
+    # enforced the challenge has issued no token, so no row carries one: nothing can be scored per device, whatever the models are.
+    # That is a state of the install, not a failed run, so it is a note.
+    if row_count[0] and not device_keys:
+        jobreport.info('no verdicts can be written yet: none of the %d identities in the window carries a device id (a device id exists only after '
+                       'a client has been given a token, i.e. once the challenge is enforced), and ml / clf / reputation verdicts are per device'
+                       % ip_identities)
+    # Every run reports what it did, trained or not (it used to report only a training run, so a nightly that scored devices showed nothing).
+    metrics = clf_bundle.get('metrics') if clf_bundle is not None and isinstance(clf_bundle.get('metrics'), dict) else None
+    jobreport.result({
+        'candidate_mode': bool(args.candidate),
+        'ml_trained': bool(trained), 'ml_samples': train_n, 'ml_note': train_note if want_train else 'no training this run (the live model is used; the weekly train job makes a candidate)',
+        'ml_model_loaded': bundle is not None, 'ml_verdicts_written': ml_written,
+        'clf_note': clf_note, 'clf_model_loaded': clf_bundle is not None, 'clf_verdicts_written': clf_written,
+        'clf_metrics': {k: v for k, v in (metrics or {}).items() if isinstance(v, (int, float, str))},
+        'rows': row_count[0], 'devices_scored': device_keys, 'identities_without_device': ip_identities,
+        'reputation_written': rep_written,
+        'clf_labels': progress,
+        'iplists_expired': lists_expired,
+    })
     if not args.dry_run:
         # The label progress for the Models page and the dashboard (snapshot.py copies it); every nightly run, trained or not.
         snapshot_mod.record_stats(cfg, 'run_nightly', {'clf_labels': progress, 'devices_scored': device_keys, 'rows': row_count[0], 'phases': phases})

@@ -44,7 +44,7 @@ that row (grid `align-items: stretch`, card body is a flex column); no card sets
 - **Sparklines:** one polyline, no axes, in the tile's outcome colour, `aria-label` with the first and last value.
 - **Colours** (the outcome colours Live and Logs use, colour-blind-safe pairing, always with a text label, never colour alone):
   allowed = `--gp-chart-ok` (teal green), challenged = `--gp-chart-warn` (amber), CAPTCHA = `--gp-chart-info` (blue), blocked = `--gp-chart-bad`
-  (red-rose), rate limited = `--gp-chart-accent` (violet), monitor-only (would act) = `--gp-chart-neutral` (slate, hatched in the stacked chart).
+  (red-rose), rate limited = `--gp-chart-accent` (violet), monitor-only (would act: a rule, list, limit or score; NOT the check page) = `--gp-chart-neutral` (slate, hatched in the stacked chart).
   All six tokens have a light and a dark value in `app.src.css`.
 
 ## 15.4 New snapshot data (`dash`, written by `analyzer/snapshot.py`)
@@ -56,7 +56,10 @@ that row (grid `align-items: stretch`, card body is a flex column); no card sets
 | `dash.readiness` | per rule id and per IP list id that is enabled in monitor mode: `h24`, `d7`, `ips`, `devs` (7 d), `tok` (share of hits that carried a valid token, 7 d) |
 | `dash.funnel` | per level (`js`, `captcha`): `served`, `solved`, `passed`, `failed`, `median_s` |
 | `dash.top` | per kind (`ips`, `devices`, `uas`, `paths`, `countries`, `asns`): rows `[key, n, allowed, challenged, blocked, limited, monitor]` |
-| `kpi.cur.would_act` / `kpi.prev.would_act` | monitor-only hits: rows that would have been blocked, limited or challenged |
+| `kpi.cur.would_act` / `kpi.prev.would_act` | requests that something switched off WOULD have acted on (`analyzer/wouldact.py`): a monitored block list, a monitored rule whose action would apply (block always; challenge with no valid token; CAPTCHA unless a CAPTCHA-level token; a log-only rule never), the rate limit not enforced (shadow 429), a shadow proof-of-work / nonce rejection, the score block not enforced (shadow 403, never for the holdout) |
+| `kpi.cur.no_token` | the built-in check page of an install in monitor mode: a shadow challenge with nothing else on the row (nobody is ever served the page, so nobody holds a token, so every gated request would meet it once). It was counted in `would_act` until 2026.11.42, which is how 214 026 of 237 633 requests on one production site (90 %, 0 rules, scores 0) read as "would act" |
+| `monitor` | `hidden` requests of the last 24 h that the monitoring exclusions left out of every number above, `by` category (`panel`, `exempt`, `allow`, `server`, `crawler`), `select` the categories in force. The rollout readiness table counts every request |
+| `identify` | the busiest visible address: `n` requests, `first` / `last` seen, `cc`, `asn`, `uas` (top 3), `paths` (top 5); no organisation name (the GeoIP files hold numbers) |
 
 Older snapshots (no `dash`) still render: the cards show an empty state that says the snapshot job has not produced the new data yet.
 

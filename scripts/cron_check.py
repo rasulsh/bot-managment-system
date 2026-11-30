@@ -6,10 +6,13 @@ Run through scripts/cron-check.sh (standard library only, no virtualenv needed).
   cron-check.sh            human report, exit 0 = every required entry is present and right
   cron-check.sh --json     the same as JSON (the panel reads this)
   cron-check.sh --file F   check the crontab text in file F instead of the live one (tests)
+  cron-check.sh --as-root  read root's crontab even though the install belongs to another user (see below)
   cron-check.sh --root D   treat D as the install directory (tests)
 
 Order of commands tried for the live crontab: /usr/bin/crontab.cagefs -l (CloudLinux /
 CageFS), then crontab -l. "no crontab for <user>" is an empty crontab, not an error.
+Started as root on an install that another user owns, it does not read root's crontab (that is not the one that runs the jobs and every
+job would look missing): it names the owner to run it as and exits 2 (--as-root overrides).
 
 Both forms of an entry are accepted: through the shell ("bash /path/scripts/analyzer-cron.sh verify", the
 recommended form, which does not depend on the execute bit) and direct ("/path/scripts/analyzer-cron.sh
@@ -363,8 +366,38 @@ def read_live():
     return None, ''
 
 
+def wrong_user(root):
+    """None, or {'running_as': 'root', 'owner': <install owner>, 'owner_uid': n} when this runs as root on an install that belongs to
+    another user. `crontab -l` then shows ROOT's crontab, not the one that runs the jobs, and every job would be reported missing."""
+    try:
+        if os.geteuid() != 0:
+            return None
+        st = os.stat(root)
+    except (OSError, AttributeError):
+        return None
+    if st.st_uid == 0:
+        return None
+    try:
+        import pwd
+        owner = pwd.getpwuid(st.st_uid).pw_name
+    except (ImportError, KeyError):
+        owner = 'uid %d' % st.st_uid
+    return {'running_as': 'root', 'owner': owner, 'owner_uid': st.st_uid}
+
+
 def render(report):
     lines = ['Bot Guard cron check (%s)' % (report['source'] or 'unreadable'), 'Install: %s' % report['root'], '']
+    wu = report.get('wrong_user')
+    if wu:
+        import shlex
+        script = os.path.join(report['root'], 'scripts', 'cron-check.sh')
+        lines += ['WARNING  This check was started as root, but the install belongs to the user "%s".' % wu['owner'],
+                  '         Root\'s crontab is not the crontab that runs the Bot Guard jobs, so it was NOT read (it would report every job as missing).',
+                  '         Run it as the install owner instead:',
+                  '           sudo -u %s bash %s' % (shlex.quote(wu['owner']), shlex.quote(script)),
+                  '           (or: su - %s -c %s)' % (shlex.quote(wu['owner']), shlex.quote('bash ' + shlex.quote(script))),
+                  '         To check root\'s crontab on purpose (the jobs really run as root), add --as-root.']
+        return '\n'.join(lines) + '\n'
     if report.get('unreadable'):
         lines += ['The crontab could not be read (no crontab.cagefs or crontab command, or it is not allowed here).',
                   'Run this script over SSH as the user that owns the cron jobs.']
@@ -406,6 +439,7 @@ def main(argv):
     get_env = None
     text = None
     source = ''
+    as_root = False
     i = 0
     while i < len(argv):
         a = argv[i]
@@ -425,11 +459,16 @@ def main(argv):
         elif a == '--get-env' and i + 1 < len(argv):
             get_env = argv[i + 1]               # print one environment line of the crontab (the wrappers use it for GV_PYTHON)
             i += 1
+        elif a == '--as-root':
+            as_root = True                      # the jobs really run from root's crontab: check it
         elif a in ('-h', '--help'):
             print(__doc__)
             return 0
         i += 1
-    if text is None:
+    wu = None
+    if text is None and get_env is None and not as_root:
+        wu = wrong_user(root)
+    if text is None and wu is None:
         text, source = read_live()
     if get_env is not None:
         # The same parser as the check itself: the value of NAME= in the crontab, or nothing (also when the crontab cannot be read).
@@ -439,6 +478,8 @@ def main(argv):
     if text is None:
         report = {'v': 1, 'time': int(time.time()), 'source': '', 'root': root, 'jobs': [], 'gv_python': {'set': False, 'value': '', 'ok': False, 'suggest': ''},
                   'problems': 0, 'warnings': 0, 'ok': False, 'editor': 'crontab -e', 'unreadable': True}
+        if wu:
+            report['wrong_user'] = wu
         print(json.dumps(report, sort_keys=True) if as_json else render(report), end='' if not as_json else '\n')
         return 2
     report = evaluate(text, root, source, default_path=default_path)

@@ -107,6 +107,15 @@ $v = is_array($verdicts) ? $verdicts : array();
 		<?= gp_quick_actions_html($identity, 'index.php?r=identity&id=' . rawurlencode($identity), $role ?? '') ?>
 		<p class="gp-note" style="margin-top:.5rem"><?= gp_e(gp_t('ovr_rule_allow')) ?></p>
 	</div>
+
+	<div class="gp-card" id="id-label" data-id="label">
+		<div class="gp-card-title"><?= gp_e(gp_t('lbl_title')) ?><?= gp_tip('lbl_label') ?></div>
+		<?php $lbl_cur = gp_gt_get($identity); $lbl_form = gp_label_actions_html($identity, 'index.php?r=identity&id=' . rawurlencode($identity), $role ?? ''); ?>
+		<?php if ($lbl_form !== ''): ?><?= $lbl_form ?>
+		<?php else: ?><p><span class="gp-badge <?= $lbl_cur === 1 ? 'gp-badge-bad' : ($lbl_cur === 0 ? 'gp-badge-on' : 'gp-badge-off') ?>"><?= gp_e(gp_t($lbl_cur === 1 ? 'lbl_is_bot' : ($lbl_cur === 0 ? 'lbl_is_human' : 'lbl_is_none'))) ?></span></p><?php endif; ?>
+		<?= gp_msg('identity-label') ?>
+		<p class="gp-help"><?= gp_e(gp_t('lbl_help')) ?></p>
+	</div>
 </div>
 
 <?= gp_filter_form_html('identity', array(
@@ -137,6 +146,7 @@ $v = is_array($verdicts) ? $verdicts : array();
 			<div class="gp-row-meta">
 				<span><?= gp_e(gp_t('logs_sc')) ?>: <?= gp_num((int)($row['sc'] ?? 0)) ?></span>
 				<span><?= gp_e(gp_t('logs_esc')) ?>: <?= gp_num((int)($row['esc'] ?? 0)) ?></span>
+				<?php if ((string)($row['cc'] ?? '') !== ''): ?><span data-cc><?= gp_flag_html((string)$row['cc']) ?></span><?php endif; ?>
 				<?php foreach ((array)($row['rs'] ?? array()) as $reason): ?>
 					<?= gp_reason_badge($reason) ?>
 				<?php endforeach; ?>
@@ -144,6 +154,7 @@ $v = is_array($verdicts) ? $verdicts : array();
 				<a class="gp-btn gp-btn-ghost gp-btn-sm"
 					href="index.php?r=rules&amp;new=1&amp;qua=<?= gp_u($row['ua']) ?>">
 					<?= gp_e(gp_t('rules_quick_block')) ?></a>
+				<?= gp_ua_actions_html((string)($row['ua'] ?? ''), $role ?? '') ?>
 				<?php endif; ?>
 			</div>
 		</div>

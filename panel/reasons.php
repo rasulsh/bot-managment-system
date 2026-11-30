@@ -197,6 +197,7 @@ function gp_field_registry() {
 		'cap'  => array('fld_cap', array('show' => 'fv_cap_show', 'ok' => 'fv_cap_ok', 'wrong' => 'fv_cap_wrong', 'fail' => 'fv_cap_fail',
 			'exp' => 'fv_cap_exp', 'inv' => 'fv_cap_inv', 'esc' => 'fv_cap_esc')),
 		'tl'   => array('fld_tl', array('c' => 'fv_tl_c')),
+		'wa'   => array('fld_wa', array('yes' => 'fv_wa_yes', 'no_token' => 'fv_wa_no_token')),
 	);
 }
 

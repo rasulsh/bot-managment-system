@@ -464,6 +464,23 @@ t_ok('log: the overlay takes the three new settings and refuses out-of-range val
 t_ok('retention: a NEW install (the shipped config.php) keeps 30 days; an install whose config.php does not name it still gets 60, so an update changes nobody\'s retention',
 	(require __DIR__ . '/../guard/config.php')['log_retention_days'] === 30 && gv_cfg_defaults(array())['log_retention_days'] === 60
 	&& gv_cfg_defaults(array('log_retention_days' => 45))['log_retention_days'] === 45);
+// log_skip_params (2026.11.42): the shape and the matching of exempt_params, but only the log row is left out.
+$sp_cfg = array('log_skip_params' => array('route' => array('newcheckout/shipping/save', 'api/poll')), 'exempt_params_paths' => array('/', '/index.php'));
+$sp_f = function ($path, array $params) { return array('path' => $path, 'params' => $params); };
+t_ok('log_skip_params: defaults to empty (nothing skipped, no work), is a whitelisted "params" setting, and an empty list skips nothing',
+	gv_cfg_defaults(array())['log_skip_params'] === array() && gv_overlay_validate('log_skip_params', array('route' => array('a/b')))[0] === true && gv_overlay_validate('log_skip_params', 'x')[0] === false
+	&& !gv_log_params_skipped($sp_f('/index.php', array('route' => 'newcheckout/shipping/save')), array('log_skip_params' => array(), 'exempt_params_paths' => array('/index.php'))));
+t_ok('log_skip_params: route => newcheckout/shipping/save skips that route behind /index.php (a prefix match, like exempt_params), not other routes, not a missing or array parameter',
+	gv_log_params_skipped($sp_f('/index.php', array('route' => 'newcheckout/shipping/save')), $sp_cfg) && gv_log_params_skipped($sp_f('/', array('route' => 'newcheckout/shipping/save/extra')), $sp_cfg)
+	&& gv_log_params_skipped($sp_f('/index.php', array('route' => 'api/poll')), $sp_cfg) && !gv_log_params_skipped($sp_f('/index.php', array('route' => 'newcheckout/shipping')), $sp_cfg)
+	&& !gv_log_params_skipped($sp_f('/index.php', array('route' => 'product/product')), $sp_cfg) && !gv_log_params_skipped($sp_f('/index.php', array()), $sp_cfg)
+	&& !gv_log_params_skipped($sp_f('/index.php', array('route' => array('newcheckout/shipping/save'))), $sp_cfg));
+t_ok('log_skip_params: like exempt_params it counts only on the front controller: the same parameter on an SEO URL is just something the client typed and is still logged',
+	!gv_log_params_skipped($sp_f('/product/some-item', array('route' => 'newcheckout/shipping/save')), $sp_cfg));
+t_ok('log_skip_params: it matches exactly what gv_is_exempt does with the same list (one definition of "same shape and matching")',
+	(function () use ($sp_cfg, $sp_f) { foreach (array(array('/index.php', 'newcheckout/shipping/save'), array('/', 'api/pollx'), array('/x', 'api/poll'), array('/index.php', 'ap')) as $c) { $f = $sp_f($c[0], array('route' => $c[1]));
+		if (gv_log_params_skipped($f, $sp_cfg) !== gv_is_exempt($f, array(), $sp_cfg['log_skip_params'], $sp_cfg['exempt_params_paths'])) { return false; } } return true; })()
+	&& strpos(file_get_contents(__DIR__ . '/../guard/guard.php'), 'gv_log_params_skipped($f, $cfg)') !== false);
 // log_skip_ips: validated like IP-list entries, matched from a compiled cache, free while empty.
 $ks_cache = sys_get_temp_dir() . '/gv-logskip-' . getmypid() . '.php';
 putenv('GV_LOGSKIP_CACHE=' . $ks_cache);

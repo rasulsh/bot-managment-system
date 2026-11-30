@@ -41,8 +41,10 @@ import zlib
 
 from analyzer import fsmode
 from analyzer import logs as logs_mod
+from analyzer import exclusions as exclusions_mod
+from analyzer import wouldact as wouldact_mod
 
-STORE_VERSION = 1
+STORE_VERSION = 2                # 2: the hourly cells hold the new "would act" definition (analyzer/wouldact.py) and rows carry tl; a v1 store is rebuilt once
 HOUR = 3600
 INGEST_DAYS = 9                  # log days kept in the store: the 7-day dashboard, plus the two the old 9-day read covered
 DEFAULT_ROWSTORE_HOURS = 50      # hours of slim rows kept: the 24 h window and the 24 h before it, plus a boundary hour
@@ -54,7 +56,7 @@ FUTURE_SLACK_S = 86400           # a row stamped further ahead than this is garb
 # The keys of a decision row that snapshot.py's functions read (build, kpi_counts, top_lists, top_mix, funnel_by_level,
 # hour_buckets, readiness). A missing key and a null are the same to every reader.
 ROW_FIELDS = ('ts', 'ip', 'dev', 'act', 'sh', 'hold', 'rd', 'rs', 'sc', 'esc', 'rep', 'ml', 'clf', 'hp', 'cap', 'ct',
-              'cc', 'asn', 'ua', 'p', 'tok', 'rid')
+              'cc', 'asn', 'ua', 'p', 'tok', 'tl', 'botv', 'rid')
 HIT_FIELDS = ('ts', 'ip', 'dev', 'tok', 'rs')
 
 
@@ -365,7 +367,7 @@ class _DayWriter(object):
         self.count = 0
 
 
-def _ingest_day(p, state, log_dir, day, now, stats):
+def _ingest_day(p, state, log_dir, day, now, stats, xfp=''):
     """Bring one source day up to date. Returns nothing; state and the store are updated in place."""
     daystr = _daystr(day)
     files = _day_files_for(log_dir, day)
@@ -380,8 +382,8 @@ def _ingest_day(p, state, log_dir, day, now, stats):
     claims, last, cells = {}, {}, {}
     if cur is not None:
         summary = _load_json(summary_path, {})
-        if summary.get('off') != cur.get('off') or summary.get('v') != STORE_VERSION:
-            cur = None                      # the summary is missing, from another version or half-written: rebuild the day once
+        if summary.get('off') != cur.get('off') or summary.get('v') != STORE_VERSION or summary.get('xfp', '') != xfp:
+            cur = None                      # the summary is missing, from another version, written under other monitoring exclusions or half-written: rebuild the day once
             stats['rebuilt'].append(daystr)
         elif cur.get('sig') == sig:
             return                          # nothing changed since the last run: no byte is read
@@ -453,7 +455,7 @@ def _ingest_day(p, state, log_dir, day, now, stats):
         chain.close()
 
     stats['rows_days'].append(daystr)
-    _write_json(summary_path, {'v': STORE_VERSION, 'off': pos, 'claims': claims, 'last': last, 'cells': cells})
+    _write_json(summary_path, {'v': STORE_VERSION, 'xfp': xfp, 'off': pos, 'claims': claims, 'last': last, 'cells': cells})
     state['days'][daystr] = {'off': pos, 'fp': _fingerprint(files, pos), 'sig': _signature(files)}
     state['pending'] = ''
     _write_json(p['state'], state)
@@ -478,7 +480,7 @@ def _day_of(name):
     return None, None
 
 
-def _prune(p, state, now, rowstore_hours, ingest_days):
+def _prune(p, state, now, rowstore_hours, ingest_days, excl=None):
     """Hours older than the row store keep only their bucket (daily/<day>.json); days older than the ingest window go entirely."""
     from analyzer import snapshot as snapshot_mod
     edge = int(now) // HOUR - int(rowstore_hours) + 1
@@ -506,6 +508,8 @@ def _prune(p, state, now, rowstore_hours, ingest_days):
                 rows = []
                 for frame in _iter_frames(path):
                     rows.extend(frame)
+                if excl is not None and excl.select:
+                    rows = [r for r in rows if not excl.hidden(r)]        # the hour's cell counts what the dashboard shows (the monitoring exclusions)
                 bucket = snapshot_mod.hour_buckets(rows, hour * HOUR, 1)[0]
                 cells = summary.setdefault('cells', {})
                 old = cells.get(str(hour * HOUR))
@@ -544,6 +548,9 @@ def update(cfg, now=None, ingest_days=None, rowstore_hours=None, wait=300):
     the logs directly.
     """
     now = time.time() if now is None else now
+    wouldact_mod.configure()                    # a day's hourly cells are written with the rule actions in force now
+    excl = exclusions_mod.from_config(cfg)      # ... and with the monitoring exclusions in force now (a change rebuilds the days: the 'xfp' stamp)
+    xfp = excl.fingerprint()
     ingest_days = int(ingest_days or max(INGEST_DAYS, int(cfg.get('window_days', 7)) + 2))
     # Never fewer than the 24 h window and the 24 h before it (plus a boundary hour): the store must hold what the snapshot reads.
     rowstore_hours = max(DEFAULT_ROWSTORE_HOURS, int(rowstore_hours or cfg.get('rowstore_hours') or DEFAULT_ROWSTORE_HOURS))
@@ -555,8 +562,8 @@ def update(cfg, now=None, ingest_days=None, rowstore_hours=None, wait=300):
         stats['recovered'] = _recover(p, state)
         today = logs_mod.day_of(now)
         for offset in range(ingest_days - 1, -1, -1):          # oldest first: a first run prunes as it goes
-            _ingest_day(p, state, cfg['log_dir'], today - datetime.timedelta(days=offset), now, stats)
-        _prune(p, state, now, rowstore_hours, ingest_days)
+            _ingest_day(p, state, cfg['log_dir'], today - datetime.timedelta(days=offset), now, stats, xfp)
+        _prune(p, state, now, rowstore_hours, ingest_days, excl)
         _write_json(p['state'], state)
     return stats
 

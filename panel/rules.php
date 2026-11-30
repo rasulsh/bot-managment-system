@@ -437,6 +437,8 @@ function gp_rules_action($action, array $p, $actor, $client_ip, array $cfg) {
 	if ($action === 'save' || $action === 'preview') {
 		$rule = gp_rule_from_post($p);
 		$res['draft'] = $rule;
+		// A rule made from "Block / Challenge this User-Agent": one "contains" token, at least 4 characters, none that a real browser carries.
+		if (!empty($p['ua_token']) && ($why = gp_ua_rule_refusal($rule)) !== '') { $res['msg'] = 'ua_refused_' . $why; return $res; }
 		$new = ($rule['id'] === '');
 		$st = gp_rules_state();
 		if ($new) { $rule['id'] = gp_rule_new_id($st['rules']); }
@@ -458,7 +460,7 @@ function gp_rules_action($action, array $p, $actor, $client_ip, array $cfg) {
 		// The impact preview: always on "Preview", and required before a rule goes from
 		// monitor (or from nothing) to enforce, so the operator sees what it would have hit.
 		$to_enforce = ($deep[1]['mode'] === 'enforce' && $deep[1]['action'] !== 'log' && ($old === null || $old['mode'] !== 'enforce'));
-		if ($action === 'preview' || $to_enforce) {
+		if (($action === 'preview' && empty($p['ua_token'])) || $to_enforce) {      // a User-Agent token has its own preview (24 h and 7 d, panel/uarule.php)
 			$res['impact'] = gp_rules_impact($deep[1]);
 		}
 		if ($action === 'preview') { $res['msg'] = 'rule_preview'; return $res; }
