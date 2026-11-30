@@ -2796,7 +2796,7 @@ t_ok('save: the text waits in a pending file that the next submit uses', is_file
 $r3 = $sv(array('name' => 'Second', 'pending' => $r2['pending'], 'accept' => '1'));
 t_ok('save: after the operator accepts, the valid lines are saved and the pending file is gone', $r3['ok'] && file_get_contents($il_tmp . '/lists/second.txt') === "192.0.2.0/24\n" && !is_file(gp_ipl_pending_path($r2['pending']))
 	&& strpos($r3['detail'], '3 skipped') !== false);
-$r4 = $sv(array('name' => 'Wide', 'text' => "64.0.0.0/4\n10.0.0.0/8\n", 'force' => '1'));
+$r4 = $sv(array('name' => 'Wide', 'text' => "64.0.0.0/4\n10.0.0.0/8\n", 'force' => '1', 'force_confirm' => 'Wide'));
 t_ok('save: "I know what I\'m doing" lets wide and private block entries through', $r4['ok'] && file_get_contents($il_tmp . '/lists/wide.txt') === "64.0.0.0/4\n10.0.0.0/8\n" && gp_ipl_find(gp_iplists_state()['lists'], 'wide')['force'] === true);
 gv_geo_state(true);
 $stt = gp_iplists_status();
@@ -2824,6 +2824,68 @@ t_ok('edit: without text the entries stay; the name, mode and note change; the T
 $edit2 = gp_iplists_save(array('id' => 'second', 'name' => 'Second renamed', 'mode' => 'monitor', 'enabled' => '1', 'text' => "192.0.2.128/25\n"), null, 'tester', '198.18.77.7');
 t_ok('edit: pasted text REPLACES the entries', $edit2['ok'] && file_get_contents($il_tmp . '/lists/second.txt') === "192.0.2.128/25\n");
 t_ok('edit: an unknown id is refused', gp_iplists_save(array('id' => 'nope', 'name' => 'x'), null, 'tester', '1.1.1.1')['msg'] === 'ipl_not_found');
+// ---- editor modes (Replace all / Add these / Remove these), the preview, the typed confirmation and the single-entry actions (2026.11.41)
+$em = function (array $p) { return gp_iplists_save(array_merge(array('id' => 'second', 'name' => 'Second renamed', 'mode' => 'monitor', 'enabled' => '1', 'note' => 'n'), $p), null, 'tester', '198.18.77.7'); };
+$em_src = function () use ($il_tmp) { return file_get_contents($il_tmp . '/lists/second.txt'); };
+$em_pv = $em(array('do' => 'preview', 'edit_mode' => 'add', 'text' => "192.0.2.128/25\n198.51.100.9\n198.51.100.10\n"));
+t_ok('editor: a preview saves NOTHING (source, list file and audit unchanged), keeps the text under a token and says what would change: 2 added, 0 removed, 1 unchanged',
+	$em_pv['msg'] === 'ipl_preview' && !$em_pv['ok'] && $em_src() === "192.0.2.128/25\n" && $em_pv['diff']['added_n'] === 2 && $em_pv['diff']['removed_n'] === 0 && $em_pv['diff']['unchanged'] === 1 && $em_pv['diff']['total'] === 3
+	&& preg_match('/^[a-f0-9]{16}$/', $em_pv['pending']) && is_file(gp_ipl_pending_path($em_pv['pending'])) && $em_pv['diff']['added'] === array('198.51.100.9', '198.51.100.10') && strpos($em_pv['draft']['text'], '198.51.100.9') !== false);
+$em_ad = $em(array('edit_mode' => 'add', 'text' => "198.51.100.9\n198.51.100.10\n", 'pending' => $em_pv['pending']));
+t_ok('editor: "Add these" keeps what the list had and adds the lines (the box wins over the kept preview text); the pending file is cleaned', $em_ad['ok'] && $em_src() === "192.0.2.128/25\n198.51.100.9\n198.51.100.10\n" && !is_file(gp_ipl_pending_path($em_pv['pending'])));
+t_ok('editor: the audit trail records the mode and the counts of the edit', (function () use ($il_tmp) {
+	$last = null; foreach (file($il_tmp . '/audit.jsonl') as $l) { $d = json_decode($l, true); if (($d['event'] ?? '') === 'iplist' && ($d['key'] ?? '') === 'second') { $last = $d; } }
+	return $last && ($last['new']['counts']['edit'] ?? null) === array('mode' => 'add', 'added' => 2, 'removed' => 0, 'unchanged' => 1); })());
+$em_rm = $em(array('edit_mode' => 'remove', 'text' => "198.51.100.9\n198.51.100.0/24\n203.0.113.77\n"));
+t_ok('editor: "Remove these" takes out exactly the lines that match by text (198.51.100.9 yes; a /24 that is not an entry, and an address that is not in the list, change nothing)',
+	$em_rm['ok'] && $em_src() === "192.0.2.128/25\n198.51.100.10\n" && $em_rm['diff']['removed_n'] === 1 && $em_rm['diff']['added_n'] === 0);
+$em_rp = $em(array('edit_mode' => 'replace', 'text' => "198.51.100.10\n198.51.100.11\n"));
+t_ok('editor: "Replace all" makes the list exactly the lines (1 added, 1 removed, 1 unchanged)', $em_rp['ok'] && $em_src() === "198.51.100.10\n198.51.100.11\n" && $em_rp['diff']['added_n'] === 1 && $em_rp['diff']['removed_n'] === 1 && $em_rp['diff']['unchanged'] === 1);
+$em_def = $em(array('text' => "198.51.100.12\n"));
+t_ok('editor: a request with no edit_mode (an older client, a script) still REPLACES, as before', $em_def['ok'] && $em_src() === "198.51.100.12\n" && $em_def['diff']['mode'] === 'replace');
+$em_wide = $em(array('edit_mode' => 'add', 'text' => "64.0.0.0/4\n"));
+t_ok('editor: the safety caps judge what is ADDED: a wide block entry in "Add these" needs the operator\'s decision and nothing is saved',
+	!$em_wide['ok'] && $em_wide['msg'] === 'ipl_confirm' && $em_wide['report']['refused'][0][2] === 'wide' && $em_src() === "198.51.100.12\n");
+$em(array('edit_mode' => 'replace', 'text' => "64.0.0.0/4\n", 'force' => '1', 'force_confirm' => 'Second renamed'));
+$em_rmw = $em(array('edit_mode' => 'remove', 'text' => "64.0.0.0/4\n"));
+t_ok('editor: taking a wide entry OUT is never refused', $em_rmw['ok'] && $em_src() === '');
+$em_f1 = $em(array('edit_mode' => 'add', 'text' => "64.0.0.0/4\n", 'force' => '1'));
+$em_f2 = $em(array('edit_mode' => 'add', 'text' => "64.0.0.0/4\n", 'force' => '1', 'force_confirm' => 'second renamed'));
+$em_f3 = $em(array('edit_mode' => 'add', 'text' => "64.0.0.0/4\n", 'force' => '1', 'force_confirm' => '  Second renamed '));
+t_ok('editor: "Keep entries the safety caps would drop" needs the list name typed: none or another text (also another case) saves nothing, the exact name (spaces trimmed) does',
+	!$em_f1['ok'] && $em_f1['msg'] === 'ipl_force_unconfirmed' && isset($em_f1['errors']['force']) && !$em_f2['ok'] && $em_f2['msg'] === 'ipl_force_unconfirmed' && $em_f3['ok'] && $em_src() === "64.0.0.0/4\n");
+$em(array('edit_mode' => 'replace', 'text' => "203.0.113.9  # expires=2099-01-01\n203.0.113.10  # expires=2099-01-02T10:30\n203.0.113.11\n"));
+$em_exp = $em_src();
+t_ok('editor: an `# expires=` comment survives a save (it used to be dropped, making a temporary entry permanent) and loads back into the box as it was saved',
+	strpos($em_exp, "203.0.113.9  # expires=2099-01-02T00:00\n") === 0 && strpos($em_exp, "203.0.113.10  # expires=2099-01-02T10:30\n") !== false && strpos($em_exp, "203.0.113.11\n") !== false
+	&& gp_ipl_editor_text('second')[0] === $em_exp && gp_ipl_editor_text('second')[1] === 3
+	&& gp_ipl_parse_text($em_exp)[0][0]['exp'] === gp_ipl_parse_text("203.0.113.9 # expires=2099-01-01\n")[0][0]['exp']);
+t_ok('editor: a list over the editor limit is not loaded into the box (null) and says how many entries it has; the limit is configurable within 100..100000',
+	gp_ipl_editor_text('second', 2)[0] === null && gp_ipl_editor_text('second', 2)[1] === 3 && gp_ipl_editor_text('second', 3)[0] === $em_exp && gp_ipl_editor_text('nope')[0] === '' && gp_ipl_editor_lines() === 5000);
+t_ok('editor: gp_ipl_apply is pure and matches entries by canonical text (a /24 is not split, order of the list is kept, a duplicate in the box counts once)', (function () {
+	$p = function ($t) { return gp_ipl_parse_text($t)[0]; };
+	$r = gp_ipl_apply($p("10.1.0.0/24\n10.2.0.1\n"), $p("10.2.0.1\n10.2.0.1\n10.3.0.0/24\n"), 'add');
+	$q = gp_ipl_apply($p("10.1.0.0/24\n10.2.0.1\n"), $p("10.1.0.5\n"), 'remove');
+	return $r[1] === array('10.3.0.0/24') && $r[2] === array() && $r[3] === 2 && count($r[0]) === 3 && $q[2] === array() && $q[3] === 2; })());
+// one entry from the Entries tab
+$en1 = gp_iplists_entry('entry_add', 'second', '203.0.113.50', 'tester', '198.18.77.7');
+$en1_src = $em_src();
+$en2 = gp_iplists_entry('entry_remove', 'second', '203.0.113.50', 'tester', '198.18.77.7');
+t_ok('entries: add one entry and remove it again (the rest of the list untouched, the expiries kept)',
+	$en1[0] && strpos($en1_src, "203.0.113.50\n") !== false && $en2[0] && strpos($em_src(), '203.0.113.50') === false && strpos($em_src(), "203.0.113.10  # expires=2099-01-02T10:30\n") !== false);
+$em(array('edit_mode' => 'replace', 'text' => "192.0.2.128/25\n"));                // back to what the later tests expect: unforced, one entry
+$en3 = gp_iplists_entry('entry_add', 'second', '32.0.0.0/4', 'tester', '198.18.77.7');
+$en4 = gp_iplists_entry('entry_add', 'second', 'not-an-ip', 'tester', '198.18.77.7');
+$en5 = gp_iplists_entry('entry_add', 'nope', '203.0.113.51', 'tester', '198.18.77.7');
+$en6 = gp_iplists_entry('entry_add', 'second', "203.0.113.52\n203.0.113.53", 'tester', '198.18.77.7');
+t_ok('entries: a wide block entry is refused by the safety caps (the reason is named), a bad text, one with a line break and an unknown list are refused, and nothing is written',
+	!$en3[0] && $en3[1] === 'ipl_entry_refused' && !$en4[0] && $en4[1] === 'ipl_entry_refused' && !$en5[0] && $en5[1] === 'ipl_not_found' && !$en6[0] && $en6[1] === 'ipl_entry_bad' && $em_src() === "192.0.2.128/25\n");
+t_ok('entries: the Entries tab has the add box and a remove button per entry, the editor has the three modes, the preview button and the renamed safety-caps checkbox with its typed confirmation', (function () {
+	$v = file_get_contents(__DIR__ . '/../panel/views/iplists.php');
+	return strpos($v, 'value="entry_add"') !== false && strpos($v, 'value="entry_remove"') !== false && strpos($v, 'name="edit_mode"') !== false && strpos($v, 'value="preview"') !== false && strpos($v, 'name="force_confirm"') !== false
+		&& gp_t('ipl_f_force') === 'Keep entries the safety caps would drop' && strpos(gp_t('tip_ipl_force'), 'wider than /16') !== false && strpos(gp_t('tip_ipl_force'), 'wider than /8') !== false && strpos(gp_t('tip_ipl_force'), '0.0.0.0/0') !== false; })());
+t_ok('entries: every new POST action is admin-only (preview, entry_add, entry_remove) and the section of its message is the right one', gp_acl_required('iplists', 'POST', 'entry_add') === 'admin' && gp_acl_required('iplists', 'POST', 'preview') === 'admin'
+	&& gp_post_section('iplists', array('do' => 'entry_remove')) === 'ipl-entries' && gp_post_section('iplists', array('do' => 'preview')) === 'ipl-editor' && gp_post_section('iplists', array('do' => 'save')) === 'ipl-editor');
 // Compile semantics across lists.
 $sv(array('name' => 'Partners', 'type' => 'allow', 'mode' => 'enforce', 'text' => "203.0.113.64/26\n"));
 gv_geo_state(true);
@@ -2881,7 +2943,7 @@ t_ok('tester: IPv6 and IPv4-mapped input', gp_iplists_test('2001:db8::9')['effec
 $warn_lists = gp_iplists_state()['lists'];
 $wc = array_column(gp_iplists_warnings($warn_lists), 0);
 t_ok('warnings: an address in both an allow and a block list is reported with its lists', in_array('conflict', $wc, true) && (function () use ($warn_lists) { foreach (gp_iplists_warnings($warn_lists) as $w) { if ($w[0] === 'conflict') { return strpos($w[1], '203.0.113.64 - 203.0.113.127') !== false && strpos($w[1], 'partners / scrapers') !== false; } } return false; })());
-$sv(array('name' => 'Big allow', 'type' => 'allow', 'mode' => 'enforce', 'force' => '1', 'text' => "20.0.0.0/8\n100.64.5.0/24\n2a00::/16\n0.0.0.0/0\n", 'accept' => '1'));
+$sv(array('name' => 'Big allow', 'type' => 'allow', 'mode' => 'enforce', 'force' => '1', 'force_confirm' => 'Big allow', 'text' => "20.0.0.0/8\n100.64.5.0/24\n2a00::/16\n0.0.0.0/0\n", 'accept' => '1'));
 $ww = gp_iplists_warnings(gp_iplists_state()['lists']);
 $wm = array(); foreach ($ww as $w) { $wm[$w[0]] = $w[1]; }
 t_ok('warnings: an allow entry wider than /16 (or an IPv6 /16), and one in the shared CGNAT range', isset($wm['allow_wide']) && strpos($wm['allow_wide'], '20.0.0.0/8') !== false && strpos($wm['allow_wide'], '2a00::/16') !== false && isset($wm['allow_shared']) && strpos($wm['allow_shared'], '100.64.5.0/24') !== false);
@@ -2967,7 +3029,7 @@ t_ok('state: an unreadable lists.json is "invalid" and every write refuses until
 $_SERVER['SERVER_ADDR'] = '198.51.100.77';
 $cp1 = $sv(array('name' => 'Cap allow', 'type' => 'allow', 'mode' => 'enforce'));
 $cp2 = $sv(array('name' => 'Cap block', 'type' => 'block', 'mode' => 'enforce'));
-$cp3 = $sv(array('name' => 'Cap forced', 'type' => 'allow', 'mode' => 'enforce', 'force' => '1'));
+$cp3 = $sv(array('name' => 'Cap forced', 'type' => 'allow', 'mode' => 'enforce', 'force' => '1', 'force_confirm' => 'Cap forced'));
 t_ok('caps: the panel records the server\'s own address in lists.json on every metadata write', $cp1['ok'] && $cp2['ok'] && $cp3['ok'] && gp_iplists_state()['own'] === array('198.51.100.77')
 	&& json_decode(file_get_contents($il_tmp . '/lists/lists.json'), true)['own'] === array('198.51.100.77'));
 unset($_SERVER['SERVER_ADDR']);
@@ -2997,7 +3059,7 @@ $cha = array(); foreach (gp_health_alerts(array('now' => time(), 'redis_up' => t
 t_ok('caps: alert levels: allow_huge critical, dropped warning', ($cha['iplist_allow_huge'] ?? '') === 'critical' && ($cha['iplist_dropped'] ?? '') === 'warning');
 t_ok('caps (form): 0/0 pasted into a list is refused with the reason "all" even with the box ticked; a /12 in an allow list is refused unless forced',
 	(function () use ($sv) {
-		$a = $sv(array('name' => 'Cap form', 'type' => 'allow', 'force' => '1', 'text' => "0.0.0.0/0\n203.0.200.0/24\n"));
+		$a = $sv(array('name' => 'Cap form', 'type' => 'allow', 'force' => '1', 'force_confirm' => 'Cap form', 'text' => "0.0.0.0/0\n203.0.200.0/24\n"));
 		$b = $sv(array('name' => 'Cap form2', 'type' => 'allow', 'text' => "64.0.0.0/12\n"));
 		return !$a['ok'] && $a['report']['refused'][0][2] === 'all' && !$b['ok'] && $b['report']['refused'][0][2] === 'allow_wide';
 	})());

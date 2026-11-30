@@ -493,10 +493,16 @@ switch ($gp_route) {
 					gp_flash($r[0] ? ($r[1] === 'feed_upd_held' ? 'warn' : 'ok') : 'error', gp_t($r[1]) . ($r[2] !== '' ? ': ' . $r[2] : ''), isset($sec_override) ? $sec_override : null);
 					gp_redirect('iplists');
 				}
-			} elseif ($do === 'save') {
+			} elseif ($do === 'entry_add' || $do === 'entry_remove') {
+				// One entry of a list, from the Entries tab (admin only like every POST of this page).
+				$eid_post = is_string($_POST['id'] ?? null) ? $_POST['id'] : '';
+				$r = gp_iplists_entry($do, $eid_post, $_POST['entry'] ?? '', $gp_user, $gp_ip);
+				gp_flash($r[0] ? 'ok' : 'error', gp_t($r[1]) . ($r[2] !== '' ? ': ' . $r[2] : ''), 'ipl-entries');
+				gp_redirect('iplists', array('list' => $eid_post));
+			} elseif ($do === 'save' || $do === 'preview') {
 				$sv = gp_iplists_save($_POST, isset($_FILES['file']) && is_array($_FILES['file']) ? $_FILES['file'] : null, $gp_user, $gp_ip);
 				if ($sv['ok']) { gp_flash('ok', gp_t($sv['msg']) . ($sv['detail'] !== '' ? ': ' . $sv['detail'] : ''), 'ipl-lists'); gp_redirect('iplists'); }
-				gp_flash($sv['msg'] === 'ipl_confirm' ? 'warn' : 'error', gp_t($sv['msg']) . ($sv['detail'] !== '' ? ': ' . $sv['detail'] : ''));
+				gp_flash($sv['msg'] === 'ipl_confirm' ? 'warn' : ($sv['msg'] === 'ipl_preview' ? 'ok' : 'error'), gp_t($sv['msg']) . ($sv['detail'] !== '' ? ': ' . $sv['detail'] : ''));
 				$ipl_save = $sv;
 			} else {
 				if ($do === 'delete') { $r = gp_iplists_delete(is_string($_POST['id'] ?? null) ? $_POST['id'] : '', $gp_user, $gp_ip); }
@@ -529,7 +535,11 @@ switch ($gp_route) {
 		$irows = gp_iplists_rows($istate['lists'], $istatus, gp_snapshot());
 		$iedit = null;
 		if (isset($ipl_save)) { $iedit = $ipl_save['draft']; }
-		elseif (isset($_GET['edit']) && is_string($_GET['edit'])) { $iedit = gp_ipl_find($istate['lists'], $_GET['edit']); if ($iedit) { $iedit['text'] = ''; } }
+		elseif (isset($_GET['edit']) && is_string($_GET['edit'])) {
+			// The editor opens with the list's current entries in the box (one per line, with their expiry), unless the list is too big for a box.
+			$iedit = gp_ipl_find($istate['lists'], $_GET['edit']);
+			if ($iedit) { $et = gp_ipl_editor_text($iedit['id'], gp_ipl_editor_lines()); $iedit['text'] = (string)$et[0]; $iedit['text_big'] = $et[0] === null; $iedit['text_lines'] = $et[1]; $iedit['edit_mode'] = 'add'; }
+		}
 		elseif (isset($_GET['new'])) { $iedit = array('id' => '', 'name' => '', 'type' => (($_GET['type'] ?? '') === 'allow' ? 'allow' : 'block'), 'mode' => 'monitor', 'enabled' => true, 'force' => false, 'note' => '', 'text' => ''); }
 		$eid = isset($_GET['list']) && is_string($_GET['list']) ? $_GET['list'] : '';
 		$efilter = gp_filter_parse($_GET, array('entry' => 'text', 'family' => 'choice'));

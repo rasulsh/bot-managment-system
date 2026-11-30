@@ -115,14 +115,35 @@
 
 <?php if (!empty($user)): ?>
 <nav class="gp-bottomnav" aria-label="<?= gp_e(gp_t('app_sub')) ?>">
-	<?php foreach (array('dashboard', 'logs', 'overrides', 'replay', 'settings', 'account') as $gp_key):
+	<?php
+	// The four most used pages, then "More": a sheet with EVERY page this role may open, in the order of the side menu (the side menu is
+	// not shown on a phone or a tablet). It is a <details>, so it opens without JavaScript; the script below only closes it again.
+	$gp_primary = array('dashboard', 'live', 'logs', 'overrides');
+	$gp_in_primary = in_array($route, $gp_primary, true);
+	foreach ($gp_primary as $gp_key):
 		if (!gp_acl_allows($role ?? '', $gp_key, 'GET')) { continue; }
 		$gp_active = ($route === $gp_key) ? ' gp-nav-active' : ''; ?>
-	<a class="gp-bottom-item<?= $gp_active ?>" href="index.php?r=<?= gp_e($gp_key) ?>">
+	<a class="gp-bottom-item<?= $gp_active ?>" href="index.php?r=<?= gp_e($gp_key) ?>"<?= $route === $gp_key ? ' aria-current="page"' : '' ?>>
 		<span class="gp-nav-icon" aria-hidden="true"><?= $gp_nav[$gp_key][1] ?></span>
 		<?php $gp_short = gp_t($gp_nav[$gp_key][0] . '_short'); ?><span class="gp-bottom-label"><?= gp_e($gp_short !== $gp_nav[$gp_key][0] . '_short' ? $gp_short : gp_t($gp_nav[$gp_key][0])) ?></span>
 	</a>
 	<?php endforeach; ?>
+	<details class="gp-bottom-more" data-gp-more>
+		<summary class="gp-bottom-item<?= $gp_in_primary ? '' : ' gp-nav-active' ?>" aria-label="<?= gp_e(gp_t('nav_more_all')) ?>">
+			<span class="gp-nav-icon" aria-hidden="true">&#8943;</span>
+			<span class="gp-bottom-label"><?= gp_e(gp_t('nav_more')) ?></span>
+		</summary>
+		<div class="gp-more-sheet" id="gp-more-sheet">
+			<?php foreach ($gp_nav as $gp_key => $gp_item):
+				if (!gp_acl_allows($role ?? '', $gp_key, 'GET')) { continue; }
+				$gp_active = ($route === $gp_key) ? ' gp-nav-active' : ''; ?>
+			<a class="gp-more-link<?= $gp_active ?>" href="index.php?r=<?= gp_e($gp_key) ?>" data-more-item="<?= gp_e($gp_key) ?>"<?= $route === $gp_key ? ' aria-current="page"' : '' ?>>
+				<span class="gp-nav-icon" aria-hidden="true"><?= $gp_item[1] ?></span>
+				<span class="gp-nav-label"><?= gp_e(gp_t($gp_item[0])) ?></span>
+			</a>
+			<?php endforeach; ?>
+		</div>
+	</details>
 </nav>
 <?php endif; ?>
 
@@ -169,6 +190,17 @@
 			form.setAttribute('aria-disabled', 'true');
 		});
 	}
+	// The "More" sheet of the bottom bar is a <details>: it works without this. The script closes it on Esc, on a tap outside it and
+	// after a link is followed (the next page is a new load anyway), and moves focus back to its button on Esc.
+	(function () {
+		var more = document.querySelector('[data-gp-more]');
+		if (!more) { return; }
+		var close = function () { more.removeAttribute('open'); };
+		document.addEventListener('click', function (e) { if (more.hasAttribute('open') && e.target.closest && !e.target.closest('[data-gp-more]')) { close(); } });
+		document.addEventListener('keydown', function (e) {
+			if (e.key === 'Escape' && more.hasAttribute('open')) { close(); var sm = more.querySelector('summary'); if (sm) { sm.focus(); } }
+		});
+	})();
 	// Confirm dialogs for anything destructive or site-wide.
 	// Settings > CAPTCHA: redraw the sample image with the values typed in the form (nothing is saved).
 	(function () {
