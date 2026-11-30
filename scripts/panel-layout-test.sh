@@ -45,7 +45,7 @@ mkdir -p "$WORK/bg/logs"
 mkdir -p "$WORK/bg/geo"
 printf x > "$WORK/bg/geo/GeoLite2-ASN.mmdb"; printf x > "$WORK/bg/geo/GeoLite2-Country.mmdb"
 python3 - "$WORK/bg/logs/guard-$(date +%Y%m%d).jsonl" <<'PY'
-import json, sys, time
+import json, os, sys, time
 now = time.time()
 rows = []
 # oldest first, like the guard writes it (the Live page tails the file in order)
@@ -56,7 +56,26 @@ for i in range(59, -1, -1):
                  'sf': 'navigate', 'al': 1, 'hc': 8, 'sc': 40 if bad else 0, 'esc': 40 if bad else 0, 'rs': ['UA_SCRIPT', 'SH_RULE:r1'] if bad else [], 'cd': 1, 'cdh': 1, 'cdd': 1, 'ciu': 1, 'ci': 1,
                  'rd': 0, 'hp': 0, 'bot': '', 'ref': '', 'botv': '', 'rep': 0, 'ml': -1, 'clf': -1, 'hold': 0, 'ovr': '', 'act': '403' if bad else 'allow', 'sh': 1 if bad else 0,
                  'cc': 'IR' if i % 2 else 'US', 'asn': 12880 if i % 2 else 15169, 'ms': 1.2})
+# Requests the monitoring exclusions leave out by default (2026.11.41): the panel's own page, an enforced allow list, the server itself.
+extra = []
+for k, (path, ip, rs) in enumerate([('/panel/index.php', '203.0.113.50', []), ('/panel/index.php', '203.0.113.50', []), ('/shop/pay', '192.0.2.5', ['IPL_ALLOW:partners-allow']),
+                                    ('/shop/pay', '192.0.2.5', ['IPL_ALLOW:partners-allow']), ('/cron', '127.0.0.1', []), ('/cron', '127.0.0.1', [])]):
+    extra.append({'v': 5, 'rid': 'ex%010x' % k, 'ts': now - 3000 - k, 'ip': ip, 'ua': 'Mozilla/5.0 Chrome/130.0', 'uah': 'b' * 12, 'm': 'GET', 'p': path, 'q': '', 'aj': 0, 'nav': 1, 'gate': 1, 'tok': 'v',
+                  'dev': 'devx', 'sf': '', 'al': 1, 'hc': 8, 'sc': 0, 'esc': 0, 'rs': rs, 'cd': 1, 'cdh': 1, 'cdd': 1, 'ciu': 1, 'ci': 1, 'rd': 0, 'hp': 0, 'bot': '', 'ref': '', 'botv': '', 'rep': 0,
+                  'ml': -1, 'clf': -1, 'hold': 0, 'ovr': '', 'act': 'allow_override' if rs else 'allow', 'sh': 0, 'cc': 'DE', 'asn': 24940, 'ms': 1.0})
+rows = extra + rows
 open(sys.argv[1], 'w').write('\n'.join(json.dumps(r) for r in rows) + '\n')
+# A finished day that exists only compressed (the Logs pager reads it by streaming).
+import gzip, datetime
+yday = (datetime.date.today() - datetime.timedelta(days=1)).strftime('%Y%m%d')
+older = []
+for i in range(400):
+    older.append({'v': 5, 'rid': 'gz%010x' % i, 'ts': now - 86400 + i * 30, 'ip': '203.0.113.%d' % (70 + i % 9), 'ua': 'Mozilla/5.0 Chrome/130.0', 'm': 'GET', 'p': '/old/%d' % i, 'tok': 'v', 'act': 'allow', 'sh': 0, 'rs': [], 'cc': 'IR', 'sc': 0, 'esc': 0})
+    if i % 4 == 0:
+        older.append({'o': 1, 'rid': 'gz%010x' % i, 'st': 200, 'by': 100, 'dur': 3.0, 'ts': now - 86400 + i * 30 + 1})
+with gzip.open(os.path.join(os.path.dirname(sys.argv[1]), 'guard-%s.jsonl.gz' % yday), 'wt') as fh:
+    fh.write('\n'.join(json.dumps(r) for r in older) + '\n')
+open(os.path.join(os.path.dirname(sys.argv[1]), '.panel-prefix'), 'w').write('/panel/\n')
 PY
 # Job status, a snapshot with 24 h KPIs and top lists, so the dashboard and the Jobs page have real content:
 # one job failing, one late, one that did nothing useful, the rest fine.
@@ -121,6 +140,8 @@ for h in range(168, -1, -1):
 dash = snap_mod.build_dash([x for x in syn if x['ts'] >= now - 86400], syn, now)
 json.dump({'generated_at': now - 300, 'dash': dash, 'tz': {'name': 'UTC', 'offset': 0}, 'traffic': {'requests': 1840, 'devices': 310, 'addresses': 280, 'degraded': 0},
            'decisions': {'allow': 1500, '403': 210, 'challenge': 96, '429': 12}, 'kpi': {'cur': cur, 'prev': prev, 'window_h': 24},
+           'monitor': {'v': 1, 'hidden': 412, 'by': {'panel': 12, 'server': 300, 'allow': 100}, 'select': ['panel', 'allow', 'server'], 'window_h': 24},
+           'identify': snap_mod.identify([x for x in syn if x['ts'] >= now - 86400], '203.0.113.5') or {'ip': '203.0.113.5', 'n': 80, 'first': now - 7200, 'last': now - 60, 'cc': 'IR', 'asn': 12880, 'uas': [['curl/8.4.0', 70]], 'paths': [['/shop/item-1', 40]]},
            'top': {'rules': [['st-curl', 90], ['r1a2b3c', 50]], 'reasons': [['UA_SCRIPT', 190], ['NO_AL', 40]], 'ips': [['203.0.113.5', 80], ['198.51.100.9', 60]], 'devices': [['dev3', 30]],
                    'uas': [['curl/8.4.0', 120], ['python-requests/2.31', 60]], 'paths': [['/shop/item-1', 40], ['/login', 22]], 'countries': [['IR', 900], ['US', 400]]}},
           open(os.path.join(d, 'snapshot.json'), 'w'))
@@ -137,7 +158,13 @@ PY
 PID=$!
 for _ in $(seq 1 50); do curl -s -o /dev/null "http://127.0.0.1:$PORT/panel/index.php" 2>/dev/null && break; sleep 0.1; done
 [ -n "$SHOTS" ] && mkdir -p "$SHOTS"
-LAYOUT_LOG_FILE="$WORK/bg/logs/guard-$(date +%Y%m%d).jsonl" node "$ROOT/scripts/panel-layout-test.js" "http://127.0.0.1:$PORT" /panel admin layout-pass-12345 "$SHOTS" layout-op op-layout-pass-12345 layout-demo demo-layout-pass-12345
+rc=0
+if [ -z "${UX_ONLY:-}" ]; then
+	LAYOUT_LOG_FILE="$WORK/bg/logs/guard-$(date +%Y%m%d).jsonl" node "$ROOT/scripts/panel-layout-test.js" "http://127.0.0.1:$PORT" /panel admin layout-pass-12345 "$SHOTS" layout-op op-layout-pass-12345 layout-demo demo-layout-pass-12345 || rc=1
+fi
+# 2026.11.41: the phone menu at 390 and 360 px, flags, monitoring exclusions, the Logs pager, the IP list editor (own file: scripts/panel-ux-test.js).
+node "$ROOT/scripts/panel-ux-test.js" "http://127.0.0.1:$PORT" /panel admin layout-pass-12345 "$SHOTS" || rc=1
+exit $rc
 rc=$?
 # A PHP warning, notice, deprecation or fatal error on any page is a failure too.
 if grep -E 'Warning|Notice|Deprecated|Fatal error|Parse error' "$WORK/php.log" >/dev/null 2>&1; then

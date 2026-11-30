@@ -249,7 +249,7 @@
 .gp-bottom-label { @apply leading-none; }
 /* "More": a <details> in the bottom bar. The sheet opens above the bar, scrolls inside itself, and lists every page of the side menu. */
 .gp-bottom-more { @apply flex-1; }
-.gp-bottom-more > summary { @apply w-full cursor-pointer list-none; }
+.gp-bottom-more > summary { @apply w-full cursor-pointer; list-style: none; }
 .gp-bottom-more > summary::-webkit-details-marker { display: none; }
 .gp-bottom-more[open] > summary { @apply text-accent; }
 .gp-more-sheet { @apply fixed inset-x-0 z-40 grid max-h-[70vh] grid-cols-2 gap-1 overflow-y-auto overscroll-contain border-t border-line bg-surface p-2 shadow-lg sm:grid-cols-3; bottom: 56px; }
@@ -806,3 +806,14 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
 /* Logs pager: First / Older / Newer / Last of the day, wrapped on a phone. */
 .gp-logs-nav { @apply my-3 flex flex-wrap items-center gap-2; }
 .gp-btn-off { @apply pointer-events-none opacity-50; }
+
+/* A phone or a tablet: every control is at least 40 px high (tap targets), so a thumb does not hit its neighbour. The "?" help icons keep their
+   look and get a larger invisible hit area instead. */
+@media (max-width: 1023px) {
+	.gp-btn, .gp-btn-sm, .gp-theme-btn, .gp-live-top-i, [role=tab], input.gp-input, select.gp-input, .gp-ms-toggle { min-height: 40px; }
+	.gp-ms-toggle { min-width: 40px; }
+	main summary { min-height: 40px; padding-block: 0.5rem; }
+	.gp-range { height: 40px; }
+	.gp-tip-btn { position: relative; }
+	.gp-tip-btn::after { content: ''; position: absolute; inset: -11px; }
+}

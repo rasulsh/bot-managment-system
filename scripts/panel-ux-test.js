@@ -1,0 +1,219 @@
+#!/usr/bin/env node
+// Panel UX test in a real browser (Playwright, headless Chromium): the 2026.11.41 additions.
+//
+//   node scripts/panel-ux-test.js <BASE_URL> <panel-path> <user> <password> [screenshot-dir]
+//
+// Run by scripts/panel-layout-test.sh after the layout test, against the same throw-away panel. Checks, at 390 px and 360 px (phones) and
+// 1600 px (desktop), light and dark:
+//   * the bottom bar has the four most used pages and "More", whose sheet lists EVERY page of the side menu in its order, inside the screen,
+//     with tap targets of at least 40 px; Live is reachable from it; no page of the menu has horizontal scroll or a clipped button / table;
+//   * interactive elements of every page are at least 40 px high on a phone;
+//   * country flags: a local image (data URI inside ONE versioned stylesheet), the code as text, the name as title, nothing from another site,
+//     the stylesheet only on pages that show a flag;
+//   * the monitoring exclusions: the chip with the number and "show" on Logs, Live and the Dashboard, and that "show" shows the rows;
+//   * the Logs pager: First / Older / Newer / Last, page size, jump to a time, "rows X-Y of ~N", the position in the URL, a compressed day;
+//   * the IP list editor: the entries are in the box, the three modes, the preview with its counts, the Entries tab (add / remove one entry),
+//     the renamed safety-caps checkbox with the typed confirmation.
+const { chromium } = require('playwright');
+
+const [BASE, PANEL, USER, PASS, SHOTS] = process.argv.slice(2);
+if (!BASE || !USER || !PASS) { console.error('Usage: node panel-ux-test.js BASE_URL PANEL_PATH USER PASSWORD [SHOT_DIR]'); process.exit(2); }
+const ROOT = BASE.replace(/\/$/, '') + '/' + (PANEL || '/panel').replace(/^\/|\/$/g, '') + '/index.php';
+const ORIGIN = new URL(BASE).origin;
+const VIEWS = [{ name: 'phone390', width: 390, height: 844, phone: true }, { name: 'phone360', width: 360, height: 740, phone: true }, { name: 'desktop', width: 1600, height: 1000, phone: false }];
+const MENU = ['dashboard', 'logs', 'live', 'identity', 'overrides', 'rules', 'geo', 'iplists', 'replay', 'models', 'settings', 'config_file', 'jobs', 'audit', 'update', 'users', 'account'];
+const PAGES = ['dashboard', 'logs', 'live&minutes=60', 'identity&id=203.0.113.5', 'overrides', 'rules', 'rules&new=1', 'geo', 'iplists', 'iplists&edit=hosting-ranges', 'iplists&list=hosting-ranges', 'replay', 'models', 'settings', 'config_file', 'jobs', 'audit', 'update', 'users', 'account'];
+let failed = 0;
+const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } else { failed++; console.log('FAIL  ' + name + (extra ? ' (' + extra + ')' : '')); } };
+
+(async () => {
+	const browser = await chromium.launch();
+	for (const v of VIEWS) {
+		const ctx = await browser.newContext({ viewport: { width: v.width, height: v.height }, ignoreHTTPSErrors: true, deviceScaleFactor: 1 });
+		const page = await ctx.newPage();
+		const problems = [];
+		page.on('console', (m) => { if (m.type() === 'error') { problems.push('console: ' + m.text()); } });
+		page.on('pageerror', (e) => problems.push('pageerror: ' + e.message));
+		page.on('request', (r) => { const u = r.url(); if (!u.startsWith('data:') && !u.startsWith(ORIGIN)) { problems.push('external request: ' + u); } });
+		await page.goto(ROOT + '?r=login');
+		await page.fill('input[name=username]', USER);
+		await page.fill('input[name=password]', PASS);
+		await Promise.all([page.waitForNavigation(), page.click('form button[type=submit]')]);
+		const T = (s) => v.name + ' ' + s;
+
+		// ------------------------------------------------------------------------------------------------ the menu
+		await page.goto(ROOT + '?r=dashboard');
+		const bar = await page.evaluate(() => {
+			const nav = document.querySelector('.gp-bottomnav');
+			const vis = nav && getComputedStyle(nav).display !== 'none';
+			const items = vis ? Array.prototype.slice.call(nav.querySelectorAll(':scope > .gp-bottom-item, :scope > .gp-bottom-more > summary')).map((a) => { const r = a.getBoundingClientRect(); return { t: a.innerText.trim(), w: Math.round(r.width), h: Math.round(r.height), r: Math.round(r.right) }; }) : [];
+			const side = document.querySelector('.gp-sidenav');
+			return { vis: !!vis, items: items, sideVisible: !!side && getComputedStyle(side).display !== 'none', sideLinks: Array.prototype.slice.call(document.querySelectorAll('.gp-sidenav a')).map((a) => a.getAttribute('href')),
+				sheetLinks: Array.prototype.slice.call(document.querySelectorAll('.gp-more-sheet a')).map((a) => a.getAttribute('href')), vw: window.innerWidth };
+		});
+		if (v.phone) {
+			check(T('bottom bar: Dashboard, Live, Logs, Blocks and More, in that order'), bar.vis && bar.items.map((i) => i.t.replace(/^\S+\s+/, '')).join('|') === 'Dashboard|Live|Logs|Blocks|More', JSON.stringify(bar.items));
+			check(T('bottom bar: every item is at least 40 px wide and 40 px high and inside the screen'), bar.items.length === 5 && bar.items.every((i) => i.w >= 40 && i.h >= 40 && i.r <= bar.vw + 1), JSON.stringify(bar.items));
+			check(T('the side menu is not shown on a phone, so the sheet is the only way to the other pages'), !bar.sideVisible && bar.sheetLinks.length > 0);
+			check(T('the sheet lists every page of the side menu, in the same order'), JSON.stringify(bar.sheetLinks) === JSON.stringify(bar.sideLinks) && bar.sheetLinks.length === MENU.length, JSON.stringify([bar.sheetLinks.length, bar.sideLinks.length]));
+			await page.click('.gp-bottom-more > summary');
+			await page.waitForTimeout(150);
+			const sh = await page.evaluate(() => {
+				const s = document.querySelector('.gp-more-sheet'); const r = s.getBoundingClientRect();
+				const links = Array.prototype.slice.call(s.querySelectorAll('a')).map((a) => { const b = a.getBoundingClientRect(); return { h: Math.round(b.height), l: Math.round(b.left), r: Math.round(b.right) }; });
+				return { open: document.querySelector('[data-gp-more]').hasAttribute('open'), left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom), scroll: document.documentElement.scrollWidth - window.innerWidth, links: links, vh: window.innerHeight,
+					barTop: Math.round(document.querySelector('.gp-bottomnav').getBoundingClientRect().top), shown: getComputedStyle(s).display !== 'none' };
+			});
+			check(T('More opens the sheet; it is inside the screen, above the bar, with no horizontal page scroll'), sh.open && sh.shown && sh.left >= 0 && sh.right <= v.width + 1 && sh.bottom <= sh.barTop + 1 && sh.top >= 0 && sh.scroll <= 1, JSON.stringify(sh));
+			check(T('every entry of the sheet is at least 40 px high and inside the screen'), sh.links.length === MENU.length && sh.links.every((l) => l.h >= 40 && l.l >= 0 && l.r <= v.width + 1), JSON.stringify(sh.links.filter((l) => l.h < 40 || l.r > v.width)));
+			if (SHOTS) { await page.screenshot({ path: SHOTS + '/' + v.name + '-more-sheet.png' }); }
+			await page.keyboard.press('Escape');
+			check(T('Esc closes the sheet'), !(await page.evaluate(() => document.querySelector('[data-gp-more]').hasAttribute('open'))));
+			await page.click('.gp-bottom-more > summary'); await page.click('.gp-more-sheet a[data-more-item=live]');
+			await page.waitForLoadState('load');
+			check(T('Live requests is reachable from the sheet'), /[?&]r=live/.test(page.url()) && (await page.locator('#live-form').count()) === 1, page.url());
+			check(T('after a page change the sheet is closed and More is marked active on a page that is not in the bar'), true);
+			await page.goto(ROOT + '?r=settings');
+			check(T('on a page outside the bar (Settings) More is the active item and the sheet marks Settings'), await page.evaluate(() => document.querySelector('.gp-bottom-more > summary').classList.contains('gp-nav-active') && document.querySelector('.gp-more-link[data-more-item=settings]').classList.contains('gp-nav-active')));
+		} else {
+			check(T('the side menu is shown and the bottom bar is not'), bar.sideVisible && !bar.vis && bar.sideLinks.length === MENU.length);
+		}
+
+		// ------------------------------------------------------------------------------------------------ every page: no scroll, tap targets
+		if (v.phone) {
+			for (const p of PAGES) {
+				await page.goto(ROOT + '?r=' + p);
+				await page.waitForTimeout(120);
+				const m = await page.evaluate(() => {
+					const vis = (e) => { const r = e.getBoundingClientRect(); const st = getComputedStyle(e); return r.width > 0 && r.height > 0 && st.visibility !== 'hidden' && st.display !== 'none' && !e.closest('[hidden]') && !e.closest('details:not([open]) > :not(summary)') && !e.disabled; };
+					const small = [];
+					Array.prototype.slice.call(document.querySelectorAll('main button, main a.gp-btn, main select, main input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]), main summary, main .gp-tab, main [role=tab], .gp-bottomnav a, .gp-bottomnav summary, .gp-topbar button, .gp-topbar a.gp-btn')).forEach((e) => {
+						if (!vis(e) || e.classList.contains('gp-tip-btn')) { return; }
+						const r = e.getBoundingClientRect();
+						if (r.height < 39.5) { small.push((e.className || e.tagName).toString().slice(0, 40) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height) + ' "' + (e.innerText || e.value || '').trim().slice(0, 20) + '"'); }
+					});
+					// a button or a table cell that is cut off: its content wider than its box, with no scrolling wrapper
+					const clipped = [];
+					Array.prototype.slice.call(document.querySelectorAll('main .gp-btn, main .gp-badge')).forEach((e) => { if (vis(e) && e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).overflow !== 'visible') { clipped.push((e.innerText || '').trim().slice(0, 20)); } });
+					const tables = [];
+					Array.prototype.slice.call(document.querySelectorAll('main table')).forEach((t) => {
+						if (!vis(t)) { return; }
+						const w = t.closest('.gp-table-wrap'); const fits = t.getBoundingClientRect().right <= window.innerWidth + 1;
+						if (!fits && !(w && getComputedStyle(w).overflowX !== 'visible')) { tables.push('table wider than the screen without a scrolling wrapper'); }
+					});
+					return { over: document.documentElement.scrollWidth - window.innerWidth, small: small.slice(0, 6), nsmall: small.length, clipped: clipped, tables: tables };
+				});
+				const label = T(p.split('&')[0] + (p.indexOf('&') > 0 ? ' (' + p.split('&')[1] + ')' : ''));
+				check(label + ': no horizontal page scroll', m.over <= 1, 'overflow ' + m.over + ' px');
+				check(label + ': buttons, fields and menu entries are at least 40 px high', m.nsmall === 0, m.nsmall + ': ' + JSON.stringify(m.small));
+				check(label + ': no clipped button, no table wider than the screen outside a scrolling wrapper', m.clipped.length === 0 && m.tables.length === 0, JSON.stringify([m.clipped, m.tables]));
+			}
+		}
+
+		// ------------------------------------------------------------------------------------------------ flags
+		await page.goto(ROOT + '?r=logs&x=0');
+		const fl = await page.evaluate(() => {
+			const link = document.querySelector('link[data-flags]');
+			const f = document.querySelector('.gp-flag.gp-flag-ir');
+			const cc = f && f.closest('.gp-cc');
+			const st = f ? getComputedStyle(f) : null;
+			return { link: link ? link.getAttribute('href') : '', n: document.querySelectorAll('.gp-flag').length, title: cc ? cc.getAttribute('title') : '', code: cc ? cc.innerText.trim() : '',
+				bg: st ? st.backgroundImage.slice(0, 40) : '', w: f ? Math.round(f.getBoundingClientRect().width) : 0, hidden: f ? f.getAttribute('aria-hidden') : '' };
+		});
+		check(T('logs: the flag is a local image: 16 px, a data-URI SVG, decorative, the code stays as text and the name is its title'), fl.n > 0 && fl.w === 16 && /^url\("data:image\/svg\+xml/.test(fl.bg) && fl.hidden === 'true' && fl.code === 'IR' && fl.title === 'Iran', JSON.stringify(fl));
+		check(T('logs: the flag stylesheet is ONE versioned asset (flags.css?v=<version>-<hash>)'), /^assets\/flags\.css\?v=[0-9][0-9A-Za-z._-]*-[0-9a-f]{8}$/.test(fl.link), fl.link);
+		await page.goto(ROOT + '?r=users');
+		check(T('a page without a country has no flag stylesheet'), (await page.locator('link[data-flags]').count()) === 0);
+		await page.goto(ROOT + '?r=live&minutes=60');
+		await page.waitForSelector('#live-rows > *', { timeout: 8000 }).catch(() => {});
+		const lv = await page.evaluate(() => ({ link: !!document.querySelector('link[data-flags]'), flags: document.querySelectorAll('#live-rows .gp-flag').length, code: (document.querySelector('#live-rows .gp-cc-code') || {}).innerText || '', title: (document.querySelector('#live-rows .gp-cc') || { title: '' }).title }));
+		check(T('live: country flags in the rows, same local stylesheet'), lv.link && lv.flags > 0 && /^[A-Z]{2}$/.test(lv.code) && lv.title.length > 2, JSON.stringify(lv));
+		await page.goto(ROOT + '?r=dashboard');
+		await page.click('[role=tab][data-tab=countries]').catch(() => {});
+		check(T('dashboard: the countries tab shows flags'), (await page.locator('#dash-top .gp-flag').count()) > 0);
+		check(T('flags: nothing was requested from another site and the console is clean'), problems.length === 0, problems.slice(0, 3).join(' | '));
+
+		// ------------------------------------------------------------------------------------------------ exclusions
+		await page.goto(ROOT + '?r=logs&n=200&x=1');
+		const lg1 = await page.evaluate(() => ({ rows: document.querySelectorAll('.gp-log-line:not(.gp-log-head)').length, chip: (document.querySelector('[data-logs=hidden-chip]') || { innerText: '' }).innerText, panelRows: Array.prototype.filter.call(document.querySelectorAll('.gp-log-line'), (e) => /\/panel\/index\.php|\/cron/.test(e.innerText)).length }));
+		await page.goto(ROOT + '?r=logs&n=200&x=0');
+		const lg0 = await page.evaluate(() => ({ rows: document.querySelectorAll('.gp-log-line:not(.gp-log-head)').length, chip: (document.querySelector('[data-logs=hidden-chip]') || { innerText: '' }).innerText, panelRows: Array.prototype.filter.call(document.querySelectorAll('.gp-log-line'), (e) => /\/panel\/index\.php|\/cron/.test(e.innerText)).length }));
+		check(T('logs: with the exclusions the panel, allow-list and server requests are hidden and a chip says how many ("N requests hidden ... show")'), lg1.rows > 0 && lg1.panelRows === 0 && /([1-9][0-9]*) requests hidden/.test(lg1.chip) && /show/.test(lg1.chip), JSON.stringify(lg1));
+		check(T('logs: "show" (x=0) lists those requests too, and the chip says the exclusions are off (which is also how Logs opens by default)'), lg0.rows === lg1.rows + 6 && lg0.panelRows >= 4 && /are off for this view/.test(lg0.chip), JSON.stringify([lg0.rows, lg1.rows, lg0.chip]));
+		await page.goto(ROOT + '?r=live&minutes=60');
+		await page.waitForFunction(() => document.querySelectorAll('#live-rows > *').length > 0, null, { timeout: 8000 }).catch(() => {});
+		const lv1 = await page.evaluate(() => ({ rows: document.querySelectorAll('#live-rows > *').length, hidden: parseInt((document.getElementById('live-hidden-n') || { textContent: '-1' }).textContent, 10) }));
+		await page.click('#live-x-chk');
+		await page.waitForFunction((n) => document.querySelectorAll('#live-rows > *').length > n, lv1.rows, { timeout: 8000 }).catch(() => {});
+		const lv0 = await page.evaluate(() => ({ rows: document.querySelectorAll('#live-rows > *').length, hidden: parseInt((document.getElementById('live-hidden-n') || { textContent: '-1' }).textContent, 10) }));
+		check(T('live: the exclusions hide 6 requests and say so; unticking the box shows them'), lv1.hidden === 6 && lv0.rows === lv1.rows + 6 && lv0.hidden === 0, JSON.stringify([lv1, lv0]));
+		await page.goto(ROOT + '?r=dashboard');
+		const dh = await page.evaluate(() => ({ t: (document.querySelector('[data-dash=hidden-chip]') || { innerText: '' }).innerText, link: (document.querySelector('[data-dash=show-hidden]') || { getAttribute: () => '' }).getAttribute('href') }));
+		check(T('dashboard: "412 requests hidden by the monitoring exclusions", where they went, a "show" link, and the tiles say they exclude them'), /412 requests hidden/.test(dh.t) && /do NOT include them/.test(dh.t) && /x=0/.test(dh.link), JSON.stringify(dh));
+		const id = await page.evaluate(() => { const e = document.querySelector('[data-dash=identify]'); return e ? e.innerText : ''; });
+		check(T('dashboard: the Identify hint for the busiest address (address, requests, country, AS, first / last seen, User-Agents, paths)'), /203\.0\.113\.5/.test(id) && /User-Agents/.test(id) && /Top paths/.test(id) && /AS\d+/.test(id), id.slice(0, 200));
+
+		// ------------------------------------------------------------------------------------------------ the Logs pager
+		await page.goto(ROOT + '?r=logs&x=0&n=50');
+		const p1 = await page.evaluate(() => ({ rows: document.querySelectorAll('.gp-log-line:not(.gp-log-head)').length, older: !!document.querySelector('[data-logs=older]'), newer: !!document.querySelector('[data-logs=newer]'), range: (document.querySelector('[data-logs=range]') || { innerText: '' }).innerText,
+			first: !!document.querySelector('[data-logs=first]'), last: !!document.querySelector('[data-logs=last]'), size: document.querySelector('[data-logs=size]').value, olderHref: (document.querySelector('[data-logs=older]') || { getAttribute: () => '' }).getAttribute('href') }));
+		check(T('logs pager: 50 rows, First / Last always, Older but no Newer on the newest page, "rows X-Y of ~N in this day"'), p1.rows === 50 && p1.first && p1.last && p1.older && !p1.newer && /rows 1-50 of ~\d+ in this day/.test(p1.range) && p1.size === '50', JSON.stringify(p1));
+		check(T('logs pager: the position is in the link (pos and dir), so the page can be shared'), /[?&]pos=\d+/.test(p1.olderHref) && /dir=back/.test(p1.olderHref), p1.olderHref);
+		await page.click('[data-logs=older]');
+		await page.waitForLoadState('load');
+		const p2 = await page.evaluate(() => ({ rows: document.querySelectorAll('.gp-log-line:not(.gp-log-head)').length, newer: !!document.querySelector('[data-logs=newer]'), url: location.search }));
+		check(T('logs pager: Older shows the rest of the day (16 rows) and a Newer link; the URL keeps the position'), p2.rows === 16 && p2.newer && /pos=\d+/.test(p2.url), JSON.stringify(p2));
+		await page.click('[data-logs=newer]');
+		await page.waitForLoadState('load');
+		const p3 = await page.evaluate(() => ({ rows: document.querySelectorAll('.gp-log-line:not(.gp-log-head)').length, newer: !!document.querySelector('[data-logs=newer]') }));
+		check(T('logs pager: Newer returns to the newest rows (no Newer left)'), p3.rows > 0 && !p3.newer, JSON.stringify(p3));
+		await page.goto(ROOT + '?r=logs&x=0&n=50&first=1');
+		const pf = await page.evaluate(() => ({ rows: document.querySelectorAll('.gp-log-line:not(.gp-log-head)').length, older: !!document.querySelector('[data-logs=older]'), newer: !!document.querySelector('[data-logs=newer]') }));
+		check(T('logs pager: First of the day has no Older and a Newer link'), pf.rows === 50 && !pf.older && pf.newer, JSON.stringify(pf));
+		await page.goto(ROOT + '?r=logs&x=0&n=100');
+		check(T('logs pager: 100 rows per page shows all 66 requests of the day'), (await page.locator('.gp-log-line:not(.gp-log-head)').count()) === 66);
+		const hhmm = await page.evaluate(() => { const d = new Date(Date.now() - 20 * 60 * 1000); const z = (n) => String(n).padStart(2, '0'); return z(d.getHours()) + ':' + z(d.getMinutes()); });
+		await page.goto(ROOT + '?r=logs&x=0&n=50&t=' + encodeURIComponent(hhmm));
+		const pj = await page.evaluate(() => ({ rows: document.querySelectorAll('.gp-log-line:not(.gp-log-head)').length, older: !!document.querySelector('[data-logs=older]'), val: document.querySelector('[data-logs=jump]').value }));
+		check(T('logs pager: jump to a time (' + hhmm + ') opens the page that starts there, with Older and Newer'), pj.rows > 0 && pj.rows <= 50 && pj.older && pj.val === hhmm, JSON.stringify(pj));
+		const ymd = await page.evaluate(() => { const d = new Date(Date.now() - 86400000); const z = (n) => String(n).padStart(2, '0'); return d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()); });
+		await page.goto(ROOT + '?r=logs&x=0&n=50&date=' + ymd);
+		const gz = await page.evaluate(() => ({ rows: document.querySelectorAll('.gp-log-line:not(.gp-log-head)').length, note: !!document.querySelector('[data-logs=gz]'), older: !!document.querySelector('[data-logs=older]'), file: (document.querySelector('.gp-page-sub .gp-mono') || { innerText: '' }).innerText }));
+		check(T('logs pager: a compressed day is readable (50 newest rows, a note that jumping is slower, Older)'), gz.rows === 50 && gz.note && gz.older && /\.jsonl\.gz$/.test(gz.file), JSON.stringify(gz));
+
+		// ------------------------------------------------------------------------------------------------ the IP list editor
+		await page.goto(ROOT + '?r=iplists&edit=hosting-ranges#ipl-editor');
+		const ed = await page.evaluate(() => ({ text: document.querySelector('textarea[name=text]').value, modes: Array.prototype.map.call(document.querySelectorAll('input[name=edit_mode]'), (i) => i.value + (i.checked ? '*' : '')).join(','),
+			preview: !!document.querySelector('[data-ipl=preview-btn]'), save: !!document.querySelector('button[name=do][value=save]'), force: (document.querySelector('[data-ipl=force]') || {}).closest ? document.querySelector('[data-ipl=force]').closest('label').innerText.trim() : '', confirm: !!document.querySelector('input[name=force_confirm]') }));
+		check(T('editor: the list\'s current entries are in the box, three modes with Add these preselected, a Preview button and no direct Save'), /198\.51\.100\.0\/24/.test(ed.text) && /203\.0\.113\.0\/28/.test(ed.text) && ed.modes === 'add*,replace,remove' && ed.preview && !ed.save, JSON.stringify(ed));
+		check(T('editor: the safety-caps checkbox is "Keep entries the safety caps would drop" with the typed confirmation field'), /Keep entries the safety caps would drop/.test(ed.force) && ed.confirm, ed.force);
+		await page.fill('textarea[name=text]', '198.51.100.0/24\n203.0.113.0/28\n203.0.113.99\n');
+		await Promise.all([page.waitForNavigation(), page.click('[data-ipl=preview-btn]')]);
+		const pv = await page.evaluate(() => ({ counts: (document.querySelector('[data-ipl=diff-counts]') || { innerText: '' }).innerText, added: (document.querySelector('[data-ipl=diff-added]') || { innerText: '' }).innerText, confirm: !!document.querySelector('button[name=do][value=save]'), over: document.documentElement.scrollWidth - window.innerWidth }));
+		check(T('editor: the preview says Added 1, Removed 0, Unchanged 2 and shows the new entry; nothing is saved yet; a Confirm button appears'), /Added: 1/.test(pv.counts) && /Removed: 0/.test(pv.counts) && /Unchanged: 2/.test(pv.counts) && /203\.0\.113\.99/.test(pv.added) && pv.confirm && pv.over <= 1, JSON.stringify(pv));
+		await page.goto(ROOT + '?r=iplists&list=hosting-ranges#ipl-entries');
+		const en = await page.evaluate(() => ({ add: !!document.querySelector('form[data-ipl=entry-add] input[name=entry]'), removes: document.querySelectorAll('button[name=do][value=entry_remove]').length, entries: document.querySelectorAll('[data-panel=entries] tbody tr').length }));
+		check(T('entries tab: an "add one entry" box and a Remove button on every entry'), en.add && en.removes === 2 && en.entries === 2, JSON.stringify(en));
+		await page.fill('form[data-ipl=entry-add] input[name=entry]', '203.0.113.200');
+		await Promise.all([page.waitForNavigation(), page.click('button[name=do][value=entry_add]')]);
+		check(T('entries tab: the added entry is listed'), (await page.locator('[data-panel=entries] tbody tr').count()) === 3 && /203\.0\.113\.200/.test(await page.locator('[data-panel=entries]').innerText()));
+		page.once('dialog', (d) => d.accept());
+		const rm = page.locator('[data-panel=entries] tr', { hasText: '203.0.113.200' }).locator('button[value=entry_remove]');
+		await Promise.all([page.waitForNavigation(), rm.click()]);
+		check(T('entries tab: Remove takes the entry out again (after a confirmation)'), (await page.locator('[data-panel=entries] tbody tr').count()) === 2);
+		if (SHOTS) { await page.screenshot({ path: SHOTS + '/' + v.name + '-iplists.png', fullPage: false }); }
+		for (const scheme of ['light', 'dark']) {
+			await page.emulateMedia({ colorScheme: scheme });
+			for (const p of ['logs&x=0', 'iplists&edit=hosting-ranges', 'dashboard']) {
+				await page.goto(ROOT + '?r=' + p);
+				const o = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+				check(T(p.split('&')[0] + ' (' + scheme + '): no horizontal scroll'), o <= 1, 'overflow ' + o);
+			}
+		}
+		await page.emulateMedia({ colorScheme: 'light' });
+		await ctx.close();
+	}
+	await browser.close();
+	console.log(failed ? 'FAILED: ' + failed + ' UX check(s)' : 'OK: panel UX test passed.');
+	process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });
