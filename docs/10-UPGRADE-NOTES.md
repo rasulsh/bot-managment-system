@@ -4,7 +4,7 @@ What changed in each release and what to do about it. Newest first.
 
 ## Hotfix (2026.11.41)
 
-* **What changed:** log rotation walks one plain-text listing of the day files (it used `find -print0 | sort -z` through a process substitution, which on production produced an empty list). A finished day that is still plain without having waited for the idle window now makes the run FAIL instead of reporting ok.
+* **What changed:** log rotation walks one plain-text listing of the day files (it read them through a process substitution, `< <(find ...)`, which needs `/dev/fd`; the production host has none, so the list was empty and nothing was compressed). A finished day that is still plain without having waited for the idle window now makes the run FAIL instead of reporting ok.
 * **Upgrade:** just update; the next run (or `bash scripts/guard-logrotate.sh` by hand) compresses the old days.
 
 ## Hotfix (2026.11.40)
