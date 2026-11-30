@@ -4,6 +4,14 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.11.41
+
+Hotfix for 2026.11.40: log rotation still compressed nothing on production (Nov 30 03:40 and a manual run as the cron user).
+
+- **The loop over the day files never ran: process substitution fails on the production host.** The `bash -x` trace of a run as the cron user shows `guard-logrotate.sh: line 183: /dev/fd/62: No such file or directory` (and the same at line 219, the retention loop). The script read its file lists with `done < <(find ...)`, and bash needs `/dev/fd` for that; the host (CageFS) has none, so the loop read an empty stream, never ran (`skipped_live 0`, `compressed 0`) and the run still ended "ok", exit 0. The live file was found anyway because that line used an ordinary pipe. `sort -z` works on that host (checked with `od -c`); an earlier guess blamed it, and the test for it is kept as a general safety. Both loops now walk one plain-text listing held in a variable (a pipe and a variable, no `/dev/fd`, no NUL separators), restricted to real day names (`guard-YYYYMMDD.jsonl`; a stray `guard-backup01.jsonl` is neither the live file nor a day to compress). No other cron script uses process substitution (a test keeps it that way). Why the manual run of Nov 26 07:38 worked is not known from the files: it needs `/dev/fd` to have existed then.
+- **A quiet "ok" is no longer possible.** After the loop the script checks that every finished day file that is still plain was reported as waiting for the idle window; anything else is a failure (exit 1, a failed job on the dashboard, the reason in `failed_notes`).
+- Tests: `logrotate-selftest.sh` runs the rotation in a mount namespace with `/proc` unmounted, so `/dev/fd` is missing as on production (fails on 2026.11.40 with 0 compressed and exit 0, passes now); a static check that no cron script uses process substitution; a `sort` that rejects `-z`; a stray non-date `guard-*.jsonl`.
+
 ## 2026.11.40
 
 Hotfix for 2026.11.39 (production runs 2026.11.38). Three things; nothing else changed.

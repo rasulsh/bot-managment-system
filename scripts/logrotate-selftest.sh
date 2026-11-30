@@ -176,6 +176,51 @@ GV_PHP=/nonexistent GV_LOG_DIR="$L" GV_RETENTION_DAYS=10 bash "$ROT" > "$WORK/ou
 ok "an old plain day is compressed and then deleted by the SAME run when the retention window has passed (named day, not archive time)" "$(yes_if test ! -e "$L/guard-$(day 15).jsonl.gz" -a ! -e "$L/guard-$(day 15).jsonl" -a -f "$L/guard-$(day 5).jsonl.gz")"
 ok "...the marker counts the deletion" "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if d["deleted"]==1 and d["compressed"]==2 else 1)' "$L/.last-rotate" && echo 1 || echo 0)"
 
+# --- 8. (A first guess at the 2026-11-30 failure, kept because a sort without -z is a real risk too; the proven cause is section 9.) The loop ran ZERO times (skipped_live 0, compressed 0, no failure) while the line that finds
+# the live file, on the same directory, worked. The two used different listings: `find -print0 | sort -z` through a process substitution
+# for the loop, `find -printf | sort` for the live file. A `sort` that does not understand -z (an old or reduced one, a wrapper on a shared
+# host) empties the first and leaves the second intact. The listing is now one plain-text stream, so that sort is never asked for -z.
+SHIM="$WORK/shim"; mkdir -p "$SHIM"
+cat > "$SHIM/sort" <<'SH'
+#!/bin/sh
+# a sort that rejects -z, as an old / reduced one does: prints an error and nothing else
+for a in "$@"; do case "$a" in -z|-*z*) echo "sort: invalid option -- 'z'" >&2; exit 2 ;; esac; done
+exec /usr/bin/sort "$@"
+SH
+chmod +x "$SHIM/sort"
+L="$WORK/logs14"; mkdir -p "$L"
+for n in 1 2 3 4; do mkfile "$L/guard-$(day "$n").jsonl" "$n" 64; done
+printf '{"live":1}\n' > "$L/guard-$(day 0).jsonl"
+PATH="$SHIM:$PATH" GV_PHP=/nonexistent GV_LOG_DIR="$L" bash "$ROT" > "$WORK/out16" 2>&1
+ok "with a sort that rejects -z every finished day is still compressed" "$(yes_if test -f "$L/guard-$(day 1).jsonl.gz" -a -f "$L/guard-$(day 2).jsonl.gz" -a -f "$L/guard-$(day 3).jsonl.gz" -a -f "$L/guard-$(day 4).jsonl.gz")"
+ok "...the live file is untouched and the marker names it" "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if d["compressed"]==4 and d["failures"]==0 and d["newest"]=="'"$(day 0)"'" else 1)' "$L/.last-rotate" && echo 1 || echo 0)"
+ok "...and the sort error never reaches the output (the script does not ask that sort for -z at all)" "$(grep -q "invalid option" "$WORK/out16" && echo 0 || echo 1)"
+
+# A name that only looks like a day (guard-backup01.jsonl) is neither the live file (it sorts after every digit) nor a day to compress.
+L="$WORK/logs15"; mkdir -p "$L"
+for n in 1 2; do mkfile "$L/guard-$(day "$n").jsonl" "$n" 16; done
+printf '{"live":1}\n' > "$L/guard-$(day 0).jsonl"
+printf 'x\n' > "$L/guard-backup01.jsonl"
+GV_PHP=/nonexistent GV_LOG_DIR="$L" bash "$ROT" > "$WORK/out17" 2>&1
+ok "a stray guard-backup01.jsonl is not taken for the live file: the real days are compressed" "$(yes_if test -f "$L/guard-$(day 1).jsonl.gz" -a -f "$L/guard-$(day 2).jsonl.gz" -a -f "$L/guard-backup01.jsonl" -a -f "$L/guard-$(day 0).jsonl")"
+
+# --- 9. THE production cause (trace of 2026-11-30): "/dev/fd/62: No such file or directory". On that host (CageFS) /dev/fd does not exist, so
+# bash cannot open a process substitution (`done < <(find ...)`): the loop read nothing, the run was "ok", and no day was ever compressed.
+# `sort -z` was never the problem (an earlier version of this test blamed it). A cron script must not use process substitution at all.
+bad=""; for sc in guard-logrotate.sh lib-jobstatus.sh analyzer-cron.sh feeds-cron.sh cron-check.sh; do grep -nE '<\(|>\(' "$REPO/scripts/$sc" >/dev/null 2>&1 && bad="$bad $sc"; done
+ok "no cron script uses process substitution (needs /dev/fd, missing under CageFS):${bad:- none}" "$([ -z "$bad" ] && echo 1 || echo 0)"
+if unshare -m true >/dev/null 2>&1 && unshare -m bash -c 'umount -l /proc 2>/dev/null; ! test -e /dev/fd/0' >/dev/null 2>&1; then
+	L="$WORK/logs16"; mkdir -p "$L"
+	for n in 1 2 3 4; do mkfile "$L/guard-$(day "$n").jsonl" "$n" 64; done
+	printf '{"live":1}\n' > "$L/guard-$(day 0).jsonl"
+	# a mount namespace without /proc: /dev/fd dangles, exactly like the production host
+	unshare -m env GV_JOBSTATUS_DIR="$GV_JOBSTATUS_DIR" GV_PHP=/nonexistent GV_LOG_DIR="$L" bash -c 'umount -l /proc; exec bash "$0"' "$ROT" > "$WORK/out18" 2>&1
+	ok "without /dev/fd every finished day is compressed (the production failure: 0 compressed, exit 0)" "$(yes_if test -f "$L/guard-$(day 1).jsonl.gz" -a -f "$L/guard-$(day 4).jsonl.gz" -a ! -e "$L/guard-$(day 4).jsonl")"
+	ok "...and nothing in the output says /dev/fd" "$(grep -q '/dev/fd' "$WORK/out18" && echo 0 || echo 1)"
+else
+	echo "SKIP  without /dev/fd (no mount namespace here); the static check above still runs"
+fi
+
 echo
 echo "PASS $PASS  FAIL $FAIL"
 [ "$FAIL" -eq 0 ]
