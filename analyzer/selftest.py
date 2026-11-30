@@ -4375,6 +4375,14 @@ ok('nightly: rows but NO device id (devices_scored 0) and the classifier waiting
    rc_dl == 0 and 'devices scored' in out_dl and not [w for w in w_dl if 'classifier' in w.lower() or 'did nothing' in w.lower()]
    and any('classifier waiting for labels' in n for n in jobreport_nt.parse_notes(err_dl)))
 
+notes_dl = jobreport_nt.parse_notes(err_dl)
+ok('nightly (2026.11.41): a run with rows but no device id says WHY no ml / clf / reputation verdict can be written (they are per device and no token was ever issued): an informational note, never a warning',
+   any(n.startswith('no verdicts can be written yet') and 'device id' in n for n in notes_dl) and not [w for w in w_dl if 'verdict' in w.lower()])
+ok('nightly (2026.11.41): EVERY run reports what it did, trained or not (it used to report only a training run): devices scored 0, identities without a device, verdicts written, whether the live models loaded, and why ml_samples is 0',
+   isinstance(_res_dl, dict) and _res_dl.get('devices_scored') == 0 and _res_dl.get('identities_without_device', 0) > 0 and _res_dl.get('ml_verdicts_written') == 0 and _res_dl.get('clf_verdicts_written') == 0
+   and 'ml_model_loaded' in _res_dl and _res_dl.get('ml_samples') == 0 and 'no training this run' in str(_res_dl.get('ml_note')) and 'reputation_written' in _res_dl)
+ok('nightly (2026.11.41): with device ids there is no such note and the result counts the devices', not any('no verdicts can be written' in n for n in notes_nt) and isinstance(res_nt, dict) and res_nt.get('devices_scored', 0) > 0)
+
 # the entry points do not write bytecode and a loose __pycache__ is removed by the next run
 ok('every analyzer entry point sets sys.dont_write_bytecode and umask 022 when run as a script',
    all('sys.dont_write_bytecode = True' in open(os.path.join(IL_ROOT, 'analyzer', f)).read() for f in ('snapshot.py', 'run_verify.py', 'run_nightly.py', 'worker.py', 'report.py', 'replay.py', 'ctl.py')))
@@ -4410,6 +4418,95 @@ os.environ['GV_LOWPRIO'] = '0'
 ok('GV_LOWPRIO=0 turns the Python fallback off', ig_lowprio.apply() is False)
 del os.environ['GV_LOWPRIO']
 ok('the Python fallback never raises (nice 19 where the OS allows it)', ig_lowprio.apply() in (True, False))
+
+section('Monitoring exclusions (PR L): the same definition as the panel, in the snapshot, with the store')
+from analyzer import exclusions as ex_mod
+ex_all = ex_mod.Exclusions({'hide_panel': True, 'hide_exempt': True, 'hide_allow': True, 'hide_server': True, 'hide_crawlers': True, 'allow_lists': [], 'server_ips': ['198.51.100.0/28', '2001:db8::5']}, '/panel/', ['192.0.2.77'])
+ex_rows = {   # the same rows and answers as scripts/panel-selftest.php ($mx_rows)
+    'panel': ({'p': '/panel/index.php', 'ip': '203.0.113.9', 'act': 'allow'}, 'panel'), 'panelexact': ({'p': '/panel', 'ip': '203.0.113.9'}, 'panel'), 'notpanel': ({'p': '/panelist/x', 'ip': '203.0.113.9'}, ''),
+    'exempt': ({'p': '/pay', 'act': 'exempt', 'ip': '203.0.113.9'}, 'exempt'), 'allow': ({'p': '/', 'ip': '203.0.113.9', 'rs': ['IPL_ALLOW:partners']}, 'allow'),
+    'allow_monitor': ({'p': '/', 'ip': '203.0.113.9', 'rs': ['SH_IPL_ALLOW:partners']}, ''), 'server': ({'p': '/', 'ip': '192.0.2.77'}, 'server'), 'range': ({'p': '/', 'ip': '198.51.100.9'}, 'server'),
+    'v6': ({'p': '/', 'ip': '2001:db8::5'}, 'server'), 'crawler': ({'p': '/', 'ip': '203.0.113.9', 'botv': 'ok'}, 'crawler'), 'crawler2': ({'p': '/', 'ip': '203.0.113.9', 'act': 'allow_bot'}, 'crawler'),
+    'plain': ({'p': '/shop', 'ip': '203.0.113.9', 'act': 'allow'}, '')}
+ok('exclusions: panel prefix (exact or below it, not a look-alike), exempt, an ENFORCED allow list only, the server\'s own address / a range / IPv6, verified crawlers (the same answers as the panel)',
+   all(ex_all.hidden(row) == want for row, want in ex_rows.values()))
+ex_pick = ex_mod.Exclusions({'hide_allow': True, 'allow_lists': ['partners'], 'hide_panel': False, 'hide_server': False}, '', [])
+ok('exclusions: picked allow lists count whether monitor or enforced, others do not; nothing selected hides nothing; disabled() hides nothing',
+   ex_pick.hidden({'rs': ['SH_IPL_ALLOW:partners']}) == 'allow' and ex_pick.hidden({'rs': ['IPL_ALLOW:other']}) == '' and ex_mod.Exclusions.disabled().hidden({'p': '/panel/x', 'ip': '127.0.0.1', 'act': 'exempt'}) == ''
+   and ex_mod.split([{'ip': '1.1.1.1'}], ex_mod.Exclusions.disabled())[0] == [{'ip': '1.1.1.1'}])
+ex_php = None
+try:
+    ex_php = subprocess.run(['php', '-r', 'define("GV_BOOT",1);define("GV_NO_AUTORUN",1);require "guard/guard.php";echo json_encode(gv_monitor_defaults());'], cwd=IL_ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=20)
+except Exception:
+    pass
+if ex_php is not None and ex_php.returncode == 0:
+    ok('exclusions: analyzer/exclusions.py DEFAULTS equal gv_monitor_defaults() in guard/guard.php', json.loads(ex_php.stdout.decode()) == ex_mod.DEFAULTS)
+else:
+    skip('exclusions defaults parity with PHP', 'php not available')
+ok('exclusions: the fingerprint changes with the selection, the prefix and the addresses (a closed day is rebuilt then) and not with the order',
+   ex_all.fingerprint() != ex_mod.Exclusions({'hide_panel': True}, '/panel/', ['192.0.2.77']).fingerprint() and ex_mod.Exclusions({}, '/a/', []).fingerprint() != ex_mod.Exclusions({}, '/b/', []).fingerprint()
+   and ex_mod.Exclusions({'server_ips': ['10.0.0.1', '10.0.0.2']}, '', []).fingerprint() == ex_mod.Exclusions({'server_ips': ['10.0.0.2', '10.0.0.1']}, '', []).fingerprint())
+
+# the snapshot and the store with exclusions on: parity of an incremental and a full read, the hidden numbers, a change of selection rebuilds
+ex_rnd = random.Random(11)
+ex_c, ex_d = ig_cfg('excl')
+ex_c['monitor_settings'] = {'hide_panel': True, 'hide_server': True, 'hide_allow': True, 'hide_crawlers': True, 'server_ips': ['10.0.1.0/24']}
+ex_c['panel_prefix'] = '/panel/'
+ex_c['server_addresses'] = ['127.0.0.1']
+
+
+def ex_mark(rows):
+    n = 0
+    for r in rows:
+        if r.get('o') == 1:
+            continue
+        n += 1
+        if n % 11 == 0:
+            r['p'] = '/panel/index.php'
+        elif n % 13 == 0:
+            r['ip'] = '127.0.0.1'
+        elif n % 17 == 0:
+            r['rs'] = list(r.get('rs') or []) + ['IPL_ALLOW:partners']
+        elif n % 19 == 0:
+            r['botv'] = 'ok'
+    return rows
+
+
+for ex_off in range(7, 0, -1):
+    ex_day = ig_today - ig_dt.timedelta(days=ex_off)
+    ig_write(os.path.join(ex_c['log_dir'], 'guard-%s.jsonl' % ex_day.strftime('%Y%m%d')), ex_mark(ig_make_rows(ex_rnd, ex_day, 700)))
+ig_write(os.path.join(ex_c['log_dir'], 'guard-%s.jsonl' % ig_today.strftime('%Y%m%d')), ex_mark(ig_make_rows(ex_rnd, ig_today, 400, end_ts=ig_now - 3600)))
+ex_same, ex_hits_same, ex_a, ex_b = ig_view(ex_c, ig_now)
+ok('exclusions: the snapshot built from the store equals the one built from a full read of the same logs, with the exclusions on (KPIs, top lists, hours, the 7-day chart whose old hours are folded cells)', ex_same)
+ex_none_c, ex_none_d = ig_cfg('excl-off')
+ex_none_c['monitor_settings'] = {'hide_panel': False, 'hide_server': False, 'hide_allow': False, 'hide_crawlers': False, 'hide_exempt': False}
+for ex_off in range(7, 0, -1):
+    ex_day = ig_today - ig_dt.timedelta(days=ex_off)
+    shutil.copyfile(os.path.join(ex_c['log_dir'], 'guard-%s.jsonl' % ex_day.strftime('%Y%m%d')), os.path.join(ex_none_c['log_dir'], 'guard-%s.jsonl' % ex_day.strftime('%Y%m%d')))
+shutil.copyfile(os.path.join(ex_c['log_dir'], 'guard-%s.jsonl' % ig_today.strftime('%Y%m%d')), os.path.join(ex_none_c['log_dir'], 'guard-%s.jsonl' % ig_today.strftime('%Y%m%d')))
+ex_s_off, _h, ex_all_a, _b = ig_view(ex_none_c, ig_now)
+ok('exclusions: the same logs with every exclusion off count more requests; the difference is exactly what the "monitor" block says was hidden (24 h)',
+   ex_s_off and ex_all_a['kpi']['cur']['requests'] - ex_a['kpi']['cur']['requests'] == ex_a['monitor']['hidden'] > 0 and sum(ex_a['monitor']['by'].values()) == ex_a['monitor']['hidden']
+   and set(ex_a['monitor']['by']) <= {'panel', 'server', 'allow', 'crawler'} and ex_all_a['monitor']['hidden'] == 0 and ex_a['monitor']['select'] == ['panel', 'allow', 'server', 'crawler'])
+ok('exclusions: the 7-day chart (hours folded into cells) excludes them too: fewer requests than with the exclusions off', sum(b['n'] for b in ex_a['dash']['days7']) < sum(b['n'] for b in ex_all_a['dash']['days7']))
+ok('exclusions: the top lists and the identify hint never name a hidden address (127.0.0.1) and the busiest visible address is described',
+   not any(r[0] == '127.0.0.1' for r in ex_a['dash']['top']['ips']) and (not ex_a['identify'] or (ex_a['identify']['ip'] == ex_a['dash']['top']['ips'][0][0] and ex_a['identify']['n'] == ex_a['dash']['top']['ips'][0][1] and ex_a['identify']['uas'])))
+ex_st = ig.update(ex_c, ig_now)
+ok('exclusions: nothing is parsed again while the selection is unchanged', ex_st['bytes'] == 0 and not ex_st['rebuilt'])
+ex_c['monitor_settings'] = dict(ex_c['monitor_settings'], hide_crawlers=False)
+ex_st = ig.update(ex_c, ig_now)
+ex_same2, _h2, ex_a2, _b2 = ig_view(ex_c, ig_now)
+ok('exclusions: a changed selection rebuilds the days once (their summaries carry the old selection\'s stamp) and the two paths still agree; the crawlers are back in the numbers',
+   len(ex_st['rebuilt']) >= 7 and ex_same2 and ex_a2['kpi']['cur']['requests'] > ex_a['kpi']['cur']['requests'] and 'crawler' not in ex_a2['monitor']['by'])
+ok('exclusions: the identify hint of the busiest address: requests, first and last seen, top User-Agents and paths, country and AS from the rows; the organisation is not claimed',
+   dv_snap.identify([{'ip': '1.1.1.1', 'ts': 5, 'ua': 'a', 'p': '/x', 'cc': 'IR', 'asn': 12880}, {'ip': '1.1.1.1', 'ts': 9, 'ua': 'a', 'p': '/y'}, {'ip': '1.1.1.1', 'ts': 7, 'ua': 'b', 'p': '/x'}, {'ip': '2.2.2.2', 'ts': 1}], '1.1.1.1')
+   == {'ip': '1.1.1.1', 'n': 3, 'first': 5.0, 'last': 9.0, 'cc': 'IR', 'asn': 12880, 'uas': [['a', 2], ['b', 1]], 'paths': [['/x', 2], ['/y', 1]]} and dv_snap.identify([], '1.1.1.1') == {})
+ok('the store version was bumped (2): a v1 store of 2026.11.40 is rebuilt once, a rollback to 2026.11.40 rebuilds it again (its version check), nothing manual', ig.STORE_VERSION == 2 and 'tl' in ig.ROW_FIELDS)
+dv_wa.configure({})
+
+section('CI: the Python matrix has the production interpreter')
+ok('python-tests runs on 3.9, 3.11 (the production virtualenv, 3.11.18) and 3.13', "python: ['3.9', '3.11', '3.13']" in open(os.path.join(IL_ROOT, '.github', 'workflows', 'ci.yml')).read())
+
 shutil.rmtree(ig_root, ignore_errors=True)
 
 print('PASS %d  FAIL %d  SKIP %d' % (PASS, FAIL, SKIP))

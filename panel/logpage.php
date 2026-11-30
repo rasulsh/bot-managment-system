@@ -30,7 +30,7 @@ function gp_logp_dates($limit = 60) {
 	foreach ((array)@glob($dir . '/guard-*') as $f) {
 		if (preg_match('/guard-(\d{8})\.jsonl(\.gz)?$/', $f, $m)) { $days[$m[1]] = true; }
 	}
-	$d = array_keys($days);
+	$d = array_map('strval', array_keys($days));      // numeric keys come back as integers
 	rsort($d, SORT_STRING);
 	return array_slice($d, 0, (int)$limit);
 }
@@ -176,7 +176,7 @@ function gp_logp_avg_line($file) {
 // everything; $opts: pos, dir (back|fwd), jump (a time stamp: start there), min_ts (drop rows before it). Returns array(rows, meta):
 // rows newest first (each with '_s', '_e' offsets removed), meta as described at the top of the file.
 function gp_logp_page(array $filter, $date, $limit, array $opts = array(), ?array $hide = null) {
-	$limit = max(1, min(GP_MAX_ROWS, (int)$limit));
+	$limit = max(1, min(500, (int)$limit));           // the largest page size offered (gp_logp_sizes)
 	$file = gp_logp_find($date);
 	$meta = array('file' => $file ? basename($file['path']) : 'guard-' . preg_replace('/[^0-9]/', '', (string)$date) . '.jsonl', 'exists' => $file !== null,
 		'gz' => $file ? $file['gz'] : false, 'size' => $file ? $file['size'] : 0, 'scanned_lines' => 0, 'scanned_bytes' => 0, 'capped' => false,

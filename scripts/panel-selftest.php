@@ -5588,6 +5588,152 @@ putenv($pp_prev_cfg === false ? 'GV_CONFIG' : 'GV_CONFIG=' . $pp_prev_cfg);
 @unlink($pp_cfg);
 foreach ((array)glob($pp_dir . '/{,.}*', GLOB_BRACE) as $pp_f) { if (is_file($pp_f)) { @unlink($pp_f); } }
 @rmdir($pp_dir);
+
+// ======================================================================================================================================
+// 2026.11.41: "would act if enforced", the monitoring exclusions, flags, cookies, the log storage card
+// ======================================================================================================================================
+$wa_acts = array('blk' => 'block', 'chl' => 'challenge', 'cap' => 'captcha', 'lg' => 'log');
+$wa_cases = array(   // the same cases as analyzer/selftest.py: one definition in two languages
+	array(array('act' => 'allow', 'sh' => 0, 'tok' => 'v', 'rs' => array('SH_RULE:blk')), true), array(array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'rs' => array('SH_RULE:chl')), true),
+	array(array('act' => 'allow', 'sh' => 0, 'tok' => 'v', 'rs' => array('SH_RULE:chl')), false), array(array('act' => 'allow', 'sh' => 0, 'tok' => 'v', 'tl' => '', 'rs' => array('SH_RULE:cap')), true),
+	array(array('act' => 'allow', 'sh' => 0, 'tok' => 'v', 'tl' => 'c', 'rs' => array('SH_RULE:cap')), false), array(array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'rs' => array('SH_RULE:lg')), false),
+	array(array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'rs' => array('SH_RULE:gone')), false), array(array('act' => 'allow', 'sh' => 0, 'tok' => 'v', 'rs' => array('SH_IPL_BLOCK:l1')), true),
+	array(array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'rs' => array('SH_IPL_ALLOW:l1')), false), array(array('act' => '429', 'sh' => 1, 'tok' => 'v'), true),
+	array(array('act' => '403', 'sh' => 1, 'tok' => 'm', 'esc' => 90), true), array(array('act' => '403', 'sh' => 1, 'hold' => 1, 'tok' => 'm', 'esc' => 90), false),
+	array(array('act' => 'pow_bad', 'sh' => 1, 'tok' => 'm'), true), array(array('act' => '403', 'sh' => 0, 'tok' => 'm', 'rs' => array('RULE:blk')), false),
+	array(array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'sc' => 0, 'esc' => 0, 'rs' => array()), false),      // the built-in check page in monitor mode
+);
+$wa_bad = array();
+foreach ($wa_cases as $i => $c) { if (gp_would_act($c[0], $wa_acts) !== $c[1]) { $wa_bad[] = $i; } }
+t_ok('would act (PHP): every case of the shared table gives the same answer as analyzer/wouldact.py' . ($wa_bad ? ' (wrong: ' . implode(',', $wa_bad) . ')' : ''), !$wa_bad);
+t_ok('would act: the built-in check page of an install in monitor mode is "no token", not "would act"; a rule row is neither',
+	gp_no_token(array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'rs' => array()), $wa_acts) && !gp_would_act(array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'rs' => array()), $wa_acts)
+	&& !gp_no_token(array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'rs' => array('SH_RULE:blk')), $wa_acts) && !gp_no_token(array('act' => 'allow', 'sh' => 0), $wa_acts));
+$wa_f = gp_filter_parse(array('wa' => 'yes'), array('wa' => 'choice'));
+$wa_n = gp_filter_parse(array('wa' => 'no_token'), array('wa' => 'choice'));
+$wa_rule = array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'rs' => array('SH_IPL_BLOCK:x'));
+$wa_base = array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'rs' => array());
+t_ok('Logs filter "Would act if enforced": yes = would act, only the check page = no token, and the dashboard tile links to wa=yes',
+	gp_log_match($wa_rule, array('wa' => $wa_f['wa'])) && !gp_log_match($wa_base, array('wa' => $wa_f['wa'])) && gp_log_match($wa_base, array('wa' => $wa_n['wa'])) && !gp_log_match($wa_rule, array('wa' => $wa_n['wa']))
+	&& gp_dash_tile_link('would_act') === 'index.php?r=logs&amp;wa=yes' && isset(gp_log_filter_spec()['wa']) && gp_field_options('wa') === array('yes' => gp_t('fv_wa_yes'), 'no_token' => gp_t('fv_wa_no_token')));
+t_ok('Live: a would-act row is "monitor only", the check page alone is an ordinary allowed request, an enforced block stays "blocked"',
+	gp_live_class($wa_rule) === 'monitor' && gp_live_class($wa_base) === 'allowed' && gp_live_class(array('act' => '403', 'sh' => 0, 'rs' => array('RULE:r1'))) === 'blocked' && gp_live_class(array('act' => 'allow', 'sh' => 0, 'tok' => 'v', 'rs' => array('SH_IPL_BLOCK:x'))) === 'monitor');
+
+// the monitoring exclusions
+$mx = function (array $cfg, $prefix = '/panel/', array $server = array('192.0.2.77')) { return gp_monitor_ctx($cfg, $prefix, $server, true); };
+$mx_all = array('hide_panel' => true, 'hide_exempt' => true, 'hide_allow' => true, 'hide_server' => true, 'hide_crawlers' => true, 'allow_lists' => array(), 'server_ips' => array('198.51.100.0/28', '2001:db8::5'));
+$mx_rows = array(
+	'panel' => array('p' => '/panel/index.php', 'ip' => '203.0.113.9', 'act' => 'allow'), 'panelexact' => array('p' => '/panel', 'ip' => '203.0.113.9'), 'notpanel' => array('p' => '/panelist/x', 'ip' => '203.0.113.9'),
+	'exempt' => array('p' => '/pay', 'act' => 'exempt', 'ip' => '203.0.113.9'), 'allow' => array('p' => '/', 'ip' => '203.0.113.9', 'rs' => array('IPL_ALLOW:partners')), 'allow_monitor' => array('p' => '/', 'ip' => '203.0.113.9', 'rs' => array('SH_IPL_ALLOW:partners')),
+	'server' => array('p' => '/', 'ip' => '192.0.2.77'), 'range' => array('p' => '/', 'ip' => '198.51.100.9'), 'v6' => array('p' => '/', 'ip' => '2001:db8::5'), 'crawler' => array('p' => '/', 'ip' => '203.0.113.9', 'botv' => 'ok'),
+	'crawler2' => array('p' => '/', 'ip' => '203.0.113.9', 'act' => 'allow_bot'), 'plain' => array('p' => '/shop', 'ip' => '203.0.113.9', 'act' => 'allow'),
+);
+$mxc = $mx($mx_all);
+$mx_got = array();
+foreach ($mx_rows as $k => $r) { $mx_got[$k] = gp_monitor_hidden($r, $mxc); }
+t_ok('exclusions: panel prefix (exact or a path below it, not a look-alike), exempt, an ENFORCED allow list only (a monitor list is not enforced), the server\'s own address, a configured range and an IPv6 address, verified crawlers',
+	$mx_got === array('panel' => 'panel', 'panelexact' => 'panel', 'notpanel' => '', 'exempt' => 'exempt', 'allow' => 'allow', 'allow_monitor' => '', 'server' => 'server', 'range' => 'server', 'v6' => 'server', 'crawler' => 'crawler', 'crawler2' => 'crawler', 'plain' => ''), json_encode($mx_got));
+$mxp = $mx(array('hide_panel' => true, 'hide_exempt' => false, 'hide_allow' => true, 'hide_server' => false, 'hide_crawlers' => false, 'allow_lists' => array('partners'), 'server_ips' => array()));
+t_ok('exclusions: with allow lists picked exactly those count (a monitor list too), the ones not picked do not; unselected categories hide nothing',
+	gp_monitor_hidden($mx_rows['allow_monitor'], $mxp) === 'allow' && gp_monitor_hidden(array('p' => '/', 'rs' => array('IPL_ALLOW:other')), $mxp) === '' && gp_monitor_hidden($mx_rows['server'], $mxp) === '' && gp_monitor_hidden($mx_rows['exempt'], $mxp) === ''
+	&& gp_monitor_hidden($mx_rows['panel'], $mx(array('hide_panel' => false, 'hide_exempt' => false, 'hide_allow' => false, 'hide_server' => false, 'hide_crawlers' => false))) === '');
+$mxd = gv_monitor_cfg(array());
+t_ok('exclusions: the defaults hide the panel, the server\'s own addresses and enforced allow lists; they show exempt traffic and crawlers; Logs applies them only when asked',
+	$mxd === array('hide_panel' => true, 'hide_exempt' => false, 'hide_allow' => true, 'allow_lists' => array(), 'hide_server' => true, 'server_ips' => array(), 'hide_crawlers' => false, 'logs_default' => false)
+	&& gv_monitor_cfg(array('monitor' => array('hide_panel' => 'false', 'allow_lists' => array('a', 5))))['hide_panel'] === false && gv_monitor_cfg(array('monitor' => array('allow_lists' => array('a', 5))))['allow_lists'] === array('a')
+	&& gp_effective_config()['monitor'] === $mxd && gp_monitor_apply(array(), false) === false && gp_monitor_apply(array('x' => '0'), true) === false && gp_monitor_apply(array('x' => '1'), false) === true);
+t_ok('exclusions: eight overlay keys with validators (bools, list ids, addresses), every one on the Settings page with label, help and tooltip, in their own "Monitoring" tab',
+	(function () {
+		foreach (array('hide_panel', 'hide_exempt', 'hide_allow', 'hide_server', 'hide_crawlers', 'logs_default') as $k) { if (gv_overlay_validate('monitor.' . $k, true) !== array(true, true) || gv_overlay_validate('monitor.' . $k, 'yes')[0] !== false) { return false; } }
+		return gv_overlay_validate('monitor.allow_lists', array('partners-allow'))[0] === true && gv_overlay_validate('monitor.allow_lists', array('Bad Id!'))[0] === false
+			&& gv_overlay_validate('monitor.server_ips', array('203.0.113.0/28', '2001:db8::1'))[0] === true && gv_overlay_validate('monitor.server_ips', array('0.0.0.0/0'))[0] === false && gp_t('set_group_monitor') === 'Monitoring'
+			&& strpos(file_get_contents(__DIR__ . '/../panel/views/settings.php'), "'monitor'  => array('set_group_monitor'") !== false; })());
+t_ok('exclusions: server addresses = loopback, this request\'s address, the interfaces and the ones the panel saved; canonical text, a bounded list',
+	(function () { $_SERVER['SERVER_ADDR'] = '192.0.2.200'; $a = gv_server_addresses(); unset($_SERVER['SERVER_ADDR']); return in_array('127.0.0.1', $a, true) && in_array('::1', $a, true) && in_array('192.0.2.200', $a, true) && count($a) <= 64 && $a === array_values(array_unique($a)); })());
+gp_monitor_ctx(null, null, null, true);
+
+// the panel prefix is also kept for the exclusions when the guard is not asked to skip the panel
+t_ok('the panel writes .panel-prefix (for the exclusions) even with log_skip_panel off, and .panel-path (what the guard reads) only with it on',
+	strpos(file_get_contents(__DIR__ . '/../panel/data.php'), "'/.panel-prefix'") !== false && strpos(file_get_contents(__DIR__ . '/../scripts/config-dump.php'), "'/.panel-prefix'") !== false);
+
+// flags
+$fl_names = gp_country_names();
+$fl_css = file_get_contents(__DIR__ . '/../panel/assets/flags.css');
+t_ok('flags: the stylesheet has one flag per country of the name table (and no more), as data-URI SVGs, no external URL; the licence and the generator are shipped',
+	(function () use ($fl_names, $fl_css) {
+		preg_match_all('/\.gp-flag-([a-z]{2})\{background-image:url\("data:image\/svg\+xml,/', $fl_css, $m);
+		return count($fl_names) === count(array_unique($m[1])) && array_diff(array_keys($fl_names), $m[1]) === array() && array_diff($m[1], array_keys($fl_names)) === array() && count($fl_names) >= 240
+			&& !preg_match('~https?://(?!www\.w3\.org/2000/svg)~', $fl_css) && is_file(__DIR__ . '/../panel/assets/flags-LICENSE.txt') && strpos(file_get_contents(__DIR__ . '/../panel/assets/flags-LICENSE.txt'), 'MIT License') !== false
+			&& is_file(__DIR__ . '/gen-flags-css.py'); })());
+t_ok('flags: gp_flag_html = the flag (decorative) + the code as text, the country name as title; an empty code is a dash, an unknown two-letter code is text only; nothing else gets through escaped wrongly',
+	(function () {
+		$GLOBALS['gp_flags_used'] = false;
+		$ir = gp_flag_html('ir'); $none = gp_flag_html(''); $zz = gp_flag_html('zz'); $bad = gp_flag_html('"><script>x</script>');
+		return strpos($ir, 'title="Iran"') !== false && strpos($ir, 'gp-flag gp-flag-ir') !== false && strpos($ir, '>IR<') !== false && strpos($ir, 'aria-hidden="true"') !== false && $GLOBALS['gp_flags_used'] === true
+			&& strpos($none, '&mdash;') !== false && strpos($zz, 'gp-flag-zz') === false && strpos($zz, '>ZZ<') !== false && strpos($bad, '<script>') === false && gp_country_name('us') === 'United States' && gp_country_name('1') === ''; })());
+t_ok('flags: one versioned stylesheet (flags.css?v=<version>-<hash>) that only a page with a flag loads; no emoji flag anywhere; the views call gp_flag_html',
+	preg_match('/^assets\/flags\.css\?v=[0-9][0-9A-Za-z._-]*-[0-9a-f]{8}$/', gp_flags_css_url()) === 1 && strpos(file_get_contents(__DIR__ . '/../panel/views/layout.php'), 'link rel="stylesheet" href="<?= gp_e(gp_flags_css_url()) ?>"') !== false
+	&& !preg_match('/\x{1F1E6}-\x{1F1FF}/u', file_get_contents(__DIR__ . '/../panel/flags.php')) && strpos(file_get_contents(__DIR__ . '/../panel/views/logs.php'), 'gp_flag_html') !== false
+	&& strpos(file_get_contents(__DIR__ . '/../panel/views/dashboard.php'), 'gp_flag_html') !== false && strpos(file_get_contents(__DIR__ . '/../panel/views/geo.php'), 'gp_flag_html') !== false
+	&& strpos(file_get_contents(__DIR__ . '/../panel/views/identity.php'), 'gp_flag_html') !== false && strpos(file_get_contents(__DIR__ . '/../panel/views/live.php'), 'ccNode') !== false);
+t_ok('the updater accepts the files of this release: no extension outside gp_upd_exts() in panel/assets (the previous release judges the ZIP)',
+	(function () { $ok = array_flip(gp_upd_exts()); foreach (glob(__DIR__ . '/../panel/assets/*') as $f) { if (is_file($f) && !isset($ok[strtolower(pathinfo($f, PATHINFO_EXTENSION))])) { return false; } } return true; })());
+
+// cookies
+t_ok('cookies: the session cookie is SameSite=Lax (set and cleared), the login CSRF cookie Strict, the known-device cookie Strict; HttpOnly and Secure-on-https stay',
+	GP_SESSION_SAMESITE === 'Lax' && GP_LOGIN_CSRF_SAMESITE === 'Strict' && (function () {
+		$a = file_get_contents(__DIR__ . '/../panel/auth.php');
+		return substr_count($a, "'samesite' => GP_SESSION_SAMESITE") === 2 && strpos($a, "'samesite' => GP_LOGIN_CSRF_SAMESITE") !== false && strpos($a, "'samesite' => 'Strict',\n\t));\n}\n\n// The user's") === false
+			&& substr_count($a, "'httponly' => true") >= 4 && substr_count($a, "'secure'   => gp_is_https()") >= 3; })());
+
+// the log storage card
+$ls_gz = array('20261101' => 10, '20261102' => 20, '20261103' => 30);
+$ls_plain = array('20261104' => 1000);
+$ls_p = gp_log_projection_days($ls_gz, $ls_plain, 30, '');
+t_ok('log storage: a closed day still waiting for compression is counted at its COMPRESSED size (size x 12 % when no archive can be measured), so one plain day does not inflate the projection; 30 days x the average',
+	$ls_p['estimated'] === 1 && $ls_p['avg_day'] === (int)((10 + 20 + 30 + 120) / 4) && $ls_p['projected'] === $ls_p['avg_day'] * 30 && gp_log_projection_days(array(), array(), 30)['avg_day'] === 0
+	&& gp_log_projection_days($ls_gz, array('20261103' => 5000), 30)['estimated'] === 0);
+t_ok('log storage: the ratio is measured on the newest archives (the size gzip recorded in the last four bytes), 12 % without an archive', (function () {
+	$d = sys_get_temp_dir() . '/gp-gz-' . getmypid(); @mkdir($d);
+	$raw = str_repeat(json_encode(array('ts' => 1, 'ip' => '203.0.113.1', 'p' => '/shop/item')) . "\n", 4000);
+	file_put_contents($d . '/guard-20261101.jsonl.gz', gzencode($raw, 6));
+	$r = gp_log_gz_ratio($d, array('20261101' => 1)); $none = gp_log_gz_ratio($d, array());
+	@unlink($d . '/guard-20261101.jsonl.gz'); @rmdir($d);
+	return $r > 0.001 && $r < 0.2 && abs($none - 0.12) < 1e-9; })());
+t_ok('log storage: the card names how many closed days wait for compression, their size and the reason from the rotation job\'s skipped_notes; the Settings tab shows the estimate note too',
+	(function () {
+		$v = file_get_contents(__DIR__ . '/../panel/views/dashboard.php'); $st = file_get_contents(__DIR__ . '/../panel/views/settings.php');
+		return strpos($v, "data-ls=\"waiting\"") !== false && strpos($v, "data-ls=\"waiting-reason\"") !== false && strpos($v, "waiting_reason") !== false && strpos($st, 'ls_projected_est') !== false
+			&& gp_log_waiting_reason(null, 1000) === 'the rotation has not run yet' && strpos(gp_log_waiting_reason(array('ts' => 1000), 1000 + 3 * 86400), 'more than two days ago') !== false
+			&& strpos(gp_log_waiting_reason(array('ts' => 1000), 1100), 'next rotation run') !== false; })());
+
+
+// the whole card: files on disk + the rotation job's status
+(function () {
+	$d = sys_get_temp_dir() . '/gp-ls-' . getmypid(); @mkdir($d); @mkdir($d . '/js');
+	$cfg = tempnam(sys_get_temp_dir(), 'gpcfg');
+	file_put_contents($cfg, "<?php return array('secret' => 'x', 'log_dir' => " . var_export($d, true) . ", 'log_retention_days' => 10);");
+	$prev = getenv('GV_CONFIG'); $prevj = getenv('GV_JOBSTATUS_DIR'); putenv('GV_CONFIG=' . $cfg); putenv('GV_JOBSTATUS_DIR=' . $d . '/js');
+	$now = mktime(12, 0, 0, 11, 20, 2026);
+	$line = json_encode(array('ts' => 1, 'ip' => '203.0.113.1', 'p' => '/x')) . "\n";
+	file_put_contents($d . '/guard-20261120.jsonl', str_repeat($line, 100));                    // today
+	file_put_contents($d . '/guard-20261119.jsonl', str_repeat($line, 5000));                   // yesterday, still plain
+	file_put_contents($d . '/guard-20261118.jsonl', str_repeat($line, 5000));                   // another plain day
+	foreach (array('20261117', '20261116', '20261115') as $day) { file_put_contents($d . '/guard-' . $day . '.jsonl.gz', gzencode(str_repeat($line, 5000), 6)); }
+	file_put_contents($d . '/.last-rotate', json_encode(array('ts' => $now - 3600, 'compressed' => 0, 'failures' => 0)) . "\n");
+	file_put_contents($d . '/js/.jobstatus-logrotate.json', json_encode(array('mode' => 'logrotate', 'status' => 'ok', 'result_json' => json_encode(array('skipped_notes' => 'guard-20261119.jsonl: written 120 s ago', 'failed_notes' => '')))));
+	$st = gp_log_storage($now);
+	$plain_bytes = strlen($line) * 10000;
+	$gz_avg = (int)round((int)@filesize($d . '/guard-20261117.jsonl.gz'));
+	t_ok('log storage card: 2 closed days wait for compression (their size), the reason is the rotation job\'s own note, and the projection counts them at the compressed size',
+		$st['waiting_days'] === 2 && $st['waiting_bytes'] === $plain_bytes && $st['waiting_reason'] === 'guard-20261119.jsonl: written 120 s ago' && $st['projection_estimated'] === 2 && $st['archives'] === 3
+		&& $st['avg_day'] < (int)($plain_bytes / 4) && $st['avg_day'] > 0 && $st['projected'] === $st['avg_day'] * 10 && $st['today'] === strlen($line) * 100, json_encode(array($st['waiting_days'], $st['waiting_bytes'], $st['waiting_reason'], $st['avg_day'], $st['projected'])));
+	foreach (glob($d . '/{,.}*', GLOB_BRACE) as $f) { if (is_file($f)) { @unlink($f); } }
+	foreach (glob($d . '/js/{,.}*', GLOB_BRACE) as $f) { if (is_file($f)) { @unlink($f); } }
+	@rmdir($d . '/js'); @rmdir($d); @unlink($cfg);
+	putenv($prev === false ? 'GV_CONFIG' : 'GV_CONFIG=' . $prev); putenv($prevj === false ? 'GV_JOBSTATUS_DIR' : 'GV_JOBSTATUS_DIR=' . $prevj);
+})();
+
 if (!$GP_HAS_DOM) {
 	echo "NOTE: ext-dom was unavailable; the DOM-level XSS assertions did not run.\n";
 }

@@ -824,7 +824,9 @@ def full_read_inputs(cfg, now, days):
     rows24 = [r for r in all_rows if _ts_of(r) >= now - 86400]
     rows7 = [r for r in all_rows if _ts_of(r) >= now - 7 * 86400]
     return {'rows': rows, 'rows24': rows24, 'prev_kpi': kpi_counts(prev_rows), 'any_rows': bool(all_seen), 'hit_totals': None,
-            'days7': hour_buckets(rows7, now, 168), 'readiness': readiness(rows7, now), 'hidden': hidden}
+            'days7': hour_buckets(rows7, now, 168), 'hidden': hidden,
+            # the rollout readiness counts EVERY request (a rule's hits do not depend on what the monitoring pages hide), like the store's hit rows
+            'readiness': readiness([r for r in all_seen if _ts_of(r) >= now - 7 * 86400], now)}
 
 
 def incremental_inputs(cfg, now):

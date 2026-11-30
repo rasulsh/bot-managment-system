@@ -154,6 +154,9 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		check(T('dashboard: the Identify hint for the busiest address (address, requests, country, AS, first / last seen, User-Agents, paths)'), /203\.0\.113\.5/.test(id) && /User-Agents/.test(id) && /Top paths/.test(id) && /AS\d+/.test(id), id.slice(0, 200));
 
 		// ------------------------------------------------------------------------------------------------ the Logs pager
+		// the number of requests of the day (other tests of the same run may have appended some)
+		await page.goto(ROOT + '?r=logs&x=0&n=500');
+		const total = await page.locator('.gp-log-line:not(.gp-log-head)').count();
 		await page.goto(ROOT + '?r=logs&x=0&n=50');
 		const p1 = await page.evaluate(() => ({ rows: document.querySelectorAll('.gp-log-line:not(.gp-log-head)').length, older: !!document.querySelector('[data-logs=older]'), newer: !!document.querySelector('[data-logs=newer]'), range: (document.querySelector('[data-logs=range]') || { innerText: '' }).innerText,
 			first: !!document.querySelector('[data-logs=first]'), last: !!document.querySelector('[data-logs=last]'), size: document.querySelector('[data-logs=size]').value, olderHref: (document.querySelector('[data-logs=older]') || { getAttribute: () => '' }).getAttribute('href') }));
@@ -162,7 +165,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		await page.click('[data-logs=older]');
 		await page.waitForLoadState('load');
 		const p2 = await page.evaluate(() => ({ rows: document.querySelectorAll('.gp-log-line:not(.gp-log-head)').length, newer: !!document.querySelector('[data-logs=newer]'), url: location.search }));
-		check(T('logs pager: Older shows the rest of the day (16 rows) and a Newer link; the URL keeps the position'), p2.rows === 16 && p2.newer && /pos=\d+/.test(p2.url), JSON.stringify(p2));
+		check(T('logs pager: Older shows the rest of the day (' + (total - 50) + ' rows) and a Newer link; the URL keeps the position'), p2.rows === total - 50 && p2.newer && /pos=\d+/.test(p2.url), JSON.stringify(p2));
 		await page.click('[data-logs=newer]');
 		await page.waitForLoadState('load');
 		const p3 = await page.evaluate(() => ({ rows: document.querySelectorAll('.gp-log-line:not(.gp-log-head)').length, newer: !!document.querySelector('[data-logs=newer]') }));
@@ -171,7 +174,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		const pf = await page.evaluate(() => ({ rows: document.querySelectorAll('.gp-log-line:not(.gp-log-head)').length, older: !!document.querySelector('[data-logs=older]'), newer: !!document.querySelector('[data-logs=newer]') }));
 		check(T('logs pager: First of the day has no Older and a Newer link'), pf.rows === 50 && !pf.older && pf.newer, JSON.stringify(pf));
 		await page.goto(ROOT + '?r=logs&x=0&n=100');
-		check(T('logs pager: 100 rows per page shows all 66 requests of the day'), (await page.locator('.gp-log-line:not(.gp-log-head)').count()) === 66);
+		check(T('logs pager: 100 rows per page shows ' + Math.min(100, total) + ' rows (' + total + ' requests in the day)'), total >= 66 && (await page.locator('.gp-log-line:not(.gp-log-head)').count()) === Math.min(100, total));
 		const hhmm = await page.evaluate(() => { const d = new Date(Date.now() - 20 * 60 * 1000); const z = (n) => String(n).padStart(2, '0'); return z(d.getHours()) + ':' + z(d.getMinutes()); });
 		await page.goto(ROOT + '?r=logs&x=0&n=50&t=' + encodeURIComponent(hhmm));
 		const pj = await page.evaluate(() => ({ rows: document.querySelectorAll('.gp-log-line:not(.gp-log-head)').length, older: !!document.querySelector('[data-logs=older]'), val: document.querySelector('[data-logs=jump]').value }));
