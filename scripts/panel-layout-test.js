@@ -575,6 +575,9 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				if (role.name === 'operator') {
 					await page.goto(ROOT + '?r=live&minutes=60');
 					check(v.name + ' operator live: the page shows no quick actions (read only role)', (await page.evaluate(() => JSON.parse(document.getElementById('live-cfg').textContent).canQuick)) === false);
+					check(v.name + ' operator live: no label buttons and no User-Agent block / challenge buttons (they need the administrator)', await page.evaluate(() => { const c = JSON.parse(document.getElementById('live-cfg').textContent); return c.canLabel === false && c.canUa === false; }));
+					await page.goto(ROOT + '?r=logs&x=0&n=100');
+					check(v.name + ' operator logs: no label buttons and no User-Agent actions in the request details', (await page.locator('[data-label-form], [data-ua-actions]').count()) === 0);
 				}
 				if (role.name === 'demo') {
 					await page.goto(ROOT + '?r=dashboard');

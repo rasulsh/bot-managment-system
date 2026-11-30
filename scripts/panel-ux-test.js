@@ -184,6 +184,43 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		const gz = await page.evaluate(() => ({ rows: document.querySelectorAll('.gp-log-line:not(.gp-log-head)').length, note: !!document.querySelector('[data-logs=gz]'), older: !!document.querySelector('[data-logs=older]'), file: (document.querySelector('.gp-page-sub .gp-mono') || { innerText: '' }).innerText }));
 		check(T('logs pager: a compressed day is readable (50 newest rows, a note that jumping is slower, Older)'), gz.rows === 50 && gz.note && gz.older && /\.jsonl\.gz$/.test(gz.file), JSON.stringify(gz));
 
+		// ------------------------------------------------------------------------------------------------ operator labelling and User-Agent rules (administrator)
+		await page.goto(ROOT + '?r=logs&x=0&n=100');
+		const adm = await page.evaluate(() => ({ labels: document.querySelectorAll('[data-label-form]').length, ua: document.querySelectorAll('[data-ua-actions]').length, uaBlock: document.querySelectorAll('a[data-ua-action=block]').length, uaChal: document.querySelectorAll('a[data-ua-action=challenge]').length }));
+		check(T('logs: the request details of the administrator have "Label as bot / human" for the address and the device and "Block / Challenge this User-Agent"'), adm.labels > 0 && adm.ua > 0 && adm.uaBlock > 0 && adm.uaChal > 0, JSON.stringify(adm));
+		await page.goto(ROOT + '?r=live&minutes=60');
+		await page.waitForSelector('#live-rows > *', { timeout: 8000 }).catch(() => {});
+		await page.locator('#live-rows > *').first().click().catch(() => {});
+		await page.waitForTimeout(300);
+		const lvd = await page.evaluate(() => ({ labels: document.querySelectorAll('#live-drawer [data-label-form], [data-label-form]').length, ua: document.querySelectorAll('[data-ua-action=block]').length + document.querySelectorAll('[data-ua-action=challenge]').length }));
+		check(T('live: the details drawer has the label buttons and the User-Agent actions'), lvd.labels > 0 && lvd.ua === 2, JSON.stringify(lvd));
+		// Identity: label, see it, remove it
+		await page.goto(ROOT + '?r=identity&id=203.0.113.5');
+		check(T('identity: no label yet, "Label as bot" and "Label as human" offered'), (await page.locator('#id-label').innerText()).includes('no label') && (await page.locator('#id-label button[value=bot]').count()) === 1 && (await page.locator('#id-label button[value=human]').count()) === 1);
+		await Promise.all([page.waitForNavigation(), page.click('#id-label button[value=bot]')]);
+		const lab1 = await page.locator('#id-label').innerText();
+		check(T('identity: after "Label as bot" the label is shown (labelled: bot), with "Remove label" and "Label as human"'), /labelled: bot/.test(lab1) && (await page.locator('#id-label button[value=clear]').count()) === 1 && (await page.locator('#id-label button[value=human]').count()) === 1, lab1.slice(0, 120));
+		await page.goto(ROOT + '?r=audit');
+		check(T('the label change is in the audit trail'), /label_set/.test(await page.locator('main').innerText()));
+		await page.goto(ROOT + '?r=identity&id=203.0.113.5');
+		await Promise.all([page.waitForNavigation(), page.click('#id-label button[value=clear]')]);
+		check(T('identity: "Remove label" takes it out again'), /no label/.test(await page.locator('#id-label').innerText()));
+		// a User-Agent rule: prefilled form, preview, refusals
+		await page.goto(ROOT + '?r=logs&x=0&n=100');
+		const curlHref = await page.locator('a[data-ua-action=block][href*="curl"]').first().getAttribute('href');
+		await page.goto(BASE.replace(/\/$/, '') + '/' + (PANEL || '/panel').replace(/^\/|\/$/g, '') + '/' + curlHref.replace(/&amp;/g, '&'));
+		const uf = await page.evaluate(() => ({ token: document.querySelector('textarea[name=ua_values]').value.trim(), mode: document.querySelector('select[name=mode]').value, action: document.querySelector('select[name=action]').value, type: document.querySelector('[name=ua_type]') ? document.querySelector('[name=ua_type]').value : '', flag: !!document.querySelector('input[name=ua_token]') }));
+		check(T('UA rule: the form opens with the token "curl" from the User-Agent, "contains", action Block, mode Monitor'), uf.token === 'curl' && uf.mode === 'monitor' && uf.action === 'block' && uf.flag && (uf.type === '' || uf.type === 'contains'), JSON.stringify(uf));
+		await Promise.all([page.waitForNavigation(), page.click('button[name=do][value=preview]')]);
+		const upv = await page.evaluate(() => ({ n24: parseInt((document.querySelector('[data-ua=n24]') || { innerText: '-1' }).innerText.replace(/[^0-9]/g, ''), 10), n7: parseInt((document.querySelector('[data-ua=n7]') || { innerText: '-1' }).innerText.replace(/[^0-9]/g, ''), 10), top: (document.querySelector('[data-ua=top]') || { innerText: '' }).innerText }));
+		check(T('UA rule: Preview shows the requests of the last 24 h and 7 d and the top User-Agents it would match (curl/8.4.0 here)'), upv.n24 > 0 && upv.n7 >= upv.n24 && /curl\/8\.4\.0/.test(upv.top), JSON.stringify(upv));
+		await page.fill('textarea[name=ua_values]', 'Chrome');
+		await Promise.all([page.waitForNavigation(), page.click('form.gp-card button[type=submit]:not([name])')]);
+		check(T('UA rule: "Chrome" is refused with the reason, nothing saved'), /real browsers/.test(await page.locator('main').innerText()) || /carry/.test(await page.locator('main').innerText()));
+		await page.fill('textarea[name=ua_values]', 'ab');
+		await Promise.all([page.waitForNavigation(), page.click('form.gp-card button[type=submit]:not([name])')]);
+		check(T('UA rule: a 2-character token is refused ("shorter than 4 characters")'), /shorter than 4/.test(await page.locator('main').innerText()));
+
 		// ------------------------------------------------------------------------------------------------ the IP list editor
 		await page.goto(ROOT + '?r=iplists&edit=hosting-ranges#ipl-editor');
 		const ed = await page.evaluate(() => ({ text: document.querySelector('textarea[name=text]').value, modes: Array.prototype.map.call(document.querySelectorAll('input[name=edit_mode]'), (i) => i.value + (i.checked ? '*' : '')).join(','),

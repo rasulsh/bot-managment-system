@@ -709,6 +709,8 @@ require_once __DIR__ . '/../panel/overrides.php';
 require_once __DIR__ . '/../panel/live.php';
 require_once __DIR__ . '/../panel/logpage.php';
 require_once __DIR__ . '/../panel/flags.php';
+require_once __DIR__ . '/../panel/labels.php';
+require_once __DIR__ . '/../panel/uarule.php';
 if (!function_exists('gp_csrf_token_stub')) {
 	// gp_csrf_token() needs an installed panel; the view only echoes it.
 	function gp_csrf_token_stub() { return str_repeat('a', 64); }
@@ -5732,6 +5734,156 @@ t_ok('log storage: the card names how many closed days wait for compression, the
 	foreach (glob($d . '/js/{,.}*', GLOB_BRACE) as $f) { if (is_file($f)) { @unlink($f); } }
 	@rmdir($d . '/js'); @rmdir($d); @unlink($cfg);
 	putenv($prev === false ? 'GV_CONFIG' : 'GV_CONFIG=' . $prev); putenv($prevj === false ? 'GV_JOBSTATUS_DIR' : 'GV_JOBSTATUS_DIR=' . $prevj);
+})();
+
+
+// ======================================================================================================================================
+// 2026.11.42: operator labelling (panel/labels.php writes the classifier's existing ground-truth file) and log_skip_params in Settings
+// ======================================================================================================================================
+(function () {
+	$gt = sys_get_temp_dir() . '/gp-gt-' . getmypid() . '.txt';
+	@unlink($gt);
+	putenv('GV_GROUND_TRUTH=' . $gt);
+	gp_gt_read(true);
+	file_put_contents($gt, "# hand-written\n9f8e7d6c5b4a9f8e7d6c5b4a,0\n198.51.100.7,1\nnot a line\n");
+	$a = gp_gt_set('203.0.113.5', 1, 'tester', '198.18.1.1');
+	$a2 = gp_gt_set('devABCD1234', 0, 'tester', '198.18.1.1');
+	$txt = (string)file_get_contents($gt);
+	t_ok('labelling: a label is written to the classifier\'s own ground-truth file (identity,1 = bot / 0 = human), after the lines that were there, which stay untouched (comments, hand-written labels, even a line that is not a label)',
+		$a[0] && $a2[0] && strpos($txt, "# hand-written\n9f8e7d6c5b4a9f8e7d6c5b4a,0\n198.51.100.7,1\nnot a line\n") === 0 && strpos($txt, "\n203.0.113.5,1\n") !== false && strpos($txt, "\ndevABCD1234,0\n") !== false && strpos($txt, '# panel: ') !== false);
+	t_ok('labelling: the label is read back (bot 1, human 0, none null), an address is stored in its canonical text, a bad identity is refused',
+		gp_gt_get('203.0.113.5') === 1 && gp_gt_get('devABCD1234') === 0 && gp_gt_get('9f8e7d6c5b4a9f8e7d6c5b4a') === 0 && gp_gt_get('203.0.113.6') === null && gp_gt_get('') === null
+		&& gp_gt_set('2001:0DB8:0:0:0:0:0:1', 1, 't', '1.1.1.1')[0] && gp_gt_get('2001:db8::1') === 1
+		&& gp_gt_set('a,b', 1, 't', '1.1.1.1') === array(false, 'lbl_bad_identity', '') && gp_gt_set("x\ny", 1, 't', '1.1.1.1')[0] === false && gp_gt_set('abc', 1, 't', '1.1.1.1')[0] === false && gp_gt_set(str_repeat('a', 65), 1, 't', '1.1.1.1')[0] === false);
+	$a3 = gp_gt_set('203.0.113.5', 0, 'tester', '198.18.1.1');
+	t_ok('labelling: changing a label replaces it (one line per identity, never two), and the note line of the old one goes too', $a3[0] && gp_gt_get('203.0.113.5') === 0 && substr_count((string)file_get_contents($gt), '203.0.113.5,') === 1 && substr_count((string)file_get_contents($gt), '# panel: ') === 3);
+	$r = gp_gt_set('203.0.113.5', null, 'tester', '198.18.1.1');
+	$r2 = gp_gt_set('203.0.113.5', null, 'tester', '198.18.1.1');
+	t_ok('labelling: a label can be removed (its line and its note), removing what is not there changes nothing; the lines that were there are still there',
+		$r[0] && $r[1] === 'lbl_removed' && gp_gt_get('203.0.113.5') === null && $r2 === array(true, 'lbl_none_to_remove', '') && strpos((string)file_get_contents($gt), "# hand-written\n9f8e7d6c5b4a9f8e7d6c5b4a,0\n198.51.100.7,1\nnot a line\n") === 0);
+	$ev = array_values(array_filter(gp_audit_read(40), function ($e) { return in_array($e['event'] ?? '', array('label_set', 'label_remove'), true); }));
+	$kinds = array_map(function ($e) { return $e['event'] . ':' . $e['key'] . ':' . json_encode($e['old']) . '>' . json_encode($e['new']); }, $ev);
+	t_ok('labelling: EVERY change is in the audit trail with the actor, the identity and the old and new label (set, replace, remove; a no-op removal writes nothing)',
+		in_array('label_set:203.0.113.5:null>{"label":"bot"}', $kinds, true) && in_array('label_set:203.0.113.5:{"label":"bot"}>{"label":"human"}', $kinds, true) && in_array('label_remove:203.0.113.5:{"label":"human"}>null', $kinds, true)
+		&& count(array_filter($kinds, function ($k) { return strpos($k, 'label_remove:203.0.113.5') === 0; })) === 1 && !array_filter($ev, function ($e) { return ($e['actor'] ?? '') !== 'tester' && ($e['actor'] ?? '') !== 't' && ($e['actor'] ?? '') !== 'a'; }));
+	t_ok('labelling: the POST handler takes bot / human / clear and nothing else', gp_gt_handle_post(array('identity' => '198.51.100.9', 'label' => 'bot'), 'a', '1.1.1.1')[1] === 'lbl_set_bot' && gp_gt_get('198.51.100.9') === 1
+		&& gp_gt_handle_post(array('identity' => '198.51.100.9', 'label' => 'clear'), 'a', '1.1.1.1')[1] === 'lbl_removed' && gp_gt_handle_post(array('identity' => '198.51.100.9', 'label' => '2'), 'a', '1.1.1.1')[1] === 'err_generic'
+		&& gp_gt_handle_post(array('identity' => '198.51.100.9'), 'a', '1.1.1.1')[0] === false);
+	// roles: the buttons exist for the administrator only (and the POST is admin-only in the ACL map)
+	$adm = gp_label_actions_html('203.0.113.77', 'index.php?r=logs', 'admin');
+	t_ok('labelling: the administrator gets "Label as bot" and "Label as human" (no "Remove label" while there is no label); the Monitoring operator and the Demo role get nothing; the POST is admin-only',
+		strpos($adm, '>Label as bot<') !== false && strpos($adm, '>Label as human<') !== false && strpos($adm, 'value="clear"') === false && strpos($adm, 'no label') !== false && strpos($adm, 'action="index.php?r=identity"') !== false
+		&& gp_label_actions_html('203.0.113.77', 'index.php?r=logs', 'operator') === '' && gp_label_actions_html('203.0.113.77', 'index.php?r=logs', 'demo') === '' && gp_label_actions_html('203.0.113.77', 'x', '') === '' && gp_label_actions_html('a,b', 'x', 'admin') === ''
+		&& gp_acl_required('identity', 'POST') === 'admin' && !gp_acl_allows('operator', 'identity', 'POST') && !gp_acl_allows('demo', 'identity', 'POST'));
+	gp_gt_set('203.0.113.77', 1, 'tester', '1.1.1.1');
+	$adm2 = gp_label_actions_html('203.0.113.77', 'index.php?r=logs', 'admin');
+	t_ok('labelling: with a label the current one is shown, the other button and "Remove label" are offered, the button for the same label is not', strpos($adm2, 'labelled: bot') !== false && strpos($adm2, '>Label as human<') !== false && strpos($adm2, '>Label as bot<') === false && strpos($adm2, 'value="clear"') !== false);
+	t_ok('labelling: Live (the poll carries the labels of the identities it lists, the drawer has the buttons for the address and the device), Logs (the request details) and Identity use it',
+		(function () { $l = file_get_contents(__DIR__ . '/../panel/views/live.php'); $g = file_get_contents(__DIR__ . '/../panel/views/logs.php'); $i = file_get_contents(__DIR__ . '/../panel/views/identity.php'); $lv = file_get_contents(__DIR__ . '/../panel/live.php');
+			return strpos($l, 'labelForm(r.ip') !== false && strpos($l, 'labelForm(r.dev') !== false && strpos($l, "canLabel' => gp_acl_allows") !== false && strpos($lv, "'labels' => \$labels") !== false
+				&& substr_count($g, 'gp_label_actions_html') >= 2 && strpos($i, 'gp_label_actions_html($identity') !== false; })());
+	t_ok('labelling: the file is the one the analyzer reads (config ground_truth_path default analyzer/ground-truth.txt), there is no second store', (function () { putenv('GV_GROUND_TRUTH'); $p = gp_gt_path(); return substr($p, -strlen('/analyzer/ground-truth.txt')) === '/analyzer/ground-truth.txt'; })());
+	putenv('GV_GROUND_TRUTH=' . $gt);
+	// the cap
+	$many = ''; for ($i = 0; $i < GP_GT_MAX; $i++) { $many .= 'dev' . sprintf('%05d', $i) . ",0\n"; }
+	file_put_contents($gt, $many);
+	t_ok('labelling: the panel stops at ' . GP_GT_MAX . ' labels (the file is read whole by every nightly run); a change of an existing one still works', gp_gt_set('devNEW1234', 1, 't', '1.1.1.1')[1] === 'lbl_too_many' && gp_gt_set('dev00001', 1, 't', '1.1.1.1')[0] === true);
+	@unlink($gt); putenv('GV_GROUND_TRUTH'); gp_gt_read(true);
+})();
+t_ok('log_skip_params is in Settings -> Log storage with label, help and tooltip (params type: name: value, value)', strpos(file_get_contents(__DIR__ . '/../panel/views/settings.php'), "'log_skip_params'") !== false && gp_t('lbl_log_skip_params') !== 'lbl_log_skip_params'
+	&& gv_overlay_validate('log_skip_params', array('route' => array('newcheckout/shipping/save')))[0] === true && gp_t('tip_set_log_skip_params') !== 'tip_set_log_skip_params');
+
+
+// ======================================================================================================================================
+// 2026.11.42: "Block / Challenge this User-Agent" (panel/uarule.php), on the existing rules engine
+// ======================================================================================================================================
+(function () {
+	$bad = array();
+	foreach (array('' => 'empty', 'ab' => 'short', 'abc' => 'short', 'Chrome' => 'browser', 'chrome/120.0' => 'browser', 'SAFARI' => 'browser', 'AppleWebKit' => 'browser', 'applewebkit/537' => 'browser', 'Gecko' => 'browser', 'Mobile' => 'browser',
+		'Mozilla/5.0' => 'browser', 'Mobi' => 'browser', 'zilla' => 'browser', 'Firefox' => 'browser', 'Windows' => 'browser', 'Itec' => '', 'ItechoPriceUpdater' => '', 'itechopriceupdater' => '', 'python-requests' => '', 'curl/' => '', 'Wget' => '') as $tok => $want) {
+		if (gp_ua_token_refusal($tok) !== $want) { $bad[] = $tok . '=' . gp_ua_token_refusal($tok); }
+	}
+	t_ok('UA token: under 4 characters and anything that matches Mozilla, Chrome, Safari, AppleWebKit, Gecko or Mobile (either way round, any case; plus the other words every browser carries) is refused; a product name is not' . ($bad ? ' (wrong: ' . implode(', ', $bad) . ')' : ''), !$bad);
+	$sug = array('ItechoPriceUpdater/1.0 (+https://x.example/bot)' => 'ItechoPriceUpdater', 'python-requests/2.31.0' => 'python-requests', 'curl/8.4.0' => 'curl', 'Go-http-client/1.1' => 'Go-http-client',
+		'Mozilla/5.0 (compatible; AhrefsBot/7.0; +http://ahrefs.com/robot/)' => 'AhrefsBot', 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36' => '',
+		'Mozilla/5.0 (X11; Linux x86_64; rv:109.0) Gecko/20100101 Firefox/115.0' => '', 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1' => '', '' => '');
+	$bad = array();
+	foreach ($sug as $ua => $want) { if (gp_ua_token_suggest($ua) !== $want) { $bad[] = substr($ua, 0, 30) . '=>' . gp_ua_token_suggest($ua); } }
+	t_ok('UA token: the suggestion is the first product name of the User-Agent; a plain browser User-Agent gives NO suggestion (never "Linux", "Firefox" or a version)' . ($bad ? ' (wrong: ' . implode('; ', $bad) . ')' : ''), !$bad);
+	$rule = gp_rule_from_ua_token('ItechoPriceUpdater', 'block');
+	$rule2 = gp_rule_from_ua_token('ItechoPriceUpdater', 'challenge');
+	$val = gv_rule_validate(array_merge($rule, array('id' => 'rtest01')), true);
+	t_ok('UA rule: prefilled as "User-Agent contains <token>", action Block (or Challenge), mode MONITOR, a valid rule of the existing engine; it matches case-insensitively, a real browser does not match',
+		$rule['mode'] === 'monitor' && $rule['action'] === 'block' && $rule2['action'] === 'challenge' && $rule['ua'] === array('op' => 'include', 'type' => 'contains', 'values' => array('ItechoPriceUpdater')) && $val[0] === true
+		&& gv_rule_matches($val[1], array('ua' => 'Mozilla/5.0 (compatible; itechopriceupdater/2.1)', 'path' => '/')) && gv_rule_matches($val[1], array('ua' => 'ITECHOPRICEUPDATER', 'path' => '/'))
+		&& !gv_rule_matches($val[1], array('ua' => 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36', 'path' => '/')));
+	t_ok('UA rule: the form check refuses an empty, a short, a browser and a two-value rule, accepts one good token',
+		gp_ua_rule_refusal(gp_rule_from_ua_token('', 'block')) === 'shape' && gp_ua_rule_refusal(gp_rule_from_ua_token('ab', 'block')) === 'short' && gp_ua_rule_refusal(gp_rule_from_ua_token('Chrome', 'block')) === 'browser'
+		&& gp_ua_rule_refusal(array_merge($rule, array('ua' => array('op' => 'include', 'type' => 'contains', 'values' => array('Itecho', 'Other'))))) === 'shape'
+		&& gp_ua_rule_refusal(array_merge($rule, array('ua' => array('op' => 'exclude', 'type' => 'contains', 'values' => array('Itecho'))))) === 'shape' && gp_ua_rule_refusal($rule) === '');
+
+	// the save: through the Rules page's own action, admin only, audited
+	$file = sys_get_temp_dir() . '/gp-uarule-' . getmypid() . '.json'; @unlink($file);
+	$prev = getenv('GV_RULES'); putenv('GV_RULES=' . $file);
+	$cfg = gv_cfg_defaults(array());
+	$post = function ($vals, $extra = array()) { return array_merge(array('do' => 'save', 'id' => '', 'name' => 'Block UA: x', 'enabled' => '1', 'skip_verified_bots' => '1', 'mode' => 'monitor', 'action' => 'block', 'priority' => '100',
+		'ua_op' => 'include', 'ua_type' => 'contains', 'ua_values' => $vals, 'path_values' => '', 'pow_bits' => '0', 'expires_date' => '', 'note' => '', 'ua_token' => '1'), $extra); };
+	$r_short = gp_rules_action('save', $post('ab'), 'tester', '198.51.100.1', $cfg);
+	$r_br = gp_rules_action('save', $post('Chrome'), 'tester', '198.51.100.1', $cfg);
+	$r_two = gp_rules_action('save', $post("Itecho\nOther"), 'tester', '198.51.100.1', $cfg);
+	t_ok('UA rule: the SERVER refuses a short token, a browser token and a two-value rule from this form (a form the browser did not check), and saves nothing', !$r_short['ok'] && $r_short['msg'] === 'ua_refused_short' && !$r_br['ok'] && $r_br['msg'] === 'ua_refused_browser'
+		&& !$r_two['ok'] && $r_two['msg'] === 'ua_refused_shape' && !is_file($file) && gp_t('ua_refused_short') !== 'ua_refused_short' && gp_t('ua_refused_browser') !== 'ua_refused_browser');
+	$ok1 = gp_rules_action('save', $post('ItechoPriceUpdater'), 'tester', '198.51.100.1', $cfg);
+	$saved = gv_rules_read($file);
+	$aud = array_values(array_filter(gp_audit_read(30), function ($e) { return ($e['event'] ?? '') === 'rule_create' && ($e['new']['name'] ?? '') === 'Block UA: x'; }));
+	t_ok('UA rule: a good token is saved by the Rules page\'s own code (monitor, block, contains, the guard reads it back) and the change is in the audit trail with the actor',
+		$ok1['ok'] === true && count($saved) === 1 && $saved[0]['mode'] === 'monitor' && $saved[0]['action'] === 'block' && $saved[0]['ua']['type'] === 'contains' && $saved[0]['ua']['values'] === array('ItechoPriceUpdater') && $aud && $aud[0]['actor'] === 'tester');
+	$short_plain = gp_rules_action('save', $post('ab', array('ua_token' => '', 'name' => 'Plain short')), 'tester', '198.51.100.1', $cfg);
+	t_ok('UA rule: the refusal belongs to this form: the Rules page itself still takes whatever it took before (a short "contains" with a warning, not this refusal)', $short_plain['msg'] !== 'ua_refused_short');
+	@unlink($file); putenv($prev === false ? 'GV_RULES' : 'GV_RULES=' . $prev);
+
+	// roles
+	t_ok('UA actions: the administrator gets "Block this User-Agent" and "Challenge this User-Agent" links with the User-Agent in the query; the Monitoring operator, the Demo role, nobody signed in and an empty User-Agent get nothing',
+		(function () { $a = gp_ua_actions_html('ItechoPriceUpdater/1.0', 'admin');
+			return strpos($a, '>Block this User-Agent<') !== false && strpos($a, '>Challenge this User-Agent<') !== false && strpos($a, 'uaft=ItechoPriceUpdater%2F1.0') !== false && strpos($a, 'uact=block') !== false && strpos($a, 'uact=challenge') !== false
+				&& gp_ua_actions_html('x/1', 'operator') === '' && gp_ua_actions_html('x/1', 'demo') === '' && gp_ua_actions_html('x/1', '') === '' && gp_ua_actions_html('', 'admin') === '' && gp_ua_actions_html('  ', 'admin') === ''
+				&& gp_acl_required('rules', 'POST') === 'admin' && gp_acl_required('rules', 'GET') === 'operator'; })());
+	t_ok('UA actions: Live (the drawer), Logs (the request details) and Identity draw them, and the rules form carries ua_token and the preview',
+		(function () { $l = file_get_contents(__DIR__ . '/../panel/views/live.php'); $g = file_get_contents(__DIR__ . '/../panel/views/logs.php'); $i = file_get_contents(__DIR__ . '/../panel/views/identity.php'); $r = file_get_contents(__DIR__ . '/../panel/views/rules.php'); $x = file_get_contents(__DIR__ . '/../panel/index.php');
+			return strpos($l, "cfg.canUa && r.ua") !== false && strpos($l, "uaft=") !== false && strpos($g, 'gp_ua_actions_html') !== false && strpos($i, 'gp_ua_actions_html') !== false && strpos($r, 'name="ua_token"') !== false && strpos($r, 'data-ua="preview"') !== false
+				&& strpos($x, "gp_rule_from_ua_token(") !== false && strpos($x, 'gp_ua_preview(') !== false; })());
+
+	// the preview: 24 h and 7 d, the five most frequent distinct User-Agents, from a real directory of day files (plain and compressed)
+	$d = sys_get_temp_dir() . '/gp-uapv-' . getmypid(); @mkdir($d);
+	$cfgf = $d . '/cfg.php'; file_put_contents($cfgf, "<?php return array('secret' => 'x', 'log_dir' => " . var_export($d, true) . ");");
+	$pc = getenv('GV_CONFIG'); putenv('GV_CONFIG=' . $cfgf);
+	$now = mktime(15, 0, 0, 11, 20, 2026);
+	$row = function ($ts, $ua, $ip = '203.0.113.1', $extra = array()) { return json_encode(array_merge(array('ts' => $ts, 'ip' => $ip, 'ua' => $ua, 'p' => '/', 'act' => 'allow'), $extra)) . "\n"; };
+	$today = ''; $y3 = ''; $y6 = ''; $y9 = '';
+	$bot = 'Mozilla/5.0 (compatible; ItechoPriceUpdater/1.0)'; $chrome = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
+	for ($i = 0; $i < 30; $i++) { $today .= $row($now - 3600 - $i, $bot, '203.0.113.' . (1 + $i % 3)); }
+	$today .= $row($now - 100, 'itechopriceupdater/2.0 lower'); $today .= $row($now - 90, $chrome); $today .= $row($now - 80, $bot, '203.0.113.9', array('botv' => 'ok'));      // a verified crawler is not counted
+	$today .= json_encode(array('o' => 1, 'rid' => 'x', 'st' => 200)) . "\n";
+	for ($i = 0; $i < 20; $i++) { $y3 .= $row($now - 3 * 86400 + $i, $bot, '203.0.113.50'); }
+	$y3 .= $row($now - 3 * 86400, 'Mozilla/5.0 Chrome/130 ItechoPriceUpdater-Embedded/1');          // a browser-like UA that the token also catches
+	for ($i = 0; $i < 10; $i++) { $y6 .= $row($now - 6 * 86400 + $i, 'ItechoPriceUpdater/0.9', '203.0.113.60'); }
+	for ($i = 0; $i < 99; $i++) { $y9 .= $row($now - 9 * 86400 + $i, $bot); }                     // older than 7 days: not counted
+	file_put_contents($d . '/guard-20261120.jsonl', $today);
+	file_put_contents($d . '/guard-20261117.jsonl.gz', gzencode($y3));
+	file_put_contents($d . '/guard-20261114.jsonl', $y6);
+	file_put_contents($d . '/guard-20261111.jsonl', $y9);
+	$pv = gp_ua_preview('ItechoPriceUpdater', $now);
+	t_ok('UA preview: requests of the last 24 h and of 7 days from plain and compressed days (case-insensitive, crawlers not counted, rows older than 7 days not counted), distinct addresses, in full',
+		$pv['requests24'] === 31 && $pv['requests7'] === 62 && $pv['complete'] === true && $pv['ips7'] === 5);
+	t_ok('UA preview: the five most frequent distinct User-Agents it would match, most frequent first, with a flag on the ones that look like a browser (so a token that catches real browsers shows)',
+		count($pv['top']) === 4 && $pv['top'][0][0] === $bot && $pv['top'][0][1] === 50 && $pv['top'][0][2] === true && $pv['top'][1][1] === 10 && !$pv['top'][1][2] && $pv['top'][2][1] === 1 && $pv['top'][3][1] === 1
+		&& in_array('Mozilla/5.0 Chrome/130 ItechoPriceUpdater-Embedded/1', array_column($pv['top'], 0), true));
+	t_ok('UA preview: a token that matches nothing says so, an empty token is empty, and a "/" in the token matches the way the log writes it',
+		gp_ua_preview('NoSuchClientAnywhere', $now)['requests7'] === 0 && gp_ua_preview('', $now)['requests7'] === 0 && gp_ua_preview('ItechoPriceUpdater/0.9', $now)['requests7'] === 10);
+	$pvx = gp_ua_preview('ItechoPriceUpdater', $now, 0.0);
+	t_ok('UA preview: a time or size budget that runs out stops the scan and says the numbers are partial (complete = false)', $pvx['complete'] === false && $pvx['requests7'] < 62);
+	foreach ((array)glob($d . '/guard-*') as $f) { @unlink($f); }
+	@unlink($cfgf); @rmdir($d); putenv($pc === false ? 'GV_CONFIG' : 'GV_CONFIG=' . $pc);
 })();
 
 if (!$GP_HAS_DOM) {

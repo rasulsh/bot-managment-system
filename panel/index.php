@@ -27,6 +27,8 @@ require_once __DIR__ . '/filters.php';
 require_once __DIR__ . '/ui.php';
 require_once __DIR__ . '/reasons.php';
 require_once __DIR__ . '/overrides.php';
+require_once __DIR__ . '/labels.php';
+require_once __DIR__ . '/uarule.php';
 require_once __DIR__ . '/live.php';
 require_once __DIR__ . '/flags.php';
 require_once __DIR__ . '/logpage.php';
@@ -366,6 +368,14 @@ switch ($gp_route) {
 
 	case 'identity':
 		$identity = (string)($_GET['id'] ?? '');
+		if ($gp_post && isset($_POST['label'])) {
+			// Operator labelling (panel/labels.php): writes the classifier's ground-truth file; admin only (the ACL map), audit-logged.
+			$lr = gp_gt_handle_post($_POST, $gp_user, $gp_ip);
+			gp_flash($lr[0] ? 'ok' : 'error', gp_t($lr[1]) . ($lr[2] !== '' ? ': ' . $lr[2] : ''), 'identity-label');
+			$lb = gp_quick_back($_POST['back'] ?? '');
+			if ($lb !== null) { gp_redirect($lb[0], $lb[1]); }
+			gp_redirect('identity', array('id' => (string)($_POST['identity'] ?? '')));
+		}
 		if ($gp_post && isset($_POST['override'])) {
 			gp_handle_override_post($gp_user, $gp_ip);
 			gp_redirect('identity', array('id' => $identity));
@@ -408,6 +418,9 @@ switch ($gp_route) {
 		$details = array();
 		$warnings = array();
 		$impact = null;
+		$ua_flow = !empty($_POST['ua_token']);          // the form came from "Block / Challenge this User-Agent" (panel/uarule.php)
+		$ua_preview = null;
+		$ua_none = false;
 		if ($gp_post && isset($_POST['do']) && is_string($_POST['do'])) {
 			$res = gp_rules_action($_POST['do'], $_POST, $gp_user, $gp_ip, $rcfg);
 			if ($res['ok']) {
@@ -426,8 +439,19 @@ switch ($gp_route) {
 			foreach ($rstate['rules'] as $r) { if ($r['id'] === $_GET['edit']) { $draft = $r; } }
 		}
 		if ($draft === null && isset($_GET['new'])) {
-			// "Quick block" from a log row passes the UA: a monitor-mode rule pre-filled from it.
-			$draft = isset($_GET['qua']) && is_string($_GET['qua']) ? gp_rule_from_ua(substr($_GET['qua'], 0, 300)) : gp_rule_blank();
+			if (isset($_GET['uaft']) && is_string($_GET['uaft'])) {
+				// "Block / Challenge this User-Agent" from the request details: a token chosen from the UA, "contains", Monitor mode.
+				$ua_flow = true;
+				$tok = gp_ua_token_suggest(substr($_GET['uaft'], 0, 300));
+				$ua_none = ($tok === '');
+				$draft = gp_rule_from_ua_token($tok, ($_GET['uact'] ?? '') === 'challenge' ? 'challenge' : 'block');
+			} else {
+				// "Quick block" from a log row passes the UA: a monitor-mode rule pre-filled from it.
+				$draft = isset($_GET['qua']) && is_string($_GET['qua']) ? gp_rule_from_ua(substr($_GET['qua'], 0, 300)) : gp_rule_blank();
+			}
+		}
+		if ($ua_flow && $draft !== null && is_array($draft['ua'] ?? null) && !empty($draft['ua']['values']) && (($gp_post && ($_POST['do'] ?? '') === 'preview') || ($_GET['uapv'] ?? '') === '1')) {
+			$ua_preview = gp_ua_preview((string)$draft['ua']['values'][0]);
 		}
 		// Opening the form does NOT scan the logs any more (a 4 MiB read on a plain GET): the form has a button that adds ?impact=1.
 		if ($impact === null && $draft !== null && !$gp_post && ($_GET['impact'] ?? '') === '1') {
@@ -447,6 +471,7 @@ switch ($gp_route) {
 		gp_render('rules', array(
 			'state' => $rstate, 'all' => $rstate['rules'], 'visible' => $rvisible, 'filter' => $rfilter,
 			'draft' => $draft, 'errors' => $errors, 'details' => $details, 'warnings' => $warnings, 'impact' => $impact,
+			'ua_flow' => $ua_flow, 'ua_preview' => $ua_preview, 'ua_none' => $ua_none,
 			'test' => $rtest, 'test_in' => $test_in, 'snapshot' => gp_snapshot(),
 		));
 

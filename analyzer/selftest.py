@@ -4504,6 +4504,26 @@ ok('exclusions: the identify hint of the busiest address: requests, first and la
 ok('the store version was bumped (2): a v1 store of 2026.11.40 is rebuilt once, a rollback to 2026.11.40 rebuilds it again (its version check), nothing manual', ig.STORE_VERSION == 2 and 'tl' in ig.ROW_FIELDS)
 dv_wa.configure({})
 
+section('Operator labelling (panel/labels.php) writes the file the analyzer reads')
+gt_file = os.path.join(tempfile.mkdtemp(prefix='gv-gt-'), 'ground-truth.txt')
+with open(gt_file, 'w') as gt_fh:
+    gt_fh.write('# hand-written\n9f8e7d6c5b4a9f8e7d6c5b4a,0\n')
+gt_code = ('define("GP_BOOT",1);define("GV_BOOT",1);define("GV_NO_AUTORUN",1);foreach(array("config_io","auth","data","filters","labels") as $f){require_once "panel/".$f.".php";}'
+           'gp_gt_set("203.0.113.5",1,"t","1.1.1.1");gp_gt_set("devABCD1234",0,"t","1.1.1.1");gp_gt_set("198.51.100.9",1,"t","1.1.1.1");gp_gt_set("198.51.100.9",null,"t","1.1.1.1");')
+try:
+    gt_run = subprocess.run(['php', '-r', gt_code], cwd=IL_ROOT, env=dict(os.environ, GV_GROUND_TRUTH=gt_file), stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+except Exception:
+    gt_run = None
+if gt_run is not None and gt_run.returncode == 0:
+    gt_loaded = labels_mod.load_ground_truth(gt_file)
+    ok('labelling: the file the panel wrote is read by load_ground_truth() as {identity: label}, next to the hand-written line; a removed label is gone',
+       gt_loaded == {'9f8e7d6c5b4a9f8e7d6c5b4a': 0, '203.0.113.5': 1, 'devABCD1234': 0})
+    ok('labelling: the operator label beats the inferred ones for the device, the key and the address (bot_label_source), source ground_truth, which the Models page counts',
+       labels_mod.bot_label_source({'dev': 'devABCD1234'}, {'hp_any': 1}, [], gt_loaded) == (0, 'ground_truth') and labels_mod.bot_label_source({'ip': '203.0.113.5', 'dev': ''}, {}, [], gt_loaded) == (1, 'ground_truth')
+       and labels_mod.bot_label_source({'ip': '203.0.113.6', 'dev': ''}, {}, [], gt_loaded)[1] != 'ground_truth')
+else:
+    skip('operator labelling file round trip', 'php not available')
+
 section('CI: the Python matrix has the production interpreter')
 ok('python-tests runs on 3.9, 3.11 (the production virtualenv, 3.11.18) and 3.13', "python: ['3.9', '3.11', '3.13']" in open(os.path.join(IL_ROOT, '.github', 'workflows', 'ci.yml')).read())
 

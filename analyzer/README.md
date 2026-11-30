@@ -214,6 +214,8 @@ a1b2c3d4e5f6a1b2c3d4e5f6,1
 9f8e7d6c5b4a9f8e7d6c5b4a,0
 ```
 
+The panel writes this file too: *Label as bot* / *Label as human* in the request details of Live and Logs and on the Identity page (administrators; audit-logged; see docs/09-ADMIN-PANEL.md). Hand edits and panel labels live in the same file.
+
 Point a headless browser or HTTP client **that you control** at a staging copy
 of the site, let it browse, then list those device ids or addresses as
 positives. Browse the same staging copy yourself and list your device id as a

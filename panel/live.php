@@ -333,7 +333,11 @@ function gp_live_answer(array $req) {
 		foreach ((array)($row['rs'] ?? array()) as $code) { if (is_string($code) && !isset($reasons[$code])) { $reasons[$code] = gp_live_reason_out($code); } }
 		$out[] = $out_row;
 	}
-	return array('ok' => true, 'rows' => $out, 'outcomes' => $outcomes, 'cursor' => $next, 'more' => $more, 'done' => !empty($info['done']),
+	// The operator label (bot / human) of every identity in these rows, so the details drawer can show it without another request.
+	$gt = function_exists('gp_gt_read') ? gp_gt_read() : array();
+	$labels = array();
+	if ($gt) { foreach ($out as $o) { foreach (array('ip', 'dev') as $k) { $v = (string)($o[$k] ?? ''); if ($v !== '' && isset($gt[$v])) { $labels[$v] = $gt[$v]; } } } }
+	return array('ok' => true, 'rows' => $out, 'outcomes' => $outcomes, 'labels' => $labels, 'cursor' => $next, 'more' => $more, 'done' => !empty($info['done']),
 		'now' => round(microtime(true), 3), 'scanned' => $scanned, 'bytes' => (int)$info['bytes'], 'file' => $info['file'], 'reasons' => $reasons,
 		'first' => $first, 'hidden' => $hidden, 'hidden_by' => $hidden_by);
 }

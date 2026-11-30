@@ -358,11 +358,24 @@ $any_sel = (bool)$mctx_v['select'];
 			</section>
 			<?php endforeach; ?>
 
-			<?php $qa_back = gp_logs_qs($f); $qa_ip = gp_quick_actions_html((string)($row['ip'] ?? ''), $qa_back, $role ?? ''); $qa_dev = gp_quick_actions_html((string)($row['dev'] ?? ''), $qa_back, $role ?? ''); ?>
+			<?php $qa_back = gp_logs_qs($f); $qa_ip = gp_quick_actions_html((string)($row['ip'] ?? ''), $qa_back, $role ?? ''); $qa_dev = gp_quick_actions_html((string)($row['dev'] ?? ''), $qa_back, $role ?? '');
+				$lb_ip = gp_label_actions_html((string)($row['ip'] ?? ''), $qa_back, $role ?? ''); $lb_dev = gp_label_actions_html((string)($row['dev'] ?? ''), $qa_back, $role ?? ''); ?>
 			<?php if ($qa_ip !== '' || $qa_dev !== ''): ?>
 			<section class="gp-log-sec gp-log-sec-wide">
 				<h3 class="gp-log-sec-title"><?= gp_e(gp_t('ovr_quick_title')) ?></h3>
 				<div class="gp-quick-list"><?= $qa_ip ?><?= $qa_dev ?></div>
+			</section>
+			<?php endif; ?>
+			<?php $ua_btns = gp_ua_actions_html((string)($row['ua'] ?? ''), $role ?? ''); if ($ua_btns !== ''): ?>
+			<section class="gp-log-sec gp-log-sec-wide" data-logs="ua-actions">
+				<h3 class="gp-log-sec-title"><?= gp_e(gp_t('ua_title')) ?></h3>
+				<div class="gp-quick-list"><?= $ua_btns ?></div>
+			</section>
+			<?php endif; ?>
+			<?php if ($lb_ip !== '' || $lb_dev !== ''): ?>
+			<section class="gp-log-sec gp-log-sec-wide" data-logs="label">
+				<h3 class="gp-log-sec-title"><?= gp_e(gp_t('lbl_title')) ?></h3>
+				<div class="gp-quick-list"><?= $lb_ip ?><?= $lb_dev ?></div>
 			</section>
 			<?php endif; ?>
 			<section class="gp-log-sec">

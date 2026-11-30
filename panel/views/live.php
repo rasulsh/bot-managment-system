@@ -46,6 +46,10 @@ $cfg = array(
 	'tzOffset' => (int)date('Z'), 'labels' => $labels, 'canQuick' => $can_quick, 'csrf' => $can_quick ? gp_csrf_token() : '',
 	'quick' => array_map(function ($k, $spec) { return array('key' => $k, 'label' => gp_t($spec[2])); }, array_keys(gp_quick_specs()), array_values(gp_quick_specs())),
 	'flags' => array('names' => gp_country_names()),
+	'canLabel' => gp_acl_allows($role ?? '', 'identity', 'POST'),
+	'canUa' => gp_ua_actions_allowed($role ?? ''),
+	'uaText' => array('title' => gp_t('ua_title'), 'block' => gp_t('ua_block'), 'challenge' => gp_t('ua_challenge')),
+	'labelText' => array('bot' => gp_t('lbl_is_bot'), 'human' => gp_t('lbl_is_human'), 'none' => gp_t('lbl_is_none'), 'btnBot' => gp_t('lbl_btn_bot'), 'btnHuman' => gp_t('lbl_btn_human'), 'btnClear' => gp_t('lbl_btn_clear'), 'title' => gp_t('lbl_title'), 'tip' => gp_t('lbl_help')),
 	'quickWho' => array('ip' => gp_t('ovr_q_ip'), 'dev' => gp_t('ovr_q_dev'), 'custom' => gp_t('ovr_q_custom')),
 	'fieldNames' => array('act' => gp_field_name('act'), 'tok' => gp_field_name('tok'), 'ovr' => gp_field_name('ovr'), 'botv' => gp_field_name('botv'), 'sh' => gp_field_name('sh'),
 		'hold' => gp_field_name('hold'), 'cap' => gp_field_name('cap'), 'tl' => gp_field_name('tl')),
@@ -166,7 +170,7 @@ $cfg = array(
 	var $ = function (id) { return document.getElementById(id); };
 	var form = $('live-form'), rowsEl = $('live-rows'), emptyEl = $('live-empty'), stateEl = $('live-state');
 	var CLASSES = ['allowed', 'challenged', 'captcha', 'blocked', 'ratelimited', 'monitor'];
-	var st = { cursor: null, rows: [], byRid: {}, reasons: {}, timer: null, busy: false, gen: 0, userPaused: false, hover: false, hidden: document.hidden, done: false, err: false, watch: [], selected: null, lastPoll: 0 };
+	var st = { cursor: null, rows: [], byRid: {}, reasons: {}, timer: null, busy: false, gen: 0, userPaused: false, hover: false, hidden: document.hidden, done: false, err: false, watch: [], labels: {}, selected: null, lastPoll: 0 };
 
 	// A country: the local flag (lazy, decorative) and the code as text; the name is the title. No flag file for the code = the text alone.
 	function ccNode(code, cls) {
@@ -242,6 +246,7 @@ $cfg = array(
 		if (!d || !d.ok) { st.err = false; stateEl.textContent = L.live_err_window; st.done = true; return; }
 		st.cursor = d.cursor; st.lastPoll = d.now;
 		st.hid = (st.hid || 0) + (d.hidden || 0);
+		for (var lk in (d.labels || {})) { st.labels[lk] = d.labels[lk]; }
 		var hn = $('live-hidden-n'); if (hn) { hn.textContent = String(st.hid); }
 		for (var k in (d.reasons || {})) { st.reasons[k] = d.reasons[k]; }
 		var oc = d.outcomes || {};
@@ -379,6 +384,17 @@ $cfg = array(
 		return String(v);
 	}
 	function backUrl() { var q = 'index.php?r=live&' + queryParams(false).toString(); return q.length <= 590 ? q : 'index.php?r=live'; }
+	// Operator labelling: the current label (from the poll) and the buttons; a form post to the Identity route, like the quick actions.
+	function labelForm(identity, who) {
+		var T = cfg.labelText, cur = st.labels[identity];
+		var f = el('form', 'gp-quick gp-label-form'); f.method = 'post'; f.action = 'index.php?r=identity'; f.setAttribute('data-label-form', identity);
+		[['csrf', cfg.csrf], ['identity', identity], ['back', backUrl()]].forEach(function (p) { var i = document.createElement('input'); i.type = 'hidden'; i.name = p[0]; i.value = p[1]; f.appendChild(i); });
+		var w = el('span', 'gp-quick-who gp-ltr'); w.appendChild(el('b', '', who + ' ')); w.appendChild(el('span', 'gp-mono', identity)); f.appendChild(w); f.appendChild(document.createTextNode(' '));
+		f.appendChild(el('span', 'gp-badge ' + (cur === 1 ? 'gp-badge-bad' : cur === 0 ? 'gp-badge-on' : 'gp-badge-off'), cur === 1 ? T.bot : cur === 0 ? T.human : T.none)); f.appendChild(document.createTextNode(' '));
+		[[1, 'bot', T.btnBot], [0, 'human', T.btnHuman]].forEach(function (x) { if (cur !== x[0]) { var b = el('button', 'gp-btn gp-btn-ghost gp-btn-sm', x[2]); b.type = 'submit'; b.name = 'label'; b.value = x[1]; f.appendChild(b); f.appendChild(document.createTextNode(' ')); } });
+		if (cur === 0 || cur === 1) { var c = el('button', 'gp-btn gp-btn-ghost gp-btn-sm', T.btnClear); c.type = 'submit'; c.name = 'label'; c.value = 'clear'; f.appendChild(c); }
+		return f;
+	}
 	function quickForm(identity, who) {
 		var f = el('form', 'gp-quick'); f.method = 'post'; f.action = 'index.php?r=overrides';
 		[['csrf', cfg.csrf], ['identity', identity], ['from', 'quick'], ['back', backUrl()]].forEach(function (p) { var i = document.createElement('input'); i.type = 'hidden'; i.name = p[0]; i.value = p[1]; f.appendChild(i); });
@@ -401,6 +417,13 @@ $cfg = array(
 		});
 		var lg = el('a', 'gp-btn gp-btn-ghost gp-btn-sm', L.live_open_logs); lg.href = 'index.php?r=logs' + (r.ip ? '&ip=' + encodeURIComponent(r.ip) : ''); ids.appendChild(lg);
 		body.appendChild(ids);
+		if (cfg.canUa && r.ua) {
+			body.appendChild(el('h3', 'gp-log-sec-title', cfg.uaText.title));
+			var uaw = el('div', 'gp-quick-list gp-ua-actions'); uaw.setAttribute('data-ua-actions', '1');
+			['block', 'challenge'].forEach(function (k) { var a = el('a', 'gp-btn gp-btn-ghost gp-btn-sm', cfg.uaText[k]); a.href = 'index.php?r=rules&new=1&uaft=' + encodeURIComponent(String(r.ua).slice(0, 300)) + '&uact=' + k; a.setAttribute('data-ua-action', k); uaw.appendChild(a); uaw.appendChild(document.createTextNode(' ')); });
+			body.appendChild(uaw);
+		}
+		if (cfg.canLabel) { body.appendChild(el('h3', 'gp-log-sec-title', cfg.labelText.title)); if (r.ip) { body.appendChild(labelForm(r.ip, cfg.quickWho.ip)); } if (r.dev) { body.appendChild(labelForm(r.dev, cfg.quickWho.dev)); } body.appendChild(el('p', 'gp-help', cfg.labelText.tip)); }
 		if (cfg.canQuick) { body.appendChild(el('h3', 'gp-log-sec-title', L.live_quick)); if (r.ip) { body.appendChild(quickForm(r.ip, cfg.quickWho.ip)); } if (r.dev) { body.appendChild(quickForm(r.dev, cfg.quickWho.dev)); } }
 		body.appendChild(el('h3', 'gp-log-sec-title', L.live_fields));
 		var dl = el('dl', 'gp-props');
