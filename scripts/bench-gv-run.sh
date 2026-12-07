@@ -29,6 +29,13 @@ if [ -f "$ROOT/guard/captcha.php" ]; then
 	# page generation per level (needs GD).
 	ARGSETS+=("--cap-rules=20" "--cap-match" "--cap-gen")
 fi
+# Observe tokens and the challenge share (2026.11.43): a real token (the base line), a token-less page view in monitor mode with the
+# setting off and on (the request that gets the cookie), an observe-token holder with the setting off (tok b) and on (the device
+# path), and a token-less request outside a 0 % share. On a base without them the options are ignored (the same requests).
+if grep -q observe_tokens "$ROOT/guard/guard.php"; then
+	ARGSETS+=("--tok=none" "--tok=none --observe" "--tok=o" "--tok=o --observe" "--tok=none --pct=0" "--tok=none --pct=0 --observe")
+fi
+if [ -n "${BENCH_ONLY:-}" ]; then ARGSETS=(); IFS=';' read -r -a ARGSETS <<< "$BENCH_ONLY"; fi
 for args in "${ARGSETS[@]}"; do
 	for _ in $(seq 1 "$RUNS"); do
 		# shellcheck disable=SC2086

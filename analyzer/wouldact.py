@@ -86,6 +86,9 @@ def would_act(row, acts=None):
     for reason in _reasons(row):
         if reason.startswith('SH_IPL_BLOCK:'):
             return True
+        # Outside the challenge share (challenge.pct): the guard's own challenge is enforced, only not for this visitor.
+        if reason == 'SH_CANARY':
+            return True
         if reason.startswith('SH_RULE:'):
             action = acts.get(reason[len('SH_RULE:'):])
             if action == 'block':

@@ -495,7 +495,9 @@ function gv_captcha_handshake(array $cfg, array $f, array $st, $t0, $log) {
 		gv_send_429();
 		exit;
 	}
-	$token = gv_tok_make($secret, $p[1], 'c');
+	// An observe token's device id is kept, as in the proof-of-work handshake: only when Redis confirmed the single-use claim.
+	$keep = ($reads[1] === 'OK' && gv_observe_on($cfg)) ? gv_tok_observe_dev($f['cookies'], $secret, $cfg['token_ttl']) : '';
+	$token = gv_tok_make($secret, $p[1], 'c', $keep);
 	$parsed = gv_tok_parse($token, $secret, $cfg['token_ttl']);
 	gv_set_token_cookie($cfg, $token, $f['https']);
 	gv_capflag_cookie($cfg, '', time() - 3600, $f['https']);             // the escalation flag has done its job

@@ -5063,7 +5063,7 @@ t_ok('fields: full header and value labels (tok, ovr, botv, sh, hold, act); an u
 	gp_field_name('tok') === 'Token state' && gp_field_value('tok', 'v') === 'valid token' && gp_field_value('ovr', 'deny') === 'deny override' && gp_field_value('botv', 'bad') === 'claim refuted'
 	&& gp_field_value('sh', '1') === 'monitor only' && gp_field_value('act', '403') === 'Blocked (403)' && gp_field_value('act', 'zzz') === 'zzz' && gp_field_name('nope') === 'nope'
 	&& gp_field_value_full('tok', 'm') === 'no token (m)');
-t_ok('fields: the pick list of a short field is value => label', gp_field_options('tok') === array('v' => 'valid token', 'm' => 'no token', 'b' => 'bad token') && isset(gp_field_options('act')['token_issued']));
+t_ok('fields: the pick list of a short field is value => label', gp_field_options('tok') === array('v' => 'valid token', 'o' => 'observe token (device id only)', 'm' => 'no token', 'b' => 'bad token') && isset(gp_field_options('act')['token_issued']));
 // 6. Rendering the real log view: a row with reasons and short fields shows names and codes.
 $rc_ix = file_get_contents($rc_root . '/panel/index.php');
 t_ok('csv: the export keeps the short columns and adds a last column with the reasons spelled out', strpos($rc_ix, "array('rs_names')") !== false && strpos($rc_ix, "'gp_reason_label'") !== false);
@@ -5604,6 +5604,9 @@ $wa_cases = array(   // the same cases as analyzer/selftest.py: one definition i
 	array(array('act' => '403', 'sh' => 1, 'tok' => 'm', 'esc' => 90), true), array(array('act' => '403', 'sh' => 1, 'hold' => 1, 'tok' => 'm', 'esc' => 90), false),
 	array(array('act' => 'pow_bad', 'sh' => 1, 'tok' => 'm'), true), array(array('act' => '403', 'sh' => 0, 'tok' => 'm', 'rs' => array('RULE:blk')), false),
 	array(array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'sc' => 0, 'esc' => 0, 'rs' => array()), false),      // the built-in check page in monitor mode
+	array(array('act' => 'challenge', 'sh' => 1, 'tok' => 'o', 'dev' => 'd', 'sc' => 0, 'esc' => 0, 'rs' => array()), false),   // ...with an observe token: still "no token"
+	array(array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'sc' => 0, 'esc' => 0, 'rs' => array('SH_CANARY')), true),   // outside the challenge share
+	array(array('act' => 'allow', 'sh' => 0, 'tok' => 'o', 'rs' => array('SH_RULE:chl')), true),        // an observe token does not satisfy a monitored challenge rule
 );
 $wa_bad = array();
 foreach ($wa_cases as $i => $c) { if (gp_would_act($c[0], $wa_acts) !== $c[1]) { $wa_bad[] = $i; } }

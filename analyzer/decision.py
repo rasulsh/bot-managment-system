@@ -1,13 +1,16 @@
 """Pure Python mirror of the guard's scoring fold and decision.
 
-This module mirrors exactly two PHP functions and nothing else:
-gv_effective_score and gv_decide. Keeping decision logic in two languages is a
+This module mirrors the guard's decision functions and nothing else:
+gv_effective_score, gv_decide, gv_served and the challenge share (gv_share_ident,
+gv_share_bucket, gv_share_in). Keeping decision logic in two languages is a
 maintenance hazard; scripts/decision-parity.php plus the parity assertions in
 selftest.py are what make it acceptable. If you change either function here or
 there, the parity test fails until both match again. Do not add behaviour to
 this module that the guard does not have.
 """
 
+import hashlib
+import hmac
 import math
 
 
@@ -62,3 +65,41 @@ def decide(esc, over, nav, tok, hard_block_score, ovr):
     if nav and tok != 'v':
         return 'challenge'
     return 'allow'
+
+
+def served(esc, over, gate, tok, hard_block_score, ovr, enforce, hold, page, share_in=True):
+    """Mirror of gv_served: the action actually served once switched-off rules are masked.
+
+    share_in is False for a visitor outside the challenge share (challenge.pct): the guard's own
+    challenge is then masked exactly like a switched-off one.
+    """
+    enforce = enforce or {}
+    block = bool(enforce.get('block'))
+    a = decide(esc if (block and page and int(hold) != 1) else -1,
+               bool(over) and bool(enforce.get('ratelimit')),
+               bool(gate) and bool(page),
+               tok, max(0, int(hard_block_score)), ovr)
+    if a == 'challenge' and (not enforce.get('challenge') or int(hold) == 1 or not share_in):
+        return 'allow'
+    return a
+
+
+def share_ident(dev, ip, uah):
+    """Mirror of gv_share_ident: the device id when there is one, else address + User-Agent hash (the log's uah)."""
+    return ('d:' + str(dev)) if dev else ('i:' + str(ip or '') + '|' + str(uah or ''))
+
+
+def share_bucket(key, ident):
+    """Mirror of gv_share_bucket: 0..9999 from 28 bits of HMAC-SHA256(key, ident)."""
+    digest = hmac.new(str(key).encode('utf-8'), str(ident).encode('utf-8'), hashlib.sha256).hexdigest()
+    return int(digest[:7], 16) % 10000
+
+
+def share_in(key, ident, pct):
+    """Mirror of gv_share_in: is this identity inside a challenge share of pct percent?"""
+    pct = int(pct)
+    if pct >= 100:
+        return True
+    if pct <= 0:
+        return False
+    return share_bucket(key, ident) < pct * 100

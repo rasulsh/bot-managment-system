@@ -62,9 +62,9 @@ def parse_set(pairs):
         key = key.strip()
         raw = raw.strip()
         low = raw.lower()
-        if low in ('true', 'yes', 'on', '1') and key.startswith('signals.'):
+        if low in ('true', 'yes', 'on', '1') and key.startswith(('signals.', 'enforce.')):
             value = True
-        elif low in ('false', 'no', 'off', '0') and key.startswith('signals.'):
+        elif low in ('false', 'no', 'off', '0') and key.startswith(('signals.', 'enforce.')):
             value = False
         else:
             try:
@@ -95,6 +95,35 @@ def row_decision(row, cfg):
     return esc, decision.decide(esc, over, nav, tok, cfg['hard_block_score'], ovr)
 
 
+def row_share_ident(row):
+    """The identity the guard bucketed this row's visitor by for the challenge share: its device id (a real or an observe
+    token; the row's dev is set exactly then), else its address + User-Agent hash."""
+    return decision.share_ident(str(row.get('dev') or ''), str(row.get('ip') or ''), str(row.get('uah') or ''))
+
+
+def row_served(row, cfg, share_key=''):
+    """What the guard's OWN decision would SERVE for this row under cfg (gv_served, incl. the challenge share), or None when the
+    share is below 100 % and no share key is available to bucket the visitor. Rules, IP lists and overrides are not replayed here.
+    """
+    esc, _ = row_decision(row, cfg)
+    over = str(row.get('act') or '') == '429'
+    gate = int(row.get('gate', row.get('nav')) or 0) == 1
+    tok = str(row.get('tok') or 'm')
+    ovr = str(row.get('ovr') or '')
+    method = str(row.get('m') or 'GET').upper()
+    page = method in ('GET', 'HEAD') or bool(cfg.get('gate_post'))
+    pct = int(cfg.get('challenge_pct', 100))
+    enforce = cfg.get('enforce') or {}
+    inside = True
+    if pct < 100:
+        a = decision.served(esc, over, gate, tok, cfg['hard_block_score'], ovr, enforce, int(row.get('hold') or 0), page, True)
+        if a == 'challenge':
+            if not share_key:
+                return None
+            inside = decision.share_in(share_key, row_share_ident(row), pct)
+    return decision.served(esc, over, gate, tok, cfg['hard_block_score'], ovr, enforce, int(row.get('hold') or 0), page, inside)
+
+
 def baseline_action(row):
     """The decision the guard actually reached for this row.
 
@@ -105,10 +134,11 @@ def baseline_action(row):
     return str(row.get('act') or '')
 
 
-def replay_rows(rows, base_cfg, cand_cfg, identity_labels=None):
+def replay_rows(rows, base_cfg, cand_cfg, identity_labels=None, share_key=''):
     """Compare baseline and candidate decisions row by row.
 
-    Returns a result dict with counts, a movement table and the label split.
+    Returns a result dict with counts, a movement table and the label split, plus what the guard's own decision would SERVE
+    under each config (served_baseline / served_candidate: enforce switches, holdout and the challenge share applied).
     Pure: it takes rows and configs and returns numbers.
     """
     identity_labels = identity_labels or {}
@@ -125,6 +155,9 @@ def replay_rows(rows, base_cfg, cand_cfg, identity_labels=None):
         'holdout_rows': 0,
         'holdout_newly_restricted': 0,
         'esc_changed': 0,
+        'served_baseline': dict((a, 0) for a in ACTIONS),
+        'served_candidate': dict((a, 0) for a in ACTIONS),
+        'served_unknown': 0,
     }
 
     for row in rows:
@@ -151,6 +184,17 @@ def replay_rows(rows, base_cfg, cand_cfg, identity_labels=None):
         if base_act != cand_act:
             key = base_act + '->' + cand_act
             result['movement'][key] = result['movement'].get(key, 0) + 1
+
+        # A hand-built config without the enforce switches gets no served view.
+        sb = row_served(row, base_cfg, share_key) if 'enforce' in base_cfg else False
+        scand = row_served(row, cand_cfg, share_key) if 'enforce' in cand_cfg else False
+        if sb is False or scand is False:
+            pass
+        elif sb is None or scand is None:
+            result['served_unknown'] += 1
+        else:
+            result['served_baseline'][sb] = result['served_baseline'].get(sb, 0) + 1
+            result['served_candidate'][scand] = result['served_candidate'].get(scand, 0) + 1
 
         restricted = _is_more_restrictive(base_act, cand_act)
         key, _ = logs_mod.session_key(row)
@@ -289,6 +333,21 @@ def format_report(result, base_cfg, cand_cfg, overrides, mode, source):
         lines.append('%-12s %10d %10d %+10d' % (act, base, cand, cand - base))
     lines.append('')
 
+    if result.get('served_baseline') is not None:
+        lines.append('What the guard itself would SERVE (enforce switches, holdout, challenge share %s %% -> %s %%;' % (
+            base_cfg.get('challenge_pct', 100), cand_cfg.get('challenge_pct', 100)))
+        lines.append('rules, IP lists and overrides are not replayed here)')
+        lines.append('%-12s %10s %10s %10s' % ('served', 'baseline', 'candidate', 'delta'))
+        lines.append('-' * 46)
+        for act in ACTIONS:
+            base = result['served_baseline'].get(act, 0)
+            cand = result['served_candidate'].get(act, 0)
+            lines.append('%-12s %10d %10d %+10d' % (act, base, cand, cand - base))
+        if result.get('served_unknown'):
+            lines.append('  %d rows could not be bucketed: the challenge share is below 100 %% and the share key is not' % result['served_unknown'])
+            lines.append('  available (guard secret unconfigured, or the PHP bridge failed).')
+        lines.append('')
+
     lines.append('Movement table')
     lines.append('-' * 46)
     if not result['movement']:
@@ -380,7 +439,8 @@ def main(argv=None):
             cfg = dict(cfg, model_path=cfg['model_candidate_path'])
         rows = recompute_rows_full(rows, sessions, cfg, guard_cfg)
 
-    result = replay_rows(rows, base_cfg, cand_cfg, identity_labels)
+    result = replay_rows(rows, base_cfg, cand_cfg, identity_labels,
+                         share_key=bridge.share_key(bridge.php_binary(cfg), cfg.get('guard_config_path') or None))
     print(format_report(result, base_cfg, cand_cfg, overrides, args.mode,
                         guard_cfg.get('source', 'defaults')))
     return 0

@@ -206,7 +206,10 @@ def kpi_counts(rows):
     """The dashboard's headline numbers over one window of decision rows. Pure."""
     out = {'requests': 0, 'allowed': 0, 'blocked': 0, 'limited': 0, 'challenged': 0, 'token_issued': 0,
            'rule_hits': 0, 'honeypot': 0, 'degraded': 0, 'would_act': 0, 'no_token': 0,
-           'captcha_shown': 0, 'captcha_solved': 0, 'captcha_failed': 0, 'captcha_expired': 0}
+           'captcha_shown': 0, 'captcha_solved': 0, 'captcha_failed': 0, 'captcha_expired': 0,
+           # The token a request CAME with (challenge.observe_tokens): a real token (tok v), an observe token (tok o), none (m / b).
+           # observe_issued: responses that set a new observe token (ot = 1).
+           'tok_real': 0, 'tok_observe': 0, 'tok_none': 0, 'observe_issued': 0}
     solve_times = []
     for row in rows:
         act = str(row.get('act') or '')
@@ -225,6 +228,15 @@ def kpi_counts(rows):
             out['no_token'] += 1
         if logs_mod.token_was_issued(row):
             out['token_issued'] += 1
+        tok = str(row.get('tok') or '')
+        if tok == 'v':
+            out['tok_real'] += 1
+        elif tok == 'o':
+            out['tok_observe'] += 1
+        else:
+            out['tok_none'] += 1
+        if int(row.get('ot') or 0) == 1:
+            out['observe_issued'] += 1
         if rule_ids(row):
             out['rule_hits'] += 1
         if int(row.get('hp') or 0) == 1:

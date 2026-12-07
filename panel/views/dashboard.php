@@ -44,6 +44,9 @@ $stale_badge = $snapshot_stale ? ' <span class="gp-badge gp-badge-warn">' . gp_e
 	<div class="gp-dchip" data-chip="mode">
 		<span class="gp-dchip-k"><?= gp_e(gp_t('dash_protection')) ?></span>
 		<span class="gp-dchip-v"><span class="gp-badge <?= $pm['mode'] === 'enforcing' ? 'gp-badge-on' : ($pm['mode'] === 'partial' ? 'gp-badge-warn' : 'gp-badge-off') ?>"><?= gp_e(gp_t('dash_mode_' . $pm['mode'])) ?></span></span>
+		<?php if (($pm['share'] ?? null) !== null || !empty($pm['observe'])): ?>
+		<span class="gp-dchip-s" data-dash="share"><?php if (($pm['share'] ?? null) !== null): ?><a href="index.php?r=settings#f-challenge-pct"><?= gp_e(sprintf(gp_t('dash_chal_share'), gp_num((int)$pm['share']))) ?></a><?php endif; ?><?php if (($pm['share'] ?? null) !== null && !empty($pm['observe'])): ?> · <?php endif; ?><?php if (!empty($pm['observe'])): ?><a href="index.php?r=settings#f-challenge-observe_tokens"><?= gp_e(gp_t('dash_observe_on')) ?></a><?php endif; ?></span>
+		<?php endif; ?>
 		<span class="gp-dchip-s"><a href="index.php?r=rules"><?= gp_num($rsum['enabled']) ?> / <?= gp_num($rsum['total']) ?> <?= gp_e(gp_t('dash_rules_short')) ?></a>
 			· <a href="index.php?r=iplists"><?= gp_num($isum['enabled']) ?> / <?= gp_num($isum['total']) ?> <?= gp_e(gp_t('dash_lists_short')) ?></a></span>
 	</div>
@@ -162,6 +165,8 @@ $tiles = array(
 	<span class="gp-dtile-delta <?= $bad ? 'gp-text-bad' : '' ?>"><?= $chg === '' ? '' : gp_e($chg) . ' ' . gp_e(gp_t('dash_vs_prev')) ?></span>
 	<?php if ($k === 'challenged'): $cs = $kcur['challenge_success'] ?? null; $cp = $kprev['challenge_success'] ?? null; ?>
 	<span class="gp-dtile-extra"><?= gp_e(gp_t('dash_solve_rate')) ?>: <b><?= $cs === null ? '—' : gp_e(gp_num((float)$cs, 1)) . '%' ?></b><?= ($cs !== null && $cp !== null) ? ' (' . gp_e(sprintf('%+.1f pt', $cs - $cp)) . ')' : '' ?></span>
+	<?php elseif ($k === 'requests' && isset($kcur['tok_real'])): $tn = max(1, (int)$kcur['requests']); ?>
+	<span class="gp-dtile-extra" data-dash="tokshare" title="<?= gp_e(gp_t('dash_tokshare_tip')) ?>"><?= gp_e(sprintf(gp_t('dash_tokshare'), gp_num(100.0 * (int)$kcur['tok_real'] / $tn, 0), gp_num(100.0 * (int)($kcur['tok_observe'] ?? 0) / $tn, 0), gp_num(100.0 * (int)($kcur['tok_none'] ?? 0) / $tn, 0))) ?></span>
 	<?php elseif ($k === 'would_act'): $nt = $kcur['no_token'] ?? null; ?>
 	<span class="gp-dtile-extra"><?= gp_e(gp_t('dash_would_sub')) ?><?= $nt === null ? '' : '<br>' . gp_e(sprintf(gp_t('dash_would_notoken'), gp_num((int)$nt))) ?></span>
 	<?php else: ?>
@@ -263,6 +268,7 @@ $rr_quiet = array_values(array_filter($rrows, function ($r) { return (int)$r['h'
 <section class="gp-dcard gp-dspan-5" id="dash-funnel" aria-label="<?= gp_e(gp_t('dash_funnel_title')) ?>">
 	<div class="gp-dcard-title"><?= gp_e(gp_t('dash_funnel_title')) ?><?= gp_tip('dash_funnel') ?><?= $snapshot_stale ? $stale_badge : '' ?>
 		<span class="gp-card-sub"><?= gp_e(gp_t('dash_period_24h')) ?></span></div>
+	<?php if (($pm['share'] ?? null) !== null): ?><p class="gp-help" data-dash="funnel-share"><?= gp_e(sprintf(gp_t('dash_funnel_share'), gp_num((int)$pm['share']))) ?></p><?php endif; ?>
 	<?php $any = false; foreach (array('js', 'captcha') as $lv) { if (!empty($fn[$lv]['served'])) { $any = true; } } ?>
 	<?php if (!$fn): ?>
 		<p class="gp-note"><?= gp_e(gp_t($generated > 0 ? 'dash_no_dash' : 'dash_no_snapshot')) ?></p>

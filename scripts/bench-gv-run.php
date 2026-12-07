@@ -11,7 +11,7 @@
 // Redis (scripts/bench-gv-run.sh starts a throw-away one).
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 
-$opt = getopt('', array('n::', 'rules::', 'values::', 'redis-port::', 'regex::', 'geo-rules::', 'geo-ranges::', 'geo-log::', 'geo-ua::', 'lookup::', 'match::', 'lists::', 'list-lookup::', 'list-types::', 'cap-gen::', 'cap-match::', 'cap-rules::', 'esc::'));
+$opt = getopt('', array('n::', 'rules::', 'values::', 'redis-port::', 'regex::', 'geo-rules::', 'geo-ranges::', 'geo-log::', 'geo-ua::', 'lookup::', 'match::', 'lists::', 'list-lookup::', 'list-types::', 'cap-gen::', 'cap-match::', 'cap-rules::', 'esc::', 'tok::', 'observe::', 'pct::'));
 $n      = isset($opt['n']) ? (int)$opt['n'] : 3000;
 $nrules = isset($opt['rules']) ? (int)$opt['rules'] : 0;
 $nvals  = isset($opt['values']) ? (int)$opt['values'] : 5;
@@ -39,7 +39,14 @@ $cap_rules = isset($opt['cap-rules']) ? (int)$opt['cap-rules'] : 0;
 $cap_match = isset($opt['cap-match']);
 $list_types = (isset($opt['list-types']) && $opt['list-types'] === 'block') ? array('block' => 9) : array('allow' => 7, 'block' => 9);   // --list-types=block: only a block file
 $esc_on = isset($opt['esc']);        // --esc: escalation enforced (enforce.challenge on, captcha.escalate_score 60): the request also reads cesc:<ip+UA>
-$match_only = isset($opt['match']);     // --match: gv_rules_match() alone, country already known (no lookup)
+$match_only = isset($opt['match']);
+// Observe tokens and the challenge share (2026.11.43). --tok=p (default: a real token), --tok=none (no cookie: in monitor mode
+// the shadow-allow path, where an observe token is issued), --tok=o (an observe token). --observe turns
+// challenge.observe_tokens on. --pct=N turns enforce.challenge on with challenge.pct N (use N=0 with --tok=none so the request
+// is let through: outside the share). Every line also prints the Redis commands per request (INFO stats delta).
+$tok_kind = isset($opt['tok']) ? (string)$opt['tok'] : 'p';
+$observe = isset($opt['observe']);
+$pct_opt = isset($opt['pct']) ? (int)$opt['pct'] : null;     // --match: gv_rules_match() alone, country already known (no lookup)
 $tmp    = sys_get_temp_dir() . '/gv-bench-' . getmypid();
 @mkdir($tmp . '/logs', 0775, true);
 
@@ -52,6 +59,8 @@ file_put_contents($tmp . '/config.php', "<?php\nif (!defined('GV_BOOT')) { exit;
 	. "\$c['limits'] = array_merge(\$c['limits'], array('window' => 3600, 'device' => 1000000, 'ip_ua' => 1000000, 'ip' => 1000000, 'device_hour' => 1000000, 'device_day' => 1000000));\n"
 	. ($geolog ? "\$c['geo'] = array('log' => true);\n" : '')
 	. ($esc_on ? "\$c['enforce']['challenge'] = true; \$c['captcha']['escalate_score'] = 60;\n" : '')
+	. ($observe ? "\$c['challenge']['observe_tokens'] = true;\n" : '')
+	. ($pct_opt !== null ? "\$c['enforce']['challenge'] = true; \$c['challenge']['pct'] = " . (int)$pct_opt . ";\n" : '')
 	. "return \$c;\n");
 putenv('GV_CONFIG=' . $tmp . '/config.php');
 
@@ -219,21 +228,32 @@ if ($lookup_only) {
 	exit;
 }
 
-$_COOKIE = array('_gv' => gv_tok_make($cfg['secret'], '', ($cap_match && function_exists('gv_tok_parse')) ? 'c' : 'p'));
+$_COOKIE = array('_gv' => gv_tok_make($cfg['secret'], '', ($cap_match && function_exists('gv_tok_parse')) ? 'c' : ($tok_kind === 'o' ? 'o' : 'p')));
+if ($tok_kind === 'none') { $_COOKIE = array(); }
+$bench_cmds = function () use ($cfg) {
+	$c = gv_redis_connect($cfg['redis'], sys_get_temp_dir());
+	$r = $c ? gv_redis_cmd($c, array('INFO', 'stats')) : false;
+	gv_redis_close($c);
+	return (is_string($r) && preg_match('/total_commands_processed:(\d+)/', $r, $m)) ? (int)$m[1] : -1;
+};
+$cmds0 = $bench_cmds();
 $samples = array();
 for ($i = 0; $i < $n + 300; $i++) {
 	$_SERVER = array('REMOTE_ADDR' => '203.0.113.' . (1 + ($i % 200)), 'REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/p/' . $i,
 		'QUERY_STRING' => '', 'HTTP_USER_AGENT' => $ua, 'HTTP_ACCEPT' => 'text/html', 'HTTP_ACCEPT_LANGUAGE' => 'en-US,en;q=0.9',
 		'HTTP_SEC_FETCH_MODE' => 'navigate', 'HTTP_HOST' => 'x', 'HTTP_ACCEPT_ENCODING' => 'gzip', 'HTTP_CONNECTION' => 'keep-alive',
-		'HTTP_COOKIE' => '_gv=' . $_COOKIE['_gv']);
+		'HTTP_COOKIE' => isset($_COOKIE['_gv']) ? '_gv=' . $_COOKIE['_gv'] : '');
 	if (function_exists('gv_geo_state')) { gv_geo_state(true); }     // a fresh request: nothing carried over
 	$t = hrtime(true);
 	gv_run(microtime(true));
 	$us = (hrtime(true) - $t) / 1000;
 	if ($i >= 300) { $samples[] = $us; }     // 300 warm-up requests are discarded
 }
+$cmds1 = $bench_cmds();
+$per_req = ($cmds0 >= 0 && $cmds1 >= 0) ? ($cmds1 - $cmds0 - 1) / ($n + 300) : -1;      // -1: the INFO command of the second read itself
 sort($samples);
 $pct = function ($p) use ($samples) { return $samples[(int)min(count($samples) - 1, floor($p * count($samples)))]; };
-printf("rules=%d%s%s%s values=%d%s n=%d  p50=%.0fus  p99=%.0fus  max=%.0fus  (php %s)\n", $nrules, $ngeo ? ' geo' . ($geoua ? '+ua' : '') : '', $geolog ? ' geo.log' : '', $lists_spec ? ' iplists=' . $lists_spec[0] . '+' . $lists_spec[1] . (count($list_types) === 1 ? ' block-only' : ' allow+block') : '' . ($cap_match ? ' captcha-rule-matches(c-token)' : ($cap_rules ? ' captcha-rules' : '')), $nvals, $regex ? ' regex' : '', count($samples),
-	$pct(0.5), $pct(0.99), end($samples), PHP_VERSION);
+printf("tok=%s%s%s ", $tok_kind, $observe ? ' observe' : '', $pct_opt !== null ? ' pct=' . $pct_opt : '');
+printf("rules=%d%s%s%s values=%d%s n=%d  p50=%.0fus  p99=%.0fus  max=%.0fus  redis cmds/req=%.1f  (php %s)\n", $nrules, $ngeo ? ' geo' . ($geoua ? '+ua' : '') : '', $geolog ? ' geo.log' : '', $lists_spec ? ' iplists=' . $lists_spec[0] . '+' . $lists_spec[1] . (count($list_types) === 1 ? ' block-only' : ' allow+block') : '' . ($cap_match ? ' captcha-rule-matches(c-token)' : ($cap_rules ? ' captcha-rules' : '')), $nvals, $regex ? ' regex' : '', count($samples),
+	$pct(0.5), $pct(0.99), end($samples), $per_req, PHP_VERSION);
 $bench_cleanup();

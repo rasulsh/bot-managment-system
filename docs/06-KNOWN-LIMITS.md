@@ -272,6 +272,17 @@ directory must be writable only by the user the cron jobs run as.
 - **LiteSpeed Cache / CDN**: a page served from a public cache never reaches PHP,
   so the guard neither sees nor limits it. Guard responses carry
   `Cache-Control: no-store` and `X-LiteSpeed-Cache-Control: no-cache`.
+- **Observe tokens** (`challenge.observe_tokens`, 2026.11.43): they cost nothing to get,
+  so a bot can hold as many as it likes and start each one fresh. They only give the
+  per-device counters and verdicts something to key on; they never pass a challenge.
+  The response that sets one is sent `private` / `no-cache="Set-Cookie"`; a CDN that
+  ignores `Cache-Control: private` could still cache it (and the cookie) for others.
+  The cache guard uses PHP's single `header_register_callback` slot: an application
+  that registers its own later replaces it (the headers set beforehand stay).
+- **Challenge share** (`challenge.pct`, 2026.11.43): a rollout tool, not a defence. A
+  client without a token is bucketed by address + User-Agent, so it can try other
+  User-Agents (or clear the cookie) until it lands outside the share. Raise it to
+  100 % once the funnel looks right.
 - **`.user.ini`** changes take up to five minutes (PHP's `user_ini.cache_ttl`).
   The only instant switch is the kill file: `touch /full/path/bot-guard/guard.off`.
 - **File permissions**: `guard/config.php` holds the HMAC secret; `chmod 600` it.

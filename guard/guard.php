@@ -112,10 +112,17 @@ function gv_cfg_defaults(array $cfg) {
 	// bind_ip ties a nonce to the IP it was issued to.
 	// trust_headers restores the old rule where only a GET that asks for HTML
 	// is challenged; see gv_is_gate.
+	// observe_tokens: while the challenge is not served, give a token-less HTML page view an OBSERVE token (level o): a
+	// device id and nothing else (guard/challenge.php). pct: the share (0-100) of visitors the guard's OWN challenge
+	// (enforce.challenge and the headless escalation) is served to; the rest are logged as monitor-only (SH_CANARY).
+	// Rules, IP lists and temporary overrides are never affected. Defaults: off and 100, the behaviour before both existed.
 	$challenge = array('pow_bits' => 16, 'bind_ip' => true, 'trust_headers' => false,
-		'gate_post' => false, 'test_key' => '');
+		'gate_post' => false, 'test_key' => '', 'observe_tokens' => false, 'pct' => 100);
 	if (!isset($cfg['challenge']) || !is_array($cfg['challenge'])) { $cfg['challenge'] = array(); }
 	$cfg['challenge'] = array_merge($challenge, $cfg['challenge']);
+	if (!is_bool($cfg['challenge']['observe_tokens'])) { $cfg['challenge']['observe_tokens'] = (bool)filter_var($cfg['challenge']['observe_tokens'], FILTER_VALIDATE_BOOLEAN); }
+	$cpct = $cfg['challenge']['pct'];
+	$cfg['challenge']['pct'] = ((is_int($cpct) || (is_string($cpct) && ctype_digit($cpct))) && (int)$cpct >= 0 && (int)$cpct <= 100) ? (int)$cpct : 100;
 	$redis = array('host' => '127.0.0.1', 'port' => 6379, 'socket' => '',
 		'username' => '', 'password' => '', 'db' => 0, 'prefix' => '',
 		'timeout' => 0.05, 'breaker_ttl' => 5);
@@ -387,6 +394,7 @@ function gv_overlay_whitelist() {
 		'limits.preview'     => array('int', 1, 100000),
 		'limits.bot_unverified' => array('int', 1, 100000),
 		'challenge.gate_post' => array('bool'),
+		'challenge.pct'      => array('int', 0, 100),
 		'challenge.pow_bits' => array('int', 0, 22),
 		'holdout_pct'        => array('int', 0, 5),
 		'capture_outcomes'   => array('bool'),
@@ -400,6 +408,7 @@ function gv_overlay_whitelist() {
 		'token_ttl'          => array('int', 3600, 2592000),
 		'nonce_ttl'          => array('int', 30, 900),
 		'challenge.bind_ip'  => array('bool'),
+		'challenge.observe_tokens' => array('bool'),
 		// challenge.trust_headers is deliberately NOT here: it is a rollback
 		// switch that lets any client skip the challenge by omitting an Accept
 		// header, so it stays a deliberate edit of guard/config.php.
@@ -1334,6 +1343,9 @@ function gv_log_row(array $f, array $st, $act, $sh, $t0) {
 	if (!empty($st['cap'])) { $row['cap'] = (string)$st['cap']; }
 	if (isset($st['ct'])) { $row['ct'] = (int)$st['ct']; }
 	if (!empty($st['tl'])) { $row['tl'] = (string)$st['tl']; }
+	// ot = 1: this response set an observe token (challenge.observe_tokens). The row itself still has the token state the request
+	// CAME with (tok m or b); the visitor's next requests carry tok o and the new device id.
+	if (!empty($st['ot'])) { $row['ot'] = 1; }
 	if (isset($st['hs'])) { $row['hs'] = (int)$st['hs']; $row['hf'] = (string)($st['hf'] ?? ''); }
 	return $row;
 }
@@ -1562,8 +1574,11 @@ function gv_decide($esc, $over, $nav, $tok, $hard_block_score, $ovr) {
 // highest-priority rule that both matches and is enforced, or 'allow'.
 //
 // $page says whether the page rules (score block, challenge) are enforced for
-// this request's method (gv_gate_enforced). Pure.
-function gv_served($esc, $over, $gate, $tok, $hard_block_score, $ovr, array $enforce, $hold, $page) {
+// this request's method (gv_gate_enforced). $share_in says whether this visitor is
+// inside the challenge share (challenge.pct, gv_share_in): outside it the guard's own
+// challenge is masked like a switched-off one, so a lower rule that is enforced (none
+// is lower today) or 'allow' comes back. Pure; mirrored by analyzer/decision.py served().
+function gv_served($esc, $over, $gate, $tok, $hard_block_score, $ovr, array $enforce, $hold, $page, $share_in = true) {
 	$block = !empty($enforce['block']);
 	$a = gv_decide(
 		($block && $page && (int)$hold !== 1) ? $esc : -1,   // a score nobody enforces
@@ -1571,8 +1586,74 @@ function gv_served($esc, $over, $gate, $tok, $hard_block_score, $ovr, array $enf
 		$gate && $page,
 		$tok, max(0, (int)$hard_block_score),
 		$ovr);                                                 // an operator deny is an explicit action: it needs no enforce switch
-	if ($a === 'challenge' && (empty($enforce['challenge']) || (int)$hold === 1)) { return 'allow'; }
+	if ($a === 'challenge' && (empty($enforce['challenge']) || (int)$hold === 1 || !$share_in)) { return 'allow'; }
 	return $a;
+}
+
+// Observe tokens are on: the setting, and a real secret (a token signed with the public default could be forged, so none is
+// issued and none is believed while the secret is unconfigured).
+function gv_observe_on(array $cfg) {
+	return !empty($cfg['challenge']['observe_tokens']) && $cfg['secret'] !== 'CHANGE_ME';
+}
+
+// A static file by its extension: the observe token is never set on one (a page view is what identifies a browser).
+// The web server normally serves these without PHP; this is for the ones that reach it (a missing image, a router). Pure.
+function gv_is_static_path($path) {
+	return (bool)preg_match('#\.(?:css|js|mjs|map|png|jpe?g|gif|webp|avif|svg|ico|bmp|tiff?|woff2?|ttf|otf|eot|mp[34]|webm|ogg|wav|pdf|zip|gz|rar|7z|xml|txt|json|webmanifest|csv)$#i', (string)$path);
+}
+
+// Whether this request gets an observe token (challenge.observe_tokens). Called only on the path where the guard has decided to
+// let the request through without serving anything although it would have challenged it (monitor mode, the share, the
+// holdout). Only a GET page view of a browser that holds no token: Accept asks for HTML, no XHR / fetch (X-Requested-With, or a
+// Sec-Fetch-Mode other than navigate), not a static file, not the holdout (its identity must stay the address), not a client that
+// claims a known crawler or a link-preview fetcher (unless the claim was refuted). Exempt paths, verified crawlers, preview passes,
+// overrides and the honeypot returned long before this point. Never with the secret unconfigured: a token signed with the public
+// default could be forged. Pure.
+function gv_observe_eligible(array $cfg, array $f, array $st) {
+	if (!gv_observe_on($cfg)) { return false; }
+	if ($st['tok'] === 'v' || $st['tok'] === 'o' || (int)$st['hold'] === 1) { return false; }
+	if ((string)$f['method'] !== 'GET' || !gv_is_nav($f)) { return false; }
+	$sf = strtolower((string)$f['sf']);
+	if ($sf !== '' && $sf !== 'navigate') { return false; }
+	if (gv_is_static_path($f['path'])) { return false; }
+	if ((string)$st['bot'] !== '' && (string)$st['botv'] !== 'bad') { return false; }
+	if (gv_match_bot($f['ua'], $cfg['preview_bots']) !== '') { return false; }
+	return true;
+}
+
+// Set the observe token. The response that carries it must not be stored by a shared cache and replayed to other visitors
+// (they would all get this device id): LiteSpeed's page cache is told not to cache it (X-LiteSpeed-Cache-Control: no-cache) and
+// browsers / proxies get Cache-Control: private, no-cache="Set-Cookie". The application runs after this and may set its own cache
+// headers, so a header callback checks them once more just before they are sent and keeps them private. Only this one response
+// is touched: a visitor that already holds a token never gets here. docs/02-ARCHITECTURE.md, "Observe tokens and page caches".
+function gv_observe_issue(array $cfg, array $f, $token) {
+	if (headers_sent()) { return false; }
+	gv_set_token_cookie($cfg, $token, $f['https']);
+	header('Cache-Control: private, no-cache="Set-Cookie"');
+	header('X-LiteSpeed-Cache-Control: no-cache');
+	header_register_callback('gv_observe_cache_guard');
+	return true;
+}
+
+// Header callback for the response that sets an observe token: a Cache-Control the application set afterwards that would let a
+// shared cache store the page (public, s-maxage, or no private / no-store at all) is replaced, and the LiteSpeed page cache is
+// told again not to cache. Everything else the application sent is left as it is.
+function gv_observe_cache_guard() {
+	if (headers_sent()) { return; }
+	$cc = null;
+	$lscc = null;
+	foreach (headers_list() as $h) {
+		$p = strpos($h, ':');
+		if ($p === false) { continue; }
+		$name = strtolower(trim(substr($h, 0, $p)));
+		if ($name === 'cache-control') { $cc = strtolower(trim(substr($h, $p + 1))); }
+		if ($name === 'x-litespeed-cache-control') { $lscc = strtolower(trim(substr($h, $p + 1))); }
+	}
+	if ($cc === null || strpos($cc, 'public') !== false || strpos($cc, 's-maxage') !== false
+		|| (strpos($cc, 'private') === false && strpos($cc, 'no-store') === false)) {
+		header('Cache-Control: private, no-cache="Set-Cookie"');
+	}
+	if ($lscc === null || strpos($lscc, 'no-cache') === false) { header('X-LiteSpeed-Cache-Control: no-cache'); }
 }
 
 // --------------------------------------------------------------------------
@@ -1687,6 +1768,17 @@ function gv_run($t0) {
 		// (it works with Redis down).
 		$esc_at  = (int)$cfg['captcha']['escalate_score'];
 		$esc_on  = ($esc_at > 0 && !empty($cfg['enforce']['challenge']));
+		// The escalation is the guard's own challenge: it follows the challenge share (challenge.pct). The visitor is the device
+		// id of the token it already holds (real, or observe while observe tokens are on), else its address + User-Agent.
+		$esc_out = false;
+		if ($esc_on && (int)$cfg['challenge']['pct'] < 100) {
+			$hs_tk = gv_tok_from_cookies($f['cookies'], $cfg['secret'], $cfg['token_ttl'], gv_observe_on($cfg));
+			$hs_id = gv_share_ident(($hs_tk[0] === 'v' || $hs_tk[0] === 'o') ? $hs_tk[1] : '', $f['ip'], substr(md5((string)$f['ua']), 0, 12));
+			if (!gv_share_in(gv_share_key($cfg['secret']), $hs_id, $cfg['challenge']['pct'])) {
+				$esc_on = false;
+				$esc_out = true;
+			}
+		}
 		$esc_pre = ($esc_on && $parsed && $pow_ok && isset($st['hs']) && $st['hs'] >= $esc_at && gv_captcha_available());
 		$conn  = gv_redis_connect($cfg['redis'], $log);
 		$extra = array(array('GET', gv_key('allow:' . $f['ip'])));
@@ -1789,12 +1881,18 @@ function gv_run($t0) {
 		}
 		if ($reject === '' && $esc_at > 0 && !$esc_on && isset($st['hs']) && $st['hs'] >= $esc_at && gv_captcha_available()) {
 			$st['rs'][] = 'SH_CAPT_ESC';
+			if ($esc_out) { $st['rs'][] = 'SH_CANARY'; }
 		}
 		// The device id is derived from the nonce, not drawn at random: if the
 		// single-use claim is ever unavailable (Redis down, flushed), replaying
 		// one nonce yields the SAME device again instead of a stock of fresh
 		// identities, each with its own budgets.
-		$token = gv_tok_make($cfg['secret'], $parsed ? $parsed[0] : '');
+		// A visitor that held an observe token keeps its device id (its history, budgets and verdicts stay one identity), but only
+		// when the claim of THIS nonce was confirmed by Redis ('OK'): then one nonce still yields exactly one token. Without the
+		// confirmation (Redis down) observe tokens, which cost nothing to get, would turn one solved nonce into many device ids.
+		$keep = ($parsed && $reads[1] === 'OK' && gv_observe_on($cfg))
+			? gv_tok_observe_dev($f['cookies'], $cfg['secret'], $cfg['token_ttl']) : '';
+		$token = gv_tok_make($cfg['secret'], $parsed ? $parsed[0] : '', 'p', $keep);
 		$dev   = gv_tok_check($token, $cfg['secret'], $cfg['token_ttl']);
 		gv_set_token_cookie($cfg, $token, $f['https']);
 		if ($f['testck'] !== '') { gv_test_cookie($cfg, '', time() - 3600, $f['https']); }
@@ -1902,20 +2000,9 @@ function gv_run($t0) {
 	// device id is needed to build the batched reads below. The result stays in
 	// locals and reaches $st at the point it always did (step 7), so the logged
 	// row of a bot pass or a honeypot hit is unchanged.
-	$tok = 'm';
-	$dev = '';
-	$tl = '';                                     // 'c' = the token came from a solved CAPTCHA
-	foreach ($f['cookies'] as $cand) {
-		$d = gv_tok_parse($cand, $cfg['secret'], $cfg['token_ttl']);
-		if ($d === false) {
-			$tok = 'b';
-		} else {
-			$tok = 'v';
-			$dev = $d[0];
-			$tl = ($d[1] === 'c') ? 'c' : '';
-			break;
-		}
-	}
+	// tok 'o' (an observe token, only while challenge.observe_tokens is on) gives a device id and nothing else: every check
+	// below that asks for a token compares with 'v', so an observe token never passes a challenge, a rule or an override.
+	list($tok, $dev, $tl) = gv_tok_from_cookies($f['cookies'], $cfg['secret'], $cfg['token_ttl'], gv_observe_on($cfg));
 	if ($tl === 'c') { $st['tl'] = 'c'; }
 
 	// 5. Redis. A failed connect means degraded mode, never a bypass. At most
@@ -2127,6 +2214,18 @@ function gv_run($t0) {
 	// suppresses them. The counters below run as for any request, so a blocked client keeps counting up exactly like
 	// one under an operator deny.
 	$page   = gv_gate_enforced($f, !empty($cfg['challenge']['gate_post']));
+	// The challenge share (challenge.pct < 100): is this visitor inside it? Asked at most once, and only when a share is set
+	// (one HMAC, no Redis). The visitor is the device id it holds (a real or an observe token), else its address + User-Agent.
+	$share_pct = (int)$cfg['challenge']['pct'];
+	$share_memo = null;
+	$share_in = function () use (&$share_memo, $share_pct, $cfg, $f, &$st) {
+		if ($share_pct >= 100) { return true; }
+		if ($share_memo === null) {
+			$share_memo = gv_share_in(gv_share_key($cfg['secret']), gv_share_ident($st['dev'], $f['ip'], substr(md5((string)$f['ua']), 0, 12)), $share_pct);
+		}
+		return $share_memo;
+	};
+	$canary_out = false;                          // the share kept the guard's own challenge from this request
 	$is_nav = $cap_cand ? gv_is_nav($f) : false;
 	$cap_ok = true;                               // only asked when a CAPTCHA could be needed
 	if ($cap_cand) { $cap_ok = gv_captcha_available(); }
@@ -2135,8 +2234,14 @@ function gv_run($t0) {
 	// exempt path or an allowed client (they returned long before this point).
 	if ($ra[1] === '' && $gate && $page && $is_nav && $tl !== 'c' && $cap_ok
 		&& ($rv('cesc') === '1' || ($f['capck'] !== '' && gv_capflag_ok($f['capck'], $cfg['secret'])))) {
-		$ra = array('captcha', 'captcha');
-		$st['rs'][] = 'CAPT_ESC';
+		if ($share_in()) {
+			$ra = array('captcha', 'captcha');
+			$st['rs'][] = 'CAPT_ESC';
+		} else {
+			// Outside the challenge share: the escalation is the guard's own challenge, so it is only logged.
+			$st['rs'][] = 'SH_CAPT_ESC';
+			$canary_out = true;
+		}
 	}
 	// A temporary challenge / CAPTCHA override (Temporary blocks page). Read in the pipeline above, decided here exactly like an
 	// enforced rule of that action; a rule that asks for more (a block, or a CAPTCHA over a challenge) keeps priority.
@@ -2240,6 +2345,14 @@ function gv_run($t0) {
 	// deny is passed through gv_served untouched by the holdout for that reason.
 	$served = gv_served($st['esc'], $over, $gate, $st['tok'], $cfg['hard_block_score'], $st['ovr'],
 		$cfg['enforce'], $st['hold'], $page);
+	// The challenge share: the guard's own challenge is served only inside it. Outside, the decision is taken again with the
+	// challenge masked (gv_served), exactly as when enforce.challenge is off for this visitor. Rules and overrides below are not
+	// affected: they are applied on top of this, at 100 %.
+	if ($served === 'challenge' && $share_pct < 100 && !$share_in()) {
+		$served = gv_served($st['esc'], $over, $gate, $st['tok'], $cfg['hard_block_score'], $st['ovr'],
+			$cfg['enforce'], $st['hold'], $page, false);
+		$canary_out = true;
+	}
 	if ($st['ovr'] === 'deny') { $served = '403'; }                // an operator action: acts in monitor mode too, and the holdout never suppresses it
 	if ($ra[1] === '403') { $served = '403'; }
 	elseif ($ra[1] === 'challenge' && $served === 'allow') { $served = 'challenge'; }
@@ -2259,6 +2372,15 @@ function gv_run($t0) {
 		// Monitor mode or holdout: record what would have happened and allow.
 		// The application runs, so this path is armed like any other allow -
 		// and it is where the holdout's outcome data comes from.
+		if ($canary_out) { $st['rs'][] = 'SH_CANARY'; }       // would have been challenged with challenge.pct at 100
+		// Observe token (challenge.observe_tokens): a token-less page view that would have been asked for a token gets a device
+		// id instead. No Redis, no extra page: one HMAC and a cookie (more HMACs only while a share below 100 % is enforced).
+		if (gv_observe_eligible($cfg, $f, $st)) {
+			$opct = !empty($cfg['enforce']['challenge']) ? $share_pct : 100;
+			$okey = ($opct < 100) ? gv_share_key($cfg['secret']) : '';
+			$was_in = ($opct < 100) ? gv_share_in($okey, gv_share_ident('', $f['ip'], substr(md5((string)$f['ua']), 0, 12)), $opct) : true;
+			if (gv_observe_issue($cfg, $f, gv_tok_observe_make($cfg['secret'], $opct, $okey, $was_in))) { $st['ot'] = 1; }
+		}
 		gv_emit($f, $st, $intended, 1, $t0, $log);
 		gv_arm_outcome($cfg, $f, $log);
 		return;
