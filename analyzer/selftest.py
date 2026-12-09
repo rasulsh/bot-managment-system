@@ -1701,9 +1701,9 @@ else:
        loose['threshold'] < strict['threshold'] and loose['recall'] > strict['recall'])
     ok('an unreachable target is reported rather than faked',
        clf_mod.choose_threshold(over_y, over_s, 1.01)['reached_target'] is False)
-    ok('an unreachable target warns against enabling the signal',
-       'Do not enable' in clf_mod.format_metrics(
-           {'precision': 0.4, 'recall': 0.9, 'reached_target': False,
+    ok('metrics without a grouped evaluation (any bundle trained before 2026.11.44) say NOT ELIGIBLE, whatever their precision',
+       'NOT ELIGIBLE' in clf_mod.format_metrics(
+           {'precision': 0.996, 'recall': 1.0, 'reached_target': True,
             'confusion': {'tn': 1, 'fp': 1, 'fn': 1, 'tp': 1}}))
 
     if os.path.isfile(clf_path):
@@ -1837,12 +1837,24 @@ else:
 
     clf_X = [promo_vector() for _ in range(300)] + [promo_bot_vector() for _ in range(120)]
     clf_y = [0] * 300 + [1] * 120
+    # Identities: two sessions each; bots from two label sources. The gates are lowered to what this data has.
+    clf_groups = ['h%d' % (i // 2) for i in range(300)] + ['b%d' % (i // 2) for i in range(120)]
+    clf_sources = ['human'] * 300 + [('honeypot' if i % 4 < 2 else 'refuted_claim') for i in range(120)]
+    promo_cfg.update({'clf_min_human_ids': 100, 'clf_min_bot_ids': 40, 'clf_max_identity_share': 0.10})
     ok('a classifier candidate trains to the candidate path',
-       clf_mod.train(clf_X, clf_y, promo_cfg['clf_candidate_path'], min_positive=50) is True)
+       clf_mod.train(clf_X, clf_y, promo_cfg['clf_candidate_path'], min_positive=50, groups=clf_groups, sources=clf_sources,
+                     gate_cfg=clf_mod.gate_cfg_from(promo_cfg)) is True)
     ok('classifier candidate training left the live classifier untouched',
        not os.path.isfile(promo_cfg['clf_path']))
-    ok('a classifier candidate meeting its target may be promoted',
+    promo_nr = promote_mod.check('clf', promo_cfg)
+    ok('an eligible candidate without its 7-day Replay summary is refused (promotion is shown the Replay first)',
+       promo_nr['ok'] is False and 'Replay' in promo_nr['reason'] and promo_nr['inspection']['eligible'] is True)
+    clf_mod.set_metrics(promo_cfg['clf_candidate_path'], {'replay7': {'days': 7, 'at': '2026-12-09 03:00 UTC', 'considered': 10}})
+    ok('a classifier candidate meeting its target and every gate, with its Replay, may be promoted',
        promote_mod.check('clf', promo_cfg)['ok'] is True)
+    ok('the same candidate is refused when a gate is raised above it (gates are read from the current settings)',
+       promote_mod.check('clf', dict(promo_cfg, clf_min_human_ids=300))['ok'] is False
+       and 'human_ids' in promote_mod.check('clf', dict(promo_cfg, clf_min_human_ids=300))['reason'])
 
     weak = dict(clf_mod.load(promo_cfg['clf_candidate_path']))
     weak['metrics'] = dict(weak['metrics'], precision=0.42)
@@ -4208,7 +4220,7 @@ ig_first = ig_nightly.first_pass(ig_spool, ig_c5, ig_gt, ig_ml, ig_clf, lambda e
 ok('nightly buckets: every identity lands in exactly one bucket, so reputations equal the single-pass run (%d devices)' % len(ig_old_rep), len(ig_old_rep) > 20 and ig_new_rep == ig_old_rep)
 ok('nightly buckets: label progress (positives, humans, sources) is the same', ig_first['progress'] == ig_old_progress and ig_old_progress['positives'] > 0)
 ok('nightly buckets: under the cap the training sets are every session in the original order (anomaly vectors and classifier X, y)',
-   ig_ml.result() == ig_old_vectors and [v for v, _ in ig_clf.result()] == ig_old_X and [l for _, l in ig_clf.result()] == ig_old_y and len(ig_old_vectors) > 50)
+   ig_ml.result() == ig_old_vectors and [p[0] for p in ig_clf.result()] == ig_old_X and [p[1] for p in ig_clf.result()] == ig_old_y and len(ig_old_vectors) > 50)
 ok('nightly buckets: the row and session counts match', ig_count[0] == sum(1 for _ in logs_mod.read_lines(ig_c5['log_dir'], 3)) and ig_first['sessions'] == sum(len(e['sessions']) for e in ig_old_dev.values()))
 ig_small = ig_nightly.Reservoir(40)
 ig_nightly.first_pass(ig_spool, ig_c5, ig_gt, ig_small, None, lambda e, v: None)
@@ -4589,6 +4601,195 @@ if gt_run is not None and gt_run.returncode == 0:
        and labels_mod.bot_label_source({'ip': '203.0.113.6', 'dev': ''}, {}, [], gt_loaded)[1] != 'ground_truth')
 else:
     skip('operator labelling file round trip', 'php not available')
+
+section('2026.11.44 (PR N): an honest classifier - grouped split, validation threshold, class weights, gates')
+from analyzer import classifier as hn_clf
+from analyzer import promote as hn_promote
+import random as hn_random
+import tempfile as hn_tmp
+import json as hn_json
+import time as hn_time
+if hn_clf.SKLEARN_AVAILABLE:
+    import numpy as hn_np
+    hn_dir = hn_tmp.mkdtemp(prefix='gv-hn-')
+    # The noise experiment of the last review: 5,352 bot sessions from 8 addresses against 18 human sessions (9 people, 2 each),
+    # every feature random. The old code reported precision 0.996 / recall 1.000 on this.
+    hn_r = hn_random.Random(7)
+    hn_X, hn_y, hn_g, hn_s = [], [], [], []
+    for b in range(8):
+        for i in range(669):
+            hn_X.append([hn_r.random() for _ in features_mod.FEATURE_ORDER]); hn_y.append(1); hn_g.append('10.9.0.%d' % b); hn_s.append('honeypot')
+    for h in range(9):
+        for i in range(2):
+            hn_X.append([hn_r.random() for _ in features_mod.FEATURE_ORDER]); hn_y.append(0); hn_g.append('hum%d' % h); hn_s.append('human')
+    hn_path = os.path.join(hn_dir, 'clf.cand')
+    hn_rep = hn_clf.train_report(hn_X, hn_y, hn_path, groups=hn_g, sources=hn_s)
+    hn_m = hn_rep['metrics'] or {}
+    ok('noise data: a candidate is written (training may run below the gates) and it is NOT ELIGIBLE',
+       hn_rep['written'] and hn_m.get('eligible') is False)
+    ok('noise data: every identity gate fails on it - 9 human ids < 300, 8 bot ids < 50, one address holds 12.5 %% > 10 %%, 1 label source < 2 (%s)'
+       % '; '.join(hn_m.get('not_eligible') or []),
+       set(g['name'] for g in hn_clf.gate_status(hn_m) if not g['ok']) >= set(['human_ids', 'bot_ids', 'max_identity_share', 'label_sources']))
+    ok('noise data: the human false-positive rate is reported as meaningless (2 test humans: 95 %% upper bound %.0f %%), not as a precision of 0.996'
+       % (100 * hn_m['test']['human_fpr_upper']),
+       hn_m['test']['fpr_meaningful'] is False and hn_m['test']['human_fpr_upper'] > 0.5 and hn_m['test']['human_ids'] <= 3)
+    ok('noise data: the operator text says NOT ELIGIBLE and that the rate means nothing yet',
+       'NOT ELIGIBLE' in hn_clf.format_metrics(hn_m) and 'means nothing yet' in hn_clf.format_metrics(hn_m))
+    ok('noise data: identities, not sessions - 8 bot identities and 9 human identities are counted',
+       hn_m['labels']['bot']['ids'] == 8 and hn_m['labels']['human']['ids'] == 9 and hn_m['labels']['bot']['sessions'] == 5352)
+    hn_cfg = dict(config_mod.load(), clf_path=os.path.join(hn_dir, 'clf.live'), clf_candidate_path=hn_path)
+    hn_clf.set_metrics(hn_path, {'replay7': {'days': 7, 'at': '2026-12-09 03:00 UTC'}})
+    hn_chk = hn_promote.check('clf', hn_cfg)
+    ok('noise data: promotion is refused, naming the failed gates', hn_chk['ok'] is False and 'not eligible' in hn_chk['reason'] and 'human_ids' in hn_chk['reason'])
+    ok('noise data: refused even when the old precision check alone would pass (stored precision %.3f >= 0.98 is not enough)' % hn_m['precision'],
+       hn_chk['ok'] is False)
+
+    # The grouped split never puts one identity in two parts, and keeps both classes in each part.
+    hn_leak = True
+    for seed in range(40):
+        rr = hn_random.Random(seed)
+        n = rr.randint(30, 400)
+        ys = [rr.random() < 0.3 for _ in range(n)]
+        gs = []
+        for i, yy in enumerate(ys):
+            gs.append(('b' if yy else 'h') + str(rr.randint(0, rr.randint(3, 40))))
+        if len(set(g for g, yy in zip(gs, ys) if yy)) < 3 or len(set(g for g, yy in zip(gs, ys) if not yy)) < 3:
+            continue
+        sp = hn_clf.grouped_split([int(v) for v in ys], gs, 0.25, 0.25, seed)
+        parts = [set(gs[i] for i in idx) for idx in sp]
+        cls = [set(int(ys[i]) for i in idx) for idx in sp]
+        if parts[0] & parts[1] or parts[0] & parts[2] or parts[1] & parts[2] or any(c != set([0, 1]) for c in cls) \
+                or sum(len(i) for i in sp) != n:
+            hn_leak = False
+    ok('grouped split: in 40 random data sets no identity is in two of train / validation / test, every row is in one, both classes in each', hn_leak)
+    ok('grouped split: fewer than 3 identities of a class cannot be split (no honest hold-out) and training says so',
+       hn_clf.grouped_split([1, 1, 0, 0, 0], ['a', 'b', 'c', 'd', 'e'], 0.25, 0.25) is None
+       and 'too few identities' in hn_clf.train_report([[0.0] * len(features_mod.FEATURE_ORDER)] * 60, [1] * 55 + [0] * 5, os.path.join(hn_dir, 'x'),
+                                                       groups=['b1', 'b2'] * 27 + ['b1'] + ['h%d' % i for i in range(5)], min_positive=50)['reason'])
+    hn_w = hn_clf.balanced_weights(hn_y, hn_g)
+    hn_wy = hn_np.asarray(hn_y)
+    ok('class weights: both classes weigh the same in total, and one address with 669 sessions weighs as much as one person with 2',
+       abs(hn_w[hn_wy == 1].sum() - hn_w[hn_wy == 0].sum()) < 1e-6
+       and abs(hn_w[:669].sum() - hn_w[hn_wy == 1].sum() / 8) < 1e-6 and abs(hn_w[-2:].sum() - hn_w[hn_wy == 0].sum() / 9) < 1e-6)
+    ok('human FPR bound: 0 of 4 is "at most 53 %", 0 of 59 is under 5 %, 3 of 100 is about 7.6 %',
+       abs(hn_clf.fpr_upper(0, 4) - 0.527) < 0.01 and hn_clf.fpr_upper(0, 59) <= 0.05 and abs(hn_clf.fpr_upper(3, 100) - 0.076) < 0.01
+       and hn_clf.fpr_upper(0, 0) == 1.0)
+
+    # A learnable problem with enough identities and two label sources is eligible, and its threshold comes from validation.
+    hn_r2 = hn_random.Random(3)
+    hn_X2, hn_y2, hn_g2, hn_s2, hn_t2 = [], [], [], [], []
+    hn_t0 = 1765000000.0
+    for i in range(320):
+        for k in range(2):
+            v = [hn_r2.gauss(0, 1) for _ in features_mod.FEATURE_ORDER]
+            hn_X2.append(v); hn_y2.append(0); hn_g2.append('h%d' % i); hn_s2.append('human' if i % 3 else 'ground_truth'); hn_t2.append(hn_t0 + i * 900 + k)
+    for i in range(60):
+        for k in range(3):
+            v = [hn_r2.gauss(3, 1) for _ in features_mod.FEATURE_ORDER]
+            hn_X2.append(v); hn_y2.append(1); hn_g2.append('b%d' % i); hn_s2.append('honeypot' if i % 2 else 'refuted_claim'); hn_t2.append(hn_t0 + i * 4800 + k)
+    hn_rep2 = hn_clf.train_report(hn_X2, hn_y2, os.path.join(hn_dir, 'good'), groups=hn_g2, sources=hn_s2, times=hn_t2)
+    hn_m2 = hn_rep2['metrics']
+    ok('a separable problem with 320 human and 60 bot identities from 2 sources is ELIGIBLE (%s)' % (hn_m2.get('not_eligible') or 'every gate ok'),
+       hn_m2['eligible'] is True and hn_m2['test']['fpr_meaningful'] is True)
+    ok('the reported numbers are the TEST identities\' (80 humans, 15 bots), the threshold the validation identities\'',
+       hn_m2['test']['human_ids'] == 80 and hn_m2['test']['bot_ids'] == 15 and hn_m2['ids_val'] == 95 and hn_m2['ids_test'] == 95)
+    ok('the behaviour-only model (no script / header / Accept-Language / score / coverage features) is trained and reported next to it',
+       set(hn_clf.BEHAVIOUR_DROP).isdisjoint(hn_m2['behaviour_only']['features']) and len(hn_m2['behaviour_only']['features']) == len(features_mod.FEATURE_ORDER) - 5
+       and 'Behaviour only' not in str(hn_m2) and 'behaviour only' in hn_clf.format_metrics(hn_m2))
+    ok('the time-forward check runs when the identities span more than two days (train earlier, test later)',
+       hn_m2['time_forward'].get('ok') is True and 'time-forward' in hn_clf.format_metrics(hn_m2))
+
+    # A live classifier trained before this release has no grouped evaluation: it is not eligible.
+    hn_old = os.path.join(hn_dir, 'old.joblib')
+    from analyzer.model import _dump_atomic as hn_dump
+    hn_bundle = dict(hn_clf.load(os.path.join(hn_dir, 'good')))
+    hn_bundle['metrics'] = {'precision': 0.996, 'recall': 1.0, 'f1': 0.998, 'reached_target': True, 'target_precision': 0.98}
+    hn_bundle.pop('eval_version', None)
+    hn_dump(hn_bundle, hn_old)
+    hn_inf = hn_clf.inspect(hn_old)
+    ok('a classifier trained before 2026.11.44 (precision 0.996 on an ungrouped split) loads but is NOT eligible',
+       hn_inf['loadable'] is True and hn_inf['eligible'] is False and 'ungrouped' in ' '.join(hn_inf['not_eligible']))
+
+    # The nightly job: the classifier is trained to the CANDIDATE path only (no automatic first promotion), ground-truth humans count
+    # without a handshake, label counts are by identity, and the candidate carries the Replay of the last 7 days.
+    from analyzer import run_nightly as hn_nightly
+    hn_c, hn_d = ig_cfg('pr-n-nightly')
+    hn_now = hn_time.time()
+    hn_rows = []
+    hn_rr = hn_random.Random(11)
+    hn_gt_lines = []
+    for i in range(14):
+        dev = 'hd%021d' % i
+        hn_gt_lines.append('%s,0' % dev)
+        for k in range(6):
+            ts = hn_now - 86400 * (1 + i % 3) + k * 40 + hn_rr.random()
+            hn_rows.append({'ts': ts, 'ip': '10.1.0.%d' % i, 'dev': dev, 'uah': 'aaaaaaaaaaaa', 'p': '/product/%d' % hn_rr.randint(1, 900), 'sc': 0, 'esc': 0,
+                            'nav': 1, 'gate': 1, 'act': 'allow', 'sh': 1, 'hold': 0, 'tok': 'o', 'm': 'GET', 'rid': 'h%d%d' % (i, k)})
+    for i in range(10):
+        dev = 'bd%021d' % i
+        if i % 2:
+            hn_gt_lines.append('%s,1' % dev)
+        for k in range(8):
+            ts = hn_now - 86400 * (1 + i % 3) + k * 2 + hn_rr.random()
+            row = {'ts': ts, 'ip': '10.2.0.%d' % i, 'dev': dev, 'uah': 'bbbbbbbbbbbb', 'p': '/category/%d' % k, 'sc': 30, 'esc': 30, 'nav': 1, 'gate': 1,
+                   'act': 'allow', 'sh': 1, 'hold': 0, 'tok': 'o', 'm': 'GET', 'rid': 'b%d%d' % (i, k)}
+            if k == 0 and i % 2 == 0:
+                row.update({'p': '/old-archive', 'hp': 1, 'act': '404_hp'})
+            hn_rows.append(row)
+    hn_rows.sort(key=lambda r: r['ts'])
+    hn_days = {}
+    for r in hn_rows:
+        hn_days.setdefault(hn_time.strftime('%Y%m%d', hn_time.localtime(r['ts'])), []).append(r)
+    for day, rows in hn_days.items():
+        ig_write(os.path.join(hn_c['log_dir'], 'guard-%s.jsonl' % day), rows)
+    hn_gt = os.path.join(hn_d, 'gt.txt')
+    open(hn_gt, 'w').write('\n'.join(hn_gt_lines) + '\n')
+    hn_cfgfile = os.path.join(hn_d, 'cfg.json')
+    hn_json.dump({'log_dir': hn_c['log_dir'], 'model_path': hn_c['model_path'], 'model_candidate_path': hn_c['model_path'] + '.cand',
+                  'clf_path': os.path.join(hn_d, 'an', 'clf.joblib'), 'clf_candidate_path': os.path.join(hn_d, 'an', 'clf.joblib.candidate'),
+                  'clf_min_positive': 10, 'ground_truth_path': hn_gt, 'window_days': 7, 'redis': {'host': '127.0.0.1', 'port': 1}},
+                 open(hn_cfgfile, 'w'))
+    import io as hn_io
+    import contextlib as hn_ctx
+    hn_buf = hn_io.StringIO()
+    with hn_ctx.redirect_stdout(hn_buf):
+        hn_rc = hn_nightly.main(['--config', hn_cfgfile, '--dry-run'])
+    hn_text = hn_buf.getvalue()
+    ok('nightly (a fresh install, no classifier at all) trains the classifier to the CANDIDATE path only: no automatic first promotion (rc %s)' % hn_rc,
+       os.path.isfile(os.path.join(hn_d, 'an', 'clf.joblib.candidate')) and not os.path.isfile(os.path.join(hn_d, 'an', 'clf.joblib')))
+    hn_ci = hn_clf.inspect(os.path.join(hn_d, 'an', 'clf.joblib.candidate'))
+    hn_cm = hn_ci['metrics'] or {}
+    ok('nightly: operator ground-truth humans (identity,0) count as humans without a handshake (14 identities on observe tokens)',
+       hn_cm.get('labels', {}).get('human', {}).get('ids') == 14 and hn_cm['labels']['human']['sources'].get('ground_truth', {}).get('ids') == 14)
+    ok('nightly: bot labels by identity and source (5 honeypot, 5 ground truth) and the candidate is not eligible below the gates',
+       hn_cm['labels']['bot']['ids'] == 10 and hn_cm['labels']['bot']['sources'].get('honeypot', {}).get('ids') == 5
+       and hn_cm['labels']['bot']['sources'].get('ground_truth', {}).get('ids') == 5 and hn_ci['eligible'] is False)
+    hn_r7 = hn_cm.get('replay7') or {}
+    ok('nightly: the candidate carries the Replay of the last 7 days (signals.clf on, this candidate\'s levels): %s decisions, %s identities scored'
+       % (hn_r7.get('considered'), hn_r7.get('ids_scored')),
+       hn_r7.get('days') == 7 and hn_r7.get('considered') == len([r for r in hn_rows if r['act'] != '404_hp']) and hn_r7.get('ids_scored') == 24 and 'Replay of the last 7 days' in hn_text)
+    hn_prog = hn_nightly.label_progress(hn_nightly.build_device_view(logs_mod.sessionize(list(logs_mod.read_lines(hn_c['log_dir'], 7)), 1800), hn_c),
+                                        labels_mod.load_ground_truth(hn_gt), 10)
+    ok('label progress counts identities next to sessions, per class and source (the Models page table)',
+       hn_prog['human_identities'] == 14 and hn_prog['positive_identities'] == 10 and hn_prog['sources_ids']['honeypot'] == 5
+       and hn_prog['human_sources_ids']['ground_truth'] == 14 and hn_prog['humans'] == 14)
+    # The snapshot carries eligibility for the panel (which refuses signals.clf on it).
+    hn_desc = dv_snap.describe_model(hn_clf, hn_old, hn_clf.gate_cfg_from(hn_c))
+    ok('snapshot: a classifier entry carries eligible, the failed gates and every gate line', hn_desc['eligible'] is False and hn_desc['not_eligible'] and hn_desc['gates'])
+    # The worker refuses a promotion that was not confirmed on the summary it was shown.
+    from analyzer import worker as hn_worker
+    hn_wcfg = dict(config_mod.load(), clf_path=os.path.join(hn_dir, 'live2'), clf_candidate_path=os.path.join(hn_dir, 'good'),
+                   clf_min_human_ids=300, clf_min_bot_ids=50)
+    hn_clf.set_metrics(os.path.join(hn_dir, 'good'), {'replay7': {'days': 7, 'at': '2026-12-09 04:00 UTC'}})
+    with hn_ctx.redirect_stdout(hn_io.StringIO()):
+        hn_w1 = hn_worker.HANDLERS['promote_clf'](hn_wcfg, {})
+        hn_w2 = hn_worker.HANDLERS['promote_clf'](hn_wcfg, {'replay_at': '2026-12-08 04:00 UTC'})
+        hn_w3 = hn_worker.HANDLERS['promote_clf'](hn_wcfg, {'replay_at': '2026-12-09 04:00 UTC'})
+    ok('worker: a classifier promotion without the time of the Replay it was confirmed on, or with an older one, is refused; the matching one goes',
+       hn_w1 == 1 and hn_w2 == 1 and hn_w3 == 0 and os.path.isfile(os.path.join(hn_dir, 'live2')))
+    shutil.rmtree(hn_dir, ignore_errors=True)
+else:
+    skip('PR N classifier tests', 'scikit-learn unavailable')
 
 section('CI: the Python matrix has the production interpreter')
 ok('python-tests runs on 3.9, 3.11 (the production virtualenv, 3.11.18) and 3.13', "python: ['3.9', '3.11', '3.13']" in open(os.path.join(IL_ROOT, '.github', 'workflows', 'ci.yml')).read())

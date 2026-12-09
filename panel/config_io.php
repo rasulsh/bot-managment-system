@@ -150,6 +150,7 @@ function gp_analyzer_defaults() {
 	return array('window_days' => 7, 'session_gap_s' => 1800, 'rep_ttl' => 1209600, 'ml_ttl' => 86400,
 		'botv_ttl' => 86400, 'botbad_ttl' => 3600, 'dns_canary' => 'www.google.com', 'ml_min_train' => 200,
 		'contamination' => 0.05, 'clf_min_positive' => 50, 'clf_target_precision' => 0.98,
+		'clf_min_human_ids' => 300, 'clf_min_bot_ids' => 50, 'clf_max_identity_share' => 0.1,
 		'path_listing' => array(), 'path_detail' => array(), 'report_days' => 7, 'report_top_n' => 20,
 		'challenge_success_target' => 0.95, 'snapshot_days' => 1, 'job_ttl' => 86400, 'worker_max_jobs' => 4,
 		'interval_verify' => 10, 'interval_worker' => 1, 'interval_snapshot' => 15, 'interval_nightly' => 1440, 'interval_logrotate' => 1440,
@@ -230,6 +231,9 @@ function gp_config_save(array $proposed, $actor, $client_ip) {
 		} else {
 			$errors[$key] = $check[1];
 		}
+	}
+	if (!$errors && gp_clf_switch_refused($clean)) {
+		$errors['signals.clf'] = 'clf_not_eligible';
 	}
 	if ($errors) {
 		return array('ok' => false, 'errors' => $errors, 'applied' => array());
@@ -558,6 +562,10 @@ function gp_overlay_file_save($text, $base_hash, $actor, $client_ip) {
 	$check = gp_overlay_file_check($text);
 	$check['changed'] = false;
 	$check['conflict'] = false;
+	if ($check['ok'] && gp_clf_switch_refused($check['values'])) {
+		$check['ok'] = false;
+		$check['errors'][] = array('line' => 1, 'column' => 1, 'key' => 'signals.clf', 'message' => gp_overlay_msg('clf_not_eligible', 'signals.clf'));
+	}
 	if (!$check['ok']) { return $check; }
 	$lock = @fopen(gv_overlay_path() . '.lock', 'c');
 	if ($lock) { @flock($lock, LOCK_EX); }
@@ -596,6 +604,17 @@ function gp_overlay_file_save($text, $base_hash, $actor, $client_ip) {
 	return $check;
 }
 
+// True when $values switch signals.clf ON while it is off now and the live classifier is not eligible (2026.11.44: below the
+// identity gates, or trained before them on an ungrouped split). Switching it off, or keeping it as it is, is never refused.
+function gp_clf_switch_refused(array $values) {
+	if (!array_key_exists('signals.clf', $values) || $values['signals.clf'] !== true) { return false; }
+	$cfg = gv_cfg_load();
+	if (!empty($cfg['signals']['clf'])) { return false; }
+	if (!function_exists('gp_clf_live_eligible')) { require_once __DIR__ . '/jobs.php'; }
+	list($ok, ) = gp_clf_live_eligible();
+	return !$ok;
+}
+
 // One readable sentence per validation code. $key adds the allowed range or
 // values where the whitelist knows them.
 function gp_overlay_msg($code, $key = '') {
@@ -608,6 +627,11 @@ function gp_overlay_msg($code, $key = '') {
 	}
 	if ($spec !== null && $spec[0] === 'enum') {
 		$text .= ' ' . sprintf(gp_cio_t('verr_enum_hint'), implode(', ', $spec[1]));
+	}
+	if ($code === 'clf_not_eligible') {
+		if (!function_exists('gp_clf_live_eligible')) { require_once __DIR__ . '/jobs.php'; }
+		list(, $why) = gp_clf_live_eligible();
+		if ($why) { $text .= ' ' . implode('; ', $why); }
 	}
 	return $text;
 }

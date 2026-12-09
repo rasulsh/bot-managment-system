@@ -1049,7 +1049,10 @@ Out of band, never in the request path. Settings: `analyzer/config.py` defaults 
 
 `train` and `train-clf` always write **candidate** files (`*.candidate`); promotion
 (`ctl.py promote-model ml|clf`, or the panel) checks the feature set and, for the classifier,
-the stored held-out precision, then moves the file atomically. A stale model (feature set changed)
+its gates (2026.11.44: evaluated on a split by identity, at least 300 human and 50 bot identities, no
+identity above 10 % of the bot sessions, 2 label sources, test precision) and asks for a confirmation
+after showing a Replay of the last 7 days, then moves the file atomically. The classifier is never
+promoted automatically, also not on a fresh install. A stale model (feature set changed)
 stops producing verdicts until retrained. Model files are Python pickles: **`analyzer/` must be
 writable only by the cron user.** The PHP decision (`gv_effective_score`, `gv_decide`) is mirrored in
 `analyzer/decision.py` and kept equal by a parity test. Detail:

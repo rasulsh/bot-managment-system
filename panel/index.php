@@ -648,14 +648,30 @@ switch ($gp_route) {
 			'cfg' => gv_cfg_load(), 'dates' => gp_log_dates()));
 
 	case 'models':
+		$confirm_clf = false;
 		if ($gp_post) {
 			$type = (string)($_POST['job'] ?? '');
-			$job = gp_job_enqueue($type, array('days' => 7), $gp_user);
+			$job_params = array('days' => 7);
+			if ($type === 'promote_clf') {
+				// A classifier is promoted only after the operator has seen what it would have done over the last 7 days
+				// (2026.11.44): the first press shows the Replay summary; the confirmation carries the time of that summary,
+				// and the worker refuses it when the candidate was retrained since.
+				$gate = gp_clf_promotion(gp_model_status());
+				if (($_POST['confirm'] ?? '') !== '1') {
+					gp_render('models', array('models' => gp_model_status(), 'clf_labels' => gp_clf_labels(), 'confirm_clf' => true));
+				}
+				if (!$gate['ok'] || (string)($_POST['replay_at'] ?? '') !== $gate['replay_at']) {
+					gp_flash('error', $gate['ok'] ? gp_t('mdl_confirm_stale') : $gate['reason']);
+					gp_redirect('models');
+				}
+				$job_params['replay_at'] = $gate['replay_at'];
+			}
+			$job = gp_job_enqueue($type, $job_params, $gp_user);
 			gp_flash($job['ok'] ? 'ok' : 'error',
 				$job['ok'] ? gp_t('job_enqueued') : ($job['error'] ?? gp_t('err_generic')));
 			gp_redirect('models');
 		}
-		gp_render('models', array('models' => gp_model_status(), 'clf_labels' => gp_clf_labels()));
+		gp_render('models', array('models' => gp_model_status(), 'clf_labels' => gp_clf_labels(), 'confirm_clf' => $confirm_clf));
 
 	case 'settings':
 		$pending = gp_settings_from_request();

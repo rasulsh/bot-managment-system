@@ -146,9 +146,11 @@ leading field of the `_gv` cookie.
 - `signals.reputation = true`. Wait several days; read the dashboard.
 - `signals.ml = true`. If `ml` levels cluster near 50, tune `DECISION_SPAN` in
   `model.py`; if the signal is too aggressive, lower `ml_weight` from 0.4.
-- `signals.clf = true` **only** once the classifier's precision on held-out real
-  data is above `clf_target_precision`. It refuses to train below 50 positive
-  labels, which on a low-traffic site can take weeks. That is correct, not broken.
+- `signals.clf = true` **only** once an ELIGIBLE classifier is live (2026.11.44:
+  at least 300 human and 50 bot identities, no identity above 10 % of the bot
+  sessions, 2 bot label sources, test precision above `clf_target_precision`).
+  The panel refuses the switch before that. On a low-traffic site this can take
+  weeks or months. That is correct, not broken.
 
 **Pass:** `esc` diverges from `sc` in the report, and the false-positive proxy in
 replay has not moved.
@@ -169,12 +171,14 @@ Do these **in order**. Out of order causes a silent permissiveness gap.
 4. **Models → train candidate** for each model (or
    `python3 analyzer/run_nightly.py --train --train-clf --candidate`). Panel
    training always writes to the candidate paths and never touches a live model.
-5. **Models** shows each bundle's staleness and the classifier's precision on
-   held-out data; run **Replay** against the candidate (or
+5. **Models** shows each bundle's staleness and, for the classifier, its gates,
+   the confusion matrix of the test identities, the human false-positive rate with
+   its upper bound, the behaviour-only model and the 7-day Replay; run **Replay** against the candidate (or
    `python3 analyzer/report.py --model candidate` and
    `python3 analyzer/replay.py --model candidate`).
 6. **Models → promote** for ml, then clf (or `python3 analyzer/ctl.py
-   promote-model ml`, then `... clf`).
+   promote-model ml`, then `... clf`). The classifier is promoted only if it is
+   eligible, after a confirmation step that shows its Replay of the last 7 days.
 7. Re-enable any signals you turned off, one at a time.
 
 Panel actions in this stage are **queued**, not immediate: they land in the Redis

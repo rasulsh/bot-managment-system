@@ -261,7 +261,9 @@ A positive must be independent of the guard's own decisions (see `analyzer/label
    allowed. The identity is a device id or an address. The usual way: run a scraper you control against a staging copy, then list its device ids / addresses as `1`. Ground truth wins over every inferred label.
 
 Humans are labelled only on strong evidence (solved the handshake, browsed at least 20 s, came back more than once, never looked like a script library), so a quiet site may show humans before it shows
-positives. The counts are sessions of the labelled identities, the same unit as `clf_min_positive`. Lowering `clf_min_positive` makes the first classifier cheaper and worse; leaving the signal off
+positives. **Operator ground truth `identity,0` is a human whatever else**, with no handshake needed: on an install in monitor mode, where nobody solves the check, it is the way to
+get human labels (with observe tokens on, list device ids). The Models page counts every label twice: in **identities** (the unit of the 2026.11.44 gates: 300 human and 50 bot
+identities, no identity above 10 % of the bot sessions, at least 2 bot label sources) and in **sessions** (the unit of `clf_min_positive`). Lowering `clf_min_positive` makes the first classifier cheaper and worse; leaving the signal off
 (`signals.clf`, the default) means a classifier that is still waiting changes nothing about enforcement.
 
 ### New config keys
@@ -288,9 +290,12 @@ permissive override short-circuits the request.
    you exactly what a change would have done to traffic you already have.
 3. **Run the report weekly.** It is what turns "enable the next toggle" from a
    leap into a decision.
-4. **Enable `signals.clf` last**, and only after the classifier's precision on
-   held-out data is above target — `run_nightly.py --train-clf` prints it on
-   every training run, and says so in words when the target was not reached.
+4. **Enable `signals.clf` last**, and only once an ELIGIBLE classifier has been
+   promoted (2026.11.44: split by identity, threshold on validation, every gate
+   passed; the panel refuses the switch otherwise). `run_nightly.py --train-clf
+   --candidate` prints the evaluation and the gates on every training run;
+   promotion shows the 7-day Replay first. See analyzer/README.md, "How it is
+   evaluated".
 
 Bot verification and the holdout need no toggle. Everything else stays
 shadow-first.

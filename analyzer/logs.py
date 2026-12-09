@@ -282,6 +282,8 @@ def device_history(sessions):
 # what lets a week of a busy site's rows fit in memory. `_out` (the outcome) is always attached.
 SESSION_FIELDS = ('ts', 'ip', 'dev', 'uah', 'p', 'sc', 'esc', 'nav', 'rs', 'hp', 'act', 'sh', 'hold', 'botv', 'clf', 'ml', 'rep', 'tok')
 REPLAY_FIELDS = SESSION_FIELDS + ('gate', 'ovr', 'ua', 'bot', 'm')
+# The nightly job spools these: the session fields plus what a replayed decision reads (the classifier's promotion Replay, 2026.11.44).
+NIGHTLY_FIELDS = SESSION_FIELDS + ('gate', 'ovr', 'm')
 REPORT_FIELDS = REPLAY_FIELDS + ('ms', 'rd', 'q', 'cc', 'asn')
 _NO_REASONS = ()
 _INTERNED = ('ip', 'dev', 'uah', 'p', 'act', 'tok', 'botv', 'ua', 'bot', 'cc')

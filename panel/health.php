@@ -518,6 +518,9 @@ function gp_health_inputs($now = null) {
 		'feeds' => function_exists('gp_feeds_health') ? gp_feeds_health() : array('failing' => array(), 'held' => array(), 'scheduled' => 0),
 		'captcha_gd_needed' => gp_captcha_needed($cfg, $rs['rules']),
 		'captcha_gd' => gv_captcha_available(),
+		// signals.clf on while the live classifier is not eligible (2026.11.44: every classifier trained before it): the nightly job
+		// writes no clf verdicts, so the signal adds nothing; promote an eligible candidate or switch it off.
+		'clf_ineligible_on' => !empty($cfg['signals']['clf']) && function_exists('gp_clf_live_eligible') && !gp_clf_live_eligible()[0],
 	);
 }
 
@@ -572,6 +575,7 @@ function gp_health_alerts(array $in) {
 	}
 	// GD is missing while a CAPTCHA is configured: every captcha action falls back to the proof-of-work challenge. The panel
 	// runs in the web server's PHP, like the guard (a CLI PHP can differ: check the web server's phpinfo if this looks wrong).
+	if (!empty($in['clf_ineligible_on'])) { $add('clf_ineligible', 'warning', 'al_clf_ineligible', '', 'models'); }
 	if (!empty($in['captcha_gd_needed']) && empty($in['captcha_gd'])) { $add('captcha_gd', 'warning', 'al_captcha_gd', '', 'settings'); }
 	foreach (gp_php_env_warnings(isset($in['php_env']) && is_array($in['php_env']) ? $in['php_env'] : array()) as $code) { $add($code, 'warning', 'al_' . $code, '', 'jobs'); }
 	// IP feeds: a feed that failed twice in a row keeps its last good entries but is going stale; a held update waits for an admin.

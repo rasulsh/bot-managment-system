@@ -79,6 +79,11 @@ DEFAULTS = {
     'clf_min_positive': 50,
     'clf_test_size': 0.25,
     'clf_target_precision': 0.98,
+    # 2026.11.44 gates (classifier.gate_status): below them a candidate is written but NOT ELIGIBLE: it cannot be promoted and
+    # signals.clf cannot be switched on. Counted in identities (device id, else address), not sessions.
+    'clf_min_human_ids': 300,
+    'clf_min_bot_ids': 50,
+    'clf_max_identity_share': 0.10,
     # Optional operator label file: one `identity,0|1` per line.
     'ground_truth_path': os.path.join(REPO_ROOT, 'analyzer', 'ground-truth.txt'),
     # How the bridge reaches the guard's effective config. guard_config_path
@@ -199,6 +204,10 @@ def validate(cfg):
         raise ValueError('clf_test_size must be between 0 and 1')
     if int(cfg.get('clf_min_positive', 0)) < 1:
         raise ValueError('clf_min_positive must be >= 1')
+    if int(cfg.get('clf_min_human_ids', 0)) < 1 or int(cfg.get('clf_min_bot_ids', 0)) < 1:
+        raise ValueError('clf_min_human_ids and clf_min_bot_ids must be >= 1')
+    if not 0.0 < float(cfg.get('clf_max_identity_share', 0)) <= 1.0:
+        raise ValueError('clf_max_identity_share must be between 0 and 1')
     return cfg
 
 
@@ -278,6 +287,7 @@ PANEL_KEYS = {
     'window_days': int, 'session_gap_s': int, 'rep_ttl': int, 'ml_ttl': int,
     'botv_ttl': int, 'botbad_ttl': int, 'dns_canary': str, 'ml_min_train': int,
     'contamination': float, 'clf_min_positive': int, 'clf_target_precision': float,
+    'clf_min_human_ids': int, 'clf_min_bot_ids': int, 'clf_max_identity_share': float,
     'path_listing': list, 'path_detail': list, 'report_days': int, 'report_top_n': int,
     'challenge_success_target': float, 'snapshot_days': int, 'job_ttl': int,
     'worker_max_jobs': int,

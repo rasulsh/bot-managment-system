@@ -34,6 +34,11 @@ function gp_job_params($type, array $params) {
 		if ($days < 1 || $days > 90) { return array(false, 'bad_days'); }
 		$out['days'] = $days;
 	}
+	if ($type === 'promote_clf' && isset($params['replay_at'])) {
+		$at = (string)$params['replay_at'];
+		if (!preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} UTC$/', $at)) { return array(false, 'bad_replay_at'); }
+		$out['replay_at'] = $at;
+	}
 	if ($type === 'replay_full') {
 		$set = isset($params['set']) && is_array($params['set']) ? $params['set'] : array();
 		$clean = array();
@@ -162,8 +167,44 @@ function gp_clf_labels(?array $snapshot = null) {
 	$l = isset($snapshot['clf_labels']) && is_array($snapshot['clf_labels']) ? $snapshot['clf_labels'] : null;
 	if ($l === null || !isset($l['positives'], $l['needed'])) { return null; }
 	$src = isset($l['sources']) && is_array($l['sources']) ? $l['sources'] : array();
+	$n = function ($a, $k) { return is_array($a) ? max(0, (int)($a[$k] ?? 0)) : 0; };
+	$sid = $l['sources_ids'] ?? null; $hs = $l['human_sources'] ?? null; $hid = $l['human_sources_ids'] ?? null;
 	return array('positives' => max(0, (int)$l['positives']), 'humans' => max(0, (int)($l['humans'] ?? 0)), 'needed' => max(1, (int)$l['needed']),
-		'sources' => array('honeypot' => max(0, (int)($src['honeypot'] ?? 0)), 'refuted_claim' => max(0, (int)($src['refuted_claim'] ?? 0)), 'ground_truth' => max(0, (int)($src['ground_truth'] ?? 0))));
+		'sources' => array('honeypot' => max(0, (int)($src['honeypot'] ?? 0)), 'refuted_claim' => max(0, (int)($src['refuted_claim'] ?? 0)), 'ground_truth' => max(0, (int)($src['ground_truth'] ?? 0))),
+		// 2026.11.44: identities next to sessions (written by run_nightly from this release; absent before, shown as unknown).
+		'has_ids' => isset($l['human_identities']),
+		'positive_ids' => max(0, (int)($l['positive_identities'] ?? 0)), 'human_ids' => max(0, (int)($l['human_identities'] ?? 0)),
+		'sources_ids' => array('honeypot' => $n($sid, 'honeypot'), 'refuted_claim' => $n($sid, 'refuted_claim'), 'ground_truth' => $n($sid, 'ground_truth')),
+		'human_sources' => array('human' => $n($hs, 'human'), 'ground_truth' => $n($hs, 'ground_truth')),
+		'human_sources_ids' => array('human' => $n($hid, 'human'), 'ground_truth' => $n($hid, 'ground_truth')));
+}
+
+// Whether the classifier may be promoted / signals.clf switched on, read from the snapshot (the analyzer inspects the bundles; the
+// panel never unpickles one). array(ok, reason, replay_at, replay) for the CANDIDATE; gp_clf_live_eligible() for the live model.
+function gp_clf_promotion(array $models) {
+	$cand = $models['clf']['candidate'] ?? null;
+	if (!is_array($cand) || empty($cand['exists'])) { return array('ok' => false, 'reason' => gp_t('mdl_no_candidate'), 'replay_at' => '', 'replay' => null); }
+	$replay = isset($cand['metrics']['replay7']) && is_array($cand['metrics']['replay7']) ? $cand['metrics']['replay7'] : null;
+	if (empty($cand['eligible'])) {
+		$why = isset($cand['not_eligible']) && is_array($cand['not_eligible']) ? implode('; ', array_map('strval', $cand['not_eligible'])) : '';
+		return array('ok' => false, 'reason' => gp_t('mdl_not_eligible') . ($why !== '' ? ': ' . $why : ''), 'replay_at' => '', 'replay' => $replay);
+	}
+	if ($replay === null || !empty($replay['error']) || empty($replay['at'])) {
+		return array('ok' => false, 'reason' => gp_t('mdl_no_replay'), 'replay_at' => '', 'replay' => $replay);
+	}
+	return array('ok' => true, 'reason' => '', 'replay_at' => (string)$replay['at'], 'replay' => $replay);
+}
+
+// array(eligible, reasons) for the LIVE classifier. Without a snapshot that says so, it is not eligible.
+function gp_clf_live_eligible(?array $models = null) {
+	$models = $models === null ? gp_model_status() : $models;
+	$live = $models['clf']['live'] ?? null;
+	if (!is_array($live) || empty($live['exists'])) { return array(false, array(gp_cio_t('mdl_no_live'))); }
+	if (empty($live['eligible'])) {
+		$why = isset($live['not_eligible']) && is_array($live['not_eligible']) ? array_map('strval', $live['not_eligible']) : array();
+		return array(false, $why ? $why : array(gp_cio_t('mdl_not_eligible')));
+	}
+	return array(true, array());
 }
 
 function gp_model_status() {

@@ -2,6 +2,15 @@
 
 What changed in each release and what to do about it. Newest first.
 
+## An honest classifier (2026.11.44)
+
+* **What changed:** the classifier is evaluated on a split by identity (train / validation / test, threshold on validation, numbers on test), with class weights, and gated: 300 human identities, 50 bot identities, no bot identity above 10 % of the bot sessions, 2 bot label sources, test precision. New settings (Settings -> Analyzer): `clf_min_human_ids`, `clf_min_bot_ids`, `clf_max_identity_share`. The Models page shows label counts by identity and session, the gates, the confusion matrix of the test identities, the human false-positive rate with its 95 % upper bound, a behaviour-only model and a 7-day Replay. No guard code on the request path changed.
+* **What you will see after the update:** the live classifier (if there is one) is **not eligible**: it was trained on the old, ungrouped split. While `signals.clf` is off (the default, and production) it keeps writing its verdicts to the logs as before; Settings refuses to switch `signals.clf` on until an eligible candidate is promoted. If `signals.clf` was on, nightly writes no clf verdicts from it (they expire within `ml_ttl`), the dashboard warns, and the signal adds nothing to the score; switch it off or promote an eligible model.
+* **Training:** the classifier is trained only to the candidate path, also on a fresh install (no automatic first promotion). Nightly trains one by itself only when there is neither a live nor a candidate classifier; the weekly `train-clf` job refreshes the candidate. On a monitor-mode install the realistic way to reach 300 human identities is operator ground truth (`identity,0`, no handshake needed) with observe tokens on.
+* **Promotion:** only an eligible candidate, only by hand, and only after its Replay of the last 7 days is shown: the Models page asks for a confirmation; `ctl.py promote-model clf` prints it and asks you to type `promote` (or `--yes`; scripts that called it without a terminal now need `--yes`).
+* **Upgrade:** just update (ZIP with the 2026.11.43 updater, no new folders or file types). The next nightly or `train-clf` run writes the new candidate.
+* **Rollback** to 2026.11.43: the old code ignores the new metrics and settings (the three `analyzer.clf_*` overlay keys are dropped when the old guard reads the overlay) and goes back to the old precision check; a candidate trained by 2026.11.44 still loads there (same features, same file). Nothing to migrate.
+
 ## Observe tokens and the challenge share (2026.11.43)
 
 * **What changed:** two new settings, both off by default: `challenge.observe_tokens` (Settings -> Tokens and challenge behaviour) and `challenge.pct` (Settings -> Enforcement, default 100). With the defaults nothing changes: no new cookie, header, log field, reason or Redis key, and no extra work per request (one array lookup each). New when switched on: the token level `o`, the log field `ot`, `tok=o` on rows, the reason `SH_CANARY`.

@@ -5889,6 +5889,81 @@ t_ok('log_skip_params is in Settings -> Log storage with label, help and tooltip
 	@unlink($cfgf); @rmdir($d); putenv($pc === false ? 'GV_CONFIG' : 'GV_CONFIG=' . $pc);
 })();
 
+// --------------------------------------------------------------------------
+t_section('2026.11.44 (PR N): classifier gates refuse signals.clf; promotion is confirmed on its Replay');
+(function () {
+	$snap_path = gp_snapshot_path();
+	$snap_backup = is_file($snap_path) ? file_get_contents($snap_path) : null;
+	$ov_backup = is_file(gv_overlay_path()) ? file_get_contents(gv_overlay_path()) : null;
+	$gates_fail = array(array('name' => 'human_ids', 'ok' => false, 'value' => 9, 'need' => '>= 300'), array('name' => 'bot_ids', 'ok' => false, 'value' => 8, 'need' => '>= 50'));
+	$metrics = array('eval_version' => 2, 'precision' => 1.0, 'recall' => 0.5,
+		'test' => array('precision' => 1.0, 'recall' => 0.5, 'confusion' => array('tn' => 2, 'fp' => 0, 'fn' => 1, 'tp' => 1), 'human_ids' => 2, 'human_fpr' => 0.0, 'human_fpr_upper' => 0.776, 'fpr_meaningful' => false),
+		'behaviour_only' => array('precision' => 1.0, 'recall' => 1.0, 'confusion' => array('tn' => 2, 'fp' => 0, 'fn' => 0, 'tp' => 2), 'human_ids' => 2, 'human_fpr_upper' => 0.776, 'fpr_meaningful' => false),
+		'ids_train' => 9, 'ids_val' => 4, 'ids_test' => 4, 'time_forward' => array('ok' => false, 'reason' => 'no timestamps'),
+		'replay7' => array('days' => 7, 'at' => '2026-12-09 03:00 UTC', 'considered' => 1000, 'stricter' => 12, 'ids_scored' => 40, 'ids_flagged' => 3, 'ids_stricter' => 2,
+			'human_rows' => 50, 'human_newly_restricted' => 1, 'human_ids_stricter' => 1, 'bot_rows' => 20, 'bot_newly_caught' => 9, 'movement' => array('allow->challenge' => 12)));
+	$entry = function ($eligible, $why) use ($metrics, $gates_fail) {
+		return array('exists' => true, 'loadable' => true, 'stale' => false, 'error' => '', 'feature_count' => 17, 'metrics' => $metrics, 'mtime' => time() - 60,
+			'eligible' => $eligible, 'not_eligible' => $why, 'gates' => $eligible ? array() : $gates_fail);
+	};
+	$write = function ($live, $cand) use ($snap_path) {
+		file_put_contents($snap_path, json_encode(array('generated_at' => time(), 'models' => array('ml' => array('live' => null, 'candidate' => null), 'clf' => array('live' => $live, 'candidate' => $cand)))));
+	};
+	try {
+		gp_config_save(array('signals.clf' => false), 'tester', '203.0.113.9');
+		// The live classifier trained before 2026.11.44: not eligible.
+		$write($entry(false, array('evaluation ungrouped split (before 2026.11.44) (needs grouped train / validation / test split: retrain)')), $entry(false, array('human_ids 9 (needs >= 300)')));
+		$r = gp_config_save(array('signals.clf' => true), 'tester', '203.0.113.9');
+		t_ok('Settings refuses to switch signals.clf on while the live classifier is not eligible, and nothing changes',
+			$r['ok'] === false && ($r['errors']['signals.clf'] ?? '') === 'clf_not_eligible' && empty(gv_cfg_load()['signals']['clf']));
+		$msg = gp_overlay_msg('clf_not_eligible', 'signals.clf');
+		t_ok('the refusal gives the reason (the failed gate lines)', strpos($msg, 'not eligible') !== false && strpos($msg, 'ungrouped split') !== false);
+		$cf = gp_overlay_file_save(json_encode(array_merge(gp_overlay_current(), array('signals.clf' => true))), hash('sha256', gp_overlay_file_raw()), 'tester', '203.0.113.9');
+		t_ok('the overlay file editor refuses the same switch', $cf['ok'] === false && empty(gv_cfg_load()['signals']['clf']));
+		t_ok('saving other settings is not blocked by it', gp_config_save(array('signals.ml' => !gv_cfg_load()['signals']['ml']), 'tester', '203.0.113.9')['ok'] === true);
+		@unlink($snap_path);
+		t_ok('without a snapshot that says the live classifier is eligible, signals.clf is refused too', gp_config_save(array('signals.clf' => true), 'tester', '203.0.113.9')['ok'] === false);
+		// An eligible live classifier: allowed.
+		$write($entry(true, array()), $entry(true, array()));
+		$ok = gp_config_save(array('signals.clf' => true), 'tester', '203.0.113.9');
+		t_ok('with an eligible live classifier signals.clf can be switched on', $ok['ok'] === true && !empty(gv_cfg_load()['signals']['clf']));
+		// On, then the live model is reported not eligible: switching it OFF is never refused; the dashboard warns while it is on.
+		$write($entry(false, array('human_ids 9 (needs >= 300)')), null);
+		$alerts = gp_health_alerts(array('now' => time(), 'redis_up' => true, 'clf_ineligible_on' => true));
+		t_ok('signals.clf on with a non-eligible live classifier is an alert that opens the Models page',
+			(bool)array_filter($alerts, function ($a) { return $a['id'] === 'clf_ineligible' && $a['link'] === 'models'; }));
+		t_ok('switching signals.clf off is never refused', gp_config_save(array('signals.clf' => false), 'tester', '203.0.113.9')['ok'] === true && empty(gv_cfg_load()['signals']['clf']));
+		// Promotion: the candidate must be eligible and carry its Replay; the job carries the time of the Replay that was shown.
+		$write($entry(false, array()), $entry(false, array('human_ids 9 (needs >= 300)')));
+		$g = gp_clf_promotion(gp_model_status());
+		t_ok('a non-eligible candidate cannot be promoted (the reason names the gate)', $g['ok'] === false && strpos($g['reason'], 'human_ids 9') !== false);
+		$write($entry(false, array()), $entry(true, array()));
+		$g = gp_clf_promotion(gp_model_status());
+		t_ok('an eligible candidate with its Replay can be promoted, confirmed on the Replay time', $g['ok'] === true && $g['replay_at'] === '2026-12-09 03:00 UTC');
+		t_ok('the promote job accepts only a well-formed Replay time', gp_job_params('promote_clf', array('replay_at' => '2026-12-09 03:00 UTC'))[0] === true
+			&& gp_job_params('promote_clf', array('replay_at' => '<x>'))[0] === false);
+		$models = gp_model_status(); $clf_labels = array('positives' => 5352, 'humans' => 18, 'needed' => 50, 'sources' => array('honeypot' => 5352, 'refuted_claim' => 0, 'ground_truth' => 0),
+			'has_ids' => true, 'positive_ids' => 8, 'human_ids' => 9, 'sources_ids' => array('honeypot' => 8, 'refuted_claim' => 0, 'ground_truth' => 0),
+			'human_sources' => array('human' => 18, 'ground_truth' => 0), 'human_sources_ids' => array('human' => 9, 'ground_truth' => 0));
+		$confirm_clf = true;
+		ob_start(); require __DIR__ . '/../panel/views/models.php'; $html = ob_get_clean();
+		t_ok('Models page: label counts by identity and by session, per class and source', strpos($html, 'data-clf-label-table="1"') !== false && strpos($html, '>8<') !== false && strpos($html, '5,352') !== false);
+		t_ok('Models page: confusion matrix of the test identities, the human FPR with its 95 % upper bound, marked meaningless', strpos($html, 'data-clf-confusion="1"') !== false
+			&& strpos($html, 'data-fpr-meaningless="1"') !== false && strpos($html, '77.6') !== false);
+		t_ok('Models page: the gates line by line and the behaviour-only model next to the full one', strpos($html, 'data-clf-gates="1"') !== false && strpos($html, gp_t('mdl_behaviour_only')) !== false);
+		t_ok('Models page: the confirmation shows the 7-day Replay and posts its time', strpos($html, 'id="clf-confirm"') !== false && strpos($html, 'data-clf-replay="1"') !== false
+			&& strpos($html, 'name="replay_at" value="2026-12-09 03:00 UTC"') !== false && strpos($html, 'name="confirm" value="1"') !== false);
+		$s = gp_analyzer_defaults();
+		t_ok('the three gate settings exist with their defaults (300, 50, 0.10), bounded, each with a tooltip', $s['clf_min_human_ids'] === 300 && $s['clf_min_bot_ids'] === 50 && $s['clf_max_identity_share'] === 0.1
+			&& gv_overlay_validate('analyzer.clf_min_human_ids', 0)[0] === false && gv_overlay_validate('analyzer.clf_max_identity_share', 1.5)[0] === false
+			&& gp_t('tip_set_analyzer_clf_min_human_ids') !== 'tip_set_analyzer_clf_min_human_ids' && gp_t('tip_set_analyzer_clf_min_bot_ids') !== 'tip_set_analyzer_clf_min_bot_ids'
+			&& gp_t('tip_set_analyzer_clf_max_identity_share') !== 'tip_set_analyzer_clf_max_identity_share');
+	} finally {
+		if ($snap_backup === null) { @unlink($snap_path); } else { file_put_contents($snap_path, $snap_backup); }
+		if ($ov_backup === null) { @unlink(gv_overlay_path()); } else { gp_overlay_write_raw($ov_backup); }
+	}
+})();
+
 if (!$GP_HAS_DOM) {
 	echo "NOTE: ext-dom was unavailable; the DOM-level XSS assertions did not run.\n";
 }

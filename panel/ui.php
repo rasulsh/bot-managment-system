@@ -119,7 +119,83 @@ function gp_clf_labels_html($l) {
 		. '<p class="gp-help">' . gp_e(gp_t('mdl_labels_sources')) . ': ' . gp_e(gp_t('mdl_src_honeypot')) . ' <strong>' . gp_e(gp_num($l['sources']['honeypot'])) . '</strong>, '
 		. gp_e(gp_t('mdl_src_refuted')) . ' <strong>' . gp_e(gp_num($l['sources']['refuted_claim'])) . '</strong>, ' . gp_e(gp_t('mdl_src_truth')) . ' <strong>' . gp_e(gp_num($l['sources']['ground_truth'])) . '</strong>. '
 		. gp_e(gp_t('mdl_labels_humans')) . ': ' . gp_e(gp_num($l['humans'])) . '. ' . gp_docs_link('08-ANALYZER-PHASES.md', 'classifier-labels-how-each-source-is-set-up', 'mdl_labels_howto') . ' <span class="gp-mono gp-ltr">(docs/08-ANALYZER-PHASES.md, "Classifier labels")</span></p>';
+	// Identities next to sessions, per class and per source (2026.11.44): the gates count identities.
+	if (!empty($l['has_ids'])) {
+		$rows = array(
+			array(gp_t('mdl_lbl_bot') . ' - ' . gp_t('mdl_src_honeypot'), $l['sources_ids']['honeypot'], $l['sources']['honeypot']),
+			array(gp_t('mdl_lbl_bot') . ' - ' . gp_t('mdl_src_refuted'), $l['sources_ids']['refuted_claim'], $l['sources']['refuted_claim']),
+			array(gp_t('mdl_lbl_bot') . ' - ' . gp_t('mdl_src_truth'), $l['sources_ids']['ground_truth'], $l['sources']['ground_truth']),
+			array(gp_t('mdl_lbl_bot'), $l['positive_ids'], $l['positives']),
+			array(gp_t('mdl_lbl_human') . ' - ' . gp_t('mdl_src_handshake'), $l['human_sources_ids']['human'], $l['human_sources']['human']),
+			array(gp_t('mdl_lbl_human') . ' - ' . gp_t('mdl_src_truth'), $l['human_sources_ids']['ground_truth'], $l['human_sources']['ground_truth']),
+			array(gp_t('mdl_lbl_human'), $l['human_ids'], $l['humans']),
+		);
+		$h .= '<table class="gp-table" data-clf-label-table="1"><thead><tr><th>' . gp_e(gp_t('mdl_lbl_class')) . '</th><th>' . gp_e(gp_t('mdl_lbl_ids'))
+			. '</th><th>' . gp_e(gp_t('mdl_lbl_sessions')) . '</th></tr></thead><tbody>';
+		foreach ($rows as $r) {
+			$h .= '<tr><td>' . gp_e($r[0]) . '</td><td>' . gp_e(gp_num($r[1])) . '</td><td>' . gp_e(gp_num($r[2])) . '</td></tr>';
+		}
+		$h .= '</tbody></table>';
+	}
 	return $h;
+}
+
+// The honest evaluation of one classifier bundle (2026.11.44), from the snapshot: the gates line by line, the confusion matrix of
+// the test identities, the human false-positive rate with its 95 % upper bound, the behaviour-only model next to it, the
+// time-forward check, and the promotion Replay. A bundle without a grouped evaluation says so and nothing else.
+function gp_clf_eval_html(array $m) {
+	$metrics = isset($m['metrics']) && is_array($m['metrics']) ? $m['metrics'] : array();
+	$gates = isset($m['gates']) && is_array($m['gates']) ? $m['gates'] : array();
+	$h = '<div class="gp-stat-row"><span class="gp-stat-key">' . gp_e(gp_t('mdl_eligible')) . gp_tip('mdl_eligible') . '</span><span class="gp-badge '
+		. (!empty($m['eligible']) ? 'gp-badge-on' : 'gp-badge-bad') . '" data-clf-eligible="' . (!empty($m['eligible']) ? '1' : '0') . '">'
+		. gp_e(!empty($m['eligible']) ? gp_t('mdl_eligible_yes') : gp_t('mdl_eligible_no')) . '</span></div>';
+	if ($gates) {
+		$h .= '<table class="gp-table" data-clf-gates="1"><thead><tr><th>' . gp_e(gp_t('mdl_gate')) . '</th><th>' . gp_e(gp_t('mdl_gate_value'))
+			. '</th><th>' . gp_e(gp_t('mdl_gate_need')) . '</th><th></th></tr></thead><tbody>';
+		foreach ($gates as $g) {
+			if (!is_array($g)) { continue; }
+			$name = (string)($g['name'] ?? '');
+			$label = gp_t('mdl_gate_' . $name);
+			$h .= '<tr><td>' . gp_e($label === 'mdl_gate_' . $name ? $name : $label) . '</td><td class="gp-mono">' . gp_e(is_scalar($g['value'] ?? '') ? (string)$g['value'] : '')
+				. '</td><td class="gp-mono">' . gp_e((string)($g['need'] ?? '')) . '</td><td><span class="gp-badge ' . (!empty($g['ok']) ? 'gp-badge-on' : 'gp-badge-bad') . '">'
+				. gp_e(!empty($g['ok']) ? gp_t('mdl_gate_ok') : gp_t('mdl_gate_fail')) . '</span></td></tr>';
+		}
+		$h .= '</tbody></table>';
+	}
+	if ((int)($metrics['eval_version'] ?? 0) < 2) { return $h; }
+	$parts = array('test' => gp_t('mdl_full_model'), 'behaviour_only' => gp_t('mdl_behaviour_only'));
+	$h .= '<table class="gp-table" data-clf-confusion="1"><thead><tr><th></th><th>' . gp_e(gp_t('mdl_precision')) . '</th><th>' . gp_e(gp_t('mdl_recall'))
+		. '</th><th>tn / fp / fn / tp</th><th>' . gp_e(gp_t('mdl_human_fpr')) . gp_tip('mdl_human_fpr') . '</th></tr></thead><tbody>';
+	foreach ($parts as $k => $label) {
+		$p = isset($metrics[$k]) && is_array($metrics[$k]) ? $metrics[$k] : array();
+		$c = isset($p['confusion']) && is_array($p['confusion']) ? $p['confusion'] : array();
+		$humans = (int)($p['human_ids'] ?? 0);
+		$fpr = sprintf(gp_t('mdl_fpr_fmt'), (int)($c['fp'] ?? 0), $humans, gp_num(100 * (float)($p['human_fpr_upper'] ?? 1), 1));
+		if (empty($p['fpr_meaningful'])) { $fpr .= ' ' . gp_t('mdl_fpr_meaningless'); }
+		$h .= '<tr><td>' . gp_e($label) . '</td><td>' . gp_e(gp_num((float)($p['precision'] ?? 0), 3)) . '</td><td>' . gp_e(gp_num((float)($p['recall'] ?? 0), 3))
+			. '</td><td class="gp-mono">' . gp_e((int)($c['tn'] ?? 0) . ' / ' . (int)($c['fp'] ?? 0) . ' / ' . (int)($c['fn'] ?? 0) . ' / ' . (int)($c['tp'] ?? 0))
+			. '</td><td' . (empty($p['fpr_meaningful']) ? ' data-fpr-meaningless="1"' : '') . '>' . gp_e($fpr) . '</td></tr>';
+	}
+	$h .= '</tbody></table>';
+	$h .= '<p class="gp-help">' . gp_e(sprintf(gp_t('mdl_split_fmt'), (int)($metrics['ids_train'] ?? 0), (int)($metrics['ids_val'] ?? 0), (int)($metrics['ids_test'] ?? 0)));
+	$tf = isset($metrics['time_forward']) && is_array($metrics['time_forward']) ? $metrics['time_forward'] : array();
+	$h .= ' ' . gp_e(!empty($tf['ok'])
+		? sprintf(gp_t('mdl_tf_fmt'), (string)($tf['cut'] ?? '?'), gp_num((float)($tf['precision'] ?? 0), 3), gp_num((float)($tf['recall'] ?? 0), 3), (int)(($tf['confusion']['fp'] ?? 0)), (int)($tf['human_ids'] ?? 0))
+		: sprintf(gp_t('mdl_tf_skip'), (string)($tf['reason'] ?? ''))) . '</p>';
+	return $h;
+}
+
+// The promotion Replay (what this candidate with signals.clf on would have changed over the last 7 days).
+function gp_clf_replay_html($r) {
+	if (!is_array($r)) { return '<p class="gp-help">' . gp_e(gp_t('mdl_no_replay')) . '</p>'; }
+	if (!empty($r['error'])) { return '<p class="gp-help">' . gp_e(gp_t('mdl_no_replay')) . ' <span class="gp-mono gp-ltr">' . gp_e((string)$r['error']) . '</span></p>'; }
+	$moves = array();
+	foreach ((isset($r['movement']) && is_array($r['movement']) ? $r['movement'] : array()) as $k => $v) { $moves[] = $k . ' ' . gp_num((int)$v); }
+	return '<div data-clf-replay="1"><p class="gp-help">' . gp_e(sprintf(gp_t('mdl_replay_fmt'), (int)($r['days'] ?? 7), (string)($r['at'] ?? '?'))) . '</p><ul class="gp-help">'
+		. '<li>' . gp_e(sprintf(gp_t('mdl_replay_ids'), gp_num((int)($r['ids_scored'] ?? 0)), gp_num((int)($r['ids_flagged'] ?? 0)))) . '</li>'
+		. '<li>' . gp_e(sprintf(gp_t('mdl_replay_stricter'), gp_num((int)($r['stricter'] ?? 0)), gp_num((int)($r['considered'] ?? 0)), gp_num((int)($r['ids_stricter'] ?? 0)))) . ($moves ? ' <span class="gp-mono gp-ltr">' . gp_e(implode(', ', $moves)) . '</span>' : '') . '</li>'
+		. '<li>' . gp_e(sprintf(gp_t('mdl_replay_humans'), gp_num((int)($r['human_newly_restricted'] ?? 0)), gp_num((int)($r['human_rows'] ?? 0)), gp_num((int)($r['human_ids_stricter'] ?? 0)))) . '</li>'
+		. '<li>' . gp_e(sprintf(gp_t('mdl_replay_bots'), gp_num((int)($r['bot_newly_caught'] ?? 0)), gp_num((int)($r['bot_rows'] ?? 0)))) . '</li></ul></div>';
 }
 
 function gp_tip($key) {
