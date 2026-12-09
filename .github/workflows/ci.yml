@@ -84,7 +84,7 @@ jobs:
           coverage: none
           # The image CAPTCHA draws with GD (optional at run time: the suites also run the "GD missing" case with GV_CAPTCHA_NO_GD).
           extensions: gd
-      - run: sudo apt-get install -y -qq redis-server
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq redis-server
       - name: guard self-test
         run: php -d display_errors=1 -d error_reporting=-1 scripts/guard-selftest.php
       - name: panel self-test
@@ -132,7 +132,7 @@ jobs:
       - uses: actions/setup-python@v5.3.0
         with:
           python-version: ${{ matrix.python }}
-      - run: sudo apt-get install -y -qq redis-server && (redis-server --daemonize yes --save "" >/dev/null)
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq redis-server && (redis-server --daemonize yes --save "" >/dev/null)
       - run: pip install -r analyzer/requirements.txt
       # selftest.py also runs scripts/decision-parity.php --emit and compares every
       # PHP decision with analyzer/decision.py case by case.
@@ -209,7 +209,7 @@ jobs:
       - uses: actions/setup-node@v4.1.0
         with:
           node-version: '22'
-      - run: sudo apt-get install -y -qq redis-server jq && (redis-server --daemonize yes --save "" >/dev/null)
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq redis-server jq && (redis-server --daemonize yes --save "" >/dev/null)
       - run: pip install -r analyzer/requirements.txt
       - name: dev router + HTTP matrix (incl. nonce replay, PoW, binding, header-independent challenge, Googlebot across a resolver outage)
         run: |

@@ -25,6 +25,7 @@ log() { printf '\n==== %s\n' "$*"; }
 
 install_apache() {
 	command -v apache2 >/dev/null 2>&1 && ls /usr/lib/apache2/modules/libphp*.so >/dev/null 2>&1 && return 0
+	apt-get update -qq   # the runner image's package index can name versions the mirror no longer has (404)
 	DEBIAN_FRONTEND=noninteractive apt-get install -y -qq apache2 libapache2-mod-php >/dev/null
 }
 
@@ -42,7 +43,7 @@ install_ols() {
 
 ensure_redis() {
 	redis-cli ping >/dev/null 2>&1 && return 0
-	command -v redis-server >/dev/null 2>&1 || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq redis-server >/dev/null
+	command -v redis-server >/dev/null 2>&1 || { apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq redis-server >/dev/null; }
 	redis-server --daemonize yes --save "" >/dev/null
 	sleep 1
 }
