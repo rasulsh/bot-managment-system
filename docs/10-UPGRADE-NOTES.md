@@ -2,6 +2,16 @@
 
 What changed in each release and what to do about it. Newest first.
 
+## A dashboard in plain words and rule cards (2026.11.46)
+
+* **What changed:** the dashboard starts with a summary sentence, four cards (all requests, from bots, stopped, browser checks), a *People and bots, per hour* chart (same hour last week, change markers, a click opens the Request log at that hour), *Biggest bots today*, *Where requests come from* and *Needs your attention* with its own buttons; the previous cards are under a collapsed **Details** section ([docs/15](15-DASHBOARD.md#150-the-page-top-to-bottom-20261146)). The Rules page shows filter chips and one card per rule with a plain sentence; the editor has When / Then blocks and *What this rule would catch* on demand ([docs/09](09-ADMIN-PANEL.md#the-rules-page-20261146)). *Pause all protection* moved from the status strip to the page header.
+* **Unchanged:** config keys, setting names, routes, POST fields, log fields, reason codes, CLI commands, `rules.json`. No guard code on the request path changed. The snapshot keeps every key it had and adds `dash.lastweek` and `dash.families`; the row store format is unchanged (no rebuild).
+* **New files (none in the ZIP):** `geo/asn-kinds.txt`, the network kinds you can edit (written with a seed list the first time the dashboard opens, if `geo/` is writable) and `geo/asn-names.json`, the organisation names of the ASN database (written by the next GeoIP compile; until then networks show as `AS12345` or their short name). Both live in `geo/`, which the updater keeps.
+* **Roles:** the Monitoring operator no longer sees the *Pause* / *Resume* button, which the server always refused for that role. No button was added anywhere.
+* **After the update:** the bot families and the dashed line appear with the next snapshot run (every few minutes); the dashed line needs 8 days of logs.
+* **Upgrade:** just update (the ZIP installs with the 2026.11.45 updater; no new folder or file type).
+* **Rollback:** Update page *Roll back* to 2026.11.45. Nothing to migrate; the old dashboard ignores the two new snapshot keys and the two files under `geo/`.
+
 ## Plain words, a grouped menu and design tokens (2026.11.45)
 
 * **What changed:** labels only. The menu has five groups (Overview, Traffic, Protection, Learning, System) and every page, button and setting uses plain words (Test mode, Active, Browser check, Pause all protection, Temporary decisions, What-if test, Change history ...). The full old -> new table is in [docs/09](09-ADMIN-PANEL.md#panel-words-and-the-menu-20261145). New page **Your labels** (`?r=labels`). New colours (design tokens), Test mode pills are amber and Active pills green.

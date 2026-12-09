@@ -79,7 +79,7 @@ sh_="$(curl -sk -D - -o /dev/null -c "$CJ" -b "$CJ" --data-urlencode "csrf=$(log
 check "the session cookie is HttpOnly and SameSite=Lax (never None)" "$(grep -i '^set-cookie: gp_sess=' <<<"$sh_" | grep -qi 'httponly' && grep -i '^set-cookie: gp_sess=' <<<"$sh_" | grep -qi 'samesite=lax' && ! grep -i '^set-cookie: gp_' <<<"$sh_$lh" | grep -qi 'samesite=none' && echo 1 || echo 0)"
 case "$BASE" in https://*) check "...and Secure over https" "$(grep -i '^set-cookie: gp_sess=' <<<"$sh_" | grep -qi '; secure' && echo 1 || echo 0)";; esac
 dash="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=dashboard")"
-check "dashboard is shown after login (session cookie works on this path)" "$(grep -q 'data-chip="kill"' <<<"$dash" && echo 1 || echo 0)"
+check "dashboard is shown after login (session cookie works on this path)" "$(grep -q 'data-chip="mode"' <<<"$dash" && echo 1 || echo 0)"
 cpath="$(awk '$6 ~ /^gp_/ {print $3; exit}' "$JAR")"
 check "the session cookie path is the panel path ($cpath)" "$([ "$cpath" = "$PANEL/" ] && echo 1 || echo 0)"
 

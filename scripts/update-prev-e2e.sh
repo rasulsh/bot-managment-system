@@ -101,7 +101,7 @@ else
 	check "the installed VERSION is $NEW_VERSION and the local settings were not touched" "$([ "$(tr -d '[:space:]' < "$INST/VERSION")" = "$NEW_VERSION" ] && [ "$(cat "$INST/guard/config.local.json")" = '{"mode":"monitor"}' ] && echo 1 || echo 0)"
 	check "the ZIP carries no data/ folder (the updater of the previous release does not know it)" "$(python3 -c 'import sys,zipfile; sys.exit(1 if any(n.split("/",2)[1:2]==["data"] for n in zipfile.ZipFile(sys.argv[1]).namelist()) else 0)' "$WORK/release.zip" && echo 1 || echo 0)"
 	page="$(curl -s -c "$JAR" -b "$JAR" "$URL?r=dashboard")"
-	check "the first request to the NEW code: the administrator is still signed in (the dashboard, not the login page)" "$(has 'data-chip="kill"' "$page")"
+	check "the first request to the NEW code: the administrator is still signed in (the dashboard, not the login page)" "$(has 'data-chip="mode"' "$page")"
 	mode() { stat -c '%a' "$1" 2>/dev/null; }
 	check "the panel's data folder was created at run time: data/ and data/panel/ are 0700 and each has a deny .htaccess" "$([ "$(mode "$INST/data")" = 700 ] && [ "$(mode "$INST/data/panel")" = 700 ] && grep -q 'Require all denied' "$INST/data/.htaccess" 2>/dev/null && grep -q 'Require all denied' "$INST/data/panel/.htaccess" 2>/dev/null && echo 1 || echo 0)"
 	if [ -f "$INST/panel/users.json" ] || [ -f "$INST/data/panel/users.json" ]; then

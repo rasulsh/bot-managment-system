@@ -127,7 +127,7 @@ check "a broken update is rolled back automatically and the result page says so"
 check "...the old version is running again and guard.off is gone" "$([ "$(cat "$INST/VERSION")" = "2026.01.01" ] && [ ! -f "$INST/guard.off" ] && ! grep -q 'function gv_log_policy() {}' "$INST/guard/log.php" && echo 1 || echo 0)"
 check "the operator's labels are untouched by an update that rolled itself back" "$(gt_ok)"
 page="$(curl -s -c "$JAR" -b "$JAR" "$URL?r=dashboard")"
-check "the panel still works after the automatic rollback" "$(has 'data-chip="kill"' "$page")"
+check "the panel still works after the automatic rollback" "$(has 'data-chip="mode"' "$page")"
 audit="$(cat "$INST/data/panel/audit.jsonl" "$INST/panel/audit.jsonl" 2>/dev/null)"        # the trail lives in data/panel (before 2026.11.39: panel/)
 check "the audit trail has the upload, apply, verified, rollback and refusal events" "$([ "$(has 'update_upload' "$audit")" = 1 ] && [ "$(has 'update_apply' "$audit")" = 1 ] && [ "$(has 'update_verified' "$audit")" = 1 ] && [ "$(has 'reauth_failed' "$audit")" = 1 ] && echo 1 || echo 0)"
 

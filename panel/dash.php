@@ -221,3 +221,405 @@ function gp_dash_holdout_empty_html($cfg) {
 	}
 	return gp_e(gp_t('dash_ho_e_wait'));
 }
+
+// ============================================================================ 2026.11.46: the plain-language dashboard (Round 7, PR O2)
+// The top of the dashboard: a summary sentence, four cards, "People and bots, per hour", the biggest bots, where requests come from and
+// what needs attention. Every number comes from the same snapshot as before (the `kpi` and `dash` blocks): nothing here reads a log.
+//   people          = allowed requests that nothing switched off would have acted on (outcome class 'a')
+//   bots let through = requests a switched-off check would have stopped (class 'm', "would be stopped")
+//   bots stopped     = blocked, rate limited and sent to a browser check or CAPTCHA (classes b, r, c, p)
+
+// The 24 h numbers of the four cards and the summary sentence, from the snapshot. Pure.
+function gp_dash_overview(array $snap) {
+	$kpi = isset($snap['kpi']) && is_array($snap['kpi']) ? $snap['kpi'] : array();
+	$cur = isset($kpi['cur']) && is_array($kpi['cur']) ? $kpi['cur'] : array();
+	$prev = isset($kpi['prev']) && is_array($kpi['prev']) ? $kpi['prev'] : array();
+	$dash = gp_dash_block($snap);
+	$o = array('has' => ($cur !== array()), 'requests' => (int)($cur['requests'] ?? 0), 'prev_requests' => isset($prev['requests']) ? (int)$prev['requests'] : null,
+		'people' => 0, 'bots' => 0, 'bots_pass' => 0, 'bots_stop' => 0, 'would' => (int)($cur['would_act'] ?? 0),
+		'blocked' => (int)($cur['blocked'] ?? 0), 'limited' => (int)($cur['limited'] ?? 0), 'failed' => 0, 'stopped' => 0);
+	$hn = 0;
+	foreach ((isset($dash['hours']) ? $dash['hours'] : array()) as $b) {
+		$hn += (int)($b['n'] ?? 0);
+		$o['people'] += (int)($b['a'] ?? 0);
+		$o['bots_pass'] += (int)($b['m'] ?? 0);
+		$o['bots_stop'] += (int)($b['b'] ?? 0) + (int)($b['r'] ?? 0) + (int)($b['c'] ?? 0) + (int)($b['p'] ?? 0);
+	}
+	$o['bots'] = $o['bots_pass'] + $o['bots_stop'];
+	if (!$o['has'] && $hn > 0) { $o['has'] = true; $o['requests'] = $hn; }
+	$fn = isset($dash['funnel']) && is_array($dash['funnel']) ? $dash['funnel'] : array();
+	foreach (array('js', 'captcha') as $lv) { $o['failed'] += (int)($fn[$lv]['failed'] ?? 0); }
+	$o['stopped'] = $o['blocked'] + $o['limited'] + $o['failed'];
+	// The bot share is over the requests the chart counts (the same rows), so it never goes above 100 %.
+	$o['bot_share'] = $hn > 0 ? $o['bots'] / $hn : 0.0;
+	return $o;
+}
+
+// "About 1 in 4 came from bots (66,173)." and friends. Pure.
+function gp_dash_bot_phrase($requests, $bots, $share) {
+	$requests = (int)$requests; $bots = (int)$bots; $share = (float)$share;
+	if ($bots <= 0) { return gp_t('dash_sum_bots_none'); }
+	if ($requests < 100) { return sprintf(gp_t($bots === 1 ? 'dash_sum_bots_n1' : 'dash_sum_bots_n'), gp_num($bots)); }
+	if ($share < 0.01) { return sprintf(gp_t('dash_sum_bots_few'), gp_num($bots)); }
+	if ($share <= 0.5) { return sprintf(gp_t('dash_sum_bots_1in'), gp_num(max(2, (int)round(1 / $share))), gp_num($bots)); }
+	$tenths = (int)round($share * 10);
+	if ($share < 0.95 && $tenths < 10) { return sprintf(gp_t('dash_sum_bots_in10'), gp_num($tenths), gp_num($bots)); }
+	return sprintf(gp_t('dash_sum_bots_most'), gp_num($bots));
+}
+
+// The summary sentence: array(text, attention text). The attention part is separate so the page can link it to the attention section.
+// $attention = null leaves it out (the Demo role does not see alerts). Pure.
+function gp_dash_summary(array $ov, $attention = null) {
+	$parts = array();
+	if (empty($ov['has']) || (int)$ov['requests'] <= 0) {
+		$parts[] = gp_t('dash_sum_none');
+	} else {
+		$n = (int)$ov['requests'];
+		$parts[] = sprintf(gp_t($n === 1 ? 'dash_sum_req1' : 'dash_sum_req'), gp_num($n));
+		$parts[] = gp_dash_bot_phrase($n, (int)$ov['bots'], (float)$ov['bot_share']);
+		$s = (int)$ov['stopped'];
+		$parts[] = $s === 0 ? gp_t('dash_sum_stop_none') : sprintf(gp_t($s === 1 ? 'dash_sum_stop1' : 'dash_sum_stop'), gp_num($s));
+	}
+	$att = '';
+	if ($attention !== null) {
+		$a = (int)$attention;
+		$att = $a === 0 ? gp_t('dash_sum_att_none') : sprintf(gp_t($a === 1 ? 'dash_sum_att1' : 'dash_sum_att'), gp_num($a));
+	}
+	return array(implode(' ', $parts), $att);
+}
+
+// The mode pill: array(css class, text). "Active", or "Test mode - only N rules and M block lists are active". Pure.
+function gp_dash_mode_pill(array $pm, array $rules, array $lists) {
+	if (($pm['mode'] ?? '') === 'enforcing') { return array('gp-badge-on', gp_t('dash_pill_active')); }
+	$nr = 0; $nl = 0;
+	foreach ($rules as $r) { if (!empty($r['enabled']) && ($r['mode'] ?? '') === 'enforce' && ($r['action'] ?? '') !== 'log') { $nr++; } }
+	foreach ($lists as $l) { if (!empty($l['enabled']) && ($l['mode'] ?? '') === 'enforce' && ($l['type'] ?? '') === 'block') { $nl++; } }
+	if ($nr === 0 && $nl === 0) { return array('gp-badge-warn', gp_t('dash_pill_test_none')); }
+	return array('gp-badge-warn', sprintf(gp_t('dash_pill_test'), gp_num($nr), gp_t($nr === 1 ? 'dash_pill_rule' : 'dash_pill_rules'),
+		gp_num($nl), gp_t($nl === 1 ? 'dash_pill_list' : 'dash_pill_lists')));
+}
+
+// The browser check card: array(state on|off|share, text). Pure.
+function gp_dash_check_state(array $cfg, array $pm) {
+	if (!empty($pm['forced']) || empty($cfg['enforce']['challenge'])) { return array('off', gp_t('dash_chk_off')); }
+	if (($pm['share'] ?? null) !== null) { return array('share', gp_num((int)$pm['share']) . ' %'); }
+	return array('on', gp_t('dash_chk_on'));
+}
+
+// ---------------------------------------------------------------------------- networks: names and kinds
+// Names come from the GeoIP ASN database (geo/asn-names.json, written by the GeoIP build); kinds and short names from a small text file the
+// operator can edit, geo/asn-kinds.txt ("AS number,kind,short name"). The file lives next to the GeoIP data, which updates never touch; when
+// it is missing the panel writes the seed below once (best effort) and uses the seed meanwhile. Unknown networks show as "AS12345".
+
+function gp_asn_kinds_seed() {
+	return array(197207 => array('mobile', 'MCI'), 44244 => array('mobile', 'Irancell'), 57218 => array('mobile', 'Rightel'),
+		58224 => array('home', 'Iran Telecom'), 24940 => array('datacentre', 'Hetzner'), 16276 => array('datacentre', 'OVH'),
+		14061 => array('datacentre', 'DigitalOcean'), 16509 => array('datacentre', 'Amazon'), 8075 => array('datacentre', 'Microsoft'),
+		396982 => array('datacentre', 'Google Cloud'), 202468 => array('datacentre', 'ArvanCloud'));
+}
+
+function gp_asn_kinds_seed_text() {
+	$t = "# Network kinds for the dashboard's \"Where requests come from\" card.\n# One network per line: AS number,kind,short name. Kinds: mobile, home, datacentre.\n";
+	foreach (gp_asn_kinds_seed() as $asn => $d) { $t .= $asn . ',' . $d[0] . ',' . $d[1] . "\n"; }
+	return $t;
+}
+
+function gp_asn_kinds_path() { return gv_geo_dir() . '/asn-kinds.txt'; }
+
+// The kind word as typed -> mobile | home | datacentre | '' (unknown). Pure.
+function gp_asn_kind_norm($k) {
+	$k = strtolower(preg_replace('/[\s_-]+/', '', (string)$k));
+	if (in_array($k, array('mobile', 'cellular', 'cell'), true)) { return 'mobile'; }
+	if (in_array($k, array('home', 'homeinternet', 'fixed', 'broadband', 'isp', 'residential'), true)) { return 'home'; }
+	if (in_array($k, array('datacentre', 'datacenter', 'dc', 'hosting', 'cloud', 'server'), true)) { return 'datacentre'; }
+	return '';
+}
+
+// "197207,mobile,MCI" lines -> array(asn => array(kind, short name)). Comments (#) and broken lines are skipped. Pure.
+function gp_asn_kinds_parse($text) {
+	$out = array();
+	foreach (preg_split('/\R/', (string)$text) as $line) {
+		$line = trim($line);
+		if ($line === '' || $line[0] === '#') { continue; }
+		$p = array_map('trim', explode(',', $line, 3));
+		$asn = (int)preg_replace('/^AS/i', '', $p[0]);
+		if ($asn <= 0 || $asn > 4294967295) { continue; }
+		$name = isset($p[2]) ? substr(preg_replace('/[\x00-\x1F\x7F]/', '', $p[2]), 0, 40) : '';
+		$out[$asn] = array(gp_asn_kind_norm($p[1] ?? ''), $name);
+	}
+	return $out;
+}
+
+function gp_asn_kinds($forget = false) {
+	static $cache = null;
+	if ($forget) { $cache = null; }
+	if ($cache !== null) { return $cache; }
+	$path = gp_asn_kinds_path();
+	if (is_file($path)) {
+		$t = @file_get_contents($path, false, null, 0, 262144);
+		return $cache = ($t === false ? gp_asn_kinds_seed() : gp_asn_kinds_parse($t));
+	}
+	if (is_dir(dirname($path)) && is_writable(dirname($path))) { @file_put_contents($path, gp_asn_kinds_seed_text(), LOCK_EX); }
+	return $cache = gp_asn_kinds_seed();
+}
+
+function gp_asn_names($forget = false) {
+	static $cache = null;
+	if ($forget) { $cache = null; }
+	if ($cache !== null) { return $cache; }
+	$f = gv_geo_dir() . '/asn-names.json';
+	$t = is_file($f) ? @file_get_contents($f, false, null, 0, 16777216) : false;
+	$j = is_string($t) ? json_decode($t, true) : null;
+	return $cache = (is_array($j) && isset($j['names']) && is_array($j['names'])) ? $j['names'] : array();
+}
+
+// One network: array(label, kind, organisation). The short name from the kinds file wins, then the database's organisation, then "AS12345".
+// Pure when $names and $kinds are given.
+function gp_asn_info($asn, ?array $names = null, ?array $kinds = null) {
+	$asn = (int)$asn;
+	$names = $names === null ? gp_asn_names() : $names;
+	$kinds = $kinds === null ? gp_asn_kinds() : $kinds;
+	$org = isset($names[(string)$asn]) && is_string($names[(string)$asn]) ? $names[(string)$asn] : '';
+	$k = isset($kinds[$asn]) ? $kinds[$asn] : array('', '');
+	$label = $k[1] !== '' ? $k[1] : ($org !== '' ? $org : 'AS' . $asn);
+	return array($label, $k[0], $org);
+}
+
+// ---------------------------------------------------------------------------- change markers on the chart
+// From the change history (the audit trail): a rule or list switched to Active / Test mode, an update applied, settings saved, protection
+// paused or resumed. One marker per kind per hour. Returns a list of array(ts, kind, label), oldest first. Pure.
+function gp_dash_events(array $audit, $from, $to) {
+	$out = array(); $seen = array();
+	foreach ($audit as $e) {
+		if (!is_array($e)) { continue; }
+		$ts = (int)($e['ts'] ?? 0);
+		if ($ts < (int)$from || $ts > (int)$to) { continue; }
+		$ev = (string)($e['event'] ?? '');
+		$old = $e['old'] ?? null; $new = $e['new'] ?? null;
+		$kind = ''; $label = '';
+		if (($ev === 'rule_update' || $ev === 'rule_create') && is_array($new) && isset($new['mode'])
+			&& (!is_array($old) ? $new['mode'] === 'enforce' : (($old['mode'] ?? '') !== $new['mode']))) {
+			$kind = 'rule';
+			$label = sprintf(gp_t($new['mode'] === 'enforce' ? 'dash_ev_rule_on' : 'dash_ev_rule_test'), (string)($new['name'] ?? $e['key'] ?? ''));
+		} elseif ($ev === 'iplist' && is_array($old) && is_array($new) && isset($old['mode'], $new['mode']) && $old['mode'] !== $new['mode']) {
+			$kind = 'list';
+			$label = sprintf(gp_t($new['mode'] === 'enforce' ? 'dash_ev_list_on' : 'dash_ev_list_test'), (string)($new['name'] ?? $e['key'] ?? ''));
+		} elseif ($ev === 'update_apply') {
+			$kind = 'update'; $label = gp_t('dash_ev_update');
+		} elseif ($ev === 'config' || $ev === 'config_file' || $ev === 'config_reset') {
+			$kind = 'settings'; $label = gp_t('dash_ev_settings');
+		} elseif ($ev === 'killswitch') {
+			$kind = 'kill'; $label = gp_t(!empty($new) ? 'dash_ev_paused' : 'dash_ev_resumed');
+		}
+		if ($kind === '') { continue; }
+		$slot = $kind . ':' . intdiv($ts, 3600) . ($kind === 'rule' || $kind === 'list' ? ':' . $label : '');
+		if (isset($seen[$slot])) { continue; }
+		$seen[$slot] = true;
+		$out[] = array($ts, $kind, $label);
+	}
+	usort($out, function ($a, $b) { return $a[0] <=> $b[0]; });
+	return $out;
+}
+
+// The short label drawn on the chart (the full one is in the list under it and in the marker's title).
+function gp_dash_event_short($label, $max = 22) {
+	$label = (string)$label;
+	if (function_exists('mb_strlen') ? mb_strlen($label, 'UTF-8') <= $max : strlen($label) <= $max) { return $label; }
+	return rtrim(function_exists('mb_substr') ? mb_substr($label, 0, $max - 1, 'UTF-8') : substr($label, 0, $max - 1)) . "\u{2026}";
+}
+
+// The Request log at one hour (the bar a click opens).
+function gp_dash_hour_link($t) {
+	return 'index.php?r=logs&amp;date=' . date('Ymd', (int)$t) . '&amp;t=' . date('H:00', (int)$t);
+}
+
+// "People and bots, per hour": stacked bars (people, bots let through, bots stopped), a dashed line for the same hour last week (24 h view
+// only), event markers, and one link per hour to the Request log ($links false: no links, the Demo role). Each hour carries its numbers in
+// data attributes for the tooltip (the inline script of gp_dash_chart_script) and in a <title> without the script. $lastweek: 24 totals or array().
+function gp_dash_people_chart(array $buckets, array $lastweek, array $events, $days, $uid, $links = true, $now = null) {
+	if (!$buckets) { return ''; }
+	$now = $now === null ? time() : (int)$now;
+	$W = 960; $H = 300; $L = 46; $R = 12; $T = 34; $B = 30;
+	$pw = $W - $L - $R; $ph = $H - $T - $B;
+	$n = count($buckets);
+	$lw = (!$days && count($lastweek) === $n) ? array_values($lastweek) : array();
+	$partial_i = ((int)$buckets[$n - 1]['t'] === intdiv($now, 3600) * 3600) ? $n - 1 : -1;
+	$max = 1;
+	foreach ($buckets as $b) { $max = max($max, (int)($b['n'] ?? 0)); }
+	foreach ($lw as $v) { $max = max($max, (int)$v); }
+	$top = gp_dash_nice_max($max);
+	$slot = $pw / $n;
+	$bw = max(1.0, $slot * ($days ? 0.8 : 0.66));
+	$u = gp_e($uid);
+	$svg = '<svg class="gp-dchart gp-pchart" viewBox="0 0 ' . $W . ' ' . $H . '" role="img" aria-labelledby="pch-t-' . $u . '" data-pchart="' . $u . '">'
+		. '<title id="pch-t-' . $u . '">' . gp_e(gp_t($days ? 'dash_pc_title_7d' : 'dash_pc_title_24h')) . '</title>';
+	foreach (array(0, 0.25, 0.5, 0.75, 1) as $f) {
+		$y = $T + $ph - $ph * $f;
+		$svg .= '<line x1="' . $L . '" x2="' . ($W - $R) . '" y1="' . round($y, 1) . '" y2="' . round($y, 1) . '" class="gp-dchart-grid"/>'
+			. '<text x="' . ($L - 6) . '" y="' . round($y + 3.5, 1) . '" class="gp-dchart-tick" text-anchor="end">' . gp_e(gp_dash_short($top * $f)) . '</text>';
+	}
+	$svg .= '<text x="2" y="12" class="gp-dchart-unit">' . gp_e(gp_t('dash_main_unit')) . '</text>';
+	$prev_day = '';
+	$line = array();
+	$t0 = (int)$buckets[0]['t'];
+	foreach ($buckets as $i => $b) {
+		$x = $L + $i * $slot + ($slot - $bw) / 2;
+		$t = (int)$b['t'];
+		$people = (int)($b['a'] ?? 0);
+		$pass = (int)($b['m'] ?? 0);
+		$stop = (int)($b['b'] ?? 0) + (int)($b['r'] ?? 0) + (int)($b['c'] ?? 0) + (int)($b['p'] ?? 0);
+		$when = date($days ? 'D M j, H:00' : 'H:00', $t) . '–' . date('H:00', $t + 3600);
+		$lwv = $lw ? (int)$lw[$i] : null;
+		$title = $when . ($i === $partial_i ? ' (' . gp_t('dash_chart_partial') . ')' : '') . ': ' . gp_t('dash_pc_people') . ' ' . gp_num($people) . ', '
+			. gp_t('dash_pc_pass') . ' ' . gp_num($pass) . ', ' . gp_t('dash_pc_stop') . ' ' . gp_num($stop)
+			. ($lwv !== null ? ', ' . gp_t('dash_pc_lastweek') . ' ' . gp_num($lwv) : '');
+		$attrs = ' class="gp-pc-hour' . ($i === $partial_i ? ' gp-pc-partial' : '') . '" data-when="' . gp_e($when) . '" data-people="' . $people . '" data-pass="' . $pass . '" data-stop="' . $stop . '"'
+			. ($lwv !== null ? ' data-lw="' . $lwv . '"' : '') . ($i === $partial_i ? ' data-partial="1"' : '');
+		$svg .= $links ? '<a href="' . gp_dash_hour_link($t) . '"' . $attrs . ($days ? ' tabindex="-1"' : '') . ' aria-label="' . gp_e($title) . '">' : '<g' . $attrs . '>';
+		$svg .= '<title>' . gp_e($title) . '</title>';
+		// A transparent full-height target, so a thin or empty hour is still easy to hover, tap or click.
+		$svg .= '<rect x="' . round($L + $i * $slot, 2) . '" y="' . $T . '" width="' . round($slot, 2) . '" height="' . $ph . '" class="gp-pc-hit"/>';
+		$y = $T + $ph;
+		foreach (array(array($people, 'people'), array($pass, 'pass'), array($stop, 'stop')) as $seg) {
+			if ($seg[0] <= 0) { continue; }
+			$h = $ph * $seg[0] / $top;
+			$y -= $h;
+			$svg .= '<rect x="' . round($x, 2) . '" y="' . round($y, 2) . '" width="' . round($bw, 2) . '" height="' . round($h, 2) . '" class="gp-pc-' . $seg[1] . '"/>';
+		}
+		$svg .= $links ? '</a>' : '</g>';
+		if ($lwv !== null) { $line[] = round($x + $bw / 2, 2) . ',' . round($T + $ph - $ph * $lwv / $top, 2); }
+		$lab = '';
+		if ($days) { $d = date('M j', $t); if ($d !== $prev_day && date('G', $t) === '0' && $i < $n - 6) { $lab = $d; } if ($d !== $prev_day) { $prev_day = $d; } }
+		elseif ($i % 4 === 0 && $i < $n - 2) { $lab = date('H:00', $t); }
+		if ($i === $partial_i) { $lab = gp_t('dash_now'); }
+		if ($lab !== '') { $svg .= '<text x="' . round($x + $bw / 2, 1) . '" y="' . ($H - 10) . '" class="gp-dchart-tick' . ($i === $partial_i ? ' gp-dchart-now' : '') . '" text-anchor="middle">' . gp_e($lab) . '</text>'; }
+	}
+	if (count($line) > 1) { $svg .= '<polyline points="' . implode(' ', $line) . '" class="gp-pc-lastweek"/>'; }
+	// Event markers: a dashed rule at the hour and a short label above the plot; labels that would touch move to a second row.
+	$last_x = array(-1000, -1000);
+	foreach ($events as $ev) {
+		$i = intdiv((int)$ev[0] - $t0, 3600);
+		if ($i < 0 || $i >= $n) { continue; }
+		$x = round($L + ($i + 0.5) * $slot, 1);
+		$row = ($x - $last_x[0] >= 150) ? 0 : (($x - $last_x[1] >= 150) ? 1 : 0);
+		$last_x[$row] = $x;
+		$ty = $row === 0 ? 22 : 32;
+		$anchor = $x > $W - 140 ? 'end' : 'start';
+		$svg .= '<g class="gp-pc-event" data-event="' . gp_e($ev[1]) . '"><title>' . gp_e(date('H:i', (int)$ev[0]) . ' ' . $ev[2]) . '</title>'
+			. '<line x1="' . $x . '" x2="' . $x . '" y1="' . ($ty + 2) . '" y2="' . ($T + $ph) . '" class="gp-pc-event-line"/>'
+			. '<circle cx="' . $x . '" cy="' . ($ty + 2) . '" r="3" class="gp-pc-event-dot"/>'
+			. '<text x="' . ($anchor === 'start' ? $x + 5 : $x - 5) . '" y="' . $ty . '" class="gp-pc-event-text" text-anchor="' . $anchor . '">' . gp_e(gp_dash_event_short($ev[2])) . '</text></g>';
+	}
+	return $svg . '</svg>';
+}
+
+function gp_dash_people_legend($with_lastweek, $with_events) {
+	$h = '<ul class="gp-dlegend gp-pc-legend">'
+		. '<li><span class="gp-dlegend-sw gp-pc-sw-people"></span>' . gp_e(gp_t('dash_pc_people')) . '</li>'
+		. '<li><span class="gp-dlegend-sw gp-pc-sw-pass"></span>' . gp_e(gp_t('dash_pc_pass')) . '</li>'
+		. '<li><span class="gp-dlegend-sw gp-pc-sw-stop"></span>' . gp_e(gp_t('dash_pc_stop')) . '</li>';
+	if ($with_lastweek) { $h .= '<li><span class="gp-pc-sw-lastweek"></span>' . gp_e(gp_t('dash_pc_lastweek')) . '</li>'; }
+	if ($with_events) { $h .= '<li><span class="gp-pc-sw-event"></span>' . gp_e(gp_t('dash_pc_events')) . '</li>'; }
+	return $h . '</ul>';
+}
+
+// ---------------------------------------------------------------------------- biggest bots
+// The status of a bot family from its counts: array(code, css class, lang key). stopped / would / allowed, whichever is largest. Pure.
+function gp_dash_family_status(array $f) {
+	$a = (int)($f[2] ?? 0); $s = (int)($f[3] ?? 0); $m = (int)($f[4] ?? 0);
+	if ($s >= $m && $s >= $a && $s > 0) { return array('stopped', 'gp-badge-bad', 'dash_fam_stopped'); }
+	if ($m >= $a && $m > 0) { return array('would', 'gp-badge-warn', 'dash_fam_would'); }
+	return array('allowed', 'gp-badge-off', 'dash_fam_allowed');
+}
+
+// The Request log of one bot family: the browser-name text it was grouped by (a rule value, a tool name, "Chrome/120").
+function gp_dash_family_link(array $f) {
+	$q = (string)($f[7] ?? '');
+	return 'index.php?r=logs' . ($q !== '' ? '&amp;ua=' . gp_u($q) : '');
+}
+
+// The attention items: the open alerts in plain words, each with the buttons that fix it. array(alert, text, buttons) where a button is
+// array('link', label, href) or array('post', label, route, fields, confirm). Buttons the role may not use are left out. Pure.
+function gp_dash_attention(array $alerts, $role) {
+	$out = array();
+	foreach ($alerts as $al) {
+		$id = (string)($al['id'] ?? '');
+		$key = (string)($al['key'] ?? '');
+		$plain = gp_t('att_' . $key);
+		$text = $plain !== 'att_' . $key ? sprintf($plain, (string)($al['detail'] ?? '')) : gp_t($key) . (($al['detail'] ?? '') !== '' ? ' — ' . $al['detail'] : '');
+		$btn = array();
+		if (strncmp($id, 'feed_failing_', 13) === 0 && gp_acl_allows($role, 'iplists', 'POST')) {
+			$fid = substr($id, 13);
+			$btn[] = array('post', gp_t('att_retry'), 'iplists', array('do' => 'feed_update', 'id' => $fid), '');
+			$btn[] = array('post', gp_t('att_remove_list'), 'iplists', array('do' => 'feed_delete', 'id' => $fid), gp_t('att_remove_list_ask'));
+		}
+		if ($id === 'clf_ineligible' && gp_acl_allows($role, 'labels', 'GET')) { $btn[] = array('link', gp_t('att_mark_customers'), 'index.php?r=labels'); }
+		$link = (string)($al['link'] ?? '');
+		if ($link !== '' && gp_acl_allows($role, preg_split('/[&#]/', $link)[0], 'GET')) { $btn[] = array('link', gp_t('al_open'), 'index.php?r=' . $link); }
+		$out[] = array($al, $text, $btn);
+	}
+	return $out;
+}
+
+// The chart tooltip: plain, about 2 KB, printed only by the dashboard views (the panel serves no .js files: assets/ is css and fonts only).
+// Progressive enhancement: without it every hour still has its <title>, its link, and the numbers table under the chart.
+// Mouse: hover shows the numbers, a click follows the link. Touch: the first tap shows the numbers (with a link), a second tap follows it.
+// Keyboard: focus shows them; Esc hides them.
+function gp_dash_chart_script() {
+	return <<<'JS'
+<script data-gp="dash-chart">
+(function () {
+	'use strict';
+	var L = document.getElementById('gp-pc-words');
+	if (!L) { return; }
+	var W = JSON.parse(L.textContent || '{}');
+	var touch = false, shown = null;
+	var fmt = function (n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); };
+	var tip = function (wrap) {
+		var t = wrap.querySelector('.gp-pc-tip');
+		if (!t) { t = document.createElement('div'); t.className = 'gp-pc-tip'; t.setAttribute('role', 'status'); t.hidden = true; wrap.appendChild(t); }
+		return t;
+	};
+	var hide = function () { document.querySelectorAll('.gp-pc-tip').forEach(function (t) { t.hidden = true; }); if (shown) { shown.classList.remove('gp-pc-on'); } shown = null; };
+	var show = function (h) {
+		var wrap = h.closest('.gp-pchart-wrap'); if (!wrap) { return; }
+		var t = tip(wrap), d = h.dataset, rows = [[W.people, d.people], [W.pass, d.pass], [W.stop, d.stop]];
+		if (d.lw !== undefined) { rows.push([W.lastweek, d.lw]); }
+		t.textContent = '';
+		var b = document.createElement('b'); b.textContent = d.when + (d.partial ? ' (' + W.partial + ')' : ''); t.appendChild(b);
+		var dl = document.createElement('dl');
+		rows.forEach(function (r) { var dt = document.createElement('dt'); dt.textContent = r[0]; var dd = document.createElement('dd'); dd.textContent = fmt(r[1]); dl.appendChild(dt); dl.appendChild(dd); });
+		t.appendChild(dl);
+		var href = h.getAttribute('href');
+		if (href) { var a = document.createElement('a'); a.href = href; a.textContent = W.open; t.appendChild(a); }
+		t.hidden = false;
+		var wr = wrap.getBoundingClientRect(), hr = h.getBoundingClientRect();
+		var x = hr.left - wr.left + wrap.scrollLeft + hr.width / 2 - t.offsetWidth / 2;
+		t.style.left = Math.max(wrap.scrollLeft, Math.min(x, wrap.scrollLeft + wr.width - t.offsetWidth)) + 'px';
+		t.style.top = Math.max(0, hr.top - wr.top - t.offsetHeight + 24) + 'px';
+		if (shown) { shown.classList.remove('gp-pc-on'); }
+		shown = h; h.classList.add('gp-pc-on');
+	};
+	document.querySelectorAll('.gp-pc-hour').forEach(function (h) {
+		h.addEventListener('pointerdown', function (e) { touch = e.pointerType !== 'mouse'; });
+		h.addEventListener('mouseenter', function () { if (!touch) { show(h); } });
+		h.addEventListener('focus', function () { show(h); });
+		h.addEventListener('click', function (e) { if (touch && shown !== h) { e.preventDefault(); show(h); } });
+	});
+	document.querySelectorAll('.gp-pchart-wrap').forEach(function (w) {
+		w.scrollLeft = w.scrollWidth;          // a narrow screen scrolls the chart: start at the latest hours
+		w.addEventListener('mouseleave', function () { if (!touch) { hide(); } });
+	});
+	document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { hide(); } });
+	document.addEventListener('click', function (e) { if (shown && !e.target.closest('.gp-pc-hour') && !e.target.closest('.gp-pc-tip')) { hide(); } });
+})();
+</script>
+JS;
+}
+
+// The words the tooltip uses, as JSON in a data block (the script itself has no strings).
+function gp_dash_chart_words() {
+	$w = array('people' => gp_t('dash_pc_people'), 'pass' => gp_t('dash_pc_pass'), 'stop' => gp_t('dash_pc_stop'), 'lastweek' => gp_t('dash_pc_lastweek'),
+		'partial' => gp_t('dash_chart_partial'), 'open' => gp_t('dash_pc_open'));
+	return '<script type="application/json" id="gp-pc-words">' . json_encode($w, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . '</script>';
+}

@@ -571,3 +571,129 @@ function gp_rule_from_ua($ua) {
 	}
 	return $rule;
 }
+
+// ============================================================================ 2026.11.46: rules in plain words (Round 7, PR O2)
+
+// A list of values in a sentence, each one bold: "A", "A or B", "A, B or C", "A, B, C and 11 more". HTML (every value escaped). Pure.
+function gp_rule_values_html(array $vals, $map = null) {
+	$vals = array_values(array_map('strval', $vals));
+	$show = array();
+	foreach (array_slice($vals, 0, 3) as $v) {
+		$t = $map ? $map($v) : ($v === GV_RULE_EMPTY ? gp_t('rules_s_empty') : $v);
+		$show[] = '<b>' . gp_e(strlen($t) > 60 ? substr($t, 0, 57) . '...' : $t) . '</b>';
+	}
+	$n = count($vals);
+	if ($n > 3) { return implode(', ', $show) . ' ' . gp_e(sprintf(gp_t('rules_s_more'), gp_num($n - 3))); }
+	if ($n <= 1) { return implode('', $show); }
+	return implode(', ', array_slice($show, 0, -1)) . ' ' . gp_e(gp_t('rules_s_or')) . ' ' . $show[$n - 1];
+}
+
+// One condition as a phrase: "whose browser name contains ...", "on pages that start with ...", "from ...", "on the network ...". HTML. Pure.
+function gp_rule_cond_phrase($field, $cond) {
+	if (!is_array($cond) || empty($cond['values'])) { return ''; }
+	$neg = (($cond['op'] ?? 'include') === 'exclude') ? '_not' : '';
+	if ($field === 'ua') {
+		$type = in_array($cond['type'] ?? '', gv_rule_ua_types(), true) ? $cond['type'] : 'contains';
+		return sprintf(gp_rule_words('rules_s_ua_' . $type . $neg), gp_rule_values_html($cond['values']));
+	}
+	if ($field === 'path') { return sprintf(gp_rule_words('rules_s_path' . $neg), gp_rule_values_html($cond['values'])); }
+	if ($field === 'country') { return sprintf(gp_rule_words('rules_s_country' . $neg), gp_rule_values_html($cond['values'])); }
+	if ($field === 'asn') {
+		$names = function_exists('gp_asn_names') ? gp_asn_names() : array();
+		$kinds = function_exists('gp_asn_kinds') ? gp_asn_kinds() : array();
+		return sprintf(gp_rule_words('rules_s_asn' . $neg), gp_rule_values_html($cond['values'], function ($v) use ($names, $kinds) {
+			$i = function_exists('gp_asn_info') ? gp_asn_info((int)$v, $names, $kinds) : array('AS' . (int)$v);
+			return $i[0] === 'AS' . (int)$v ? $i[0] : $i[0] . ' (AS' . (int)$v . ')';
+		}));
+	}
+	return '';
+}
+
+// The whole rule as one sentence: "Block visitors whose browser name contains A, B, C and 11 more." HTML. Pure.
+function gp_rule_sentence(array $rule) {
+	$who = array();
+	foreach (array('ua', 'path', 'country', 'asn') as $f) {
+		$p = gp_rule_cond_phrase($f, $rule[$f] ?? null);
+		if ($p !== '') { $who[] = $p; }
+	}
+	$visitors = $who ? gp_e(gp_t('rules_s_visitors')) . ' ' . implode(' ' . gp_e(gp_t('rules_s_and')) . ' ', $who) : gp_e(gp_t('rules_s_everyone'));
+	$act = in_array($rule['action'] ?? '', gv_rule_actions(), true) ? $rule['action'] : 'block';
+	return sprintf(gp_rule_words('rules_s_act_' . $act), $visitors) . '.';
+}
+
+// A sentence template from lang.php as HTML: escaped, then **word** made bold. The %s stays for sprintf.
+function gp_rule_words($key) {
+	return preg_replace('/\*\*(.+?)\*\*/', '<b>$1</b>', gp_e(gp_t($key)));
+}
+
+// "What this rule would catch" (on demand only: the editor's button): the last 7 days of the request log, read with the same time and
+// byte budget as the User-Agent preview (panel/uarule.php), plain and compressed days. Requests in 7 d and 24 h, addresses, how many of
+// the matched User-Agents look like a real browser, and the top five User-Agents. A verified crawler that the rule skips is not counted.
+function gp_rules_catch(array $rule, $now = null, $budget_s = null, $budget_b = null) {
+	$now = $now === null ? time() : (int)$now;
+	$budget_s = $budget_s === null ? GP_UA_SCAN_SECONDS : (float)$budget_s;
+	$budget_b = $budget_b === null ? GP_UA_SCAN_BYTES : (int)$budget_b;
+	$out = array('requests7' => 0, 'requests24' => 0, 'ips7' => 0, 'uas' => 0, 'browser_uas' => 0, 'top' => array(), 'complete' => true,
+		'scanned_bytes' => 0, 'seconds' => 0.0, 'geo_none' => 0);
+	$t0 = microtime(true);
+	$cut7 = $now - 7 * 86400; $cut24 = $now - 86400;
+	$ips = array(); $uas = array();
+	$skip_bots = !empty($rule['skip_verified_bots']) || ($rule['action'] ?? '') === 'captcha';
+	$geo = !empty($rule['country']) || !empty($rule['asn']);
+	for ($i = 0; $i < 8; $i++) {
+		$f = gp_logp_find(date('Ymd', $now - $i * 86400));
+		if (!$f) { continue; }
+		$gen = $f['gz'] ? gp_logp_gen_gz($f['path'], 0, $budget_b) : gp_logp_gen_fwd($f['path'], 0, $f['size']);
+		$stop = false;
+		foreach ($gen as $l) {
+			$out['scanned_bytes'] += $l[2] - $l[0];
+			if ($out['scanned_bytes'] > $budget_b || (microtime(true) - $t0) > $budget_s) { $stop = true; break; }
+			$row = json_decode($l[1], true);
+			if (!is_array($row) || (isset($row['o']) && $row['o'] === 1)) { continue; }
+			$ts = (float)($row['ts'] ?? 0);
+			if ($ts < $cut7) { continue; }
+			if ($skip_bots && (string)($row['botv'] ?? '') === 'ok') { continue; }
+			$fv = array('ua' => (string)($row['ua'] ?? ''), 'path' => (string)($row['p'] ?? '/'));
+			if ($geo) {
+				$fv['cc'] = isset($row['cc']) && is_string($row['cc']) ? $row['cc'] : '';
+				$fv['asn'] = isset($row['asn']) && is_int($row['asn']) ? $row['asn'] : 0;
+				if (($fv['cc'] === '' && !empty($rule['country'])) || ($fv['asn'] === 0 && !empty($rule['asn']))) { $out['geo_none']++; }
+			}
+			if (!gv_rule_matches($rule, $fv)) { continue; }
+			$out['requests7']++;
+			if ($ts >= $cut24) { $out['requests24']++; }
+			$ip = (string)($row['ip'] ?? ''); if ($ip !== '' && (isset($ips[$ip]) || count($ips) < 50000)) { $ips[$ip] = true; }
+			$ua = $fv['ua']; if (isset($uas[$ua]) || count($uas) < 5000) { $uas[$ua] = (isset($uas[$ua]) ? $uas[$ua] : 0) + 1; }
+		}
+		if ($stop) { $out['complete'] = false; break; }
+	}
+	arsort($uas);
+	$out['uas'] = count($uas);
+	foreach ($uas as $ua => $n) { if (gp_ua_looks_like_browser((string)$ua)) { $out['browser_uas']++; } }
+	foreach (array_slice($uas, 0, 5, true) as $ua => $n) { $out['top'][] = array((string)$ua, (int)$n, gp_ua_looks_like_browser((string)$ua)); }
+	$out['ips7'] = count($ips);
+	$out['seconds'] = round(microtime(true) - $t0, 2);
+	return $out;
+}
+
+// A User-Agent that a real browser could send: it starts with Mozilla/ and names a browser engine, and has no bot or tool word. Pure.
+function gp_ua_looks_like_browser($ua) {
+	$l = strtolower((string)$ua);
+	if (strncmp($l, 'mozilla/', 8) !== 0) { return false; }
+	if (preg_match('/bot\b|spider|crawl|headless|curl|wget|python|scrapy|httpclient|okhttp|java\//', $l)) { return false; }
+	return (bool)preg_match('/(chrome|firefox|safari|edg|opr|crios|fxios)\//', $l);
+}
+
+// The Rules page chips: array(key => count) for all / active / test / quiet (no match in 7 days, from the snapshot). Pure.
+function gp_rules_chip_counts(array $rules, array $hits, $has_hits) {
+	$o = array('all' => count($rules), 'active' => 0, 'test' => 0, 'off' => 0, 'quiet' => 0);
+	foreach ($rules as $r) { $o[gp_rules_chip_of($r)]++; if ($has_hits && gp_rules_is_quiet($r, $hits)) { $o['quiet']++; } }
+	return $o;
+}
+
+// active = switched on and Active; test = switched on in Test mode; off = switched off (counted under All only).
+function gp_rules_chip_of(array $r) { return empty($r['enabled']) ? 'off' : ((($r['mode'] ?? '') === 'enforce') ? 'active' : 'test'); }
+
+function gp_rules_is_quiet(array $r, array $hits) {
+	return (int)(isset($hits[$r['id']]['d7']) ? $hits[$r['id']]['d7'] : 0) === 0;
+}

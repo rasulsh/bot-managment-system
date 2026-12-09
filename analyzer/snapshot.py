@@ -20,6 +20,7 @@ import argparse
 import datetime
 import json
 import os
+import re
 import sys
 import time
 
@@ -511,6 +512,105 @@ def top_mix(rows, n=10):
                 for name, tab in tables.items())
 
 
+# ---------------------------------------------------------------------------- bot families (2026.11.46, "Biggest bots today")
+# A family is what a person would call the bot: the rule value its User-Agent matched (TilnoAgent), a known tool or crawler name
+# (curl, Googlebot), the product name a non-browser User-Agent starts with (ItechoPriceUpdater/2.1 -> ItechoPriceUpdater), and
+# otherwise the browser, its major version and the system ("Chrome 120 on Windows"). Raw User-Agents are not grouped by their text.
+
+KNOWN_TOOLS = ('HeadlessChrome', 'python-requests', 'python-urllib', 'aiohttp', 'Go-http-client', 'okhttp', 'axios', 'node-fetch', 'undici',
+               'libwww-perl', 'Scrapy', 'Wget', 'curl', 'PhantomJS', 'Java', 'Apache-HttpClient', 'GuzzleHttp', 'Dart', 'PostmanRuntime')
+_BOT_WORD = re.compile(r'([A-Za-z][A-Za-z0-9_.-]{1,40}?(?:bot|spider|crawler|agent|fetcher|updater|scanner|checker|scraper))\b', re.I)
+_PRODUCT = re.compile(r'^([A-Za-z][A-Za-z0-9_.-]{1,40})(?:/|\s|$)')
+_BROWSERS = (('Edge', re.compile(r'Edg(?:e|A|iOS)?/(\d+)')), ('Opera', re.compile(r'OPR/(\d+)')), ('Samsung Internet', re.compile(r'SamsungBrowser/(\d+)')),
+             ('Firefox', re.compile(r'(?:Firefox|FxiOS)/(\d+)')), ('Chrome', re.compile(r'(?:Chrome|CriOS)/(\d+)')),
+             ('Safari', re.compile(r'Version/(\d+)[.\d]* (?:Mobile/\S+ )?Safari/')))
+_SYSTEMS = (('Android', 'Android'), ('iPhone', 'iOS'), ('iPad', 'iPadOS'), ('Windows', 'Windows'), ('Mac OS X', 'macOS'), ('Macintosh', 'macOS'),
+            ('CrOS', 'ChromeOS'), ('Linux', 'Linux'))
+FAMILY_TOP = 12
+FAMILY_IP_CAP = 5000
+
+
+def bot_family(ua, rule_tokens=None, rule_hits=None):
+    """(family name, log filter text) for one User-Agent. rule_tokens: {rule id: [values]}; rule_hits: the rule ids of the row
+    (their values are tried first). Pure."""
+    ua = str(ua or '').strip()
+    if not ua:
+        return '(no browser name)', ''
+    low = ua.lower()
+    tokens = rule_tokens or {}
+    order = list(rule_hits or []) + [k for k in sorted(tokens) if k not in (rule_hits or [])]
+    for rid in order:
+        for tok in tokens.get(rid) or []:
+            if tok.lower() in low:
+                return tok, tok
+    for tool in KNOWN_TOOLS:
+        if tool.lower() in low:
+            return tool, tool
+    m = _BOT_WORD.search(ua)
+    if m:
+        return m.group(1), m.group(1)
+    if not low.startswith('mozilla/'):
+        m = _PRODUCT.match(ua)
+        if m:
+            return m.group(1), m.group(1)
+        return ua[:40], ua[:40]
+    browser = ''
+    for name, rx in _BROWSERS:
+        m = rx.search(ua)
+        if m:
+            browser = '%s %s' % (name, m.group(1))
+            needle = m.group(0).split(' ')[0]
+            break
+    system = ''
+    for needle_os, name in _SYSTEMS:
+        if needle_os in ua:
+            system = name
+            break
+    if not browser:
+        return ('Other browser on %s' % system) if system else 'Other browser', ''
+    return (('%s on %s' % (browser, system)) if system else browser), needle
+
+
+def families(rows, rule_tokens=None, n=FAMILY_TOP):
+    """The bot families of one window: [name, requests, people-like allowed, stopped (blocked + limited + checks), would be stopped, addresses,
+    top AS number, log filter text]. A row counts when it is not a plain allowed request (outcome other than 'a') or carries a checked bot claim (botv).
+    Sorted by requests. Pure."""
+    tab = {}
+    for row in rows:
+        cls = outcome_class(row)
+        if cls == 'a' and not str(row.get('botv') or ''):          # botv: a bot claim was checked (the store keeps it; ingest.ROW_FIELDS)
+            continue
+        name, flt = bot_family(row.get('ua'), rule_tokens, rule_ids(row))
+        rec = tab.get(name)
+        if rec is None:
+            if len(tab) >= 5000:
+                continue
+            rec = tab[name] = {'n': 0, 'a': 0, 's': 0, 'm': 0, 'ips': set(), 'asn': {}, 'f': flt}
+        rec['n'] += 1
+        if cls == 'a':
+            rec['a'] += 1
+        elif cls == 'm':
+            rec['m'] += 1
+        else:
+            rec['s'] += 1
+        ip = str(row.get('ip') or '')
+        if ip and len(rec['ips']) < FAMILY_IP_CAP:
+            rec['ips'].add(ip)
+        a = row.get('asn')
+        if isinstance(a, (int, float)) and int(a) > 0:
+            rec['asn'][int(a)] = rec['asn'].get(int(a), 0) + 1
+    out = []
+    for name, rec in sorted(tab.items(), key=lambda kv: (-kv[1]['n'], kv[0]))[:n]:
+        top_asn = sorted(rec['asn'].items(), key=lambda kv: (-kv[1], kv[0]))[0][0] if rec['asn'] else 0
+        out.append([name, rec['n'], rec['a'], rec['s'], rec['m'], len(rec['ips']), top_asn, rec['f']])
+    return out
+
+
+def lastweek(buckets192):
+    """The request totals of the 24 hours one week before the 24 h chart: the first 24 of 192 hourly buckets. Pure."""
+    return [int(b.get('n') or 0) for b in buckets192[:24]] if len(buckets192) >= 192 else []
+
+
 def identify(rows, ip, top_n=3):
     """What the dashboard's "who is the busiest client?" hint shows for one address over one window: requests, country, AS number, first and
     last time seen, the most used User-Agents and paths. The organisation name is not known (the GeoIP files hold numbers). Pure."""
@@ -537,15 +637,17 @@ def identify(rows, ip, top_n=3):
     return {'ip': ip, 'n': n, 'first': first, 'last': last, 'cc': cc, 'asn': asn, 'uas': _top(uas, top_n), 'paths': _top(paths, 5)}
 
 
-def dash_block(hours, days7, ready, funnel, top):
-    """The dashboard v2 report block from its five parts. Pure."""
-    return {'v': 1, 'hours': hours, 'days7': days7, 'readiness': ready, 'funnel': funnel, 'top': top}
+def dash_block(hours, days7, ready, funnel, top, week=None, fams=None):
+    """The dashboard v2 report block from its parts. Pure. lastweek / families: 2026.11.46 (an older panel ignores them)."""
+    return {'v': 1, 'hours': hours, 'days7': days7, 'readiness': ready, 'funnel': funnel, 'top': top,
+            'lastweek': list(week or []), 'families': list(fams or [])}
 
 
-def build_dash(rows24, rows7, now):
-    """The dashboard v2 report block (snapshot key 'dash'). Pure."""
-    return dash_block(hour_buckets(rows24, now, 24), hour_buckets(rows7, now, 168), readiness(rows7, now),
-                      funnel_by_level(rows24), top_mix(rows24))
+def build_dash(rows24, rows7, now, rule_tokens=None):
+    """The dashboard v2 report block (snapshot key 'dash'). rows7 may reach 8 days back (the same hours last week). Pure."""
+    b192 = hour_buckets(rows7, now, 192)
+    return dash_block(hour_buckets(rows24, now, 24), b192[24:], readiness(rows7, now),
+                      funnel_by_level(rows24), top_mix(rows24), lastweek(b192), families(rows24, rule_tokens))
 
 
 def local_tz():
@@ -839,9 +941,10 @@ def full_read_inputs(cfg, now, days):
     rows = [r for r in all_rows if _ts_of(r) >= now - window]
     prev_rows = [r for r in all_rows if now - 2 * window <= _ts_of(r) < now - window]
     rows24 = [r for r in all_rows if _ts_of(r) >= now - 86400]
-    rows7 = [r for r in all_rows if _ts_of(r) >= now - 7 * 86400]
+    rows8 = [r for r in all_rows if _ts_of(r) >= now - 8 * 86400]
+    b192 = hour_buckets(rows8, now, 192)              # 7 d for the chart and the 24 h before them (the same hours last week)
     return {'rows': rows, 'rows24': rows24, 'prev_kpi': kpi_counts(prev_rows), 'any_rows': bool(all_seen), 'hit_totals': None,
-            'days7': hour_buckets(rows7, now, 168), 'hidden': hidden,
+            'days7': b192[24:], 'lastweek': lastweek(b192), 'hidden': hidden,
             # the rollout readiness counts EVERY request (a rule's hits do not depend on what the monitoring pages hide), like the store's hit rows
             'readiness': readiness([r for r in all_seen if _ts_of(r) >= now - 7 * 86400], now)}
 
@@ -859,18 +962,19 @@ def incremental_inputs(cfg, now):
         rows, hidden = exclusions_mod.split(seen, excl)
         prev_kpi = kpi_counts(shown(store.rows(now - 2 * window, until=now - window)))
         edge_ts = store.edge * 3600
-        days7 = hour_buckets(shown(store.rows(max(edge_ts, now - 7 * 86400))), now, 168)
+        b192 = hour_buckets(shown(store.rows(max(edge_ts, now - 8 * 86400))), now, 192)
         cells = store.cells()
-        for bucket in days7:
+        for bucket in b192:
             if bucket['t'] < edge_ts and bucket['t'] in cells:
                 bucket.update(cells[bucket['t']])
+        days7 = b192[24:]
         hits7 = []
         for key, _path in store.hit_days():
             hits7.extend(r for r in store.hit_rows(key) if _ts_of(r) >= now - 7 * 86400)
         hit_totals = collect_rule_hits_store(store, now)
     any_rows = bool(seen) or prev_kpi['requests'] > 0 or any(b['n'] for b in days7)
     return {'rows': rows, 'rows24': rows, 'prev_kpi': prev_kpi, 'any_rows': any_rows, 'hit_totals': hit_totals,
-            'days7': days7, 'readiness': readiness(hits7, now), 'hidden': hidden}
+            'days7': days7, 'lastweek': lastweek(b192), 'readiness': readiness(hits7, now), 'hidden': hidden}
 
 
 def assemble(cfg, inputs, now, days):
@@ -880,7 +984,8 @@ def assemble(cfg, inputs, now, days):
     payload['kpi'] = {'cur': kpi_counts(rows), 'prev': inputs['prev_kpi'], 'window_h': days * 24}
     payload['top'] = top_lists(rows)
     payload['dash'] = dash_block(hour_buckets(rows24, now, 24), inputs['days7'], inputs['readiness'],
-                                 funnel_by_level(rows24), top_mix(rows24))
+                                 funnel_by_level(rows24), top_mix(rows24), inputs.get('lastweek'),
+                                 families(rows24, wouldact_mod.load_rule_ua_tokens()))
     # What the monitoring exclusions left out of the 24 h numbers above (Settings -> Monitoring). The KPIs, the top lists, the charts and
     # the funnel count the visible requests only; the rule / list readiness table counts every request. `select` lists the categories hidden.
     hidden = dict(inputs.get('hidden') or {})

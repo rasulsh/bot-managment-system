@@ -43,6 +43,7 @@ KIND_ASN = 2
 KIND_IPLIST = 3
 MIN_RANGES = 1000            # a real country or ASN table has far more
 STATUS_FILE = 'geo-status.json'
+ASN_NAMES_FILE = 'asn-names.json'      # {AS number: organisation} from the ASN database that went live (2026.11.46)
 
 
 class GeoError(Exception):
@@ -342,8 +343,18 @@ def _record_asn(rec):
     return value if 0 < value <= 4294967295 else 0
 
 
-def read_mmdb(path):
-    """{'country': {'v4', 'v6'}, 'asn': {'v4', 'v6'}} out of a MaxMind DB."""
+def _record_org(rec):
+    """The organisation name of an ASN record ('' when the database has none): plain printable text, at most 80 characters."""
+    value = rec.get('autonomous_system_organization') if isinstance(rec, dict) else None
+    if not isinstance(value, str):
+        return ''
+    value = ''.join(ch for ch in value if ch.isprintable()).strip()
+    return value[:80]
+
+
+def read_mmdb(path, names=None):
+    """{'country': {'v4', 'v6'}, 'asn': {'v4', 'v6'}} out of a MaxMind DB. names (a dict), when given, receives {AS number: organisation}
+    from the ASN records that carry one (the dashboard shows it next to the number, 2026.11.46)."""
     try:
         import maxminddb
     except ImportError:
@@ -361,6 +372,10 @@ def read_mmdb(path):
             asn = _record_asn(rec)
             if asn:
                 asn_items.append((net, asn))
+                if names is not None and asn not in names:
+                    org = _record_org(rec)
+                    if org:
+                        names[asn] = org
     finally:
         reader.close()
     out = {}
@@ -474,6 +489,7 @@ def compile_geo(geo_dir, known=None, min_ranges=MIN_RANGES, now=None):
         return status
 
     candidates = {'country': None, 'asn': None}      # kind -> (name, v4, v6)
+    orgs = {}                                         # source file -> {AS number: organisation}
     for name in names:
         path = os.path.join(geo_dir, name)
         entry = {'name': name, 'size': stats[name][0], 'mtime': int(stats[name][1]), 'provides': [], 'used': []}
@@ -484,7 +500,8 @@ def compile_geo(geo_dir, known=None, min_ranges=MIN_RANGES, now=None):
                 for tag, count in dat['ignored'].items():
                     status['ignored_tags'][tag] = status['ignored_tags'].get(tag, 0) + count
             else:
-                found = read_mmdb(path)
+                orgs[name] = {}
+                found = read_mmdb(path, orgs[name])
         except (GeoError, OSError, ValueError) as exc:
             status['errors'].append('%s: %s' % (name, exc))
             entry['error'] = str(exc)
@@ -516,6 +533,13 @@ def compile_geo(geo_dir, known=None, min_ranges=MIN_RANGES, now=None):
         status[kind_name] = {'source': name, 'sha256': sha, 'built': now, 'v4': len(v4), 'v6': len(v6)}
         if kind == KIND_COUNTRY:
             status['countries'] = sorted(set(v for _, _, v in v4 + v6))
+        elif orgs.get(name):
+            # The network names of the table that went live (geo/asn-names.json). Best effort: without it the panel shows "AS12345".
+            try:
+                _write_json_atomic(os.path.join(geo_dir, ASN_NAMES_FILE),
+                                   {'v': 1, 'source': name, 'built': now, 'names': dict((str(k), v) for k, v in sorted(orgs[name].items()))})
+            except OSError as exc:
+                status['errors'].append('cannot write %s: %s' % (ASN_NAMES_FILE, exc))
     # A table that was not rebuilt keeps describing the file that is still live.
     old = _read_status(geo_dir)
     for kind_name in ('country', 'asn'):

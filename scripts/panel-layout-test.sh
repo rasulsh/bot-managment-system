@@ -101,7 +101,7 @@ from analyzer import snapshot as snap_mod
 import random
 rnd = random.Random(7)
 syn = []
-for h in range(168, -1, -1):
+for h in range(192, -1, -1):          # 8 days: the dashboard draws the same hour last week (2026.11.46)
     base = 40 + int(35 * (1 + __import__('math').sin(h / 3.8)))
     for _ in range(base):
         r = rnd.random()
@@ -152,6 +152,11 @@ python3 - "$WORK/bg/data/panel/audit.jsonl" <<'PY'
 import json, sys, time
 rows = [{'ts': time.time() - i, 'event': 'config', 'actor': 'admin', 'ip': '203.0.113.1', 'key': 'exempt_paths',
          'old': ['/a' * 200], 'new': {'x': 'y' * 300, 'list': ['/long-path-%d' % n * 5 for n in range(8)]}} for i in range(5)]
+# change markers on the dashboard chart (2026.11.46): a rule switched to Active, protection paused and resumed
+rows += [{'ts': time.time() - 5 * 3600, 'event': 'rule_update', 'actor': 'admin', 'ip': '203.0.113.1', 'key': 'r1a2b3c', 'old': {'mode': 'monitor', 'name': 'Scrapers'}, 'new': {'mode': 'enforce', 'name': 'Scrapers'}},
+         {'ts': time.time() - 14 * 3600, 'event': 'killswitch', 'actor': 'admin', 'ip': '203.0.113.1', 'old': False, 'new': True},
+         {'ts': time.time() - 13 * 3600, 'event': 'killswitch', 'actor': 'admin', 'ip': '203.0.113.1', 'old': True, 'new': False}]
+rows.sort(key=lambda r: r['ts'])
 open(sys.argv[1], 'w').write('\n'.join(json.dumps(r) for r in rows) + '\n')
 PY
 "$PHP_BIN" -S "127.0.0.1:$PORT" -t "$WORK/bg" >"$WORK/php.log" 2>&1 &

@@ -61,7 +61,12 @@ function gp_demo_model(array $in = array()) {
 			$chart[$ck][] = $row;
 		}
 	}
-	return array('generated' => (int)$gen, 'chart' => $chart, 'stale' => ($gen > 0 && ($now - $gen) > 3600), 'has_data' => ($cur !== array()),
+	// 2026.11.46: the plain-language top (counts only): the summary numbers, the same hour last week, the browser check state.
+	$lw = array();
+	foreach ((isset($dash['lastweek']) && is_array($dash['lastweek'])) ? $dash['lastweek'] : array() as $v) { $lw[] = is_numeric($v) ? (int)$v : 0; }
+	$ov = gp_dash_overview($snap);
+	$check = gp_dash_check_state(is_array($cfg) ? $cfg : array(), $mode)[0];
+	return array('generated' => (int)$gen, 'chart' => $chart, 'lastweek' => $lw, 'overview' => $ov, 'check' => $check, 'stale' => ($gen > 0 && ($now - $gen) > 3600), 'has_data' => ($cur !== array()),
 		'kpi' => $tiles, 'protection' => $protection,
 		'counts' => array('rules_total' => $rn, 'rules_enabled' => $re, 'lists_total' => $ln, 'lists_enabled' => $le,
 			'jobs_healthy' => $ok, 'jobs_unhealthy' => $bad));
