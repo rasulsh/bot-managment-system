@@ -77,6 +77,13 @@ $tzname = date_default_timezone_get() . ' (' . date('T P') . ')';
 <div class="gp-dash">
 
 <?php if (!empty($ip_open)): ?><div class="gp-note gp-dspan-12"><?= gp_e(gp_t('dash_ip_open')) ?></div><?php endif; ?>
+<?php /* ------------------------------------------------------------ summary sentence */ ?>
+<section aria-label="<?= gp_e(gp_t('dash_sum_title')) ?>" class="gp-dcard gp-dspan-12 gp-dsummary" id="dash-summary">
+	<p class="gp-dsummary-text" data-dash="summary"><?= gp_e($summary[0]) ?>
+		<a href="#dash-attention" class="gp-dsummary-att<?= $attention ? ' gp-dsummary-att-on' : '' ?>" data-dash="summary-att"><?= gp_e($summary[1]) ?></a></p>
+</section>
+
+<?php /* the cron setup card (a required job never ran): under the summary, so the summary stays the first thing on the page */ ?>
 <?php if (!empty($cron_card)): ?>
 <div class="gp-dcard gp-dspan-12" id="cron-setup">
 	<div class="gp-dcard-title"><?= gp_e(gp_t('cron_title')) ?></div>
@@ -90,11 +97,6 @@ $tzname = date_default_timezone_get() . ' (' . date('T P') . ')';
 	<p class="gp-help"><?= gp_e(gp_t('cron_source_' . $cron['mode'])) ?><?php if (in_array($cron['mode'], array('file', 'cache'), true) && $cron['age'] !== null): ?> (<?= gp_e(gp_age(time() - (int)$cron['age'])) ?> <?= gp_e(gp_t('ago')) ?>)<?php endif; ?></p>
 </div>
 <?php endif; ?>
-<?php /* ------------------------------------------------------------ summary sentence */ ?>
-<section aria-label="<?= gp_e(gp_t('dash_sum_title')) ?>" class="gp-dcard gp-dspan-12 gp-dsummary" id="dash-summary">
-	<p class="gp-dsummary-text" data-dash="summary"><?= gp_e($summary[0]) ?>
-		<a href="#dash-attention" class="gp-dsummary-att<?= $attention ? ' gp-dsummary-att-on' : '' ?>" data-dash="summary-att"><?= gp_e($summary[1]) ?></a></p>
-</section>
 
 <?php /* ------------------------------------------------------------ four cards */ ?>
 <?php $chg = gp_kpi_change($ov['has'] ? $ov['requests'] : null, $ov['prev_requests']); ?>
