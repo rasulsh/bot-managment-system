@@ -199,7 +199,7 @@ $tzname = date_default_timezone_get() . ' (' . date('T P') . ')';
 		<li class="gp-dnet" data-asn="<?= $an ?>">
 			<div class="gp-dnet-head"><?= $can_logs ? '<a href="' . gp_dash_top_link('asns', (string)$an) . '">' . gp_e($ai[0]) . '</a>' : gp_e($ai[0]) ?>
 				<?php if ($ai[1] !== ''): ?><span class="gp-badge gp-badge-off gp-dnet-kind" data-kind="<?= gp_e($ai[1]) ?>"><?= gp_e(gp_t('dash_net_kind_' . $ai[1])) ?></span><?php endif; ?>
-				<span class="gp-tech">AS<?= $an ?></span>
+				<?php if ($ai[0] !== 'AS' . $an): ?><span class="gp-tech">AS<?= $an ?></span><?php endif; ?>
 				<span class="gp-dnet-n"><?= gp_num((int)$ar[1]) ?></span></div>
 			<span class="gp-dnet-bar" role="img" aria-label="<?= gp_e(gp_t('dash_net_pb') . ': ' . sprintf(gp_t('dash_net_people'), gp_num($pp)) . ', ' . sprintf(gp_t('dash_net_bots'), gp_num($pb))) ?>"><span class="gp-dnet-people" style="width:<?= number_format(100.0 * $pp / $tn, 2, '.', '') ?>%"></span><span class="gp-dnet-bots" style="width:<?= number_format(100.0 * $pb / $tn, 2, '.', '') ?>%"></span></span>
 			<span class="gp-help"><?= gp_e(sprintf(gp_t('dash_net_people'), gp_num($pp))) ?> · <?= gp_e(sprintf(gp_t('dash_net_bots'), gp_num($pb))) ?></span>

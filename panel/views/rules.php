@@ -211,7 +211,7 @@ $qs_keep = $_GET; unset($qs_keep['r'], $qs_keep['show'], $qs_keep['edit'], $qs_k
 	foreach ($conds as $c) { if (!empty($c['values'])) { $any_cond = true; } }
 ?>
 <aside class="gp-rules-side" id="rule-editor" aria-label="<?= gp_e(gp_t($is_new ? 'rules_new' : 'rules_edit')) ?>">
-<form method="post" action="index.php?r=rules<?= $is_new ? '' : '&amp;edit=' . gp_u($form['id']) ?>#rule-editor" class="gp-card gp-form gp-red" novalidate>
+<form method="post" action="index.php?r=rules<?= $is_new ? '' : '&amp;edit=' . gp_u($form['id']) ?>" class="gp-card gp-form gp-red" novalidate>
 	<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 	<input type="hidden" name="do" value="save">
 	<input type="hidden" name="id" value="<?= gp_e($form['id']) ?>">
@@ -435,7 +435,7 @@ $qs_keep = $_GET; unset($qs_keep['r'], $qs_keep['show'], $qs_keep['edit'], $qs_k
 
 	<div class="gp-row-head">
 		<button class="gp-btn gp-btn-primary" type="submit"><?= gp_e(gp_t(!empty($warnings) ? 'rules_save_anyway' : 'save')) ?></button>
-		<button class="gp-btn gp-btn-ghost" type="submit" name="do" value="preview"><?= gp_e(gp_t('rules_preview')) ?></button>
+		<button class="gp-btn gp-btn-ghost" type="submit" name="do" value="preview" formaction="index.php?r=rules<?= $is_new ? '' : '&amp;edit=' . gp_u($form['id']) ?>#rule-catch"><?= gp_e(gp_t('rules_preview')) ?></button>
 		<a class="gp-btn gp-btn-ghost" href="index.php?r=rules"><?= gp_e(gp_t('cancel')) ?></a>
 	</div>
 	<?= gp_msg('rule-editor') ?>

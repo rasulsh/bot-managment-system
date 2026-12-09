@@ -895,12 +895,12 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
 .gp-pc-sw-stop { background: rgb(var(--gp-chart-bot-stop)); }
 .gp-pc-sw-lastweek { display: inline-block; width: 1.25rem; border-top: 2px dashed rgb(var(--gp-chart-compare)); }
 .gp-pc-sw-event { display: inline-block; width: 0; height: .9rem; border-left: 1px dashed rgb(var(--gp-ink)); }
-.gp-pc-tip { position: absolute; z-index: 30; min-width: 12rem; max-width: 16rem; padding: var(--gp-space-2) var(--gp-space-3); border: 1px solid rgb(var(--gp-line)); border-radius: var(--gp-radius-control); background: rgb(var(--gp-surface)); color: rgb(var(--gp-ink)); box-shadow: 0 6px 18px rgb(0 0 0 / .14); font-size: 13px; pointer-events: auto; }
+.gp-pc-tip { position: absolute; z-index: 30; min-width: 12rem; max-width: 16rem; padding: var(--gp-space-2) var(--gp-space-3); border: 1px solid rgb(var(--gp-line)); border-radius: var(--gp-radius-control); background: rgb(var(--gp-surface)); color: rgb(var(--gp-ink)); box-shadow: 0 6px 18px rgb(0 0 0 / .14); font-size: 13px; pointer-events: none; }   /* a click on the numbers reaches the bar under them */
 .gp-pc-tip[hidden] { display: none; }
 .gp-pc-tip b { display: block; margin-bottom: var(--gp-space-1); }
 .gp-pc-tip dl { display: grid; grid-template-columns: 1fr auto; gap: 2px var(--gp-space-3); margin: 0; }
 .gp-pc-tip dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; font-weight: 700; }
-.gp-pc-tip a { display: inline-block; margin-top: var(--gp-space-2); font-weight: 700; }
+.gp-pc-tip a { display: inline-block; margin-top: var(--gp-space-2); font-weight: 700; pointer-events: auto; }
 .gp-pc-evlist { font-size: 13px; }
 .gp-pc-evlist ul { margin: var(--gp-space-1) 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; color: rgb(var(--gp-muted)); }
 .gp-pc-numbers > summary { cursor: pointer; font-size: 13px; font-weight: 700; color: rgb(var(--gp-muted)); }

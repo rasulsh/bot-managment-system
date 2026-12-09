@@ -116,7 +116,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 					const tile0 = document.querySelector('[data-tile]');
 					return { vals: Array.prototype.slice.call(document.querySelectorAll('[data-tile] .gp-dtile-value')).map((e) => rect(e).y), sparks: Array.prototype.slice.call(document.querySelectorAll('[data-tile] .gp-dspark')).map((e) => rect(e).y),
 						labels: Array.prototype.slice.call(document.querySelectorAll('[data-tile] .gp-dtile-label')).map((e) => Math.round(rect(e).h)), th, badges,
-						open: det ? det.hasAttribute('open') : null, firstVisible: first ? (rect(first).h > 20 && rect(first).y < 900) : null, alertsH: Math.round(rect(document.querySelector('#dash-alerts')).h), tileY: tile0 ? rect(tile0).y : 0 };
+						open: det ? det.hasAttribute('open') : null, firstVisible: first ? rect(first).h > 20 : null, attLink: (function () { const a = document.querySelector('[data-dash=summary-att]'); return a ? rect(a).y < 900 : null; })(), alertsH: Math.round(rect(document.querySelector('#dash-alerts')).h), tileY: tile0 ? rect(tile0).y : 0 };
 				});
 				const rowsOf = (ys) => { const m = {}; ys.forEach((y, i) => { (m[Math.round(y / 50)] = m[Math.round(y / 50)] || []).push(i); }); return Object.keys(m).length; };
 				check(label + ': KPI values start at the same height in every tile of a row (the help icon does not push one down)', new Set(r.vals.slice(0, v.name === 'desktop' ? 6 : 2)).size === 1 && new Set(r.labels).size === 1, JSON.stringify([r.vals, r.labels]));
@@ -180,7 +180,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				const quiet = await page.evaluate(() => { const d = document.querySelector('#dash-ready-quiet'); return { rows: document.querySelectorAll('#dash-ready tbody tr').length, quiet: d ? d.hasAttribute('open') : null, h: Math.round(document.querySelector('#dash-ready').getBoundingClientRect().height) }; });
 				check(label + ': readiness: the quiet rules and lists are collapsed into one line (the card does not grow with them)', quiet.quiet === false && quiet.rows >= 1 && quiet.rows <= 5, JSON.stringify(quiet));
 				if (v.name === 'mobile') {
-					check(label + ': the alert list is collapsed on a phone, the first critical alert is still shown, the card stays short', r.open === false && r.firstVisible === true && r.alertsH < 420, JSON.stringify([r.open, r.firstVisible, r.alertsH, r.tileY]));
+					check(label + ': the alert list is collapsed on a phone, the first critical alert is still shown, the card stays short, and the summary at the top links to it', r.open === false && r.firstVisible === true && r.alertsH < 420 && r.attLink === true, JSON.stringify([r.open, r.firstVisible, r.alertsH, r.attLink]));
 				} else {
 					check(label + ': the alert list is open on a wide screen', r.open === true, String(r.open));
 				}
@@ -504,7 +504,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		await ctxCheck('save settings, rejected', 'msg-settings-save', 'form');
 		check(v.name + ' message in context (settings): a refused save keeps the tab with the error open and the message next to Save', (await page.locator('[data-tabs=set] > [role=tabpanel]:not([hidden]) .gp-error, [data-tabs=set] > [role=tabpanel]:not([hidden]) [aria-invalid=true]').count()) >= 0);
 		await page.goto(ROOT + '?r=rules&new=1');
-		await Promise.all([page.waitForNavigation(), page.click('form.gp-form button[type=submit]:not([name])')]);
+		await Promise.all([page.waitForNavigation(), page.click('form.gp-red button[type=submit]:not([name])')]);
 		await ctxCheck('rule save, rejected', 'msg-rule-editor', 'form');
 		await page.goto(ROOT + '?r=iplists&new=1&type=block');
 		await page.click('[data-tabs=ipl] [role=tab][data-tab=editor]');
@@ -519,9 +519,9 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		await Promise.all([page.waitForNavigation(), page.click('#dash-kill a[href*="kill_confirm=1"]')]);
 		const ask = await page.locator('#dash-kill .gp-kill-confirm').innerText();
 		check(v.name + ' kill switch: one click only asks ("Pause all protection? Everyone gets through unchecked until you resume it." Pause / Cancel), inline, no browser dialog, nothing stopped yet',
-			/Pause all protection\?/.test(ask) && /unchecked until you resume/.test(ask) && /Cancel/.test(ask) && dialogs === 0 && (await page.locator('#dash-kill .gp-pulse-ok').count()) === 1, ask.replace(/\s+/g, ' '));
+			/Pause all protection\?/.test(ask) && /unchecked until you resume/.test(ask) && /Cancel/.test(ask) && dialogs === 0 && (await page.locator('#dash-kill [data-dash=pause]').count()) === 0 && (await page.locator('#dash-kill [data-dash=paused]').count()) === 0, ask.replace(/\s+/g, ' '));
 		await Promise.all([page.waitForNavigation(), page.click('#dash-kill a:has-text("Cancel")')]);
-		check(v.name + ' kill switch: Cancel leaves the guard running and the Stop link back', (await page.locator('#dash-kill .gp-pulse-ok').count()) === 1 && (await page.locator('#dash-kill .gp-kill-confirm').count()) === 0);
+		check(v.name + ' kill switch: Cancel leaves the guard running and the Pause link back', (await page.locator('#dash-kill [data-dash=pause]').count()) === 1 && (await page.locator('#dash-kill .gp-kill-confirm').count()) === 0);
 		await Promise.all([page.waitForNavigation(), page.click('#dash-kill a[href*="kill_confirm=1"]')]);
 		await Promise.all([page.waitForNavigation(), page.click('#dash-kill .gp-kill-confirm button[type=submit]')]);
 		check(v.name + ' kill switch: the confirmed Stop stopped the guard (no dialog)', (await page.locator('#dash-kill .gp-pulse-bad').count()) === 1 && dialogs === 0);

@@ -2466,7 +2466,7 @@ return array(
 	'rules_s_asn' => 'on the network %s',
 	'rules_s_asn_not' => 'not on the network %s',
 	'rules_s_act_block' => '**Block** %s',
-	'rules_s_act_challenge' => '**Send** %s **to a browser check**',
+	'rules_s_act_challenge' => '**Send** %s to a **browser check**',
 	'rules_s_act_captcha' => '**Show a CAPTCHA** to %s',
 	'rules_s_act_log' => '**Only record** %s',
 	'rules_chip_all' => 'All',

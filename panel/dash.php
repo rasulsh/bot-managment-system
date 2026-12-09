@@ -495,20 +495,30 @@ function gp_dash_people_chart(array $buckets, array $lastweek, array $events, $d
 		if ($lab !== '') { $svg .= '<text x="' . round($x + $bw / 2, 1) . '" y="' . ($H - 10) . '" class="gp-dchart-tick' . ($i === $partial_i ? ' gp-dchart-now' : '') . '" text-anchor="middle">' . gp_e($lab) . '</text>'; }
 	}
 	if (count($line) > 1) { $svg .= '<polyline points="' . implode(' ', $line) . '" class="gp-pc-lastweek"/>'; }
-	// Event markers: a dashed rule at the hour and a short label above the plot; labels that would touch move to a second row.
-	$last_x = array(-1000, -1000);
+	// Event markers: a dashed rule at the hour and a short label above the plot. A label goes to the first of two rows where it touches no
+	// other label (its width estimated from its length); with both rows taken the marker has no label (the title and the list under the
+	// chart still name it).
+	$used = array(array(), array());
 	foreach ($events as $ev) {
 		$i = intdiv((int)$ev[0] - $t0, 3600);
 		if ($i < 0 || $i >= $n) { continue; }
 		$x = round($L + ($i + 0.5) * $slot, 1);
-		$row = ($x - $last_x[0] >= 150) ? 0 : (($x - $last_x[1] >= 150) ? 1 : 0);
-		$last_x[$row] = $x;
-		$ty = $row === 0 ? 22 : 32;
-		$anchor = $x > $W - 140 ? 'end' : 'start';
+		$short = gp_dash_event_short($ev[2]);
+		$tw = 7.4 * (function_exists('mb_strlen') ? mb_strlen($short, 'UTF-8') : strlen($short)) + 10;
+		$anchor = $x + $tw > $W ? 'end' : 'start';
+		$span = $anchor === 'start' ? array($x, $x + $tw) : array($x - $tw, $x);
+		$row = null;
+		foreach (array(0, 1) as $r) {
+			$free = true;
+			foreach ($used[$r] as $u) { if ($span[0] < $u[1] + 6 && $span[1] > $u[0] - 6) { $free = false; break; } }
+			if ($free) { $row = $r; break; }
+		}
+		if ($row !== null) { $used[$row][] = $span; }
+		$ty = $row === 1 ? 32 : 22;
 		$svg .= '<g class="gp-pc-event" data-event="' . gp_e($ev[1]) . '"><title>' . gp_e(date('H:i', (int)$ev[0]) . ' ' . $ev[2]) . '</title>'
 			. '<line x1="' . $x . '" x2="' . $x . '" y1="' . ($ty + 2) . '" y2="' . ($T + $ph) . '" class="gp-pc-event-line"/>'
 			. '<circle cx="' . $x . '" cy="' . ($ty + 2) . '" r="3" class="gp-pc-event-dot"/>'
-			. '<text x="' . ($anchor === 'start' ? $x + 5 : $x - 5) . '" y="' . $ty . '" class="gp-pc-event-text" text-anchor="' . $anchor . '">' . gp_e(gp_dash_event_short($ev[2])) . '</text></g>';
+			. ($row === null ? '' : '<text x="' . ($anchor === 'start' ? $x + 5 : $x - 5) . '" y="' . $ty . '" class="gp-pc-event-text" text-anchor="' . $anchor . '">' . gp_e($short) . '</text>') . '</g>';
 	}
 	return $svg . '</svg>';
 }
