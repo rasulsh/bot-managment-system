@@ -2,6 +2,14 @@
 
 What changed in each release and what to do about it. Newest first.
 
+## Plain words, a grouped menu and design tokens (2026.11.45)
+
+* **What changed:** labels only. The menu has five groups (Overview, Traffic, Protection, Learning, System) and every page, button and setting uses plain words (Test mode, Active, Browser check, Pause all protection, Temporary decisions, What-if test, Change history ...). The full old -> new table is in [docs/09](09-ADMIN-PANEL.md#panel-words-and-the-menu-20261145). New page **Your labels** (`?r=labels`). New colours (design tokens), Test mode pills are amber and Active pills green.
+* **Unchanged:** config keys and setting names, routes (`?r=...`; bookmarks keep working), log fields, reason codes, CLI commands, cron job names, API / JSON answers. No guard code on the request path changed, no data or Redis change.
+* **One renamed value:** the allow list an auto-updated list (feed) manages is now named `Auto-updated: <name>` instead of `Feed: <name>`; its id (`feed-<id>`, `IPL_ALLOW:feed-<id>` in the log) is unchanged. The name is rewritten at the list's next update.
+* **Upgrade:** just update (the ZIP installs with the 2026.11.44 updater; no new folder or file type). Press Ctrl+Shift+R once only if a proxy in front ignores `Cache-Control: no-store`.
+* **Rollback:** Update page *Roll back* to 2026.11.44. Nothing to migrate; the old panel shows the old words (and renames a managed list back to `Feed: <name>` at its next update).
+
 ## An honest classifier (2026.11.44)
 
 * **What changed:** the classifier is evaluated on a split by identity (train / validation / test, threshold on validation, numbers on test), with class weights, and gated: 300 human identities, 50 bot identities, no bot identity above 10 % of the bot sessions, 2 bot label sources, test precision. New settings (Settings -> Analyzer): `clf_min_human_ids`, `clf_min_bot_ids`, `clf_max_identity_share`. The Models page shows label counts by identity and session, the gates, the confusion matrix of the test identities, the human false-positive rate with its 95 % upper bound, a behaviour-only model and a 7-day Replay. No guard code on the request path changed.

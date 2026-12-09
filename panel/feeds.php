@@ -412,13 +412,13 @@ function gp_feed_sync_list(array $f, $actor, $ip, $compile = true) {
 			$lists[$i]['enabled'] = $f['enabled'];
 			$lists[$i]['mode'] = $f['mode'];
 			$lists[$i]['force'] = $f['force'];
-			$lists[$i]['name'] = 'Feed: ' . $f['name'];
+			$lists[$i]['name'] = 'Auto-updated: ' . $f['name'];
 			$lists[$i]['updated_at'] = time();
 		}
 		if (!$found) {
 			if (count($lists) >= GP_IPL_MAX_LISTS) { return 'ipl_too_many'; }
-			$lists[] = array('id' => $lid, 'idx' => $next, 'name' => 'Feed: ' . $f['name'], 'type' => 'allow', 'enabled' => $f['enabled'], 'mode' => $f['mode'],
-				'force' => $f['force'], 'note' => 'Managed by the IP feed "' . $f['id'] . '": its entries are replaced on every update (Feeds tab).',
+			$lists[] = array('id' => $lid, 'idx' => $next, 'name' => 'Auto-updated: ' . $f['name'], 'type' => 'allow', 'enabled' => $f['enabled'], 'mode' => $f['mode'],
+				'force' => $f['force'], 'note' => 'Managed by the auto-updated list "' . $f['id'] . '": its entries are replaced on every update (Auto-updated lists tab).',
 				'created_by' => (string)$actor, 'created_at' => time(), 'updated_at' => time());
 			$next++;
 		}

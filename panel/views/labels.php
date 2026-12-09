@@ -1,0 +1,51 @@
+<?php if (!defined('GP_BOOT')) { http_response_code(404); exit; }
+// Your labels: every address or device the operator marked as a bot or a person (the classifier's operator ground truth,
+// analyzer/ground-truth.txt). Read for the Monitoring operator; the Remove button is drawn only for a role that may POST here (admin),
+// exactly like "Remove label" on the Look up a visitor page.
+$entries = is_array($entries ?? null) ? $entries : array();
+$can_edit = gp_acl_allows($role ?? '', 'labels', 'POST');
+$bots = 0;
+foreach ($entries as $e) { if ($e[1] === 1) { $bots++; } }
+?>
+<div>
+	<h1 class="gp-page-title"><?= gp_e(gp_t('nav_labels')) ?></h1>
+	<p class="gp-page-sub"><?= gp_e(gp_t('labels_sub')) ?> <span class="gp-tech">ground_truth_path · analyzer/ground-truth.txt</span></p>
+</div>
+
+<?= gp_msg('labels') ?>
+
+<div class="gp-card" id="labels-count">
+	<div class="gp-card-title"><?= gp_e(gp_t('mdl_labels_title')) ?><?= gp_tip('mdl_labels') ?></div>
+	<p data-labels-count><?= gp_e(sprintf(gp_t('labels_count'), gp_num(count($entries)), gp_num($bots), gp_num(count($entries) - $bots))) ?></p>
+	<?= gp_clf_labels_html($clf_labels ?? null) ?>
+</div>
+
+<div class="gp-card" id="labels-list">
+	<div class="gp-card-title"><?= gp_e(gp_t('labels_list')) ?> <span class="gp-card-sub"><?= gp_num(count($entries)) ?></span></div>
+	<?php if (!$entries): ?>
+	<p class="gp-note"><?= gp_e(gp_t('labels_none')) ?></p>
+	<?php else: ?>
+	<div class="gp-table-wrap">
+	<table class="gp-table" data-labels-table>
+		<thead><tr><th scope="col"><?= gp_e(gp_t('ovr_identity')) ?></th><th scope="col"><?= gp_e(gp_t('labels_c_label')) ?></th><th scope="col"><?= gp_e(gp_t('labels_c_when')) ?></th><?php if ($can_edit): ?><th scope="col"><span class="gp-visually-hidden"><?= gp_e(gp_t('lbl_btn_clear')) ?></span></th><?php endif; ?></tr></thead>
+		<tbody>
+		<?php foreach ($entries as $e): ?>
+		<tr>
+			<td><a class="gp-mono gp-ltr" href="index.php?r=identity&amp;id=<?= gp_u($e[0]) ?>"><?= gp_e($e[0]) ?></a></td>
+			<td><span class="gp-badge <?= $e[1] === 1 ? 'gp-badge-bad' : 'gp-badge-on' ?>"><?= gp_e(gp_t($e[1] === 1 ? 'lbl_is_bot' : 'lbl_is_human')) ?></span></td>
+			<td class="gp-help"><?= $e[2] !== '' ? gp_e($e[2]) : gp_e(gp_t('labels_by_hand')) ?></td>
+			<?php if ($can_edit): ?>
+			<td><form method="post" action="index.php?r=labels" data-confirm="<?= gp_e(sprintf(gp_t('labels_remove_confirm'), $e[0])) ?>">
+				<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
+				<input type="hidden" name="identity" value="<?= gp_e($e[0]) ?>">
+				<button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="label" value="clear"><?= gp_e(gp_t('lbl_btn_clear')) ?></button>
+			</form></td>
+			<?php endif; ?>
+		</tr>
+		<?php endforeach; ?>
+		</tbody>
+	</table>
+	</div>
+	<?php endif; ?>
+	<p class="gp-help"><?= gp_e(gp_t('labels_how')) ?></p>
+</div>

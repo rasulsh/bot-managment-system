@@ -49,33 +49,41 @@
 <div class="gp-shell">
 	<nav class="gp-sidenav" aria-label="<?= gp_e(gp_t('app_sub')) ?>">
 		<?php
-		$gp_nav = array(
-			'dashboard' => array('nav_dashboard', '&#9632;'),
-			'logs'      => array('nav_logs', '&#9776;'),
-			'live'      => array('nav_live', '&#9654;'),
-			'identity'  => array('id_title', '&#9678;'),
-			'overrides' => array('nav_overrides', '&#9873;'),
-			'rules'     => array('nav_rules', '&#9888;'),
-			'geo'       => array('nav_geo', '&#9737;'),
-			'iplists'   => array('nav_iplists', '&#9783;'),
-			'replay'    => array('nav_replay', '&#8644;'),
-			'models'    => array('nav_models', '&#9707;'),
-			'settings'  => array('nav_settings', '&#9881;'),
-			'config_file' => array('nav_config_file', '&#123;&#125;'),
-			'jobs'      => array('nav_jobs', '&#8635;'),
-			'audit'     => array('nav_audit', '&#9998;'),
-			'update'    => array('nav_update', '&#8679;'),
-			'users'     => array('nav_users', '&#9786;'),
-			'account'   => array('nav_account', '&#9881;'),
+		// The menu in five groups. Each item: route => array(label key, icon, ACL route, href). The labels changed in 2026.11.45; the routes
+		// (?r=...) did not. "Never-check list" is a shortcut to the Settings tab that holds the exemptions (same page, same permission).
+		$gp_groups = array(
+			'nav_g_overview'   => array('dashboard' => array('nav_dashboard', '&#9632;')),
+			'nav_g_traffic'    => array('live' => array('nav_live', '&#9654;'), 'logs' => array('nav_logs', '&#9776;'), 'identity' => array('id_title', '&#9678;')),
+			'nav_g_protection' => array('rules' => array('nav_rules', '&#9888;'), 'iplists' => array('nav_iplists', '&#9783;'), 'overrides' => array('nav_overrides', '&#9873;'),
+				'exempt' => array('nav_exempt', '&#10003;', 'settings', 'index.php?r=settings#set-paths')),
+			'nav_g_learning'   => array('models' => array('nav_models', '&#9707;'), 'replay' => array('nav_replay', '&#8644;'), 'labels' => array('nav_labels', '&#9998;')),
+			'nav_g_system'     => array('jobs' => array('nav_jobs', '&#8635;'), 'update' => array('nav_update', '&#8679;'), 'settings' => array('nav_settings', '&#9881;'),
+				'geo' => array('nav_geo', '&#9737;'), 'users' => array('nav_users', '&#9786;'), 'audit' => array('nav_audit', '&#9776;'), 'account' => array('nav_account', '&#9786;'),
+				'config_file' => array('nav_config_file', '&#123;&#125;')),
 		);
-		foreach ($gp_nav as $gp_key => $gp_item):
-			if (!gp_acl_allows($role ?? '', $gp_key, 'GET')) { continue; }
-			$gp_active = ($route === $gp_key) ? ' gp-nav-active' : '';
-		?>
-		<a class="gp-nav-item<?= $gp_active ?>" href="index.php?r=<?= gp_e($gp_key) ?>">
-			<span class="gp-nav-icon" aria-hidden="true"><?= $gp_item[1] ?></span>
-			<span class="gp-nav-label"><?= gp_e(gp_t($gp_item[0])) ?></span>
-		</a>
+		// The groups as this role sees them (an empty group is left out), and the flat list the bottom bar uses.
+		$gp_menu = array();
+		$gp_nav = array();
+		foreach ($gp_groups as $gp_g => $gp_items) {
+			foreach ($gp_items as $gp_key => $gp_item) {
+				$gp_acl = isset($gp_item[2]) ? $gp_item[2] : $gp_key;
+				if (!gp_acl_allows($role ?? '', $gp_acl, 'GET')) { continue; }
+				$gp_item[3] = isset($gp_item[3]) ? $gp_item[3] : 'index.php?r=' . $gp_key;
+				$gp_menu[$gp_g][$gp_key] = $gp_item;
+				$gp_nav[$gp_key] = $gp_item;
+			}
+		}
+		foreach ($gp_menu as $gp_g => $gp_items): ?>
+		<div class="gp-nav-group" role="group" aria-labelledby="gp-ng-<?= gp_e(substr($gp_g, 6)) ?>" data-nav-group="<?= gp_e(substr($gp_g, 6)) ?>">
+			<p class="gp-nav-heading" id="gp-ng-<?= gp_e(substr($gp_g, 6)) ?>"><?= gp_e(gp_t($gp_g)) ?></p>
+			<?php foreach ($gp_items as $gp_key => $gp_item):
+				$gp_on = ($route === $gp_key); ?>
+			<a class="gp-nav-item<?= $gp_on ? ' gp-nav-active' : '' ?>" href="<?= gp_e($gp_item[3]) ?>" data-nav="<?= gp_e($gp_key) ?>"<?= $gp_on ? ' aria-current="page"' : '' ?>>
+				<span class="gp-nav-icon" aria-hidden="true"><?= $gp_item[1] ?></span>
+				<span class="gp-nav-label"><?= gp_e(gp_t($gp_item[0])) ?></span>
+			</a>
+			<?php endforeach; ?>
+		</div>
 		<?php endforeach; ?>
 	</nav>
 
@@ -125,7 +133,7 @@
 	$gp_primary = array('dashboard', 'live', 'logs', 'overrides');
 	$gp_in_primary = in_array($route, $gp_primary, true);
 	foreach ($gp_primary as $gp_key):
-		if (!gp_acl_allows($role ?? '', $gp_key, 'GET')) { continue; }
+		if (!isset($gp_nav[$gp_key])) { continue; }
 		$gp_active = ($route === $gp_key) ? ' gp-nav-active' : ''; ?>
 	<a class="gp-bottom-item<?= $gp_active ?>" href="index.php?r=<?= gp_e($gp_key) ?>"<?= $route === $gp_key ? ' aria-current="page"' : '' ?>>
 		<span class="gp-nav-icon" aria-hidden="true"><?= $gp_nav[$gp_key][1] ?></span>
@@ -138,14 +146,15 @@
 			<span class="gp-bottom-label"><?= gp_e(gp_t('nav_more')) ?></span>
 		</summary>
 		<div class="gp-more-sheet" id="gp-more-sheet">
-			<?php foreach ($gp_nav as $gp_key => $gp_item):
-				if (!gp_acl_allows($role ?? '', $gp_key, 'GET')) { continue; }
+			<?php foreach ($gp_menu as $gp_g => $gp_items): ?>
+			<p class="gp-more-heading"><?= gp_e(gp_t($gp_g)) ?></p>
+			<?php foreach ($gp_items as $gp_key => $gp_item):
 				$gp_active = ($route === $gp_key) ? ' gp-nav-active' : ''; ?>
-			<a class="gp-more-link<?= $gp_active ?>" href="index.php?r=<?= gp_e($gp_key) ?>" data-more-item="<?= gp_e($gp_key) ?>"<?= $route === $gp_key ? ' aria-current="page"' : '' ?>>
+			<a class="gp-more-link<?= $gp_active ?>" href="<?= gp_e($gp_item[3]) ?>" data-more-item="<?= gp_e($gp_key) ?>"<?= $route === $gp_key ? ' aria-current="page"' : '' ?>>
 				<span class="gp-nav-icon" aria-hidden="true"><?= $gp_item[1] ?></span>
 				<span class="gp-nav-label"><?= gp_e(gp_t($gp_item[0])) ?></span>
 			</a>
-			<?php endforeach; ?>
+			<?php endforeach; endforeach; ?>
 		</div>
 	</details>
 </nav>

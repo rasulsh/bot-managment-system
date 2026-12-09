@@ -860,6 +860,16 @@ switch ($gp_route) {
 			'res' => $upd_res, 'ts' => $upd_ts, 'm' => $upd_m, 'token' => $upd_token, 'cron_lines' => $upd_lines, 'perms' => $upd_perms,
 			'web_url' => 'recover.php'));
 
+	case 'labels':
+		// Your labels (2026.11.45): the operator labels of panel/labels.php as one list. Removing one is the same write as "Remove label"
+		// on the Look up a visitor page (admin only, audit-logged).
+		if ($gp_post && isset($_POST['label'])) {
+			$lr = gp_gt_handle_post(array('label' => 'clear', 'identity' => (string)($_POST['identity'] ?? '')), $gp_user, $gp_ip);
+			gp_flash($lr[0] ? 'ok' : 'error', gp_t($lr[1]) . ($lr[2] !== '' ? ': ' . $lr[2] : ''), 'labels');
+			gp_redirect('labels');
+		}
+		gp_render('labels', array('entries' => gp_gt_entries(), 'clf_labels' => gp_clf_labels()));
+
 	case 'audit':
 		gp_render('audit', array(
 			'filter' => $afilter = gp_filter_parse($_GET, array('event' => 'choice', 'actor' => 'ident', 'q' => 'text')),

@@ -4439,7 +4439,7 @@ if model_mod.SKLEARN_AVAILABLE:
 else:
     skip('PIP: a model from another scikit-learn version is unusable and rebuilt', 'scikit-learn not installed')
 ok('PIP: the confirmation text names models, the guard staying fail-open and the automatic retraining; the button repeats the warning',
-   all(w in open(os.path.join(IL_ROOT, 'panel', 'lang.php')).read() for w in ('READ THIS BEFORE YOU CONFIRM', 'stays fail-open', 'trains the anomaly model again by itself', 'I understand the models may need retraining')))
+   all(w in open(os.path.join(IL_ROOT, 'panel', 'lang.php')).read() for w in ('READ THIS BEFORE YOU CONFIRM', 'stays fail-open', 'trains the unusual-behaviour model again by itself', 'I understand the models may need retraining')))
 
 # nightly: waiting for labels is never a warning, also when no identity carries a device id
 nt_devless = os.path.join(nt_dir, 'devless')

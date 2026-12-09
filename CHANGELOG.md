@@ -4,6 +4,23 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.11.45
+
+PR O1: plain words, a grouped menu, design tokens. Labels only: config keys, setting names, routes (`?r=...`), log fields, reason codes, CLI commands, cron job names and API answers are unchanged. Nothing on the request path changes.
+
+**Menu in five groups** (side menu and the phone's More sheet): Overview (Dashboard) · Traffic (Live traffic, Request log, Look up a visitor) · Protection (Rules, IP lists, Temporary decisions, Never-check list) · Learning (Bot-detection models, What-if test, Your labels) · System (Health and tasks, Updates, Settings, GeoIP, Users, Change history, My account, Config file). Each group is a labelled group for screen readers; the current page is `aria-current`. "Never-check list" opens the Settings tab with the exemptions (`settings#set-paths`).
+
+**Plain words everywhere in the panel** (`panel/lang.php`): Monitor -> Test mode, Enforce -> Active, partly enforcing -> Partly active, Would act if enforced -> Would be stopped, Challenge -> Browser check, kill switch / Stop the guard -> Pause all protection, Identity -> Look up a visitor, Temporary blocks & allows / Overrides -> Temporary decisions, Exempt paths / params -> Never-check list, Replay -> What-if test, Rollout readiness -> Ready to switch on?, Holdout -> Control group, Observe tokens -> Silent visitor ID, Challenge share -> Check only N % of visitors, Behaviour reputation -> Past-behaviour score, Anomaly level -> Unusual-behaviour score, Classifier level -> Bot-model score, Operator ground truth -> Your labels, Feeds -> Auto-updated lists, Degraded mode -> Quick pass (database busy), Audit trail -> Change history. Job names: Crawler check (`verify`), Dashboard refresh (`snapshot`), Nightly learning (`nightly`), Log compression (`logrotate`), Weekly model training (`train`), Weekly bot-model training (`train-clf`), GeoIP update (`geo`), List updates (`feeds`), Weekly report (`report`), each with its cron name in grey. Table: docs/09.
+- Every settings field keeps its key in grey monospace under the label and now also at the end of its `?` tooltip.
+- Status pills: Test mode amber, Active green (Rules, IP lists, the dashboard strip).
+- The allow list an auto-updated list manages is named `Auto-updated: <name>` (was `Feed: <name>`); its id is unchanged.
+
+**Your labels** (new page, `?r=labels`): every operator label (`analyzer/ground-truth.txt`), newest first with the date and user the panel wrote, and the label counts. Monitoring operator: read; administrator: a Remove button per row (audit-logged, the same write as on Look up a visitor). Permission map: GET operator, POST admin.
+
+**Design tokens** (`panel/assets/app.src.css`, the one stylesheet; same names in light and dark): ground `#F5F6F8`, cards `#FFFFFF`, border `#E3E6EA`, text `#14181F`, muted `#5B6472`, accent `#0E6B4B` / tint `#E7F3EE`, warning `#8A4B00` on `#FFF4E5`, danger `#8F1D3A` on `#FDE8EC`, chart colours for the dashboard (people `#3B6FD8`, bots let through `#F2994A`, bots stopped `#8F1D3A`, comparison `#8A93A0`), radii 8 / 12 px, spacing 4-32 px. System UI font (no download). No new framework and no new runtime dependency; `app.css` is rebuilt from the same source as before.
+
+**Tests:** panel self-test (glossary in place and no old word left in any label, menu groups per role, Your labels for admin / operator, job names, tokens), the browser UX test (five groups in the side menu and the More sheet, the order, Never-check list link) and the layout test at 1600 / 390 / 360 px.
+
 ## 2026.11.44
 
 PR N: an honest classifier. The classifier's reported precision 0.996 / recall 1.000 (5,352 bot sessions from 8 addresses against 18 human sessions) was what random features gave too. Nothing on the request path changes; the guard's decision code is untouched.
