@@ -44,8 +44,7 @@ def check(kind, cfg):
         return {'ok': False, 'reason': 'unknown model kind: %s' % kind, 'inspection': None}
     _live, candidate = paths_for(kind, cfg)
 
-    module = model_mod if kind == 'ml' else clf_mod
-    info = module.inspect(candidate)
+    info = model_mod.inspect(candidate) if kind == 'ml' else clf_mod.inspect(candidate, clf_mod.gate_cfg_from(cfg))
 
     if not info['exists']:
         return {'ok': False,
@@ -75,6 +74,17 @@ def check(kind, cfg):
                     'reason': 'held-out precision %.3f is below the target %.2f. '
                               'Promoting this would restrict real users.'
                               % (precision, target),
+                    'inspection': info}
+        # 2026.11.44: the gates (identities, identity share, label sources, test precision on a grouped split) and the Replay of
+        # the last 7 days that the operator must have been shown. A bundle trained before has no grouped evaluation at all.
+        if not info.get('eligible'):
+            return {'ok': False,
+                    'reason': 'the candidate is not eligible: %s' % '; '.join(info.get('not_eligible') or ['no gate data']),
+                    'inspection': info}
+        if not isinstance(metrics.get('replay7'), dict) or metrics['replay7'].get('error'):
+            return {'ok': False,
+                    'reason': 'the candidate has no Replay summary of the last 7 days%s: train it again (it is computed after training)'
+                              % ((' (' + str(metrics['replay7'].get('error')) + ')') if isinstance(metrics.get('replay7'), dict) else ''),
                     'inspection': info}
 
     return {'ok': True, 'reason': 'candidate passes every check', 'inspection': info}
@@ -115,7 +125,25 @@ def promote(kind, cfg):
 def live_status(cfg):
     """Inspect both live models, for the stale-model warning."""
     return {'ml': model_mod.inspect(cfg['model_path']),
-            'clf': clf_mod.inspect(cfg['clf_path'])}
+            'clf': clf_mod.inspect(cfg['clf_path'], clf_mod.gate_cfg_from(cfg))}
+
+
+def replay_text(summary):
+    """The promotion Replay summary in words (ctl.py promote-model clf prints it before it asks)."""
+    if not isinstance(summary, dict):
+        return 'No Replay summary.'
+    if summary.get('error'):
+        return 'Replay summary unavailable: %s' % summary['error']
+    lines = ['Replay of the last %d days with this candidate and signals.clf on (computed %s):'
+             % (int(summary.get('days', 7)), summary.get('at', '?')),
+             '  %d decisions, %d identities scored, %d of them at or above the threshold'
+             % (summary.get('considered', 0), summary.get('ids_scored', 0), summary.get('ids_flagged', 0)),
+             '  %d decisions would be stricter (%d identities): %s'
+             % (summary.get('stricter', 0), summary.get('ids_stricter', 0),
+                ', '.join('%s %d' % kv for kv in sorted((summary.get('movement') or {}).items())) or 'none'),
+             '  human-labelled: %d of %d decisions stricter; bot-labelled: %d of %d'
+             % (summary.get('human_newly_restricted', 0), summary.get('human_rows', 0), summary.get('bot_newly_caught', 0), summary.get('bot_rows', 0))]
+    return '\n'.join(lines)
 
 
 def stale_warning(kind, info):

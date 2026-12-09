@@ -4,6 +4,8 @@
 $kinds = array('ml' => gp_t('mdl_train'), 'clf' => gp_t('mdl_train_clf'));
 $jobs = array('ml' => 'train', 'clf' => 'train_clf');
 $promote = array('ml' => 'promote_ml', 'clf' => 'promote_clf');
+$confirm_clf = !empty($confirm_clf);
+$clf_gate = gp_clf_promotion($models);
 ?>
 
 <div>
@@ -68,6 +70,13 @@ $promote = array('ml' => 'promote_ml', 'clf' => 'promote_clf');
 					<span class="gp-stat-val"><?= gp_num((float)($metrics['recall'] ?? 0), 3) ?></span>
 				</div>
 				<?php endif; ?>
+				<?php if ($kind === 'clf'): ?>
+					<?= gp_clf_eval_html($m) ?>
+					<?php if ($slot === 'candidate'): ?>
+					<div class="gp-card-title" style="font-size:.75rem;margin-top:.5rem"><?= gp_e(gp_t('mdl_replay_title')) ?><?= gp_tip('mdl_replay') ?></div>
+					<?= gp_clf_replay_html(isset($metrics['replay7']) ? $metrics['replay7'] : null) ?>
+					<?php endif; ?>
+				<?php endif; ?>
 				<?php if (!empty($m['error'])): ?>
 				<p class="gp-help gp-ltr gp-mono"><?= gp_e($m['error']) ?></p>
 				<?php endif; ?>
@@ -75,6 +84,26 @@ $promote = array('ml' => 'promote_ml', 'clf' => 'promote_clf');
 		</div>
 		<?php endforeach; ?>
 	</div>
+
+	<?php if ($kind === 'clf' && $confirm_clf): ?>
+	<div class="gp-note gp-note-strong" id="clf-confirm" style="margin-top:.75rem">
+		<div class="gp-card-title"><?= gp_e(gp_t('mdl_confirm_title')) ?></div>
+		<?php if (!$clf_gate['ok']): ?>
+		<p class="gp-help" data-clf-refused="1"><?= gp_e($clf_gate['reason']) ?></p>
+		<?php else: ?>
+		<?= gp_clf_replay_html($clf_gate['replay']) ?>
+		<form method="post" action="index.php?r=models">
+			<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
+			<input type="hidden" name="job" value="promote_clf">
+			<input type="hidden" name="confirm" value="1">
+			<input type="hidden" name="replay_at" value="<?= gp_e($clf_gate['replay_at']) ?>">
+			<p class="gp-help"><?= gp_e(gp_t('mdl_confirm_text')) ?></p>
+			<button class="gp-btn gp-btn-primary gp-btn-sm" type="submit"><?= gp_e(gp_t('mdl_confirm_btn')) ?></button>
+			<a class="gp-btn gp-btn-ghost gp-btn-sm" href="index.php?r=models"><?= gp_e(gp_t('cancel')) ?></a>
+		</form>
+		<?php endif; ?>
+	</div>
+	<?php endif; ?>
 
 	<form method="post" action="index.php?r=models" style="margin-top:.75rem">
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">

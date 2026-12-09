@@ -4,6 +4,31 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.11.44
+
+PR N: an honest classifier. The classifier's reported precision 0.996 / recall 1.000 (5,352 bot sessions from 8 addresses against 18 human sessions) was what random features gave too. Nothing on the request path changes; the guard's decision code is untouched.
+
+**Evaluation** (`analyzer/classifier.py` `train_report`)
+- Split by identity (device id, else address), stratified by class: train / validation / test; no identity in two parts (a class with fewer than 3 identities is not trained).
+- The threshold is chosen on the validation identities; every reported number is from the test identities, counted per identity (a device's verdict is its highest session level) with the session-level confusion matrix next to it.
+- Class weights: both classes weigh the same, every identity within a class the same.
+- The human false-positive rate with its one-sided 95 % upper bound (Clopper-Pearson); "meaningless" until the bound is 5 % or less.
+- A behaviour-only model (without `script_ratio`, `few_hdr_ratio`, `no_al_ratio`, `score_mean`, `outcome_cov`) on the same split, and a time-forward check when the identities span two days or more.
+
+**Gates** (Settings -> Analyzer: `clf_min_human_ids` 300, `clf_min_bot_ids` 50, `clf_max_identity_share` 0.10; plus 2 bot label sources and test precision >= `clf_target_precision`)
+- Below them a candidate is still written but **not eligible**: it cannot be promoted (`ctl.py`, the panel, the worker) and Settings / the config file editor refuse to switch `signals.clf` on, with the failed gates as the reason. Switching it off is never refused.
+- Every classifier trained before this release is not eligible. With `signals.clf` on and a non-eligible live classifier, nightly writes no clf verdicts and warns, and the dashboard says so.
+
+**Promotion**
+- The classifier is trained only to the candidate path, also on a fresh install: no automatic first promotion.
+- After training, nightly replays the last 7 days with the candidate's levels and `signals.clf` on (`replay7`: stricter decisions and identities, of human- and bot-labelled identities). Promotion requires it: the Models page shows it on a confirmation step (the job carries its time, and the worker refuses a candidate retrained since); `ctl.py promote-model clf` prints it and asks (`--yes` to confirm without a terminal).
+
+**Models page**: label counts by identity and by session, per class and source; the gates line by line; the confusion matrix of the test identities, the human FPR with its upper bound, the behaviour-only model next to the full one, the time-forward check; the candidate's 7-day Replay. Operator ground truth `identity,0` counts as human with no handshake (it already did; now tested and shown).
+
+**Tests** (`analyzer/selftest.py`, `scripts/panel-selftest.php`): the noise experiment (5,352 vs 18, random features) is NOT ELIGIBLE with a meaningless FPR; no identity leaks across the split in 40 random data sets; class weights; the FPR bound; an old bundle is not eligible; nightly trains a candidate only, with identity counts and the Replay; the worker refuses an unconfirmed promotion; Settings and the file editor refuse `signals.clf`; the Models page shows every part.
+
+Upgrade, rollback and what to expect: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
+
 ## 2026.11.43
 
 PR M: observe tokens in monitor mode and a percentage canary for the challenge. Both are off until an administrator switches them on: with the defaults (`challenge.observe_tokens` off, `challenge.pct` 100) no decision, header, cookie, log field or Redis key changes.

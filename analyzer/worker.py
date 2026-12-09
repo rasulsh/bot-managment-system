@@ -127,6 +127,17 @@ def job_replay_full(cfg, params):
 
 def job_promote(kind):
     def handler(cfg, params):
+        # The panel queues a classifier promotion only from its confirmation page, which shows the candidate's Replay of the last 7
+        # days; the job carries the time of that summary, and a candidate retrained since (another summary) is refused.
+        if kind == 'clf':
+            from analyzer import classifier as clf_mod
+            info = clf_mod.inspect(cfg['clf_candidate_path'], clf_mod.gate_cfg_from(cfg))
+            seen = str((params or {}).get('replay_at') or '')
+            shown = str((((info.get('metrics') or {}).get('replay7')) or {}).get('at') or '')
+            if not seen or seen != shown:
+                print('Refusing to promote the classifier: it must be confirmed on the Models page after its Replay summary '
+                      '(the candidate changed since, or the request did not come from that page).')
+                return 1
         result = promote_mod.promote(kind, cfg)
         print(result['reason'])
         return 0 if result['ok'] else 1

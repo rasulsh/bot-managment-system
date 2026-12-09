@@ -39,6 +39,8 @@ from analyzer import promote as promote_mod
 from analyzer import redis_io
 from analyzer import snapshot as snapshot_mod
 from analyzer import reputation as reputation_mod
+from analyzer import replay as replay_mod
+from analyzer import bridge
 
 
 # ---------------------------------------------------------------------------------------------------- bounded memory
@@ -135,7 +137,7 @@ def build_spool(cfg, count):
     """Read the window once, in a stream, into a Spool. `count` is a one-element list that receives the number of rows."""
     spool = Spool(ingest_mod.base_dir(cfg))
     try:
-        for row in logs_mod.read_lines(cfg['log_dir'], cfg['window_days'], fields=logs_mod.SESSION_FIELDS):
+        for row in logs_mod.read_lines(cfg['log_dir'], cfg['window_days'], fields=logs_mod.NIGHTLY_FIELDS):
             count[0] += 1
             spool.add(row)
         spool.seal()
@@ -222,6 +224,103 @@ def _labelled(devices, ground_truth):
         yield entry, int(label), source
 
 
+REPLAY_DAYS = 7
+
+
+class PromotionReplay(object):
+    """What promoting a classifier candidate and switching signals.clf on would have changed over the last REPLAY_DAYS days.
+
+    Accumulated bucket by bucket in the nightly job's second pass (the spool holds the window, so nothing is read twice): each
+    device is scored with the CANDIDATE (its highest session level, as score_devices writes it), its rows of the last 7 days get that
+    level, and replay.replay_rows compares the guard's decision as configured now with the decision under signals.clf = true.
+    Holdout rows keep what they were logged with. Stored in the candidate's metrics as `replay7`; promotion requires it.
+    """
+
+    def __init__(self, cfg, bundle, now=None):
+        self.bundle = bundle
+        self.since = (now or time.time()) - REPLAY_DAYS * 86400
+        self.threshold = int(round(float(bundle.get('threshold', 0.5)) * 100))
+        guard = bridge.guard_config(cfg)
+        self.source = guard.get('source', 'defaults')
+        self.base = bridge.decision_config(guard)
+        self.cand = bridge.decision_config(guard, {'signals.clf': True})
+        self.sum = {'considered': 0, 'stricter': 0, 'movement': {}, 'human_rows': 0, 'human_newly_restricted': 0,
+                    'bot_rows': 0, 'bot_newly_caught': 0, 'ids_scored': 0, 'ids_flagged': 0, 'ids_stricter': 0,
+                    'human_ids_stricter': 0}
+
+    def add(self, devices, ground_truth):
+        score_devices(devices, self.bundle, clf_mod.score_many, 'clf_cand', None, 0, True, None, clf=True)
+        labels = {}
+        for entry, label, _src in _labelled(devices, ground_truth):
+            labels[entry['sessions'][0]['key']] = label
+        for key, entry in devices.items():
+            level = entry.get('clf_cand')
+            if level is not None:
+                self.sum['ids_scored'] += 1
+                if level >= self.threshold:
+                    self.sum['ids_flagged'] += 1
+            rows = []
+            for sess in entry['sessions']:
+                for row in sess.get('rows') or []:
+                    if float(row.get('ts') or 0) < self.since:
+                        continue
+                    if level is not None and int(row.get('hold') or 0) != 1:
+                        row = dict(row, clf=level)
+                    rows.append(row)
+            if not rows:
+                continue
+            part = replay_mod.replay_rows(rows, self.base, self.cand, labels)
+            stricter = 0
+            for move, n in part['movement'].items():
+                before, _, after = move.partition('->')
+                self.sum['movement'][move] = self.sum['movement'].get(move, 0) + n
+                if replay_mod._is_more_restrictive(before, after):
+                    stricter += n
+            for k in ('considered', 'human_rows', 'human_newly_restricted', 'bot_rows', 'bot_newly_caught'):
+                self.sum[k] += part[k]
+            self.sum['stricter'] += stricter
+            if stricter:
+                self.sum['ids_stricter'] += 1
+                if labels.get(key) == 0:
+                    self.sum['human_ids_stricter'] += 1
+
+    def result(self):
+        out = dict(self.sum)
+        out.update({'days': REPLAY_DAYS, 'at': time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime()), 'threshold_level': self.threshold,
+                    'guard_config': self.source})
+        return out
+
+
+def gate_cfg(cfg):
+    return clf_mod.gate_cfg_from(cfg)
+
+
+def new_progress(needed):
+    """The label progress the Models page and the dashboard show: sessions AND identities, per class and per label source."""
+    return {'positives': 0, 'humans': 0, 'needed': int(needed), 'positive_identities': 0, 'human_identities': 0,
+            'sources': {labels_mod.SOURCE_HONEYPOT: 0, labels_mod.SOURCE_REFUTED: 0, labels_mod.SOURCE_GROUND_TRUTH: 0},
+            'sources_ids': {labels_mod.SOURCE_HONEYPOT: 0, labels_mod.SOURCE_REFUTED: 0, labels_mod.SOURCE_GROUND_TRUTH: 0},
+            'human_sources': {labels_mod.SOURCE_HUMAN: 0, labels_mod.SOURCE_GROUND_TRUTH: 0},
+            'human_sources_ids': {labels_mod.SOURCE_HUMAN: 0, labels_mod.SOURCE_GROUND_TRUTH: 0}}
+
+
+def count_label(progress, label, source, n):
+    """Add one labelled identity of n sessions to the progress."""
+    if label == 1:
+        progress['positives'] += n
+        progress['positive_identities'] += 1
+        if source in progress['sources']:
+            progress['sources'][source] += n
+            progress['sources_ids'][source] += 1
+    else:
+        progress['humans'] += n
+        progress['human_identities'] = progress.get('human_identities', 0) + 1
+        hs = progress.setdefault('human_sources', {})
+        hi = progress.setdefault('human_sources_ids', {})
+        hs[source] = hs.get(source, 0) + n
+        hi[source] = hi.get(source, 0) + 1
+
+
 def label_note(progress):
     """One line for the job status and the Models page: where the classifier's labels stand."""
     src = progress['sources']
@@ -248,19 +347,10 @@ def collect_training_set(devices, ground_truth):
 def label_progress(devices, ground_truth, needed):
     """How far the supervised classifier is from having enough labels, counted the way training counts them (sessions of labelled
     identities): positives and humans, and where the positives came from. The panel shows it on the Models page and the dashboard."""
-    sources = {labels_mod.SOURCE_HONEYPOT: 0, labels_mod.SOURCE_REFUTED: 0, labels_mod.SOURCE_GROUND_TRUTH: 0}
-    positives = humans = 0
-    identities = 0
+    progress = new_progress(needed)
     for entry, label, source in _labelled(devices, ground_truth):
-        n = len(entry['features'])
-        if label == 1:
-            positives += n
-            identities += 1
-            if source in sources:
-                sources[source] += n
-        else:
-            humans += n
-    return {'positives': positives, 'humans': humans, 'needed': int(needed), 'positive_identities': identities, 'sources': sources}
+        count_label(progress, label, source, len(entry['features']))
+    return progress
 
 
 def collect_clean_vectors(devices):
@@ -348,8 +438,7 @@ def first_pass(spool, cfg, ground_truth, ml_sample, clf_sample, on_rep):
     """Pass 1 over the spooled buckets. For every identity with a browsing device and no holdout, on_rep(entry, reputation) is called;
     the clean sessions go to ml_sample and the labelled ones to clf_sample (each a Reservoir, or None when that model is not trained
     this run). Returns the label progress (additive over buckets), the counts and the number of sessions."""
-    progress = {'positives': 0, 'humans': 0, 'needed': int(cfg['clf_min_positive']), 'positive_identities': 0,
-                'sources': {labels_mod.SOURCE_HONEYPOT: 0, labels_mod.SOURCE_REFUTED: 0, labels_mod.SOURCE_GROUND_TRUTH: 0}}
+    progress = new_progress(cfg['clf_min_positive'])
     holdout_skipped = device_keys = session_count = ip_identities = 0
     for rows in spool.buckets():
         sessions = logs_mod.sessionize(rows, cfg['session_gap_s'])
@@ -372,17 +461,14 @@ def first_pass(spool, cfg, ground_truth, ml_sample, clf_sample, on_rep):
                     if model_mod.is_clean_session(labels, feats):
                         ml_sample.add((key, i), features_mod.feature_vector(feats))
         for entry, label, source in _labelled(devices, ground_truth):
-            n = len(entry['features'])
-            if label == 1:
-                progress['positives'] += n
-                progress['positive_identities'] += 1
-                if source in progress['sources']:
-                    progress['sources'][source] += n
-            else:
-                progress['humans'] += n
+            count_label(progress, label, source, len(entry['features']))
             if clf_sample is not None:
+                key = entry['sessions'][0]['key']
                 for i, feats in enumerate(entry['features']):
-                    clf_sample.add((entry['sessions'][0]['key'], i), (features_mod.clf_vector(feats, entry['sessions'][i]), label))
+                    sess = entry['sessions'][i]
+                    ts = float((sess.get('rows') or [{}])[0].get('ts') or 0)
+                    # (vector, label, identity, label source, session start): the identity groups the split, the source feeds the gate.
+                    clf_sample.add((key, i), (features_mod.clf_vector(feats, sess), label, key, source, ts))
         del devices
     return {'progress': progress, 'holdout_skipped': holdout_skipped, 'device_keys': device_keys, 'sessions': session_count,
             'ip_identities': ip_identities}
@@ -396,7 +482,9 @@ def run_window(args, cfg, spool, row_count, phases):
 
     # --- what this run trains (decided before the pass: the pass collects the samples) ------------------------------
     ml_train_path = cfg['model_candidate_path'] if args.candidate else cfg['model_path']
-    clf_train_path = cfg['clf_candidate_path'] if args.candidate else cfg['clf_path']
+    # The classifier is never trained to the live path (2026.11.44): there is no automatic first promotion. Every classifier is a
+    # candidate, and promoting it is a manual act that is shown a Replay of the last 7 days first (promote.py).
+    clf_train_path = cfg['clf_candidate_path']
 
     # --candidate never implies training: it only redirects where training
     # writes. Without --train it would otherwise silently start writing a
@@ -412,11 +500,12 @@ def run_window(args, cfg, spool, row_count, phases):
     want_train = args.train or (not args.candidate
                                 and (not os.path.isfile(cfg['model_path']) or ml_unusable))
     want_clf_train = args.train_clf or (not args.candidate
-                                        and (not os.path.isfile(cfg['clf_path']) or clf_unusable))
+                                        and (not os.path.isfile(cfg['clf_path']) or clf_unusable)
+                                        and not os.path.isfile(cfg['clf_candidate_path']))
     if ml_unusable and not args.candidate:
         print('The live anomaly model cannot be used (%s): training a new one now.' % model_mod.inspect(cfg['model_path'])['error'])
     if clf_unusable and not args.candidate:
-        print('The live classifier cannot be used (%s): it is retrained when there are enough labels.' % clf_mod.inspect(cfg['clf_path'])['error'])
+        print('The live classifier cannot be used (%s): a candidate is trained when there are enough labels; promote it by hand.' % clf_mod.inspect(cfg['clf_path'])['error'])
     ground_truth = labels_mod.load_ground_truth(
         args.ground_truth or cfg.get('ground_truth_path'))
 
@@ -464,39 +553,61 @@ def run_window(args, cfg, spool, row_count, phases):
     # --- supervised classifier --------------------------------------------
     clf_note = 'not requested'
     clf_bundle = None
+    clf_candidate_written = False
     if not clf_mod.SKLEARN_AVAILABLE:
         clf_note = 'scikit-learn unavailable, no classifier this run'
     elif want_clf_train:
         pairs = clf_sample.result()
-        X = [v for v, _ in pairs]
-        y = [lab for _, lab in pairs]
+        X = [p[0] for p in pairs]
+        y = [p[1] for p in pairs]
+        groups = [p[2] for p in pairs]
+        sources = [p[3] for p in pairs]
+        times = [p[4] for p in pairs]
         del pairs
         positives = sum(1 for v in y if v == 1)
         try:
-            written = clf_mod.train(X, y, clf_train_path,
-                                    min_positive=cfg['clf_min_positive'],
-                                    test_size=cfg['clf_test_size'],
-                                    target_precision=cfg['clf_target_precision'])
+            report = clf_mod.train_report(X, y, clf_train_path, groups=groups, sources=sources, times=times,
+                                          min_positive=cfg['clf_min_positive'], test_size=cfg['clf_test_size'],
+                                          target_precision=cfg['clf_target_precision'], gate_cfg=gate_cfg(cfg))
             sampled = '' if clf_sample.n == len(y) else ' (a random sample of %d of %d)' % (len(y), clf_sample.n)
-            if written:
-                clf_note = 'trained on %d labelled sessions%s (%d bot, %d human) -> %s' % (
-                    len(y), sampled, positives, len(y) - positives,
-                    os.path.basename(clf_train_path))
+            if report['written']:
+                clf_candidate_written = True
+                m = report['metrics']
+                clf_note = 'trained on %d labelled sessions%s of %d identities (%d bot, %d human sessions) -> %s, %s' % (
+                    len(y), sampled, len(set(groups)), positives, len(y) - positives,
+                    os.path.basename(clf_train_path), 'ELIGIBLE' if m.get('eligible') else 'NOT ELIGIBLE (' + '; '.join(m.get('not_eligible') or []) + ')')
             else:
-                clf_note = ('skipped: %d bot-labelled sessions is below '
-                            'clf_min_positive=%d, or one class was missing'
-                            % (positives, cfg['clf_min_positive']))
+                clf_note = 'skipped: ' + report['reason']
         except Exception as exc:
             clf_note = 'failed: %s' % exc
-        del X, y
+        del X, y, groups, sources, times
+    clf_live_note = ''
     if clf_mod.SKLEARN_AVAILABLE:
         clf_bundle = clf_mod.load(cfg['clf_path'])
+        # 2026.11.44: a live classifier that is not eligible (every one trained before this release: its split was not grouped by
+        # identity) keeps writing its verdicts, which only show in the logs while signals.clf is off. With signals.clf ON it writes
+        # none, so the classifier adds nothing to any score until an eligible model is promoted (the keys expire within ml_ttl).
+        if clf_bundle is not None:
+            ok, failed = clf_mod.eligibility(clf_bundle.get('metrics'), gate_cfg(cfg))
+            if not ok:
+                guard = bridge.guard_config(cfg)
+                if guard.get('source') != 'guard' or (guard.get('signals') or {}).get('clf'):
+                    clf_bundle = None
+                    clf_live_note = ('the live classifier is not eligible (%s) and signals.clf is on (or the guard config could not be read): '
+                                     'no clf verdicts are written; promote an eligible candidate' % '; '.join(failed))
+    promotion = None
+    if clf_candidate_written:
+        try:
+            cand_bundle = clf_mod.load(clf_train_path)
+            promotion = PromotionReplay(cfg, cand_bundle) if cand_bundle is not None else None
+        except Exception as exc:
+            clf_mod.set_metrics(clf_train_path, {'replay7': {'error': str(exc)[:200]}})
     phases['training'] = round(time.time() - t_phase, 1)
 
     # --- pass 2: score every identity with the models as they are now -----------------------------------------------
     t_phase = time.time()
     ml_written = clf_written = 0
-    if bundle is not None or clf_bundle is not None:
+    if bundle is not None or clf_bundle is not None or promotion is not None:
         for rows in spool.buckets():
             devices = build_device_view(logs_mod.sessionize(rows, cfg['session_gap_s']), cfg)
             del rows
@@ -505,7 +616,13 @@ def run_window(args, cfg, spool, row_count, phases):
                 ml_written += score_devices(devices, bundle, model_mod.score_many, 'ml', redis_io.set_ml, cfg['ml_ttl'], args.dry_run, client)
             if clf_bundle is not None:
                 clf_written += score_devices(devices, clf_bundle, clf_mod.score_many, 'clf', redis_io.set_clf, cfg['ml_ttl'], args.dry_run, client, clf=True)
+            if promotion is not None:
+                promotion.add(devices, ground_truth)
             del devices
+    if promotion is not None:
+        summary = promotion.result()
+        clf_mod.set_metrics(clf_train_path, {'replay7': summary})
+        print(promote_mod.replay_text(summary))
     phases['scoring'] = round(time.time() - t_phase, 1)
     phases['peak_rss_mb'] = peak_rss_mb()
     sessions = range(session_count)
@@ -532,6 +649,8 @@ def run_window(args, cfg, spool, row_count, phases):
         jobreport.warn('model missing: no usable anomaly model at %s (%s)' % (os.path.basename(cfg['model_path']), model_mod.inspect(cfg['model_path'])['error'] or 'run train, then promote'))
     if want_train and model_mod.SKLEARN_AVAILABLE and not trained:
         jobreport.warn('model training produced no candidate: %s' % train_note)
+    if clf_live_note:
+        jobreport.warn(clf_live_note)
     if want_clf_train and clf_mod.SKLEARN_AVAILABLE and clf_note.startswith('failed'):
         jobreport.warn('classifier training produced no candidate: %s' % clf_note)
     elif want_clf_train and clf_mod.SKLEARN_AVAILABLE and clf_note.startswith('skipped'):
@@ -578,8 +697,12 @@ def run_window(args, cfg, spool, row_count, phases):
           % (rep_written, train_note, ml_written))
     print('Classifier: %s. clf verdicts written: %d.' % (clf_note, clf_written))
     if clf_bundle is not None and clf_bundle.get('metrics'):
-        print('Classifier metrics on held-out data:')
-        print(clf_mod.format_metrics(clf_bundle['metrics']))
+        print('Live classifier, metrics on held-out data:')
+        print(clf_mod.format_metrics(clf_bundle['metrics'], gate_cfg(cfg)))
+    if clf_candidate_written:
+        info = clf_mod.inspect(clf_train_path, gate_cfg(cfg))
+        print('Candidate classifier, metrics on held-out identities:')
+        print(clf_mod.format_metrics(info.get('metrics'), gate_cfg(cfg)))
     snapshot_mod.touch_run(cfg, 'run_nightly')
     return 0
 

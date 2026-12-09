@@ -249,7 +249,14 @@ to enforce:
 
 - The classifier's "bot" examples are all token-less clients and its "human"
   examples all token-bearing ones, so its measured precision says nothing; fast
-  but ordinary shoppers (many tabs, a quick purchase) score as bots.
+  but ordinary shoppers (many tabs, a quick purchase) score as bots. Since
+  2026.11.44 the evaluation is grouped by identity and gated (see
+  analyzer/README.md): a classifier that has not passed the gates cannot be
+  promoted and `signals.clf` cannot be switched on in the panel. The gates do not
+  fix biased labels: an eligible model can still learn "has a token" if its
+  humans all solved the check, which is what the behaviour-only comparison on the
+  Models page is for. `guard/config.php` edited by hand can still switch
+  `signals.clf` on; nightly then writes no verdicts from a non-eligible model.
 - Reputation and the anomaly score have no minimum amount of evidence: a visitor
   with one or a handful of requests can receive a strong verdict.
 - A scraper that solves the challenge and never touches the honeypot is counted

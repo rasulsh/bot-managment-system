@@ -163,8 +163,21 @@ def _promote_locked(args, cfg):
     info = verdict['inspection']
     if args.kind == 'clf' and info.get('metrics'):
         from analyzer import classifier as clf_mod
-        print('Candidate metrics on held-out data:')
-        print(clf_mod.format_metrics(info['metrics']))
+        print('Candidate metrics on held-out identities:')
+        print(clf_mod.format_metrics(info['metrics'], clf_mod.gate_cfg_from(cfg)))
+        # Promotion of a classifier is always a decision somebody makes after seeing what it would have done (2026.11.44).
+        print('')
+        print(promote_mod.replay_text(info['metrics'].get('replay7')))
+        if not getattr(args, 'yes', False):
+            answer = ''
+            if sys.stdin is not None and sys.stdin.isatty():
+                try:
+                    answer = input('Promote this classifier? Type "promote" to confirm: ').strip()
+                except EOFError:
+                    answer = ''
+            if answer != 'promote':
+                print('Not promoted: confirm with --yes after reading the Replay summary above.', file=sys.stderr)
+                return 1
 
     result = promote_mod.promote(args.kind, cfg)
     if not result['ok']:
@@ -208,6 +221,8 @@ def parse_args(argv):
     node = sub.add_parser('promote-model',
                           help='move a trained candidate model over the live one')
     node.add_argument('kind', choices=promote_mod.KINDS)
+    node.add_argument('--yes', action='store_true',
+                      help='confirm a classifier promotion after reading the Replay summary it prints (not needed for ml)')
 
     args = parser.parse_args(argv)
     if not args.command:

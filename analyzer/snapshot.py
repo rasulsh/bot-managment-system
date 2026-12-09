@@ -697,9 +697,10 @@ def build(rows, cfg, guard_cfg=None):
     return payload
 
 
-def describe_model(module, path):
-    """Metadata for one bundle, shaped for the panel's models page."""
-    info = module.inspect(path)
+def describe_model(module, path, gate_cfg=None):
+    """Metadata for one bundle, shaped for the panel's models page. For the classifier also whether it is ELIGIBLE (promotion and
+    signals.clf need it), the failed gates in words, and every gate line by line (2026.11.44)."""
+    info = module.inspect(path, gate_cfg) if module is clf_mod else module.inspect(path)
     out = {
         'exists': bool(info.get('exists')),
         'loadable': bool(info.get('loadable')),
@@ -709,6 +710,10 @@ def describe_model(module, path):
         'metrics': info.get('metrics') if isinstance(info.get('metrics'), dict) else None,
         'mtime': None,
     }
+    if module is clf_mod:
+        out['eligible'] = bool(info.get('eligible'))
+        out['not_eligible'] = [str(x) for x in (info.get('not_eligible') or [])]
+        out['gates'] = list(info.get('gates') or [])
     try:
         if os.path.isfile(path):
             out['mtime'] = round(os.path.getmtime(path), 3)
@@ -724,8 +729,8 @@ def model_metadata(cfg):
             'candidate': describe_model(model_mod, cfg['model_candidate_path']),
         },
         'clf': {
-            'live': describe_model(clf_mod, cfg['clf_path']),
-            'candidate': describe_model(clf_mod, cfg['clf_candidate_path']),
+            'live': describe_model(clf_mod, cfg['clf_path'], clf_mod.gate_cfg_from(cfg)),
+            'candidate': describe_model(clf_mod, cfg['clf_candidate_path'], clf_mod.gate_cfg_from(cfg)),
         },
     }
 

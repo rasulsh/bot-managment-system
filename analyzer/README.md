@@ -249,9 +249,70 @@ it has no live data connection of any kind.
 ## Supervised classifier
 
 ```bash
-python3 analyzer/run_nightly.py --train-clf
+python3 analyzer/run_nightly.py --train-clf --candidate
 scripts/analyzer-cron.sh train-clf
 ```
+
+### How it is evaluated (2026.11.44)
+
+The earlier evaluation reported precision 0.996 / recall 1.000 on 5,352 bot
+sessions from 8 addresses against 18 human sessions, and random features gave
+the same numbers: the split put sessions of one identity on both sides, the
+threshold was chosen and scored on the same test set, nothing weighted the
+classes, and every count was in sessions. Now:
+
+- **Split by identity** (device id, else address), stratified by class: the
+  identities of each class are cut into train / validation / test
+  (`clf_test_size` each, 0.25: 50 / 25 / 25 %). No identity is in two parts.
+  A class with fewer than 3 identities cannot be held out and nothing is trained.
+- **Threshold on validation, numbers on test.** The operating threshold is the
+  lowest that reaches `clf_target_precision` on the validation identities; every
+  reported number comes from the test identities.
+- **Per identity.** A device's verdict is its highest session level (that is what
+  nightly writes), so the metrics are counted per identity, the same way. The
+  session-level confusion matrix is stored too.
+- **Class weights**: both classes weigh the same, and within a class every
+  identity weighs the same (one scraper with 5,000 sessions is one example).
+- **Human false-positive rate** = human test identities flagged / human test
+  identities, with its one-sided 95 % Clopper-Pearson upper bound. "0 of 2" is
+  "at most 78 %": the rate is called meaningless until the bound is 5 % or less
+  (about 60 human identities with no false positive).
+- **Behaviour only**: a second model on the same split without `script_ratio`,
+  `few_hdr_ratio`, `no_al_ratio`, `score_mean` and `outcome_cov`, reported next
+  to the full one. If the full model is much better only because of these, it
+  mostly recognises how clients announce themselves.
+- **Time-forward**, when the labelled identities span two days or more: trained
+  on the identities first seen in the first three quarters of the span, tested on
+  the later ones.
+
+### Gates: eligible or not
+
+A candidate is written whatever the data (so you can see where it stands), but it
+is **eligible** only when every gate holds:
+
+| gate | default | setting |
+|---|---|---|
+| distinct human identities | >= 300 | `clf_min_human_ids` |
+| distinct bot identities | >= 50 | `clf_min_bot_ids` |
+| largest share of the bot sessions held by one identity | <= 0.10 | `clf_max_identity_share` |
+| bot label sources (honeypot, refuted claim, ground truth) | >= 2 | fixed |
+| precision on the test identities | >= `clf_target_precision` | |
+
+Not eligible: `ctl.py promote-model clf` and the panel refuse it, and the panel
+refuses to switch `signals.clf` on. Every classifier trained before 2026.11.44 is
+not eligible (it has no grouped evaluation). With `signals.clf` on and a live
+classifier that is not eligible, nightly writes no clf verdicts and warns.
+
+### Promotion is manual and shown a Replay first
+
+The classifier is always trained to the candidate path, also on a fresh install
+(there is no automatic first promotion). Right after training, nightly scores the
+last 7 days of identities with the candidate and replays every decision with
+`signals.clf` on (`replay7` in the candidate's metrics: decisions and identities
+that become stricter, of human- and bot-labelled identities). `ctl.py
+promote-model clf` prints it and asks you to type `promote` (or pass `--yes`);
+the panel shows it on a confirmation step, and the worker refuses a promotion
+that was confirmed on another candidate's Replay.
 
 `HistGradientBoostingClassifier` over **the same `FEATURE_ORDER`** the Isolation
 Forest uses. That is deliberate: an unsupervised density and a supervised
@@ -259,16 +320,17 @@ boundary are genuinely different signals on identical inputs, and adding new
 features at the same time would make it impossible to tell which change helped.
 
 The operating threshold is the **lowest one that reaches
-`clf_target_precision`** (default 0.98) on held-out data — not the most
-accurate. The classes are heavily imbalanced, so accuracy is meaningless, and
+`clf_target_precision`** (default 0.98) on the validation identities — not the
+most accurate. The classes are heavily imbalanced, so accuracy is meaningless, and
 the two errors do not cost the same: a false negative is one scraped page, a
 false positive is a paying customer who cannot reach the site. Every training
 run prints precision, recall, F1, PR-AUC and the confusion matrix, and says so
-in words when no threshold reached the target:
+every gate line by line, and says in words whether the model is eligible:
 
 ```
-  WARNING: no threshold reached the target precision. Do not enable
-           signals.clf yet - it would restrict real users.
+  gate human_ids            FAIL   9 (needs >= 300)
+  ...
+  NOT ELIGIBLE: it cannot be promoted and signals.clf cannot be switched on.
 ```
 
 Training returns without writing when positives are below `clf_min_positive`
@@ -286,7 +348,8 @@ they have no stable device id, so their data is sound in aggregate only.
 | `clf_path` | Where the classifier bundle is persisted. Git-ignored. |
 | `clf_min_positive` | Refuse to train below this many bot-labelled sessions. |
 | `clf_test_size` | Held-out fraction for the metrics. |
-| `clf_target_precision` | Precision the operating threshold must reach. |
+| `clf_target_precision` | Precision the operating threshold must reach (on validation; the test precision is a gate). |
+| `clf_min_human_ids`, `clf_min_bot_ids`, `clf_max_identity_share` | The identity gates (300, 50, 0.10). Below them a candidate is not eligible. |
 | `ground_truth_path` | Optional operator label file. |
 | `php_bin`, `guard_config_path` | How the bridge reaches the guard's config. |
 | `report_days`, `report_top_n` | Report window and table caps. |
@@ -387,10 +450,10 @@ notices. So:
    — writes to the candidate paths and leaves the live models untouched.
 6. **Evaluate before promoting**: `python3 analyzer/report.py --model candidate`
    and `python3 analyzer/replay.py --mode full --model candidate`. For the
-   classifier, check held-out precision against `clf_target_precision`.
-7. `python3 analyzer/ctl.py promote-model ml`, then `clf`. Promotion refuses a
-   missing candidate, a feature-order mismatch, and a classifier below target
-   precision.
+   classifier, read its gates and its 7-day Replay (`run_nightly.py` prints both).
+7. `python3 analyzer/ctl.py promote-model ml`, then `clf` (it prints the Replay
+   and asks). Promotion refuses a missing candidate, a feature-order mismatch, and
+   a classifier that is not eligible or has no Replay.
 8. **Re-enable whatever you turned off in step 3, one signal at a time**, as in
    Phase 3.
 
