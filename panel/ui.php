@@ -198,13 +198,27 @@ function gp_clf_replay_html($r) {
 		. '<li>' . gp_e(sprintf(gp_t('mdl_replay_bots'), gp_num((int)($r['bot_newly_caught'] ?? 0)), gp_num((int)($r['bot_rows'] ?? 0)))) . '</li></ul></div>';
 }
 
-function gp_tip($key) {
+// A background job by its plain name, with the technical name (the cron argument, the log field) in small grey monospace next to it, so
+// the docs, the crontab and the logs still match what the panel says. Unknown jobs show their technical name only.
+function gp_job_name($job) {
+	$k = 'job_n_' . str_replace('-', '_', (string)$job);
+	$t = gp_t($k);
+	return $t === $k ? (string)$job : $t;
+}
+function gp_job_name_html($job) {
+	$n = gp_job_name($job);
+	return $n === (string)$job ? '<span class="gp-mono">' . gp_e($job) . '</span>' : gp_e($n) . ' <span class="gp-tech">' . gp_e($job) . '</span>';
+}
+
+// $tech: the technical name (a config key) the label stands for; shown at the end of the bubble in monospace, so the plain label and the
+// docs / logs always meet (2026.11.45).
+function gp_tip($key, $tech = '') {
 	static $n = 0;
 	$text = gp_t('tip_' . $key);
 	if ($text === 'tip_' . $key) { return ''; }
 	$id = 'tip-' . (++$n);
 	return '<span class="gp-tip"><button type="button" class="gp-tip-btn" aria-describedby="' . $id . '" aria-label="' . gp_e(gp_t('tip_label')) . '">?</button>'
-		. '<span role="tooltip" id="' . $id . '" class="gp-tip-box">' . gp_e($text) . '</span></span>';
+		. '<span role="tooltip" id="' . $id . '" class="gp-tip-box">' . gp_e($text) . ($tech !== '' ? ' <code class="gp-tip-key">' . gp_e($tech) . '</code>' : '') . '</span></span>';
 }
 
 // Open a tab group. $tabs: id => label. $errors: id => number of errors in that tab.

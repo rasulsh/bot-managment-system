@@ -44,6 +44,24 @@ function gp_gt_read($fresh = false) {
 	return $memo;
 }
 
+// Every label for the "Your labels" page, newest first: array(identity, label 0|1, note) where note is the "<date> UTC <user>" the panel
+// wrote above the line ('' for a line written by hand). Read only; the same parsing rules as gp_gt_read(), so both always agree.
+function gp_gt_entries() {
+	$raw = @file_get_contents(gp_gt_path());
+	if (!is_string($raw)) { return array(); }
+	$out = array();
+	$note = '';
+	foreach (preg_split('/\r\n|\n|\r/', $raw) as $line) {
+		$line = trim($line);
+		if (strncmp($line, '# panel: ', 9) === 0) { $note = substr($line, 9); continue; }
+		if ($line === '' || $line[0] === '#' || strpos($line, ',') === false) { $note = ''; continue; }
+		list($k, $v) = array_map('trim', explode(',', $line, 2));
+		if ($k !== '' && ($v === '0' || $v === '1')) { $out[$k] = array($k, (int)$v, $note); }
+		$note = '';
+	}
+	return array_reverse(array_values($out));
+}
+
 // The current label of an identity: 1 (bot), 0 (human) or null (none).
 function gp_gt_get($identity) {
 	$id = gp_gt_identity($identity);

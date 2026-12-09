@@ -46,30 +46,30 @@
  *   chart-*   data colours, >= 3:1 on surface
  * ---------------------------------------------------------------------- */
 :root {
-	--gp-page: 243 245 248;
+	--gp-page: 245 246 248;
 	--gp-surface: 255 255 255;
-	--gp-sunken: 238 241 245;
-	--gp-line: 217 222 230;
+	--gp-sunken: 238 240 243;
+	--gp-line: 227 230 234;
 	--gp-field: 122 132 151;
-	--gp-ink: 22 28 39;
-	--gp-muted: 74 85 101;
-	--gp-subtle: 93 104 120;
-	--gp-accent: 11 122 90;
-	--gp-brand: 11 122 90;
-	--gp-brand-hover: 9 99 73;
+	--gp-ink: 20 24 31;
+	--gp-muted: 91 100 114;
+	--gp-subtle: 91 100 114;
+	--gp-accent: 14 107 75;
+	--gp-brand: 14 107 75;
+	--gp-brand-hover: 10 85 59;
 	--gp-on-brand: 255 255 255;
-	--gp-danger: 180 35 24;
-	--gp-danger-hover: 145 32 24;
+	--gp-danger: 143 29 58;
+	--gp-danger-hover: 118 22 47;
 	--gp-on-danger: 255 255 255;
-	--gp-ok-bg: 227 243 234;
-	--gp-ok-fg: 20 99 63;
-	--gp-ok-line: 169 214 188;
-	--gp-warn-bg: 253 241 211;
-	--gp-warn-fg: 122 74 12;
-	--gp-warn-line: 230 196 118;
-	--gp-bad-bg: 251 228 226;
-	--gp-bad-fg: 155 28 28;
-	--gp-bad-line: 235 167 162;
+	--gp-ok-bg: 231 243 238;
+	--gp-ok-fg: 14 107 75;
+	--gp-ok-line: 167 210 190;
+	--gp-warn-bg: 255 244 229;
+	--gp-warn-fg: 138 75 0;
+	--gp-warn-line: 235 196 140;
+	--gp-bad-bg: 253 232 236;
+	--gp-bad-fg: 143 29 58;
+	--gp-bad-line: 236 170 184;
 	--gp-info-bg: 226 238 251;
 	--gp-info-fg: 12 90 143;
 	--gp-info-line: 163 200 234;
@@ -82,6 +82,16 @@
 	--gp-chart-bad: 225 29 72;
 	--gp-chart-accent: 124 58 237;
 	--gp-chart-neutral: 100 116 139;
+	/* 2026.11.45 design tokens: the accent tint (active menu item, "Active" pill), the four chart colours of the dashboard (people, bots let
+	 * through, bots stopped, the dashed same-hour-last-week line), two radii and the spacing scale. */
+	--gp-accent-tint: 231 243 238;
+	--gp-chart-people: 59 111 216;
+	--gp-chart-bot-pass: 242 153 74;
+	--gp-chart-bot-stop: 143 29 58;
+	--gp-chart-compare: 138 147 160;
+	--gp-radius-control: 8px;
+	--gp-radius-card: 12px;
+	--gp-space-1: 4px; --gp-space-2: 8px; --gp-space-3: 12px; --gp-space-4: 16px; --gp-space-5: 20px; --gp-space-6: 24px; --gp-space-7: 32px;
 	color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -122,6 +132,11 @@
 		--gp-chart-bad: 251 113 133;
 		--gp-chart-accent: 167 139 250;
 		--gp-chart-neutral: 148 163 184;
+		--gp-accent-tint: 18 56 42;
+		--gp-chart-people: 111 155 240;
+		--gp-chart-bot-pass: 246 173 107;
+		--gp-chart-bot-stop: 232 108 140;
+		--gp-chart-compare: 148 156 168;
 		color-scheme: dark;
 	}
 }
@@ -162,6 +177,11 @@
 	--gp-chart-bad: 251 113 133;
 	--gp-chart-accent: 167 139 250;
 	--gp-chart-neutral: 148 163 184;
+	--gp-accent-tint: 18 56 42;
+	--gp-chart-people: 111 155 240;
+	--gp-chart-bot-pass: 246 173 107;
+	--gp-chart-bot-stop: 232 108 140;
+	--gp-chart-compare: 148 156 168;
 	color-scheme: dark;
 }
 
@@ -235,10 +255,13 @@
 .gp-main { @apply min-w-0 flex-1 space-y-5; }
 .gp-main-bare { @apply flex items-center justify-center; }
 
-.gp-sidenav { @apply hidden w-56 shrink-0 flex-col gap-1 lg:flex; }
+.gp-sidenav { @apply hidden w-56 shrink-0 flex-col gap-4 lg:flex; }
+/* The menu in five groups (2026.11.45): a small heading over each group. */
+.gp-nav-group { display: flex; flex-direction: column; gap: 2px; }
+.gp-nav-heading { margin: 0 0 var(--gp-space-1); padding: 0 var(--gp-space-3); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: rgb(var(--gp-muted)); }
 .gp-nav-item { @apply flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm
 	text-muted no-underline transition-colors hover:bg-surface hover:text-ink; }
-.gp-nav-active { @apply bg-surface font-bold text-ink shadow-sm; }
+.gp-nav-active { @apply font-bold shadow-none; background: rgb(var(--gp-accent-tint)); color: rgb(var(--gp-ok-fg)); }
 .gp-nav-icon { @apply text-base leading-none opacity-70; }
 
 .gp-bottomnav { @apply fixed inset-x-0 bottom-0 z-30 flex border-t border-line
@@ -254,7 +277,14 @@
 .gp-bottom-more[open] > summary { @apply text-accent; }
 .gp-more-sheet { @apply fixed inset-x-0 z-40 grid max-h-[70vh] grid-cols-2 gap-1 overflow-y-auto overscroll-contain border-t border-line bg-surface p-2 shadow-lg sm:grid-cols-3; bottom: 56px; }
 .gp-more-link { @apply flex min-h-[44px] items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted no-underline hover:bg-sunken hover:text-ink; }
-.gp-more-link.gp-nav-active { @apply bg-sunken font-bold text-ink shadow-none; }
+.gp-more-link.gp-nav-active { @apply font-bold shadow-none; background: rgb(var(--gp-accent-tint)); color: rgb(var(--gp-ok-fg)); }
+.gp-more-heading { grid-column: 1 / -1; margin: var(--gp-space-2) 0 0; padding: 0 var(--gp-space-3); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: rgb(var(--gp-muted)); }
+.gp-more-heading:first-child { margin-top: 0; }
+/* The technical name next to a plain one (a job, a config key, a file): small grey monospace, so docs and logs still match. */
+.gp-tip-key { display: block; margin-top: var(--gp-space-1); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; opacity: .85; }
+.gp-tech { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; font-weight: 400; color: rgb(var(--gp-muted)); }
+/* Text for screen readers only (a column header over a column of buttons). */
+.gp-visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* --- theme switcher ------------------------------------------------ */
 .gp-theme { @apply inline-flex overflow-hidden rounded-lg border border-field bg-surface; }

@@ -1,5 +1,7 @@
 # Phase 5 — admin panel
 
+The panel's words and menu changed in 2026.11.45; older names in this document map to the new ones as listed in [Panel words and the menu](#panel-words-and-the-menu-20261145).
+
 Setup is also summarised in the [README](../README.md#26-installation-by-environment) (developers) and [panel tour](../README.md#14-first-login-and-a-tour-of-the-panel) (operators).
 
 Everything the first four phases built is operated from a terminal: `jq` over
@@ -195,6 +197,62 @@ who steals the session.
 | Reputation weights (`analyzer/reputation.py`), `DECISION_SPAN`, model internals | Code, not configuration. Changing them changes what every historical score meant, and the honest way to do that is a diff, a replay and a deploy. |
 | Log deletion, audit deletion | Append-only by design. Rotation is `scripts/guard-logrotate.sh`. |
 | Arbitrary jobs | The queue accepts exactly ten named types — `verify`, `nightly`, `train`, `train_clf`, `replay_full`, `promote_ml`, `promote_clf`, `snapshot`, `geo_compile`, `iplist_compile` (`gp_job_types()` in `panel/jobs.php`, `HANDLERS` in `analyzer/worker.py`). Queued training always writes to `--candidate`, so a job fired from a browser can never make the guard more permissive while nobody is watching. |
+
+## Panel words and the menu (2026.11.45)
+
+The panel uses plain words. Only **labels** changed: config keys, setting names, routes (`?r=...`), log fields, reason codes, CLI
+commands and API answers are exactly as before, and every settings field still shows its key in small grey monospace under the label and
+at the end of its `?` tooltip, so these docs, the logs and `ctl.py` still match.
+
+| Older docs and logs say | The panel says | What it means |
+|---|---|---|
+| Monitor / Monitor only (shadow), `mode: monitor`, `sh=1` | **Test mode** | Records what it would do, stops nobody |
+| Enforce, `mode: enforce` | **Active** | Really stops matching visitors |
+| partly enforcing | **Partly active** | Some switches are Active, or the browser check reaches only part of the visitors |
+| Would act if enforced | **Would be stopped** | Caught in Test mode |
+| Challenge (`challenge`, `enforce.challenge`) | **Browser check** | The short JavaScript proof-of-work page a real browser passes |
+| CAPTCHA | CAPTCHA | Type the characters in the picture |
+| Emergency kill switch / Stop the guard (`killswitch`) | **Pause all protection** | Lets everyone through until resumed |
+| Identity (`?r=identity`) | **Look up a visitor** | Everything known about one address or device |
+| Temporary blocks & allows, Overrides (`?r=overrides`) | **Temporary decisions** | Block, check or allow one visitor for a while |
+| Exempt path prefixes / params (`exempt_paths`, `exempt_params`) | **Never-check list** (paths / query parameters) | Pages the guard never touches (payment, API) |
+| Replay (`?r=replay`, `replay.py`) | **What-if test** | Run past traffic through new settings |
+| Rollout readiness | **Ready to switch on?** | Which Test-mode rules and lists look safe to activate |
+| Holdout (`holdout_pct`, `hold=1`) | **Control group** | A few visitors never stopped, for comparison |
+| Observe tokens (`challenge.observe_tokens`, `tok=o`) | **Silent visitor ID** | Recognise a device without any check |
+| Challenge share (`challenge.pct`) | **Check only N % of visitors** | Switch the browser check on step by step |
+| Behaviour reputation (`signals.reputation`, `rep`) | **Past-behaviour score** | How this visitor acted before |
+| Anomaly level (`ml`) | **Unusual-behaviour score** | How different from normal visitors |
+| Classifier level (`clf`) | **Bot-model score** | Learned from your bot and human labels |
+| Operator ground truth (`analyzer/ground-truth.txt`) | **Your labels** | Visitors you marked as bot or human |
+| Feeds (`lists/feeds.json`) | **Auto-updated lists** | Address lists downloaded from a provider |
+| Degraded mode | **Quick pass (database busy)** | Let through unchecked while Redis was slow |
+| Audit trail (`?r=audit`) | **Change history** | Who changed what, and when |
+
+Background jobs keep their cron names (`analyzer-cron.sh <name>`); the panel shows a plain name with the cron name next to it in grey:
+`verify` Crawler check, `worker` Panel task runner, `snapshot` Dashboard refresh, `nightly` Nightly learning, `logrotate` Log compression,
+`train` Weekly model training, `train-clf` Weekly bot-model training, `geo` GeoIP update, `feeds` List updates, `report` Weekly report.
+
+**The menu** has five groups (the phone's *More* sheet shows the same groups). Each entry is the page it always was:
+
+| Group | Entries (route) |
+|---|---|
+| Overview | Dashboard (`dashboard`) |
+| Traffic | Live traffic (`live`) · Request log (`logs`) · Look up a visitor (`identity`) |
+| Protection | Rules (`rules`) · IP lists (`iplists`) · Temporary decisions (`overrides`) · Never-check list (`settings#set-paths`, the Settings tab with the exemptions) |
+| Learning | Bot-detection models (`models`) · What-if test (`replay`) · Your labels (`labels`, new) |
+| System | Health and tasks (`jobs`) · Updates (`update`) · Settings · GeoIP · Users · Change history (`audit`) · My account · Config file (admin) |
+
+**Your labels** (`?r=labels`, new in 2026.11.45) lists every address and device in `analyzer/ground-truth.txt` (newest first, with the date
+and user the panel wrote next to it) and the label counts of the last nightly run. The Monitoring operator reads it; the administrator also
+gets a *Remove label* button per row (the same audit-logged write as on the Look up a visitor page). Labels are still added from a visitor's
+page and from the request details in the Request log and Live traffic. Permission map: `labels` GET operator, POST admin.
+
+**Design tokens.** Every colour is a CSS variable in `panel/assets/app.src.css` (light and dark, same names): ground `#F5F6F8`, cards
+`#FFFFFF`, border `#E3E6EA`, text `#14181F`, muted text `#5B6472`, accent `#0E6B4B` on tint `#E7F3EE`, warning / Test mode `#8A4B00` on
+`#FFF4E5`, stopped / danger `#8F1D3A` on `#FDE8EC`; chart colours people `#3B6FD8`, bots let through `#F2994A`, bots stopped `#8F1D3A`,
+comparison line `#8A93A0`. Radii 8 px (controls) and 12 px (cards), spacing 4 / 8 / 12 / 16 / 20 / 24 / 32 px. The font is the system
+UI stack (Inter is not shipped; nothing is downloaded). Status pills: Test mode amber, Active green.
 
 ## What the panel does
 

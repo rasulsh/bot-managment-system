@@ -67,10 +67,10 @@ $field = function ($key) use ($rules, $overlay, $errors, $value_of, $lbl) {
 			<input type="hidden" name="present[<?= gp_e($key) ?>]" value="1">
 			<input type="checkbox" id="<?= gp_e($id) ?>" name="<?= gp_e($name) ?>" value="1" <?= !empty($value) ? 'checked' : '' ?>>
 			<span class="gp-set-label"><?= gp_e($lbl($key)) ?></span>
-			<?= gp_tip('set_' . str_replace('.', '_', $key)) ?>
+			<?= gp_tip('set_' . str_replace('.', '_', $key), $key) ?>
 		</label>
 	<?php else: ?>
-		<div><label class="gp-set-label" for="<?= gp_e($id) ?>"><?= gp_e($lbl($key)) ?></label><?= gp_tip('set_' . str_replace('.', '_', $key)) ?></div>
+		<div><label class="gp-set-label" for="<?= gp_e($id) ?>"><?= gp_e($lbl($key)) ?></label><?= gp_tip('set_' . str_replace('.', '_', $key), $key) ?></div>
 		<?php if ($type === 'int' || $type === 'float'): ?>
 			<input class="gp-input" type="number" id="<?= gp_e($id) ?>" name="<?= gp_e($name) ?>"
 				inputmode="<?= $type === 'int' ? 'numeric' : 'decimal' ?>"

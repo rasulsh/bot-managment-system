@@ -404,7 +404,7 @@ $err_text = function ($field) use ($errors, $details) {
 			<td class="gp-mono gp-ltr"><?= gp_e(gp_rule_cond_text('UA', $r['ua'])) ?><?= ($r['ua'] && $r['path']) ? '<br>' : '' ?><?= gp_e(gp_rule_cond_text('path', $r['path'])) ?>
 				<?php foreach (array('country' => 'country', 'asn' => 'ASN') as $gk => $gl): if (!empty($r[$gk])): ?><br><?= gp_e(gp_rule_cond_text($gl, $r[$gk])) ?><?php endif; endforeach; ?></td>
 			<td><span class="gp-badge <?= $r['action'] === 'block' ? 'gp-badge-bad' : ($r['action'] === 'challenge' ? 'gp-badge-warn' : 'gp-badge-info') ?>"><?= gp_e(gp_t('rules_act_' . $r['action'])) ?></span></td>
-			<td><span class="gp-badge <?= $r['mode'] === 'enforce' ? 'gp-badge-on' : 'gp-badge-off' ?>"><?= gp_e(gp_t('rules_mode_' . $r['mode'])) ?></span></td>
+			<td><span class="gp-badge <?= $r['mode'] === 'enforce' ? 'gp-badge-on' : 'gp-badge-warn' ?>" data-mode-pill="<?= gp_e($r['mode']) ?>"><?= gp_e(gp_t('rules_mode_' . $r['mode'])) ?></span></td>
 			<td><span class="gp-badge <?= (!$r['enabled'] || $expired) ? 'gp-badge-off' : 'gp-badge-on' ?>"><?= gp_e(gp_t(!$r['enabled'] ? 'off' : ($expired ? 'rules_expired' : 'on'))) ?></span></td>
 			<td class="gp-mono"><?= $r['expires_at'] ? gp_e(gmdate('Y-m-d', (int)$r['expires_at'])) : gp_e(gp_t('never')) ?></td>
 			<td class="gp-mono"><?= isset($snapshot['rules']) ? gp_e(gp_num((int)($h['h24'] ?? 0)) . ' / ' . gp_num((int)($h['d7'] ?? 0))) : '—' ?></td>

@@ -137,7 +137,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 							await page.setViewportSize({ width: width, height: v.height }); await page.emulateMedia({ colorScheme: scheme }); await page.waitForTimeout(300);
 							const t = await tableProbe();
 							const tag = label + ' ' + width + ' px ' + scheme + ': readiness table';
-							check(tag + ' has the grouped header (Hits: 24 h, 7 d) and 7 header cells, no Devices column of its own', !!t && t.heads.join('|') === 'Rule or list|Hits|Addresses / devices|With valid token|Ready to enforce?|24 h|7 d', JSON.stringify(t && t.heads));
+							check(tag + ' has the grouped header (Hits: 24 h, 7 d) and 7 header cells, no Devices column of its own', !!t && t.heads.join('|') === 'Rule or list|Hits|Addresses / devices|With valid token|Ready to switch on?|24 h|7 d', JSON.stringify(t && t.heads));
 							check(tag + ': no header wraps, no badge wraps', !!t && t.wrapped.length === 0 && t.badgeLines === 0, JSON.stringify(t && [t.wrapped, t.badgeLines]));
 							check(tag + ': no cell is clipped (it fits its card, or its wrapper scrolls)', !!t && t.clipped.length === 0 && (t.scrollW <= t.wrapW + 1 || t.scrolls), JSON.stringify(t && [t.wrapW, t.scrollW, t.tableW, t.scrolls, t.clipped]));
 							if (width === 1600) { check(tag + ' fits its card at 1600 px without scrolling', !!t && t.scrollW <= t.wrapW + 1, JSON.stringify(t && [t.wrapW, t.scrollW])); }
@@ -160,7 +160,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 						const out = { navH: nav.getBoundingClientRect().height, pad: parseFloat(getComputedStyle(document.body).paddingBottom), navTop: navTop, lowest: lowest, labels: labels, atEnd: docEnd >= document.documentElement.scrollHeight - 2 };
 						window.scrollTo(0, 0); return out;
 					});
-					check(label + ': bottom navigation labels are one line each ("Blocks", not "Temporary blocks & allows")', !!nv && nv.labels.every((l) => l[1] === 1) && nv.labels.some((l) => l[0] === 'Blocks') && !nv.labels.some((l) => /Temporary/.test(l[0])), JSON.stringify(nv && nv.labels));
+					check(label + ': bottom navigation labels are one line each ("Decisions", not "Temporary decisions")', !!nv && nv.labels.every((l) => l[1] === 1) && nv.labels.some((l) => l[0] === 'Decisions') && !nv.labels.some((l) => /Temporary/.test(l[0])), JSON.stringify(nv && nv.labels));
 					check(label + ': the page has bottom padding at least as tall as the fixed bottom bar, and the last content ends above it', !!nv && nv.pad >= nv.navH - 0.5 && nv.atEnd && nv.lowest <= nv.navTop + 1, JSON.stringify(nv && [nv.navH, nv.pad, nv.navTop, nv.lowest, nv.atEnd]));
 				}
 				// top lists: every cell of a row ends at the same line (one row border for all cells), in every tab
@@ -296,13 +296,13 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		check(v.name + ' geo: the "not compiled yet" banner is shown while a source is uncompiled', /not compiled yet|never compiled|not compiled/i.test(await page.locator('main .gp-note-strong').first().innerText()));
 		// ---- temporary blocks (PR G): the page, the shared-address warning, quick actions on a log row (admin), none for an operator
 		await page.goto(ROOT + '?r=overrides&new=100.64.0.5');
-		check(v.name + ' overrides: the page is "Temporary blocks & allows", with four buttons, eight presets, a custom-minutes box and the shared-address warning prefilled from ?new=',
-			/Temporary blocks/.test(await page.locator('h1').innerText()) && (await page.locator('#override-add button[name=override]').count()) === 4 && (await page.locator('#override-add select[name=ttl] option').count()) === 8
-			&& /immediately, also in monitor mode/.test(await page.locator('[data-ovr-immediate]').innerText()) && (await page.locator('#override-add input[name=ttl_minutes]').count()) === 1 && (await page.locator('#override-add input[name=identity]').inputValue()) === '100.64.0.5' && (await page.locator('[data-shared-ip=cgnat]').count()) === 1);
+		check(v.name + ' overrides: the page is "Temporary decisions", with four buttons, eight presets, a custom-minutes box and the shared-address warning prefilled from ?new=',
+			/Temporary decisions/.test(await page.locator('h1').innerText()) && (await page.locator('#override-add button[name=override]').count()) === 4 && (await page.locator('#override-add select[name=ttl] option').count()) === 8
+			&& /immediately, also in test mode/.test(await page.locator('[data-ovr-immediate]').innerText()) && (await page.locator('#override-add input[name=ttl_minutes]').count()) === 1 && (await page.locator('#override-add input[name=identity]').inputValue()) === '100.64.0.5' && (await page.locator('[data-shared-ip=cgnat]').count()) === 1);
 		await page.goto(ROOT + '?r=logs');
 		await page.locator('.gp-log').first().locator('[data-toggle]').first().click();
 		const qa = page.locator('.gp-log').first().locator('.gp-quick');
-		check(v.name + ' logs: a row opens quick actions for the address (and the device when there is one): Block 15 min, Challenge 1 h, CAPTCHA 1 h, Allow 1 h, Custom...',
+		check(v.name + ' logs: a row opens quick actions for the address (and the device when there is one): Block 15 min, Browser check 1 h, CAPTCHA 1 h, Allow 1 h, Custom...',
 			(await qa.count()) >= 1 && (await qa.first().locator('button[name=quick]').count()) === 4 && /Custom/.test(await qa.first().innerText()) && (await qa.first().locator('input[name=csrf]').count()) === 1);
 		const qaBox = await qa.first().boundingBox();
 		check(v.name + ' logs: the quick actions fit the screen width', !!qaBox && qaBox.x >= 0 && qaBox.x + qaBox.width <= v.width + 1, JSON.stringify(qaBox));
@@ -367,7 +367,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			// details drawer, quick actions, watch
 			await page.locator('#live-rows .gp-live-row:has(.gp-live-path:text("live-xss-' + sfx + '"))').first().click();
 			check(v.name + ' live: a row opens the details drawer with the reasons, the identity links and all fields', await page.locator('#live-drawer').isVisible() && (await page.locator('#live-drawer .gp-prop').count()) >= 10 && (await page.locator('#live-drawer a[href*="r=identity"]').count()) >= 1 && (await page.locator('#live-drawer .gp-reason').count()) >= 1);
-			check(v.name + ' live: the drawer has the quick actions for the address and the device (Block 15 min, Challenge 1 h, CAPTCHA 1 h, Allow 1 h, Custom...), CSRF-protected, returning to Live',
+			check(v.name + ' live: the drawer has the quick actions for the address and the device (Block 15 min, Browser check 1 h, CAPTCHA 1 h, Allow 1 h, Custom...), CSRF-protected, returning to Live',
 				(await page.locator('#live-drawer form.gp-quick:not(.gp-label-form)').count()) === 2 && (await page.locator('#live-drawer form.gp-quick:not(.gp-label-form)').first().locator('button[name=quick]').count()) === 4 && (await page.locator('#live-drawer form.gp-quick:not(.gp-label-form) input[name=csrf]').first().inputValue()).length >= 32
 				&& /^index\.php\?r=live/.test(await page.locator('#live-drawer form.gp-quick:not(.gp-label-form) input[name=back]').first().inputValue()));
 			const dbox = await page.locator('#live-drawer').boundingBox();
@@ -511,8 +511,8 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		let dialogs = 0; const onDialog = () => { dialogs++; }; page.on('dialog', onDialog);
 		await Promise.all([page.waitForNavigation(), page.click('#dash-kill a[href*="kill_confirm=1"]')]);
 		const ask = await page.locator('#dash-kill .gp-kill-confirm').innerText();
-		check(v.name + ' kill switch: one click only asks ("Stop the guard? This switches off all protection." Stop / Cancel), inline, no browser dialog, nothing stopped yet',
-			/Stop the guard\?/.test(ask) && /switches off all protection/.test(ask) && /Cancel/.test(ask) && dialogs === 0 && (await page.locator('#dash-kill .gp-pulse-ok').count()) === 1, ask.replace(/\s+/g, ' '));
+		check(v.name + ' kill switch: one click only asks ("Pause all protection? Everyone gets through unchecked until you resume it." Pause / Cancel), inline, no browser dialog, nothing stopped yet',
+			/Pause all protection\?/.test(ask) && /unchecked until you resume/.test(ask) && /Cancel/.test(ask) && dialogs === 0 && (await page.locator('#dash-kill .gp-pulse-ok').count()) === 1, ask.replace(/\s+/g, ' '));
 		await Promise.all([page.waitForNavigation(), page.click('#dash-kill a:has-text("Cancel")')]);
 		check(v.name + ' kill switch: Cancel leaves the guard running and the Stop link back', (await page.locator('#dash-kill .gp-pulse-ok').count()) === 1 && (await page.locator('#dash-kill .gp-kill-confirm').count()) === 0);
 		await Promise.all([page.waitForNavigation(), page.click('#dash-kill a[href*="kill_confirm=1"]')]);

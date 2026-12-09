@@ -43,7 +43,7 @@ $stale_badge = $snapshot_stale ? ' <span class="gp-badge gp-badge-warn">' . gp_e
 <section class="gp-dstrip gp-dspan-12" aria-label="<?= gp_e(gp_t('dash_strip')) ?>" id="dash-strip">
 	<div class="gp-dchip" data-chip="mode">
 		<span class="gp-dchip-k"><?= gp_e(gp_t('dash_protection')) ?></span>
-		<span class="gp-dchip-v"><span class="gp-badge <?= $pm['mode'] === 'enforcing' ? 'gp-badge-on' : ($pm['mode'] === 'partial' ? 'gp-badge-warn' : 'gp-badge-off') ?>"><?= gp_e(gp_t('dash_mode_' . $pm['mode'])) ?></span></span>
+		<span class="gp-dchip-v"><span class="gp-badge <?= $pm['mode'] === 'enforcing' ? 'gp-badge-on' : ($pm['mode'] === 'partial' ? 'gp-badge-warn' : 'gp-badge-warn') ?>"><?= gp_e(gp_t('dash_mode_' . $pm['mode'])) ?></span></span>
 		<?php if (($pm['share'] ?? null) !== null || !empty($pm['observe'])): ?>
 		<span class="gp-dchip-s" data-dash="share"><?php if (($pm['share'] ?? null) !== null): ?><a href="index.php?r=settings#f-challenge-pct"><?= gp_e(sprintf(gp_t('dash_chal_share'), gp_num((int)$pm['share']))) ?></a><?php endif; ?><?php if (($pm['share'] ?? null) !== null && !empty($pm['observe'])): ?> · <?php endif; ?><?php if (!empty($pm['observe'])): ?><a href="index.php?r=settings#f-challenge-observe_tokens"><?= gp_e(gp_t('dash_observe_on')) ?></a><?php endif; ?></span>
 		<?php endif; ?>
@@ -361,7 +361,7 @@ $perms = isset($perms) && is_array($perms) ? $perms : null;
 <section class="gp-dcard gp-dspan-4" id="dash-sys-jobs">
 	<div class="gp-dcard-title"><?= gp_e(gp_t('dash_jobs')) ?> <a class="gp-btn gp-btn-ghost gp-btn-sm" href="index.php?r=jobs"><?= gp_e(gp_t('al_open')) ?></a></div>
 	<?php foreach ($jobs as $jn => $h): ?>
-	<div class="gp-stat-row"><span class="gp-stat-key gp-mono"><a href="index.php?r=jobs&amp;job=<?= gp_u($jn) ?>"><?= gp_e($jn) ?></a></span>
+	<div class="gp-stat-row"><span class="gp-stat-key"><a href="index.php?r=jobs&amp;job=<?= gp_u($jn) ?>"><?= gp_job_name_html($jn) ?></a></span>
 		<?php $jst = gp_dash_job_state($jn, $h, $cron); ?>
 		<span class="gp-stat-val"><span class="gp-badge <?= gp_job_badge($jst) ?>" data-job-state="<?= gp_e($jst) ?>"><?= gp_e(gp_t('job_s_' . $jst)) ?></span>
 			<span class="gp-mono"><?= $h['last_success'] > 0 ? gp_e(gp_age($h['last_success'])) : '—' ?></span></span></div>

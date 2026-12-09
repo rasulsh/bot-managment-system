@@ -51,7 +51,7 @@ function gp_ua_token_suggest($ua) {
 function gp_rule_from_ua_token($token, $action) {
 	$rule = gp_rule_blank();
 	$action = $action === 'challenge' ? 'challenge' : 'block';
-	$rule['name'] = ($action === 'block' ? 'Block UA: ' : 'Challenge UA: ') . gv_cut((string)$token, 40);
+	$rule['name'] = ($action === 'block' ? 'Block UA: ' : 'Browser check UA: ') . gv_cut((string)$token, 40);
 	$rule['mode'] = 'monitor';
 	$rule['action'] = $action;
 	$rule['ua'] = array('op' => 'include', 'type' => 'contains', 'values' => $token === '' ? array() : array((string)$token));

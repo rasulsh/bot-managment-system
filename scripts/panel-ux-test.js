@@ -21,8 +21,10 @@ if (!BASE || !USER || !PASS) { console.error('Usage: node panel-ux-test.js BASE_
 const ROOT = BASE.replace(/\/$/, '') + '/' + (PANEL || '/panel').replace(/^\/|\/$/g, '') + '/index.php';
 const ORIGIN = new URL(BASE).origin;
 const VIEWS = [{ name: 'phone390', width: 390, height: 844, phone: true }, { name: 'phone360', width: 360, height: 740, phone: true }, { name: 'desktop', width: 1600, height: 1000, phone: false }];
-const MENU = ['dashboard', 'logs', 'live', 'identity', 'overrides', 'rules', 'geo', 'iplists', 'replay', 'models', 'settings', 'config_file', 'jobs', 'audit', 'update', 'users', 'account'];
-const PAGES = ['dashboard', 'logs', 'live&minutes=60', 'identity&id=203.0.113.5', 'overrides', 'rules', 'rules&new=1', 'geo', 'iplists', 'iplists&edit=hosting-ranges', 'iplists&list=hosting-ranges', 'replay', 'models', 'settings', 'config_file', 'jobs', 'audit', 'update', 'users', 'account'];
+// The menu in five groups (2026.11.45): Overview, Traffic, Protection, Learning, System. "exempt" is the Never-check list (a link to a Settings tab).
+const MENU = ['dashboard', 'live', 'logs', 'identity', 'rules', 'iplists', 'overrides', 'exempt', 'models', 'replay', 'labels', 'jobs', 'update', 'settings', 'geo', 'users', 'audit', 'account', 'config_file'];
+const GROUPS = ['Overview', 'Traffic', 'Protection', 'Learning', 'System'];
+const PAGES = ['dashboard', 'logs', 'live&minutes=60', 'identity&id=203.0.113.5', 'overrides', 'rules', 'rules&new=1', 'geo', 'iplists', 'iplists&edit=hosting-ranges', 'iplists&list=hosting-ranges', 'replay', 'models', 'labels', 'settings', 'config_file', 'jobs', 'audit', 'update', 'users', 'account'];
 let failed = 0;
 const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } else { failed++; console.log('FAIL  ' + name + (extra ? ' (' + extra + ')' : '')); } };
 
@@ -48,11 +50,13 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			const vis = nav && getComputedStyle(nav).display !== 'none';
 			const items = vis ? Array.prototype.slice.call(nav.querySelectorAll(':scope > .gp-bottom-item, :scope > .gp-bottom-more > summary')).map((a) => { const r = a.getBoundingClientRect(); return { t: a.innerText.trim(), w: Math.round(r.width), h: Math.round(r.height), r: Math.round(r.right) }; }) : [];
 			const side = document.querySelector('.gp-sidenav');
-			return { vis: !!vis, items: items, sideVisible: !!side && getComputedStyle(side).display !== 'none', sideLinks: Array.prototype.slice.call(document.querySelectorAll('.gp-sidenav a')).map((a) => a.getAttribute('href')),
+			return { vis: !!vis, items: items, sideVisible: !!side && getComputedStyle(side).display !== 'none', sideLinks: Array.prototype.slice.call(document.querySelectorAll('.gp-sidenav a')).map((a) => a.getAttribute('href')), sideKeys: Array.prototype.slice.call(document.querySelectorAll('.gp-sidenav a')).map((a) => a.getAttribute('data-nav')),
+				sideGroups: Array.prototype.slice.call(document.querySelectorAll('.gp-sidenav .gp-nav-heading')).map((h) => h.textContent.trim()), sheetGroups: Array.prototype.slice.call(document.querySelectorAll('.gp-more-sheet .gp-more-heading')).map((h) => h.textContent.trim()),
 				sheetLinks: Array.prototype.slice.call(document.querySelectorAll('.gp-more-sheet a')).map((a) => a.getAttribute('href')), vw: window.innerWidth };
 		});
 		if (v.phone) {
-			check(T('bottom bar: Dashboard, Live, Logs, Blocks and More, in that order'), bar.vis && bar.items.map((i) => i.t.replace(/^\S+\s+/, '')).join('|') === 'Dashboard|Live|Logs|Blocks|More', JSON.stringify(bar.items));
+			check(T('bottom bar: Dashboard, Live, Log, Decisions and More, in that order'), bar.vis && bar.items.map((i) => i.t.replace(/^\S+\s+/, '')).join('|') === 'Dashboard|Live|Log|Decisions|More', JSON.stringify(bar.items));
+			check(T('the sheet shows the same five groups as the side menu'), JSON.stringify(bar.sheetGroups) === JSON.stringify(GROUPS), JSON.stringify(bar.sheetGroups));
 			check(T('bottom bar: every item is at least 40 px wide and 40 px high and inside the screen'), bar.items.length === 5 && bar.items.every((i) => i.w >= 40 && i.h >= 40 && i.r <= bar.vw + 1), JSON.stringify(bar.items));
 			check(T('the side menu is not shown on a phone, so the sheet is the only way to the other pages'), !bar.sideVisible && bar.sheetLinks.length > 0);
 			check(T('the sheet lists every page of the side menu, in the same order'), JSON.stringify(bar.sheetLinks) === JSON.stringify(bar.sideLinks) && bar.sheetLinks.length === MENU.length, JSON.stringify([bar.sheetLinks.length, bar.sideLinks.length]));
@@ -71,12 +75,14 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			check(T('Esc closes the sheet'), !(await page.evaluate(() => document.querySelector('[data-gp-more]').hasAttribute('open'))));
 			await page.click('.gp-bottom-more > summary'); await page.click('.gp-more-sheet a[data-more-item=live]');
 			await page.waitForLoadState('load');
-			check(T('Live requests is reachable from the sheet'), /[?&]r=live/.test(page.url()) && (await page.locator('#live-form').count()) === 1, page.url());
+			check(T('Live traffic is reachable from the sheet'), /[?&]r=live/.test(page.url()) && (await page.locator('#live-form').count()) === 1, page.url());
 			check(T('after a page change the sheet is closed and More is marked active on a page that is not in the bar'), true);
 			await page.goto(ROOT + '?r=settings');
 			check(T('on a page outside the bar (Settings) More is the active item and the sheet marks Settings'), await page.evaluate(() => document.querySelector('.gp-bottom-more > summary').classList.contains('gp-nav-active') && document.querySelector('.gp-more-link[data-more-item=settings]').classList.contains('gp-nav-active')));
 		} else {
 			check(T('the side menu is shown and the bottom bar is not'), bar.sideVisible && !bar.vis && bar.sideLinks.length === MENU.length);
+			check(T('the side menu has five groups with headings, the pages in the agreed order'), JSON.stringify(bar.sideGroups) === JSON.stringify(GROUPS) && JSON.stringify(bar.sideKeys) === JSON.stringify(MENU), JSON.stringify([bar.sideGroups, bar.sideKeys]));
+			check(T('Never-check list opens the Settings tab that holds the exemptions'), bar.sideLinks.indexOf('index.php?r=settings#set-paths') !== -1);
 		}
 
 		// ------------------------------------------------------------------------------------------------ every page: no scroll, tap targets
