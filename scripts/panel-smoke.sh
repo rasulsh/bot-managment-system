@@ -130,7 +130,7 @@ check "the test box names the rule" "$(grep -q "$rid" <<<"$tp" && grep -q 'Winni
 qp="$(curl -sk -c "$JAR" -b "$JAR" -G --data-urlencode 'new=1' --data-urlencode 'qua=curl/8.4.0' "$URL?r=rules")"
 check "quick block pre-fills the form" "$(grep -q 'curl/8.4.0' <<<"$qp" && grep -q 'name="ua_values"' <<<"$qp" && echo 1 || echo 0)"
 # Opening the form does not scan the logs any more (PR J, PERF-3): it offers a button, and the preview comes with ?impact=1.
-check "quick block opens WITHOUT reading the logs and offers the impact preview as a button" "$(grep -q 'Show what this rule would have matched' <<<"$qp" && ! grep -q 'Matching requests' <<<"$qp" && echo 1 || echo 0)"
+check "quick block opens WITHOUT reading the logs and offers the impact preview as a button" "$(grep -q 'data-rules="catch-button"' <<<"$qp" && grep -q 'Show what this rule would catch' <<<"$qp" && ! grep -q 'data-rules="catch"' <<<"$qp" && ! grep -q 'Matching requests' <<<"$qp" && echo 1 || echo 0)"
 qpi="$(curl -sk -c "$JAR" -b "$JAR" -G --data-urlencode 'new=1' --data-urlencode 'qua=curl/8.4.0' --data-urlencode 'impact=1' "$URL?r=rules")"
 check "...and the button's link shows the impact preview before saving" "$(grep -q 'Impact preview' <<<"$qpi" && grep -q 'Matching requests' <<<"$qpi" && echo 1 || echo 0)"
 tok="$(printf '%s' "$qp" | csrf)"
