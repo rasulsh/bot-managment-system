@@ -982,6 +982,69 @@ else:
         ok('the matrix exercises both override values',
            set(c['ovr'] for c in matrix) == set(['', 'allow', 'deny']))
 
+# gv_served and the challenge share (challenge.pct): the guard and Replay must agree on who is inside the share and on what is served.
+if php_bin and os.path.isfile(PARITY_SCRIPT):
+    try:
+        share_m = json_parity.loads(subprocess.check_output([php_bin, PARITY_SCRIPT, '--emit-share'], stderr=subprocess.PIPE).decode('utf-8', 'replace'))
+    except Exception as exc:
+        share_m = None
+        skip('served / challenge share parity against PHP', 'could not run the emitter: %s' % exc)
+    if share_m is not None:
+        sv_bad = [c for c in share_m['served'] if decision.served(c['esc'], c['over'], c['gate'], c['tok'], c['hard'], c['ovr'], c['enforce'],
+                                                                   c['hold'], c['page'], c['share_in']) != c['served']]
+        ok('gv_served == decision.served on every case (%d cases, incl. the share and tok o)' % len(share_m['served']), not sv_bad and len(share_m['served']) >= 1000)
+        ok('...an observe token (tok o) is never "has a token": outside monitor mode it is challenged like no token',
+           all(c['served'] == 'challenge' for c in share_m['served'] if c['tok'] == 'o' and c['enforce']['challenge'] and not c['enforce']['block']
+               and not c['over'] and c['ovr'] == '' and c['hold'] == 0 and c['page'] and c['share_in']))
+        ok('...outside the share the global challenge is never served',
+           not any(c['served'] == 'challenge' for c in share_m['served'] if not c['share_in']))
+        sh_bad = [r for r in share_m['share'] if decision.share_bucket(r['key'], r['ident']) != r['bucket']
+                  or any(decision.share_in(r['key'], r['ident'], int(p)) != v for p, v in r['in'].items())]
+        ok('challenge share: every bucket and membership matches PHP (%d identities, two keys, 0/1/10/50/99/100 %%)' % len(share_m['share']), not sh_bad)
+        ok('challenge share: 0 %% is nobody and 100 %% is everybody',
+           all(not r['in']['0'] and r['in']['100'] for r in share_m['share']))
+        ok('challenge share: membership grows with the share (a visitor inside 10 %% is inside 50 %% and 99 %%)',
+           all((not r['in']['10'] or r['in']['50']) and (not r['in']['50'] or r['in']['99']) for r in share_m['share']))
+        fr = sum(1 for r in share_m['share'] if r['in']['50']) / float(len(share_m['share']))
+        ok('challenge share: about half of the identities are inside 50 %% (%.2f)' % fr, 0.38 < fr < 0.62)
+
+section('2026.11.43: Replay with the challenge share, observe tokens in the dashboard numbers')
+cs_base = bridge.decision_config({'hard_block_score': 60, 'enforce': {'challenge': True}, 'challenge': {'pct': 100}})
+cs_cand = bridge.decision_config({'hard_block_score': 60, 'enforce': {'challenge': True}, 'challenge': {'pct': 100}},
+                                 replay_mod.parse_set(['challenge.pct=20', 'enforce.block=false']))
+ok('replay --set challenge.pct / enforce.*: decision_config carries the share and the switches (defaults: 100, the dumped switches)',
+   cs_base['challenge_pct'] == 100 and cs_base['enforce'] == {'block': False, 'challenge': True, 'ratelimit': False}
+   and cs_cand['challenge_pct'] == 20 and bridge.decision_config({})['challenge_pct'] == 100 and bridge.decision_config({})['enforce']['challenge'] is False)
+cs_key = 'k' * 64
+cs_rows = [{'act': 'challenge', 'sh': 0, 'gate': 1, 'tok': 'm', 'sc': 0, 'ip': '10.9.%d.%d' % (i // 200, i % 200), 'uah': '%012x' % i, 'dev': '', 'm': 'GET'} for i in range(400)]
+cs_rows += [{'act': 'challenge', 'sh': 1, 'gate': 1, 'tok': 'o', 'sc': 0, 'ip': '10.8.0.1', 'uah': 'a' * 12, 'dev': '%024x' % i, 'm': 'GET'} for i in range(100)]
+cs_r = replay_mod.replay_rows(cs_rows, cs_base, cs_cand, {}, share_key=cs_key)
+ok('replay: the served view moves challenges to allow when the share drops from 100 %% to 20 %% (%d of 500 still challenged)' % cs_r['served_candidate']['challenge'],
+   cs_r['served_baseline']['challenge'] == 500 and 50 < cs_r['served_candidate']['challenge'] < 160
+   and cs_r['served_candidate']['challenge'] + cs_r['served_candidate']['allow'] == 500 and cs_r['served_unknown'] == 0
+   and cs_r['baseline'] == cs_r['candidate'])
+ok('replay: the served view buckets a device-id row by the device and a token-less row by address + User-Agent hash, as the guard',
+   all(replay_mod.row_served(r, cs_cand, cs_key) == ('challenge' if decision.share_in(cs_key, ('d:' + r['dev']) if r['dev'] else ('i:%s|%s' % (r['ip'], r['uah'])), 20) else 'allow') for r in cs_rows))
+ok('replay: without the share key a share below 100 %% cannot be bucketed and says so (rows counted as unknown, the report explains)',
+   replay_mod.replay_rows(cs_rows, cs_base, cs_cand, {}, share_key='')['served_unknown'] == 500
+   and 'could not be bucketed' in replay_mod.format_report(replay_mod.replay_rows(cs_rows, cs_base, cs_cand, {}), cs_base, cs_cand, {'challenge.pct': 20}, 'threshold', 'guard'))
+ok('replay: at 100 %% no key is needed and an observe token is still a challenge (enforced) / allow (monitor)',
+   replay_mod.row_served(cs_rows[450], cs_base, '') == 'challenge'
+   and replay_mod.row_served(cs_rows[450], bridge.decision_config({'enforce': {'challenge': False}}), '') == 'allow')
+ok('replay: the intended decisions (the existing table) ignore the share: an observe token is "no token" for decide()',
+   replay_mod.row_decision(cs_rows[450], cs_cand)[1] == 'challenge')
+ok('replay: --set enforce.challenge=false parses as a boolean', replay_mod.parse_set(['enforce.challenge=false']) == {'enforce.challenge': False})
+from analyzer import snapshot as cs_snap
+cs_k = cs_snap.kpi_counts([{'act': 'allow', 'tok': 'v'}, {'act': 'challenge', 'sh': 1, 'tok': 'o', 'dev': 'd'}, {'act': 'challenge', 'sh': 1, 'tok': 'm', 'ot': 1},
+                           {'act': 'challenge', 'sh': 1, 'tok': 'b'}, {'act': 'exempt', 'tok': 'm'}])
+ok('kpi: the token share counts the token each request came with (real 1, observe 1, none 3) and the observe tokens set (1)',
+   cs_k['tok_real'] == 1 and cs_k['tok_observe'] == 1 and cs_k['tok_none'] == 3 and cs_k['observe_issued'] == 1 and cs_k['no_token'] == 3 and cs_k['would_act'] == 0)
+from analyzer import ingest as cs_ingest
+ok('the row store keeps ot (the observe-token mark) and tok', 'ot' in cs_ingest.ROW_FIELDS and 'tok' in cs_ingest.ROW_FIELDS)
+ok('Replay reads the method (m): a POST is a page request only with gate_post', 'm' in logs_mod.REPLAY_FIELDS
+   and replay_mod.row_served(dict(cs_rows[0], m='POST'), cs_base, cs_key) == 'allow'
+   and replay_mod.row_served(dict(cs_rows[0], m='POST'), dict(cs_base, gate_post=True), cs_key) == 'challenge')
+
 ok('php_round rounds half away from zero like PHP',
    decision.php_round(0.5) == 1 and decision.php_round(1.5) == 2
    and decision.php_round(2.5) == 3)
@@ -3779,6 +3842,9 @@ wa_cases = [
     ('...but not for the holdout, which is never enforced against', {'act': '403', 'sh': 1, 'hold': 1, 'tok': 'm', 'esc': 90}, False),
     ('a proof-of-work rejection that monitor mode let through: acts', {'act': 'pow_bad', 'sh': 1, 'tok': 'm'}, True),
     ('an ENFORCED rule (RULE:) answered it: that is "blocked", not "would act"', {'act': '403', 'sh': 0, 'tok': 'm', 'rs': ['RULE:blk']}, False),
+    ('the built-in check page with an observe token is still "no token", not "would act"', {'act': 'challenge', 'sh': 1, 'tok': 'o', 'dev': 'd', 'sc': 0, 'esc': 0, 'rs': []}, False),
+    ('outside the challenge share (SH_CANARY): would act', {'act': 'challenge', 'sh': 1, 'tok': 'm', 'sc': 0, 'esc': 0, 'rs': ['SH_CANARY']}, True),
+    ('an observe token does not satisfy a monitored challenge rule', {'act': 'allow', 'sh': 0, 'tok': 'o', 'rs': ['SH_RULE:chl']}, True),
 ]
 for wa_name, wa_row, wa_want in wa_cases:
     ok('would act: ' + wa_name, dv_wa.would_act(wa_row, wa_acts) is wa_want)

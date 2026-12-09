@@ -34,6 +34,7 @@ GUARD_KEYS = (
     'clf_weight',
     'holdout_pct',
     'enforce',
+    'challenge',
     'known_bots',
     'bot_suffixes',
 )
@@ -47,6 +48,7 @@ FALLBACK = {
     'clf_weight': 0.5,
     'holdout_pct': 0,
     'enforce': {'block': False, 'challenge': False, 'ratelimit': False},
+    'challenge': {'pct': 100, 'gate_post': False, 'observe_tokens': False},
 }
 
 _warned = False
@@ -195,6 +197,7 @@ def redis_block_status(php='php', config_path=None):
                            'server_addresses': list(data.get('server_addresses') or []) if isinstance(data, dict) and isinstance(data.get('server_addresses'), list) else [],
                            'panel_prefix': str(data.get('panel_prefix') or '') if isinstance(data, dict) else ''}
         _PANEL_CACHE[key] = dict(panel) if isinstance(panel, dict) else {}
+        _SHARE_CACHE[key] = str(data.get('challenge_share_key') or '') if isinstance(data, dict) else ''
         if isinstance(block, dict):
             _REDIS_CACHE[key] = (dict(block), '')
         else:
@@ -204,6 +207,7 @@ def redis_block_status(php='php', config_path=None):
 
 
 _PANEL_CACHE = {}
+_SHARE_CACHE = {}
 _TZ_CACHE = {}
 _MON_CACHE = {}
 
@@ -213,6 +217,13 @@ def monitor_settings(php='php', config_path=None):
     same dump as the Redis block: {'monitor': {...}, 'server_addresses': [...], 'panel_prefix': ''}. Empty values when the dump is unavailable."""
     redis_block_status(php, config_path)
     return dict(_MON_CACHE.get((php, config_path or ''), {}))
+
+
+def share_key(php='php', config_path=None):
+    """The key of the challenge share (challenge.pct), read with the same dump as the Redis block, or '' (secret unconfigured, or the dump
+    is unavailable). Derived from the guard's secret by a one-way HMAC: it puts visitors in buckets and can do nothing else. Never printed."""
+    redis_block_status(php, config_path)
+    return _SHARE_CACHE.get((php, config_path or ''), '')
 
 
 def php_timezone(php='php', config_path=None):
@@ -275,6 +286,15 @@ def decision_config(guard_cfg, overrides=None):
     }
     for name in ('reputation', 'ml', 'clf'):
         out['signals'].setdefault(name, False)
+    # What gv_served needs on top: the enforce switches, the challenge share and whether POSTs are page requests.
+    enforce = dict(guard_cfg.get('enforce') or {})
+    out['enforce'] = dict((k, bool(enforce.get(k))) for k in ('block', 'challenge', 'ratelimit'))
+    chal = guard_cfg.get('challenge') or {}
+    try:
+        out['challenge_pct'] = max(0, min(100, int(chal.get('pct', 100))))
+    except (TypeError, ValueError):
+        out['challenge_pct'] = 100
+    out['gate_post'] = bool(chal.get('gate_post'))
 
     for key, value in (overrides or {}).items():
         if key.startswith('signals.'):
@@ -283,4 +303,8 @@ def decision_config(guard_cfg, overrides=None):
             out['hard_block_score'] = int(value)
         elif key in ('ml_weight', 'clf_weight'):
             out[key] = float(value)
+        elif key.startswith('enforce.') and key.split('.', 1)[1] in out['enforce']:
+            out['enforce'][key.split('.', 1)[1]] = bool(value) if not isinstance(value, str) else value.lower() in ('true', 'yes', 'on', '1')
+        elif key == 'challenge.pct':
+            out['challenge_pct'] = max(0, min(100, int(value)))
     return out

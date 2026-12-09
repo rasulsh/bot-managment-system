@@ -59,6 +59,7 @@ that row (grid `align-items: stretch`, card body is a flex column); no card sets
 | `kpi.cur.would_act` / `kpi.prev.would_act` | requests that something switched off WOULD have acted on (`analyzer/wouldact.py`): a monitored block list, a monitored rule whose action would apply (block always; challenge with no valid token; CAPTCHA unless a CAPTCHA-level token; a log-only rule never), the rate limit not enforced (shadow 429), a shadow proof-of-work / nonce rejection, the score block not enforced (shadow 403, never for the holdout) |
 | `kpi.cur.no_token` | the built-in check page of an install in monitor mode: a shadow challenge with nothing else on the row (nobody is ever served the page, so nobody holds a token, so every gated request would meet it once). It was counted in `would_act` until 2026.11.42, which is how 214 026 of 237 633 requests on one production site (90 %, 0 rules, scores 0) read as "would act" |
 | `monitor` | `hidden` requests of the last 24 h that the monitoring exclusions left out of every number above, `by` category (`panel`, `exempt`, `allow`, `server`, `crawler`), `select` the categories in force. The rollout readiness table counts every request |
+| `kpi.cur.tok_real` / `tok_observe` / `tok_none` / `observe_issued` (2026.11.43) | requests that carried a real token (`tok=v`), an observe token (`tok=o`), none (no token or one that does not verify), and responses that set an observe token (`ot=1`); the Requests tile shows the three shares when observe tokens are on or any row has one |
 | `identify` | the busiest visible address: `n` requests, `first` / `last` seen, `cc`, `asn`, `uas` (top 3), `paths` (top 5); no organisation name (the GeoIP files hold numbers) |
 
 Older snapshots (no `dash`) still render: the cards show an empty state that says the snapshot job has not produced the new data yet.
@@ -74,7 +75,7 @@ Each stage counts distinct visitors (the device id, else the address, because a 
 | Passed | a solved visitor with a later allowed request carrying a valid token (`tok = v`) |
 | Failed | a served visitor with a refused attempt (`nonce_bad` and the other rejections; `cap` = wrong, fail, inv, exp); not a stage of the chain, always at most Served |
 
-Percentages are of Served. `analyzer/selftest.py` checks `passed <= solved <= served` and `failed <= served` on 300 random logs.
+Percentages are of Served. With a challenge share below 100 % (`challenge.pct`) only that share is served the check page, so the funnel describes the served share; the rest are in *Would act if enforced* (`SH_CANARY`). `analyzer/selftest.py` checks `passed <= solved <= served` and `failed <= served` on 300 random logs.
 
 ## 15.4c Kill switch and alerts
 

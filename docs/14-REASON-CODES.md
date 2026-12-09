@@ -30,6 +30,7 @@ A code that starts with `SH_` (for example `SH_RULE:<id>`, `SH_IPL_BLOCK:<id>`, 
 | `BOT_UNVERIFIED` | Unverified crawler over its budget | Bot verification | A crawler claim that is not verified used up its shared budget; the request is handled like any other client. |
 | `DEV_DAY` | Device over its daily limit | Rate limit | This device sent more requests in the day than limits.device_day allows. |
 | `DEV_HOUR` | Device over its hourly limit | Rate limit | This device sent more requests in the hour than limits.device_hour allows. |
+| `CANARY` | Outside the challenge share | Challenge | The guard would have challenged this visitor, but it is outside the challenge share (challenge.pct), so the request was let through and only logged. |
 | `CAPT_BUDGET` | CAPTCHA budget exceeded | CAPTCHA | The client is over its per-IP CAPTCHA budget; it gets a 429 instead of another CAPTCHA. |
 | `CAPT_ESC` | Escalated to CAPTCHA | CAPTCHA | The proof of work looked headless (score at or above captcha.escalate_score), so the client gets a CAPTCHA instead of a token. |
 | `FEW_HDR` | Very few headers | Score signal | Fewer than five request headers; real browsers send more (+15). |
@@ -66,7 +67,7 @@ A code that starts with `SH_` (for example `SH_RULE:<id>`, `SH_IPL_BLOCK:<id>`, 
 | Field | Full name | Values |
 |---|---|---|
 | `act` | Action taken | `allow` Allowed; `challenge` Challenged; `403` Blocked (403); `429` Rate limited (429); `exempt` Exempt path; `allow_bot` Verified crawler passed; `allow_preview` Link preview passed; `allow_override` Allowed by override; `404_hp` Honeypot hit (404); `token_issued` Token issued; `nonce_bad` Bad challenge nonce; `nonce_replay` Challenge replay; `pow_bad` Bad proof of work; `mint_limited` Token minting limited |
-| `tok` | Token state | `v` valid token; `m` no token; `b` bad token |
+| `tok` | Token state | `v` valid token; `o` observe token (device id only); `m` no token; `b` bad token |
 | `ovr` | Operator override | `(empty)` none; `allow` allow override; `deny` deny override; `challenge` temporary challenge; `captcha` temporary CAPTCHA |
 | `botv` | Crawler verification | `(empty)` not checked; `ok` verified crawler; `bad` claim refuted |
 | `sh` | Monitor only (shadow) | `0` enforced; `1` monitor only |

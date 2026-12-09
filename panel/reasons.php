@@ -45,6 +45,7 @@ function gp_reason_registry() {
 		'CAPT_ESC'           => 'captcha',
 		'CAPT_BUDGET'        => 'captcha',
 		'CAPT_DEGRADED'      => 'degraded',
+		'CANARY'             => 'challenge',   // only as SH_CANARY: outside the challenge share (challenge.pct)
 		'UA_EMPTY'           => 'signal',
 		'UA_SCRIPT'          => 'signal',
 		'NO_AL'              => 'signal',
@@ -168,7 +169,7 @@ function gp_reason_options() {
 		if (gp_reason_has_id($base) || gp_reason_is_action($base)) { continue; }
 		$o[$base] = gp_reason_label($base);
 	}
-	foreach (array('403', '429', 'challenge', 'CAPT_ESC') as $b) { $o['SH_' . $b] = gp_reason_label('SH_' . $b); }
+	foreach (array('403', '429', 'challenge', 'CAPT_ESC', 'CANARY') as $b) { $o['SH_' . $b] = gp_reason_label('SH_' . $b); }
 	$names = gp_reason_names();
 	foreach ($names['rule'] as $id => $n) { $o['RULE:' . $id] = gp_reason_label('RULE:' . $id); $o['SH_RULE:' . $id] = gp_reason_label('SH_RULE:' . $id); }
 	foreach ($names['list'] as $id => $n) {
@@ -189,7 +190,7 @@ function gp_field_registry() {
 			'allow_override' => 'fv_act_allow_override', '404_hp' => 'fv_act_404_hp', 'token_issued' => 'fv_act_token_issued',
 			'nonce_bad' => 'fv_act_nonce_bad', 'nonce_replay' => 'fv_act_nonce_replay', 'pow_bad' => 'fv_act_pow_bad',
 			'mint_limited' => 'fv_act_mint_limited')),
-		'tok'  => array('fld_tok', array('v' => 'fv_tok_v', 'm' => 'fv_tok_m', 'b' => 'fv_tok_b')),
+		'tok'  => array('fld_tok', array('v' => 'fv_tok_v', 'o' => 'fv_tok_o', 'm' => 'fv_tok_m', 'b' => 'fv_tok_b')),
 		'ovr'  => array('fld_ovr', array('' => 'fv_ovr_none', 'allow' => 'fv_ovr_allow', 'deny' => 'fv_ovr_deny', 'challenge' => 'fv_ovr_challenge', 'captcha' => 'fv_ovr_captcha')),
 		'botv' => array('fld_botv', array('' => 'fv_botv_none', 'ok' => 'fv_botv_ok', 'bad' => 'fv_botv_bad')),
 		'sh'   => array('fld_sh', array('0' => 'fv_sh_0', '1' => 'fv_sh_1')),

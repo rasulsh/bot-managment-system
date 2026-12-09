@@ -650,7 +650,7 @@ foreach ($it as $f) {
 	$path = $f->getPathname();
 	if (!preg_match('/\.(php|py|sh)$/', $path)) { continue; }
 	if (preg_match('#/(\.git|\.venv|docs|node_modules)/#', $path)) { continue; }
-	if (preg_match('#(selftest|guard-test\.sh|identity-check|verify-e2e|redis-selftest|rules-e2e)#', basename($path))) { continue; }
+	if (preg_match('#(selftest|guard-test\.sh|identity-check|verify-e2e|redis-selftest|rules-e2e|observe-e2e)#', basename($path))) { continue; }
 	if (in_array(realpath($path), $skip, true)) { continue; }
 	foreach (file($path) as $n => $line) {
 		if (preg_match('/[\'"]g[vp]:/', $line)) { $offenders[] = substr($path, strlen(__DIR__) - 7) . ':' . ($n + 1); }
@@ -1066,8 +1066,8 @@ $p = t_probe($cfgC, array('REQUEST_METHOD' => 'POST', 'HTTP_USER_AGENT' => 'x', 
 t_ok('with the challenge enforced a bad nonce is still a 403', $p['code'] === 403 && t_lastrow($cfgC)['sh'] === 0);
 
 // Guard answers must not be cacheable by LiteSpeed.
-t_ok('403, 429 and the challenge page send X-LiteSpeed-Cache-Control: no-cache',
-	substr_count(file_get_contents(__DIR__ . '/../guard/guard.php'), "header('X-LiteSpeed-Cache-Control: no-cache')") === 2
+t_ok('403, 429 and the challenge page send X-LiteSpeed-Cache-Control: no-cache (and the response that sets an observe token, twice: set + header callback)',
+	substr_count(file_get_contents(__DIR__ . '/../guard/guard.php'), "header('X-LiteSpeed-Cache-Control: no-cache')") === 4
 	&& substr_count(file_get_contents(__DIR__ . '/../guard/challenge.php'), "header('X-LiteSpeed-Cache-Control: no-cache')") === 1);
 
 // --------------------------------------------------------------------------

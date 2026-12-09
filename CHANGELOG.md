@@ -4,6 +4,32 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.11.43
+
+PR M: observe tokens in monitor mode and a percentage canary for the challenge. Both are off until an administrator switches them on: with the defaults (`challenge.observe_tokens` off, `challenge.pct` 100) no decision, header, cookie, log field or Redis key changes.
+
+**Observe tokens** (Settings -> Tokens and challenge behaviour -> *Issue observe tokens while challenges are not enforced*, `challenge.observe_tokens`, default off)
+
+- In monitor mode nobody was served the check page, so nobody had a token: no device id, no device budgets, no ml / reputation / classifier verdicts, and the analyzer's sessions were keyed by carrier-NAT addresses. With the setting on, a token-less **GET page view** that the guard lets through without serving its challenge (the shadow-allow branch: monitor mode, or outside the challenge share) gets a level-`o` token: the same cookie (name, `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` on https, lifetime `token_ttl`), no proof of work, no extra page, no redirect, no Redis. Never on POST / HEAD, XHR or `fetch()` (X-Requested-With, `Sec-Fetch-Mode` other than `navigate`), a request without `text/html` in Accept, an exempt path, a static file, a known crawler (unless refuted), a link-preview fetcher, the holdout, or with the secret unconfigured.
+- The next requests carry `tok=o` and the device id: the device counters (`rd`, `rdh`, `rdd`), the ml / reputation / classifier reads and the analyzer's device-keyed sessions work as for a real token. The row of the response that set the cookie has `ot=1`.
+- An observe token **never** satisfies a challenge: the global challenge, enforced Challenge / CAPTCHA rules and temporary overrides compare with a real token (`tok=v`) and serve the real page.
+- A visitor that solves a real challenge (proof of work or CAPTCHA) keeps its observe device id, but only when Redis confirmed the single-use nonce claim (`OK`); otherwise the id comes from the nonce as before (observe tokens are free, so without the claim one solved nonce could become many device ids).
+- **Page caches:** the response that sets the cookie is sent with `Cache-Control: private, no-cache="Set-Cookie"` and `X-LiteSpeed-Cache-Control: no-cache`, and a header callback re-checks just before the headers go out, so an application or LiteSpeed Cache plugin that marks the page `public` cannot make it cacheable; the application's stricter `no-store` is kept. Only that one response is touched.
+- Switched off, existing observe cookies are ignored at once (`tok=b`, exactly what 2026.11.42 made of them).
+- Cost (bench, see the PR): the response that sets the cookie adds one HMAC and no Redis; each later request of an observe-token holder goes from 10 to 26 Redis commands in the same two round trips (7 GETs and 3 counters per device).
+- Dashboard: the Requests tile shows the share of requests with a real token, an observe token and none; Logs / Live show `tok` = *observe token (device id only)*.
+
+**Challenge share** (Settings -> Enforcement -> *Challenge share (%)*, `challenge.pct`, 0-100, default 100)
+
+- While `enforce.challenge` is on, the guard's own challenge (the built-in challenge of a token-less request and the headless escalation to a CAPTCHA, `captcha.escalate_score`) is served only to this share of visitors. The rest are let through and logged as monitor-only with the new reason **`SH_CANARY`**, counted under *Would act if enforced*. Enforced Challenge / CAPTCHA rules, IP lists and temporary overrides stay at 100 %.
+- Bucket: a keyed hash (HMAC with a key derived from `secret`) of the device id when the request carries a token (real or observe), otherwise of address + User-Agent hash. A visitor stays on the same side; an observe token given to a visitor outside the share is drawn so that its device id is outside too.
+- Mirrored in `analyzer/decision.py` (`served`, `share_ident`, `share_bucket`, `share_in`; parity-tested case by case). Replay prints what the guard would SERVE under the baseline and the candidate (`--set challenge.pct=10`, `--set enforce.challenge=true`), bucketing each logged visitor with the share key it reads over the analyzer's credentials pipe (never the secret).
+- Dashboard: Protection state shows "challenge N %" (and "observe tokens on"); the Challenge and CAPTCHA funnel says its numbers are for the served share. With a share below 100 % the mode is *partly enforcing*.
+
+**Tests:** `scripts/observe-e2e.sh` (new CI step: cookie and its attributes, cache headers against a page the application marks public, every exclusion, counters and verdicts per device, never a pass, kept device id, 0 / 50 / 100 %, rules and overrides at 100 %, Replay agreeing with the guard row by row); guard and panel self-tests; PHP / Python parity of `gv_served` and the share; "would act" table cases. `scripts/bench-gv-run.sh` has `--tok`, `--observe`, `--pct` and prints Redis commands per request.
+
+Upgrade, rollback and what to expect: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
+
 ## 2026.11.42
 
 Panel UX for production monitoring (PR L) and seven findings from production (2026.11.40). Nothing in the guard's decisions, log fields or Redis keys changed.

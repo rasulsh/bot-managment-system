@@ -345,7 +345,8 @@ known-bot over its limit makes one extra trip. The first transport or auth failu
 the connection (no reply desync, one timeout at most) and touches `logs/.redis-down`;
 for `redis.breaker_ttl` seconds later requests skip Redis (`rd=1`). Failures go to
 `logs/guard-errors.log`, throttled per code. All keys are built by `gv_key()`/`gp_key()`
-(prefix-aware). The handshake costs one round trip (nonce claim + counters).
+(prefix-aware). The handshake costs one round trip (nonce claim + counters). A request carrying an observe token
+(`challenge.observe_tokens`) adds its per-device reads and counters to the same two round trips.
 
 ### The challenge
 
@@ -361,6 +362,41 @@ and is single use (a Redis claim). A client that does not run JavaScript gets no
 computes the proof pays for every token it mints, and the per-IP `limits.mint` and the device
 budgets bound how many it can use. The token itself is deliberately **not** bound to the IP, so CGNAT
 and mobile address changes do not re-challenge real users.
+
+### Observe tokens (`challenge.observe_tokens`, 2026.11.43)
+
+In monitor mode nobody is served the check page, so nobody had a token: no device id, no device budgets, no ml / reputation /
+classifier verdicts, and the analyzer's sessions were keyed by carrier-NAT addresses. With the setting on, the branch of
+`gv_run()` that lets a gated request through unserved (`served === 'allow'`, the shadow row) gives a token-less GET page view a
+**level-`o` token** (`gv_observe_eligible`, `gv_observe_issue`): one HMAC and a `Set-Cookie`, no Redis. `gv_tok_from_cookies` turns
+it into `tok=o` plus the device id on the next requests; every check that asks for a token compares with `v`, so an observe token
+never passes the global challenge, a rule or an override. The device id is kept when the visitor later solves a real challenge, but
+only when Redis answered the single-use nonce claim with `OK`: observe tokens cost nothing to get, so without that confirmation one
+solved nonce could be turned into many device ids (the reason the device id was derived from the nonce in the first place).
+
+**Page caches.** The response that sets the cookie must not be stored by a shared cache and replayed to other visitors (they would
+all get the same device id). It is sent with `Cache-Control: private, no-cache="Set-Cookie"` and `X-LiteSpeed-Cache-Control: no-cache`
+(LiteSpeed's page cache honours that header; OpenCart's own caches are data caches, not page caches). The application runs after the
+guard and may set its own cache headers, so a `header_register_callback` looks once more just before the headers go out: a
+`Cache-Control` that is `public`, has `s-maxage` or has neither `private` nor `no-store` is replaced, and the LiteSpeed header is set
+again unless it already says `no-cache`. A stricter value of the application (`no-store`) is kept. Only this one response is touched
+(a visitor that holds a token never gets here); `scripts/observe-e2e.sh` checks it against an application that marks its page public.
+The callback slot is single in PHP: an application that registers its own replaces ours (the first headers then stay as set).
+
+**Cost.** The request that gets the cookie: one HMAC (more while a share below 100 % is enforced, see below), no Redis. Every later
+request of that visitor: the 7 per-device `GET`s (`rep`, `ml`, `clf`, `allow`, `deny`, `chal`, `hpd`) and 3 counters (`rd`, `rdh`,
+`rdd`: 9 commands) ride in the two round trips the request already makes, 10 -> 26 commands per request, no new round trip.
+
+### Challenge share (`challenge.pct`, 2026.11.43)
+
+A percentage canary for the guard's own challenge. `gv_share_in(key, identity, pct)`: the identity is `d:<device id>` when the
+request carries a token (real or observe), else `i:<address>|<uah>`; the bucket is 28 bits of `HMAC-SHA256(key, identity)` modulo
+10,000; the key is `HMAC-SHA256('gv-challenge-share', secret)`, so the bucket cannot be computed without the secret and the analyzer
+can be given the key (over the same pipe as the Redis password, `config-dump.php --redis-credentials`) without the secret. Outside
+the share `gv_served` masks the challenge exactly as `enforce.challenge` off does; enforced rules, IP lists and temporary overrides
+are applied on top at 100 %. Only when the share is below 100 % is the HMAC computed (once per request). An observe token issued to a
+visitor outside the share is drawn so that its device id is outside as well (up to 256 draws), so the move from address to device
+id does not flip the visitor into the share on its next page.
 
 ### Outcome capture
 
@@ -514,7 +550,7 @@ form cannot be used to enumerate the operator's username.
 ## The decision, in one place, mirrored in two languages
 
 The effective-score fold and the decision rule exist in PHP (`gv_effective_score`,
-`gv_decide` in `guard/guard.php`) and are mirrored in Python
+`gv_decide`, `gv_served` and the challenge share `gv_share_*` in `guard/guard.php` / `guard/challenge.php`) and are mirrored in Python
 (`analyzer/decision.py`) so the analyzer's replay can reproduce the guard's
 decision exactly. Keeping the same logic in two languages is a maintenance hazard,
 so it is defended by a parity test (`scripts/decision-parity.php` plus assertions

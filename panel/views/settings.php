@@ -10,11 +10,11 @@ $errors = is_array($errors ?? null) ? $errors : array();
 $pending = is_array($pending ?? null) ? $pending : array();
 
 $groups = array(
-	'enforce'  => array('set_group_enforce', '', array('enforce.block', 'enforce.challenge', 'enforce.ratelimit', 'challenge.gate_post')),
+	'enforce'  => array('set_group_enforce', '', array('enforce.block', 'enforce.challenge', 'challenge.pct', 'enforce.ratelimit', 'challenge.gate_post')),
 	'signals'  => array('set_group_signals', '', array('signals.reputation', 'signals.ml', 'signals.clf', 'hard_block_score', 'ml_weight', 'clf_weight')),
 	'limits'   => array('set_group_limits', '', array('limits.window', 'limits.device', 'limits.ip_ua', 'limits.ip', 'limits.bot',
 		'limits.mint', 'limits.device_hour', 'limits.device_day', 'limits.preview', 'limits.bot_unverified')),
-	'tokens'   => array('set_group_tokens', '', array('challenge.pow_bits', 'token_ttl', 'nonce_ttl', 'challenge.bind_ip')),
+	'tokens'   => array('set_group_tokens', '', array('challenge.pow_bits', 'token_ttl', 'nonce_ttl', 'challenge.bind_ip', 'challenge.observe_tokens')),
 	'strings'  => array('set_group_strings', 'set_group_strings_sub', array('strings.lang', 'strings.dir', 'strings.title', 'strings.sub',
 		'strings.noscript', 'strings.failed', 'strings.nocookie', 'strings.retry', 'strings.cap_title', 'strings.cap_sub', 'strings.cap_label', 'strings.cap_submit',
 		'strings.cap_new', 'strings.cap_wrong', 'strings.cap_failed', 'strings.cap_expired')),

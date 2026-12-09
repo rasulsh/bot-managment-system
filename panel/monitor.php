@@ -28,6 +28,8 @@ function gp_would_act(array $row, ?array $acts = null) {
 	foreach ((isset($row['rs']) && is_array($row['rs'])) ? $row['rs'] : array() as $reason) {
 		if (!is_string($reason)) { continue; }
 		if (strncmp($reason, 'SH_IPL_BLOCK:', 13) === 0) { return true; }
+		// Outside the challenge share (challenge.pct): the guard's own challenge is enforced, only not for this visitor.
+		if ($reason === 'SH_CANARY') { return true; }
 		if (strncmp($reason, 'SH_RULE:', 8) === 0) {
 			$action = $acts[substr($reason, 8)] ?? '';
 			if ($action === 'block') { return true; }

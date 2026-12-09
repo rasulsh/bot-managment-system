@@ -12,29 +12,119 @@ if (!defined('GV_BOOT')) { http_response_code(404); exit; }
 // Issue a token: device_id . issued_at . signature (the "PoW level", the only format before the image
 // CAPTCHA, and still what a proof-of-work handshake issues), or, after a solved CAPTCHA,
 // device_id . issued_at . c . signature (level "c": the signature covers the "c" too, so a PoW token
-// cannot be upgraded). $nonce_id, when given, fixes the device id: one nonce, one device.
-function gv_tok_make($secret, $nonce_id = '', $level = 'p') {
-	$dev = ((string)$nonce_id !== '')
-		? substr(hash_hmac('sha256', 'dev|' . $nonce_id, $secret), 0, 24)
-		: bin2hex(random_bytes(12));
+// cannot be upgraded), or device_id . issued_at . o . signature (level "o", an OBSERVE token: handed out
+// without any check while the challenge is not enforced, see challenge.observe_tokens. It only gives the
+// visitor a device id; it never satisfies a challenge). $nonce_id, when given, fixes the device id: one
+// nonce, one device. $dev, when given (24 hex characters, taken from a signed token), wins over both.
+function gv_tok_make($secret, $nonce_id = '', $level = 'p', $dev = '') {
+	if (is_string($dev) && strlen($dev) === 24 && ctype_xdigit($dev)) {
+		$dev = strtolower($dev);
+	} else {
+		$dev = ((string)$nonce_id !== '')
+			? substr(hash_hmac('sha256', 'dev|' . $nonce_id, $secret), 0, 24)
+			: bin2hex(random_bytes(12));
+	}
 	$p = $dev . '.' . time();                                // device_id . issued_at
-	if ($level === 'c') {
-		$p .= '.c';
+	if ($level === 'c' || $level === 'o') {
+		$p .= '.' . $level;
 	}
 	return $p . '.' . hash_hmac('sha256', $p, $secret);
 }
 
-// Verify a token. Returns array(device id, level 'p' | 'c') on success, false otherwise. A token issued before
-// the image CAPTCHA (three parts) is level 'p'.
+// Verify a token. Returns array(device id, level 'p' | 'c' | 'o') on success, false otherwise. A token issued before
+// the image CAPTCHA (three parts) is level 'p'. Level 'o' (observe) is returned like the others: the CALLER decides
+// what it is worth (gv_tok_from_cookies: a device id, never a passed challenge).
 function gv_tok_parse($t, $secret, $ttl) {
 	$x = explode('.', (string)$t);
 	$n = count($x);
 	if ($n !== 3 && $n !== 4) return false;
-	if ($n === 4 && $x[2] !== 'c') return false;
-	$body = ($n === 4) ? $x[0] . '.' . $x[1] . '.c' : $x[0] . '.' . $x[1];
+	if ($n === 4 && $x[2] !== 'c' && $x[2] !== 'o') return false;
+	$body = ($n === 4) ? $x[0] . '.' . $x[1] . '.' . $x[2] : $x[0] . '.' . $x[1];
 	if (!hash_equals(hash_hmac('sha256', $body, $secret), $x[$n - 1])) return false;
 	if ((time() - (int)$x[1]) >= $ttl) return false;
-	return array($x[0], $n === 4 ? 'c' : 'p');
+	return array($x[0], $n === 4 ? $x[2] : 'p');
+}
+
+// What the token cookie(s) of a request are worth: array(tok, dev, tl).
+//   tok 'v' = a real token (proof of work or CAPTCHA), 'o' = an observe token, 'b' = a cookie that did not verify, 'm' = none.
+//   tl  'c' = the real token came from a solved CAPTCHA.
+// A real token wins over an observe token whatever the order of the cookies. An observe token counts only while
+// challenge.observe_tokens is on: switched off, it is treated exactly as the previous release treated it (a token that
+// does not verify, 'b'), so switching the setting off stops every effect at once. Pure apart from the clock.
+function gv_tok_from_cookies(array $cookies, $secret, $ttl, $observe) {
+	$tok = 'm';
+	$dev = '';
+	$odev = '';
+	foreach ($cookies as $cand) {
+		$d = gv_tok_parse($cand, $secret, $ttl);
+		if ($d !== false && $d[1] !== 'o') {
+			return array('v', $d[0], $d[1] === 'c' ? 'c' : '');
+		}
+		if ($d !== false && $observe) {
+			if ($odev === '') { $odev = $d[0]; }
+		} else {
+			$tok = 'b';
+		}
+	}
+	if ($odev !== '') { return array('o', $odev, ''); }
+	return array($tok, $dev, '');
+}
+
+// The device id of a valid observe token among the cookies, or ''. A real challenge solved by this visitor keeps it
+// (gv_run / gv_captcha_handshake decide when that is safe).
+function gv_tok_observe_dev(array $cookies, $secret, $ttl) {
+	foreach ($cookies as $cand) {
+		$d = gv_tok_parse($cand, $secret, $ttl);
+		if ($d !== false && $d[1] === 'o') { return $d[0]; }
+	}
+	return '';
+}
+
+// --------------------------------------------------------------------------
+// Challenge share (challenge.pct): a percentage canary for the guard's OWN challenge
+//
+// Which visitors the global challenge (enforce.challenge) and the headless escalation to a CAPTCHA are served to while
+// challenge.pct < 100. The rest are logged as monitor-only (SH_CANARY). A visitor is its device id when it holds a token
+// (real or observe), else its address plus a hash of its User-Agent; the bucket is a keyed hash of that, so it is stable
+// (the same visitor is always on the same side) and cannot be computed without the key. The key is derived from the
+// secret (never the secret itself), so the analyzer can be given it for Replay without being given the secret.
+// analyzer/decision.py share_bucket() / share_in() mirror these three functions; scripts/decision-parity.php tests them.
+// --------------------------------------------------------------------------
+
+function gv_share_key($secret) {
+	return hash_hmac('sha256', 'gv-challenge-share', (string)$secret);
+}
+
+// The identity a visitor is bucketed by. $uah: the first 12 hex characters of md5(User-Agent), as the log's uah.
+function gv_share_ident($dev, $ip, $uah) {
+	return ((string)$dev !== '') ? 'd:' . (string)$dev : 'i:' . (string)$ip . '|' . (string)$uah;
+}
+
+// 0..9999. 28 bits of the HMAC, so the integer is the same on a 32-bit PHP build.
+function gv_share_bucket($key, $ident) {
+	return hexdec(substr(hash_hmac('sha256', (string)$ident, (string)$key), 0, 7)) % 10000;
+}
+
+function gv_share_in($key, $ident, $pct) {
+	$pct = (int)$pct;
+	if ($pct >= 100) { return true; }
+	if ($pct <= 0) { return false; }
+	return gv_share_bucket($key, $ident) < $pct * 100;
+}
+
+// A new observe token for a visitor that is NOT in the challenge share: its device id is drawn so that the visitor stays
+// on the same side once it is bucketed by that id (otherwise the next page could flip it into the share and challenge
+// it). Up to 256 draws; at 99 % about 8 visitors in 100 keep the first draw and may change side once. Nothing to do when
+// the share does not apply ($pct >= 100 or the challenge is not enforced: pass $pct = 100).
+function gv_tok_observe_make($secret, $pct, $share_key, $was_in) {
+	$dev = bin2hex(random_bytes(12));
+	if ((int)$pct < 100 && (int)$pct > 0) {
+		for ($i = 0; $i < 256; $i++) {
+			if (gv_share_in($share_key, 'd:' . $dev, $pct) === (bool)$was_in) { break; }
+			$dev = bin2hex(random_bytes(12));
+		}
+	}
+	return gv_tok_make($secret, '', 'o', $dev);
 }
 
 // Verify a token. Returns the device id on success, false otherwise (any level).

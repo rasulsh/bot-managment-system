@@ -637,9 +637,14 @@ function gp_protection_mode(array $cfg, array $rules) {
 	foreach (array('block', 'challenge', 'ratelimit') as $k) { if (!empty($cfg['enforce'][$k])) { $tog++; } }
 	$enforced_rules = 0;
 	foreach ($rules as $r) { if (!empty($r['enabled']) && $r['mode'] === 'enforce' && $r['action'] !== 'log') { $enforced_rules++; } }
-	if ($forced) { return array('mode' => 'monitor', 'forced' => true, 'toggles' => $tog, 'enforced_rules' => $enforced_rules); }
-	$mode = ($tog === 3) ? 'enforcing' : (($tog > 0 || $enforced_rules > 0) ? 'partial' : 'monitor');
-	return array('mode' => $mode, 'forced' => false, 'toggles' => $tog, 'enforced_rules' => $enforced_rules);
+	// The challenge share (challenge.pct) and observe tokens, for the status strip: share is null unless the global challenge is
+	// enforced at less than 100 %; observe is whether observe tokens are being issued (never with the placeholder secret).
+	$pct = isset($cfg['challenge']['pct']) ? max(0, min(100, (int)$cfg['challenge']['pct'])) : 100;
+	$share = (!$forced && !empty($cfg['enforce']['challenge']) && $pct < 100) ? $pct : null;
+	$observe = !$forced && !empty($cfg['challenge']['observe_tokens']);
+	if ($forced) { return array('mode' => 'monitor', 'forced' => true, 'toggles' => $tog, 'enforced_rules' => $enforced_rules, 'share' => null, 'observe' => false); }
+	$mode = ($tog === 3 && $share === null) ? 'enforcing' : (($tog > 0 || $enforced_rules > 0) ? 'partial' : 'monitor');
+	return array('mode' => $mode, 'forced' => false, 'toggles' => $tog, 'enforced_rules' => $enforced_rules, 'share' => $share, 'observe' => $observe);
 }
 
 // Rule counts by mode and action (enabled rules only).

@@ -3,6 +3,7 @@
 // against it case by case.
 //
 //   php scripts/decision-parity.php --emit
+//   php scripts/decision-parity.php --emit-share    (gv_served and the challenge share)
 //
 // The decision logic exists in two languages: gv_effective_score/gv_decide in
 // PHP, and analyzer/decision.py in Python. That duplication is a maintenance
@@ -16,9 +17,11 @@ define('GV_BOOT', 1);
 require __DIR__ . '/../guard/guard.php';
 
 $gv_emit = false;
+$gv_emit_share = false;
 if (isset($argv) && is_array($argv)) {
 	foreach ($argv as $gv_a) {
 		if ($gv_a === '--emit') { $gv_emit = true; }
+		if ($gv_a === '--emit-share') { $gv_emit = true; $gv_emit_share = true; }
 		if ($gv_a === '--help' || $gv_a === '-h') {
 			fwrite(STDERR, "Usage: php scripts/decision-parity.php --emit\n");
 			exit(0);
@@ -28,6 +31,38 @@ if (isset($argv) && is_array($argv)) {
 if (!$gv_emit) {
 	fwrite(STDERR, "Usage: php scripts/decision-parity.php --emit\n");
 	exit(2);
+}
+
+if ($gv_emit_share) {
+	// gv_served over every combination that matters (enforce switches, holdout, page, share), and the challenge share:
+	// buckets of fixed and random identities under two keys, and membership at the edges (0, 1, 50, 99, 100).
+	$out = array('served' => array(), 'share' => array());
+	foreach (array(false, true) as $eb) { foreach (array(false, true) as $ec) { foreach (array(false, true) as $er) {
+		$enf = array('block' => $eb, 'challenge' => $ec, 'ratelimit' => $er);
+		foreach (array(array(0, false), array(90, false), array(0, true), array(90, true)) as $eo) {
+			foreach (array('v', 'm', 'o', 'b') as $tk) { foreach (array(0, 1) as $hold) { foreach (array(true, false) as $page) {
+				foreach (array(true, false) as $sin) { foreach (array('', 'deny') as $ovr) {
+					$out['served'][] = array('esc' => $eo[0], 'over' => $eo[1], 'gate' => true, 'tok' => $tk, 'hard' => 60, 'ovr' => $ovr,
+						'enforce' => $enf, 'hold' => $hold, 'page' => $page, 'share_in' => $sin,
+						'served' => gv_served($eo[0], $eo[1], true, $tk, 60, $ovr, $enf, $hold, $page, $sin));
+				} }
+			} } }
+		}
+	} } }
+	mt_srand(7);
+	foreach (array('dev-only-secret', 'another secret with spaces and ünïcode') as $sec) {
+		$key = gv_share_key($sec);
+		$ids = array(gv_share_ident('', '203.0.113.7', 'abcdef012345'), gv_share_ident('0123456789abcdef01234567', '1.2.3.4', 'x'),
+			gv_share_ident('', '2001:db8::1', ''), gv_share_ident('', '', ''));
+		for ($i = 0; $i < 300; $i++) { $ids[] = gv_share_ident($i % 2 ? bin2hex(random_bytes(12)) : '', long2ip(mt_rand(16777216, 4278190080)), substr(md5((string)mt_rand()), 0, 12)); }
+		foreach ($ids as $id) {
+			$row = array('key' => $key, 'ident' => $id, 'bucket' => gv_share_bucket($key, $id), 'in' => array());
+			foreach (array(0, 1, 10, 50, 99, 100) as $pc) { $row['in'][(string)$pc] = gv_share_in($key, $id, $pc); }
+			$out['share'][] = $row;
+		}
+	}
+	echo json_encode($out, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
+	exit(0);
 }
 
 // Build a config carrying only the keys the two mirrored functions read.

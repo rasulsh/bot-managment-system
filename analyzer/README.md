@@ -148,7 +148,13 @@ until they match again.
 python3 analyzer/replay.py --set hard_block_score=50
 python3 analyzer/replay.py --set signals.clf=true --days 14
 python3 analyzer/replay.py --mode full --set ml_weight=0.6
+python3 analyzer/replay.py --set enforce.challenge=true --set challenge.pct=10
 ```
+
+`enforce.*` and `challenge.pct` change what the guard would SERVE (check page,
+CAPTCHA, block), printed as a separate "served" section; with a share below 100 %
+each visitor is bucketed exactly as the guard does, with the share key read over
+the credentials pipe (rows are "unknown" when it cannot be read).
 
 `threshold` mode (the default) is cheap and exact: it reuses the `sc`, `rep`,
 `ml` and `clf` already in each log row. Use it for `hard_block_score`, the three

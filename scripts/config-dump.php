@@ -88,6 +88,10 @@ if ($gv_creds) {
 		'monitor' => gv_monitor_cfg($gv_cfg_all),
 		'server_addresses' => gv_server_addresses(),
 		'panel_prefix' => trim((string)@file_get_contents(rtrim((string)$gv_cfg_all['log_dir'], '/\\') . '/.panel-prefix', false, null, 0, 300)),
+		// The key of the challenge share (challenge.pct), for Replay to put each visitor in the same bucket as the guard. It is DERIVED
+		// from the secret by a one-way HMAC (gv_share_key): it names buckets and cannot sign or verify a token or a nonce. '' while the
+		// secret is unconfigured.
+		'challenge_share_key' => ($gv_cfg_all['secret'] !== 'CHANGE_ME') ? gv_share_key($gv_cfg_all['secret']) : '',
 	);
 } else {
 	if (isset($gv_cfg['redis']) && is_array($gv_cfg['redis'])) {

@@ -227,6 +227,8 @@ jobs:
         run: bash scripts/identity-check.sh http://127.0.0.1:8080
       - name: monitor mode (secret = CHANGE_ME) is inert
         run: bash scripts/monitor-check.sh
+      - name: observe tokens and the challenge share end to end (cookie and cache headers, exclusions, never a pass, kept device id, 0 / 50 / 100 %, Replay agrees)
+        run: bash scripts/observe-e2e.sh
       - name: real browsers run the JavaScript challenge (http and https)
         run: |
           npm install --no-save --prefix "$RUNNER_TEMP/pw" playwright@1.49.1

@@ -62,6 +62,15 @@ switch ($gv_path) {
 		gv_this_function_does_not_exist();
 		return;
 
+	case '/t/public':
+		// A page an application (or a page-cache plugin) marks as cacheable by shared caches: the response that sets an observe
+		// token must still go out private and not cacheable by LiteSpeed (scripts/observe-e2e.sh).
+		header('Content-Type: text/html; charset=utf-8');
+		header('Cache-Control: public, max-age=600');
+		header('X-LiteSpeed-Cache-Control: public,max-age=600');
+		echo "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>Cacheable</title></head><body>cacheable</body></html>\n";
+		return;
+
 	case '/t/nolength':
 		// No declared Content-Length: 'by' must come back null, never guessed.
 		header('Content-Type: text/plain; charset=utf-8');

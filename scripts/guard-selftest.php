@@ -2118,6 +2118,100 @@ t_ok('the guard stays fail-open for the new code: a CAPTCHA in front of no GD, a
 })());
 
 // --------------------------------------------------------------------------
+t_section('2026.11.43: observe tokens (level o) and the challenge share (challenge.pct)');
+
+$OB_S = 'observe-secret';
+$ob_t = gv_tok_make($OB_S, '', 'o');
+$ob_p = gv_tok_parse($ob_t, $OB_S, 604800);
+t_ok('observe token: four parts, level o, a 24-hex device id', count(explode('.', $ob_t)) === 4 && explode('.', $ob_t)[2] === 'o' && $ob_p !== false && $ob_p[1] === 'o' && strlen($ob_p[0]) === 24 && ctype_xdigit($ob_p[0]));
+$ob_x = explode('.', $ob_t);
+t_ok('observe token: the level is signed (o -> c, o -> p and c -> o fail), another secret fails, an expired one fails',
+	gv_tok_parse($ob_x[0] . '.' . $ob_x[1] . '.c.' . $ob_x[3], $OB_S, 604800) === false && gv_tok_parse($ob_x[0] . '.' . $ob_x[1] . '.' . $ob_x[3], $OB_S, 604800) === false
+	&& gv_tok_parse(str_replace('.c.', '.o.', gv_tok_make($OB_S, '', 'c')), $OB_S, 604800) === false && gv_tok_parse($ob_t, 'other', 604800) === false && gv_tok_parse($ob_t, $OB_S, 0) === false
+	&& gv_tok_parse($ob_x[0] . '.' . $ob_x[1] . '.x.' . $ob_x[3], $OB_S, 604800) === false);
+$ob_real = gv_tok_make($OB_S, 'abcdef0123456789');
+$ob_rp = gv_tok_parse($ob_real, $OB_S, 604800);
+t_ok('gv_tok_from_cookies: an observe token is tok o with its device id, never v; switched off it is b (what 2026.11.42 made of it)',
+	gv_tok_from_cookies(array($ob_t), $OB_S, 604800, true) === array('o', $ob_p[0], '') && gv_tok_from_cookies(array($ob_t), $OB_S, 604800, false) === array('b', '', ''));
+t_ok('gv_tok_from_cookies: a real token wins over an observe token in either order; none = m; garbage = b; a CAPTCHA token = v + c',
+	gv_tok_from_cookies(array($ob_t, $ob_real), $OB_S, 604800, true) === array('v', $ob_rp[0], '') && gv_tok_from_cookies(array($ob_real, $ob_t), $OB_S, 604800, true) === array('v', $ob_rp[0], '')
+	&& gv_tok_from_cookies(array(), $OB_S, 604800, true) === array('m', '', '') && gv_tok_from_cookies(array('x.y'), $OB_S, 604800, true) === array('b', '', '')
+	&& gv_tok_from_cookies(array('x.y', $ob_t), $OB_S, 604800, true) === array('o', $ob_p[0], '')
+	&& gv_tok_from_cookies(array(gv_tok_make($OB_S, 'n', 'c')), $OB_S, 604800, true)[0] === 'v' && gv_tok_from_cookies(array(gv_tok_make($OB_S, 'n', 'c')), $OB_S, 604800, true)[2] === 'c');
+t_ok('gv_tok_make: a given device id is kept (a solved challenge keeps the observe id); a malformed one is not used',
+	gv_tok_parse(gv_tok_make($OB_S, 'nonce1', 'p', $ob_p[0]), $OB_S, 604800)[0] === $ob_p[0] && gv_tok_parse(gv_tok_make($OB_S, 'nonce1', 'c', $ob_p[0]), $OB_S, 604800) === array($ob_p[0], 'c')
+	&& gv_tok_parse(gv_tok_make($OB_S, 'nonce1', 'p', 'zz'), $OB_S, 604800)[0] === substr(hash_hmac('sha256', 'dev|nonce1', $OB_S), 0, 24)
+	&& gv_tok_observe_dev(array('x', $ob_real, $ob_t), $OB_S, 604800) === $ob_p[0] && gv_tok_observe_dev(array($ob_real), $OB_S, 604800) === '');
+// An observe token never satisfies a challenge: the decision, an enforced rule, an override.
+$OB_EN = array('block' => true, 'challenge' => true, 'ratelimit' => true);
+t_ok('an observe token never passes the global challenge (gv_decide / gv_served), an enforced challenge or CAPTCHA rule, or a challenge override',
+	gv_decide(0, false, true, 'o', 60, '') === 'challenge' && gv_served(0, false, true, 'o', 60, '', $OB_EN, 0, true) === 'challenge'
+	&& gv_rule_act(array('mode' => 'enforce', 'action' => 'challenge'), 'o', true, true) === array('challenge', 'challenge')
+	&& gv_rule_act(array('mode' => 'enforce', 'action' => 'captcha'), 'o', true, true, '', true, true) === array('captcha', 'captcha')
+	&& gv_override_act('challenge', 'o', true, true, '', true, true) === array('challenge', 'challenge') && gv_override_act('captcha', 'o', true, true, '', true, true) === array('captcha', 'captcha'));
+// Who gets one.
+$ob_cfg = gv_cfg_defaults(array('secret' => 'real-secret', 'challenge' => array('observe_tokens' => true), 'preview_bots' => array('telegrambot')));
+$ob_st = gv_state_new();
+$ob_f = t_facts(array('ua' => 'Mozilla/5.0 Chrome/126.0', 'path' => '/product/x'));
+t_ok('observe eligible: a token-less GET page view of a browser', gv_observe_eligible($ob_cfg, $ob_f, $ob_st));
+t_ok('observe NOT eligible: setting off (the default), the placeholder secret', !gv_observe_eligible(gv_cfg_defaults(array('secret' => 'real-secret')), $ob_f, $ob_st)
+	&& !gv_observe_eligible(gv_cfg_defaults(array('challenge' => array('observe_tokens' => true))), $ob_f, $ob_st) && gv_cfg_defaults(array())['challenge']['observe_tokens'] === false);
+t_ok('observe NOT eligible: POST, HEAD, XHR (X-Requested-With), Accept without text/html, fetch() (Sec-Fetch-Mode cors / no-cors / same-origin)',
+	!gv_observe_eligible($ob_cfg, array_merge($ob_f, array('method' => 'POST')), $ob_st) && !gv_observe_eligible($ob_cfg, array_merge($ob_f, array('method' => 'HEAD')), $ob_st)
+	&& !gv_observe_eligible($ob_cfg, array_merge($ob_f, array('xrw' => 'XMLHttpRequest')), $ob_st) && !gv_observe_eligible($ob_cfg, array_merge($ob_f, array('accept' => 'application/json')), $ob_st)
+	&& !gv_observe_eligible($ob_cfg, array_merge($ob_f, array('sf' => 'cors')), $ob_st) && !gv_observe_eligible($ob_cfg, array_merge($ob_f, array('sf' => 'no-cors')), $ob_st)
+	&& !gv_observe_eligible($ob_cfg, array_merge($ob_f, array('sf' => 'same-origin')), $ob_st) && gv_observe_eligible($ob_cfg, array_merge($ob_f, array('sf' => '')), $ob_st));
+t_ok('observe NOT eligible: static files (css, js, images, fonts, xml), a client with a token (v or o), the holdout',
+	!gv_observe_eligible($ob_cfg, array_merge($ob_f, array('path' => '/catalog/view/x.CSS')), $ob_st) && !gv_observe_eligible($ob_cfg, array_merge($ob_f, array('path' => '/a.js')), $ob_st)
+	&& !gv_observe_eligible($ob_cfg, array_merge($ob_f, array('path' => '/image/cache/p-500x500.webp')), $ob_st) && !gv_observe_eligible($ob_cfg, array_merge($ob_f, array('path' => '/f.woff2')), $ob_st)
+	&& !gv_observe_eligible($ob_cfg, array_merge($ob_f, array('path' => '/sitemap.xml')), $ob_st)
+	&& !gv_observe_eligible($ob_cfg, $ob_f, array_merge($ob_st, array('tok' => 'v'))) && !gv_observe_eligible($ob_cfg, $ob_f, array_merge($ob_st, array('tok' => 'o')))
+	&& !gv_observe_eligible($ob_cfg, $ob_f, array_merge($ob_st, array('hold' => 1))) && gv_observe_eligible($ob_cfg, $ob_f, array_merge($ob_st, array('tok' => 'b'))));
+t_ok('observe NOT eligible: a verified crawler, an unverified crawler claim, a link-preview fetcher; a REFUTED crawler claim is judged like anyone',
+	!gv_observe_eligible($ob_cfg, $ob_f, array_merge($ob_st, array('bot' => 'googlebot', 'botv' => 'ok'))) && !gv_observe_eligible($ob_cfg, $ob_f, array_merge($ob_st, array('bot' => 'googlebot')))
+	&& !gv_observe_eligible($ob_cfg, array_merge($ob_f, array('ua' => 'TelegramBot (like TwitterBot)')), $ob_st)
+	&& gv_observe_eligible($ob_cfg, $ob_f, array_merge($ob_st, array('bot' => 'googlebot', 'botv' => 'bad'))));
+// Config.
+t_ok('config: challenge.pct defaults to 100, a bad value in config.php falls back to 100; the overlay takes 0..100 and refuses more',
+	gv_cfg_defaults(array())['challenge']['pct'] === 100 && gv_cfg_defaults(array('challenge' => array('pct' => 101)))['challenge']['pct'] === 100
+	&& gv_cfg_defaults(array('challenge' => array('pct' => '10')))['challenge']['pct'] === 10 && gv_cfg_defaults(array('challenge' => array('pct' => -1)))['challenge']['pct'] === 100
+	&& gv_overlay_validate('challenge.pct', 0)[0] && gv_overlay_validate('challenge.pct', 100)[0] && !gv_overlay_validate('challenge.pct', 101)[0]
+	&& gv_overlay_validate('challenge.observe_tokens', true)[0] && !gv_overlay_validate('challenge.observe_tokens', 'yes')[0]
+	&& gv_cfg_defaults(array('challenge' => array('observe_tokens' => 'off')))['challenge']['observe_tokens'] === false);
+// The share.
+$sk = gv_share_key('real-secret');
+t_ok('share key: derived from the secret, not the secret, and different per secret', strlen($sk) === 64 && $sk !== 'real-secret' && $sk !== gv_share_key('other') && strpos($sk, 'real-secret') === false);
+$sh_ids = array();
+for ($i = 0; $i < 2000; $i++) { $sh_ids[] = gv_share_ident($i % 3 ? '' : bin2hex(random_bytes(12)), '10.' . ($i % 250) . '.' . intdiv($i, 250) . '.1', substr(md5('ua' . $i), 0, 12)); }
+$sh_stable = true; $sh_n10 = 0; $sh_mono = true;
+foreach ($sh_ids as $id) {
+	$b = gv_share_bucket($sk, $id);
+	if ($b !== gv_share_bucket($sk, $id) || $b < 0 || $b > 9999) { $sh_stable = false; }
+	if (gv_share_in($sk, $id, 10)) { $sh_n10++; if (!gv_share_in($sk, $id, 50)) { $sh_mono = false; } }
+	if (gv_share_in($sk, $id, 0) || !gv_share_in($sk, $id, 100)) { $sh_stable = false; }
+}
+t_ok('share: a visitor always lands in the same bucket (0..9999); 0 % is nobody, 100 % everybody', $sh_stable);
+t_ok('share: about 10 % of 2000 visitors are inside 10 % (' . $sh_n10 . '), and each of them is inside 50 %', $sh_n10 > 140 && $sh_n10 < 260 && $sh_mono);
+t_ok('share identity: the device id when there is one, else address + User-Agent hash', gv_share_ident('abc', '1.2.3.4', 'u') === 'd:abc' && gv_share_ident('', '1.2.3.4', 'u') === 'i:1.2.3.4|u');
+t_ok('gv_served: outside the share the global challenge is masked; a block, a 429 and an operator deny are not',
+	gv_served(0, false, true, 'm', 60, '', $OB_EN, 0, true, false) === 'allow' && gv_served(0, false, true, 'm', 60, '', $OB_EN, 0, true, true) === 'challenge'
+	&& gv_served(70, false, true, 'm', 60, '', $OB_EN, 0, true, false) === '403' && gv_served(0, true, true, 'm', 60, '', $OB_EN, 0, true, false) === '429'
+	&& gv_served(0, false, true, 'm', 60, 'deny', $OB_EN, 0, true, false) === '403' && gv_served(0, false, true, 'm', 60, '', $OB_EN, 0, true) === 'challenge');
+// A new observe token of a visitor outside the share keeps it outside.
+$ob_keep = true;
+for ($i = 0; $i < 200; $i++) {
+	$t = gv_tok_observe_make('real-secret', 30, $sk, false);
+	$d = gv_tok_parse($t, 'real-secret', 604800);
+	if ($d === false || $d[1] !== 'o' || gv_share_in($sk, 'd:' . $d[0], 30)) { $ob_keep = false; }
+}
+t_ok('observe token for a visitor outside a 30 % share: its device id is outside too (200 of 200), so the next page does not flip it into the challenge', $ob_keep);
+t_ok('observe token at 100 % (no share): one draw, a valid level-o token', gv_tok_parse(gv_tok_observe_make('real-secret', 100, '', true), 'real-secret', 604800)[1] === 'o');
+// Cache headers on the response that sets the cookie (the header callback is tested end to end in scripts/observe-e2e.sh).
+t_ok('static path helper', gv_is_static_path('/a/b.png') && gv_is_static_path('/x.min.JS') && !gv_is_static_path('/product/phone-x') && !gv_is_static_path('/index.php') && !gv_is_static_path('/'));
+t_ok('the log row carries ot = 1 only when an observe token was set', gv_log_row(t_facts(), array_merge(gv_state_new(), array('ot' => 1)), 'challenge', 1, microtime(true))['ot'] === 1
+	&& !isset(gv_log_row(t_facts(), gv_state_new(), 'challenge', 1, microtime(true))['ot']));
+
+// --------------------------------------------------------------------------
 echo "\n";
 echo "PASS " . $GV_PASS . "  FAIL " . $GV_FAIL . "  SKIP " . $GV_SKIP . "\n";
 exit($GV_FAIL === 0 ? 0 : 1);

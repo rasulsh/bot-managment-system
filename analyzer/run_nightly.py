@@ -545,7 +545,8 @@ def run_window(args, cfg, spool, row_count, phases):
     # That is a state of the install, not a failed run, so it is a note.
     if row_count[0] and not device_keys:
         jobreport.info('no verdicts can be written yet: none of the %d identities in the window carries a device id (a device id exists only after '
-                       'a client has been given a token, i.e. once the challenge is enforced), and ml / clf / reputation verdicts are per device'
+                       'a client has been given a token: once the challenge is enforced, or in monitor mode with Settings -> Tokens and challenge behaviour -> '
+                       '"Issue observe tokens while challenges are not enforced"), and ml / clf / reputation verdicts are per device'
                        % ip_identities)
     # Every run reports what it did, trained or not (it used to report only a training run, so a nightly that scored devices showed nothing).
     metrics = clf_bundle.get('metrics') if clf_bundle is not None and isinstance(clf_bundle.get('metrics'), dict) else None
