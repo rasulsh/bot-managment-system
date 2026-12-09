@@ -80,6 +80,8 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				lang: document.documentElement.lang, dir: document.documentElement.dir,
 				meta: !!document.querySelector('meta[name=viewport]'),
 			}));
+			// 2026.11.46: the cards of the old dashboard sit in the collapsed "Details" section; open it to measure them
+			if (p === 'dashboard') { await page.evaluate(() => { const d = document.getElementById('dash-details'); if (d) { d.open = true; } }); }
 			check(label + ': HTTP 200', resp && resp.status() === 200, resp && String(resp.status()));
 			check(label + ': no horizontal page scroll', m.over <= 1, 'overflow ' + m.over + ' px');
 			if (v.name === 'desktop' && p === 'dashboard') { check('desktop: the wide layout uses the screen (shell >= 1500 px at 1600)', m.shell >= 1500, 'shell ' + m.shell); }
@@ -95,7 +97,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				check(label + ': six KPI tiles', g.tiles.length === 6, String(g.tiles.length));
 				const perRow = v.name === 'desktop' ? 6 : 2;
 				check(label + ': KPI tiles ' + perRow + ' per row, equal width and height', rows(g.tiles).every((r) => r.length === perRow && r.every((b) => Math.abs(b.w - r[0].w) <= 1 && Math.abs(b.h - r[0].h) <= 1)), JSON.stringify(g.tiles.map((b) => [b.x, b.y, b.w, b.h])));
-				check(label + ': status strip has 6 chips, ' + (v.name === 'desktop' ? 'one row' : 'two per row'), g.chips.length === 6 && rows(g.chips).length === (v.name === 'desktop' ? 1 : 3), String(rows(g.chips).length));
+				check(label + ': status strip has 5 chips (the pause button moved to the page header), ' + (v.name === 'desktop' ? 'one row' : 'two per row'), g.chips.length === 5 && rows(g.chips).length === (v.name === 'desktop' ? 1 : 3), String(rows(g.chips).length));
 				if (g.ready.length && g.funnel.length) {
 					if (v.name === 'desktop') { check(label + ': readiness and funnel side by side, equal height, 7:5', g.ready[0].y === g.funnel[0].y && g.ready[0].h === g.funnel[0].h && Math.abs(g.ready[0].w / g.funnel[0].w - 7 / 5) < 0.12, JSON.stringify([g.ready[0], g.funnel[0]])); }
 					else { check(label + ': readiness and funnel stacked full width', g.funnel[0].y > g.ready[0].y && Math.abs(g.ready[0].w - g.funnel[0].w) <= 1, JSON.stringify([g.ready[0], g.funnel[0]])); }
@@ -114,7 +116,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 					const tile0 = document.querySelector('[data-tile]');
 					return { vals: Array.prototype.slice.call(document.querySelectorAll('[data-tile] .gp-dtile-value')).map((e) => rect(e).y), sparks: Array.prototype.slice.call(document.querySelectorAll('[data-tile] .gp-dspark')).map((e) => rect(e).y),
 						labels: Array.prototype.slice.call(document.querySelectorAll('[data-tile] .gp-dtile-label')).map((e) => Math.round(rect(e).h)), th, badges,
-						open: det ? det.hasAttribute('open') : null, firstVisible: first ? (rect(first).h > 20 && rect(first).y < 900) : null, alertsH: Math.round(rect(document.querySelector('#dash-alerts')).h), tileY: tile0 ? rect(tile0).y : 0 };
+						open: det ? det.hasAttribute('open') : null, firstVisible: first ? rect(first).h > 20 : null, attLink: (function () { const a = document.querySelector('[data-dash=summary-att]'); return a ? rect(a).y < 900 : null; })(), alertsH: Math.round(rect(document.querySelector('#dash-alerts')).h), tileY: tile0 ? rect(tile0).y : 0 };
 				});
 				const rowsOf = (ys) => { const m = {}; ys.forEach((y, i) => { (m[Math.round(y / 50)] = m[Math.round(y / 50)] || []).push(i); }); return Object.keys(m).length; };
 				check(label + ': KPI values start at the same height in every tile of a row (the help icon does not push one down)', new Set(r.vals.slice(0, v.name === 'desktop' ? 6 : 2)).size === 1 && new Set(r.labels).size === 1, JSON.stringify([r.vals, r.labels]));
@@ -178,7 +180,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				const quiet = await page.evaluate(() => { const d = document.querySelector('#dash-ready-quiet'); return { rows: document.querySelectorAll('#dash-ready tbody tr').length, quiet: d ? d.hasAttribute('open') : null, h: Math.round(document.querySelector('#dash-ready').getBoundingClientRect().height) }; });
 				check(label + ': readiness: the quiet rules and lists are collapsed into one line (the card does not grow with them)', quiet.quiet === false && quiet.rows >= 1 && quiet.rows <= 5, JSON.stringify(quiet));
 				if (v.name === 'mobile') {
-					check(label + ': the alert list is collapsed on a phone, the first critical alert is still shown, the card stays short', r.open === false && r.firstVisible === true && r.alertsH < 420, JSON.stringify([r.open, r.firstVisible, r.alertsH, r.tileY]));
+					check(label + ': the alert list is collapsed on a phone, the first critical alert is still shown, the card stays short, and the summary at the top links to it', r.open === false && r.firstVisible === true && r.alertsH < 420 && r.attLink === true, JSON.stringify([r.open, r.firstVisible, r.alertsH, r.attLink]));
 				} else {
 					check(label + ': the alert list is open on a wide screen', r.open === true, String(r.open));
 				}
@@ -228,13 +230,17 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 
 		// ---- tabs: rules form, with an error
 		await page.goto(ROOT + '?r=rules&new=1');
-		check(v.name + ' rules form: conditions / action / advanced tabs', (await page.locator('[data-tabs=rule] > .gp-tablist > [role=tab]').count()) === 3);
+		check(v.name + ' rules editor: When and Then blocks, Block / Browser check / CAPTCHA and Test mode / Active as choices, "+ Add another condition"',
+			(await page.locator('[data-rules=when]').count()) === 1 && (await page.locator('[data-rules=then] input[name=action]').count()) === 3 && (await page.locator('[data-rules=then] input[name=mode]').count()) === 2
+			&& (await page.locator('.gp-cond-add').count()) === 1);
+		const edPos = await page.evaluate(() => { const l = document.getElementById('rules-list'), e = document.getElementById('rule-editor'); if (!l || !e) { return null; } const a = l.getBoundingClientRect(), b = e.getBoundingClientRect(); return { side: b.left >= a.right - 1, below: b.top >= a.bottom - 1 }; });
+		check(v.name + ' rules editor: ' + (v.name === 'desktop' ? 'a side panel next to the list' : 'below the list'), !!edPos && (v.name === 'desktop' ? edPos.side : edPos.below), JSON.stringify(edPos));
 		await page.fill('input[name=name]', 'layout test');
+		await page.evaluate(() => { const c = document.querySelector('[data-cond=country]'); if (c) { c.hidden = false; } });
 		await page.fill('textarea[name=country_values]', 'IRAN');
-		await page.click('[data-tabs=rule] [data-tab=advanced]');
 		await Promise.all([page.waitForNavigation(), page.click('form[action^="index.php?r=rules"] button[type=submit]:not([name])')]);
-		check(v.name + ' rules form: a rejected save opens the Conditions tab and shows its badge', (await page.locator('[data-tabs=rule] > .gp-tablist > [aria-selected=true]').getAttribute('data-tab')) === 'conditions'
-			&& (await page.locator('[data-tabs=rule] .gp-tab-badge').count()) === 1);
+		const cErr = await page.evaluate(() => { const c = document.querySelector('[data-cond=country]'); return c ? { shown: !c.hidden && c.getBoundingClientRect().height > 0, err: !!c.querySelector('.gp-error') } : null; });
+		check(v.name + ' rules editor: a rejected save shows the error at its condition (shown, not folded away)', !!cErr && cErr.shown && cErr.err, JSON.stringify(cErr));
 		await page.goto(ROOT + '?r=geo');
 		check(v.name + ' geoip: tabs', (await page.locator('[data-tabs=geo] > .gp-tablist > [role=tab]').count()) === 3);
 		await page.goto(ROOT + '?r=iplists');
@@ -245,8 +251,9 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 
 		// ---- tooltips
 		await page.goto(ROOT + '?r=rules&new=1');
-		const tip = page.locator('.gp-tip-btn').first();
-		const box = page.locator('.gp-tip-box').first();
+		const tipWrap = page.locator('#rule-editor .gp-tip:visible').first();     // 2026.11.46: the first one on the page sits in the folded "More filters"
+		const tip = tipWrap.locator('.gp-tip-btn');
+		const box = tipWrap.locator('.gp-tip-box');
 		await tip.click();
 		const r1 = await box.boundingBox();
 		check(v.name + ' tooltip: a tap opens it and it stays inside the screen', !!r1 && r1.x >= 0 && r1.x + r1.width <= v.width + 1, JSON.stringify(r1));
@@ -497,7 +504,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		await ctxCheck('save settings, rejected', 'msg-settings-save', 'form');
 		check(v.name + ' message in context (settings): a refused save keeps the tab with the error open and the message next to Save', (await page.locator('[data-tabs=set] > [role=tabpanel]:not([hidden]) .gp-error, [data-tabs=set] > [role=tabpanel]:not([hidden]) [aria-invalid=true]').count()) >= 0);
 		await page.goto(ROOT + '?r=rules&new=1');
-		await Promise.all([page.waitForNavigation(), page.click('form.gp-form button[type=submit]:not([name])')]);
+		await Promise.all([page.waitForNavigation(), page.click('form.gp-red button[type=submit]:not([name])')]);
 		await ctxCheck('rule save, rejected', 'msg-rule-editor', 'form');
 		await page.goto(ROOT + '?r=iplists&new=1&type=block');
 		await page.click('[data-tabs=ipl] [role=tab][data-tab=editor]');
@@ -512,9 +519,9 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		await Promise.all([page.waitForNavigation(), page.click('#dash-kill a[href*="kill_confirm=1"]')]);
 		const ask = await page.locator('#dash-kill .gp-kill-confirm').innerText();
 		check(v.name + ' kill switch: one click only asks ("Pause all protection? Everyone gets through unchecked until you resume it." Pause / Cancel), inline, no browser dialog, nothing stopped yet',
-			/Pause all protection\?/.test(ask) && /unchecked until you resume/.test(ask) && /Cancel/.test(ask) && dialogs === 0 && (await page.locator('#dash-kill .gp-pulse-ok').count()) === 1, ask.replace(/\s+/g, ' '));
+			/Pause all protection\?/.test(ask) && /unchecked until you resume/.test(ask) && /Cancel/.test(ask) && dialogs === 0 && (await page.locator('#dash-kill [data-dash=pause]').count()) === 0 && (await page.locator('#dash-kill [data-dash=paused]').count()) === 0, ask.replace(/\s+/g, ' '));
 		await Promise.all([page.waitForNavigation(), page.click('#dash-kill a:has-text("Cancel")')]);
-		check(v.name + ' kill switch: Cancel leaves the guard running and the Stop link back', (await page.locator('#dash-kill .gp-pulse-ok').count()) === 1 && (await page.locator('#dash-kill .gp-kill-confirm').count()) === 0);
+		check(v.name + ' kill switch: Cancel leaves the guard running and the Pause link back', (await page.locator('#dash-kill [data-dash=pause]').count()) === 1 && (await page.locator('#dash-kill .gp-kill-confirm').count()) === 0);
 		await Promise.all([page.waitForNavigation(), page.click('#dash-kill a[href*="kill_confirm=1"]')]);
 		await Promise.all([page.waitForNavigation(), page.click('#dash-kill .gp-kill-confirm button[type=submit]')]);
 		check(v.name + ' kill switch: the confirmed Stop stopped the guard (no dialog)', (await page.locator('#dash-kill .gp-pulse-bad').count()) === 1 && dialogs === 0);

@@ -154,10 +154,42 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		const lv0 = await page.evaluate(() => ({ rows: document.querySelectorAll('#live-rows > *').length, hidden: parseInt((document.getElementById('live-hidden-n') || { textContent: '-1' }).textContent, 10) }));
 		check(T('live: the exclusions hide 6 requests and say so; unticking the box shows them'), lv1.hidden === 6 && lv0.rows === lv1.rows + 6 && lv0.hidden === 0, JSON.stringify([lv1, lv0]));
 		await page.goto(ROOT + '?r=dashboard');
+		await page.evaluate(() => { const d = document.getElementById('dash-details'); if (d) { d.open = true; } });   // 2026.11.46: the old cards are under Details
 		const dh = await page.evaluate(() => ({ t: (document.querySelector('[data-dash=hidden-chip]') || { innerText: '' }).innerText, link: (document.querySelector('[data-dash=show-hidden]') || { getAttribute: () => '' }).getAttribute('href') }));
 		check(T('dashboard: "412 requests hidden by the monitoring exclusions", where they went, a "show" link, and the tiles say they exclude them'), /412 requests hidden/.test(dh.t) && /do NOT include them/.test(dh.t) && /x=0/.test(dh.link), JSON.stringify(dh));
 		const id = await page.evaluate(() => { const e = document.querySelector('[data-dash=identify]'); return e ? e.innerText : ''; });
 		check(T('dashboard: the Identify hint for the busiest address (address, requests, country, AS, first / last seen, User-Agents, paths)'), /203\.0\.113\.5/.test(id) && /User-Agents/.test(id) && /Top paths/.test(id) && /AS\d+/.test(id), id.slice(0, 200));
+
+		// ------------------------------------------------------------------------------------------------ the 2026.11.46 dashboard
+		await page.goto(ROOT + '?r=dashboard');
+		const d2 = await page.evaluate(() => {
+			const r = (el) => { const b = el.getBoundingClientRect(); return { x: Math.round(b.left), y: Math.round(b.top + window.scrollY), w: Math.round(b.width), h: Math.round(b.height) }; };
+			const cards = Array.prototype.map.call(document.querySelectorAll('[data-card]'), r);
+			const wrap = document.querySelector('#dash-main .gp-pchart-wrap:not([hidden])') || document.querySelector('#dash-main .gp-pchart-wrap');
+			const order = ['data-dash="mode-pill"', 'id="dash-summary"', 'data-card="all"', 'id="dash-main"', 'id="dash-bots"', 'id="dash-networks"', 'id="dash-attention"', 'id="dash-details"'];
+			const html = document.querySelector('main').innerHTML;
+			let last = -1, inOrder = true; order.forEach((n) => { const p = html.indexOf(n); if (p < last) { inOrder = false; } last = p; });
+			return { cards, inOrder, details: (document.getElementById('dash-details') || {}).open, summary: (document.querySelector('[data-dash=summary]') || { innerText: '' }).innerText,
+				wrapScroll: wrap ? wrap.scrollWidth > wrap.clientWidth + 1 : null, wrapAtEnd: wrap ? Math.abs(wrap.scrollLeft + wrap.clientWidth - wrap.scrollWidth) <= 2 : null, hours: document.querySelectorAll('#dash-main .gp-pc-hour').length,
+				pause: !!document.querySelector('[data-dash=pause]'), over: document.documentElement.scrollWidth - window.innerWidth };
+		});
+		const cardRows = {}; d2.cards.forEach((c) => { (cardRows[c.y] = cardRows[c.y] || []).push(c); });
+		const perRow = v.width >= 1280 ? 4 : (v.width >= 560 ? 2 : 1);
+		check(T('dashboard: header, summary, four cards, the chart, biggest bots, networks, Needs your attention, then Details (collapsed)'), d2.inOrder && d2.details === false && d2.pause && /requests today|No requests/.test(d2.summary), JSON.stringify({ o: d2.inOrder, d: d2.details, s: d2.summary.slice(0, 80) }));
+		check(T('dashboard: the four cards ' + perRow + ' per row, equal height'), d2.cards.length === 4 && Object.keys(cardRows).every((k) => cardRows[k].length === perRow && cardRows[k].every((c) => Math.abs(c.h - cardRows[k][0].h) <= 1)), JSON.stringify(d2.cards));
+		check(T('dashboard: the chart ' + (v.phone ? 'scrolls inside its box (starting at the newest hour), not the page' : 'fits its card')), d2.over <= 1 && d2.hours >= 24 && (v.phone ? d2.wrapScroll && d2.wrapAtEnd : !d2.wrapScroll), JSON.stringify(d2));
+		const lastBar = page.locator('#dash-main [role=tabpanel]:not([hidden]) a.gp-pc-hour').last();
+		await lastBar.scrollIntoViewIfNeeded();
+		await lastBar.hover();
+		const tip = await page.evaluate(() => { const t = document.querySelector('#dash-main .gp-pc-tip:not([hidden])'); return t ? t.innerText : ''; });
+		check(T('chart: hovering an hour shows its exact numbers (people, bots let through, bots stopped)'), /People/.test(tip) && /let through/.test(tip) && /stopped/.test(tip), tip.slice(0, 160));
+		const barHref = await lastBar.getAttribute('href');
+		await page.keyboard.press('Escape');
+		await Promise.all([page.waitForNavigation(), lastBar.click({ force: true })]);
+		check(T('chart: clicking an hour opens the Request log at that hour'), /r=logs/.test(page.url()) && /[?&]date=\d{8}/.test(page.url()) && /[?&]t=\d\d(%3A|:)00/.test(page.url()), page.url() + ' ' + barHref);
+		await page.goto(ROOT + '?r=dashboard');
+		await page.click('[data-dash=summary-att]');
+		check(T('summary: the attention part jumps to Needs your attention'), /#dash-attention$/.test(page.url()));
 
 		// ------------------------------------------------------------------------------------------------ the Logs pager
 		// the number of requests of the day (other tests of the same run may have appended some)
@@ -215,16 +247,16 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		await page.goto(ROOT + '?r=logs&x=0&n=100');
 		const curlHref = await page.locator('a[data-ua-action=block][href*="curl"]').first().getAttribute('href');
 		await page.goto(BASE.replace(/\/$/, '') + '/' + (PANEL || '/panel').replace(/^\/|\/$/g, '') + '/' + curlHref.replace(/&amp;/g, '&'));
-		const uf = await page.evaluate(() => ({ token: document.querySelector('textarea[name=ua_values]').value.trim(), mode: document.querySelector('select[name=mode]').value, action: document.querySelector('select[name=action]').value, type: document.querySelector('[name=ua_type]') ? document.querySelector('[name=ua_type]').value : '', flag: !!document.querySelector('input[name=ua_token]') }));
+		const uf = await page.evaluate(() => ({ token: document.querySelector('textarea[name=ua_values]').value.trim(), mode: (document.querySelector('input[name=mode]:checked') || { value: '' }).value, action: (document.querySelector('input[name=action]:checked') || { value: '' }).value, type: document.querySelector('[name=ua_type]') ? document.querySelector('[name=ua_type]').value : '', flag: !!document.querySelector('input[name=ua_token]') }));
 		check(T('UA rule: the form opens with the token "curl" from the User-Agent, "contains", action Block, mode Monitor'), uf.token === 'curl' && uf.mode === 'monitor' && uf.action === 'block' && uf.flag && (uf.type === '' || uf.type === 'contains'), JSON.stringify(uf));
 		await Promise.all([page.waitForNavigation(), page.click('button[name=do][value=preview]')]);
 		const upv = await page.evaluate(() => ({ n24: parseInt((document.querySelector('[data-ua=n24]') || { innerText: '-1' }).innerText.replace(/[^0-9]/g, ''), 10), n7: parseInt((document.querySelector('[data-ua=n7]') || { innerText: '-1' }).innerText.replace(/[^0-9]/g, ''), 10), top: (document.querySelector('[data-ua=top]') || { innerText: '' }).innerText }));
 		check(T('UA rule: Preview shows the requests of the last 24 h and 7 d and the top User-Agents it would match (curl/8.4.0 here)'), upv.n24 > 0 && upv.n7 >= upv.n24 && /curl\/8\.4\.0/.test(upv.top), JSON.stringify(upv));
 		await page.fill('textarea[name=ua_values]', 'Chrome');
-		await Promise.all([page.waitForNavigation(), page.click('form.gp-card button[type=submit]:not([name])')]);
+		await Promise.all([page.waitForNavigation(), page.click('form.gp-red button[type=submit]:not([name])')]);
 		check(T('UA rule: "Chrome" is refused with the reason, nothing saved'), /real browsers/.test(await page.locator('main').innerText()) || /carry/.test(await page.locator('main').innerText()));
 		await page.fill('textarea[name=ua_values]', 'ab');
-		await Promise.all([page.waitForNavigation(), page.click('form.gp-card button[type=submit]:not([name])')]);
+		await Promise.all([page.waitForNavigation(), page.click('form.gp-red button[type=submit]:not([name])')]);
 		check(T('UA rule: a 2-character token is refused ("shorter than 4 characters")'), /shorter than 4/.test(await page.locator('main').innerText()));
 
 		// ------------------------------------------------------------------------------------------------ the IP list editor

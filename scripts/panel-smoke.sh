@@ -79,7 +79,7 @@ sh_="$(curl -sk -D - -o /dev/null -c "$CJ" -b "$CJ" --data-urlencode "csrf=$(log
 check "the session cookie is HttpOnly and SameSite=Lax (never None)" "$(grep -i '^set-cookie: gp_sess=' <<<"$sh_" | grep -qi 'httponly' && grep -i '^set-cookie: gp_sess=' <<<"$sh_" | grep -qi 'samesite=lax' && ! grep -i '^set-cookie: gp_' <<<"$sh_$lh" | grep -qi 'samesite=none' && echo 1 || echo 0)"
 case "$BASE" in https://*) check "...and Secure over https" "$(grep -i '^set-cookie: gp_sess=' <<<"$sh_" | grep -qi '; secure' && echo 1 || echo 0)";; esac
 dash="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=dashboard")"
-check "dashboard is shown after login (session cookie works on this path)" "$(grep -q 'data-chip="kill"' <<<"$dash" && echo 1 || echo 0)"
+check "dashboard is shown after login (session cookie works on this path)" "$(grep -q 'data-chip="mode"' <<<"$dash" && echo 1 || echo 0)"
 cpath="$(awk '$6 ~ /^gp_/ {print $3; exit}' "$JAR")"
 check "the session cookie path is the panel path ($cpath)" "$([ "$cpath" = "$PANEL/" ] && echo 1 || echo 0)"
 
@@ -130,7 +130,7 @@ check "the test box names the rule" "$(grep -q "$rid" <<<"$tp" && grep -q 'Winni
 qp="$(curl -sk -c "$JAR" -b "$JAR" -G --data-urlencode 'new=1' --data-urlencode 'qua=curl/8.4.0' "$URL?r=rules")"
 check "quick block pre-fills the form" "$(grep -q 'curl/8.4.0' <<<"$qp" && grep -q 'name="ua_values"' <<<"$qp" && echo 1 || echo 0)"
 # Opening the form does not scan the logs any more (PR J, PERF-3): it offers a button, and the preview comes with ?impact=1.
-check "quick block opens WITHOUT reading the logs and offers the impact preview as a button" "$(grep -q 'Show what this rule would have matched' <<<"$qp" && ! grep -q 'Matching requests' <<<"$qp" && echo 1 || echo 0)"
+check "quick block opens WITHOUT reading the logs and offers the impact preview as a button" "$(grep -q 'data-rules="catch-button"' <<<"$qp" && grep -q 'Show what this rule would catch' <<<"$qp" && ! grep -q 'data-rules="catch"' <<<"$qp" && ! grep -q 'Matching requests' <<<"$qp" && echo 1 || echo 0)"
 qpi="$(curl -sk -c "$JAR" -b "$JAR" -G --data-urlencode 'new=1' --data-urlencode 'qua=curl/8.4.0' --data-urlencode 'impact=1' "$URL?r=rules")"
 check "...and the button's link shows the impact preview before saving" "$(grep -q 'Impact preview' <<<"$qpi" && grep -q 'Matching requests' <<<"$qpi" && echo 1 || echo 0)"
 tok="$(printf '%s' "$qp" | csrf)"

@@ -4,6 +4,31 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.11.46
+
+PR O2: the dashboard and the Rules page in plain words. Labels and layout only: config keys, setting names, routes (`?r=...`), POST fields, log fields, reason codes, CLI commands and API answers are unchanged. Nothing on the request path changes.
+
+**Dashboard, top to bottom** ([docs/15](docs/15-DASHBOARD.md#150-the-page-top-to-bottom-20261146))
+- Header: "Last 24 hours · refreshed N minutes ago · <time zone>", the mode pill (`Active`, or `Test mode — only N rules and M block lists are active`) and **Pause all protection** (the kill switch, same confirmation).
+- A summary sentence from the snapshot ("270,274 requests today. About 1 in 4 came from bots (66,173). 41,531 were stopped. 2 things need your attention."), the last part linking to the attention section.
+- Four cards: all requests (vs the previous 24 h), from bots (share, and how many would be stopped if every check were active), stopped (blocked + rate-limited + failed checks), browser checks (On / Off / N %, with the rollout guide when Off).
+- **People and bots, per hour** (24 h / 7 d): stacked people / bots let through / bots stopped, a dashed line for the same hour last week, change markers from the change history (a rule or list switched mode, settings saved, an update, pause / resume), a tooltip with the exact numbers (hover, focus or tap), and every hour a link to the Request log at that hour. Drawn by the existing inline-SVG chart code; the tooltip is about 2 KB of plain inline JavaScript on the two dashboard pages only (no library, no `.js` file, no CDN).
+- **Biggest bots today**, grouped by bot family (the matched rule's value, a known tool or bot name, else "Chrome 120 on Windows"), with network, addresses, requests, a Stopped / Would be stopped / Allowed pill and a Details link to the Request log.
+- **Where requests come from**: the top networks with their name (the GeoIP ASN organisation, else `AS12345`) and kind from the editable `geo/asn-kinds.txt` (`ASN,kind,short name`, seeded with MCI, Irancell, Rightel, Iran Telecom, Hetzner, OVH, DigitalOcean, Amazon, Microsoft, Google Cloud, ArvanCloud), and a people-vs-bots bar.
+- **Needs your attention**: the alerts in plain words with their own buttons (a failing list: *Try again* / *Remove this list*; the bot model below its gates: *Mark customers*).
+- Everything the dashboard showed before is under a collapsed **Details** section.
+
+**Rules page** ([docs/09](docs/09-ADMIN-PANEL.md#the-rules-page-20261146))
+- Filter chips with counts: All · Active · Test mode · No matches in 7 days.
+- One card per rule: name, Active / Test mode pill, a plain sentence ("**Block** visitors whose browser name contains **curl/**"), requests in 24 h and 7 days, last match. The starter rules keep their names and get sentences too.
+- The editor: a side panel from 1280 px, below the list on narrower screens. **When**: field, match type, values, "+ Add another condition". **Then**: Block · Browser check · CAPTCHA, and Test mode / Active as large choices (Active keeps its acknowledgement). **What this rule would catch**, on demand only: requests in 7 days, addresses, browser-like User-Agents matched, the top User-Agents.
+
+**Analyzer:** the snapshot adds `dash.lastweek` (24 hourly totals a week earlier; it reads 8 days) and `dash.families`; the GeoIP compile writes `geo/asn-names.json`. Row store unchanged (no rebuild).
+
+**Roles:** Demo sees the new header, summary, cards and chart without links, markers or alerts; the Monitoring operator sees everything with today's permissions and no longer the Pause / Resume button the server refused for it.
+
+**Tests:** panel self-test (the dashboard numbers equal the snapshot, the summary for zero / small / large, change markers from audit entries, bot families on the page, ASN name and kind fallback, a sentence for every condition type and action, preview on demand only, roles), `analyzer/selftest.py` (bot families, the same hour last week, rule tokens, `asn-names.json`), and the browser layout tests at 1600 / 390 / 360 px.
+
 ## 2026.11.45
 
 PR O1: plain words, a grouped menu, design tokens. Labels only: config keys, setting names, routes (`?r=...`), log fields, reason codes, CLI commands, cron job names and API answers are unchanged. Nothing on the request path changes.

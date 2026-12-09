@@ -2552,6 +2552,8 @@ ok('geoip.dat: nested CIDRs from different countries compile to a narrower-wins 
 # -- a minimal MaxMind DB writer (IPv4 tree, 24-bit records), enough to feed the reader
 def mm_str(s):
     b = s.encode()
+    if len(b) >= 29:                                            # MMDB: size 29 means 29 + the next byte
+        return bytes([0x40 | 29, len(b) - 29]) + b
     return bytes([0x40 | len(b)]) + b
 
 
@@ -2722,7 +2724,7 @@ ok('compile: main() exits non-zero when anything went wrong, zero when nothing d
 if mm_geo is not None:
     d4 = geo_dir('c4')
     put(d4, 'GeoLite2-Country.mmdb', mm_country)
-    put(d4, 'GeoLite2-ASN.mmdb', mm_build([('1.0.0.0/24', {'autonomous_system_number': 13335}), ('1.0.1.0/24', {'autonomous_system_number': 13335}),
+    put(d4, 'GeoLite2-ASN.mmdb', mm_build([('1.0.0.0/24', {'autonomous_system_number': 13335, 'autonomous_system_organization': 'Cloudflare, Inc.\x07'}), ('1.0.1.0/24', {'autonomous_system_number': 13335}),
                                            ('2.0.0.0/24', {'autonomous_system_number': 15169})], 'GeoLite2-ASN'))
     st9 = geo_mod.compile_geo(d4, known={'country': [('5.1.1.1', 'DE'), ('5.200.0.0', 'IR')], 'asn': [('1.0.0.77', 13335), ('1.0.1.77', 13335)]}, min_ranges=1, now=1800000000)
     ok('compile: a country .mmdb and an ASN .mmdb give country.bin and asn.bin; adjacent same-AS networks merge',
@@ -2730,6 +2732,9 @@ if mm_geo is not None:
        and geo_mod.parse_header(open(os.path.join(d4, 'asn.bin'), 'rb').read())['kind'] == 2)
     ok('compile: each kind comes from the file that holds it',
        st9['country']['source'] == 'GeoLite2-Country.mmdb' and st9['asn']['source'] == 'GeoLite2-ASN.mmdb')
+    an9 = json.load(open(os.path.join(d4, geo_mod.ASN_NAMES_FILE)))
+    ok('compile: the ASN database organisation names go to geo/asn-names.json next to asn.bin (printable text only; an AS without one is left out)',
+       an9.get('v') == 1 and an9['names'] == {'13335': 'Cloudflare, Inc.'} and an9['source'] == 'GeoLite2-ASN.mmdb')
     # Without the optional package the .mmdb files are reported and a geoip.dat still compiles.
     saved = sys.modules.get('maxminddb')
     sys.modules['maxminddb'] = None
@@ -4790,6 +4795,50 @@ if hn_clf.SKLEARN_AVAILABLE:
     shutil.rmtree(hn_dir, ignore_errors=True)
 else:
     skip('PR N classifier tests', 'scikit-learn unavailable')
+
+section('Dashboard 2026.11.46: bot families, the same hour last week, rule tokens')
+from analyzer import snapshot as bf_snap
+from analyzer import wouldact as bf_wa
+CH = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+ok('bot family: a browser-like User-Agent is "Chrome 120 on Windows", filtered by "Chrome/120"', bf_snap.bot_family(CH) == ('Chrome 120 on Windows', 'Chrome/120'))
+ok('bot family: Safari on an iPhone, Firefox on Linux, Edge before Chrome',
+   bf_snap.bot_family('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1')[0] == 'Safari 17 on iOS'
+   and bf_snap.bot_family('Mozilla/5.0 (X11; Linux x86_64; rv:121.0) Gecko/20100101 Firefox/121.0')[0] == 'Firefox 121 on Linux'
+   and bf_snap.bot_family(CH + ' Edg/120.0.0.0')[0] == 'Edge 120 on Windows')
+ok('bot family: a known tool, a word ending in bot / spider / crawler, the leading product of a non-browser string, an empty one',
+   bf_snap.bot_family('python-requests/2.31')[0] == 'python-requests' and bf_snap.bot_family('Mozilla/5.0 (compatible; AhrefsBot/7.0; +http://ahrefs.com/robot/)')[0] == 'AhrefsBot'
+   and bf_snap.bot_family('SomeTool/1.2 (x)')[0] == 'SomeTool' and bf_snap.bot_family('')[0] == '(no browser name)' and bf_snap.bot_family(None)[1] == '')
+ok('bot family: the value of the rule that matched the row wins over everything else, then any rule value',
+   bf_snap.bot_family(CH + ' scrapy-ish', {'r1': ['scrapy-ish'], 'r2': ['Windows NT']}, ['r1'])[0] == 'scrapy-ish'
+   and bf_snap.bot_family('curl/8.4 X-Thing', {'r9': ['X-Thing']})[0] == 'X-Thing')
+bf_rows = [dict(ua=CH, act='403', ip='198.51.100.%d' % i, asn=24940) for i in range(5)] + \
+          [dict(ua=CH, act='allow', rs=['SH_IPL_BLOCK:dc'], ip='198.51.100.9', asn=24940),
+           dict(ua='python-requests/2.31', act='challenge', ip='203.0.113.1', asn=16276),
+           dict(ua='Mozilla/5.0 (compatible; Googlebot/2.1)', act='allow', bot='google', botv='ok', ip='66.249.66.1', asn=15169),
+           dict(ua='Mozilla/5.0 (Windows NT 10.0) Firefox/121.0', act='allow', ip='192.0.2.1')]        # a plain allowed request: not a bot row
+bf_f = bf_snap.families(bf_rows)
+ok('families: grouped by family, sorted by requests: [name, requests, allowed, stopped, would be stopped, addresses, top AS, filter]; a plain allowed request is left out',
+   bf_f[0] == ['Chrome 120 on Windows', 6, 0, 5, 1, 6, 24940, 'Chrome/120'] and bf_f[1][0] == 'Googlebot' and bf_f[1][2] == 1 and bf_f[2][:5] == ['python-requests', 1, 0, 1, 0]
+   and len(bf_f) == 3)
+ok('families: at most n rows', len(bf_snap.families(bf_rows, n=1)) == 1)
+ok('same hour last week: the first 24 of 192 hourly totals; fewer buckets give no line',
+   bf_snap.lastweek([{'n': i} for i in range(192)]) == list(range(24)) and bf_snap.lastweek([{'n': 1}] * 168) == [])
+bf_dir = tempfile.mkdtemp()
+bf_rules = os.path.join(bf_dir, 'rules.json')
+with open(bf_rules, 'w') as bf_h:
+    json.dump({'rules': [{'id': 'r1', 'ua': {'op': 'include', 'type': 'contains', 'values': ['scrapy', 'ab', ' Go-http ']}},
+                         {'id': 'r2', 'ua': {'op': 'exclude', 'type': 'contains', 'values': ['Mozilla']}},
+                         {'id': 'r3', 'ua': {'op': 'include', 'type': 'regex', 'values': ['^x+$']}},
+                         {'id': 'r4', 'path': {'op': 'include', 'type': 'prefix', 'values': ['/wp']}}]}, bf_h)
+ok('rule tokens: plain-text include values of 3-80 characters (contains / exact / prefix); exclude, pattern and path-only rules give none',
+   bf_wa.load_rule_ua_tokens(bf_rules) == {'r1': ['scrapy', 'Go-http']})
+with open(bf_rules, 'w') as bf_h:
+    bf_h.write('{broken')
+ok('rule tokens: a broken or missing rules file gives {} (never raises)', bf_wa.load_rule_ua_tokens(bf_rules) == {} and bf_wa.load_rule_ua_tokens(os.path.join(bf_dir, 'none.json')) == {})
+bf_now = 1800000000
+bf_db = bf_snap.build_dash([dict(ua=CH, act='403', ip='1.1.1.1', ts=bf_now - 60)], [dict(ua=CH, act='403', ip='1.1.1.1', ts=bf_now - 60)], bf_now)
+ok('dash block: carries the families of the last 24 h', bf_db.get('families') and bf_db['families'][0][0] == 'Chrome 120 on Windows')
+shutil.rmtree(bf_dir, ignore_errors=True)
 
 section('CI: the Python matrix has the production interpreter')
 ok('python-tests runs on 3.9, 3.11 (the production virtualenv, 3.11.18) and 3.13', "python: ['3.9', '3.11', '3.13']" in open(os.path.join(IL_ROOT, '.github', 'workflows', 'ci.yml')).read())

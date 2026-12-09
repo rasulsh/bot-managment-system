@@ -320,6 +320,8 @@ switch ($gp_route) {
 			'geo'      => gp_geo_status(),
 			'feeds'    => $hin['feeds'],
 			'perms'    => $hin['perms'],
+			// Chart markers from the change history (2026.11.46): the last 8 days of the audit trail, newest 2000 entries at most.
+			'events'   => gp_dash_events(gp_audit_read(2000), time() - 8 * 86400, time()),
 		));
 
 	case 'logs':
@@ -418,6 +420,7 @@ switch ($gp_route) {
 		$details = array();
 		$warnings = array();
 		$impact = null;
+		$catch = null;                                  // "What this rule would catch" (2026.11.46): 7 days, on demand only
 		$ua_flow = !empty($_POST['ua_token']);          // the form came from "Block / Challenge this User-Agent" (panel/uarule.php)
 		$ua_preview = null;
 		$ua_none = false;
@@ -433,6 +436,7 @@ switch ($gp_route) {
 			$details = $res['details'];
 			$warnings = $res['warnings'];
 			$impact = $res['impact'];
+			if ($_POST['do'] === 'preview' && !$ua_flow && is_array($draft) && empty($errors)) { $catch = gp_rules_catch($draft); }
 		}
 		$rstate = gp_rules_state();
 		if ($draft === null && isset($_GET['edit']) && is_string($_GET['edit'])) {
@@ -456,7 +460,7 @@ switch ($gp_route) {
 		// Opening the form does NOT scan the logs any more (a 4 MiB read on a plain GET): the form has a button that adds ?impact=1.
 		if ($impact === null && $draft !== null && !$gp_post && ($_GET['impact'] ?? '') === '1') {
 			$pv = gv_rule_validate(array_merge($draft, array('id' => $draft['id'] === '' ? 'r-preview' : $draft['id'], 'name' => $draft['name'] === '' ? 'preview' : $draft['name'])), false);
-			if ($pv[0]) { $impact = gp_rules_impact($pv[1]); }
+			if ($pv[0]) { $impact = gp_rules_impact($pv[1]); $catch = gp_rules_catch($pv[1]); }
 		}
 		$rfilter = gp_rules_filter_from_request($_GET);
 		$rnow = time();
@@ -470,7 +474,7 @@ switch ($gp_route) {
 			? gp_rules_test($rstate['rules'], $test_in['ua'], $test_in['path'], $test_in['verified'], $rcfg, $rnow, $test_in['ip']) : null;
 		gp_render('rules', array(
 			'state' => $rstate, 'all' => $rstate['rules'], 'visible' => $rvisible, 'filter' => $rfilter,
-			'draft' => $draft, 'errors' => $errors, 'details' => $details, 'warnings' => $warnings, 'impact' => $impact,
+			'draft' => $draft, 'errors' => $errors, 'details' => $details, 'warnings' => $warnings, 'impact' => $impact, 'catch' => $catch,
 			'ua_flow' => $ua_flow, 'ua_preview' => $ua_preview, 'ua_none' => $ua_none,
 			'test' => $rtest, 'test_in' => $test_in, 'snapshot' => gp_snapshot(),
 		));

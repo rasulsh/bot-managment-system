@@ -27,8 +27,8 @@ tok() { curl -s -c "$1" -b "$1" "$URL?r=login" | grep -o 'name="csrf" value="[^"
 LOGIN_RESP="$WORK/login.resp"
 curl -s -D "$LOGIN_RESP" -o /dev/null -c "$JAR" -b "$JAR" --data-urlencode "csrf=$(tok "$JAR")" --data-urlencode "username=admin" --data-urlencode "password=migrate-pass-12345" "$URL?r=login"
 page="$(curl -s -c "$JAR" -b "$JAR" "$URL?r=dashboard")"
-ok "signed in" "$(grep -q 'data-chip="kill"' <<<"$page" && echo 1 || echo 0)"
-if ! grep -q 'data-chip="kill"' <<<"$page"; then echo "--- login response:"; head -c 1500 "$LOGIN_RESP"; echo "--- dashboard:"; head -c 1500 <<<"$page"; echo "--- jar:"; cat "$JAR"; fi
+ok "signed in" "$(grep -q 'data-chip="mode"' <<<"$page" && echo 1 || echo 0)"
+if ! grep -q 'data-chip="mode"' <<<"$page"; then echo "--- login response:"; head -c 1500 "$LOGIN_RESP"; echo "--- dashboard:"; head -c 1500 <<<"$page"; echo "--- jar:"; cat "$JAR"; fi
 
 # Put the files back where the PREVIOUS release kept them, as an install that has just been updated looks.
 mv "$T/data/panel/users.json" "$T/panel/users.json"; [ -f "$T/data/panel/audit.jsonl" ] && mv "$T/data/panel/audit.jsonl" "$T/panel/audit.jsonl"
@@ -41,14 +41,14 @@ for n in 1 2 3 4 5 6 7 8; do cp "$JAR" "$WORK/bj$n"; (curl -s -c "$WORK/bj$n" -b
 for n in 1 2 3; do (cj="$WORK/bl$n"; curl -s -c "$cj" -b "$cj" "$URL?r=login" >"$WORK/bf$n"; t="$(grep -o 'name="csrf" value="[^"]*"' "$WORK/bf$n" | head -1 | sed 's/.*value="//; s/"$//')"
   curl -s -o /dev/null -w '%{http_code}' -c "$cj" -b "$cj" --data-urlencode "csrf=$t" --data-urlencode "username=admin" --data-urlencode "password=migrate-pass-12345" "$URL?r=login" >"$WORK/bc$n") & BPIDS="$BPIDS $!"; done
 wait $BPIDS
-bursts=0; for n in 1 2 3 4 5 6 7 8; do grep -q 'data-chip="kill"' "$WORK/bp$n" && bursts=$((bursts + 1)); done
+bursts=0; for n in 1 2 3 4 5 6 7 8; do grep -q 'data-chip="mode"' "$WORK/bp$n" && bursts=$((bursts + 1)); done
 logins=0; for n in 1 2 3; do [ "$(cat "$WORK/bc$n" 2>/dev/null)" = 303 ] && logins=$((logins + 1)); done
 ok "eight overlapping first page loads and three overlapping first sign-ins all succeed during the migration ($bursts/8 pages, $logins/3 sign-ins)" "$([ "$bursts" = 8 ] && [ "$logins" = 3 ] && echo 1 || echo 0)"
 ok "...and the migrated store is one valid, complete copy (no half-written or older copy replaced a newer one)" "$(php -r '$j=json_decode(file_get_contents($argv[1]),true); $o=json_decode(file_get_contents($argv[2]),true); echo (is_array($j) && count($j["users"])===count($o["users"]) && $j["users"][0]["username"]==="admin" && $j["users"][0]["password_hash"]===$o["users"][0]["password_hash"] && $j["users"][0]["session_version"]===$o["users"][0]["session_version"]) ? 1 : 0;' "$T/data/panel/users.json" "$T/panel/users.json" 2>/dev/null)"
 leftover=0; for f in "$T"/data/panel/*.mig*; do [ -e "$f" ] && leftover=1; done
 ok "...no temporary copy is left behind" "$([ "$leftover" = 0 ] && echo 1 || echo 0)"
 page="$(curl -s -c "$JAR" -b "$JAR" "$URL?r=dashboard")"
-ok "the FIRST request after the move: the signed-in administrator is still signed in (the dashboard, not the login page)" "$(grep -q 'data-chip="kill"' <<<"$page" && echo 1 || echo 0)"
+ok "the FIRST request after the move: the signed-in administrator is still signed in (the dashboard, not the login page)" "$(grep -q 'data-chip="mode"' <<<"$page" && echo 1 || echo 0)"
 ok "...the store was migrated to data/panel/users.json (same user, password hash, role and session version)" "$(php -r '$a=json_decode(file_get_contents($argv[1]),true)["users"][0]; $b=json_decode(file_get_contents($argv[2]),true)["users"][0]; echo ($a["username"]===$b["username"] && $a["password_hash"]===$b["password_hash"] && $a["session_version"]===$b["session_version"] && $a["role"]===$b["role"]) ? 1 : 0;' "$T/panel/users.json" "$T/data/panel/users.json" 2>/dev/null)"
 ok "...data/panel is 0700, users.json 0600, the audit trail 0600 (private to the web user)" "$([ "$(mode "$T/data/panel")" = 700 ] && [ "$(mode "$T/data/panel/users.json")" = 600 ] && [ "$(mode "$T/data/panel/audit.jsonl")" = 600 ] && echo 1 || echo 0)"
 ok "...the old copy is left in panel/ for a rollback" "$([ -f "$T/panel/users.json" ] && echo 1 || echo 0)"

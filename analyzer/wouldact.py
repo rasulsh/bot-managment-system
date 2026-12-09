@@ -61,6 +61,40 @@ def load_rule_actions(path=None):
     return acts
 
 
+_UA_CACHE = {'path': None, 'stamp': None, 'tokens': None}
+
+
+def load_rule_ua_tokens(path=None):
+    """{rule id: [User-Agent values]} of the rules whose User-Agent condition is an include of plain text (contains / exact / prefix), from
+    rules.json; {} when the file is missing or unreadable. The dashboard names a bot family after the rule value its User-Agent matched.
+    Never raises."""
+    path = path or rules_path()
+    try:
+        st = os.stat(path)
+    except OSError:
+        return {}
+    stamp = (st.st_mtime, st.st_size)
+    if _UA_CACHE['path'] == path and _UA_CACHE['stamp'] == stamp:
+        return _UA_CACHE['tokens']
+    out = {}
+    try:
+        with open(path, 'rb') as handle:
+            data = json.loads(handle.read().decode('utf-8', 'replace'))
+        for rule in (data.get('rules') or []) if isinstance(data, dict) else []:
+            if not isinstance(rule, dict) or not isinstance(rule.get('id'), str):
+                continue
+            ua = rule.get('ua')
+            if not isinstance(ua, dict) or ua.get('op') != 'include' or ua.get('type') not in ('contains', 'exact', 'prefix'):
+                continue
+            vals = [v for v in (ua.get('values') or []) if isinstance(v, str) and 2 < len(v.strip()) <= 80]
+            if vals:
+                out[rule['id']] = [v.strip() for v in vals]
+    except (OSError, ValueError):
+        out = {}
+    _UA_CACHE.update(path=path, stamp=stamp, tokens=out)
+    return out
+
+
 def configure(acts=None):
     """Use these rule actions from now on (None: read rules.json). Returns them."""
     global _ACTS

@@ -64,6 +64,7 @@ geo/*.bin.prev
 geo/*.mmdb
 geo/*.dat
 geo/geo-status.json
+geo/asn-names.json
 geo/known.json
 geo/*.tmp*
 geo/*.part*
@@ -117,3 +118,4 @@ lists/.compile.lock
 updates/*
 !updates/.htaccess
 !updates/.gitkeep
+geo/asn-kinds.txt

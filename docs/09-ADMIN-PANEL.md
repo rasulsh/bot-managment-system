@@ -402,7 +402,7 @@ Crontab: `27 3 * * * bash <install-dir>/scripts/analyzer-cron.sh feeds` (PHP onl
 
 ## Dashboard, job health and alerts
 
-The layout (12-column grid, spans per card at each breakpoint), the charts, the colours, the `dash` snapshot keys and the empty states are specified in [15-DASHBOARD.md](15-DASHBOARD.md). The ordering below still holds: alerts are live, the reports come from the snapshot.
+The layout (12-column grid, spans per card at each breakpoint), the charts, the colours, the `dash` snapshot keys and the empty states are specified in [15-DASHBOARD.md](15-DASHBOARD.md). Since 2026.11.46 the page starts with a plain-language summary, four cards, the people-and-bots chart, the biggest bots, the networks and *Needs your attention* ([15.0](15-DASHBOARD.md#150-the-page-top-to-bottom-20261146)); the cards described below are under the collapsed **Details** section. The ordering below still holds: alerts are live, the reports come from the snapshot.
 
 The dashboard is ordered by importance. Anything that decides an alert is read **live** (a file stat or a small read, one
 cheap Redis command), never from the snapshot, because the snapshot job is one of the things that can die.
@@ -710,4 +710,34 @@ Replacing the symlink with an `.htaccess` rewrite was tested on Apache 2.4 with 
 * **Log storage card.** Closed days still waiting for compression are counted with their size and the rotation job's own reason (`skipped_notes`); the projected disk use counts every closed day at its compressed size (a day not rotated yet is estimated at the ratio measured on the newest archives, 12 % when there is none).
 * **Operator labelling** (administrators only). In the request details of Live (the drawer) and Logs and on the Identity page: *Label as bot* / *Label as human* for the address and for the device, the current label (`labelled: bot`, `labelled: human`, `no label`), *Remove label*. It writes the classifier's existing operator ground truth, `analyzer/ground-truth.txt` (config key `ground_truth_path` of the analyzer; one `identity,label` per line, 1 = bot, 0 = human, `#` comments; git-ignored and listed in `panel/update-protected.txt`, so a release ZIP never contains it and an in-panel update or rollback never overwrites, deletes or restores it), which `analyzer/labels.py` reads and the nightly run and the Models page count as *operator ground truth* and *human-labelled sessions*. It beats every inferred label for the device, the session key and the address. Written under a lock with an atomic rename, every other line kept (the panel adds a `# panel: <time> <user>` note above its own lines), at most 5 000 labels; the file must be writable by the web server user. Every change is an audit event (`label_set` / `label_remove`, with the old and new label). The next nightly run reads it. You can still edit the file by hand. An address that many people share labels all of them: label the device when there is one. The Monitoring operator and Demo roles see the current label on Identity and no buttons, and the POST is admin-only.
 * **Block / Challenge this User-Agent** (administrators only) from the request details of Live, Logs and Identity: the Rules form prefilled with "User-Agent contains `<token>`", Block or Challenge, Monitor mode, and a *Preview* of the requests in the last 24 h and 7 d and the five most frequent distinct User-Agents it would match (flagged when they look like a browser). The token is the first product name of the User-Agent and can be edited; one token, matched case-insensitively by the rules engine; refused: under 4 characters and anything that matches a browser word (Mozilla, Chrome, Safari, AppleWebKit, Gecko, Mobile, Firefox, Opera, MSIE, Trident, Android, iPhone, Windows, Linux ..., either way round). The preview reads up to 7 days of logs (plain or compressed) within 12 seconds / 1 GiB and says if it stopped early (the numbers are then a minimum); it runs only when pressed. Saved like any rule (Rules page, `guard/rules.json`, one audit line); there is no separate User-Agent list.
+
+## The Rules page (2026.11.46)
+
+Labels and layout only: `guard/rules.json`, the rule fields, the POST fields and their names, the validation, the precedence, the audit
+events and the routes (`?r=rules`, `&edit=`, `&new=1`, `&impact=1`) are unchanged.
+
+* **Filter chips** above the list: *All* · *Active* · *Test mode* · *No matches in 7 days*, each with its count (`?show=active|test|quiet`; the
+  quiet count comes from the snapshot's rule hits, a switched-off rule is counted under All only). The older filters (search, action, field
+  ...) are under *More filters*, with *Install starter set*.
+* **One card per rule**: name, the *Active* / *Test mode* pill (and *Off* / *Expired*), one plain sentence, and the requests in 24 h and in
+  7 days and the last match (from the snapshot), then Edit, Duplicate, Switch on / off, Delete (confirmed) and the priority arrows, for the
+  roles that have them today. The sentence is built from the rule (`gp_rule_sentence`): "**Block** visitors whose browser name contains
+  **python-requests**, **curl/** or **Wget** and 2 more", "**Send** visitors on pages that start with **/wp-login.php** **to a browser
+  check**", "**Show a CAPTCHA** to visitors from **US** or **DE**", networks with their short names ("Hetzner (AS24940)"). The starter rules
+  keep their names and get a sentence the same way. The rule id stays visible in grey monospace.
+* **The editor** opens as a side panel next to the list from 1280 px, below the list on narrower screens:
+  * *This rule says*: the sentence of the rule as saved.
+  * **When**: one row per condition with the field (browser name, page path, country, network), the match type (contains, is exactly,
+    starts with, matches the pattern, or their opposites; *is one of* / *is none of* for country and network) and the values, one per line;
+    *Remove this condition*; *+ Add another condition*. The technical names (`ua_type`, `ua_op`, `ua_values` ...) are in grey under each
+    field and in its `?` tooltip.
+  * **Then**: *What to do* as three large choices (*Block* · *Browser check* · *CAPTCHA*; *Only record* is shown only on a rule that has it)
+    and *How* as two (*Test mode* / *Active*). Switching to Active still needs the acknowledgement it needs today.
+  * *More settings* (folded, opens by itself on an error inside): priority, expiry, proof-of-work bits, note, skip verified crawlers,
+    switched on.
+  * **What this rule would catch** (`#rule-catch`): only when the button is pressed (`&impact=1`, or *Preview*), never on opening the editor.
+    It reads the last 7 days of the request log (plain and compressed, within the time and size budget of the User-Agent preview) and shows
+    the requests in 7 days and in 24 hours, the addresses, how many of the matched User-Agents look like a real browser, and the five
+    most matched User-Agents (each flagged *browser-like* when it is). A verified crawler the rule skips is not counted. The 2-day impact
+    details of earlier versions are folded under it.
 

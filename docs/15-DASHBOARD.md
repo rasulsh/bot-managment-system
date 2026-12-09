@@ -1,12 +1,47 @@
 # 15. The dashboard
 
-The dashboard (`?r=dashboard`) is one 12-column grid. Every card has a fixed span at each of three breakpoints, cards in a row have equal height,
+The dashboard (`?r=dashboard`) is one 12-column grid (the spans of 15.2: 2, 3, 4, 5, 6, 7, 12). Every card has a fixed span at each of three breakpoints, cards in a row have equal height,
 the gap is one value (`1rem`) everywhere. All charts are server-rendered inline SVG (no library, no JavaScript needed to read them).
 Every number names its period and its comparison; every tile and top-list row links to **Logs** (or **Live**) with the matching filter.
 
 The page reads **only** `analyzer/snapshot.json` plus the cheap live checks that already decide alerts (kill switch, Redis, permissions,
 storage, job status files). Every new report (hourly buckets, sparklines, rollout readiness, funnel, top lists with outcome mix) is computed
 by the analyzer snapshot (`analyzer/snapshot.py`, key `dash`), never in the page request.
+
+## 15.0 The page, top to bottom (2026.11.46)
+
+The first screen answers "how much of my traffic is bots, and what is stopped" in plain words. Everything the dashboard showed before is
+still there, in the collapsed **Details** section at the bottom (`#dash-details`).
+
+1. **Header**: the title, "Last 24 hours · refreshed N minutes ago · <panel time zone>", the **mode pill** (`Active`, or `Test mode — only N rules and M block lists are active`; log-only rules and allow lists do not count) and **Pause all protection** (the kill switch, with the same confirmation step as before; shown only to a role that may use it, i.e. the administrator).
+2. **Summary sentence** (`#dash-summary`), built from the snapshot: "270,274 requests today. About 1 in 4 came from bots (66,173). 41,531 were stopped. 2 things need your attention." The last part links to *Needs your attention*. Under 100 requests it gives plain counts; the share is said as "fewer than 1 in 100", "about 1 in N" (up to half), "about N in 10" or "almost all". The Demo role gets no attention part.
+3. **Four cards** (`data-card`):
+   * *All requests*: the 24 h count and the change against the previous 24 h.
+   * *From bots*: bots let through + bots stopped (below), the share of all requests, and "would be stopped if every check were active" (`kpi.cur.would_act`).
+   * *Stopped*: blocked + rate-limited + failed browser checks (JS and CAPTCHA `failed` of the funnel).
+   * *Browser checks*: On / Off / N % (the challenge share); when Off, a link to the rollout guide in Settings.
+4. **People and bots, per hour** (`#dash-main`), tabs *24 h* / *7 d*: stacked bars *people* (`a`), *bots let through* (`m`, would be stopped), *bots stopped* (`b + r + c + p`); a dashed line for the **same hour last week** (24 h tab only: the 7 d tab would need 14 days); **change markers** from the change history (a rule or IP list switched between Test mode and Active, settings saved, an update applied, protection paused or resumed; one per kind per hour), listed under the chart too. Each hour is a link to the Request log at that hour (`?r=logs&date=YYYYMMDD&t=HH:00`); hovering, focusing or tapping it shows the exact numbers. *Show the numbers* opens the same data as a table.
+5. Two columns:
+   * **Biggest bots today** (`#dash-bots`): bot families of the last 24 h (`dash.families`), with the network (name and kind, below) and the number of addresses, requests, a status pill (*Stopped* / *Would be stopped* / *Allowed*: whichever is the larger part) and *Details*, the Request log filtered by the family's browser-name text (`?r=logs&ua=...`).
+   * **Where requests come from** (`#dash-networks`): the top networks (AS numbers of `dash.top.asns`) with name, kind, requests and a people-vs-bots bar.
+6. **Needs your attention** (`#dash-attention`): the open alerts in plain words, each with its own buttons. A failing auto-updated list: *Try again* / *Remove this list* (the IP lists page actions, administrator only); the bot model below its gates: *Mark customers* (Your labels). The first critical alert is always shown, the rest open by themselves from 768 px.
+7. **Details** (collapsed): the status strip, the six KPI tiles, the requests-per-hour chart by outcome, *Ready to switch on?*, the browser-check funnel, the top lists, the system cards and *More*, exactly as before.
+
+**Why no chart library:** the chart was already drawn as inline SVG by `panel/dash.php`; the new chart is the same code with a third series, a
+dashed polyline and markers. The only script is the tooltip (about 2 KB, plain JavaScript, printed inline by the two dashboard views: the
+panel serves no `.js` file, `panel/.htaccess` lets only CSS and fonts out of `assets/`). Without it every hour still has its link, its
+`<title>` and the numbers table.
+
+**Bot families** (`analyzer/snapshot.py` `bot_family`): the value of the rule that matched the request (a plain-text User-Agent value of an
+include rule), else any rule value the User-Agent contains, else a known tool (`python-requests`, `curl`, `HeadlessChrome` ...), else a word
+ending in bot / spider / crawler / agent / scanner ..., else the first product name of a non-browser User-Agent, else the browser, its major
+version and the system ("Chrome 120 on Windows"). A request counts when it was not a plain allowed request or carried a checked bot claim.
+
+**Network names and kinds:** the name is the short name of `geo/asn-kinds.txt`, else the organisation from the GeoIP ASN database
+(`geo/asn-names.json`, written by the GeoIP compile), else `AS12345`. `geo/asn-kinds.txt` is a text file you edit, one network per line,
+`AS number,kind,short name`, kinds `mobile`, `home`, `datacentre`; `#` starts a comment. The panel writes it with the seed list the first
+time it is missing (MCI, Irancell, Rightel mobile; Iran Telecom home; Hetzner, OVH, DigitalOcean, Amazon, Microsoft, Google Cloud,
+ArvanCloud data centre). `geo/` is kept by the updater, so your edits survive updates.
 
 ## 15.1 Grid and breakpoints
 
@@ -20,8 +55,10 @@ by the analyzer snapshot (`analyzer/snapshot.py`, key `dash`), never in the page
 
 | # | Card | Desktop | Tablet | Mobile (390) |
 |---|---|---|---|---|
-| 1 | **Status strip**: protection mode, guard / kill switch, open alerts (critical / warning), job health, last snapshot age, version | 12 (one row of 6 chips) | 12 (chips wrap, 3 per row) | 12 (2 per row) |
-| 1b | **Alerts** (collapsible, only when there are alerts) | 12 | 12 | 12 |
+| 0 | **Header**, **summary sentence**, **People and bots per hour**, **Needs your attention** (2026.11.46) | 12 | 12 | 12 |
+| 0b | **Four cards** (2026.11.46) | 3 each (one row) | 6 each (2 per row, from 560 px) | 12 each |
+| 0c | **Biggest bots today** / **Where requests come from** (2026.11.46) | 7 / 5 | 12 | 12 |
+| 1 | **Status strip** (in Details): protection mode, open alerts (critical / warning), job health, last snapshot age, version | 12 (one row of 5 chips) | 12 (chips wrap, 3 per row) | 12 (2 per row) |
 | 2 | **KPI tiles** (6): requests, allowed, challenged (+ solve rate), blocked, rate limited, would act if enforced; each with value, delta and a 24 h sparkline | 2 each (6 x 2) | 4 each (3 x 2) | 6 each (2 x 3) |
 | 3 | **Requests per hour** (24 h, toggle 7 d), stacked by outcome, distinct-IP line | 12 | 12 | 12 |
 | 4a | **Rollout readiness** (rules and IP lists in monitor mode) | 7 | 12 | 12 |
@@ -53,6 +90,8 @@ that row (grid `align-items: stretch`, card body is a flex column); no card sets
 |---|---|
 | `dash.hours` | 24 hourly buckets (UTC hour start), oldest first: `t`, `n` requests, `a` allowed, `c` challenged, `p` CAPTCHA, `b` blocked, `r` rate limited, `m` monitor-only, `ips` distinct addresses |
 | `dash.days7` | 168 hourly buckets in the same shape for the 7 d view |
+| `dash.lastweek` (2026.11.46) | 24 request totals: the same 24 hours one week earlier (the dashed line); the snapshot reads 8 days for it. Empty in a snapshot written before |
+| `dash.families` (2026.11.46) | up to 12 bot families of the last 24 h: `[name, requests, allowed, stopped, would be stopped, addresses, top AS number, log filter text]`. Absent in an older snapshot (the card says bots are grouped from the next report on) |
 | `dash.readiness` | per rule id and per IP list id that is enabled in monitor mode: `h24`, `d7`, `ips`, `devs` (7 d), `tok` (share of hits that carried a valid token, 7 d) |
 | `dash.funnel` | per level (`js`, `captcha`): `served`, `solved`, `passed`, `failed`, `median_s` |
 | `dash.top` | per kind (`ips`, `devices`, `uas`, `paths`, `countries`, `asns`): rows `[key, n, allowed, challenged, blocked, limited, monitor]` |
@@ -79,7 +118,7 @@ Percentages are of Served. With a challenge share below 100 % (`challenge.pct`) 
 
 ## 15.4c Kill switch and alerts
 
-Stopping the guard needs a confirmation step on the page itself (no browser dialog): *Stop the guard? This switches off all protection.* [Stop] [Cancel]; the server refuses a stop POST that lacks `confirm=1` by redirecting to the confirmation. Starting needs no confirmation. The alert card always shows the first critical alert; the rest is a list that opens by itself from 768 px upward and stays collapsed on a phone behind *5 critical · 5 warning - show all (N more)*.
+The button is *Pause all protection* in the page header (2026.11.46; it was a chip of the status strip). Pausing needs a confirmation step on the page itself (no browser dialog): *Pause all protection? Everyone gets through unchecked until you resume it.* [Pause] [Cancel]; the server refuses a stop POST that lacks `confirm=1` by redirecting to the confirmation. Starting needs no confirmation. The alert card always shows the first critical alert; the rest is a list that opens by itself from 768 px upward and stays collapsed on a phone behind *5 critical · 5 warning - show all (N more)*.
 
 ## 15.5 Empty and stale states
 
@@ -95,4 +134,5 @@ Stopping the guard needs a confirmation step on the page itself (no browser dial
 | Hour in progress | The last bucket is drawn lighter, labelled "now", with no point on the distinct-addresses line |
 | Response status / Holdout gap empty | The card says whether capture / holdout is off (and where to turn it on) or just has no data yet |
 | Job without a crontab entry | "not scheduled" in the System card (not "never ran") |
-| Demo role | aggregate tiles and the main chart only: no identities, no top lists, no readiness rows, no System card |
+| Demo role | header with the mode pill (no Pause button), summary without the attention part, the four cards and the people-and-bots chart without links or change markers, then the aggregate tiles: no identities, no top lists, no bot families, no networks, no readiness rows, no System card |
+| Snapshot older than 2026.11.46 | Biggest bots: "Bots are grouped from the next report on"; no dashed line until the snapshot has 8 days of logs |

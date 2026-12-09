@@ -15,19 +15,51 @@ $tile = function ($k, $label) use ($demo, $pct) {
 $cap_any = ((float)$demo['kpi']['captcha_shown']['cur'] + (float)$demo['kpi']['captcha_solved']['cur'] + (float)$demo['kpi']['captcha_failed']['cur'] + (float)$demo['kpi']['captcha_expired']['cur']) > 0;
 $c = $demo['counts'];
 ?>
-<div>
-	<h1 class="gp-page-title"><?= gp_e(gp_t('dash_title')) ?></h1>
-	<p class="gp-page-sub">
-		<?php if ($demo['generated'] > 0): ?><?= gp_e(gp_t('dash_snapshot_age')) ?>: <?= gp_e(gp_age($demo['generated'])) ?> <?= gp_e(gp_t('ago')) ?>
-			<?php if ($demo['stale']): ?><span class="gp-badge gp-badge-warn"><?= gp_e(gp_t('dash_stale')) ?></span><?php endif; ?>
-		<?php else: ?><?= gp_e(gp_t('dash_no_snapshot')) ?><?php endif; ?>
-	</p>
-</div>
+<?php $ov = $demo['overview']; $sum = gp_dash_summary($ov, null); $tzname = date_default_timezone_get() . ' (' . date('T P') . ')'; ?>
+<header class="gp-dhead">
+	<div class="gp-dhead-text">
+		<h1 class="gp-page-title"><?= gp_e(gp_t('dash_title')) ?></h1>
+		<p class="gp-page-sub" data-dash="head-sub"><?= gp_e($demo['generated'] > 0 ? sprintf(gp_t('dash_head_sub'), gp_age($demo['generated']), $tzname) : sprintf(gp_t('dash_head_nosnap'), $tzname)) ?>
+			<?php if ($demo['stale']): ?><span class="gp-badge gp-badge-warn"><?= gp_e(gp_t('dash_stale')) ?></span><?php endif; ?></p>
+	</div>
+	<div class="gp-dhead-act"><span class="gp-badge gp-dpill <?= $demo['protection'] === 'enforcing' ? 'gp-badge-on' : 'gp-badge-warn' ?>" data-dash="mode-pill"><?= gp_e(gp_t('demo_mode_' . $demo['protection'])) ?></span></div>
+</header>
 
-<section class="gp-card" aria-label="<?= gp_e(gp_t('demo_protection')) ?>">
-	<div class="gp-card-title"><?= gp_e(gp_t('demo_protection')) ?></div>
-	<p><span class="gp-badge <?= $demo['protection'] === 'enforcing' ? 'gp-badge-on' : ($demo['protection'] === 'partial' ? 'gp-badge-warn' : 'gp-badge-off') ?>"><?= gp_e(gp_t('demo_mode_' . $demo['protection'])) ?></span></p>
+<div class="gp-dash">
+<section class="gp-dcard gp-dspan-12 gp-dsummary" id="dash-summary" aria-label="<?= gp_e(gp_t('dash_sum_title')) ?>">
+	<p class="gp-dsummary-text" data-dash="summary"><?= gp_e($sum[0]) ?></p>
 </section>
+<section class="gp-dcard gp-dspan-3 gp-dcard4" data-card="all">
+	<h2 class="gp-dcard4-label"><?= gp_e(gp_t('dash_c4_all')) ?></h2>
+	<p class="gp-dcard4-value"><?= $ov['has'] ? gp_e(gp_num($ov['requests'])) : '—' ?></p>
+	<p class="gp-dcard4-sub"><?= $demo['kpi']['requests']['change'] !== '' ? gp_e(sprintf(gp_t('dash_c4_vs'), $demo['kpi']['requests']['change'])) : gp_e(gp_t('dash_period_24h')) ?></p>
+</section>
+<section class="gp-dcard gp-dspan-3 gp-dcard4" data-card="bots">
+	<h2 class="gp-dcard4-label"><?= gp_e(gp_t('dash_c4_bots')) ?></h2>
+	<p class="gp-dcard4-value"><?= $ov['has'] ? gp_e(gp_num($ov['bots'])) : '—' ?> <?php if ($ov['has']): ?><span class="gp-dcard4-share"><?= gp_e(sprintf(gp_t('dash_c4_share'), gp_num(100 * $ov['bot_share'], 0) . ' %')) ?></span><?php endif; ?></p>
+	<p class="gp-dcard4-sub"><?= gp_e(sprintf(gp_t('dash_c4_would'), gp_num($ov['would']))) ?></p>
+</section>
+<section class="gp-dcard gp-dspan-3 gp-dcard4" data-card="stopped">
+	<h2 class="gp-dcard4-label"><?= gp_e(gp_t('dash_c4_stopped')) ?></h2>
+	<p class="gp-dcard4-value"><?= $ov['has'] ? gp_e(gp_num($ov['stopped'])) : '—' ?></p>
+	<p class="gp-dcard4-sub"><?= gp_e(sprintf(gp_t('dash_c4_stop_parts'), gp_num($ov['blocked']), gp_num($ov['limited']), gp_num($ov['failed']))) ?></p>
+</section>
+<section class="gp-dcard gp-dspan-3 gp-dcard4" data-card="checks" data-check="<?= gp_e($demo['check']) ?>">
+	<h2 class="gp-dcard4-label"><?= gp_e(gp_t('dash_c4_checks')) ?></h2>
+	<p class="gp-dcard4-value"><?= gp_e(gp_t($demo['check'] === 'off' ? 'dash_chk_off' : 'dash_chk_on')) ?></p>
+	<p class="gp-dcard4-sub"><?= gp_e(gp_t('dash_chk_' . $demo['check'] . '_sub')) ?></p>
+</section>
+<section class="gp-dcard gp-dspan-12" aria-label="<?= gp_e(gp_t('dash_pc_title')) ?>" id="dash-main">
+	<div class="gp-dcard-title"><?= gp_e(gp_t('dash_pc_title')) ?> <span class="gp-card-sub"><?= gp_e(sprintf(gp_t('dash_pc_sub'), date('T P'))) ?></span></div>
+	<?php if (!$demo['chart']['h24']): ?><p class="gp-note"><?= gp_e(gp_t($demo['generated'] > 0 ? 'dash_no_dash' : 'dash_no_snapshot')) ?></p><?php else:
+		$dlw = count($demo['lastweek']) === count($demo['chart']['h24']) ? $demo['lastweek'] : array();
+		gp_tabs_begin('dmain', array('h24' => gp_t('dash_range_24h'), 'd7' => gp_t('dash_range_7d')));
+		gp_tab_begin('dmain', 'h24', gp_t('dash_pc_title_24h')); echo '<div class="gp-dchart-wrap gp-pchart-wrap">' . gp_dash_people_chart($demo['chart']['h24'], $dlw, array(), false, 'h24', false) . '</div>' . gp_dash_people_legend((bool)$dlw, false); gp_tab_end();
+		gp_tab_begin('dmain', 'd7', gp_t('dash_pc_title_7d')); echo '<div class="gp-dchart-wrap gp-pchart-wrap">' . gp_dash_people_chart($demo['chart']['d7'], array(), array(), true, 'd7', false) . '</div>' . gp_dash_people_legend(false, false); gp_tab_end();
+		gp_tabs_end();
+	endif; ?>
+</section>
+</div>
 
 <section aria-label="<?= gp_e(gp_t('dash_24h')) ?>">
 	<h2 class="gp-card-title"><?= gp_e(gp_t('dash_24h')) ?> <span class="gp-card-sub"><?= gp_e(gp_t('dash_24h_sub')) ?></span></h2>
@@ -36,16 +68,6 @@ $c = $demo['counts'];
 	<?php endif; ?>
 </section>
 
-<section class="gp-dcard" aria-label="<?= gp_e(gp_t('dash_main_title')) ?>" id="dash-main">
-	<div class="gp-dcard-title"><?= gp_e(gp_t('dash_main_title')) ?> <span class="gp-card-sub"><?= gp_e(sprintf(gp_t('dash_main_sub'), date('T P'))) ?></span></div>
-	<?php if (!$demo['chart']['h24']): ?><p class="gp-note"><?= gp_e(gp_t($demo['generated'] > 0 ? 'dash_no_dash' : 'dash_no_snapshot')) ?></p><?php else:
-		gp_tabs_begin('dmain', array('h24' => gp_t('dash_range_24h'), 'd7' => gp_t('dash_range_7d')));
-		gp_tab_begin('dmain', 'h24', gp_t('dash_main_24h')); echo '<div class="gp-dchart-wrap">' . gp_dash_main_chart($demo['chart']['h24'], false, 'h24') . '</div>'; gp_tab_end();
-		gp_tab_begin('dmain', 'd7', gp_t('dash_main_7d')); echo '<div class="gp-dchart-wrap">' . gp_dash_main_chart($demo['chart']['d7'], true, 'd7') . '</div>'; gp_tab_end();
-		gp_tabs_end();
-		echo gp_dash_legend();
-	endif; ?>
-</section>
 
 <?php if ($demo['has_data'] && $cap_any): ?>
 <section aria-label="<?= gp_e(gp_t('dash_captcha')) ?>">
@@ -61,3 +83,6 @@ $c = $demo['counts'];
 	<div class="gp-stat-row"><span class="gp-stat-key"><?= gp_e(gp_t('demo_jobs_ok')) ?></span><span class="gp-stat-val"><?= gp_num($c['jobs_healthy']) ?></span></div>
 	<div class="gp-stat-row"><span class="gp-stat-key"><?= gp_e(gp_t('demo_jobs_bad')) ?></span><span class="gp-stat-val <?= $c['jobs_unhealthy'] > 0 ? 'gp-text-bad' : '' ?>"><?= gp_num($c['jobs_unhealthy']) ?></span></div>
 </section>
+
+<?= gp_dash_chart_words() ?>
+<?= gp_dash_chart_script() ?>
