@@ -2,6 +2,12 @@
 
 What changed in each release and what to do about it. Newest first.
 
+## Local test runner, no automatic CI (2026.11.48)
+
+* **What changed:** for developers only. `scripts/test-all.sh` runs the test suites locally and prints a summary table; the GitHub Actions workflow runs only when started by hand. See [README §2.14](../README.md#214-testing-and-ci) and `CLAUDE.md`.
+* **Unchanged:** everything an install runs. The ZIP adds `scripts/test-all.sh`, `scripts/setup-dev.sh` and `CLAUDE.md` (a Markdown file at the top level, like the README); the 2026.11.47 updater accepts both.
+* **Upgrade:** just update. **Rollback:** Update page *Roll back* to 2026.11.47.
+
 ## A dashboard in plain words and rule cards (2026.11.46)
 
 * **What changed:** the dashboard starts with a summary sentence, four cards (all requests, from bots, stopped, browser checks), a *People and bots, per hour* chart (same hour last week, change markers, a click opens the Request log at that hour), *Biggest bots today*, *Where requests come from* and *Needs your attention* with its own buttons; the previous cards are under a collapsed **Details** section ([docs/15](15-DASHBOARD.md#150-the-page-top-to-bottom-20261146)). The Rules page shows filter chips and one card per rule with a plain sentence; the editor has When / Then blocks and *What this rule would catch* on demand ([docs/09](09-ADMIN-PANEL.md#the-rules-page-20261146)). *Pause all protection* moved from the status strip to the page header.

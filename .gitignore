@@ -119,3 +119,6 @@ updates/*
 !updates/.htaccess
 !updates/.gitkeep
 geo/asn-kinds.txt
+
+# Local test runs (scripts/test-all.sh): the summary and the log of every suite.
+/test-results/

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# CI: a pull request that changes code must also change VERSION (and add that version to CHANGELOG.md).
+# A change that touches code must also change VERSION (and add that version to CHANGELOG.md). scripts/test-all.sh runs it against origin/master.
 #
 #   bash scripts/version-check.sh <base-ref> [head-ref]
 #
