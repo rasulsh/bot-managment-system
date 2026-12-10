@@ -16,6 +16,7 @@ Round 8 P0: the Critical and High panel findings that lose or misreport data ([d
 - **Docs:** `docs/ui-audit.md` and `docs/ui-roadmap.md` (Phase A audit, plan, answered decisions and the progress table), docs/09 (*What Save writes*, *Round 8 P0 fixes*), docs/15 (summary card and attention order); screenshots at 375, 768, 1280 and 1440 px are in the pull request, not in the tree (the release ZIP has to stay under the 2 MB default upload limit of the previous release's updater).
 
 - **`scripts/test-all.sh`:** the HTTP matrix ran `scripts/verify-e2e.py` (rows 20a–c) with the first `python3` on PATH, which in a fresh container lacks the `redis` package, so the suite failed with "Redis is not reachable" on master too. It now puts the setup-dev.sh 3.11 virtualenv first on PATH for that suite when it exists.
+- **`scripts/version-check.sh`:** with this entry CHANGELOG.md passes 64 KiB, and `git show | grep -q` under `pipefail` then failed at random (about 1 run in 6: `grep -q` stops at the match and `git show` dies of SIGPIPE). `grep` now reads the whole file.
 
 **Tests:** panel self-test (F-1 ×10, F-3 ×4, F-4, UX-1 ×4), panel UX browser test (F-1 with two pages, F-3, F-4, FL-1 / FL-2 comparing the CSV rows with the table for five views, UX-1 at every width), `bash scripts/test-all.sh` in full.
 
