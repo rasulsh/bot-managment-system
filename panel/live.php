@@ -339,7 +339,9 @@ function gp_live_answer(array $req) {
 	if ($gt) { foreach ($out as $o) { foreach (array('ip', 'dev') as $k) { $v = (string)($o[$k] ?? ''); if ($v !== '' && isset($gt[$v])) { $labels[$v] = $gt[$v]; } } } }
 	return array('ok' => true, 'rows' => $out, 'outcomes' => $outcomes, 'labels' => $labels, 'cursor' => $next, 'more' => $more, 'done' => !empty($info['done']),
 		'now' => round(microtime(true), 3), 'scanned' => $scanned, 'bytes' => (int)$info['bytes'], 'file' => $info['file'], 'reasons' => $reasons,
-		'first' => $first, 'hidden' => $hidden, 'hidden_by' => $hidden_by);
+		'first' => $first, 'hidden' => $hidden, 'hidden_by' => $hidden_by,
+		// The address searched for is inside log_skip_ips: its requests are never written, so the page says so instead of waiting.
+		'skip_hit' => (!$out && isset($filter['ip']) && gp_log_skip_hits($filter['ip'], gp_log_skip_ips())) ? 1 : 0);
 }
 
 function gp_live_parse_or_null($s) { $c = gp_live_cursor_parse($s); return $c === null ? array(date('Ymd'), 0) : $c; }

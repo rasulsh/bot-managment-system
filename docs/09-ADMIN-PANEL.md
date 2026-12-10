@@ -482,6 +482,20 @@ one place, with an argv array, to run `scripts/cron-check.sh`.
   CSV export and *Share link* keep the operators. Active filters show as removable chips above the table, an
   exclude one marked "is not" / "does not contain". An exclude filter can scan more lines before it finds rows; the
   existing "scan limit reached" notice appears when a cap is hit.
+* **Query-string filters (2026.11.47).** Live traffic and the Request log have *Query string* (`qs`, with `qs_op` = `is` / `not` / `re`;
+  absent = contains) matched on the raw logged query (the `q` field: not decoded, at most 100 characters, redacted values hidden; `is (none)` =
+  no query), and *Query parameter*: a name (`qpn`, exact) plus contains / is / does not contain on its decoded value (`qp`, `qp_op` = `is` /
+  `not`). A name alone finds requests that have the parameter; "does not contain" also lists requests without it. Example: `route` contains
+  `psprosms`, `_route_` contains `product/`. A regex is a PCRE pattern, bare (`route=ps.*sms`) or between slashes with flags (`/route=PS/i`); one
+  that does not compile is reported under the field and matches nothing. Both ride along in Export CSV, *Share link*, the day pager and the
+  removable chips; Live traffic draws chips for all its filters and its *Top right now* panel has a *Query strings* list that adds the filter.
+* **Clean filter URLs (2026.11.47).** Every GET form of the panel leaves empty fields out of the address, and sends an operator (`<key>_op`) only
+  when its value field is set and the operator is not the default (a small script in the layout disables those fields for the moment of the
+  submit). Without JavaScript the empty fields are sent and the server ignores them, as before, so old links with empty parameters keep working.
+* **log_skip_ips notice (2026.11.47).** With `log_skip_ips` set, Live traffic and the Request log say "Requests from N networks in log_skip_ips
+  are never logged (Settings > Log storage)". When the *IP address* filter (is) falls inside one of its entries, the page says so instead of an
+  empty table. The Request log's *Network (ASN)* filter looks up the address of a row that has no `asn` (a request a block list stopped is written
+  before the GeoIP lookup), so those rows are found under their network too.
 * **Pick lists.** A choice field has the plain text box (comma list, any value can be typed) and, with JavaScript, a *Pick values* button that opens a
   checkbox list of the usual values (and `(none)` where the field offers it). Ticking a box writes the value into the text box; typing updates the
   boxes; Esc or a click elsewhere closes it and Esc returns focus to the button; boxes are 40 px tall for touch; it follows the light and dark themes.

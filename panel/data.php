@@ -119,6 +119,104 @@ function gp_logs_filter_from_request() {
 	foreach (array('sc_min', 'sc_max', 'esc_min', 'esc_max') as $key) {
 		if (isset($get[$key]) && $get[$key] !== '') { $out[$key] = (int)$get[$key]; }
 	}
+	return $out + gp_qfilter_parse($get);
+}
+
+// The query-string filters (2026.11.47), matched on the logged raw query (the q field):
+//   qs   + qs_op  = has (contains, the default) | is | not (does not contain) | re (regular expression)
+//   qpn  = a parameter name; qp + qp_op = has | is | not on its value (decoded). qpn alone = "the parameter is present".
+// Empty fields are ignored, like every other filter, so a link with empty parameters still works. Returns the entries for
+// gp_logs_filter_from_request: array('v' => list, 'op' => ..., 'not' => bool[, 'name' => ..., 'bad' => true for a broken regex]).
+function gp_qfilter_parse(array $get) {
+	$out = array();
+	$str = function ($k, $max = GP_FILTER_MAX_LEN) use ($get) { return (isset($get[$k]) && is_scalar($get[$k])) ? substr(trim((string)$get[$k]), 0, $max) : ''; };
+	$qs = $str('qs');
+	if ($qs !== '') {
+		$op = in_array($get['qs_op'] ?? '', array('is', 'not', 're'), true) ? $get['qs_op'] : 'has';
+		$out['qs'] = array('v' => array($qs), 'op' => $op, 'not' => $op === 'not');
+		if ($op === 're' && gp_qfilter_regex($qs) === null) { $out['qs']['bad'] = true; }
+	}
+	$name = $str('qpn', 100);
+	$val = $str('qp');
+	if ($name !== '' || $val !== '') {
+		$op = $val !== '' && in_array($get['qp_op'] ?? '', array('is', 'not'), true) ? $get['qp_op'] : 'has';
+		$out['qp'] = array('v' => $val !== '' ? array($val) : array(), 'op' => $op, 'not' => $op === 'not', 'name' => $name);
+	}
+	return $out;
+}
+
+// The pattern of a "regex" query-string filter, ready for preg_match, or null when it does not compile. Written bare (route=ps.*sms) or
+// between slashes with flags (/route=PS/i). Bounded by PCRE's own backtrack limit; a match that errors counts as no match.
+function gp_qfilter_regex($v) {
+	static $cache = array();
+	$v = (string)$v;
+	if (array_key_exists($v, $cache)) { return $cache[$v]; }
+	if (count($cache) > 50) { $cache = array(); }
+	$body = $v; $flags = '';
+	if (preg_match('#^/(.*)/([imsx]*)$#s', $v, $m)) { $body = $m[1]; $flags = $m[2]; }
+	$pat = '~' . str_replace('~', '\\~', $body) . '~' . $flags;
+	return $cache[$v] = (@preg_match($pat, '') === false ? null : $pat);
+}
+
+// A row's raw query string against the qs / qp filters. Pure.
+function gp_qfilter_match(array $row, array $f) {
+	$raw = isset($row['q']) && is_scalar($row['q']) ? (string)$row['q'] : '';
+	if (isset($f['qs']) && is_array($f['qs']) && !empty($f['qs']['v'])) {
+		$want = (string)$f['qs']['v'][0];
+		$op = (string)($f['qs']['op'] ?? 'has');
+		if ($op === 're') {
+			$pat = gp_qfilter_regex($want);
+			if ($pat === null || @preg_match($pat, $raw) !== 1) { return false; }
+		} elseif ($op === 'is') {
+			if (strtolower($want) === GP_FILTER_NONE ? $raw !== '' : $raw !== $want) { return false; }
+		} else {
+			$has = stripos($raw, $want) !== false;
+			if ($op === 'not' ? $has : !$has) { return false; }
+		}
+	}
+	if (isset($f['qp']) && is_array($f['qp'])) {
+		$name = (string)($f['qp']['name'] ?? '');
+		$want = !empty($f['qp']['v']) ? (string)$f['qp']['v'][0] : null;
+		$op = (string)($f['qp']['op'] ?? 'has');
+		$present = false; $hit = false;
+		foreach (gp_log_query_pairs($raw, 200) as $pair) {
+			if ($name !== '' && $pair[0] !== $name) { continue; }
+			$present = true;
+			if ($want === null) { break; }
+			if ($op === 'is' ? $pair[1] === $want : stripos($pair[1], $want) !== false) { $hit = true; break; }
+		}
+		if ($want === null) { if (!$present) { return false; } }
+		elseif ($op === 'not' ? $hit : !$hit) { return false; }
+	}
+	return true;
+}
+
+// The AS number of an address from the compiled ASN database, 0 when there is none or nothing is found. No database: no lookup.
+function gp_asn_of_ip($ip) {
+	static $have = null;
+	if ($have === null) { $have = function_exists('gv_geo_asn') && function_exists('gv_geo_file') && defined('GV_GEO_ASN') && is_file(gv_geo_file(GV_GEO_ASN)); }
+	return $have ? (int)@gv_geo_asn($ip, true) : 0;
+}
+
+// log_skip_ips as the panel reads it: the configured entries (addresses and CIDRs).
+function gp_log_skip_ips() {
+	$cfg = gv_cfg_load();
+	return array_values(array_filter(array_map('strval', (array)($cfg['log_skip_ips'] ?? array())), 'strlen'));
+}
+
+// The "is" values of an IP address filter that lie entirely inside log_skip_ips (an address, or a CIDR within one entry): the
+// requests of those addresses are never written, so a search for them is empty by design. Pure apart from reading nothing: $skip given.
+function gp_log_skip_hits($ip_filter, array $skip) {
+	$def = gp_filter_def($ip_filter);
+	if ($def === null || !empty($def['not']) || !$skip) { return array(); }
+	$ents = array();
+	foreach ($skip as $s) { $e = gv_ip_entry_parse(trim((string)$s)); if ($e !== null) { $ents[] = $e; } }
+	$out = array();
+	foreach ($def['v'] as $v) {
+		$e = gv_ip_entry_parse(trim((string)$v));
+		if ($e === null) { continue; }
+		foreach ($ents as $s) { if ($s['v'] === $e['v'] && strcmp($e['s'], $s['s']) >= 0 && strcmp($e['e'], $s['e']) <= 0) { $out[] = (string)$v; break; } }
+	}
 	return $out;
 }
 
@@ -533,6 +631,9 @@ function gp_log_status_is($row, $want) {
 function gp_log_match(array $row, array $f) {
 	if (isset($f['ipl']) || isset($f['ipln'])) { $ik = gp_log_ipl_kinds($row); $row['_ipl'] = $ik[0]; $row['_ipln'] = $ik[1]; }
 	if (isset($f['wa'])) { $row['_wa'] = gp_would_act($row) ? array('yes') : (gp_no_token($row) ? array('no_token') : array()); }
+	// A row stopped by a block list is written before the GeoIP lookup and has no asn: the network filter looks its address up now
+	// (2026.11.47), so a network's stopped requests are found under it too. The log line itself is unchanged.
+	if (isset($f['asn']) && !isset($row['asn']) && isset($row['ip'])) { $a = gp_asn_of_ip((string)$row['ip']); if ($a > 0) { $row['asn'] = $a; } }
 	foreach (gp_log_filter_spec() as $key => $def) {
 		if (!isset($f[$key])) { continue; }
 		$fd = gp_filter_def($f[$key]);
@@ -561,6 +662,7 @@ function gp_log_match(array $row, array $f) {
 		$v = (int)($row[$d[0]] ?? 0);
 		if ($d[1] === 1 ? $v < (int)$f[$k] : $v > (int)$f[$k]) { return false; }
 	}
+	if ((isset($f['qs']) || isset($f['qp'])) && !gp_qfilter_match($row, $f)) { return false; }
 	return true;
 }
 

@@ -236,6 +236,31 @@
 			}
 		});
 	});
+	// Clean filter URLs (2026.11.47): a GET form leaves its empty fields out of the address, and an operator (<key>_op) goes only with a
+	// value in its field and not when it is the default (the first choice). The fields are disabled for the moment of the submit (a
+	// disabled field is not sent) and enabled again right after. Without this script the server ignores empty fields the same way.
+	(function () {
+		var valOf = function (x) { return x && typeof x.value === 'string' ? x.value : ''; };
+		document.querySelectorAll('form').forEach(function (form) {
+			if ((form.getAttribute('method') || 'get').toLowerCase() !== 'get' || form.hasAttribute('data-keep-empty')) { return; }
+			form.addEventListener('submit', function (event) {
+				if (event.defaultPrevented) { return; }
+				var off = [];
+				Array.prototype.forEach.call(form.elements, function (el) {
+					if (!el.name || el.disabled || /^(submit|button|reset|checkbox|radio|file)$/.test(el.type || '')) { return; }
+					var drop;
+					if (/_op$/.test(el.name)) {
+						var field = form.elements[el.name.slice(0, -3)];
+						drop = valOf(field).trim() === '' || (el.options && el.options.length > 0 && el.options[0].value === el.value);
+					} else {
+						drop = String(el.value).trim() === '';
+					}
+					if (drop) { el.disabled = true; off.push(el); }
+				});
+				setTimeout(function () { off.forEach(function (el) { el.disabled = false; }); }, 0);
+			});
+		});
+	})();
 	// Expandable log rows.
 	document.querySelectorAll('[data-toggle]').forEach(function (button) {
 		button.addEventListener('click', function () {

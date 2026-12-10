@@ -4,6 +4,19 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.11.47
+
+PR O3: small polish. Config keys, routes, log fields and reason codes are unchanged; the only additions are optional query parameters for the new filters (`qs`, `qs_op`, `qpn`, `qp`, `qp_op`). Nothing on the request path changes.
+
+- **Query-string filters** in Live traffic and the Request log ([docs/09](docs/09-ADMIN-PANEL.md)): *Query string* contains / is / does not contain / matches regex on the raw logged query, and *Query parameter*: a name plus contains / is / does not contain on its value (e.g. `route` contains `psprosms`, `_route_` contains `product/`). They work with Export CSV, *Share link*, the day pager and *Top right now* (a new *Query strings* list), and show as removable chips. Live traffic now draws chips for all its filters.
+- **Clean URLs**: every GET filter form leaves empty fields out, and an operator (`*_op`) goes only with a value (and not at its default). Old links with empty parameters keep working; without JavaScript the server ignores the empty ones.
+- **log_skip_ips**: Live traffic and the Request log say "Requests from N networks in log_skip_ips are never logged (Settings > Log storage)", and a search for an address inside it says so instead of showing an empty table.
+- **Chart change markers**: markers closer than about 60 px merge into one "N changes" marker; its tooltip (hover, focus or tap) and the "Changes in this period" list show each change. Markers now have a tooltip at all (they had `pointer-events: none`).
+- **Where requests come from** left out traffic a block list stopped: those rows are written before the GeoIP lookup and have no `asn` (e.g. AS24940 Hetzner, 167.235.161.239, ~37,000 requests). The snapshot now looks such rows up in `geo/asn.bin` / `geo/country.bin` for the network and country lists, and the Request log's network filter does the same, so stopped traffic shows in its network.
+- **Models card**: the dashboard showed the classifier as "ready" while the Models page said "not eligible"; it now shows the same eligibility (not eligible, with the reasons as a tooltip).
+
+**Tests:** panel self-test (query-string matching and parsing, chips, the query parameters in shared links and the CSV export, log_skip_ips hits, merged markers, the Models card), `analyzer/selftest.py` (stopped rows count under their network), browser layout tests.
+
 ## 2026.11.46
 
 PR O2: the dashboard and the Rules page in plain words. Labels and layout only: config keys, setting names, routes (`?r=...`), POST fields, log fields, reason codes, CLI commands and API answers are unchanged. Nothing on the request path changes.

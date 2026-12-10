@@ -6197,5 +6197,81 @@ t_ok('rules editor: When (field, match type, values, "+ Add another condition"),
 	&& strpos($o2_r0, 'name="action" value="captcha"') !== false && strpos($o2_r0, 'name="action" value="log"') === false && strpos($o2_r0, 'name="mode" value="monitor"') !== false && strpos($o2_r0, 'name="mode" value="enforce"') !== false
 	&& strpos($o2_r0, 'class="gp-tech">ua_type<') !== false);
 
+// ---------------------------------------------------------------- 2026.11.47 (PR O3): query-string filters, clean URLs, log_skip_ips, merged markers, clf state
+$o3_row = array('ip' => '167.235.161.239', 'q' => 'route=extension/module/psprosms&_route_=product/phone%2Fcase&x=1', 'act' => 'allow');
+$o3_f = function (array $get) { return gp_qfilter_parse($get); };
+t_ok('query string: contains (case-insensitive, the default) / is (exact) / does not contain / regex, on the raw logged query; a link without qs_op means contains',
+	gp_log_match($o3_row, $o3_f(array('qs' => 'PSPROSMS'))) && !gp_log_match($o3_row, $o3_f(array('qs' => 'nothere')))
+	&& gp_log_match($o3_row, $o3_f(array('qs' => $o3_row['q'], 'qs_op' => 'is'))) && !gp_log_match($o3_row, $o3_f(array('qs' => 'route=x', 'qs_op' => 'is')))
+	&& !gp_log_match($o3_row, $o3_f(array('qs' => 'psprosms', 'qs_op' => 'not'))) && gp_log_match($o3_row, $o3_f(array('qs' => 'zzz', 'qs_op' => 'not')))
+	&& gp_log_match($o3_row, $o3_f(array('qs' => 'route=ext.*psprosms', 'qs_op' => 're'))) && !gp_log_match($o3_row, $o3_f(array('qs' => '^x=', 'qs_op' => 're')))
+	&& gp_log_match($o3_row, $o3_f(array('qs' => '/ROUTE=EXT/i', 'qs_op' => 're'))) && gp_log_match($o3_row, $o3_f(array('qs' => 'a~b|x=1', 'qs_op' => 're')))
+	&& gp_log_match($o3_row, $o3_f(array('qs' => 'psprosms', 'qs_op' => 'bogus'))));
+t_ok('query string: a broken regex is flagged and matches nothing; "is (none)" lists requests without a query',
+	!empty($o3_f(array('qs' => 'a(b', 'qs_op' => 're'))['qs']['bad']) && !gp_log_match($o3_row, $o3_f(array('qs' => 'a(b', 'qs_op' => 're')))
+	&& gp_log_match(array('ip' => '1.1.1.1'), $o3_f(array('qs' => '(none)', 'qs_op' => 'is'))) && !gp_log_match($o3_row, $o3_f(array('qs' => '(none)', 'qs_op' => 'is'))));
+t_ok('query parameter: route contains psprosms, _route_ contains product/ (the value is decoded), is = exact value, does not contain lists rows without the parameter too, a name alone = present',
+	gp_log_match($o3_row, $o3_f(array('qpn' => 'route', 'qp' => 'psprosms'))) && gp_log_match($o3_row, $o3_f(array('qpn' => '_route_', 'qp' => 'product/')))
+	&& gp_log_match($o3_row, $o3_f(array('qpn' => '_route_', 'qp' => 'product/phone/case', 'qp_op' => 'is'))) && !gp_log_match($o3_row, $o3_f(array('qpn' => '_route_', 'qp' => 'product/', 'qp_op' => 'is')))
+	&& !gp_log_match($o3_row, $o3_f(array('qpn' => 'route', 'qp' => 'psprosms', 'qp_op' => 'not'))) && gp_log_match(array('q' => 'a=1'), $o3_f(array('qpn' => 'route', 'qp' => 'psprosms', 'qp_op' => 'not')))
+	&& !gp_log_match($o3_row, $o3_f(array('qpn' => 'x', 'qp' => 'psprosms'))) && gp_log_match($o3_row, $o3_f(array('qpn' => 'x'))) && !gp_log_match($o3_row, $o3_f(array('qpn' => 'nope'))));
+t_ok('query filters: empty fields and an operator without a value are ignored (old links with empty parameters keep working)',
+	$o3_f(array('qs' => '', 'qs_op' => 'is', 'qpn' => '', 'qp' => '', 'qp_op' => 'not')) === array() && gp_log_match($o3_row, $o3_f(array('qs' => ' ', 'qs_op' => 're'))));
+$o3_qf = $o3_f(array('qs' => 'psprosms', 'qs_op' => 'is', 'qpn' => 'route', 'qp' => 'ps', 'qp_op' => 'has'));
+t_ok('query filters ride along in Export CSV, Share link and the day pager (gp_logs_qs): qs, qs_op only when not the default, qpn, qp',
+	gp_filter_qs($o3_qf) === array('qs' => 'psprosms', 'qs_op' => 'is', 'qpn' => 'route', 'qp' => 'ps')
+	&& strpos(gp_logs_qs($o3_qf, array('export' => 'csv')), 'qs=psprosms&qs_op=is&qpn=route&qp=ps&export=csv') !== false
+	&& gp_logs_filter_from_request() !== null && gp_filter_qs($o3_f(array('qpn' => 'route'))) === array('qpn' => 'route'));
+$o3_chips = gp_filter_chips($o3_qf + array('act' => array('v' => array('403'), 'not' => false)), array('act' => 'Action') + gp_qfilter_labels(), array('qs' => 'text', 'qp' => 'text'), function ($q) { return 'index.php?' . http_build_query(array_merge(array('r' => 'logs'), $q)); });
+$o3_chtml = gp_filter_chips_html($o3_chips);
+t_ok('query filters appear as removable chips: "Query string is psprosms", "Query parameter route contains ps"; removing one keeps the others',
+	strpos($o3_chtml, 'data-chip="qs"') !== false && strpos($o3_chtml, '<span class="gp-chip-k">Query string</span> <span class="gp-chip-op">is</span>') !== false
+	&& strpos($o3_chtml, '<span class="gp-chip-k">Query parameter</span> <span class="gp-chip-v gp-ltr">route</span> <span class="gp-chip-op">contains</span>') !== false
+	&& strpos($o3_chips[1]['href'], 'qpn=') === false && strpos($o3_chips[1]['href'], 'qs=psprosms') !== false && strpos($o3_chips[0]['href'], 'qs=') === false && strpos($o3_chips[0]['href'], 'qpn=route') !== false);
+t_ok('query filter fields: an operator select (contains / is / does not contain / matches regex) with the default first, a parameter name box',
+	strpos(gp_qfilter_fields_html($o3_qf, 'x'), '<option value="has">contains</option><option value="is" selected>is</option>') !== false
+	&& strpos(gp_qfilter_fields_html(array(), 'x'), '<option value="re">matches regex</option>') !== false && strpos(gp_qfilter_fields_html($o3_qf, 'x'), 'name="qpn" value="route"') !== false
+	&& strpos(gp_qfilter_fields_html($o3_f(array('qs' => 'a(', 'qs_op' => 're')), 'x'), 'data-qfilter="bad-regex"') !== false);
+$o3_lv = (string)file_get_contents(__DIR__ . '/../panel/views/live.php');
+$o3_gv = (string)file_get_contents(__DIR__ . '/../panel/views/logs.php');
+t_ok('Live traffic and the Request log both have the two fields; Live draws removable chips, a "Query strings" top list that adds a filter, and sends an operator only with a value',
+	strpos($o3_gv, 'gp_qfilter_fields_html($f') !== false && strpos($o3_lv, 'gp_qfilter_fields_html($f') !== false && strpos($o3_lv, "['qs', 'live_top_qs', 'q']") !== false
+	&& strpos($o3_lv, 'id="live-chips"') !== false && strpos($o3_lv, '!opNeeded(k, v)') !== false);
+$o3_lay = (string)file_get_contents(__DIR__ . '/../panel/views/layout.php');
+t_ok('clean URLs: the layout script leaves empty fields and an operator without a value (or at its default) out of every GET form',
+	strpos($o3_lay, "form.hasAttribute('data-keep-empty')") !== false && strpos($o3_lay, "/_op$/.test(el.name)") !== false && strpos($o3_lay, 'el.disabled = true') !== false);
+t_ok('log_skip_ips: an IP filter inside it is named (address or a CIDR within an entry); "is not", outside addresses and an empty list are not',
+	gp_log_skip_hits(array('v' => array('203.0.113.7', '198.51.100.1', '203.0.113.0/29'), 'not' => false), array('203.0.113.0/28', '2001:db8::/48')) === array('203.0.113.7', '203.0.113.0/29')
+	&& gp_log_skip_hits(array('v' => array('203.0.113.7'), 'not' => true), array('203.0.113.0/28')) === array() && gp_log_skip_hits('203.0.113.7', array()) === array()
+	&& gp_log_skip_hits('2001:db8::5', array('2001:db8::/48')) === array('2001:db8::5') && gp_log_skip_hits(array('v' => array('203.0.112.0/23'), 'not' => false), array('203.0.113.0/28')) === array());
+t_ok('log_skip_ips: Live traffic and the Request log say how many networks are never logged and point to Settings > Log storage; an empty search inside it says why',
+	strpos($o3_gv, 'data-logs="skip-ips"') !== false && strpos($o3_gv, 'data-logs="skip-hit"') !== false && strpos($o3_lv, 'data-live="skip-ips"') !== false && strpos($o3_lv, 'd.skip_hit') !== false
+	&& sprintf(gp_t('logs_skip_ips'), 3) === 'Requests from 3 networks in log_skip_ips are never logged' && strpos(file_get_contents(__DIR__ . '/../panel/live.php'), "'skip_hit' =>") !== false);
+// Merged chart markers
+$o3_h0 = intdiv($jh_now, 3600) * 3600 - 23 * 3600;
+$o3_hours = array(); for ($o3_i = 0; $o3_i < 24; $o3_i++) { $o3_hours[] = array('t' => $o3_h0 + $o3_i * 3600, 'n' => 10, 'a' => 8, 'c' => 0, 'p' => 0, 'b' => 2, 'r' => 0, 'm' => 0, 'ips' => 3); }
+// 24 hours over 902 chart units: 37.6 a slot. Hours 0 and 1 (three changes) are closer than 60 and merge; hour 3 and hour 20 stay single.
+$o3_evs = array(array($o3_h0 + 600, 'rule', 'Rule "a" set to Active'), array($o3_h0 + 900, 'settings', 'Settings saved'), array($o3_h0 + 3600 + 60, 'list', 'List "b" set to Test mode'),
+	array($o3_h0 + 3 * 3600, 'update', 'Update applied'), array($o3_h0 + 20 * 3600, 'kill', 'Protection paused'));
+$o3_groups = gp_dash_event_groups($o3_evs, $o3_h0, 24, 46, 902 / 24);
+$o3_chart = gp_dash_people_chart($o3_hours, array(), $o3_evs, 0, 't3', true, $jh_now);
+t_ok('chart markers closer than about 60 px merge into one "N changes" marker whose tooltip lists each change; markers far apart stay single',
+	count($o3_groups) === 3 && count($o3_groups[0]['events']) === 3 && count($o3_groups[1]['events']) === 1 && count($o3_groups[2]['events']) === 1
+	&& substr_count($o3_chart, '<g class="gp-pc-event') === 3 && strpos($o3_chart, '>3 changes</text>') !== false && strpos($o3_chart, 'data-count="3"') !== false
+	&& strpos($o3_chart, 'Rule &quot;a&quot; set to Active' . "\n") !== false && strpos($o3_chart, 'Settings saved') !== false && strpos($o3_chart, 'class="gp-pc-ev-hit" tabindex="0"') !== false
+	&& count(gp_dash_event_groups(array(array($o3_h0, 'kill', 'x'), array($o3_h0 + 3600, 'kill', 'y')), $o3_h0, 24, 46, 902 / 24)) === 1
+	&& count(gp_dash_event_groups(array(array($o3_h0, 'kill', 'x'), array($o3_h0 + 3600, 'kill', 'y')), $o3_h0, 24, 46, 61)) === 2);
+// The Models card and the Models page agree on the classifier
+$o3_mdl = array('ml' => array('live' => null), 'clf' => array('live' => array('exists' => true, 'loadable' => true, 'stale' => false, 'eligible' => false, 'not_eligible' => array('too few human identities')), 'candidate' => null));
+$o3_snap_ne = $kpi_snap; $o3_snap_ne['models'] = $o3_mdl;
+$o3_snap_ok = $kpi_snap; $o3_snap_ok['models'] = $o3_mdl; $o3_snap_ok['models']['clf']['live']['eligible'] = true;
+list($o3_hne, ) = $jh_render('dashboard', array('snapshot' => $o3_snap_ne));
+list($o3_hok, ) = $jh_render('dashboard', array('snapshot' => $o3_snap_ok));
+t_ok('dashboard Models card: a loadable classifier that is not eligible says "not eligible" (with the reasons as its title), like the Models page; an eligible one says ready',
+	strpos($o3_hne, 'data-clf-eligible="0" title="too few human identities">not eligible<') !== false && strpos($o3_hok, 'data-clf-eligible="1">ready<') !== false);
+// Where requests come from: rows a block list stopped carry no asn; the network filter finds them through the ASN database
+t_ok('Request log network filter: a row without asn (stopped by a block list before the lookup) is looked up when an ASN database exists; with none it stays unknown',
+	gp_asn_of_ip('192.0.2.1') >= 0 && (gp_asn_of_ip('192.0.2.1') > 0 || !gp_log_match(array('ip' => '192.0.2.1', 'act' => '403'), array('asn' => array('v' => array('24940'), 'not' => false)))));
+
 echo "PASS " . $GP_PASS . "  FAIL " . $GP_FAIL . "  SKIP " . $GP_SKIP . "\n";
 exit($GP_FAIL === 0 ? 0 : 1);
