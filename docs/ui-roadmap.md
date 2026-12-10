@@ -175,6 +175,16 @@ call it), `panel/index.php` (the `settings` POST handler), `panel/iplists.php` (
    - the cron-check negative result cached (PF-1, backend fix plus a test).
 5. **Time zone:** one zone, labelled (TB-11).
 
+**Delivered in 2026.11.54:** items 1 to 5, plus RA-15 and RA-18. Notes:
+- D5: the Request log row is read again by byte offset and request id (`?r=logs&date=&row=&rid=`, `frag=1` for the bare panel); a row
+  that moved (the day was archived or merged) answers 404 with a short note. The page carries no detail panel any more.
+- D7: `?sort=` on Rules (a *Sort* row of links above the cards, since Rules has cards, not a table), IP lists (the Lists table),
+  Users and Your labels. Other tables are not sortable (the Request log and Live are read in log order).
+- "One pager pattern" is the Request log's First / Older / Newer / Last; Change history has no pager yet (ui-audit FL-8, not done here); Live traffic is a stream, not paged.
+- Cards on a phone are used where a table is a list of records with actions (Users, IP lists, Your labels); the other tables keep
+  the scroll box with its cue.
+- The dashboard's other tab sets (the top lists) are not lazy; PF-3 asked for the inactive chart tab.
+
 ### P5: Rollout, responsive and accessibility pass, final report
 
 1. **Every remaining page** on the shell and the helpers:
@@ -238,7 +248,7 @@ tests and screenshots.
 | P2 item 5: the field helper on Rules editor, IP list editor, Users, My account, Temporary decisions, Updates, GeoIP | those views | P2 → P5 | In progress | every control there has a label since P1 (RA-5, RA-10 Verified by the sweep's label check); the views were **not** rewritten to call `gp_field()` in P2 (a markup-only change with nothing to see; some fields still wrap the control in `<label class="gp-field">`). Moved to P5 |
 | Filter component | `panel/filters.php` | P3 | Verified | `gp_fbar_html` / `gp_filter_form_html`; `panel-selftest.php` "Round 8 P3" section; `panel-ux-test.js` "P3 TB-3", "P3 UX-11", "P3 FL-3 / FL-11" (drawer at 390 / 360 px with Apply and Clear on screen, Esc, chips, Clear all, country search); screenshots `p3-*` |
 | Saved filters | `data/panel/` | P3 | Verified | `panel/savedfilters.php` (`filters-<user>.json`, lock + atomic rename, audited `filter_*`); `panel-selftest.php` "Saved filters" (ACL, limits, names, rename clash, other user's file); `panel-ux-test.js` "P3 saved filters (operator)" (save, load, rename, delete, Change history) |
-| Table helper | `panel/ui.php`, `app.src.css` | P4 | Not started | TB-6, TB-7, TB-8, TB-10 |
+| Table helper | `panel/ui.php`, `app.src.css` | P4 | Verified | `gp_trunc` / `gp_cut`, `gp_th_time` / `gp_tz_label`, `gp_sort_*`, `.gp-num`, `.gp-table-long`, `.gp-table-cards`, `.gp-td-act`; `panel-selftest.php` "Round 8 P4" (TB-6 / TB-7 / TB-8 / TB-9 / TB-10 / TB-11, D7); `panel-ux-test.js` "P4 TB-7" (cards on a phone); sweep at 768 / 1024 / 1280; screenshots `p4-*` |
 | Responsive and accessibility pass, final report | all | P5 | Not started | RA-14 to RA-18 |
 
 ### Pages
@@ -247,17 +257,17 @@ tests and screenshots.
 |---|---|---|---|---|
 | Login | heading, field helper | P5 | Not started | RA-14 |
 | Dashboard (`dashboard`) | header (summary by severity and Critical rows first are done in P0) | P1 | Verified | `gp_page_header` with the mode pill and Pause; `panel-ux-test.js` UX-1 and kill-switch checks; screenshots `dashboard-*` |
-| Dashboard | cards, duplicated numbers, alert links, lazy tab, cron cache | P4 | Not started | UX-16, PF-1, PF-3, RA-18 |
+| Dashboard | cards, duplicated numbers, alert links, lazy tab, cron cache | P4 | Verified | UX-16, PF-1, PF-3, RA-18: `panel-selftest.php` "UX-16" (3), "PF-1" (5), "PF-3", "RA-18", the tiles; `panel-ux-test.js` "P4 PF-3", "P4 UX-16"; 3,269 → 2,222 elements; six tiles of one height at 1280 px; screenshots `p4-*` |
 | Dashboard, demo view | shell | P5 | Not started | NAV-12 |
 | Live traffic (`live`) | filter component | P3 | Verified | `panel-selftest.php` "FL-5"; `panel-ux-test.js` "P3 Live" (chips, Clear all, remembered interval: FL-13), "P3 FL-7" (cookies cleared: polling stops, session message); screenshots `p3-live-*` |
-| Live traffic | rows, drawer, contrast | P4 | In progress (RA-2 Verified in P1: container query, sweep at 1280) | RA-2, RA-3, RA-12, RA-13, TB-5, TB-8, RA-9 |
+| Live traffic | rows, drawer, contrast | P4 | Verified | RA-2, RA-3, RA-12, RA-13, TB-5, TB-8, RA-9: `panel-selftest.php` "RA-12", "RA-13"; `panel-ux-test.js` "P4 RA-12 / RA-13" (Enter opens, modal and inert on a phone, Esc returns the focus) at 390, 360 and 1600 px; sweep at 1280; screenshots `p4-*` |
 | Request log (`logs`) | filter component (Share and CSV are done in P0) | P3 | Verified | `panel-ux-test.js` "P3 TB-3", "P3 UX-11", "P3 FL-3 / FL-11"; P0 FL-1 / FL-2 checks still pass; screenshots `p3-logs-*` |
-| Request log | rows, lazy details | P4 | In progress (RA-1 Verified in P1: container query, sweep at 768 / 1024) | RA-1, TB-4, TB-5, PF-2, RA-15 |
+| Request log | rows, lazy details | P4 | Verified | RA-1, TB-4, TB-5, PF-2 (D5), RA-15: `panel-selftest.php` "D5 gp_logp_row" (plain, gz, wrong id, mid-line, outcome line), "D5 route", "PF-2", "TB-4", "TB-5", "RA-15", the XSS checks over the fragment; `panel-ux-test.js` "P4 D5" (one fetch, toggle, page without JavaScript, 404); 1,055,866 → 232,822 bytes; sweep at 768 / 1024; screenshots `p4-*` |
 | Look up a visitor (`identity`) | breadcrumb, filters, empty state, row actions | P3, P5 | In progress (FL-10 Verified in P3: `panel-selftest.php` "FL-10") | FL-10, UX-8, NAV-5 |
 | Temporary decisions (`overrides`) | form errors and input, filter cap, wording | P2, P3, P5 | In progress (F-10 Verified in P2; FL-6 Verified in P3: `panel-selftest.php` "FL-6" with Redis) | F-10, FL-6, UX-9, RA-10 |
-| Rules (`rules`) list | filters, sort, buttons | P3, P4 | In progress (FL-9 Verified in P3: `panel-ux-test.js` "P3 FL-9"; screenshots `p3-rules-*`) | FL-9, UX-4 |
+| Rules (`rules`) list | filters, sort, buttons | P3, P4, P5 | In progress (FL-9 Verified in P3; sort (D7) Verified in P4: `panel-selftest.php` "D7", screenshots `p4-rules-*`; UX-4 is P5) | FL-9, UX-4 |
 | Rules editor (`rules&edit=`, `&new=1`) | messages, version check, labels, breadcrumb | P2, P5 | In progress (F-7, F-8, F-13 Verified in P2; RA-5 in P1) | F-7, F-8, F-13, RA-5, UX-10, NAV-5 |
-| IP lists (`iplists`) Lists | tabs, sort, buttons | P4, P5 | Not started | NAV-4, UX-3, TB-7 |
+| IP lists (`iplists`) Lists | tabs, sort, buttons | P4, P5 | In progress (sort, phone cards, numbers, row button names Verified in P4: `panel-selftest.php` "D7" incl. `keep`, sweep at 768 / 1024 (the actions wrap), screenshots `p4-iplists-*`; NAV-4, UX-3 are P5) | NAV-4, UX-3, TB-7 |
 | IP lists editor | Replace all, version check, clean preview (input kept is done in P0) | P2 | Verified | F-5, F-8 (see the Forms table); UX-15: `panel-selftest.php` "page, a clean preview" (no "lines not accepted" box, no error badge); screenshot `p2-iplists-remove-all-*` |
 | IP lists Entries | input kept, filter, messages | P2, P3 | Verified | F-16 (P2); FL-12: `panel-selftest.php` "FL-12" (Family and Status pick lists, no-match message); screenshots `p3-iplists-*` |
 | IP lists Auto-updated lists | messages | P2 | Verified | `panel-selftest.php` "F-16": a refused feed says "Not saved: check the fields marked below" (no extra invalid-lines banner) |
@@ -265,14 +275,14 @@ tests and screenshots.
 | GeoIP (`geo`) | field helper, tester | P2, P5 | Not started | RA-5, UX-13, RA-16 |
 | What-if test (`replay`) | PRG, slider labels | P2 | Verified | `panel-selftest.php` "F-9" (`gp_replay_query`); `panel-ux-test.js` "P2 F-9" (after the action the page is a GET with `run=1` and the values, message next to the buttons); slider labels by the P1 sweep |
 | Bot-detection models (`models`) | headings, Promote | P5 | Not started | UX-5, UX-6 |
-| Your labels (`labels`) | table, row button names, sort | P4 | Not started | TB-10 |
-| Health and tasks (`jobs`) | card titles, breadcrumb, table | P5 | Not started | UX-7, PF-1, TB-11 |
+| Your labels (`labels`) | table, row button names, sort | P4 | Verified | TB-10, D7: `panel-selftest.php` "D7 sort= is on ..."; cards on a phone; screenshots `p4-labels-*` |
+| Health and tasks (`jobs`) | card titles, breadcrumb, table | P4, P5 | In progress (PF-1 Verified in P4: `panel-selftest.php` "PF-1", 4 of 5 fail on 2026.11.53; TB-11 zone in the time headers; UX-7 is P5) | UX-7, PF-1, TB-11 |
 | Updates (`update`) | field helper, confirm ticks kept, breadcrumb | P2, P5 | Not started | RA-5 |
 | Settings (`settings`) | sub-menu, value source and reset | P1 | Verified | `panel-selftest.php` "settings view: four headed groups", "Set in the panel ... Reset", "settings view (F-2)"; `panel-layout-test.js` settings tabs (desktop list, phone select); `panel-ux-test.js` "P1 field source" (change, Reset back), "P1 F-2"; screenshots `settings-*` |
 | Settings | reset message, empty number, value from config file (stale save and params are done in P0) | P2 | Verified | `panel-selftest.php` "F-11", "F-14", "F-15", "F-16"; `panel-ux-test.js` "P2 F-15/F-16", "P2 F-11", "P2 F-14"; screenshot `p2-settings-error-summary-*` |
 | Config file (`config_file`) | breadcrumb, phone overflow | P5 | Not started | RA-4, NAV-9 |
-| Users (`users`) | create input kept, role and disable, layout | P2, P5 | In progress (F-6, F-17 Verified in P2; RA-5 in P1) | F-6, F-17, UX-12, RA-5 |
-| Change history (`audit`) | filter, values | P3, P4 | In progress (FL-8 registry and actor list Verified in P3: `panel-selftest.php` "FL-8"; date range and pager not done) | FL-8, TB-9 |
+| Users (`users`) | create input kept, role and disable, layout | P2, P4, P5 | In progress (F-6, F-17 Verified in P2; RA-5 in P1; sort, cards and row button names Verified in P4: `panel-selftest.php` "TB-10 Users", `panel-ux-test.js` "P4 D7" and "P4 TB-7", screenshots `p4-users-*`) | F-6, F-17, UX-12, RA-5 |
+| Change history (`audit`) | filter, values | P3, P4 | In progress (FL-8 Verified in P3; TB-9 Verified in P4: values without `\/`, cut with the full value on a tap, the time zone named, screenshots `p4-audit-*`; date range and pager not done) | FL-8, TB-9 |
 | My account (`account`) | field helper | P2 | Not started | RA-5, NAV-6 |
 | Phone bottom bar and More sheet | shell | P5 | Not started | NAV-8, NAV-12 |
 
@@ -301,6 +311,6 @@ tests and screenshots.
 | Users role, enable, disable, reset, delete, unlock | P2 | Verified | `panel-selftest.php` "F-17" (the role and Disable / Enable are separate forms) |
 | My account password | P2 | Not started | RA-5 |
 | Updates upload, apply, verify, rollback | P2 | Not started | RA-5 |
-| Your labels remove | P2 | Not started | TB-10 |
+| Your labels remove | P2, P4 | In progress (TB-10 button names Verified in P4) | TB-10 |
 | Dashboard kill switch | P2 | Not started | none (works) |
 | Filter forms (9 pages) | P3 | Verified | Request log, Live, Rules, IP lists (Lists and Entries), Change history, Temporary decisions, Look up a visitor and Users use `gp_filter_form_html` / `gp_fbar_html`; the sweep's label and width checks pass on every page |

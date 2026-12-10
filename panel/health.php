@@ -278,12 +278,16 @@ function gp_cron_check($now = null, $allow_exec = true, $force = false) {
 			$age = max(0, $now - (int)@filemtime($cf));
 			$d = json_decode((string)@file_get_contents($cf), true);
 			if ($age < GP_CRON_CACHE_TTL && is_array($d) && isset($d['jobs'])) { return array('mode' => 'cache', 'report' => $d, 'age' => $age); }
+			// ui-audit PF-1 (2026.11.54): a live check that gave no report (the crontab cannot be read, no bash, a timeout) is remembered
+			// for the same 5 minutes, so a host that forbids `crontab -l` does not start bash and Python on every dashboard view.
+			$no_live = $age < GP_CRON_CACHE_TTL && is_array($d) && !empty($d['none']);
 		}
-		$r = gp_cron_check_exec();
-		if ($r !== null) {
+		$r = !empty($no_live) ? null : gp_cron_check_exec();
+		if ($r !== null || empty($no_live)) {
 			$tmp = $cf . '.tmp' . getmypid();
-			if (@file_put_contents($tmp, json_encode($r), LOCK_EX) !== false) { @chmod($tmp, 0640); if (!@rename($tmp, $cf)) { @unlink($tmp); } }
-			return array('mode' => 'live', 'report' => $r, 'age' => 0);
+			$body = $r !== null ? $r : array('none' => 1, 'time' => $now);
+			if (@file_put_contents($tmp, json_encode($body), LOCK_EX) !== false) { @chmod($tmp, 0640); if (!@rename($tmp, $cf)) { @unlink($tmp); } }
+			if ($r !== null) { return array('mode' => 'live', 'report' => $r, 'age' => 0); }
 		}
 	}
 	$f = gp_cron_check_file();
@@ -541,12 +545,12 @@ function gp_health_alerts(array $in) {
 	$add = function ($id, $level, $key, $detail = '', $link = '') use (&$a) { $a[] = array('id' => $id, 'level' => $level, 'key' => $key, 'detail' => $detail, 'link' => $link); };
 	if (!empty($in['exposed'])) { $add('exposed', 'critical', 'al_exposed', implode(' ', array_slice((array)$in['exposed'], 0, 3)), 'dashboard'); }
 	if (!empty($in['data_exposure']) && ($in['data_exposure']['state'] ?? '') === 'exposed') { $add('data_exposed', 'critical', 'al_data_exposed', (string)$in['data_exposure']['detail'], 'dashboard'); }
-	if (empty($in['redis_up'])) { $add('redis_down', 'critical', 'al_redis_down', '', ''); }
+	if (empty($in['redis_up'])) { $add('redis_down', 'critical', 'al_redis_down', '', 'dashboard#dash-sys-redis'); }   // UX-16: every alert links where it is looked at
 	$d = isset($in['degraded']) ? $in['degraded'] : array(0, 0);
 	if ($d[1] > 0) { $add('degraded', ($d[0] > 0 && $d[1] * 2 >= $d[0]) ? 'critical' : 'warning', 'al_degraded', $d[1] . '/' . $d[0], 'logs'); }
 	if (!empty($in['guard_errors'])) {
 		$parts = array(); foreach ($in['guard_errors'] as $c => $n) { $parts[] = $c . ' x' . $n; }
-		$add('guard_errors', 'warning', 'al_guard_errors', implode(', ', array_slice($parts, 0, 4)), '');
+		$add('guard_errors', 'warning', 'al_guard_errors', implode(', ', array_slice($parts, 0, 4)), 'dashboard#dash-sys-redis');
 	}
 	foreach ((array)($in['jobs'] ?? array()) as $job => $h) {
 		if ($h['state'] === 'failing' && !$h['seen']) { $add('job_failing_' . $job, $h['required'] ? 'critical' : 'warning', 'al_job_failing', $job . ': ' . $h['first_line'], 'jobs&job=' . $job); }
@@ -564,10 +568,10 @@ function gp_health_alerts(array $in) {
 	}
 	$snap = isset($in['snapshot']) ? $in['snapshot'] : null;
 	$snap_int = isset($in['jobs']['snapshot']) ? $in['jobs']['snapshot']['interval'] : 900;
-	if (!is_array($snap)) { $add('snapshot_missing', 'warning', 'al_snapshot_missing', '', ''); }
-	elseif (!empty($snap['generated_at']) && ($in['now'] - (float)$snap['generated_at']) > GP_JOB_LATE_FACTOR * $snap_int) { $add('snapshot_stale', 'warning', 'al_snapshot_stale', gp_age($snap['generated_at']), ''); }
+	if (!is_array($snap)) { $add('snapshot_missing', 'warning', 'al_snapshot_missing', '', 'jobs&job=snapshot#job-detail'); }
+	elseif (!empty($snap['generated_at']) && ($in['now'] - (float)$snap['generated_at']) > GP_JOB_LATE_FACTOR * $snap_int) { $add('snapshot_stale', 'warning', 'al_snapshot_stale', gp_age($snap['generated_at']), 'jobs&job=snapshot#job-detail'); }
 	if (is_array($snap) && isset($snap['tz']['offset']) && abs((int)$snap['tz']['offset'] - (int)$in['tz_offset']) >= 60) {
-		$add('tz_mismatch', 'warning', 'al_tz_mismatch', 'analyzer UTC' . sprintf('%+d', (int)$snap['tz']['offset'] / 3600) . ' / panel UTC' . sprintf('%+d', (int)$in['tz_offset'] / 3600), '');
+		$add('tz_mismatch', 'warning', 'al_tz_mismatch', 'analyzer UTC' . sprintf('%+d', (int)$snap['tz']['offset'] / 3600) . ' / panel UTC' . sprintf('%+d', (int)$in['tz_offset'] / 3600), 'jobs&job=snapshot#job-detail');
 	}
 	foreach ((array)($in['geo_warn'] ?? array()) as $g) {
 		$crit = in_array($g, array('missing', 'corrupt'), true) && !empty($in['geo_rules']);
@@ -602,7 +606,7 @@ function gp_health_alerts(array $in) {
 	if (!empty($in['rules_enabled']) && !empty($in['rules_cache_stale'])) { $add('rules_cache_stale', 'warning', 'al_rules_cache_stale', '', 'rules'); }
 	if (!empty($in['secret_default'])) { $add('secret_default', 'warning', 'al_secret_default', '', 'config_file'); }
 	elseif (!empty($in['salt_default'])) { $add('salt_default', 'warning', 'al_salt_default', '', 'config_file'); }
-	if (array_key_exists('noeviction', $in) && $in['noeviction'] === false) { $add('evictable', 'warning', 'al_evictable', '', ''); }
+	if (array_key_exists('noeviction', $in) && $in['noeviction'] === false) { $add('evictable', 'warning', 'al_evictable', '', 'dashboard#dash-sys-redis'); }
 	$c = isset($in['cron']) ? $in['cron'] : array('mode' => 'none');
 	if ($c['mode'] === 'none') { $add('cron_unknown', 'warning', 'al_cron_unknown', '', 'jobs'); }
 	elseif (is_array($c['report'])) {

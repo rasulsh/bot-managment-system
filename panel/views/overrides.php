@@ -84,7 +84,7 @@
 			<?php $shared = gp_override_shared_note($item['identity']); echo $shared; ?>
 			<div class="gp-row-meta">
 				<a class="gp-btn gp-btn-ghost gp-btn-sm"
-					href="index.php?r=identity&amp;id=<?= gp_u($item['identity']) ?>">
+					href="index.php?r=identity&amp;id=<?= gp_u($item['identity']) ?>" aria-label="<?= gp_e(gp_t('id_title') . ': ' . $item['identity']) ?>">
 					<?= gp_e(gp_t('id_title')) ?></a>
 				<form method="post" action="index.php?r=overrides" class="gp-retime">
 					<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
@@ -92,7 +92,7 @@
 					<input type="hidden" name="kind" value="<?= gp_e($item['kind']) ?>">
 					<input type="hidden" name="from" value="list">
 					<?= gp_override_ttl_fields(3600, 'ttl', true) ?>
-					<button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="override" value="retime"><?= gp_e(gp_t('ovr_retime')) ?></button><?= gp_tip('ovr_retime') ?>
+					<button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="override" value="retime" aria-label="<?= gp_e(gp_t('ovr_retime') . ': ' . $item['identity']) ?>"><?= gp_e(gp_t('ovr_retime')) ?></button><?= gp_tip('ovr_retime') ?>
 				</form>
 				<form method="post" action="index.php?r=overrides" style="display:inline"
 					data-confirm="<?= gp_e(gp_t('ovr_clear')) ?>?">
@@ -100,7 +100,7 @@
 					<input type="hidden" name="identity" value="<?= gp_e($item['identity']) ?>">
 					<input type="hidden" name="from" value="list">
 					<button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit"
-						name="override" value="clear"><?= gp_e(gp_t('ovr_clear')) ?></button>
+						name="override" value="clear" aria-label="<?= gp_e(gp_t('ovr_clear') . ': ' . $item['identity']) ?>"><?= gp_e(gp_t('ovr_clear')) ?></button>
 				</form>
 				<?= gp_msg('ovr-' . gp_row_key($item['identity'])) ?>
 			</div>

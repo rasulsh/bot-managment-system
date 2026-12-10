@@ -61,7 +61,7 @@ $cron_lines = isset($cron_lines) && is_array($cron_lines) ? $cron_lines : array(
 	<?php if ($runs): ?>
 	<div class="gp-card-title" style="margin-top:.75rem"><?= gp_e(gp_t('job_recent_runs')) ?></div>
 	<div class="gp-table-wrap"><table class="gp-table">
-		<thead><tr><th><?= gp_e(gp_t('job_c_when')) ?></th><th><?= gp_e(gp_t('job_c_state')) ?></th><th>exit</th><th><?= gp_e(gp_t('job_c_duration')) ?></th><th><?= gp_e(gp_t('job_c_error')) ?></th></tr></thead>
+		<thead><tr><th><?= gp_th_time('job_c_when', true) ?></th><th><?= gp_e(gp_t('job_c_state')) ?></th><th>exit</th><th><?= gp_e(gp_t('job_c_duration')) ?></th><th><?= gp_e(gp_t('job_c_error')) ?></th></tr></thead>
 		<tbody><?php foreach ($runs as $r): ?>
 		<tr><td class="gp-mono"><?= gp_e(gmdate('m-d H:i:s', (int)($r['end'] ?? 0))) ?></td><td><?= gp_e((string)($r['status'] ?? '')) ?></td><td class="gp-mono"><?= gp_e((string)($r['exit'] ?? '')) ?></td>
 			<td class="gp-mono"><?= gp_e((string)($r['duration'] ?? '')) ?> s</td><td class="gp-mono gp-ltr"><?= gp_e((string)($r['error'] ?? '')) ?></td></tr>
@@ -75,7 +75,7 @@ $cron_lines = isset($cron_lines) && is_array($cron_lines) ? $cron_lines : array(
 	<div class="gp-card-title"><?= gp_e(gp_t('job_health')) ?></div>
 	<div class="gp-table-wrap"><table class="gp-table">
 		<thead><tr><th><?= gp_e(gp_t('job_c_job')) ?></th><th><?= gp_e(gp_t('job_c_state')) ?></th><th><?= gp_e(gp_t('job_c_success')) ?></th>
-			<th><?= gp_e(gp_t('job_c_failure')) ?></th><th><?= gp_e(gp_t('job_c_next')) ?></th><th><?= gp_e(gp_t('job_c_error')) ?></th></tr></thead>
+			<th><?= gp_e(gp_t('job_c_failure')) ?></th><th><?= gp_th_time('job_c_next', true) ?></th><th><?= gp_e(gp_t('job_c_error')) ?></th></tr></thead>
 		<tbody>
 		<?php foreach ($health as $jn => $h): ?>
 		<tr>

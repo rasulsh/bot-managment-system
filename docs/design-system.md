@@ -165,6 +165,26 @@ A role without POST on a page (`gp_acl_allows($role, $route, 'POST')`) sees no *
 - **Tables** sit in `.gp-table-wrap` (scrolls sideways inside its own box on a phone; the page never does). A wide table that is a list
   of records becomes cards below its container breakpoint (Request log at 58rem, Live traffic at 60rem: container
   queries, so the side menu's width is taken into account, RA-1 / RA-2). No column narrower than 30px.
+- **The table helper** (2026.11.54, `panel/ui.php` and `app.src.css`):
+  - **Numbers** (counts, scores, sizes) are right-aligned with tabular digits: `class="gp-num"` on the `th` and the `td` (TB-6).
+  - **Times** name their zone in the column header: `gp_th_time('<label key>', $utc)` prints "Last sign-in (UTC)" or the server zone's
+    abbreviation (`gp_tz_label()`); one zone per column, never mixed (TB-11).
+  - **Long values** (a user agent, a path, an audit value) go through `gp_trunc($text, $max)`: cut with "…", the full value in `title`
+    (hover) and `aria-label`, and a tap or Enter shows the whole value in place (TB-8, TB-9). `gp_cut()` only cuts (no markup).
+  - **Long tables** (`.gp-table-long`) keep their header row in view (sticky `thead`).
+  - **Row actions** are buttons or links with a visible word, in a `td.gp-td-act`; each one's `aria-label` names the row ("Disable:
+    alice"). The cell wraps between buttons, never inside one (TB-10).
+  - **On a phone** a list of records is `table.gp-table-cards`: below 640px each row is a card, every cell shows its column name from
+    `data-label`, and the row's actions come right after its first cell. A table that is not a list of records keeps
+    `.gp-table-wrap` and scrolls in its box (TB-7).
+  - **Sorting** (`?sort=<key>` / `?sort=-<key>`, D7) only where the page has every row in memory (Rules, IP lists, Users, Your labels):
+    `gp_sort_get(<keys>)`, `gp_sort_rows()` (stable; text without case in natural order, numbers as numbers, empty values last),
+    `gp_sort_th()` for the header (a link, `aria-sort` on the current column, the direction in words for a screen reader; numbers and
+    dates start with the largest) and `gp_sort_hidden()` so the filter form keeps the order. Option `keep` lists the page's filter
+    keys when other keys in the address must not be carried along.
+  - **One pager pattern**: First / Older / Newer / Last buttons in a `nav` above and below the list, each `nav` with its own name ("Pages
+    of this day (top)", "(bottom)", RA-15). Empty: `gp_empty_state()` or "No rows match the filters"; loading and error: a `gp-help`
+    line with `role="status"` / `role="alert"` (the Request log's Details panel).
 - **Dialogs** use `<dialog>` with a title (`h2`), the consequence in plain words, and two buttons: the action (primary,
   or danger when it destroys) and Cancel (secondary). Escape closes; focus returns to the button that opened it.
 - **Filters** use one component, the filter bar (`gp_fbar_html()` in `panel/filters.php`, 2026.11.53; the generic

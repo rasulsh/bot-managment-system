@@ -89,7 +89,7 @@ echo gp_sf_panel_html($user ?? '', $role ?? '', 'logs', http_build_query(gp_filt
 // scan stopped; First / Last of the day jump to its ends.
 $nav_html = function ($where) use ($lq, $meta, $rows) {
 	ob_start(); ?>
-	<nav class="gp-logs-nav" aria-label="<?= gp_e(gp_t('logs_pager')) ?>" data-logs="nav-<?= gp_e($where) ?>">
+	<nav class="gp-logs-nav" aria-label="<?= gp_e(gp_t($where === 'top' ? 'logs_pager_top' : 'logs_pager_bottom')) ?>" data-logs="nav-<?= gp_e($where) ?>">
 		<a class="gp-btn gp-btn-ghost gp-btn-sm" data-logs="first" href="<?= $lq(array('first' => 1)) ?>"><?= gp_e(gp_t('logs_first')) ?></a>
 		<?php if ($meta['older_pos'] !== null): ?><a class="gp-btn gp-btn-ghost gp-btn-sm" data-logs="older" rel="next" href="<?= $lq(array('pos' => (int)$meta['older_pos'], 'dir' => 'back')) ?>"><?= gp_e(gp_t('logs_older')) ?></a>
 		<?php else: ?><span class="gp-btn gp-btn-ghost gp-btn-sm gp-btn-off" aria-disabled="true"><?= gp_e(gp_t('logs_older')) ?></span><?php endif; ?>
@@ -133,15 +133,24 @@ $skip_hits = isset($f['ip']) ? gp_log_skip_hits($f['ip'], $skip_ips) : array();
 	<?php endif; ?></div>
 <?php else: ?>
 
-<div class="gp-log-list gp-latin">
-	<div class="gp-log-line gp-log-head" aria-hidden="true">
-		<span><?= gp_e(gp_t('logs_time')) ?></span>
-		<span><?= gp_e(gp_t('logs_act')) ?></span>
-		<span><?= gp_e(gp_t('logs_request')) ?></span>
-		<span><?= gp_e(gp_t('logs_ip')) ?></span>
-		<span><?= gp_e(gp_t('logs_score')) ?></span>
-		<span>HTTP</span>
-		<span></span>
+<?php
+// TB-4 / TB-5 / PF-2 (2026.11.54): the rows are a table for assistive technology (role=table, a visible header row, cells), each row has ONE
+// Details control, and the Details panel is fetched when it is opened (D5): Look up a visitor and Quick block moved into it. The link
+// works without JavaScript (the panel on a page of its own); the script turns it into a button that loads the panel in place.
+$detail_q = function ($row) use ($f) {
+	return gp_logs_qs(array('date' => (string)($f['date'] ?? '')), array('row' => (int)($row['_s'] ?? 0), 'rid' => (string)($row['rid'] ?? '')));
+};
+?>
+<span id="gp-logs-l10n" hidden data-loading="<?= gp_e(gp_t('logs_detail_loading')) ?>" data-error="<?= gp_e(gp_t('logs_detail_error')) ?>"></span>
+<div class="gp-log-list gp-latin" role="table" aria-label="<?= gp_e(gp_t('logs_title')) ?>" aria-rowcount="<?= count($rows) + 1 ?>" data-logs="table">
+	<div class="gp-log-line gp-log-head" role="row" aria-rowindex="1">
+		<span role="columnheader"><?= gp_th_time('logs_time') ?></span>
+		<span role="columnheader"><?= gp_e(gp_t('logs_act')) ?></span>
+		<span role="columnheader"><?= gp_e(gp_t('logs_request')) ?></span>
+		<span role="columnheader"><?= gp_e(gp_t('logs_ip')) ?></span>
+		<span role="columnheader" class="gp-num"><?= gp_e(gp_t('logs_score')) ?></span>
+		<span role="columnheader" class="gp-num">HTTP</span>
+		<span role="columnheader"><span class="sr-only"><?= gp_e(gp_t('logs_detail')) ?></span></span>
 	</div>
 	<?php foreach ($rows as $i => $row):
 		$act = (string)($row['act'] ?? '');
@@ -151,18 +160,18 @@ $skip_hits = isset($f['ip']) ? gp_log_skip_hits($f['ip'], $skip_ips) : array();
 		elseif ($act === '429' || $act === 'challenge' || $act === 'mint_limited') { $badge = 'gp-badge-warn'; }
 		$out = isset($row['_out']) && is_array($row['_out']) ? $row['_out'] : null;
 		$detail_id = 'gp-d-' . (int)$i;
-		$identity = (string)($row['dev'] ?? '') !== '' ? (string)$row['dev'] : (string)($row['ip'] ?? '');
 		$ts = (int)($row['ts'] ?? 0);
 		$sc = (int)($row['sc'] ?? 0);
 		$esc = (int)($row['esc'] ?? 0);
 		$score_cls = $esc >= 60 ? 'gp-badge-bad' : ($esc >= 30 ? 'gp-badge-warn' : 'gp-badge-off');
 		$reasons = array_values(array_filter((array)($row['rs'] ?? array()), 'is_string'));
+		$can_detail = isset($row['_s'], $row['rid']) && is_scalar($row['rid']) && preg_match('/^[A-Za-z0-9_-]{1,64}$/', (string)$row['rid']);
 	?>
-	<article class="gp-log">
-		<div class="gp-log-line">
-			<time class="gp-log-time gp-ltr" datetime="<?= gp_e(gmdate('c', $ts)) ?>"
-				title="<?= gp_e(date('Y-m-d H:i:s', $ts)) ?>"><?= gp_e(date('H:i:s', $ts)) ?></time>
-			<div class="gp-log-acts">
+	<div class="gp-log" role="rowgroup">
+		<div class="gp-log-line" role="row" aria-rowindex="<?= (int)$i + 2 ?>">
+			<span class="gp-log-cell" role="cell"><time class="gp-log-time gp-ltr" datetime="<?= gp_e(gmdate('c', $ts)) ?>"
+				title="<?= gp_e(date('Y-m-d H:i:s', $ts)) ?>"><?= gp_e(date('H:i:s', $ts)) ?></time></span>
+			<div class="gp-log-acts" role="cell">
 				<span class="gp-badge <?= $badge ?> gp-ltr" title="<?= gp_e(gp_field_name('act')) ?>"><?= gp_e(gp_field_value('act', $act)) ?> <code class="gp-reason-code"><?= gp_e($act) ?></code></span>
 				<?php if ((int)($row['sh'] ?? 0) === 1): ?>
 					<span class="gp-badge gp-badge-info"><?= gp_e(gp_t('logs_shadow')) ?></span>
@@ -174,191 +183,44 @@ $skip_hits = isset($f['ip']) ? gp_log_skip_hits($f['ip'], $skip_ips) : array();
 					<span class="gp-badge gp-badge-warn gp-ltr" title="<?= gp_e(gp_field_name('ovr')) ?>"><?= gp_e(gp_field_value('ovr', $row['ovr'])) ?> <code class="gp-reason-code"><?= gp_e($row['ovr']) ?></code></span>
 				<?php endif; ?>
 			</div>
-			<div class="gp-log-req gp-ltr">
+			<div class="gp-log-req gp-ltr" role="cell">
 				<span class="gp-log-method"><?= gp_e($row['m'] ?? '') ?></span>
 				<span class="gp-log-path"><?= gp_e($row['p'] ?? '') ?></span>
 			</div>
-			<div class="gp-log-ip gp-ltr"><?= gp_e($row['ip'] ?? '') ?>
+			<div class="gp-log-ip gp-ltr" role="cell"><span class="gp-log-lbl" aria-hidden="true"><?= gp_e(gp_t('logs_ip')) ?></span> <?= gp_e($row['ip'] ?? '') ?>
 				<?php if ((string)($row['cc'] ?? '') !== ''): ?><span class="gp-badge gp-badge-off" data-cc><?= gp_flag_html((string)$row['cc']) ?></span><?php endif; ?></div>
-			<div class="gp-log-score gp-ltr"
+			<div class="gp-log-score gp-ltr" role="cell"
 				title="<?= gp_e(gp_t('logs_sc')) ?> / <?= gp_e(gp_t('logs_esc')) ?>">
+				<span class="gp-log-lbl" aria-hidden="true"><?= gp_e(gp_t('logs_score')) ?></span>
 				<?php if ($sc !== $esc): ?><span class="gp-log-base"><?= gp_e(gp_latin($sc)) ?> →</span><?php endif; ?>
 				<span class="gp-badge <?= $score_cls ?>"><?= gp_e(gp_latin($esc)) ?></span>
 			</div>
-			<div class="gp-log-status gp-ltr">
+			<div class="gp-log-status gp-ltr" role="cell">
+				<span class="gp-log-lbl" aria-hidden="true">HTTP</span>
 				<?php if ($out !== null && isset($out['st'])): ?>
 					<span class="gp-badge <?= gp_log_status_badge($out['st']) ?>"><?= gp_e(gp_latin((int)$out['st'])) ?></span>
 				<?php else: ?><span class="gp-log-none"><?= $dash ?></span><?php endif; ?>
 			</div>
-			<div class="gp-log-actions">
-				<button class="gp-btn gp-btn-ghost gp-btn-sm" type="button"
-					data-toggle="<?= gp_e($detail_id) ?>" aria-expanded="false" aria-controls="<?= gp_e($detail_id) ?>">
-					<?= gp_e(gp_t('logs_detail')) ?></button>
-				<?php if ($identity !== ''): ?>
-				<a class="gp-btn gp-btn-ghost gp-btn-sm"
-					href="index.php?r=identity&amp;id=<?= gp_u($identity) ?>">
-					<?= gp_e(gp_t('id_title')) ?></a>
-				<?php endif; ?>
-				<?php if (isset($row['ua'])): ?>
-				<?php if (gp_acl_allows($role ?? 'admin', 'rules', 'POST')): // UX-2: not for a role that may only read ?>
-				<a class="gp-btn gp-btn-ghost gp-btn-sm"
-					href="index.php?r=rules&amp;new=1&amp;qua=<?= gp_u($row['ua']) ?>">
-					<?= gp_e(gp_t('rules_quick_block')) ?></a>
-				<?php endif; ?>
+			<div class="gp-log-actions" role="cell">
+				<?php if ($can_detail): ?>
+				<a class="gp-btn gp-btn-ghost gp-btn-sm" href="<?= gp_e($detail_q($row)) ?>" data-log-detail="<?= gp_e($detail_id) ?>"
+					data-src="<?= gp_e($detail_q($row) . '&frag=1') ?>"><?= gp_e(gp_t('logs_detail')) ?><span class="sr-only"> <?= gp_e(date('H:i:s', $ts) . ' ' . (string)($row['m'] ?? '') . ' ' . gp_cut((string)($row['p'] ?? ''), 60)) ?></span></a>
 				<?php endif; ?>
 			</div>
 		</div>
 		<?php if ($reasons): ?>
-		<div class="gp-log-reasons gp-ltr">
+		<div class="gp-log-sub" role="row"><div class="gp-log-reasons gp-ltr" role="cell" aria-colspan="7">
 			<?php foreach ($reasons as $reason): ?>
 				<?= gp_reason_badge($reason) ?>
 			<?php endforeach; ?>
-		</div>
+		</div></div>
 		<?php endif; ?>
-
-		<div class="gp-log-detail" id="<?= gp_e($detail_id) ?>" hidden>
-			<?php
-			// Each section: title => list of log key => array(label, kind).
-			// kinds: str (as is), int, float, bool, time, list, query. Only int and
-			// float are formatted as numbers; ids such as rid stay strings even when
-			// they happen to be digits. The raw log key is shown next to every label
-			// so a value can be matched to the JSONL line (jq, grep) without guessing.
-			$sections = array(
-				array('logs_sec_request', 'gp-log-sec-wide', array(
-					'ts'  => array(gp_t('logs_time'), 'time'),
-					'm'   => array(gp_t('logs_method'), 'str'),
-					'p'   => array(gp_t('logs_path'), 'str'),
-					'q'   => array(gp_t('logs_query'), 'query'),
-					'ua'  => array(gp_t('logs_ua'), 'str'),
-					'ref' => array(gp_t('logs_referer'), 'str'),
-					'sf'  => array(gp_t('logs_sec_fetch'), 'str'),
-					'hc'  => array(gp_t('logs_headers'), 'int'),
-					'nav' => array(gp_t('logs_nav'), 'bool'),
-					'aj'  => array(gp_t('logs_ajax'), 'bool'),
-					'uah' => array(gp_t('logs_uah'), 'str'),
-				)),
-				array('logs_sec_identity', '', array(
-					'ip'   => array(gp_t('logs_ip'), 'str'),
-					'dev'  => array(gp_t('logs_device'), 'str'),
-					'tok'  => array(gp_field_name('tok'), 'fld:tok'),
-					'bot'  => array(gp_t('logs_bot'), 'str'),
-					'botv' => array(gp_field_name('botv'), 'fld:botv'),
-					'hp'   => array(gp_t('id_honeypot'), 'bool'),
-					'cc'   => array(gp_t('geo_cc'), 'str'),
-					'asn'  => array(gp_t('geo_asn'), 'int'),
-				)),
-				array('logs_sec_score', '', array(
-					'sc'  => array(gp_t('logs_sc'), 'int'),
-					'esc' => array(gp_t('logs_esc'), 'int'),
-					'rep' => array(gp_t('id_reputation'), 'int'),
-					'ml'  => array(gp_t('id_ml'), 'int'),
-					'clf' => array(gp_t('id_clf'), 'int'),
-					'rs'  => array(gp_t('logs_reason'), 'list'),
-					'act' => array(gp_field_name('act'), 'fld:act'),
-					'sh'  => array(gp_field_name('sh'), 'fld:sh'),
-					'hold' => array(gp_field_name('hold'), 'fld:hold'),
-					'ovr' => array(gp_field_name('ovr'), 'fld:ovr'),
-					'cap' => array(gp_field_name('cap'), 'fld:cap'),
-					'tl'  => array(gp_field_name('tl'), 'fld:tl'),
-				)),
-				array('logs_sec_counters', '', array(
-					'cd'  => array(gp_t('logs_c_cd'), 'int'),
-					'cdh' => array(gp_t('logs_c_cdh'), 'int'),
-					'cdd' => array(gp_t('logs_c_cdd'), 'int'),
-					'ciu' => array(gp_t('logs_c_ciu'), 'int'),
-					'ci'  => array(gp_t('logs_c_ci'), 'int'),
-					'rd'  => array(gp_t('logs_c_rd'), 'bool'),
-					'ms'  => array(gp_t('logs_c_ms'), 'float'),
-					'v'   => array(gp_t('logs_c_v'), 'int'),
-					'rid' => array(gp_t('logs_rid'), 'str'),
-				)),
-			);
-			foreach ($sections as $sec):
-				$present = array_intersect_key($sec[2], $row);
-				if (!$present) { continue; } ?>
-			<section class="gp-log-sec <?= $sec[1] ?>">
-				<h3 class="gp-log-sec-title"><?= gp_e(gp_t($sec[0])) ?></h3>
-				<dl class="gp-props">
-				<?php foreach ($present as $key => $def):
-					$value = $row[$key]; ?>
-					<div class="gp-prop">
-						<dt class="gp-prop-name"><?= gp_e($def[0]) ?>
-							<code class="gp-prop-key" title="<?= gp_e(gp_t('logs_field_key')) ?>"><?= gp_e($key) ?></code></dt>
-						<dd class="gp-prop-val">
-						<?php switch ($def[1]):
-							case 'bool': ?>
-							<span class="gp-badge <?= ((int)$value) ? 'gp-badge-on' : 'gp-badge-off' ?>"><?= gp_e(((int)$value) ? gp_t('yes') : gp_t('no')) ?></span>
-							<?php break;
-							case 'list':
-								$items = is_array($value) ? array_values(array_filter($value, 'is_string')) : array();
-								if (!$items) { echo '<span class="gp-prop-empty">—</span>'; }
-								foreach ($items as $item): ?>
-							<?= gp_reason_badge($item) ?>
-								<?php endforeach;
-								break;
-							case 'query':
-								echo gp_log_value(is_scalar($value) ? (string)$value : '');
-								$pairs = is_scalar($value) ? gp_log_query_pairs((string)$value) : array();
-								if ($pairs): ?>
-							<table class="gp-params" aria-label="<?= gp_e(gp_t('logs_query_params')) ?>">
-								<?php foreach ($pairs as $pair): ?>
-								<tr><th scope="row"><?= gp_e($pair[0]) ?></th><td><?= gp_log_value($pair[1], 120) ?></td></tr>
-								<?php endforeach; ?>
-							</table>
-								<?php endif;
-								break;
-							case 'time':  echo gp_log_value(date('Y-m-d H:i:s', (int)$value)); break;
-							case 'int':   echo gp_log_value(gp_latin((int)$value)); break;
-							case 'float': echo gp_log_value(gp_latin((float)$value, 2, true)); break;
-							default:
-								echo strncmp($def[1], 'fld:', 4) === 0 && is_scalar($value)
-									? gp_log_value(gp_field_value_full(substr($def[1], 4), (string)$value))
-									: gp_log_value(is_scalar($value) ? (string)$value : '');
-						endswitch; ?>
-						</dd>
-					</div>
-				<?php endforeach; ?>
-				</dl>
-			</section>
-			<?php endforeach; ?>
-
-			<?php $qa_back = gp_logs_qs($f); $qa_ip = gp_quick_actions_html((string)($row['ip'] ?? ''), $qa_back, $role ?? ''); $qa_dev = gp_quick_actions_html((string)($row['dev'] ?? ''), $qa_back, $role ?? '');
-				$lb_ip = gp_label_actions_html((string)($row['ip'] ?? ''), $qa_back, $role ?? ''); $lb_dev = gp_label_actions_html((string)($row['dev'] ?? ''), $qa_back, $role ?? ''); ?>
-			<?php if ($qa_ip !== '' || $qa_dev !== ''): ?>
-			<section class="gp-log-sec gp-log-sec-wide">
-				<h3 class="gp-log-sec-title"><?= gp_e(gp_t('ovr_quick_title')) ?></h3>
-				<div class="gp-quick-list"><?= $qa_ip ?><?= $qa_dev ?></div>
-			</section>
-			<?php endif; ?>
-			<?php $ua_btns = gp_ua_actions_html((string)($row['ua'] ?? ''), $role ?? ''); if ($ua_btns !== ''): ?>
-			<section class="gp-log-sec gp-log-sec-wide" data-logs="ua-actions">
-				<h3 class="gp-log-sec-title"><?= gp_e(gp_t('ua_title')) ?></h3>
-				<div class="gp-quick-list"><?= $ua_btns ?></div>
-			</section>
-			<?php endif; ?>
-			<?php if ($lb_ip !== '' || $lb_dev !== ''): ?>
-			<section class="gp-log-sec gp-log-sec-wide" data-logs="label">
-				<h3 class="gp-log-sec-title"><?= gp_e(gp_t('lbl_title')) ?></h3>
-				<div class="gp-quick-list"><?= $lb_ip ?><?= $lb_dev ?></div>
-			</section>
-			<?php endif; ?>
-			<section class="gp-log-sec">
-				<h3 class="gp-log-sec-title"><?= gp_e(gp_t('logs_outcome')) ?></h3>
-				<?php if ($out !== null): ?>
-				<dl class="gp-props">
-					<div class="gp-prop"><dt class="gp-prop-name"><?= gp_e(gp_t('logs_status')) ?> <code class="gp-prop-key">st</code></dt>
-						<dd class="gp-prop-val"><?= gp_log_value(isset($out['st']) ? gp_latin((int)$out['st']) : '') ?></dd></div>
-					<div class="gp-prop"><dt class="gp-prop-name"><?= gp_e(gp_t('logs_bytes')) ?> <code class="gp-prop-key">by</code></dt>
-						<dd class="gp-prop-val"><?= gp_log_value(($out['by'] ?? null) === null ? '' : gp_latin((int)$out['by'])) ?></dd></div>
-					<div class="gp-prop"><dt class="gp-prop-name"><?= gp_e(gp_t('logs_duration')) ?> (ms) <code class="gp-prop-key">dur</code></dt>
-						<dd class="gp-prop-val"><?= gp_log_value(($out['dur'] ?? null) === null ? '' : gp_latin((float)$out['dur'], 2, true)) ?></dd></div>
-				</dl>
-				<?php else: ?>
-				<p class="gp-help"><?= gp_e(gp_t('logs_no_outcome')) ?></p>
-				<?php endif; ?>
-			</section>
-		</div>
-	</article>
+		<?php if ($can_detail): ?>
+		<div class="gp-log-sub" role="row"><div role="cell" aria-colspan="7">
+			<div class="gp-log-detail" id="<?= gp_e($detail_id) ?>" role="region" aria-label="<?= gp_e(gp_t('logs_detail')) ?>" hidden data-logs="detail"></div>
+		</div></div>
+		<?php endif; ?>
+	</div>
 	<?php endforeach; ?>
 </div>
 

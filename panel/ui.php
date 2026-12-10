@@ -373,3 +373,95 @@ function gp_page_header($title, array $opt = array()) {
 		. (!empty($opt['after_html']) ? $opt['after_html'] : '') . '</header>';
 	return $h . '<!--gp-after-header-->';
 }
+
+// ---------------------------------------------------------------------------------------------------------------- tables (P4, 2026.11.54)
+// Text cut to $max characters (multibyte safe), with "…" when it was longer. Plain text: escape it where it is printed.
+function gp_cut($text, $max) {
+	$text = (string)$text;
+	$max = max(1, (int)$max);
+	$len = function_exists('mb_strlen') ? mb_strlen($text, 'UTF-8') : strlen($text);
+	if ($len <= $max) { return $text; }
+	return (function_exists('mb_substr') ? mb_substr($text, 0, $max - 1, 'UTF-8') : substr($text, 0, $max - 1)) . '…';
+}
+
+// A long value in a table cell (ui-audit TB-8, TB-9): cut to $max characters, the full value on hover (title) and on a tap or a key press
+// (the script swaps the text; aria-label always carries the full value). Short values come back as plain escaped text.
+function gp_trunc($text, $max = 40) {
+	$text = (string)$text;
+	$cut = gp_cut($text, $max);
+	if ($cut === $text) { return gp_e($text); }
+	return '<button type="button" class="gp-trunc" data-gp-trunc="' . gp_e($text) . '" title="' . gp_e($text) . '" aria-label="' . gp_e($text) . '" aria-expanded="false">'
+		. gp_e($cut) . '</button>';
+}
+
+// The time zone a column is shown in (ui-audit TB-11): every table names it in the header. $utc: the column is in UTC; otherwise it is
+// the server's own zone (PHP's date(), as the Request log, Live traffic and Change history show it).
+function gp_tz_label($utc = false) {
+	if ($utc) { return 'UTC'; }
+	$t = date('T');
+	return preg_match('/^[A-Za-z]{2,6}$/', $t) ? $t : 'UTC' . date('P');
+}
+function gp_th_time($label_key, $utc = false) {
+	return gp_e(gp_t($label_key)) . ' <span class="gp-th-tz">(' . gp_e(gp_tz_label($utc)) . ')</span>';
+}
+
+// Sorting (ui-roadmap D7, 2026.11.54): an optional ?sort=<key> (ascending) or ?sort=-<key> (descending) on Rules, IP lists, Users and
+// Your labels, done in memory on the rows the page already has. $keys: the allowed keys; anything else means "no sort" (the page's own
+// order). Returns array(key or '', descending).
+function gp_sort_get(array $keys) {
+	$s = $_GET['sort'] ?? '';
+	if (!is_string($s) || strlen($s) > 32) { return array('', false); }
+	$desc = strncmp($s, '-', 1) === 0;
+	$k = $desc ? substr($s, 1) : $s;
+	return in_array($k, $keys, true) ? array($k, $desc) : array('', false);
+}
+
+// $rows sorted by $getters[key]($row): numbers as numbers, text without case and in natural order ("list2" before "list10"); equal rows
+// keep their order (stable). A row whose value is null always goes last, in both directions.
+function gp_sort_rows(array $rows, array $getters, array $sort) {
+	if ($sort[0] === '' || !isset($getters[$sort[0]])) { return $rows; }
+	$g = $getters[$sort[0]];
+	$dec = array();
+	foreach (array_values($rows) as $i => $r) { $dec[] = array($g($r), $i, $r); }
+	$desc = (bool)$sort[1];
+	usort($dec, function ($a, $b) use ($desc) {
+		if ($a[0] === null || $b[0] === null) { return ($a[0] === null) <=> ($b[0] === null) ?: $a[1] <=> $b[1]; }
+		$c = (is_int($a[0]) || is_float($a[0])) && (is_int($b[0]) || is_float($b[0])) ? $a[0] <=> $b[0] : strnatcasecmp((string)$a[0], (string)$b[0]);
+		if ($desc) { $c = -$c; }
+		return $c !== 0 ? $c : $a[1] <=> $b[1];
+	});
+	return array_map(function ($d) { return $d[2]; }, $dec);
+}
+
+// The address of this page with another sort (the other parameters of the request kept as they are, the sort replaced; '' removes it).
+function gp_sort_href($route, $value, $anchor = '', $keep = null) {
+	$q = array('r' => $route);
+	foreach ($_GET as $k => $v) {
+		if ($k === 'r' || $k === 'sort' || !is_string($k) || !preg_match('/^[a-z0-9_]{1,32}$/', $k)) { continue; }
+		// $keep: the page's filter keys (each with its <key>_op); anything else, such as an open editor (new_feed=, edit=), is left out.
+		if (is_array($keep) && !in_array(preg_replace('/_op$/', '', $k), $keep, true)) { continue; }
+		if (is_string($v) && strlen($v) <= 2000) { $q[$k] = $v; }
+	}
+	if ($value !== '') { $q['sort'] = $value; }
+	return 'index.php?' . http_build_query($q) . $anchor;
+}
+
+// A sortable column header: a link that sorts by $key (ascending first, then descending), aria-sort on the current one. $first_desc:
+// the first press sorts descending (numbers and dates, where the largest or newest is what one looks for).
+// $opt['keep']: the page's filter keys, the only ones the link carries (IP lists: its Lists filter, not an open feed or list editor).
+function gp_sort_th($label_html, $key, $route, array $sort, array $opt = array()) {
+	$cur = $sort[0] === $key;
+	$first = !empty($opt['first_desc']) ? '-' . $key : $key;
+	$next = $cur ? ($sort[1] ? $key : '-' . $key) : $first;
+	$ind = $cur ? ($sort[1] ? '▼' : '▲') : '';
+	$word = $cur ? gp_t($sort[1] ? 'sort_desc' : 'sort_asc') : gp_t('sort_by');
+	return '<th scope="col"' . (!empty($opt['class']) ? ' class="' . gp_e($opt['class']) . '"' : '') . ($cur ? ' aria-sort="' . ($sort[1] ? 'descending' : 'ascending') . '"' : '') . '>'
+		. '<a class="gp-sort" href="' . gp_e(gp_sort_href($route, $next, $opt['anchor'] ?? '', $opt['keep'] ?? null)) . '" data-sort="' . gp_e($key) . '">' . $label_html
+		. '<span class="gp-sort-ind" aria-hidden="true">' . $ind . '</span><span class="sr-only"> (' . gp_e($word) . ')</span></a>'
+		. (!empty($opt['after_html']) ? $opt['after_html'] : '') . '</th>';
+}
+
+// A hidden field that keeps the sort in a filter form (the filter does not reset the order).
+function gp_sort_hidden(array $sort) {
+	return $sort[0] === '' ? array() : array('sort' => ($sort[1] ? '-' : '') . $sort[0]);
+}

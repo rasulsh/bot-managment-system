@@ -27,6 +27,18 @@ const MENU = ['dashboard', 'live', 'logs', 'identity', 'rules', 'iplists', 'over
 const GROUPS = ['Overview', 'Traffic', 'Protection', 'Learning', 'Settings', 'System', 'People'];
 const PAGES = ['dashboard', 'logs', 'live&minutes=60', 'identity&id=203.0.113.5', 'overrides', 'rules', 'rules&new=1', 'geo', 'iplists', 'iplists&edit=hosting-ranges', 'iplists&list=hosting-ranges', 'replay', 'models', 'labels', 'settings', 'config_file', 'jobs', 'audit', 'update', 'users', 'account'];
 let failed = 0;
+// 2026.11.54 (ui-roadmap D5): a Request log row's Details panel is fetched when its button is pressed. This presses the first n buttons
+// and waits until every panel has its content (or the "missing" note); it returns how many were opened, -1 on a timeout.
+const openLogDetails = (page, n) => page.evaluate(async (n) => {
+	const bs = Array.from(document.querySelectorAll('button[data-log-detail][aria-expanded=false]')).slice(0, n);
+	bs.forEach((b) => b.click());
+	const t0 = Date.now();
+	while (Date.now() - t0 < 15000) {
+		if (bs.every((b) => { const r = document.getElementById(b.getAttribute('aria-controls')); return r && !r.hasAttribute('aria-busy') && r.querySelector('.gp-log-sec, [data-logs=detail-missing]'); })) { return bs.length; }
+		await new Promise((res) => setTimeout(res, 100));
+	}
+	return -1;
+}, n);
 const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } else { failed++; console.log('FAIL  ' + name + (extra ? ' (' + extra + ')' : '')); } };
 
 (async () => {
@@ -226,6 +238,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 
 		// ------------------------------------------------------------------------------------------------ operator labelling and User-Agent rules (administrator)
 		await page.goto(ROOT + '?r=logs&x=0&n=100');
+		await openLogDetails(page, 100);
 		const adm = await page.evaluate(() => ({ labels: document.querySelectorAll('[data-label-form]').length, ua: document.querySelectorAll('[data-ua-actions]').length, uaBlock: document.querySelectorAll('a[data-ua-action=block]').length, uaChal: document.querySelectorAll('a[data-ua-action=challenge]').length }));
 		check(T('logs: the request details of the administrator have "Label as bot / human" for the address and the device and "Block / Challenge this User-Agent"'), adm.labels > 0 && adm.ua > 0 && adm.uaBlock > 0 && adm.uaChal > 0, JSON.stringify(adm));
 		await page.goto(ROOT + '?r=live&minutes=60');
@@ -247,6 +260,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		check(T('identity: "Remove label" takes it out again'), /no label/.test(await page.locator('#id-label').innerText()));
 		// a User-Agent rule: prefilled form, preview, refusals
 		await page.goto(ROOT + '?r=logs&x=0&n=100');
+		await openLogDetails(page, 100);
 		const curlHref = await page.locator('a[data-ua-action=block][href*="curl"]').first().getAttribute('href');
 		await page.goto(BASE.replace(/\/$/, '') + '/' + (PANEL || '/panel').replace(/^\/|\/$/g, '') + '/' + curlHref.replace(/&amp;/g, '&'));
 		const uf = await page.evaluate(() => ({ token: document.querySelector('textarea[name=ua_values]').value.trim(), mode: (document.querySelector('input[name=mode]:checked') || { value: '' }).value, action: (document.querySelector('input[name=action]:checked') || { value: '' }).value, type: document.querySelector('[name=ua_type]') ? document.querySelector('[name=ua_type]').value : '', flag: !!document.querySelector('input[name=ua_token]') }));
@@ -713,6 +727,69 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			}
 		}
 		} // P3
+		{ // ------------------------------------------------------------------------------------------------ P4 (2026.11.54): tables and dashboard
+		// D5 / PF-2 / TB-4: the Request log sends no detail panel; the one Details button per row fetches it once, then only toggles.
+		const frags = [];
+		const onReq = (r) => { if (/[?&]frag=1/.test(r.url())) { frags.push(r.url()); } };
+		page.on('request', onReq);
+		await page.goto(ROOT + '?r=logs&x=0&n=50');
+		const d0 = await page.evaluate(() => ({ secs: document.querySelectorAll('.gp-log-sec').length, btns: document.querySelectorAll('button[data-log-detail]').length,
+			rows: document.querySelectorAll('.gp-log[role=rowgroup]').length, links: document.querySelectorAll('a[data-log-detail]').length, table: !!document.querySelector('[role=table][aria-rowcount]') }));
+		check(T('P4 D5 / TB-4 / TB-5: the Request log page has no detail panel in it, one Details button per row (the links became buttons) and table roles'),
+			d0.secs === 0 && d0.btns === d0.rows && d0.rows > 0 && d0.links === 0 && d0.table, JSON.stringify(d0));
+		const b1 = page.locator('button[data-log-detail]').first();
+		await b1.click();
+		const pid = await b1.getAttribute('aria-controls');
+		await page.waitForFunction((id) => { const r = document.getElementById(id); return r && !r.hasAttribute('aria-busy') && r.querySelector('.gp-log-sec'); }, pid, { timeout: 8000 }).catch(() => {});
+		const d1 = await page.evaluate((id) => { const r = document.getElementById(id); return { open: !r.hidden, exp: document.querySelector('[aria-controls="' + id + '"]').getAttribute('aria-expanded'),
+			secs: r.querySelectorAll('.gp-log-sec').length, lookup: !!r.querySelector('[data-logs=lookup]'), over: document.documentElement.scrollWidth - innerWidth }; }, pid);
+		check(T('P4 D5: Details loads the panel in place (sections, Look up a visitor), aria-expanded true, no horizontal scroll'), d1.open && d1.exp === 'true' && d1.secs >= 4 && d1.lookup && d1.over <= 1, JSON.stringify(d1));
+		await b1.click(); await b1.click();
+		const d2 = await page.evaluate((id) => !document.getElementById(id).hidden, pid);
+		check(T('P4 D5: closing and opening again does not fetch it again (one request for the row)'), d2 && frags.length === 1, JSON.stringify(frags));
+		page.off('request', onReq);
+		const nojs = await page.request.get(ROOT + '?r=logs&x=0&n=50');
+		const href = (/href="([^"]*rid=[^"]*)" data-log-detail/.exec(await nojs.text()) || [])[1] || '';
+		const rp = await page.request.get(ROOT.replace(/index\.php$/, '') + href.replace(/&amp;/g, '&'));
+		const rph = await rp.text();
+		check(T('P4 D5: without JavaScript the same link opens the row on a page of its own (breadcrumb back to the Request log)'), rp.status() === 200 && /data-logs="detail-page"/.test(rph) && /gp-log-sec/.test(rph), href);
+		const bad = await page.request.get(ROOT + '?r=logs&row=1&rid=nope&frag=1');
+		check(T('P4 D5: a row that is not there answers 404 with a short note'), bad.status() === 404 && /detail-missing/.test(await bad.text()));
+		// RA-12 / RA-13: Live rows have a Details button; on a phone the drawer is a modal.
+		await page.goto(ROOT + '?r=live&minutes=60');
+		await page.waitForSelector('#live-rows .gp-live-open', { timeout: 8000 }).catch(() => {});
+		const lb = page.locator('#live-rows .gp-live-open').first();
+		await lb.focus(); await page.keyboard.press('Enter');
+		await page.waitForTimeout(300);
+		const lv = await page.evaluate(() => { const d = document.getElementById('live-drawer'); return { open: !d.hidden, modal: d.getAttribute('aria-modal'), inert: document.querySelectorAll('[data-live-inert]').length,
+			focusIn: d.contains(document.activeElement), haspopup: document.querySelector('#live-rows .gp-live-open').getAttribute('aria-haspopup') }; });
+		check(T('P4 RA-12 / RA-13: a Live row\'s Details button (Enter) opens the drawer with the focus in it; ' + (v.phone ? 'on a phone it is a modal (aria-modal, the page inert)' : 'on a wide screen a side panel (not modal)')),
+			lv.open && lv.focusIn && lv.haspopup === 'dialog' && (v.phone ? lv.modal === 'true' && lv.inert > 0 : lv.modal === 'false' && lv.inert === 0), JSON.stringify(lv));
+		await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+		const lv2 = await page.evaluate(() => ({ closed: document.getElementById('live-drawer').hidden, back: !!(document.activeElement && document.activeElement.classList.contains('gp-live-open')), inert: document.querySelectorAll('[inert]').length }));
+		check(T('P4 RA-13: Esc closes it, the focus returns to the row\'s button and nothing stays inert'), lv2.closed && lv2.back && lv2.inert === 0, JSON.stringify(lv2));
+		// D7: sort= on the Users table; TB-7 phone cards.
+		await page.goto(ROOT + '?r=users');
+		await Promise.all([page.waitForNavigation(), page.click('[data-users=table] a.gp-sort[data-sort=name]')]);
+		const s1 = await page.evaluate(() => ({ url: location.search, sort: document.querySelector('[data-users=table] th[aria-sort]') ? document.querySelector('[data-users=table] th[aria-sort]').getAttribute('aria-sort') : '' }));
+		await Promise.all([page.waitForNavigation(), page.click('[data-users=table] a.gp-sort[data-sort=name]')]);
+		const s2 = await page.evaluate(() => ({ url: location.search, sort: (document.querySelector('[data-users=table] th[aria-sort]') || { getAttribute: () => '' }).getAttribute('aria-sort'),
+			names: Array.from(document.querySelectorAll('[data-users=table] tbody tr td:first-child')).map((td) => td.innerText.trim().split(/\s/)[0]) }));
+		const sorted = s2.names.slice().sort((a, b) => b.localeCompare(a, undefined, { sensitivity: 'base', numeric: true }));
+		check(T('P4 D7: Users sorts by name (sort=name, aria-sort ascending), a second press reverses it (sort=-name, descending)'),
+			/sort=name/.test(s1.url) && s1.sort === 'ascending' && /sort=-name/.test(s2.url) && s2.sort === 'descending' && JSON.stringify(s2.names) === JSON.stringify(sorted), JSON.stringify([s1, s2]));
+		const cards = await page.evaluate(() => { const t = document.querySelector('[data-users=table]'); const td = t.querySelector('tbody td[data-label]:not(:first-child)');
+			return { over: document.documentElement.scrollWidth - innerWidth, tw: Math.round(t.getBoundingClientRect().width), vw: innerWidth, label: td ? getComputedStyle(td, '::before').content : '' }; });
+		check(T('P4 TB-7: ' + (v.phone ? 'on a phone the Users table is cards, each value with its column name, no horizontal scroll' : 'on a wide screen the Users table is a table')),
+			cards.over <= 1 && (v.phone ? cards.tw <= cards.vw && /:/.test(cards.label) : cards.label === 'none' || cards.label === 'normal' || cards.label === ''), JSON.stringify(cards));
+		// PF-3 / UX-16: the 7-day chart is drawn when its tab opens; a Redis alert link opens Details at the card.
+		await page.goto(ROOT + '?r=dashboard');
+		const t0 = await page.locator('#panel-dmain-d7 svg').count();
+		await page.click('#tab-dmain-d7'); await page.waitForTimeout(150);
+		check(T('P4 PF-3: the 7-day chart is not in the page until its tab opens, then it is drawn and shown'), t0 === 0 && (await page.locator('#panel-dmain-d7 svg').isVisible()));
+		await page.goto(ROOT + '?r=dashboard#dash-sys-redis'); await page.waitForTimeout(200);
+		check(T('P4 UX-16: a link to a card inside the collapsed Details opens it there'), await page.evaluate(() => document.getElementById('dash-details').open));
+		} // P4
 		await ctx.close();
 	}
 	await browser.close();

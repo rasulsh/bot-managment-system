@@ -259,6 +259,8 @@ The columns check four behaviours:
 - **Evidence:** the Redis Critical row and the guard-errors Warning row have no button; the other rows do.
 - **Fix:** every alert links to the page where it is fixed.
 
+**Fixed in P4 (2026.11.54).** See [ui-roadmap.md](ui-roadmap.md#p4-tables-and-dashboard). Every alert has a link: Redis down, Guard errors and Redis may evict keys open the Redis card in the dashboard's Details (a link into a closed `<details>` opens it); a missing or stale snapshot and the time-zone mismatch open the snapshot job. A self-test fails on an alert added with an empty link.
+
 ---
 
 ## 2. Forms and persistence
@@ -866,6 +868,8 @@ The Request log, Live traffic and Change history read files in time order and sh
   - Move the three row buttons into one Details control (TB-4).
   - The layout test gets 768 and 1024 px.
 
+**Fixed in P4 (2026.11.54).** See [ui-roadmap.md](ui-roadmap.md#p4-tables-and-dashboard). The container-query layout of P1 stays; the column header row is now visually hidden while the rows are stacked (screen readers still get it), and the last track is 7rem for the single Details control. The sweep at 768 / 1024 / 1280 px passes.
+
 ### RA-2 / TB-1 · Live traffic · Rows break at 1100–about 1400 px, 1280 included · **High**
 
 **Fixed in P1 (2026.11.50) (a container query at 60rem; the side column only from 1500 px).** See [ui-roadmap.md](ui-roadmap.md#p1-foundation).
@@ -877,6 +881,8 @@ The Request log, Live traffic and Change history read files in time order and sh
 - **Fix:**
   - A container query on `.gp-live-table` (about 56 rem), with the stacked layout (`:661`) below it.
   - Move the Top panel below the table under about 1500 px.
+
+**Fixed in P4 (2026.11.54).** See [ui-roadmap.md](ui-roadmap.md#p4-tables-and-dashboard). The P1 container query stays; the desktop grid has a ninth track for the Details button (4.75rem).
 
 ### TB-3 · Request log, Live (phone) · The filter form pushes results about 1,700 px down; stacked cells have no labels · Medium
 - **Evidence:**
@@ -892,6 +898,8 @@ The Request log, Live traffic and Change history read files in time order and sh
 - **Evidence:** `views/logs.php:240-254`, an 11.5 rem column. 50 rows make a page of 8,100–12,000 px.
 - **Fix:** one Details toggle per row. Look up and Quick block move into the details.
 
+**Fixed in P4 (2026.11.54).** See [ui-roadmap.md](ui-roadmap.md#p4-tables-and-dashboard). One Details control per row (a link without JavaScript, a button with it); Look up a visitor and Quick block moved into the panel.
+
 ### TB-5 · Request log, Live · Rows are not tables for assistive technology · Medium
 - **Evidence:**
   - The header rows are `aria-hidden` divs (`views/logs.php:184`, `views/live.php:150`).
@@ -900,11 +908,15 @@ The Request log, Live traffic and Change history read files in time order and sh
   - `role=table/row/columnheader/cell` with a visible header.
   - On Live, a real Details `<button>` per row (see RA-12).
 
+**Fixed in P4 (2026.11.54).** See [ui-roadmap.md](ui-roadmap.md#p4-tables-and-dashboard). The Request log list is `role="table"` with `aria-rowcount`, a header row of `columnheader` cells, `row` / `cell` roles and `aria-colspan` on the reasons and detail rows. Live rows have a real button (RA-12).
+
 ### TB-6 · All `.gp-table` · Numbers are not right-aligned; no sticky headers · Low
 - **Evidence:** `app.src.css:386-389` (start alignment everywhere). Numbers are aligned only in `.gp-dtable .gp-num` (`:771`).
 - **Fix:**
   - A `.gp-num` cell class with `text-align:end` and `tabular-nums`.
   - A sticky `thead` inside long scrolling tables.
+
+**Fixed in P4 (2026.11.54).** See [ui-roadmap.md](ui-roadmap.md#p4-tables-and-dashboard). `.gp-num` (right-aligned, tabular digits) on the numeric columns of IP lists and the Request log; `.gp-table-long` keeps the header in view on long tables.
 
 ### TB-7 · Phone · Wide tables scroll sideways with no cue and hide their actions · Low
 - **Evidence:**
@@ -915,6 +927,8 @@ The Request log, Live traffic and Change history read files in time order and sh
   - Stacked cards under `sm` (with `data-label`), or an edge shadow.
   - Actions first in the row.
 
+**Fixed in P4 (2026.11.54).** See [ui-roadmap.md](ui-roadmap.md#p4-tables-and-dashboard). `.gp-table-cards`: below 640px Users, IP lists and Your labels are cards with the column name on each value and the actions right after the first cell.
+
 ### TB-8 · Live · The sticky header slides under the top bar; device ids are cut with no full value · Low
 - **Evidence:**
   - The header is `top:0; z-index:1` (`app.src.css:677`), and the top bar is `top-0 z-30` (`:243`).
@@ -923,11 +937,15 @@ The Request log, Live traffic and Change history read files in time order and sh
   - Set the header's `top` to the top-bar height.
   - Give the device cell a `title` with the full id.
 
+**Fixed in P4 (2026.11.54).** See [ui-roadmap.md](ui-roadmap.md#p4-tables-and-dashboard). The Live header is no longer sticky (it slid under the top bar); a cut device id ends with "…" and has the full id in `title`. `gp_trunc()` gives any table cell the full value on hover and tap.
+
 ### TB-9 · Change history · Old and new values are printed in full, with `\/` · Low
 - **Evidence:** `views/audit.php:42,46` use `json_encode` with no limit and without `JSON_UNESCAPED_SLASHES`.
 - **Fix:**
   - A preview with "show full", like `gp_log_value`.
   - Unescaped slashes.
+
+**Fixed in P4 (2026.11.54).** See [ui-roadmap.md](ui-roadmap.md#p4-tables-and-dashboard). Old and new values are encoded without `\/` (`JSON_UNESCAPED_SLASHES`, `JSON_UNESCAPED_UNICODE`) and cut at 120 characters with the full value on a tap (`gp_log_value`).
 
 ### TB-10 · Your labels, Temporary decisions, IP lists · Repeated row buttons share one accessible name · Low
 - **Evidence:**
@@ -938,11 +956,15 @@ The Request log, Live traffic and Change history read files in time order and sh
   - `aria-label="<action>: <item>"` on each button.
   - A visually hidden "Actions" header.
 
+**Fixed in P4 (2026.11.54).** See [ui-roadmap.md](ui-roadmap.md#p4-tables-and-dashboard). Row buttons carry `aria-label="<action>: <row>"` on Users, IP lists, Your labels and Temporary decisions.
+
 ### TB-11 · Several tables · Mixed time zones · Low
 - **Evidence:**
   - Server local time: Request log, Live, Change history, Look up a visitor.
   - UTC: Jobs (`views/jobs.php:66,87`), entry expiry (`views/iplists.php:308`), rule expiry (`views/rules.php:87`).
 - **Fix:** one zone, labelled, or the zone in each column header.
+
+**Fixed in P4 (2026.11.54).** See [ui-roadmap.md](ui-roadmap.md#p4-tables-and-dashboard). Every time column names its zone in the header (`gp_th_time()`: the server zone, or UTC where the value is UTC: IP list expiry, Jobs), and Look up a visitor says which zone its times are in.
 
 ---
 
@@ -1000,6 +1022,8 @@ axe-core was installed in a scratch directory only.
 - **Evidence:** `grid-template-columns: minmax(0,1fr) auto auto` (`app.src.css:661`).
 - **Fix:** `minmax(5.5rem,1fr) minmax(0,auto) auto`, and `nowrap` on the time.
 
+**Fixed in P4 (2026.11.54).** See [ui-roadmap.md](ui-roadmap.md#p4-tables-and-dashboard). The narrow Live grid gives the time its own `minmax(5.5rem,1fr)` track and `white-space: nowrap`; measured at 320 and 375 px with no squeezed column.
+
 ### RA-4 · Config file (phone) · The file path scrolls the page sideways · Medium
 - **Evidence:** 150 px of overflow at 320 px and 95 px at 375 px, from the `<code class="gp-mono">` path (`views/config_file.php:13`); `.gp-mono`
   does not wrap (`app.src.css:532`).
@@ -1029,6 +1053,8 @@ axe-core was installed in a scratch directory only.
 - **Evidence:** `.gp-reason-code` is 10 px with `opacity-75` (`app.src.css:337`). Ratios are 3.17–4.40:1 (axe: 103 nodes).
 - **Fix:** drop the opacity and use 11 px (5.2–7.5:1).
 
+**Fixed in P4 (2026.11.54).** See [ui-roadmap.md](ui-roadmap.md#p4-tables-and-dashboard). `.gp-reason-code` is 11px with no opacity.
+
 ### RA-10 · Temporary decisions, Look up a visitor, What-if test · A select and three sliders have no name · Medium
 
 **Fixed in P1 (2026.11.50) (the duration select and the three sliders have labels).** See [ui-roadmap.md](ui-roadmap.md#p1-foundation).
@@ -1048,10 +1074,14 @@ axe-core was installed in a scratch directory only.
 - **Evidence:** axe reports `nested-interactive` and `label-content-name-mismatch` (`views/live.php:324`).
 - **Fix:** a real Details `<button>` in the row; the row click stays for the mouse.
 
+**Fixed in P4 (2026.11.54).** See [ui-roadmap.md](ui-roadmap.md#p4-tables-and-dashboard). Each Live row has a `button.gp-live-open` ("Details", `aria-haspopup="dialog"`, named with the time, method, path and address); the row is no longer `role=button` (a click on the row still opens it).
+
 ### RA-13 · Live (phone) · The full-screen details drawer does not hold focus · Medium
 - **Evidence:** `aria-modal="false"` (`views/live.php:164`). After 13 Tab presses, focus is on controls hidden behind the drawer. Escape and
   returning focus already work.
 - **Fix:** modal (`<dialog>` with `showModal()`, or `inert` on the rest of the page) when the drawer is full-screen.
+
+**Fixed in P4 (2026.11.54).** See [ui-roadmap.md](ui-roadmap.md#p4-tables-and-dashboard). When the drawer is full width it is `aria-modal="true"` and every other child of `body` is `inert`; Esc and Close return the focus to the row's button and remove `inert`.
 
 ### RA-14 · Login, Settings, GeoIP, IP lists · Heading structure · Low
 - **Evidence:**
@@ -1061,6 +1091,8 @@ axe-core was installed in a scratch directory only.
 
 ### RA-15 · Request log · Two pager landmarks with the same name · Low (`views/logs.php:139`)
 
+**Fixed in P4 (2026.11.54).** See [ui-roadmap.md](ui-roadmap.md#p4-tables-and-dashboard). The two navs are "Pages of this day (top)" and "(bottom)".
+
 ### RA-16 · GeoIP, IP lists · Empty table headers · Low
 - **Evidence:** `views/geo.php:32,107`; `views/iplists.php:77,306,350`.
 
@@ -1069,6 +1101,8 @@ axe-core was installed in a scratch directory only.
 ### RA-18 · Dashboard · Focusable links inside an SVG with `role="img"` · Low
 - **Evidence:** `panel/dash.php:472,545`.
 - **Fix:** `role="group"`.
+
+**Fixed in P4 (2026.11.54).** See [ui-roadmap.md](ui-roadmap.md#p4-tables-and-dashboard). `role="group"` on the people chart SVG and on its focusable change markers.
 
 ---
 
@@ -1106,6 +1140,8 @@ The layout test (`scripts/panel-layout-test.sh`) took **3 min 32 s** (792 PASS, 
 
   In both cases, replace the per-field tooltips in the panel with one legend.
 
+**Fixed in P4 (2026.11.54).** See [ui-roadmap.md](ui-roadmap.md#p4-tables-and-dashboard). Decision D5 (b): the panel is fetched on demand (`?r=logs&row=&rid=&frag=1`). Same 66-row test day, admin, n=50: 1,055,866 → 232,822 bytes and 16,668 → 3,445 elements (n=500: 1,359,730 → 266,452 bytes).
+
 ### PF-1 · Dashboard, Health and tasks · Every view starts bash and Python when the crontab cannot be read · Medium
 - **Evidence:**
   - strace shows `scripts/cron-check.sh` and then `cron_check.py` on every dashboard GET; each run takes 38–40 ms.
@@ -1113,9 +1149,13 @@ The layout test (`scripts/panel-layout-test.sh`) took **3 min 32 s** (792 PASS, 
   - Hosts that forbid `crontab -l` pay this on every view.
 - **Fix:** cache the negative result for the same TTL. This is a small backend fix (it is repeated server work per page load).
 
+**Fixed in P4 (2026.11.54).** See [ui-roadmap.md](ui-roadmap.md#p4-tables-and-dashboard). `gp_cron_check()` caches the empty result (`{"none":1}`) for the same 5 minutes; *Check again* bypasses it. Self-test "PF-1" (4 of its 5 checks fail on 2026.11.53).
+
 ### PF-3 · Dashboard · 285 KB, half of it in hidden tab panels and SVG · Medium
 - **Evidence:** the hidden tab panels are 160,564 bytes / 1,687 nodes; the SVG is 138,483 bytes; there are 198 `style=""` attributes.
 - **Fix:** render the inactive chart tab lazily (`<template>`). Revisit when the snapshot grows.
+
+**Fixed in P4 (2026.11.54).** See [ui-roadmap.md](ui-roadmap.md#p4-tables-and-dashboard). The 7-day chart tab is sent in `<template data-gp-lazy>` and drawn when the tab opens. Dev panel, admin, 1280 px: 3,269 → 2,222 elements; the bytes stay about the same (295,050 → 300,853: the template still carries the chart, plus the P4 scripts). The other tab sets are unchanged.
 
 ### PF-4 · All pages · 17 KB of inline layout script on every page · Low
 - **Evidence:** `views/layout.php:163-476`; Live has 56 KB (`views/live.php:173-510`).

@@ -21,6 +21,18 @@ const VIEWS = [{ name: 'desktop', width: 1600, height: 1000 }, { name: 'mobile',
 const PAGES = ['dashboard', 'logs', 'logs&act=403,429&act_op=not&ua=curl&ua_op=not&cc=ir', 'identity&id=203.0.113.5', 'overrides', 'overrides&new=100.64.0.5', 'live&minutes=60', 'rules', 'rules&new=1', 'rules&edit=ZZ',
 	'geo', 'geo&test=1&ip=203.0.113.7', 'iplists', 'iplists&new=1&type=block', 'iplists&test=1&ip=203.0.113.7', 'iplists&new_feed=1&preset=cloudflare#ipl-feeds', 'replay', 'models', 'settings', 'config_file', 'jobs', 'jobs&job=verify', 'audit&event=config&event_op=not', 'update', 'users', 'users&role=admin&role_op=not&q=lay', 'account'];
 let failed = 0;
+// 2026.11.54 (ui-roadmap D5): a Request log row's Details panel is fetched when its button is pressed. This presses the first n buttons
+// and waits until every panel has its content (or the "missing" note); it returns how many were opened, -1 on a timeout.
+const openLogDetails = (page, n) => page.evaluate(async (n) => {
+	const bs = Array.from(document.querySelectorAll('button[data-log-detail][aria-expanded=false]')).slice(0, n);
+	bs.forEach((b) => b.click());
+	const t0 = Date.now();
+	while (Date.now() - t0 < 15000) {
+		if (bs.every((b) => { const r = document.getElementById(b.getAttribute('aria-controls')); return r && !r.hasAttribute('aria-busy') && r.querySelector('.gp-log-sec, [data-logs=detail-missing]'); })) { return bs.length; }
+		await new Promise((res) => setTimeout(res, 100));
+	}
+	return -1;
+}, n);
 const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } else { failed++; console.log('FAIL  ' + name + (extra ? ' (' + extra + ')' : '')); } };
 
 (async () => {
@@ -321,8 +333,8 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			/Temporary decisions/.test(await page.locator('h1').innerText()) && (await page.locator('#override-add button[name=override]').count()) === 4 && (await page.locator('#override-add select[name=ttl] option').count()) === 8
 			&& /immediately, also in test mode/.test(await page.locator('[data-ovr-immediate]').innerText()) && (await page.locator('#override-add input[name=ttl_minutes]').count()) === 1 && (await page.locator('#override-add input[name=identity]').inputValue()) === '100.64.0.5' && (await page.locator('[data-shared-ip=cgnat]').count()) === 1);
 		await page.goto(ROOT + '?r=logs');
-		await page.locator('.gp-log').first().locator('[data-toggle]').first().click();
-		const qa = page.locator('.gp-log').first().locator('.gp-quick');
+		check(v.name + ' logs: the first row\'s Details button loads its panel (D5: fetched on demand)', (await openLogDetails(page, 1)) === 1);
+		const qa = page.locator('.gp-log').first().locator('[data-logs=detail] .gp-quick');
 		check(v.name + ' logs: a row opens quick actions for the address (and the device when there is one): Block 15 min, Browser check 1 h, CAPTCHA 1 h, Allow 1 h, Custom...',
 			(await qa.count()) >= 1 && (await qa.first().locator('button[name=quick]').count()) === 4 && /Custom/.test(await qa.first().innerText()) && (await qa.first().locator('input[name=csrf]').count()) === 1);
 		const qaBox = await qa.first().boundingBox();
@@ -632,6 +644,8 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 					check(v.name + ' operator live: the page shows no quick actions (read only role)', (await page.evaluate(() => JSON.parse(document.getElementById('live-cfg').textContent).canQuick)) === false);
 					check(v.name + ' operator live: no label buttons and no User-Agent block / challenge buttons (they need the administrator)', await page.evaluate(() => { const c = JSON.parse(document.getElementById('live-cfg').textContent); return c.canLabel === false && c.canUa === false; }));
 					await page.goto(ROOT + '?r=logs&x=0&n=100');
+					const opn = await openLogDetails(page, 20);
+					check(v.name + ' operator logs: the request details open for the operator (' + opn + ' rows)', opn > 0);
 					check(v.name + ' operator logs: no label buttons and no User-Agent actions in the request details', (await page.locator('[data-label-form], [data-ua-actions]').count()) === 0);
 				}
 				if (role.name === 'demo') {

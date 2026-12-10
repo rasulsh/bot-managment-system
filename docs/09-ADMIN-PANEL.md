@@ -818,6 +818,37 @@ unchanged; the server still checks every value, and the browser only mirrors wha
   buttons, and an editor that says "Read only" instead of a greyed-out Save. *Quick block* is not offered on *Look up
   a visitor* and the Request log.
 
+## Round 8 P4: tables and dashboard (2026.11.54)
+
+Config keys, setting names, the routes, the existing query parameters, POST fields, log fields, reason codes, CLI commands, cron job
+names, file formats and the guard's request path are unchanged. Two read-only query parameters are new (decisions D5 and D7).
+
+* **Request log: Details on demand** (D5). The page no longer carries every row's detail panel (on a 66-row test day the page went from
+  1,055,866 bytes / 16,668 elements to 232,822 bytes / 3,445). Each row has one *Details* control. With JavaScript it fetches
+  `?r=logs&date=<YYYYMMDD>&row=<byte offset>&rid=<request id>&frag=1` once and opens the panel in place; pressing it again only closes
+  and opens it. Without JavaScript the same link (without `frag=1`) opens the row on a page of its own, with a breadcrumb back. The
+  row is read again from the log at that byte offset (plain or `.gz`) and must carry that request id; anything else answers 404 "This
+  row is no longer in the log". Same GET permission as the Request log (operator and up), same escaping; the panel adds *Look up a
+  visitor* and, for a role that may change rules, *Quick block*.
+* **Request log rows** are a table for a screen reader (`role="table"` with a column header row and a row count) and stay a stacked list
+  on narrow screens; Score and HTTP show their column name on a phone. The two pagers have different names (top, bottom).
+* **Live traffic**: every row has a *Details* button (it was a clickable row); on a phone the drawer is a modal dialog (the rest of the
+  page is inert, Tab stays inside, Esc returns to the row's button). The time never wraps; a long device id is cut with the full id on
+  hover. Reason codes are 11 px at full contrast.
+* **Sorting** (D7): `?sort=<key>` (ascending) or `?sort=-<key>` (descending) on Rules (*Sort*: Priority, Name, Matches (24 h), Last
+  changed), IP lists (the Lists table headers), Users and Your labels (the table headers). The filter form keeps the order; an unknown
+  key shows the page's own order.
+* **Tables**: numbers right-aligned, every time column names its zone ("Last sign-in (UTC)", "When (CET)"), long values cut with the
+  full value on hover and on a tap (Change history's old and new values), row buttons named with their row for a screen reader
+  ("Disable: alice"), and on a phone the Users, IP lists and Your labels tables become cards.
+* **Dashboard**: every alert has an *Open* link (Redis and Guard errors: the Redis card in Details, which opens; the snapshot and time
+  zone alerts: the snapshot job); the 7-day chart is drawn when its tab is opened; the chart is a `group` (it holds links); the Details
+  tiles no longer repeat the totals of the four cards at the top ("Total in the cards above", the trend, change and extras stay);
+  the "hidden by the monitoring exclusions" note is one paragraph again.
+* **Fix (backend):** when the crontab cannot be read, the live crontab check started bash and Python on every dashboard and Jobs view
+  (no result was cached). The empty result is now cached for the same 5 minutes (`analyzer/.cron-check-live.json`, `{"none":1}`);
+  *Check again* still runs it at once (`panel/health.php`, ui-audit PF-1).
+
 ## Round 8 P3: filters (2026.11.53)
 
 Every list page has the same filter bar. Routes, query parameters (`act=403&act_op=not`, `esc_min=30`, ...), the

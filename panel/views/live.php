@@ -16,7 +16,7 @@ foreach (array('logs_time', 'logs_act', 'logs_request', 'logs_ip', 'logs_device'
 	'live_cls_allowed', 'live_cls_challenged', 'live_cls_captcha', 'live_cls_blocked', 'live_cls_ratelimited', 'live_cls_monitor', 'live_cls_crawler',
 	'live_stat_req', 'live_stat_rate', 'live_stat_ips', 'live_stat_devs', 'live_stat_none', 'live_chart_title', 'live_chart_now', 'live_chart_secs', 'live_top_ip', 'live_top_dev', 'live_top_ua',
 	'live_top_path', 'live_top_cc', 'live_top_hint', 'live_empty', 'live_waiting', 'live_state_live', 'live_state_paused', 'live_state_hover', 'live_state_hidden', 'live_state_done',
-	'live_state_err', 'live_err_window', 'live_err_session', 'live_drawer_title', 'live_close', 'live_identity', 'live_open_logs', 'live_fields', 'live_quick', 'live_pause', 'live_resume',
+	'live_state_err', 'live_err_window', 'live_err_session', 'live_drawer_title', 'live_close', 'logs_detail', 'live_identity', 'live_open_logs', 'live_fields', 'live_quick', 'live_pause', 'live_resume',
 	'live_watch_add', 'live_unwatch', 'live_watched', 'live_watch_none', 'live_rows_shown', 'live_watch', 'rsn_monitor_word', 'yes', 'no',
 	'live_top_qs', 'live_skip_hit', 'flt_active', 'flt_remove', 'flt_is', 'flt_is_not', 'flt_contains', 'flt_not_contains', 'flt_regex', 'flt_present', 'flt_clear_all', 'live_empty_n', 'live_capped', 'live_show') as $k) { $labels[$k] = gp_t($k); }
 // The chip labels of the filter fields (the chips are drawn by the script from the form, like the request).
@@ -142,8 +142,8 @@ echo gp_sf_panel_html($user ?? '', $role ?? '', 'live', http_build_query(gp_filt
 <div class="gp-live-main">
 	<div class="gp-card gp-live-table">
 		<div class="gp-live-row gp-live-head" aria-hidden="true">
-			<span><?= gp_e(gp_t('logs_time')) ?></span><span><?= gp_e(gp_t('logs_act')) ?></span><span><?= gp_e(gp_t('logs_request')) ?></span><span><?= gp_e(gp_t('logs_ip')) ?></span>
-			<span><?= gp_e(gp_t('logs_device')) ?></span><span><?= gp_e(gp_t('logs_reason')) ?></span><span><?= gp_e(gp_t('logs_score')) ?></span><span title="<?= gp_e(gp_t('logs_status')) ?>"><?= gp_e(gp_t('live_col_status')) ?></span>
+			<span><?= gp_th_time('logs_time') ?></span><span><?= gp_e(gp_t('logs_act')) ?></span><span><?= gp_e(gp_t('logs_request')) ?></span><span><?= gp_e(gp_t('logs_ip')) ?></span>
+			<span><?= gp_e(gp_t('logs_device')) ?></span><span><?= gp_e(gp_t('logs_reason')) ?></span><span><?= gp_e(gp_t('logs_score')) ?></span><span title="<?= gp_e(gp_t('logs_status')) ?>"><?= gp_e(gp_t('live_col_status')) ?></span><span></span>
 		</div>
 		<div id="live-rows" class="gp-live-rows" role="log" aria-live="off" aria-label="<?= gp_e(gp_t('live_title')) ?>"></div>
 		<p class="gp-note" id="live-capped" data-live="capped" hidden><?= gp_e(sprintf(gp_t('live_capped'), gp_bytes(GP_LIVE_INITIAL_BYTES))) ?> <a href="index.php?r=logs"><?= gp_e(gp_t('logs_title')) ?></a></p>
@@ -355,7 +355,6 @@ echo gp_sf_panel_html($user ?? '', $role ?? '', 'live', http_build_query(gp_filt
 	function clsWord(c) { return L['live_cls_' + c] || c; }
 	function makeRow(r, fresh) {
 		var e = el('div', 'gp-live-row gp-live-r-' + r.cls + (r.w ? ' gp-live-watched' : '') + (fresh ? ' gp-live-new' : ''));
-		e.tabIndex = 0; e.setAttribute('role', 'button'); e.setAttribute('aria-label', L.live_drawer_title + ' ' + hhmmss(r.ts) + ' ' + (r.ip || ''));
 		e.appendChild(el('time', 'gp-live-time gp-ltr', hhmmss(r.ts)));
 		var act = el('span', 'gp-live-act');
 		var ab = el('span', 'gp-badge gp-live-b-' + r.cls);
@@ -364,14 +363,21 @@ echo gp_sf_panel_html($user ?? '', $role ?? '', 'live', http_build_query(gp_filt
 		e.appendChild(act);
 		var req = el('span', 'gp-live-req gp-ltr'); req.appendChild(el('span', 'gp-log-method', r.m || '')); req.appendChild(document.createTextNode(' ')); req.appendChild(el('span', 'gp-live-path', r.p || '')); e.appendChild(req);
 		var ip = el('span', 'gp-live-ip gp-ltr', r.ip || ''); if (r.cc) { ip.appendChild(document.createTextNode(' ')); ip.appendChild(ccNode(r.cc, 'gp-badge gp-badge-off')); } e.appendChild(ip);
-		e.appendChild(el('span', 'gp-live-dev gp-mono gp-ltr', r.dev ? String(r.dev).slice(0, 10) : '—'));
+		var dv = el('span', 'gp-live-dev gp-mono gp-ltr', r.dev ? String(r.dev).slice(0, 10) + (String(r.dev).length > 10 ? '…' : '') : '—');
+		if (r.dev) { dv.title = String(r.dev); }        // TB-8: the full device id on hover (and in the drawer)
+		e.appendChild(dv);
 		var rs = el('span', 'gp-live-rs'); (r.rs || []).forEach(function (c) { if (typeof c === 'string') { rs.appendChild(badgeFor(c)); } }); e.appendChild(rs);
 		e.appendChild(el('span', 'gp-live-score gp-ltr', (r.esc !== undefined ? r.esc : r.sc) + ''));
 		e.appendChild(el('span', 'gp-live-st gp-ltr'));
-		r._el = e; fillStatus(r);
+		// RA-12 (2026.11.54): a real button opens the details (keyboard, screen readers); a click anywhere else on the row still does, for
+		// the mouse. Text selection inside a row does not open it.
+		var ob = el('button', 'gp-btn gp-btn-ghost gp-btn-sm gp-live-open', L.logs_detail);
+		ob.type = 'button'; ob.setAttribute('aria-haspopup', 'dialog'); ob.setAttribute('aria-label', L.logs_detail + ': ' + hhmmss(r.ts) + ' ' + (r.m || '') + ' ' + String(r.p || '').slice(0, 60) + ' ' + (r.ip || ''));
+		e.appendChild(ob);
+		r._el = e; r._btn = ob; fillStatus(r);
 		var open = function () { openDrawer(r); };
-		e.addEventListener('click', open);
-		e.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); open(); } });
+		ob.addEventListener('click', function (ev) { ev.stopPropagation(); open(); });
+		e.addEventListener('click', function (ev) { if (ev.target.closest && ev.target.closest('a, button, input, select')) { return; } var sel = window.getSelection ? String(window.getSelection()) : ''; if (sel) { return; } open(); });
 		return e;
 	}
 
@@ -502,9 +508,22 @@ echo gp_sf_panel_html($user ?? '', $role ?? '', 'live', http_build_query(gp_filt
 		Object.keys(r).forEach(function (k) { if (k.charAt(0) !== '_' && ['rs', 'cls', 'crawler', 'w'].indexOf(k) < 0 && keys.indexOf(k) < 0 && r[k] !== null && r[k] !== '') { keys.push(k); } });
 		keys.forEach(function (k) { var row = el('div', 'gp-prop'); var dt = el('dt', 'gp-prop-name', fieldName(k) + ' '); dt.appendChild(el('code', 'gp-prop-key', k)); row.appendChild(dt); row.appendChild(el('dd', 'gp-prop-val gp-ltr', fieldValue(k, r[k]))); dl.appendChild(row); });
 		body.appendChild(dl);
-		$('live-drawer').hidden = false; $('live-drawer-close').focus();
+		$('live-drawer').hidden = false; modal(true); $('live-drawer-close').focus();
 	}
-	function closeDrawer() { $('live-drawer').hidden = true; if (st.selected && st.selected._el) { st.selected._el.focus(); } st.selected = null; }
+	// RA-13 (2026.11.54): when the drawer covers the whole screen (a phone) it is a modal dialog: the rest of the page is inert, so Tab
+	// stays in it. On a wide screen it is a side panel and the page stays usable (aria-modal false).
+	function modal(on) {
+		var d = $('live-drawer');
+		if (d.parentNode !== document.body) { document.body.appendChild(d); }
+		var full = on && d.getBoundingClientRect().width >= (document.documentElement.clientWidth - 2);
+		d.setAttribute('aria-modal', full ? 'true' : 'false');
+		Array.prototype.forEach.call(document.body.children, function (c) {
+			if (c === d || c.tagName === 'SCRIPT') { return; }
+			if (full) { c.setAttribute('inert', ''); c.setAttribute('data-live-inert', '1'); }
+			else if (c.hasAttribute('data-live-inert')) { c.removeAttribute('inert'); c.removeAttribute('data-live-inert'); }
+		});
+	}
+	function closeDrawer() { $('live-drawer').hidden = true; modal(false); var back = st.selected && (st.selected._btn || st.selected._el); if (back && document.body.contains(back)) { back.focus(); } st.selected = null; }
 	$('live-drawer-close').addEventListener('click', closeDrawer);
 	document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('live-drawer').hidden) { closeDrawer(); } });
 
@@ -522,7 +541,7 @@ echo gp_sf_panel_html($user ?? '', $role ?? '', 'live', http_build_query(gp_filt
 	// ---- controls
 	function whenModes() { var m = mode(); Array.prototype.forEach.call(form.querySelectorAll('[data-live-when]'), function (e) { e.hidden = e.getAttribute('data-live-when') !== m; }); }
 	function reset() { st.gen++; st.hid = 0; st.scanned = 0; st.answered = false; emptyEl.textContent = L.live_waiting; emptyEl.removeAttribute('role'); emptyEl.classList.remove('gp-note-strong'); var hn0 = $('live-hidden-n'); if (hn0) { hn0.textContent = '0'; } st.cursor = null; st.rows = []; st.byRid = {}; st.done = false; st.err = false; st.busy = false; rowsEl.textContent = ''; emptyEl.hidden = false; closeDrawerQuiet(); stats(); tops(); }
-	function closeDrawerQuiet() { $('live-drawer').hidden = true; st.selected = null; }
+	function closeDrawerQuiet() { $('live-drawer').hidden = true; modal(false); st.selected = null; }
 	function url() { return 'index.php?r=live&' + queryParams(false).toString(); }
 	function restart() { reset(); renderChips(); try { history.replaceState(null, '', url()); } catch (e) { /* no history API */ } clearTimeout(st.timer); st.timer = null; setState(); poll(true); }
 	form.addEventListener('submit', function (e) { e.preventDefault(); if (mode() === 'window' && !(form.elements.start.value && form.elements.end.value)) { stateEl.textContent = L.live_err_window; return; } restart(); });

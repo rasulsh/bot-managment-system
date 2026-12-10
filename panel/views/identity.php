@@ -131,7 +131,7 @@ $id_logs = gp_logs_qs(array_intersect_key($filter, array('act' => 1, 'path' => 1
 <div class="gp-card">
 	<div class="gp-card-title">
 		<?= gp_e(gp_t('id_recent')) ?>
-		<span class="gp-card-sub"><?= gp_num(count($rows)) ?></span>
+		<span class="gp-card-sub"><?= gp_num(count($rows)) ?> · <?= gp_e(gp_t('tbl_times_in')) ?> <?= gp_e(gp_tz_label()) ?></span>
 	</div>
 	<?php if (!$rows): ?>
 		<p class="gp-help" data-id="empty"><?= gp_e(gp_t($filter ? 'flt_no_match' : 'id_not_found')) ?> <a href="<?= gp_e($id_logs) ?>"><?= gp_e(gp_t('id_open_logs')) ?></a></p>
