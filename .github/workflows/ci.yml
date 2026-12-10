@@ -1,11 +1,12 @@
-# Bot Guard CI. No deployment step. Runs on pull requests and on pushes to master.
-# Target wall-clock: under ~10 minutes (the jobs run in parallel).
+# Bot Guard CI. No deployment step.
+# GitHub Actions is disabled for this repository: testing happens locally with `bash scripts/test-all.sh` (see CLAUDE.md).
+# This workflow has no automatic trigger (no push, pull_request or schedule). It runs only when someone starts it by hand
+# (Actions > ci > Run workflow), for example to cover what the local run lists as SKIPPED (PHP 8.0 / 8.5, the Redis version
+# matrix, Firefox, real Apache and OpenLiteSpeed). Target wall-clock: under ~10 minutes (the jobs run in parallel).
 name: ci
 
 on:
-  pull_request:
-  push:
-    branches: [master]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -39,16 +40,16 @@ jobs:
           done < <(find . \( -name '*.php' -o -name '*.tpl' \) -not -path './.git/*' -print0)
           exit $status
 
-  # A pull request that changes code must bump VERSION and add the CHANGELOG entry (scripts/version-check.sh).
+  # A branch that changes code must bump VERSION and add the CHANGELOG entry (scripts/version-check.sh, against master).
   version-bump:
-    if: github.event_name == 'pull_request'
+    if: github.ref != 'refs/heads/master'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4.2.2
         with:
           fetch-depth: 0
       - name: VERSION is bumped when code changed
-        run: bash scripts/version-check.sh "origin/${{ github.base_ref }}" HEAD
+        run: bash scripts/version-check.sh origin/master HEAD
 
   lint-other:
     runs-on: ubuntu-24.04

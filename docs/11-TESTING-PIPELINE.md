@@ -95,8 +95,8 @@ bash scripts/panel-smoke.sh <url> <panel-path> <user> <pass>   # also runs the l
 rows, serves it with PHP's built-in server and runs `scripts/panel-layout-test.js`: no horizontal page scroll at either
 width, the wide layout really uses the screen, no console error, CSP violation or request to another origin, tabs by
 click / arrow keys / hash, a rejected Settings or Rules save opening the tab with the error, tooltips (tap, Esc, outside
-tap, not cut off), filter chips. It needs `node` and `playwright` with Chromium and skips cleanly without them; CI runs it
-in the `http` job. Pass a directory to keep screenshots. Nothing is written into the working tree.
+tap, not cut off), filter chips. It needs `node` and `playwright` with Chromium and skips cleanly without them; `bash scripts/test-all.sh`
+runs it (and lists it as SKIPPED, with the reason, where Playwright or Chromium is missing). Pass a directory to keep screenshots. Nothing is written into the working tree.
 
 ## Access rules
 

@@ -4,6 +4,17 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.11.48
+
+Testing moves from GitHub Actions to a local runner. Nothing an install runs changes: no guard, panel or analyzer code, config key, route, log field or reason code.
+
+- **`scripts/test-all.sh`** runs every suite the CI workflow ran that the machine can run: `php -l` on every installed PHP version, the guard / panel / Logs pager / Redis self-tests (a throw-away `redis-server` on 6379 when none answers), the reason-code docs check, the VERSION / CHANGELOG check against `origin/master`, `bash -n` and shellcheck, Python `compileall`, the job status / logrotate / test harness / exposure-check self-tests, the access-log and analyzer self-tests on every installed Python, `rules-e2e`, `e2e-pipeline`, `observe-e2e`, `data-migration-e2e`, `update-e2e`, `update-prev-e2e` (previous release from git), the HTTP matrix with the byte-identity and monitor-mode checks, the browser challenge and the panel layout / UX tests in Playwright Chromium (1600 / 390 / 360 px), the real web server test where Apache or OpenLiteSpeed is installed, and finally that the working tree is unchanged. It ends with a table (suite, PASS / FAIL / SKIPPED, duration, the reason for each SKIPPED suite), writes it to `test-results/summary.txt` (git-ignored) and exits 0 only when nothing failed; a SKIPPED suite never counts as a pass. `--quick` runs only the fast suites, `--only REGEX` a subset, `-v` streams the output.
+- **`.github/workflows/ci.yml`** has no automatic trigger any more (no push, pull_request or schedule): `workflow_dispatch` only, for a hand-started run of what the local run cannot cover (PHP 8.0 / 8.5, the Redis version matrix, Firefox, real Apache and OpenLiteSpeed). The `version-bump` job compares with `master`.
+- **`CLAUDE.md`** (new): before opening or updating a pull request, run `scripts/test-all.sh` in full, read the whole summary, fix every FAIL and paste the table into the pull request description; never report "CI is green". It lists the suites that are SKIPPED in the Claude Code environment and why.
+- **Docs:** README §2.14 (the runner), §2.17 (the pull request rule replaces "CI must be green"), §2.5 (what "Tested in CI" means now), the CI badge removed; `docs/11`, `docs/14` (generated header) and `scripts/gen-reason-docs.php` name the local runner.
+
+**Tests:** `bash scripts/test-all.sh` (full run; the summary is in the pull request).
+
 ## 2026.11.47
 
 PR O3: small polish. Config keys, routes, log fields and reason codes are unchanged; the only additions are optional query parameters for the new filters (`qs`, `qs_op`, `qpn`, `qp`, `qp_op`). Nothing on the request path changes.

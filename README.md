@@ -1,7 +1,5 @@
 # Bot Guard
 
-[![CI](https://github.com/rasulsh/bot-managment-system/actions/workflows/ci.yml/badge.svg)](https://github.com/rasulsh/bot-managment-system/actions/workflows/ci.yml)
-
 Bot Guard is a self-hosted filter that sits in front of a **PHP website** and keeps
 scrapers, fake search-engine crawlers and other unwanted automated traffic away from
 it. It runs inside PHP, before your application, so it needs no plugin and no change to
@@ -729,7 +727,10 @@ scripts/bench-gv-run.php --redis-port=6399 --rules=200 --values=50`.
 ## 2.5 Requirements and support matrix
 
 "**Tested in CI**" means a job in `.github/workflows/ci.yml` runs it (Ubuntu 24.04 runners
-only). "**Expected, untested**" means nothing in CI exercises it.
+only). "**Expected, untested**" means nothing in CI exercises it. Since 2026.11.48 that workflow runs
+only when started by hand; the routine test run is the local `bash scripts/test-all.sh` (§2.14),
+which covers the same suites on the PHP, Python and Redis versions installed on the machine and lists the
+rest as SKIPPED.
 
 | Item | Tested in CI | Minimum / declared | Expected to work, untested |
 |---|---|---|---|
@@ -1150,12 +1151,21 @@ first, with a self-test. Tests must not write into the repository tree.
 
 ## 2.14 Testing and CI
 
+**One command runs everything:** `bash scripts/test-all.sh` (full run, the default) or
+`bash scripts/test-all.sh --quick` (lint and the unit self-tests only). It starts a throw-away
+`redis-server` when none answers on 6379, runs every suite listed below that the machine can run, and ends
+with a table: suite, PASS / FAIL / SKIPPED, duration, and for SKIPPED the reason (for example "Apache 2.4 +
+mod_php not installed" or "PHP 8.0 not installed"). A SKIPPED suite is not a pass. The exit code is 0 only
+when no suite failed. The table is also written to `test-results/summary.txt`, each suite's output to
+`test-results/logs/` (both git-ignored). `-v` streams the output, `--only REGEX` runs a subset.
+
 Tests never write into the repository tree (temporary directories only, `GV_*` environment
-overrides); CI ends each job by asserting `git status --porcelain` is empty and `logs/` has no
-ignored files.
+overrides); `test-all.sh` ends by checking that `git status --porcelain` and the ignored files in
+`logs/` are the same as before the run.
 
 | Command | Needs | Checks |
 |---|---|---|
+| `bash scripts/test-all.sh [--quick]` | `bash`; whatever the suites below need (each missing tool makes its suite SKIPPED) | Every suite below that can run here, one summary table (`test-results/summary.txt`) |
 | `php scripts/guard-selftest.php` | PHP | Guard unit tests (scoring, decision, rules, lists, CAPTCHA); Redis cases skip without Redis |
 | `php scripts/panel-selftest.php` | PHP (Redis for some) | Panel auth, config I/O, readers, views, language keys |
 | `php scripts/redis-selftest.php` | PHP, `redis-server` (starts its own instances) | Round trips, fail-fast, breaker, auth, ACL, socket, db, prefix |
@@ -1173,11 +1183,12 @@ ignored files.
 | `bash scripts/panel-smoke.sh <url> <panel> <user> <password>` | `curl` (and Node + Playwright for the layout part) | Login, settings, overrides, kill switch, **every page per role (admin, operator, demo)**, session end on disable; throw-away install only |
 | `bash scripts/update-web-e2e.sh <url> <panel> <install-dir> <password>` | `curl`, Python 3, PHP; a **real** web server | The update flow through the real `.htaccess` rules (`recover.php` reachable, in-panel check, automatic rollback, shell check); run by the CI `webservers` job on Apache and OpenLiteSpeed |
 | `bash scripts/update-e2e.sh` | PHP, Python 3, `curl` | The in-panel updater over HTTP: upload, review, apply, health check, token, rollback, automatic rollback |
-| `bash scripts/version-check.sh origin/master` | `git` | A change to code must bump `VERSION` and `CHANGELOG.md` (CI, pull requests) |
+| `bash scripts/version-check.sh origin/master` | `git` | A change to code must bump `VERSION` and `CHANGELOG.md` (run by `scripts/test-all.sh` against `origin/master`) |
 | `sudo bash .github/ci/webserver-test.sh apache|ols` | Debian/Ubuntu, root | Exposure check and panel smoke test on a real server, three layouts |
 | `bash scripts/e2e-challenge.sh` | PHP, `curl`, `redis-server` | The challenge through the `test_key` switch (**not** run in CI) |
 
-`.github/workflows/ci.yml` (runs on pull requests and on pushes to `master`; no deployment):
+`.github/workflows/ci.yml` (GitHub Actions is disabled for this repository; the workflow has no automatic trigger and runs only
+when started by hand with *Run workflow*; no deployment):
 `lint-php` (PHP 8.0/8.3/8.5), `lint-other` (Python compile, `bash -n`, shellcheck),
 `php-tests` (8.0/8.3/8.5, with Redis), `python-tests` (Python 3.9/3.13), `redis-matrix`
 (5.0.14/6.2.14/7.4.1), `version-bump` (pull requests), `http` (dev router, browsers, panel layout, updater end to end) and `webservers`
@@ -1222,7 +1233,9 @@ Full list: [docs/06-KNOWN-LIMITS.md](docs/06-KNOWN-LIMITS.md).
 
 1. **One branch per change**; never push to `master`.
 2. Open a pull request that states what changed, **the tests you ran, benchmark numbers when the request path is touched** (`bash scripts/bench-gv-run.sh`), and the limitations you know of.
-3. **CI must be green** before review; fix, do not skip or quarantine a test.
+3. **Run `bash scripts/test-all.sh` in full** before opening or updating the pull request, read the whole summary,
+   fix every FAIL, and paste the summary table into the pull request description. Do not skip or quarantine a test,
+   and do not describe a SKIPPED suite as passed. There is no automatic CI (see [CLAUDE.md](CLAUDE.md)).
 4. Follow the style in [§2.13](#213-extending-the-system); ship new behaviour **off by default**; update `docs/` (and `docs/10-UPGRADE-NOTES.md`) in the same pull request.
 5. No secrets, real domains, addresses or paths from a real install in code, tests or docs; use `example.com` and the documentation ranges.
 

@@ -1,0 +1,419 @@
+#!/usr/bin/env bash
+# Run every test suite that can run on this machine and print one summary table.
+#
+#   bash scripts/test-all.sh            # full run (the default)
+#   bash scripts/test-all.sh --quick    # fast suites only (lint, unit self-tests); the rest is listed as SKIPPED
+#   bash scripts/test-all.sh -v         # also stream each suite's output (it is always kept in test-results/logs/)
+#   bash scripts/test-all.sh --only REGEX   # only the suites whose name matches (the others are listed as SKIPPED)
+#
+# This replaces the GitHub Actions CI (.github/workflows/ci.yml, which now runs only when started by hand). It runs
+# the suites that CI ran, as far as the tools are installed here, and says for every suite that it did not run why
+# not (for example "Apache not installed"). A SKIPPED suite never counts as passed.
+#
+# Exit code: 0 when no suite failed, 1 when at least one failed, 2 on bad usage.
+# The summary is also written to test-results/summary.txt (git-ignored), each suite's output to test-results/logs/.
+#
+# Environment: TEST_ALL_BASE (default origin/master, the base of the VERSION / CHANGELOG check),
+# TEST_ALL_HTTP_PORT (default 8080, the dev router for the HTTP matrix), TEST_ALL_REDIS_PORT (default 6379; a
+# redis-server is started there when nothing answers, the suites that need "the default Redis" use it).
+# Needs bash 4+. No process substitution (it runs under restricted shells too).
+set -uo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT" || exit 2
+
+MODE=full
+VERBOSE=0
+ONLY=""
+while [ $# -gt 0 ]; do
+	case "$1" in
+		--quick) MODE=quick ;;
+		--full) MODE=full ;;
+		-v|--verbose) VERBOSE=1 ;;
+		--only) shift; ONLY="${1:-}"; [ -n "$ONLY" ] || { echo "Usage: --only needs a regular expression" >&2; exit 2; } ;;
+		-h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+		*) echo "Unknown option: $1 (try --help)" >&2; exit 2 ;;
+	esac
+	shift
+done
+
+OUT="$ROOT/test-results"
+LOGS="$OUT/logs"
+rm -rf "$LOGS"
+mkdir -p "$LOGS"
+WORK="$(mktemp -d)"
+HTTP_PORT="${TEST_ALL_HTTP_PORT:-8080}"
+REDIS_PORT="${TEST_ALL_REDIS_PORT:-6379}"
+BASE_REF="${TEST_ALL_BASE:-origin/master}"
+REDIS_PID=""
+DEV_PID=""
+RUN_START="$(date +%s)"
+
+cleanup() {
+	[ -n "$DEV_PID" ] && kill "$DEV_PID" 2>/dev/null
+	[ -n "$REDIS_PID" ] && kill "$REDIS_PID" 2>/dev/null
+	rm -rf "$WORK"
+}
+trap cleanup EXIT
+trap 'echo; echo "Interrupted."; exit 130' INT TERM
+
+have() { command -v "$1" >/dev/null 2>&1; }
+
+# ------------------------------------------------------------------ results
+NAMES=()
+STATUS=()
+DURS=()
+NOTES=()
+record() { NAMES+=("$1"); STATUS+=("$2"); DURS+=("$3"); NOTES+=("$4"); }
+
+fmt_dur() {   # milliseconds -> "4.2s" or "2m05s"
+	local ms=$1
+	if [ "$ms" -lt 60000 ]; then
+		printf '%d.%ds' $((ms / 1000)) $(((ms % 1000) / 100))
+	else
+		printf '%dm%02ds' $((ms / 60000)) $(((ms % 60000) / 1000))
+	fi
+}
+
+now_ms() { date +%s%3N; }
+
+# skip NAME REASON
+skip() {
+	record "$1" SKIPPED "-" "$2"
+	printf '%-44s SKIPPED  %s\n' "$1" "$2"
+}
+
+# selected NAME QUICK(yes|no): whether a suite runs in this mode; records the SKIPPED row when not.
+selected() {
+	if [ -n "$ONLY" ] && ! grep -Eq -- "$ONLY" <<<"$1"; then skip "$1" "not selected by --only"; return 1; fi
+	if [ "$MODE" = quick ] && [ "$2" != yes ]; then skip "$1" "not in the --quick run"; return 1; fi
+	return 0
+}
+
+# run_suite NAME QUICK(yes|no) COMMAND [ARGS...]: runs the command (a function or a program) from the repository root
+# in a subshell, its output in test-results/logs/<name>.log; PASS on exit 0, FAIL otherwise.
+run_suite() {
+	local name="$1" quick="$2" log t0 t1 rc
+	shift 2
+	selected "$name" "$quick" || return 0
+	log="$LOGS/$(tr -c 'A-Za-z0-9._-' '_' <<<"$name" | sed 's/_*$//').log"
+	printf '%-44s ' "$name"
+	[ "$VERBOSE" = 1 ] && echo
+	t0="$(now_ms)"
+	if [ "$VERBOSE" = 1 ]; then
+		( cd "$ROOT" && "$@" ) 2>&1 | tee "$log"
+		rc=${PIPESTATUS[0]}
+	else
+		( cd "$ROOT" && "$@" ) >"$log" 2>&1 </dev/null
+		rc=$?
+	fi
+	t1="$(now_ms)"
+	if [ "$rc" -eq 0 ]; then
+		record "$name" PASS "$(fmt_dur $((t1 - t0)))" ""
+		[ "$VERBOSE" = 1 ] && printf '%-44s ' "$name"
+		printf 'PASS     %s\n' "$(fmt_dur $((t1 - t0)))"
+	else
+		record "$name" FAIL "$(fmt_dur $((t1 - t0)))" "exit $rc, log: test-results/logs/$(basename "$log")"
+		[ "$VERBOSE" = 1 ] && printf '%-44s ' "$name"
+		printf 'FAIL     %s (exit %s)\n' "$(fmt_dur $((t1 - t0)))" "$rc"
+		if [ "$VERBOSE" != 1 ]; then
+			echo "    --- last 40 lines of $(basename "$log") ---"
+			tail -n 40 "$log" | sed 's/^/    | /'
+			echo "    ---"
+		fi
+	fi
+}
+
+# ------------------------------------------------------------------ the suites
+PHP_ERR=(-d display_errors=1 -d error_reporting=-1)
+
+lint_php() {
+	local bin="$1" out rc
+	find . \( -name '*.php' -o -name '*.tpl' \) -not -path './.git/*' -not -path './test-results/*' -not -path '*/node_modules/*' -print0 > "$WORK/php-files"
+	echo "php -l with $("$bin" -r 'echo PHP_VERSION;') on $(tr -cd '\0' < "$WORK/php-files" | wc -c) files"
+	out="$(xargs -0 -n 1 -P 4 "$bin" -l < "$WORK/php-files" 2>&1)"
+	rc=$?
+	grep -v '^No syntax errors detected' <<<"$out" | grep -v '^$'
+	return "$rc"
+}
+
+php_selftest() { local bin="$1" script="$2"; shift 2; "$bin" "${PHP_ERR[@]}" "$script" "$@"; }
+
+shell_syntax() {
+	local f rc=0
+	for f in scripts/*.sh .github/ci/*.sh; do bash -n "$f" || rc=1; done
+	return "$rc"
+}
+
+shellcheck_all() { shellcheck -S warning scripts/*.sh .github/ci/*.sh; }
+
+python_compile() { python3 -m compileall -q analyzer scripts; }
+
+version_check() { bash scripts/version-check.sh "$BASE_REF" HEAD; }
+
+http_matrix() {
+	local rc=0 rows
+	bash scripts/guard-test.sh "http://127.0.0.1:$HTTP_PORT" > "$WORK/matrix.txt" || rc=$?
+	cat "$WORK/matrix.txt"
+	# Every row is asserted by the script itself; the row count guards against a script that silently stops printing cases.
+	rows="$(grep -cE '^[0-9]+[a-z]? ' "$WORK/matrix.txt")"
+	echo "matrix rows: $rows (at least 30 expected), guard-test.sh exit $rc"
+	[ "$rc" -eq 0 ] || return 1
+	[ "$rows" -ge 30 ] || { echo "FAIL: only $rows matrix rows"; return 1; }
+	grep -q 'All asserted rows gave the expected answer' "$WORK/matrix.txt" || { echo "FAIL: the closing line is missing"; return 1; }
+}
+
+browser_ok() {   # browser_ok chromium|firefox: Playwright can launch it
+	node -e "require('playwright')['$1'].launch().then(b => b.close()).then(() => process.exit(0), () => process.exit(1))" >/dev/null 2>&1
+}
+
+tree_unchanged() {
+	git status --porcelain > "$WORK/status-after"
+	git status --porcelain --ignored -- logs > "$WORK/logs-after"
+	if ! cmp -s "$WORK/status-before" "$WORK/status-after"; then
+		echo "FAIL: the suites changed the working tree (git status --porcelain before / after):"
+		diff "$WORK/status-before" "$WORK/status-after"
+		return 1
+	fi
+	if ! cmp -s "$WORK/logs-before" "$WORK/logs-after"; then
+		echo "FAIL: the suites wrote into logs/ (git status --porcelain --ignored -- logs before / after):"
+		diff "$WORK/logs-before" "$WORK/logs-after"
+		return 1
+	fi
+	echo "git status and logs/ are the same as before the run"
+}
+
+# ------------------------------------------------------------------ start
+echo "Bot Guard test run: $MODE, $(date -u '+%Y-%m-%d %H:%M UTC'), commit $(git rev-parse --short HEAD 2>/dev/null || echo unknown), VERSION $(tr -d '[:space:]' < VERSION)"
+echo "Logs: test-results/logs/   Summary: test-results/summary.txt"
+echo
+git status --porcelain > "$WORK/status-before"
+git status --porcelain --ignored -- logs > "$WORK/logs-before"
+
+# PHP versions: CI ran lint and the PHP self-tests on 8.0 (the declared floor), 8.3 and 8.5. Every installed version runs;
+# the CI versions that are not installed are listed as SKIPPED.
+PHP_BINS=()
+PHP_VERS=()
+for cand in php8.0 php8.1 php8.2 php8.3 php8.4 php8.5 php; do
+	have "$cand" || continue
+	v="$("$cand" -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;' 2>/dev/null)" || continue
+	dup=0
+	for seen in "${PHP_VERS[@]+"${PHP_VERS[@]}"}"; do [ "$seen" = "$v" ] && dup=1; done
+	[ "$dup" = 1 ] && continue
+	PHP_BINS+=("$cand")
+	PHP_VERS+=("$v")
+done
+PHP_MAIN=""
+for i in "${!PHP_VERS[@]}"; do [ "${PHP_VERS[$i]}" = 8.3 ] && PHP_MAIN="${PHP_BINS[$i]}"; done
+[ -z "$PHP_MAIN" ] && have php && PHP_MAIN=php
+
+# Redis on the default port, for the suites that expect one (the analyzer self-test, the identity check, the Redis cases of the
+# guard and panel self-tests). The end-to-end suites start their own private instances.
+REDIS_NOTE=""
+if have redis-cli && [ "$(redis-cli -h 127.0.0.1 -p "$REDIS_PORT" ping 2>/dev/null)" = PONG ]; then
+	echo "Redis: using the server that already answers on 127.0.0.1:$REDIS_PORT"
+elif have redis-server; then
+	redis-server --port "$REDIS_PORT" --bind 127.0.0.1 --save "" --appendonly no --dir "$WORK" > "$WORK/redis.log" 2>&1 &
+	REDIS_PID=$!
+	for _ in $(seq 1 50); do [ "$(redis-cli -h 127.0.0.1 -p "$REDIS_PORT" ping 2>/dev/null)" = PONG ] && break; sleep 0.1; done
+	if [ "$(redis-cli -h 127.0.0.1 -p "$REDIS_PORT" ping 2>/dev/null)" = PONG ]; then
+		echo "Redis: started a throw-away redis-server on 127.0.0.1:$REDIS_PORT"
+	else
+		REDIS_NOTE="redis-server did not start on port $REDIS_PORT"
+		echo "Redis: $REDIS_NOTE"; cat "$WORK/redis.log"
+	fi
+else
+	REDIS_NOTE="redis-server not installed"
+	echo "Redis: not installed"
+fi
+echo
+
+# ---- lint
+for ver in 8.0 8.3 8.5; do
+	found=0
+	for i in "${!PHP_VERS[@]}"; do [ "${PHP_VERS[$i]}" = "$ver" ] && found=1; done
+	[ "$found" = 1 ] || skip "php -l (PHP $ver)" "PHP $ver not installed"
+done
+for i in "${!PHP_VERS[@]}"; do run_suite "php -l (PHP ${PHP_VERS[$i]})" yes lint_php "${PHP_BINS[$i]}"; done
+
+if have python3; then run_suite "python compileall" yes python_compile; else skip "python compileall" "python3 not installed"; fi
+run_suite "shell syntax (bash -n)" yes shell_syntax
+if have shellcheck; then run_suite "shellcheck" yes shellcheck_all; else skip "shellcheck" "shellcheck not installed (apt-get install shellcheck)"; fi
+
+if ! git rev-parse --verify -q "$BASE_REF" >/dev/null; then
+	skip "version-check (VERSION, CHANGELOG)" "no $BASE_REF ref (git fetch origin master)"
+elif ! git merge-base "$BASE_REF" HEAD >/dev/null 2>&1; then
+	skip "version-check (VERSION, CHANGELOG)" "no merge base with $BASE_REF (shallow clone: git fetch --unshallow)"
+else
+	run_suite "version-check (VERSION, CHANGELOG)" yes version_check
+fi
+
+# ---- PHP self-tests, on every installed PHP version
+for ver in 8.0 8.3 8.5; do
+	found=0
+	for i in "${!PHP_VERS[@]}"; do [ "${PHP_VERS[$i]}" = "$ver" ] && found=1; done
+	[ "$found" = 1 ] || skip "PHP self-tests (PHP $ver)" "PHP $ver not installed"
+done
+for i in "${!PHP_VERS[@]}"; do
+	b="${PHP_BINS[$i]}"; v="${PHP_VERS[$i]}"
+	run_suite "guard self-test (PHP $v)" yes php_selftest "$b" scripts/guard-selftest.php
+	run_suite "panel self-test (PHP $v)" yes php_selftest "$b" scripts/panel-selftest.php
+	run_suite "logs pager self-test (PHP $v)" yes php_selftest "$b" scripts/logpage-selftest.php
+	if have redis-server; then
+		run_suite "redis self-test (PHP $v)" yes php_selftest "$b" scripts/redis-selftest.php
+	else
+		skip "redis self-test (PHP $v)" "redis-server not installed"
+	fi
+done
+if [ -n "$PHP_MAIN" ]; then
+	run_suite "reason-code docs up to date" yes "$PHP_MAIN" scripts/gen-reason-docs.php --check
+else
+	skip "reason-code docs up to date" "PHP not installed"
+fi
+
+# ---- shell self-tests
+run_suite "job status self-test" yes bash scripts/jobstatus-selftest.sh
+run_suite "logrotate self-test" yes bash scripts/logrotate-selftest.sh
+if have python3; then
+	run_suite "test harness self-test" yes bash scripts/harness-selftest.sh
+	run_suite "exposure-check self-test" yes bash scripts/exposure-check-selftest.sh
+else
+	skip "test harness self-test" "python3 not installed"
+	skip "exposure-check self-test" "python3 not installed"
+fi
+
+# ---- Python: CI ran the analyzer self-test (with the PHP / Python decision parity) on Python 3.9, 3.11 and 3.13.
+PY_BINS=()
+PY_VERS=()
+for cand in python3.9 python3.10 python3.11 python3.12 python3.13 python3.14 python3; do
+	have "$cand" || continue
+	v="$("$cand" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null)" || continue
+	dup=0
+	for seen in "${PY_VERS[@]+"${PY_VERS[@]}"}"; do [ "$seen" = "$v" ] && dup=1; done
+	[ "$dup" = 1 ] && continue
+	PY_BINS+=("$cand")
+	PY_VERS+=("$v")
+done
+for ver in 3.9 3.11 3.13; do
+	found=0
+	for i in "${!PY_VERS[@]}"; do [ "${PY_VERS[$i]}" = "$ver" ] && found=1; done
+	[ "$found" = 1 ] || skip "analyzer self-test (Python $ver)" "Python $ver not installed"
+done
+for i in "${!PY_VERS[@]}"; do
+	b="${PY_BINS[$i]}"; v="${PY_VERS[$i]}"
+	run_suite "access-log report self-test (Python $v)" yes "$b" -W error scripts/accesslog_selftest.py
+	if [ -n "$REDIS_NOTE" ]; then
+		skip "analyzer self-test (Python $v)" "$REDIS_NOTE"
+	elif ! "$b" -c 'import redis, numpy, sklearn' >/dev/null 2>&1; then
+		skip "analyzer self-test (Python $v)" "Python $v lacks the analyzer packages (pip install -r analyzer/requirements.txt)"
+	else
+		run_suite "analyzer self-test (Python $v)" no "$b" analyzer/selftest.py
+	fi
+done
+skip "Redis version matrix (5.0.14, 6.2.14, 7.4.1)" "only the installed redis-server ($(redis-server --version 2>/dev/null | sed -n 's/.*v=\([0-9.]*\).*/\1/p' || true)) is used here; CI built these from source"
+
+# ---- end-to-end suites (each starts its own PHP server and private Redis)
+e2e_needs_redis() {   # e2e_needs_redis NAME SCRIPT
+	if ! have redis-server; then skip "$1" "redis-server not installed"; else run_suite "$1" no bash "$2"; fi
+}
+e2e_needs_redis "rules end to end" scripts/rules-e2e.sh
+e2e_needs_redis "pipeline end to end" scripts/e2e-pipeline.sh
+e2e_needs_redis "observe tokens end to end" scripts/observe-e2e.sh
+run_suite "data migration end to end" no bash scripts/data-migration-e2e.sh
+run_suite "in-panel updater end to end" no bash scripts/update-e2e.sh
+# The previous release comes out of git history: the newest commit whose VERSION differs from this tree's.
+PREV_FOUND=""
+CUR_VERSION="$(tr -d '[:space:]' < VERSION)"
+for c in $(git log --format=%H -- VERSION 2>/dev/null); do
+	pv="$(git show "$c:VERSION" 2>/dev/null | tr -d '[:space:]')"
+	if [ -n "$pv" ] && [ "$pv" != "$CUR_VERSION" ]; then PREV_FOUND="$pv"; break; fi
+done
+if [ -n "$PREV_FOUND" ]; then
+	run_suite "update from previous release ($PREV_FOUND)" no bash scripts/update-prev-e2e.sh
+else
+	skip "update from previous release" "no earlier release in the git history (shallow clone: git fetch --unshallow)"
+fi
+
+# ---- HTTP: the dev router, the matrix, byte identity, monitor mode
+if selected "HTTP matrix (dev router)" no; then
+	if [ -n "$REDIS_NOTE" ]; then
+		skip "HTTP matrix (dev router)" "$REDIS_NOTE"
+		skip "byte identity, guard on / off" "$REDIS_NOTE"
+	elif curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$HTTP_PORT/" 2>/dev/null; then
+		record "HTTP matrix (dev router)" FAIL "-" "port $HTTP_PORT is already in use (set TEST_ALL_HTTP_PORT)"
+		echo "HTTP matrix (dev router)                     FAIL     port $HTTP_PORT is already in use (set TEST_ALL_HTTP_PORT)"
+		skip "byte identity, guard on / off" "the dev router could not start"
+	else
+		"$PHP_MAIN" -S "127.0.0.1:$HTTP_PORT" scripts/dev-router.php > "$WORK/dev-router.log" 2>&1 &
+		DEV_PID=$!
+		for _ in $(seq 1 50); do curl -s -o /dev/null --max-time 1 "http://127.0.0.1:$HTTP_PORT/" 2>/dev/null && break; sleep 0.1; done
+		run_suite "HTTP matrix (dev router)" no http_matrix
+		run_suite "byte identity, guard on / off" no bash scripts/identity-check.sh "http://127.0.0.1:$HTTP_PORT"
+		kill "$DEV_PID" 2>/dev/null; wait "$DEV_PID" 2>/dev/null; DEV_PID=""
+	fi
+elif selected "byte identity, guard on / off" no; then
+	skip "byte identity, guard on / off" "needs the dev router of the HTTP matrix (select both)"
+fi
+run_suite "monitor mode is inert" no bash scripts/monitor-check.sh
+
+# ---- real browsers (Playwright)
+if ! have node; then
+	PW_NOTE="node not installed"
+elif ! node -e "require('playwright')" >/dev/null 2>&1; then
+	PW_NOTE="Playwright not installed (npm i playwright, or set NODE_PATH)"
+else
+	PW_NOTE=""
+fi
+for br in chromium firefox; do
+	name="browser challenge, http and https ($br)"
+	if [ -n "$PW_NOTE" ]; then skip "$name" "$PW_NOTE"
+	elif ! selected "$name" no; then :
+	elif ! browser_ok "$br"; then skip "$name" "Playwright $br is not installed (npx playwright install $br)"
+	else
+		run_suite "$name" no node scripts/browser-test.js "$br"
+	fi
+done
+name="panel layout + UX in Chromium (1600 / 390 / 360 px)"
+if [ -n "$PW_NOTE" ]; then skip "$name" "$PW_NOTE"
+elif ! selected "$name" no; then :
+elif ! browser_ok chromium; then skip "$name" "Playwright chromium is not installed"
+else run_suite "$name" no bash scripts/panel-layout-test.sh
+fi
+
+# ---- real web servers: .github/ci/webserver-test.sh installs and reconfigures a system web server, so it runs here only
+# where that server is already installed and the run has root.
+for srv in apache ols; do
+	if [ "$srv" = apache ]; then label="Apache 2.4 + mod_php"; bin=apache2; else label="OpenLiteSpeed"; bin=/usr/local/lsws/bin/lswsctrl; fi
+	name="real web server: $label"
+	if ! have "$bin" && [ ! -x "$bin" ]; then skip "$name" "$label not installed"
+	elif [ "$(id -u)" != 0 ]; then skip "$name" "needs root (sudo bash .github/ci/webserver-test.sh $srv)"
+	else run_suite "$name" no bash .github/ci/webserver-test.sh "$srv"
+	fi
+done
+
+# ---- last: nothing was written into the repository
+run_suite "working tree unchanged by the suites" yes tree_unchanged
+
+# ------------------------------------------------------------------ summary
+summary() {
+	local i w=5 pass=0 fail=0 skipped=0 total
+	for i in "${!NAMES[@]}"; do [ "${#NAMES[$i]}" -gt "$w" ] && w=${#NAMES[$i]}; done
+	for i in "${!STATUS[@]}"; do
+		case "${STATUS[$i]}" in PASS) pass=$((pass + 1)) ;; FAIL) fail=$((fail + 1)) ;; *) skipped=$((skipped + 1)) ;; esac
+	done
+	total=$(( $(date +%s) - RUN_START ))
+	echo "Bot Guard test summary"
+	echo "Run: $MODE, $(date -u '+%Y-%m-%d %H:%M UTC'), commit $(git rev-parse --short HEAD 2>/dev/null || echo unknown), VERSION $(tr -d '[:space:]' < VERSION), $(fmt_dur $((total * 1000))) in all"
+	echo
+	printf "%-${w}s  %-7s  %8s  %s\n" "Suite" "Result" "Duration" "Notes"
+	printf "%-${w}s  %-7s  %8s  %s\n" "$(printf '%*s' "$w" '' | tr ' ' '-')" "-------" "--------" "-----"
+	for i in "${!NAMES[@]}"; do
+		printf "%-${w}s  %-7s  %8s  %s\n" "${NAMES[$i]}" "${STATUS[$i]}" "${DURS[$i]}" "${NOTES[$i]}"
+	done
+	echo
+	echo "Totals: $pass PASS, $fail FAIL, $skipped SKIPPED (a SKIPPED suite did not run and is not a pass)."
+	if [ "$fail" -gt 0 ]; then echo "Result: FAIL"; else echo "Result: no failures"; fi
+}
+echo
+summary | tee "$OUT/summary.txt"
+for s in "${STATUS[@]}"; do [ "$s" = FAIL ] && exit 1; done
+exit 0
