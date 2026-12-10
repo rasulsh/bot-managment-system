@@ -112,7 +112,8 @@ function gp_ipl_expiry($comment) {
 }
 
 // A source text -> array(entries, bad). entries: parsed entries with 'line' (and 'exp', the expiry timestamp, when the comment has
-// one); bad: array(array(line, text)). Handles a BOM, CRLF, # comments, blank lines and an optional CSV first column.
+// one, and 'c', the text after # as written, when there is one); bad: array(array(line, text)). Handles a BOM, CRLF, # comments,
+// blank lines and an optional CSV first column.
 function gp_ipl_parse_text($text) {
 	if (strncmp($text, "\xEF\xBB\xBF", 3) === 0) { $text = substr($text, 3); }
 	$entries = array();
@@ -130,7 +131,13 @@ function gp_ipl_parse_text($text) {
 		$en = gp_ipl_parse_entry($token);
 		$exp = gp_ipl_expiry($comment);
 		if ($en === null || !$exp[1]) { $bad[] = array($n, substr($line, 0, 80)); }
-		else { $en['line'] = $n; if ($exp[0] > 0) { $en['exp'] = $exp[0]; } $entries[] = $en; }
+		else {
+			$en['line'] = $n;
+			if ($exp[0] > 0) { $en['exp'] = $exp[0]; }
+			$c = trim($comment);
+			if ($c !== '') { $en['c'] = $c; }   // the comment as written (expiry included), so a save writes it back unchanged
+			$entries[] = $en;
+		}
 		if ($n >= GP_IPL_MAX_LINES) { break; }
 	}
 	return array($entries, $bad);
@@ -615,8 +622,11 @@ function gp_ipl_editor_lines() {
 
 function gp_ipl_edit_modes() { return array('replace', 'add', 'remove'); }
 
-// The line a source file keeps for an entry: its canonical text and, when it has one, its expiry (so a saved list keeps `# expires=`).
+// The line a source file keeps for an entry: its canonical text and its comment exactly as written (`# expires=2026-11-30`, `# customer
+// A`), so opening the editor and saving changes nothing (2026.11.52; before, the expiry was rewritten as `expires=<date>T<time>` and any
+// other comment text was dropped). An entry with an expiry but no kept comment text gets the normalised expiry.
 function gp_ipl_entry_line(array $en) {
+	if (isset($en['c']) && $en['c'] !== '') { return gp_ipl_entry_text($en) . '  # ' . $en['c']; }
 	return gp_ipl_entry_text($en) . (!empty($en['exp']) ? '  # expires=' . gmdate('Y-m-d\TH:i', (int)$en['exp']) : '');
 }
 
@@ -640,7 +650,11 @@ function gp_ipl_apply(array $current, array $incoming, $mode) {
 	$inc = array();
 	foreach ($incoming as $en) { $inc[gp_ipl_entry_text($en)] = $en; }
 	if ($mode === 'remove') { $res = array_diff_key($cur, $inc); }
-	elseif ($mode === 'add') { $res = $cur; foreach ($inc as $k => $en) { $res[$k] = $en; } }
+	elseif ($mode === 'add') {
+		// A bare line for an entry the list already has keeps that entry (and its comment); a line with its own comment replaces it.
+		$res = $cur;
+		foreach ($inc as $k => $en) { if (!isset($res[$k]) || isset($en['c'])) { $res[$k] = $en; } }
+	}
 	else { $res = $inc; }
 	return array(array_values($res), array_keys(array_diff_key($res, $cur)), array_keys(array_diff_key($cur, $res)), count(array_intersect_key($res, $cur)));
 }

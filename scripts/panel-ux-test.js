@@ -265,7 +265,9 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		await page.goto(ROOT + '?r=iplists&edit=hosting-ranges#ipl-editor');
 		const ed = await page.evaluate(() => ({ text: document.querySelector('textarea[name=text]').value, modes: Array.prototype.map.call(document.querySelectorAll('input[name=edit_mode]'), (i) => i.value + (i.checked ? '*' : '')).join(','),
 			preview: !!document.querySelector('[data-ipl=preview-btn]'), save: !!document.querySelector('button[name=do][value=save]'), force: (document.querySelector('[data-ipl=force]') || {}).closest ? document.querySelector('[data-ipl=force]').closest('label').innerText.trim() : '', confirm: !!document.querySelector('input[name=force_confirm]') }));
-		check(T('editor: the list\'s current entries are in the box, three modes with Add these preselected, a Preview button and no direct Save'), /198\.51\.100\.0\/24/.test(ed.text) && /203\.0\.113\.0\/28/.test(ed.text) && ed.modes === 'add*,replace,remove' && ed.preview && !ed.save, JSON.stringify(ed));
+		// Replace all is preselected while the box holds the whole list (2026.11.51): a line deleted from the box is removed. With Add these
+		// preselected (2026.11.42 to 2026.11.50) a deleted line stayed in the list.
+		check(T('editor: the list\'s current entries are in the box, three modes with Replace all preselected, a Preview button and no direct Save'), /198\.51\.100\.0\/24/.test(ed.text) && /203\.0\.113\.0\/28/.test(ed.text) && ed.modes === 'add,replace*,remove' && ed.preview && !ed.save, JSON.stringify(ed));
 		check(T('editor: the safety-caps checkbox is "Keep entries the safety caps would drop" with the typed confirmation field'), /Keep entries the safety caps would drop/.test(ed.force) && ed.confirm, ed.force);
 		await page.fill('textarea[name=text]', '198.51.100.0/24\n203.0.113.0/28\n203.0.113.99\n');
 		await Promise.all([page.waitForNavigation(), page.click('[data-ipl=preview-btn]')]);
@@ -527,13 +529,34 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			// F-5 (D4): Replace all with an empty box empties the list, only after the preview that says in red how many entries go.
 			await page.goto(ROOT + '?r=iplists&new=1&type=block#ipl-editor');
 			await page.fill('#panel-ipl-editor input[name=name]', 'P2 empty me');
-			await page.fill('#panel-ipl-editor textarea[name=text]', '198.18.7.1\n198.18.7.2\n198.18.7.3\n');
+			await page.fill('#panel-ipl-editor textarea[name=text]', '198.18.7.1  # expires=2099-11-30\n198.18.7.2\n198.18.7.3  # customer A, ticket 4711\n');
 			await Promise.all([page.waitForNavigation(), page.click('#panel-ipl-editor button[name=do][value=save]')]);
 			await page.goto(ROOT + '?r=iplists');
 			const editHref = await page.evaluate(() => { const row = Array.prototype.find.call(document.querySelectorAll('main tr, main .gp-row'), (r) => /P2 empty me/.test(r.innerText)); const a = row && row.querySelector('a[href*="edit="]'); return a ? a.getAttribute('href') : ''; });
 			if (editHref) {
+				// A line deleted from the prefilled box is removed from the list (Replace all is preselected; it used to be Add these,
+				// where the deleted line silently stayed).
+				// Round trip: open Edit, change nothing, Preview, Confirm: the expiry and the comment are back in the box exactly as typed.
+				const rtText = '198.18.7.1  # expires=2099-11-30\n198.18.7.2\n198.18.7.3  # customer A, ticket 4711\n';
 				await page.goto(new URL(editHref, ROOT).toString());
-				await page.check('#panel-ipl-editor input[name=edit_mode][value=replace]');
+				const rtBox0 = await page.inputValue('#panel-ipl-editor textarea[name=text]');
+				await Promise.all([page.waitForNavigation(), page.click('[data-ipl=preview-btn]')]);
+				const rtPv = (await page.evaluate(() => (document.querySelector('[data-ipl=diff-counts]') || { innerText: '' }).innerText)).replace(/\s+/g, ' ');
+				await Promise.all([page.waitForNavigation(), page.click('#panel-ipl-editor button[name=do][value=save]')]);
+				await page.goto(new URL(editHref, ROOT).toString());
+				const rtBox1 = await page.inputValue('#panel-ipl-editor textarea[name=text]');
+				check(T('IP lists: Edit, no change, Preview, Confirm keeps "# expires=" and a per-entry comment exactly as typed (Added 0, Removed 0)'),
+					rtBox0 === rtText && rtBox1 === rtText && /Added: 0/.test(rtPv) && /Removed: 0/.test(rtPv), JSON.stringify([rtBox0, rtPv, rtBox1]));
+				await page.goto(new URL(editHref, ROOT).toString());
+				const mode0 = await page.evaluate(() => (document.querySelector('#panel-ipl-editor input[name=edit_mode]:checked') || {}).value);
+				await page.fill('#panel-ipl-editor textarea[name=text]', (await page.inputValue('#panel-ipl-editor textarea[name=text]')).replace('198.18.7.2\n', ''));
+				await Promise.all([page.waitForNavigation(), page.click('[data-ipl=preview-btn]')]);
+				const del = (await page.evaluate(() => (document.querySelector('[data-ipl=diff-counts]') || { innerText: '' }).innerText)).replace(/\s+/g, ' ');
+				await Promise.all([page.waitForNavigation(), page.click('#panel-ipl-editor button[name=do][value=save]')]);
+				await page.goto(new URL(editHref, ROOT).toString());
+				const afterDel = await page.inputValue('#panel-ipl-editor textarea[name=text]');
+				check(T('IP lists: the editor opens in Replace all, and a line deleted from the box is removed after the preview (Removed: 1) and Confirm; the other lines keep their expiry and comment'),
+					mode0 === 'replace' && /Removed: 1/.test(del) && afterDel === '198.18.7.1  # expires=2099-11-30\n198.18.7.3  # customer A, ticket 4711\n', JSON.stringify([mode0, del, afterDel]));
 				await page.fill('#panel-ipl-editor textarea[name=text]', '');
 				await Promise.all([page.waitForNavigation(), page.click('[data-ipl=preview-btn]')]);
 				const red = await page.evaluate(() => { const e = document.querySelector('[data-ipl=remove-all]'); return e ? { t: e.innerText, c: getComputedStyle(e).color } : null; });
@@ -541,7 +564,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				await Promise.all([page.waitForNavigation(), page.click('#panel-ipl-editor button[name=do][value=save]')]);
 				await page.goto(new URL(editHref, ROOT).toString());
 				const left = await page.inputValue('#panel-ipl-editor textarea[name=text]');
-				check(T('IP lists: Replace all with an empty box shows "Removes all 3 entries" in red, and Confirm empties the list (F-5, D4)'), !!red && /Removes all 3 entries/.test(red.t) && left.trim() === '', JSON.stringify([red, left]));
+				check(T('IP lists: Replace all with an empty box shows "Removes all 2 entries" in red, and Confirm empties the list (F-5, D4)'), !!red && /Removes all 2 entries/.test(red.t) && left.trim() === '', JSON.stringify([red, left]));
 			} else {
 				check(T('IP lists: the new test list is listed with an Edit link (F-5)'), false, 'no edit link for "P2 empty me"');
 			}

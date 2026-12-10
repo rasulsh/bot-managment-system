@@ -598,7 +598,11 @@ switch ($gp_route) {
 			// The editor opens with the list's current entries in the box (one per line, with their expiry), unless the list is too big for a box.
 			$iedit = gp_ipl_find($istate['lists'], $_GET['edit']);
 			if ($iedit) { $iedit['base_version'] = gp_ipl_version($iedit); }
-			if ($iedit) { $et = gp_ipl_editor_text($iedit['id'], gp_ipl_editor_lines()); $iedit['text'] = (string)$et[0]; $iedit['text_big'] = $et[0] === null; $iedit['text_lines'] = $et[1]; $iedit['edit_mode'] = 'add'; }
+			if ($iedit) { $et = gp_ipl_editor_text($iedit['id'], gp_ipl_editor_lines()); $iedit['text'] = (string)$et[0]; $iedit['text_big'] = $et[0] === null; $iedit['text_lines'] = $et[1];
+				// The box holds the whole list, so it opens in Replace all: a line deleted from the box is removed (after the preview and
+				// Confirm). In Add these a deleted line was simply not added again, and the entry stayed. A list too big to show, or an
+				// empty one, opens with an empty box in Add these.
+				$iedit['edit_mode'] = ($iedit['text_big'] || $iedit['text'] === '') ? 'add' : 'replace'; }
 		}
 		elseif (isset($_GET['new'])) { $iedit = array('id' => '', 'name' => '', 'type' => (($_GET['type'] ?? '') === 'allow' ? 'allow' : 'block'), 'mode' => 'monitor', 'enabled' => true, 'force' => false, 'note' => '', 'text' => ''); }
 		$eid = isset($entry_keep) ? $entry_keep[0] : (isset($_GET['list']) && is_string($_GET['list']) ? $_GET['list'] : '');
