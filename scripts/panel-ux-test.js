@@ -529,13 +529,24 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			// F-5 (D4): Replace all with an empty box empties the list, only after the preview that says in red how many entries go.
 			await page.goto(ROOT + '?r=iplists&new=1&type=block#ipl-editor');
 			await page.fill('#panel-ipl-editor input[name=name]', 'P2 empty me');
-			await page.fill('#panel-ipl-editor textarea[name=text]', '198.18.7.1\n198.18.7.2\n198.18.7.3\n');
+			await page.fill('#panel-ipl-editor textarea[name=text]', '198.18.7.1  # expires=2099-11-30\n198.18.7.2\n198.18.7.3  # customer A, ticket 4711\n');
 			await Promise.all([page.waitForNavigation(), page.click('#panel-ipl-editor button[name=do][value=save]')]);
 			await page.goto(ROOT + '?r=iplists');
 			const editHref = await page.evaluate(() => { const row = Array.prototype.find.call(document.querySelectorAll('main tr, main .gp-row'), (r) => /P2 empty me/.test(r.innerText)); const a = row && row.querySelector('a[href*="edit="]'); return a ? a.getAttribute('href') : ''; });
 			if (editHref) {
 				// A line deleted from the prefilled box is removed from the list (Replace all is preselected; it used to be Add these,
 				// where the deleted line silently stayed).
+				// Round trip: open Edit, change nothing, Preview, Confirm: the expiry and the comment are back in the box exactly as typed.
+				const rtText = '198.18.7.1  # expires=2099-11-30\n198.18.7.2\n198.18.7.3  # customer A, ticket 4711\n';
+				await page.goto(new URL(editHref, ROOT).toString());
+				const rtBox0 = await page.inputValue('#panel-ipl-editor textarea[name=text]');
+				await Promise.all([page.waitForNavigation(), page.click('[data-ipl=preview-btn]')]);
+				const rtPv = (await page.evaluate(() => (document.querySelector('[data-ipl=diff-counts]') || { innerText: '' }).innerText)).replace(/\s+/g, ' ');
+				await Promise.all([page.waitForNavigation(), page.click('#panel-ipl-editor button[name=do][value=save]')]);
+				await page.goto(new URL(editHref, ROOT).toString());
+				const rtBox1 = await page.inputValue('#panel-ipl-editor textarea[name=text]');
+				check(T('IP lists: Edit, no change, Preview, Confirm keeps "# expires=" and a per-entry comment exactly as typed (Added 0, Removed 0)'),
+					rtBox0 === rtText && rtBox1 === rtText && /Added: 0/.test(rtPv) && /Removed: 0/.test(rtPv), JSON.stringify([rtBox0, rtPv, rtBox1]));
 				await page.goto(new URL(editHref, ROOT).toString());
 				const mode0 = await page.evaluate(() => (document.querySelector('#panel-ipl-editor input[name=edit_mode]:checked') || {}).value);
 				await page.fill('#panel-ipl-editor textarea[name=text]', (await page.inputValue('#panel-ipl-editor textarea[name=text]')).replace('198.18.7.2\n', ''));
@@ -544,8 +555,8 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				await Promise.all([page.waitForNavigation(), page.click('#panel-ipl-editor button[name=do][value=save]')]);
 				await page.goto(new URL(editHref, ROOT).toString());
 				const afterDel = await page.inputValue('#panel-ipl-editor textarea[name=text]');
-				check(T('IP lists: the editor opens in Replace all, and a line deleted from the box is removed after the preview (Removed: 1) and Confirm'),
-					mode0 === 'replace' && /Removed: 1/.test(del) && afterDel === '198.18.7.1\n198.18.7.3\n', JSON.stringify([mode0, del, afterDel]));
+				check(T('IP lists: the editor opens in Replace all, and a line deleted from the box is removed after the preview (Removed: 1) and Confirm; the other lines keep their expiry and comment'),
+					mode0 === 'replace' && /Removed: 1/.test(del) && afterDel === '198.18.7.1  # expires=2099-11-30\n198.18.7.3  # customer A, ticket 4711\n', JSON.stringify([mode0, del, afterDel]));
 				await page.fill('#panel-ipl-editor textarea[name=text]', '');
 				await Promise.all([page.waitForNavigation(), page.click('[data-ipl=preview-btn]')]);
 				const red = await page.evaluate(() => { const e = document.querySelector('[data-ipl=remove-all]'); return e ? { t: e.innerText, c: getComputedStyle(e).color } : null; });

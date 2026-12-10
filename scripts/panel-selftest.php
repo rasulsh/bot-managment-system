@@ -2965,8 +2965,9 @@ t_ok('editor: "Keep entries the safety caps would drop" needs the list name type
 	!$em_f1['ok'] && $em_f1['msg'] === 'ipl_force_unconfirmed' && isset($em_f1['errors']['force']) && !$em_f2['ok'] && $em_f2['msg'] === 'ipl_force_unconfirmed' && $em_f3['ok'] && $em_src() === "64.0.0.0/4\n");
 $em(array('edit_mode' => 'replace', 'text' => "203.0.113.9  # expires=2099-01-01\n203.0.113.10  # expires=2099-01-02T10:30\n203.0.113.11\n"));
 $em_exp = $em_src();
-t_ok('editor: an `# expires=` comment survives a save (it used to be dropped, making a temporary entry permanent) and loads back into the box as it was saved',
-	strpos($em_exp, "203.0.113.9  # expires=2099-01-02T00:00\n") === 0 && strpos($em_exp, "203.0.113.10  # expires=2099-01-02T10:30\n") !== false && strpos($em_exp, "203.0.113.11\n") !== false
+// Since 2026.11.52 the comment is kept as written; up to 2026.11.51 it was rewritten as the normalised expiry ("2099-01-02T00:00").
+t_ok('editor: an `# expires=` comment survives a save as written (it used to be dropped, making a temporary entry permanent) and loads back into the box as it was saved',
+	strpos($em_exp, "203.0.113.9  # expires=2099-01-01\n") === 0 && strpos($em_exp, "203.0.113.10  # expires=2099-01-02T10:30\n") !== false && strpos($em_exp, "203.0.113.11\n") !== false
 	&& gp_ipl_editor_text('second')[0] === $em_exp && gp_ipl_editor_text('second')[1] === 3
 	&& gp_ipl_parse_text($em_exp)[0][0]['exp'] === gp_ipl_parse_text("203.0.113.9 # expires=2099-01-01\n")[0][0]['exp']);
 t_ok('editor: a list over the editor limit is not loaded into the box (null) and says how many entries it has; the limit is configurable within 100..100000',
@@ -3000,6 +3001,29 @@ $f5c = $em(array('edit_mode' => 'replace', 'text' => '', 'do' => 'save', 'pendin
 t_ok('F-5: Confirm of that preview empties the list', $f5c['ok'] && $em_src() === '');
 $em(array('edit_mode' => 'replace', 'text' => "192.0.2.128/25\n"));
 t_ok('F-5: Add with an empty box and a form without the modes still change only the settings', $em(array('edit_mode' => 'add', 'text' => ''))['ok'] && $em(array('text' => ''))['ok'] && $em_src() === "192.0.2.128/25\n");
+// Round trip in Replace all (2026.11.52, the editor opens in Replace all): what the box shows for a list with expiries and per-entry
+// comments, sent back unchanged, leaves the source file byte for byte as it was; deleting another line removes only that line. The
+// comment after # is kept as written (not rewritten to the normalised expiry, and not dropped).
+$rt_before = $em_src();
+$rt_in = "198.51.100.20  # expires=2027-11-30\n198.51.100.21  # customer A, ticket 4711\n198.51.100.22  # expires=2027-12-01T14:30 office move\n198.51.100.23\n2001:db8::/48  # lab\n";
+$rt0 = $em(array('edit_mode' => 'replace', 'text' => $rt_in));
+$rt_src0 = $em_src();
+$rt_box = gp_ipl_editor_text('second')[0];
+$rt1 = $em(array('edit_mode' => 'replace', 'text' => $rt_box));
+$rt_src1 = $em_src();
+$rt2 = $em(array('edit_mode' => 'replace', 'text' => str_replace("198.51.100.23\n", '', (string)gp_ipl_editor_text('second')[0])));
+$rt_src2 = $em_src();
+$rt_ent = array(); foreach (gp_ipl_parse_text($rt_src2)[0] as $en) { $rt_ent[gp_ipl_entry_text($en)] = $en['exp'] ?? 0; }
+t_ok('editor round trip (Replace all): the saved file keeps "# expires=..." and per-entry comments as written, opening Edit and confirming without a change leaves it byte for byte, and deleting one line removes only that line (expiries still in force)',
+	$rt0['ok'] && $rt_src0 === $rt_in && $rt_box === $rt_in && $rt1['ok'] && $rt1['diff']['removed_n'] === 0 && $rt1['diff']['added_n'] === 0 && $rt_src1 === $rt_in
+	&& $rt2['ok'] && $rt2['diff']['removed_n'] === 1 && $rt_src2 === str_replace("198.51.100.23\n", '', $rt_in)
+	&& $rt_ent['198.51.100.20'] === gmmktime(0, 0, 0, 12, 1, 2027) && $rt_ent['198.51.100.22'] === gmmktime(14, 30, 0, 12, 1, 2027) && $rt_ent['198.51.100.21'] === 0,
+	json_encode(array($rt_src0, $rt_box, $rt_src1, $rt_src2)));
+// Add these and the Entries tab keep the comment of an entry that is already in the list (a bare line does not wipe it).
+$rt3 = $em(array('edit_mode' => 'add', 'text' => "198.51.100.21\n198.51.100.30  # new one\n"));
+t_ok('editor (Add these): adding an address that is already in the list keeps its comment; a new line keeps its own',
+	$rt3['ok'] && strpos($em_src(), "198.51.100.21  # customer A, ticket 4711\n") !== false && strpos($em_src(), "198.51.100.30  # new one\n") !== false, json_encode($em_src()));
+$em(array('edit_mode' => 'replace', 'text' => $rt_before));   // put back what the F-8 tests below expect
 // F-8 for lists: the editor carries base_version (the list's settings and its file); a save over a list that changed since is refused.
 $f8l = $em(array('edit_mode' => 'add', 'text' => "203.0.113.77\n", 'do' => 'save', 'base_version' => '0000000000000000'));
 t_ok('F-8 lists: a save over a list changed since the page opened is refused (ipl_changed_elsewhere), the typed text kept, the version now in force in the draft, nothing written',
