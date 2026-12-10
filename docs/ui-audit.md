@@ -345,7 +345,7 @@ The columns check four behaviours:
 
 ### F-5 · IP lists › Editor · "Replace all" with an empty box keeps the entries; deleting a line in the prefilled box removes nothing · Medium
 
-**Fixed in P2 (2026.11.51).** See [ui-roadmap.md](ui-roadmap.md#p2-forms).
+**Fixed in P2 (2026.11.51).** See [ui-roadmap.md](ui-roadmap.md#p2-forms). Both halves: an empty *Replace all* box empties the list (D4), and the editor opens in *Replace all* while the box holds the whole list, so a deleted line is removed (reported by the operator after P2 was opened).
 - **Evidence:**
   - A blank box means "no text" (`iplists.php:698`), so the entries are not touched (`:753`, `:760`), while the help says "the list becomes
     exactly the lines in the box" (`lang.php:1341-1342`).
