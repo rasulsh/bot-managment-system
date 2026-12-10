@@ -38,42 +38,23 @@ $ipl_problems = count($errors) + ($report ? (int)$report['invalid_n'] + (int)$re
 gp_tabs_begin('ipl', $it, $sv ? array('editor' => $ipl_problems > 0 ? $ipl_problems : -1) : (!empty($feed_save) && !$feed_save['ok'] ? array('feeds' => max(1, count($feed_save['errors']))) : (isset($entry_keep) && $entry_keep !== null ? array('entries' => 1) : array())));
 gp_tab_begin('ipl', 'lists', $it['lists']);
 ?>
-<div class="gp-card">
-	<div class="gp-card-title"><?= gp_e(gp_t('ipl_list')) ?> <span class="gp-card-sub"><?= gp_num(count($visible)) ?> / <?= gp_num(count($all)) ?></span></div>
-	<?php
-	$lflt = array('name' => array('ipl_f_name', 'has', array(), 'ipl_filter_name'), 'type' => array('ipl_f_type', 'is', array('allow', 'block'), 'ipl_type'),
-		'mode' => array('ipl_f_mode', 'is', array('enforce', 'monitor'), 'ipl_mode'), 'status' => array('ipl_f_status', 'is', array('enabled', 'disabled'), 'ipl_enabled'));
-	$lchips = gp_filter_chips($filter, array_map(function ($d) { return gp_t($d[0]); }, $lflt),
-		array_map(function ($d) { return $d[1] === 'has' ? 'text' : 'choice'; }, $lflt),
-		function ($q) { return 'index.php?' . http_build_query(array_merge(array('r' => 'iplists'), $q)); });
-	?>
-	<form method="get" action="index.php" class="gp-form">
-		<input type="hidden" name="r" value="iplists">
-		<div class="gp-filters gp-filters-3">
-			<?php foreach ($lflt as $fk => $fd): $fv = isset($filter[$fk]) ? $filter[$fk] : null; ?>
-			<div class="gp-field">
-				<label class="gp-label" for="lf-<?= gp_e($fk) ?>"><?= gp_e(gp_t($fd[0])) ?><?= gp_tip($fd[3]) ?></label>
-				<div class="gp-fgroup">
-					<?= gp_filter_op_select($fk, $fv, $fd[1]) ?>
-					<?= gp_multi_input('lf-' . $fk, $fk, gp_filter_text($fv), (array)$fd[2]) ?>
-				</div>
-			</div>
-			<?php endforeach; ?>
-		</div>
-		<div class="gp-row-head">
-			<button class="gp-btn gp-btn-ghost" type="submit"><?= gp_e(gp_t('filter')) ?></button>
-			<a class="gp-btn gp-btn-ghost" href="index.php?r=iplists"><?= gp_e(gp_t('reset')) ?></a>
-			<?php if ($can_edit): ?>
+<?php ob_start(); if ($can_edit): ?>
 			<a class="gp-btn gp-btn-danger" href="index.php?r=iplists&amp;new=1&amp;type=block#ipl-editor"><?= gp_e(gp_t('ipl_new_block')) ?></a>
 			<a class="gp-btn gp-btn-info" href="index.php?r=iplists&amp;new=1&amp;type=allow#ipl-editor"><?= gp_e(gp_t('ipl_new_allow')) ?></a>
-			<?php endif; ?>
-		</div>
-		<?= gp_filter_chips_html($lchips) ?>
-	</form>
+<?php endif; $ipl_tools = ob_get_clean(); ?>
+<?php // FL-12: the Status words are the table's own (On / Off); the values in the URL stay enabled / disabled. ?>
+<?= gp_filter_form_html('iplists', array(
+	'name' => array('ipl_f_name', 'has', array(), 'ipl_filter_name'),
+	'type' => array('ipl_f_type', 'is', array('allow' => gp_t('ipl_type_allow'), 'block' => gp_t('ipl_type_block')), 'ipl_type', 'select'),
+	'mode' => array('ipl_f_mode', 'is', array('enforce' => gp_t('rules_mode_enforce'), 'monitor' => gp_t('rules_mode_monitor')), 'ipl_mode', 'select'),
+	'status' => array('ipl_f_status', 'is', array('enabled' => gp_t('on'), 'disabled' => gp_t('off')), 'ipl_enabled', 'select')),
+	$filter, array(), array(), array('tools' => $ipl_tools, 'id' => 'fbar-ipl-lists')) ?>
+<div class="gp-card">
+	<div class="gp-card-title"><?= gp_e(gp_t('ipl_list')) ?> <span class="gp-card-sub"><?= gp_num(count($visible)) ?> / <?= gp_num(count($all)) ?></span></div>
 	<?= gp_msg('ipl-lists') ?>
 	<?php if ($pending): ?><div class="gp-note"><?= gp_e(gp_t('ipl_pending')) ?></div><?php endif; ?>
 	<?php if (!$visible): ?>
-		<p class="gp-help"><?= gp_e(gp_t($all ? 'no_results' : 'ipl_empty')) ?></p>
+		<p class="gp-help" data-ipl="lists-empty"><?= gp_e(gp_t(!$all ? 'ipl_empty' : ($filter ? 'flt_no_match' : 'no_results'))) ?></p>
 	<?php else: ?>
 	<div class="gp-table-wrap">
 	<table class="gp-table">
@@ -263,37 +244,23 @@ gp_tab_begin('ipl', 'lists', $it['lists']);
 <?php endif; ?>
 
 <?php gp_tab_end(); gp_tab_begin('ipl', 'entries', $it['entries']); ?>
-<div class="gp-card gp-form">
-	<div class="gp-card-title"><?= gp_e(gp_t('ipl_entries')) ?></div>
-	<?php
-	$eflt = array('entry' => array('ipl_c_text', 'has', array(), 'ipl_f_entry'), 'family' => array('ipl_c_family', 'is', array('v4', 'v6'), 'ipl_f_family'));
-	$echips = gp_filter_chips($efilter, array_map(function ($d) { return gp_t($d[0]); }, $eflt), array('entry' => 'text', 'family' => 'choice'),
-		function ($q) use ($eid) { return 'index.php?' . http_build_query(array_merge(array('r' => 'iplists', 'list' => $eid), $q)) . '#ipl-entries'; });
-	?>
-	<form method="get" action="index.php#ipl-entries" class="gp-form">
-		<input type="hidden" name="r" value="iplists">
-		<div class="gp-filters">
-			<div class="gp-field">
+<?php ob_start(); ?>
+			<div class="gp-field" data-fbar-key="list">
 				<label class="gp-label" for="ent-list"><?= gp_e(gp_t('ipl_f_list')) ?><?= gp_tip('ipl_f_list') ?></label>
 				<select class="gp-input" id="ent-list" name="list">
 					<option value="">—</option>
 					<?php foreach ($all as $r): ?><option value="<?= gp_e($r['id']) ?>"<?= $sel($eid, $r['id']) ?>><?= gp_e($r['name']) ?> (<?= gp_e($r['id']) ?>)</option><?php endforeach; ?>
 				</select>
 			</div>
-			<?php foreach ($eflt as $fk => $fd): $fv = isset($efilter[$fk]) ? $efilter[$fk] : null; ?>
-			<div class="gp-field">
-				<label class="gp-label" for="ef-<?= gp_e($fk) ?>"><?= gp_e(gp_t($fd[0])) ?><?= gp_tip($fd[3]) ?></label>
-				<div class="gp-fgroup">
-					<?= gp_filter_op_select($fk, $fv, $fd[1]) ?>
-					<input class="gp-input gp-ltr" type="text" id="ef-<?= gp_e($fk) ?>" name="<?= gp_e($fk) ?>" value="<?= gp_e(gp_filter_text($fv)) ?>" spellcheck="false" autocomplete="off">
-				</div>
-			</div>
-			<?php endforeach; ?>
-		</div>
-		<div class="gp-row-head"><button class="gp-btn gp-btn-ghost" type="submit"><?= gp_e(gp_t('filter')) ?></button>
-			<a class="gp-btn gp-btn-ghost" href="index.php?r=iplists#ipl-entries"><?= gp_e(gp_t('reset')) ?></a></div>
-		<?= gp_filter_chips_html($echips) ?>
-	</form>
+<?php $ent_list_h = ob_get_clean(); ?>
+<?php // FL-12: Family is a pick list (IPv4 / IPv6), like the table's column; the values stay v4 / v6. ?>
+<?= gp_filter_form_html('iplists', array(
+	'entry' => array('ipl_c_text', 'has', array(), 'ipl_f_entry'),
+	'family' => array('ipl_c_family', 'is', array('v4' => 'IPv4', 'v6' => 'IPv6'), 'ipl_f_family', 'select')),
+	$efilter, array(), array(), array('keep' => $eid !== '' ? array('list' => $eid) : array(), 'anchor' => '#ipl-entries', 'id' => 'fbar-ipl-entries',
+		'quick_before' => $ent_list_h)) ?>
+<div class="gp-card gp-form">
+	<div class="gp-card-title"><?= gp_e(gp_t('ipl_entries')) ?></div>
 	<?php if ($eid === ''): ?><p class="gp-help"><?= gp_e(gp_t('ipl_entries_pick')) ?></p>
 	<?php else: ?>
 	<p class="gp-help"><?= gp_num($entries[1]) ?> / <?= gp_num($entries[2]) ?> <?= gp_e(gp_t('ipl_c_entries')) ?><?= $entries[3] ? ', ' . gp_num($entries[3]) . ' ' . gp_e(gp_t('ipl_invalid_short')) : '' ?>
@@ -327,6 +294,7 @@ gp_tab_begin('ipl', 'lists', $it['lists']);
 				<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>"><input type="hidden" name="id" value="<?= gp_e($eid) ?>"><input type="hidden" name="entry" value="<?= gp_e($en['text']) ?>">
 				<button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="do" value="entry_remove" aria-label="<?= gp_e(gp_t('ipl_entry_remove')) ?>: <?= gp_e($en['text']) ?>"><?= gp_e(gp_t('ipl_entry_remove')) ?></button></form><?php endif; ?></td></tr><?php endforeach; ?>
 	</tbody></table></div>
+	<?php elseif ($efilter): ?><p class="gp-help" data-ipl="entries-empty"><?= gp_e(gp_t('ipl_entries_no_match')) ?></p>
 	<?php endif; endif; ?>
 </div>
 

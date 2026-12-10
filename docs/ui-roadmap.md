@@ -141,6 +141,12 @@ call it), `panel/index.php` (the `settings` POST handler), `panel/iplists.php` (
    - FL-5, FL-6 and FL-7;
    - FL-11 (`ci` flag on `act`).
 
+**Delivered in 2026.11.53:** items 1 to 4, plus FL-13. Notes:
+- Saved filters are on the Request log and Live traffic (the two pages with a long filter). They are sent to `?r=account` with
+  `do=filters`, an action the ACL allows for the operator (the rest of the account route stays admin-only); the demo role sees no panel.
+- The ui-audit FL-8 "date range and Older pager" for Change history is not done here.
+- The Look up a visitor page still reads plain days only (FL-10); its empty state links to the Request log, which reads compressed days.
+
 ### P4: Tables and dashboard
 
 1. **One table helper:**
@@ -230,8 +236,8 @@ tests and screenshots.
 | Form behaviour script (lock, unsaved warning, PRG, errors) | layout | P2 | Verified | `panel-selftest.php` "F-12/F-13" (the script and `data-gp-form` on the editors); `panel-ux-test.js` "P2 F-13" (POST held 900 ms: button disabled and busy, a second press and a second submit send nothing, 1 POST), "P2 F-12" (leaving a changed Settings form asks; Save does not); `panel-layout-test.js` refused Settings save: one summary, focused |
 | Read-only roles: view instead of edit | Rules, IP lists, Look up a visitor, Request log, Live | P2 | Verified | `panel-selftest.php` "UX-2" (rules list and editor, operator and admin); `panel-ux-test.js` "P2 UX-2" as operator (no New buttons on Rules and IP lists, View, read-only note, no Save); Quick block hidden on Look up a visitor and Request log; Live already hid its quick actions; screenshot `p2-rules-readonly-*` |
 | P2 item 5: the field helper on Rules editor, IP list editor, Users, My account, Temporary decisions, Updates, GeoIP | those views | P2 → P5 | In progress | every control there has a label since P1 (RA-5, RA-10 Verified by the sweep's label check); the views were **not** rewritten to call `gp_field()` in P2 (a markup-only change with nothing to see; some fields still wrap the control in `<label class="gp-field">`). Moved to P5 |
-| Filter component | `panel/filters.php` | P3 | Not started | FL-3, TB-3, UX-11 |
-| Saved filters | `data/panel/` | P3 | Not started | none |
+| Filter component | `panel/filters.php` | P3 | Verified | `gp_fbar_html` / `gp_filter_form_html`; `panel-selftest.php` "Round 8 P3" section; `panel-ux-test.js` "P3 TB-3", "P3 UX-11", "P3 FL-3 / FL-11" (drawer at 390 / 360 px with Apply and Clear on screen, Esc, chips, Clear all, country search); screenshots `p3-*` |
+| Saved filters | `data/panel/` | P3 | Verified | `panel/savedfilters.php` (`filters-<user>.json`, lock + atomic rename, audited `filter_*`); `panel-selftest.php` "Saved filters" (ACL, limits, names, rename clash, other user's file); `panel-ux-test.js` "P3 saved filters (operator)" (save, load, rename, delete, Change history) |
 | Table helper | `panel/ui.php`, `app.src.css` | P4 | Not started | TB-6, TB-7, TB-8, TB-10 |
 | Responsive and accessibility pass, final report | all | P5 | Not started | RA-14 to RA-18 |
 
@@ -243,17 +249,17 @@ tests and screenshots.
 | Dashboard (`dashboard`) | header (summary by severity and Critical rows first are done in P0) | P1 | Verified | `gp_page_header` with the mode pill and Pause; `panel-ux-test.js` UX-1 and kill-switch checks; screenshots `dashboard-*` |
 | Dashboard | cards, duplicated numbers, alert links, lazy tab, cron cache | P4 | Not started | UX-16, PF-1, PF-3, RA-18 |
 | Dashboard, demo view | shell | P5 | Not started | NAV-12 |
-| Live traffic (`live`) | filter component | P3 | Not started | FL-3, FL-4, FL-5, FL-7, FL-13 |
+| Live traffic (`live`) | filter component | P3 | Verified | `panel-selftest.php` "FL-5"; `panel-ux-test.js` "P3 Live" (chips, Clear all, remembered interval: FL-13), "P3 FL-7" (cookies cleared: polling stops, session message); screenshots `p3-live-*` |
 | Live traffic | rows, drawer, contrast | P4 | In progress (RA-2 Verified in P1: container query, sweep at 1280) | RA-2, RA-3, RA-12, RA-13, TB-5, TB-8, RA-9 |
-| Request log (`logs`) | filter component (Share and CSV are done in P0) | P3 | Not started | FL-3, FL-4, FL-11, TB-3 |
+| Request log (`logs`) | filter component (Share and CSV are done in P0) | P3 | Verified | `panel-ux-test.js` "P3 TB-3", "P3 UX-11", "P3 FL-3 / FL-11"; P0 FL-1 / FL-2 checks still pass; screenshots `p3-logs-*` |
 | Request log | rows, lazy details | P4 | In progress (RA-1 Verified in P1: container query, sweep at 768 / 1024) | RA-1, TB-4, TB-5, PF-2, RA-15 |
-| Look up a visitor (`identity`) | breadcrumb, filters, empty state, row actions | P3, P5 | Not started | FL-10, UX-8, NAV-5 |
-| Temporary decisions (`overrides`) | form errors and input, filter cap, wording | P2, P3, P5 | In progress (F-10 Verified in P2) | F-10, FL-6, UX-9, RA-10 |
-| Rules (`rules`) list | filters, sort, buttons | P3, P4 | Not started | FL-9, UX-4 |
+| Look up a visitor (`identity`) | breadcrumb, filters, empty state, row actions | P3, P5 | In progress (FL-10 Verified in P3: `panel-selftest.php` "FL-10") | FL-10, UX-8, NAV-5 |
+| Temporary decisions (`overrides`) | form errors and input, filter cap, wording | P2, P3, P5 | In progress (F-10 Verified in P2; FL-6 Verified in P3: `panel-selftest.php` "FL-6" with Redis) | F-10, FL-6, UX-9, RA-10 |
+| Rules (`rules`) list | filters, sort, buttons | P3, P4 | In progress (FL-9 Verified in P3: `panel-ux-test.js` "P3 FL-9"; screenshots `p3-rules-*`) | FL-9, UX-4 |
 | Rules editor (`rules&edit=`, `&new=1`) | messages, version check, labels, breadcrumb | P2, P5 | In progress (F-7, F-8, F-13 Verified in P2; RA-5 in P1) | F-7, F-8, F-13, RA-5, UX-10, NAV-5 |
 | IP lists (`iplists`) Lists | tabs, sort, buttons | P4, P5 | Not started | NAV-4, UX-3, TB-7 |
 | IP lists editor | Replace all, version check, clean preview (input kept is done in P0) | P2 | Verified | F-5, F-8 (see the Forms table); UX-15: `panel-selftest.php` "page, a clean preview" (no "lines not accepted" box, no error badge); screenshot `p2-iplists-remove-all-*` |
-| IP lists Entries | input kept, filter, messages | P2, P3 | In progress (F-16 Verified in P2) | F-16, FL-12 |
+| IP lists Entries | input kept, filter, messages | P2, P3 | Verified | F-16 (P2); FL-12: `panel-selftest.php` "FL-12" (Family and Status pick lists, no-match message); screenshots `p3-iplists-*` |
 | IP lists Auto-updated lists | messages | P2 | Verified | `panel-selftest.php` "F-16": a refused feed says "Not saved: check the fields marked below" (no extra invalid-lines banner) |
 | IP lists Lookup tester, Compile | shell | P5 | Not started | UX-13 |
 | GeoIP (`geo`) | field helper, tester | P2, P5 | Not started | RA-5, UX-13, RA-16 |
@@ -266,7 +272,7 @@ tests and screenshots.
 | Settings | reset message, empty number, value from config file (stale save and params are done in P0) | P2 | Verified | `panel-selftest.php` "F-11", "F-14", "F-15", "F-16"; `panel-ux-test.js` "P2 F-15/F-16", "P2 F-11", "P2 F-14"; screenshot `p2-settings-error-summary-*` |
 | Config file (`config_file`) | breadcrumb, phone overflow | P5 | Not started | RA-4, NAV-9 |
 | Users (`users`) | create input kept, role and disable, layout | P2, P5 | In progress (F-6, F-17 Verified in P2; RA-5 in P1) | F-6, F-17, UX-12, RA-5 |
-| Change history (`audit`) | filter, values | P3, P4 | Not started | FL-8, TB-9 |
+| Change history (`audit`) | filter, values | P3, P4 | In progress (FL-8 registry and actor list Verified in P3: `panel-selftest.php` "FL-8"; date range and pager not done) | FL-8, TB-9 |
 | My account (`account`) | field helper | P2 | Not started | RA-5, NAV-6 |
 | Phone bottom bar and More sheet | shell | P5 | Not started | NAV-8, NAV-12 |
 
@@ -297,4 +303,4 @@ tests and screenshots.
 | Updates upload, apply, verify, rollback | P2 | Not started | RA-5 |
 | Your labels remove | P2 | Not started | TB-10 |
 | Dashboard kill switch | P2 | Not started | none (works) |
-| Filter forms (9 pages) | P3 | Not started | ui-audit.md §4 |
+| Filter forms (9 pages) | P3 | Verified | Request log, Live, Rules, IP lists (Lists and Entries), Change history, Temporary decisions, Look up a visitor and Users use `gp_filter_form_html` / `gp_fbar_html`; the sweep's label and width checks pass on every page |

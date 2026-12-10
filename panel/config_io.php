@@ -66,6 +66,35 @@ function gp_audit_match(array $row, array $f) {
 	return true;
 }
 
+// Every event the panel writes to the audit trail (FL-8, 2026.11.53): the pick list of Change history. A self-test compares it with
+// the events written in the code, so a new event cannot be left out of the list again.
+function gp_audit_events() {
+	return array(
+		'config', 'config_reset', 'config_file', 'killswitch',
+		'override_allow', 'override_deny', 'override_challenge', 'override_captcha', 'override_clear', 'override_retime',
+		'rule_create', 'rule_update', 'rule_toggle', 'rule_delete', 'rule_duplicate', 'rule_reorder', 'rule_starter', 'rule_discard_invalid', 'iplist', 'label_set', 'label_remove',
+		'geo_upload', 'geo_delete', 'geo_rollback',
+		'job', 'job_error_seen', 'cron_check_refresh', 'perm_check_refresh',
+		'login_ok', 'login_failed', 'login_locked', 'login_unlock', 'login_store_error', 'reauth_failed', 'logout', 'acl_denied',
+		'user_create', 'user_role', 'user_enable', 'user_disable', 'user_password_reset', 'user_password_change', 'user_delete', 'user_cli_admin',
+		'update_upload', 'update_refused', 'update_apply', 'update_failed', 'update_rollback', 'update_verified', 'update_verify_panel', 'update_pip_queue',
+		'filter_save', 'filter_update', 'filter_rename', 'filter_delete',
+	);
+}
+
+// The actors seen in the newest entries of the audit trail (the users who changed something, the names tried at the login form),
+// for the Actor pick list of Change history. Bounded: the tail only.
+function gp_audit_actors($scan = 2000) {
+	$out = array();
+	foreach (gp_audit_read($scan) as $row) {
+		$a = (string)($row['actor'] ?? '');
+		if ($a !== '' && strlen($a) <= 64 && !in_array($a, $out, true)) { $out[] = $a; }
+		if (count($out) >= 50) { break; }
+	}
+	sort($out, SORT_STRING | SORT_FLAG_CASE);
+	return $out;
+}
+
 // $filter: a search string (contains), or a parsed filter array (see gp_audit_match).
 function gp_audit_read($limit = 200, $filter = '') {
 	$path = gp_audit_path();

@@ -167,8 +167,19 @@ A role without POST on a page (`gp_acl_allows($role, $route, 'POST')`) sees no *
   queries, so the side menu's width is taken into account, RA-1 / RA-2). No column narrower than 30px.
 - **Dialogs** use `<dialog>` with a title (`h2`), the consequence in plain words, and two buttons: the action (primary,
   or danger when it destroys) and Cancel (secondary). Escape closes; focus returns to the button that opened it.
-- **Filters** are a `.gp-filters` grid of labelled fields, with the applied filters as removable chips
-  (`.gp-chips`), and a "Clear" link.
+- **Filters** use one component, the filter bar (`gp_fbar_html()` in `panel/filters.php`, 2026.11.53; the generic
+  `gp_filter_form_html()` builds it from a field list):
+  - quick fields first (a `.gp-filters` grid), the rest in a "More filters" `<details>` that opens when one of its
+    fields is in use and shows how many are;
+  - *Apply* (primary) and *Clear* (secondary) together; the page's own buttons (Export, Share link, New …) on the same
+    line from 640px, outside the drawer on a phone;
+  - a removable chip for every key in the URL, ranges included ("Effective score ≥ 30"), and *Clear all*;
+  - below 640px the layout script turns the fields into a full-screen drawer (`role="dialog"`) behind *Filters (N)*,
+    with Apply and Clear pinned to its foot; without JavaScript the fields stay in the page;
+  - controls by field: `gp_filter_select()` for a fixed list (with "Any"), `gp_multi_input()` for a comma list with a
+    pick list (a search box from 21 options), a text box for free text, name + value for a query parameter. Only the
+    operators the server implements (*is* / *is not*, *contains* / *does not contain*).
+  - an empty list under a filter says "No rows match the filters" (`flt_no_match`), not "nothing recorded".
 - **Tabs** come from `gp_tabs_begin($group, $tabs, $errors, $side)`. With `$side` (group heading ⇒ tab ids) they are a
   vertical, grouped sub-menu from 1024px and a `<select>` section picker below it (Settings, NAV-3). Each tab keeps its
   `#<group>-<id>` hash.

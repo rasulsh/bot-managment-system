@@ -969,8 +969,6 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
 .gp-rcard-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gp-space-2); }
 .gp-rcard-order { display: inline-flex; align-items: center; gap: var(--gp-space-1); margin-inline-start: auto; }
 .gp-inline-form { display: inline; margin: 0; }
-.gp-rmore { margin-top: var(--gp-space-4); }
-.gp-rmore > summary { cursor: pointer; font-size: 13px; font-weight: 700; color: rgb(var(--gp-muted)); }
 .gp-rules-layout { display: flex; flex-direction: column; gap: var(--gp-space-4); }
 .gp-rules-main { min-width: 0; display: flex; flex-direction: column; gap: var(--gp-space-4); }
 .gp-rules-side { min-width: 0; scroll-margin-top: var(--gp-space-4); }
@@ -1072,3 +1070,53 @@ main:focus { outline: none; }
 .gp-flash[tabindex="-1"]:focus { outline: 2px solid rgb(var(--gp-bad-fg)); outline-offset: 2px; }
 /* A page a role may only read (ui-audit UX-2): one line in place of the Save buttons. */
 .gp-readonly-note { display: flex; align-items: center; gap: var(--gp-space-2); padding: var(--gp-space-2) var(--gp-space-3); border: 1px dashed rgb(var(--gp-line)); border-radius: var(--gp-radius-control); background: rgb(var(--gp-sunken)); color: rgb(var(--gp-muted)); font-size: 13px; }
+
+/* ---- The filter bar (Round 8 P3, 2026.11.53): quick fields, "More filters", Apply / Clear, the page's tools, chips. On a phone the
+   layout script adds .gp-fbar-js: the fields move into a full-screen drawer opened by "Filters (N)", with Apply and Clear pinned to
+   its foot. Without JavaScript the fields stay in the page. */
+.gp-fbar { @apply flex flex-col gap-3; }
+.gp-fbar.gp-form > *, .gp-fbar.gp-form > :not([hidden]) ~ :not([hidden]) { margin-top: 0; margin-bottom: 0; }      /* the flex gap spaces the rows; .gp-form's space-y would double it */
+.gp-fbar-sheet-head, .gp-fbar-open { display: none; }
+.gp-fbar-open[hidden] { display: none !important; }
+.gp-fbar-more { @apply mt-0; }
+.gp-fbar-actions { @apply mt-3 flex flex-wrap items-center gap-2; }
+.gp-fbar-bar { @apply flex flex-wrap items-center gap-2; }
+.gp-fbar-bar:empty { display: none; }
+.gp-chip-clear { @apply inline-flex items-center px-1 text-xs; }
+.gp-range-group { @apply grid grid-cols-2 gap-2; }
+@media (min-width: 640px) {
+	/* As many columns as the box has room for (the Rules list is narrow while the editor is open): never a squeezed value box. */
+	.gp-fbar .gp-filters { grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); }
+	.gp-fbar .gp-fgroup:not(.gp-qp-group):not(.gp-range-group) { grid-template-columns: minmax(0, 8.5rem) minmax(0, 1fr); }
+}
+.gp-ms-search { @apply sticky top-0 z-10 mb-1 h-10 w-full; }
+.gp-ms-opt[hidden] { display: none; }
+@media (min-width: 640px) {
+	/* One line for Apply / Clear and the page's own buttons: the sheet steps aside and its parts flow in the form. */
+	.gp-fbar { flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: .5rem; }
+	.gp-fbar-sheet { display: contents; }
+	.gp-fbar-body, .gp-fbar > .gp-chips, .gp-fbar > [data-live], .gp-fbar > .gp-field, .gp-fbar > .gp-live-watchbar { flex: 1 1 100%; min-width: 0; }
+	.gp-fbar-actions { margin-top: 0; }
+	.gp-fbar-actions, .gp-fbar-bar { flex: 0 1 auto; }
+}
+@media (max-width: 639px) {
+	.gp-fbar-js .gp-fbar-open { display: inline-flex; align-items: center; gap: .5rem; }
+	.gp-fbar-js .gp-fbar-sheet { display: none; }
+	.gp-fbar-js .gp-fbar-sheet.is-open { display: flex; flex-direction: column; position: fixed; inset: 0; z-index: 70; background: rgb(var(--gp-surface)); }
+	.gp-fbar-js .gp-fbar-sheet.is-open .gp-fbar-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .75rem 1rem; border-bottom: 1px solid rgb(var(--gp-line)); }
+	.gp-fbar-js .gp-fbar-sheet.is-open .gp-fbar-body { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: 1rem; }
+	.gp-fbar-js .gp-fbar-sheet.is-open .gp-fbar-actions { margin: 0; padding: .75rem 1rem calc(.75rem + env(safe-area-inset-bottom)); border-top: 1px solid rgb(var(--gp-line)); background: rgb(var(--gp-surface)); }
+	.gp-fbar-js .gp-fbar-sheet.is-open .gp-fbar-actions > .gp-btn { flex: 1 1 auto; justify-content: center; }
+	html.gp-fbar-locked, html.gp-fbar-locked body { overflow: hidden; }
+}
+
+/* ---- Saved filters */
+.gp-sf > summary.gp-sf-sum { @apply flex cursor-pointer items-center gap-2 text-sm font-bold; }
+.gp-sf[open] > summary.gp-sf-sum { @apply mb-3; }
+.gp-sf-list { @apply m-0 mb-3 flex flex-col gap-2 p-0; list-style: none; }
+.gp-sf-item { @apply flex flex-wrap items-center gap-2 border-b border-line pb-2; }
+.gp-sf-load { @apply min-w-[8rem] flex-1 font-bold text-accent underline; }
+.gp-sf-rename, .gp-sf-del { @apply m-0 flex items-center gap-2; }
+.gp-sf-rename .gp-input { @apply h-10 w-40; }
+.gp-sf-save-row { @apply flex flex-wrap items-center gap-2; }
+.gp-sf-save-row .gp-input { @apply max-w-xs flex-1; }

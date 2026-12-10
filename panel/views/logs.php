@@ -6,9 +6,6 @@
 // through gp_e(). There is no field here that is "safe".
 $f = is_array($filter) ? $filter : array();
 $f_filtered = (bool)array_diff_key($f, array('date' => 1));
-$act_options = array('') + gp_field_options('act');
-$ipl_names = array_map(function ($l) { return (string)$l['id']; }, function_exists('gp_iplists_state') ? gp_iplists_state()['lists'] : array());
-$reason_options = array('' => '') + gp_reason_options();
 ?>
 
 <?php
@@ -38,102 +35,54 @@ $here = !empty($jump_on) ? array('t' => (string)$jump) : array('pos' => (int)($m
 </div>
 
 <?php
-// Every filter is a pair: an operator (is / is not, contains / does not contain) and
-// a value. Choice fields take several values separated by commas (OR inside the
-// field); fields are AND-ed. The operator travels as <key>_op=not.
-$flt = array(
-	'act'    => array('logs_act', 'is', $act_options),
-	'ip'     => array('logs_ip', 'is', array()),
-	'path'   => array('logs_path', 'has', array()),
-	'ua'     => array('logs_ua', 'has', array()),
-	'status' => array('logs_status', 'is', array('2xx', '3xx', '404', '4xx', '5xx')),
-	'cc'     => array('geo_cc', 'is', array()),
-	'asn'    => array('geo_asn', 'is', array()),
-	'reason' => array('logs_reason', 'is', $reason_options),
-	'botv'   => array('id_botv', 'is', gp_field_options('botv')),
-	'dev'    => array('logs_device', 'is', array()),
-	'tok'    => array('logs_token', 'is', gp_field_options('tok')),
-	'sh'     => array('logs_shadow', 'is', gp_field_options('sh')),
-	'wa'     => array('logs_wa', 'is', gp_field_options('wa')),
-	'hold'   => array('logs_holdout', 'is', gp_field_options('hold')),
-	'method' => array('logs_method', 'is', array('GET', 'POST', 'HEAD', 'PUT', 'PATCH', 'DELETE', 'OPTIONS')),
-	'ipl'    => array('logs_ipl', 'is', array('allow', 'block')),
-	'ipln'   => array('logs_ipln', 'is', $ipl_names),
-);
-$flt_field = function ($key) use ($flt, $f) {
-	$d = $flt[$key];
-	$v = isset($f[$key]) ? $f[$key] : null;
-	$dl = array_filter($d[2], 'strlen');
-	if (gp_is_labelled($d[2])) { $dl = array_filter($dl, function ($v, $k) { return (string)$k !== ''; }, ARRAY_FILTER_USE_BOTH); }
-	else { $dl = array_values($dl); }
-	if (!empty(gp_log_filter_spec()[$key][4])) { if (gp_is_labelled($dl)) { $dl[GP_FILTER_NONE] = gp_t('flt_none'); } else { $dl[] = GP_FILTER_NONE; } }      // (none) = empty value
-	ob_start(); ?>
-	<div class="gp-field">
-		<label class="gp-label" for="flt-<?= gp_e($key) ?>"><?= gp_e(gp_t($d[0])) ?><?= gp_tip('flt_' . $key) ?></label>
-		<div class="gp-fgroup">
-			<?= gp_filter_op_select($key, $v, $d[1]) ?>
-			<?= gp_multi_input('flt-' . $key, $key, gp_filter_text($v), $dl, $d[1] === 'is' ? 'placeholder="' . gp_e(gp_t('flt_hint_list')) . '"' : '') ?>
-		</div>
-	</div>
-	<?php return ob_get_clean();
-};
-$chips = gp_filter_chips($f, array_map(function ($d) { return gp_t($d[0]); }, $flt) + gp_qfilter_labels(),
-	array_map(function ($d) { return $d[1] === 'has' ? 'text' : 'choice'; }, $flt) + array('qs' => 'text', 'qp' => 'text'),
-	function ($q) { return 'index.php?' . http_build_query(array_merge(array('r' => 'logs'), $q)); });
-?>
-<form method="get" action="index.php" class="gp-card gp-form">
-	<input type="hidden" name="r" value="logs">
-	<div class="gp-filters gp-filters-3">
-		<?php $day_iso = substr((string)($f['date'] ?? ''), 0, 4) . '-' . substr((string)($f['date'] ?? ''), 4, 2) . '-' . substr((string)($f['date'] ?? ''), 6, 2); ?>
-		<?php $gp_fid = gp_fid(); ?><div class="gp-field">
+// The filter bar (Round 8 P3): quick fields (time range, Action, Path, IP address, User-Agent, Query parameter), the rest under
+// "More filters" (a drawer on a phone), a chip for every key read from the URL, Apply / Clear, and the page's own Export CSV and
+// Share link, which keep reproducing exactly this page. Every filter is a pair: an operator (is / is not, contains / does not
+// contain) and a value. Choice fields take several values separated by commas (OR inside the field); fields are AND-ed. The
+// operator travels as <key>_op=not.
+$day_iso = substr((string)($f['date'] ?? ''), 0, 4) . '-' . substr((string)($f['date'] ?? ''), 4, 2) . '-' . substr((string)($f['date'] ?? ''), 6, 2);
+ob_start(); ?>
+		<?php $gp_fid = gp_fid(); ?><div class="gp-field" data-fbar-key="date">
 			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('logs_date')) ?></label><?= gp_tip('flt_date') ?></span>
 			<input id="<?= gp_e($gp_fid) ?>" class="gp-input gp-ltr" type="date" name="date" value="<?= gp_e($day_iso) ?>"<?= $dates ? ' min="' . gp_e(substr($dates[count($dates) - 1], 0, 4) . '-' . substr($dates[count($dates) - 1], 4, 2) . '-' . substr($dates[count($dates) - 1], 6, 2)) . '" max="' . gp_e(substr($dates[0], 0, 4) . '-' . substr($dates[0], 4, 2) . '-' . substr($dates[0], 6, 2)) . '"' : '' ?> data-logs="day">
 		</div>
-		<?php $gp_fid = gp_fid(); ?><div class="gp-field">
+		<?php $gp_fid = gp_fid(); ?><div class="gp-field" data-fbar-key="t">
 			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('logs_jump')) ?></label><?= gp_tip('logs_jump') ?></span>
 			<input id="<?= gp_e($gp_fid) ?>" class="gp-input gp-ltr" type="time" name="t" step="60" value="<?= gp_e((string)($jump ?? '')) ?>" placeholder="14:30" data-logs="jump">
 		</div>
-		<label class="gp-field">
+		<?php foreach (gp_log_filter_quick() as $k) { echo gp_log_filter_field_html($k, $f, 'flt'); } ?>
+		<?= gp_qfilter_fields_html($f, 'flt', 'qp') ?>
+<?php
+$quick_h = ob_get_clean();
+$more_keys = array_values(array_diff(array_keys(gp_log_filter_fields()), gp_log_filter_quick()));
+$more_h = '';
+$more_n = 0;
+foreach ($more_keys as $k) { $more_h .= gp_log_filter_field_html($k, $f, 'flt'); if ($k === 'method') { $more_h .= gp_qfilter_fields_html($f, 'flt', 'qs'); } if (isset($f[$k])) { $more_n++; } }
+if (isset($f['qs'])) { $more_n++; }
+foreach (array('esc_min', 'esc_max', 'sc_min', 'sc_max') as $k) { if (isset($f[$k])) { $more_n++; } }
+$more_h .= gp_log_range_fields_html($f, 'flt');
+ob_start(); ?>
+		<label class="gp-field" data-fbar-key="n">
 			<span class="gp-label"><?= gp_e(gp_t('logs_page_size')) ?></span>
 			<select class="gp-input gp-ltr" name="n" data-logs="size">
 				<?php foreach (gp_logp_sizes() as $psz): ?><option value="<?= (int)$psz ?>"<?= (int)$size === $psz ? ' selected' : '' ?>><?= (int)$psz ?></option><?php endforeach; ?>
 			</select>
 		</label>
-		<input type="hidden" name="x" value="<?= !empty($hide) ? '1' : '0' ?>">
-		<?php foreach (array('act', 'method', 'ip', 'path') as $k) { echo $flt_field($k); } ?>
-		<?= gp_qfilter_fields_html($f, 'flt') ?>
-		<?php foreach (array('ua', 'status', 'cc') as $k) { echo $flt_field($k); } ?>
-	</div>
-
-	<?php
-	$adv_open = false;
-	foreach (array('reason', 'botv', 'dev', 'tok', 'sh', 'wa', 'hold', 'asn', 'ipl', 'ipln', 'sc_min', 'sc_max') as $k) { if (isset($f[$k]) && $f[$k] !== '') { $adv_open = true; } }
-	?>
-	<details class="gp-more" <?= $adv_open ? 'open' : '' ?>>
-		<summary><?= gp_e(gp_t('logs_more_filters')) ?></summary>
-		<div class="gp-filters gp-filters-3">
-			<?php foreach (array('reason', 'botv', 'dev', 'tok', 'sh', 'wa', 'hold', 'asn', 'ipl', 'ipln') as $k) { echo $flt_field($k); } ?>
-			<?php $gp_fid = gp_fid(); ?><div class="gp-field">
-				<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('logs_score_min')) ?></label><?= gp_tip('flt_score') ?></span>
-				<input id="<?= gp_e($gp_fid) ?>" class="gp-input gp-ltr" type="number" name="sc_min" inputmode="numeric" value="<?= gp_e((string)($f['sc_min'] ?? '')) ?>">
-			</div>
-			<label class="gp-field">
-				<span class="gp-label"><?= gp_e(gp_t('logs_score_max')) ?></span>
-				<input class="gp-input gp-ltr" type="number" name="sc_max" inputmode="numeric" value="<?= gp_e((string)($f['sc_max'] ?? '')) ?>">
-			</label>
-		</div>
-	</details>
-
-	<div class="gp-row-head">
-		<button class="gp-btn gp-btn-primary" type="submit"><?= gp_e(gp_t('filter')) ?></button>
-		<a class="gp-btn gp-btn-ghost" href="index.php?r=logs"><?= gp_e(gp_t('reset')) ?></a>
+<?php
+$more_h .= ob_get_clean();
+// The day is a key of the URL too (FL-3): an older day than the newest gets a chip, which takes the page back to the newest day.
+$chips = gp_log_filter_chips($f, 'logs', array(), ($dates && (string)($f['date'] ?? '') !== (string)$dates[0]) ? array('date' => array(gp_t('logs_date'), '=')) : array());
+ob_start(); ?>
 		<a class="gp-btn gp-btn-ghost" href="<?= $lq(array_merge($here, array('export' => 'csv'))) ?>" data-logs="export"
 			title="<?= gp_e(gp_t('logs_export_hint')) ?>">
 			<?= gp_e(gp_t('logs_export')) ?></a>
 		<a class="gp-btn gp-btn-ghost" href="<?= $lq($here) ?>" data-logs="share" data-copy-link><?= gp_e(gp_t('logs_share')) ?></a>
-	</div>
-	<?= gp_filter_chips_html($chips) ?>
-</form>
+<?php
+$tools_h = ob_get_clean();
+echo gp_fbar_html(array('route' => 'logs', 'id' => 'fbar-logs', 'hidden' => array('x' => !empty($hide) ? '1' : '0'), 'quick' => $quick_h, 'more' => $more_h,
+	'more_open' => $more_n > 0, 'more_n' => $more_n, 'chips' => $chips, 'n' => count($chips), 'clear' => 'index.php?r=logs', 'tools' => $tools_h));
+echo gp_sf_panel_html($user ?? '', $role ?? '', 'logs', http_build_query(gp_filter_qs($f) + (!empty($jump_on) ? array('t' => (string)$jump) : array()) + array('n' => (int)$size)));
+?>
 
 <?php
 // Position links: byte offsets (pos / dir) in the URL, so a page can be shared and reloaded. Newer / Older continue exactly where this page's

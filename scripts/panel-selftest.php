@@ -414,6 +414,8 @@ elseif (is_file($au_path)) { @unlink($au_path); }
 t_section('Log explorer pagination is gap-free and duplicate-free');
 
 require_once __DIR__ . '/../panel/data.php';
+require_once __DIR__ . '/../panel/acl.php';
+require_once __DIR__ . '/../panel/savedfilters.php';
 
 // gp_log_query reads gp_log_dir()/guard-<date>.jsonl. Build a dense multi-chunk
 // daily file under a sentinel date and walk it page by page, following
@@ -4836,14 +4838,17 @@ foreach ($routes as $rt) {
 	}
 }
 t_ok('ACL matrix: every route x GET / POST x admin / operator / demo / logged out is allowed or denied exactly as the table says' . ($bad ? ' (' . implode(', ', array_slice($bad, 0, 5)) . ')' : ''), !$bad);
-t_ok('ACL: the operator can POST nothing except logout and its own password; the demo role likewise', (function () use ($routes) {
+// 2026.11.53 (Round 8 P3): the operator may also POST its OWN saved filters (account, do=filters); the demo role may not.
+t_ok('ACL: the operator can POST nothing except logout, its own password and its own saved filters; the demo role only logout and its password', (function () use ($routes) {
 	foreach (array('operator', 'demo') as $role) {
 		foreach ($routes as $rt) {
 			$allowed = gp_acl_allows($role, $rt, 'POST', gp_acl_action($rt, array('do' => 'password')));
 			if ($allowed !== in_array($rt, array('logout', 'account'), true)) { return false; }
 		}
 		if (gp_acl_allows($role, 'account', 'POST', 'something-else') || gp_acl_allows($role, 'account', 'POST', '')) { return false; }
+		if (gp_acl_allows($role, 'account', 'POST', 'filters') !== ($role === 'operator')) { return false; }
 	}
+	if (!gp_acl_allows('admin', 'account', 'POST', 'filters') || gp_acl_allows('', 'account', 'POST', 'filters')) { return false; }
 	return true;
 })());
 t_ok('ACL: admin only is the default (unknown route, unknown method, unlisted POST action)', gp_acl_required('brand_new_route', 'GET') === 'admin' && gp_acl_required('logs', 'DELETE') === 'operator'
@@ -4858,7 +4863,7 @@ t_ok('ACL: the Update page and the user pages are POST handlers behind the same 
 	$csrf = strpos($ui_src, "if (\$gp_post && !gp_csrf_check(");
 	foreach (array("case 'users':", "case 'account':", "case 'update':") as $c) { $p = strpos($ui_src, $c); if ($p === false || $p < $csrf) { return false; } }
 	$blk = substr($ui_src, strpos($ui_src, "case 'users':"), strpos($ui_src, "case 'update':") - strpos($ui_src, "case 'users':"));
-	return substr_count($blk, 'if ($gp_post') === 2;
+	return substr_count($blk, 'if ($gp_post') === 3;          // users; account: password and (2026.11.53) saved filters
 })());
 t_ok('ACL: the decision table in acl.php names every route', (function () { $s = file_get_contents(__DIR__ . '/../panel/acl.php'); foreach (array('logs', 'identity', 'overrides', 'rules', 'geo', 'iplists', 'replay', 'models', 'settings', 'jobs', 'audit', 'config_file', 'update', 'users', 'account', 'logout', 'dashboard') as $r) { if (strpos($s, "//   " . $r) === false) { return false; } } return true; })());
 
@@ -5229,7 +5234,8 @@ t_ok('pick list: the values are the codes and the labels are the full names (rul
 $rc_ms = gp_multi_input('x', 'reason', '', $rc_o);
 t_ok('pick list: the box offers the label with the code beside it and SUBMITS the code', strpos($rc_ms, 'value="UA_SCRIPT"') !== false && strpos($rc_ms, 'Script or library User-Agent') !== false && strpos($rc_ms, '<code class="gp-reason-code">UA_SCRIPT</code>') !== false);
 t_ok('pick list: a plain list of values still renders as before (value = label)', strpos(gp_multi_input('y', 'm', '', array('GET', 'POST')), 'value="GET"') !== false && !gp_is_labelled(array('GET', 'POST')) && gp_is_labelled(array('a' => 'A')) && !gp_is_labelled(array()));
-$rc_logs_view = (string)file_get_contents($rc_root . '/panel/views/logs.php');
+// 2026.11.53: the field list of the Request log and Live traffic moved to panel/filters.php (gp_log_filter_fields), shared by both pages.
+$rc_logs_view = (string)file_get_contents($rc_root . '/panel/views/logs.php') . (string)file_get_contents($rc_root . '/panel/filters.php');
 t_ok('logs view: the Reason, Action, Token, Crawler, Monitor and Holdout filters use the registry; the list is no longer a hard-coded subset',
 	strpos($rc_logs_view, 'gp_reason_options()') !== false && strpos($rc_logs_view, "gp_field_options('act')") !== false && strpos($rc_logs_view, "'UA_EMPTY', 'UA_SCRIPT'") === false
 	&& strpos($rc_logs_view, 'gp_reason_badge($reason)') !== false && strpos($rc_logs_view, "gp_field_value('act'") !== false);
@@ -5460,6 +5466,25 @@ file_put_contents($lv_f('20010101'), $lv_row(1, array('ts' => $lv_now - 100)) . 
 file_put_contents($lv_f('20010102'), $lv_row(3, array('ts' => $lv_now - 10)));
 list($lv_r) = gp_live_initial(5, 300, $lv_now);
 t_ok('initial: a window that crosses midnight also reads the day before', count($lv_r) === 3 && $lv_r[0]['rid'] === sprintf('%012x', 1) && $lv_r[2]['rid'] === sprintf('%012x', 3));
+// FL-5 (Round 8 P3, 2026.11.53): the filter runs while the log is read backwards, so a rare match is not pushed out by the newest 300 raw rows.
+@unlink($lv_f('20010101')); @unlink($lv_f('20010102'));
+$lv_txt = ''; for ($i = 0; $i < 400; $i++) { $lv_txt .= $lv_row($i, array('ts' => $lv_now - 1200 + $i * 2, 'p' => $i < 10 ? '/rare' : '/x')); }
+file_put_contents($lv_f('20010101'), $lv_txt);
+$lv_pass = function ($row) { return gp_log_match($row, array('path' => array('v' => array('/rare'), 'not' => false))); };
+list($lv_r, , , $lv_cap) = gp_live_initial(60, 300, $lv_now, $lv_pass);
+list($lv_raw) = gp_live_initial(60, 300, $lv_now);
+t_ok('FL-5 initial: the 10 old matching rows are found although 390 newer rows do not match (the raw newest 300 have none of them); not capped',
+	count($lv_r) === 10 && $lv_r[0]['rid'] === sprintf('%012x', 0) && $lv_cap === false && count(array_filter($lv_raw, function ($r) { return $r['p'] === '/rare'; })) === 0);
+list($lv_r) = gp_live_initial(60, 4, $lv_now, $lv_pass);
+t_ok('FL-5 initial: the row cap counts MATCHES and keeps the newest of them', count($lv_r) === 4 && $lv_r[3]['rid'] === sprintf('%012x', 9));
+list($lv_r) = gp_live_initial(60, 3, $lv_now, function ($row) { return $row['p'] === '/rare' ? true : ((int)hexdec($row['rid']) % 2 ? 'keep' : false); });
+t_ok('FL-5 initial: a row the page only counts (hidden) is kept but not counted against the cap', count(array_filter($lv_r, function ($r) { return $r['p'] === '/rare'; })) === 3 && count($lv_r) > 3);
+$lv_big = ''; $lv_pad = str_repeat('a', 180); for ($i = 0; $i < 12000; $i++) { $lv_big .= $lv_row($i, array('ts' => $lv_now - 1800 + $i * 0.1, 'ua' => $lv_pad)); }
+file_put_contents($lv_f('20010101'), $lv_big);
+list($lv_r, , , $lv_cap) = gp_live_initial(60, 300, $lv_now, $lv_pass);
+t_ok('FL-5 initial: when the byte budget ends before the start of the window, the answer says capped (the page shows the note)', strlen($lv_big) > GP_LIVE_INITIAL_BYTES && $lv_cap === true
+	&& strpos(file_get_contents(__DIR__ . '/../panel/live.php'), "'capped' => \$capped ? 1 : 0") !== false && strpos(file_get_contents(__DIR__ . '/../panel/views/live.php'), 'id="live-capped"') !== false);
+@unlink($lv_f('20010101'));
 @unlink($lv_f('20010101')); @unlink($lv_f('20010102'));
 list($lv_r, , $lv_c) = gp_live_initial(5, 300, $lv_now);
 t_ok('initial: no log at all is an empty answer with a cursor, not an error', $lv_r === array() && gp_live_cursor_parse($lv_c) !== null);
@@ -5712,6 +5737,12 @@ if (gp_redis()) {
 	$ol_map = array(); foreach ($ol as $o) { $ol_map[$o['kind'] . ':' . $o['identity']] = $o['ttl']; }
 	t_ok('PERF-2: the overrides list (one pipelined round trip per SCAN page) has every override with its kind and a TTL',
 		isset($ol_map['captcha:1.1.1.1'], $ol_map['challenge:2.2.2.2'], $ol_map['deny:3.3.3.3'], $ol_map['allow:4.4.4.4']) && $ol_map['deny:3.3.3.3'] > 0 && $ol_map['deny:3.3.3.3'] <= 600);
+	// FL-6 (2026.11.53): the kind / identity filter runs DURING the scan, and the meta says when the list stopped at the limit.
+	$ol_f = gp_overrides_list(200, gp_filter_parse(array('kind' => 'deny'), array('kind' => 'choice', 'identity' => 'ident')), $ol_m);
+	$ol_c = gp_overrides_list(2, array(), $ol_m2);
+	t_ok('FL-6: a filtered list holds only the matches (deny 3.3.3.3), counts every key scanned, and a list cut at the limit says capped',
+		count($ol_f) >= 1 && !array_filter($ol_f, function ($o) { return $o['kind'] !== 'deny'; }) && in_array('3.3.3.3', array_column($ol_f, 'identity'), true)
+		&& $ol_m['scanned'] >= 4 && $ol_m['capped'] === false && count($ol_c) === 2 && $ol_m2['capped'] === true);
 	foreach (array('chal:1.1.1.1', 'chal:2.2.2.2', 'deny:3.3.3.3', 'allow:4.4.4.4') as $k) { gv_redis_cmd($pc, array('DEL', gv_key($k))); }
 	gp_job_list_forget();
 	$j1 = gp_job_enqueue('snapshot', array(), 'admin');
@@ -6599,6 +6630,181 @@ t_ok('UX-2 Rules (operator): no "New rule", the editor is titled read only and h
 	&& strpos($p2ra, 'new=1') !== false && strpos($p2ra, 'data-readonly-note') === false && strpos($p2ra, 'value="preview"') !== false);
 t_ok('F-8 / F-7 rule editor: the form carries base_updated_at; a Priority error names the priority range', strpos($p2ra, '<input type="hidden" name="base_updated_at" value="1700000000">') !== false
 	&& strpos($p2ra, gp_e(gp_t('rerr_out_of_range_priority'))) !== false);
+
+// ---------------------------------------------------------------------------------------------------------------------------
+t_section('Round 8 P3: the filter bar, saved filters, FL-3 .. FL-13 (2026.11.53)');
+// FL-11: the action codes compare without case and stay in small letters in the link and the chip.
+$p3_saved_get = $_GET;
+$_GET = array('act' => 'ALLOW,403', 'esc_min' => '30');
+$p3f = gp_logs_filter_from_request();
+$_GET = $p3_saved_get;
+t_ok('FL-11: act=ALLOW,403 is read as allow,403 (the chip and the link keep small letters) and matches an allow row',
+	$p3f['act']['v'] === array('allow', '403') && gp_filter_qs(array('act' => $p3f['act']))['act'] === 'allow,403'
+	&& gp_log_match(array('act' => 'allow', 'esc' => 40), $p3f) && !gp_log_match(array('act' => 'challenge', 'esc' => 40), $p3f) && !gp_log_match(array('act' => 'allow', 'esc' => 10), $p3f));
+t_ok('FL-11: the other choice fields keep their capitals (cc, method) and an unknown spec option changes nothing',
+	gp_filter_parse(array('cc' => 'us'), array('cc' => array('choice', 'ci' => true)))['cc']['v'] === array('US') && gp_filter_parse(array('a' => 'Ab'), array('a' => 'choice'))['a']['v'] === array('Ab'));
+// FL-3 / FL-4: a chip for every key, the effective score range offered, the tip corrected.
+$p3c = gp_log_filter_chips(array('act' => array('v' => array('403'), 'not' => true), 'esc_min' => 30, 'sc_max' => 50, 'ovr' => array('v' => array('deny'), 'not' => false),
+	'qs' => array('v' => array('a=1'), 'op' => 'has', 'not' => false)), 'logs');
+$p3ck = array_column($p3c, 'key');
+t_ok('FL-3: chips for act, ovr, qs and both score ranges; the range chip says ≥ / ≤ and its remove link drops only that key',
+	$p3ck === array('act', 'ovr', 'qs', 'esc_min', 'sc_max') && $p3c[3]['opword'] === '≥' && $p3c[4]['opword'] === '≤'
+	&& strpos($p3c[3]['href'], 'esc_min') === false && strpos($p3c[3]['href'], 'sc_max=50') !== false && strpos($p3c[3]['href'], 'act_op=not') !== false);
+$p3ch = gp_filter_chips_html($p3c, 'index.php?r=logs');
+t_ok('FL-3: the chip row ends with "Clear all", linked to the page without filters', strpos($p3ch, 'data-fbar-clear') !== false && strpos($p3ch, '>Clear all</a>') !== false && strpos($p3ch, '&ge;') === false && strpos($p3ch, '≥') !== false);
+t_ok('FL-4: the Request log and Live offer the effective score (esc_min / esc_max) and Operator temporary decision (ovr); the base-score tip says it is not the listed score',
+	strpos(gp_log_range_fields_html(array(), 'x'), 'name="esc_min"') !== false && strpos(gp_log_range_fields_html(array(), 'x'), 'name="sc_max"') !== false
+	&& isset(gp_log_filter_fields()['ovr']) && strpos(gp_t('tip_flt_score'), 'BASE') !== false && strpos(gp_t('tip_flt_esc'), 'EFFECTIVE') !== false);
+// The controls: select (with "Any" and the current combination), searchable country list, multi-select reasons, text.
+$p3sel = gp_filter_select('i', 'act', array('v' => array('403', '429'), 'not' => false), gp_field_options('act'));
+t_ok('select: "Any" first, every action with its code, and a link with several values (403,429) shows them as one selected option',
+	strpos($p3sel, '<option value="">Any</option>') === 0 + strpos($p3sel, '<option value="">Any</option>') && strpos($p3sel, 'value="challenge"') !== false
+	&& strpos($p3sel, '<option value="403,429" selected>') !== false && substr_count($p3sel, ' selected') === 1);
+t_ok('select: a single value is selected in place; a field that has (none) offers it', strpos(gp_filter_select('i', 'status', array('v' => array('5xx'), 'not' => false), array('2xx', '5xx'), true), '<option value="5xx" selected>') !== false
+	&& strpos(gp_filter_select('i', 'status', null, array('2xx'), true), 'value="(none)"') !== false);
+$p3lf = gp_log_filter_fields();
+t_ok('field-aware controls: select for Action, Method, Response status, Bot verification and Token; multi for Country and Reason codes; text for Path, User-Agent and IP',
+	$p3lf['act'][2] === 'select' && $p3lf['method'][2] === 'select' && $p3lf['status'][2] === 'select' && $p3lf['botv'][2] === 'select' && $p3lf['tok'][2] === 'select'
+	&& $p3lf['cc'][2] === 'multi' && $p3lf['reason'][2] === 'multi' && $p3lf['path'][2] === 'text' && $p3lf['ua'][2] === 'text' && $p3lf['ip'][2] === 'text'
+	&& gp_log_filter_quick() === array('act', 'path', 'ip', 'ua'));
+t_ok('only the operators the matcher has: is / is not for choices, contains / does not contain for text', (function () {
+	foreach (gp_log_filter_fields() as $k => $d) { $t = gp_log_filter_spec()[$k][1]; if (($t === 'text') !== ($d[1] === 'has')) { return false; } } return true; })());
+$p3cc = gp_log_filter_field_html('cc', array(), 'x');
+t_ok('Country: a pick list of every country with a search box (the long list), still a comma-list input that works without JavaScript',
+	strpos($p3cc, 'data-gp-ms-search') !== false && strpos($p3cc, 'value="US"') !== false && strpos($p3cc, 'name="cc"') !== false
+	&& strpos(file_get_contents(__DIR__ . '/../panel/views/layout.php'), "panel.querySelector('[data-gp-ms-search]')") !== false
+	&& strpos(gp_multi_input('y', 'm', '', array('GET', 'POST')), 'data-gp-ms-search') === false);
+// The bar itself.
+$p3bar = gp_fbar_html(array('route' => 'logs', 'quick' => '<i>Q</i>', 'more' => '<i>M</i>', 'more_open' => true, 'more_n' => 2, 'chips' => $p3c, 'n' => 5, 'tools' => '<a data-t>T</a>'));
+t_ok('filter bar: quick fields, an open "More filters" with its count, Apply and Clear in the sheet, the tools and the "Filters (N)" button outside it, the chips last',
+	strpos($p3bar, 'data-fbar>') !== false && strpos($p3bar, '<details class="gp-more gp-fbar-more" data-fbar="more" open>') !== false && strpos($p3bar, 'data-fbar="more-n">2<') !== false
+	&& strpos($p3bar, 'data-fbar-apply>Apply</button>') !== false && strpos($p3bar, 'data-fbar-reset>Clear</a>') !== false
+	&& strpos($p3bar, 'data-fbar-open aria-expanded="false" aria-controls="fbar-logs-sheet" hidden>') !== false && strpos($p3bar, 'data-fbar="n">5<') !== false
+	&& strpos($p3bar, 'data-fbar-sheet') < strpos($p3bar, 'data-fbar-apply') && strpos($p3bar, 'data-fbar-apply') < strpos($p3bar, 'data-fbar-open') && strpos($p3bar, '<a data-t>T</a>') > strpos($p3bar, 'data-fbar-open')
+	&& strrpos($p3bar, 'gp-chips') > strpos($p3bar, '<a data-t>T</a>'));
+$p3lay = file_get_contents(__DIR__ . '/../panel/views/layout.php');
+$p3css = file_get_contents(__DIR__ . '/../panel/assets/app.src.css');
+t_ok('filter bar on a phone: the script opens the drawer (dialog, focus on Close, Esc and Apply close it); the CSS pins Apply and Clear to the foot; no JavaScript = fields in the page',
+	strpos($p3lay, "form.classList.add('gp-fbar-js');") !== false && strpos($p3lay, "sheet.setAttribute('role', 'dialog');") !== false && strpos($p3lay, "e.key === 'Escape' && isOpen()") !== false
+	&& strpos($p3css, '.gp-fbar-js .gp-fbar-sheet { display: none; }') !== false && strpos($p3css, '.gp-fbar-js .gp-fbar-sheet.is-open .gp-fbar-actions') !== false && strpos(file_get_contents(__DIR__ . '/../panel/assets/app.css'), 'gp-fbar-js') !== false);
+// The Request log view: same Share link / CSV export / pager, the new bar, the saved filters for admin and operator only.
+$p3meta = array('file' => 'guard-20261209.jsonl', 'scanned_lines' => 0, 'pos' => 1234, 'dir' => 'back', 'older_pos' => null, 'newer_pos' => null, 'capped' => false, 'gz' => false,
+	'from' => 0, 'to' => 0, 'total' => 0, 'filtered_total' => 0, 'hidden' => 0, 'hidden_by' => array());
+$p3lv = array('filter' => array('date' => '20261209', 'act' => array('v' => array('403'), 'not' => false), 'esc_min' => 30), 'rows' => array(), 'meta' => $p3meta, 'dates' => array('20261210', '20261209'),
+	'size' => 50, 'hide' => false, 'jump' => '', 'jump_on' => false, 'pipeline' => null, 'route' => 'logs', 'user' => 'admin');
+list($p3la, $p3lae) = $p2v('logs', $p3lv + array('role' => 'admin'));
+list($p3lo, $p3loe) = $p2v('logs', $p3lv + array('role' => 'operator'));
+list($p3ld, $p3lde) = $p2v('logs', $p3lv + array('role' => 'demo'));
+t_ok('Request log: the bar with a chip for Action, the effective score and the older day, More filters open (a key in use there), page size under More',
+	!$p3lae && strpos($p3la, 'id="fbar-logs"') !== false && strpos($p3la, 'data-chip="act"') !== false && strpos($p3la, 'data-chip="esc_min"') !== false && strpos($p3la, 'data-chip="date"') !== false
+	&& strpos($p3la, 'data-fbar="more" open') !== false && strpos($p3la, 'data-logs="size"') > strpos($p3la, 'data-fbar="more"'));
+t_ok('Request log: Share link and Export CSV still reproduce exactly this page (filter, size, exclusions, byte position)',
+	strpos($p3la, 'href="index.php?r=logs&amp;date=20261209&amp;act=403&amp;esc_min=30&amp;n=50&amp;x=0&amp;pos=1234&amp;dir=back" data-logs="share"') !== false
+	&& strpos($p3la, 'act=403&amp;esc_min=30&amp;n=50&amp;x=0&amp;pos=1234&amp;dir=back&amp;export=csv') !== false && strpos($p3la, 'data-logs="nav-top"') !== false);
+$p3sel = gp_filter_select('t-act', 'act', null, array('403' => 'Blocked (403)', 'allow' => 'Allowed'), false);
+t_ok('Filter pick list: a label that already shows its value is not followed by it twice ("Blocked (403)", "Allowed (allow)")',
+	strpos($p3sel, '>Blocked (403)</option>') !== false && strpos($p3sel, '>Allowed (allow)</option>') !== false && strpos($p3sel, '(403) (403)') === false);
+t_ok('Saved filters: the three forms are marked data-allow, so the read-only script leaves them usable for the operator',
+	substr_count($p3lo, 'data-sf-form data-allow>') === substr_count($p3lo, 'data-sf-form') && substr_count($p3lo, 'data-sf-form') >= 1);
+t_ok('Saved filters: shown to the administrator and the operator (a POST to account, do=filters, with the CSRF token and this page\'s filter), never to demo',
+	!$p3loe && !$p3lde && strpos($p3la, 'id="sf-logs"') !== false && strpos($p3lo, 'id="sf-logs"') !== false && strpos($p3ld, 'id="sf-logs"') === false
+	&& strpos($p3lo, '<input type="hidden" name="do" value="filters">') !== false && strpos($p3lo, 'name="csrf"') !== false
+	&& strpos($p3lo, 'name="q" value="' . gp_e(gp_sf_clean_query('logs', 'act=403&esc_min=30&date=20261209&n=50')) . '" data-sf-q') !== false
+	&& gp_sf_clean_query('logs', 'act=403&esc_min=30&date=20261209&n=50') === 'esc_min=30&act=403&date=20261209&n=50');
+// Saved filters: storage, cleaning, every action audited, the lock and the atomic write.
+t_ok('Saved filters: the query keeps only the page\'s filter keys (no route, cursor, byte position or unknown key); Live keeps its time range, the log its day',
+	gp_sf_clean_query('logs', 'index.php?r=logs&act=403&pos=99&dir=back&cursor=1&evil=1&date=20261209&n=50&qs=a%3D1') === 'qs=a%3D1&act=403&date=20261209&n=50'
+	&& gp_sf_clean_query('live', 'r=live&mode=window&start=2026-12-01T10:00&date=20261209&watch=1.2.3.4') === 'mode=window&start=2026-12-01T10%3A00'
+	&& gp_sf_clean_query('logs', '') === '' && gp_sf_clean_query('logs', array('act' => array('x'))) === '');
+t_ok('Saved filters: one file per user under data/panel/, never for a name that could be a path', gp_sf_path('alice') === gv_panel_data_path('filters-alice.json')
+	&& gp_sf_path('../x') === '' && gp_sf_path('.hidden') === '' && gp_sf_path('a/b') === '' && gp_sf_path('') === '');
+$p3aud = gp_audit_path();
+$p3aud_before = is_file($p3aud) ? count(file($p3aud)) : 0;
+@unlink(gp_sf_path('p3user'));
+$p3s1 = gp_sf_apply('p3user', 'save', array('page' => 'logs', 'name' => '  Blocked <b>today</b> ', 'q' => 'act=403&pos=5'), '192.0.2.9');
+$p3s2 = gp_sf_apply('p3user', 'save', array('page' => 'live', 'name' => 'Live 403', 'q' => 'act=403&mode=live'), '192.0.2.9');
+$p3l = gp_sf_list('p3user', 'logs');
+t_ok('Saved filters: save stores name, page and the cleaned query; the list of a page holds only its own; the JSON file is valid',
+	$p3s1[0] && $p3s1[1] === 'sf_saved' && $p3s2[0] && count($p3l) === 1 && $p3l[0]['name'] === 'Blocked <b>today</b>' && $p3l[0]['q'] === 'act=403' && $p3l[0]['page'] === 'logs'
+	&& is_array(json_decode((string)file_get_contents(gp_sf_path('p3user')), true)) && count(gp_sf_list('p3user', 'live')) === 1);
+$p3u = gp_sf_apply('p3user', 'save', array('page' => 'logs', 'name' => 'blocked <B>TODAY</B>', 'q' => 'act=429'), '');
+t_ok('Saved filters: saving under a name already used on that page (any case) replaces its filter', $p3u[0] && $p3u[1] === 'sf_updated' && count(gp_sf_list('p3user', 'logs')) === 1 && gp_sf_list('p3user', 'logs')[0]['q'] === 'act=429');
+$p3id = $p3l[0]['id'];
+$p3r = gp_sf_apply('p3user', 'rename', array('id' => $p3id, 'name' => 'Rate limited'), '');
+$p3rt = gp_sf_apply('p3user', 'save', array('page' => 'logs', 'name' => 'Other', 'q' => 'act=403'), '');
+$p3rx = gp_sf_apply('p3user', 'rename', array('id' => $p3id, 'name' => 'other'), '');
+t_ok('Saved filters: rename works, refuses a name another filter of the page has, and refuses an empty name',
+	$p3r[0] && gp_sf_list('p3user', 'logs')[1]['name'] === 'Rate limited' && $p3rt[0] && !$p3rx[0] && $p3rx[1] === 'sf_err_taken'
+	&& gp_sf_apply('p3user', 'rename', array('id' => $p3id, 'name' => "  \t "), '')[1] === 'sf_err_name');
+$p3d = gp_sf_apply('p3user', 'delete', array('id' => $p3id), '');
+t_ok('Saved filters: delete removes it; deleting it again, an unknown action, an unknown page and an empty filter are refused with their own message',
+	$p3d[0] && $p3d[2] === 'Rate limited' && count(gp_sf_list('p3user', 'logs')) === 1 && gp_sf_apply('p3user', 'delete', array('id' => $p3id), '')[1] === 'sf_err_missing'
+	&& gp_sf_apply('p3user', 'drop', array(), '')[1] === 'sf_err_op' && gp_sf_apply('p3user', 'save', array('page' => 'rules', 'name' => 'x', 'q' => 'a=1'), '')[1] === 'sf_err_page'
+	&& gp_sf_apply('p3user', 'save', array('page' => 'logs', 'name' => 'x', 'q' => 'pos=1'), '')[1] === 'sf_err_empty');
+$p3aud_rows = array_map(function ($l) { return json_decode($l, true); }, array_slice(is_file($p3aud) ? file($p3aud) : array(), $p3aud_before));
+$p3ev = array_column(array_filter($p3aud_rows, function ($r) { return is_array($r) && ($r['actor'] ?? '') === 'p3user'; }), 'event');
+t_ok('Saved filters: every change is audited (save, update, rename, delete) with the user and the name, and nothing refused is', $p3ev === array('filter_save', 'filter_save', 'filter_update', 'filter_rename', 'filter_save', 'filter_delete'));
+for ($i = 0; $i < GP_SF_MAX_ITEMS + 2; $i++) { gp_sf_apply('p3full', 'save', array('page' => 'logs', 'name' => 'n' . $i, 'q' => 'act=403'), ''); }
+t_ok('Saved filters: at most 50 per user', count(gp_sf_read('p3full')) === GP_SF_MAX_ITEMS && gp_sf_apply('p3full', 'save', array('page' => 'live', 'name' => 'more', 'q' => 'act=403'), '')[1] === 'sf_err_full');
+file_put_contents(gp_sf_path('p3bad'), '{"version":1,"items":[{"id":"zz","page":"logs","name":"x","q":"a"},{"id":"0123456789ab","page":"evil","name":"x","q":"a"},{"id":"0123456789ab","page":"logs","name":"ok","q":"r=logs&act=403&pos=1"}]}');
+t_ok('Saved filters: a hand-edited file is validated on read (bad id, unknown page dropped; the query cleaned again)', gp_sf_read('p3bad') === array(array('id' => '0123456789ab', 'page' => 'logs', 'name' => 'ok', 'q' => 'act=403', 'ts' => 0)));
+$p3sf = file_get_contents(__DIR__ . '/../panel/savedfilters.php');
+t_ok('Saved filters: written under an exclusive lock, to a temporary file renamed over the old one; no temporary file is left behind',
+	strpos($p3sf, "flock(\$lock, LOCK_EX)") !== false && strpos($p3sf, "@rename(\$tmp, \$path)") !== false && !glob(dirname(gp_sf_path('p3user')) . '/filters-*.tmp*')
+	&& is_file(gp_sf_path('p3user') . '.lock'));
+t_ok('Saved filters: the router handles do=filters on the account route (after the ACL gate and the CSRF check) and returns to the page with the saved query',
+	strpos($p2ix, "if (\$gp_post && (\$_POST['do'] ?? '') === 'filters')") !== false && strpos($p2ix, 'gp_redirect($sf_page, $sf_back);') !== false
+	&& gp_acl_required('account', 'POST', 'filters') === 'operator' && strpos($p2ix, "require_once __DIR__ . '/savedfilters.php';") !== false);
+t_ok('Saved filters: data/panel/ (where the files live) is protected from the updater', strpos(file_get_contents(__DIR__ . '/../panel/update-protected.txt'), "\ndata/panel/\n") !== false);
+foreach (array('p3user', 'p3full', 'p3bad') as $p3n) { @unlink(gp_sf_path($p3n)); @unlink(gp_sf_path($p3n) . '.lock'); }
+// FL-8: one event registry, used by the pick list; every event the code writes is in it.
+$p3evs = array();
+foreach (array_merge(glob(__DIR__ . '/../panel/*.php'), array(__DIR__ . '/../panel/views/iplists.php')) as $p3file) {
+	$p3src = file_get_contents($p3file);
+	preg_match_all("/'event' => '([a-z_]+)'(?=, 'actor' => [^'])|gp_(?:geo|upd)_audit\('([a-z_]+)'|gp_users_audit_row\('([a-z_]+)'|\}, '(rule_[a-z_]+)'|\? '(rule_[a-z_]+)' : '(rule_[a-z_]+)'/", $p3src, $p3m);
+	foreach (array_slice($p3m, 1) as $grp) { foreach ($grp as $e) { if ($e !== '') { $p3evs[$e] = 1; } } }
+}
+foreach (gp_override_kinds() as $k) { $p3evs['override_' . $k] = 1; }
+foreach (array('toggle', 'delete', 'duplicate', 'reorder') as $k) { $p3evs['rule_' . $k] = 1; }
+$p3miss = array_values(array_diff(array_keys($p3evs), gp_audit_events()));
+t_ok('FL-8: every audit event the panel writes is in the Change history pick list' . ($p3miss ? ' (missing: ' . implode(', ', $p3miss) . ')' : ''), !$p3miss && count($p3evs) >= 30
+	&& count(gp_audit_events()) === count(array_unique(gp_audit_events())) && in_array('label_set', gp_audit_events(), true) && in_array('filter_rename', gp_audit_events(), true));
+list($p3ah, $p3ae) = $p2v('audit', array('filter' => array(), 'entries' => array(), 'actors' => array('alice', 'bob'), 'query' => '', 'role' => 'operator', 'route' => 'audit'));
+t_ok('FL-8: Change history offers the registry as the Event pick list and the actors seen as a pick list; an empty filtered list says no row matches',
+	!$p3ae && strpos($p3ah, 'value="iplist"') !== false && strpos($p3ah, 'value="override_retime"') !== false && strpos($p3ah, 'value="alice"') !== false && strpos($p3ah, 'id="fbar-audit"') !== false
+	&& strpos($p2v('audit', array('filter' => array('actor' => array('v' => array('x'), 'not' => false)), 'entries' => array(), 'actors' => array(), 'query' => '', 'role' => 'admin', 'route' => 'audit'))[0], gp_t('flt_no_match')) !== false);
+// FL-9: the Rules filter keeps the chip row (show) and sits above the cards.
+$_GET['show'] = 'test';
+list($p3rh, $p3re) = $p2v('rules', array_merge($p2rs, array('role' => 'admin')));
+unset($_GET['show']);
+t_ok('FL-9 Rules: the filter form carries show=test in a hidden field and comes before the rule cards; the list of the chip is no longer a <details> below them',
+	!$p3re && strpos($p3rh, '<input type="hidden" name="show" value="test">') !== false && strpos($p3rh, 'id="fbar-rules"') < strpos($p3rh, 'id="rules-list"')
+	&& strpos($p3rh, 'gp-rmore') === false);
+// FL-10: Look up a visitor.
+$p3idv = file_get_contents(__DIR__ . '/../panel/views/identity.php');
+t_ok('FL-10 Look up a visitor: an empty list under a filter says "No rows match the filters"; a link opens the Request log with the visitor (ip= or dev=) and the same filters',
+	strpos($p3idv, "gp_t(\$filter ? 'flt_no_match' : 'id_not_found')") !== false && strpos($p3idv, "\$id_is_ip ? 'ip' : 'dev'") !== false && strpos($p3idv, 'data-id="open-logs"') !== false);
+// FL-12: IP lists.
+$p3ipv = file_get_contents(__DIR__ . '/../panel/views/iplists.php');
+t_ok('FL-12 IP lists: Family is a pick list (IPv4 / IPv6), Status uses the table\'s On / Off, and a filtered empty entry list says so',
+	strpos($p3ipv, "array('v4' => 'IPv4', 'v6' => 'IPv6')") !== false && strpos($p3ipv, "array('enabled' => gp_t('on'), 'disabled' => gp_t('off'))") !== false
+	&& strpos($p3ipv, "gp_t('ipl_entries_no_match')") !== false && strpos($p3ipv, "'anchor' => '#ipl-entries'") !== false);
+// FL-6 view: "200+ (capped)".
+list($p3oh, $p3oe) = $p2v('overrides', array('new_identity' => '', 'new_typed' => '', 'filter' => array('kind' => array('v' => array('deny'), 'not' => false)), 'items_all' => array(),
+	'items' => array_fill(0, 3, array('kind' => 'deny', 'identity' => '203.0.113.9', 'ttl' => 100)), 'list_meta' => array('scanned' => 900, 'capped' => true), 'shadow' => array(), 'redis_up' => true, 'role' => 'admin', 'route' => 'overrides'));
+t_ok('FL-6 Temporary decisions: a list stopped at the limit says "+ (more (capped))" instead of "N / 200"', !$p3oe && strpos($p3oh, 'data-ovr="count">3+ (' . gp_t('ovr_capped') . ')') !== false);
+// FL-7 / FL-13: Live traffic.
+$p3lsrc = file_get_contents(__DIR__ . '/../panel/views/live.php');
+t_ok('FL-7 Live: a redirected or non-JSON answer stops polling and shows live_err_session; zero matches shows live_empty / live_empty_n with the rows read',
+	strpos($p3lsrc, 'r.redirected || r.status === 401 || r.status === 403') !== false && strpos($p3lsrc, 'emptyEl.textContent = L.live_err_session') !== false
+	&& strpos($p3lsrc, "L.live_empty_n.replace('%s', String(st.scanned))") !== false && strpos($p3lsrc, ': L.live_empty;') !== false && strpos($p3lsrc, "'live_empty_n'") !== false);
+t_ok('FL-13 Live: the refresh interval and rows kept are remembered in this browser (localStorage), and the window says compressed days need the Request log',
+	strpos($p3lsrc, "localStorage.setItem('gp_live_' + k") !== false && strpos($p3lsrc, "['interval_s', 'keep'].forEach") !== false && strpos($p3lsrc, "gp_t('live_gz_note')") !== false);
+list($p3lvh, $p3lve) = $p2v('live', array('req' => array('filter' => array('act' => array('v' => array('403'), 'not' => false), 'esc_min' => 5), 'mode' => 'live', 'minutes' => 5, 'show' => array(), 'hide' => true),
+	'dates' => array(), 'pipeline' => null, 'role' => 'operator', 'route' => 'live', 'user' => 'layout-op'));
+t_ok('Live: the same bar (id live-form, Apply live-apply, Pause / Clear / Export outside the drawer), the effective score field, saved filters for the operator',
+	!$p3lve && strpos($p3lvh, 'id="live-form"') !== false && strpos($p3lvh, 'id="live-apply" data-fbar-apply') !== false && strpos($p3lvh, 'name="esc_min" value="5"') !== false
+	&& strpos($p3lvh, 'id="sf-live"') !== false && strpos($p3lvh, 'id="live-pause"') > strpos($p3lvh, 'data-fbar-open') && strpos($p3lvh, '"rangeOps"') !== false);
 
 echo "PASS " . $GP_PASS . "  FAIL " . $GP_FAIL . "  SKIP " . $GP_SKIP . "\n";
 exit($GP_FAIL === 0 ? 0 : 1);

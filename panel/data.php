@@ -112,7 +112,9 @@ function gp_num_raw($text) {
 function gp_logs_filter_from_request() {
 	$get = $_GET;
 	$spec = array();
-	foreach (gp_log_filter_spec() as $key => $def) { $spec[$key] = $def[1] === 'choice' && !empty($def[2]) ? array('choice', 'ci' => true) : $def[1]; }
+	foreach (gp_log_filter_spec() as $key => $def) {
+		$spec[$key] = $def[1] === 'choice' && !empty($def[2]) ? array('choice', $def[2] === 'lc' ? 'lc' : 'ci' => true) : $def[1];
+	}
 	$out = gp_filter_parse($get, $spec);
 	$date = isset($get['date']) ? trim((string)$get['date']) : '';
 	if ($date !== '') { $out['date'] = substr($date, 0, 200); }
@@ -580,7 +582,8 @@ function gp_log_query(array $filter, $cursor = 0, $limit = 50) {
 // all seven.
 function gp_log_filter_spec() {
 	return array(
-		'act' => array('act', 'choice'), 'ovr' => array('ovr', 'choice', false, false, true), 'tok' => array('tok', 'choice'),
+		// The action codes are written in small letters; 'lc' compares without case and keeps the link in small letters (FL-11).
+		'act' => array('act', 'choice', 'lc'), 'ovr' => array('ovr', 'choice', false, false, true), 'tok' => array('tok', 'choice'),
 		'reason' => array('rs', 'choice', false, false, true), 'sh' => array('sh', 'choice'), 'hold' => array('hold', 'choice'),
 		'cc' => array('cc', 'choice', true, true, true), 'asn' => array('asn', 'choice', false, true, true), 'status' => array('_status', 'choice', false, true, true),
 		'botv' => array('botv', 'choice', false, true, true),
@@ -1098,8 +1101,12 @@ function gp_ttl($key) {
 }
 
 // Active operator overrides, bounded.
-function gp_overrides_list($limit = 200) {
+// $filter (FL-6, 2026.11.53): the page's kind / identity filter, applied DURING the scan, so the $limit entries kept are the first
+// $limit that match (the list used to stop at 200 keys and filter afterwards: a match past the 200th was never shown). $meta gets
+// 'scanned' (keys read) and 'capped' (true when the scan stopped at $limit matches: more may exist).
+function gp_overrides_list($limit = 200, array $filter = array(), &$meta = null) {
 	$out = array();
+	$meta = array('scanned' => 0, 'capped' => false);
 	$conn = gp_redis();
 	if (!$conn) { return $out; }
 	// Deny first: a block that is hurting customers must never be the entry that
@@ -1135,8 +1142,11 @@ function gp_overrides_list($limit = 200) {
 					$name = ($val === 'c') ? 'captcha' : 'challenge';
 				}
 				$ttl = ($ttl === false || $ttl === null) ? null : (int)$ttl;
-				$out[] = array('kind' => $name, 'identity' => $identity, 'ttl' => ($ttl !== null && $ttl >= 0) ? $ttl : null);
-				if (count($out) >= $limit) { return $out; }
+				$meta['scanned']++;
+				$it = array('kind' => $name, 'identity' => $identity, 'ttl' => ($ttl !== null && $ttl >= 0) ? $ttl : null);
+				if ($filter && !gp_overrides_filter(array($it), $filter)) { continue; }
+				$out[] = $it;
+				if (count($out) >= $limit) { $meta['capped'] = true; return $out; }
 			}
 			$guard++;
 		} while ($cursor !== '0' && microtime(true) < $deadline);

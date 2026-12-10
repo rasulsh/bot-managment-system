@@ -590,6 +590,129 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				await octx.close();
 			}
 		}
+
+		// ------------------------------------------------------------------------------------------------ P3: the filter bar
+		{ // its own block: the names below do not clash with the checks above
+		await page.goto(ROOT + '?r=logs');
+		const fb = await page.evaluate(() => {
+			const f = document.querySelector('form[data-fbar]');
+			const vis = (e) => !!e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().height > 0;
+			const list = document.querySelector('.gp-log-list, [data-logs="nav-top"]');
+			return { h: Math.round(f.getBoundingClientRect().height), openVis: vis(f.querySelector('[data-fbar-open]')), quickVis: vis(f.querySelector('[data-fbar="quick"]')),
+				moreOpen: f.querySelector('details[data-fbar="more"]').open, listTop: list ? Math.round(list.getBoundingClientRect().top + window.scrollY) : -1,
+				tools: vis(f.querySelector('[data-logs="share"]')) && vis(f.querySelector('[data-logs="export"]')) };
+		});
+		if (v.phone) {
+			check(T('P3 TB-3: on a phone the Request log filters fold into one "Filters (N)" button; Export and Share stay on the page (the form was 1,711 px tall)'),
+				fb.openVis && !fb.quickVis && fb.tools && fb.h < 260, JSON.stringify(fb));
+			await page.click('[data-fbar-open]');
+			const dr = await page.evaluate(() => {
+				const s = document.querySelector('[data-fbar-sheet]'), a = document.querySelector('[data-fbar-apply]').getBoundingClientRect(), c = document.querySelector('[data-fbar-reset]').getBoundingClientRect();
+				return { open: s.classList.contains('is-open'), role: s.getAttribute('role'), applyIn: a.top >= 0 && a.bottom <= window.innerHeight, clearIn: c.top >= 0 && c.bottom <= window.innerHeight,
+					focus: document.activeElement && document.activeElement.hasAttribute('data-fbar-close'), locked: document.documentElement.classList.contains('gp-fbar-locked') };
+			});
+			await page.evaluate(() => { const d = document.querySelector('details[data-fbar="more"]'); d.open = true; const b = document.querySelector('.gp-fbar-body'); b.scrollTop = b.scrollHeight; });
+			const dr2 = await page.evaluate(() => { const a = document.querySelector('[data-fbar-apply]').getBoundingClientRect(); return a.top >= 0 && a.bottom <= window.innerHeight; });
+			check(T('P3 TB-3 / UX-11: the drawer opens as a dialog (focus on Close), and Apply and Clear stay on screen with More filters open and scrolled to the end'),
+				dr.open && dr.role === 'dialog' && dr.applyIn && dr.clearIn && dr.focus && dr.locked && dr2, JSON.stringify([dr, dr2]));
+			if (SHOTS) { await page.screenshot({ path: SHOTS + '/p3-logs-drawer-' + v.name + '.png' }); }
+			await page.keyboard.press('Escape');
+			const esc = await page.evaluate(() => ({ open: document.querySelector('[data-fbar-sheet]').classList.contains('is-open'), focus: document.activeElement && document.activeElement.hasAttribute('data-fbar-open') }));
+			check(T('P3: Esc closes the drawer and gives the focus back to "Filters"'), !esc.open && esc.focus, JSON.stringify(esc));
+			await page.click('[data-fbar-open]');
+			await page.selectOption('#flt-act', 'challenge');
+			await Promise.all([page.waitForNavigation(), page.click('[data-fbar-apply]')]);
+			const ap = await page.evaluate(() => ({ url: location.search, chip: !!document.querySelector('.gp-chip[data-chip="act"]'), n: (document.querySelector('[data-fbar="n"]') || {}).textContent, open: document.querySelector('[data-fbar-sheet]').classList.contains('is-open') }));
+			check(T('P3: Apply in the drawer filters (act=challenge in the URL), the chip shows, the button counts 1, the drawer is closed'), /act=challenge/.test(ap.url) && ap.chip && ap.n === '1' && !ap.open, JSON.stringify(ap));
+		} else {
+			check(T('P3 UX-11: on the desktop the quick fields and the tools show, More filters is closed, and the rows start much higher (first row was at y≈860)'),
+				!fb.openVis && fb.quickVis && !fb.moreOpen && fb.tools && fb.listTop > 0 && fb.listTop < 760, JSON.stringify(fb));
+		}
+		await page.goto(ROOT + '?r=logs&act=ALLOW&esc_min=10&sc_max=90');
+		const ch = await page.evaluate(() => ({ chips: Array.prototype.map.call(document.querySelectorAll('.gp-chip'), (c) => c.getAttribute('data-chip') + ':' + c.textContent.replace(/\s+/g, ' ').trim()),
+			clear: (document.querySelector('[data-fbar-clear]') || {}).getAttribute ? document.querySelector('[data-fbar-clear]').getAttribute('href') : null,
+			moreOpen: document.querySelector('details[data-fbar="more"]').open, esc: (document.querySelector('input[name=esc_min]') || {}).value }));
+		check(T('P3 FL-3 / FL-11: chips for act (in small letters: ALLOW reads allow), the effective score ≥ 10 and the base score ≤ 90, and Clear all; More filters opens for the ranges'),
+			ch.chips.length === 3 && /^act:Action is allow/.test(ch.chips[0]) && /esc_min:.*≥ 10/.test(ch.chips[1]) && /sc_max:.*≤ 90/.test(ch.chips[2]) && ch.clear === 'index.php?r=logs' && ch.moreOpen && ch.esc === '10', JSON.stringify(ch));
+		await Promise.all([page.waitForNavigation(), page.click('.gp-chip[data-chip="esc_min"] .gp-chip-x')]);
+		const rm = await page.evaluate(() => location.search);
+		check(T('P3: removing one chip keeps the others'), !/esc_min/.test(rm) && /act=allow/.test(rm) && /sc_max=90/.test(rm), rm);
+		if (!v.phone) {
+			// The country pick list has a search box.
+			await page.goto(ROOT + '?r=logs');
+			await page.evaluate(() => { document.querySelector('details[data-fbar="more"]').open = true; });
+			await page.click('[data-fbar-key="cc"] [data-gp-ms-toggle]');
+			await page.fill('[data-fbar-key="cc"] [data-gp-ms-search]', 'germ');
+			const cs = await page.evaluate(() => Array.prototype.filter.call(document.querySelectorAll('[data-fbar-key="cc"] .gp-ms-opt'), (o) => !o.hidden).map((o) => o.textContent.trim()));
+			await page.check('[data-fbar-key="cc"] .gp-ms-opt input[value="DE"]');
+			const cv = await page.inputValue('#flt-cc');
+			check(T('P3: the Country pick list searches ("germ" leaves Germany) and a tick writes the code into the field'), cs.length === 1 && /Germany/.test(cs[0]) && cv === 'DE', JSON.stringify([cs, cv]));
+			// FL-9: the Rules filter keeps the chip row and sits above the cards.
+			await page.goto(ROOT + '?r=rules&show=test');
+			await page.fill('#f-rules-q', 'zz-no-such-rule');
+			await Promise.all([page.waitForNavigation(), page.click('#fbar-rules [data-fbar-apply]')]);
+			const rf = await page.evaluate(() => ({ url: location.search, above: document.querySelector('#fbar-rules').getBoundingClientRect().top < document.querySelector('#rules-list').getBoundingClientRect().top,
+				empty: (document.querySelector('[data-rules="empty"]') || {}).textContent }));
+			check(T('P3 FL-9: the Rules filter keeps show=test, sits above the cards, and an empty result says no rule matches'), /show=test/.test(rf.url) && /q=zz-no-such-rule/.test(rf.url) && rf.above && /No rows match/.test(rf.empty || ''), JSON.stringify(rf));
+			// Live: chips from the form, the settings kept in this browser.
+			await page.goto(ROOT + '?r=live&act=403&esc_min=5');
+			await page.waitForTimeout(600);
+			const lv = await page.evaluate(() => ({ chips: Array.prototype.map.call(document.querySelectorAll('#live-chips .gp-chip'), (c) => c.getAttribute('data-chip')), all: !!document.querySelector('#live-chips [data-fbar-clear]') }));
+			await page.selectOption('#live-interval', '2');
+			await page.reload(); await page.waitForTimeout(300);
+			const iv = await page.inputValue('#live-interval');
+			await page.click('#live-chips [data-fbar-clear]'); await page.waitForTimeout(300);
+			const lc = await page.evaluate(() => ({ url: location.search, chips: document.querySelectorAll('#live-chips .gp-chip').length }));
+			check(T('P3 Live: chips for act and the effective score with Clear all (which empties both); the refresh interval is remembered after a reload (FL-13)'),
+				lv.chips.join(',') === 'act,esc_min' && lv.all && iv === '2' && !/act=/.test(lc.url) && !/esc_min/.test(lc.url) && lc.chips === 0, JSON.stringify([lv, iv, lc]));
+			await page.evaluate(() => { try { localStorage.removeItem('gp_live_interval_s'); } catch (e) { /* */ } });
+			// FL-7: the session ends while the page polls.
+			const sctx = await browser.newContext({ viewport: { width: v.width, height: v.height }, deviceScaleFactor: 1 });
+			const sp = await sctx.newPage();
+			await sp.goto(ROOT + '?r=login'); await sp.fill('input[name=username]', USER); await sp.fill('input[name=password]', PASS);
+			await Promise.all([sp.waitForNavigation(), sp.click('form button[type=submit]')]);
+			await sp.goto(ROOT + '?r=live'); await sp.waitForTimeout(500);
+			await sctx.clearCookies();
+			await sp.evaluate(() => window.gpLive.poll(true));
+			await sp.waitForTimeout(1200);
+			const se = await sp.evaluate(() => ({ empty: document.getElementById('live-empty').textContent, hidden: document.getElementById('live-empty').hidden, done: window.gpLive.state.done, state: document.getElementById('live-state').textContent }));
+			check(T('P3 FL-7: when the session ends, Live stops polling and says so (no endless retry)'), /session ended/i.test(se.empty) && !se.hidden && se.done && /session ended/i.test(se.state), JSON.stringify(se));
+			await sctx.close();
+			// Saved filters, as the operator: save, load, rename, delete.
+			if (OPUSER && OPPASS) {
+				const fctx = await browser.newContext({ viewport: { width: v.width, height: v.height }, deviceScaleFactor: 1 });
+				const fp = await fctx.newPage();
+				fp.on('pageerror', (e) => problems.push('pageerror (operator, saved filters): ' + e.message));
+				await fp.goto(ROOT + '?r=login'); await fp.fill('input[name=username]', OPUSER); await fp.fill('input[name=password]', OPPASS);
+				await Promise.all([fp.waitForNavigation(), fp.click('form button[type=submit]')]);
+				await fp.goto(ROOT + '?r=logs&act=403&path=%2Fwp');
+				await fp.evaluate(() => { document.getElementById('sf-logs').open = true; });
+				await fp.fill('#sf-name-logs', 'P3 blocked wp');
+				await Promise.all([fp.waitForNavigation(), fp.click('#sf-logs .gp-sf-save button[type=submit]')]);
+				const s1 = await fp.evaluate(() => ({ url: location.search, items: Array.prototype.map.call(document.querySelectorAll('#sf-logs [data-sf-load]'), (a) => [a.textContent, a.getAttribute('href')]), msg: (document.querySelector('[data-gp-msg]') || {}).textContent || '' }));
+				const it = s1.items.find((x) => x[0] === 'P3 blocked wp');
+				check(T('P3 saved filters (operator): Save keeps the page and its filter, says so, and lists a link with the same filter'),
+					/act=403/.test(s1.url) && !!it && /r=logs&act=403&path=%2Fwp/.test(it[1]) && /Saved filter/.test(s1.msg), JSON.stringify(s1));
+				await fp.goto(ROOT + '?r=logs');
+				await fp.evaluate(() => { document.getElementById('sf-logs').open = true; });
+				await Promise.all([fp.waitForNavigation(), fp.click('#sf-logs [data-sf-load]:text("P3 blocked wp")')]);
+				const s2 = await fp.evaluate(() => location.search);
+				await fp.evaluate(() => { document.getElementById('sf-logs').open = true; });
+				const row = '#sf-logs .gp-sf-item:has([data-sf-load]:text("P3 blocked wp"))';
+				await fp.fill(row + ' .gp-sf-rename input[name=name]', 'P3 renamed');
+				await Promise.all([fp.waitForNavigation(), fp.click(row + ' .gp-sf-rename button[type=submit]')]);
+				const s3 = await fp.evaluate(() => Array.prototype.map.call(document.querySelectorAll('#sf-logs [data-sf-load]'), (a) => a.textContent));
+				await fp.evaluate(() => { document.getElementById('sf-logs').open = true; });
+				await Promise.all([fp.waitForNavigation(), fp.click('#sf-logs .gp-sf-item:has([data-sf-load]:text("P3 renamed")) .gp-sf-del button[type=submit]')]);
+				const s4 = await fp.evaluate(() => Array.prototype.map.call(document.querySelectorAll('#sf-logs [data-sf-load]'), (a) => a.textContent));
+				check(T('P3 saved filters (operator): load opens the filter, Rename and Delete work'), /act=403/.test(s2) && /path=%2Fwp/.test(s2) && s3.indexOf('P3 renamed') >= 0 && s3.indexOf('P3 blocked wp') < 0 && s4.indexOf('P3 renamed') < 0, JSON.stringify([s2, s3, s4]));
+				await fp.goto(ROOT + '?r=audit&event=filter_save,filter_rename,filter_delete&actor=' + encodeURIComponent(OPUSER));
+				const au = await fp.evaluate(() => document.querySelectorAll('.gp-rows .gp-row').length);
+				check(T('P3 saved filters: each change is in the Change history (Event pick list filter)'), au >= 3, String(au));
+				await fctx.close();
+			}
+		}
+		} // P3
 		await ctx.close();
 	}
 	await browser.close();

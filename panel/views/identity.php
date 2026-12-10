@@ -118,9 +118,15 @@ $v = is_array($verdicts) ? $verdicts : array();
 	</div>
 </div>
 
+<?php
+// The Request log with this visitor (and the same filters): it reads every day, compressed ones included (FL-10).
+$id_is_ip = filter_var($identity, FILTER_VALIDATE_IP) !== false;
+$id_logs = gp_logs_qs(array_intersect_key($filter, array('act' => 1, 'path' => 1)) + array($id_is_ip ? 'ip' : 'dev' => array('v' => array($identity), 'not' => false)));
+?>
 <?= gp_filter_form_html('identity', array(
-	'act' => array('logs_act', 'is', array('allow', 'challenge', '403', '429', 'allow_bot', 'allow_override', '404_hp'), 'flt_act'),
-	'path' => array('logs_path', 'has', array(), 'flt_path')), $filter, array('id' => $identity)) ?>
+	'act' => array('logs_act', 'is', gp_field_options('act'), 'flt_act', 'select'),
+	'path' => array('logs_path', 'has', array(), 'flt_path')), $filter, array('id' => $identity), array(),
+	array('tools' => '<a class="gp-btn gp-btn-ghost" href="' . gp_e($id_logs) . '" data-id="open-logs">' . gp_e(gp_t('id_open_logs')) . '</a>')) ?>
 
 <div class="gp-card">
 	<div class="gp-card-title">
@@ -128,7 +134,7 @@ $v = is_array($verdicts) ? $verdicts : array();
 		<span class="gp-card-sub"><?= gp_num(count($rows)) ?></span>
 	</div>
 	<?php if (!$rows): ?>
-		<p class="gp-help"><?= gp_e(gp_t('id_not_found')) ?></p>
+		<p class="gp-help" data-id="empty"><?= gp_e(gp_t($filter ? 'flt_no_match' : 'id_not_found')) ?> <a href="<?= gp_e($id_logs) ?>"><?= gp_e(gp_t('id_open_logs')) ?></a></p>
 	<?php else: ?>
 	<div class="gp-rows">
 		<?php foreach ($rows as $row):

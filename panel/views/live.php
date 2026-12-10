@@ -4,31 +4,7 @@
 // with textContent and never as markup, and links only to same-site addresses.
 $GLOBALS['gp_flags_used'] = true;                  // the flags are drawn by the script: the layout adds flags.css
 $f = isset($req['filter']) && is_array($req['filter']) ? $req['filter'] : array();
-$ipl_names = array_map(function ($l) { return (string)$l['id']; }, function_exists('gp_iplists_state') ? gp_iplists_state()['lists'] : array());
-$flt = array(
-	'act'    => array('logs_act', 'is', array('') + gp_field_options('act')),
-	'method' => array('logs_method', 'is', array('GET', 'POST', 'HEAD', 'PUT', 'PATCH', 'DELETE', 'OPTIONS')),
-	'ip'     => array('logs_ip', 'is', array()),
-	'dev'    => array('logs_device', 'is', array()),
-	'path'   => array('logs_path', 'has', array()),
-	'ua'     => array('logs_ua', 'has', array()),
-	'cc'     => array('geo_cc', 'is', array()),
-	'asn'    => array('geo_asn', 'is', array()),
-	'reason' => array('logs_reason', 'is', array('' => '') + gp_reason_options()),
-	'status' => array('logs_status', 'is', array('2xx', '3xx', '404', '4xx', '5xx')),
-	'ipl'    => array('logs_ipl', 'is', array('allow', 'block')),
-	'ipln'   => array('logs_ipln', 'is', $ipl_names),
-	'botv'   => array('id_botv', 'is', gp_field_options('botv')),
-	'tok'    => array('logs_token', 'is', gp_field_options('tok')),
-);
-$field = function ($key) use ($flt, $f) {
-	$d = $flt[$key];
-	$v = isset($f[$key]) ? $f[$key] : null;
-	$dl = array_filter($d[2], 'strlen');
-	if (gp_is_labelled($d[2])) { $dl = array_filter($dl, function ($x, $k) { return (string)$k !== ''; }, ARRAY_FILTER_USE_BOTH); } else { $dl = array_values($dl); }
-	return '<div class="gp-field"><label class="gp-label" for="lf-' . gp_e($key) . '">' . gp_e(gp_t($d[0])) . gp_tip('flt_' . $key) . '</label><div class="gp-fgroup">'
-		. gp_filter_op_select($key, $v, $d[1]) . gp_multi_input('lf-' . $key, $key, gp_filter_text($v), $dl) . '</div></div>';
-};
+$flt = gp_log_filter_fields();
 $mode = (isset($req['mode']) && $req['mode'] === 'window') ? 'window' : 'live';
 $minutes = isset($req['minutes']) ? (int)$req['minutes'] : 5;
 $tz = date('T') . ' (UTC' . date('P') . ')';
@@ -42,15 +18,17 @@ foreach (array('logs_time', 'logs_act', 'logs_request', 'logs_ip', 'logs_device'
 	'live_top_path', 'live_top_cc', 'live_top_hint', 'live_empty', 'live_waiting', 'live_state_live', 'live_state_paused', 'live_state_hover', 'live_state_hidden', 'live_state_done',
 	'live_state_err', 'live_err_window', 'live_err_session', 'live_drawer_title', 'live_close', 'live_identity', 'live_open_logs', 'live_fields', 'live_quick', 'live_pause', 'live_resume',
 	'live_watch_add', 'live_unwatch', 'live_watched', 'live_watch_none', 'live_rows_shown', 'live_watch', 'rsn_monitor_word', 'yes', 'no',
-	'live_top_qs', 'live_skip_hit', 'flt_active', 'flt_remove', 'flt_is', 'flt_is_not', 'flt_contains', 'flt_not_contains', 'flt_regex', 'flt_present') as $k) { $labels[$k] = gp_t($k); }
+	'live_top_qs', 'live_skip_hit', 'flt_active', 'flt_remove', 'flt_is', 'flt_is_not', 'flt_contains', 'flt_not_contains', 'flt_regex', 'flt_present', 'flt_clear_all', 'live_empty_n', 'live_capped', 'live_show') as $k) { $labels[$k] = gp_t($k); }
 // The chip labels of the filter fields (the chips are drawn by the script from the form, like the request).
 $chip_labels = array_map(function ($d) { return gp_t($d[0]); }, $flt) + gp_qfilter_labels();
+foreach (gp_log_range_defs() as $rk => $rd) { $chip_labels[$rk] = gp_t($rd[0]); }
 $cfg = array(
 	'tzOffset' => (int)date('Z'), 'labels' => $labels, 'canQuick' => $can_quick, 'csrf' => $can_quick ? gp_csrf_token() : '',
 	'quick' => array_map(function ($k, $spec) { return array('key' => $k, 'label' => gp_t($spec[2])); }, array_keys(gp_quick_specs()), array_values(gp_quick_specs())),
 	'flags' => array('names' => gp_country_names()),
 	'canLabel' => gp_acl_allows($role ?? '', 'identity', 'POST'),
-	'chipLabels' => $chip_labels, 'chipKinds' => array_map(function ($d) { return $d[1]; }, $flt),
+	'chipLabels' => $chip_labels, 'chipKinds' => array_map(function ($d) { return $d[1]; }, $flt) + array_map(function ($d) { return 'range'; }, gp_log_range_defs()),
+	'rangeOps' => array_map(function ($d) { return $d[1]; }, gp_log_range_defs()), 'capBytes' => gp_bytes(GP_LIVE_INITIAL_BYTES),
 	'canUa' => gp_ua_actions_allowed($role ?? ''),
 	'uaText' => array('title' => gp_t('ua_title'), 'block' => gp_t('ua_block'), 'challenge' => gp_t('ua_challenge')),
 	'labelText' => array('bot' => gp_t('lbl_is_bot'), 'human' => gp_t('lbl_is_human'), 'none' => gp_t('lbl_is_none'), 'btnBot' => gp_t('lbl_btn_bot'), 'btnHuman' => gp_t('lbl_btn_human'), 'btnClear' => gp_t('lbl_btn_clear'), 'title' => gp_t('lbl_title'), 'tip' => gp_t('lbl_help')),
@@ -72,10 +50,11 @@ $cfg = array(
 </div>
 <noscript><div class="gp-note gp-note-strong"><?= gp_e(gp_t('live_needs_js')) ?></div></noscript>
 
-<form id="live-form" class="gp-card gp-form" method="get" action="index.php" autocomplete="off">
-	<input type="hidden" name="r" value="live">
-	<div class="gp-filters gp-filters-3">
-		<fieldset class="gp-field gp-fieldset">
+<?php
+// The filter bar (Round 8 P3): the time range and the fields most used are quick; the rest, the class toggles and the two refresh
+// settings are under "More filters" (a drawer on a phone). The page's script reads the form, draws the chips and polls.
+ob_start(); ?>
+		<fieldset class="gp-field gp-fieldset" data-fbar-key="mode">
 			<legend class="gp-label"><?= gp_e(gp_t('live_mode')) ?><?= gp_tip('live_mode') ?></legend>
 			<div class="gp-live-radios">
 			<label class="gp-check"><input type="radio" name="mode" value="live" <?= $mode === 'live' ? 'checked' : '' ?>> <?= gp_e(gp_t('live_mode_live')) ?></label>
@@ -94,7 +73,28 @@ $cfg = array(
 			<label class="gp-label" for="live-end"><?= gp_e(gp_t('live_end')) ?></label>
 			<input class="gp-input gp-ltr" type="datetime-local" id="live-end" name="end" value="<?= gp_e(!empty($req['end']) ? date('Y-m-d\TH:i', (int)$req['end']) : '') ?>">
 			<span class="gp-help"><?= gp_e(gp_t('live_tz')) ?>: <span class="gp-mono gp-ltr"><?= gp_e($tz) ?></span></span>
+			<span class="gp-help" data-live="gz-note"><?= gp_e(gp_t('live_gz_note')) ?> <a href="index.php?r=logs"><?= gp_e(gp_t('logs_title')) ?></a></span>
 		</div>
+		<?php foreach (gp_log_filter_quick() as $k) { echo gp_log_filter_field_html($k, $f, 'lf'); } ?>
+		<?= gp_qfilter_fields_html($f, 'lf', 'qp') ?>
+<?php
+$quick_h = ob_get_clean();
+$more_h = '';
+$more_n = 0;
+foreach (array_diff(array_keys($flt), gp_log_filter_quick()) as $k) { $more_h .= gp_log_filter_field_html($k, $f, 'lf'); if ($k === 'method') { $more_h .= gp_qfilter_fields_html($f, 'lf', 'qs'); } if (isset($f[$k])) { $more_n++; } }
+if (isset($f['qs'])) { $more_n++; }
+foreach (array_keys(gp_log_range_defs()) as $k) { if (isset($f[$k])) { $more_n++; } }
+$more_h .= gp_log_range_fields_html($f, 'lf');
+if ($show) { $more_n++; }
+ob_start(); ?>
+		<fieldset class="gp-field gp-fieldset" data-fbar-key="show">
+			<legend class="gp-label"><?= gp_e(gp_t('live_show')) ?><?= gp_tip('live_show') ?></legend>
+			<div class="gp-live-toggles">
+				<?php foreach (gp_live_classes() as $c): ?>
+				<label class="gp-check gp-live-toggle"><input type="checkbox" data-live-show="<?= gp_e($c) ?>" <?= in_array($c, $show, true) ? 'checked' : '' ?>> <span class="gp-live-dot gp-lc-<?= gp_e($c) ?>" aria-hidden="true"></span><?= gp_e(gp_t('live_cls_' . $c)) ?></label>
+				<?php endforeach; ?>
+			</div>
+		</fieldset>
 		<div class="gp-field">
 			<label class="gp-label" for="live-interval"><?= gp_e(gp_t('live_interval')) ?><?= gp_tip('live_interval') ?></label>
 			<select class="gp-input" id="live-interval" name="interval_s">
@@ -107,38 +107,32 @@ $cfg = array(
 				<?php foreach (array(200, 500, 1000) as $k): ?><option value="<?= $k ?>"><?= gp_num($k) ?></option><?php endforeach; ?>
 			</select>
 		</div>
-	</div>
-	<?php $mctx_l = gp_monitor_ctx(); $hide_l = !isset($req['hide']) || !empty($req['hide']); ?>
-	<?php if ($mctx_l['select']): ?>
-	<div class="gp-field" data-live="exclusions">
-		<input type="hidden" name="x" id="live-x" value="<?= $hide_l ? '1' : '0' ?>">
-		<label class="gp-check"><input type="checkbox" id="live-x-chk" <?= $hide_l ? 'checked' : '' ?>> <span><?= gp_e(gp_t('mon_live_hide')) ?></span></label>
-		<span class="gp-help" data-live="hidden-chip" role="status"><span id="live-hidden-n">0</span> <?= gp_e(gp_t('mon_live_hidden')) ?> <a href="index.php?r=settings#set-monitor"><?= gp_e(gp_t('mon_settings')) ?></a></span>
-	</div>
-	<?php endif; ?>
-	<fieldset class="gp-field gp-fieldset">
-		<legend class="gp-label"><?= gp_e(gp_t('live_show')) ?><?= gp_tip('live_show') ?></legend>
-		<div class="gp-live-toggles">
-			<?php foreach (gp_live_classes() as $c): ?>
-			<label class="gp-check gp-live-toggle"><input type="checkbox" data-live-show="<?= gp_e($c) ?>" <?= in_array($c, $show, true) ? 'checked' : '' ?>> <span class="gp-live-dot gp-lc-<?= gp_e($c) ?>" aria-hidden="true"></span><?= gp_e(gp_t('live_cls_' . $c)) ?></label>
-			<?php endforeach; ?>
-		</div>
-	</fieldset>
-	<?php $adv_open = false; foreach (array_merge(array_keys($flt), array('qs', 'qp')) as $k) { if (isset($f[$k])) { $adv_open = true; } } ?>
-	<details class="gp-more" <?= $adv_open ? 'open' : '' ?>>
-		<summary><?= gp_e(gp_t('live_filters')) ?></summary>
-		<div class="gp-filters gp-filters-3"><?php foreach (array_keys($flt) as $k) { echo $field($k); if ($k === 'path') { echo gp_qfilter_fields_html($f, 'lf'); } } ?></div>
-	</details>
-	<div class="gp-row-head">
-		<button class="gp-btn gp-btn-primary" type="submit" id="live-apply"><?= gp_e(gp_t('live_apply')) ?></button>
+<?php
+$more_h .= ob_get_clean();
+$mctx_l = gp_monitor_ctx(); $hide_l = !isset($req['hide']) || !empty($req['hide']);
+ob_start(); ?>
 		<button class="gp-btn gp-btn-ghost" type="button" id="live-pause" aria-pressed="false"><?= gp_e(gp_t('live_pause')) ?></button>
 		<button class="gp-btn gp-btn-ghost" type="button" id="live-clear"><?= gp_e(gp_t('live_clear')) ?></button>
 		<button class="gp-btn gp-btn-ghost" type="button" id="live-export"><?= gp_e(gp_t('live_export')) ?></button><?= gp_tip('live_export') ?>
 		<span class="gp-badge gp-badge-off" id="live-state" role="status" aria-live="polite"></span>
+<?php
+$tools_h = ob_get_clean();
+ob_start(); ?>
+	<?php if ($mctx_l['select']): ?>
+	<div class="gp-field" data-live="exclusions">
+		<label class="gp-check"><input type="checkbox" id="live-x-chk" <?= $hide_l ? 'checked' : '' ?>> <span><?= gp_e(gp_t('mon_live_hide')) ?></span></label>
+		<span class="gp-help" data-live="hidden-chip" role="status"><span id="live-hidden-n">0</span> <?= gp_e(gp_t('mon_live_hidden')) ?> <a href="index.php?r=settings#set-monitor"><?= gp_e(gp_t('mon_settings')) ?></a></span>
 	</div>
-	<ul class="gp-chips" id="live-chips" aria-label="<?= gp_e(gp_t('flt_active')) ?>" hidden></ul>
+	<?php endif; ?>
 	<div class="gp-live-watchbar" id="live-watchbar"><span class="gp-label"><?= gp_e(gp_t('live_watch')) ?><?= gp_tip('live_watch') ?></span> <span id="live-watchlist"></span></div>
-</form>
+<?php
+$after_h = ob_get_clean();
+echo gp_fbar_html(array('route' => 'live', 'id' => 'live-form', 'form_attr' => 'autocomplete="off"', 'hidden' => $mctx_l['select'] ? array('x' => $hide_l ? '1' : '0') : array(),
+	'hidden_ids' => array('x' => 'live-x'), 'quick' => $quick_h, 'more' => $more_h, 'more_open' => $more_n > 0, 'more_n' => $more_n, 'n' => 0,
+	'chips_html' => '<ul class="gp-chips" id="live-chips" aria-label="' . gp_e(gp_t('flt_active')) . '" hidden></ul>',
+	'clear' => 'index.php?r=live', 'apply' => gp_t('live_apply'), 'apply_id' => 'live-apply', 'tools' => $tools_h, 'after' => $after_h));
+echo gp_sf_panel_html($user ?? '', $role ?? '', 'live', http_build_query(gp_filter_qs($f)));
+?>
 
 <div class="gp-card gp-live-strip" id="live-strip" aria-label="<?= gp_e(gp_t('live_chart_title')) ?>">
 	<div class="gp-live-stats" id="live-stats"></div>
@@ -152,7 +146,8 @@ $cfg = array(
 			<span><?= gp_e(gp_t('logs_device')) ?></span><span><?= gp_e(gp_t('logs_reason')) ?></span><span><?= gp_e(gp_t('logs_score')) ?></span><span title="<?= gp_e(gp_t('logs_status')) ?>"><?= gp_e(gp_t('live_col_status')) ?></span>
 		</div>
 		<div id="live-rows" class="gp-live-rows" role="log" aria-live="off" aria-label="<?= gp_e(gp_t('live_title')) ?>"></div>
-		<p class="gp-help gp-live-empty" id="live-empty"><?= gp_e(gp_t('live_waiting')) ?></p>
+		<p class="gp-note" id="live-capped" data-live="capped" hidden><?= gp_e(sprintf(gp_t('live_capped'), gp_bytes(GP_LIVE_INITIAL_BYTES))) ?> <a href="index.php?r=logs"><?= gp_e(gp_t('logs_title')) ?></a></p>
+		<p class="gp-help gp-live-empty" id="live-empty" aria-live="polite"><?= gp_e(gp_t('live_waiting')) ?></p>
 	</div>
 	<aside class="gp-card gp-live-top" id="live-top" aria-label="<?= gp_e(gp_t('live_top_title')) ?>">
 		<div class="gp-card-title"><?= gp_e(gp_t('live_top_title')) ?></div>
@@ -232,7 +227,7 @@ $cfg = array(
 	}
 	// The removable chips of the active filters, drawn from the form (what the request carries).
 	function renderChips() {
-		var box = $('live-chips'); box.textContent = ''; var n = 0;
+		var box = $('live-chips'); box.textContent = ''; var n = 0, clears = [];
 		var words = { has: L.flt_contains, is: L.flt_is, not: L.flt_not_contains, re: L.flt_regex };
 		Object.keys(cfg.chipLabels).forEach(function (k) {
 			var inp = form.elements[k], sel = form.elements[k + '_op'], name = k === 'qp' ? form.elements.qpn : null;
@@ -240,16 +235,37 @@ $cfg = array(
 			if (v === '' && nm === '') { return; }
 			var op = sel ? sel.value : 'is', kind = cfg.chipKinds[k] || 'has', not = op === 'not';
 			var word = k === 'qs' || k === 'qp' ? (v === '' ? L.flt_present : words[op] || L.flt_contains)
-				: kind === 'has' ? (not ? L.flt_not_contains : L.flt_contains) : (not ? L.flt_is_not : L.flt_is);
+				: kind === 'range' ? cfg.rangeOps[k] : kind === 'has' ? (not ? L.flt_not_contains : L.flt_contains) : (not ? L.flt_is_not : L.flt_is);
 			var li = el('li', 'gp-chip' + (not ? ' gp-chip-not' : '')); li.setAttribute('data-chip', k);
 			li.appendChild(el('span', 'gp-chip-k', cfg.chipLabels[k])); li.appendChild(document.createTextNode(' '));
 			if (nm !== '') { li.appendChild(el('span', 'gp-chip-v gp-ltr', nm)); li.appendChild(document.createTextNode(' ')); }
 			li.appendChild(el('span', 'gp-chip-op', word)); li.appendChild(document.createTextNode(' ')); li.appendChild(el('span', 'gp-chip-v gp-ltr', v));
 			var x = el('button', 'gp-chip-x', '×'); x.type = 'button'; x.setAttribute('aria-label', L.flt_remove + ': ' + cfg.chipLabels[k]);
-			x.addEventListener('click', function () { if (inp) { inp.value = ''; } if (name) { name.value = ''; } if (sel) { sel.selectedIndex = 0; } restart(); });
+			var clear = function () { if (inp) { inp.value = ''; } if (name) { name.value = ''; } if (sel) { sel.selectedIndex = 0; } };
+			clears.push(clear);
+			x.addEventListener('click', function () { clear(); restart(); });
 			li.appendChild(x); box.appendChild(li); n++;
 		});
+		// The class toggles are a filter too: one chip for the classes picked.
+		var sh = showList();
+		if (sh.length) {
+			var li2 = el('li', 'gp-chip'); li2.setAttribute('data-chip', 'show');
+			li2.appendChild(el('span', 'gp-chip-k', L.live_show)); li2.appendChild(document.createTextNode(' '));
+			li2.appendChild(el('span', 'gp-chip-v', sh.map(clsWord).join(', ')));
+			var x2 = el('button', 'gp-chip-x', '×'); x2.type = 'button'; x2.setAttribute('aria-label', L.flt_remove + ': ' + (L.live_show));
+			var clearShow = function () { Array.prototype.forEach.call(form.querySelectorAll('[data-live-show]'), function (c) { c.checked = false; }); };
+			clears.push(clearShow);
+			x2.addEventListener('click', function () { clearShow(); restart(); });
+			li2.appendChild(x2); box.appendChild(li2); n++;
+		}
+		if (n) {
+			var all = el('li', 'gp-chip-clear'), b = el('button', 'gp-btn gp-btn-ghost gp-btn-sm', L.flt_clear_all); b.type = 'button'; b.setAttribute('data-fbar-clear', '1');
+			b.addEventListener('click', function () { clears.forEach(function (f) { f(); }); restart(); });
+			all.appendChild(b); box.appendChild(all);
+		}
 		box.hidden = n === 0;
+		var cnt = form.querySelector('[data-fbar="n"]');
+		if (cnt) { cnt.textContent = String(n); cnt.className = 'gp-badge ' + (n ? 'gp-badge-info' : 'gp-badge-off'); }
 	}
 	function keep() { return parseInt($('live-keep').value, 10) || 200; }
 	function interval() { return parseInt($('live-interval').value, 10) || 0; }
@@ -273,14 +289,27 @@ $cfg = array(
 		if (st.busy || (force !== true && !running())) { return; }
 		st.busy = true; var gen = st.gen;
 		fetch('index.php?r=live&poll=1&' + queryParams(true).toString(), { credentials: 'same-origin', cache: 'no-store', headers: { 'Accept': 'application/json' } })
-			.then(function (r) { var ct = r.headers.get('content-type') || ''; if (!r.ok || ct.indexOf('json') < 0) { throw new Error('http'); } return r.json(); })
+			.then(function (r) {
+				// A login page (a redirect, or any answer that is not JSON) or a refused role means the session is gone: polling again
+				// would never succeed, so it stops and says so (FL-7). A server error or a dropped connection is retried.
+				var ct = r.headers.get('content-type') || '';
+				if (r.redirected || r.status === 401 || r.status === 403 || (r.ok && ct.indexOf('json') < 0)) { var e = new Error('session'); e.session = true; throw e; }
+				if (!r.ok) { throw new Error('http'); }
+				return r.json();
+			})
 			.then(function (d) { if (gen !== st.gen) { return; } st.err = false; handle(d); })
-			.catch(function () { if (gen !== st.gen) { return; } st.err = true; schedule(Math.max(5000, interval() * 1000)); })
+			.catch(function (e) {
+				if (gen !== st.gen) { return; }
+				st.err = true;
+				if (e && e.session) { st.done = true; clearTimeout(st.timer); st.timer = null; setState(); stateEl.textContent = L.live_err_session; emptyEl.hidden = false; emptyEl.textContent = L.live_err_session; emptyEl.classList.add('gp-note-strong'); emptyEl.setAttribute('role', 'alert'); return; }
+				schedule(Math.max(5000, interval() * 1000));
+			})
 			.then(function () { st.busy = false; });
 	}
 	function handle(d) {
 		if (!d || !d.ok) { st.err = false; stateEl.textContent = L.live_err_window; st.done = true; return; }
-		st.cursor = d.cursor; st.lastPoll = d.now;
+		st.cursor = d.cursor; st.lastPoll = d.now; st.scanned = (st.scanned || 0) + (d.scanned || 0); st.answered = true;
+		var cap = $('live-capped'); if (cap && d.first) { cap.hidden = !d.capped; }
 		st.hid = (st.hid || 0) + (d.hidden || 0);
 		for (var lk in (d.labels || {})) { st.labels[lk] = d.labels[lk]; }
 		var hn = $('live-hidden-n'); if (hn) { hn.textContent = String(st.hid); }
@@ -299,7 +328,12 @@ $cfg = array(
 		while (st.rows.length > max) { var old = st.rows.shift(); if (old.rid) { delete st.byRid[old.rid]; } if (old._el && old._el.parentNode) { old._el.parentNode.removeChild(old._el); } }
 		if (d.done) { st.done = true; }
 		emptyEl.hidden = st.rows.length > 0;
-		if (!st.rows.length) { emptyEl.textContent = d.skip_hit ? L.live_skip_hit : L.live_waiting; emptyEl.classList.toggle('gp-note-strong', !!d.skip_hit); }
+		// Nothing to show: say why. The address is not logged at all, or rows were read and none matched (how many), or nothing has
+		// been written in this view yet (FL-7).
+		if (!st.rows.length) {
+			emptyEl.textContent = d.skip_hit ? L.live_skip_hit : st.scanned > 0 ? L.live_empty_n.replace('%s', String(st.scanned)) : L.live_empty;
+			emptyEl.classList.toggle('gp-note-strong', !!d.skip_hit);
+		}
 		stats(); tops();
 		schedule(d.more ? 50 : undefined);
 	}
@@ -487,14 +521,22 @@ $cfg = array(
 
 	// ---- controls
 	function whenModes() { var m = mode(); Array.prototype.forEach.call(form.querySelectorAll('[data-live-when]'), function (e) { e.hidden = e.getAttribute('data-live-when') !== m; }); }
-	function reset() { st.gen++; st.hid = 0; var hn0 = $('live-hidden-n'); if (hn0) { hn0.textContent = '0'; } st.cursor = null; st.rows = []; st.byRid = {}; st.done = false; st.err = false; st.busy = false; rowsEl.textContent = ''; emptyEl.hidden = false; closeDrawerQuiet(); stats(); tops(); }
+	function reset() { st.gen++; st.hid = 0; st.scanned = 0; st.answered = false; emptyEl.textContent = L.live_waiting; emptyEl.removeAttribute('role'); emptyEl.classList.remove('gp-note-strong'); var hn0 = $('live-hidden-n'); if (hn0) { hn0.textContent = '0'; } st.cursor = null; st.rows = []; st.byRid = {}; st.done = false; st.err = false; st.busy = false; rowsEl.textContent = ''; emptyEl.hidden = false; closeDrawerQuiet(); stats(); tops(); }
 	function closeDrawerQuiet() { $('live-drawer').hidden = true; st.selected = null; }
 	function url() { return 'index.php?r=live&' + queryParams(false).toString(); }
 	function restart() { reset(); renderChips(); try { history.replaceState(null, '', url()); } catch (e) { /* no history API */ } clearTimeout(st.timer); st.timer = null; setState(); poll(true); }
 	form.addEventListener('submit', function (e) { e.preventDefault(); if (mode() === 'window' && !(form.elements.start.value && form.elements.end.value)) { stateEl.textContent = L.live_err_window; return; } restart(); });
 	var xchk = $('live-x-chk');
 	if (xchk) { xchk.addEventListener('change', function () { $('live-x').value = xchk.checked ? '1' : '0'; restart(); }); }
-	form.addEventListener('change', function (e) { if (e.target.name === 'mode') { whenModes(); } if (e.target.name === 'interval_s') { schedule(); } if (e.target.name === 'keep') { /* applied at the next row */ } });
+	// The refresh interval and the number of rows kept are settings of this browser, not of the filter: they stay out of the URL and
+	// are remembered here (FL-13).
+	function saveSetting(k, v) { try { localStorage.setItem('gp_live_' + k, String(v)); } catch (e) { /* private window */ } }
+	['interval_s', 'keep'].forEach(function (k) {
+		var sel = form.elements[k], v = null;
+		try { v = localStorage.getItem('gp_live_' + k); } catch (e) { v = null; }
+		if (sel && v !== null && Array.prototype.some.call(sel.options, function (o) { return o.value === v; })) { sel.value = v; }
+	});
+	form.addEventListener('change', function (e) { if (e.target.name === 'mode') { whenModes(); } if (e.target.name === 'interval_s') { saveSetting('interval_s', e.target.value); schedule(); } if (e.target.name === 'keep') { saveSetting('keep', e.target.value); /* applied at the next row */ } });
 	$('live-pause').addEventListener('click', function () { st.userPaused = !st.userPaused; if (st.userPaused) { clearTimeout(st.timer); st.timer = null; setState(); } else { poll(); schedule(); } });
 	$('live-clear').addEventListener('click', function () { restart(); });
 	$('live-export').addEventListener('click', exportCsv);

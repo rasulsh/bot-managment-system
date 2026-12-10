@@ -50,6 +50,18 @@ $qs_keep = $_GET; unset($qs_keep['r'], $qs_keep['show'], $qs_keep['edit'], $qs_k
 <div class="gp-rules-layout<?= $form !== null ? ' gp-rules-editing' : '' ?>">
 <div class="gp-rules-main">
 
+<?php /* ------------------------------------------------------------ the filters, above the cards (FL-9) */ ?>
+<?= gp_filter_form_html('rules', array(
+	'action' => array('rules_flt_action', 'is', array('block', 'challenge', 'log'), 'rule_action', 'select'),
+	'mode' => array('rules_flt_mode', 'is', array('enforce', 'monitor'), 'rule_mode', 'select'),
+	'state' => array('rules_flt_state', 'is', array('active', 'disabled', 'expired'), 'flt_state', 'select'),
+	'q' => array('rules_flt_q', 'has', array(), 'flt_q'),
+	'cc' => array('geo_cc', 'is', array(GP_FILTER_NONE), 'flt_rule_cc'),
+	'asn' => array('geo_asn', 'is', array(GP_FILTER_NONE), 'flt_rule_asn'),
+	'ua' => array('logs_ua', 'has', array(), 'flt_ua')),
+	// The chip row above the cards (All / Active / Test / Quiet) is kept by the filter form and its chips: it travels as ?show=.
+	$filter, $show !== 'all' ? array('show' => $show) : array(), array('cc', 'asn', 'ua')) ?>
+
 <?php /* ------------------------------------------------------------ the rules, as cards */ ?>
 <section class="gp-card" id="rules-list" aria-label="<?= gp_e(gp_t('rules_list')) ?>">
 	<div class="gp-card-title">
@@ -72,7 +84,7 @@ $qs_keep = $_GET; unset($qs_keep['r'], $qs_keep['show'], $qs_keep['edit'], $qs_k
 	}
 	?>
 	<?php if (!$cards): ?>
-		<p class="gp-help"><?= gp_e(gp_t($all ? 'no_results' : 'rules_empty')) ?></p>
+		<p class="gp-help" data-rules="empty"><?= gp_e(gp_t(!$all ? 'rules_empty' : ($filter || $show !== 'all' ? 'flt_no_match' : 'no_results'))) ?></p>
 	<?php else: ?>
 	<div class="gp-rcards">
 	<?php foreach ($cards as $r):
@@ -113,42 +125,11 @@ $qs_keep = $_GET; unset($qs_keep['r'], $qs_keep['show'], $qs_keep['edit'], $qs_k
 	</div>
 	<?php endif; ?>
 
-	<details class="gp-rmore"<?= $filter ? ' open' : '' ?>>
-		<summary><?= gp_e(gp_t('rules_more_filters')) ?></summary>
-	<?php
-		$rflt = array('action' => array('rules_flt_action', 'is', array('block', 'challenge', 'log')), 'mode' => array('rules_flt_mode', 'is', array('enforce', 'monitor')),
-			'state' => array('rules_flt_state', 'is', array('active', 'disabled', 'expired')), 'cc' => array('geo_cc', 'is', array(GP_FILTER_NONE)),
-			'asn' => array('geo_asn', 'is', array(GP_FILTER_NONE)), 'ua' => array('logs_ua', 'has', array()), 'q' => array('rules_flt_q', 'has', array()));
-		$rchips = gp_filter_chips($filter, array_map(function ($d) { return gp_t($d[0]); }, $rflt),
-			array_map(function ($d) { return $d[1] === 'has' ? 'text' : 'choice'; }, $rflt),
-			function ($q) { return 'index.php?' . http_build_query(array_merge(array('r' => 'rules'), $q)); });
-		?>
-		<form method="get" action="index.php" class="gp-form">
-			<input type="hidden" name="r" value="rules">
-			<div class="gp-filters gp-filters-3">
-				<?php foreach ($rflt as $fk => $fd): $fv = isset($filter[$fk]) ? $filter[$fk] : null; ?>
-				<div class="gp-field">
-					<label class="gp-label" for="rf-<?= gp_e($fk) ?>"><?= gp_e(gp_t($fd[0])) ?><?= gp_tip($fk === 'q' ? 'flt_q' : ($fk === 'action' || $fk === 'mode' ? 'rule_' . $fk : ($fk === 'cc' || $fk === 'asn' ? 'flt_rule_' . $fk : 'flt_' . $fk))) ?></label>
-					<div class="gp-fgroup">
-						<?= gp_filter_op_select($fk, $fv, $fd[1]) ?>
-						<?= gp_multi_input('rf-' . $fk, $fk, gp_filter_text($fv), (array)$fd[2]) ?>
-					</div>
-				</div>
-				<?php endforeach; ?>
-			</div>
-			<div class="gp-row-head">
-				<button class="gp-btn gp-btn-ghost" type="submit"><?= gp_e(gp_t('filter')) ?></button>
-				<a class="gp-btn gp-btn-ghost" href="index.php?r=rules"><?= gp_e(gp_t('reset')) ?></a>
-				<?php if ($can_edit): ?><a class="gp-btn gp-btn-primary" href="index.php?r=rules&amp;new=1"><?= gp_e(gp_t('rules_new')) ?></a><?php endif; ?>
-			</div>
-			<?= gp_filter_chips_html($rchips) ?>
-		</form>
 		<form method="post" action="index.php?r=rules" style="margin-top:.5rem">
 			<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 			<button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="do" value="starter"><?= gp_e(gp_t('rules_starter')) ?></button>
 			<span class="gp-help"><?= gp_e(gp_t('rules_starter_help')) ?></span>
 		</form>
-	</details>
 </section>
 
 <?php /* ------------------------------------------------------------ test box */ ?>

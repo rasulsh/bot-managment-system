@@ -329,6 +329,15 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		check(v.name + ' logs: the quick actions fit the screen width', !!qaBox && qaBox.x >= 0 && qaBox.x + qaBox.width <= v.width + 1, JSON.stringify(qaBox));
 		await Promise.all([page.waitForNavigation(), qa.first().locator('button[value="challenge:3600"]').click()]);
 		check(v.name + ' logs: pressing a quick action returns to the Logs page (not the Overrides page) with a message', /r=logs/.test(page.url()) && (await page.locator('.gp-flash, [role=status], [role=alert]').count()) >= 1, page.url());
+		// 2026.11.53 (P3): the Live refresh and the Blocked / Challenged toggles are under "More filters", and on a phone every field is in
+		// the "Filters" drawer. These open them (as a person would) before a field is changed; Apply (a submit) closes the drawer.
+		// liveOpen first waits for a page load a click may have started (a chip's remove link is not awaited below).
+		const liveOpen = async () => { await page.waitForLoadState('load'); return page.evaluate(() => {
+			const b = document.querySelector('[data-fbar-open]'), sh = document.querySelector('[data-fbar-sheet]');
+			if (b && !b.hidden && getComputedStyle(b).display !== 'none' && !sh.classList.contains('is-open')) { b.click(); }
+			const d = document.querySelector('details[data-fbar="more"]'); if (d) { d.open = true; }
+		}); };
+		const liveClose = () => page.evaluate(() => { const sh = document.querySelector('[data-fbar-sheet]'); if (sh && sh.classList.contains('is-open')) { document.querySelector('[data-fbar-close]').click(); } });
 		// ---- Live requests (PR H): follows the log, half lines wait, hover and hidden tab pause the polling, text is never markup, drawer with quick actions
 		if (process.env.LAYOUT_LOG_FILE) {
 			const fs = require('fs');
@@ -340,7 +349,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			let polls = 0;
 			page.on('request', (r) => { if (/[?&]poll=1/.test(r.url())) { polls++; } });
 			await page.goto(ROOT + '?r=live&minutes=60');
-			await page.selectOption('#live-interval', '2');
+			await liveOpen(); await page.selectOption('#live-interval', '2'); await liveClose();
 			await page.waitForSelector('#live-rows .gp-live-row');
 			if (SHOTS) { await page.screenshot({ path: SHOTS + '/' + v.name + '-live.png', fullPage: false }); }
 			const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -379,12 +388,12 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			await page.evaluate(() => { delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); });
 			await page.waitForTimeout(2600);
 			check(v.name + ' live: showing the tab again resumes the polling', polls > p1);
-			await page.selectOption('#live-interval', '0');
+			await liveOpen(); await page.selectOption('#live-interval', '0'); await liveClose();
 			await page.waitForTimeout(400);
 			const p2 = polls;
 			await page.waitForTimeout(3000);
 			check(v.name + ' live: interval "Paused" makes no request', polls === p2 && /Paused/.test(await page.locator('#live-state').innerText()));
-			await page.selectOption('#live-interval', '2');
+			await liveOpen(); await page.selectOption('#live-interval', '2'); await liveClose();
 			// details drawer, quick actions, watch
 			await page.locator('#live-rows .gp-live-row:has(.gp-live-path:text("live-xss-' + sfx + '"))').first().click();
 			check(v.name + ' live: a row opens the details drawer with the reasons, the identity links and all fields', await page.locator('#live-drawer').isVisible() && (await page.locator('#live-drawer .gp-prop').count()) >= 10 && (await page.locator('#live-drawer a[href*="r=identity"]').count()) >= 1 && (await page.locator('#live-drawer .gp-reason').count()) >= 1);
@@ -406,16 +415,16 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			check(v.name + ' live: pressing an entry of Top right now adds it as a filter (the field and the address bar) and reloads the view', (await page.locator('#lf-ip').inputValue()).indexOf(ipVal) >= 0 && page.url().indexOf('ip=') > 0);
 			const ips = await page.locator('#live-rows .gp-live-ip').allInnerTexts();
 			check(v.name + ' live: ...and only rows of that address remain', ips.length >= 1 && ips.every((t) => t.indexOf(ipVal) >= 0), ipVal + ' / ' + ips.slice(0, 3).join('|'));
-			await page.fill('#lf-ip', '');
+			await liveOpen(); await page.fill('#lf-ip', '');
 			await page.evaluate(() => { document.getElementById('lf-ip').value = ''; });
 			// quick toggle "Blocked" and the CSV
 			fs.appendFileSync(LOGF, rowJson({ rid: uid(), act: '403', p: '/live-blocked-' + sfx }) + '\n');
-			await page.check('[data-live-show=blocked]');
+			await liveOpen(); await page.check('[data-live-show=blocked]');
 			await page.click('#live-apply');
 			await page.waitForTimeout(900);
 			const classes = await page.locator('#live-rows .gp-live-row').evaluateAll((es) => es.map((e) => e.className));
 			check(v.name + ' live: the Blocked toggle shows only blocked requests', classes.length >= 1 && classes.every((c) => /gp-live-r-blocked/.test(c)), String(classes.length));
-			await page.uncheck('[data-live-show=blocked]');
+			await liveOpen(); await page.uncheck('[data-live-show=blocked]');
 			await page.click('#live-apply');
 			await page.waitForTimeout(900);
 			const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#live-export')]);
@@ -425,7 +434,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			const off = await page.evaluate(() => JSON.parse(document.getElementById('live-cfg').textContent).tzOffset);
 			const loc = (t) => new Date((t + off) * 1000).toISOString().slice(0, 16);
 			const nowS = Math.floor(Date.now() / 1000);
-			await page.check('input[name=mode][value=window]');
+			await liveOpen(); await page.check('input[name=mode][value=window]');
 			await page.fill('#live-start', loc(nowS - 3000));
 			await page.fill('#live-end', loc(nowS - 600));
 			await page.click('#live-apply');
@@ -434,7 +443,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			const wt = await page.locator('#live-rows .gp-live-time').allInnerTexts();
 			check(v.name + ' live: a fixed start / end window replays only that window and says when it is over', wt.length >= 5 && /End of the window/.test(await page.locator('#live-state').innerText()), wt.length + ' rows');
 			if (SHOTS) { await page.screenshot({ path: SHOTS + '/' + v.name + '-live-window.png', fullPage: false }); }
-			await page.check('input[name=mode][value=live]');
+			await liveOpen(); await page.check('input[name=mode][value=live]'); await liveClose();
 			// the role view: a Monitoring operator has no quick actions (checked below in the role loop through the same config flag)
 		}
 		// ---- filters
@@ -443,34 +452,37 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		check(v.name + ' logs: removable chips for the active filters, exclude marked', (await chips.count()) === 2 && (await page.locator('.gp-chip-not').count()) === 2);
 		await chips.first().locator('.gp-chip-x').click();
 		check(v.name + ' logs: removing a chip drops only that filter', /path_op=not/.test(page.url()) && !/act=/.test(page.url()));
+		await liveOpen();
 		await page.selectOption('select[name=path_op]', 'is');
 		await page.fill('input[name=path]', '/shop');
 		await Promise.all([page.waitForNavigation(), page.click('form[action="index.php"] button[type=submit]')]);
 		check(v.name + ' logs: the form submits the operator and value', /path=%2Fshop/.test(page.url()) && !/path_op=not/.test(page.url()));
 
 		// ---- multi-select pick list (replaces <datalist>): checkboxes write the comma list, Esc closes, keyboard, no datalist (D.3)
-		await page.goto(ROOT + '?r=logs&act=allow');
-		const ms = page.locator('[data-gp-ms]').filter({ has: page.locator('input[name=act]') });
+		// 2026.11.53 (P3): Action and Method became pick lists (one value each, as before plus "is not"); the multi-select checks
+		// moved to Reason codes, still a comma list. The field is under "More filters" (open when it is in use; in the drawer on a phone).
+		await page.goto(ROOT + '?r=logs&reason=BOT_FAKE');
+		await liveOpen();
+		const ms = page.locator('[data-gp-ms]').filter({ has: page.locator('input[name=reason]') });
 		const tg = ms.locator('[data-gp-ms-toggle]');
 		check(v.name + ' multi-select: the pick button shows with JavaScript, the panel starts closed, no <datalist> in the page', (await tg.isVisible()) && !(await ms.locator('[data-gp-ms-panel]').isVisible()) && (await page.locator('datalist').count()) === 0);
 		await tg.click();
-		check(v.name + ' multi-select: opening checks the values already typed (act=allow)', await ms.locator('input[type=checkbox][value=allow]').isChecked());
-		await ms.locator('input[type=checkbox][value="403"]').check();
-		await ms.locator('input[type=checkbox][value="(none)"]').count();
-		check(v.name + ' multi-select: ticking a box writes it into the text input (comma list)', /^403,allow$|^allow,403$/.test(await ms.locator('input[name=act]').inputValue()), await ms.locator('input[name=act]').inputValue());
-		await ms.locator('input[name=act]').fill('429, custom');
-		check(v.name + ' multi-select: free text stays and the boxes follow it (429 ticked, allow cleared)', (await ms.locator('input[type=checkbox][value="429"]').isChecked()) && !(await ms.locator('input[type=checkbox][value=allow]').isChecked()));
-		await ms.locator('input[type=checkbox][value="403"]').check();
-		check(v.name + ' multi-select: a typed value that is not in the list is kept when a box is ticked', /custom/.test(await ms.locator('input[name=act]').inputValue()) && /403/.test(await ms.locator('input[name=act]').inputValue()));
+		check(v.name + ' multi-select: opening checks the values already typed (reason=BOT_FAKE)', await ms.locator('input[type=checkbox][value=BOT_FAKE]').isChecked());
+		await ms.locator('input[type=checkbox][value="DEV_HOUR"]').check();
+		check(v.name + ' multi-select: ticking a box writes it into the text input (comma list)', /^DEV_HOUR,BOT_FAKE$|^BOT_FAKE,DEV_HOUR$/.test(await ms.locator('input[name=reason]').inputValue()), await ms.locator('input[name=reason]').inputValue());
+		await ms.locator('input[name=reason]').fill('BOT_UNVERIFIED, CUSTOM_X');
+		check(v.name + ' multi-select: free text stays and the boxes follow it (BOT_UNVERIFIED ticked, BOT_FAKE cleared)', (await ms.locator('input[type=checkbox][value="BOT_UNVERIFIED"]').isChecked()) && !(await ms.locator('input[type=checkbox][value=BOT_FAKE]').isChecked()));
+		await ms.locator('input[type=checkbox][value="DEV_HOUR"]').check();
+		check(v.name + ' multi-select: a typed value that is not in the list is kept when a box is ticked', /CUSTOM_X/.test(await ms.locator('input[name=reason]').inputValue()) && /DEV_HOUR/.test(await ms.locator('input[name=reason]').inputValue()));
 		await page.keyboard.press('Escape');
 		check(v.name + ' multi-select: Esc closes the list and returns focus to the button', !(await ms.locator('[data-gp-ms-panel]').isVisible()) && (await page.evaluate(() => document.activeElement && document.activeElement.hasAttribute('data-gp-ms-toggle'))));
 		await tg.press('Enter');
 		check(v.name + ' multi-select: the button opens with the keyboard; a click outside closes', await ms.locator('[data-gp-ms-panel]').isVisible());
-		await page.mouse.click(5, 5);
+		await page.locator('[data-fbar-key="reason"] .gp-label').first().click({ position: { x: 2, y: 2 } });
 		check(v.name + ' multi-select: clicking outside closes it', !(await ms.locator('[data-gp-ms-panel]').isVisible()));
-		const mm = page.locator('[data-gp-ms]').filter({ has: page.locator('input[name=method]') });
-		await mm.locator('[data-gp-ms-toggle]').click();
-		await mm.locator('input[type=checkbox][value=POST]').check();
+		await page.goto(ROOT + '?r=logs');
+		await liveOpen();
+		await page.selectOption('select[name=method]', 'POST');
 		await Promise.all([page.waitForNavigation(), page.click('form[action="index.php"] button[type=submit]')]);
 		check(v.name + ' logs: the Method filter submits (method=POST) and the IP list filters exist', /method=POST/.test(page.url()) && (await page.locator('input[name=ipl]').count()) === 1 && (await page.locator('select[name=ipl_op]').count()) === 1 && (await page.locator('input[name=ipln]').count()) === 1);
 		const nojs = await browser.newContext({ viewport: { width: v.width, height: v.height }, javaScriptEnabled: false });
@@ -479,11 +491,13 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		await njp.fill('input[name=username]', USER);
 		await njp.fill('input[name=password]', PASS);
 		await Promise.all([njp.waitForNavigation(), njp.click('form button[type=submit]')]);
-		await njp.goto(ROOT + '?r=logs');
-		check(v.name + ' multi-select without JavaScript: only the text input shows (the pick button stays hidden) and it submits', !(await njp.locator('[data-gp-ms-toggle]').first().isVisible()) && (await njp.locator('input[name=act]').isVisible()));
-		await njp.fill('input[name=act]', '403');
+		await njp.goto(ROOT + '?r=logs&reason=BOT_FAKE');
+		check(v.name + ' multi-select without JavaScript: only the text input shows (the pick button stays hidden), the filter bar is a plain form (no drawer) and it submits',
+			!(await njp.locator('[data-gp-ms-toggle]').first().isVisible()) && (await njp.locator('input[name=reason]').isVisible()) && (await njp.locator('select[name=act]').isVisible()));
+		await njp.fill('input[name=reason]', 'DEV_HOUR');
+		await njp.selectOption('select[name=act]', '403');
 		await Promise.all([njp.waitForNavigation(), njp.click('form[action="index.php"] button[type=submit]')]);
-		check(v.name + ' multi-select without JavaScript: the typed value filters', /act=403/.test(njp.url()));
+		check(v.name + ' multi-select without JavaScript: the typed value filters', /reason=DEV_HOUR/.test(njp.url()) && /act=403/.test(njp.url()));
 		await nojs.close();
 
 		// ---- messages in context: the result of an action appears next to its button, in view, focused (D.1)

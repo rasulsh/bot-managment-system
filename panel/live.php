@@ -142,15 +142,21 @@ function gp_live_poll_raw(array $cursor, $until = 0, $max_rows = GP_LIVE_MAX_ROW
 }
 
 // The first load of "live": the last $minutes minutes (at most $max_rows rows), read backwards from the end of the newest file
-// (and the one before it when the window crosses midnight). Returns array(rows, outcomes, cursor).
-function gp_live_initial($minutes, $max_rows = 300, $now = null) {
+// (and the one before it when the window crosses midnight). Returns array(rows, outcomes, cursor, capped).
+//
+// $pass (FL-5, 2026.11.53): the page's filter, applied while reading, so the rows kept are the newest $max_rows that MATCH, not the
+// newest $max_rows read (a rare match used to fall out before the filter ran). callable(row with its outcome as _out) => true (keep
+// and count), 'keep' (keep, not counted: a row the page only counts as hidden) or false (drop). capped = the byte budget ended
+// before the start of the window was reached, so older matching rows may exist; the page says so.
+function gp_live_initial($minutes, $max_rows = 300, $now = null, $pass = null) {
 	$now = $now === null ? microtime(true) : (float)$now;
 	$cut = $now - max(1, (int)$minutes) * 60;
 	$dates = gp_live_dates();
-	if (!$dates) { return array(array(), array(), gp_live_cursor_format(date('Ymd'), 0)); }
+	if (!$dates) { return array(array(), array(), gp_live_cursor_format(date('Ymd'), 0), false); }
 	$all = array();
 	$outcomes = array();
 	$cursor = null;
+	$capped = false;
 	$budget = GP_LIVE_INITIAL_BYTES;
 	for ($i = count($dates) - 1; $i >= 0 && $budget > 0; $i--) {
 		$path = gp_log_file($dates[$i]);
@@ -176,14 +182,33 @@ function gp_live_initial($minutes, $max_rows = 300, $now = null) {
 		$outcomes = array_merge($o, $outcomes);
 		$oldest = null;
 		foreach ($r as $row) { if ($oldest === null || (float)($row['ts'] ?? 0) < $oldest) { $oldest = (float)($row['ts'] ?? 0); } }
-		$all = array_merge($r, $all);
+		$keep = array();
+		foreach ($r as $row) {
+			if ((float)($row['ts'] ?? 0) < $cut) { continue; }
+			if ($pass !== null) {
+				$rid = (string)($row['rid'] ?? '');
+				$row['_out'] = ($rid !== '' && isset($outcomes[$rid])) ? $outcomes[$rid] : null;
+				$p = $pass($row);
+				unset($row['_out']);
+				if ($p === false) { continue; }
+				$row['_count'] = $p === true;
+			}
+			$keep[] = $row;
+		}
+		$all = array_merge($keep, $all);
 		// Enough: the oldest row here is already older than the window, or this file was read from its head.
 		if ($oldest !== null && $oldest < $cut) { break; }
-		if ($start > 0) { break; }                  // the byte budget ended inside this file
+		if ($start > 0) { $capped = true; break; }  // the byte budget ended inside this file, before the start of the window
 	}
-	$all = array_values(array_filter($all, function ($row) use ($cut) { return (float)($row['ts'] ?? 0) >= $cut; }));
-	if (count($all) > $max_rows) { $all = array_slice($all, -$max_rows); }
-	return array($all, $outcomes, $cursor ?? gp_live_cursor_format($dates[count($dates) - 1], 0));
+	// The newest $max_rows counted rows (and the uncounted rows among them).
+	$n = 0;
+	$from = 0;
+	for ($i = count($all) - 1; $i >= 0; $i--) {
+		if (!isset($all[$i]['_count']) || $all[$i]['_count']) { $n++; }
+		if ($n > $max_rows) { $from = $i + 1; break; }
+	}
+	$all = array_map(function ($row) { unset($row['_count']); return $row; }, array_slice($all, $from));
+	return array($all, $outcomes, $cursor ?? gp_live_cursor_format($dates[count($dates) - 1], 0), $capped);
 }
 
 // The byte offset of a line start at, or just before, the first line whose time stamp is >= $ts in one file (a binary search; the
@@ -299,6 +324,7 @@ function gp_live_answer(array $req) {
 	$end = (int)($req['end'] ?? 0);
 	$info = array('bytes' => 0, 'file' => '', 'done' => false);
 	$more = false;
+	$capped = false;
 	$first = $cursor === null;
 	if ($mode === 'window') {
 		if ($start <= 0 || $end <= $start || $end - $start > 86400 * 2) { return array('ok' => false, 'error' => 'window', 'rows' => array()); }
@@ -307,7 +333,15 @@ function gp_live_answer(array $req) {
 		$rows = array_values(array_filter($rows, function ($r) use ($start) { return (float)($r['ts'] ?? 0) >= $start; }));
 		if (!$more && !$info['done']) { $info['done'] = ($end < time() - 1); }     // a window in the past ends where the log ends
 	} elseif ($first) {
-		list($rows, $outcomes, $next) = gp_live_initial(isset($req['minutes']) ? (int)$req['minutes'] : 5);
+		// The filter runs while the log is read backwards (FL-5): a hidden row is kept (it is counted below), a watched one always.
+		$hide0 = !isset($req['hide']) || !empty($req['hide']);
+		$mctx0 = $hide0 ? gp_monitor_ctx() : null;
+		$pass = function ($row) use ($filter, $show, $watch, $mctx0) {
+			if ($watch && (in_array((string)($row['ip'] ?? ''), $watch, true) || in_array((string)($row['dev'] ?? ''), $watch, true))) { return true; }
+			if ($mctx0 !== null && gp_monitor_hidden($row, $mctx0) !== '') { return 'keep'; }
+			return gp_live_row_passes($row, $filter, $show, $watch);
+		};
+		list($rows, $outcomes, $next, $capped) = gp_live_initial(isset($req['minutes']) ? (int)$req['minutes'] : 5, 300, null, $pass);
 	} else {
 		list($rows, $outcomes, $next, $more, $info) = gp_live_poll_raw($cursor);
 	}
@@ -339,7 +373,7 @@ function gp_live_answer(array $req) {
 	if ($gt) { foreach ($out as $o) { foreach (array('ip', 'dev') as $k) { $v = (string)($o[$k] ?? ''); if ($v !== '' && isset($gt[$v])) { $labels[$v] = $gt[$v]; } } } }
 	return array('ok' => true, 'rows' => $out, 'outcomes' => $outcomes, 'labels' => $labels, 'cursor' => $next, 'more' => $more, 'done' => !empty($info['done']),
 		'now' => round(microtime(true), 3), 'scanned' => $scanned, 'bytes' => (int)$info['bytes'], 'file' => $info['file'], 'reasons' => $reasons,
-		'first' => $first, 'hidden' => $hidden, 'hidden_by' => $hidden_by,
+		'first' => $first, 'hidden' => $hidden, 'hidden_by' => $hidden_by, 'capped' => $capped ? 1 : 0,
 		// The address searched for is inside log_skip_ips: its requests are never written, so the page says so instead of waiting.
 		'skip_hit' => (!$out && isset($filter['ip']) && gp_log_skip_hits($filter['ip'], gp_log_skip_ips())) ? 1 : 0);
 }

@@ -558,7 +558,7 @@ Pages: **Users** (administrators only, `?r=users`) and **My account** (every rol
 | Role (label) | Can see | Can change |
 |---|---|---|
 | **Administrator** (`admin`) | everything | everything, including **Users** and **Update** |
-| **Monitoring operator** (`operator`) | every report and page an administrator sees, except secrets, the raw **Config file** page, **Update** and **Users** | **nothing**: no form of any kind, except signing out and changing **their own** password |
+| **Monitoring operator** (`operator`) | every report and page an administrator sees, except secrets, the raw **Config file** page, **Update** and **Users** | **nothing** in the protection: no form of any kind, except signing out, changing **their own** password and **their own** saved filters (2026.11.53) |
 | **Demo** (`demo`) | only high-level numbers: the dashboard's request counts and trends, the protection state and counts of rules, lists and jobs. Never an address, device, User-Agent, path, rule pattern, list entry, log row, error text, file path, setting or another user's name | nothing except signing out |
 
 **Users page.** List (username, role, enabled, created and by whom, last sign-in and address) with include / exclude filters (role, enabled, username contains) and a
@@ -817,6 +817,48 @@ unchanged; the server still checks every value, and the browser only mirrors wha
 * **Read-only roles** (Monitoring operator, Demo): Rules and IP lists show *View* instead of *Edit*, no *New …*
   buttons, and an editor that says "Read only" instead of a greyed-out Save. *Quick block* is not offered on *Look up
   a visitor* and the Request log.
+
+## Round 8 P3: filters (2026.11.53)
+
+Every list page has the same filter bar. Routes, query parameters (`act=403&act_op=not`, `esc_min=30`, ...), the
+server-side filtering, the Request log's day pager, *Share link* and *Export CSV* are unchanged: an old link opens the
+same rows.
+
+* **Quick filters** on top. Request log and Live traffic: the time range (day and *Jump to time*, or *Live* / *Fixed
+  window*), Action, Path, IP address, User-Agent and Query parameter. **More filters** below them (a panel that opens on
+  its own when one of its fields is in use, with the number in use): Method, Query string, Device, Country, ASN, Reason
+  codes, Response status, IP list at request time, IP list name, Bot verification, Token, Operator temporary decision,
+  Test mode, Would be stopped, Control group, the **effective score** (`esc_min` / `esc_max`, the number the lists show)
+  and the base score (`sc_min` / `sc_max`). Live traffic also has the class toggles, the refresh interval and the rows
+  kept there.
+* **The right control for each field:** a select ("Any" and the values) for Action, Method, Response status, Bot
+  verification and Token (a link with several values, such as `act=403,429`, shows them as one option); a pick list with
+  a search box for Country; a multi-select of the full names for Reason codes; name + value for Query parameter; free text
+  for Path, User-Agent and IP address. Each field offers only the operators the server has: *is* / *is not* for choices,
+  *contains* / *does not contain* for text, and the four query-string operators.
+* **A chip for every filter in the URL**, the score ranges ("Effective score ≥ 30") and an older day included, each with
+  a remove button, and *Clear all*.
+* **On a phone** the fields move into a full-screen drawer behind a *Filters (N)* button; *Apply* and *Clear* stay at
+  the foot of the drawer however long it is; Esc or *Close* closes it. The page's own buttons (*Export CSV*, *Share link*,
+  *Pause*, ...) and the chips stay on the page. Without JavaScript the fields simply stay on the page.
+* **Saved filters** (Request log and Live traffic, administrator and Monitoring operator): *Saved filters* under the bar
+  keeps the filter on screen under a name, for you only. A saved filter is a link (it loads like any shared link);
+  *Rename* and *Delete* are next to it. Saving under a name you already use on that page replaces it; at most 50 per
+  user. They are kept in `data/panel/filters-<username>.json` (never touched by an update), written under a lock and
+  replaced atomically, and every change is in the Change history (`filter_save`, `filter_update`, `filter_rename`,
+  `filter_delete`). The form posts to `?r=account` with `do=filters`; the ACL map allows that action to operators.
+* **Other pages** use the same bar: Rules (the filters are now above the cards and keep the *All / Active / Test / Quiet*
+  chip), IP lists (Lists and Entries: Type, Mode, Status and Family are pick lists with the table's own words, *On* /
+  *Off*, *IPv4* / *IPv6*), Temporary decisions, Change history (the Event pick list has every event the panel writes,
+  and Actor lists the actors seen), Look up a visitor and Users. An empty list under a filter says "No rows match the
+  filters".
+* **Fixes:** `act=ALLOW` now finds `allow` rows (FL-11). Live traffic's first load keeps the newest 300 rows that
+  **match**, not the newest 300 rows read (a rare match was lost), and says when its 2 MiB read ended before the start
+  of the window (FL-5). Temporary decisions filters while it reads Redis and says "200+ (capped)" when it stopped at 200
+  (FL-6). Live traffic stops polling and says so when the session has ended, and with nothing matching it says how many
+  rows were read instead of "Waiting…" (FL-7); it remembers the refresh interval and rows kept in this browser and says
+  that compressed days need the Request log (FL-13). *Look up a visitor* links to the Request log with the visitor and the
+  same filters (it reads every day, compressed ones too) (FL-10).
 
 ## The Rules page (2026.11.46)
 
