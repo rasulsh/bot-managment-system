@@ -225,6 +225,8 @@ The columns check four behaviours:
 - **Evidence:** 12 fields are open, and the first row starts at about y = 860 at 1280×900.
 - **Fix:** handled by the filter component (P3): quick filters plus "More filters".
 
+**Fixed in P3 (2026.11.53).** See [ui-roadmap.md](ui-roadmap.md#p3-filter-system). Quick filters (Action, Path, IP, User-Agent, Query parameter, day and time) plus a closed "More filters" panel; the first row moves up the page.
+
 ### UX-12 · Users · Create is below the table; six controls per row · Low
 - **Evidence:**
   - Users page (`views/users.php`): a full filter card for 3 accounts, and "Create a user" below the table.
@@ -721,6 +723,8 @@ What only Live traffic has:
 - **Reproduction:** `?r=logs&ovr=deny` shows 0 rows and no chip; `?r=logs&esc_min=30` shows 20 rows and no chip.
 - **Fix:** a chip for every parsed key; fields for `ovr` and the effective score.
 
+**Fixed in P3 (2026.11.53).** See [ui-roadmap.md](ui-roadmap.md#p3-filter-system). Every parsed key now has a chip (the range keys too), and the effective score, Temporary decision, Test mode, Watch and Holdout have fields under More filters on both pages.
+
 ### FL-4 · Request log, Live · The score filter tests the static score while the list shows the effective score · Medium
 - **Evidence:**
   - `sc_min`/`sc_max` are mapped to `sc` (`data.php:660-664`).
@@ -728,9 +732,13 @@ What only Live traffic has:
   - The tip claims both scores (`lang.php:1035`).
 - **Fix:** offer the effective score in the UI (the `esc_*` parameters already exist) and correct the tip. The `sc_*` parameters stay.
 
+**Fixed in P3 (2026.11.53).** See [ui-roadmap.md](ui-roadmap.md#p3-filter-system). Both ranges are offered: "Effective score" (`esc_*`, the number the list shows) and "Base score" (`sc_*`), each with its own tip. The parameters are unchanged.
+
 ### FL-5 · Live · The first load of a filtered view misses older matches in the window · Medium (code path, not reproduced)
 - **Evidence:** `gp_live_initial` keeps the last 300 raw rows **before** filtering (`live.php:146,184-185`), from at most 2 MiB (`:23,159`).
 - **Fix:** filter while scanning backwards, and stop at 300 matches or the byte budget, saying so when it is capped.
+
+**Fixed in P3 (2026.11.53).** See [ui-roadmap.md](ui-roadmap.md#p3-filter-system). `gp_live_initial` now filters while it scans backwards and keeps the last 300 **matches**; when the 2 MiB budget ends before the window start, the page says the result is capped.
 
 ### FL-6 · Temporary decisions · The filter runs after a 200-entry cap, and the count is wrong · Medium
 - **Evidence:**
@@ -739,6 +747,8 @@ What only Live traffic has:
   - The page shows "N / 200" (`views/overrides.php:67`).
 - **Fix:** filter during the scan; show "200+ (capped)".
 
+**Fixed in P3 (2026.11.53).** See [ui-roadmap.md](ui-roadmap.md#p3-filter-system). `gp_overrides_list` filters during the scan; a capped list says "200+ (capped)"; the shadow warning still checks every entry.
+
 ### FL-7 · Live · The "session ended" and "no rows match" messages are never shown · Medium
 - **Evidence:** the `live_err_session` and `live_empty` labels are sent (`live.php:42-43`) but never used.
   - A login redirect is treated as a read error, and the page retries forever (`live.php:276-278`).
@@ -746,6 +756,8 @@ What only Live traffic has:
 - **Fix:**
   - A non-JSON or redirected answer stops the polling and shows `live_err_session`.
   - Zero matches shows `live_empty` with the number of rows scanned.
+
+**Fixed in P3 (2026.11.53).** See [ui-roadmap.md](ui-roadmap.md#p3-filter-system). A redirected, 401/403 or non-JSON answer stops the polling and shows `live_err_session` (role=alert); zero matches shows `live_empty_n` with the number of rows scanned.
 
 ### FL-8 · Change history · The event pick list is incomplete; User needs an exact match; no date range or pager · Low
 - **Evidence:**
@@ -757,9 +769,13 @@ What only Live traffic has:
   - A pick list of the actors.
   - A date range and an Older pager (later).
 
+**Fixed in P3 (2026.11.53).** See [ui-roadmap.md](ui-roadmap.md#p3-filter-system). One event registry (`gp_audit_events()`, every event the code writes) and a pick list of the actors seen. The date range and an Older pager are not in P3.
+
 ### FL-9 · Rules · The filter form resets the Active / Test / Quiet chip and sits below the list · Low
 - **Evidence:** no hidden `show` field (`views/rules.php:121-122`); the form is in a `<details>` after the cards (`:111`).
 - **Fix:** carry `show` in a hidden field; move the filters above the cards.
+
+**Fixed in P3 (2026.11.53).** See [ui-roadmap.md](ui-roadmap.md#p3-filter-system). The filter keeps `show` in a hidden field and sits above the cards; an empty result says "No rows match the filters".
 
 ### FL-10 · Look up a visitor · Misleading empty state; plain days only; case-sensitive action · Low
 - **Evidence:**
@@ -769,9 +785,13 @@ What only Live traffic has:
   - "No rows match the filters" when a filter is active.
   - A link "Open in Request log with ip=…".
 
+**Fixed in P3 (2026.11.53).** See [ui-roadmap.md](ui-roadmap.md#p3-filter-system). An empty filtered result says "No rows match the filters" with a link to the Request log (same IP or device, action and path); the Action filter is a pick list and is no longer case-sensitive. Compressed days are still not read here.
+
 ### FL-11 · Request log, Live · Action and reason matching is case-sensitive; country and method are not · Low
 - **Evidence:** only `cc`, `method` and `ipl` have the `ci` flag (`data.php:583-584`). `act=ALLOW` gives 0 rows.
 - **Fix:** add the `ci` flag to `act`. The values and the URL format stay.
+
+**Fixed in P3 (2026.11.53).** See [ui-roadmap.md](ui-roadmap.md#p3-filter-system). The Action filter is matched case-insensitively (`act=ALLOW` finds `allow`). The values and the URL stay.
 
 ### FL-12 · IP lists › Entries · Detail problems · Low
 - **Evidence:**
@@ -783,11 +803,15 @@ What only Live traffic has:
   - Matching words.
   - An empty-match message.
 
+**Fixed in P3 (2026.11.53).** See [ui-roadmap.md](ui-roadmap.md#p3-filter-system). Family and Status are pick lists with the table's words (IPv4 / IPv6, On / Off), and an empty filtered list says so.
+
 ### FL-13 · Live · A fixed window cannot reach compressed days; Refresh and Rows on screen are not kept · Low
 - **Evidence:** `live.php:37-41` uses `gp_log_dates` (plain days only); `live.php:220` leaves out `interval_s` and `keep`.
 - **Fix:**
   - Say "compressed days: use Request log".
   - Keep the two client settings in localStorage.
+
+**Fixed in P3 (2026.11.53).** See [ui-roadmap.md](ui-roadmap.md#p3-filter-system). A note says compressed days are in the Request log; Refresh and Rows on screen are kept in this browser (localStorage).
 
 ---
 
@@ -861,6 +885,8 @@ The Request log, Live traffic and Change history read files in time order and sh
 - **Fix:**
   - The P3 filter drawer on a phone.
   - Inline labels in the stacked rows.
+
+**Fixed in P3 (2026.11.53).** See [ui-roadmap.md](ui-roadmap.md#p3-filter-system). On a phone the form folds into a "Filters (N)" button that opens a drawer with Apply and Clear always on screen. The stacked-row cell labels are P4 (rows).
 
 ### TB-4 · Request log · Three stacked row buttons make every row 159–219 px tall · Medium
 - **Evidence:** `views/logs.php:240-254`, an 11.5 rem column. 50 rows make a page of 8,100–12,000 px.

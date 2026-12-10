@@ -536,6 +536,14 @@
 				toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
 				if (open) { closeAll(box); fromInput(); }
 			};
+			// A long list has a search box: it hides the options whose text does not contain what is typed.
+			var search = panel.querySelector('[data-gp-ms-search]');
+			if (search) {
+				search.addEventListener('input', function () {
+					var t = search.value.trim().toLowerCase();
+					panel.querySelectorAll('.gp-ms-opt').forEach(function (o) { o.hidden = t !== '' && o.textContent.toLowerCase().indexOf(t) === -1; });
+				});
+			}
 			toggle.hidden = false;
 			box.classList.add('gp-ms-on');                  // the button sits inside the text box; leave room for it
 			toggle.addEventListener('click', function () { setOpen(panel.hidden); });
@@ -551,6 +559,37 @@
 			closeAll(own);                                   // every list except the one that was clicked in
 		});
 	})();
+	// The filter bar (form[data-fbar], panel/filters.php gp_fbar_html): on a phone the fields open in a full-screen drawer from the
+	// "Filters (N)" button, with Apply and Clear pinned to its foot; Esc, Close or Apply closes it. Wider screens never see the button
+	// (CSS), and without JavaScript the fields simply stay in the page.
+	document.querySelectorAll('form[data-fbar]').forEach(function (form) {
+		var sheet = form.querySelector('[data-fbar-sheet]'), open = form.querySelector('[data-fbar-open]'), close = form.querySelector('[data-fbar-close]');
+		if (!sheet || !open || !close) { return; }
+		form.classList.add('gp-fbar-js');
+		open.hidden = false;
+		var isOpen = function () { return sheet.classList.contains('is-open'); };
+		var set = function (on, refocus) {
+			sheet.classList.toggle('is-open', on);
+			open.setAttribute('aria-expanded', on ? 'true' : 'false');
+			document.documentElement.classList.toggle('gp-fbar-locked', on);
+			if (on) { sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-modal', 'true'); close.focus(); }
+			else { sheet.setAttribute('role', 'group'); sheet.removeAttribute('aria-modal'); if (refocus) { open.focus(); } }
+		};
+		open.addEventListener('click', function () { set(true); });
+		close.addEventListener('click', function () { set(false, true); });
+		sheet.addEventListener('keydown', function (e) { if (e.key === 'Escape' && isOpen() && !e.defaultPrevented) { e.preventDefault(); set(false, true); } });
+		form.addEventListener('submit', function () { if (isOpen()) { set(false, false); } });
+		var mq = window.matchMedia ? window.matchMedia('(max-width: 639px)') : null;
+		if (mq && mq.addEventListener) { mq.addEventListener('change', function (e) { if (!e.matches && isOpen()) { set(false, false); } }); }
+	});
+	// Saved filters (data-sf-form): the filter saved is the one in the address bar at the moment of the click (Live traffic changes
+	// it without reloading the page); the server keeps only that page's filter keys.
+	document.querySelectorAll('form[data-sf-form]').forEach(function (form) {
+		form.addEventListener('submit', function () {
+			var q = form.querySelector('[data-sf-q]');
+			if (q && window.location.search) { q.value = window.location.search.replace(/^\?/, ''); }
+		});
+	});
 	// Upload size check (data-gp-max-bytes on a file input): the web server answers a body over ITS limit with its own error page,
 	// which the panel never sees, so the size is checked here before anything is sent. The message text comes from the page
 	// (data-gp-too-big, with {size} and {max} placeholders); without JavaScript the server-side checks still apply.

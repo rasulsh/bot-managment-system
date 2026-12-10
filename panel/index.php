@@ -24,6 +24,7 @@ require_once __DIR__ . '/jobs.php';
 require_once __DIR__ . '/update.php';
 require_once __DIR__ . '/replay.php';
 require_once __DIR__ . '/filters.php';
+require_once __DIR__ . '/savedfilters.php';
 require_once __DIR__ . '/ui.php';
 require_once __DIR__ . '/reasons.php';
 require_once __DIR__ . '/overrides.php';
@@ -415,8 +416,10 @@ switch ($gp_route) {
 			'new_identity' => preg_match('/^[A-Za-z0-9._:-]*$/', $onew) ? $onew : '',
 			'new_typed' => preg_match('//u', $onew) ? $onew : '',
 			'filter'   => $ofilter,
-			'items_all' => $oall = gp_overrides_list(),
-			'items'    => gp_overrides_filter($oall, $ofilter),
+			'items'    => $oitems = gp_overrides_list(200, $ofilter, $ometa),
+			// The deny-shadow warning is about every deny decision, whatever the filter shows.
+			'items_all' => $oall = ($ofilter ? gp_overrides_list() : $oitems),
+			'list_meta' => $ometa,
 			'shadow'   => gp_iplists_deny_shadow(array_values(array_map(function ($i) { return $i['identity']; }, array_filter($oall, function ($i) { return $i['kind'] === 'deny'; })))),
 			'redis_up' => gp_redis_up(),
 		));
@@ -854,6 +857,18 @@ switch ($gp_route) {
 			gp_flash($r[0] ? 'ok' : 'error', gp_t($r[0] ? 'acc_changed' : $r[1]));
 			gp_redirect('account');
 		}
+		// Saved filters (Request log, Live traffic): admin and operator (the ACL map), each user's own file only, every change audited.
+		// The form posts the page it came from and that page's query; the answer goes back to the same page with the same filter.
+		if ($gp_post && ($_POST['do'] ?? '') === 'filters') {
+			$sf_page = in_array($_POST['page'] ?? '', gp_sf_pages(), true) ? (string)$_POST['page'] : 'logs';
+			$sf_q = gp_sf_clean_query($sf_page, is_string($_POST['q'] ?? null) ? $_POST['q'] : '');
+			$sf_op = is_string($_POST['op'] ?? null) ? $_POST['op'] : '';
+			$r = gp_sf_apply($gp_user, $sf_op, array('page' => $sf_page, 'name' => $_POST['name'] ?? '', 'id' => $_POST['id'] ?? '', 'q' => $sf_q), gp_client_ip());
+			gp_flash($r[0] ? 'ok' : 'error', $r[2] !== '' ? sprintf(gp_t($r[1]), $r[2]) : gp_t($r[1]));
+			$sf_back = array();
+			parse_str($sf_q, $sf_back);
+			gp_redirect($sf_page, $sf_back);
+		}
 		gp_render('account', array('me' => gp_session_record()));
 
 	case 'update':
@@ -946,6 +961,7 @@ switch ($gp_route) {
 		gp_render('audit', array(
 			'filter' => $afilter = gp_filter_parse($_GET, array('event' => 'choice', 'actor' => 'ident', 'q' => 'text')),
 			'entries' => gp_audit_read(200, $afilter),
+			'actors'  => gp_audit_actors(),
 			'query'   => (string)($_GET['q'] ?? ''),
 		));
 

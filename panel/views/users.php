@@ -14,14 +14,14 @@ foreach ($users as $u) { if ($u['role'] === 'admin' && $u['enabled']) { $admins+
 <?php if (!empty($state['readonly'])): ?><div class="gp-note gp-note-strong" role="alert"><?= gp_e(gp_t('usr_err_readonly')) ?></div><?php endif; ?>
 
 <?= gp_filter_form_html('users', array(
-	'role' => array('usr_role', 'is', $roles, 'flt_usr_role'),
-	'enabled' => array('usr_enabled', 'is', array('yes', 'no'), 'flt_usr_enabled'),
+	'role' => array('usr_role', 'is', $roles, 'flt_usr_role', 'select'),
+	'enabled' => array('usr_enabled', 'is', array('yes', 'no'), 'flt_usr_enabled', 'select'),
 	'q' => array('usr_username', 'has', array(), 'flt_usr_q')), $filter) ?>
 
 <section class="gp-card" id="users-list">
 	<h2 class="gp-card-title"><?= gp_e(gp_t('usr_list')) ?> <span class="gp-card-sub"><?= gp_num(count($users)) ?> / <?= gp_num($all_count) ?></span></h2>
 	<?= gp_msg('users-list') ?>
-	<?php if (!$users): ?><p class="gp-help"><?= gp_e(gp_t('no_results')) ?></p><?php else: ?>
+	<?php if (!$users): ?><p class="gp-help"><?= gp_e(gp_t($filter ? 'flt_no_match' : 'no_results')) ?></p><?php else: ?>
 	<div class="gp-table-wrap"><table class="gp-table">
 		<thead><tr><th><?= gp_e(gp_t('usr_username')) ?></th><th><?= gp_e(gp_t('usr_role')) ?></th><th><?= gp_e(gp_t('usr_enabled')) ?></th>
 			<th><?= gp_e(gp_t('usr_created')) ?></th><th><?= gp_e(gp_t('usr_last_login')) ?></th><th><?= gp_e(gp_t('usr_actions')) ?><?= gp_tip('usr_actions') ?></th></tr></thead>

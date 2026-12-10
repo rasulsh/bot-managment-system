@@ -8,7 +8,7 @@ if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 // Roles (lowest to highest): demo < operator < admin.
 //   demo      the aggregate dashboard (a separate, data-minimised view), "My account", logout. Nothing else.
 //   operator  (UI label: Monitoring operator) every report and page an admin sees EXCEPT the raw Config file, the Update page and
-//             user management. It changes NOTHING: no POST of any kind except logging out and changing its OWN password.
+//             user management. It changes NOTHING: no POST of any kind except logging out, changing its OWN password and its OWN saved filters.
 //   admin     everything.
 //
 // Map shape: route => array('GET' => minimum role, 'POST' => minimum role, or array('*' => role, '<action>' => role)).
@@ -16,7 +16,7 @@ if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 //
 //   route        GET       POST
 //   dashboard    demo      admin   (kill switch)            demo gets the aggregate view model, nothing else
-//   account      demo      demo: do=password (own password) other actions admin
+//   account      demo      demo: do=password (own password); operator: do=filters (own saved filters, 2026.11.53); other actions admin
 //   logout       demo      demo
 //   logs         operator  admin   (CSV export and share links are GETs: operator yes, demo no because demo cannot open Logs)
 //   live         operator  admin   (the page and its JSON poll are GETs that only read the log; the quick actions POST to overrides)
@@ -43,7 +43,7 @@ function gp_acl_roles() { return array('demo' => 1, 'operator' => 2, 'admin' => 
 function gp_acl_map() {
 	return array(
 		'dashboard'   => array('GET' => 'demo',     'POST' => 'admin'),
-		'account'     => array('GET' => 'demo',     'POST' => array('*' => 'admin', 'password' => 'demo')),
+		'account'     => array('GET' => 'demo',     'POST' => array('*' => 'admin', 'password' => 'demo', 'filters' => 'operator')),
 		'logout'      => array('GET' => 'demo',     'POST' => 'demo'),
 		'logs'        => array('GET' => 'operator', 'POST' => 'admin'),
 		'live'        => array('GET' => 'operator', 'POST' => 'admin'),

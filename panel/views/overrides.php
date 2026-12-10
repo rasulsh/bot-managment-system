@@ -64,11 +64,12 @@
 <div class="gp-card">
 	<div class="gp-card-title">
 		<?= gp_e(gp_t('ovr_title')) ?>
-		<span class="gp-card-sub"><?= gp_num(count($items)) ?> / <?= gp_num(count($items_all)) ?></span>
+		<?php $lm = isset($list_meta) && is_array($list_meta) ? $list_meta : array('capped' => false); ?>
+		<span class="gp-card-sub" data-ovr="count"><?= gp_num(count($items)) ?><?= !empty($lm['capped']) ? '+ (' . gp_e(gp_t('ovr_capped')) . ')' : '' ?></span>
 	</div>
 	<?= gp_msg('override-list') ?>
 	<?php if (!$items): ?>
-		<p class="gp-help"><?= gp_e(gp_t('no_results')) ?></p>
+		<p class="gp-help" data-ovr="empty"><?= gp_e(gp_t($filter ? 'flt_no_match' : 'no_results')) ?></p>
 	<?php else: ?>
 	<div class="gp-rows">
 		<?php foreach ($items as $item): ?>

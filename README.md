@@ -464,7 +464,7 @@ Several people can have their own login, each with one of three roles:
 | Role (label) | Can see | Can change |
 |---|---|---|
 | **Administrator** (`admin`) | everything | everything, including **Users** and **Update** |
-| **Monitoring operator** (`operator`) | every report and page an administrator sees, except secrets, the raw **Config file** page, **Update** and **Users** | **nothing**: no form of any kind, except signing out and changing **their own** password |
+| **Monitoring operator** (`operator`) | every report and page an administrator sees, except secrets, the raw **Config file** page, **Update** and **Users** | **nothing** in the protection: no form of any kind, except signing out, changing **their own** password and **their own** saved filters (2026.11.53) |
 | **Demo** (`demo`) | only high-level numbers: the dashboard's request counts and trends, the protection state and counts of rules, lists and jobs. Never an address, device, User-Agent, path, rule pattern, list entry, log row, error text, file path, setting or another user's name | nothing except signing out |
 
 The top bar always shows who is signed in and with which role. A Monitoring operator sees the same pages as an administrator except
@@ -1076,12 +1076,12 @@ Code: `panel/users.php` (the user store), `panel/acl.php` (the permission map), 
 `panel/views/users.php`, `panel/views/account.php`, the router gate in `panel/index.php`, `panel/setpass.php` (shell recovery). Tests:
 `scripts/panel-selftest.php` (*Users and roles*), `scripts/panel-smoke.sh` and `scripts/panel-layout-test.sh` (one sign-in per role, every page).
 
-- **Permission map.** One file, `gp_acl_map()`: route => minimum role for GET and for POST (`POST` may list actions; only *My account* has one, `do=password`).
+- **Permission map.** One file, `gp_acl_map()`: route => minimum role for GET and for POST (`POST` may list actions; only *My account* has them: `do=password` (demo and up) and `do=filters`, the saved filters (operator and up, 2026.11.53)).
   The router calls `gp_acl_allows($role, $route, $method, $action)` right after the session check and **before CSRF and before any handler**, for GET and POST.
   Deny by default: a route that is not in the map, or a POST action that is not listed, needs `admin`. A denial is HTTP 403 plus an `acl_denied` audit line.
   Hiding a button is only courtesy (read-only roles get their forms disabled by a few lines of JavaScript); the server decides. A test reads every `case` of the
   router and fails when a route has no explicit entry.
-- **Decision table.** Operator: all GET pages except `config_file`, `update`, `users`; **no POST** except `logout` and its own password. The pure-read helpers stay
+- **Decision table.** Operator: all GET pages except `config_file`, `update`, `users`; **no POST** except `logout`, its own password and its own saved filters (`account`, `do=filters`). The pure-read helpers stay
   open to the operator because they are GETs (log CSV export and share links, the rule, GeoIP and IP-list lookup boxes, the IP-list export, the CAPTCHA sample
   image, job detail); everything that writes is a POST and is admin only (settings, rules, lists, GeoIP upload / compile / rollback, overrides, kill switch, jobs,
   mark seen, *Check again*, replay, quick block, Update). Demo: `dashboard` (the data-minimised view) and `account`. Full table: `docs/09-ADMIN-PANEL.md`.
