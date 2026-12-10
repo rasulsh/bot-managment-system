@@ -4845,5 +4845,23 @@ ok('python-tests runs on 3.9, 3.11 (the production virtualenv, 3.11.18) and 3.13
 
 shutil.rmtree(ig_root, ignore_errors=True)
 
+# ---------------------------------------------------------------- 2026.11.47: stopped traffic counts in its network
+from analyzer import snapshot as o3_snap
+from analyzer import geo as o3_geo
+o3_dir = tempfile.mkdtemp()
+o3_ip = int(__import__('ipaddress').ip_address('167.235.161.239'))
+with open(os.path.join(o3_dir, 'asn.bin'), 'wb') as o3_h:
+    o3_h.write(o3_geo.pack(o3_geo.KIND_ASN, [(o3_ip - 5, o3_ip + 5, 24940)], [], 0, 'test', ''))
+o3_rows = [dict(ip='167.235.161.239', act='403', rs=['IPL_BLOCK:hetzner'], ts=1.0) for _ in range(37)]
+o3_rows += [dict(ip='5.6.7.8', act='allow', asn=3320, cc='DE', ts=1.0), dict(ip='167.235.161.239', act='allow', asn=0, ts=1.0)]
+o3_res = o3_snap.geo_resolver(o3_dir)
+o3_top = o3_snap.top_mix(o3_rows, geo=o3_res)['asns']
+ok('where requests come from: rows a block list stopped (written before the GeoIP lookup, no asn) count under their network; a row the guard looked up keeps its value',
+   o3_top[0][0] == '24940' and o3_top[0][1] == 37 and o3_top[0][4] == 37 and ['3320', 1, 1, 0, 0, 0, 0] in o3_top and len(o3_top) == 2)
+ok('...without a compiled ASN file nothing is looked up (the old counts), and an unreadable address is skipped',
+   o3_snap.geo_resolver(tempfile.mkdtemp()) is None and o3_snap.top_mix(o3_rows)['asns'] == [['3320', 1, 1, 0, 0, 0, 0]]
+   and o3_res('asn', 'not-an-ip') is None and o3_res('cc', '1.2.3.4') is None)
+shutil.rmtree(o3_dir, ignore_errors=True)
+
 print('PASS %d  FAIL %d  SKIP %d' % (PASS, FAIL, SKIP))
 sys.exit(0 if FAIL == 0 else 1)

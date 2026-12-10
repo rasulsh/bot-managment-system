@@ -421,6 +421,24 @@ function gp_dash_events(array $audit, $from, $to) {
 	return $out;
 }
 
+// Change markers grouped for drawing: events in the chart's range, by their x, merged while closer than GP_DASH_EVENT_MERGE to the first
+// marker of their group. Returns a list of array('x' => x of the group (the middle of its first and last change), 'events' => list). Pure.
+define('GP_DASH_EVENT_MERGE', 60);
+function gp_dash_event_groups(array $events, $t0, $n, $left, $slot) {
+	$groups = array();
+	foreach ($events as $ev) {
+		$i = intdiv((int)$ev[0] - (int)$t0, 3600);
+		if ($i < 0 || $i >= $n) { continue; }
+		$x = round($left + ($i + 0.5) * $slot, 1);
+		$g = count($groups) - 1;
+		if ($g >= 0 && $x - $groups[$g]['x0'] < GP_DASH_EVENT_MERGE) { $groups[$g]['events'][] = $ev; $groups[$g]['x1'] = $x; continue; }
+		$groups[] = array('x0' => $x, 'x1' => $x, 'events' => array($ev));
+	}
+	$out = array();
+	foreach ($groups as $g) { $out[] = array('x' => round(($g['x0'] + $g['x1']) / 2, 1), 'events' => $g['events']); }
+	return $out;
+}
+
 // The short label drawn on the chart (the full one is in the list under it and in the marker's title).
 function gp_dash_event_short($label, $max = 22) {
 	$label = (string)$label;
@@ -495,15 +513,17 @@ function gp_dash_people_chart(array $buckets, array $lastweek, array $events, $d
 		if ($lab !== '') { $svg .= '<text x="' . round($x + $bw / 2, 1) . '" y="' . ($H - 10) . '" class="gp-dchart-tick' . ($i === $partial_i ? ' gp-dchart-now' : '') . '" text-anchor="middle">' . gp_e($lab) . '</text>'; }
 	}
 	if (count($line) > 1) { $svg .= '<polyline points="' . implode(' ', $line) . '" class="gp-pc-lastweek"/>'; }
-	// Event markers: a dashed rule at the hour and a short label above the plot. A label goes to the first of two rows where it touches no
-	// other label (its width estimated from its length); with both rows taken the marker has no label (the title and the list under the
-	// chart still name it).
+	// Event markers: a dashed rule at the hour and a short label above the plot. Markers closer than GP_DASH_EVENT_MERGE (in chart units,
+	// about pixels at full width) merge into one marker labelled "N changes" (2026.11.47); its tooltip lists every change. A label goes to
+	// the first of two rows where it touches no other label (its width estimated from its length); with both rows taken the marker has no
+	// label (the tooltip and the list under the chart still name it).
 	$used = array(array(), array());
-	foreach ($events as $ev) {
-		$i = intdiv((int)$ev[0] - $t0, 3600);
-		if ($i < 0 || $i >= $n) { continue; }
-		$x = round($L + ($i + 0.5) * $slot, 1);
-		$short = gp_dash_event_short($ev[2]);
+	foreach (gp_dash_event_groups($events, $t0, $n, $L, $slot) as $grp) {
+		$x = $grp['x'];
+		$cnt = count($grp['events']);
+		$short = $cnt > 1 ? sprintf(gp_t('dash_ev_n'), gp_num($cnt)) : gp_dash_event_short($grp['events'][0][2]);
+		$lines = array();
+		foreach ($grp['events'] as $ev) { $lines[] = date($days ? 'D H:i' : 'H:i', (int)$ev[0]) . ' ' . $ev[2]; }
 		$tw = 7.4 * (function_exists('mb_strlen') ? mb_strlen($short, 'UTF-8') : strlen($short)) + 10;
 		$anchor = $x + $tw > $W ? 'end' : 'start';
 		$span = $anchor === 'start' ? array($x, $x + $tw) : array($x - $tw, $x);
@@ -515,10 +535,15 @@ function gp_dash_people_chart(array $buckets, array $lastweek, array $events, $d
 		}
 		if ($row !== null) { $used[$row][] = $span; }
 		$ty = $row === 1 ? 32 : 22;
-		$svg .= '<g class="gp-pc-event" data-event="' . gp_e($ev[1]) . '"><title>' . gp_e(date('H:i', (int)$ev[0]) . ' ' . $ev[2]) . '</title>'
+		$hx = $row === null ? array($x - 7, $x + 7) : array(min($span[0], $x - 7), max($span[1], $x + 7));
+		$svg .= '<g class="gp-pc-event' . ($cnt > 1 ? ' gp-pc-event-multi' : '') . '" data-event="' . gp_e($cnt > 1 ? 'multi' : $grp['events'][0][1]) . '" data-count="' . $cnt . '">'
+			. '<title>' . gp_e(implode("\n", $lines)) . '</title>'
 			. '<line x1="' . $x . '" x2="' . $x . '" y1="' . ($ty + 2) . '" y2="' . ($T + $ph) . '" class="gp-pc-event-line"/>'
-			. '<circle cx="' . $x . '" cy="' . ($ty + 2) . '" r="3" class="gp-pc-event-dot"/>'
-			. ($row === null ? '' : '<text x="' . ($anchor === 'start' ? $x + 5 : $x - 5) . '" y="' . $ty . '" class="gp-pc-event-text" text-anchor="' . $anchor . '">' . gp_e($short) . '</text>') . '</g>';
+			. '<circle cx="' . $x . '" cy="' . ($ty + 2) . '" r="' . ($cnt > 1 ? 4 : 3) . '" class="gp-pc-event-dot"/>'
+			. ($row === null ? '' : '<text x="' . ($anchor === 'start' ? $x + 5 : $x - 5) . '" y="' . $ty . '" class="gp-pc-event-text" text-anchor="' . $anchor . '">' . gp_e($short) . '</text>')
+			// The hover / focus / tap target of the tooltip: the label band above the plot only, so the hour bars keep their own.
+			. '<rect x="' . round($hx[0], 1) . '" y="' . ($ty - 12) . '" width="' . round($hx[1] - $hx[0], 1) . '" height="' . min(16, $T - ($ty - 12)) . '" class="gp-pc-ev-hit" tabindex="0" role="img"'
+			. ' aria-label="' . gp_e($short . ': ' . implode('; ', $lines)) . '" data-label="' . gp_e($short) . '" data-lines="' . gp_e(implode("\n", $lines)) . '"/></g>';
 	}
 	return $svg . '</svg>';
 }
@@ -616,12 +641,33 @@ function gp_dash_chart_script() {
 		h.addEventListener('focus', function () { show(h); });
 		h.addEventListener('click', function (e) { if (touch && shown !== h) { e.preventDefault(); show(h); } });
 	});
+	// A change marker: its changes, one per line (a merged marker lists each one).
+	var showEv = function (h) {
+		var wrap = h.closest('.gp-pchart-wrap'); if (!wrap) { return; }
+		var t = tip(wrap); t.textContent = '';
+		var b = document.createElement('b'); b.textContent = h.getAttribute('data-label') || ''; t.appendChild(b);
+		var ul = document.createElement('ul');
+		(h.getAttribute('data-lines') || '').split('\n').forEach(function (l) { if (l) { var li = document.createElement('li'); li.textContent = l; ul.appendChild(li); } });
+		t.appendChild(ul); t.hidden = false;
+		var wr = wrap.getBoundingClientRect(), hr = h.getBoundingClientRect();
+		var x = hr.left - wr.left + wrap.scrollLeft + hr.width / 2 - t.offsetWidth / 2;
+		t.style.left = Math.max(wrap.scrollLeft, Math.min(x, wrap.scrollLeft + wr.width - t.offsetWidth)) + 'px';
+		t.style.top = Math.max(0, hr.bottom - wr.top + 4) + 'px';
+		if (shown) { shown.classList.remove('gp-pc-on'); }
+		shown = h;
+	};
+	document.querySelectorAll('.gp-pc-ev-hit').forEach(function (h) {
+		h.addEventListener('pointerdown', function (e) { touch = e.pointerType !== 'mouse'; });
+		h.addEventListener('mouseenter', function () { if (!touch) { showEv(h); } });
+		h.addEventListener('focus', function () { showEv(h); });
+		h.addEventListener('click', function () { showEv(h); });
+	});
 	document.querySelectorAll('.gp-pchart-wrap').forEach(function (w) {
 		w.scrollLeft = w.scrollWidth;          // a narrow screen scrolls the chart: start at the latest hours
 		w.addEventListener('mouseleave', function () { if (!touch) { hide(); } });
 	});
 	document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { hide(); } });
-	document.addEventListener('click', function (e) { if (shown && !e.target.closest('.gp-pc-hour') && !e.target.closest('.gp-pc-tip')) { hide(); } });
+	document.addEventListener('click', function (e) { if (shown && !e.target.closest('.gp-pc-hour') && !e.target.closest('.gp-pc-ev-hit') && !e.target.closest('.gp-pc-tip')) { hide(); } });
 })();
 </script>
 JS;

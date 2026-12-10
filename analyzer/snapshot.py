@@ -34,6 +34,7 @@ if __name__ == '__main__':
 from analyzer import classifier as clf_mod
 from analyzer import config as config_mod
 from analyzer import fsmode
+from analyzer import geo as geo_mod
 from analyzer import ingest as ingest_mod
 from analyzer import jobreport
 from analyzer import lowprio as lowprio_mod
@@ -487,13 +488,52 @@ def funnel_by_level(rows):
     return out
 
 
-def top_mix(rows, n=10):
-    """Top lists over one window with the outcome mix per entry: [key, requests, a, c(+captcha), b, r, m]. Pure."""
+def geo_resolver(geo_dir=None, max_cache=50000):
+    """A lookup for rows that have no cc / asn because no GeoIP lookup ran for them: a request stopped by a block list is decided
+    (and written) before the lookup (guard step 1b). Returns fn(field, ip) -> 'CC' / AS number / None, reading geo/country.bin and
+    geo/asn.bin once; None when neither file can be read. The log is not changed: only the counts see the looked-up value."""
+    geo_dir = geo_dir or geo_mod.default_dir()
+    data = {}
+    for field, name in (('cc', 'country.bin'), ('asn', 'asn.bin')):
+        try:
+            with open(os.path.join(geo_dir, name), 'rb') as handle:
+                raw = handle.read()
+            if geo_mod.parse_header(raw) is not None:
+                data[field] = raw
+        except (IOError, OSError):
+            pass
+    if not data:
+        return None
+    cache = {}
+
+    def resolve(field, ip):
+        if field not in data or not ip:
+            return None
+        key = (field, ip)
+        if key in cache:
+            return cache[key]
+        try:
+            val = geo_mod.lookup(data[field], ip)
+        except (ValueError, geo_mod.GeoError):
+            val = None
+        if len(cache) >= max_cache:
+            cache.clear()
+        cache[key] = val
+        return val
+    return resolve
+
+
+def top_mix(rows, n=10, geo=None):
+    """Top lists over one window with the outcome mix per entry: [key, requests, a, c(+captcha), b, r, m]. Pure apart from geo.
+    geo (geo_resolver): a row WITHOUT the cc / asn key (no lookup ran: a block-list stop) is counted under its looked-up value, so the
+    traffic a list stopped shows in its network and country (2026.11.47). A row with the key keeps what the guard wrote."""
     tables = dict((name, {}) for name, _ in TOP_KINDS)
     for row in rows:
         cls = outcome_class(row)
         for name, field in TOP_KINDS:
             val = row.get(field)
+            if geo is not None and field in ('cc', 'asn') and field not in row:
+                val = geo(field, row.get('ip'))
             if name == 'asns':
                 val = str(int(val)) if isinstance(val, (int, float)) and int(val) > 0 else ''
             else:
@@ -643,11 +683,11 @@ def dash_block(hours, days7, ready, funnel, top, week=None, fams=None):
             'lastweek': list(week or []), 'families': list(fams or [])}
 
 
-def build_dash(rows24, rows7, now, rule_tokens=None):
-    """The dashboard v2 report block (snapshot key 'dash'). rows7 may reach 8 days back (the same hours last week). Pure."""
+def build_dash(rows24, rows7, now, rule_tokens=None, geo=None):
+    """The dashboard v2 report block (snapshot key 'dash'). rows7 may reach 8 days back (the same hours last week). Pure apart from geo."""
     b192 = hour_buckets(rows7, now, 192)
     return dash_block(hour_buckets(rows24, now, 24), b192[24:], readiness(rows7, now),
-                      funnel_by_level(rows24), top_mix(rows24), lastweek(b192), families(rows24, rule_tokens))
+                      funnel_by_level(rows24), top_mix(rows24, geo=geo), lastweek(b192), families(rows24, rule_tokens))
 
 
 def local_tz():
@@ -984,7 +1024,7 @@ def assemble(cfg, inputs, now, days):
     payload['kpi'] = {'cur': kpi_counts(rows), 'prev': inputs['prev_kpi'], 'window_h': days * 24}
     payload['top'] = top_lists(rows)
     payload['dash'] = dash_block(hour_buckets(rows24, now, 24), inputs['days7'], inputs['readiness'],
-                                 funnel_by_level(rows24), top_mix(rows24), inputs.get('lastweek'),
+                                 funnel_by_level(rows24), top_mix(rows24, geo=geo_resolver()), inputs.get('lastweek'),
                                  families(rows24, wouldact_mod.load_rule_ua_tokens()))
     # What the monitoring exclusions left out of the 24 h numbers above (Settings -> Monitoring). The KPIs, the top lists, the charts and
     # the funnel count the visible requests only; the rule / list readiness table counts every request. `select` lists the categories hidden.

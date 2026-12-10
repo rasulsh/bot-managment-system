@@ -41,12 +41,16 @@ foreach (array('logs_time', 'logs_act', 'logs_request', 'logs_ip', 'logs_device'
 	'live_stat_req', 'live_stat_rate', 'live_stat_ips', 'live_stat_devs', 'live_stat_none', 'live_chart_title', 'live_chart_now', 'live_chart_secs', 'live_top_ip', 'live_top_dev', 'live_top_ua',
 	'live_top_path', 'live_top_cc', 'live_top_hint', 'live_empty', 'live_waiting', 'live_state_live', 'live_state_paused', 'live_state_hover', 'live_state_hidden', 'live_state_done',
 	'live_state_err', 'live_err_window', 'live_err_session', 'live_drawer_title', 'live_close', 'live_identity', 'live_open_logs', 'live_fields', 'live_quick', 'live_pause', 'live_resume',
-	'live_watch_add', 'live_unwatch', 'live_watched', 'live_watch_none', 'live_rows_shown', 'live_watch', 'rsn_monitor_word', 'yes', 'no') as $k) { $labels[$k] = gp_t($k); }
+	'live_watch_add', 'live_unwatch', 'live_watched', 'live_watch_none', 'live_rows_shown', 'live_watch', 'rsn_monitor_word', 'yes', 'no',
+	'live_top_qs', 'live_skip_hit', 'flt_active', 'flt_remove', 'flt_is', 'flt_is_not', 'flt_contains', 'flt_not_contains', 'flt_regex', 'flt_present') as $k) { $labels[$k] = gp_t($k); }
+// The chip labels of the filter fields (the chips are drawn by the script from the form, like the request).
+$chip_labels = array_map(function ($d) { return gp_t($d[0]); }, $flt) + gp_qfilter_labels();
 $cfg = array(
 	'tzOffset' => (int)date('Z'), 'labels' => $labels, 'canQuick' => $can_quick, 'csrf' => $can_quick ? gp_csrf_token() : '',
 	'quick' => array_map(function ($k, $spec) { return array('key' => $k, 'label' => gp_t($spec[2])); }, array_keys(gp_quick_specs()), array_values(gp_quick_specs())),
 	'flags' => array('names' => gp_country_names()),
 	'canLabel' => gp_acl_allows($role ?? '', 'identity', 'POST'),
+	'chipLabels' => $chip_labels, 'chipKinds' => array_map(function ($d) { return $d[1]; }, $flt),
 	'canUa' => gp_ua_actions_allowed($role ?? ''),
 	'uaText' => array('title' => gp_t('ua_title'), 'block' => gp_t('ua_block'), 'challenge' => gp_t('ua_challenge')),
 	'labelText' => array('bot' => gp_t('lbl_is_bot'), 'human' => gp_t('lbl_is_human'), 'none' => gp_t('lbl_is_none'), 'btnBot' => gp_t('lbl_btn_bot'), 'btnHuman' => gp_t('lbl_btn_human'), 'btnClear' => gp_t('lbl_btn_clear'), 'title' => gp_t('lbl_title'), 'tip' => gp_t('lbl_help')),
@@ -62,6 +66,9 @@ $cfg = array(
 	<h1 class="gp-page-title"><?= gp_e(gp_t('live_title')) ?></h1>
 	<p class="gp-page-sub"><?= gp_e(gp_t('live_sub')) ?></p>
 	<p class="gp-page-sub"><?= gp_docs_link('14-REASON-CODES.md', '', 'logs_reason_docs') ?></p>
+	<?php $skip_ips = gp_log_skip_ips(); if ($skip_ips): ?>
+	<p class="gp-note" data-live="skip-ips"><?= gp_e(sprintf(gp_t('logs_skip_ips'), gp_num(count($skip_ips)))) ?> (<a href="index.php?r=settings#set-logs"><?= gp_e(gp_t('logs_skip_ips_where')) ?></a>)</p>
+	<?php endif; ?>
 </div>
 <noscript><div class="gp-note gp-note-strong"><?= gp_e(gp_t('live_needs_js')) ?></div></noscript>
 
@@ -117,10 +124,10 @@ $cfg = array(
 			<?php endforeach; ?>
 		</div>
 	</fieldset>
-	<?php $adv_open = false; foreach (array_keys($flt) as $k) { if (isset($f[$k])) { $adv_open = true; } } ?>
+	<?php $adv_open = false; foreach (array_merge(array_keys($flt), array('qs', 'qp')) as $k) { if (isset($f[$k])) { $adv_open = true; } } ?>
 	<details class="gp-more" <?= $adv_open ? 'open' : '' ?>>
 		<summary><?= gp_e(gp_t('live_filters')) ?></summary>
-		<div class="gp-filters gp-filters-3"><?php foreach (array_keys($flt) as $k) { echo $field($k); } ?></div>
+		<div class="gp-filters gp-filters-3"><?php foreach (array_keys($flt) as $k) { echo $field($k); if ($k === 'path') { echo gp_qfilter_fields_html($f, 'lf'); } } ?></div>
 	</details>
 	<div class="gp-row-head">
 		<button class="gp-btn gp-btn-primary" type="submit" id="live-apply"><?= gp_e(gp_t('live_apply')) ?></button>
@@ -129,6 +136,7 @@ $cfg = array(
 		<button class="gp-btn gp-btn-ghost" type="button" id="live-export"><?= gp_e(gp_t('live_export')) ?></button><?= gp_tip('live_export') ?>
 		<span class="gp-badge gp-badge-off" id="live-state" role="status" aria-live="polite"></span>
 	</div>
+	<ul class="gp-chips" id="live-chips" aria-label="<?= gp_e(gp_t('flt_active')) ?>" hidden></ul>
 	<div class="gp-live-watchbar" id="live-watchbar"><span class="gp-label"><?= gp_e(gp_t('live_watch')) ?><?= gp_tip('live_watch') ?></span> <span id="live-watchlist"></span></div>
 </form>
 
@@ -209,11 +217,39 @@ $cfg = array(
 	function queryParams(withCursor) {
 		var p = new URLSearchParams();
 		var fd = new FormData(form);
-		fd.forEach(function (v, k) { if (k === 'interval_s' || k === 'keep' || k === 'r' || v === '') { return; } p.append(k, v); });
+		fd.forEach(function (v, k) { if (k === 'interval_s' || k === 'keep' || k === 'r' || v === '' || !opNeeded(k, v)) { return; } p.append(k, v); });
 		var sh = showList(); if (sh.length) { p.set('show', sh.join(',')); }
 		if (st.watch.length) { p.set('watch', st.watch.join(',')); }
 		if (withCursor && st.cursor) { p.set('cursor', st.cursor); }
 		return p;
+	}
+	// An operator (<key>_op) travels only with a value in its field, and not when it is the default (the first choice): clean URLs.
+	function opNeeded(k, v) {
+		if (!/_op$/.test(k)) { return true; }
+		var val = form.elements[k.slice(0, -3)], sel = form.elements[k];
+		if (!val || String(val.value).trim() === '') { return false; }
+		return !(sel && sel.options && sel.options.length && sel.options[0].value === v);
+	}
+	// The removable chips of the active filters, drawn from the form (what the request carries).
+	function renderChips() {
+		var box = $('live-chips'); box.textContent = ''; var n = 0;
+		var words = { has: L.flt_contains, is: L.flt_is, not: L.flt_not_contains, re: L.flt_regex };
+		Object.keys(cfg.chipLabels).forEach(function (k) {
+			var inp = form.elements[k], sel = form.elements[k + '_op'], name = k === 'qp' ? form.elements.qpn : null;
+			var v = inp ? String(inp.value).trim() : '', nm = name ? String(name.value).trim() : '';
+			if (v === '' && nm === '') { return; }
+			var op = sel ? sel.value : 'is', kind = cfg.chipKinds[k] || 'has', not = op === 'not';
+			var word = k === 'qs' || k === 'qp' ? (v === '' ? L.flt_present : words[op] || L.flt_contains)
+				: kind === 'has' ? (not ? L.flt_not_contains : L.flt_contains) : (not ? L.flt_is_not : L.flt_is);
+			var li = el('li', 'gp-chip' + (not ? ' gp-chip-not' : '')); li.setAttribute('data-chip', k);
+			li.appendChild(el('span', 'gp-chip-k', cfg.chipLabels[k])); li.appendChild(document.createTextNode(' '));
+			if (nm !== '') { li.appendChild(el('span', 'gp-chip-v gp-ltr', nm)); li.appendChild(document.createTextNode(' ')); }
+			li.appendChild(el('span', 'gp-chip-op', word)); li.appendChild(document.createTextNode(' ')); li.appendChild(el('span', 'gp-chip-v gp-ltr', v));
+			var x = el('button', 'gp-chip-x', '×'); x.type = 'button'; x.setAttribute('aria-label', L.flt_remove + ': ' + cfg.chipLabels[k]);
+			x.addEventListener('click', function () { if (inp) { inp.value = ''; } if (name) { name.value = ''; } if (sel) { sel.selectedIndex = 0; } restart(); });
+			li.appendChild(x); box.appendChild(li); n++;
+		});
+		box.hidden = n === 0;
 	}
 	function keep() { return parseInt($('live-keep').value, 10) || 200; }
 	function interval() { return parseInt($('live-interval').value, 10) || 0; }
@@ -263,6 +299,7 @@ $cfg = array(
 		while (st.rows.length > max) { var old = st.rows.shift(); if (old.rid) { delete st.byRid[old.rid]; } if (old._el && old._el.parentNode) { old._el.parentNode.removeChild(old._el); } }
 		if (d.done) { st.done = true; }
 		emptyEl.hidden = st.rows.length > 0;
+		if (!st.rows.length) { emptyEl.textContent = d.skip_hit ? L.live_skip_hit : L.live_waiting; emptyEl.classList.toggle('gp-note-strong', !!d.skip_hit); }
 		stats(); tops();
 		schedule(d.more ? 50 : undefined);
 	}
@@ -347,7 +384,7 @@ $cfg = array(
 
 	// ---- "top right now": each entry adds a filter
 	function tops() {
-		var defs = [['ip', 'live_top_ip', 'ip'], ['dev', 'live_top_dev', 'dev'], ['ua', 'live_top_ua', 'ua'], ['path', 'live_top_path', 'p'], ['cc', 'live_top_cc', 'cc']];
+		var defs = [['ip', 'live_top_ip', 'ip'], ['dev', 'live_top_dev', 'dev'], ['ua', 'live_top_ua', 'ua'], ['path', 'live_top_path', 'p'], ['qs', 'live_top_qs', 'q'], ['cc', 'live_top_cc', 'cc']];
 		var box = $('live-toplists'); box.textContent = '';
 		defs.forEach(function (d) {
 			var m = {}; st.rows.forEach(function (r) { var v = r[d[2]]; if (v !== undefined && v !== null && v !== '') { m[v] = (m[v] || 0) + 1; } });
@@ -366,7 +403,7 @@ $cfg = array(
 	function addFilter(key, value) {
 		var input = form.elements[key]; if (!input) { return; }
 		var opSel = form.elements[key + '_op']; if (opSel) { opSel.value = 'is'; }
-		if (key === 'ua' || key === 'path') { input.value = value; }
+		if (key === 'ua' || key === 'path' || key === 'qs') { input.value = value; }
 		else { var have = input.value.split(',').map(function (s) { return s.trim(); }).filter(Boolean); if (have.indexOf(String(value)) < 0) { have.push(String(value)); } input.value = have.join(','); }
 		var det = input.closest('details'); if (det) { det.open = true; }
 		restart();
@@ -453,7 +490,7 @@ $cfg = array(
 	function reset() { st.gen++; st.hid = 0; var hn0 = $('live-hidden-n'); if (hn0) { hn0.textContent = '0'; } st.cursor = null; st.rows = []; st.byRid = {}; st.done = false; st.err = false; st.busy = false; rowsEl.textContent = ''; emptyEl.hidden = false; closeDrawerQuiet(); stats(); tops(); }
 	function closeDrawerQuiet() { $('live-drawer').hidden = true; st.selected = null; }
 	function url() { return 'index.php?r=live&' + queryParams(false).toString(); }
-	function restart() { reset(); try { history.replaceState(null, '', url()); } catch (e) { /* no history API */ } clearTimeout(st.timer); st.timer = null; setState(); poll(true); }
+	function restart() { reset(); renderChips(); try { history.replaceState(null, '', url()); } catch (e) { /* no history API */ } clearTimeout(st.timer); st.timer = null; setState(); poll(true); }
 	form.addEventListener('submit', function (e) { e.preventDefault(); if (mode() === 'window' && !(form.elements.start.value && form.elements.end.value)) { stateEl.textContent = L.live_err_window; return; } restart(); });
 	var xchk = $('live-x-chk');
 	if (xchk) { xchk.addEventListener('change', function () { $('live-x').value = xchk.checked ? '1' : '0'; restart(); }); }
@@ -466,7 +503,7 @@ $cfg = array(
 	document.addEventListener('visibilitychange', function () { st.hidden = document.hidden; if (st.hidden) { clearTimeout(st.timer); st.timer = null; setState(); } else if (running()) { poll(); } else { setState(); } });
 
 	// ---- start
-	renderWatch(); whenModes(); stats(); tops(); setState();
+	renderWatch(); renderChips(); whenModes(); stats(); tops(); setState();
 	if (mode() === 'window' && !(form.elements.start.value && form.elements.end.value)) { stateEl.textContent = L.live_err_window; } else { poll(true); }
 	window.gpLive = { state: st, poll: poll, restart: restart };
 })();

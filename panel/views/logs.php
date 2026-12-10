@@ -72,8 +72,8 @@ $flt_field = function ($key) use ($flt, $f) {
 	</div>
 	<?php return ob_get_clean();
 };
-$chips = gp_filter_chips($f, array_map(function ($d) { return gp_t($d[0]); }, $flt),
-	array_map(function ($d) { return $d[1] === 'has' ? 'text' : 'choice'; }, $flt),
+$chips = gp_filter_chips($f, array_map(function ($d) { return gp_t($d[0]); }, $flt) + gp_qfilter_labels(),
+	array_map(function ($d) { return $d[1] === 'has' ? 'text' : 'choice'; }, $flt) + array('qs' => 'text', 'qp' => 'text'),
 	function ($q) { return 'index.php?' . http_build_query(array_merge(array('r' => 'logs'), $q)); });
 ?>
 <form method="get" action="index.php" class="gp-card gp-form">
@@ -95,7 +95,9 @@ $chips = gp_filter_chips($f, array_map(function ($d) { return gp_t($d[0]); }, $f
 			</select>
 		</label>
 		<input type="hidden" name="x" value="<?= !empty($hide) ? '1' : '0' ?>">
-		<?php foreach (array('act', 'method', 'ip', 'path', 'ua', 'status', 'cc') as $k) { echo $flt_field($k); } ?>
+		<?php foreach (array('act', 'method', 'ip', 'path') as $k) { echo $flt_field($k); } ?>
+		<?= gp_qfilter_fields_html($f, 'flt') ?>
+		<?php foreach (array('ua', 'status', 'cc') as $k) { echo $flt_field($k); } ?>
 	</div>
 
 	<?php
@@ -146,7 +148,12 @@ $nav_html = function ($where) use ($lq, $meta, $rows) {
 };
 $mctx_v = gp_monitor_ctx();
 $any_sel = (bool)$mctx_v['select'];
+$skip_ips = gp_log_skip_ips();
+$skip_hits = isset($f['ip']) ? gp_log_skip_hits($f['ip'], $skip_ips) : array();
 ?>
+<?php if ($skip_ips): ?>
+<p class="gp-note" data-logs="skip-ips"><?= gp_e(sprintf(gp_t('logs_skip_ips'), gp_num(count($skip_ips)))) ?> (<a href="index.php?r=settings#set-logs"><?= gp_e(gp_t('logs_skip_ips_where')) ?></a>)</p>
+<?php endif; ?>
 <?php if ($any_sel): ?>
 <p class="gp-note" data-logs="hidden-chip" role="status">
 	<?php if (!empty($hide)): ?>
@@ -164,7 +171,9 @@ $any_sel = (bool)$mctx_v['select'];
 <div class="gp-note gp-note-strong"><?= gp_e(gp_t('logs_capped')) ?></div>
 <?php endif; ?>
 
-<?php if (!$rows): ?>
+<?php if (!$rows && $skip_hits): ?>
+<div class="gp-card" data-logs="skip-hit"><p class="gp-note gp-note-strong" role="status"><?= gp_e(sprintf(gp_t('logs_skip_hit'), implode(', ', $skip_hits))) ?> <a href="index.php?r=settings#set-logs"><?= gp_e(gp_t('logs_skip_ips_where')) ?></a></p></div>
+<?php elseif (!$rows): ?>
 <div class="gp-card"><p class="gp-help"><?= gp_e(gp_t('no_results')) ?></p>
 	<?php if (!empty($pipeline) && is_array($pipeline) && $pipeline['verdict'] !== 'ok'): ?>
 	<p class="gp-help"><span class="gp-badge gp-badge-bad"><?= gp_e(gp_t('pipe_' . $pipeline['verdict'])) ?></span></p>

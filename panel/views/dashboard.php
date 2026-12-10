@@ -549,8 +549,13 @@ $perms = isset($perms) && is_array($perms) ? $perms : null;
 	<?= gp_clf_labels_html(isset($clf_labels) ? $clf_labels : null) ?>
 	<?php $mdl = isset($s['models']) && is_array($s['models']) ? $s['models'] : array();
 	foreach (array('ml', 'clf') as $mk): $live = isset($mdl[$mk]['live']) && is_array($mdl[$mk]['live']) ? $mdl[$mk]['live'] : null; ?>
+	<?php
+	// The classifier's state is the Models page's (2026.11.47): a loadable bundle that did not pass its gates is "not eligible", not "ready".
+	$m_ok = $live && !empty($live['loadable']) && empty($live['stale']);
+	$m_inel = ($mk === 'clf' && $m_ok) ? gp_clf_live_eligible($mdl) : array(true, array());
+	$m_key = !empty($live['loadable']) ? (empty($live['stale']) ? ($m_inel[0] ? 'dash_model_ok' : 'dash_model_not_eligible') : 'dash_model_stale') : 'dash_model_bad'; ?>
 	<div class="gp-stat-row"><span class="gp-stat-key gp-mono"><?= gp_e($mk) ?></span><span class="gp-stat-val"><?php if ($live && !empty($live['exists'])): ?>
-		<span class="gp-badge <?= !empty($live['loadable']) && empty($live['stale']) ? 'gp-badge-on' : 'gp-badge-warn' ?>"><?= gp_e(gp_t(!empty($live['loadable']) ? (empty($live['stale']) ? 'dash_model_ok' : 'dash_model_stale') : 'dash_model_bad')) ?></span>
+		<span class="gp-badge <?= $m_ok && $m_inel[0] ? 'gp-badge-on' : ($m_ok ? 'gp-badge-bad' : 'gp-badge-warn') ?>"<?= $mk === 'clf' ? ' data-clf-eligible="' . ($m_ok && $m_inel[0] ? '1' : '0') . '"' : '' ?><?= !$m_inel[0] && $m_inel[1] ? ' title="' . gp_e(implode('; ', $m_inel[1])) . '"' : '' ?>><?= gp_e(gp_t($m_key)) ?></span>
 		<?php if (!empty($live['mtime'])): ?><span class="gp-mono"><?= gp_e(gp_age((float)$live['mtime'])) ?> <?= gp_e(gp_t('ago')) ?></span><?php endif; ?>
 		<?php else: ?><span class="gp-badge gp-badge-off"><?= gp_e(gp_t('dash_model_none')) ?></span><?php endif; ?></span></div>
 	<?php endforeach; ?>

@@ -890,6 +890,9 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
 .gp-pc-event-line { stroke: rgb(var(--gp-ink) / .55); stroke-width: 1; stroke-dasharray: 2 3; }
 .gp-pc-event-dot { fill: rgb(var(--gp-ink)); }
 .gp-pc-event-text { fill: rgb(var(--gp-ink)); font-size: 11px; font-weight: 700; }
+.gp-pc-ev-hit { pointer-events: all; fill: transparent; cursor: help; }      /* the label band of a change marker: its tooltip */
+.gp-pc-ev-hit:focus-visible { outline: 2px solid rgb(var(--gp-accent)); outline-offset: 1px; }
+.gp-pc-event-multi .gp-pc-event-dot { fill: rgb(var(--gp-accent)); }
 .gp-pc-sw-people { background: rgb(var(--gp-chart-people)); }
 .gp-pc-sw-pass { background: rgb(var(--gp-chart-bot-pass)); }
 .gp-pc-sw-stop { background: rgb(var(--gp-chart-bot-stop)); }
@@ -900,6 +903,8 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
 .gp-pc-tip b { display: block; margin-bottom: var(--gp-space-1); }
 .gp-pc-tip dl { display: grid; grid-template-columns: 1fr auto; gap: 2px var(--gp-space-3); margin: 0; }
 .gp-pc-tip dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; font-weight: 700; }
+.gp-pc-tip ul { margin: 0; padding-inline-start: 1rem; list-style: disc; }
+.gp-fgroup.gp-qp-group { @apply sm:grid-cols-[minmax(0,1fr)_minmax(0,7.5rem)_minmax(0,1fr)]; }      /* name, operator, value on one line */
 .gp-pc-tip a { display: inline-block; margin-top: var(--gp-space-2); font-weight: 700; pointer-events: auto; }
 .gp-pc-evlist { font-size: 13px; }
 .gp-pc-evlist ul { margin: var(--gp-space-1) 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; color: rgb(var(--gp-muted)); }
