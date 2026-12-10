@@ -159,7 +159,7 @@ rows += [{'ts': time.time() - 5 * 3600, 'event': 'rule_update', 'actor': 'admin'
 rows.sort(key=lambda r: r['ts'])
 open(sys.argv[1], 'w').write('\n'.join(json.dumps(r) for r in rows) + '\n')
 PY
-"$PHP_BIN" -S "127.0.0.1:$PORT" -t "$WORK/bg" >"$WORK/php.log" 2>&1 &
+"$PHP_BIN" -d log_errors=1 -d error_log= -d display_errors=0 -d error_reporting=-1 -S "127.0.0.1:$PORT" -t "$WORK/bg" >"$WORK/php.log" 2>&1 &
 PID=$!
 for _ in $(seq 1 50); do curl -s -o /dev/null "http://127.0.0.1:$PORT/panel/index.php" 2>/dev/null && break; sleep 0.1; done
 [ -n "$SHOTS" ] && mkdir -p "$SHOTS"
@@ -169,8 +169,6 @@ if [ -z "${UX_ONLY:-}" ]; then
 fi
 # 2026.11.42: the phone menu at 390 and 360 px, flags, monitoring exclusions, the Logs pager, the IP list editor (own file: scripts/panel-ux-test.js).
 node "$ROOT/scripts/panel-ux-test.js" "http://127.0.0.1:$PORT" /panel admin layout-pass-12345 "$SHOTS" || rc=1
-exit $rc
-rc=$?
 # A PHP warning, notice, deprecation or fatal error on any page is a failure too.
 if grep -E 'Warning|Notice|Deprecated|Fatal error|Parse error' "$WORK/php.log" >/dev/null 2>&1; then
 	echo "FAIL  PHP reported problems while the pages were rendered:"; grep -E 'Warning|Notice|Deprecated|Fatal error|Parse error' "$WORK/php.log" | sort | uniq -c | head -10

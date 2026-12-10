@@ -10,6 +10,11 @@
 # the suites that CI ran, as far as the tools are installed here, and says for every suite that it did not run why
 # not (for example "Apache not installed"). A SKIPPED suite never counts as passed.
 #
+# Run scripts/setup-dev.sh first in a new environment. These suites are REQUIRED: when their tool or packages are
+# missing they FAIL (with the hint "run scripts/setup-dev.sh") instead of being skipped: shellcheck, php -l and the PHP
+# self-tests on the installed PHP 8.x, the analyzer self-test on Python 3.11 (production runs 3.11; the virtualenv
+# from setup-dev.sh), and the Chromium browser tests. Every other suite may be SKIPPED, with its reason.
+#
 # Exit code: 0 when no suite failed, 1 when at least one failed, 2 on bad usage.
 # The summary is also written to test-results/summary.txt (git-ignored), each suite's output to test-results/logs/.
 #
@@ -58,6 +63,12 @@ trap 'echo; echo "Interrupted."; exit 130' INT TERM
 
 have() { command -v "$1" >/dev/null 2>&1; }
 
+SETUP_HINT="run scripts/setup-dev.sh"
+DEV_CACHE="${GV_DEV_CACHE:-$HOME/.cache/bot-guard}"
+VENV="${GV_VENV:-$DEV_CACHE/venv-py311}"
+# A Playwright that setup-dev.sh installed itself (only when none was installed) lives in its cache.
+if [ -d "$DEV_CACHE/node/node_modules/playwright" ]; then export NODE_PATH="$DEV_CACHE/node/node_modules${NODE_PATH:+:$NODE_PATH}"; fi
+
 # ------------------------------------------------------------------ results
 NAMES=()
 STATUS=()
@@ -80,6 +91,14 @@ now_ms() { date +%s%3N; }
 skip() {
 	record "$1" SKIPPED "-" "$2"
 	printf '%-44s SKIPPED  %s\n' "$1" "$2"
+}
+
+# required_missing NAME QUICK(yes|no) REASON: a required suite cannot run because its tool or packages are missing: FAIL
+# (when the suite is selected at all).
+required_missing() {
+	selected "$1" "$2" || return 0
+	record "$1" FAIL "-" "$3; $SETUP_HINT"
+	printf '%-44s FAIL     %s; %s\n' "$1" "$3" "$SETUP_HINT"
 }
 
 # selected NAME QUICK(yes|no): whether a suite runs in this mode; records the SKIPPED row when not.
@@ -233,11 +252,15 @@ for ver in 8.0 8.3 8.5; do
 	for i in "${!PHP_VERS[@]}"; do [ "${PHP_VERS[$i]}" = "$ver" ] && found=1; done
 	[ "$found" = 1 ] || skip "php -l (PHP $ver)" "PHP $ver not installed"
 done
+# Required: at least one PHP 8.x.
+HAVE_PHP8=0
+for v in "${PHP_VERS[@]+"${PHP_VERS[@]}"}"; do case "$v" in 8.*) HAVE_PHP8=1 ;; esac; done
+[ "$HAVE_PHP8" = 1 ] || required_missing "php -l (PHP 8.x)" yes "no PHP 8.x installed"
 for i in "${!PHP_VERS[@]}"; do run_suite "php -l (PHP ${PHP_VERS[$i]})" yes lint_php "${PHP_BINS[$i]}"; done
 
 if have python3; then run_suite "python compileall" yes python_compile; else skip "python compileall" "python3 not installed"; fi
 run_suite "shell syntax (bash -n)" yes shell_syntax
-if have shellcheck; then run_suite "shellcheck" yes shellcheck_all; else skip "shellcheck" "shellcheck not installed (apt-get install shellcheck)"; fi
+if have shellcheck; then run_suite "shellcheck" yes shellcheck_all; else required_missing "shellcheck" yes "shellcheck not installed"; fi
 
 if ! git rev-parse --verify -q "$BASE_REF" >/dev/null; then
 	skip "version-check (VERSION, CHANGELOG)" "no $BASE_REF ref (git fetch origin master)"
@@ -253,6 +276,7 @@ for ver in 8.0 8.3 8.5; do
 	for i in "${!PHP_VERS[@]}"; do [ "${PHP_VERS[$i]}" = "$ver" ] && found=1; done
 	[ "$found" = 1 ] || skip "PHP self-tests (PHP $ver)" "PHP $ver not installed"
 done
+[ "$HAVE_PHP8" = 1 ] || required_missing "PHP self-tests (PHP 8.x)" yes "no PHP 8.x installed"
 for i in "${!PHP_VERS[@]}"; do
 	b="${PHP_BINS[$i]}"; v="${PHP_VERS[$i]}"
 	run_suite "guard self-test (PHP $v)" yes php_selftest "$b" scripts/guard-selftest.php
@@ -261,13 +285,13 @@ for i in "${!PHP_VERS[@]}"; do
 	if have redis-server; then
 		run_suite "redis self-test (PHP $v)" yes php_selftest "$b" scripts/redis-selftest.php
 	else
-		skip "redis self-test (PHP $v)" "redis-server not installed"
+		required_missing "redis self-test (PHP $v)" yes "redis-server not installed"
 	fi
 done
 if [ -n "$PHP_MAIN" ]; then
 	run_suite "reason-code docs up to date" yes "$PHP_MAIN" scripts/gen-reason-docs.php --check
 else
-	skip "reason-code docs up to date" "PHP not installed"
+	required_missing "reason-code docs up to date" yes "PHP not installed"
 fi
 
 # ---- shell self-tests
@@ -282,31 +306,47 @@ else
 fi
 
 # ---- Python: CI ran the analyzer self-test (with the PHP / Python decision parity) on Python 3.9, 3.11 and 3.13.
+# Python 3.11 is required (production runs 3.11): the virtualenv from setup-dev.sh, else a python3.11 that has the packages.
 PY_BINS=()
 PY_VERS=()
-for cand in python3.9 python3.10 python3.11 python3.12 python3.13 python3.14 python3; do
-	have "$cand" || continue
+for cand in "$VENV/bin/python" python3.9 python3.10 python3.11 python3.12 python3.13 python3.14 python3; do
+	[ -x "$cand" ] || have "$cand" || continue
 	v="$("$cand" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null)" || continue
+	# For 3.11 a system interpreter without the packages must not shadow the virtualenv, and the virtualenv comes first.
 	dup=0
 	for seen in "${PY_VERS[@]+"${PY_VERS[@]}"}"; do [ "$seen" = "$v" ] && dup=1; done
 	[ "$dup" = 1 ] && continue
+	if [ "$v" = 3.11 ] && [ "$cand" != "$VENV/bin/python" ] && ! "$cand" -c 'import redis, numpy, sklearn' >/dev/null 2>&1; then
+		continue
+	fi
 	PY_BINS+=("$cand")
 	PY_VERS+=("$v")
 done
-for ver in 3.9 3.11 3.13; do
+for ver in 3.9 3.13; do
 	found=0
 	for i in "${!PY_VERS[@]}"; do [ "${PY_VERS[$i]}" = "$ver" ] && found=1; done
 	[ "$found" = 1 ] || skip "analyzer self-test (Python $ver)" "Python $ver not installed"
 done
+found=0
+for i in "${!PY_VERS[@]}"; do [ "${PY_VERS[$i]}" = 3.11 ] && found=1; done
+[ "$found" = 1 ] || required_missing "analyzer self-test (Python 3.11, required)" no "no Python 3.11 with the analyzer packages ($VENV)"
 for i in "${!PY_VERS[@]}"; do
 	b="${PY_BINS[$i]}"; v="${PY_VERS[$i]}"
-	run_suite "access-log report self-test (Python $v)" yes "$b" -W error scripts/accesslog_selftest.py
+	label="Python $v"
+	[ "$b" = "$VENV/bin/python" ] && label="Python $v venv"
+	run_suite "access-log report self-test ($label)" yes "$b" -W error scripts/accesslog_selftest.py
+	name="analyzer self-test ($label)"
+	[ "$v" = 3.11 ] && name="analyzer self-test ($label, required)"
 	if [ -n "$REDIS_NOTE" ]; then
-		skip "analyzer self-test (Python $v)" "$REDIS_NOTE"
+		if [ "$v" = 3.11 ]; then required_missing "$name" no "$REDIS_NOTE"; else skip "$name" "$REDIS_NOTE"; fi
 	elif ! "$b" -c 'import redis, numpy, sklearn' >/dev/null 2>&1; then
-		skip "analyzer self-test (Python $v)" "Python $v lacks the analyzer packages (pip install -r analyzer/requirements.txt)"
+		if [ "$v" = 3.11 ]; then
+			required_missing "$name" no "the analyzer packages are missing in $b"
+		else
+			skip "$name" "Python $v lacks the analyzer packages (pip install -r analyzer/requirements.txt)"
+		fi
 	else
-		run_suite "analyzer self-test (Python $v)" no "$b" analyzer/selftest.py
+		run_suite "$name" no "$b" analyzer/selftest.py
 	fi
 done
 skip "Redis version matrix (5.0.14, 6.2.14, 7.4.1)" "only the installed redis-server ($(redis-server --version 2>/dev/null | sed -n 's/.*v=\([0-9.]*\).*/\1/p' || true)) is used here; CI built these from source"
@@ -355,27 +395,30 @@ elif selected "byte identity, guard on / off" no; then
 fi
 run_suite "monitor mode is inert" no bash scripts/monitor-check.sh
 
-# ---- real browsers (Playwright)
+# ---- real browsers (Playwright). Chromium is required (FAIL when missing); Firefox may be skipped.
 if ! have node; then
 	PW_NOTE="node not installed"
 elif ! node -e "require('playwright')" >/dev/null 2>&1; then
-	PW_NOTE="Playwright not installed (npm i playwright, or set NODE_PATH)"
+	PW_NOTE="Playwright not installed"
 else
 	PW_NOTE=""
 fi
-for br in chromium firefox; do
-	name="browser challenge, http and https ($br)"
-	if [ -n "$PW_NOTE" ]; then skip "$name" "$PW_NOTE"
-	elif ! selected "$name" no; then :
-	elif ! browser_ok "$br"; then skip "$name" "Playwright $br is not installed (npx playwright install $br)"
-	else
-		run_suite "$name" no node scripts/browser-test.js "$br"
-	fi
-done
-name="panel layout + UX in Chromium (1600 / 390 / 360 px)"
-if [ -n "$PW_NOTE" ]; then skip "$name" "$PW_NOTE"
+name="browser challenge, http and https (chromium)"
+if [ -n "$PW_NOTE" ]; then required_missing "$name" no "$PW_NOTE"
 elif ! selected "$name" no; then :
-elif ! browser_ok chromium; then skip "$name" "Playwright chromium is not installed"
+elif ! browser_ok chromium; then required_missing "$name" no "Playwright Chromium is not installed or does not start"
+else run_suite "$name" no node scripts/browser-test.js chromium
+fi
+name="browser challenge, http and https (firefox)"
+if [ -n "$PW_NOTE" ]; then skip "$name" "$PW_NOTE ($SETUP_HINT)"
+elif ! selected "$name" no; then :
+elif ! browser_ok firefox; then skip "$name" "Playwright Firefox is not installed ($SETUP_HINT)"
+else run_suite "$name" no node scripts/browser-test.js firefox
+fi
+name="panel layout + UX in Chromium (1600 / 390 / 360 px)"
+if [ -n "$PW_NOTE" ]; then required_missing "$name" no "$PW_NOTE"
+elif ! selected "$name" no; then :
+elif ! browser_ok chromium; then required_missing "$name" no "Playwright Chromium is not installed or does not start"
 else run_suite "$name" no bash scripts/panel-layout-test.sh
 fi
 

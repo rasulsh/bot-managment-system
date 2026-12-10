@@ -1151,11 +1151,16 @@ first, with a self-test. Tests must not write into the repository tree.
 
 ## 2.14 Testing and CI
 
+**Set up once per machine or session:** `bash scripts/setup-dev.sh` (idempotent: shellcheck, redis-server, a Python
+3.11 virtualenv with `analyzer/requirements.txt` in `~/.cache/bot-guard/venv-py311`, Playwright Chromium and Firefox).
+
 **One command runs everything:** `bash scripts/test-all.sh` (full run, the default) or
 `bash scripts/test-all.sh --quick` (lint and the unit self-tests only). It starts a throw-away
 `redis-server` when none answers on 6379, runs every suite listed below that the machine can run, and ends
 with a table: suite, PASS / FAIL / SKIPPED, duration, and for SKIPPED the reason (for example "Apache 2.4 +
-mod_php not installed" or "PHP 8.0 not installed"). A SKIPPED suite is not a pass. The exit code is 0 only
+mod_php not installed" or "PHP 8.0 not installed"). A SKIPPED suite is not a pass. The required suites
+(shellcheck, PHP lint and self-tests on the installed PHP 8.x, the analyzer self-test on Python 3.11, the Chromium
+browser tests) FAIL instead of skipping when their tool is missing, with the hint "run scripts/setup-dev.sh". The exit code is 0 only
 when no suite failed. The table is also written to `test-results/summary.txt`, each suite's output to
 `test-results/logs/` (both git-ignored). `-v` streams the output, `--only REGEX` runs a subset.
 

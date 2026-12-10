@@ -5,7 +5,7 @@ What changed in each release and what to do about it. Newest first.
 ## Local test runner, no automatic CI (2026.11.48)
 
 * **What changed:** for developers only. `scripts/test-all.sh` runs the test suites locally and prints a summary table; the GitHub Actions workflow runs only when started by hand. See [README §2.14](../README.md#214-testing-and-ci) and `CLAUDE.md`.
-* **Unchanged:** everything an install runs. The ZIP adds `scripts/test-all.sh` and `CLAUDE.md` (a Markdown file at the top level, like the README); the 2026.11.47 updater accepts both.
+* **Unchanged:** everything an install runs. The ZIP adds `scripts/test-all.sh`, `scripts/setup-dev.sh` and `CLAUDE.md` (a Markdown file at the top level, like the README); the 2026.11.47 updater accepts both.
 * **Upgrade:** just update. **Rollback:** Update page *Roll back* to 2026.11.47.
 
 ## A dashboard in plain words and rule cards (2026.11.46)
