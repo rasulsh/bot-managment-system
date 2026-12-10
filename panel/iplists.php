@@ -591,6 +591,16 @@ function gp_ipl_meta_from_post(array $p, ?array $existing, array $lists, $next_i
 	return $v[0] ? array($v[1], '') : array(null, $v[1]);
 }
 
+// The version of a list as the editor saw it (ui-audit F-8): its settings and the contents of its source file. The editor sends it back
+// as base_version; a save over a list that changed since the page opened (another tab, another user, the Entries tab) is refused.
+function gp_ipl_version(array $meta) {
+	$keep = array();
+	foreach (array('id', 'idx', 'name', 'type', 'enabled', 'mode', 'force', 'note', 'updated_at') as $k) { $keep[$k] = $meta[$k] ?? null; }
+	$src = isset($meta['id']) && is_string($meta['id']) && $meta['id'] !== '' ? gp_ipl_source_path($meta['id']) : '';
+	$fh = ($src !== '' && is_file($src)) ? (string)@sha1_file($src) : '';
+	return substr(sha1(json_encode($keep) . '|' . $fh), 0, 16);
+}
+
 // ---------------------------------------------------------------- editing: Replace all / Add these / Remove these
 
 define('GP_IPL_EDITOR_LINES', 5000);        // default: a list with more lines is not loaded into the editor box (the Entries tab and the export serve it)
@@ -652,8 +662,9 @@ function gp_iplists_entry($do, $id, $entry, $actor, $client_ip) {
 	$r = gp_iplists_save($p, null, $actor, $client_ip);
 	if ($r['ok']) { return array(true, $do === 'entry_remove' ? 'ipl_entry_removed' : 'ipl_entry_added', $r['detail']); }
 	if ($r['msg'] === 'ipl_confirm') {
-		$why = $r['report']['refused'] ? gp_t_safe('ipl_why_' . $r['report']['refused'][0][2]) : gp_t_safe('ipl_entry_bad');
-		return array(false, 'ipl_entry_refused', $why);
+		// A line that does not parse is "not a valid address", not a refusal by the safety caps (ui-audit F-16).
+		if (!$r['report']['refused']) { return array(false, 'ipl_entry_bad', ''); }
+		return array(false, 'ipl_entry_refused', gp_t_safe('ipl_why_' . $r['report']['refused'][0][2]));
 	}
 	return array(false, $r['msg'], $r['detail']);
 }
@@ -677,6 +688,13 @@ function gp_iplists_save(array $p, $file, $actor, $client_ip) {
 		// is the same one the preview uses for the box.
 		'text' => (isset($p['text']) && is_string($p['text']) && strlen($p['text']) <= 2000000) ? $p['text'] : '',
 		'edit_mode' => (isset($p['edit_mode']) && is_string($p['edit_mode']) && in_array($p['edit_mode'], gp_ipl_edit_modes(), true)) ? $p['edit_mode'] : 'replace');
+	$base = isset($p['base_version']) && is_string($p['base_version']) && preg_match('/^[a-f0-9]{16}$/', $p['base_version']) ? $p['base_version'] : '';
+	$res['draft']['base_version'] = $base;
+	if ($existing && $base !== '' && gp_ipl_version($existing) !== $base && !(isset($p['do']) && $p['do'] === 'preview')) {
+		$res['msg'] = 'ipl_changed_elsewhere';
+		$res['draft']['base_version'] = gp_ipl_version($existing);     // Save again (after a new preview) applies the typed values
+		return $res;
+	}
 	if ($meta === null) {
 		$res['errors'][preg_match('/^bad_(name|type|mode|note)$/', $code, $m) ? $m[1] : 'name'] = $code;
 		return $res;
@@ -701,6 +719,10 @@ function gp_iplists_save(array $p, $file, $actor, $client_ip) {
 	} elseif ($up !== UPLOAD_ERR_NO_FILE) { $res['msg'] = 'ipl_up_failed'; $res['detail'] = (string)$up; return $res; }
 	elseif (isset($p['text']) && is_string($p['text']) && trim($p['text']) !== '') { $text = $p['text']; $token = ''; }     // what the box shows wins over a kept text
 	elseif ($token !== '' && is_file(gp_ipl_pending_path($token))) { $text = (string)file_get_contents(gp_ipl_pending_path($token)); }
+	// "Replace all" with an empty box empties the list (decision D4, ui-audit F-5): never at once, always through the preview, which
+	// says in red how many entries go, and its Confirm (the kept empty text of that preview).
+	$empty_replace = false;
+	if ($text === null && $existing && $edit_mode === 'replace' && isset($p['edit_mode']) && $p['edit_mode'] === 'replace') { $text = ''; $empty_replace = true; }   // chosen, not the default of a form without the modes
 	if ($text !== null && strlen($text) > GP_IPL_MAX_BYTES) { $res['msg'] = 'ipl_up_toobig'; $res['errors']['text'] = 'toobig'; return $res; }
 	if ($text !== null && !preg_match('//u', $text)) { $res['msg'] = 'ipl_not_text'; $res['errors']['text'] = 'not_utf8'; return $res; }
 
@@ -727,7 +749,8 @@ function gp_iplists_save(array $p, $file, $actor, $client_ip) {
 		$applied = $existing ? gp_ipl_apply($cur_entries, $ok_entries, $edit_mode) : array($ok_entries, array(), array(), 0);
 		$res['diff'] = $existing ? array('mode' => $edit_mode, 'added_n' => count($applied[1]), 'removed_n' => count($applied[2]), 'unchanged' => $applied[3],
 			'added' => array_slice($applied[1], 0, GP_IPL_DIFF_SHOW), 'removed' => array_slice($applied[2], 0, GP_IPL_DIFF_SHOW), 'total' => count($applied[0])) : null;
-		if ($preview || ((count($bad) || count($refused)) && empty($p['accept']))) {
+		if ($preview || $empty_replace || ((count($bad) || count($refused)) && empty($p['accept']))) {
+			if ($empty_replace) { $preview = true; }
 			// Nothing is saved until the operator confirms: keep the text for the next submit.
 			if ($token === '') {
 				$token = bin2hex(random_bytes(8));

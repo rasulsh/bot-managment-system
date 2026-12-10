@@ -251,9 +251,11 @@ $skip_hits = isset($f['ip']) ? gp_log_skip_hits($f['ip'], $skip_ips) : array();
 					<?= gp_e(gp_t('id_title')) ?></a>
 				<?php endif; ?>
 				<?php if (isset($row['ua'])): ?>
+				<?php if (gp_acl_allows($role ?? 'admin', 'rules', 'POST')): // UX-2: not for a role that may only read ?>
 				<a class="gp-btn gp-btn-ghost gp-btn-sm"
 					href="index.php?r=rules&amp;new=1&amp;qua=<?= gp_u($row['ua']) ?>">
 					<?= gp_e(gp_t('rules_quick_block')) ?></a>
+				<?php endif; ?>
 				<?php endif; ?>
 			</div>
 		</div>

@@ -148,32 +148,19 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 
 
 <?php if ($errors): ?>
-<div class="gp-flash gp-flash-error" role="alert"><?= gp_e(gp_t('set_errors_below')) ?></div>
-<?php endif; ?>
-
-<?php if (!empty($diff) && !$errors): ?>
-<div class="gp-card">
-	<div class="gp-card-title"><?= gp_e(gp_t('set_pending')) ?></div>
-	<div class="gp-table-wrap">
-	<table class="gp-table">
-		<thead><tr><th><?= gp_e(gp_t('aud_key')) ?></th>
-			<th><?= gp_e(gp_t('aud_old')) ?></th>
-			<th><?= gp_e(gp_t('aud_new')) ?></th></tr></thead>
-		<tbody>
-		<?php foreach ($diff as $change): ?>
-		<tr>
-			<td class="gp-mono"><?= gp_e($change['key']) ?></td>
-			<td class="gp-mono"><?= gp_e(json_encode($change['old'], JSON_UNESCAPED_UNICODE)) ?></td>
-			<td class="gp-mono"><?= gp_e(json_encode($change['new'], JSON_UNESCAPED_UNICODE)) ?></td>
-		</tr>
-		<?php endforeach; ?>
-		</tbody>
-	</table>
-	</div>
+<?php // One summary at the top that names each refused field and links to it (the link opens its tab, NAV-2); the message under each
+// field says why. It replaces the second banner "A value is invalid" (ui-audit F-16). ?>
+<div class="gp-flash gp-flash-error" role="alert" id="set-error-summary" data-set="error-summary" data-error-summary tabindex="-1">
+	<?= gp_e(gp_t(is_array($posted ?? null) && empty($posted['all']) ? 'set_errors_some' : 'set_errors_below')) ?>
+	<ul class="gp-err-list">
+	<?php foreach (array_keys($errors) as $ek): if (!isset($rules[$ek])) { continue; } ?>
+		<li><a href="#f-<?= gp_e(str_replace('.', '-', $ek)) ?>"><?= gp_e($lbl($ek)) ?></a> <span class="gp-tech"><?= gp_e($ek) ?></span></li>
+	<?php endforeach; ?>
+	</ul>
 </div>
 <?php endif; ?>
 
-<form method="post" action="index.php?r=settings" class="gp-form" novalidate>
+<form method="post" action="index.php?r=settings" class="gp-form" novalidate data-gp-form>
 	<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 	<input type="hidden" name="action" value="save">
 

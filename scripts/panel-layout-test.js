@@ -515,7 +515,18 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		const numInput = page.locator('[data-tabs=set] input[type=number]').first();
 		await numInput.evaluate((el) => { el.removeAttribute('min'); el.removeAttribute('max'); el.value = '99999999'; });
 		await Promise.all([page.waitForNavigation(), page.click('.gp-savebar button[type=submit]')]);
-		await ctxCheck('save settings, rejected', 'msg-settings-save', 'form');
+		// A refused save (2026.11.51, ui-audit F-16): ONE summary just above the form, focused, that lists the fields; no second
+		// banner next to Save. Each field says why under it.
+		const es = await page.evaluate(() => {
+			const m = document.getElementById('set-error-summary');
+			if (!m) { return { found: false }; }
+			const r = m.getBoundingClientRect();
+			const form = document.querySelector('main form[data-gp-form]');
+			return { found: true, beforeForm: !!form && (m.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0, visible: !!(m.offsetWidth || m.offsetHeight), inView: r.top >= 0 && r.bottom <= window.innerHeight, focused: document.activeElement === m,
+				role: m.getAttribute('role'), links: m.querySelectorAll('a[href^="#f-"]').length, top: document.querySelectorAll('#msg-top').length, banners: document.querySelectorAll('main .gp-flash-error').length };
+		});
+		check(v.name + ' message in context (save settings, rejected): one error summary above the form, visible, in view, focused, role alert, with links to the fields, and no other banner (F-16)',
+			es.found && es.beforeForm && es.visible && es.inView && es.focused && es.role === 'alert' && es.links >= 1 && es.top === 0 && es.banners === 1, JSON.stringify(es));
 		check(v.name + ' message in context (settings): a refused save keeps the tab with the error open and the message next to Save', (await page.locator('[data-tabs=set] > [role=tabpanel]:not([hidden]) .gp-error, [data-tabs=set] > [role=tabpanel]:not([hidden]) [aria-invalid=true]').count()) >= 0);
 		await page.goto(ROOT + '?r=rules&new=1');
 		await Promise.all([page.waitForNavigation(), page.click('form.gp-red button[type=submit]:not([name])')]);

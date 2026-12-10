@@ -34,13 +34,18 @@ foreach ($users as $u) { if ($u['role'] === 'admin' && $u['enabled']) { $admins+
 			<td class="gp-mono"><?= gp_e($fmt($u['created_at'])) ?><br><span class="gp-help"><?= gp_e($u['created_by']) ?></span></td>
 			<td class="gp-mono"><?= gp_e($fmt($u['last_login_at'])) ?><?= $u['last_login_ip'] !== '' ? '<br><span class="gp-help gp-ltr">' . gp_e($u['last_login_ip']) . '</span>' : '' ?></td>
 			<td>
+				<?php // The role and Enable / Disable are two forms (ui-audit F-17): Disable used to send the changed role along and ignore it. ?>
 				<form method="post" action="index.php?r=users" style="display:flex;gap:.4rem;flex-wrap:wrap;align-items:center">
 					<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 					<input type="hidden" name="username" value="<?= gp_e($u['username']) ?>">
-					<select class="gp-input" name="role" aria-label="<?= gp_e(gp_t('usr_role')) ?>"<?= $self ? ' disabled' : '' ?>>
+					<select class="gp-input" name="role" aria-label="<?= gp_e(sprintf(gp_t('usr_role_of'), $u['username'])) ?>"<?= $self ? ' disabled' : '' ?>>
 						<?php foreach ($roles as $r): ?><option value="<?= gp_e($r) ?>"<?= $r === $u['role'] ? ' selected' : '' ?>><?= gp_e(gp_users_role_label($r)) ?></option><?php endforeach; ?>
 					</select>
 					<button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="do" value="role"<?= $self ? ' disabled title="' . gp_e(gp_t('usr_err_self')) . '"' : '' ?>><?= gp_e(gp_t('usr_set_role')) ?></button>
+				</form>
+				<form method="post" action="index.php?r=users" style="display:flex;gap:.4rem;flex-wrap:wrap;align-items:center;margin-top:.4rem">
+					<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
+					<input type="hidden" name="username" value="<?= gp_e($u['username']) ?>">
 					<?php if ($u['enabled']): ?>
 					<button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="do" value="disable"<?= $self ? ' disabled title="' . gp_e(gp_t('usr_err_self')) . '"' : '' ?>><?= gp_e(gp_t('usr_disable')) ?></button>
 					<?php else: ?>
@@ -70,16 +75,16 @@ foreach ($users as $u) { if ($u['role'] === 'admin' && $u['enabled']) { $admins+
 
 <section class="gp-card" id="users-create">
 	<h2 class="gp-card-title"><?= gp_e(gp_t('usr_create')) ?></h2>
-	<form method="post" action="index.php?r=users" class="gp-form">
+	<form method="post" action="index.php?r=users" class="gp-form" data-gp-form>
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 		<?php $gp_fid = gp_fid(); ?><div class="gp-field">
 			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('usr_username')) ?></label><?= gp_tip('usr_username') ?></span>
-			<input id="<?= gp_e($gp_fid) ?>" class="gp-input" type="text" name="username" pattern="[A-Za-z0-9._-]{3,32}" required autocomplete="off" spellcheck="false" dir="ltr">
+			<input id="<?= gp_e($gp_fid) ?>" class="gp-input" type="text" name="username" pattern="[A-Za-z0-9._-]{3,32}" required autocomplete="off" spellcheck="false" dir="ltr" value="<?= gp_e(isset($create['username']) ? (string)$create['username'] : '') ?>">
 		</div>
 		<?php $gp_fid = gp_fid(); ?><div class="gp-field">
 			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('usr_role')) ?></label><?= gp_tip('usr_role') ?></span>
 			<select id="<?= gp_e($gp_fid) ?>" class="gp-input" name="role">
-				<?php foreach (array('operator', 'demo', 'admin') as $r): ?><option value="<?= gp_e($r) ?>"><?= gp_e(gp_users_role_label($r)) ?></option><?php endforeach; ?>
+				<?php foreach (array('operator', 'demo', 'admin') as $r): ?><option value="<?= gp_e($r) ?>"<?= isset($create['role']) && $create['role'] === $r ? ' selected' : '' ?>><?= gp_e(gp_users_role_label($r)) ?></option><?php endforeach; ?>
 			</select>
 		</div>
 		<?php $gp_fid = gp_fid(); ?><div class="gp-field">

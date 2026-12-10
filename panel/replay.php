@@ -57,6 +57,15 @@ function gp_replay_params_from_request() {
 	return $out;
 }
 
+// The query string of a What-if result page for these values (run=1, the sliders, the days, the signals that are on). The POST actions
+// redirect to it (ui-audit F-9), so a reload shows the result again instead of sending the action again.
+function gp_replay_query(array $params) {
+	$q = array('run' => '1');
+	foreach (array('hard_block_score', 'ml_weight', 'clf_weight', 'days') as $k) { $q[$k] = (string)$params[$k]; }
+	foreach (array('reputation', 'ml', 'clf') as $signal) { if (!empty($params['signals_' . $signal])) { $q['signals_' . $signal] = '1'; } }
+	return $q;
+}
+
 // Turn slider values into a validated overlay set, for "apply these values".
 function gp_replay_overlay_from_params(array $params) {
 	return array(

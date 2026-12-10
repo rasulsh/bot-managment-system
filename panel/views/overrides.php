@@ -43,7 +43,7 @@
 		<div class="gp-grid-2">
 			<?php $gp_fid = gp_fid(); ?><div class="gp-field">
 				<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('ovr_identity')) ?></label><?= gp_tip('ovr_identity') ?></span>
-				<input id="<?= gp_e($gp_fid) ?>" class="gp-input gp-ltr" type="text" name="identity" required value="<?= gp_e($new_identity) ?>"
+				<input id="<?= gp_e($gp_fid) ?>" class="gp-input gp-ltr" type="text" name="identity" required value="<?= gp_e(isset($new_typed) && $new_typed !== '' ? (string)$new_typed : $new_identity) ?>"
 					placeholder="device id / ip">
 				<span class="gp-help"><?= gp_e(gp_t('id_first_step')) ?></span>
 			</div>

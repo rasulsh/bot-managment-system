@@ -1096,6 +1096,23 @@ t_ok('Settings: a page posted untouched saves nothing (every one of the ' . coun
 	$st_r['values'] === array() && $st_r['conflicts'] === array() && $st_r['bad_lines'] === array());
 $st_r = gp_settings_read_post($st_page(true));
 t_ok('Settings: ...also with the CRLF line ends a browser sends', $st_r['values'] === array() && $st_r['conflicts'] === array());
+// F-15 (2026.11.51): an emptied number field is named, not ignored.
+$f15 = $st_page(); $f15['f']['limits.window'] = '';
+$f15r = gp_settings_read_post($f15);
+t_ok('F-15 Settings: an emptied number field is reported (emptied) and not saved; its message says to enter a number or Reset',
+	$f15r['emptied'] === array('limits.window') && !isset($f15r['values']['limits.window']) && strpos(gp_overlay_msg('empty_number', 'limits.window'), 'Enter a number') !== false);
+t_ok('F-16 Settings: an emptied crawler list or honeypot path says it cannot be empty (not "must be a list of name: values" / "non-empty text")',
+	gv_overlay_validate('bot_suffixes', array())[1] === 'not_map' && strpos(gp_overlay_msg('not_map', 'bot_suffixes'), 'Cannot be empty') === 0
+	&& gv_overlay_validate('honeypot_path', '')[1] === 'not_string' && strpos(gp_overlay_msg('not_string', 'honeypot_path'), 'Cannot be empty') === 0
+	&& gp_overlay_msg('not_map', 'log_sample_params') === gp_t('verr_not_map'));
+// F-14 (decision D3): a value set back to the config file's value leaves the panel settings file.
+$f14 = gp_effective_value(gp_file_config(), 'limits.window');
+gp_config_save(array('limits.window' => (int)$f14 + 30), 'tester', '127.0.0.1');
+$f14a = array_key_exists('limits.window', gp_overlay_current());
+gp_config_save(array('limits.window' => (int)$f14), 'tester', '127.0.0.1');
+t_ok('F-14 Settings: a value set back to the config file value is removed from the panel settings file (the field follows config.php again); the save is audited',
+	$f14a && !array_key_exists('limits.window', gp_overlay_current()) && (int)gv_cfg_load()['limits']['window'] === (int)$f14 && gp_audit_read(1)[0]['key'] === 'limits.window');
+t_clear_overlay();
 $st_old = $st_page();                                                       // page A, opened now
 $st_win = (int)gp_effective_value(gp_effective_config(), 'limits.window');
 $st_hold = (int)gp_effective_value(gp_effective_config(), 'holdout_pct');
@@ -1497,6 +1514,25 @@ $ar_codes = array_column($ar['warnings'], 0);
 t_ok('a pattern matching real browsers warns and is not saved yet', $ar['ok'] === false && $ar['msg'] === 'rule_warnings' && in_array('browsers', $ar_codes, true));
 $warn['ack'] = '1';
 t_ok('with the acknowledgement the same rule is saved', gp_rules_action('save', $warn, 'tester', '1.1.1.1', $ar_cfg)['ok'] === true);
+// F-8 (2026.11.51): the editor carries the rule's updated_at as base_updated_at; a save over a rule changed since then is refused with the
+// typed values kept, and the draft then carries the stamp now in force, so Save again applies them. A save with the current stamp goes through.
+$f8r = null; foreach (gv_rules_read($ar_file) as $x) { if ($x['name'] === 'Block curl') { $f8r = $x; } }
+$f8p = array_merge($ar_post, array('id' => $f8r['id'], 'name' => 'Block curl (tab A)', 'base_updated_at' => (string)((int)$f8r['updated_at'] - 1)));
+$f8a = gp_rules_action('save', $f8p, 'tester', '1.1.1.1', $ar_cfg);
+$f8now = null; foreach (gv_rules_read($ar_file) as $x) { if ($x['id'] === $f8r['id']) { $f8now = $x; } }
+t_ok('F-8 rules: a save over a rule that changed since the page opened is refused (rule_changed_elsewhere), the typed name is kept in the draft and nothing is written',
+	!$f8a['ok'] && $f8a['msg'] === 'rule_changed_elsewhere' && $f8a['draft']['name'] === 'Block curl (tab A)' && $f8now['name'] === 'Block curl'
+	&& $f8a['draft']['base_updated_at'] === (int)$f8r['updated_at'] && strpos(gp_t('rule_changed_elsewhere'), 'Save again') !== false);
+$f8p['base_updated_at'] = (string)$f8a['draft']['base_updated_at'];
+$f8b = gp_rules_action('save', $f8p, 'tester', '1.1.1.1', $ar_cfg);
+$f8now = null; foreach (gv_rules_read($ar_file) as $x) { if ($x['id'] === $f8r['id']) { $f8now = $x; } }
+t_ok('F-8 rules: Save again (with the stamp now in force) applies the typed values; a form without the stamp (an older page) still saves',
+	$f8b['ok'] && $f8now['name'] === 'Block curl (tab A)' && gp_rules_action('save', array_merge($ar_post, array('id' => $f8r['id'], 'name' => 'Block curl')), 't', '1.1.1.1', $ar_cfg)['ok']);
+// F-7: "out_of_range" is one code for priority, expiry and pow bits; each field has its own message (the codes are unchanged).
+$f7 = gp_rules_action('save', array_merge($ar_post, array('priority' => '0')), 't', '1.1.1.1', $ar_cfg);
+t_ok('F-7 rules: a Priority of 0 is refused as out_of_range on priority, and its message names the priority range, not the pow bits',
+	($f7['errors']['priority'] ?? '') === 'out_of_range' && strpos(gp_t('rerr_out_of_range_priority'), '1 to 100000') !== false && strpos(gp_t('rerr_out_of_range'), 'pow') === false
+	&& strpos(file_get_contents(__DIR__ . '/../panel/views/rules.php'), "\$k = 'rerr_' . \$errors[\$field] . '_' . \$field;") !== false);
 $gb = array_merge(gp_rule_blank(), array('id' => 'r-x1', 'name' => 'x', 'ua' => array('op' => 'include', 'type' => 'contains', 'values' => array('googlebot'))));
 t_ok('a pattern matching a known bot warns', in_array('bots', array_column(gp_rule_warnings($gb, $ar_cfg), 0), true));
 $short = array_merge(gp_rule_blank(), array('id' => 'r-x2', 'name' => 'x', 'ua' => array('op' => 'include', 'type' => 'contains', 'values' => array('ab'))));
@@ -2951,8 +2987,29 @@ $en3 = gp_iplists_entry('entry_add', 'second', '32.0.0.0/4', 'tester', '198.18.7
 $en4 = gp_iplists_entry('entry_add', 'second', 'not-an-ip', 'tester', '198.18.77.7');
 $en5 = gp_iplists_entry('entry_add', 'nope', '203.0.113.51', 'tester', '198.18.77.7');
 $en6 = gp_iplists_entry('entry_add', 'second', "203.0.113.52\n203.0.113.53", 'tester', '198.18.77.7');
-t_ok('entries: a wide block entry is refused by the safety caps (the reason is named), a bad text, one with a line break and an unknown list are refused, and nothing is written',
-	!$en3[0] && $en3[1] === 'ipl_entry_refused' && !$en4[0] && $en4[1] === 'ipl_entry_refused' && !$en5[0] && $en5[1] === 'ipl_not_found' && !$en6[0] && $en6[1] === 'ipl_entry_bad' && $em_src() === "192.0.2.128/25\n");
+// 2026.11.51 (ui-audit F-16): text that is not an address is "not a valid address", no longer "refused by the safety caps".
+t_ok('entries: a wide block entry is refused by the safety caps (the reason is named), a bad text is "not a valid address", one with a line break and an unknown list are refused, and nothing is written',
+	!$en3[0] && $en3[1] === 'ipl_entry_refused' && !$en4[0] && $en4[1] === 'ipl_entry_bad' && !$en5[0] && $en5[1] === 'ipl_not_found' && !$en6[0] && $en6[1] === 'ipl_entry_bad' && $em_src() === "192.0.2.128/25\n");
+// F-5 (decision D4, 2026.11.51): "Replace all" with an empty box empties the list, only through the preview (which counts what goes) and its Confirm.
+$f5v = gp_ipl_version(gp_ipl_find(gp_iplists_state()['lists'], 'second'));
+$f5 = $em(array('edit_mode' => 'replace', 'text' => '', 'do' => 'save', 'base_version' => $f5v));
+t_ok('F-5: Replace all with an empty box never saves at once: it answers with the preview (removed 1, total 0) and a kept text, the list unchanged',
+	!$f5['ok'] && $f5['msg'] === 'ipl_preview' && $f5['diff']['removed_n'] === 1 && $f5['diff']['total'] === 0 && $f5['pending'] !== '' && $em_src() === "192.0.2.128/25\n"
+	&& strpos(gp_t('ipl_diff_remove_all'), '%s') !== false);
+$f5c = $em(array('edit_mode' => 'replace', 'text' => '', 'do' => 'save', 'pending' => $f5['pending'], 'base_version' => $f5v));
+t_ok('F-5: Confirm of that preview empties the list', $f5c['ok'] && $em_src() === '');
+$em(array('edit_mode' => 'replace', 'text' => "192.0.2.128/25\n"));
+t_ok('F-5: Add with an empty box and a form without the modes still change only the settings', $em(array('edit_mode' => 'add', 'text' => ''))['ok'] && $em(array('text' => ''))['ok'] && $em_src() === "192.0.2.128/25\n");
+// F-8 for lists: the editor carries base_version (the list's settings and its file); a save over a list that changed since is refused.
+$f8l = $em(array('edit_mode' => 'add', 'text' => "203.0.113.77\n", 'do' => 'save', 'base_version' => '0000000000000000'));
+t_ok('F-8 lists: a save over a list changed since the page opened is refused (ipl_changed_elsewhere), the typed text kept, the version now in force in the draft, nothing written',
+	!$f8l['ok'] && $f8l['msg'] === 'ipl_changed_elsewhere' && $f8l['draft']['text'] === "203.0.113.77\n" && $em_src() === "192.0.2.128/25\n"
+	&& $f8l['draft']['base_version'] === gp_ipl_version(gp_ipl_find(gp_iplists_state()['lists'], 'second')));
+t_ok('F-8 lists: the version changes with the entries and with the settings', (function () use ($em, $f8l) {
+	$v1 = $f8l['draft']['base_version'];
+	$em(array('edit_mode' => 'add', 'text' => "203.0.113.78\n")); $v2 = gp_ipl_version(gp_ipl_find(gp_iplists_state()['lists'], 'second'));
+	$em(array('edit_mode' => 'replace', 'text' => "192.0.2.128/25\n")); $v3 = gp_ipl_version(gp_ipl_find(gp_iplists_state()['lists'], 'second'));
+	return $v1 !== $v2 && $v2 !== $v3 && preg_match('/^[a-f0-9]{16}$/', $v3) === 1; })());
 t_ok('entries: the Entries tab has the add box and a remove button per entry, the editor has the three modes, the preview button and the renamed safety-caps checkbox with its typed confirmation', (function () {
 	$v = file_get_contents(__DIR__ . '/../panel/views/iplists.php');
 	return strpos($v, 'value="entry_add"') !== false && strpos($v, 'value="entry_remove"') !== false && strpos($v, 'name="edit_mode"') !== false && strpos($v, 'value="preview"') !== false && strpos($v, 'name="force_confirm"') !== false
@@ -6447,6 +6504,68 @@ foreach (array('CHANGE_ME' => true, 'a-real-long-secret-0123456789abcdef' => fal
 		$p1off ? ($p1n === 3 && strpos($p1sh, 'data-set="secret-unset"') !== false) : ($p1n === 0 && strpos($p1sh, 'data-set="secret-unset"') === false));
 }
 $cfg = $cfg_s;
+
+// ---- 2026.11.51 (Round 8 P2): forms. ----
+$p2v = function ($view, array $vars) {
+	$errs = array(); set_error_handler(function ($no, $str) use (&$errs) { $errs[] = $str; return true; });
+	extract($vars, EXTR_SKIP);
+	ob_start(); require __DIR__ . '/../panel/views/' . $view . '.php'; $h = ob_get_clean();
+	restore_error_handler();
+	return array($h, $errs);
+};
+// F-6 / F-17: Users.
+$p2u = array('locks' => null, 'users' => array(array('username' => 'alice', 'role' => 'operator', 'enabled' => true, 'created_at' => 0, 'created_by' => '', 'last_login_at' => 0, 'last_login_ip' => '')),
+	'all_count' => 1, 'filter' => array(), 'state' => array('readonly' => false), 'me' => 'admin', 'role' => 'admin', 'route' => 'users',
+	'create' => array('username' => 'newbie01"<', 'role' => 'admin'));
+list($p2uh, $p2ue) = $p2v('users', $p2u);
+t_ok('F-6 Users: a refused Create shows the typed name (escaped) and the chosen role again, never a password value', !$p2ue
+	&& strpos($p2uh, 'value="newbie01&quot;&lt;"') !== false && preg_match('/<option value="admin" selected>/', $p2uh) === 1 && preg_match('/type="password"[^>]*value=/', $p2uh) === 0);
+t_ok('F-17 Users: the role select and Enable / Disable are in two forms (Disable no longer carries a changed role)', (function () use ($p2uh) {
+	if (!preg_match_all('/<form method="post" action="index.php\?r=users"[^>]*>(.*?)<\/form>/s', $p2uh, $m)) { return false; }
+	$role = $dis = null;
+	foreach ($m[1] as $i => $f) { if (strpos($f, 'value="role"') !== false) { $role = $i; } if (strpos($f, 'value="disable"') !== false) { $dis = $i; } }
+	return $role !== null && $dis !== null && $role !== $dis && strpos($m[1][$dis], 'name="role"') === false && strpos($m[1][$role], 'aria-label="Role of alice"') !== false; })());
+$p2ix = file_get_contents(__DIR__ . '/../panel/index.php');
+t_ok('F-6 router: only a refused Create answers with the page (nothing written); every other Users action redirects', strpos($p2ix, "if (\$r[0] || \$do !== 'create') { gp_redirect('users'); }") !== false);
+// F-9, F-10, F-11, F-16 in the router.
+require_once __DIR__ . '/../panel/replay.php';
+t_ok('F-9 What-if: Apply and Run on all data redirect to the result page (run=1 and the same values), so a reload sends nothing again',
+	strpos($p2ix, "gp_redirect('replay', gp_replay_query(\$params));") !== false
+	&& gp_replay_query(array('hard_block_score' => 60, 'ml_weight' => 0.5, 'clf_weight' => 1.0, 'days' => 3, 'signals_reputation' => true, 'signals_ml' => false, 'signals_clf' => true))
+		=== array('run' => '1', 'hard_block_score' => '60', 'ml_weight' => '0.5', 'clf_weight' => '1', 'days' => '3', 'signals_reputation' => '1', 'signals_clf' => '1'));
+t_ok('F-10 Temporary decisions: an empty identity, a malformed one and Redis down each have their own message; a refused add comes back with ?new=',
+	gp_t('ovr_err_empty') !== 'ovr_err_empty' && gp_t('ovr_err_identity') !== 'ovr_err_identity' && strpos(gp_t('ovr_err_redis'), 'Redis') !== false
+	&& strpos($p2ix, "gp_redirect('overrides', \$okeep !== null && \$okeep !== '' ? array('new' => \$okeep) : array());") !== false);
+list($p2oh, $p2oe) = $p2v('overrides', array('new_identity' => '', 'new_typed' => 'not valid!! <x>', 'filter' => array(), 'items_all' => array(), 'items' => array(), 'shadow' => array(), 'redis_up' => true, 'role' => 'admin', 'route' => 'overrides'));
+t_ok('F-10 Temporary decisions: the typed identity is back in the box (escaped), with no shared-address note for a text that is not an address',
+	!$p2oe && strpos($p2oh, 'value="not valid!! &lt;x&gt;"') !== false && strpos($p2oh, 'data-shared') === false);
+t_ok('F-11 Settings: Reset says the field follows the config file again', strpos($p2ix, "gp_flash('ok', sprintf(gp_t('set_reset_done')") !== false && strpos(gp_t('set_reset_done'), 'config file') !== false);
+t_ok('F-16: a refused Settings save has one banner (no "A value is invalid" on top of the summary); a refused feed says "check the fields", an unknown task has a plain message',
+	strpos($p2ix, "gp_t(isset(\$save['errors']['_write']) ? 'write_failed' : 'set_invalid')") === false && gp_t('feed_not_saved') !== 'feed_not_saved'
+	&& strpos(file_get_contents(__DIR__ . '/../panel/feeds.php'), "'msg' => 'feed_not_saved'") !== false && strpos($p2ix, "gp_t('job_err_unknown')") !== false);
+t_ok('F-16 Settings: the summary at the top names each refused field with a link to it; the dead "Pending changes" card is gone',
+	strpos($set_html, 'data-error-summary') !== false && strpos($set_html, '<a href="#f-nonce_ttl">') !== false && strpos(file_get_contents(__DIR__ . '/../panel/views/settings.php'), 'set_pending') === false);
+// F-12 / F-13: the shared form script, and the editors it watches.
+$p2lay = file_get_contents(__DIR__ . '/../panel/views/layout.php');
+t_ok('F-12 / F-13: the layout locks a POST form while it is sent (unless a confirm stopped it) and warns before leaving a data-gp-form with changes',
+	strpos($p2lay, "form.setAttribute('data-gp-sending', '1');") !== false && strpos($p2lay, "window.addEventListener('beforeunload'") !== false
+	&& strpos($p2lay, 'if (e.defaultPrevented) { sending = false; return; }') !== false
+	&& strpos($p2lay, "document.querySelectorAll('form[data-confirm]')") < strpos($p2lay, 'One form behaviour everywhere'));
+t_ok('F-12: Settings, the rule editor, the list editor, the feed editor and the config file editor are watched for unsaved changes', (function () {
+	foreach (array('settings', 'rules', 'iplists', 'iplists_feeds', 'config_file') as $v) { if (strpos(file_get_contents(__DIR__ . '/../panel/views/' . $v . '.php'), 'data-gp-form') === false) { return false; } }
+	return true; })());
+// UX-2: a role that may only read.
+$p2rs = array('state' => array('state' => 'ok', 'rules' => array(), 'dropped' => array()), 'all' => array(), 'visible' => array(), 'filter' => gp_rules_filter_from_request(array()),
+	'draft' => array_merge(gp_rule_blank(), array('id' => 'r-abc123', 'name' => 'x', 'updated_at' => 1700000000, 'ua' => array('op' => 'include', 'type' => 'contains', 'values' => array('curl')))),
+	'errors' => array('priority' => 'out_of_range'), 'details' => array(), 'warnings' => array(), 'impact' => null, 'catch' => null, 'ua_flow' => false, 'ua_preview' => null, 'ua_none' => false,
+	'test' => null, 'test_in' => array('ua' => '', 'path' => '', 'verified' => false, 'ip' => ''), 'snapshot' => null, 'route' => 'rules');
+list($p2ro, $p2roe) = $p2v('rules', array_merge($p2rs, array('role' => 'operator')));
+list($p2ra, $p2rae) = $p2v('rules', array_merge($p2rs, array('role' => 'admin')));
+t_ok('UX-2 Rules (operator): no "New rule", the editor is titled read only and has one read-only line instead of Save; the administrator keeps New and Save', !$p2roe && !$p2rae
+	&& strpos($p2ro, 'new=1') === false && strpos($p2ro, 'data-readonly-note') !== false && strpos($p2ro, 'Rule (read only)') !== false && strpos($p2ro, 'value="preview"') === false
+	&& strpos($p2ra, 'new=1') !== false && strpos($p2ra, 'data-readonly-note') === false && strpos($p2ra, 'value="preview"') !== false);
+t_ok('F-8 / F-7 rule editor: the form carries base_updated_at; a Priority error names the priority range', strpos($p2ra, '<input type="hidden" name="base_updated_at" value="1700000000">') !== false
+	&& strpos($p2ra, gp_e(gp_t('rerr_out_of_range_priority'))) !== false);
 
 echo "PASS " . $GP_PASS . "  FAIL " . $GP_FAIL . "  SKIP " . $GP_SKIP . "\n";
 exit($GP_FAIL === 0 ? 0 : 1);

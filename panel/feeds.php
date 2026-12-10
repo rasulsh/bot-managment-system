@@ -533,7 +533,8 @@ function gp_feed_sync($id, $actor, $ip, array $o = array()) {
 
 // Create or update a feed from a form post. Returns array(ok, lang key, detail, errors field => code, draft).
 function gp_feed_save(array $p, $actor, $ip) {
-	$res = array('ok' => false, 'msg' => 'feed_invalid', 'detail' => '', 'errors' => array(), 'draft' => null);
+	// A refused field gets its own message next to it; the banner only says that nothing was saved (it said "invalid lines", ui-audit F-16).
+	$res = array('ok' => false, 'msg' => 'feed_not_saved', 'detail' => '', 'errors' => array(), 'draft' => null);
 	$fs = gp_feeds_state();
 	if ($fs['state'] === 'invalid') { $res['msg'] = 'feed_file_invalid'; return $res; }
 	$id = isset($p['id']) && is_string($p['id']) ? $p['id'] : '';

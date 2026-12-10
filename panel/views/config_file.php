@@ -34,7 +34,7 @@ $rules = gv_overlay_whitelist();
 </div>
 <?php endif; ?>
 
-<form method="post" action="index.php?r=config_file" class="gp-card gp-form" data-confirm="<?= gp_e(gp_t('cf_confirm')) ?>">
+<form method="post" action="index.php?r=config_file" class="gp-card gp-form" data-gp-form data-confirm="<?= gp_e(gp_t('cf_confirm')) ?>">
 	<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 	<input type="hidden" name="action" value="save_file">
 	<input type="hidden" name="base_hash" value="<?= gp_e($base_hash) ?>">

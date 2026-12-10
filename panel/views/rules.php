@@ -13,12 +13,17 @@ $rule_hits = (is_array($snapshot) && isset($snapshot['rules']) && is_array($snap
 $has_hits = is_array($snapshot) && isset($snapshot['rules']);
 $err_text = function ($field) use ($errors, $details) {
 	if (!isset($errors[$field])) { return ''; }
-	$k = 'rerr_' . $errors[$field];
+	// A per-field message first (rerr_<code>_<field>), then the shared one: "out_of_range" is one code for priority, expiry and pow bits,
+	// and the shared text named only the pow bits (ui-audit F-7). The reason codes themselves are unchanged.
+	$k = 'rerr_' . $errors[$field] . '_' . $field;
 	$t = gp_t($k);
+	if ($t === $k) { $k = 'rerr_' . $errors[$field]; $t = gp_t($k); }
 	return ($t === $k ? $errors[$field] : $t) . (isset($details[$field]) ? ' (' . $details[$field] . ')' : '');
 };
 $show = in_array($_GET['show'] ?? '', array('active', 'test', 'quiet'), true) ? $_GET['show'] : 'all';
 $chips = gp_rules_chip_counts($all, $rule_hits, $has_hits);
+// A role that may only read (ui-audit UX-2): no "New rule", "View" instead of "Edit", and one line instead of Save in the editor.
+$can_edit = gp_acl_allows($role ?? 'admin', 'rules', 'POST');
 $qs_keep = $_GET; unset($qs_keep['r'], $qs_keep['show'], $qs_keep['edit'], $qs_keep['new'], $qs_keep['impact']);
 ?>
 
@@ -49,7 +54,7 @@ $qs_keep = $_GET; unset($qs_keep['r'], $qs_keep['show'], $qs_keep['edit'], $qs_k
 <section class="gp-card" id="rules-list" aria-label="<?= gp_e(gp_t('rules_list')) ?>">
 	<div class="gp-card-title">
 		<span><?= gp_e(gp_t('rules_list')) ?> <span class="gp-card-sub"><?= gp_num(count($visible)) ?> / <?= gp_num(count($all)) ?></span></span>
-		<a class="gp-btn gp-btn-primary gp-btn-sm" href="index.php?r=rules&amp;new=1#rule-editor"><?= gp_e(gp_t('rules_new')) ?></a>
+		<?php if ($can_edit): ?><a class="gp-btn gp-btn-primary gp-btn-sm" href="index.php?r=rules&amp;new=1#rule-editor"><?= gp_e(gp_t('rules_new')) ?></a><?php endif; ?>
 	</div>
 	<nav class="gp-rchips" aria-label="<?= gp_e(gp_t('rules_chips')) ?>" data-rules="chips">
 		<?php foreach (array('all', 'active', 'test', 'quiet') as $ck): if ($ck === 'quiet' && !$has_hits) { continue; } ?>
@@ -95,7 +100,7 @@ $qs_keep = $_GET; unset($qs_keep['r'], $qs_keep['show'], $qs_keep['edit'], $qs_k
 			<?php else: ?><?= gp_e(gp_t('rules_card_nostats')) ?><?php endif; ?>
 			<?php if ($r['expires_at']): ?> · <?= gp_e(gp_t('rules_f_expires')) ?> <span class="gp-mono"><?= gp_e(gmdate('Y-m-d', (int)$r['expires_at'])) ?></span><?php endif; ?></p>
 		<div class="gp-rcard-actions">
-			<a class="gp-btn gp-btn-ghost gp-btn-sm" href="index.php?r=rules&amp;edit=<?= gp_u($r['id']) ?>#rule-editor"><?= gp_e(gp_t('rules_edit')) ?></a>
+			<a class="gp-btn gp-btn-ghost gp-btn-sm" href="index.php?r=rules&amp;edit=<?= gp_u($r['id']) ?>#rule-editor"><?= gp_e(gp_t($can_edit ? 'rules_edit' : 'rules_view')) ?></a>
 			<?= $post('duplicate', gp_t('rules_duplicate')) ?>
 			<?= $post('toggle', gp_t($r['enabled'] ? 'rules_disable' : 'rules_enable')) ?>
 			<?= $post('delete', gp_t('rules_delete'), '', gp_t('rules_delete_confirm')) ?>
@@ -134,7 +139,7 @@ $qs_keep = $_GET; unset($qs_keep['r'], $qs_keep['show'], $qs_keep['edit'], $qs_k
 			<div class="gp-row-head">
 				<button class="gp-btn gp-btn-ghost" type="submit"><?= gp_e(gp_t('filter')) ?></button>
 				<a class="gp-btn gp-btn-ghost" href="index.php?r=rules"><?= gp_e(gp_t('reset')) ?></a>
-				<a class="gp-btn gp-btn-primary" href="index.php?r=rules&amp;new=1"><?= gp_e(gp_t('rules_new')) ?></a>
+				<?php if ($can_edit): ?><a class="gp-btn gp-btn-primary" href="index.php?r=rules&amp;new=1"><?= gp_e(gp_t('rules_new')) ?></a><?php endif; ?>
 			</div>
 			<?= gp_filter_chips_html($rchips) ?>
 		</form>
@@ -211,12 +216,13 @@ $qs_keep = $_GET; unset($qs_keep['r'], $qs_keep['show'], $qs_keep['edit'], $qs_k
 	foreach ($conds as $c) { if (!empty($c['values'])) { $any_cond = true; } }
 ?>
 <aside class="gp-rules-side" id="rule-editor" aria-label="<?= gp_e(gp_t($is_new ? 'rules_new' : 'rules_edit')) ?>">
-<form method="post" action="index.php?r=rules<?= $is_new ? '' : '&amp;edit=' . gp_u($form['id']) ?>" class="gp-card gp-form gp-red" novalidate>
+<form method="post" action="index.php?r=rules<?= $is_new ? '' : '&amp;edit=' . gp_u($form['id']) ?>" class="gp-card gp-form gp-red" novalidate data-gp-form>
 	<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 	<input type="hidden" name="do" value="save">
 	<input type="hidden" name="id" value="<?= gp_e($form['id']) ?>">
+	<?php if ($form['id'] !== ''): ?><input type="hidden" name="base_updated_at" value="<?= gp_e((string)(int)(array_key_exists('base_updated_at', $form) && $form['base_updated_at'] !== null ? $form['base_updated_at'] : ($form['updated_at'] ?? 0))) ?>"><?php endif; ?>
 	<?php if (!empty($ua_flow)): ?><input type="hidden" name="ua_token" value="1"><?php endif; ?>
-	<div class="gp-card-title"><span><?= gp_e(gp_t($is_new ? 'rules_new' : 'rules_edit')) ?><?php if (!$is_new): ?> <span class="gp-tech"><?= gp_e($form['id']) ?></span><?php endif; ?></span>
+	<div class="gp-card-title"><span><?= gp_e(gp_t($is_new ? 'rules_new' : ($can_edit ? 'rules_edit' : 'rules_view_title'))) ?><?php if (!$is_new): ?> <span class="gp-tech"><?= gp_e($form['id']) ?></span><?php endif; ?></span>
 		<a class="gp-btn gp-btn-ghost gp-btn-sm" href="index.php?r=rules"><?= gp_e(gp_t('cancel')) ?></a></div>
 	<?php if (!empty($ua_flow)): ?>
 	<div class="gp-note" role="status" data-ua="intro"><?= gp_e(gp_t(!empty($ua_none) ? 'ua_intro_none' : 'ua_intro')) ?></div>
@@ -433,11 +439,16 @@ $qs_keep = $_GET; unset($qs_keep['r'], $qs_keep['show'], $qs_keep['edit'], $qs_k
 	<?php endif; ?>
 	</section>
 
+	<?php if (!$can_edit): ?>
+	<div class="gp-row-head"><p class="gp-readonly-note" data-readonly-note><?= gp_e(gp_t('readonly_note')) ?></p>
+		<a class="gp-btn gp-btn-ghost" href="index.php?r=rules"><?= gp_e(gp_t('close')) ?></a></div>
+	<?php else: ?>
 	<div class="gp-row-head">
 		<button class="gp-btn gp-btn-primary" type="submit"><?= gp_e(gp_t(!empty($warnings) ? 'rules_save_anyway' : 'save')) ?></button>
 		<button class="gp-btn gp-btn-ghost" type="submit" name="do" value="preview" formaction="index.php?r=rules<?= $is_new ? '' : '&amp;edit=' . gp_u($form['id']) ?>#rule-catch"><?= gp_e(gp_t('rules_preview')) ?></button>
 		<a class="gp-btn gp-btn-ghost" href="index.php?r=rules"><?= gp_e(gp_t('cancel')) ?></a>
 	</div>
+	<?php endif; ?>
 	<?= gp_msg('rule-editor') ?>
 </form>
 </aside>

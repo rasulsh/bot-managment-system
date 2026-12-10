@@ -127,6 +127,8 @@ The columns check four behaviours:
   show the Critical rows directly under the card. The full list stays where it is.
 
 ### UX-2 · Rules, IP lists, Look up a visitor, Request log, Live · Read-only roles are offered editors they cannot save · Medium
+
+**Fixed in P2 (2026.11.51).** See [ui-roadmap.md](ui-roadmap.md#p2-forms).
 - **Evidence:**
   - `layout.php:198-205` disables only form buttons.
   - "New rule", "Edit", "New block list", "New allow list" and "Quick block" are links, so an operator opens the full editor; only Save is
@@ -340,6 +342,8 @@ The columns check four behaviours:
 - **Fix:** put `$p['text']` into the draft when it is built (below the box size limit).
 
 ### F-5 · IP lists › Editor · "Replace all" with an empty box keeps the entries; deleting a line in the prefilled box removes nothing · Medium
+
+**Fixed in P2 (2026.11.51).** See [ui-roadmap.md](ui-roadmap.md#p2-forms).
 - **Evidence:**
   - A blank box means "no text" (`iplists.php:698`), so the entries are not touched (`:753`, `:760`), while the help says "the list becomes
     exactly the lines in the box" (`lang.php:1341-1342`).
@@ -352,18 +356,24 @@ The columns check four behaviours:
   - or the help says that it keeps the entries.
 
 ### F-6 · Users · "Create user" loses the username and role after a server-side error · Medium
+
+**Fixed in P2 (2026.11.51).** See [ui-roadmap.md](ui-roadmap.md#p2-forms).
 - **Evidence:** every Users POST redirects (`index.php:759-760`), and the create form has no `value` or `selected` (`views/users.php:77-82`).
 - **Reproduction:** `username=newbie01`, `role=admin`, short password. The error is shown, the username is empty and the role is back to
   "operator", so a retry can create the wrong role.
 - **Fix:** render on error, with the username and role kept (never the password).
 
 ### F-7 · Rules editor · A Priority error shows the pow-bits message · Medium
+
+**Fixed in P2 (2026.11.51).** See [ui-roadmap.md](ui-roadmap.md#p2-forms).
 - **Evidence:** priority, expiry and pow_bits all use `out_of_range` (`guard/rules.php:201,224,227`). The view maps it to one string
   (`views/rules.php:16`), "Outside the allowed range (pow bits: 0 or 12-22)." (`lang.php:786`).
 - **Reproduction:** set Priority to 0 and save. That message appears under Priority.
 - **Fix:** per-field messages in the view (no change to the reason codes).
 
 ### F-8 · Rules, IP lists · Two editors of the same item overwrite each other · Medium
+
+**Fixed in P2 (2026.11.51).** See [ui-roadmap.md](ui-roadmap.md#p2-forms).
 - **Evidence:** the whole rule is replaced by id (`rules.php:471-479`); IP lists do the same (`iplists.php:766-768`).
 - **Reproduction:**
   1. Tab A opens a rule.
@@ -374,10 +384,14 @@ The columns check four behaviours:
 - **Fix:** a hidden `updated_at` in the form; refuse the save when it differs.
 
 ### F-9 · What-if test · "Apply these values" and "Run on all data" do not redirect, so a reload sends them again · Medium
+
+**Fixed in P2 (2026.11.51).** See [ui-roadmap.md](ui-roadmap.md#p2-forms).
 - **Evidence:** `index.php:633-652` sets a flash and renders with no `gp_redirect`. A POST `action=apply` answers 200.
 - **Fix:** `gp_redirect('replay', …)` after both actions.
 
 ### F-10 · Temporary decisions · Bad input or Redis down gives no message or a generic one, and the typed identity is lost · Medium
+
+**Fixed in P2 (2026.11.51).** See [ui-roadmap.md](ui-roadmap.md#p2-forms).
 - **Evidence:**
   - An empty identity returns silently (`index.php:982`).
   - A malformed identity and Redis down both give `err_generic` (`data.php:1183,1187`, `index.php:1029`).
@@ -392,15 +406,21 @@ The columns check four behaviours:
   - Redirect with `new=<identity>` (already supported, `index.php:405-407`).
 
 ### F-11 · Settings · "Reset" shows no confirmation · Medium
+
+**Fixed in P2 (2026.11.51).** See [ui-roadmap.md](ui-roadmap.md#p2-forms).
 - **Evidence:** `index.php:690-694` flashes only on failure. The reset itself works.
 - **Fix:** a success message in the `settings-reset` section.
 
 ### F-12 · Settings, Rules, IP lists, Config file · No warning before leaving with unsaved changes · Medium
+
+**Fixed in P2 (2026.11.51).** See [ui-roadmap.md](ui-roadmap.md#p2-forms).
 - **Evidence:** there is no `beforeunload` anywhere in `panel/`. Editing a Settings field and clicking Dashboard loses the edit silently.
   Settings has one Save for 14 tabs.
 - **Fix:** one inline script in `layout.php` for `form[data-dirty-guard]`.
 
 ### F-13 · All forms · Buttons are not disabled while saving; a repeated POST creates a duplicate rule · Low
+
+**Fixed in P2 (2026.11.51).** See [ui-roadmap.md](ui-roadmap.md#p2-forms).
 - **Evidence:**
   - No submit lock exists (`layout.php:198-204` handles read-only roles only).
   - Two identical new-rule POSTs over HTTP created two rules (new random id each time, `rules.php:444`).
@@ -408,15 +428,21 @@ The columns check four behaviours:
 - **Fix:** disable the pressed button on submit, carrying its name and value in a hidden input.
 
 ### F-14 · Settings · Setting a field back to the config.php value still leaves it "Set in the panel" · Low
+
+**Fixed in P2 (2026.11.51).** See [ui-roadmap.md](ui-roadmap.md#p2-forms).
 - **Evidence:** the value is written even when it equals the file value (`config_io.php:243-249`).
 - **Reproduction:** `limits.window` 30, then back to 300 (the file value): the overlay keeps `300` and shadows later config.php edits.
 - **Fix:** remove the overlay key when the clean value equals the file value. This needs a decision (see the roadmap).
 
 ### F-15 · Settings · An emptied number field is silently ignored · Low
+
+**Fixed in P2 (2026.11.51).** See [ui-roadmap.md](ui-roadmap.md#p2-forms).
 - **Evidence:** `index.php:1055-1058` (`if ($raw === '') break;`). "Nothing to save." appears and the old value returns.
 - **Fix:** a field error "Enter a number, or use Reset to go back to the file value".
 
 ### F-16 · Several forms · Wrong or raw message texts · Low
+
+**Fixed in P2 (2026.11.51).** See [ui-roadmap.md](ui-roadmap.md#p2-forms).
 - **Feeds:** a failed feed save shows an extra "invalid lines" banner (`lang.php:1869`).
 - **IP list entries:**
   - An unparsable entry is reported as "refused by the safety caps" (`lang.php:1364`).
@@ -430,6 +456,8 @@ The columns check four behaviours:
   - The "Pending changes" card (`views/settings.php:118-139`) can never appear.
 
 ### F-17 · Users · Changing the role and pressing Disable ignores the role · Low
+
+**Fixed in P2 (2026.11.51).** See [ui-roadmap.md](ui-roadmap.md#p2-forms).
 - **Evidence:** the role select and the enable/disable buttons share one form (`views/users.php:37-48`); `do=disable` ignores `role`.
 - **Fix:** separate forms, or a separate "Set role" action only.
 

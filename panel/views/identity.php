@@ -151,9 +151,11 @@ $v = is_array($verdicts) ? $verdicts : array();
 					<?= gp_reason_badge($reason) ?>
 				<?php endforeach; ?>
 				<?php if (isset($row['ua'])): ?>
+				<?php if (gp_acl_allows($role ?? 'admin', 'rules', 'POST')): // UX-2: not for a role that may only read ?>
 				<a class="gp-btn gp-btn-ghost gp-btn-sm"
 					href="index.php?r=rules&amp;new=1&amp;qua=<?= gp_u($row['ua']) ?>">
 					<?= gp_e(gp_t('rules_quick_block')) ?></a>
+				<?php endif; ?>
 				<?= gp_ua_actions_html((string)($row['ua'] ?? ''), $role ?? '') ?>
 				<?php endif; ?>
 			</div>

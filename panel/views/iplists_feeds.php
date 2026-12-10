@@ -74,7 +74,7 @@ $fe_age = function ($t) { return $t > 0 ? gp_e(gp_age((int)$t)) . ' ' . gp_e(gp_
 </div>
 
 <?php if ($fe_form !== null): $new_f = ($fe_form['id'] === '' || empty($fe_form['created_at'])); ?>
-<form method="post" action="index.php?r=iplists" class="gp-card gp-form" id="ipl-feed-editor">
+<form method="post" action="index.php?r=iplists" class="gp-card gp-form" id="ipl-feed-editor" data-gp-form>
 	<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 	<input type="hidden" name="id" value="<?= gp_e($new_f ? '' : $fe_form['id']) ?>">
 	<div class="gp-card-title"><?= gp_e(gp_t($new_f ? 'feed_new' : 'feed_edit')) ?></div>

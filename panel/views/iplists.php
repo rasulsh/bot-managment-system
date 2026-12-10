@@ -11,6 +11,8 @@ $errors = $sv ? $sv['errors'] : array();
 $report = $sv ? $sv['report'] : null;
 $mb = function ($b) { return $b >= 1048576 ? sprintf('%.1f MiB', $b / 1048576) : sprintf('%.0f KiB', $b / 1024); };
 $sel = function ($a, $b) { return $a === $b ? ' selected' : ''; };
+// A role that may only read (ui-audit UX-2): no "New ... list", "View" instead of "Edit", one line instead of Save.
+$can_edit = gp_acl_allows($role ?? 'admin', 'iplists', 'POST');
 $wcodes = array();
 foreach ($health as $h) { $wcodes[] = $h; }
 ?>
@@ -31,7 +33,7 @@ foreach ($health as $h) { $wcodes[] = $h; }
 
 <?php
 $it = array('lists' => gp_t('ipl_tab_lists'), 'editor' => gp_t('ipl_tab_editor'), 'entries' => gp_t('ipl_tab_entries'), 'feeds' => gp_t('ipl_tab_feeds'), 'tester' => gp_t('ipl_tab_tester'), 'compile' => gp_t('ipl_tab_compile'));
-gp_tabs_begin('ipl', $it, $sv ? array('editor' => max(1, count($errors))) : (!empty($feed_save) && !$feed_save['ok'] ? array('feeds' => max(1, count($feed_save['errors']))) : array()));
+gp_tabs_begin('ipl', $it, $sv ? array('editor' => max(1, count($errors))) : (!empty($feed_save) && !$feed_save['ok'] ? array('feeds' => max(1, count($feed_save['errors']))) : (isset($entry_keep) && $entry_keep !== null ? array('entries' => 1) : array())));
 gp_tab_begin('ipl', 'lists', $it['lists']);
 ?>
 <div class="gp-card">
@@ -59,8 +61,10 @@ gp_tab_begin('ipl', 'lists', $it['lists']);
 		<div class="gp-row-head">
 			<button class="gp-btn gp-btn-ghost" type="submit"><?= gp_e(gp_t('filter')) ?></button>
 			<a class="gp-btn gp-btn-ghost" href="index.php?r=iplists"><?= gp_e(gp_t('reset')) ?></a>
+			<?php if ($can_edit): ?>
 			<a class="gp-btn gp-btn-danger" href="index.php?r=iplists&amp;new=1&amp;type=block#ipl-editor"><?= gp_e(gp_t('ipl_new_block')) ?></a>
 			<a class="gp-btn gp-btn-info" href="index.php?r=iplists&amp;new=1&amp;type=allow#ipl-editor"><?= gp_e(gp_t('ipl_new_allow')) ?></a>
+			<?php endif; ?>
 		</div>
 		<?= gp_filter_chips_html($lchips) ?>
 	</form>
@@ -95,7 +99,7 @@ gp_tab_begin('ipl', 'lists', $it['lists']);
 			<td class="gp-mono"><?= $h ? gp_e(gp_num((int)($h['h24'] ?? 0)) . ' / ' . gp_num((int)($h['d7'] ?? 0))) : '—' ?></td>
 			<td class="gp-mono"><?= !empty($h['last']) ? gp_e(gp_age((int)$h['last'])) . ' ' . gp_e(gp_t('ago')) : '—' ?></td>
 			<td>
-				<a class="gp-btn gp-btn-ghost gp-btn-sm" href="index.php?r=iplists&amp;edit=<?= gp_u($r['id']) ?>#ipl-editor"><?= gp_e(gp_t('rules_edit')) ?></a>
+				<a class="gp-btn gp-btn-ghost gp-btn-sm" href="index.php?r=iplists&amp;edit=<?= gp_u($r['id']) ?>#ipl-editor"><?= gp_e(gp_t($can_edit ? 'rules_edit' : 'rules_view')) ?></a>
 				<a class="gp-btn gp-btn-ghost gp-btn-sm" href="index.php?r=iplists&amp;list=<?= gp_u($r['id']) ?>#ipl-entries"><?= gp_e(gp_t('ipl_entries')) ?></a>
 				<a class="gp-btn gp-btn-ghost gp-btn-sm" href="index.php?r=iplists&amp;export=<?= gp_u($r['id']) ?>"><?= gp_e(gp_t('ipl_export')) ?></a>
 				<?= $post('set', gp_t($r['enabled'] ? 'rules_disable' : 'rules_enable'), '<input type="hidden" name="enabled" value="' . ($r['enabled'] ? '0' : '1') . '">') ?>
@@ -113,12 +117,15 @@ gp_tab_begin('ipl', 'lists', $it['lists']);
 <?php gp_tab_end(); gp_tab_begin('ipl', 'editor', $it['editor']); ?>
 <?php if ($form === null): ?>
 <div class="gp-card"><p class="gp-help"><?= gp_e(gp_t('ipl_editor_none')) ?></p>
+	<?php if ($can_edit): ?>
 	<a class="gp-btn gp-btn-danger" href="index.php?r=iplists&amp;new=1&amp;type=block#ipl-editor"><?= gp_e(gp_t('ipl_new_block')) ?></a>
-	<a class="gp-btn gp-btn-info" href="index.php?r=iplists&amp;new=1&amp;type=allow#ipl-editor"><?= gp_e(gp_t('ipl_new_allow')) ?></a></div>
+	<a class="gp-btn gp-btn-info" href="index.php?r=iplists&amp;new=1&amp;type=allow#ipl-editor"><?= gp_e(gp_t('ipl_new_allow')) ?></a>
+	<?php endif; ?></div>
 <?php else: ?>
-<form method="post" action="index.php?r=iplists" enctype="multipart/form-data" class="gp-card gp-form">
+<form method="post" action="index.php?r=iplists" enctype="multipart/form-data" class="gp-card gp-form" data-gp-form>
 	<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 	<input type="hidden" name="id" value="<?= gp_e((string)$form['id']) ?>">
+	<?php if ($form['id'] !== '' && !empty($form['base_version'])): ?><input type="hidden" name="base_version" value="<?= gp_e((string)$form['base_version']) ?>"><?php endif; ?>
 	<?php if ($sv && $sv['pending'] !== ''): ?><input type="hidden" name="pending" value="<?= gp_e($sv['pending']) ?>"><?php endif; ?>
 	<div class="gp-card-title"><?= gp_e(gp_t($form['id'] === '' ? 'ipl_new' : 'ipl_edit')) ?></div>
 	<?php if ($report): ?>
@@ -147,6 +154,9 @@ gp_tab_begin('ipl', 'lists', $it['lists']);
 			<span class="gp-badge gp-badge-off"><?= gp_e(gp_t('ipl_diff_unchanged')) ?>: <?= gp_e(gp_num($df['unchanged'])) ?></span>
 			· <?= gp_e(gp_t('ipl_diff_total')) ?>: <?= gp_e(gp_num($df['total'])) ?></p>
 		<?php if (!empty($df['nothing'])): ?><p><?= gp_e(gp_t('ipl_diff_nothing')) ?></p><?php endif; ?>
+		<?php if ($df['mode'] === 'replace' && (int)$df['total'] === 0 && (int)$df['removed_n'] > 0): ?>
+		<p class="gp-error" role="alert" data-ipl="remove-all"><?= gp_e(sprintf(gp_t('ipl_diff_remove_all'), gp_num((int)$df['removed_n']))) ?></p>
+		<?php endif; ?>
 		<?php foreach (array('added' => 'ipl_diff_added', 'removed' => 'ipl_diff_removed') as $dk => $dl): if ($df[$dk]): ?>
 		<p class="gp-help"><?= gp_e(gp_t($dl)) ?> (<?= gp_e(gp_num($df[$dk . '_n'])) ?>):</p>
 		<pre class="gp-mono gp-ltr gp-pre" data-ipl="diff-<?= gp_e($dk) ?>"><?= gp_e(implode("\n", $df[$dk]) . ($df[$dk . '_n'] > count($df[$dk]) ? "\n…" : '')) ?></pre>
@@ -232,6 +242,10 @@ gp_tab_begin('ipl', 'lists', $it['lists']);
 			</label>
 		</div>
 	</fieldset>
+	<?php if (!$can_edit): ?>
+	<div class="gp-row-head"><p class="gp-readonly-note" data-readonly-note><?= gp_e(gp_t('readonly_note')) ?></p>
+		<a class="gp-btn gp-btn-ghost" href="index.php?r=iplists"><?= gp_e(gp_t('close')) ?></a></div>
+	<?php else: ?>
 	<div class="gp-row-head">
 		<?php if ($form['id'] !== '' && !($sv && $sv['msg'] === 'ipl_preview')): ?>
 		<button class="gp-btn gp-btn-primary" type="submit" name="do" value="preview" data-ipl="preview-btn"><?= gp_e(gp_t('ipl_btn_preview')) ?></button>
@@ -241,6 +255,7 @@ gp_tab_begin('ipl', 'lists', $it['lists']);
 		<?php endif; ?>
 		<a class="gp-btn gp-btn-ghost" href="index.php?r=iplists"><?= gp_e(gp_t('cancel')) ?></a>
 	</div>
+	<?php endif; ?>
 	<?= gp_msg('ipl-editor') ?>
 </form>
 <?php endif; ?>
@@ -297,7 +312,7 @@ gp_tab_begin('ipl', 'lists', $it['lists']);
 	<form method="post" action="index.php?r=iplists" class="gp-form" data-ipl="entry-add">
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>"><input type="hidden" name="id" value="<?= gp_e($eid) ?>">
 		<div class="gp-fgroup">
-			<input class="gp-input gp-ltr" type="text" name="entry" maxlength="100" placeholder="203.0.113.7  /  203.0.113.0/24  /  2001:db8::/32" spellcheck="false" autocomplete="off" aria-label="<?= gp_e(gp_t('ipl_entry_add_label')) ?>">
+			<input class="gp-input gp-ltr" type="text" name="entry" maxlength="100" value="<?= gp_e(isset($entry_keep) && $entry_keep !== null ? (string)$entry_keep : '') ?>" placeholder="203.0.113.7  /  203.0.113.0/24  /  2001:db8::/32" spellcheck="false" autocomplete="off" aria-label="<?= gp_e(gp_t('ipl_entry_add_label')) ?>">
 			<button class="gp-btn gp-btn-primary" type="submit" name="do" value="entry_add"><?= gp_e(gp_t('ipl_entry_add')) ?></button><?= gp_tip('ipl_entry_add') ?>
 		</div>
 	</form>

@@ -105,6 +105,8 @@ call it), `panel/index.php` (the `settings` POST handler), `panel/iplists.php` (
 5. **Pages converted to the P1 field helper:** Rules editor, IP list editor, Users, My account, Temporary decisions, Updates, GeoIP. This
    fixes RA-5 and RA-10 on those pages.
 
+**Delivered in 2026.11.51:** items 2 to 4 (item 1 was done in P0). Item 5 is moved to P5: see the progress table.
+
 ### P3: Filter system
 
 1. **One filter component**, built on `gp_filter_*`. The URL format, server-side filtering and the day pager stay as they are.
@@ -225,8 +227,9 @@ tests and screenshots.
 | Menu highlight, deep links, icons, 404 inside the layout | layout | P1 | Verified | `panel-selftest.php` "NAV-10" (19 distinct icons), "router: an unknown route answers 404", "layout (operator)"; `panel-ux-test.js` "P1 NAV-1", "P1 NAV-2", "P1 NAV-11"; `panel-layout-test.js` 404 for operator and demo; screenshots `404-*` |
 | Menu regrouping | layout | P1 | Verified (D6: yes) | `panel-selftest.php` "menu (admin): seven groups", operator and demo; `panel-ux-test.js` menu groups at every width; screenshots |
 | Layout test at 768 and 1024 px (and 1280 px), plus the label check | `scripts/panel-layout-test.*`, `scripts/panel-sweep-test.js` | P1 | Verified | the sweep failed on master (RA-1 at 768 / 1024, RA-2 at 1280, RA-5 on 15 pages) and passes now: "OK: panel sweep at 768 / 1024 / 1280 px passed" |
-| Form behaviour script (lock, unsaved warning, PRG, errors) | layout | P2 | Not started | F-9, F-12, F-13, F-16 |
-| Read-only roles: view instead of edit | Rules, IP lists, Look up a visitor, Request log, Live | P2 | Not started | UX-2 |
+| Form behaviour script (lock, unsaved warning, PRG, errors) | layout | P2 | Verified | `panel-selftest.php` "F-12/F-13" (the script and `data-gp-form` on the editors); `panel-ux-test.js` "P2 F-13" (POST held 900 ms: button disabled and busy, a second press and a second submit send nothing, 1 POST), "P2 F-12" (leaving a changed Settings form asks; Save does not); `panel-layout-test.js` refused Settings save: one summary, focused |
+| Read-only roles: view instead of edit | Rules, IP lists, Look up a visitor, Request log, Live | P2 | Verified | `panel-selftest.php` "UX-2" (rules list and editor, operator and admin); `panel-ux-test.js` "P2 UX-2" as operator (no New buttons on Rules and IP lists, View, read-only note, no Save); Quick block hidden on Look up a visitor and Request log; Live already hid its quick actions; screenshot `p2-rules-readonly-*` |
+| P2 item 5: the field helper on Rules editor, IP list editor, Users, My account, Temporary decisions, Updates, GeoIP | those views | P2 → P5 | In progress | every control there has a label since P1 (RA-5, RA-10 Verified by the sweep's label check); the views were **not** rewritten to call `gp_field()` in P2 (a markup-only change with nothing to see; some fields still wrap the control in `<label class="gp-field">`). Moved to P5 |
 | Filter component | `panel/filters.php` | P3 | Not started | FL-3, TB-3, UX-11 |
 | Saved filters | `data/panel/` | P3 | Not started | none |
 | Table helper | `panel/ui.php`, `app.src.css` | P4 | Not started | TB-6, TB-7, TB-8, TB-10 |
@@ -245,24 +248,24 @@ tests and screenshots.
 | Request log (`logs`) | filter component (Share and CSV are done in P0) | P3 | Not started | FL-3, FL-4, FL-11, TB-3 |
 | Request log | rows, lazy details | P4 | In progress (RA-1 Verified in P1: container query, sweep at 768 / 1024) | RA-1, TB-4, TB-5, PF-2, RA-15 |
 | Look up a visitor (`identity`) | breadcrumb, filters, empty state, row actions | P3, P5 | Not started | FL-10, UX-8, NAV-5 |
-| Temporary decisions (`overrides`) | form errors and input, filter cap, wording | P2, P3, P5 | Not started | F-10, FL-6, UX-9, RA-10 |
+| Temporary decisions (`overrides`) | form errors and input, filter cap, wording | P2, P3, P5 | In progress (F-10 Verified in P2) | F-10, FL-6, UX-9, RA-10 |
 | Rules (`rules`) list | filters, sort, buttons | P3, P4 | Not started | FL-9, UX-4 |
-| Rules editor (`rules&edit=`, `&new=1`) | messages, version check, labels, breadcrumb | P2, P5 | Not started | F-7, F-8, F-13, RA-5, UX-10, NAV-5 |
+| Rules editor (`rules&edit=`, `&new=1`) | messages, version check, labels, breadcrumb | P2, P5 | In progress (F-7, F-8, F-13 Verified in P2; RA-5 in P1) | F-7, F-8, F-13, RA-5, UX-10, NAV-5 |
 | IP lists (`iplists`) Lists | tabs, sort, buttons | P4, P5 | Not started | NAV-4, UX-3, TB-7 |
-| IP lists editor | Replace all, version check (input kept is done in P0) | P2 | Not started | F-5, F-8, UX-15 |
-| IP lists Entries | input kept, filter, messages | P2, P3 | Not started | F-16, FL-12 |
-| IP lists Auto-updated lists | messages | P2 | Not started | F-16 |
+| IP lists editor | Replace all, version check (input kept is done in P0) | P2 | In progress (F-5, F-8 Verified in P2; UX-15 not done) | F-5, F-8, UX-15 |
+| IP lists Entries | input kept, filter, messages | P2, P3 | In progress (F-16 Verified in P2) | F-16, FL-12 |
+| IP lists Auto-updated lists | messages | P2 | Verified | `panel-selftest.php` "F-16": a refused feed says "Not saved: check the fields marked below" (no extra invalid-lines banner) |
 | IP lists Lookup tester, Compile | shell | P5 | Not started | UX-13 |
 | GeoIP (`geo`) | field helper, tester | P2, P5 | Not started | RA-5, UX-13, RA-16 |
-| What-if test (`replay`) | PRG, slider labels | P2 | In progress (slider labels Verified in P1 by the sweep) | F-9, RA-10 |
+| What-if test (`replay`) | PRG, slider labels | P2 | Verified | `panel-selftest.php` "F-9" (`gp_replay_query`); `panel-ux-test.js` "P2 F-9" (after the action the page is a GET with `run=1` and the values, message next to the buttons); slider labels by the P1 sweep |
 | Bot-detection models (`models`) | headings, Promote | P5 | Not started | UX-5, UX-6 |
 | Your labels (`labels`) | table, row button names, sort | P4 | Not started | TB-10 |
 | Health and tasks (`jobs`) | card titles, breadcrumb, table | P5 | Not started | UX-7, PF-1, TB-11 |
 | Updates (`update`) | field helper, confirm ticks kept, breadcrumb | P2, P5 | Not started | RA-5 |
 | Settings (`settings`) | sub-menu, value source and reset | P1 | Verified | `panel-selftest.php` "settings view: four headed groups", "Set in the panel ... Reset", "settings view (F-2)"; `panel-layout-test.js` settings tabs (desktop list, phone select); `panel-ux-test.js` "P1 field source" (change, Reset back), "P1 F-2"; screenshots `settings-*` |
-| Settings | reset message, empty number, value from config file (stale save and params are done in P0) | P2 | Not started | F-11, F-14, F-15 |
+| Settings | reset message, empty number, value from config file (stale save and params are done in P0) | P2 | Verified | `panel-selftest.php` "F-11", "F-14", "F-15", "F-16"; `panel-ux-test.js` "P2 F-15/F-16", "P2 F-11", "P2 F-14"; screenshot `p2-settings-error-summary-*` |
 | Config file (`config_file`) | breadcrumb, phone overflow | P5 | Not started | RA-4, NAV-9 |
-| Users (`users`) | create input kept, role and disable, layout | P2, P5 | Not started | F-6, F-17, UX-12, RA-5 |
+| Users (`users`) | create input kept, role and disable, layout | P2, P5 | In progress (F-6, F-17 Verified in P2; RA-5 in P1) | F-6, F-17, UX-12, RA-5 |
 | Change history (`audit`) | filter, values | P3, P4 | Not started | FL-8, TB-9 |
 | My account (`account`) | field helper | P2 | Not started | RA-5, NAV-6 |
 | Phone bottom bar and More sheet | shell | P5 | Not started | NAV-8, NAV-12 |
@@ -271,25 +274,25 @@ tests and screenshots.
 
 | Form | PR | Status | Evidence |
 |---|---|---|---|
-| Settings save | P2 | In progress (F-1, F-3 Verified in P0; F-2 Verified in P1) | F-2, F-12, F-15, F-16 |
-| Settings reset | P2 | In progress (Reset next to each field in P1) | F-11, F-14 |
-| Config file save | P2 | Not started | none (works; gets the shared form script) |
-| Rules save and preview | P2 | Not started | F-7, F-8, F-13 |
+| Settings save | P2 | Verified | F-1, F-3 in P0; F-2 in P1; F-12, F-15, F-16 in P2: `panel-selftest.php`, `panel-ux-test.js` "P2", `panel-layout-test.js` (one summary) |
+| Settings reset | P2 | Verified | `panel-selftest.php` "F-11", "F-14"; `panel-ux-test.js` "P2 F-11", "P2 F-14" |
+| Config file save | P2 | Implemented | `data-gp-form` (lock and unsaved warning, the shared script); no browser check of its own |
+| Rules save and preview | P2 | Verified | `panel-selftest.php` "F-7" (priority, expiry, pow bits each with its own message), "F-8" (a save over a newer rule is refused, the form keeps the input); F-13 by the shared script |
 | Rules row actions | P2 | Not started | UX-3 |
-| IP list preview and save | P2 | In progress (F-4 Verified in P0) | F-5, F-8 |
+| IP list preview and save | P2 | Verified | F-4 in P0; `panel-selftest.php` "F-5" (3), "F-8" (2); `panel-ux-test.js` "P2 F-5" (red "Removes all 3 entries", Confirm empties the list); screenshot `p2-iplists-remove-all-*` |
 | IP list row actions | P2 | Not started | UX-3, TB-10 |
-| IP list entry add and remove | P2 | Not started | F-16 |
-| Feed save and feed actions | P2 | Not started | F-16 |
-| Temporary decision add | P2 | Not started | F-10 |
-| Temporary decision retime and clear | P2 | Not started | F-10 |
+| IP list entry add and remove | P2 | Verified | `panel-selftest.php` entries: an unparsable entry says so (`ipl_entry_bad`), not "refused by the safety caps"; a refused entry is kept in the box on the Entries tab |
+| Feed save and feed actions | P2 | Verified | `panel-selftest.php` "F-16" (a refused feed: "Not saved: check the fields marked below", one banner) |
+| Temporary decision add | P2 | Verified | `panel-selftest.php` "F-10" (empty, malformed, Redis down: one message each, identity kept); `panel-ux-test.js` "P2 F-10", "P2 F-13" |
+| Temporary decision retime and clear | P2 | Implemented | Clear on an entry that is already gone says so (`ovr_gone`, from the number of keys removed); no test of its own (it needs Redis with an expired entry) |
 | Look up a visitor quick block and label | P2 | Not started | UX-8 |
 | Live quick actions | P2 | Not started | none (success path needs Redis; to test in P2) |
 | GeoIP upload, compile, delete, rollback | P2 | Not started | RA-5 |
-| What-if apply and full run | P2 | Not started | F-9 |
+| What-if apply and full run | P2 | Verified | `panel-selftest.php` "F-9"; `panel-ux-test.js` "P2 F-9" |
 | Models jobs and promote | P2, P5 | Not started | UX-6 |
-| Health and tasks actions | P2 | Not started | F-16 |
-| Users create | P2 | Not started | F-6 |
-| Users role, enable, disable, reset, delete, unlock | P2 | Not started | F-17 |
+| Health and tasks actions | P2 | Verified | `panel-selftest.php` "F-16" (an unknown job type has a translated message) |
+| Users create | P2 | Verified | `panel-selftest.php` "F-6" (view and router); `panel-ux-test.js` "P2 F-6" (name and role kept, password not) |
+| Users role, enable, disable, reset, delete, unlock | P2 | Verified | `panel-selftest.php` "F-17" (the role and Disable / Enable are separate forms) |
 | My account password | P2 | Not started | RA-5 |
 | Updates upload, apply, verify, rollback | P2 | Not started | RA-5 |
 | Your labels remove | P2 | Not started | TB-10 |
