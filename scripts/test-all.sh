@@ -170,7 +170,7 @@ tree_unchanged() {
 	git status --porcelain > "$WORK/status-after"
 	git status --porcelain --ignored -- logs > "$WORK/logs-after"
 	if ! cmp -s "$WORK/status-before" "$WORK/status-after"; then
-		echo "FAIL: the suites changed the working tree (git status --porcelain before / after):"
+		echo "FAIL: the working tree changed during the run (git status --porcelain before / after). A suite wrote into the repository, or files were edited or committed while the run was going:"
 		diff "$WORK/status-before" "$WORK/status-after"
 		return 1
 	fi
