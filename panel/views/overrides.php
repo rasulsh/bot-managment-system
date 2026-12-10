@@ -41,12 +41,12 @@
 	<form method="post" action="index.php?r=overrides" class="gp-form">
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 		<div class="gp-grid-2">
-			<label class="gp-field">
-				<span class="gp-label"><?= gp_e(gp_t('ovr_identity')) ?><?= gp_tip('ovr_identity') ?></span>
-				<input class="gp-input gp-ltr" type="text" name="identity" required value="<?= gp_e($new_identity) ?>"
+			<?php $gp_fid = gp_fid(); ?><div class="gp-field">
+				<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('ovr_identity')) ?></label><?= gp_tip('ovr_identity') ?></span>
+				<input id="<?= gp_e($gp_fid) ?>" class="gp-input gp-ltr" type="text" name="identity" required value="<?= gp_e($new_identity) ?>"
 					placeholder="device id / ip">
 				<span class="gp-help"><?= gp_e(gp_t('id_first_step')) ?></span>
-			</label>
+			</div>
 			<div class="gp-field">
 				<?= gp_override_ttl_fields(3600) ?>
 				<span class="gp-help"><?= gp_e(gp_t('ovr_max_ttl')) ?></span>

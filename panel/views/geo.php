@@ -133,16 +133,16 @@ $mb = function ($b) { return $b >= 1048576 ? sprintf('%.1f MiB', $b / 1048576) :
 
 	<form method="post" action="index.php?r=geo" enctype="multipart/form-data">
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
-		<label class="gp-field">
-			<span class="gp-label"><?= gp_e(gp_t('geo_upload')) ?><?= gp_tip('geo_upload') ?></span>
-			<input class="gp-input" type="file" name="source" accept=".mmdb,.dat" data-gp-max-bytes="<?= gp_e((string)$web_limit) ?>"
+		<?php $gp_fid = gp_fid(); ?><div class="gp-field">
+			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('geo_upload')) ?></label><?= gp_tip('geo_upload') ?></span>
+			<input id="<?= gp_e($gp_fid) ?>" class="gp-input" type="file" name="source" accept=".mmdb,.dat" data-gp-max-bytes="<?= gp_e((string)$web_limit) ?>"
 				data-gp-too-big="<?= gp_e(sprintf(gp_t('geo_up_js_big'), $st['dir'])) ?>">
 			<span class="gp-help"><?= gp_e(gp_t('geo_upload_help')) ?>
 				<?= gp_e(gp_t('geo_upload_limit')) ?>: <?= gp_e($mb($web_limit)) ?> (<?= gp_e(gp_t('geo_upload_limit_by')) ?>).
 				<?= gp_e(gp_t('geo_upload_proxy')) ?>
 				<?= gp_e(gp_t('geo_upload_sftp')) ?></span>
 			<span class="gp-help"><?= gp_e(gp_t('geo_upload_city')) ?></span>
-		</label>
+		</div>
 		<div class="gp-upload-msg" data-gp-upload-msg hidden></div>
 		<div class="gp-row-head">
 			<button class="gp-btn gp-btn-primary" type="submit" name="do" value="upload" data-gp-upload-send><?= gp_e(gp_t('geo_upload_btn')) ?></button>
@@ -168,18 +168,18 @@ $mb = function ($b) { return $b >= 1048576 ? sprintf('%.1f MiB', $b / 1048576) :
 	<div class="gp-card-title"><?= gp_e(gp_t('geo_tester')) ?></div>
 	<p class="gp-help"><?= gp_e(gp_t('geo_tester_help')) ?></p>
 	<div class="gp-grid-2">
-		<label class="gp-field">
-			<span class="gp-label"><?= gp_e(gp_t('rules_test_ip')) ?><?= gp_tip('geo_ip') ?></span>
-			<input class="gp-input gp-ltr" type="text" name="ip" value="<?= gp_e($test_in['ip']) ?>" placeholder="203.0.113.7" spellcheck="false">
-		</label>
-		<label class="gp-field">
-			<span class="gp-label"><?= gp_e(gp_t('rules_test_ua')) ?><?= gp_tip('geo_ua') ?></span>
-			<input class="gp-input gp-ltr" type="text" name="ua" value="<?= gp_e($test_in['ua']) ?>" spellcheck="false">
-		</label>
-		<label class="gp-field">
-			<span class="gp-label"><?= gp_e(gp_t('rules_test_path')) ?><?= gp_tip('geo_path') ?></span>
-			<input class="gp-input gp-ltr" type="text" name="path" value="<?= gp_e($test_in['path']) ?>" placeholder="/">
-		</label>
+		<?php $gp_fid = gp_fid(); ?><div class="gp-field">
+			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('rules_test_ip')) ?></label><?= gp_tip('geo_ip') ?></span>
+			<input id="<?= gp_e($gp_fid) ?>" class="gp-input gp-ltr" type="text" name="ip" value="<?= gp_e($test_in['ip']) ?>" placeholder="203.0.113.7" spellcheck="false">
+		</div>
+		<?php $gp_fid = gp_fid(); ?><div class="gp-field">
+			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('rules_test_ua')) ?></label><?= gp_tip('geo_ua') ?></span>
+			<input id="<?= gp_e($gp_fid) ?>" class="gp-input gp-ltr" type="text" name="ua" value="<?= gp_e($test_in['ua']) ?>" spellcheck="false">
+		</div>
+		<?php $gp_fid = gp_fid(); ?><div class="gp-field">
+			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('rules_test_path')) ?></label><?= gp_tip('geo_path') ?></span>
+			<input id="<?= gp_e($gp_fid) ?>" class="gp-input gp-ltr" type="text" name="path" value="<?= gp_e($test_in['path']) ?>" placeholder="/">
+		</div>
 	</div>
 	<label class="gp-check"><input type="checkbox" name="verified" value="1"<?= $test_in['verified'] ? ' checked' : '' ?>>
 		<span><?= gp_e(gp_t('rules_test_verified')) ?></span><?= gp_tip('geo_verified') ?></label>

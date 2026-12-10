@@ -61,6 +61,12 @@ $orig_of = function ($key) use ($posted, $conflicts, $now_text) {
 	return $now_text($key);
 };
 
+// The secret still the placeholder: the guard forces the three enforce switches off whatever is saved (gv_cfg_load), so they are
+// disabled here with a note saying why (ui-audit F-2). A disabled box is not posted; its hidden present[] field is, and as its value
+// did not change, the save leaves it alone (gp_settings_read_post).
+$secret_unset = !is_string($cfg['secret'] ?? null) || ($cfg['secret'] ?? '') === '' || ($cfg['secret'] ?? '') === 'CHANGE_ME';
+$forced_off = $secret_unset ? array('enforce.block' => 1, 'enforce.challenge' => 1, 'enforce.ratelimit' => 1) : array();
+
 $lbl = function ($key) {
 	$k = 'lbl_' . str_replace('.', '_', $key);
 	$t = gp_t($k);
@@ -68,7 +74,7 @@ $lbl = function ($key) {
 };
 
 // Render one field. The control follows the whitelist type.
-$field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lbl) {
+$field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lbl, $forced_off) {
 	$spec = $rules[$key];
 	$type = $spec[0];
 	$text = $text_of($key);
@@ -82,7 +88,7 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 	<?php if ($type === 'bool'): ?>
 		<label class="gp-check" for="<?= gp_e($id) ?>">
 			<input type="hidden" name="present[<?= gp_e($key) ?>]" value="1">
-			<input type="checkbox" id="<?= gp_e($id) ?>" name="<?= gp_e($name) ?>" value="1" <?= $text === '1' ? 'checked' : '' ?>>
+			<input type="checkbox" id="<?= gp_e($id) ?>" name="<?= gp_e($name) ?>" value="1" <?= $text === '1' ? 'checked' : '' ?><?= isset($forced_off[$key]) ? ' disabled aria-describedby="set-secret-unset"' : '' ?>>
 			<span class="gp-set-label"><?= gp_e($lbl($key)) ?></span>
 			<?= gp_tip('set_' . str_replace('.', '_', $key), $key) ?>
 		</label>
@@ -115,8 +121,12 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 	<?php endif; ?>
 		<div class="gp-set-meta">
 			<code class="gp-prop-key"><?= gp_e($key) ?></code>
+			<?php // Where the value comes from (2026.11.50): the panel's settings file, with Reset next to it, or the config file. ?>
 			<?php if (array_key_exists($key, $overlay)): ?>
-			<span class="gp-badge gp-badge-info"><?= gp_e(gp_t('set_overridden')) ?></span>
+			<span class="gp-set-src" data-src="panel"><span class="gp-badge gp-badge-info"><?= gp_e(gp_t('set_overridden')) ?></span>
+				<button class="gp-btn gp-btn-quiet gp-btn-sm" type="submit" form="set-reset-form" name="key" value="<?= gp_e($key) ?>" aria-label="<?= gp_e(sprintf(gp_t('set_reset_field_label'), $lbl($key))) ?>" data-reset="<?= gp_e($key) ?>"><?= gp_e(gp_t('set_reset_field')) ?></button></span>
+			<?php else: ?>
+			<span class="gp-badge gp-badge-off" data-src="file"><?= gp_e(gp_t('set_src_file')) ?></span>
 			<?php endif; ?>
 			<?php if ($type === 'int' || $type === 'float'): ?>
 			<span><?= gp_e(gp_t('set_range')) ?>: <?= gp_e((string)$spec[1]) ?>–<?= gp_e((string)$spec[2]) ?></span>
@@ -133,11 +143,8 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 };
 ?>
 
-<div>
-	<h1 class="gp-page-title"><?= gp_e(gp_t('set_title')) ?></h1>
-	<p class="gp-page-sub"><?= gp_e(gp_t('set_no_ui')) ?>
-		<?php if (gp_acl_allows($role ?? 'admin', 'config_file', 'GET')): ?><a class="gp-link" href="index.php?r=config_file"><?= gp_e(gp_t('set_open_editor')) ?></a><?php endif; ?></p>
-</div>
+<?= gp_page_header(gp_t('set_title'), array('sub' => gp_t('set_no_ui') . ' ',
+	'sub_html' => gp_acl_allows($role ?? 'admin', 'config_file', 'GET') ? '<a class="gp-link" href="index.php?r=config_file">' . gp_e(gp_t('set_open_editor')) . '</a>' : '')) ?>
 
 
 <?php if ($errors): ?>
@@ -180,11 +187,18 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 		$tab_errors[$gid] = 0;
 		foreach ($g[2] as $k) { if (isset($errors[$k])) { $tab_errors[$gid]++; } }
 	}
-	gp_tabs_begin('set', $tab_labels, $tab_errors);
+	// A vertical sub-menu in four groups (ui-audit NAV-3); every #set-<id> hash is unchanged.
+	gp_tabs_begin('set', $tab_labels, $tab_errors, array(
+		'set_sub_protection' => array('enforce', 'limits', 'paths', 'network', 'bots'),
+		'set_sub_checks'     => array('tokens', 'strings', 'captcha'),
+		'set_sub_scoring'    => array('signals', 'holdout', 'analyzer'),
+		'set_sub_monitoring' => array('monitor', 'logs', 'geo'),
+	));
 	foreach ($groups as $gid => $g):
 		gp_tab_begin('set', $gid, $tab_labels[$gid]); ?>
 		<div class="gp-card">
 		<?php if ($g[1] !== ''): ?><p class="gp-help" style="margin-bottom:.75rem"><?= gp_e(gp_t($g[1])) ?></p><?php endif; ?>
+		<?php if ($gid === 'enforce' && $secret_unset): ?><div class="gp-note gp-note-strong" role="status" id="set-secret-unset" data-set="secret-unset" style="margin-bottom:.75rem"><?= gp_e(gp_t('set_secret_unset')) ?></div><?php endif; ?>
 		<?php if ($gid === 'logs'): $ls_now = gp_log_projection(); if (!empty($ls_now['avg_day'])): ?>
 		<p class="gp-note" id="set-log-projection"><?= gp_e(gp_t('ls_projected')) ?>: <strong><?= gp_e(gp_bytes($ls_now['projected'])) ?></strong> · <?= gp_e(sprintf(gp_t('ls_projected_avg'), gp_bytes($ls_now['avg_day']), gp_num($ls_now['retention_days']))) ?><?= !empty($ls_now['estimated']) ? ' · ' . gp_e(sprintf(gp_t('ls_projected_est'), gp_num($ls_now['estimated']))) : '' ?></p>
 		<?php endif; endif; ?>
@@ -212,6 +226,11 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 		<button class="gp-btn gp-btn-primary" type="submit"><?= gp_e(gp_t('save')) ?></button>
 		<span class="gp-help"><?= gp_e(gp_t('set_applies_guard')) ?></span>
 	</div>
+</form>
+
+<form id="set-reset-form" method="post" action="index.php?r=settings" hidden>
+	<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
+	<input type="hidden" name="action" value="reset">
 </form>
 
 <section class="gp-card" id="set-file-only">

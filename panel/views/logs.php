@@ -85,14 +85,14 @@ $chips = gp_filter_chips($f, array_map(function ($d) { return gp_t($d[0]); }, $f
 	<input type="hidden" name="r" value="logs">
 	<div class="gp-filters gp-filters-3">
 		<?php $day_iso = substr((string)($f['date'] ?? ''), 0, 4) . '-' . substr((string)($f['date'] ?? ''), 4, 2) . '-' . substr((string)($f['date'] ?? ''), 6, 2); ?>
-		<label class="gp-field">
-			<span class="gp-label"><?= gp_e(gp_t('logs_date')) ?><?= gp_tip('flt_date') ?></span>
-			<input class="gp-input gp-ltr" type="date" name="date" value="<?= gp_e($day_iso) ?>"<?= $dates ? ' min="' . gp_e(substr($dates[count($dates) - 1], 0, 4) . '-' . substr($dates[count($dates) - 1], 4, 2) . '-' . substr($dates[count($dates) - 1], 6, 2)) . '" max="' . gp_e(substr($dates[0], 0, 4) . '-' . substr($dates[0], 4, 2) . '-' . substr($dates[0], 6, 2)) . '"' : '' ?> data-logs="day">
-		</label>
-		<label class="gp-field">
-			<span class="gp-label"><?= gp_e(gp_t('logs_jump')) ?><?= gp_tip('logs_jump') ?></span>
-			<input class="gp-input gp-ltr" type="time" name="t" step="60" value="<?= gp_e((string)($jump ?? '')) ?>" placeholder="14:30" data-logs="jump">
-		</label>
+		<?php $gp_fid = gp_fid(); ?><div class="gp-field">
+			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('logs_date')) ?></label><?= gp_tip('flt_date') ?></span>
+			<input id="<?= gp_e($gp_fid) ?>" class="gp-input gp-ltr" type="date" name="date" value="<?= gp_e($day_iso) ?>"<?= $dates ? ' min="' . gp_e(substr($dates[count($dates) - 1], 0, 4) . '-' . substr($dates[count($dates) - 1], 4, 2) . '-' . substr($dates[count($dates) - 1], 6, 2)) . '" max="' . gp_e(substr($dates[0], 0, 4) . '-' . substr($dates[0], 4, 2) . '-' . substr($dates[0], 6, 2)) . '"' : '' ?> data-logs="day">
+		</div>
+		<?php $gp_fid = gp_fid(); ?><div class="gp-field">
+			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('logs_jump')) ?></label><?= gp_tip('logs_jump') ?></span>
+			<input id="<?= gp_e($gp_fid) ?>" class="gp-input gp-ltr" type="time" name="t" step="60" value="<?= gp_e((string)($jump ?? '')) ?>" placeholder="14:30" data-logs="jump">
+		</div>
 		<label class="gp-field">
 			<span class="gp-label"><?= gp_e(gp_t('logs_page_size')) ?></span>
 			<select class="gp-input gp-ltr" name="n" data-logs="size">
@@ -113,10 +113,10 @@ $chips = gp_filter_chips($f, array_map(function ($d) { return gp_t($d[0]); }, $f
 		<summary><?= gp_e(gp_t('logs_more_filters')) ?></summary>
 		<div class="gp-filters gp-filters-3">
 			<?php foreach (array('reason', 'botv', 'dev', 'tok', 'sh', 'wa', 'hold', 'asn', 'ipl', 'ipln') as $k) { echo $flt_field($k); } ?>
-			<label class="gp-field">
-				<span class="gp-label"><?= gp_e(gp_t('logs_score_min')) ?><?= gp_tip('flt_score') ?></span>
-				<input class="gp-input gp-ltr" type="number" name="sc_min" inputmode="numeric" value="<?= gp_e((string)($f['sc_min'] ?? '')) ?>">
-			</label>
+			<?php $gp_fid = gp_fid(); ?><div class="gp-field">
+				<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('logs_score_min')) ?></label><?= gp_tip('flt_score') ?></span>
+				<input id="<?= gp_e($gp_fid) ?>" class="gp-input gp-ltr" type="number" name="sc_min" inputmode="numeric" value="<?= gp_e((string)($f['sc_min'] ?? '')) ?>">
+			</div>
 			<label class="gp-field">
 				<span class="gp-label"><?= gp_e(gp_t('logs_score_max')) ?></span>
 				<input class="gp-input gp-ltr" type="number" name="sc_max" inputmode="numeric" value="<?= gp_e((string)($f['sc_max'] ?? '')) ?>">

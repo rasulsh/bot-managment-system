@@ -159,38 +159,38 @@ gp_tab_begin('ipl', 'lists', $it['lists']);
 	<fieldset class="gp-section">
 		<legend class="gp-label"><?= gp_e(gp_t('ipl_sec_details')) ?></legend>
 		<div class="gp-grid-2">
-			<label class="gp-field">
-				<span class="gp-label"><?= gp_e(gp_t('ipl_f_name')) ?><?= gp_tip('ipl_name') ?></span>
-				<input class="gp-input" type="text" name="name" maxlength="80" value="<?= gp_e($form['name']) ?>">
+			<?php $gp_fid = gp_fid(); ?><div class="gp-field">
+				<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('ipl_f_name')) ?></label><?= gp_tip('ipl_name') ?></span>
+				<input id="<?= gp_e($gp_fid) ?>" class="gp-input" type="text" name="name" maxlength="80" value="<?= gp_e($form['name']) ?>">
 				<?php if (isset($errors['name'])): ?><span class="gp-error" role="alert"><?= gp_e(gp_t('ipl_err_name')) ?></span><?php endif; ?>
-			</label>
-			<label class="gp-field">
-				<span class="gp-label"><?= gp_e(gp_t('ipl_f_type')) ?><?= gp_tip('ipl_type') ?></span>
+			</div>
+			<?php $gp_fid = gp_fid(); ?><div class="gp-field">
+				<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('ipl_f_type')) ?></label><?= gp_tip('ipl_type') ?></span>
 				<?php if ($form['id'] !== ''): ?>
-				<input class="gp-input" type="text" value="<?= gp_e(gp_t('ipl_type_' . $form['type'])) ?>" disabled>
+				<input id="<?= gp_e($gp_fid) ?>" class="gp-input" type="text" value="<?= gp_e(gp_t('ipl_type_' . $form['type'])) ?>" disabled>
 				<?php else: ?>
-				<select class="gp-input" name="type">
+				<select id="<?= gp_e($gp_fid) ?>" class="gp-input" name="type">
 					<option value="block"<?= $sel($form['type'], 'block') ?>><?= gp_e(gp_t('ipl_type_block')) ?></option>
 					<option value="allow"<?= $sel($form['type'], 'allow') ?>><?= gp_e(gp_t('ipl_type_allow')) ?></option>
 				</select>
 				<?php endif; ?>
 				<span class="gp-help"><?= gp_e(gp_t('ipl_h_type_' . $form['type'])) ?></span>
-			</label>
-			<label class="gp-field">
-				<span class="gp-label"><?= gp_e(gp_t('ipl_f_mode')) ?><?= gp_tip('ipl_mode') ?></span>
-				<select class="gp-input" name="mode">
+			</div>
+			<?php $gp_fid = gp_fid(); ?><div class="gp-field">
+				<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('ipl_f_mode')) ?></label><?= gp_tip('ipl_mode') ?></span>
+				<select id="<?= gp_e($gp_fid) ?>" class="gp-input" name="mode">
 					<option value="monitor"<?= $sel($form['mode'], 'monitor') ?>><?= gp_e(gp_t('rules_mode_monitor')) ?></option>
 					<option value="enforce"<?= $sel($form['mode'], 'enforce') ?>><?= gp_e(gp_t('rules_mode_enforce')) ?></option>
 				</select>
 				<span class="gp-help"><?= gp_e(gp_t('ipl_h_mode')) ?></span>
-			</label>
+			</div>
 			<div class="gp-field">
 				<label class="gp-check"><input type="checkbox" name="enabled" value="1"<?= !empty($form['enabled']) ? ' checked' : '' ?>><span><?= gp_e(gp_t('ipl_f_enabled')) ?></span><?= gp_tip('ipl_enabled') ?></label>
 			</div>
-			<label class="gp-field">
-				<span class="gp-label"><?= gp_e(gp_t('ipl_f_note')) ?><?= gp_tip('ipl_note') ?></span>
-				<input class="gp-input" type="text" name="note" maxlength="200" value="<?= gp_e($form['note']) ?>">
-			</label>
+			<?php $gp_fid = gp_fid(); ?><div class="gp-field">
+				<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('ipl_f_note')) ?></label><?= gp_tip('ipl_note') ?></span>
+				<input id="<?= gp_e($gp_fid) ?>" class="gp-input" type="text" name="note" maxlength="200" value="<?= gp_e($form['note']) ?>">
+			</div>
 		</div>
 	</fieldset>
 	<fieldset class="gp-section">
@@ -209,19 +209,19 @@ gp_tab_begin('ipl', 'lists', $it['lists']);
 			<?php endforeach; ?>
 		</fieldset>
 		<?php endif; ?>
-		<label class="gp-field">
-			<span class="gp-label"><?= gp_e(gp_t('ipl_f_text')) ?><?= gp_tip('ipl_text') ?></span>
-			<textarea class="gp-textarea gp-ltr" name="text" rows="<?= $form['id'] !== '' && !empty($form['text']) ? 14 : 8 ?>" spellcheck="false" placeholder="203.0.113.0/24&#10;2001:db8::/32&#10;198.51.100.7"><?= gp_e((string)($form['text'] ?? '')) ?></textarea>
+		<?php $gp_fid = gp_fid(); ?><div class="gp-field">
+			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('ipl_f_text')) ?></label><?= gp_tip('ipl_text') ?></span>
+			<textarea id="<?= gp_e($gp_fid) ?>" class="gp-textarea gp-ltr" name="text" rows="<?= $form['id'] !== '' && !empty($form['text']) ? 14 : 8 ?>" spellcheck="false" placeholder="203.0.113.0/24&#10;2001:db8::/32&#10;198.51.100.7"><?= gp_e((string)($form['text'] ?? '')) ?></textarea>
 			<?php if ($form['id'] !== ''): ?><span class="gp-help"><?= gp_e(gp_t('ipl_h_text_edit')) ?></span><?php endif; ?>
 			<span class="gp-help"><?= gp_e(gp_t('ipl_h_expires')) ?></span>
 			<?php if (isset($errors['text'])): ?><span class="gp-error" role="alert"><?= gp_e(gp_t('ipl_err_' . $errors['text'])) ?></span><?php endif; ?>
-		</label>
-		<label class="gp-field">
-			<span class="gp-label"><?= gp_e(gp_t('ipl_f_file')) ?><?= gp_tip('ipl_file') ?></span>
-			<input class="gp-input" type="file" name="file" accept=".txt,.csv,.lst,.list">
+		</div>
+		<?php $gp_fid = gp_fid(); ?><div class="gp-field">
+			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('ipl_f_file')) ?></label><?= gp_tip('ipl_file') ?></span>
+			<input id="<?= gp_e($gp_fid) ?>" class="gp-input" type="file" name="file" accept=".txt,.csv,.lst,.list">
 			<span class="gp-help"><?= $limit > 0 ? gp_e(gp_t('geo_upload_limit')) . ': ' . gp_e($mb($limit)) . '. ' : '' ?><?= gp_e(gp_t('ipl_upload_sftp')) ?></span>
 			<?php if (isset($errors['file'])): ?><span class="gp-error" role="alert"><?= gp_e(gp_t('ipl_up_toobig')) ?></span><?php endif; ?>
-		</label>
+		</div>
 		<div class="gp-field">
 			<label class="gp-check"><input type="checkbox" name="force" value="1"<?= !empty($form['force']) ? ' checked' : '' ?> data-ipl="force"><span><?= gp_e(gp_t('ipl_f_force')) ?></span><?= gp_tip('ipl_force') ?></label>
 			<span class="gp-help"><?= gp_e(gp_t('ipl_h_force')) ?></span>
@@ -320,10 +320,10 @@ gp_tab_begin('ipl', 'lists', $it['lists']);
 	<input type="hidden" name="r" value="iplists">
 	<div class="gp-card-title"><?= gp_e(gp_t('ipl_tester')) ?></div>
 	<p class="gp-help"><?= gp_e(gp_t('ipl_tester_help')) ?></p>
-	<label class="gp-field">
-		<span class="gp-label"><?= gp_e(gp_t('rules_test_ip')) ?><?= gp_tip('ipl_ip') ?></span>
-		<input class="gp-input gp-ltr" type="text" name="ip" value="<?= gp_e($test_ip) ?>" placeholder="203.0.113.7" spellcheck="false">
-	</label>
+	<?php $gp_fid = gp_fid(); ?><div class="gp-field">
+		<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('rules_test_ip')) ?></label><?= gp_tip('ipl_ip') ?></span>
+		<input id="<?= gp_e($gp_fid) ?>" class="gp-input gp-ltr" type="text" name="ip" value="<?= gp_e($test_ip) ?>" placeholder="203.0.113.7" spellcheck="false">
+	</div>
 	<div class="gp-row-head"><button class="gp-btn gp-btn-primary" type="submit" name="test" value="1"><?= gp_e(gp_t('rules_test_run')) ?></button></div>
 	<?php if ($test_ran && $test === null): ?>
 	<div class="gp-note gp-note-strong" role="alert"><?= gp_e(gp_t('geo_bad_ip')) ?></div>

@@ -224,12 +224,44 @@ function gp_tip($key, $tech = '') {
 // Open a tab group. $tabs: id => label. $errors: id => number of errors in that tab.
 // The tab with the first error opens on load (and every tab with errors gets a badge);
 // otherwise the URL hash (#<group>-<tab>) or the first tab.
-function gp_tabs_begin($group, array $tabs, array $errors = array()) {
+// $side (2026.11.50, ui-audit NAV-3): a vertical sub-menu in headed groups instead of a wrapping strip: lang key of the group heading =>
+// list of tab ids, in order (the tabs are drawn in that order). From 1024 px the menu stands left of the panels; below, a <select> with
+// the same groups replaces it. The tab ids, and so the URL hashes (#<group>-<tab>), do not change.
+function gp_tabs_begin($group, array $tabs, array $errors = array(), array $side = array()) {
 	$open = '';
 	foreach ($tabs as $id => $label) { if (!empty($errors[$id])) { $open = $id; break; } }
-	echo '<div class="gp-tabs" data-tabs="' . gp_e($group) . '"' . ($open !== '' ? ' data-open="' . gp_e($open) . '"' : '') . '>';
-	echo '<div class="gp-tablist" role="tablist" aria-label="' . gp_e(gp_t('tabs_label')) . '">';
-	foreach ($tabs as $id => $label) {
+	echo '<div class="gp-tabs' . ($side ? ' gp-tabs-side' : '') . '" data-tabs="' . gp_e($group) . '"' . ($open !== '' ? ' data-open="' . gp_e($open) . '"' : '') . '>';
+	$order = array();
+	if ($side) {
+		echo '<select class="gp-input gp-tabselect" data-tabselect aria-label="' . gp_e(gp_t('set_section_pick')) . '">';
+		foreach ($side as $gkey => $ids) {
+			echo '<optgroup label="' . gp_e(gp_t($gkey)) . '">';
+			foreach ($ids as $id) {
+				if (!isset($tabs[$id])) { continue; }
+				$n = isset($errors[$id]) ? (int)$errors[$id] : 0;
+				echo '<option value="' . gp_e($id) . '">' . gp_e($tabs[$id] . ($n > 0 ? ' (' . $n . ')' : '')) . '</option>';
+			}
+			echo '</optgroup>';
+		}
+		echo '</select>';
+	}
+	echo '<div class="gp-tablist" role="tablist" aria-label="' . gp_e(gp_t('tabs_label')) . '"' . ($side ? ' aria-orientation="vertical"' : '') . '>';
+	if ($side) {
+		foreach ($side as $gkey => $ids) {
+			$order[] = array('h', gp_t($gkey));
+			foreach ($ids as $id) { if (isset($tabs[$id])) { $order[] = array('t', $id); } }
+		}
+		foreach ($tabs as $id => $label) {                         // a tab missing from the groups is still drawn, last
+			$in = false;
+			foreach ($side as $ids) { if (in_array($id, $ids, true)) { $in = true; break; } }
+			if (!$in) { $order[] = array('t', $id); }
+		}
+	} else {
+		foreach ($tabs as $id => $label) { $order[] = array('t', $id); }
+	}
+	foreach ($order as $o) {
+		if ($o[0] === 'h') { echo '<p class="gp-tabgroup-h" role="presentation">' . gp_e($o[1]) . '</p>'; continue; }
+		$id = $o[1]; $label = $tabs[$id];
 		$n = isset($errors[$id]) ? (int)$errors[$id] : 0;
 		echo '<button type="button" class="gp-tab" role="tab" id="tab-' . gp_e($group . '-' . $id) . '" data-tab="' . gp_e($id)
 			. '" aria-controls="panel-' . gp_e($group . '-' . $id) . '" aria-selected="false" tabindex="-1">' . gp_e($label);
@@ -246,3 +278,98 @@ function gp_tab_begin($group, $id, $label) {
 
 function gp_tab_end() { echo '</section>'; }
 function gp_tabs_end() { echo '</div>'; }
+
+// --------------------------------------------------------------------------
+// Render helpers (Round 8 P1, 2026.11.50). docs/design-system.md describes each one with its markup. Every helper escapes what it
+// prints; arguments named *_html are already-safe markup the caller built (another helper's output, gp_tip(), a form control).
+// --------------------------------------------------------------------------
+
+// A unique id for a form control on this page: fld-1, fld-2, ... (or <prefix>-N). A <label for> needs one, and a field drawn in a loop
+// gets a new one each time.
+function gp_fid($prefix = 'fld') {
+	static $n = 0;
+	$prefix = preg_match('/^[a-z][a-z0-9-]{0,30}$/', (string)$prefix) ? (string)$prefix : 'fld';
+	return $prefix . '-' . (++$n);
+}
+
+// One form field: the label (a real <label for>, so clicking it focuses the control and the control has an accessible name), the help
+// button NEXT to the label, never inside it (a <label> names its first labelable descendant: a help button inside took the label for
+// itself, ui-audit RA-5), the control, a help line and the error under the field.
+//   $id            the control's id (the control in $control_html must carry it)
+//   $label         plain text
+//   $control_html  the <input>, <select> or <textarea>
+//   $opt           tip: gp_tip key, tech: config key shown in the tip, help: plain text, error: plain text, class: extra class on the wrapper
+function gp_field($id, $label, $control_html, array $opt = array()) {
+	$err = isset($opt['error']) ? (string)$opt['error'] : '';
+	$h = '<div class="gp-field' . (!empty($opt['class']) ? ' ' . gp_e($opt['class']) : '') . ($err !== '' ? ' gp-field-invalid' : '') . '">'
+		. '<span class="gp-label"><label for="' . gp_e($id) . '">' . gp_e($label) . '</label>'
+		. (!empty($opt['tip']) ? gp_tip($opt['tip'], isset($opt['tech']) ? (string)$opt['tech'] : '') : '') . '</span>'
+		. $control_html;
+	if (!empty($opt['help'])) { $h .= '<span class="gp-help">' . gp_e($opt['help']) . '</span>'; }
+	if ($err !== '') { $h .= '<span class="gp-error" role="alert">' . gp_e($err) . '</span>'; }
+	return $h . '</div>';
+}
+
+// A button or a link that looks like one. Kinds (one scheme on every page, ui-audit UX-3 / UX-4):
+//   primary    the page's main forward action: at most ONE per view
+//   secondary  everything else (Filter, Test, Cancel, Export ...)
+//   danger     destructive or protection-lowering actions only (Delete, Pause all protection, Empty the list)
+//   quiet      low-emphasis actions inside rows and cards
+// $opt: href (a link instead of a button), type (submit | button, default submit), name, value, size (sm), attrs (array of extra
+// attribute => value pairs, escaped), form (the id of the form a button belongs to).
+function gp_button($label, $kind = 'secondary', array $opt = array()) {
+	$cls = array('primary' => 'gp-btn-primary', 'secondary' => 'gp-btn-ghost', 'danger' => 'gp-btn-danger', 'quiet' => 'gp-btn-quiet');
+	$c = 'gp-btn ' . (isset($cls[$kind]) ? $cls[$kind] : $cls['secondary']) . (!empty($opt['size']) && $opt['size'] === 'sm' ? ' gp-btn-sm' : '');
+	$a = '';
+	foreach (array('name', 'value', 'form') as $k) { if (isset($opt[$k])) { $a .= ' ' . $k . '="' . gp_e((string)$opt[$k]) . '"'; } }
+	foreach ((isset($opt['attrs']) && is_array($opt['attrs']) ? $opt['attrs'] : array()) as $k => $v) {
+		if (preg_match('/^[a-z][a-z0-9-]*$/', (string)$k)) { $a .= ' ' . $k . '="' . gp_e((string)$v) . '"'; }
+	}
+	if (isset($opt['href'])) { return '<a class="' . $c . '" href="' . gp_e((string)$opt['href']) . '"' . $a . '>' . gp_e($label) . '</a>'; }
+	$type = (isset($opt['type']) && $opt['type'] === 'button') ? 'button' : 'submit';
+	return '<button class="' . $c . '" type="' . $type . '"' . $a . '>' . gp_e($label) . '</button>';
+}
+
+// A message box. $kind: ok | warn | error | info. Errors are role=alert (read out at once), the others role=status.
+function gp_alert($kind, $text, array $opt = array()) {
+	$k = in_array($kind, array('ok', 'warn', 'error', 'info'), true) ? $kind : 'info';
+	return '<div class="gp-flash gp-flash-' . $k . '" role="' . ($k === 'error' ? 'alert' : 'status') . '"'
+		. (!empty($opt['id']) ? ' id="' . gp_e($opt['id']) . '"' : '') . '>' . gp_e($text) . (isset($opt['action_html']) ? ' ' . $opt['action_html'] : '') . '</div>';
+}
+
+// An empty list or page: what is missing, why it matters, and the next step (a button or link, optional).
+function gp_empty_state($title, $text = '', $action_html = '') {
+	return '<div class="gp-empty" data-empty>' . '<p class="gp-empty-title">' . gp_e($title) . '</p>'
+		. ($text !== '' ? '<p class="gp-empty-text">' . gp_e($text) . '</p>' : '') . ($action_html !== '' ? '<div class="gp-empty-act">' . $action_html . '</div>' : '') . '</div>';
+}
+
+// A breadcrumb trail above the h1 of a sub-page. $items: list of array(label, href); the last item is the current page (no link,
+// aria-current). Returns '' for fewer than two items.
+function gp_breadcrumbs(array $items) {
+	if (count($items) < 2) { return ''; }
+	$h = '<nav class="gp-crumbs" aria-label="' . gp_e(gp_t('crumbs_label')) . '"><ol>';
+	$last = count($items) - 1;
+	foreach (array_values($items) as $i => $it) {
+		$label = (string)($it[0] ?? '');
+		$h .= '<li>' . ($i === $last || empty($it[1]) ? '<span' . ($i === $last ? ' aria-current="page"' : '') . '>' . gp_e($label) . '</span>'
+			: '<a href="' . gp_e((string)$it[1]) . '">' . gp_e($label) . '</a>') . '</li>';
+	}
+	return $h . '</ol></nav>';
+}
+
+// The page header: breadcrumbs (optional), the h1, one plain sentence of purpose, a grey meta line (a file, a path, a docs link: the
+// technical part, ui-audit UX-5) and the page's actions on the right. After it the layout draws the role banner (UX-14).
+//   $opt: crumbs (gp_breadcrumbs items), sub (plain text), sub_html (markup after sub), meta_html, actions_html, after_html (a full-width
+//   row under the title, e.g. the message of a header action), id, class
+function gp_page_header($title, array $opt = array()) {
+	$h = '<header class="gp-phead' . (!empty($opt['class']) ? ' ' . gp_e($opt['class']) : '') . '"' . (!empty($opt['id']) ? ' id="' . gp_e($opt['id']) . '"' : '') . ' data-page-header>'
+		. (!empty($opt['crumbs']) ? gp_breadcrumbs($opt['crumbs']) : '')
+		. '<div class="gp-phead-row"><div class="gp-phead-text"><h1 class="gp-page-title">' . gp_e($title) . '</h1>';
+	if (!empty($opt['sub']) || !empty($opt['sub_html'])) {
+		$h .= '<p class="gp-page-sub">' . (!empty($opt['sub']) ? gp_e($opt['sub']) : '') . (!empty($opt['sub_html']) ? $opt['sub_html'] : '') . '</p>';
+	}
+	if (!empty($opt['meta_html'])) { $h .= '<p class="gp-page-meta">' . $opt['meta_html'] . '</p>'; }
+	$h .= '</div>' . (!empty($opt['actions_html']) ? '<div class="gp-phead-act">' . $opt['actions_html'] . '</div>' : '') . '</div>'
+		. (!empty($opt['after_html']) ? $opt['after_html'] : '') . '</header>';
+	return $h . '<!--gp-after-header-->';
+}

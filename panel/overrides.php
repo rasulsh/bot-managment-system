@@ -40,8 +40,11 @@ function gp_override_ttl_from_post(array $post) {
 
 // The time chooser: the presets plus a custom value in minutes. $selected is the preset shown first.
 function gp_override_ttl_fields($selected = 3600, $select_name = 'ttl', $compact = false) {
-	$h = ($compact ? '' : '<span class="gp-label">' . gp_e(gp_t('id_ttl')) . gp_tip('ovr_ttl') . '</span>')
-		. '<div class="gp-fgroup"><select class="gp-input" name="' . gp_e($select_name) . '">';
+	// The select has its own <label for> (the help button sits next to it, not inside it: ui-audit RA-5); the compact row form names it
+	// with aria-label.
+	$sid = gp_fid('ttl');
+	$h = ($compact ? '' : '<span class="gp-label"><label for="' . $sid . '">' . gp_e(gp_t('id_ttl')) . '</label>' . gp_tip('ovr_ttl') . '</span>')
+		. '<div class="gp-fgroup"><select class="gp-input" id="' . $sid . '" name="' . gp_e($select_name) . '"' . ($compact ? ' aria-label="' . gp_e(gp_t('id_ttl')) . '"' : '') . '>';
 	foreach (gp_override_presets() as $p) {
 		$h .= '<option value="' . (int)$p . '"' . ((int)$p === (int)$selected ? ' selected' : '') . '>' . gp_e(gp_override_ttl_label($p)) . '</option>';
 	}

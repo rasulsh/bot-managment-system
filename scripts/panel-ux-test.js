@@ -21,9 +21,10 @@ if (!BASE || !USER || !PASS) { console.error('Usage: node panel-ux-test.js BASE_
 const ROOT = BASE.replace(/\/$/, '') + '/' + (PANEL || '/panel').replace(/^\/|\/$/g, '') + '/index.php';
 const ORIGIN = new URL(BASE).origin;
 const VIEWS = [{ name: 'phone390', width: 390, height: 844, phone: true }, { name: 'phone360', width: 360, height: 740, phone: true }, { name: 'desktop', width: 1600, height: 1000, phone: false }];
-// The menu in five groups (2026.11.45): Overview, Traffic, Protection, Learning, System. "exempt" is the Never-check list (a link to a Settings tab).
-const MENU = ['dashboard', 'live', 'logs', 'identity', 'rules', 'iplists', 'overrides', 'exempt', 'models', 'replay', 'labels', 'jobs', 'update', 'settings', 'geo', 'users', 'audit', 'account', 'config_file'];
-const GROUPS = ['Overview', 'Traffic', 'Protection', 'Learning', 'System'];
+// The menu in seven groups (2026.11.50, Round 8 P1, decision D6; fixed from now on). "exempt" is the Never-check list (a link to a
+// Settings section). GeoIP moved to Protection; Settings and People are groups of their own.
+const MENU = ['dashboard', 'live', 'logs', 'identity', 'rules', 'iplists', 'overrides', 'exempt', 'geo', 'models', 'replay', 'labels', 'settings', 'config_file', 'jobs', 'update', 'audit', 'users', 'account'];
+const GROUPS = ['Overview', 'Traffic', 'Protection', 'Learning', 'Settings', 'System', 'People'];
 const PAGES = ['dashboard', 'logs', 'live&minutes=60', 'identity&id=203.0.113.5', 'overrides', 'rules', 'rules&new=1', 'geo', 'iplists', 'iplists&edit=hosting-ranges', 'iplists&list=hosting-ranges', 'replay', 'models', 'labels', 'settings', 'config_file', 'jobs', 'audit', 'update', 'users', 'account'];
 let failed = 0;
 const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } else { failed++; console.log('FAIL  ' + name + (extra ? ' (' + extra + ')' : '')); } };
@@ -56,7 +57,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		});
 		if (v.phone) {
 			check(T('bottom bar: Dashboard, Live, Log, Decisions and More, in that order'), bar.vis && bar.items.map((i) => i.t.replace(/^\S+\s+/, '')).join('|') === 'Dashboard|Live|Log|Decisions|More', JSON.stringify(bar.items));
-			check(T('the sheet shows the same five groups as the side menu'), JSON.stringify(bar.sheetGroups) === JSON.stringify(GROUPS), JSON.stringify(bar.sheetGroups));
+			check(T('the sheet shows the same seven groups as the side menu'), JSON.stringify(bar.sheetGroups) === JSON.stringify(GROUPS), JSON.stringify(bar.sheetGroups));
 			check(T('bottom bar: every item is at least 40 px wide and 40 px high and inside the screen'), bar.items.length === 5 && bar.items.every((i) => i.w >= 40 && i.h >= 40 && i.r <= bar.vw + 1), JSON.stringify(bar.items));
 			check(T('the side menu is not shown on a phone, so the sheet is the only way to the other pages'), !bar.sideVisible && bar.sheetLinks.length > 0);
 			check(T('the sheet lists every page of the side menu, in the same order'), JSON.stringify(bar.sheetLinks) === JSON.stringify(bar.sideLinks) && bar.sheetLinks.length === MENU.length, JSON.stringify([bar.sheetLinks.length, bar.sideLinks.length]));
@@ -81,7 +82,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			check(T('on a page outside the bar (Settings) More is the active item and the sheet marks Settings'), await page.evaluate(() => document.querySelector('.gp-bottom-more > summary').classList.contains('gp-nav-active') && document.querySelector('.gp-more-link[data-more-item=settings]').classList.contains('gp-nav-active')));
 		} else {
 			check(T('the side menu is shown and the bottom bar is not'), bar.sideVisible && !bar.vis && bar.sideLinks.length === MENU.length);
-			check(T('the side menu has five groups with headings, the pages in the agreed order'), JSON.stringify(bar.sideGroups) === JSON.stringify(GROUPS) && JSON.stringify(bar.sideKeys) === JSON.stringify(MENU), JSON.stringify([bar.sideGroups, bar.sideKeys]));
+			check(T('the side menu has seven groups with headings, the pages in the agreed order'), JSON.stringify(bar.sideGroups) === JSON.stringify(GROUPS) && JSON.stringify(bar.sideKeys) === JSON.stringify(MENU), JSON.stringify([bar.sideGroups, bar.sideKeys]));
 			check(T('Never-check list opens the Settings tab that holds the exemptions'), bar.sideLinks.indexOf('index.php?r=settings#set-paths') !== -1);
 		}
 
@@ -368,6 +369,77 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				const onPage = await pathsOnPage();
 				check(T('Request log, an older page: Export CSV has that page, not the newest (FL-1)'), JSON.stringify(await csvPaths(await page.getAttribute('[data-logs=export]', 'href'))) === JSON.stringify(onPage), String(onPage.length));
 			}
+		}
+		// ------------------------------------------------------------------------------------------------ 2026.11.50 (P1)
+		if (v.phone) {
+			// RA-6: Tab through the Settings form on a phone: the focused control is never hidden behind the fixed bottom bar or the
+			// sticky Save bar (WCAG 2.4.11).
+			await page.goto(ROOT + '?r=settings#set-analyzer');
+			await page.focus('[data-tabs=set] > [data-tabselect]');
+			const hiddenStops = [];
+			for (let i = 0; i < 40; i++) {
+				await page.keyboard.press('Tab');
+				const f = await page.evaluate(() => {
+					const e = document.activeElement; if (!e || e === document.body || !e.closest('main')) { return null; }
+					const r = e.getBoundingClientRect(), nav = document.querySelector('.gp-bottomnav'), bar = document.querySelector('.gp-savebar');
+					const navTop = nav ? nav.getBoundingClientRect().top : window.innerHeight;
+					const inBar = bar && bar.contains(e); const barTop = bar && !inBar ? bar.getBoundingClientRect().top : navTop;
+					const topbar = document.querySelector('.gp-topbar'); const tb = topbar ? topbar.getBoundingClientRect().bottom : 0;
+					return { n: e.name || e.id || e.tagName, hidden: r.top >= Math.min(navTop, barTop) - 1 || r.bottom <= tb + 1 };
+				});
+				if (f && f.hidden) { hiddenStops.push(f.n); }
+			}
+			check(T('Settings, 40 Tab stops on a phone: no focused control is hidden behind the bottom bar, the Save bar or the top bar (RA-6)'), hiddenStops.length === 0, hiddenStops.join(', '));
+		} else {
+			// RA-7: the skip link is the first Tab stop and moves focus to the content
+			await page.goto(ROOT + '?r=dashboard');
+			await page.keyboard.press('Tab');
+			const skip = await page.evaluate(() => { const e = document.activeElement; const r = e.getBoundingClientRect(); return { cls: e.className, href: e.getAttribute('href'), visible: r.top >= 0 && r.height > 0 }; });
+			await page.keyboard.press('Enter');
+			const afterSkip = await page.evaluate(() => (document.activeElement || {}).id || '');
+			check(T('the first Tab stop is "Skip to content", visible while focused, and it moves focus to the main content (RA-7)'), /gp-skip/.test(skip.cls) && skip.href === '#main' && skip.visible && afterSkip === 'main', JSON.stringify([skip, afterSkip]));
+			// NAV-1: the Never-check list item is the highlighted one while its Settings section is open
+			await page.goto(ROOT + '?r=settings#set-paths');
+			const nav1 = async () => page.evaluate(() => ({ ex: document.querySelector('[data-nav=exempt]').classList.contains('gp-nav-active'), st: document.querySelector('[data-nav=settings]').classList.contains('gp-nav-active'),
+				cur: (document.querySelector('.gp-sidenav [aria-current=page]') || {}).getAttribute ? document.querySelector('.gp-sidenav [aria-current=page]').getAttribute('data-nav') : '' }));
+			const n1 = await nav1();
+			await page.click('[data-tabs=set] [role=tab][data-tab=enforce]');
+			const n2 = await nav1();
+			check(T('Never-check list is the highlighted menu item on #set-paths, Settings on any other section (NAV-1)'), n1.ex && !n1.st && n1.cur === 'exempt' && !n2.ex && n2.st && n2.cur === 'settings', JSON.stringify([n1, n2]));
+			// NAV-2: a link to a field inside a closed section opens that section and shows the field
+			await page.goto(ROOT + '?r=settings&nav2=1#f-challenge-observe_tokens');
+			await page.waitForTimeout(200);
+			const n3 = await page.evaluate(() => { const e = document.getElementById('f-challenge-observe_tokens'); const r = e.getBoundingClientRect();
+				return { tab: document.querySelector('[data-tabs=set] > .gp-tablist > [aria-selected=true]').getAttribute('data-tab'), shown: !!e.offsetParent, inView: r.top >= 0 && r.bottom <= window.innerHeight }; });
+			check(T('a link to a field in a closed Settings section opens that section and scrolls the field into view (NAV-2)'), n3.tab === 'tokens' && n3.shown && n3.inView, JSON.stringify(n3));
+			// NAV-11: an unknown page is a 404 inside the layout
+			const r404 = await page.goto(ROOT + '?r=no-such-page');
+			const p404 = await page.evaluate(() => ({ h1: (document.querySelector('main h1') || {}).innerText, menu: !!document.querySelector('.gp-sidenav'), btn: !!document.querySelector('main a.gp-btn-primary[href="index.php?r=dashboard"]') }));
+			check(T('an unknown page answers 404 with "Page not found" inside the layout, and a way back to the dashboard (NAV-11)'), r404 && r404.status() === 404 && p404.h1 === 'Page not found' && p404.menu && p404.btn, JSON.stringify([r404 && r404.status(), p404]));
+			// F-2: the guard secret is the placeholder here, so the three enforce switches are disabled with the reason next to them
+			await page.goto(ROOT + '?r=settings#set-enforce');
+			const f2 = await page.evaluate(() => ({ note: !!document.querySelector('[data-panel=enforce] [data-set=secret-unset]'),
+				dis: ['f-enforce-block', 'f-enforce-challenge', 'f-enforce-ratelimit'].map((id) => document.getElementById(id).disabled), other: document.getElementById('f-challenge-gate_post').disabled }));
+			check(T('Settings with the placeholder secret: a note on Protection, and Block / Browser check / Rate limit disabled, other switches not (F-2)'), f2.note && f2.dis.every(Boolean) && !f2.other, JSON.stringify(f2));
+			// Field source and Reset next to the field: save one value, it says "Set in the panel" with Reset; Reset puts it back to the file
+			await page.goto(ROOT + '?r=settings#set-analyzer');
+			const src = async (id) => page.evaluate((i) => { const b = document.getElementById(i).closest('.gp-set').querySelector('[data-src]'); return b ? b.getAttribute('data-src') : ''; }, id);
+			const fileCount = await page.locator('[data-src=file]').count();
+			const before = await src('f-analyzer-snapshot_days');
+			const sdv = await page.inputValue('#f-analyzer-snapshot_days');
+			await page.fill('#f-analyzer-snapshot_days', String(Number(sdv) === 2 ? 3 : 2));
+			await Promise.all([page.waitForNavigation(), page.click('.gp-savebar button[type=submit]')]);
+			await page.goto(ROOT + '?r=settings&src=1#set-analyzer');
+			const afterSave = await src('f-analyzer-snapshot_days');
+			const resetBtn = page.locator('[data-reset="analyzer.snapshot_days"]');
+			const resetName = await resetBtn.getAttribute('aria-label');
+			await Promise.all([page.waitForNavigation(), resetBtn.click()]);
+			await page.goto(ROOT + '?r=settings&src=2#set-analyzer');
+			const afterReset = await src('f-analyzer-snapshot_days');
+			check(T('Settings: every field says where its value comes from; a saved one says "Set in the panel" with Reset next to it, and Reset returns it to the config file'),
+				fileCount > 50 && before === 'file' && afterSave === 'panel' && /Reset .* to the config file value/.test(resetName || '') && afterReset === 'file' && (await page.inputValue('#f-analyzer-snapshot_days')) === sdv,
+				JSON.stringify([fileCount, before, afterSave, resetName, afterReset]));
+			if (SHOTS) { await page.screenshot({ path: SHOTS + '/p1-settings-desktop.png' }); }
 		}
 		await ctx.close();
 	}

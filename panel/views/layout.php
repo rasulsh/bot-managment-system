@@ -26,6 +26,7 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>&#128737;</text></svg>">
 </head>
 <body class="gp-body"<?= (!empty($user) && ($role ?? '') !== 'admin') ? ' data-readonly="1"' : '' ?>>
+<a class="gp-skip" href="#main"><?= gp_e(gp_t('skip_to_content')) ?></a>
 
 <?php if (!empty($user)): ?>
 <header class="gp-topbar">
@@ -49,26 +50,27 @@
 <div class="gp-shell">
 	<nav class="gp-sidenav" aria-label="<?= gp_e(gp_t('app_sub')) ?>">
 		<?php
-		// The menu in five groups. Each item: route => array(label key, icon, ACL route, href). The labels changed in 2026.11.45; the routes
-		// (?r=...) did not. "Never-check list" is a shortcut to the Settings tab that holds the exemptions (same page, same permission).
+		// The menu in seven groups (2026.11.50, Round 8 P1: ui-audit.md NAV-7, decision D6; it stays fixed after this). Each item:
+		// route => array(label key, icon, ACL route, href, extra class). The routes (?r=...) and hashes are unchanged. "Never-check list" is
+		// a shortcut to the Settings section that holds the exemptions (same page, same permission). Every item has its own icon (NAV-10).
 		$gp_groups = array(
 			'nav_g_overview'   => array('dashboard' => array('nav_dashboard', '&#9632;')),
 			'nav_g_traffic'    => array('live' => array('nav_live', '&#9654;'), 'logs' => array('nav_logs', '&#9776;'), 'identity' => array('id_title', '&#9678;')),
 			'nav_g_protection' => array('rules' => array('nav_rules', '&#9888;'), 'iplists' => array('nav_iplists', '&#9783;'), 'overrides' => array('nav_overrides', '&#9873;'),
-				'exempt' => array('nav_exempt', '&#10003;', 'settings', 'index.php?r=settings#set-paths')),
+				'exempt' => array('nav_exempt', '&#10003;', 'settings', 'index.php?r=settings#set-paths'), 'geo' => array('nav_geo', '&#9737;')),
 			'nav_g_learning'   => array('models' => array('nav_models', '&#9707;'), 'replay' => array('nav_replay', '&#8644;'), 'labels' => array('nav_labels', '&#9998;')),
-			'nav_g_system'     => array('jobs' => array('nav_jobs', '&#8635;'), 'update' => array('nav_update', '&#8679;'), 'settings' => array('nav_settings', '&#9881;'),
-				'geo' => array('nav_geo', '&#9737;'), 'users' => array('nav_users', '&#9786;'), 'audit' => array('nav_audit', '&#9776;'), 'account' => array('nav_account', '&#9786;'),
-				'config_file' => array('nav_config_file', '&#123;&#125;')),
+			'nav_g_settings'   => array('settings' => array('nav_settings', '&#9881;'), 'config_file' => array('nav_config_file', '&#123;&#125;', null, null, 'gp-nav-sub')),
+			'nav_g_system'     => array('jobs' => array('nav_jobs', '&#8635;'), 'update' => array('nav_update', '&#8679;'), 'audit' => array('nav_audit', '&#8801;')),
+			'nav_g_people'     => array('users' => array('nav_users', '&#9786;'), 'account' => array('nav_account', '&#9787;')),
 		);
 		// The groups as this role sees them (an empty group is left out), and the flat list the bottom bar uses.
 		$gp_menu = array();
 		$gp_nav = array();
 		foreach ($gp_groups as $gp_g => $gp_items) {
 			foreach ($gp_items as $gp_key => $gp_item) {
-				$gp_acl = isset($gp_item[2]) ? $gp_item[2] : $gp_key;
+				$gp_acl = !empty($gp_item[2]) ? $gp_item[2] : $gp_key;
 				if (!gp_acl_allows($role ?? '', $gp_acl, 'GET')) { continue; }
-				$gp_item[3] = isset($gp_item[3]) ? $gp_item[3] : 'index.php?r=' . $gp_key;
+				$gp_item[3] = !empty($gp_item[3]) ? $gp_item[3] : 'index.php?r=' . $gp_key;
 				$gp_menu[$gp_g][$gp_key] = $gp_item;
 				$gp_nav[$gp_key] = $gp_item;
 			}
@@ -78,7 +80,7 @@
 			<p class="gp-nav-heading" id="gp-ng-<?= gp_e(substr($gp_g, 6)) ?>"><?= gp_e(gp_t($gp_g)) ?></p>
 			<?php foreach ($gp_items as $gp_key => $gp_item):
 				$gp_on = ($route === $gp_key); ?>
-			<a class="gp-nav-item<?= $gp_on ? ' gp-nav-active' : '' ?>" href="<?= gp_e($gp_item[3]) ?>" data-nav="<?= gp_e($gp_key) ?>"<?= $gp_on ? ' aria-current="page"' : '' ?>>
+			<a class="gp-nav-item<?= $gp_on ? ' gp-nav-active' : '' ?><?= !empty($gp_item[4]) ? ' ' . gp_e($gp_item[4]) : '' ?>" href="<?= gp_e($gp_item[3]) ?>" data-nav="<?= gp_e($gp_key) ?>"<?= $gp_on ? ' aria-current="page"' : '' ?>>
 				<span class="gp-nav-icon" aria-hidden="true"><?= $gp_item[1] ?></span>
 				<span class="gp-nav-label"><?= gp_e(gp_t($gp_item[0])) ?></span>
 			</a>
@@ -87,17 +89,22 @@
 		<?php endforeach; ?>
 	</nav>
 
-	<main class="gp-main">
+	<main class="gp-main" id="main" tabindex="-1">
 <?php else: ?>
 <div class="gp-shell gp-shell-bare">
-	<main class="gp-main gp-main-bare">
+	<main class="gp-main gp-main-bare" id="main" tabindex="-1">
 <?php endif; ?>
 
-		<?php if (!empty($user) && ($role ?? '') === 'demo'): ?>
-		<div class="gp-note gp-note-strong" role="status" data-demo-banner><?= gp_e(gp_t('demo_banner')) ?></div>
-		<?php elseif (!empty($user) && ($role ?? '') === 'operator'): ?>
-		<div class="gp-note" role="status"><?= gp_e(gp_t('operator_banner')) ?></div>
-		<?php endif; ?>
+		<?php
+		// The role banner goes AFTER the page header (ui-audit UX-14): gp_page_header() leaves a marker for it; a view without the
+		// helper gets it after its first header block (the element that holds the h1), or at the top when there is no h1.
+		$gp_banner = '';
+		if (!empty($user) && ($role ?? '') === 'demo') {
+			$gp_banner = '<div class="gp-note gp-note-strong" role="status" data-demo-banner>' . gp_e(gp_t('demo_banner')) . '</div>';
+		} elseif (!empty($user) && ($role ?? '') === 'operator') {
+			$gp_banner = '<div class="gp-note" role="status" data-role-banner>' . gp_e(gp_t('operator_banner')) . '</div>';
+		}
+		?>
 
 		<?php
 		// The view first: it draws the messages of its own sections (gp_msg). What is left (no section, or a section this page
@@ -115,6 +122,17 @@
 		if (!empty($GLOBALS['gp_flags_used']) && function_exists('gp_flags_css_url')): ?>
 		<link rel="stylesheet" href="<?= gp_e(gp_flags_css_url()) ?>" data-flags>
 		<?php endif;
+		if ($gp_banner !== '') {
+			if (strpos($gp_view_html, '<!--gp-after-header-->') !== false) {
+				$gp_mk = strpos($gp_view_html, '<!--gp-after-header-->');
+				$gp_view_html = substr_replace($gp_view_html, $gp_banner, $gp_mk, strlen('<!--gp-after-header-->'));
+			} elseif (preg_match('/<h1\b.*?<\/h1>.*?<\/div>/s', $gp_view_html, $gp_hm, PREG_OFFSET_CAPTURE)) {
+				$gp_at = $gp_hm[0][1] + strlen($gp_hm[0][0]);
+				$gp_view_html = substr($gp_view_html, 0, $gp_at) . $gp_banner . substr($gp_view_html, $gp_at);
+			} else {
+				$gp_view_html = $gp_banner . $gp_view_html;
+			}
+		}
 		echo $gp_view_html;
 		?>
 
@@ -286,6 +304,7 @@
 		var panels = Array.prototype.slice.call(box.querySelectorAll(':scope > [role=tabpanel]'));
 		if (!tabs.length) { return; }
 		box.classList.add('gp-tabs-on');
+		var picker = box.querySelector(':scope > [data-tabselect]');      // the phone's <select> of a side menu (NAV-3)
 		var select = function (id, focus, remember) {
 			var found = false;
 			tabs.forEach(function (t) { if (t.getAttribute('data-tab') === id) { found = true; } });
@@ -299,27 +318,65 @@
 			panels.forEach(function (p) {
 				if (p.getAttribute('data-panel') === id) { p.removeAttribute('hidden'); } else { p.setAttribute('hidden', ''); }
 			});
+			if (picker) { picker.value = id; }
 			if (remember) { try { window.history.replaceState(null, '', '#' + group + '-' + id); } catch (e) {} }
+			document.dispatchEvent(new CustomEvent('gp-tabchange', { detail: { group: group, tab: id } }));
 		};
+		// The hash names a tab (#<group>-<tab>), or an element inside one of the panels (#f-challenge-observe_tokens): then that panel
+		// opens and the element is scrolled into view (ui-audit NAV-2).
+		var deep = null;
 		var fromHash = function () {
 			var h = window.location.hash.replace(/^#/, '');
-			return h.indexOf(group + '-') === 0 ? h.slice(group.length + 1) : '';
+			deep = null;
+			if (h.indexOf(group + '-') === 0) { return h.slice(group.length + 1); }
+			var el = h ? document.getElementById(h) : null;
+			var p = el && el.closest ? el.closest('[role=tabpanel]') : null;
+			if (p && p.parentElement === box) { deep = el; return p.getAttribute('data-panel'); }
+			return '';
 		};
+		var reveal = function () { if (deep) { deep.scrollIntoView({ block: 'center' }); } };
 		var msg = box.querySelector(':scope > [role=tabpanel] [data-gp-msg]');       // a message in context: show its tab
-		select(box.getAttribute('data-open') || (msg ? msg.closest('[role=tabpanel]').getAttribute('data-panel') : '') || fromHash() || tabs[0].getAttribute('data-tab'), false, false);
+		var first = box.getAttribute('data-open') || (msg ? msg.closest('[role=tabpanel]').getAttribute('data-panel') : '') || fromHash() || tabs[0].getAttribute('data-tab');
+		select(first, false, false);
+		if (!box.getAttribute('data-open') && !msg) { reveal(); }
+		if (picker) { picker.addEventListener('change', function () { select(picker.value, false, true); }); }
 		tabs.forEach(function (t, i) {
 			t.addEventListener('click', function () { select(t.getAttribute('data-tab'), false, true); });
 			t.addEventListener('keydown', function (e) {
 				var to = -1;
-				if (e.key === 'ArrowRight') { to = (i + 1) % tabs.length; }
-				else if (e.key === 'ArrowLeft') { to = (i + tabs.length - 1) % tabs.length; }
+				if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { to = (i + 1) % tabs.length; }
+				else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { to = (i + tabs.length - 1) % tabs.length; }
 				else if (e.key === 'Home') { to = 0; }
 				else if (e.key === 'End') { to = tabs.length - 1; }
 				if (to >= 0) { e.preventDefault(); select(tabs[to].getAttribute('data-tab'), true, true); }
 			});
 		});
-		window.addEventListener('hashchange', function () { var id = fromHash(); if (id) { select(id, false, false); } });
+		window.addEventListener('hashchange', function () { var id = fromHash(); if (id) { select(id, false, false); reveal(); } });
 	});
+	// "Never-check list" is a shortcut to Settings > Never-check list and honeypot (#set-paths): while that section is open it is the
+	// highlighted menu item, not Settings (ui-audit NAV-1). The route stays settings.
+	(function () {
+		var items = function (key) {
+			return Array.prototype.filter.call(document.querySelectorAll('.gp-nav-item, .gp-more-link'), function (a) {
+				return a.getAttribute('data-nav') === key || a.getAttribute('data-more-item') === key;
+			});
+		};
+		var ex = items('exempt'), st = items('settings');
+		if (!ex.length || !document.querySelector('[data-tabs=set]')) { return; }
+		var mark = function (list, on) {
+			list.forEach(function (a) {
+				a.classList.toggle('gp-nav-active', on);
+				if (on) { a.setAttribute('aria-current', 'page'); } else { a.removeAttribute('aria-current'); }
+			});
+		};
+		var sync = function () {
+			var t = document.querySelector('[data-tabs=set] > .gp-tablist > [aria-selected=true]');
+			var on = !!t && t.getAttribute('data-tab') === 'paths';
+			mark(ex, on); mark(st, !on);
+		};
+		sync();
+		document.addEventListener('gp-tabchange', sync);
+	})();
 	// Help tooltips: hover and keyboard focus work in CSS alone. A tap toggles the
 	// bubble, Esc or a tap anywhere else closes it, and the bubble is nudged back
 	// inside the screen when it would be cut off at an edge.

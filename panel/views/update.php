@@ -132,10 +132,10 @@ $install_dir = dirname(__DIR__, 2);
 		<?php foreach ($need_confirm as $w): ?>
 		<label class="gp-check"><input type="checkbox" name="confirm[<?= gp_e($w) ?>]" value="1" required> <?= gp_e(gp_t('upd_confirm_' . $w)) ?></label>
 		<?php endforeach; ?>
-		<label class="gp-field">
-			<span class="gp-label"><?= gp_e(gp_t('upd_password')) ?><?= gp_tip('upd_password') ?></span>
-			<input class="gp-input" type="password" name="password" autocomplete="current-password" required dir="ltr">
-		</label>
+		<?php $gp_fid = gp_fid(); ?><div class="gp-field">
+			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('upd_password')) ?></label><?= gp_tip('upd_password') ?></span>
+			<input id="<?= gp_e($gp_fid) ?>" class="gp-input" type="password" name="password" autocomplete="current-password" required dir="ltr">
+		</div>
 		<p class="gp-help"><?= gp_e(gp_t('upd_apply_help')) ?></p>
 		<div style="display:flex;gap:.5rem;flex-wrap:wrap">
 			<button class="gp-btn gp-btn-primary" type="submit" name="do" value="apply"><?= gp_e(gp_t('upd_apply')) ?></button>
@@ -150,11 +150,11 @@ $install_dir = dirname(__DIR__, 2);
 	<h2 class="gp-card-title"><?= gp_e(gp_t('upd_upload_title')) ?></h2>
 	<form method="post" action="index.php?r=update" enctype="multipart/form-data" class="gp-form">
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
-		<label class="gp-field">
-			<span class="gp-label"><?= gp_e(gp_t('upd_file')) ?><?= gp_tip('upd_file') ?></span>
-			<input class="gp-input" type="file" name="zip" accept=".zip,application/zip" required>
+		<?php $gp_fid = gp_fid(); ?><div class="gp-field">
+			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('upd_file')) ?></label><?= gp_tip('upd_file') ?></span>
+			<input id="<?= gp_e($gp_fid) ?>" class="gp-input" type="file" name="zip" accept=".zip,application/zip" required>
 			<span class="gp-help"><?= gp_e(gp_t('upd_file_help')) ?> <?= gp_e(gp_t('upd_limit')) ?>: <?= gp_e($mb($env['limit'])) ?>.</span>
-		</label>
+		</div>
 		<?php if (gp_upd_php_limit_low($env['php_limit'] ?? 0)): ?><div class="gp-note gp-note-strong" role="status" data-upd="php-limit"><?= gp_e(sprintf(gp_t('upd_php_limit_low'), gp_upd_mb_text($env['php_limit']))) ?></div><?php endif; ?>
 		<?php if (!$env['uploads']): ?><div class="gp-note gp-note-strong" role="alert"><?= gp_e(gp_t('upd_uploads_off')) ?></div><?php endif; ?>
 		<?php if ($env['backend'] === ''): ?><div class="gp-note gp-note-strong" role="alert"><?= gp_e(gp_t('upd_err_nozip')) ?></div><?php endif; ?>

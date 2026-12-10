@@ -16,14 +16,10 @@ $cap_any = ((float)$demo['kpi']['captcha_shown']['cur'] + (float)$demo['kpi']['c
 $c = $demo['counts'];
 ?>
 <?php $ov = $demo['overview']; $sum = gp_dash_summary($ov, null); $tzname = date_default_timezone_get() . ' (' . date('T P') . ')'; ?>
-<header class="gp-dhead">
-	<div class="gp-dhead-text">
-		<h1 class="gp-page-title"><?= gp_e(gp_t('dash_title')) ?></h1>
-		<p class="gp-page-sub" data-dash="head-sub"><?= gp_e($demo['generated'] > 0 ? sprintf(gp_t('dash_head_sub'), gp_age($demo['generated']), $tzname) : sprintf(gp_t('dash_head_nosnap'), $tzname)) ?>
-			<?php if ($demo['stale']): ?><span class="gp-badge gp-badge-warn"><?= gp_e(gp_t('dash_stale')) ?></span><?php endif; ?></p>
-	</div>
-	<div class="gp-dhead-act"><span class="gp-badge gp-dpill <?= $demo['protection'] === 'enforcing' ? 'gp-badge-on' : 'gp-badge-warn' ?>" data-dash="mode-pill"><?= gp_e(gp_t('demo_mode_' . $demo['protection'])) ?></span></div>
-</header>
+<?php ob_start(); ?><span data-dash="head-sub"><?= gp_e($demo['generated'] > 0 ? sprintf(gp_t('dash_head_sub'), gp_age($demo['generated']), $tzname) : sprintf(gp_t('dash_head_nosnap'), $tzname)) ?>
+			<?php if ($demo['stale']): ?><span class="gp-badge gp-badge-warn"><?= gp_e(gp_t('dash_stale')) ?></span><?php endif; ?></span><?php $dash_sub = ob_get_clean(); ?>
+<?= gp_page_header(gp_t('dash_title'), array('class' => 'gp-dhead-p1', 'sub_html' => $dash_sub,
+	'actions_html' => '<span class="gp-badge gp-dpill ' . ($demo['protection'] === 'enforcing' ? 'gp-badge-on' : 'gp-badge-warn') . '" data-dash="mode-pill">' . gp_e(gp_t('demo_mode_' . $demo['protection'])) . '</span>')) ?>
 
 <div class="gp-dash">
 <section class="gp-dcard gp-dspan-12 gp-dsummary" id="dash-summary" aria-label="<?= gp_e(gp_t('dash_sum_title')) ?>">

@@ -169,6 +169,10 @@ if [ -z "${UX_ONLY:-}" ]; then
 fi
 # 2026.11.42: the phone menu at 390 and 360 px, flags, monitoring exclusions, the Logs pager, the IP list editor (own file: scripts/panel-ux-test.js).
 node "$ROOT/scripts/panel-ux-test.js" "http://127.0.0.1:$PORT" /panel admin layout-pass-12345 "$SHOTS" || rc=1
+# 2026.11.50 (Round 8 P1): every page at 768, 1024 and 1280 px: no squeezed column, no clipped control, every form control labelled.
+if [ -z "${UX_ONLY:-}" ]; then
+	node "$ROOT/scripts/panel-sweep-test.js" "http://127.0.0.1:$PORT" /panel admin layout-pass-12345 || rc=1
+fi
 # A PHP warning, notice, deprecation or fatal error on any page is a failure too.
 if grep -E 'Warning|Notice|Deprecated|Fatal error|Parse error' "$WORK/php.log" >/dev/null 2>&1; then
 	echo "FAIL  PHP reported problems while the pages were rendered:"; grep -E 'Warning|Notice|Deprecated|Fatal error|Parse error' "$WORK/php.log" | sort | uniq -c | head -10

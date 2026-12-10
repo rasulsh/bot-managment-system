@@ -1,0 +1,172 @@
+# Panel design system
+
+This page describes how the admin panel looks and behaves, so every page is built the same way. It extends the tokens
+already in `panel/assets/app.src.css`; it does not replace them. Round 8 P1 (2026.11.50) introduced it; the
+findings it answers are in [`ui-audit.md`](ui-audit.md) and the plan in [`ui-roadmap.md`](ui-roadmap.md).
+
+Build the CSS after any change to `app.src.css` or to a class used in the PHP:
+
+```bash
+npx tailwindcss@3 -c panel/assets/tailwind.config.js -i panel/assets/app.src.css -o panel/assets/app.css --minify
+```
+
+The served `app.css` is committed; the panel never needs Node at run time.
+
+## 1. Tokens
+
+All colours are CSS variables holding `R G B`, so Tailwind's `bg-surface/95` works and a component is written once for
+the light and the dark theme (`prefers-color-scheme`). Never write a hex colour in a view.
+
+| Group | Variables (`--gp-…`) | Use |
+|---|---|---|
+| Surfaces | `page`, `surface`, `sunken`, `line`, `field` | Page background, cards, insets and code, hairlines, form-field borders (3:1 against the surface). |
+| Text | `ink`, `muted`, `subtle` | Body text, secondary text, grey meta text. All at 4.5:1 or better on `surface` and `sunken`. |
+| Action | `accent`, `accent-tint`, `brand`, `brand-hover`, `on-brand`, `danger`, `danger-hover`, `on-danger`, `info`, `on-info` | Links and focus (`accent`), the selected menu item (`accent-tint`), primary buttons (`brand`), destructive buttons (`danger`). |
+| Status | `ok-*`, `warn-*`, `bad-*`, `info-*` with `-bg`, `-fg`, `-line` | Badges, alerts, notes. Always the three together. |
+| Charts | `chart-ok`, `chart-info`, `chart-warn`, `chart-bad`, `chart-accent`, `chart-neutral`, `chart-people`, `chart-bot-pass`, `chart-bot-stop`, `chart-compare` | Series colours only. |
+| Radius | `radius-control` 8px, `radius-card` 12px | Buttons and fields; cards, dialogs and the save bar. |
+| Spacing | `space-1` 4px … `space-7` 32px (4, 8, 12, 16, 20, 24, 32) | Gaps and padding in hand-written rules. In markup use the Tailwind scale (`gap-2` = 8px …). |
+| Shadow | Tailwind `shadow-sm` (cards, save bar), `shadow-lg` (dialogs, the phone "More" sheet, tooltips) | Nothing else casts a shadow. |
+
+### Type scale
+
+| Role | Class | Size / weight |
+|---|---|---|
+| Page title (one `h1` per page) | `.gp-page-title` | 18px bold |
+| Card and panel titles (`h2`) | `.gp-card-title`, `.gp-tabpanel-title` | 14px bold |
+| Body, tables, buttons | default, `.gp-table`, `.gp-btn` | 14px |
+| Labels | `.gp-label` | 12px bold |
+| Help, meta, badges | `.gp-help`, `.gp-page-meta`, `.gp-badge` | 11–12px, `subtle` |
+| Code, keys, file names | `.gp-mono`, `.gp-tech`, `code` | monospace, `subtle` |
+
+The font stack is the system font (`system-ui`, … , Vazirmatn, Tahoma): no web font is loaded.
+
+## 2. Page structure
+
+Every page is: the shell (top bar, side menu or bottom bar), then `main#main`, then the view. A view starts with
+**one** page header.
+
+```php
+<?= gp_page_header(gp_t('set_title'), array(
+	'crumbs'       => array(array(gp_t('nav_settings'), 'index.php?r=settings'), array(gp_t('nav_config_file'), '')), // optional
+	'sub'          => gp_t('set_no_ui'),              // one plain sentence: what this page is for
+	'meta_html'    => '<code class="gp-tech">guard/config.php</code>', // optional, grey: files, paths, docs links
+	'actions_html' => gp_button(gp_t('...'), 'secondary', array('href' => '...')), // optional, on the right
+)) ?>
+```
+
+- `gp_page_header()` ends with the marker `<!--gp-after-header-->`. The layout puts the role banner (Demo, Monitoring
+  operator) there, after the title and its sentence, not above the `h1` (ui-audit UX-14). A view without the helper
+  still gets the banner after its first `h1` block.
+- `gp_breadcrumbs()` is for sub-pages only (two items or more). The last item is the current page (`aria-current`, not a
+  link).
+- The technical part (a file, a config key) goes in the grey meta line or in a `.gp-tech` span next to the plain name,
+  never in the title.
+
+### Shell
+
+- The first focusable element is the **Skip to content** link (`.gp-skip`, off screen until focused), which moves focus
+  to `<main id="main" tabindex="-1">` (RA-7).
+- The menu has seven fixed groups (decision D6): Overview, Traffic, Protection, Learning, Settings, System, People. Each
+  item has its own icon. The current page is `aria-current="page"`; on Settings the highlight follows the tab (the
+  Never-check list lights up on `#set-paths`, NAV-1).
+- A page that does not exist answers HTTP 404 with the `notfound` view inside the layout (NAV-11). A page the role may
+  not open stays 403.
+- A hash that names an element inside a hidden tab opens that tab and scrolls the element into view (NAV-2).
+
+## 3. Buttons
+
+One scheme on every page, from `gp_button($label, $kind, $opt)`:
+
+| Kind | Class | When |
+|---|---|---|
+| `primary` | `.gp-btn-primary` | The page's main forward action. **At most one per view** (one per dialog). |
+| `secondary` | `.gp-btn-ghost` | Everything else: Filter, Test, Cancel, Export. |
+| `danger` | `.gp-btn-danger` | Only destructive or protection-lowering actions (Delete, Pause all protection, Empty the list). |
+| `quiet` | `.gp-btn-quiet` | Low-emphasis actions inside rows and fields (Reset, Show). |
+
+`$opt`: `href` (renders a link that looks like a button), `type` (`submit` by default, or `button`), `name`, `value`,
+`form`, `size` (`sm`), `attrs` (extra attributes, escaped). Labels are verbs ("Save changes", "Remove", not "OK").
+A destructive action is confirmed in a dialog that names what goes away.
+
+Buttons are 44px high (36px for `sm`), so they meet the tap-target rule below.
+
+## 4. Fields
+
+```php
+<?php $id = gp_fid(); ?>
+<?= gp_field($id, gp_t('acct_new_pass'), '<input class="gp-input" type="password" id="' . gp_e($id) . '" name="new">', array(
+	'tip'   => 'some_key',               // the "?" help button (lang key tip_some_key), NEXT to the label
+	'help'  => gp_t('...'),              // one grey line under the control
+	'error' => $errors['new'] ?? '',     // under the field, role=alert, red
+)) ?>
+```
+
+Rules:
+
+- Every control in `main` has an accessible name: a real `<label for>` (preferred), or `aria-label` when there is no
+  visible label (a compact row). The layout test checks every page (RA-5).
+- The help button is **outside** the `<label>`: a `<label>` names its first labelable descendant, so a button inside it
+  took the label for itself.
+- `gp_fid()` gives a unique id (`fld-1`, `fld-2` …) for fields drawn in a loop.
+- Errors go under the field (`.gp-error`, `role=alert`) and the field gets `.gp-field-invalid`. A form with several
+  errors also shows a summary at the top of the form (a `gp_alert('error', …)` that names the fields), and on a tabbed
+  page the tab shows the error count.
+- A field whose value comes from somewhere else says so: on Settings, a grey "From the config file" badge, or "Set in
+  the panel" with a **Reset** button (`gp_button(…, 'quiet', array('size' => 'sm', 'form' => 'set-reset-form', …))`)
+  next to it.
+- A control that cannot be used right now is `disabled` with `aria-describedby` pointing at the note that says why
+  (for example the enforce switches while the secret is still `CHANGE_ME`).
+
+## 5. Status: badges, alerts, toasts
+
+| Pattern | Markup | When |
+|---|---|---|
+| Badge | `.gp-badge` + `-on` / `-off` / `-warn` / `-bad` / `-info` | A short state next to a name. Always with a word, never colour alone. |
+| Alert | `gp_alert($kind, $text)`: `ok`, `warn`, `error`, `info` | The result of an action, at the top of the page or card. `error` is `role=alert`, the others `role=status`. |
+| Note | `.gp-note`, `.gp-note-strong` | A standing explanation (why a control is off, what a page cannot do). |
+| Toast | the flash message after a redirect (`.gp-flash`) | Saved / removed confirmations. It stays until the page changes; it never carries the only copy of an error. |
+
+## 6. Empty, loading and error states
+
+- **Empty:** `gp_empty_state($title, $text, $action_html)`: what is missing, why it matters, the next step (one
+  button). Never an empty table with headers only.
+- **Loading:** a server-rendered page has no spinner. A panel loaded on demand (P2 / P4) shows a one-line "Loading …"
+  with `aria-busy="true"` on its container, and a retry link if the request fails.
+- **Error:** what went wrong in plain words, what still works, and what to do. Technical detail (a path, an error code)
+  in the grey meta style after it.
+
+## 7. Tables, dialogs, filters, tabs
+
+- **Tables** sit in `.gp-table-wrap` (scrolls sideways inside its own box on a phone; the page never does). A wide table that is a list
+  of records becomes cards below its container breakpoint (Request log at 58rem, Live traffic at 60rem: container
+  queries, so the side menu's width is taken into account, RA-1 / RA-2). No column narrower than 30px.
+- **Dialogs** use `<dialog>` with a title (`h2`), the consequence in plain words, and two buttons: the action (primary,
+  or danger when it destroys) and Cancel (secondary). Escape closes; focus returns to the button that opened it.
+- **Filters** are a `.gp-filters` grid of labelled fields, with the applied filters as removable chips
+  (`.gp-chips`), and a "Clear" link.
+- **Tabs** come from `gp_tabs_begin($group, $tabs, $errors, $side)`. With `$side` (group heading ⇒ tab ids) they are a
+  vertical, grouped sub-menu from 1024px and a `<select>` section picker below it (Settings, NAV-3). Each tab keeps its
+  `#<group>-<id>` hash.
+
+## 8. Responsive rules
+
+- Breakpoints: phone below 640px, tablet 640–1023px (bottom bar, no side menu), desktop from 1024px (side menu). Check
+  every page at **375, 768, 1024, 1280 and 1440px**.
+- Prefer container queries (`container-type: inline-size`) for anything that sits next to the side menu.
+- No horizontal page scroll at any width; long values (`.gp-mono`, URLs) break with `overflow-wrap: anywhere`.
+- `scripts/panel-sweep-test.js` sweeps every page at 768, 1024 and 1280px for overflow, columns under 30px and
+  controls outside their box, and checks that every control in `main` is named.
+
+## 9. Accessibility rules
+
+- **Focus ring:** the browser's focus outline is never removed. Custom controls use `outline: 2px solid
+  rgb(var(--gp-accent))` with an offset; the accent is 3:1 or better against `surface` and `page` in both themes.
+- **Tap targets:** at least 24×24px everywhere (WCAG 2.5.8), 44px for buttons and fields. A small icon button (the "?"
+  help button) gets an invisible hit area (`::after` with a negative inset).
+- **Scroll padding:** `html` has `scroll-padding-top` for the sticky top bar and, below 1024px,
+  `scroll-padding-bottom` for the bottom bar and the save bar, so a focused field is never hidden behind them (RA-6).
+- One `h1` per page; card titles are `h2`. Landmarks: `header`, `nav` (labelled), `main`.
+- Colour is never the only signal: badges and states always have a word.
+- Text in the panel is in `panel/lang.php` (plain words, the glossary in `ui-audit.md`). A view never hard-codes
+  English.

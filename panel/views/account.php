@@ -18,14 +18,14 @@ $when = $me['last_login_at'] > 0 ? date('Y-m-d H:i', (int)$me['last_login_at']) 
 	<h2 class="gp-card-title"><?= gp_e(gp_t('acc_password')) ?></h2>
 	<form method="post" action="index.php?r=account" class="gp-form" data-allow>
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
-		<label class="gp-field">
-			<span class="gp-label"><?= gp_e(gp_t('acc_current')) ?><?= gp_tip('acc_current') ?></span>
-			<input class="gp-input" type="password" name="current" autocomplete="current-password" required dir="ltr">
-		</label>
-		<label class="gp-field">
-			<span class="gp-label"><?= gp_e(gp_t('acc_new')) ?><?= gp_tip('acc_new') ?></span>
-			<input class="gp-input" type="password" name="new" autocomplete="new-password" minlength="<?= (int)GP_USERS_MIN_PASSWORD ?>" required dir="ltr">
-		</label>
+		<?php $gp_fid = gp_fid(); ?><div class="gp-field">
+			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('acc_current')) ?></label><?= gp_tip('acc_current') ?></span>
+			<input id="<?= gp_e($gp_fid) ?>" class="gp-input" type="password" name="current" autocomplete="current-password" required dir="ltr">
+		</div>
+		<?php $gp_fid = gp_fid(); ?><div class="gp-field">
+			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('acc_new')) ?></label><?= gp_tip('acc_new') ?></span>
+			<input id="<?= gp_e($gp_fid) ?>" class="gp-input" type="password" name="new" autocomplete="new-password" minlength="<?= (int)GP_USERS_MIN_PASSWORD ?>" required dir="ltr">
+		</div>
 		<label class="gp-field">
 			<span class="gp-label"><?= gp_e(gp_t('acc_repeat')) ?></span>
 			<input class="gp-input" type="password" name="repeat" autocomplete="new-password" minlength="<?= (int)GP_USERS_MIN_PASSWORD ?>" required dir="ltr">

@@ -6103,21 +6103,27 @@ t_section('PR O1: plain words, grouped menu, design tokens');
 	list($ha, $ea) = $lay('admin', 'dashboard');
 	$side = substr($ha, strpos($ha, '<nav class="gp-sidenav"'), strpos($ha, '</nav>') - strpos($ha, '<nav class="gp-sidenav"'));
 	preg_match_all('/data-nav="([a-z_]+)"/', $side, $mk); preg_match_all('/class="gp-nav-heading"[^>]*>([^<]+)</', $side, $mg);
-	t_ok('menu (admin): five groups in order (Overview, Traffic, Protection, Learning, System) with the pages in the agreed order, no warning', !$ea
-		&& $mg[1] === array('Overview', 'Traffic', 'Protection', 'Learning', 'System')
-		&& $mk[1] === array('dashboard', 'live', 'logs', 'identity', 'rules', 'iplists', 'overrides', 'exempt', 'models', 'replay', 'labels', 'jobs', 'update', 'settings', 'geo', 'users', 'audit', 'account', 'config_file'));
+	// 2026.11.50 (Round 8 P1, ui-audit NAV-7, decision D6): seven groups; GeoIP under Protection, Settings and People of their own.
+	t_ok('menu (admin): seven groups in order (Overview, Traffic, Protection, Learning, Settings, System, People) with the pages in the agreed order, no warning', !$ea
+		&& $mg[1] === array('Overview', 'Traffic', 'Protection', 'Learning', 'Settings', 'System', 'People')
+		&& $mk[1] === array('dashboard', 'live', 'logs', 'identity', 'rules', 'iplists', 'overrides', 'exempt', 'geo', 'models', 'replay', 'labels', 'settings', 'config_file', 'jobs', 'update', 'audit', 'users', 'account'));
+	preg_match_all('/<span class="gp-nav-icon" aria-hidden="true">([^<]+)<\/span>/', $side, $mi);
+	t_ok('menu: every item has its own icon (NAV-10)', count($mi[1]) === 19 && count(array_unique($mi[1])) === 19, implode(' ', $mi[1]));
+	t_ok('menu: Config file is indented under Settings', strpos($side, 'gp-nav-item gp-nav-sub" href="index.php?r=config_file"') !== false);
 	t_ok('menu: every group is a labelled group (role=group, aria-labelledby its heading), the current page is aria-current, routes are unchanged',
-		substr_count($side, 'role="group" aria-labelledby="gp-ng-') === 5 && strpos($side, 'href="index.php?r=dashboard" data-nav="dashboard" aria-current="page"') !== false
+		substr_count($side, 'role="group" aria-labelledby="gp-ng-') === 7 && strpos($side, 'href="index.php?r=dashboard" data-nav="dashboard" aria-current="page"') !== false
 		&& strpos($side, 'href="index.php?r=overrides"') !== false && strpos($side, 'href="index.php?r=replay"') !== false && strpos($side, 'href="index.php?r=audit"') !== false);
 	t_ok('menu: "Never-check list" opens the Settings tab with the exemptions (index.php?r=settings#set-paths); "Your labels" is its own page (?r=labels)',
 		strpos($side, 'href="index.php?r=settings#set-paths" data-nav="exempt"') !== false && strpos($side, 'href="index.php?r=labels" data-nav="labels"') !== false);
-	t_ok('menu: the phone "More" sheet shows the same five group headings and the same pages', substr_count($ha, 'class="gp-more-heading"') === 5 && substr_count($ha, 'data-more-item=') === 19);
+	t_ok('menu: the phone "More" sheet shows the same seven group headings and the same pages', substr_count($ha, 'class="gp-more-heading"') === 7 && substr_count($ha, 'data-more-item=') === 19);
+	t_ok('layout: the first focusable element is the "Skip to content" link to <main id="main" tabindex="-1"> (RA-7)',
+		preg_match('/<body[^>]*>\s*<a class="gp-skip" href="#main">Skip to content<\/a>/', $ha) === 1 && strpos($ha, '<main class="gp-main" id="main" tabindex="-1">') !== false);
 	list($ho, $eo) = $lay('operator', 'labels');
 	t_ok('menu (Monitoring operator): the same groups, without Updates, Users and Config file; Your labels and the Never-check list are there', !$eo && strpos($ho, 'data-nav="update"') === false && strpos($ho, 'data-nav="users"') === false
-		&& strpos($ho, 'data-nav="config_file"') === false && strpos($ho, 'data-nav="labels" aria-current="page"') !== false && strpos($ho, 'data-nav="exempt"') !== false && substr_count($ho, 'class="gp-nav-heading"') === 5);
+		&& strpos($ho, 'data-nav="config_file"') === false && strpos($ho, 'data-nav="labels" aria-current="page"') !== false && strpos($ho, 'data-nav="exempt"') !== false && substr_count($ho, 'class="gp-nav-heading"') === 7);
 	list($hd, $ed) = $lay('demo', 'dashboard');
 	preg_match_all('/data-nav="([a-z_]+)"/', $hd, $md);
-	t_ok('menu (Demo): only Dashboard and My account, under Overview and System (an empty group is left out)', !$ed && $md[1] === array('dashboard', 'account') && substr_count($hd, 'class="gp-nav-heading"') === 2);
+	t_ok('menu (Demo): only Dashboard and My account, under Overview and People (an empty group is left out)', !$ed && $md[1] === array('dashboard', 'account') && substr_count($hd, 'class="gp-nav-heading"') === 2);
 	// Your labels: the list, newest first, with who / when the panel wrote it; Remove only for the administrator.
 	$gt = sys_get_temp_dir() . '/gp-gt-o1-' . getmypid() . '.txt';
 	file_put_contents($gt, "# hand-written\n203.0.113.7,1\n# panel: 2026-12-01 10:00 UTC admin\ndevABCDEF12,0\n# panel: 2026-12-02 11:00 UTC admin\n198.51.100.4,1\nbad line\n");
@@ -6375,6 +6381,72 @@ t_ok('dashboard Models card: a loadable classifier that is not eligible says "no
 // Where requests come from: rows a block list stopped carry no asn; the network filter finds them through the ASN database
 t_ok('Request log network filter: a row without asn (stopped by a block list before the lookup) is looked up when an ASN database exists; with none it stays unknown',
 	gp_asn_of_ip('192.0.2.1') >= 0 && (gp_asn_of_ip('192.0.2.1') > 0 || !gp_log_match(array('ip' => '192.0.2.1', 'act' => '403'), array('asn' => array('v' => array('24940'), 'not' => false)))));
+
+// ---- 2026.11.50 (Round 8 P1): the render helpers, the banner after the page header, the 404 page, the Settings field source. ----
+$p1f = gp_field('fld-x', 'Name <b>', '<input id="fld-x" name="n">', array('tip' => 'logs_jump', 'help' => 'Plain <i>', 'error' => 'Bad <u>'));
+t_ok('gp_field: a real <label for>, the help button next to the label (not inside it), help and an error (role=alert) under the field, all text escaped',
+	strpos($p1f, '<span class="gp-label"><label for="fld-x">Name &lt;b&gt;</label><span class="gp-tip"><button') !== false
+	&& preg_match('/<label[^>]*>[^<]*<\/label>/', $p1f) === 1 && strpos($p1f, 'gp-field-invalid') !== false
+	&& strpos($p1f, '<span class="gp-error" role="alert">Bad &lt;u&gt;</span>') !== false && strpos($p1f, '<span class="gp-help">Plain &lt;i&gt;</span>') !== false
+	&& strpos($p1f, '<b>') === false);
+$p1a = gp_fid(); $p1b = gp_fid(); $p1c = gp_fid('Bad id"');
+t_ok('gp_fid: a new id each call, an unsafe prefix falls back to fld', $p1a !== $p1b && preg_match('/^fld-\d+$/', $p1a) === 1 && preg_match('/^fld-\d+$/', $p1c) === 1);
+t_ok('gp_button: four kinds (primary, secondary, danger, quiet), an unknown kind is secondary, a link with href, type=button on request, attributes escaped',
+	gp_button('Go', 'primary') === '<button class="gp-btn gp-btn-primary" type="submit">Go</button>'
+	&& strpos(gp_button('X', 'danger'), 'gp-btn-danger') !== false && strpos(gp_button('X', 'quiet', array('size' => 'sm')), 'gp-btn gp-btn-quiet gp-btn-sm') !== false
+	&& strpos(gp_button('X', 'whatever'), 'gp-btn-ghost') !== false
+	&& gp_button('Home', 'primary', array('href' => 'index.php?r=dashboard&a="b"')) === '<a class="gp-btn gp-btn-primary" href="index.php?r=dashboard&amp;a=&quot;b&quot;">Home</a>'
+	&& strpos(gp_button('X', 'secondary', array('type' => 'button', 'attrs' => array('data-x' => '"<', 'on click' => 'no'))), 'type="button" data-x="&quot;&lt;">') !== false);
+t_ok('gp_alert: an error is role=alert, the other kinds role=status, an unknown kind is info, text escaped',
+	strpos(gp_alert('error', '<x>'), 'gp-flash-error" role="alert">&lt;x&gt;') !== false && strpos(gp_alert('ok', 'a'), 'role="status"') !== false
+	&& strpos(gp_alert('nope', 'a'), 'gp-flash-info') !== false);
+t_ok('gp_empty_state: title, text and the action; no empty paragraph without text',
+	gp_empty_state('T<', '', '<a>go</a>') === '<div class="gp-empty" data-empty><p class="gp-empty-title">T&lt;</p><div class="gp-empty-act"><a>go</a></div></div>');
+$p1c = gp_breadcrumbs(array(array('Settings', 'index.php?r=settings'), array('Config <file>', 'x')));
+t_ok('gp_breadcrumbs: nothing for one item; a labelled nav, links for the parents, the last item aria-current and not a link',
+	gp_breadcrumbs(array(array('Only', 'x'))) === '' && strpos($p1c, '<nav class="gp-crumbs" aria-label="') === 0
+	&& strpos($p1c, '<a href="index.php?r=settings">Settings</a>') !== false && strpos($p1c, '<span aria-current="page">Config &lt;file&gt;</span>') !== false);
+$p1h = gp_page_header('T<', array('sub' => 'S', 'actions_html' => '<b>A</b>', 'crumbs' => array(array('A', 'a'), array('B', ''))));
+t_ok('gp_page_header: breadcrumbs, one escaped h1, the purpose line, the actions, then the marker where the layout puts the role banner',
+	substr_count($p1h, '<h1') === 1 && strpos($p1h, '<h1 class="gp-page-title">T&lt;</h1>') !== false && strpos($p1h, '<p class="gp-page-sub">S</p>') !== false
+	&& strpos($p1h, '<div class="gp-phead-act"><b>A</b></div>') !== false && strpos($p1h, 'gp-crumbs') < strpos($p1h, '<h1')
+	&& substr($p1h, -strlen('</header><!--gp-after-header-->')) === '</header><!--gp-after-header-->');
+// The layout puts the role banner right after the page header (ui-audit UX-14), and a page that is not there is a 404 inside the layout.
+$lay_view = function ($role, $route, $file) {
+	$view_file = $file; $user = 'tester'; $flash = array();
+	$errs = array(); set_error_handler(function ($no, $str) use (&$errs) { $errs[] = $str; return true; });
+	ob_start(); require __DIR__ . '/../panel/views/layout.php'; $h = ob_get_clean();
+	restore_error_handler();
+	return array($h, $errs);
+};
+list($p1o, $p1e) = $lay_view('operator', 'notfound', __DIR__ . '/../panel/views/notfound.php');
+$p1hd = strpos($p1o, '</header>', strpos($p1o, 'data-page-header')); $p1bn = strpos($p1o, 'data-role-banner');
+t_ok('layout (operator): the role banner comes right after the page header, not before the h1; the 404 page has its heading, text and a Dashboard button, no warning',
+	!$p1e && $p1hd !== false && $p1bn !== false && $p1bn > $p1hd && $p1bn - $p1hd < 80 && strpos($p1o, '<!--gp-after-header-->') === false
+	&& strpos($p1o, '<h1 class="gp-page-title">Page not found</h1>') !== false && strpos($p1o, 'href="index.php?r=dashboard">Dashboard</a>') !== false);
+list($p1d, $p1de) = $lay_view('demo', 'notfound', __DIR__ . '/../panel/views/notfound.php');
+t_ok('layout (demo): the demo banner after the page header too', !$p1de && strpos($p1d, 'data-demo-banner') > strpos($p1d, '</header>', strpos($p1d, 'data-page-header')));
+$p1ix = file_get_contents(__DIR__ . '/../panel/index.php');
+t_ok('router: an unknown route answers 404 with the notfound view inside the layout (NAV-11); a known route the role may not open stays 403',
+	preg_match_all("/http_response_code\\(404\\);\\s*gp_render\\('notfound'\\);/", $p1ix) === 2 && strpos($p1ix, 'http_response_code(403)') !== false);
+// Settings: each field says where its value comes from, with Reset next to a panel value; the F-2 note when the secret is not set.
+t_ok('settings view: a panel value shows "Set in the panel" with a Reset button for that key (form=set-reset-form), a file value "From the config file"',
+	substr_count($set_html, 'data-src="panel"') >= 1
+	&& preg_match('/<button class="gp-btn gp-btn-quiet gp-btn-sm" type="submit" form="set-reset-form" name="key" value="token_ttl" aria-label="[^"]+" data-reset="token_ttl">/', $set_html) === 1
+	&& substr_count($set_html, 'data-src="file"') > 50 && strpos($set_html, '<form id="set-reset-form" method="post" action="index.php?r=settings" hidden>') !== false);
+t_ok('settings view: four headed groups of tabs and a section picker for phones (NAV-3), every #set- tab kept',
+	substr_count($set_html, 'class="gp-tabgroup-h"') === 4 && strpos($set_html, 'data-tabselect') !== false
+	&& (function () use ($set_html) { foreach (array('enforce', 'limits', 'paths', 'network', 'bots', 'tokens', 'strings', 'captcha', 'signals', 'holdout', 'analyzer', 'monitor', 'logs', 'geo') as $t) {
+		if (strpos($set_html, 'id="panel-set-' . $t . '"') === false) { return false; } } return true; })());
+$cfg_s = $cfg;
+foreach (array('CHANGE_ME' => true, 'a-real-long-secret-0123456789abcdef' => false) as $p1s => $p1off) {
+	$cfg = $cfg_s; $cfg['secret'] = $p1s;
+	ob_start(); require __DIR__ . '/../panel/views/settings.php'; $p1sh = ob_get_clean();
+	$p1n = preg_match_all('/name="f\[enforce\.(block|challenge|ratelimit)\]"[^>]* disabled aria-describedby="set-secret-unset"/', $p1sh);
+	t_ok('settings view (F-2): with the secret ' . ($p1off ? 'still CHANGE_ME the three enforce switches are disabled and the note says why' : 'set the switches are enabled and there is no note'),
+		$p1off ? ($p1n === 3 && strpos($p1sh, 'data-set="secret-unset"') !== false) : ($p1n === 0 && strpos($p1sh, 'data-set="secret-unset"') === false));
+}
+$cfg = $cfg_s;
 
 echo "PASS " . $GP_PASS . "  FAIL " . $GP_FAIL . "  SKIP " . $GP_SKIP . "\n";
 exit($GP_FAIL === 0 ? 0 : 1);
