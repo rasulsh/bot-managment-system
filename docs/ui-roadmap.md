@@ -279,7 +279,7 @@ tests and screenshots.
 | Config file save | P2 | Implemented | `data-gp-form` (lock and unsaved warning, the shared script); no browser check of its own |
 | Rules save and preview | P2 | Verified | `panel-selftest.php` "F-7" (priority, expiry, pow bits each with its own message), "F-8" (a save over a newer rule is refused, the form keeps the input); F-13 by the shared script |
 | Rules row actions | P2 | Not started | UX-3 |
-| IP list preview and save | P2 | Verified | F-4 in P0; `panel-selftest.php` "F-5" (3), "F-8" (2); `panel-ux-test.js` "P2 F-5" (red "Removes all 3 entries", Confirm empties the list); screenshot `p2-iplists-remove-all-*` |
+| IP list preview and save | P2 | Verified | F-4 in P0; `panel-selftest.php` "F-5" (3), "F-8" (2); `panel-ux-test.js` "P2 F-5": the editor opens in Replace all and a deleted line is removed (Removed: 1, Confirm), then an empty box shows "Removes all 2 entries" in red and Confirm empties the list; screenshot `p2-iplists-remove-all-*` |
 | IP list row actions | P2 | Not started | UX-3, TB-10 |
 | IP list entry add and remove | P2 | Verified | `panel-selftest.php` entries: an unparsable entry says so (`ipl_entry_bad`), not "refused by the safety caps"; a refused entry is kept in the box on the Entries tab |
 | Feed save and feed actions | P2 | Verified | `panel-selftest.php` "F-16" (a refused feed: "Not saved: check the fields marked below", one banner) |

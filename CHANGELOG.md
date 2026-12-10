@@ -4,6 +4,12 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.11.52
+
+A bug the operator reported in the IP list editor. Config keys, routes, POST fields, file formats and the guard's request path are unchanged.
+
+- **IP lists: a line deleted in the editor is removed.** *Edit* opens with every entry of the list in the box, but the mode was always *Add these*, so a deleted line was just not added again: the preview said "Removed: 0", the save said "List saved" and the entry stayed. The editor now preselects *Replace all* whenever the box holds the whole list (an empty list, or one too big to show, still opens with an empty box in *Add these*); deleting a line removes that entry after the preview ("Removed: 1") and Confirm. Backend: the `iplists` edit page in `panel/index.php`. The browser test that expected *Add these* preselected now expects *Replace all*, and a new one deletes a line and checks it is gone. This is the second half of ui-audit F-5.
+
 ## 2026.11.51
 
 Round 8 P2: forms ([docs/ui-roadmap.md](docs/ui-roadmap.md#p2-forms), [docs/09-ADMIN-PANEL.md](docs/09-ADMIN-PANEL.md#round-8-p2-forms-20261151)). Config keys, setting names, routes, query parameters, POST field names, log fields, reason codes, CLI commands, cron jobs and file formats are unchanged; nothing on the guard's request path changes. Auth, roles, CSRF, permission checks, escaping and the updater are unchanged. The forms send two new hidden fields: `base_updated_at` (rule editor) and `base_version` (IP list editor).
