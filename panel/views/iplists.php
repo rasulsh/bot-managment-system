@@ -33,7 +33,9 @@ foreach ($health as $h) { $wcodes[] = $h; }
 
 <?php
 $it = array('lists' => gp_t('ipl_tab_lists'), 'editor' => gp_t('ipl_tab_editor'), 'entries' => gp_t('ipl_tab_entries'), 'feeds' => gp_t('ipl_tab_feeds'), 'tester' => gp_t('ipl_tab_tester'), 'compile' => gp_t('ipl_tab_compile'));
-gp_tabs_begin('ipl', $it, $sv ? array('editor' => max(1, count($errors))) : (!empty($feed_save) && !$feed_save['ok'] ? array('feeds' => max(1, count($feed_save['errors']))) : (isset($entry_keep) && $entry_keep !== null ? array('entries' => 1) : array())));
+// A clean preview opens the editor without an error badge (-1: open, no count; ui-audit UX-15).
+$ipl_problems = count($errors) + ($report ? (int)$report['invalid_n'] + (int)$report['refused_n'] : 0);
+gp_tabs_begin('ipl', $it, $sv ? array('editor' => $ipl_problems > 0 ? $ipl_problems : -1) : (!empty($feed_save) && !$feed_save['ok'] ? array('feeds' => max(1, count($feed_save['errors']))) : (isset($entry_keep) && $entry_keep !== null ? array('entries' => 1) : array())));
 gp_tab_begin('ipl', 'lists', $it['lists']);
 ?>
 <div class="gp-card">
@@ -128,8 +130,8 @@ gp_tab_begin('ipl', 'lists', $it['lists']);
 	<?php if ($form['id'] !== '' && !empty($form['base_version'])): ?><input type="hidden" name="base_version" value="<?= gp_e((string)$form['base_version']) ?>"><?php endif; ?>
 	<?php if ($sv && $sv['pending'] !== ''): ?><input type="hidden" name="pending" value="<?= gp_e($sv['pending']) ?>"><?php endif; ?>
 	<div class="gp-card-title"><?= gp_e(gp_t($form['id'] === '' ? 'ipl_new' : 'ipl_edit')) ?></div>
-	<?php if ($report): ?>
-	<div class="gp-note gp-note-strong" role="alert">
+	<?php if ($report && ($report['invalid_n'] || $report['refused_n'])): // only when a line was not accepted (a clean preview has nothing to skip) ?>
+	<div class="gp-note gp-note-strong" role="alert" data-ipl="not-accepted">
 		<strong><?= gp_e(gp_t('ipl_confirm_title')) ?></strong>
 		<?php if ($report['invalid_n']): ?>
 		<p><?= gp_e(gp_t('ipl_bad_lines')) ?> (<?= gp_num($report['invalid_n']) ?>):</p>

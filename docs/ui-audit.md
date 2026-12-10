@@ -247,6 +247,8 @@ The columns check four behaviours:
 - **Fix:** draw it after the page header, or only on pages with actions. The role is already shown in the top bar.
 
 ### UX-15 · IP lists · A clean "Preview changes" puts an error badge on the Editor tab · Low (code reading)
+
+**Fixed in P2 (2026.11.51).** See [ui-roadmap.md](ui-roadmap.md#p2-forms). Every preview also showed the "Some lines were not accepted" box and its tick when no line was refused; it now shows only when one was.
 - **Evidence:** `views/iplists.php:34` passes `max(1, count($errors))` whenever a result exists, and `ui.php:233-236` draws it as an error
   count.
 - **Fix:** open the tab with `data-open` and no count when there are no errors.

@@ -801,7 +801,8 @@ unchanged; the server still checks every value, and the browser only mirrors wha
 * **IP lists:** under *Replace all* an empty box now empties the list, only through the preview, which says in red
   "Removes all N entries", and *Confirm* (decision D4). A save over a list that someone else changed since you opened
   it is refused with a message, your text kept; *Save again* applies it. An entry that is not an address or a range
-  says so (it used to say "refused by the safety caps"), and a refused entry stays in the box.
+  says so (it used to say "refused by the safety caps"), and a refused entry stays in the box. A preview where
+  every line was accepted no longer shows the "Some lines were not accepted" box.
 * **Rules:** the same check as IP lists for a rule changed by someone else (by its *updated* time). A Priority,
   Expiry or Proof-of-work error has its own message.
 * **Temporary decisions:** an empty identity, a text that is not an address or a device id, and Redis being down each

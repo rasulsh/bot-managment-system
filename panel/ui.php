@@ -221,7 +221,7 @@ function gp_tip($key, $tech = '') {
 		. '<span role="tooltip" id="' . $id . '" class="gp-tip-box">' . gp_e($text) . ($tech !== '' ? ' <code class="gp-tip-key">' . gp_e($tech) . '</code>' : '') . '</span></span>';
 }
 
-// Open a tab group. $tabs: id => label. $errors: id => number of errors in that tab.
+// Open a tab group. $tabs: id => label. $errors: id => number of errors in that tab (-1: open that tab without an error badge).
 // The tab with the first error opens on load (and every tab with errors gets a badge);
 // otherwise the URL hash (#<group>-<tab>) or the first tab.
 // $side (2026.11.50, ui-audit NAV-3): a vertical sub-menu in headed groups instead of a wrapping strip: lang key of the group heading =>

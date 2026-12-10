@@ -252,7 +252,7 @@ tests and screenshots.
 | Rules (`rules`) list | filters, sort, buttons | P3, P4 | Not started | FL-9, UX-4 |
 | Rules editor (`rules&edit=`, `&new=1`) | messages, version check, labels, breadcrumb | P2, P5 | In progress (F-7, F-8, F-13 Verified in P2; RA-5 in P1) | F-7, F-8, F-13, RA-5, UX-10, NAV-5 |
 | IP lists (`iplists`) Lists | tabs, sort, buttons | P4, P5 | Not started | NAV-4, UX-3, TB-7 |
-| IP lists editor | Replace all, version check (input kept is done in P0) | P2 | In progress (F-5, F-8 Verified in P2; UX-15 not done) | F-5, F-8, UX-15 |
+| IP lists editor | Replace all, version check, clean preview (input kept is done in P0) | P2 | Verified | F-5, F-8 (see the Forms table); UX-15: `panel-selftest.php` "page, a clean preview" (no "lines not accepted" box, no error badge); screenshot `p2-iplists-remove-all-*` |
 | IP lists Entries | input kept, filter, messages | P2, P3 | In progress (F-16 Verified in P2) | F-16, FL-12 |
 | IP lists Auto-updated lists | messages | P2 | Verified | `panel-selftest.php` "F-16": a refused feed says "Not saved: check the fields marked below" (no extra invalid-lines banner) |
 | IP lists Lookup tester, Compile | shell | P5 | Not started | UX-13 |

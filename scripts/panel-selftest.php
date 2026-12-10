@@ -3288,6 +3288,15 @@ list($h2, $e2) = $il_render(array('edit' => array('id' => '', 'name' => 'N', 'ty
 t_ok('page, editor after a refused save: the confirmation table with line numbers and reasons, the accept box, the pending token, the name error, and the Editor tab opens with an error badge',
 	!$e2 && strpos($h2, 'bogus&lt;b&gt;') !== false && strpos($h2, 'name="accept"') !== false && strpos($h2, 'name="pending" value="abcdef0123456789"') !== false && strpos($h2, 'data-open="editor"') !== false && strpos($h2, 'gp-tab-badge') !== false && strpos($h2, 'name="csrf"') !== false);
 t_ok('page, editor: every field has a tooltip, the file input and the paste box, the force box', substr_count($h2, 'class="gp-tip"') >= 8 && strpos($h2, 'type="file" name="file"') !== false && strpos($h2, 'name="text"') !== false && strpos($h2, 'name="force"') !== false);
+// A clean preview (every line accepted): no "Some lines were not accepted" box or accept tick, and the Editor tab opens without an
+// error badge (2026.11.51; the box and the badge came with every preview before, ui-audit UX-15).
+list($h2c, $e2c) = $il_render(array('edit' => array('id' => 'x1', 'name' => 'N', 'type' => 'block', 'mode' => 'monitor', 'enabled' => true, 'force' => false, 'note' => '', 'text' => ''),
+	'save' => array('ok' => false, 'msg' => 'ipl_preview', 'detail' => '', 'errors' => array(), 'pending' => 'abcdef0123456789', 'draft' => null,
+		'diff' => array('mode' => 'replace', 'added_n' => 0, 'removed_n' => 2, 'unchanged' => 0, 'added' => array(), 'removed' => array(), 'total' => 0),
+		'report' => array('invalid' => array(), 'invalid_n' => 0, 'refused' => array(), 'refused_n' => 0))));
+t_ok('page, a clean preview: no "lines not accepted" box or accept tick, the Editor tab opens without an error badge (UX-15), and "Removes all 2 entries" is shown (F-5)',
+	!$e2c && strpos($h2c, 'data-ipl="not-accepted"') === false && strpos($h2c, 'name="accept"') === false && strpos($h2c, 'data-open="editor"') !== false && strpos($h2c, 'gp-tab-badge') === false
+	&& strpos($h2c, 'data-ipl="preview"') !== false && strpos($h2c, 'Removes all 2 entries') !== false, implode(' | ', $e2c));
 $ent = gp_iplists_entries(gp_iplists_state()['lists'][0]['id'], array());
 list($h3, $e3) = $il_render(array('eid' => gp_iplists_state()['lists'][0]['id'], 'entries' => $ent, 'test_ip' => '203.0.113.5', 'test_ran' => true, 'test' => gp_iplists_test('203.0.113.5'),
 	'warnings' => array(array('conflict', '1.2.3.4 (a / b)')), 'health' => array(array('file_missing', 'block')), 'pending' => true));
