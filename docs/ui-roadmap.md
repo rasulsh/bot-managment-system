@@ -1,0 +1,254 @@
+# Panel UI/UX roadmap (Round 8)
+
+The plan for Phase B, built from the findings in [ui-audit.md](ui-audit.md); finding IDs (F-1, RA-5, …) refer to that file. Five PRs, in order.
+Each is merged and deployed to production before the next starts.
+
+## Rules that apply to every PR
+
+These come from the Round 8 brief.
+
+- **Testing:** `scripts/test-all.sh` in full with 0 FAIL, and its summary in the PR description. `update-prev-e2e` must pass.
+- **Release:** `VERSION` and `CHANGELOG.md` are bumped, and the docs are updated.
+- **Browser screenshots** of every changed page at 375, 768, 1280 and 1440 px.
+- **What stays unchanged:** routes, parameters, config keys, reason codes, log fields, file formats, auth, roles, CSRF, escaping and the
+  updater.
+- **Backend changes** only for a verified bug: the smallest fix, with a test, listed in the report.
+- **This progress table** is updated in each PR.
+
+## Order and content
+
+### P1: Foundation
+
+1. **`docs/design-system.md`.** Extend the tokens in `app.src.css`; do not replace them. It covers:
+   - type scale, spacing, radius and shadows;
+   - buttons: primary, secondary, danger and quiet, with one primary per view (UX-3, UX-4);
+   - inputs, selects and toggles, with the field pattern `<label for>`, the help button outside the label, the error under the field and a
+     summary at the top (RA-5);
+   - badges, alerts and toasts;
+   - empty, loading and error states;
+   - tables, dialogs and filter controls;
+   - responsive and accessibility rules: focus ring at 3:1 or better (RA-8), tap targets of 24 px or more (RA-11), scroll padding for the
+     fixed bars (RA-6).
+2. **Render helpers** in `panel/ui.php`. Extend the existing file first; split it only if it grows past about 400 lines.
+   - `gp_page_header(title, description, meta, primary action)`
+   - `gp_breadcrumbs()`
+   - `gp_button()`
+   - `gp_field()` (label, input, help, error)
+   - `gp_alert()`
+   - `gp_empty_state()`
+
+   The existing `gp_tabs_*`, `gp_msg` and `gp_tip` stay and are reused.
+3. **Page shell** in `views/layout.php`:
+   - a skip link and `<main id="main">` (RA-7);
+   - the role banner after the page header (UX-14);
+   - the menu item highlighted by hash for the Never-check list (NAV-1);
+   - the tab script opens the panel that holds a `#f-…` deep link (NAV-2);
+   - distinct menu icons (NAV-10);
+   - `scroll-padding` for the bottom bar and the Save bar (RA-6);
+   - a "Page not found" page inside the layout (NAV-11).
+
+   The menu regrouping (NAV-7) is in P1 **only if approved** (decision D6).
+4. **Two pages** use the helpers to prove them:
+   - **Dashboard header area:** the summary card tinted by the worst alert, and the Critical rows lifted under it (UX-1).
+   - **Settings:**
+     - a vertical sub-menu in four groups, with every `#set-…` hash kept (NAV-3);
+     - each field's source shown ("from the config file" / "set in the panel"), with Reset next to the field;
+     - the F-2 note.
+5. **Layout test:** `scripts/panel-layout-test.sh` gains a page sweep at 768 and 1024 px.
+   - The sweep checks page overflow, any column under 30 px wide and any control outside its container. It would have caught RA-1 and RA-2.
+   - It also checks that every `main` input has a label (RA-5 guard).
+   - Budget: the run is about 3.5 min today, and the sweep adds an estimated 20 s. The total must stay under 6 min.
+
+### P2: Forms
+
+1. **Critical and High fixes:**
+   - **F-1:** the stale-page overwrite. Backend fix in `index.php` and `config_io.php`, plus a self-test.
+   - **F-3:** report the bad "name: values" lines as a field error. Backend fix in `index.php`, plus a self-test.
+   - **F-4:** keep the IP list text in the draft. Backend fix in `iplists.php`, plus a self-test.
+2. **One form behaviour everywhere** (one inline script, `form[data-gp-form]`):
+   - the button is locked while saving (F-13);
+   - a warning before leaving with unsaved changes (F-12);
+   - the error next to the field plus a summary at the top, and only one banner (F-16);
+   - input kept after an error (F-6, F-10, entries);
+   - post-redirect-get everywhere, including What-if test (F-9).
+3. **Medium fixes:** F-5 (per decision D4), F-7, F-8, F-10, F-11, F-15, F-17, and the F-14 behaviour per decision D3.
+4. **Read-only roles:** editors open read-only, and "New …" buttons are hidden for roles without POST (UX-2).
+5. **Pages converted to the P1 field helper:** Rules editor, IP list editor, Users, My account, Temporary decisions, Updates, GeoIP. This
+   fixes RA-5 and RA-10 on those pages.
+
+### P3: Filter system
+
+1. **One filter component**, built on `gp_filter_*`. The URL format, server-side filtering and the day pager stay as they are.
+   - **Quick filters** in a toolbar: Action, Path, IP address, User-Agent, Query parameter, time range.
+   - **More filters** for the rest:
+     - Method, Device, Query string, Country, ASN, Reason codes, Response status;
+     - IP list at request time, IP list name, Bot verification, Token;
+     - Temporary decision, and the effective-score range (FL-3, FL-4).
+
+     They open in a panel on desktop and in a drawer on a phone, with Apply and Clear always visible (TB-3, UX-11).
+   - **Only the operators listed in [ui-audit.md §4](ui-audit.md#4-filters).**
+   - **Field-aware controls:**
+
+     | Control | Fields |
+     |---|---|
+     | Select | Action, Method, Status, Bot verification, Token |
+     | Searchable select | Country |
+     | Multi-select | Reason codes |
+     | Key + value | Query parameter |
+     | Text | User-Agent, Path, IP address |
+
+   - **Chips** for every active key, with remove and "Clear all" (FL-3).
+2. **Saved filters** per user:
+   - stored in `data/panel/filters-<user>.json` (admin and operator only);
+   - name, load, rename and delete;
+   - written with the same atomic write and lock as the overlay;
+   - each action audited.
+3. **The component everywhere:** Live traffic, Request log, Rules (FL-9), IP lists (FL-12), Change history (FL-8), Temporary decisions (FL-6),
+   Look up a visitor (FL-10) and Users.
+4. **Bugs:**
+   - FL-1 and FL-2, per decision D1;
+   - FL-5, FL-6 and FL-7;
+   - FL-11 (`ci` flag on `act`).
+
+### P4: Tables and dashboard
+
+1. **One table helper:**
+   - numbers right-aligned with tabular digits (TB-6);
+   - truncation with the full value on hover and tap (TB-8, TB-9);
+   - a sticky header on long tables;
+   - one pager pattern;
+   - empty, loading and error states;
+   - row actions as labelled buttons (TB-10);
+   - cards or a scroll cue on a phone (TB-7).
+2. **Request log and Live rows:**
+   - container-query layouts that never squeeze a column below its minimum (RA-1, RA-2, RA-3);
+   - one Details control per row (TB-4);
+   - table semantics (TB-5);
+   - a real Details button on Live rows (RA-12);
+   - a modal drawer on a phone (RA-13);
+   - reason-code contrast (RA-9);
+   - Request log details rendered lazily, per decision D5 (PF-2).
+3. **Sorting** only where the backend can sort in memory: Rules, IP lists, Users and Your labels. Each needs a decision on the new `sort`
+   parameter (D7).
+4. **Dashboard:**
+   - consistent card sizes;
+   - no number repeated between the top and Details;
+   - every alert row links to the page that fixes it (UX-16);
+   - the inactive chart tab rendered lazily (PF-3);
+   - the cron-check negative result cached (PF-1, backend fix plus a test).
+5. **Time zone:** one zone, labelled (TB-11).
+
+### P5: Rollout, responsive and accessibility pass, final report
+
+1. **Every remaining page** on the shell and the helpers:
+   - Models (UX-6), Health and tasks (UX-7), Temporary decisions (UX-9), Rules editor (UX-10), Users (UX-12);
+   - testers (UX-13), Change history, Your labels, Updates, Config file (RA-4, NAV-9), GeoIP, the login page (RA-14);
+   - breadcrumbs on all sub-pages (NAV-5) and IP lists sub-pages (NAV-4);
+   - the phone More sheet (NAV-8, NAV-12) and UX-8;
+   - the remaining Low items: RA-14 to RA-18, NAV-13, PF-5.
+2. **A full pass** at 320, 375, 768, 1024, 1280 and 1440 px, in light and dark, with the keyboard and with axe.
+3. **`docs/ui-final-report.md`**, plus updates to docs/09.
+
+**Not planned** (Low; it would need the `.htaccess` allow-list extended):
+- PF-4, the inline script moved to a file (decision D8);
+- PF-6, compression (documented only).
+
+## Decisions needed before P1
+
+| # | Question | Recommendation |
+|---|---|---|
+| D1 | **FL-1 / FL-2.** "Export CSV (this page)" and Share do not carry the page position, size, jump time or exclusions toggle. The brief says to keep Share and CSV "exactly as they behave today". Fix them to match their labels, or keep the behaviour and rename the button ("Export CSV: newest page")? | Fix: both use the current view URL. |
+| D2 | **F-1 conflict rule.** Two options: (a) refuse the whole save when anything changed since the page opened; (b) write only the fields this user changed, and refuse just the fields that also changed on the server. | (b): it loses nothing and never blocks an unrelated save. |
+| D3 | **F-14.** When a Settings value is set back to the config.php value, should the panel remove the key from the overlay (follow the file again) or keep it pinned as today? | Remove it. The comment in `config_io.php:252-254` already says pinning is unwanted. |
+| D4 | **F-5.** Under "Replace all", should an empty box empty the list (the preview shows "Removed: N", and Confirm is required), or keep the entries, with the help text corrected? | Empty the list, behind the existing preview and Confirm. |
+| D5 | **PF-2, the Request log details.** (a) `<template>`: no backend change, fewer DOM nodes, same bytes. (b) Fetch on demand: a new read-only GET parameter on `?r=logs`, about 95 % fewer bytes. | (b), if a new parameter is acceptable under rule 2; otherwise (a). |
+| D6 | **NAV-7.** May the menu be regrouped as in ui-audit.md §3: GeoIP into Protection, and new Settings and People groups? It keeps every item, but changes O1's grouping. | Yes, in P1. |
+| D7 | **Sorting (P4).** It adds an optional `sort=` parameter to Rules, IP lists, Users and Your labels. | Yes, on those four only. |
+| D8 | **PF-4.** Move the 17 KB inline layout script to a cached `assets/app.js`? This needs the `.htaccess` allow-list extended and an updater test. | Not in Round 8. |
+| D9 | **Known problems** from the operator. The prompt still had the placeholder line, so none are included. | Send them before P1 if there are any. |
+
+## Progress table
+
+Status values: Not started / In progress / Implemented / Verified / Blocked. A row is **Verified** only with a test or screenshot as
+evidence. At the end of Phase A every row is "Not started"; the evidence column names the audit findings.
+
+### Foundation and cross-cutting
+
+| Task | Page or component | PR | Status | Evidence |
+|---|---|---|---|---|
+| Design system doc | `docs/design-system.md` | P1 | Not started | none |
+| Page header, breadcrumbs, button, field, alert and empty-state helpers | `panel/ui.php` | P1 | Not started | UX-3, UX-4, UX-5, RA-5 |
+| Skip link, focus rings, scroll padding, tap targets | layout, `app.src.css` | P1 | Not started | RA-6, RA-7, RA-8, RA-11 |
+| Menu highlight, deep links, icons, 404 inside the layout | layout | P1 | Not started | NAV-1, NAV-2, NAV-10, NAV-11 |
+| Menu regrouping | layout | P1 | Not started (D6) | NAV-7 |
+| Layout test at 768 and 1024 px, plus the label check | `scripts/panel-layout-test.*` | P1 | Not started | RA-1, RA-2, RA-5 |
+| Form behaviour script (lock, unsaved warning, PRG, errors) | layout | P2 | Not started | F-9, F-12, F-13, F-16 |
+| Read-only roles: view instead of edit | Rules, IP lists, Look up a visitor, Request log, Live | P2 | Not started | UX-2 |
+| Filter component | `panel/filters.php` | P3 | Not started | FL-3, TB-3, UX-11 |
+| Saved filters | `data/panel/` | P3 | Not started | none |
+| Table helper | `panel/ui.php`, `app.src.css` | P4 | Not started | TB-6, TB-7, TB-8, TB-10 |
+| Responsive and accessibility pass, final report | all | P5 | Not started | RA-14 to RA-18 |
+
+### Pages
+
+| Page (`?r=`) | Work | PR | Status | Evidence |
+|---|---|---|---|---|
+| Login | heading, field helper | P5 | Not started | RA-14 |
+| Dashboard (`dashboard`) | header, summary by severity, Critical rows first | P1 | Not started | UX-1 |
+| Dashboard | cards, duplicated numbers, alert links, lazy tab, cron cache | P4 | Not started | UX-16, PF-1, PF-3, RA-18 |
+| Dashboard, demo view | shell | P5 | Not started | NAV-12 |
+| Live traffic (`live`) | filter component | P3 | Not started | FL-3, FL-4, FL-5, FL-7, FL-13 |
+| Live traffic | rows, drawer, contrast | P4 | Not started | RA-2, RA-3, RA-12, RA-13, TB-5, TB-8, RA-9 |
+| Request log (`logs`) | filter component, Share, CSV | P3 | Not started | FL-1, FL-2, FL-3, FL-4, FL-11, TB-3 |
+| Request log | rows, lazy details | P4 | Not started | RA-1, TB-4, TB-5, PF-2, RA-15 |
+| Look up a visitor (`identity`) | breadcrumb, filters, empty state, row actions | P3, P5 | Not started | FL-10, UX-8, NAV-5 |
+| Temporary decisions (`overrides`) | form errors and input, filter cap, wording | P2, P3, P5 | Not started | F-10, FL-6, UX-9, RA-10 |
+| Rules (`rules`) list | filters, sort, buttons | P3, P4 | Not started | FL-9, UX-4 |
+| Rules editor (`rules&edit=`, `&new=1`) | messages, version check, labels, breadcrumb | P2, P5 | Not started | F-7, F-8, F-13, RA-5, UX-10, NAV-5 |
+| IP lists (`iplists`) Lists | tabs, sort, buttons | P4, P5 | Not started | NAV-4, UX-3, TB-7 |
+| IP lists editor | input kept, Replace all, version check | P2 | Not started | F-4, F-5, F-8, UX-15 |
+| IP lists Entries | input kept, filter, messages | P2, P3 | Not started | F-16, FL-12 |
+| IP lists Auto-updated lists | messages | P2 | Not started | F-16 |
+| IP lists Lookup tester, Compile | shell | P5 | Not started | UX-13 |
+| GeoIP (`geo`) | field helper, tester | P2, P5 | Not started | RA-5, UX-13, RA-16 |
+| What-if test (`replay`) | PRG, slider labels | P2 | Not started | F-9, RA-10 |
+| Bot-detection models (`models`) | headings, Promote | P5 | Not started | UX-5, UX-6 |
+| Your labels (`labels`) | table, row button names, sort | P4 | Not started | TB-10 |
+| Health and tasks (`jobs`) | card titles, breadcrumb, table | P5 | Not started | UX-7, PF-1, TB-11 |
+| Updates (`update`) | field helper, confirm ticks kept, breadcrumb | P2, P5 | Not started | RA-5 |
+| Settings (`settings`) | sub-menu, value source and reset | P1 | Not started | NAV-3, F-2 |
+| Settings | stale save, params, reset message, empty number | P2 | Not started | F-1, F-3, F-11, F-14, F-15 |
+| Config file (`config_file`) | breadcrumb, phone overflow | P5 | Not started | RA-4, NAV-9 |
+| Users (`users`) | create input kept, role and disable, layout | P2, P5 | Not started | F-6, F-17, UX-12, RA-5 |
+| Change history (`audit`) | filter, values | P3, P4 | Not started | FL-8, TB-9 |
+| My account (`account`) | field helper | P2 | Not started | RA-5, NAV-6 |
+| Phone bottom bar and More sheet | shell | P5 | Not started | NAV-8, NAV-12 |
+
+### Forms
+
+| Form | PR | Status | Evidence |
+|---|---|---|---|
+| Settings save | P2 | Not started | F-1, F-2, F-3, F-12, F-15, F-16 |
+| Settings reset | P2 | Not started | F-11, F-14 |
+| Config file save | P2 | Not started | none (works; gets the shared form script) |
+| Rules save and preview | P2 | Not started | F-7, F-8, F-13 |
+| Rules row actions | P2 | Not started | UX-3 |
+| IP list preview and save | P2 | Not started | F-4, F-5, F-8 |
+| IP list row actions | P2 | Not started | UX-3, TB-10 |
+| IP list entry add and remove | P2 | Not started | F-16 |
+| Feed save and feed actions | P2 | Not started | F-16 |
+| Temporary decision add | P2 | Not started | F-10 |
+| Temporary decision retime and clear | P2 | Not started | F-10 |
+| Look up a visitor quick block and label | P2 | Not started | UX-8 |
+| Live quick actions | P2 | Not started | none (success path needs Redis; to test in P2) |
+| GeoIP upload, compile, delete, rollback | P2 | Not started | RA-5 |
+| What-if apply and full run | P2 | Not started | F-9 |
+| Models jobs and promote | P2, P5 | Not started | UX-6 |
+| Health and tasks actions | P2 | Not started | F-16 |
+| Users create | P2 | Not started | F-6 |
+| Users role, enable, disable, reset, delete, unlock | P2 | Not started | F-17 |
+| My account password | P2 | Not started | RA-5 |
+| Updates upload, apply, verify, rollback | P2 | Not started | RA-5 |
+| Your labels remove | P2 | Not started | TB-10 |
+| Dashboard kill switch | P2 | Not started | none (works) |
+| Filter forms (9 pages) | P3 | Not started | ui-audit.md §4 |
