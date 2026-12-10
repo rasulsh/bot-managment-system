@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Panel UX test in a real browser (Playwright, headless Chromium): the 2026.11.42 additions.
 //
-//   node scripts/panel-ux-test.js <BASE_URL> <panel-path> <user> <password> [screenshot-dir]
+//   node scripts/panel-ux-test.js <BASE_URL> <panel-path> <user> <password> [screenshot-dir] [operator-user operator-password]
 //
 // Run by scripts/panel-layout-test.sh after the layout test, against the same throw-away panel. Checks, at 390 px and 360 px (phones) and
 // 1600 px (desktop), light and dark:
@@ -16,7 +16,7 @@
 //     the renamed safety-caps checkbox with the typed confirmation.
 const { chromium } = require('playwright');
 
-const [BASE, PANEL, USER, PASS, SHOTS] = process.argv.slice(2);
+const [BASE, PANEL, USER, PASS, SHOTS, OPUSER, OPPASS] = process.argv.slice(2);
 if (!BASE || !USER || !PASS) { console.error('Usage: node panel-ux-test.js BASE_URL PANEL_PATH USER PASSWORD [SHOT_DIR]'); process.exit(2); }
 const ROOT = BASE.replace(/\/$/, '') + '/' + (PANEL || '/panel').replace(/^\/|\/$/g, '') + '/index.php';
 const ORIGIN = new URL(BASE).origin;
@@ -440,6 +440,132 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				fileCount > 50 && before === 'file' && afterSave === 'panel' && /Reset .* to the config file value/.test(resetName || '') && afterReset === 'file' && (await page.inputValue('#f-analyzer-snapshot_days')) === sdv,
 				JSON.stringify([fileCount, before, afterSave, resetName, afterReset]));
 			if (SHOTS) { await page.screenshot({ path: SHOTS + '/p1-settings-desktop.png' }); }
+		}
+		// ------------------------------------------------------------------------------------------------ 2026.11.51 (P2, forms)
+		if (!v.phone) {
+			const mainText = () => page.evaluate(() => document.querySelector('main').innerText);
+			// F-13: a form is locked while it is sent: a double click sends ONE request and the button is disabled and busy meanwhile.
+			// F-10: a malformed identity is refused with a message that says why, and the typed value stays in the box.
+			await page.goto(ROOT + '?r=overrides');
+			let posts = 0;
+			await page.route('**/index.php?r=overrides', async (route) => { if (route.request().method() === 'POST') { posts++; await new Promise((r) => setTimeout(r, 900)); } await route.continue(); });
+			await page.fill('main form input[name=identity]', 'not an identity!');
+			// In the page, not with page.click (which waits for the navigation to commit): press, look 60 ms later, then press again and
+			// submit again without the button. The POST is held 900 ms, so all of this happens while the first one is on its way.
+			const nav = page.waitForNavigation();
+			const busy = await page.evaluate(() => new Promise((done) => {
+				const b = document.querySelector('main form button[name=override][value=allow]'); const f = b.form;
+				b.click();
+				setTimeout(() => { const st = { dis: b.disabled, cls: b.classList.contains('gp-btn-busy'), aria: f.getAttribute('aria-busy') }; b.click(); f.requestSubmit(); done(st); }, 60);
+			}));
+			await nav;
+			await page.waitForLoadState('load');
+			await page.unroute('**/index.php?r=overrides');
+			check(T('a form being sent is locked: its button is disabled and busy, and a second click sends nothing (F-13)'), posts === 1 && busy.dis && busy.cls && busy.aria === 'true', JSON.stringify([posts, busy]));
+			const f10 = await page.evaluate(() => ({ val: document.querySelector('main form input[name=identity]').value, msg: (document.getElementById('msg-override-add') || document.querySelector('main')).innerText }));
+			check(T('Temporary decisions: a malformed identity is refused with the reason, and the typed value stays in the box (F-10)'), f10.val === 'not an identity!' && /not an address or a device id/.test(f10.msg), JSON.stringify(f10));
+			// F-6: a refused new user keeps the typed name and the chosen role (the password is never sent back).
+			await page.goto(ROOT + '?r=users');
+			await page.fill('#users-create input[name=username]', 'layout-op');
+			await page.selectOption('#users-create select[name=role]', 'demo');
+			await page.fill('#users-create input[name=password]', 'a-long-enough-password-1');
+			await Promise.all([page.waitForNavigation(), page.click('#users-create button[name=do][value=create]')]);
+			const f6 = await page.evaluate(() => ({ u: document.querySelector('#users-create input[name=username]').value, r: document.querySelector('#users-create select[name=role]').value, p: document.querySelector('#users-create input[name=password]').value, main: document.querySelector('main').innerText }));
+			check(T('Users: a refused new user keeps the typed name and the chosen role, not the password (F-6)'), f6.u === 'layout-op' && f6.r === 'demo' && f6.p === '' && /already exists/.test(f6.main), JSON.stringify([f6.u, f6.r, f6.p]));
+			// F-9: the What-if actions are post-redirect-get: after one, the page is a GET with run=1 and the same values, so a reload sends nothing.
+			await page.goto(ROOT + '?r=replay&run=1');
+			if (await page.locator('main form button[name=action][value=full]').count()) {
+				page.once('dialog', (d) => d.accept());
+				const resp = await Promise.all([page.waitForNavigation(), page.click('main form button[name=action][value=full]')]);
+				const u = new URL(page.url());
+				const reqm = resp[0] ? resp[0].request().method() : '';
+				check(T('What-if: after "Run on all days" the page is a GET with run=1 and the values in the URL, with the message next to the buttons (F-9)'),
+					reqm === 'GET' && u.searchParams.get('run') === '1' && u.searchParams.has('hard_block_score') && u.hash === '#msg-replay-actions' && /Job|Jobs/.test(await mainText()), JSON.stringify([reqm, page.url()]));
+			} else {
+				check(T('What-if: the result page has the action buttons (F-9)'), false, 'no "full" button on ?r=replay&run=1');
+			}
+			// F-12: a changed form warns before leaving; a saved one does not.
+			await page.goto(ROOT + '?r=settings#set-analyzer');
+			const sd = await page.inputValue('#f-analyzer-snapshot_days');
+			await page.fill('#f-analyzer-snapshot_days', String(Number(sd) === 4 ? 5 : 4));
+			let warned = 0; const onD = (d) => { if (d.type() === 'beforeunload') { warned++; } d.dismiss().catch(() => {}); };
+			page.on('dialog', onD);
+			await page.goto(ROOT + '?r=dashboard').catch(() => {});
+			await page.waitForTimeout(300);
+			const stayed = /r=settings/.test(page.url());
+			page.off('dialog', onD);
+			check(T('Settings: leaving with a changed field asks first, and staying keeps the change (F-12)'), warned === 1 && stayed, JSON.stringify([warned, page.url()]));
+			// F-15 / F-16: an emptied number is refused next to the field, with ONE summary at the top that links to it, and focus on it.
+			await page.fill('#f-analyzer-snapshot_days', '');
+			await Promise.all([page.waitForNavigation(), page.click('.gp-savebar button[type=submit]')]);
+			const f15 = await page.evaluate(() => { const s = document.querySelector('[data-error-summary]'); const f = document.getElementById('f-analyzer-snapshot_days'); const e = f.closest('.gp-set').querySelector('.gp-error');
+				return { sum: !!s, focus: document.activeElement === s, links: s ? Array.prototype.map.call(s.querySelectorAll('a'), (a) => a.getAttribute('href')) : [], banners: document.querySelectorAll('main .gp-flash-error').length, err: e ? e.innerText : '' }; });
+			check(T('Settings: an emptied number is refused next to the field, with one summary at the top that has focus and links to it (F-15, F-16)'),
+				f15.sum && f15.focus && f15.links.indexOf('#f-analyzer-snapshot_days') >= 0 && f15.banners === 1 && /Enter a number/.test(f15.err), JSON.stringify(f15));
+			if (SHOTS) { await page.screenshot({ path: SHOTS + '/p2-settings-error-summary.png' }); }
+			// F-11 / F-14: a value saved equal to the config file is not kept in the panel file ("From the config file"); Reset says what it did.
+			await page.goto(ROOT + '?r=settings&p2=1#set-analyzer');
+			await page.fill('#f-analyzer-snapshot_days', String(Number(sd) === 4 ? 5 : 4));
+			warned = 0; page.on('dialog', onD);
+			await Promise.all([page.waitForNavigation(), page.click('.gp-savebar button[type=submit]')]);
+			page.off('dialog', onD);
+			const noWarnOnSave = warned === 0;
+			await page.goto(ROOT + '?r=settings&p2=2#set-analyzer');
+			const rb = page.locator('[data-reset="analyzer.snapshot_days"]');
+			await Promise.all([page.waitForNavigation(), rb.click()]);
+			const f11 = await mainText();
+			check(T('Settings: Save does not ask before leaving, and Reset says which setting now follows the config file (F-12, F-11)'), noWarnOnSave && /Snapshot.*now follows the config file again|now follows the config file again/.test(f11), String(warned));
+			await page.goto(ROOT + '?r=settings&p2=3#set-analyzer');
+			await page.fill('#f-analyzer-snapshot_days', String(Number(sd) === 4 ? 5 : 4));
+			await Promise.all([page.waitForNavigation(), page.click('.gp-savebar button[type=submit]')]);
+			await page.goto(ROOT + '?r=settings&p2=4#set-analyzer');
+			await page.fill('#f-analyzer-snapshot_days', sd);
+			await Promise.all([page.waitForNavigation(), page.click('.gp-savebar button[type=submit]')]);
+			await page.goto(ROOT + '?r=settings&p2=5#set-analyzer');
+			const f14 = await page.evaluate(() => { const b = document.getElementById('f-analyzer-snapshot_days').closest('.gp-set').querySelector('[data-src]'); return b ? b.getAttribute('data-src') : ''; });
+			check(T('Settings: a value saved back to the config file value is dropped from the panel file and shows "From the config file" (F-14, D3)'), f14 === 'file', f14);
+			// F-5 (D4): Replace all with an empty box empties the list, only after the preview that says in red how many entries go.
+			await page.goto(ROOT + '?r=iplists&new=1&type=block#ipl-editor');
+			await page.fill('#panel-ipl-editor input[name=name]', 'P2 empty me');
+			await page.fill('#panel-ipl-editor textarea[name=text]', '198.18.7.1\n198.18.7.2\n198.18.7.3\n');
+			await Promise.all([page.waitForNavigation(), page.click('#panel-ipl-editor button[name=do][value=save]')]);
+			await page.goto(ROOT + '?r=iplists');
+			const editHref = await page.evaluate(() => { const row = Array.prototype.find.call(document.querySelectorAll('main tr, main .gp-row'), (r) => /P2 empty me/.test(r.innerText)); const a = row && row.querySelector('a[href*="edit="]'); return a ? a.getAttribute('href') : ''; });
+			if (editHref) {
+				await page.goto(new URL(editHref, ROOT).toString());
+				await page.check('#panel-ipl-editor input[name=edit_mode][value=replace]');
+				await page.fill('#panel-ipl-editor textarea[name=text]', '');
+				await Promise.all([page.waitForNavigation(), page.click('[data-ipl=preview-btn]')]);
+				const red = await page.evaluate(() => { const e = document.querySelector('[data-ipl=remove-all]'); return e ? { t: e.innerText, c: getComputedStyle(e).color } : null; });
+				if (SHOTS) { await page.screenshot({ path: SHOTS + '/p2-iplists-remove-all.png' }); }
+				await Promise.all([page.waitForNavigation(), page.click('#panel-ipl-editor button[name=do][value=save]')]);
+				await page.goto(new URL(editHref, ROOT).toString());
+				const left = await page.inputValue('#panel-ipl-editor textarea[name=text]');
+				check(T('IP lists: Replace all with an empty box shows "Removes all 3 entries" in red, and Confirm empties the list (F-5, D4)'), !!red && /Removes all 3 entries/.test(red.t) && left.trim() === '', JSON.stringify([red, left]));
+			} else {
+				check(T('IP lists: the new test list is listed with an Edit link (F-5)'), false, 'no edit link for "P2 empty me"');
+			}
+			// UX-2: an operator opens the rules and lists read-only, without "New" buttons.
+			if (OPUSER && OPPASS) {
+				const octx = await browser.newContext({ viewport: { width: v.width, height: v.height }, deviceScaleFactor: 1 });
+				const op = await octx.newPage();
+				op.on('pageerror', (e) => problems.push('pageerror (operator): ' + e.message));
+				await op.goto(ROOT + '?r=login');
+				await op.fill('input[name=username]', OPUSER);
+				await op.fill('input[name=password]', OPPASS);
+				await Promise.all([op.waitForNavigation(), op.click('form button[type=submit]')]);
+				await op.goto(ROOT + '?r=rules');
+				const ru = await op.evaluate(() => ({ newRule: !!document.querySelector('main a[href*="r=rules&new=1"]'), edit: Array.prototype.some.call(document.querySelectorAll('main a'), (a) => a.innerText.trim() === 'Edit') }));
+				const viewHref = await op.evaluate(() => { const a = Array.prototype.find.call(document.querySelectorAll('main a[href*="r=rules&edit="]'), () => true); return a ? a.getAttribute('href') : ''; });
+				let ro = null;
+				if (viewHref) { await op.goto(new URL(viewHref, ROOT).toString()); ro = await op.evaluate(() => ({ note: !!document.querySelector('[data-readonly-note]'), save: !!document.querySelector('main form[data-gp-form] button[type=submit]') })); }
+				await op.goto(ROOT + '?r=iplists');
+				const il = await op.evaluate(() => ({ newBtn: document.querySelectorAll('main a[href*="new=1"]').length }));
+				check(T('as an operator, Rules and IP lists have no "New" buttons, rows say View, and the editor is read-only with a note (UX-2)'),
+					!ru.newRule && !ru.edit && (!viewHref || (ro && ro.note && !ro.save)) && il.newBtn === 0, JSON.stringify([ru, viewHref, ro, il]));
+				if (SHOTS && viewHref) { await op.goto(new URL(viewHref, ROOT).toString()); await op.screenshot({ path: SHOTS + '/p2-rules-readonly.png' }); }
+				await octx.close();
+			}
 		}
 		await ctx.close();
 	}

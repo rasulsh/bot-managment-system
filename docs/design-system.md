@@ -109,9 +109,33 @@ Rules:
 - The help button is **outside** the `<label>`: a `<label>` names its first labelable descendant, so a button inside it
   took the label for itself.
 - `gp_fid()` gives a unique id (`fld-1`, `fld-2` …) for fields drawn in a loop.
-- Errors go under the field (`.gp-error`, `role=alert`) and the field gets `.gp-field-invalid`. A form with several
-  errors also shows a summary at the top of the form (a `gp_alert('error', …)` that names the fields), and on a tabbed
-  page the tab shows the error count.
+- Errors go under the field (`.gp-error`, `role=alert`) and the field gets `.gp-field-invalid`. A refused save shows
+  ONE summary at the top (`.gp-flash-error`, `role=alert`, `tabindex="-1"`, `data-error-summary`): one sentence and a
+  `.gp-err-list` of links to the fields (`#f-<key>`). The layout script moves the focus to it. There is no second
+  banner for the same error, and on a tabbed page the tab shows the error count.
+- A refused save keeps the input (render the page, or redirect with the typed value in the query for a short field
+  such as an identity); never send a password back.
+
+### Form behaviour (2026.11.51)
+
+One inline script in `views/layout.php` handles every `main form[method=post]`; nothing per page.
+
+| Mark | Effect |
+|---|---|
+| (any POST form) | Locked while it is sent: the pressed button gets `disabled` and `.gp-btn-busy` ("…"), the form `aria-busy="true"`, and a second submit is cancelled. The lock waits until the other submit handlers ran, so a form a `data-confirm` dialog stopped stays usable; *Back* from the cache unlocks it. |
+| `data-no-lock` | Opt out of the lock (none today). |
+| `data-gp-form` | An editor: leaving the page with a changed named field (not hidden, password or file) asks first. Submitting never asks. Use it on Settings, the rule, list and feed editors, the Config file editor and *Create user*. |
+| `data-error-summary` | The summary above; it takes the focus on load unless the address has a `#hash`. |
+
+After a POST, redirect (post-redirect-get) unless the save was refused and the page must show the input again; a
+reload never sends a form twice.
+
+### Read-only roles
+
+A role without POST on a page (`gp_acl_allows($role, $route, 'POST')`) sees no *New …* buttons, *View* instead of
+*Edit*, and in the editor one line instead of the Save row:
+`<p class="gp-readonly-note" data-readonly-note>` "Read only: your role can see this but not change it." with a
+*Close* link.
 - A field whose value comes from somewhere else says so: on Settings, a grey "From the config file" badge, or "Set in
   the panel" with a **Reset** button (`gp_button(…, 'quiet', array('size' => 'sm', 'form' => 'set-reset-form', …))`)
   next to it.

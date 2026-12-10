@@ -1060,3 +1060,15 @@ main:focus { outline: none; }
 /* Settings: where each value comes from, and Reset next to the field (2026.11.50). */
 .gp-set-src { display: inline-flex; align-items: center; gap: var(--gp-space-2); }
 .gp-nav-sub { padding-inline-start: var(--gp-space-7); }
+
+/* ---- 2026.11.51 (Round 8 P2): forms ---------------------------------------------------------------------------------------------- */
+/* A button whose form is on its way (the shared form script in layout.php): disabled, with a progress cursor and a moving ellipsis. */
+.gp-btn-busy { cursor: progress; opacity: .75; }
+.gp-btn-busy::after { content: "\2026"; margin-inline-start: .15em; }
+/* The error summary at the top of a refused form: one link per field. */
+.gp-err-list { margin: .4rem 0 0; padding-inline-start: 1.25rem; list-style: disc; }
+.gp-err-list li { margin: .15rem 0; }
+.gp-err-list a { color: inherit; font-weight: 700; text-decoration: underline; }
+.gp-flash[tabindex="-1"]:focus { outline: 2px solid rgb(var(--gp-bad-fg)); outline-offset: 2px; }
+/* A page a role may only read (ui-audit UX-2): one line in place of the Save buttons. */
+.gp-readonly-note { display: flex; align-items: center; gap: var(--gp-space-2); padding: var(--gp-space-2) var(--gp-space-3); border: 1px dashed rgb(var(--gp-line)); border-radius: var(--gp-radius-control); background: rgb(var(--gp-sunken)); color: rgb(var(--gp-muted)); font-size: 13px; }

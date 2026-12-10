@@ -167,6 +167,19 @@ function gp_effective_config() {
 	return $cfg;
 }
 
+// The configuration without the panel settings file: the shipped defaults under guard/config.php, with the analyzer and monitoring
+// defaults the effective configuration adds. A panel value equal to this is not kept in the overlay (gp_config_save, D3).
+function gp_file_config() {
+	$path = getenv('GV_CONFIG');
+	if (!is_string($path) || $path === '' || !is_file($path)) { $path = __DIR__ . '/../guard/config.php'; }
+	$cfg = require $path;
+	if (!is_array($cfg)) { $cfg = array(); }
+	$cfg = gv_cfg_defaults($cfg);
+	$cfg['analyzer'] = array_merge(gp_analyzer_defaults(), isset($cfg['analyzer']) && is_array($cfg['analyzer']) ? $cfg['analyzer'] : array());
+	$cfg['monitor'] = gv_monitor_cfg($cfg);
+	return $cfg;
+}
+
 // Current effective overlay, as a flat validated array.
 function gp_overlay_current() {
 	return gv_overlay_read(gv_overlay_path());
@@ -255,6 +268,12 @@ function gp_config_save(array $proposed, $actor, $client_ip) {
 		$changed = array();
 		foreach ($diff as $change) { $changed[$change['key']] = $clean[$change['key']]; }
 		$merged = array_merge(gp_overlay_current(), $changed);
+		// A value set back to what guard/config.php says leaves the panel settings file (decision D3, ui-audit F-14): the field follows
+		// the config file again ("From the config file") instead of pinning today's value over later edits of config.php.
+		$file_cfg = gp_file_config();
+		foreach ($changed as $k => $v) {
+			if (gp_settings_same($v, gp_effective_value($file_cfg, $k))) { unset($merged[$k]); }
+		}
 		if (!gp_overlay_write($merged)) {
 			return array('ok' => false, 'errors' => array('_write' => 'write_failed'),
 				'applied' => array());
@@ -627,6 +646,9 @@ function gp_overlay_msg($code, $key = '') {
 	}
 	$rules = gv_overlay_whitelist();
 	$spec = ($key !== '' && isset($rules[$key])) ? $rules[$key] : null;
+	// A message for this key first (verr_<code>__<key>): an emptied box of a required setting says so (ui-audit F-16).
+	$own = $key !== '' ? gp_cio_t('verr_' . $code . '__' . str_replace('.', '_', $key)) : '';
+	if ($key !== '' && $own !== 'verr_' . $code . '__' . str_replace('.', '_', $key)) { return $own; }
 	$text = gp_cio_t('verr_' . $code);
 	if ($text === 'verr_' . $code) { $text = $code; }
 	if ($spec !== null && ($spec[0] === 'int' || $spec[0] === 'float') && in_array($code, array('out_of_range', 'not_int', 'not_number'), true)) {
@@ -738,7 +760,7 @@ function gp_settings_read_post(array $post, $cfg = null) {
 	$present = isset($post['present']) && is_array($post['present']) ? $post['present'] : array();
 	$orig = isset($post['orig']) && is_array($post['orig']) ? $post['orig'] : array();
 	if (!is_array($cfg)) { $cfg = gp_effective_config(); }
-	$out = array('values' => array(), 'conflicts' => array(), 'bad_lines' => array());
+	$out = array('values' => array(), 'conflicts' => array(), 'bad_lines' => array(), 'emptied' => array());
 	foreach (gv_overlay_whitelist() as $key => $spec) {
 		$type = $spec[0];
 		if ($type === 'bool') {
@@ -753,7 +775,7 @@ function gp_settings_read_post(array $post, $cfg = null) {
 		if (isset($orig[$key]) && is_string($orig[$key])) {
 			list($o_has, $o_value) = gp_settings_parse_field($type, $orig[$key]);
 			if ($has === $o_has && (!$has || gp_settings_same($value, $o_value))) { continue; }   // not changed on this page
-			if (!$has) { continue; }
+			if (!$has) { $out['emptied'][] = $key; continue; }                                    // a number field emptied (F-15)
 			$now_text = gp_settings_field_text($key, gp_effective_value($cfg, $key));
 			list($n_has, $n_value) = gp_settings_parse_field($type, $now_text);
 			$moved = !($n_has === $o_has && (!$n_has || gp_settings_same($n_value, $o_value)));

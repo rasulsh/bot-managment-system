@@ -1206,10 +1206,14 @@ function gp_override_clear($identity) {
 	$conn = gp_redis();
 	if (!$conn) { return false; }
 	if (!is_string($identity) || !preg_match('/^[A-Za-z0-9._:-]+$/', $identity)) { return false; }
-	gv_redis_cmd($conn, array('DEL', gv_key('allow:' . $identity)));
-	gv_redis_cmd($conn, array('DEL', gv_key('deny:' . $identity)));
-	gv_redis_cmd($conn, array('DEL', gv_key('chal:' . $identity)));
-	return true;
+	// The number of keys removed (0 when there was nothing to remove: the page says so, ui-audit F-10), or false on a bad identity or
+	// no Redis.
+	$n = 0;
+	foreach (array('allow:', 'deny:', 'chal:') as $p) {
+		$r = gv_redis_cmd($conn, array('DEL', gv_key($p . $identity)));
+		$n += is_int($r) ? $r : 0;
+	}
+	return $n;
 }
 
 // --------------------------------------------------------------------------

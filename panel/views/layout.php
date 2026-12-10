@@ -254,6 +254,60 @@
 			}
 		});
 	});
+	// One form behaviour everywhere (2026.11.51, Round 8 P2). Every POST form in the page body:
+	//  - locks while it is being sent (ui-audit F-13): the pressed button is disabled and a second press is ignored. A form a confirm
+	//    dialog stopped is not locked. Back / forward from the cache unlocks it.
+	//  - a form marked data-gp-form warns before the page is left with unsaved changes (F-12): its fields are compared with what they
+	//    were when the page opened; sending the form itself never warns.
+	// The server stays the authority: it validates everything again and answers a repeated POST like any other.
+	(function () {
+		var forms = Array.prototype.slice.call(document.querySelectorAll('main form'));
+		var post = forms.filter(function (f) { return (f.getAttribute('method') || '').toLowerCase() === 'post'; });
+		var sending = false;
+		var snap = function (f) {
+			var out = [];
+			Array.prototype.forEach.call(f.elements, function (el) {
+				if (!el.name || el.type === 'hidden' || el.type === 'submit' || el.type === 'button' || el.type === 'file' || el.type === 'password') { return; }
+				out.push(el.name + '=' + ((el.type === 'checkbox' || el.type === 'radio') ? (el.checked ? '1' : '0') : el.value));
+			});
+			return out.join('\n');
+		};
+		var watched = forms.filter(function (f) { return f.hasAttribute('data-gp-form') && f.getAttribute('aria-disabled') !== 'true'; }).map(function (f) { return [f, snap(f)]; });
+		post.forEach(function (form) {
+			if (form.hasAttribute('data-no-lock')) { return; }
+			form.addEventListener('submit', function (e) {
+				if (e.defaultPrevented) { return; }
+				if (form.getAttribute('data-gp-sending') === '1') { e.preventDefault(); return; }   // a second press while the first is on its way
+				sending = true;
+				var b = e.submitter || null;
+				// After every other submit handler had its say (a confirm dialog may still cancel it): lock only a submit that goes ahead.
+				// The form data is already built at that point, so the disabled button's name and value are sent.
+				window.setTimeout(function () {
+					if (e.defaultPrevented) { sending = false; return; }
+					form.setAttribute('data-gp-sending', '1');
+					form.setAttribute('aria-busy', 'true');
+					if (b) { b.disabled = true; b.classList.add('gp-btn-busy'); }
+				}, 0);
+			});
+		});
+		window.addEventListener('pageshow', function (e) {
+			if (!e.persisted) { return; }
+			sending = false;
+			post.forEach(function (form) {
+				form.removeAttribute('data-gp-sending'); form.removeAttribute('aria-busy');
+				form.querySelectorAll('.gp-btn-busy').forEach(function (b) { b.disabled = false; b.classList.remove('gp-btn-busy'); });
+			});
+		});
+		window.addEventListener('beforeunload', function (e) {
+			if (sending) { return; }
+			for (var i = 0; i < watched.length; i++) {
+				if (snap(watched[i][0]) !== watched[i][1]) { e.preventDefault(); e.returnValue = ''; return ''; }
+			}
+		});
+		// A refused save: the summary at the top of the form takes the focus, so a screen reader reads it and Tab continues into the form.
+		var sum = document.querySelector('main [data-error-summary]');
+		if (sum && !window.location.hash) { sum.focus(); }
+	})();
 	// Clean filter URLs (2026.11.47): a GET form leaves its empty fields out of the address, and an operator (<key>_op) goes only with a
 	// value in its field and not when it is the default (the first choice). The fields are disabled for the moment of the submit (a
 	// disabled field is not sent) and enabled again right after. Without this script the server ignores empty fields the same way.

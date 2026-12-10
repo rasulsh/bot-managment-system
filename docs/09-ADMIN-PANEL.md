@@ -780,6 +780,39 @@ alerts, empty states, tables, responsive and accessibility rules), with render h
   help buttons and check boxes have a 24 px target, and a focused field is never hidden behind the top bar, the
   bottom bar or the save bar.
 
+## Round 8 P2: forms (2026.11.51)
+
+Every form behaves the same way. Config keys, setting names, routes, query parameters and POST field names are
+unchanged; the server still checks every value, and the browser only mirrors what it says.
+
+* **While a form is sent** its button is disabled and shows "…", and a second press (or Enter again) sends nothing.
+  A form that a confirm dialog stopped is not locked; *Back* unlocks it.
+* **Unsaved changes:** Settings, the rule editor, the IP list editor, the feed editor, the Config file editor and
+  *Create user* ask before you leave the page with a change you have not saved. Saving never asks.
+* **A refused save** keeps what you typed and says why next to each field, with one summary at the top that links to
+  the fields and takes the focus (a screen reader reads it first). There is never a second banner for the same error.
+  Settings: an emptied number field is refused ("Enter a number, or use Reset to go back to the config file value")
+  instead of being ignored; an emptied crawler list or honeypot path says that it cannot be empty.
+* **No double submit on reload:** the What-if actions (*Apply these values*, *Run on all data*) now redirect to the
+  result page (`?r=replay&run=1&…` with the same values), like every other page.
+* **Settings:** *Reset* says "*Label (key)* now follows the config file again". A value saved back to the config file
+  value is removed from the panel settings file, so the field says *From the config file* and later edits of
+  `guard/config.php` apply again (decision D3).
+* **IP lists:** under *Replace all* an empty box now empties the list, only through the preview, which says in red
+  "Removes all N entries", and *Confirm* (decision D4). A save over a list that someone else changed since you opened
+  it is refused with a message, your text kept; *Save again* applies it. An entry that is not an address or a range
+  says so (it used to say "refused by the safety caps"), and a refused entry stays in the box. A preview where
+  every line was accepted no longer shows the "Some lines were not accepted" box.
+* **Rules:** the same check as IP lists for a rule changed by someone else (by its *updated* time). A Priority,
+  Expiry or Proof-of-work error has its own message.
+* **Temporary decisions:** an empty identity, a text that is not an address or a device id, and Redis being down each
+  have their own message, and the typed identity stays in the box. *Clear* on a decision that already expired says so.
+* **Users:** a refused *Create user* keeps the name and the role (never the password). The role and
+  *Disable* / *Enable* are separate forms, so *Disable* no longer drops a changed role silently.
+* **Read-only roles** (Monitoring operator, Demo): Rules and IP lists show *View* instead of *Edit*, no *New …*
+  buttons, and an editor that says "Read only" instead of a greyed-out Save. *Quick block* is not offered on *Look up
+  a visitor* and the Request log.
+
 ## The Rules page (2026.11.46)
 
 Labels and layout only: `guard/rules.json`, the rule fields, the POST fields and their names, the validation, the precedence, the audit

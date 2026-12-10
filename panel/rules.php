@@ -446,6 +446,15 @@ function gp_rules_action($action, array $p, $actor, $client_ip, array $cfg) {
 		$old = null;
 		foreach ($st['rules'] as $r) { if ($r['id'] === $rule['id']) { $old = $r; } }
 		if (!$new && $old === null) { $res['msg'] = 'rule_not_found'; return $res; }
+		// Two editors of one rule (ui-audit F-8): the form carries the rule's updated_at as it was when the page opened. A save over a rule
+		// that changed since then is refused with the typed values kept; the draft then carries the new stamp, so Save again applies them.
+		$base = isset($p['base_updated_at']) && is_string($p['base_updated_at']) && ctype_digit($p['base_updated_at']) ? (int)$p['base_updated_at'] : null;
+		$res['draft']['base_updated_at'] = $base;
+		if (!$new && $base !== null && (int)$old['updated_at'] !== $base && $action === 'save') {
+			$res['draft']['base_updated_at'] = (int)$old['updated_at'];
+			$res['msg'] = 'rule_changed_elsewhere';
+			return $res;
+		}
 		$rule['created_at'] = $old ? $old['created_at'] : $now;
 		$rule['created_by'] = $old ? $old['created_by'] : (string)$actor;
 		$deep = gv_rule_validate($rule, true);
@@ -457,6 +466,7 @@ function gp_rules_action($action, array $p, $actor, $client_ip, array $cfg) {
 		}
 		$res['draft'] = $deep[1];
 		$res['draft']['id'] = $new ? '' : $deep[1]['id'];      // a new rule gets its id when it is saved
+		$res['draft']['base_updated_at'] = $base;
 		// The impact preview: always on "Preview", and required before a rule goes from
 		// monitor (or from nothing) to enforce, so the operator sees what it would have hit.
 		$to_enforce = ($deep[1]['mode'] === 'enforce' && $deep[1]['action'] !== 'log' && ($old === null || $old['mode'] !== 'enforce'));
@@ -468,10 +478,12 @@ function gp_rules_action($action, array $p, $actor, $client_ip, array $cfg) {
 		$res['warnings'] = gp_rule_warnings($deep[1], $cfg, gp_geo_status());
 		if ($to_enforce) { array_unshift($res['warnings'], array($res['impact']['danger'] ? 'enforce_danger' : 'enforce', '')); }
 		if ($res['warnings'] && empty($p['ack'])) { $res['msg'] = 'rule_warnings'; return $res; }
-		$r = gp_rules_update(function ($rules) use ($deep, $new) {
+		$r = gp_rules_update(function ($rules) use ($deep, $new, $base) {
 			$out = array();
 			$done = false;
 			foreach ($rules as $x) {
+				// The same check under the lock: another save may have landed between the read above and this write.
+				if ($x['id'] === $deep[1]['id'] && !$new && $base !== null && (int)$x['updated_at'] !== $base) { return 'rule_changed_elsewhere'; }
 				if ($x['id'] === $deep[1]['id']) { $out[] = $deep[1]; $done = true; } else { $out[] = $x; }
 			}
 			if (!$done) { $out[] = $deep[1]; }
@@ -480,6 +492,9 @@ function gp_rules_action($action, array $p, $actor, $client_ip, array $cfg) {
 		$res['ok'] = $r[0];
 		$res['msg'] = $r[0] ? 'rule_saved' : $r[1];
 		$res['errors'] = $r[2];
+		if (!$r[0] && $r[1] === 'rule_changed_elsewhere') {
+			foreach (gp_rules_state()['rules'] as $x) { if ($x['id'] === $deep[1]['id']) { $res['draft']['base_updated_at'] = (int)$x['updated_at']; } }
+		}
 		return $res;
 	}
 

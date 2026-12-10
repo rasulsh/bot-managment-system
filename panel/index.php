@@ -402,16 +402,18 @@ switch ($gp_route) {
 
 	case 'overrides':
 		if ($gp_post) {
-			gp_handle_override_post($gp_user, $gp_ip);
+			$okeep = gp_handle_override_post($gp_user, $gp_ip);
 			// A quick action returns to the page it was pressed on (Logs, Identity, Live).
 			$qb = (($_POST['from'] ?? '') === 'quick') ? gp_quick_back($_POST['back'] ?? '') : null;
 			if ($qb !== null) { gp_redirect($qb[0], $qb[1]); }
-			gp_redirect('overrides');
+			// A refused add keeps what was typed in the form (ui-audit F-10): the page reads it back from ?new=.
+			gp_redirect('overrides', $okeep !== null && $okeep !== '' ? array('new' => $okeep) : array());
 		}
 		$ofilter = gp_filter_parse($_GET, array('kind' => 'choice', 'identity' => 'ident'));
 		$onew = is_string($_GET['new'] ?? null) ? substr(trim($_GET['new']), 0, 128) : '';
 		gp_render('overrides', array(
 			'new_identity' => preg_match('/^[A-Za-z0-9._:-]*$/', $onew) ? $onew : '',
+			'new_typed' => preg_match('//u', $onew) ? $onew : '',
 			'filter'   => $ofilter,
 			'items_all' => $oall = gp_overrides_list(),
 			'items'    => gp_overrides_filter($oall, $ofilter),
@@ -553,7 +555,9 @@ switch ($gp_route) {
 				$eid_post = is_string($_POST['id'] ?? null) ? $_POST['id'] : '';
 				$r = gp_iplists_entry($do, $eid_post, $_POST['entry'] ?? '', $gp_user, $gp_ip);
 				gp_flash($r[0] ? 'ok' : 'error', gp_t($r[1]) . ($r[2] !== '' ? ': ' . $r[2] : ''), 'ipl-entries');
-				gp_redirect('iplists', array('list' => $eid_post));
+				// A refused "Add entry" shows the Entries tab again with the typed entry in the box (ui-audit F-16); nothing was written.
+				if ($r[0] || $do !== 'entry_add') { gp_redirect('iplists', array('list' => $eid_post)); }
+				$entry_keep = array($eid_post, substr(trim(is_string($_POST['entry'] ?? null) ? $_POST['entry'] : ''), 0, 100));
 			} elseif ($do === 'save' || $do === 'preview') {
 				$sv = gp_iplists_save($_POST, isset($_FILES['file']) && is_array($_FILES['file']) ? $_FILES['file'] : null, $gp_user, $gp_ip);
 				if ($sv['ok']) { gp_flash('ok', gp_t($sv['msg']) . ($sv['detail'] !== '' ? ': ' . $sv['detail'] : ''), 'ipl-lists'); gp_redirect('iplists'); }
@@ -593,10 +597,11 @@ switch ($gp_route) {
 		elseif (isset($_GET['edit']) && is_string($_GET['edit'])) {
 			// The editor opens with the list's current entries in the box (one per line, with their expiry), unless the list is too big for a box.
 			$iedit = gp_ipl_find($istate['lists'], $_GET['edit']);
+			if ($iedit) { $iedit['base_version'] = gp_ipl_version($iedit); }
 			if ($iedit) { $et = gp_ipl_editor_text($iedit['id'], gp_ipl_editor_lines()); $iedit['text'] = (string)$et[0]; $iedit['text_big'] = $et[0] === null; $iedit['text_lines'] = $et[1]; $iedit['edit_mode'] = 'add'; }
 		}
 		elseif (isset($_GET['new'])) { $iedit = array('id' => '', 'name' => '', 'type' => (($_GET['type'] ?? '') === 'allow' ? 'allow' : 'block'), 'mode' => 'monitor', 'enabled' => true, 'force' => false, 'note' => '', 'text' => ''); }
-		$eid = isset($_GET['list']) && is_string($_GET['list']) ? $_GET['list'] : '';
+		$eid = isset($entry_keep) ? $entry_keep[0] : (isset($_GET['list']) && is_string($_GET['list']) ? $_GET['list'] : '');
 		$efilter = gp_filter_parse($_GET, array('entry' => 'text', 'family' => 'choice'));
 		$itest_ip = is_string($_GET['ip'] ?? null) ? substr($_GET['ip'], 0, 45) : '';
 		$feed_draft = null;
@@ -610,7 +615,7 @@ switch ($gp_route) {
 		gp_render('iplists', array(
 			'feeds_state' => gp_feeds_state(), 'feed_edit' => $feed_draft, 'feed_save' => isset($feed_save) ? $feed_save : null,
 			'state' => $istate, 'status' => $istatus, 'all' => $irows, 'visible' => gp_iplists_filter_rows($irows, $ifilter), 'filter' => $ifilter,
-			'edit' => $iedit, 'save' => isset($ipl_save) ? $ipl_save : null,
+			'edit' => $iedit, 'save' => isset($ipl_save) ? $ipl_save : null, 'entry_keep' => isset($entry_keep) ? $entry_keep[1] : null,
 			'warnings' => gp_iplists_warnings_cached($istate['lists']),
 			'pending' => gp_iplists_pending($istate, $istatus), 'health' => gp_iplists_health(),
 			'eid' => $eid, 'efilter' => $efilter, 'entries' => $eid !== '' ? gp_iplists_entries($eid, $efilter) : array(array(), 0, 0, 0),
@@ -639,20 +644,24 @@ switch ($gp_route) {
 	case 'replay':
 		$params = gp_replay_params_from_request();
 		$result = null;
-		if (($_GET['run'] ?? '') === '1' || $gp_post) {
-			$result = gp_replay_run($params);
-		}
 		if ($gp_post && ($_POST['action'] ?? '') === 'apply') {
 			$save = gp_config_save(gp_replay_overlay_from_params($params), $gp_user, $gp_ip);
 			gp_flash($save['ok'] ? 'ok' : 'error',
-				$save['ok'] ? gp_t('rep_applied') : gp_t('set_invalid'));
+				$save['ok'] ? gp_t('rep_applied') : gp_t('set_invalid'), 'replay-actions');
 		}
 		if ($gp_post && ($_POST['action'] ?? '') === 'full') {
 			$job = gp_job_enqueue('replay_full',
 				array('days' => $params['days'], 'set' => gp_replay_overlay_from_params($params)),
 				$gp_user);
 			gp_flash($job['ok'] ? 'ok' : 'error',
-				$job['ok'] ? gp_t('job_enqueued') : gp_t('job_needs_redis'));
+				$job['ok'] ? gp_t('job_enqueued') : gp_t('job_needs_redis'), 'replay-actions');
+		}
+		if ($gp_post) {
+			// Post-redirect-get (ui-audit F-9): the result page is a GET with the same values, so a reload never applies or queues twice.
+			gp_redirect('replay', gp_replay_query($params));
+		}
+		if (($_GET['run'] ?? '') === '1') {
+			$result = gp_replay_run($params);
 		}
 		gp_render('replay', array('params' => $params, 'result' => $result,
 			'cfg' => gv_cfg_load(), 'dates' => gp_log_dates()));
@@ -693,6 +702,8 @@ switch ($gp_route) {
 			$form = gp_settings_read_post($_POST);
 			$set_conflicts = $form['conflicts'];
 			foreach ($form['bad_lines'] as $k => $bad) { $set_errors[$k] = array('bad_lines', gp_settings_bad_lines_text($bad)); }
+			// An emptied number field was ignored without a word (ui-audit F-15): it is refused by name now.
+			foreach ($form['emptied'] as $k) { $set_errors[$k] = 'empty_number'; }
 			if ($set_errors) {
 				// Nothing is written while a box could not be read; the other changed values are checked too, so every error shows at once.
 				$save = array('ok' => false, 'errors' => array(), 'applied' => array());
@@ -719,9 +730,10 @@ switch ($gp_route) {
 					$names[] = (gp_t($lk) === $lk ? $k : gp_t($lk)) . ' (' . $k . ')';
 				}
 				gp_flash('error', sprintf(gp_t('set_conflict'), implode(', ', $names)), 'settings-save');
-			} else {
-				gp_flash('error', gp_t(isset($save['errors']['_write']) ? 'write_failed' : 'set_invalid'));
+			} elseif (isset($save['errors']['_write'])) {
+				gp_flash('error', gp_t('write_failed'));
 			}
+			// A refused field is named in the summary at the top of the form and under the field; no second banner (ui-audit F-16).
 			// Nothing written: the page shows everything as typed and keeps the page's original values (a conflicting field takes
 			// the value now in force as its new original, so Save again uses the typed value on purpose). Something written: the
 			// page shows the values in force, apart from the refused fields.
@@ -732,7 +744,12 @@ switch ($gp_route) {
 		}
 		if ($gp_post && ($_POST['action'] ?? '') === 'reset' && isset($_POST['key'])) {
 			$reset_key = is_string($_POST['key']) ? $_POST['key'] : '';
+			// Reset says what it did (ui-audit F-11): the field now follows the config file again.
 			if (!gp_config_reset($reset_key, $gp_user, $gp_ip)) { gp_flash('error', gp_t('write_failed')); }
+			elseif (isset(gv_overlay_whitelist()[$reset_key])) {
+				$rlk = 'lbl_' . str_replace('.', '_', $reset_key);
+				gp_flash('ok', sprintf(gp_t('set_reset_done'), (gp_t($rlk) === $rlk ? $reset_key : gp_t($rlk)) . ' (' . $reset_key . ')'), 'settings-reset');
+			}
 			gp_redirect('settings');
 		}
 		gp_render('settings', array(
@@ -799,8 +816,12 @@ switch ($gp_route) {
 					$r = array(true, '');
 				}
 			}
-			gp_flash($r[0] ? 'ok' : 'error', $r[0] ? gp_t('usr_done_' . $do) : gp_t($r[1]));
-			gp_redirect('users');
+			$usec = $do === 'create' ? 'users-create' : ($do === 'unlock' ? 'users-unlock' : ($target !== '' ? 'usr-' . gp_row_key($target) : null));
+			gp_flash($r[0] ? 'ok' : 'error', $r[0] ? gp_t('usr_done_' . $do) : gp_t($r[1]), $usec);
+			// A refused "Create user" shows the form again with the name and the role kept (never the password), so a retry cannot
+			// create the wrong role (ui-audit F-6). Nothing was written, so answering the POST with the page is safe.
+			if ($r[0] || $do !== 'create') { gp_redirect('users'); }
+			$ucreate = array('username' => substr($target, 0, 64), 'role' => is_string($_POST['role'] ?? null) ? $_POST['role'] : '');
 		}
 		$ust = gp_users_state();
 		$ufilter = gp_filter_parse($_GET, array('role' => 'choice', 'enabled' => 'choice', 'q' => 'text'));
@@ -813,7 +834,7 @@ switch ($gp_route) {
 			$urows[] = $u;
 		}
 		usort($urows, function ($a, $b) { return strcmp($a['username'], $b['username']); });
-		gp_render('users', array('locks' => gp_login_lock_state(), 'users' => $urows, 'all_count' => count($ust['users']), 'filter' => $ufilter, 'state' => $ust, 'me' => $gp_user));
+		gp_render('users', array('create' => isset($ucreate) ? $ucreate : null, 'locks' => gp_login_lock_state(), 'users' => $urows, 'all_count' => count($ust['users']), 'filter' => $ufilter, 'state' => $ust, 'me' => $gp_user));
 
 	case 'account':
 		// Any role: change your OWN password (the current one is required). Other sessions of the user end; this one is reissued.
@@ -943,8 +964,10 @@ switch ($gp_route) {
 				gp_redirect('jobs', array('job' => (string)$_POST['seen']));
 			}
 			$job = gp_job_enqueue((string)($_POST['job'] ?? ''), array('days' => 7), $gp_user);
+			// The queue's error is a code or an English sentence: an unknown job gets a plain message (ui-audit F-16).
+			$jerr = (string)($job['error'] ?? '');
 			gp_flash($job['ok'] ? 'ok' : 'error',
-				$job['ok'] ? gp_t('job_enqueued') : ($job['error'] ?? gp_t('err_generic')));
+				$job['ok'] ? gp_t('job_enqueued') : ($jerr === 'unknown job type' ? gp_t('job_err_unknown') : ($jerr !== '' ? $jerr : gp_t('err_generic'))));
 			gp_redirect('jobs');
 		}
 		$jdetail = (isset($_GET['job']) && is_string($_GET['job']) && isset(gp_job_defs()[$_GET['job']])) ? $_GET['job'] : '';
@@ -1013,27 +1036,36 @@ function gp_logs_export_csv(array $rows) {
 // Add, extend or clear an override from either the overrides page or the
 // identity page. Every write is audited.
 function gp_handle_override_post($user, $ip) {
+	// Returns the typed identity when an add was refused, so the page can show it again in the form (ui-audit F-10); null otherwise.
 	$action = (string)($_POST['override'] ?? '');
 	$identity = trim((string)($_POST['identity'] ?? ''));
 	$ttl = gp_override_ttl_from_post($_POST);
-	if ($identity === '') { return; }
 	// A quick action (a log row, the identity page): one button = one kind and one time.
 	$quick = isset($_POST['quick']) && is_string($_POST['quick']) ? $_POST['quick'] : '';
+	$sec = ($quick === '' && ($_POST['from'] ?? '') !== 'list') ? 'override-add' : null;
+	$keep = ($quick === '' && $action !== 'clear' && $action !== 'retime') ? substr($identity, 0, 128) : null;
+	if ($identity === '') { gp_flash('error', gp_t('ovr_err_empty'), $sec); return $keep; }
 	if ($quick !== '') {
 		$specs = gp_quick_specs();
-		if (!isset($specs[$quick])) { gp_flash('error', gp_t('err_generic')); return; }
+		if (!isset($specs[$quick])) { gp_flash('error', gp_t('err_generic')); return null; }
 		$action = $specs[$quick][0];
 		$ttl = $specs[$quick][1];
 	}
 	$via = $quick !== '' ? 'quick' : (string)($_POST['from'] ?? '');
+	$canon = gp_identity_canon($identity);
+	if (strlen($canon) > 128 || !preg_match('/^[A-Za-z0-9._:-]+$/', $canon)) { gp_flash('error', gp_t('ovr_err_identity'), $sec); return $keep; }
+	if (!gp_redis()) { gp_flash('error', gp_t('ovr_err_redis'), $sec); return $keep; }
 
 	if ($action === 'clear') {
-		if (gp_override_clear($identity)) {
+		$n = gp_override_clear($identity);
+		if ($n) {
 			gp_audit_append(array('event' => 'override_clear', 'actor' => $user,
 				'ip' => $ip, 'key' => $identity, 'old' => null, 'new' => null));
 			gp_flash('ok', gp_t('ovr_cleared'));
+		} else {
+			gp_flash($n === 0 ? 'warn' : 'error', gp_t($n === 0 ? 'ovr_gone' : 'err_generic'));
 		}
-		return;
+		return null;
 	}
 	// Change the time left of one that exists (extend or shorten).
 	if ($action === 'retime') {
@@ -1045,10 +1077,10 @@ function gp_handle_override_post($user, $ip) {
 		} else {
 			gp_flash('error', gp_t($ttl > 0 ? 'ovr_gone' : 'ovr_bad_ttl'));
 		}
-		return;
+		return null;
 	}
 	if (in_array($action, gp_override_kinds(), true)) {
-		if ($ttl <= 0) { gp_flash('error', gp_t('ovr_bad_ttl')); return; }
+		if ($ttl <= 0) { gp_flash('error', gp_t('ovr_bad_ttl'), $sec); return $keep; }
 		if (gp_override_set($action, $identity, $ttl)) {
 			gp_audit_append(array('event' => 'override_' . $action, 'actor' => $user,
 				'ip' => $ip, 'key' => $identity, 'old' => null,
@@ -1062,10 +1094,13 @@ function gp_handle_override_post($user, $ip) {
 			// An address many people share (a mobile network, carrier-grade NAT): say so while the operator can still change it.
 			$shared = $action === 'allow' ? null : gp_override_shared_ip(gp_identity_canon($identity));
 			if ($shared !== null) { gp_flash('warn', str_replace('%s', $shared[1], gp_t('ovr_shared_' . $shared[0])) . ' ' . gp_t('ovr_shared_advice')); }
-		} else {
-			gp_flash('error', gp_t('err_generic'));
+			return null;
 		}
+		gp_flash('error', gp_t('err_generic'), $sec);
+		return $keep;
 	}
+	gp_flash('error', gp_t('err_generic'), $sec);
+	return $keep;
 }
 
 // The Settings form is read by gp_settings_read_post() in config_io.php (the self-test calls it there).
