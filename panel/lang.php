@@ -1624,6 +1624,7 @@ return array(
 	'tip_upd_file' => 'What it does: the ZIP from GitHub (Code, Download ZIP, or a release ZIP). Nothing is changed until you review and confirm. Safe value: a ZIP of this repository. Risk: a ZIP from another source is refused unless it has this project layout.',
 	'upd_file_help' => 'GitHub: Code, Download ZIP.',
 	'upd_limit' => 'Largest upload',
+	'upd_php_limit_low' => 'This server accepts uploads up to %s MB (PHP upload_max_filesize / post_max_size). Raise it in php.ini or the hosting panel.',
 	'upd_uploads_off' => 'PHP file uploads are disabled (file_uploads is off), so a ZIP cannot be uploaded here.',
 	'upd_upload_btn' => 'Upload and check',
 	'upd_history' => 'Updates',

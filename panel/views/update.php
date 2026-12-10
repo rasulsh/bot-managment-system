@@ -155,6 +155,7 @@ $install_dir = dirname(__DIR__, 2);
 			<input class="gp-input" type="file" name="zip" accept=".zip,application/zip" required>
 			<span class="gp-help"><?= gp_e(gp_t('upd_file_help')) ?> <?= gp_e(gp_t('upd_limit')) ?>: <?= gp_e($mb($env['limit'])) ?>.</span>
 		</label>
+		<?php if (gp_upd_php_limit_low($env['php_limit'] ?? 0)): ?><div class="gp-note gp-note-strong" role="status" data-upd="php-limit"><?= gp_e(sprintf(gp_t('upd_php_limit_low'), gp_upd_mb_text($env['php_limit']))) ?></div><?php endif; ?>
 		<?php if (!$env['uploads']): ?><div class="gp-note gp-note-strong" role="alert"><?= gp_e(gp_t('upd_uploads_off')) ?></div><?php endif; ?>
 		<?php if ($env['backend'] === ''): ?><div class="gp-note gp-note-strong" role="alert"><?= gp_e(gp_t('upd_err_nozip')) ?></div><?php endif; ?>
 		<button class="gp-btn gp-btn-primary" type="submit" name="do" value="upload"><?= gp_e(gp_t('upd_upload_btn')) ?></button>

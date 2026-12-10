@@ -655,7 +655,9 @@ __pycache__/
 updates/
 ```
 
-**Limits.** ZIP up to 30 MB (and what PHP allows: the smaller of `upload_max_filesize` and `post_max_size`, shown on the page), at most
+**Limits.** ZIP up to 30 MB (and what PHP allows: the smaller of `upload_max_filesize` and `post_max_size`, shown on the page; since
+2026.11.49 the page warns "This server accepts uploads up to N MB (PHP upload_max_filesize / post_max_size). Raise it in php.ini or
+the hosting panel." when PHP's limit is the smaller one and below 10 MB, e.g. PHP's default 2 MB), at most
 3000 files, 10 MB per file, 100 MB unpacked. Allowed top-level folders: `guard`, `panel`, `analyzer`, `scripts`, `docs`, `geo`, `lists`,
 `logs`, `updates`; allowed types: `php py sh md txt json css js woff2 ttf png tpl` and the names `.htaccess .gitkeep .gitignore VERSION LICENSE`.
 Refused: `..`, absolute paths, backslashes, drive letters, symbolic links, encrypted or ZIP64 entries, duplicate paths, `.git/`.

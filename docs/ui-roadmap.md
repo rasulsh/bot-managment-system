@@ -12,8 +12,11 @@ These come from the Round 8 brief.
 - **Release:** `VERSION` and `CHANGELOG.md` are bumped, and the docs are updated.
 - **Browser screenshots** of every changed page at 375, 768, 1280 and 1440 px. They are linked from the PR description and **not
   kept in the tree**: they are committed once on the PR branch (so the links work by commit) and removed in the next commit. The
-  release ZIP is what the in-panel updater uploads, and the previous release refuses an upload over PHP's default 2 MB
-  `upload_max_filesize`. At 2026.11.49 the ZIP is about 1.85 MB, so there is little room left: no PR may add large files to the tree.
+  release ZIP is what the in-panel updater uploads. The updater itself accepts up to 30 MB (`GP_UPD_MAX_ZIP`), but PHP refuses
+  a larger upload before the panel sees it: the smaller of `upload_max_filesize` and `post_max_size`, and `upload_max_filesize`
+  defaults to 2 MB. **Soft rule:** keep the release ZIP under 2 MB, so a host on PHP's defaults can still install it. At 2026.11.49 the
+  ZIP is about 1.85 MB, so there is little room left: no PR adds large files to the tree. Since 2026.11.49 the Update page warns when
+  PHP's limit is below 10 MB.
 - **What stays unchanged:** routes, parameters, config keys, reason codes, log fields, file formats, auth, roles, CSRF, escaping and the
   updater.
 - **Backend changes** only for a verified bug: the smallest fix, with a test, listed in the report.

@@ -4344,6 +4344,24 @@ $view_html = ob_get_clean();
 t_ok('the Update page shows version, the review, the password field with a tooltip, the upload form and the history',
 	strpos($view_html, '2026.02.02') !== false && strpos($view_html, 'id="update-apply"') !== false && strpos($view_html, 'type="password"') !== false && strpos($view_html, 'gp-tip-btn') !== false
 	&& strpos($view_html, 'enctype="multipart/form-data"') !== false && strpos($view_html, 'name="do" value="rollback"') !== false && strpos($view_html, 'name="csrf"') !== false);
+// The PHP upload limit warning (2026.11.49): only when PHP's limit, not GP_UPD_MAX_ZIP, binds and it is below 10 MB.
+t_ok('updater cap stays 30 MB', GP_UPD_MAX_ZIP === 30 * 1048576);
+t_ok('PHP limit warning: 2 MB, 8 MB and 9.5 MB warn; 10 MB, 64 MB and unknown (0) do not',
+	gp_upd_php_limit_low(2097152) && gp_upd_php_limit_low(8 * 1048576) && gp_upd_php_limit_low(9961472)
+	&& !gp_upd_php_limit_low(10 * 1048576) && !gp_upd_php_limit_low(64 * 1048576) && !gp_upd_php_limit_low(0));
+t_ok('PHP limit warning: MB text is whole or one decimal', gp_upd_mb_text(2097152) === '2' && gp_upd_mb_text(1572864) === '1.5' && gp_upd_mb_text(20 * 1048576) === '20');
+$upd_env_saved = $env;
+foreach (array(array(2097152, true), array(10 * 1048576, false), array(128 * 1048576, false), array(0, false)) as $upd_case) {
+	$env = $upd_env_saved; $env['php_limit'] = $upd_case[0];
+	ob_start(); $plan = null; require __DIR__ . '/../panel/views/update.php'; $view_html = ob_get_clean();
+	$upd_has = strpos($view_html, 'data-upd="php-limit"') !== false;
+	t_ok('Update page: PHP limit ' . $upd_case[0] . ' bytes ' . ($upd_case[1] ? 'shows' : 'does not show') . ' the upload limit warning',
+		$upd_has === $upd_case[1] && (!$upd_case[1] || strpos($view_html, 'This server accepts uploads up to 2 MB (PHP upload_max_filesize / post_max_size). Raise it in php.ini or the hosting panel.') !== false));
+}
+$env = $upd_env_saved; unset($env['php_limit']);
+ob_start(); $plan = null; require __DIR__ . '/../panel/views/update.php'; $view_html = ob_get_clean();
+t_ok('Update page: an environment without php_limit renders without the warning', strpos($view_html, 'data-upd="php-limit"') === false);
+$env = $upd_env_saved;
 $res = 'ok'; $m = array('to' => '2026.11.11', 'requirements_changed' => true, 'pip_error' => '', 'cron_scripts_changed' => true, 'changelog' => array(array('version' => '2026.11.11', 'text' => 'x<script>')));
 $token = str_repeat('ab', 16); $cron_lines = array('* * * * * /x/y');
 ob_start(); $plan = null; require __DIR__ . '/../panel/views/update.php'; $view_html = ob_get_clean();
