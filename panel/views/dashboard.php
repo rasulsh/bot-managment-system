@@ -34,6 +34,14 @@ $hours = isset($dash['hours']) && is_array($dash['hours']) ? $dash['hours'] : ar
 $ov = gp_dash_overview($s);
 $role_now = $role ?? 'admin';
 $attention = gp_dash_attention($alerts, $role_now);
+// UX-1 (2026.11.49): Critical alerts first, then warnings (each group in the order the checks gave them). The summary card is tinted
+// by the worst open alert and is never the calm accent colour while one is open; the list itself moves directly under it.
+$att_lvl = function ($at) { return (($at[0]['level'] ?? '') === 'critical') ? 'critical' : 'warning'; };
+$attention = array_merge(array_values(array_filter($attention, function ($at) use ($att_lvl) { return $att_lvl($at) === 'critical'; })),
+	array_values(array_filter($attention, function ($at) use ($att_lvl) { return $att_lvl($at) !== 'critical'; })));
+$att_count = array('critical' => 0, 'warning' => 0);
+foreach ($attention as $at0) { $att_count[$att_lvl($at0)]++; }
+$att_worst = $att_count['critical'] ? 'critical' : ($att_count['warning'] ? 'warning' : '');
 $summary = gp_dash_summary($ov, count($attention));
 $pill = gp_dash_mode_pill($pm, $rules, $iplists);
 $chk = gp_dash_check_state(is_array($cfg) ? $cfg : array(), $pm);
@@ -78,10 +86,54 @@ $tzname = date_default_timezone_get() . ' (' . date('T P') . ')';
 
 <?php if (!empty($ip_open)): ?><div class="gp-note gp-dspan-12"><?= gp_e(gp_t('dash_ip_open')) ?></div><?php endif; ?>
 <?php /* ------------------------------------------------------------ summary sentence */ ?>
-<section aria-label="<?= gp_e(gp_t('dash_sum_title')) ?>" class="gp-dcard gp-dspan-12 gp-dsummary" id="dash-summary">
+<section aria-label="<?= gp_e(gp_t('dash_sum_title')) ?>" class="gp-dcard gp-dspan-12 gp-dsummary<?= $att_worst !== '' ? ' gp-dsummary-' . $att_worst : '' ?>" id="dash-summary" data-worst="<?= gp_e($att_worst === '' ? 'none' : $att_worst) ?>">
+	<?php if ($att_worst !== ''): ?><p class="gp-dsummary-levels" data-dash="summary-levels"><?php foreach (array('critical' => 'gp-badge-bad', 'warning' => 'gp-badge-warn') as $lv => $bc): if ($att_count[$lv]): ?>
+		<span class="gp-badge <?= $bc ?>"><?= gp_e(gp_num($att_count[$lv]) . ' ' . gp_t($lv === 'critical' ? 'al_critical' : 'al_warning')) ?></span>
+	<?php endif; endforeach; ?></p><?php endif; ?>
 	<p class="gp-dsummary-text" data-dash="summary"><?= gp_e($summary[0]) ?>
 		<a href="#dash-attention" class="gp-dsummary-att<?= $attention ? ' gp-dsummary-att-on' : '' ?>" data-dash="summary-att"><?= gp_e($summary[1]) ?></a></p>
 </section>
+
+<?php ob_start(); ?>
+<?php /* ------------------------------------------------------------ needs your attention */ ?>
+<section class="gp-dcard gp-dspan-12 gp-attention" id="dash-attention" aria-label="<?= gp_e(gp_t('dash_att_title')) ?>">
+	<div class="gp-dcard-title"><?= gp_e(gp_t('dash_att_title')) ?> <?php if ($attention): ?><span class="gp-card-sub"><?= gp_num(count($attention)) ?></span><?php endif; ?></div>
+	<?php if (!$attention): ?>
+	<p class="gp-help" data-dash="attention-none"><?= gp_e(gp_t('dash_att_none')) ?></p>
+	<?php else: ?>
+	<?php
+	$at_first = 0;   // the list is sorted: the first alert is the worst one
+	$at_n = array('critical' => 0, 'warning' => 0);
+	foreach ($attention as $at0) { $at_n[(($at0[0]['level'] ?? '') === 'critical') ? 'critical' : 'warning']++; }
+	$at_sum = ($at_n['critical'] ? gp_num($at_n['critical']) . ' ' . gp_t('al_critical') : '') . ($at_n['critical'] && $at_n['warning'] ? ' · ' : '') . ($at_n['warning'] ? gp_num($at_n['warning']) . ' ' . gp_t('al_warning') : '');
+	$at_row = function ($at) { $al = $at[0]; $crit = (($al['level'] ?? '') === 'critical'); ob_start(); ?>
+		<li class="gp-alert gp-alert-<?= $crit ? 'critical' : 'warning' ?>" data-alert="<?= gp_e((string)$al['id']) ?>">
+			<span class="gp-badge <?= $crit ? 'gp-badge-bad' : 'gp-badge-warn' ?>"><?= gp_e(gp_t($crit ? 'al_critical' : 'al_warning')) ?></span>
+			<span class="gp-alert-text"><?= gp_e($at[1]) ?></span>
+			<span class="gp-alert-btns"><?php foreach ($at[2] as $b): if ($b[0] === 'link'): ?>
+				<a class="gp-btn gp-btn-ghost gp-btn-sm" href="<?= gp_e($b[2]) ?>"><?= gp_e($b[1]) ?></a>
+			<?php else: ?>
+				<form method="post" action="index.php?r=<?= gp_e($b[2]) ?>"<?= $b[4] !== '' ? ' data-confirm="' . gp_e($b[4]) . '"' : '' ?>>
+					<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
+					<?php foreach ($b[3] as $fk => $fv): ?><input type="hidden" name="<?= gp_e($fk) ?>" value="<?= gp_e($fv) ?>"><?php endforeach; ?>
+					<button type="submit" class="gp-btn gp-btn-ghost gp-btn-sm"><?= gp_e($b[1]) ?></button>
+				</form>
+			<?php endif; endforeach; ?></span>
+		</li>
+	<?php return ob_get_clean(); }; ?>
+	<div id="dash-alerts">
+	<ul class="gp-alert-list" data-alerts-first="1"><?= $at_row($attention[$at_first]) ?></ul>
+	<?php if (count($attention) > 1): ?>
+	<details class="gp-alerts-more" data-open-wide="1">
+		<summary><span class="gp-alerts-sum"><?= gp_e($at_sum) ?></span> <span class="gp-alerts-show">— <?= gp_e(sprintf(gp_t('dash_alerts_show'), gp_num(count($attention) - 1))) ?></span><span class="gp-alerts-hide">— <?= gp_e(gp_t('dash_alerts_hide')) ?></span></summary>
+		<ul class="gp-alert-list"><?php foreach ($attention as $i => $at) { if ($i !== $at_first) { echo $at_row($at); } } ?></ul>
+	</details>
+	<?php endif; ?>
+	</div>
+	<?php endif; ?>
+</section>
+<?php $att_html = ob_get_clean(); ?>
+<?php if ($attention) { echo $att_html; }   // an open alert: the list comes straight after the summary ?>
 
 <?php /* the cron setup card (a required job never ran): under the summary, so the summary stays the first thing on the page */ ?>
 <?php if (!empty($cron_card)): ?>
@@ -211,44 +263,7 @@ $tzname = date_default_timezone_get() . ' (' . date('T P') . ')';
 	<?php endif; ?>
 </section>
 
-<?php /* ------------------------------------------------------------ needs your attention */ ?>
-<section class="gp-dcard gp-dspan-12 gp-attention" id="dash-attention" aria-label="<?= gp_e(gp_t('dash_att_title')) ?>">
-	<div class="gp-dcard-title"><?= gp_e(gp_t('dash_att_title')) ?> <?php if ($attention): ?><span class="gp-card-sub"><?= gp_num(count($attention)) ?></span><?php endif; ?></div>
-	<?php if (!$attention): ?>
-	<p class="gp-help" data-dash="attention-none"><?= gp_e(gp_t('dash_att_none')) ?></p>
-	<?php else: ?>
-	<?php
-	$at_first = 0;
-	foreach ($attention as $i => $at0) { if (($at0[0]['level'] ?? '') === 'critical') { $at_first = $i; break; } }
-	$at_n = array('critical' => 0, 'warning' => 0);
-	foreach ($attention as $at0) { $at_n[(($at0[0]['level'] ?? '') === 'critical') ? 'critical' : 'warning']++; }
-	$at_sum = ($at_n['critical'] ? gp_num($at_n['critical']) . ' ' . gp_t('al_critical') : '') . ($at_n['critical'] && $at_n['warning'] ? ' · ' : '') . ($at_n['warning'] ? gp_num($at_n['warning']) . ' ' . gp_t('al_warning') : '');
-	$at_row = function ($at) { $al = $at[0]; $crit = (($al['level'] ?? '') === 'critical'); ob_start(); ?>
-		<li class="gp-alert gp-alert-<?= $crit ? 'critical' : 'warning' ?>" data-alert="<?= gp_e((string)$al['id']) ?>">
-			<span class="gp-badge <?= $crit ? 'gp-badge-bad' : 'gp-badge-warn' ?>"><?= gp_e(gp_t($crit ? 'al_critical' : 'al_warning')) ?></span>
-			<span class="gp-alert-text"><?= gp_e($at[1]) ?></span>
-			<span class="gp-alert-btns"><?php foreach ($at[2] as $b): if ($b[0] === 'link'): ?>
-				<a class="gp-btn gp-btn-ghost gp-btn-sm" href="<?= gp_e($b[2]) ?>"><?= gp_e($b[1]) ?></a>
-			<?php else: ?>
-				<form method="post" action="index.php?r=<?= gp_e($b[2]) ?>"<?= $b[4] !== '' ? ' data-confirm="' . gp_e($b[4]) . '"' : '' ?>>
-					<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
-					<?php foreach ($b[3] as $fk => $fv): ?><input type="hidden" name="<?= gp_e($fk) ?>" value="<?= gp_e($fv) ?>"><?php endforeach; ?>
-					<button type="submit" class="gp-btn gp-btn-ghost gp-btn-sm"><?= gp_e($b[1]) ?></button>
-				</form>
-			<?php endif; endforeach; ?></span>
-		</li>
-	<?php return ob_get_clean(); }; ?>
-	<div id="dash-alerts">
-	<ul class="gp-alert-list" data-alerts-first="1"><?= $at_row($attention[$at_first]) ?></ul>
-	<?php if (count($attention) > 1): ?>
-	<details class="gp-alerts-more" data-open-wide="1">
-		<summary><span class="gp-alerts-sum"><?= gp_e($at_sum) ?></span> <span class="gp-alerts-show">— <?= gp_e(sprintf(gp_t('dash_alerts_show'), gp_num(count($attention) - 1))) ?></span><span class="gp-alerts-hide">— <?= gp_e(gp_t('dash_alerts_hide')) ?></span></summary>
-		<ul class="gp-alert-list"><?php foreach ($attention as $i => $at) { if ($i !== $at_first) { echo $at_row($at); } } ?></ul>
-	</details>
-	<?php endif; ?>
-	</div>
-	<?php endif; ?>
-</section>
+<?php if (!$attention) { echo $att_html; }   // nothing open: the calm line stays in its old place, under the charts ?>
 
 <?php /* ------------------------------------------------------------ details (collapsed): everything the dashboard showed before 2026.11.46 */ ?>
 <details class="gp-ddetails gp-dspan-12" id="dash-details">

@@ -25,7 +25,9 @@ fi
 new="$(git show "$HEAD":VERSION 2>/dev/null | tr -d '[:space:]')"
 old="$(git show "$BASE":VERSION 2>/dev/null | tr -d '[:space:]')"
 if [ -z "$new" ] || [ "$new" = "$old" ]; then echo "FAIL: VERSION is unchanged ($old)."; exit 1; fi
-if ! git show "$HEAD":CHANGELOG.md 2>/dev/null | grep -Eq "^## +$(sed 's/\./\\./g' <<<"$new")[[:space:]]*$"; then
+# grep reads the whole file (no -q): with pipefail, grep -q stopping at the match makes git show die of SIGPIPE once
+# CHANGELOG.md is larger than the pipe buffer (64 KiB), and the check then fails at random.
+if ! git show "$HEAD":CHANGELOG.md 2>/dev/null | grep -E "^## +$(sed 's/\./\\./g' <<<"$new")[[:space:]]*$" >/dev/null; then
 	echo "FAIL: CHANGELOG.md has no '## $new' entry."
 	exit 1
 fi

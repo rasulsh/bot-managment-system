@@ -1068,13 +1068,7 @@ $_POST = array('present' => array('challenge.bind_ip' => 1), 'f' => array(
 	'bot_suffixes' => "googlebot: .googlebot.com, .google.com\nbingbot: .search.msn.com",
 	'strings.title' => '  Please wait  ', 'strings.dir' => 'rtl', 'analyzer.contamination' => '0.1',
 	'analyzer.path_listing' => "^/category/\n^/c/\\d+"));
-// gp_settings_from_request() lives in index.php, which cannot be included here
-// (it dispatches a request); load just the three functions from its source.
-$sm_src = file_get_contents(__DIR__ . '/../panel/index.php');
-preg_match('/function gp_settings_from_request\(\) \{.*?\n\}\n/s', $sm_src, $sm_fn);
-preg_match('/function gp_lines_to_list\(\$text\) \{.*?\n\}\n/s', $sm_src, $sm_fn2);
-preg_match('/function gp_parse_params\(\$text\) \{.*?\n\}\n/s', $sm_src, $sm_fn3);
-if (!function_exists('gp_settings_from_request')) { eval($sm_fn[0] . $sm_fn2[0] . $sm_fn3[0]); }
+// gp_settings_from_request() and its parsers live in config_io.php (moved from index.php in 2026.11.49).
 $sm = gp_settings_from_request();
 t_ok('form parsing: numbers, lists, name: values maps and trimmed text are typed from the whitelist',
 	$sm['token_ttl'] === 7200 && $sm['cdn_ranges'] === array('203.0.113.0/24', '198.51.100.0/24')
@@ -1083,6 +1077,71 @@ t_ok('form parsing: numbers, lists, name: values maps and trimmed text are typed
 	&& $sm['analyzer.contamination'] === 0.1 && $sm['analyzer.path_listing'] === array('^/category/', '^/c/\d+'));
 t_ok('form parsing: a bool without its "present" marker is not touched', !isset($sm['enforce.block']));
 $_POST = array();
+
+// F-1 (2026.11.49): the form posts the text each field showed (orig[key]); only the fields changed on the page are saved, so a page
+// opened before somebody else's save no longer writes the old values back. A field changed on both sides is refused by name.
+t_clear_overlay();
+$st_page = function ($crlf = false) {
+	$cfg = gp_effective_config(); $f = array(); $pr = array(); $o = array();
+	foreach (gv_overlay_whitelist() as $k => $sp) {
+		$t = gp_settings_field_text($k, gp_effective_value($cfg, $k));
+		$o[$k] = $t;
+		if ($sp[0] === 'bool') { $pr[$k] = '1'; if ($t === '1') { $f[$k] = '1'; } }
+		else { $f[$k] = $crlf ? str_replace("\n", "\r\n", $t) : $t; }   // a browser posts textarea lines with CRLF
+	}
+	return array('f' => $f, 'present' => $pr, 'orig' => $o);
+};
+$st_r = gp_settings_read_post($st_page());
+t_ok('Settings: a page posted untouched saves nothing (every one of the ' . count(gv_overlay_whitelist()) . ' fields reads back as shown)',
+	$st_r['values'] === array() && $st_r['conflicts'] === array() && $st_r['bad_lines'] === array());
+$st_r = gp_settings_read_post($st_page(true));
+t_ok('Settings: ...also with the CRLF line ends a browser sends', $st_r['values'] === array() && $st_r['conflicts'] === array());
+$st_old = $st_page();                                                       // page A, opened now
+$st_win = (int)gp_effective_value(gp_effective_config(), 'limits.window');
+$st_hold = (int)gp_effective_value(gp_effective_config(), 'holdout_pct');
+gp_config_save(array('limits.window' => $st_win + 7), 'other-admin', '127.0.0.1');   // somebody else saves meanwhile
+$st_a = $st_old; $st_a['f']['holdout_pct'] = (string)($st_hold + 1);         // page A changes one other field
+$st_r = gp_settings_read_post($st_a);
+t_ok('Settings: a page opened before somebody else\'s save carries only the field it changed', $st_r['values'] === array('holdout_pct' => $st_hold + 1) && !$st_r['conflicts']);
+gp_config_save($st_r['values'], 'tester', '127.0.0.1');
+$st_ov = gp_overlay_current();
+t_ok('Settings: saving it keeps the other change (it is no longer written back to the old value)',
+	($st_ov['limits.window'] ?? null) === $st_win + 7 && ($st_ov['holdout_pct'] ?? null) === $st_hold + 1);
+$st_c = $st_old; $st_c['f']['limits.window'] = (string)($st_win + 3);         // page A changes the field the other save changed
+$st_r = gp_settings_read_post($st_c);
+t_ok('Settings: a field changed on the page AND elsewhere is refused by name, with the value now in force',
+	!isset($st_r['values']['limits.window']) && ($st_r['conflicts']['limits.window'] ?? null) === (string)($st_win + 7));
+$st_c['f']['limits.window'] = (string)($st_win + 7);
+$st_r = gp_settings_read_post($st_c);
+t_ok('Settings: the same value on both sides is no conflict and nothing to write', !$st_r['conflicts'] && !isset($st_r['values']['limits.window']));
+$st_c = $st_old; $st_c['f']['limits.window'] = (string)($st_win + 3); $st_c['orig']['limits.window'] = (string)($st_win + 7);
+$st_r = gp_settings_read_post($st_c);
+t_ok('Settings: Save again after the conflict (the page now carries the value in force as its original) uses the typed value',
+	($st_r['values']['limits.window'] ?? null) === $st_win + 3 && !$st_r['conflicts']);
+$st_b = $st_old; $st_b['present']['capture_outcomes'] = '1';
+if (gp_settings_field_text('capture_outcomes', gp_effective_value(gp_effective_config(), 'capture_outcomes')) === '1') { unset($st_b['f']['capture_outcomes']); $st_bw = false; }
+else { $st_b['f']['capture_outcomes'] = '1'; $st_bw = true; }
+$st_r = gp_settings_read_post($st_b);
+t_ok('Settings: switching a box on or off on the page is a change', ($st_r['values']['capture_outcomes'] ?? null) === $st_bw);
+$st_l = $st_old; unset($st_l['orig']);
+t_ok('Settings: a page without the original values (opened before the update) still saves every field, as before',
+	count(gp_settings_read_post($st_l)['values']) >= count(gv_overlay_whitelist()) - 5);
+t_clear_overlay();
+
+// F-3 (2026.11.49): a "name: value, value" line the reader cannot use refuses the field instead of disappearing.
+$pp_bad = null;
+$pp = gp_parse_params("googlebot: .googlebot.com, .google.com\nbingbot .search.msn.com\n\nroute:\n: x\nok: a,, b", $pp_bad);
+t_ok('name: values: good lines are read, empty values between commas are skipped',
+	$pp === array('googlebot' => array('.googlebot.com', '.google.com'), 'ok' => array('a', 'b')));
+t_ok('name: values: a line without a colon, without a name or without a value is reported with its line number',
+	$pp_bad === array(array(2, 'bingbot .search.msn.com'), array(4, 'route:'), array(5, ': x')));
+$pp_r = gp_settings_read_post(array('f' => array('bot_suffixes' => "googlebot: .googlebot.com\r\nbingbot .search.msn.com", 'log_skip_params' => 'fbclid',
+	'exempt_params' => "route: payment/")));
+t_ok('Settings: a box with such a line is refused (not saved in part), the others are read',
+	isset($pp_r['bad_lines']['bot_suffixes'], $pp_r['bad_lines']['log_skip_params']) && !isset($pp_r['values']['bot_suffixes'])
+	&& !isset($pp_r['values']['log_skip_params']) && $pp_r['values']['exempt_params'] === array('route' => array('payment/')));
+t_ok('Settings: the message names the line', strpos(gp_settings_bad_lines_text($pp_r['bad_lines']['bot_suffixes']), ': bingbot .search.msn.com') !== false
+	&& strpos(gp_overlay_msg(array('bad_lines', 'line 2: x'), 'bot_suffixes'), 'line 2: x') !== false);
 
 $sv = gp_config_save(array('token_ttl' => 7200, 'challenge.bind_ip' => true, 'analyzer.window_days' => 7), 'tester', '127.0.0.1');
 $sv_file = json_decode(file_get_contents(gv_overlay_path()), true);
@@ -1186,7 +1245,8 @@ $cfg = gp_effective_config();
 $cfg['strings']['title'] = '"><script>alert(1)</script>';
 $overlay = array('token_ttl' => 9000);
 $errors = array('nonce_ttl' => 'out_of_range');
-$pending = array('nonce_ttl' => 5);
+$posted = array('f' => array('nonce_ttl' => '5'), 'present' => array(), 'orig' => array(), 'all' => true);   // the save wrote nothing: the page shows what was typed
+$conflicts = array();
 $diff = array();
 $route = 'settings';
 ob_start(); require __DIR__ . '/../panel/views/settings.php'; $set_html = ob_get_clean();
@@ -2778,6 +2838,11 @@ t_ok('slug: a name becomes a short log id', gp_ipl_slug('Scraper ASN ranges (202
 $il_up = function ($content, $err = 0) use ($il_tmp) { $t = $il_tmp . '/up.tmp'; file_put_contents($t, $content); return array('name' => 'l.txt', 'tmp_name' => $t, 'error' => $err, 'size' => strlen($content)); };
 $sv = function (array $p, $file = null) { return gp_iplists_save(array_merge(array('name' => 'Scrapers', 'type' => 'block', 'mode' => 'enforce', 'enabled' => '1', 'note' => ''), $p), $file, 'tester', '198.18.77.7'); };
 t_ok('state: no file yet', gp_iplists_state()['state'] === 'missing' && gp_iplists_state()['lists'] === array() && gp_iplists_status() === null);
+// F-4 (2026.11.49): a list refused for its name keeps what was typed in the entries box (and the note), so nothing has to be pasted again.
+$r0 = $sv(array('name' => '', 'note' => 'from the ticket', 'text' => "198.18.0.0/24\n198.18.1.5\n"));
+t_ok('save: a list refused for an empty name keeps the typed entries and note in the editor, and writes nothing',
+	!$r0['ok'] && isset($r0['errors']['name']) && $r0['draft']['text'] === "198.18.0.0/24\n198.18.1.5\n" && $r0['draft']['note'] === 'from the ticket'
+	&& gp_iplists_state()['lists'] === array());
 $r1 = $sv(array('text' => "203.0.113.0/24\n198.51.100.0/25\n2001:db8::/48\n"));
 t_ok('save: a new block list is created, its source, record, compiled file and audit line exist',
 	$r1['ok'] && $r1['msg'] === 'ipl_created' && is_file($il_tmp . '/lists/scrapers.txt') && is_file($il_tmp . '/lists/block.bin') && !is_file($il_tmp . '/lists/allow.bin')
@@ -4279,6 +4344,24 @@ $view_html = ob_get_clean();
 t_ok('the Update page shows version, the review, the password field with a tooltip, the upload form and the history',
 	strpos($view_html, '2026.02.02') !== false && strpos($view_html, 'id="update-apply"') !== false && strpos($view_html, 'type="password"') !== false && strpos($view_html, 'gp-tip-btn') !== false
 	&& strpos($view_html, 'enctype="multipart/form-data"') !== false && strpos($view_html, 'name="do" value="rollback"') !== false && strpos($view_html, 'name="csrf"') !== false);
+// The PHP upload limit warning (2026.11.49): only when PHP's limit, not GP_UPD_MAX_ZIP, binds and it is below 10 MB.
+t_ok('updater cap stays 30 MB', GP_UPD_MAX_ZIP === 30 * 1048576);
+t_ok('PHP limit warning: 2 MB, 8 MB and 9.5 MB warn; 10 MB, 64 MB and unknown (0) do not',
+	gp_upd_php_limit_low(2097152) && gp_upd_php_limit_low(8 * 1048576) && gp_upd_php_limit_low(9961472)
+	&& !gp_upd_php_limit_low(10 * 1048576) && !gp_upd_php_limit_low(64 * 1048576) && !gp_upd_php_limit_low(0));
+t_ok('PHP limit warning: MB text is whole or one decimal', gp_upd_mb_text(2097152) === '2' && gp_upd_mb_text(1572864) === '1.5' && gp_upd_mb_text(20 * 1048576) === '20');
+$upd_env_saved = $env;
+foreach (array(array(2097152, true), array(10 * 1048576, false), array(128 * 1048576, false), array(0, false)) as $upd_case) {
+	$env = $upd_env_saved; $env['php_limit'] = $upd_case[0];
+	ob_start(); $plan = null; require __DIR__ . '/../panel/views/update.php'; $view_html = ob_get_clean();
+	$upd_has = strpos($view_html, 'data-upd="php-limit"') !== false;
+	t_ok('Update page: PHP limit ' . $upd_case[0] . ' bytes ' . ($upd_case[1] ? 'shows' : 'does not show') . ' the upload limit warning',
+		$upd_has === $upd_case[1] && (!$upd_case[1] || strpos($view_html, 'This server accepts uploads up to 2 MB (PHP upload_max_filesize / post_max_size). Raise it in php.ini or the hosting panel.') !== false));
+}
+$env = $upd_env_saved; unset($env['php_limit']);
+ob_start(); $plan = null; require __DIR__ . '/../panel/views/update.php'; $view_html = ob_get_clean();
+t_ok('Update page: an environment without php_limit renders without the warning', strpos($view_html, 'data-upd="php-limit"') === false);
+$env = $upd_env_saved;
 $res = 'ok'; $m = array('to' => '2026.11.11', 'requirements_changed' => true, 'pip_error' => '', 'cron_scripts_changed' => true, 'changelog' => array(array('version' => '2026.11.11', 'text' => 'x<script>')));
 $token = str_repeat('ab', 16); $cron_lines = array('* * * * * /x/y');
 ob_start(); $plan = null; require __DIR__ . '/../panel/views/update.php'; $view_html = ob_get_clean();
@@ -5563,7 +5646,7 @@ $lv_src = file_get_contents(__DIR__ . '/../panel/views/settings.php');
 t_ok('settings: the three new log settings are on the Log storage tab, each with a label, help and tooltip',
 	(function () use ($lv_src) { foreach (array('log_skip_ips', 'log_skip_panel', 'log_sample.exempt', 'log_write_timeout_ms') as $k) { $u = str_replace('.', '_', $k); if (strpos($lv_src, "'" . $k . "'") === false || gp_t('lbl_' . $u) === 'lbl_' . $u || gp_t('help_' . $u) === 'help_' . $u || gp_t('tip_set_' . $u) === 'tip_set_' . $u) { return false; } } return true; })());
 t_ok('settings: log_skip_ips is a one-per-line textarea in Settings -> Log storage whose lines the guard validates (and refuses with a readable message)',
-	strpos(file_get_contents(__DIR__ . '/../panel/index.php'), "case 'regexes': case 'ips':") !== false
+	strpos(file_get_contents(__DIR__ . '/../panel/config_io.php'), "case 'regexes': case 'ips':") !== false
 	&& strpos($lv_src, "'log_skip_ips', 'log_redact_params', 'log_skip_panel'") !== false && gv_overlay_validate('log_skip_ips', array('203.0.113.0/28', '2001:db8::1'))[0] === true
 	&& gv_overlay_validate('log_skip_ips', array('203.0.113.0/28', 'nope')) === array(false, 'bad_ip') && gp_cio_t('verr_bad_ip') !== 'verr_bad_ip');
 t_ok('settings: the Log storage tab shows the projected disk use', strpos($lv_src, 'set-log-projection') !== false && strpos($lv_src, "gp_log_projection()") !== false && gp_t('ls_projected') !== 'ls_projected');
@@ -6100,6 +6183,26 @@ t_ok('dashboard: header with the mode pill and "Pause all protection", then summ
 t_ok('chart: one bar per hour, each a link to the Request log at that hour, with the numbers for the tooltip; the tooltip script is inline (the panel serves no .js file)',
 	substr_count($o2_h, 'class="gp-pc-hour"') >= 2 && strpos($o2_h, 'href="index.php?r=logs&amp;date=' . date('Ymd', $jh_now) . '&amp;t=' . date('H:00', $jh_now) . '"') !== false
 	&& strpos($o2_h, 'data-people="60" data-pass="1" data-stop="9"') !== false && strpos($o2_h, '<script data-gp="dash-chart">') !== false && strpos($o2_h, '<script src') === false);
+// UX-1 (2026.11.49): the summary card is tinted by the worst open alert (never the calm accent while one is open), names the counts in
+// words, and the alert list moves directly under it with the Critical alerts first.
+$ux1_w = array('id' => 'w1', 'key' => 'al_x_warn', 'level' => 'warning', 'detail' => 'warning one', 'link' => '');
+$ux1_c = array('id' => 'c1', 'key' => 'al_x_crit', 'level' => 'critical', 'detail' => 'critical one', 'link' => '');
+list($ux1_h, $ux1_e) = $jh_render('dashboard', array('snapshot' => $kpi_snap), array('alerts' => array($ux1_w, $ux1_c)));
+$ux1_pos = function ($h, $n) { $p = strpos($h, $n); return $p === false ? -1 : $p; };
+t_ok('dashboard, a Critical alert open: the summary card is red (gp-dsummary-critical), not the accent colour, and says "1 Critical" and "1 Warning" in words',
+	!$ux1_e && preg_match('~class="[^"]*gp-dsummary gp-dsummary-critical"[^>]*data-worst="critical"~', $ux1_h) === 1
+	&& strpos($ux1_h, '>1 Critical</span>') !== false && strpos($ux1_h, '>1 Warning</span>') !== false);
+t_ok('dashboard, alerts open: Needs your attention comes straight after the summary (before the four cards and the chart), the Critical alert first',
+	$ux1_pos($ux1_h, 'id="dash-summary"') < $ux1_pos($ux1_h, 'id="dash-attention"') && $ux1_pos($ux1_h, 'id="dash-attention"') < $ux1_pos($ux1_h, 'data-card="all"')
+	&& $ux1_pos($ux1_h, 'id="dash-attention"') < $ux1_pos($ux1_h, 'id="dash-main"') && substr_count($ux1_h, 'id="dash-attention"') === 1
+	&& preg_match('~data-alerts-first="1">\s*<li class="gp-alert gp-alert-critical" data-alert="c1"~', $ux1_h) === 1
+	&& $ux1_pos($ux1_h, 'data-alert="c1"') < $ux1_pos($ux1_h, 'data-alert="w1"'));
+list($ux1_hw) = $jh_render('dashboard', array('snapshot' => $kpi_snap), array('alerts' => array($ux1_w)));
+t_ok('dashboard, only a warning open: the summary card is amber (gp-dsummary-warning)', preg_match('~gp-dsummary gp-dsummary-warning"[^>]*data-worst="warning"~', $ux1_hw) === 1);
+list($ux1_hn) = $jh_render('dashboard', array('snapshot' => $kpi_snap), array('alerts' => array()));
+t_ok('dashboard, nothing open: the summary card keeps the accent colour and "Nothing needs your attention" stays under the charts',
+	strpos($ux1_hn, 'gp-dsummary gp-dsummary-') === false && strpos($ux1_hn, 'data-worst="none"') !== false && strpos($ux1_hn, 'data-dash="attention-none"') !== false
+	&& $ux1_pos($ux1_hn, 'id="dash-networks"') < $ux1_pos($ux1_hn, 'id="dash-attention"'));
 list($o2_hd, $o2_ed) = $jh_render('dashboard', array('snapshot' => $kpi_snap), array('role' => 'operator'));
 list($o2_hk, $o2_ek) = $jh_render('dashboard', array('snapshot' => $kpi_snap), array('role' => 'operator', 'kill' => true));
 t_ok('Monitoring operator: the same dashboard, no Pause or Resume button (the server refuses that POST for the role), the Request log links stay', !$o2_ed && !$o2_ek && !gp_acl_allows('operator', 'dashboard', 'POST')

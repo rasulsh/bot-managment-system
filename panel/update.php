@@ -359,6 +359,20 @@ function gp_upd_upload_limit() {
 	return $l > 0 ? min($l, GP_UPD_MAX_ZIP) : GP_UPD_MAX_ZIP;
 }
 
+// The Update page warns when PHP's own upload limit (the smaller of upload_max_filesize and post_max_size), not
+// GP_UPD_MAX_ZIP, is what binds, and it is below 10 MB: a release ZIP may outgrow it, and only the host can raise it.
+define('GP_UPD_PHP_LIMIT_WARN', 10 * 1048576);
+function gp_upd_php_limit_low($php) {
+	$php = (int)$php;
+	return $php > 0 && $php < GP_UPD_MAX_ZIP && $php < GP_UPD_PHP_LIMIT_WARN;
+}
+
+// A byte count as whole MB (1048576 bytes), or with one decimal when it is not whole: 2097152 -> "2", 1572864 -> "1.5".
+function gp_upd_mb_text($n) {
+	$v = round((int)$n / 1048576, 1);
+	return $v == floor($v) ? (string)(int)$v : number_format($v, 1, '.', '');
+}
+
 // CHANGELOG.md sections (## version) newer than $from and up to $to, newest first.
 function gp_upd_changelog($text, $from, $to) {
 	$out = array();
@@ -811,7 +825,7 @@ function gp_upd_environment() {
 	$root = gp_upd_root();
 	$free = @disk_free_space($root);
 	return array('ziparchive' => class_exists('ZipArchive'), 'zlib' => function_exists('gzinflate'), 'backend' => gp_upd_backend_name(),
-		'limit' => gp_upd_upload_limit(), 'uploads' => (bool)ini_get('file_uploads'), 'writable' => is_writable($root),
+		'limit' => gp_upd_upload_limit(), 'php_limit' => function_exists('gp_geo_upload_limit') ? gp_geo_upload_limit() : 0, 'uploads' => (bool)ini_get('file_uploads'), 'writable' => is_writable($root),
 		'updates_writable' => is_dir(gp_upd_dir()) ? is_writable(gp_upd_dir()) : is_writable($root), 'free' => $free === false ? null : (int)$free,
 		'git' => is_dir($root . '/.git'), 'opcache' => function_exists('opcache_invalidate'), 'php' => PHP_VERSION);
 }

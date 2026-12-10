@@ -617,7 +617,14 @@ function gp_clf_switch_refused(array $values) {
 
 // One readable sentence per validation code. $key adds the allowed range or
 // values where the whitelist knows them.
+// $code may also be array(code, detail): the detail fills the %s of the message (the lines a field could not read, the value now in force).
 function gp_overlay_msg($code, $key = '') {
+	$detail = null;
+	if (is_array($code)) { $detail = (string)($code[1] ?? ''); $code = (string)($code[0] ?? ''); }
+	if ($detail !== null) {
+		$text = gp_cio_t('verr_' . $code);
+		return $text === 'verr_' . $code ? $code . ': ' . $detail : sprintf($text, $detail);
+	}
 	$rules = gv_overlay_whitelist();
 	$spec = ($key !== '' && isset($rules[$key])) ? $rules[$key] : null;
 	$text = gp_cio_t('verr_' . $code);
@@ -662,4 +669,151 @@ function gp_overlay_write_raw($text) {
 	} catch (\Throwable $e) {
 		return false;
 	}
+}
+
+
+// --------------------------------------------------------------------------
+// The Settings form (2026.11.49). It posts every field, plus, per field, the text the page SHOWED when it was opened (orig[key]).
+// Only the fields the user changed (posted text reads differently from orig) are saved, so a page opened before somebody else's
+// save can no longer write the old values back (F-1). A changed field whose value in force also moved since the page was opened is
+// refused, by name, and keeps what the user typed. The view and this reader render and read a field with the same two functions,
+// so an untouched field always reads back as untouched.
+// --------------------------------------------------------------------------
+
+// The text a field shows for $value: '1' / '0' for a switch, one entry per line for a list, "name: value, value" lines for a map.
+function gp_settings_field_text($key, $value) {
+	$rules = gv_overlay_whitelist();
+	$type = isset($rules[$key]) ? $rules[$key][0] : '';
+	if ($type === 'bool') { return !empty($value) ? '1' : '0'; }
+	if ($type === 'params' || $type === 'suffixes') {
+		$lines = array();
+		if (is_array($value)) { foreach ($value as $n => $list) { $lines[] = $n . ': ' . implode(', ', (array)$list); } }
+		return implode("\n", $lines);
+	}
+	if (in_array($type, array('paths', 'exactpaths', 'bots', 'cidrs4', 'regexes', 'ips', 'names'), true)) {
+		return is_array($value) ? implode("\n", $value) : (is_scalar($value) ? (string)$value : '');
+	}
+	if (is_bool($value)) { return $value ? '1' : '0'; }
+	return is_scalar($value) ? (string)$value : '';
+}
+
+// Read one field's text. Returns array(has value, value, bad lines). "has value" is false for an empty number (nothing to save).
+// Types are coerced only as far as the form can tell; gv_overlay_validate() decides what is valid.
+function gp_settings_parse_field($type, $raw) {
+	$raw = (string)$raw;
+	switch ($type) {
+		case 'bool':
+			return array(true, $raw === '1', array());
+		case 'int':
+			$raw = trim($raw);
+			if ($raw === '') { return array(false, null, array()); }
+			// A non-numeric string reaches the validator as a string, so it is refused by name, not cast to 0.
+			return array(true, preg_match('/^-?\d+$/', $raw) ? (int)$raw : $raw, array());
+		case 'float':
+			$raw = trim($raw);
+			if ($raw === '') { return array(false, null, array()); }
+			return array(true, is_numeric($raw) ? (float)$raw : $raw, array());
+		case 'paths': case 'exactpaths': case 'bots': case 'cidrs4': case 'regexes': case 'ips': case 'names':
+			return array(true, gp_lines_to_list($raw), array());
+		case 'params': case 'suffixes':
+			$bad = array();
+			$map = gp_parse_params($raw, $bad);
+			return array(true, $map, $bad);
+		default:   // text (inner spaces kept, one line), hppath, lang, enum, host
+			return array(true, trim($raw), array());
+	}
+}
+
+function gp_settings_same($a, $b) {
+	return (is_array($a) || is_array($b)) ? $a === $b : gp_value_equal($a, $b);
+}
+
+// Read a posted Settings form. Returns:
+//   values     key => typed value, for every field to save (with orig: only the changed ones; without orig, an older page: all)
+//   conflicts  key => the text of the value now in force, for changed fields whose value moved since the page was opened
+//   bad_lines  key => list of array(line number, line) a "name: value, value" box could not read (nothing of that field is saved)
+// A field that was not on the form is not in the result, so it stays unchanged. $cfg: the config in force (tests pass their own).
+function gp_settings_read_post(array $post, $cfg = null) {
+	$fields = isset($post['f']) && is_array($post['f']) ? $post['f'] : array();
+	$present = isset($post['present']) && is_array($post['present']) ? $post['present'] : array();
+	$orig = isset($post['orig']) && is_array($post['orig']) ? $post['orig'] : array();
+	if (!is_array($cfg)) { $cfg = gp_effective_config(); }
+	$out = array('values' => array(), 'conflicts' => array(), 'bad_lines' => array());
+	foreach (gv_overlay_whitelist() as $key => $spec) {
+		$type = $spec[0];
+		if ($type === 'bool') {
+			if (!isset($present[$key])) { continue; }
+			$raw = !empty($fields[$key]) ? '1' : '0';
+		} else {
+			if (!isset($fields[$key]) || !is_string($fields[$key])) { continue; }
+			$raw = $fields[$key];
+		}
+		list($has, $value, $bad) = gp_settings_parse_field($type, $raw);
+		if ($bad) { $out['bad_lines'][$key] = $bad; continue; }
+		if (isset($orig[$key]) && is_string($orig[$key])) {
+			list($o_has, $o_value) = gp_settings_parse_field($type, $orig[$key]);
+			if ($has === $o_has && (!$has || gp_settings_same($value, $o_value))) { continue; }   // not changed on this page
+			if (!$has) { continue; }
+			$now_text = gp_settings_field_text($key, gp_effective_value($cfg, $key));
+			list($n_has, $n_value) = gp_settings_parse_field($type, $now_text);
+			$moved = !($n_has === $o_has && (!$n_has || gp_settings_same($n_value, $o_value)));
+			if ($moved) {
+				// Somebody changed it too. The same value on both sides is no conflict (and nothing to write).
+				if (!($n_has && gp_settings_same($value, $n_value))) { $out['conflicts'][$key] = $now_text; }
+				continue;
+			}
+		} elseif (!$has) {
+			continue;
+		}
+		$out['values'][$key] = $value;
+	}
+	return $out;
+}
+
+// The fields of a request as typed values (an older page without orig: every field). Kept for callers that only need the values.
+function gp_settings_from_request() {
+	return gp_settings_read_post($_POST)['values'];
+}
+
+// "line 2: bingbot .search.msn.com; line 4: route:" (each line cut to 80 characters).
+function gp_settings_bad_lines_text(array $bad) {
+	$parts = array();
+	foreach ($bad as $b) {
+		$line = (string)$b[1];
+		if (strlen($line) > 80) { $line = substr($line, 0, 77) . '...'; }
+		$parts[] = sprintf(gp_cio_t('set_line_n'), (int)$b[0]) . ': ' . $line;
+	}
+	return implode('; ', $parts);
+}
+
+function gp_lines_to_list($text) {
+	$out = array();
+	foreach (preg_split('/[\r\n]+/', (string)$text) as $line) {
+		$line = trim($line);
+		if ($line !== '') { $out[] = $line; }
+	}
+	return $out;
+}
+
+// One "name: value, value" pair per line. A line without a colon, with an empty name or with no value after the colon is not
+// silently dropped any more (F-3): it is returned in $bad as array(line number, line), and the caller refuses the field.
+function gp_parse_params($text, &$bad = null) {
+	$out = array();
+	$bad = array();
+	foreach (preg_split('/\r\n|\r|\n/', (string)$text) as $i => $line) {
+		$line = trim($line);
+		if ($line === '') { continue; }
+		$colon = strpos($line, ':');
+		$name = $colon === false ? '' : trim(substr($line, 0, $colon));
+		$list = array();
+		if ($colon !== false) {
+			foreach (explode(',', substr($line, $colon + 1)) as $value) {
+				$value = trim($value);
+				if ($value !== '') { $list[] = $value; }
+			}
+		}
+		if ($name === '' || !$list) { $bad[] = array($i + 1, $line); continue; }
+		$out[$name] = $list;
+	}
+	return $out;
 }

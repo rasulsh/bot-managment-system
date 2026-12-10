@@ -143,6 +143,15 @@ anything not in the overlay. To go back to the file, use **reset to file** in th
 settings view — it removes the key from the overlay rather than writing the old
 value back.
 
+**What Save writes (2026.11.49).** Each Settings field carries the value it showed when the page was drawn
+(`orig[KEY]`, hidden). Save writes only the fields whose value the user changed; an untouched page writes
+nothing ("No changes"). If a field the user changed was also changed elsewhere after the page was opened
+(another tab, another user, the Config file page), that field is **not** saved: the page names it
+("Label (key)"), shows the value now in force under it and keeps the typed value in the box, so pressing Save
+again applies it. The user's other changes are saved. A line in a "name: value, value" box (`log_sample_params`,
+`bot_suffixes`) without a colon, a name or a value is refused with its line number and nothing is written; before
+2026.11.49 such a line was dropped without a word.
+
 ## Where each setting lives
 
 | Category | Where | Keys |
@@ -646,7 +655,9 @@ __pycache__/
 updates/
 ```
 
-**Limits.** ZIP up to 30 MB (and what PHP allows: the smaller of `upload_max_filesize` and `post_max_size`, shown on the page), at most
+**Limits.** ZIP up to 30 MB (and what PHP allows: the smaller of `upload_max_filesize` and `post_max_size`, shown on the page; since
+2026.11.49 the page warns "This server accepts uploads up to N MB (PHP upload_max_filesize / post_max_size). Raise it in php.ini or
+the hosting panel." when PHP's limit is the smaller one and below 10 MB, e.g. PHP's default 2 MB), at most
 3000 files, 10 MB per file, 100 MB unpacked. Allowed top-level folders: `guard`, `panel`, `analyzer`, `scripts`, `docs`, `geo`, `lists`,
 `logs`, `updates`; allowed types: `php py sh md txt json css js woff2 ttf png tpl` and the names `.htaccess .gitkeep .gitignore VERSION LICENSE`.
 Refused: `..`, absolute paths, backslashes, drive letters, symbolic links, encrypted or ZIP64 entries, duplicate paths, `.git/`.
@@ -724,6 +735,18 @@ Replacing the symlink with an `.htaccess` rewrite was tested on Apache 2.4 with 
 * **Log storage card.** Closed days still waiting for compression are counted with their size and the rotation job's own reason (`skipped_notes`); the projected disk use counts every closed day at its compressed size (a day not rotated yet is estimated at the ratio measured on the newest archives, 12 % when there is none).
 * **Operator labelling** (administrators only). In the request details of Live (the drawer) and Logs and on the Identity page: *Label as bot* / *Label as human* for the address and for the device, the current label (`labelled: bot`, `labelled: human`, `no label`), *Remove label*. It writes the classifier's existing operator ground truth, `analyzer/ground-truth.txt` (config key `ground_truth_path` of the analyzer; one `identity,label` per line, 1 = bot, 0 = human, `#` comments; git-ignored and listed in `panel/update-protected.txt`, so a release ZIP never contains it and an in-panel update or rollback never overwrites, deletes or restores it), which `analyzer/labels.py` reads and the nightly run and the Models page count as *operator ground truth* and *human-labelled sessions*. It beats every inferred label for the device, the session key and the address. Written under a lock with an atomic rename, every other line kept (the panel adds a `# panel: <time> <user>` note above its own lines), at most 5 000 labels; the file must be writable by the web server user. Every change is an audit event (`label_set` / `label_remove`, with the old and new label). The next nightly run reads it. You can still edit the file by hand. An address that many people share labels all of them: label the device when there is one. The Monitoring operator and Demo roles see the current label on Identity and no buttons, and the POST is admin-only.
 * **Block / Challenge this User-Agent** (administrators only) from the request details of Live, Logs and Identity: the Rules form prefilled with "User-Agent contains `<token>`", Block or Challenge, Monitor mode, and a *Preview* of the requests in the last 24 h and 7 d and the five most frequent distinct User-Agents it would match (flagged when they look like a browser). The token is the first product name of the User-Agent and can be edited; one token, matched case-insensitively by the rules engine; refused: under 4 characters and anything that matches a browser word (Mozilla, Chrome, Safari, AppleWebKit, Gecko, Mobile, Firefox, Opera, MSIE, Trident, Android, iPhone, Windows, Linux ..., either way round). The preview reads up to 7 days of logs (plain or compressed) within 12 seconds / 1 GiB and says if it stopped early (the numbers are then a minimum); it runs only when pressed. Saved like any rule (Rules page, `guard/rules.json`, one audit line); there is no separate User-Agent list.
+
+## Round 8 P0 fixes (2026.11.49)
+
+* **Settings:** Save writes only the changed fields and names a field that changed elsewhere instead of overwriting
+  it; bad "name: value" lines are refused with their line number (see *What Save writes* above).
+* **IP lists editor:** a save refused for the name or the entries keeps the pasted entries and the chosen mode
+  (*Add* / *Replace all* / *Remove*) in the form.
+* **Request log:** *Export CSV (this page)* and *Share link* carry the page on screen: its position (`pos`, `dir`)
+  or the jump time (`t`), the page size (`n`) and the exclusions toggle (`x`), besides the filters. The CSV has the
+  same rows as the table; the Share link opens the same page.
+* **Dashboard:** the summary card shows the open alerts by level and is red / amber while one is open; the
+  attention list comes right under it, Critical first ([15-DASHBOARD.md](15-DASHBOARD.md#150-the-page-top-to-bottom-20261146)).
 
 ## The Rules page (2026.11.46)
 

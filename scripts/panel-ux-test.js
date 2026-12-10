@@ -166,16 +166,17 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			const r = (el) => { const b = el.getBoundingClientRect(); return { x: Math.round(b.left), y: Math.round(b.top + window.scrollY), w: Math.round(b.width), h: Math.round(b.height) }; };
 			const cards = Array.prototype.map.call(document.querySelectorAll('[data-card]'), r);
 			const wrap = document.querySelector('#dash-main .gp-pchart-wrap:not([hidden])') || document.querySelector('#dash-main .gp-pchart-wrap');
-			const order = ['data-dash="mode-pill"', 'id="dash-summary"', 'data-card="all"', 'id="dash-main"', 'id="dash-bots"', 'id="dash-networks"', 'id="dash-attention"', 'id="dash-details"'];
+			const order = ['data-dash="mode-pill"', 'id="dash-summary"', 'id="dash-attention"', 'data-card="all"', 'id="dash-main"', 'id="dash-bots"', 'id="dash-networks"', 'id="dash-details"'];   // alerts are open in the test data (UX-1)
 			const html = document.querySelector('main').innerHTML;
 			let last = -1, inOrder = true; order.forEach((n) => { const p = html.indexOf(n); if (p < last) { inOrder = false; } last = p; });
-			return { cards, inOrder, details: (document.getElementById('dash-details') || {}).open, summary: (document.querySelector('[data-dash=summary]') || { innerText: '' }).innerText,
+			return { worst: (document.getElementById('dash-summary') || { getAttribute: () => '' }).getAttribute('data-worst'), sumCls: document.getElementById('dash-summary').className, firstLevel: (document.querySelector('#dash-alerts [data-alerts-first] .gp-alert') || { className: '' }).className, cards, inOrder, details: (document.getElementById('dash-details') || {}).open, summary: (document.querySelector('[data-dash=summary]') || { innerText: '' }).innerText,
 				wrapScroll: wrap ? wrap.scrollWidth > wrap.clientWidth + 1 : null, wrapAtEnd: wrap ? Math.abs(wrap.scrollLeft + wrap.clientWidth - wrap.scrollWidth) <= 2 : null, hours: document.querySelectorAll('#dash-main .gp-pc-hour').length,
 				pause: !!document.querySelector('[data-dash=pause]'), over: document.documentElement.scrollWidth - window.innerWidth };
 		});
+		check(T('dashboard: with a Critical alert open the summary card is tinted red, not the accent green, and the first alert is Critical (UX-1)'), d2.worst === 'critical' && /\bgp-dsummary-critical\b/.test(d2.sumCls) && /gp-alert-critical/.test(d2.firstLevel), JSON.stringify([d2.worst, d2.sumCls, d2.firstLevel]));
 		const cardRows = {}; d2.cards.forEach((c) => { (cardRows[c.y] = cardRows[c.y] || []).push(c); });
 		const perRow = v.width >= 1280 ? 4 : (v.width >= 560 ? 2 : 1);
-		check(T('dashboard: header, summary, four cards, the chart, biggest bots, networks, Needs your attention, then Details (collapsed)'), d2.inOrder && d2.details === false && d2.pause && /requests today|No requests/.test(d2.summary), JSON.stringify({ o: d2.inOrder, d: d2.details, s: d2.summary.slice(0, 80) }));
+		check(T('dashboard: header, summary, Needs your attention (alerts are open), four cards, the chart, biggest bots, networks, then Details (collapsed)'), d2.inOrder && d2.details === false && d2.pause && /requests today|No requests/.test(d2.summary), JSON.stringify({ o: d2.inOrder, d: d2.details, s: d2.summary.slice(0, 80) }));
 		check(T('dashboard: the four cards ' + perRow + ' per row, equal height'), d2.cards.length === 4 && Object.keys(cardRows).every((k) => cardRows[k].length === perRow && cardRows[k].every((c) => Math.abs(c.h - cardRows[k][0].h) <= 1)), JSON.stringify(d2.cards));
 		check(T('dashboard: the chart ' + (v.phone ? 'scrolls inside its box (starting at the newest hour), not the page' : 'fits its card')), d2.over <= 1 && d2.hours >= 24 && (v.phone ? d2.wrapScroll && d2.wrapAtEnd : !d2.wrapScroll), JSON.stringify(d2));
 		const lastBar = page.locator('#dash-main [role=tabpanel]:not([hidden]) a.gp-pc-hour').last();
@@ -289,6 +290,85 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			}
 		}
 		await page.emulateMedia({ colorScheme: 'light' });
+		if (!v.phone) {
+			// ------------------------------------------------------------------------------------------------ 2026.11.49 (P0)
+			// F-1: a Settings page opened before somebody else's save carries only what was changed on it.
+			const pB = await ctx.newPage();
+			const save = async (pg) => { await Promise.all([pg.waitForNavigation(), pg.click('.gp-savebar button[type=submit]')]); };
+			await page.goto(ROOT + '?r=settings#set-analyzer');                           // page A, opened first
+			await pB.goto(ROOT + '?r=settings#set-analyzer');
+			const days0 = +(await pB.inputValue('#f-analyzer-report_days'));
+			const top0 = +(await page.inputValue('#f-analyzer-report_top_n'));
+			const days1 = days0 >= 80 ? days0 - 3 : days0 + 3, top1 = top0 >= 190 ? top0 - 5 : top0 + 5;
+			await pB.fill('#f-analyzer-report_days', String(days1)); await save(pB);        // page B saves one field
+			await page.fill('#f-analyzer-report_top_n', String(top1)); await save(page);   // page A (still showing the old value of it) saves another
+			const msgA = await page.locator('main').innerText();
+			await page.goto(ROOT + '?r=settings#set-analyzer');
+			const after = { days: +(await page.inputValue('#f-analyzer-report_days')), top: +(await page.inputValue('#f-analyzer-report_top_n')) };
+			check(T('Settings: a page opened before another save keeps that save (only the changed field is written) (F-1)'), /Settings saved/.test(msgA) && after.days === days1 && after.top === top1, JSON.stringify([after, days1, top1]));
+			// ...and a field changed on both pages is refused by name, keeps the typed value, and is saved by Save again.
+			await pB.goto(ROOT + '?r=settings#set-analyzer');
+			const days2 = days1 + (days1 >= 80 ? -1 : 1), days3 = days1 + (days1 >= 80 ? -2 : 2);
+			await pB.fill('#f-analyzer-report_days', String(days2)); await save(pB);
+			await page.fill('#f-analyzer-report_days', String(days3)); await save(page);
+			const cf = await page.evaluate(() => ({ main: document.querySelector('main').innerText, field: document.getElementById('f-analyzer-report_days').value,
+				err: (document.querySelector('#f-analyzer-report_days') ? document.querySelector('#f-analyzer-report_days').closest('.gp-set').querySelector('.gp-error') : null) }));
+			const errText = await page.evaluate(() => { const e = document.getElementById('f-analyzer-report_days').closest('.gp-set').querySelector('.gp-error'); return e ? e.innerText : ''; });
+			check(T('Settings: a field changed here AND elsewhere is not saved; the message names it, the box keeps the typed value and shows the value in force (F-1)'),
+				/changed elsewhere/.test(cf.main) && /analyzer\.report_days/.test(cf.main) && cf.field === String(days3) && new RegExp('Now in force: ' + days2).test(errText), JSON.stringify([cf.field, errText]));
+			if (SHOTS) { await page.locator('#f-analyzer-report_days').scrollIntoViewIfNeeded(); await page.screenshot({ path: SHOTS + '/p0-settings-conflict.png' }); }
+			await save(page);
+			await page.goto(ROOT + '?r=settings#set-analyzer');
+			check(T('Settings: Save again after the conflict uses the typed value (F-1)'), +(await page.inputValue('#f-analyzer-report_days')) === days3);
+			await pB.close();
+			// F-3: a "name: value, value" line that cannot be read refuses the field, with the line in the message and still in the box.
+			await page.goto(ROOT + '?r=settings#set-bots');
+			const suf0 = await page.inputValue('#f-bot_suffixes');
+			await page.fill('#f-bot_suffixes', suf0 + '\nbingbot .search.msn.com');
+			await save(page);
+			const f3 = await page.evaluate(() => { const t = document.getElementById('f-bot_suffixes'); const e = t.closest('.gp-set').querySelector('.gp-error'); return { box: t.value, err: e ? e.innerText : '', main: document.querySelector('main').innerText }; });
+			check(T('Settings: a line without its colon is refused with its line number and stays in the box; nothing is saved (F-3)'),
+				/line \d+: bingbot \.search\.msn\.com/.test(f3.err) && /bingbot \.search\.msn\.com/.test(f3.box) && !/Settings saved/.test(f3.main), JSON.stringify(f3).slice(0, 300));
+			if (SHOTS) { await page.locator('#f-bot_suffixes').scrollIntoViewIfNeeded(); await page.screenshot({ path: SHOTS + '/p0-settings-bad-line.png' }); }
+			await page.goto(ROOT + '?r=settings&reload=1#set-bots');   // a new URL: the same one with another hash would not load the page again
+			check(T('Settings: ...and the saved value is unchanged (F-3)'), (await page.inputValue('#f-bot_suffixes')) === suf0);
+			// F-4: a list refused for its name keeps the pasted entries.
+			await page.goto(ROOT + '?r=iplists&new=1&type=block#ipl-editor');
+			await page.fill('#panel-ipl-editor input[name=name]', '');
+			await page.fill('#panel-ipl-editor textarea[name=text]', '198.18.0.0/24\n198.18.1.5\n');
+			await Promise.all([page.waitForNavigation(), page.click('#panel-ipl-editor button[name=do][value=save]')]);   // a new list has Save, no preview
+			const f4 = await page.evaluate(() => ({ box: (document.querySelector('#panel-ipl-editor textarea[name=text]') || { value: '' }).value, main: document.querySelector('main').innerText }));
+			check(T('IP lists: a new list refused for an empty name keeps the pasted entries in the box (F-4)'), /not saved|check the fields/i.test(f4.main) && /198\.18\.0\.0\/24/.test(f4.box) && /198\.18\.1\.5/.test(f4.box), JSON.stringify(f4.box));
+			if (SHOTS) { await page.screenshot({ path: SHOTS + '/p0-iplists-kept.png' }); }
+			// FL-1 / FL-2: Export CSV and Share link reproduce the page on screen (size, position, jump, exclusions).
+			const pathsOnPage = () => page.evaluate(() => Array.prototype.map.call(document.querySelectorAll('.gp-log-line:not(.gp-log-head) .gp-log-path'), (e) => e.textContent).sort());
+			const csvPaths = async (href) => {
+				const res = await page.request.get(new URL(href, ROOT).toString());
+				const lines = (await res.text()).replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l !== '');
+				const head = lines[0].split(','); const pi = head.indexOf('p');
+				return lines.slice(1).map((l) => l.split(',')[pi].replace(/^"|"$/g, '')).sort();
+			};
+			const cases = ['logs&x=0&n=100', 'logs&x=0&first=1', 'logs&x=0&n=50'];
+			await page.goto(ROOT + '?r=logs&x=0&n=50');
+			const tJump = ((await page.locator('.gp-log-line:not(.gp-log-head) .gp-log-time').nth(20).innerText()) || '').trim().slice(0, 5);
+			if (/^\d\d:\d\d$/.test(tJump)) { cases.push('logs&x=0&t=' + tJump); }
+			for (const c of cases) {
+				await page.goto(ROOT + '?r=' + c);
+				const onPage = await pathsOnPage();
+				const exp = await page.getAttribute('[data-logs=export]', 'href'), share = await page.getAttribute('[data-logs=share]', 'href');
+				const inCsv = await csvPaths(exp);
+				check(T('Request log ' + c.replace('logs&', '') + ': Export CSV has exactly the ' + onPage.length + ' rows on screen (FL-1)'), onPage.length > 0 && JSON.stringify(inCsv) === JSON.stringify(onPage), onPage.length + ' on screen, ' + inCsv.length + ' in the CSV');
+				await page.goto(new URL(share, ROOT).toString());
+				check(T('Request log ' + c.replace('logs&', '') + ': the Share link opens the same rows (FL-2)'), JSON.stringify(await pathsOnPage()) === JSON.stringify(onPage) && share === exp.replace(/&export=csv/, ''), share);
+			}
+			await page.goto(ROOT + '?r=logs&x=0&n=50');
+			const olderHref = await page.getAttribute('[data-logs=older]', 'href');
+			if (olderHref) {
+				await page.goto(new URL(olderHref, ROOT).toString());
+				const onPage = await pathsOnPage();
+				check(T('Request log, an older page: Export CSV has that page, not the newest (FL-1)'), JSON.stringify(await csvPaths(await page.getAttribute('[data-logs=export]', 'href'))) === JSON.stringify(onPage), String(onPage.length));
+			}
+		}
 		await ctx.close();
 	}
 	await browser.close();

@@ -7,7 +7,6 @@
 // value, so nothing has to be typed again.
 $rules = gv_overlay_whitelist();
 $errors = is_array($errors ?? null) ? $errors : array();
-$pending = is_array($pending ?? null) ? $pending : array();
 
 $groups = array(
 	'enforce'  => array('set_group_enforce', '', array('enforce.block', 'enforce.challenge', 'challenge.pct', 'enforce.ratelimit', 'challenge.gate_post')),
@@ -38,11 +37,28 @@ $groups = array(
 		'analyzer.interval_verify', 'analyzer.interval_worker', 'analyzer.interval_snapshot', 'analyzer.interval_nightly', 'analyzer.interval_logrotate', 'analyzer.interval_train', 'analyzer.interval_train_clf', 'analyzer.interval_geo', 'analyzer.interval_feeds', 'analyzer.interval_report')),
 );
 
-// The value to show in a field: what was just typed (after a rejected save),
-// otherwise the effective value ($cfg is gp_effective_config()).
-$value_of = function ($key) use ($cfg, $pending, $errors) {
-	if ($errors && array_key_exists($key, $pending)) { return $pending[$key]; }
-	return gp_effective_value($cfg, $key);
+// The text of a field, and the text the page was opened with (orig[key], posted back so only changed fields are saved; see
+// gp_settings_read_post). After a save that wrote nothing, every field shows what was typed and keeps the page's original text;
+// after a partial save (some fields refused because they changed elsewhere), only the refused fields show what was typed and
+// take the value now in force as their original, so Save again uses the typed value on purpose.
+$posted = is_array($posted ?? null) ? $posted : null;
+$conflicts = is_array($conflicts ?? null) ? $conflicts : array();
+$now_text = function ($key) use ($cfg) { return gp_settings_field_text($key, gp_effective_value($cfg, $key)); };
+$text_of = function ($key) use ($posted, $conflicts, $rules, $now_text) {
+	if ($posted !== null && (!empty($posted['all']) || isset($conflicts[$key]))) {
+		if ($rules[$key][0] === 'bool') {
+			if (isset($posted['present'][$key])) { return !empty($posted['f'][$key]) ? '1' : '0'; }
+		} elseif (isset($posted['f'][$key]) && is_string($posted['f'][$key])) {
+			return str_replace("\r\n", "\n", $posted['f'][$key]);
+		}
+	}
+	return $now_text($key);
+};
+$orig_of = function ($key) use ($posted, $conflicts, $now_text) {
+	if ($posted !== null && !empty($posted['all']) && !isset($conflicts[$key]) && isset($posted['orig'][$key]) && is_string($posted['orig'][$key])) {
+		return $posted['orig'][$key];
+	}
+	return $now_text($key);
 };
 
 $lbl = function ($key) {
@@ -52,20 +68,21 @@ $lbl = function ($key) {
 };
 
 // Render one field. The control follows the whitelist type.
-$field = function ($key) use ($rules, $overlay, $errors, $value_of, $lbl) {
+$field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lbl) {
 	$spec = $rules[$key];
 	$type = $spec[0];
-	$value = $value_of($key);
+	$text = $text_of($key);
 	$id = 'f-' . str_replace('.', '-', $key);
 	$name = 'f[' . $key . ']';
 	$err = isset($errors[$key]) ? gp_overlay_msg($errors[$key], $key) : '';
 	$wide = in_array($type, array('paths', 'exactpaths', 'bots', 'cidrs4', 'regexes', 'ips', 'names', 'params', 'suffixes', 'text'), true);
 	?>
 	<div class="gp-set<?= $wide ? ' gp-set-wide' : '' ?><?= $err !== '' ? ' gp-set-invalid' : '' ?>">
+	<input type="hidden" name="orig[<?= gp_e($key) ?>]" value="<?= gp_e($orig_of($key)) ?>">
 	<?php if ($type === 'bool'): ?>
 		<label class="gp-check" for="<?= gp_e($id) ?>">
 			<input type="hidden" name="present[<?= gp_e($key) ?>]" value="1">
-			<input type="checkbox" id="<?= gp_e($id) ?>" name="<?= gp_e($name) ?>" value="1" <?= !empty($value) ? 'checked' : '' ?>>
+			<input type="checkbox" id="<?= gp_e($id) ?>" name="<?= gp_e($name) ?>" value="1" <?= $text === '1' ? 'checked' : '' ?>>
 			<span class="gp-set-label"><?= gp_e($lbl($key)) ?></span>
 			<?= gp_tip('set_' . str_replace('.', '_', $key), $key) ?>
 		</label>
@@ -76,27 +93,23 @@ $field = function ($key) use ($rules, $overlay, $errors, $value_of, $lbl) {
 				inputmode="<?= $type === 'int' ? 'numeric' : 'decimal' ?>"
 				step="<?= $type === 'int' ? '1' : 'any' ?>"
 				min="<?= gp_e((string)$spec[1]) ?>" max="<?= gp_e((string)$spec[2]) ?>"
-				value="<?= gp_e(is_scalar($value) ? (string)$value : '') ?>">
+				value="<?= gp_e($text) ?>">
 		<?php elseif ($type === 'enum'): ?>
 			<select class="gp-input" id="<?= gp_e($id) ?>" name="<?= gp_e($name) ?>">
 				<?php foreach ($spec[1] as $opt): ?>
-				<option value="<?= gp_e($opt) ?>" <?= $value === $opt ? 'selected' : '' ?>><?= gp_e($opt) ?></option>
+				<option value="<?= gp_e($opt) ?>" <?= $text === (string)$opt ? 'selected' : '' ?>><?= gp_e($opt) ?></option>
 				<?php endforeach; ?>
 			</select>
 		<?php elseif (in_array($type, array('paths', 'exactpaths', 'bots', 'cidrs4', 'regexes', 'ips', 'names'), true)): ?>
 			<textarea class="gp-textarea" id="<?= gp_e($id) ?>" name="<?= gp_e($name) ?>" rows="4"
-				spellcheck="false"><?= gp_e(is_array($value) ? implode("\n", $value) : (string)$value) ?></textarea>
-		<?php elseif ($type === 'params' || $type === 'suffixes'):
-			$text = '';
-			if (is_array($value)) {
-				foreach ($value as $n => $list) { $text .= $n . ': ' . implode(', ', (array)$list) . "\n"; }
-			} ?>
+				spellcheck="false"><?= gp_e($text) ?></textarea>
+		<?php elseif ($type === 'params' || $type === 'suffixes'): ?>
 			<textarea class="gp-textarea" id="<?= gp_e($id) ?>" name="<?= gp_e($name) ?>" rows="4"
-				spellcheck="false" placeholder="<?= $type === 'params' ? 'route: payment/, api/' : 'googlebot: .googlebot.com, .google.com' ?>"><?= gp_e(rtrim($text)) ?></textarea>
+				spellcheck="false" placeholder="<?= $type === 'params' ? 'route: payment/, api/' : 'googlebot: .googlebot.com, .google.com' ?>"><?= gp_e($text) ?></textarea>
 		<?php else: ?>
 			<input class="gp-input" type="text" id="<?= gp_e($id) ?>" name="<?= gp_e($name) ?>"
 				<?= $type === 'text' ? 'maxlength="' . (int)$spec[1] . '"' : '' ?>
-				value="<?= gp_e(is_scalar($value) ? (string)$value : '') ?>"
+				value="<?= gp_e($text) ?>"
 				<?= strncmp($key, 'strings.', 8) === 0 ? 'dir="auto"' : 'spellcheck="false"' ?>>
 		<?php endif; ?>
 	<?php endif; ?>
