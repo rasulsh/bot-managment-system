@@ -672,7 +672,11 @@ function gp_iplists_save(array $p, $file, $actor, $client_ip) {
 	if (!$existing && count($st['lists']) >= GP_IPL_MAX_LISTS) { $res['msg'] = 'ipl_too_many'; return $res; }
 	list($meta, $code) = gp_ipl_meta_from_post($p, $existing, $st['lists'], $st['next_idx'], $actor);
 	$res['draft'] = array('id' => $id, 'name' => isset($p['name']) ? (string)$p['name'] : '', 'type' => $existing ? $existing['type'] : (string)($p['type'] ?? 'block'),
-		'mode' => (string)($p['mode'] ?? 'monitor'), 'enabled' => !empty($p['enabled']), 'force' => !empty($p['force']), 'note' => (string)($p['note'] ?? ''), 'text' => '', 'edit_mode' => 'replace');
+		'mode' => (string)($p['mode'] ?? 'monitor'), 'enabled' => !empty($p['enabled']), 'force' => !empty($p['force']), 'note' => (string)($p['note'] ?? ''),
+		// What was typed in the box stays in it when the list is refused for its name or another field (F-4, 2026.11.49); the size cap
+		// is the same one the preview uses for the box.
+		'text' => (isset($p['text']) && is_string($p['text']) && strlen($p['text']) <= 2000000) ? $p['text'] : '',
+		'edit_mode' => (isset($p['edit_mode']) && is_string($p['edit_mode']) && in_array($p['edit_mode'], gp_ipl_edit_modes(), true)) ? $p['edit_mode'] : 'replace');
 	if ($meta === null) {
 		$res['errors'][preg_match('/^bad_(name|type|mode|note)$/', $code, $m) ? $m[1] : 'name'] = $code;
 		return $res;

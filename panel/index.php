@@ -351,7 +351,7 @@ switch ($gp_route) {
 		}
 		gp_render('logs', array(
 			'filter' => $filter, 'rows' => $page[0], 'meta' => $page[1],
-			'dates' => $ldays, 'size' => $lsize, 'hide' => $lhide, 'jump' => $ljump,
+			'dates' => $ldays, 'size' => $lsize, 'hide' => $lhide, 'jump' => $ljump, 'jump_on' => isset($lopts['jump']),
 			'pipeline' => $page[0] ? null : gp_pipeline_status(),
 		));
 
@@ -678,14 +678,51 @@ switch ($gp_route) {
 		gp_render('models', array('models' => gp_model_status(), 'clf_labels' => gp_clf_labels(), 'confirm_clf' => $confirm_clf));
 
 	case 'settings':
-		$pending = gp_settings_from_request();
+		// Only the fields changed on this page are saved; a changed field that also changed elsewhere since the page was opened
+		// is refused by name and keeps what was typed (gp_settings_read_post, 2026.11.49).
+		$set_errors = array();
+		$set_conflicts = array();
+		$set_posted = null;
 		if ($gp_post && ($_POST['action'] ?? '') === 'save') {
-			$save = gp_config_save($pending, $gp_user, $gp_ip);
-			if ($save['ok']) {
+			$form = gp_settings_read_post($_POST);
+			$set_conflicts = $form['conflicts'];
+			foreach ($form['bad_lines'] as $k => $bad) { $set_errors[$k] = array('bad_lines', gp_settings_bad_lines_text($bad)); }
+			if ($set_errors) {
+				// Nothing is written while a box could not be read; the other changed values are checked too, so every error shows at once.
+				$save = array('ok' => false, 'errors' => array(), 'applied' => array());
+				foreach (gp_overlay_diff(array_diff_key($form['values'], $set_conflicts)) as $chg) {
+					$chk = gv_overlay_validate($chg['key'], $chg['new']);
+					if (!$chk[0]) { $set_errors[$chg['key']] = $chk[1]; }
+				}
+			} else {
+				$save = gp_config_save(array_diff_key($form['values'], $set_conflicts), $gp_user, $gp_ip);
+				$set_errors = $save['errors'];
+			}
+			if ($save['ok'] && !$set_conflicts) {
 				gp_flash('ok', $save['applied'] ? gp_t('set_saved') : gp_t('set_nochange'));
 				gp_redirect('settings');
 			}
-			gp_flash('error', gp_t(isset($save['errors']['_write']) ? 'write_failed' : 'set_invalid'));
+			foreach ($set_conflicts as $k => $now) {
+				$set_errors[$k] = array('changed_elsewhere', $now === '' ? gp_t('set_empty_value') : (strlen($now) > 200 ? substr($now, 0, 197) . '...' : str_replace("\n", ' | ', $now)));
+			}
+			if ($save['ok'] && $save['applied']) { gp_flash('ok', gp_t('set_saved_others'), 'settings-save'); }
+			if ($set_conflicts) {
+				$names = array();
+				foreach (array_keys($set_conflicts) as $k) {
+					$lk = 'lbl_' . str_replace('.', '_', $k);
+					$names[] = (gp_t($lk) === $lk ? $k : gp_t($lk)) . ' (' . $k . ')';
+				}
+				gp_flash('error', sprintf(gp_t('set_conflict'), implode(', ', $names)), 'settings-save');
+			} else {
+				gp_flash('error', gp_t(isset($save['errors']['_write']) ? 'write_failed' : 'set_invalid'));
+			}
+			// Nothing written: the page shows everything as typed and keeps the page's original values (a conflicting field takes
+			// the value now in force as its new original, so Save again uses the typed value on purpose). Something written: the
+			// page shows the values in force, apart from the refused fields.
+			$set_posted = array('f' => is_array($_POST['f'] ?? null) ? $_POST['f'] : array(),
+				'present' => is_array($_POST['present'] ?? null) ? $_POST['present'] : array(),
+				'orig' => is_array($_POST['orig'] ?? null) ? $_POST['orig'] : array(),
+				'all' => !($save['ok'] && $save['applied']));
 		}
 		if ($gp_post && ($_POST['action'] ?? '') === 'reset' && isset($_POST['key'])) {
 			$reset_key = is_string($_POST['key']) ? $_POST['key'] : '';
@@ -693,11 +730,11 @@ switch ($gp_route) {
 			gp_redirect('settings');
 		}
 		gp_render('settings', array(
-			'cfg'     => gp_effective_config(),
-			'overlay' => gp_overlay_current(),
-			'errors'  => isset($save) ? $save['errors'] : array(),
-			'pending' => $gp_post ? $pending : array(),
-			'diff'    => $gp_post ? gp_overlay_diff($pending) : array(),
+			'cfg'       => gp_effective_config(),
+			'overlay'   => gp_overlay_current(),
+			'errors'    => $set_errors,
+			'conflicts' => $set_conflicts,
+			'posted'    => $set_posted,
 		));
 
 	case 'config_file':
@@ -1031,80 +1068,4 @@ function gp_handle_override_post($user, $ip) {
 	}
 }
 
-// Read the settings form into a proposed overlay. Types are coerced here so
-// gv_overlay_validate() sees the right shapes; anything invalid is refused
-// there, never clamped.
-// Read the settings form into a flat array of overlay keys, driven by the
-// whitelist so a new key needs no parsing code here. Values are typed only as
-// far as the form can tell; gv_overlay_validate() decides what is valid.
-// A field that was not on the form is not in the result, so it stays unchanged.
-function gp_settings_from_request() {
-	$post = $_POST;
-	$fields = isset($post['f']) && is_array($post['f']) ? $post['f'] : array();
-	$present = isset($post['present']) && is_array($post['present']) ? $post['present'] : array();
-	$out = array();
-	foreach (gv_overlay_whitelist() as $key => $spec) {
-		$type = $spec[0];
-		if ($type === 'bool') {
-			if (isset($present[$key])) { $out[$key] = !empty($fields[$key]); }
-			continue;
-		}
-		if (!isset($fields[$key]) || is_array($fields[$key])) { continue; }
-		$raw = (string)$fields[$key];
-		switch ($type) {
-			case 'int':
-				$raw = trim($raw);
-				if ($raw === '') { break; }
-				// A non-numeric string must reach the validator as a string so it is
-				// refused by name, not silently cast to 0.
-				$out[$key] = preg_match('/^-?\d+$/', $raw) ? (int)$raw : $raw;
-				break;
-			case 'float':
-				$raw = trim($raw);
-				if ($raw === '') { break; }
-				$out[$key] = is_numeric($raw) ? (float)$raw : $raw;
-				break;
-			case 'paths': case 'exactpaths': case 'bots': case 'cidrs4': case 'regexes': case 'ips': case 'names':
-				$out[$key] = gp_lines_to_list($raw);
-				break;
-			case 'params': case 'suffixes':
-				$out[$key] = gp_parse_params($raw);
-				break;
-			case 'text':
-				// Keep inner spaces; only line breaks are not allowed in one line.
-				$out[$key] = trim($raw);
-				break;
-			default:   // hppath, lang, enum, host
-				$out[$key] = trim($raw);
-		}
-	}
-	return $out;
-}
-
-function gp_lines_to_list($text) {
-	$out = array();
-	foreach (preg_split('/[\r\n]+/', $text) as $line) {
-		$line = trim($line);
-		if ($line !== '') { $out[] = $line; }
-	}
-	return $out;
-}
-
-// One "name: value, value" pair per line.
-function gp_parse_params($text) {
-	$out = array();
-	foreach (preg_split('/[\r\n]+/', $text) as $line) {
-		$line = trim($line);
-		if ($line === '' || strpos($line, ':') === false) { continue; }
-		list($name, $values) = explode(':', $line, 2);
-		$name = trim($name);
-		if ($name === '') { continue; }
-		$list = array();
-		foreach (explode(',', $values) as $value) {
-			$value = trim($value);
-			if ($value !== '') { $list[] = $value; }
-		}
-		$out[$name] = $list;
-	}
-	return $out;
-}
+// The Settings form is read by gp_settings_read_post() in config_io.php (the self-test calls it there).

@@ -1,7 +1,8 @@
 # Panel UI/UX audit (Round 8, Phase A)
 
 Audit of the admin panel at version 2026.11.48 (`master` at 4c46b39). Read-only: nothing in `panel/`, `guard/` or `scripts/` was changed. The PR plan
-built from these findings is in [ui-roadmap.md](ui-roadmap.md).
+built from these findings is in [ui-roadmap.md](ui-roadmap.md). F-1, F-3, F-4, FL-1, FL-2 and UX-1 were fixed in P0 (2026.11.49); the findings below are kept as
+found.
 
 ## How the audit was done
 
@@ -114,6 +115,9 @@ The columns check four behaviours:
 ## 1. UI/UX
 
 ### UX-1 · Dashboard · Summary card is always green, and Critical alerts are far down the page · **High**
+
+**Fixed in P0 (2026.11.49).** See [ui-roadmap.md](ui-roadmap.md#p0-urgent-fixes-20261149).
+
 - **Evidence:**
   - The card colour is fixed to the accent (green) tint: `panel/assets/app.src.css:860`. Only the link text turns amber (`:863`).
   - The order is fixed: summary at `views/dashboard.php:81`, chart at `:126`, attention list at `:215`.
@@ -269,6 +273,9 @@ The columns check four behaviours:
 - **Other round-trips.** Feeds, Users role and enable/disable, and the kill-switch confirmation all work.
 
 ### F-1 · Settings · Saving reverts settings the user did not touch · **Critical**
+
+**Fixed in P0 (2026.11.49).** See [ui-roadmap.md](ui-roadmap.md#p0-urgent-fixes-20261149).
+
 - **Evidence:**
   - The form posts all 120 fields.
   - `gp_config_save` (`panel/config_io.php:217-226`) compares each posted value with the **current** overlay or effective value
@@ -303,6 +310,9 @@ The columns check four behaviours:
 - **Fix:** F-1 removes the overwrite. In addition, show a note on the Protection tab and disable the three boxes while the secret is unset.
 
 ### F-3 · Settings · Lines in the "name: values" boxes are silently dropped · **High**
+
+**Fixed in P0 (2026.11.49).** See [ui-roadmap.md](ui-roadmap.md#p0-urgent-fixes-20261149).
+
 - **Evidence:** `gp_parse_params` (`panel/index.php:1094-1110`) skips any line without `:` or with an empty name, and drops empty values.
 - **Reproduction:**
   - `bot_suffixes` = `googlebot: .googlebot.com, .google.com` plus `bingbot .search.msn.com` (colon missing): "Settings saved." Only
@@ -313,6 +323,9 @@ The columns check four behaviours:
   backend fix plus a self-test.
 
 ### F-4 · IP lists › Editor · Pasted entries are lost when the list is refused (empty or invalid name) · **High**
+
+**Fixed in P0 (2026.11.49).** See [ui-roadmap.md](ui-roadmap.md#p0-urgent-fixes-20261149).
+
 - **Evidence:** the draft is built with `'text' => ''` (`panel/iplists.php:674-675`) and returned at `:676-678` before the text is copied
   in. The text is copied only on the preview path (`:737`).
 - **Reproduction:**
@@ -628,6 +641,9 @@ What only Live traffic has:
 | Your labels, Health and tasks | No filter. | none |
 
 ### FL-1 · Request log · "Export CSV (this page)" does not export the page on screen · **High**
+
+**Fixed in P0 (2026.11.49).** See [ui-roadmap.md](ui-roadmap.md#p0-urgent-fixes-20261149).
+
 - **Evidence:**
   - The link is `gp_logs_qs($f, ['export'=>'csv'])` (`views/logs.php:125`). It carries only the filters and `date`, not `n`, `pos`/`dir`,
     `first`, `t` or `x`.
@@ -645,6 +661,9 @@ What only Live traffic has:
   a decision (rule P3 says to keep the export as it behaves today).
 
 ### FL-2 · Request log · The Share link drops the position, page size, jump time and exclusions toggle · Medium
+
+**Fixed in P0 (2026.11.49).** See [ui-roadmap.md](ui-roadmap.md#p0-urgent-fixes-20261149).
+
 - **Evidence:** `views/logs.php:128` uses `gp_logs_qs($f)`. On `?r=logs&t=12:20`, Share gives `index.php?r=logs&date=20261210`.
 - **Fix:** Share = the current view URL (keep `t` instead of `pos` when the page was opened by a jump). This is the same decision as FL-1.
 

@@ -4,6 +4,21 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.11.49
+
+Round 8 P0: the Critical and High panel findings that lose or misreport data ([docs/ui-audit.md](docs/ui-audit.md), [docs/ui-roadmap.md](docs/ui-roadmap.md)). Config keys, setting names, routes, log fields, reason codes, CLI commands, cron jobs and file formats are unchanged; nothing on the guard's request path changes. The Settings form sends one new hidden field per setting (`orig[KEY]`).
+
+- **Settings no longer reverts settings the user did not touch (F-1, Critical).** Save wrote every field of the page, so a page opened before another change (another tab, another user, the Config file page) put the old values back. It now writes only the fields the user changed. A changed field that was also changed elsewhere since the page opened is not saved: the page names it ("Label (key)") and shows the value now in force; the other changes are saved, and Save again applies the typed value. Backend: the form reader moved from `panel/index.php` to `gp_settings_read_post()` in `panel/config_io.php` so the self-test can call it; the `settings` POST handler in `panel/index.php` uses it.
+- **Bad "name: value" lines are refused (F-3).** In `log_sample_params` and `bot_suffixes` a line without a colon, a name or values was dropped without a word; it is now refused with its line number and nothing is written (`gp_parse_params` in `panel/config_io.php`).
+- **IP lists editor keeps the input (F-4).** A save refused for the name or the entries emptied the pasted entries; the form now keeps them and the chosen mode (`panel/iplists.php`, the draft).
+- **Request log: Export CSV (this page) and Share link carry the view (FL-1, FL-2).** Both used the newest page; they now carry the position or jump time, the page size and the exclusions toggle, so the CSV has the rows on screen and the link opens the same page (`panel/views/logs.php`).
+- **Dashboard summary by severity (UX-1).** The summary card was always green. It now counts the open alerts by level ("N Critical", "N Warning"), is red while a Critical alert is open and amber while only warnings are, and the attention list comes right under it with Critical alerts first (`panel/views/dashboard.php`, `panel/assets/app.src.css`, `app.css` rebuilt with Tailwind 3.4.17).
+- **Docs:** `docs/ui-audit.md` and `docs/ui-roadmap.md` (Phase A audit, plan, answered decisions and the progress table), docs/09 (*What Save writes*, *Round 8 P0 fixes*), docs/15 (summary card and attention order); screenshots at 375, 768, 1280 and 1440 px are in the pull request, not in the tree (the release ZIP has to stay under the 2 MB default upload limit of the previous release's updater).
+
+- **`scripts/test-all.sh`:** the HTTP matrix ran `scripts/verify-e2e.py` (rows 20a–c) with the first `python3` on PATH, which in a fresh container lacks the `redis` package, so the suite failed with "Redis is not reachable" on master too. It now puts the setup-dev.sh 3.11 virtualenv first on PATH for that suite when it exists.
+
+**Tests:** panel self-test (F-1 ×10, F-3 ×4, F-4, UX-1 ×4), panel UX browser test (F-1 with two pages, F-3, F-4, FL-1 / FL-2 comparing the CSV rows with the table for five views, UX-1 at every width), `bash scripts/test-all.sh` in full.
+
 ## 2026.11.48
 
 Testing moves from GitHub Actions to a local runner. Nothing an install runs changes: no guard, panel or analyzer code, config key, route, log field or reason code.

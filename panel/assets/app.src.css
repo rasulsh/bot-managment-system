@@ -861,6 +861,11 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
 .gp-dsummary-text { margin: 0; font-size: 17px; line-height: 1.55; color: rgb(var(--gp-ink)); }
 .gp-dsummary-att { font-weight: 700; color: rgb(var(--gp-ink)); }
 .gp-dsummary-att-on { color: rgb(var(--gp-warn-fg)); }
+/* UX-1 (2026.11.49): the summary card takes the colour of the worst open alert; the counts are words too, never colour alone. */
+.gp-dsummary-critical { background: rgb(var(--gp-bad-bg)); border-color: rgb(var(--gp-bad-line)); }
+.gp-dsummary-warning { background: rgb(var(--gp-warn-bg)); border-color: rgb(var(--gp-warn-line)); }
+.gp-dsummary-critical .gp-dsummary-att-on { color: rgb(var(--gp-bad-fg)); }
+.gp-dsummary-levels { margin: 0 0 var(--gp-space-2); display: flex; flex-wrap: wrap; gap: var(--gp-space-2); }
 .gp-dspan-3 { grid-column: span 12; }
 @media (min-width: 560px) { .gp-dspan-3 { grid-column: span 6; } }
 @media (min-width: 1280px) { .gp-dspan-3 { grid-column: span 3; } }

@@ -171,7 +171,11 @@ version_check() { bash scripts/version-check.sh "$BASE_REF" HEAD; }
 
 http_matrix() {
 	local rc=0 rows
-	bash scripts/guard-test.sh "http://127.0.0.1:$HTTP_PORT" > "$WORK/matrix.txt" || rc=$?
+	# Row 20 runs scripts/verify-e2e.py with `python3`, which needs the analyzer packages (redis): use the 3.11 venv
+	# from setup-dev.sh when it is there, otherwise a python3 without them reports "Redis is not reachable".
+	local path="$PATH"
+	[ -x "$VENV/bin/python3" ] && path="$VENV/bin:$PATH"
+	PATH="$path" bash scripts/guard-test.sh "http://127.0.0.1:$HTTP_PORT" > "$WORK/matrix.txt" || rc=$?
 	cat "$WORK/matrix.txt"
 	# Every row is asserted by the script itself; the row count guards against a script that silently stops printing cases.
 	rows="$(grep -cE '^[0-9]+[a-z]? ' "$WORK/matrix.txt")"

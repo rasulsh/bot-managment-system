@@ -13,6 +13,11 @@ $reason_options = array('' => '') + gp_reason_options();
 
 <?php
 $dash = '—';
+// Links that keep the filter, the page size and the exclusions toggle ($lq), and the page now on screen ($here): Export CSV and Share
+// link reproduce exactly this page (2026.11.49). A page opened by a jump keeps its time; any other page keeps its byte position, so
+// rows written after it was opened do not change what the export or the shared link shows.
+$lq = function (array $extra) use ($f, $size, $hide) { return gp_e(gp_logs_qs($f, array_merge(array('n' => (int)$size, 'x' => !empty($hide) ? '1' : '0'), $extra))); };
+$here = !empty($jump_on) ? array('t' => (string)$jump) : array('pos' => (int)($meta['pos'] ?? 0), 'dir' => (($meta['dir'] ?? '') === 'fwd') ? 'fwd' : 'back');
 ?>
 
 <div>
@@ -122,10 +127,10 @@ $chips = gp_filter_chips($f, array_map(function ($d) { return gp_t($d[0]); }, $f
 	<div class="gp-row-head">
 		<button class="gp-btn gp-btn-primary" type="submit"><?= gp_e(gp_t('filter')) ?></button>
 		<a class="gp-btn gp-btn-ghost" href="index.php?r=logs"><?= gp_e(gp_t('reset')) ?></a>
-		<a class="gp-btn gp-btn-ghost" href="<?= gp_e(gp_logs_qs($f, array('export' => 'csv'))) ?>"
+		<a class="gp-btn gp-btn-ghost" href="<?= $lq(array_merge($here, array('export' => 'csv'))) ?>" data-logs="export"
 			title="<?= gp_e(gp_t('logs_export_hint')) ?>">
 			<?= gp_e(gp_t('logs_export')) ?></a>
-		<a class="gp-btn gp-btn-ghost" href="<?= gp_e(gp_logs_qs($f)) ?>" data-copy-link><?= gp_e(gp_t('logs_share')) ?></a>
+		<a class="gp-btn gp-btn-ghost" href="<?= $lq($here) ?>" data-logs="share" data-copy-link><?= gp_e(gp_t('logs_share')) ?></a>
 	</div>
 	<?= gp_filter_chips_html($chips) ?>
 </form>
@@ -133,7 +138,6 @@ $chips = gp_filter_chips($f, array_map(function ($d) { return gp_t($d[0]); }, $f
 <?php
 // Position links: byte offsets (pos / dir) in the URL, so a page can be shared and reloaded. Newer / Older continue exactly where this page's
 // scan stopped; First / Last of the day jump to its ends.
-$lq = function (array $extra) use ($f, $size, $hide) { return gp_e(gp_logs_qs($f, array_merge(array('n' => (int)$size, 'x' => !empty($hide) ? '1' : '0'), $extra))); };
 $nav_html = function ($where) use ($lq, $meta, $rows) {
 	ob_start(); ?>
 	<nav class="gp-logs-nav" aria-label="<?= gp_e(gp_t('logs_pager')) ?>" data-logs="nav-<?= gp_e($where) ?>">

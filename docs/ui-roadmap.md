@@ -1,6 +1,7 @@
 # Panel UI/UX roadmap (Round 8)
 
-The plan for Phase B, built from the findings in [ui-audit.md](ui-audit.md); finding IDs (F-1, RA-5, …) refer to that file. Five PRs, in order.
+The plan for Phase B, built from the findings in [ui-audit.md](ui-audit.md); finding IDs (F-1, RA-5, …) refer to that file. A small P0
+with the urgent fixes, then five PRs, in order.
 Each is merged and deployed to production before the next starts.
 
 ## Rules that apply to every PR
@@ -9,13 +10,38 @@ These come from the Round 8 brief.
 
 - **Testing:** `scripts/test-all.sh` in full with 0 FAIL, and its summary in the PR description. `update-prev-e2e` must pass.
 - **Release:** `VERSION` and `CHANGELOG.md` are bumped, and the docs are updated.
-- **Browser screenshots** of every changed page at 375, 768, 1280 and 1440 px.
+- **Browser screenshots** of every changed page at 375, 768, 1280 and 1440 px. They are linked from the PR description and **not
+  kept in the tree**: they are committed once on the PR branch (so the links work by commit) and removed in the next commit. The
+  release ZIP is what the in-panel updater uploads, and the previous release refuses an upload over PHP's default 2 MB
+  `upload_max_filesize`. At 2026.11.49 the ZIP is about 1.85 MB, so there is little room left: no PR may add large files to the tree.
 - **What stays unchanged:** routes, parameters, config keys, reason codes, log fields, file formats, auth, roles, CSRF, escaping and the
   updater.
 - **Backend changes** only for a verified bug: the smallest fix, with a test, listed in the report.
 - **This progress table** is updated in each PR.
 
 ## Order and content
+
+### P0: Urgent fixes (2026.11.49)
+
+Added after Phase A, at the operator's request: only the Critical finding and the High findings that lose or misreport data, each with
+a test.
+
+- **F-1** (Settings): the form sends the value each field showed (`orig[KEY]`). Save writes only the fields the user changed. A field that
+  was also changed elsewhere after the page opened (another tab, another user, the Config file page) is not saved: the page names it
+  ("Label (key)") and shows the value now in force next to it. The user's other changes are saved. An untouched page saves nothing.
+- **F-3** (Settings): a line in a "name: value, value" box (`log_sample_params`, `bot_suffixes`) without a colon, without a name or
+  without values is refused with its line number. It is no longer silently dropped, and nothing is written.
+- **F-4** (IP lists editor): a refused save keeps the pasted entries and the chosen mode in the form.
+- **FL-1 / FL-2** (Request log): *Export CSV (this page)* and *Share link* carry the page on screen: position and direction, or the jump
+  time, page size and the exclusions toggle. The CSV has the same rows as the table.
+- **UX-1** (Dashboard): the summary card counts open alerts by level ("N Critical", "N Warning") and is red while a Critical alert is
+  open, amber while only warnings are open, and never green while one is open. The attention list moves directly under the summary
+  while alerts are open, with Critical alerts first. The panel's alert levels are Critical and Warning; there is no separate "High"
+  level.
+
+Backend files changed for these bugs: `panel/config_io.php` (the Settings form reader, moved from `panel/index.php` so the self-test can
+call it), `panel/index.php` (the `settings` POST handler), `panel/iplists.php` (the draft keeps the input). Screenshots at 375, 768,
+1280 and 1440 px are in the P0 pull request description (see the screenshot rule above).
 
 ### P1: Foundation
 
@@ -153,24 +179,38 @@ These come from the Round 8 brief.
 - PF-4, the inline script moved to a file (decision D8);
 - PF-6, compression (documented only).
 
-## Decisions needed before P1
+## Decisions needed before P1 (answered)
 
-| # | Question | Recommendation |
-|---|---|---|
-| D1 | **FL-1 / FL-2.** "Export CSV (this page)" and Share do not carry the page position, size, jump time or exclusions toggle. The brief says to keep Share and CSV "exactly as they behave today". Fix them to match their labels, or keep the behaviour and rename the button ("Export CSV: newest page")? | Fix: both use the current view URL. |
-| D2 | **F-1 conflict rule.** Two options: (a) refuse the whole save when anything changed since the page opened; (b) write only the fields this user changed, and refuse just the fields that also changed on the server. | (b): it loses nothing and never blocks an unrelated save. |
-| D3 | **F-14.** When a Settings value is set back to the config.php value, should the panel remove the key from the overlay (follow the file again) or keep it pinned as today? | Remove it. The comment in `config_io.php:252-254` already says pinning is unwanted. |
-| D4 | **F-5.** Under "Replace all", should an empty box empty the list (the preview shows "Removed: N", and Confirm is required), or keep the entries, with the help text corrected? | Empty the list, behind the existing preview and Confirm. |
-| D5 | **PF-2, the Request log details.** (a) `<template>`: no backend change, fewer DOM nodes, same bytes. (b) Fetch on demand: a new read-only GET parameter on `?r=logs`, about 95 % fewer bytes. | (b), if a new parameter is acceptable under rule 2; otherwise (a). |
-| D6 | **NAV-7.** May the menu be regrouped as in ui-audit.md §3: GeoIP into Protection, and new Settings and People groups? It keeps every item, but changes O1's grouping. | Yes, in P1. |
-| D7 | **Sorting (P4).** It adds an optional `sort=` parameter to Rules, IP lists, Users and Your labels. | Yes, on those four only. |
-| D8 | **PF-4.** Move the 17 KB inline layout script to a cached `assets/app.js`? This needs the `.htaccess` allow-list extended and an updater test. | Not in Round 8. |
-| D9 | **Known problems** from the operator. The prompt still had the placeholder line, so none are included. | Send them before P1 if there are any. |
+The operator's answers are in the last column; they replace the recommendations where they differ.
+
+| # | Question | Recommendation | Answer |
+|---|---|---|---|
+| D1 | **FL-1 / FL-2.** "Export CSV (this page)" and Share do not carry the page position, size, jump time or exclusions toggle. The brief says to keep Share and CSV "exactly as they behave today". Fix them to match their labels, or keep the behaviour and rename the button ("Export CSV: newest page")? | Fix: both use the current view URL. | Fix both to match the view on screen. Done in P0. |
+| D2 | **F-1 conflict rule.** Two options: (a) refuse the whole save when anything changed since the page opened; (b) write only the fields this user changed, and refuse just the fields that also changed on the server. | (b): it loses nothing and never blocks an unrelated save. | (b): save only the changed fields; refuse only the fields that also changed elsewhere, naming them. Done in P0. |
+| D3 | **F-14.** When a Settings value is set back to the config.php value, should the panel remove the key from the overlay (follow the file again) or keep it pinned as today? | Remove it. The comment in `config_io.php:252-254` already says pinning is unwanted. | Remove the key from the panel settings file and show "from config file" next to the field. In P2 (not P0). |
+| D4 | **F-5.** Under "Replace all", should an empty box empty the list (the preview shows "Removed: N", and Confirm is required), or keep the entries, with the help text corrected? | Empty the list, behind the existing preview and Confirm. | Empty the list, only behind the existing preview and Confirm; the preview says in red "removes all N entries". In P2. |
+| D5 | **PF-2, the Request log details.** (a) `<template>`: no backend change, fewer DOM nodes, same bytes. (b) Fetch on demand: a new read-only GET parameter on `?r=logs`, about 95 % fewer bytes. | (b), if a new parameter is acceptable under rule 2; otherwise (a). | (b): load each detail panel on demand with the new read-only query parameter; same permissions and escaping. In P4. |
+| D6 | **NAV-7.** May the menu be regrouped as in ui-audit.md §3: GeoIP into Protection, and new Settings and People groups? It keeps every item, but changes O1's grouping. | Yes, in P1. | Yes, this regrouping once; the menu stays fixed after it. |
+| D7 | **Sorting (P4).** It adds an optional `sort=` parameter to Rules, IP lists, Users and Your labels. | Yes, on those four only. | Yes. |
+| D8 | **PF-4.** Move the 17 KB inline layout script to a cached `assets/app.js`? This needs the `.htaccess` allow-list extended and an updater test. | Not in Round 8. | Not in Round 8. |
+| D9 | **Known problems** from the operator. The prompt still had the placeholder line, so none are included. | Send them before P1 if there are any. | None for now. |
 
 ## Progress table
 
 Status values: Not started / In progress / Implemented / Verified / Blocked. A row is **Verified** only with a test or screenshot as
-evidence. At the end of Phase A every row is "Not started"; the evidence column names the audit findings.
+evidence. At the end of Phase A every row was "Not started"; the evidence column names the audit findings, and for a Verified row the
+tests and screenshots.
+
+### P0
+
+| Fix | Page | PR | Status | Evidence |
+|---|---|---|---|---|
+| F-1 stale save: only changed fields, conflicts named | Settings | P0 | Verified | `panel-selftest.php` "F-1" (10 checks); `panel-ux-test.js` "P0 F-1" (two pages); screenshots `settings-conflict-*` |
+| F-3 bad "name: value" lines refused with line number | Settings | P0 | Verified | `panel-selftest.php` "F-3" (4); `panel-ux-test.js` "P0 F-3"; `settings-bad-line-*` |
+| F-4 refused save keeps the pasted entries and mode | IP lists editor | P0 | Verified | `panel-selftest.php` "F-4"; `panel-ux-test.js` "P0 F-4"; `iplists-kept-*` |
+| FL-1 / FL-2 Export CSV and Share link carry the view | Request log | P0 | Verified | `panel-ux-test.js` "P0 FL-1" (n=100, first page, n=50, jump time, older page: CSV rows = table rows; Share = Export without `export=csv`); `logs-export-*` |
+| UX-1 summary by level, never green with an open alert, Critical first | Dashboard | P0 | Verified | `panel-selftest.php` "UX-1" (4); `panel-ux-test.js` UX-1 check at every width; `dashboard-*` |
+
 
 ### Foundation and cross-cutting
 
@@ -180,7 +220,7 @@ evidence. At the end of Phase A every row is "Not started"; the evidence column 
 | Page header, breadcrumbs, button, field, alert and empty-state helpers | `panel/ui.php` | P1 | Not started | UX-3, UX-4, UX-5, RA-5 |
 | Skip link, focus rings, scroll padding, tap targets | layout, `app.src.css` | P1 | Not started | RA-6, RA-7, RA-8, RA-11 |
 | Menu highlight, deep links, icons, 404 inside the layout | layout | P1 | Not started | NAV-1, NAV-2, NAV-10, NAV-11 |
-| Menu regrouping | layout | P1 | Not started (D6) | NAV-7 |
+| Menu regrouping | layout | P1 | Not started (D6: yes) | NAV-7 |
 | Layout test at 768 and 1024 px, plus the label check | `scripts/panel-layout-test.*` | P1 | Not started | RA-1, RA-2, RA-5 |
 | Form behaviour script (lock, unsaved warning, PRG, errors) | layout | P2 | Not started | F-9, F-12, F-13, F-16 |
 | Read-only roles: view instead of edit | Rules, IP lists, Look up a visitor, Request log, Live | P2 | Not started | UX-2 |
@@ -194,19 +234,19 @@ evidence. At the end of Phase A every row is "Not started"; the evidence column 
 | Page (`?r=`) | Work | PR | Status | Evidence |
 |---|---|---|---|---|
 | Login | heading, field helper | P5 | Not started | RA-14 |
-| Dashboard (`dashboard`) | header, summary by severity, Critical rows first | P1 | Not started | UX-1 |
+| Dashboard (`dashboard`) | header (summary by severity and Critical rows first are done in P0) | P1 | Not started | UX-1 (P0) |
 | Dashboard | cards, duplicated numbers, alert links, lazy tab, cron cache | P4 | Not started | UX-16, PF-1, PF-3, RA-18 |
 | Dashboard, demo view | shell | P5 | Not started | NAV-12 |
 | Live traffic (`live`) | filter component | P3 | Not started | FL-3, FL-4, FL-5, FL-7, FL-13 |
 | Live traffic | rows, drawer, contrast | P4 | Not started | RA-2, RA-3, RA-12, RA-13, TB-5, TB-8, RA-9 |
-| Request log (`logs`) | filter component, Share, CSV | P3 | Not started | FL-1, FL-2, FL-3, FL-4, FL-11, TB-3 |
+| Request log (`logs`) | filter component (Share and CSV are done in P0) | P3 | Not started | FL-3, FL-4, FL-11, TB-3 |
 | Request log | rows, lazy details | P4 | Not started | RA-1, TB-4, TB-5, PF-2, RA-15 |
 | Look up a visitor (`identity`) | breadcrumb, filters, empty state, row actions | P3, P5 | Not started | FL-10, UX-8, NAV-5 |
 | Temporary decisions (`overrides`) | form errors and input, filter cap, wording | P2, P3, P5 | Not started | F-10, FL-6, UX-9, RA-10 |
 | Rules (`rules`) list | filters, sort, buttons | P3, P4 | Not started | FL-9, UX-4 |
 | Rules editor (`rules&edit=`, `&new=1`) | messages, version check, labels, breadcrumb | P2, P5 | Not started | F-7, F-8, F-13, RA-5, UX-10, NAV-5 |
 | IP lists (`iplists`) Lists | tabs, sort, buttons | P4, P5 | Not started | NAV-4, UX-3, TB-7 |
-| IP lists editor | input kept, Replace all, version check | P2 | Not started | F-4, F-5, F-8, UX-15 |
+| IP lists editor | Replace all, version check (input kept is done in P0) | P2 | Not started | F-5, F-8, UX-15 |
 | IP lists Entries | input kept, filter, messages | P2, P3 | Not started | F-16, FL-12 |
 | IP lists Auto-updated lists | messages | P2 | Not started | F-16 |
 | IP lists Lookup tester, Compile | shell | P5 | Not started | UX-13 |
@@ -217,7 +257,7 @@ evidence. At the end of Phase A every row is "Not started"; the evidence column 
 | Health and tasks (`jobs`) | card titles, breadcrumb, table | P5 | Not started | UX-7, PF-1, TB-11 |
 | Updates (`update`) | field helper, confirm ticks kept, breadcrumb | P2, P5 | Not started | RA-5 |
 | Settings (`settings`) | sub-menu, value source and reset | P1 | Not started | NAV-3, F-2 |
-| Settings | stale save, params, reset message, empty number | P2 | Not started | F-1, F-3, F-11, F-14, F-15 |
+| Settings | reset message, empty number, value from config file (stale save and params are done in P0) | P2 | Not started | F-11, F-14, F-15 |
 | Config file (`config_file`) | breadcrumb, phone overflow | P5 | Not started | RA-4, NAV-9 |
 | Users (`users`) | create input kept, role and disable, layout | P2, P5 | Not started | F-6, F-17, UX-12, RA-5 |
 | Change history (`audit`) | filter, values | P3, P4 | Not started | FL-8, TB-9 |
@@ -228,12 +268,12 @@ evidence. At the end of Phase A every row is "Not started"; the evidence column 
 
 | Form | PR | Status | Evidence |
 |---|---|---|---|
-| Settings save | P2 | Not started | F-1, F-2, F-3, F-12, F-15, F-16 |
+| Settings save | P2 | In progress (F-1, F-3 Verified in P0) | F-2, F-12, F-15, F-16 |
 | Settings reset | P2 | Not started | F-11, F-14 |
 | Config file save | P2 | Not started | none (works; gets the shared form script) |
 | Rules save and preview | P2 | Not started | F-7, F-8, F-13 |
 | Rules row actions | P2 | Not started | UX-3 |
-| IP list preview and save | P2 | Not started | F-4, F-5, F-8 |
+| IP list preview and save | P2 | In progress (F-4 Verified in P0) | F-5, F-8 |
 | IP list row actions | P2 | Not started | UX-3, TB-10 |
 | IP list entry add and remove | P2 | Not started | F-16 |
 | Feed save and feed actions | P2 | Not started | F-16 |
