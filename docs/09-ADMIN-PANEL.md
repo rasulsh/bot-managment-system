@@ -242,15 +242,23 @@ Background jobs keep their cron names (`analyzer-cron.sh <name>`); the panel sho
 `verify` Crawler check, `worker` Panel task runner, `snapshot` Dashboard refresh, `nightly` Nightly learning, `logrotate` Log compression,
 `train` Weekly model training, `train-clf` Weekly bot-model training, `geo` GeoIP update, `feeds` List updates, `report` Weekly report.
 
-**The menu** has five groups (the phone's *More* sheet shows the same groups). Each entry is the page it always was:
+**The menu** has seven groups since 2026.11.50 (Round 8 P1, decision D6: regrouped once, fixed after that); the phone's *More*
+sheet shows the same groups. Each entry is the page it always was, and every route is unchanged:
 
 | Group | Entries (route) |
 |---|---|
 | Overview | Dashboard (`dashboard`) |
 | Traffic | Live traffic (`live`) · Request log (`logs`) · Look up a visitor (`identity`) |
-| Protection | Rules (`rules`) · IP lists (`iplists`) · Temporary decisions (`overrides`) · Never-check list (`settings#set-paths`, the Settings tab with the exemptions) |
-| Learning | Bot-detection models (`models`) · What-if test (`replay`) · Your labels (`labels`, new) |
-| System | Health and tasks (`jobs`) · Updates (`update`) · Settings · GeoIP · Users · Change history (`audit`) · My account · Config file (admin) |
+| Protection | Rules (`rules`) · IP lists (`iplists`) · Temporary decisions (`overrides`) · Never-check list (`settings#set-paths`, the Settings tab with the exemptions) · GeoIP (`geo`) |
+| Learning | Bot-detection models (`models`) · What-if test (`replay`) · Your labels (`labels`) |
+| Settings | Settings (`settings`) · Config file (`config_file`, admin, indented under Settings) |
+| System | Health and tasks (`jobs`) · Updates (`update`) · Change history (`audit`) |
+| People | Users (`users`) · My account (`account`) |
+
+Every entry has its own icon. On Settings the highlight follows the tab: on `#set-paths` the *Never-check list* entry is the
+current one. An address that is not a page (`?r=no-such-page`) answers HTTP 404 with a *Page not found* page inside the layout
+and a button back to the Dashboard; a page the role may not open still answers 403. The first Tab stop on every page is
+*Skip to content*, which moves focus to the page body (`main#main`).
 
 **Your labels** (`?r=labels`, new in 2026.11.45) lists every address and device in `analyzer/ground-truth.txt` (newest first, with the date
 and user the panel wrote next to it) and the label counts of the last nightly run. The Monitoring operator reads it; the administrator also
@@ -747,6 +755,30 @@ Replacing the symlink with an `.htaccess` rewrite was tested on Apache 2.4 with 
   same rows as the table; the Share link opens the same page.
 * **Dashboard:** the summary card shows the open alerts by level and is red / amber while one is open; the
   attention list comes right under it, Critical first ([15-DASHBOARD.md](15-DASHBOARD.md#150-the-page-top-to-bottom-20261146)).
+
+## Round 8 P1: foundation (2026.11.50)
+
+The look and the page structure are written down in [design-system.md](design-system.md) (tokens, buttons, fields,
+alerts, empty states, tables, responsive and accessibility rules), with render helpers in `panel/ui.php`
+(`gp_page_header`, `gp_breadcrumbs`, `gp_button`, `gp_field`, `gp_alert`, `gp_empty_state`).
+
+* **Settings sub-menu:** the 14 tabs are grouped under four headings (*Protection*, *Checks and pages*, *Scoring and
+  learning*, *Monitoring and storage*) in a vertical list from 1024 px; below that a *Section* drop-down replaces the
+  row of tabs. Every `#set-...` address still opens its tab, and an address that names a field inside a tab (for
+  example `#f-challenge-observe_tokens`) opens the tab and scrolls to the field.
+* **Where a value comes from:** each Settings field says *From the config file*, or *Set in the panel* with a
+  **Reset** button next to it that removes that one key from the panel settings file (the same audited reset as the
+  list of panel values at the bottom of the page).
+* **Secret not set:** while `secret` in `guard/config.php` is empty or still `CHANGE_ME`, the three *Enforce*
+  switches (block, browser check, rate limit) are shown off and cannot be switched on, with a note that says why and
+  where to set the secret (ui-audit F-2). Nothing else changes: the guard already ran in Test mode in that case.
+* **Role banner:** the Demo and Monitoring operator banner now comes after the page title and its sentence, not
+  above it.
+* **Layout:** the Request log and Live traffic switch between table and cards by the width of their own box
+  (container queries), so the columns no longer collapse at 768 to 1280 px next to the side menu. Every form control
+  has a label (`<label for>` or `aria-label`), the focus ring is the browser's own or a 2 px accent outline, small
+  help buttons and check boxes have a 24 px target, and a focused field is never hidden behind the top bar, the
+  bottom bar or the save bar.
 
 ## The Rules page (2026.11.46)
 

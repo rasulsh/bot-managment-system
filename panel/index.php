@@ -250,6 +250,12 @@ $gp_action = gp_acl_action($gp_route, $_POST);
 if (!gp_acl_allows($gp_role, $gp_route, $gp_method, $gp_action)) {
 	gp_audit_append(array('event' => 'acl_denied', 'actor' => $gp_user, 'ip' => gp_client_ip(), 'key' => substr($gp_route, 0, 60),
 		'old' => null, 'new' => array('method' => $gp_method, 'action' => substr($gp_action, 0, 40), 'role' => $gp_role)));
+	// An address that is no page at all is still denied (and recorded), but answered as what it is: not found, inside the layout
+	// (ui-audit NAV-11). A real page the role may not open stays a 403.
+	if (!array_key_exists($gp_route, gp_acl_map())) {
+		http_response_code(404);
+		gp_render('notfound');
+	}
 	http_response_code(403);
 	gp_render('forbidden');
 }
@@ -949,16 +955,10 @@ switch ($gp_route) {
 			'runs' => $jdetail !== '' ? gp_job_runs($jdetail) : array(), 'errors' => $jdetail !== '' ? gp_job_error_blocks($jdetail) : array()));
 }
 
-// Unknown route: a small, honest 404. Rendering the dashboard under a 404
-// status both masked the status and did work the request never asked for.
-gp_send_headers();
+// Unknown route: an honest 404, inside the layout (ui-audit NAV-11). Rendering the dashboard under a 404 status both masked the status
+// and did work the request never asked for; this page does no work.
 http_response_code(404);
-echo '<!doctype html><html lang="en" dir="ltr"><meta charset="utf-8">'
-	. '<title>404</title><body style="font-family:sans-serif;padding:2rem">'
-	. gp_e(gp_t('err_notfound')) . ' '
-	. '<a href="index.php?r=dashboard">' . gp_e(gp_t('nav_dashboard')) . '</a>'
-	. '</body></html>';
-exit;
+gp_render('notfound');
 
 // --------------------------------------------------------------------------
 // Request helpers

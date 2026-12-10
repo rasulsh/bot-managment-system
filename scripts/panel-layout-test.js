@@ -211,13 +211,27 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		const tabs = page.locator('[data-tabs=set] > .gp-tablist > [role=tab]');
 		check(v.name + ' settings: one tab per group (at least 10)', (await tabs.count()) >= 10, String(await tabs.count()));
 		check(v.name + ' settings: only the first panel is visible', (await page.locator('[data-tabs=set] > [role=tabpanel]:not([hidden])').count()) === 1);
-		await tabs.nth(2).click();
-		check(v.name + ' settings: a click shows that tab and writes the hash', (await tabs.nth(2).getAttribute('aria-selected')) === 'true' && /#set-/.test(page.url()));
-		await tabs.nth(2).focus();
-		await page.keyboard.press('ArrowRight');
-		check(v.name + ' settings: ArrowRight moves focus and selection', (await tabs.nth(3).getAttribute('aria-selected')) === 'true');
-		await page.keyboard.press('End');
-		check(v.name + ' settings: End goes to the last tab', (await tabs.last().getAttribute('aria-selected')) === 'true');
+		// 2026.11.50 (NAV-3): a vertical menu in four headed groups from 1024 px, a <select> with the same groups below
+		const sideInfo = await page.evaluate(() => { const l = document.querySelector('[data-tabs=set] > .gp-tablist'), sel = document.querySelector('[data-tabs=set] > [data-tabselect]');
+			return { orient: l.getAttribute('aria-orientation'), heads: Array.prototype.slice.call(l.querySelectorAll(':scope > .gp-tabgroup-h')).map((h) => h.innerText.trim()),
+				listShown: getComputedStyle(l).display !== 'none', selShown: !!sel && getComputedStyle(sel).display !== 'none', groups: sel ? sel.querySelectorAll('optgroup').length : 0, h: Math.round(l.getBoundingClientRect().height) }; });
+		check(v.name + ' settings: the sections are in four headed groups (Protection, Checks, Scoring and learning, Monitoring and storage)', sideInfo.orient === 'vertical' && sideInfo.groups === 4
+			&& JSON.stringify(sideInfo.heads.map((x) => x.toLowerCase())) === JSON.stringify(['protection', 'checks', 'scoring and learning', 'monitoring and storage']), JSON.stringify(sideInfo));
+		if (v.name === 'desktop') {
+			check(v.name + ' settings: a vertical menu, no select', sideInfo.listShown && !sideInfo.selShown, JSON.stringify(sideInfo));
+			await tabs.nth(2).click();
+			check(v.name + ' settings: a click shows that tab and writes the hash', (await tabs.nth(2).getAttribute('aria-selected')) === 'true' && /#set-/.test(page.url()));
+			await tabs.nth(2).focus();
+			await page.keyboard.press('ArrowDown');
+			check(v.name + ' settings: ArrowDown moves focus and selection', (await tabs.nth(3).getAttribute('aria-selected')) === 'true');
+			await page.keyboard.press('End');
+			check(v.name + ' settings: End goes to the last tab', (await tabs.last().getAttribute('aria-selected')) === 'true');
+		} else {
+			check(v.name + ' settings: a select replaces the menu on a phone (it does not take three rows of tabs)', !sideInfo.listShown && sideInfo.selShown, JSON.stringify(sideInfo));
+			const lastId = await tabs.last().getAttribute('data-tab');
+			await page.selectOption('[data-tabs=set] > [data-tabselect]', lastId);
+			check(v.name + ' settings: choosing a section shows it and writes the hash', (await tabs.last().getAttribute('aria-selected')) === 'true' && page.url().indexOf('#set-' + lastId) > 0, page.url());
+		}
 		await page.reload();
 		check(v.name + ' settings: the hash is remembered after a reload', (await tabs.last().getAttribute('aria-selected')) === 'true');
 		// a rejected save opens the tab with the error and badges it
@@ -575,7 +589,16 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 					const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 					check(v.name + ' ' + role.name + ' ' + key + ': ' + (allowed ? '200' : '403'), st === (allowed ? 200 : 403), String(st));
 					check(v.name + ' ' + role.name + ' ' + key + ': no horizontal page scroll', over <= 1, 'overflow ' + over + ' px');
+					if (allowed) {
+						// UX-14 (2026.11.50): the role banner comes after the page title, not above it
+						const order = await page.evaluate(() => { const b = document.querySelector('[data-role-banner], [data-demo-banner]'), h = document.querySelector('main h1');
+							return !b || !h ? 'missing' : (h.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? 'after' : 'before'); });
+						check(v.name + ' ' + role.name + ' ' + key + ': the role banner is drawn after the page title (UX-14)', order === 'after', order);
+					}
 				}
+				// NAV-11 (2026.11.50): an address that is no page is "Page not found" (404) inside the layout for every role, not 403
+				const nf = await page.goto(ROOT + '?r=no-such-page');
+				check(v.name + ' ' + role.name + ' unknown page: 404 "Page not found" inside the layout', nf && nf.status() === 404 && (await page.locator('main h1').innerText()) === 'Page not found' && (await page.locator('.gp-bottomnav, .gp-sidenav').count()) > 0, String(nf && nf.status()));
 				const pr = await page.goto(ROOT + '?r=live&poll=1&minutes=60');
 				const ptxt = await pr.text();
 				check(v.name + ' ' + role.name + ' live poll: ' + (role.name === 'operator' ? 'JSON for the operator (a GET, no-store)' : '403 for demo'), role.name === 'operator' ? (pr.status() === 200 && /json/.test(pr.headers()['content-type'] || '') && /no-store/.test(pr.headers()['cache-control'] || '') && JSON.parse(ptxt).ok === true) : pr.status() === 403);

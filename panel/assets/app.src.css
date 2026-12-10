@@ -365,16 +365,16 @@
 .gp-field { @apply block space-y-1.5; }
 .gp-label { @apply block text-xs font-bold text-ink; }
 .gp-help { @apply block text-[11px] leading-relaxed text-subtle; }
+/* Inputs keep the one global focus ring (2 px accent, at least 3:1 on every background: ui-audit RA-8); the border turns accent too. */
 .gp-input { @apply block min-h-[44px] w-full rounded-lg border border-field
-	bg-surface px-3 py-2 text-sm text-ink outline-none transition
-	focus:border-accent focus:ring-2 focus:ring-accent/30; }
+	bg-surface px-3 py-2 text-sm text-ink transition
+	focus:border-accent; }
 .gp-textarea { @apply block w-full rounded-lg border border-field bg-surface px-3
-	py-2 font-mono text-xs text-ink outline-none focus:border-accent
-	focus:ring-2 focus:ring-accent/30; }
+	py-2 font-mono text-xs text-ink focus:border-accent; }
 .gp-input:disabled, .gp-textarea:disabled { @apply cursor-not-allowed bg-sunken text-subtle; }
 .gp-check { @apply flex min-h-[44px] items-center gap-3 rounded-lg border
 	border-line px-3 py-2; }
-.gp-check input { @apply h-5 w-5 shrink-0 accent-brand; }
+.gp-check input { @apply h-6 w-6 shrink-0 accent-brand; }
 .gp-range { @apply h-2 w-full cursor-pointer accent-brand; }
 .gp-filters { @apply grid gap-3 sm:grid-cols-2 lg:grid-cols-4; }
 /* the five always-visible log filters fit one row on wide screens */
@@ -403,11 +403,17 @@
 .gp-sep { @apply px-1 text-subtle; }
 .gp-more { @apply mt-3 border-t border-line pt-3; }
 .gp-more > summary { @apply mb-3 cursor-pointer text-sm font-bold text-accent; user-select: none; }
-.gp-log-list { @apply overflow-hidden rounded-lg border border-line bg-surface; }
+.gp-log-list { @apply overflow-hidden rounded-lg border border-line bg-surface; container-type: inline-size; }
 .gp-log { @apply border-t border-line px-3 py-2 first:border-t-0; }
-.gp-log-line { @apply grid grid-cols-1 items-center gap-x-3 gap-y-1 text-sm
-	md:grid-cols-[5rem_10rem_minmax(0,1fr)_9.5rem_4.5rem_3.5rem_11.5rem]; }
-.gp-log-head { @apply hidden border-b border-line bg-sunken px-3 py-2 text-xs font-bold text-muted md:grid; }
+.gp-log-line { @apply grid grid-cols-1 items-center gap-x-3 gap-y-1 text-sm; }
+.gp-log-head { @apply hidden border-b border-line bg-sunken px-3 py-2 text-xs font-bold text-muted; }
+/* The column grid needs about 58rem (44rem of fixed tracks, the gaps, room for the request). It switches on by the width of the list
+   itself, not of the screen: at 768 and 1024 px the side menu leaves too little, and the request column fell to 0 px (ui-audit RA-1). */
+@container (min-width: 58rem) {
+	.gp-log-line { grid-template-columns: 5rem 10rem minmax(0, 1fr) 9.5rem 4.5rem 3.5rem 11.5rem; }
+	.gp-log-head { display: grid; }
+	.gp-log-actions { justify-content: flex-end; }
+}
 .gp-log-time { @apply font-mono text-xs text-muted; }
 .gp-log-acts { @apply flex flex-wrap items-center gap-1; }
 .gp-log-req { @apply flex min-w-0 items-baseline gap-2 font-mono text-xs; }
@@ -417,7 +423,7 @@
 .gp-log-score { @apply flex items-center gap-1 text-xs; }
 .gp-log-base { @apply text-subtle; }
 .gp-log-status, .gp-log-none { @apply text-xs text-subtle; }
-.gp-log-actions { @apply flex flex-wrap gap-1 md:justify-end; }
+.gp-log-actions { @apply flex flex-wrap gap-1; }
 .gp-log-reasons { @apply mt-1 flex flex-wrap gap-1 md:ps-[5.75rem]; }
 /* Detail panel of one log entry: a property list per section. Each row is
  * "label (with the raw log key) | value"; the label column is fixed so values
@@ -471,7 +477,7 @@
 	line-height: 1.6; tab-size: 4; white-space: pre; overflow: auto; min-height: 24rem; }
 .gp-editor-hl { @apply pointer-events-none absolute inset-0 hidden text-ink; }
 .gp-editor-input { @apply relative bg-transparent text-ink outline-none; resize: vertical; }
-.gp-editor:focus-within { @apply ring-2 ring-accent/30; }
+.gp-editor:focus-within { outline: 2px solid rgb(var(--gp-accent)); outline-offset: 2px; }
 .gp-editor-on .gp-editor-hl { @apply block; }
 .gp-editor-on .gp-editor-input { color: transparent; caret-color: rgb(var(--gp-ink)); }
 .gp-editor-on .gp-editor-input::selection { color: transparent; background: rgb(var(--gp-accent) / 0.3); }
@@ -555,7 +561,6 @@
 .gp-tab { @apply -mb-px inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-t-lg border
 	border-transparent bg-transparent px-4 py-2 text-sm text-muted transition-colors hover:text-ink; }
 .gp-tab[aria-selected="true"] { @apply border-line border-b-surface bg-surface font-bold text-ink; }
-.gp-tab:focus-visible { @apply outline-none ring-2 ring-accent/60; }
 .gp-tab-badge { @apply inline-flex min-w-[20px] items-center justify-center rounded-full bg-danger px-1.5 py-0.5
 	text-[11px] font-bold leading-none text-on-danger; }
 .gp-tabpanel { @apply space-y-4 pt-4; }
@@ -565,9 +570,11 @@
 
 /* --- help tooltips ---------------------------------------------------- */
 .gp-tip { @apply relative inline-flex align-middle; }
+/* The 20 px circle keeps its look; an invisible ring around it makes the target 24 px (WCAG 2.5.8, ui-audit RA-11), larger on a phone. */
+.gp-tip-btn { position: relative; }
+.gp-tip-btn::after { content: ''; position: absolute; inset: -3px; }
 .gp-tip-btn { @apply ms-1 inline-flex h-5 w-5 cursor-help items-center justify-center rounded-full border
 	border-field bg-sunken p-0 text-[11px] font-bold leading-none text-muted hover:text-ink; }
-.gp-tip-btn:focus-visible { @apply outline-none ring-2 ring-accent/60; }
 .gp-tip-box { @apply fixed z-50 hidden w-72 max-w-[calc(100vw-16px)] rounded-lg
 	border border-field bg-surface p-3 text-left text-[12px] font-normal leading-relaxed text-ink shadow-lg; }
 html[dir="rtl"] .gp-tip-box { text-align: right; }
@@ -655,8 +662,9 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
 .gp-live-legend { @apply mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted; }
 .gp-live-legend-i { @apply inline-flex items-center gap-1; }
 .gp-live-main { @apply grid gap-4; grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 1100px) { .gp-live-main { grid-template-columns: minmax(0, 1fr) 17rem; align-items: start; } }
-.gp-live-table { @apply min-w-0 p-0; }
+/* "Top right now" sits next to the table only from 1500 px; below that it goes under it, so the table keeps its width (RA-2). */
+@media (min-width: 1500px) { .gp-live-main { grid-template-columns: minmax(0, 1fr) 17rem; align-items: start; } }
+.gp-live-table { @apply min-w-0 p-0; container-type: inline-size; }
 .gp-live-rows { max-height: 70vh; overflow: auto; }
 .gp-live-row { display: grid; gap: .25rem .75rem; align-items: start; padding: .5rem .75rem; border-bottom: 1px solid rgb(var(--gp-line)); border-inline-start: 4px solid transparent; font-size: .8125rem; overflow-wrap: anywhere; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "time act st" "req req req" "ip dev score" "rs rs rs"; }
 .gp-live-row > * { min-width: 0; }
@@ -671,13 +679,16 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
 .gp-live-row > .gp-live-score { grid-area: score; }
 .gp-live-row > .gp-live-st { grid-area: st; }
 .gp-live-head { display: none; @apply bg-sunken text-xs font-bold text-muted; }
-@media (min-width: 1100px) {
+/* The column grid (37.5rem of fixed tracks plus the request and reasons) switches on by the table's own width (ui-audit RA-2: at 1280 px
+   the request and reasons columns fell to 0 px). */
+@container (min-width: 60rem) {
 	.gp-live-row { grid-template-columns: 4.5rem 11rem minmax(0, 1.5fr) 9.5rem 6rem minmax(0, 1.6fr) 3rem 3.5rem; grid-template-areas: none; }
 	.gp-live-row > * { grid-area: auto !important; }
 	.gp-live-head { display: grid; position: sticky; top: 0; z-index: 1; }
 }
 .gp-live-row:not(.gp-live-head) { cursor: pointer; }
-.gp-live-row:not(.gp-live-head):hover, .gp-live-row:not(.gp-live-head):focus-visible { background: rgb(var(--gp-sunken)); outline: none; }
+.gp-live-row:not(.gp-live-head):hover, .gp-live-row:not(.gp-live-head):focus-visible { background: rgb(var(--gp-sunken)); }
+.gp-live-row:not(.gp-live-head):focus-visible { outline: 2px solid rgb(var(--gp-accent)); outline-offset: -2px; }
 .gp-live-r-allowed { border-inline-start-color: rgb(var(--gp-chart-ok)); }
 .gp-live-r-challenged { border-inline-start-color: rgb(var(--gp-chart-warn)); }
 .gp-live-r-captcha { border-inline-start-color: rgb(var(--gp-chart-info)); }
@@ -743,7 +754,6 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
 
 /* KPI tiles */
 .gp-dtile { @apply gap-1 no-underline hover:border-field; color: inherit; }
-.gp-dtile:focus-visible { @apply outline-none ring-2 ring-accent/60; }
 .gp-dtile-value { @apply text-2xl font-bold leading-tight text-ink; }
 .gp-dtile-delta { @apply text-[11px] text-subtle; }
 .gp-dtile-extra { @apply text-[11px] text-subtle; }
@@ -856,7 +866,7 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
 .gp-dpill { font-size: 13px; padding: var(--gp-space-1) var(--gp-space-3); white-space: normal; }
 .gp-btn-danger-ghost { display: inline-flex; align-items: center; min-height: 40px; padding: 0 var(--gp-space-4); border-radius: var(--gp-radius-control); border: 1px solid rgb(var(--gp-danger)); color: rgb(var(--gp-bad-fg)); background: rgb(var(--gp-surface)); font-size: 14px; font-weight: 700; text-decoration: none; }
 .gp-btn-danger-ghost:hover { background: rgb(var(--gp-bad-bg)); }
-.gp-btn-danger-ghost:focus-visible { outline: 3px solid rgb(var(--gp-danger) / .45); outline-offset: 2px; }
+.gp-btn-danger-ghost:focus-visible { outline: 2px solid rgb(var(--gp-accent)); outline-offset: 2px; }
 .gp-dsummary { background: rgb(var(--gp-accent-tint)); border-color: rgb(var(--gp-accent) / .25); }
 .gp-dsummary-text { margin: 0; font-size: 17px; line-height: 1.55; color: rgb(var(--gp-ink)); }
 .gp-dsummary-att { font-weight: 700; color: rgb(var(--gp-ink)); }
@@ -943,7 +953,7 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
 .gp-rchips { display: flex; flex-wrap: wrap; gap: var(--gp-space-2); margin: var(--gp-space-2) 0 var(--gp-space-3); }
 .gp-rchip { display: inline-flex; align-items: center; gap: var(--gp-space-2); min-height: 40px; padding: 0 var(--gp-space-3); border: 1px solid rgb(var(--gp-line)); border-radius: 999px; background: rgb(var(--gp-surface)); color: rgb(var(--gp-ink)); font-size: 13px; font-weight: 700; text-decoration: none; }
 .gp-rchip:hover { border-color: rgb(var(--gp-muted)); }
-.gp-rchip:focus-visible { outline: 3px solid rgb(var(--gp-accent) / .45); outline-offset: 2px; }
+.gp-rchip:focus-visible { outline: 2px solid rgb(var(--gp-accent)); outline-offset: 2px; }
 .gp-rchip-on { background: rgb(var(--gp-accent-tint)); border-color: rgb(var(--gp-accent)); color: rgb(var(--gp-ink)); }
 .gp-rchip-n { font-weight: 400; color: rgb(var(--gp-muted)); font-variant-numeric: tabular-nums; }
 .gp-rcards { display: flex; flex-direction: column; gap: var(--gp-space-3); }
@@ -984,7 +994,7 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
 .gp-choice { position: relative; display: flex; flex-direction: column; gap: 2px; padding: var(--gp-space-3); padding-inline-start: 2.25rem; border: 1px solid rgb(var(--gp-line)); border-radius: var(--gp-radius-control); background: rgb(var(--gp-surface)); cursor: pointer; }
 .gp-choice input { position: absolute; inset-inline-start: var(--gp-space-3); top: calc(var(--gp-space-3) + 2px); width: 1rem; height: 1rem; accent-color: rgb(var(--gp-accent)); }
 .gp-choice:has(input:checked) { border-color: rgb(var(--gp-accent)); background: rgb(var(--gp-accent-tint)); box-shadow: inset 0 0 0 1px rgb(var(--gp-accent)); }
-.gp-choice:has(input:focus-visible) { outline: 3px solid rgb(var(--gp-accent) / .45); outline-offset: 2px; }
+.gp-choice:has(input:focus-visible) { outline: 2px solid rgb(var(--gp-accent)); outline-offset: 2px; }
 .gp-choice-t { font-size: 15px; font-weight: 700; color: rgb(var(--gp-ink)); }
 .gp-choice-s { font-size: 13px; color: rgb(var(--gp-muted)); }
 .gp-red-more > summary { cursor: pointer; font-size: 14px; font-weight: 700; color: rgb(var(--gp-ink)); }
@@ -999,3 +1009,54 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
 .gp-rcatch-warn [data-catch="browsers"] { color: rgb(var(--gp-warn-fg)); }
 .gp-rcatch-more > summary { cursor: pointer; font-size: 13px; font-weight: 700; color: rgb(var(--gp-muted)); }
 .gp-choices-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* --- 2026.11.50 (Round 8 P1): the foundation. docs/design-system.md describes every class below. ---------------------------------- */
+/* Keyboard focus never lands behind the sticky top bar, the phone's fixed bottom bar or the sticky Save bar (WCAG 2.4.11, ui-audit RA-6). */
+html { scroll-padding-top: 5.5rem; }
+@media (max-width: 1023px) { html { scroll-padding-bottom: 5rem; } html:has(.gp-savebar) { scroll-padding-bottom: 10rem; } }
+@media (min-width: 1024px) { html:has(.gp-savebar) { scroll-padding-bottom: 6.5rem; } }
+/* Skip link: the first Tab stop on every page; visible only while focused (WCAG 2.4.1, RA-7). */
+.gp-skip { position: absolute; inset-inline-start: var(--gp-space-3); top: -10rem; z-index: 60; padding: var(--gp-space-2) var(--gp-space-4); border-radius: var(--gp-radius-control); background: rgb(var(--gp-brand)); color: rgb(var(--gp-on-brand)); font-weight: 700; text-decoration: none; }
+.gp-skip:focus { top: var(--gp-space-2); }
+main:focus { outline: none; }
+/* Field helper: the label text is a real <label>, the help button sits next to it. */
+.gp-label > label { cursor: pointer; }
+.gp-field-invalid .gp-input, .gp-field-invalid .gp-textarea { border-color: rgb(var(--gp-bad-fg)); }
+/* Buttons: quiet = low emphasis inside rows and cards. */
+.gp-btn-quiet { border-color: transparent; background: transparent; color: rgb(var(--gp-accent)); }
+.gp-btn-quiet:hover { background: rgb(var(--gp-sunken)); }
+/* Page header helper. */
+.gp-phead { display: flex; flex-direction: column; gap: var(--gp-space-2); }
+.gp-phead-row { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--gp-space-3); }
+.gp-phead-text { min-width: 0; flex: 1 1 20rem; }
+.gp-phead-act { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gp-space-2); }
+.gp-page-meta { margin: var(--gp-space-1) 0 0; font-size: 11px; color: rgb(var(--gp-subtle)); }
+/* Breadcrumbs. */
+.gp-crumbs ol { display: flex; flex-wrap: wrap; gap: var(--gp-space-1); margin: 0; padding: 0; list-style: none; font-size: 12px; color: rgb(var(--gp-muted)); }
+.gp-crumbs li + li::before { content: '\203A'; margin-inline-end: var(--gp-space-1); color: rgb(var(--gp-subtle)); }
+.gp-crumbs a { color: rgb(var(--gp-accent)); }
+/* Empty state. */
+.gp-empty { padding: var(--gp-space-6) var(--gp-space-4); border: 1px dashed rgb(var(--gp-line)); border-radius: var(--gp-radius-card); text-align: center; }
+.gp-empty-title { margin: 0; font-size: 14px; font-weight: 700; color: rgb(var(--gp-ink)); }
+.gp-empty-text { margin: var(--gp-space-1) 0 0; font-size: 13px; color: rgb(var(--gp-muted)); }
+.gp-empty-act { margin-top: var(--gp-space-3); display: flex; justify-content: center; gap: var(--gp-space-2); }
+.gp-flash-info { border-color: rgb(var(--gp-info-line)); background: rgb(var(--gp-info-bg)); color: rgb(var(--gp-info-fg)); }
+/* Side menu of a tab group (Settings, ui-audit NAV-3): grouped and vertical from 1024 px, a <select> below. Without JavaScript neither
+   shows and every panel is stacked, as before. */
+.gp-tabselect { display: none; }
+.gp-tabgroup-h { margin: var(--gp-space-3) 0 var(--gp-space-1); padding: 0 var(--gp-space-3); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: rgb(var(--gp-muted)); }
+.gp-tabgroup-h:first-child { margin-top: 0; }
+@media (max-width: 1023px) {
+	.gp-tabs-side.gp-tabs-on > .gp-tabselect { display: block; }
+	.gp-tabs-side.gp-tabs-on > .gp-tablist { display: none; }
+}
+@media (min-width: 1024px) {
+	.gp-tabs-side.gp-tabs-on { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: 0 var(--gp-space-5); align-items: start; }
+	.gp-tabs-side.gp-tabs-on > .gp-tablist { grid-column: 1; grid-row: 1 / span 40; position: sticky; top: 5rem; flex-direction: column; flex-wrap: nowrap; gap: 2px; border-bottom: 0; padding-top: var(--gp-space-4); }
+	.gp-tabs-side.gp-tabs-on > [role=tabpanel] { grid-column: 2; }
+	.gp-tabs-side .gp-tab { margin: 0; justify-content: space-between; border-radius: var(--gp-radius-control); border-color: transparent; text-align: start; }
+	.gp-tabs-side .gp-tab[aria-selected="true"] { border-color: transparent; background: rgb(var(--gp-accent-tint)); color: rgb(var(--gp-ok-fg)); }
+}
+/* Settings: where each value comes from, and Reset next to the field (2026.11.50). */
+.gp-set-src { display: inline-flex; align-items: center; gap: var(--gp-space-2); }
+.gp-nav-sub { padding-inline-start: var(--gp-space-7); }

@@ -239,6 +239,8 @@ The columns check four behaviours:
 - **Fix:** keep them, give them the same name ("Test a request"), and link between them.
 
 ### UX-14 · All pages (operator, demo) · The role banner pushes the page title down · Low
+
+**Fixed in P1 (2026.11.50).** See [ui-roadmap.md](ui-roadmap.md#p1-foundation).
 - **Evidence:** the banner is drawn before the view's h1 (`layout.php:96-100`).
 - **Fix:** draw it after the page header, or only on pages with actions. The role is already shown in the top bar.
 
@@ -297,6 +299,8 @@ The columns check four behaviours:
   This is a backend bug fix under rule 3 (`panel/index.php`, `panel/config_io.php`) and needs a self-test.
 
 ### F-2 · Settings › Protection · The three `enforce.*` switches say "Saved" but stay off when the guard secret is not set · Medium
+
+**Fixed in P1 (2026.11.50).** See [ui-roadmap.md](ui-roadmap.md#p1-foundation).
 - **Evidence:**
   - `gv_cfg_load` forces `enforce.block`, `enforce.challenge` and `enforce.ratelimit` to `false` while `secret` is the placeholder
     (`guard/guard.php:807-812`).
@@ -434,6 +438,8 @@ The columns check four behaviours:
 ## 3. Navigation
 
 ### NAV-1 · Never-check list · The menu item is never highlighted; Settings is · Medium
+
+**Fixed in P1 (2026.11.50).** See [ui-roadmap.md](ui-roadmap.md#p1-foundation).
 - **Evidence:**
   - The item key is `exempt`, its link is `settings#set-paths` (`layout.php:58`), and the active test is `$route === $gp_key` (`:80`).
   - The phone More sheet does the same.
@@ -442,12 +448,16 @@ The columns check four behaviours:
   - The route stays `settings`.
 
 ### NAV-2 · Settings · A deep link to a field in a hidden tab lands on nothing · Medium
+
+**Fixed in P1 (2026.11.50).** See [ui-roadmap.md](ui-roadmap.md#p1-foundation).
 - **Evidence:**
   - The tab script reads only `#set-<tab>` (`layout.php:304-307`).
   - The dashboard links to `settings#f-challenge-observe_tokens` (`dashboard.php:264`). The Protection tab opens with the field hidden.
 - **Fix:** when the hash names an element inside a tab panel, open that panel and scroll to the element.
 
 ### NAV-3 · Settings · 14 tabs wrap to three rows (384 px tall on a phone) · Medium
+
+**Fixed in P1 (2026.11.50).** See [ui-roadmap.md](ui-roadmap.md#p1-foundation).
 - **Evidence:** the tabs are built at `views/settings.php:170`; they wrap to three rows at 1280 px, and the list is 384 px tall at 390 px.
 - **Fix:**
   - A vertical sub-menu with four headed groups on desktop, and a select (or accordion) on a phone.
@@ -475,6 +485,8 @@ The columns check four behaviours:
 - **Fix:** keep both entries. Put My account first in the phone More sheet.
 
 ### NAV-7 · Menu · The System group mixes five kinds of pages · Medium
+
+**Fixed in P1 (2026.11.50).** See [ui-roadmap.md](ui-roadmap.md#p1-foundation).
 - **Evidence:** `layout.php:60-62` has 8 items: Health and tasks, Updates, Settings, GeoIP, Users, Change history, My account, Config file.
 - **Fix:** see the target structure below. This needs a decision, because O1's grouped menu is "keep it".
 
@@ -489,10 +501,14 @@ The columns check four behaviours:
 - **Fix:** a breadcrumb "Settings › Config file", and the menu item indented under Settings.
 
 ### NAV-10 · Menu · Identical icons · Low
+
+**Fixed in P1 (2026.11.50).** See [ui-roadmap.md](ui-roadmap.md#p1-foundation).
 - **Evidence:** Request log and Change history both use `&#9776;`; Users and My account both use `&#9786;` (`layout.php:56,61`).
 - **Fix:** a distinct glyph per item.
 
 ### NAV-11 · Unknown route · 403 for an operator, a bare 404 page without the layout for an admin · Low
+
+**Fixed in P1 (2026.11.50).** See [ui-roadmap.md](ui-roadmap.md#p1-foundation).
 - **Evidence:** `acl.php:77` maps an unknown route to admin; `index.php:915-924`.
 - **Fix:** keep deny-by-default, and show a "Page not found" page inside the layout (still a 404) for every signed-in role.
 
@@ -772,6 +788,8 @@ What only Live traffic has:
 The Request log, Live traffic and Change history read files in time order and should keep that order.
 
 ### RA-1 / TB-2 · Request log · Rows break at 768–899 px and 1024–1099 px · **High**
+
+**Fixed in P1 (2026.11.50) (the row grid follows the width of the list itself: a container query at 58rem).** See [ui-roadmap.md](ui-roadmap.md#p1-foundation).
 - **Evidence:**
   - `md:grid-cols-[5rem_10rem_minmax(0,1fr)_9.5rem_4.5rem_3.5rem_11.5rem]` (`panel/assets/app.src.css:408-409`) needs about 810 px.
   - It switches on at a viewport of 768 px, and from 1024 px the side menu takes 256 px.
@@ -795,6 +813,8 @@ The Request log, Live traffic and Change history read files in time order and sh
   - The layout test gets 768 and 1024 px.
 
 ### RA-2 / TB-1 · Live traffic · Rows break at 1100–about 1400 px, 1280 included · **High**
+
+**Fixed in P1 (2026.11.50) (a container query at 60rem; the side column only from 1500 px).** See [ui-roadmap.md](ui-roadmap.md#p1-foundation).
 - **Evidence:**
   - At `min-width: 1100px` (`app.src.css:674-675`) the row uses 37.5 rem of fixed tracks.
   - The table only gets the viewport minus the side menu minus the 17 rem "Top right now" panel (`:658`).
@@ -884,6 +904,8 @@ axe-core was installed in a scratch directory only.
 - **Labels:** every control on Settings and Live is labelled with `for`/`id`.
 
 ### RA-5 · My account, Rules editor, Users, Request log filters, Temporary decisions, GeoIP, IP lists, Updates · 30 inputs have no accessible name · **High**
+
+**Fixed in P1 (2026.11.50) (every control in `main` has a name; the sweep checks it on every page).** See [ui-roadmap.md](ui-roadmap.md#p1-foundation).
 - **Evidence:**
   - Each input sits in `<label class="gp-field">`, but the label's first labelable descendant is the help `<button class="gp-tip-btn">`
     from `gp_tip()` (`panel/ui.php:220`). The label therefore labels the button.
@@ -908,6 +930,8 @@ axe-core was installed in a scratch directory only.
   - A self-test that fails on any `main` input with no label.
 
 ### RA-6 · Settings, Request log, IP lists, Users, Rules (phone) · Keyboard focus lands behind the fixed bottom bar and the sticky Save bar · **High**
+
+**Fixed in P1 (2026.11.50).** See [ui-roadmap.md](ui-roadmap.md#p1-foundation).
 - **Evidence:**
   - At 375×812, the focused element was fully hidden for 30 of 65 Tab stops on Settings, 22/115 on Request log, 12/93 on IP lists, 6/93 on
     Users and 3/104 on the Rules editor (WCAG 2.4.11).
@@ -926,10 +950,14 @@ axe-core was installed in a scratch directory only.
 - **Fix:** `overflow-wrap:anywhere` on code in the page header.
 
 ### RA-7 · All pages · No skip link; 26 Tab presses to reach the content on desktop · Medium
+
+**Fixed in P1 (2026.11.50).** See [ui-roadmap.md](ui-roadmap.md#p1-foundation).
 - **Evidence:** `layout.php:28-90`; `<main>` has no id.
 - **Fix:** a "Skip to content" link, and `<main id="main" tabindex="-1">`.
 
 ### RA-8 · Inputs, help buttons, danger buttons · The focus ring is under 3:1 · Medium
+
+**Fixed in P1 (2026.11.50).** See [ui-roadmap.md](ui-roadmap.md#p1-foundation).
 - **Evidence:**
 
   | Element | Rule | Ratio |
@@ -946,12 +974,16 @@ axe-core was installed in a scratch directory only.
 - **Fix:** drop the opacity and use 11 px (5.2–7.5:1).
 
 ### RA-10 · Temporary decisions, Look up a visitor, What-if test · A select and three sliders have no name · Medium
+
+**Fixed in P1 (2026.11.50) (the duration select and the three sliders have labels).** See [ui-roadmap.md](ui-roadmap.md#p1-foundation).
 - **Evidence:**
   - The `ttl` select has a `<span>` as its label (`panel/overrides.php:42-43`).
   - Each What-if slider's `<label>` names its `<output>` instead (`views/replay.php:21-26,43,50`).
 - **Fix:** `for`/`id`.
 
 ### RA-11 · All pages · Help buttons and several checkboxes and radios are 20×20 px · Medium
+
+**Fixed in P1 (2026.11.50).** See [ui-roadmap.md](ui-roadmap.md#p1-foundation).
 - **Evidence:** `.gp-tip-btn` is `h-5 w-5` (`app.src.css:568`). On a phone there are 74 targets under 24 px on the dashboard and 36 on Live
   (WCAG 2.5.8).
 - **Fix:** keep the circle, and enlarge the hit area with a pseudo-element.

@@ -82,56 +82,56 @@ $fe_age = function ($t) { return $t > 0 ? gp_e(gp_age((int)$t)) . ' ' . gp_e(gp_
 	<div class="gp-flash gp-flash-error" role="alert"><?= gp_e(gp_t('feed_f_' . $fk)) ?>: <?= gp_e(gp_t('feed_err_' . $fe_err[$fk]) !== 'feed_err_' . $fe_err[$fk] ? gp_t('feed_err_' . $fe_err[$fk]) : $fe_err[$fk]) ?></div>
 	<?php endif; endforeach; ?>
 	<div class="gp-grid-2">
-		<label class="gp-field">
-			<span class="gp-label"><?= gp_e(gp_t('feed_f_name')) ?><?= gp_tip('feed_name') ?></span>
-			<input class="gp-input" type="text" name="name" maxlength="60" required value="<?= gp_e($fe_form['name']) ?>">
-		</label>
-		<label class="gp-field">
-			<span class="gp-label"><?= gp_e(gp_t('feed_f_url')) ?><?= gp_tip('feed_url') ?></span>
-			<input class="gp-input gp-ltr" type="url" name="url" maxlength="500" required spellcheck="false" placeholder="https://" value="<?= gp_e($fe_form['url']) ?>">
-		</label>
-		<label class="gp-field">
-			<span class="gp-label"><?= gp_e(gp_t('feed_f_format')) ?><?= gp_tip('feed_format') ?></span>
-			<select class="gp-input" name="format">
+		<?php $gp_fid = gp_fid(); ?><div class="gp-field">
+			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('feed_f_name')) ?></label><?= gp_tip('feed_name') ?></span>
+			<input id="<?= gp_e($gp_fid) ?>" class="gp-input" type="text" name="name" maxlength="60" required value="<?= gp_e($fe_form['name']) ?>">
+		</div>
+		<?php $gp_fid = gp_fid(); ?><div class="gp-field">
+			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('feed_f_url')) ?></label><?= gp_tip('feed_url') ?></span>
+			<input id="<?= gp_e($gp_fid) ?>" class="gp-input gp-ltr" type="url" name="url" maxlength="500" required spellcheck="false" placeholder="https://" value="<?= gp_e($fe_form['url']) ?>">
+		</div>
+		<?php $gp_fid = gp_fid(); ?><div class="gp-field">
+			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('feed_f_format')) ?></label><?= gp_tip('feed_format') ?></span>
+			<select id="<?= gp_e($gp_fid) ?>" class="gp-input" name="format">
 				<?php foreach (explode(',', GP_FEED_FORMATS) as $fm): ?><option value="<?= gp_e($fm) ?>"<?= $fe_form['format'] === $fm ? ' selected' : '' ?>><?= gp_e(gp_t('feed_format_' . $fm)) ?></option><?php endforeach; ?>
 			</select>
-		</label>
-		<label class="gp-field">
-			<span class="gp-label"><?= gp_e(gp_t('feed_f_dest')) ?><?= gp_tip('feed_dest') ?></span>
+		</div>
+		<?php $gp_fid = gp_fid(); ?><div class="gp-field">
+			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('feed_f_dest')) ?></label><?= gp_tip('feed_dest') ?></span>
 			<?php if (!$new_f): ?>
-			<input class="gp-input" type="text" value="<?= gp_e(gp_t('feed_dest_' . $fe_form['dest'])) ?>" disabled>
+			<input id="<?= gp_e($gp_fid) ?>" class="gp-input" type="text" value="<?= gp_e(gp_t('feed_dest_' . $fe_form['dest'])) ?>" disabled>
 			<span class="gp-help"><?= gp_e(gp_t('feed_dest_fixed')) ?></span>
 			<?php else: ?>
-			<select class="gp-input" name="dest">
+			<select id="<?= gp_e($gp_fid) ?>" class="gp-input" name="dest">
 				<option value="allow"<?= $fe_form['dest'] === 'allow' ? ' selected' : '' ?>><?= gp_e(gp_t('feed_dest_allow')) ?></option>
 				<option value="cdn"<?= $fe_form['dest'] === 'cdn' ? ' selected' : '' ?>><?= gp_e(gp_t('feed_dest_cdn')) ?></option>
 			</select>
 			<?php endif; ?>
 			<span class="gp-help"><?= gp_e(gp_t('feed_dest_help')) ?></span>
-		</label>
-		<label class="gp-field">
-			<span class="gp-label"><?= gp_e(gp_t('feed_f_mode')) ?><?= gp_tip('feed_mode') ?></span>
-			<select class="gp-input" name="mode">
+		</div>
+		<?php $gp_fid = gp_fid(); ?><div class="gp-field">
+			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('feed_f_mode')) ?></label><?= gp_tip('feed_mode') ?></span>
+			<select id="<?= gp_e($gp_fid) ?>" class="gp-input" name="mode">
 				<option value="monitor"<?= $fe_form['mode'] === 'monitor' ? ' selected' : '' ?>><?= gp_e(gp_t('rules_mode_monitor')) ?></option>
 				<option value="enforce"<?= $fe_form['mode'] === 'enforce' ? ' selected' : '' ?>><?= gp_e(gp_t('rules_mode_enforce')) ?></option>
 			</select>
 			<span class="gp-help"><?= gp_e(gp_t('feed_mode_help')) ?></span>
-		</label>
-		<label class="gp-field">
-			<span class="gp-label"><?= gp_e(gp_t('feed_f_schedule')) ?><?= gp_tip('feed_schedule') ?></span>
-			<select class="gp-input" name="schedule">
+		</div>
+		<?php $gp_fid = gp_fid(); ?><div class="gp-field">
+			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('feed_f_schedule')) ?></label><?= gp_tip('feed_schedule') ?></span>
+			<select id="<?= gp_e($gp_fid) ?>" class="gp-input" name="schedule">
 				<?php foreach (array('manual', 'daily', 'weekly') as $sk): ?><option value="<?= gp_e($sk) ?>"<?= $fe_form['schedule'] === $sk ? ' selected' : '' ?>><?= gp_e(gp_t('feed_sched_' . $sk)) ?></option><?php endforeach; ?>
 			</select>
 			<span class="gp-help"><?= gp_e(gp_t('feed_schedule_help')) ?></span>
-		</label>
+		</div>
 		<div class="gp-field">
 			<label class="gp-check"><input type="checkbox" name="enabled" value="1"<?= !empty($fe_form['enabled']) ? ' checked' : '' ?>><span><?= gp_e(gp_t('ipl_f_enabled')) ?></span><?= gp_tip('feed_enabled') ?></label>
 			<label class="gp-check"><input type="checkbox" name="force" value="1"<?= !empty($fe_form['force']) ? ' checked' : '' ?>><span><?= gp_e(gp_t('feed_f_force')) ?></span><?= gp_tip('feed_force') ?></label>
 		</div>
-		<label class="gp-field">
-			<span class="gp-label"><?= gp_e(gp_t('ipl_f_note')) ?><?= gp_tip('feed_note') ?></span>
-			<input class="gp-input" type="text" name="note" maxlength="200" value="<?= gp_e($fe_form['note']) ?>">
-		</label>
+		<?php $gp_fid = gp_fid(); ?><div class="gp-field">
+			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('ipl_f_note')) ?></label><?= gp_tip('feed_note') ?></span>
+			<input id="<?= gp_e($gp_fid) ?>" class="gp-input" type="text" name="note" maxlength="200" value="<?= gp_e($fe_form['note']) ?>">
+		</div>
 	</div>
 	<div class="gp-row-head">
 		<button class="gp-btn gp-btn-primary" type="submit" name="do" value="feed_save"><?= gp_e(gp_t('save')) ?></button>

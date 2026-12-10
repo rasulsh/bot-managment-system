@@ -18,15 +18,13 @@ $r = is_array($result) ? $result : null;
 	<input type="hidden" name="run" value="1">
 
 	<div class="gp-grid-2">
-		<label class="gp-field">
-			<span class="gp-label">
-				hard_block_score — <output id="out-hbs" class="gp-stat-val"></output>
-			</span>
-			<input class="gp-range" type="range" name="hard_block_score" min="10" max="200"
+		<div class="gp-field">
+			<span class="gp-label"><label for="rep-hard-block-score">hard_block_score</label> — <output id="out-hbs" class="gp-stat-val" for="rep-hard-block-score"></output></span>
+			<input id="rep-hard-block-score" class="gp-range" type="range" name="hard_block_score" min="10" max="200"
 				step="1" value="<?= gp_e((string)$p['hard_block_score']) ?>"
 				data-output="out-hbs">
 			<span class="gp-help"><?= gp_e(gp_t('help_hard_block_score')) ?></span>
-		</label>
+		</div>
 		<label class="gp-field">
 			<span class="gp-label"><?= gp_e(gp_t('rep_window')) ?></span>
 			<select class="gp-input" name="days">
@@ -36,20 +34,16 @@ $r = is_array($result) ? $result : null;
 				<?php endforeach; ?>
 			</select>
 		</label>
-		<label class="gp-field">
-			<span class="gp-label">
-				ml_weight — <output id="out-mlw" class="gp-stat-val"></output>
-			</span>
-			<input class="gp-range" type="range" name="ml_weight" min="0" max="2" step="0.05"
+		<div class="gp-field">
+			<span class="gp-label"><label for="rep-ml-weight">ml_weight</label> — <output id="out-mlw" class="gp-stat-val" for="rep-ml-weight"></output></span>
+			<input id="rep-ml-weight" class="gp-range" type="range" name="ml_weight" min="0" max="2" step="0.05"
 				value="<?= gp_e((string)$p['ml_weight']) ?>" data-output="out-mlw">
-		</label>
-		<label class="gp-field">
-			<span class="gp-label">
-				clf_weight — <output id="out-clfw" class="gp-stat-val"></output>
-			</span>
-			<input class="gp-range" type="range" name="clf_weight" min="0" max="2" step="0.05"
+		</div>
+		<div class="gp-field">
+			<span class="gp-label"><label for="rep-clf-weight">clf_weight</label> — <output id="out-clfw" class="gp-stat-val" for="rep-clf-weight"></output></span>
+			<input id="rep-clf-weight" class="gp-range" type="range" name="clf_weight" min="0" max="2" step="0.05"
 				value="<?= gp_e((string)$p['clf_weight']) ?>" data-output="out-clfw">
-		</label>
+		</div>
 	</div>
 
 	<div class="gp-grid-3">

@@ -72,20 +72,20 @@ foreach ($users as $u) { if ($u['role'] === 'admin' && $u['enabled']) { $admins+
 	<h2 class="gp-card-title"><?= gp_e(gp_t('usr_create')) ?></h2>
 	<form method="post" action="index.php?r=users" class="gp-form">
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
-		<label class="gp-field">
-			<span class="gp-label"><?= gp_e(gp_t('usr_username')) ?><?= gp_tip('usr_username') ?></span>
-			<input class="gp-input" type="text" name="username" pattern="[A-Za-z0-9._-]{3,32}" required autocomplete="off" spellcheck="false" dir="ltr">
-		</label>
-		<label class="gp-field">
-			<span class="gp-label"><?= gp_e(gp_t('usr_role')) ?><?= gp_tip('usr_role') ?></span>
-			<select class="gp-input" name="role">
+		<?php $gp_fid = gp_fid(); ?><div class="gp-field">
+			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('usr_username')) ?></label><?= gp_tip('usr_username') ?></span>
+			<input id="<?= gp_e($gp_fid) ?>" class="gp-input" type="text" name="username" pattern="[A-Za-z0-9._-]{3,32}" required autocomplete="off" spellcheck="false" dir="ltr">
+		</div>
+		<?php $gp_fid = gp_fid(); ?><div class="gp-field">
+			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('usr_role')) ?></label><?= gp_tip('usr_role') ?></span>
+			<select id="<?= gp_e($gp_fid) ?>" class="gp-input" name="role">
 				<?php foreach (array('operator', 'demo', 'admin') as $r): ?><option value="<?= gp_e($r) ?>"><?= gp_e(gp_users_role_label($r)) ?></option><?php endforeach; ?>
 			</select>
-		</label>
-		<label class="gp-field">
-			<span class="gp-label"><?= gp_e(gp_t('usr_password')) ?><?= gp_tip('usr_password') ?></span>
-			<input class="gp-input" type="password" name="password" autocomplete="new-password" minlength="<?= (int)GP_USERS_MIN_PASSWORD ?>" required dir="ltr">
-		</label>
+		</div>
+		<?php $gp_fid = gp_fid(); ?><div class="gp-field">
+			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('usr_password')) ?></label><?= gp_tip('usr_password') ?></span>
+			<input id="<?= gp_e($gp_fid) ?>" class="gp-input" type="password" name="password" autocomplete="new-password" minlength="<?= (int)GP_USERS_MIN_PASSWORD ?>" required dir="ltr">
+		</div>
 		<button class="gp-btn gp-btn-primary" type="submit" name="do" value="create"><?= gp_e(gp_t('usr_create_btn')) ?></button>
 	</form>
 	<?= gp_msg('users-create') ?>
@@ -105,14 +105,14 @@ foreach ($users as $u) { if ($u['role'] === 'admin' && $u['enabled']) { $admins+
 	<p class="gp-help"><?= gp_e(gp_t('usr_unlock_help')) ?></p>
 	<form method="post" action="index.php?r=users" class="gp-form">
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
-		<label class="gp-field">
-			<span class="gp-label"><?= gp_e(gp_t('usr_unlock_user')) ?><?= gp_tip('usr_unlock_user') ?></span>
-			<input class="gp-input" type="text" name="unlock_user" autocomplete="off" spellcheck="false" dir="ltr">
-		</label>
-		<label class="gp-field">
-			<span class="gp-label"><?= gp_e(gp_t('usr_unlock_ip')) ?><?= gp_tip('usr_unlock_ip') ?></span>
-			<input class="gp-input" type="text" name="unlock_ip" autocomplete="off" spellcheck="false" dir="ltr">
-		</label>
+		<?php $gp_fid = gp_fid(); ?><div class="gp-field">
+			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('usr_unlock_user')) ?></label><?= gp_tip('usr_unlock_user') ?></span>
+			<input id="<?= gp_e($gp_fid) ?>" class="gp-input" type="text" name="unlock_user" autocomplete="off" spellcheck="false" dir="ltr">
+		</div>
+		<?php $gp_fid = gp_fid(); ?><div class="gp-field">
+			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('usr_unlock_ip')) ?></label><?= gp_tip('usr_unlock_ip') ?></span>
+			<input id="<?= gp_e($gp_fid) ?>" class="gp-input" type="text" name="unlock_ip" autocomplete="off" spellcheck="false" dir="ltr">
+		</div>
 		<label class="gp-check"><input type="checkbox" name="unlock_all" value="1"> <?= gp_e(gp_t('usr_unlock_all')) ?></label>
 		<button class="gp-btn gp-btn-ghost" type="submit" name="do" value="unlock"><?= gp_e(gp_t('usr_unlock_btn')) ?></button>
 	</form>

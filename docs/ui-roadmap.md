@@ -83,7 +83,7 @@ call it), `panel/index.php` (the `settings` POST handler), `panel/iplists.php` (
      - a vertical sub-menu in four groups, with every `#set-…` hash kept (NAV-3);
      - each field's source shown ("from the config file" / "set in the panel"), with Reset next to the field;
      - the F-2 note.
-5. **Layout test:** `scripts/panel-layout-test.sh` gains a page sweep at 768 and 1024 px.
+5. **Layout test:** `scripts/panel-layout-test.sh` gains a page sweep at 768 and 1024 px (1280 px added in P1: RA-2 shows there).
    - The sweep checks page overflow, any column under 30 px wide and any control outside its container. It would have caught RA-1 and RA-2.
    - It also checks that every `main` input has a label (RA-5 guard).
    - Budget: the run is about 3.5 min today, and the sweep adds an estimated 20 s. The total must stay under 6 min.
@@ -219,12 +219,12 @@ tests and screenshots.
 
 | Task | Page or component | PR | Status | Evidence |
 |---|---|---|---|---|
-| Design system doc | `docs/design-system.md` | P1 | Not started | none |
-| Page header, breadcrumbs, button, field, alert and empty-state helpers | `panel/ui.php` | P1 | Not started | UX-3, UX-4, UX-5, RA-5 |
-| Skip link, focus rings, scroll padding, tap targets | layout, `app.src.css` | P1 | Not started | RA-6, RA-7, RA-8, RA-11 |
-| Menu highlight, deep links, icons, 404 inside the layout | layout | P1 | Not started | NAV-1, NAV-2, NAV-10, NAV-11 |
-| Menu regrouping | layout | P1 | Not started (D6: yes) | NAV-7 |
-| Layout test at 768 and 1024 px, plus the label check | `scripts/panel-layout-test.*` | P1 | Not started | RA-1, RA-2, RA-5 |
+| Design system doc | `docs/design-system.md` | P1 | Verified | the document (tokens, type scale, buttons, fields, status, states, tables, dialogs, filters, responsive and accessibility rules) |
+| Page header, breadcrumbs, button, field, alert and empty-state helpers | `panel/ui.php` | P1 | Verified | `panel-selftest.php` "gp_field", "gp_fid", "gp_button", "gp_alert", "gp_empty_state", "gp_breadcrumbs", "gp_page_header"; used by Dashboard, Settings and the 404 page |
+| Skip link, focus rings, scroll padding, tap targets | layout, `app.src.css` | P1 | Verified | `panel-selftest.php` "RA-7"; `panel-ux-test.js` "P1 RA-7" (first Tab, focus on main) and "P1 RA-6" (40 Tab stops on a phone, none under a bar); RA-8 / RA-11 in the CSS (2 px accent outline, 24 px check boxes and help buttons); screenshots |
+| Menu highlight, deep links, icons, 404 inside the layout | layout | P1 | Verified | `panel-selftest.php` "NAV-10" (19 distinct icons), "router: an unknown route answers 404", "layout (operator)"; `panel-ux-test.js` "P1 NAV-1", "P1 NAV-2", "P1 NAV-11"; `panel-layout-test.js` 404 for operator and demo; screenshots `404-*` |
+| Menu regrouping | layout | P1 | Verified (D6: yes) | `panel-selftest.php` "menu (admin): seven groups", operator and demo; `panel-ux-test.js` menu groups at every width; screenshots |
+| Layout test at 768 and 1024 px (and 1280 px), plus the label check | `scripts/panel-layout-test.*`, `scripts/panel-sweep-test.js` | P1 | Verified | the sweep failed on master (RA-1 at 768 / 1024, RA-2 at 1280, RA-5 on 15 pages) and passes now: "OK: panel sweep at 768 / 1024 / 1280 px passed" |
 | Form behaviour script (lock, unsaved warning, PRG, errors) | layout | P2 | Not started | F-9, F-12, F-13, F-16 |
 | Read-only roles: view instead of edit | Rules, IP lists, Look up a visitor, Request log, Live | P2 | Not started | UX-2 |
 | Filter component | `panel/filters.php` | P3 | Not started | FL-3, TB-3, UX-11 |
@@ -237,13 +237,13 @@ tests and screenshots.
 | Page (`?r=`) | Work | PR | Status | Evidence |
 |---|---|---|---|---|
 | Login | heading, field helper | P5 | Not started | RA-14 |
-| Dashboard (`dashboard`) | header (summary by severity and Critical rows first are done in P0) | P1 | Not started | UX-1 (P0) |
+| Dashboard (`dashboard`) | header (summary by severity and Critical rows first are done in P0) | P1 | Verified | `gp_page_header` with the mode pill and Pause; `panel-ux-test.js` UX-1 and kill-switch checks; screenshots `dashboard-*` |
 | Dashboard | cards, duplicated numbers, alert links, lazy tab, cron cache | P4 | Not started | UX-16, PF-1, PF-3, RA-18 |
 | Dashboard, demo view | shell | P5 | Not started | NAV-12 |
 | Live traffic (`live`) | filter component | P3 | Not started | FL-3, FL-4, FL-5, FL-7, FL-13 |
-| Live traffic | rows, drawer, contrast | P4 | Not started | RA-2, RA-3, RA-12, RA-13, TB-5, TB-8, RA-9 |
+| Live traffic | rows, drawer, contrast | P4 | In progress (RA-2 Verified in P1: container query, sweep at 1280) | RA-2, RA-3, RA-12, RA-13, TB-5, TB-8, RA-9 |
 | Request log (`logs`) | filter component (Share and CSV are done in P0) | P3 | Not started | FL-3, FL-4, FL-11, TB-3 |
-| Request log | rows, lazy details | P4 | Not started | RA-1, TB-4, TB-5, PF-2, RA-15 |
+| Request log | rows, lazy details | P4 | In progress (RA-1 Verified in P1: container query, sweep at 768 / 1024) | RA-1, TB-4, TB-5, PF-2, RA-15 |
 | Look up a visitor (`identity`) | breadcrumb, filters, empty state, row actions | P3, P5 | Not started | FL-10, UX-8, NAV-5 |
 | Temporary decisions (`overrides`) | form errors and input, filter cap, wording | P2, P3, P5 | Not started | F-10, FL-6, UX-9, RA-10 |
 | Rules (`rules`) list | filters, sort, buttons | P3, P4 | Not started | FL-9, UX-4 |
@@ -254,12 +254,12 @@ tests and screenshots.
 | IP lists Auto-updated lists | messages | P2 | Not started | F-16 |
 | IP lists Lookup tester, Compile | shell | P5 | Not started | UX-13 |
 | GeoIP (`geo`) | field helper, tester | P2, P5 | Not started | RA-5, UX-13, RA-16 |
-| What-if test (`replay`) | PRG, slider labels | P2 | Not started | F-9, RA-10 |
+| What-if test (`replay`) | PRG, slider labels | P2 | In progress (slider labels Verified in P1 by the sweep) | F-9, RA-10 |
 | Bot-detection models (`models`) | headings, Promote | P5 | Not started | UX-5, UX-6 |
 | Your labels (`labels`) | table, row button names, sort | P4 | Not started | TB-10 |
 | Health and tasks (`jobs`) | card titles, breadcrumb, table | P5 | Not started | UX-7, PF-1, TB-11 |
 | Updates (`update`) | field helper, confirm ticks kept, breadcrumb | P2, P5 | Not started | RA-5 |
-| Settings (`settings`) | sub-menu, value source and reset | P1 | Not started | NAV-3, F-2 |
+| Settings (`settings`) | sub-menu, value source and reset | P1 | Verified | `panel-selftest.php` "settings view: four headed groups", "Set in the panel ... Reset", "settings view (F-2)"; `panel-layout-test.js` settings tabs (desktop list, phone select); `panel-ux-test.js` "P1 field source" (change, Reset back), "P1 F-2"; screenshots `settings-*` |
 | Settings | reset message, empty number, value from config file (stale save and params are done in P0) | P2 | Not started | F-11, F-14, F-15 |
 | Config file (`config_file`) | breadcrumb, phone overflow | P5 | Not started | RA-4, NAV-9 |
 | Users (`users`) | create input kept, role and disable, layout | P2, P5 | Not started | F-6, F-17, UX-12, RA-5 |
@@ -271,8 +271,8 @@ tests and screenshots.
 
 | Form | PR | Status | Evidence |
 |---|---|---|---|
-| Settings save | P2 | In progress (F-1, F-3 Verified in P0) | F-2, F-12, F-15, F-16 |
-| Settings reset | P2 | Not started | F-11, F-14 |
+| Settings save | P2 | In progress (F-1, F-3 Verified in P0; F-2 Verified in P1) | F-2, F-12, F-15, F-16 |
+| Settings reset | P2 | In progress (Reset next to each field in P1) | F-11, F-14 |
 | Config file save | P2 | Not started | none (works; gets the shared form script) |
 | Rules save and preview | P2 | Not started | F-7, F-8, F-13 |
 | Rules row actions | P2 | Not started | UX-3 |

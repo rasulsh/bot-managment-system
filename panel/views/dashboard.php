@@ -50,11 +50,7 @@ $can_logs = gp_acl_allows($role_now, 'logs', 'GET');
 $can_kill = gp_acl_allows($role_now, 'dashboard', 'POST');
 $tzname = date_default_timezone_get() . ' (' . date('T P') . ')';
 ?>
-<header class="gp-dhead">
-	<div class="gp-dhead-text">
-		<h1 class="gp-page-title"><?= gp_e(gp_t('dash_title')) ?></h1>
-		<p class="gp-page-sub" data-dash="head-sub"><?= gp_e($generated > 0 ? sprintf(gp_t('dash_head_sub'), gp_age($generated), $tzname) : sprintf(gp_t('dash_head_nosnap'), $tzname)) ?><?= $stale_badge ?></p>
-	</div>
+<?php ob_start(); ?><span data-dash="head-sub"><?= gp_e($generated > 0 ? sprintf(gp_t('dash_head_sub'), gp_age($generated), $tzname) : sprintf(gp_t('dash_head_nosnap'), $tzname)) ?><?= $stale_badge ?></span><?php $dash_sub = ob_get_clean(); ob_start(); ?>
 	<div class="gp-dhead-act" id="dash-kill">
 		<span class="gp-badge gp-dpill <?= gp_e($pill[0]) ?>" data-dash="mode-pill"><?= gp_e($pill[1]) ?></span>
 		<?php if ($kill): ?>
@@ -79,8 +75,8 @@ $tzname = date_default_timezone_get() . ' (' . date('T P') . ')';
 		<a class="gp-btn gp-btn-danger-ghost" href="index.php?r=dashboard&amp;kill_confirm=1#dash-kill" data-dash="pause"><?= gp_e(gp_t('dash_kill_stop')) ?></a>
 		<?php endif; ?>
 	</div>
-	<?= gp_msg('killswitch') ?>
-</header>
+<?php $dash_act = ob_get_clean(); ?>
+<?= gp_page_header(gp_t('dash_title'), array('class' => 'gp-dhead-p1', 'sub_html' => $dash_sub, 'actions_html' => $dash_act, 'after_html' => gp_msg('killswitch'))) ?>
 
 <div class="gp-dash">
 

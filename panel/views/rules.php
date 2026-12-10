@@ -236,12 +236,12 @@ $qs_keep = $_GET; unset($qs_keep['r'], $qs_keep['show'], $qs_keep['edit'], $qs_k
 	</div>
 	<?php endif; ?>
 
-	<label class="gp-field">
-		<span class="gp-label"><?= gp_e(gp_t('rules_f_name')) ?><?= gp_tip('rule_name', 'name') ?></span>
-		<input class="gp-input" type="text" name="name" maxlength="80" value="<?= gp_e($form['name']) ?>">
+	<?php $gp_fid = gp_fid(); ?><div class="gp-field">
+		<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('rules_f_name')) ?></label><?= gp_tip('rule_name', 'name') ?></span>
+		<input id="<?= gp_e($gp_fid) ?>" class="gp-input" type="text" name="name" maxlength="80" value="<?= gp_e($form['name']) ?>">
 		<span class="gp-help"><?= gp_e(gp_t('rules_h_name')) ?></span>
 		<?php if ($err_text('name') !== ''): ?><span class="gp-error" role="alert"><?= gp_e($err_text('name')) ?></span><?php endif; ?>
-	</label>
+	</div>
 	<?php if ($any_cond): ?>
 	<p class="gp-rsays" data-rules="says"><span class="gp-label"><?= gp_e(gp_t('rules_ed_preview_sentence')) ?>:</span> <?= gp_rule_sentence($form) ?></p>
 	<?php endif; ?>
@@ -321,28 +321,28 @@ $qs_keep = $_GET; unset($qs_keep['r'], $qs_keep['show'], $qs_keep['edit'], $qs_k
 	<details class="gp-red-more"<?= $more_err ? ' open' : '' ?>>
 		<summary><?= gp_e(gp_t('rules_ed_more')) ?></summary>
 		<div class="gp-grid-2">
-			<label class="gp-field">
-				<span class="gp-label"><?= gp_e(gp_t('rules_f_priority')) ?><?= gp_tip('rule_priority', 'priority') ?></span>
-				<input class="gp-input gp-ltr" type="number" name="priority" min="1" max="100000" value="<?= gp_e((string)$form['priority']) ?>">
+			<?php $gp_fid = gp_fid(); ?><div class="gp-field">
+				<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('rules_f_priority')) ?></label><?= gp_tip('rule_priority', 'priority') ?></span>
+				<input id="<?= gp_e($gp_fid) ?>" class="gp-input gp-ltr" type="number" name="priority" min="1" max="100000" value="<?= gp_e((string)$form['priority']) ?>">
 				<span class="gp-help"><?= gp_e(gp_t('rules_h_priority')) ?></span>
 				<?php if ($err_text('priority') !== ''): ?><span class="gp-error" role="alert"><?= gp_e($err_text('priority')) ?></span><?php endif; ?>
-			</label>
-			<label class="gp-field">
-				<span class="gp-label"><?= gp_e(gp_t('rules_f_expires')) ?><?= gp_tip('rule_expires', 'expires_at') ?></span>
-				<input class="gp-input gp-ltr" type="date" name="expires_date" value="<?= gp_e($exp_date) ?>">
+			</div>
+			<?php $gp_fid = gp_fid(); ?><div class="gp-field">
+				<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('rules_f_expires')) ?></label><?= gp_tip('rule_expires', 'expires_at') ?></span>
+				<input id="<?= gp_e($gp_fid) ?>" class="gp-input gp-ltr" type="date" name="expires_date" value="<?= gp_e($exp_date) ?>">
 				<span class="gp-help"><?= gp_e(gp_t('rules_h_expires')) ?></span>
 				<?php if ($err_text('expires_at') !== ''): ?><span class="gp-error" role="alert"><?= gp_e($err_text('expires_at')) ?></span><?php endif; ?>
-			</label>
-			<label class="gp-field">
-				<span class="gp-label"><?= gp_e(gp_t('rules_f_pow')) ?><?= gp_tip('rule_pow', 'pow_bits') ?></span>
-				<input class="gp-input gp-ltr" type="number" name="pow_bits" min="0" max="22" value="<?= gp_e((string)$form['pow_bits']) ?>">
+			</div>
+			<?php $gp_fid = gp_fid(); ?><div class="gp-field">
+				<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('rules_f_pow')) ?></label><?= gp_tip('rule_pow', 'pow_bits') ?></span>
+				<input id="<?= gp_e($gp_fid) ?>" class="gp-input gp-ltr" type="number" name="pow_bits" min="0" max="22" value="<?= gp_e((string)$form['pow_bits']) ?>">
 				<span class="gp-help"><?= gp_e(gp_t('rules_h_pow')) ?></span>
 				<?php if ($err_text('pow_bits') !== ''): ?><span class="gp-error" role="alert"><?= gp_e($err_text('pow_bits')) ?></span><?php endif; ?>
-			</label>
-			<label class="gp-field">
-				<span class="gp-label"><?= gp_e(gp_t('rules_f_note')) ?><?= gp_tip('rule_note', 'note') ?></span>
-				<input class="gp-input" type="text" name="note" maxlength="300" value="<?= gp_e($form['note']) ?>">
-			</label>
+			</div>
+			<?php $gp_fid = gp_fid(); ?><div class="gp-field">
+				<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('rules_f_note')) ?></label><?= gp_tip('rule_note', 'note') ?></span>
+				<input id="<?= gp_e($gp_fid) ?>" class="gp-input" type="text" name="note" maxlength="300" value="<?= gp_e($form['note']) ?>">
+			</div>
 			<div class="gp-field">
 				<label class="gp-check"><input type="checkbox" name="skip_verified_bots" value="1"<?= $form['skip_verified_bots'] ? ' checked' : '' ?>>
 					<span><?= gp_e(gp_t('rules_f_skip')) ?></span><?= gp_tip('rule_skip', 'skip_verified_bots') ?></label>
