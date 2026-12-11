@@ -706,6 +706,13 @@ XSS (asserted by parsing the rendered HTML with `DOMDocument` and counting what 
 browser would actually execute, not by matching a regex), and a token-level scan
 proving no shell function, backtick or `eval` exists under `panel/`.
 
+The panel reads the analyzer's files (`snapshot.json`, the job status files, the log store, `ground-truth.txt`) from
+`analyzer/`; `GV_ANALYZER_DIR` points it at another directory. The self-tests and the end-to-end suites use their own
+temporary directory for that state (and the analyzer, `GV_ANALYZER_CONFIG`, keeps its state there too), so state left in
+a checkout's `analyzer/` by a real install or an earlier run can never change a result. `scripts/test-all.sh` lists
+`analyzer/` before and after every suite and fails the row "analyzer/ in the checkout unchanged by the suites" if one
+changed it.
+
 ## Themes
 
 The sidebar and login page have a Light / Dark / Automatic switcher. The choice is kept in the browser (`localStorage`, key `gp_theme`) and applied before first paint, so there is no flash. Automatic follows the system setting. All colours are CSS variables defined once in `panel/assets/app.src.css`; the self-test checks the contrast of every text/background pair in both themes (4.5:1 for text, 3:1 for control borders). The switcher needs JavaScript; without it the panel follows the system setting.
@@ -818,6 +825,19 @@ unchanged; the server still checks every value, and the browser only mirrors wha
 * **Read-only roles** (Monitoring operator, Demo): Rules and IP lists show *View* instead of *Edit*, no *New …*
   buttons, and an editor that says "Read only" instead of a greyed-out Save. *New rule from this User-Agent* (then *Quick
   block*) is not offered on *Look up a visitor* and the Request log.
+
+## Round 8 P6: Change history date range and pager (2026.11.56)
+
+* **Date range:** two day fields, *From* and *To*, in the filter bar (`?r=audit&from=2026-12-01&to=2026-12-07`, days in the
+  panel's time zone, both included), each with a chip. A value that is not a real day is ignored and the page says so; a
+  reversed range is swapped.
+* **Pager:** the page shows the newest 200 entries that match. *Older* (`&before=<byte offset>`) opens the next 200;
+  *Newest* returns to the start. An empty older page says "No older entries match." Every link keeps the filters and the
+  range.
+* The trail (`data/panel/audit.jsonl`) is append-only and in time order: the end of the range is found by a binary search,
+  then the page is read backwards from it, at most 4 MiB per page (the page says when it stopped there). A damaged line
+  is skipped.
+* Read-only: same route, permission (`GET` operator and up) and escaping; nothing in the trail changes.
 
 ## Round 8 P5: every page on the shell, the full pass (2026.11.55)
 

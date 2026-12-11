@@ -144,7 +144,7 @@ call it), `panel/index.php` (the `settings` POST handler), `panel/iplists.php` (
 **Delivered in 2026.11.53:** items 1 to 4, plus FL-13. Notes:
 - Saved filters are on the Request log and Live traffic (the two pages with a long filter). They are sent to `?r=account` with
   `do=filters`, an action the ACL allows for the operator (the rest of the account route stays admin-only); the demo role sees no panel.
-- The ui-audit FL-8 "date range and Older pager" for Change history is not done here.
+- The ui-audit FL-8 "date range and Older pager" for Change history is not done here (done in P6, 2026.11.56).
 - The Look up a visitor page still reads plain days only (FL-10); its empty state links to the Request log, which reads compressed days.
 
 ### P4: Tables and dashboard
@@ -180,7 +180,7 @@ call it), `panel/index.php` (the `settings` POST handler), `panel/iplists.php` (
   that moved (the day was archived or merged) answers 404 with a short note. The page carries no detail panel any more.
 - D7: `?sort=` on Rules (a *Sort* row of links above the cards, since Rules has cards, not a table), IP lists (the Lists table),
   Users and Your labels. Other tables are not sortable (the Request log and Live are read in log order).
-- "One pager pattern" is the Request log's First / Older / Newer / Last; Change history has no pager yet (ui-audit FL-8, not done here); Live traffic is a stream, not paged.
+- "One pager pattern" is the Request log's First / Older / Newer / Last; Change history got its Newest / Older pager in P6 (2026.11.56, ui-audit FL-8); Live traffic is a stream, not paged.
 - Cards on a phone are used where a table is a list of records with actions (Users, IP lists, Your labels); the other tables keep
   the scroll box with its cue.
 - The dashboard's other tab sets (the top lists) are not lazy; PF-3 asked for the inactive chart tab.
@@ -207,6 +207,21 @@ query parameters, which are not approved. Backend files changed (PF-5 and the bu
 `panel/index.php`, `panel/replay.php` (callers of `gp_cfg()`), `panel/overrides.php` (button order and kinds), `panel/users.php`
 (`GP_USERS_FILTER_FROM`), `panel/filters.php` (Apply secondary), `panel/savedfilters.php` (the help line), `panel/dash.php` (named
 chart hours for the Demo role).
+
+### P6: Change history range and pager (2026.11.56)
+
+The part of P5 that was Blocked, now approved: new read-only query parameters on `?r=audit`.
+
+- `from` and `to` (a day, `YYYY-MM-DD`, in the panel's time zone; both ends included) as two date fields in the filter bar,
+  each with a chip. A value that is not a real day is not used, and the page says so. A reversed range is swapped.
+- `before` (a byte offset in the trail): the *Older* link of a full page of 200 entries; *Newest* goes back to the start.
+  The trail is append-only and in time order, so the end of the range is found by a binary search on the file and the page
+  is read backwards from there; a page reads at most 4 MiB and says so when it stopped there.
+- Same route, ACL (`GET` operator), escaping and filters (`event`, `actor`, `q`); every link keeps them.
+- Evidence: `panel-selftest.php` "FL-8 range", "FL-8 seek", "FL-8 pager", "FL-8 cap", "FL-8 view" (against a linear scan of
+  a 600-entry trail with a damaged line); `panel-ux-test.js` "FL-8" at 1600, 390 and 360 px.
+- Backend files: `panel/config_io.php` (`gp_audit_range`, `gp_audit_seek_ts`, `gp_audit_page`), `panel/index.php` (the route
+  reads the page), `panel/views/audit.php`, `panel/lang.php`.
 
 ## Decisions needed before P1 (answered)
 
@@ -290,7 +305,7 @@ tests and screenshots.
 | Settings | reset message, empty number, value from config file (stale save and params are done in P0) | P2 | Verified | `panel-selftest.php` "F-11", "F-14", "F-15", "F-16"; `panel-ux-test.js` "P2 F-15/F-16", "P2 F-11", "P2 F-14"; screenshot `p2-settings-error-summary-*` |
 | Config file (`config_file`) | breadcrumb, phone overflow | P5 | Verified | RA-4: the path wraps (`.gp-wrap-any`), 0 px overflow at 320 and 375 px in the full pass; NAV-9: breadcrumb "Settings › Config file" (`panel-selftest.php` "NAV-9") |
 | Users (`users`) | create input kept, role and disable, layout | P2, P4, P5 | Verified | F-6, F-17 (P2); P4 rows as before; UX-12: `panel-selftest.php` "UX-12", `panel-ux-test.js` "P5 UX-12" (one closed Manage per row, opens with Enter; New user in the header; the filter only above 10 users) |
-| Change history (`audit`) | filter, values | P3, P4 | Blocked: the date range and the Older pager need new query parameters, not approved | FL-8 (registry and actors) Verified in P3; TB-9 Verified in P4; the page header in P5 (`panel-selftest.php` "shell: no view writes its own <h1>"). The date range and pager are the only part left |
+| Change history (`audit`) | filter, values, date range, pager | P3, P4, P6 | Verified | FL-8 (registry and actors) Verified in P3; TB-9 Verified in P4; the page header in P5 (`panel-selftest.php` "shell: no view writes its own <h1>"); the date range and the Older pager in P6 (`panel-selftest.php` "FL-8 range / seek / pager / cap / view", `panel-ux-test.js` "FL-8") |
 | My account (`account`) | field helper | P2 | Verified | RA-5 / P2 item 5: three `gp_field()` calls (`panel-selftest.php` "My account"); NAV-6: My account is first in the phone More sheet (`panel-selftest.php` sheet check); the password change in the browser (see Forms) |
 | Phone bottom bar and More sheet | shell | P5 | Verified | NAV-8: the sheet leaves out the bar's items and names the current page at the top (`panel-selftest.php` "NAV-8", `panel-ux-test.js` More-sheet checks); NAV-12 (demo: no More); screenshots `p5-*` in the pull request |
 

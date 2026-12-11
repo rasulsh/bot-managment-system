@@ -21,7 +21,10 @@ PID=""
 cleanup() { [ -n "$PID" ] && kill "$PID" 2>/dev/null; rm -rf "$WORK"; }
 trap cleanup EXIT
 mkdir "$WORK/bg"
-(cd "$ROOT" && tar --exclude=.git --exclude=node_modules -cf - .) | tar -xf - -C "$WORK/bg"
+# The tree as a release carries it: no git-ignored state from the checkout (analyzer/, data/, logs/) reaches the copy.
+# shellcheck source=scripts/lib-treecopy.sh
+source "$ROOT/scripts/lib-treecopy.sh"
+copy_tree "$ROOT" "$WORK/bg" node_modules/ || { echo "ERROR: could not copy the tree"; exit 2; }
 (cd "$WORK/bg" && printf 'admin\nlayout-pass-12345\nlayout-pass-12345\n' | "$PHP_BIN" panel/setpass.php >/dev/null 2>&1)
 # A Monitoring operator and a Demo user (the page checks per role run at both widths).
 (cd "$WORK/bg" && "$PHP_BIN" -r 'define("GP_BOOT",1);define("GV_BOOT",1);define("GV_NO_AUTORUN",1);require "panel/config_io.php";require "panel/auth.php";

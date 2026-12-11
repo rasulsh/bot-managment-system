@@ -110,7 +110,9 @@ Conditions of one rule are AND-ed.
 | `panel/jobs-seen.json` | Failures an operator marked as seen (panel-written). |
 
 Environment (tests and unusual installs): `GV_JOBSTATUS_DIR` (status files, default `analyzer/`), `GV_JOBLOG_DIR` (default the
-configured `log_dir`), `GV_LOCK_DIR` (lock files, default `analyzer/`), `GV_MIN_FREE_MB` (logrotate's disk floor override).
+configured `log_dir`), `GV_LOCK_DIR` (lock files, default `analyzer/`), `GV_MIN_FREE_MB` (logrotate's disk floor override), `GV_ANALYZER_DIR` (the analyzer directory the panel reads: `snapshot.json`,
+the log store, `ground-truth.txt` and, without `GV_JOBSTATUS_DIR`, the status files; default `analyzer/`; the test suites point it at a
+temporary directory).
 
 ## GeoIP files (`geo/`)
 

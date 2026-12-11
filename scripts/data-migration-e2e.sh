@@ -14,7 +14,10 @@ PASS=0; FAIL=0
 ok() { if [ "$2" = 1 ]; then echo "PASS  $1"; PASS=$((PASS + 1)); else echo "FAIL  $1"; FAIL=$((FAIL + 1)); fi; }
 mode() { stat -c '%a' "$1" 2>/dev/null; }
 T="$WORK/t"; mkdir -p "$T"
-(cd "$REPO" && tar --exclude=.git -cf - .) | tar -xf - -C "$T"
+# The tree as a release carries it: no git-ignored state from the checkout (analyzer/, data/, logs/) reaches the copy.
+# shellcheck source=scripts/lib-treecopy.sh
+source "$REPO/scripts/lib-treecopy.sh"
+copy_tree "$REPO" "$T" node_modules/ || { echo "ERROR: could not copy the tree"; exit 2; }
 rm -rf "$T/data"                                      # the repository and the release ZIP carry no data/ folder: the panel creates it
 ok "the tree has no data/ folder before the first request (as in the release ZIP)" "$([ ! -e "$T/data" ] && echo 1 || echo 0)"
 (cd "$T" && printf 'admin\nmigrate-pass-12345\nmigrate-pass-12345\n' | php panel/setpass.php >/dev/null 2>&1)

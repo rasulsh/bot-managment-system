@@ -16,7 +16,7 @@ define('GP_GT_MAX', 5000);                       // entries the panel writes (th
 
 function gp_gt_path() {
 	$env = getenv('GV_GROUND_TRUTH');
-	return (is_string($env) && $env !== '') ? $env : dirname(__DIR__) . '/analyzer/ground-truth.txt';
+	return (is_string($env) && $env !== '') ? $env : (function_exists('gp_analyzer_dir') ? gp_analyzer_dir() : dirname(__DIR__) . '/analyzer') . '/ground-truth.txt';
 }
 
 // The identity as the analyzer will look it up: an address in its canonical text (the log's ip field), a device id as typed. '' = not valid.

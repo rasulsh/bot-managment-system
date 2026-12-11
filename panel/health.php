@@ -58,7 +58,7 @@ function gp_job_intervals(?array $cfg = null) {
 
 function gp_status_dir() {
 	$env = getenv('GV_JOBSTATUS_DIR');
-	return (is_string($env) && $env !== '') ? rtrim($env, '/') : dirname(__DIR__) . '/analyzer';
+	return (is_string($env) && $env !== '') ? rtrim($env, '/') : gp_analyzer_dir();
 }
 
 // One job's status file: array, null (no file) or false (unreadable / not valid).

@@ -4,6 +4,17 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.11.56
+
+Round 8 P6: the Change history date range and Older pager, and test suites that keep the analyzer's state out of the checkout ([docs/ui-roadmap.md](docs/ui-roadmap.md#p6-change-history-range-and-pager-20261156), [docs/09-ADMIN-PANEL.md](docs/09-ADMIN-PANEL.md#round-8-p6-change-history-date-range-and-pager-20261156)). Config keys, setting names, routes, POST fields, log fields, reason codes, CLI commands, cron job names, file formats and the guard's request path are unchanged; `from`, `to` and `before` on `?r=audit` are new read-only query parameters (approved).
+
+- **Change history date range (FL-8):** *From* and *To* day fields in the filter bar (`from`, `to`: `YYYY-MM-DD` in the panel's time zone, both included), with a chip each; a value that is not a real day is ignored and the page says so; a reversed range is swapped.
+- **Change history pager (FL-8):** the newest 200 matching entries, then *Older* (`before=<byte offset>`) and *Newest*; every link keeps the filters and the range. The end of the range is found by a binary search on the append-only trail and the page is read backwards from there, at most 4 MiB per page (said on the page when reached); a damaged line is skipped. Same route, permission (`GET` operator) and escaping.
+- **Tests keep the analyzer's state out of the checkout:** *pipeline end to end* runs the analyzer with its own state directory (`GV_ANALYZER_CONFIG` relocates `model_path`, so the row store, daily totals, ingest state, markers and snapshot go there) and the panel readers with `GV_ANALYZER_DIR`; the panel self-test uses a temporary `GV_ANALYZER_DIR` (it wrote `analyzer/snapshot.json`); the suites that run on a copy of the tree (panel layout and UX, in-panel updater, data migration) copy only what git ships (`scripts/lib-treecopy.sh`), so no git-ignored state (analyzer/, data/, logs/) reaches the copy. Leftover row-store files in `analyzer/` had made *pipeline end to end* count every row twice.
+- **New check:** `scripts/test-all.sh` lists the checkout's `analyzer/` before and after every suite and fails the row "analyzer/ in the checkout unchanged by the suites", naming the suite, if one changed it.
+- **Backend files:** `panel/config_io.php` (`gp_audit_range`, `gp_audit_seek_ts`, `gp_audit_page`, `gp_analyzer_dir`), `panel/index.php` (the `audit` route reads one page), `panel/views/audit.php`, `panel/lang.php`; `panel/data.php`, `panel/health.php`, `panel/labels.php` (their analyzer paths come from `gp_analyzer_dir()`; the default is unchanged).
+- **Tests:** panel self-test "FL-8" (range, seek, pager, cap, view; against a linear scan of a 600-entry trail with a damaged line) and "P6" (`GV_ANALYZER_DIR`, the suites' isolation); `scripts/panel-ux-test.js` "FL-8" at 1600, 390 and 360 px.
+
 ## 2026.11.55
 
 Round 8 P5: every page on the shell, the full responsive and accessibility pass, the final report ([docs/ui-final-report.md](docs/ui-final-report.md), [docs/ui-roadmap.md](docs/ui-roadmap.md#progress-table), [docs/09-ADMIN-PANEL.md](docs/09-ADMIN-PANEL.md#round-8-p5-every-page-on-the-shell-the-full-pass-20261155)). Config keys, setting names, routes, query parameters, POST fields, log fields, reason codes, CLI commands, cron job names, file formats and the guard's request path are unchanged.

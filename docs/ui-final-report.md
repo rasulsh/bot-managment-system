@@ -11,11 +11,11 @@ parameters were added with approval (D5: `row`, `rid`, `frag` on the Request log
 ## 1. Result
 
 - The audit has 90 findings with a heading. 88 carry a "Fixed in P0 … P5" note; the last notes per phase are P0 6, P1 14, P2 15,
-  P3 11, P4 19, P5 23. One of the P5 notes (FL-8) closes the finding only in part: its date range and Older pager are **Blocked**
-  (they need new query parameters, which are not approved).
+  P3 11, P4 19, P5 23. One of the P5 notes (FL-8) closed the finding only in part: its date range and Older pager were **Blocked**
+  (new query parameters, not approved then). They were approved and done in P6 (2026.11.56).
 - Not planned (decision D8 and the roadmap): PF-4 (move the inline script to a file; it needs the `.htaccess` allow-list
   extended) and PF-6 (compression is the host's; documented only).
-- Every row of the roadmap's progress table is **Verified**, except Change history, which is **Blocked** for the reason above.
+- Every row of the roadmap's progress table is **Verified** (Change history since P6).
 
 ## 2. What each step changed
 
@@ -86,7 +86,7 @@ behaviour risk).
 
 - **Models keeps two primary buttons**, one *Train* per model card: two independent tasks on one page. Every other page has at
   most one visible primary (counted at 1280 px).
-- **Blocked:** Change history date range and Older pager (FL-8): new query parameters, not approved.
+- **Done in P6 (2026.11.56):** Change history date range and Older pager (FL-8), with the query parameters approved for it.
 - **Not planned:** PF-4, PF-6.
 - **Not run here:** PHP 8.0 and 8.5, Python 3.9, the Redis version matrix and the real web servers (Apache, OpenLiteSpeed) are
   SKIPPED by `scripts/test-all.sh` in this environment (see CLAUDE.md); they can be run with the manual `ci` workflow. The

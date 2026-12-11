@@ -809,6 +809,8 @@ What only Live traffic has:
 
 **Fixed in P5 (2026.11.55).** See [ui-roadmap.md](ui-roadmap.md#p5-rollout-responsive-and-accessibility-pass-final-report) and [ui-final-report.md](ui-final-report.md). **Blocked** for the rest: the date range and the Older pager need new query parameters, which are not approved.
 
+**Fixed in P6 (2026.11.56).** See [ui-roadmap.md](ui-roadmap.md#p6-change-history-range-and-pager-20261156). The date range (`from`, `to`) and the Newest / Older pager (`before`), read-only query parameters approved for P6.
+
 ### FL-9 · Rules · The filter form resets the Active / Test / Quiet chip and sits below the list · Low
 - **Evidence:** no hidden `show` field (`views/rules.php:121-122`); the form is in a `<details>` after the cards (`:111`).
 - **Fix:** carry `show` in a hidden field; move the filters above the cards.

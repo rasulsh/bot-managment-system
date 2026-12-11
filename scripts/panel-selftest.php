@@ -17,6 +17,23 @@ register_shutdown_function(function () use ($GP_TMP_DATA) {
 	foreach ((array)glob($GP_TMP_DATA . '/*', GLOB_ONLYDIR) as $d) { foreach ((array)glob($d . '/{,.}*', GLOB_BRACE) as $f) { if (is_file($f)) { @unlink($f); } } @rmdir($d); }
 	@rmdir($GP_TMP_DATA);
 });
+// The analyzer files the panel reads and writes (snapshot.json, job status, log store, ground-truth.txt) live in a temp directory too
+// (GV_ANALYZER_DIR): state left in the checkout's analyzer/ can never change a result, and this suite never writes there.
+$GP_TMP_AN_ROOT = sys_get_temp_dir() . '/gp-selftest-an-' . getmypid();
+$GP_TMP_AN = $GP_TMP_AN_ROOT . '/analyzer';
+@mkdir($GP_TMP_AN, 0775, true);
+putenv('GV_ANALYZER_DIR=' . $GP_TMP_AN);
+register_shutdown_function(function () use ($GP_TMP_AN_ROOT) {
+	$rm = function ($d) use (&$rm) {
+		foreach ((array)glob($d . '/{,.}*', GLOB_BRACE) as $f) {
+			$b = basename($f);
+			if ($b === '.' || $b === '..') { continue; }
+			if (is_dir($f) && !is_link($f)) { $rm($f); } else { @unlink($f); }
+		}
+		@rmdir($d);
+	};
+	$rm($GP_TMP_AN_ROOT);
+});
 
 require __DIR__ . '/../guard/guard.php';
 require __DIR__ . '/../panel/config_io.php';
@@ -7170,6 +7187,128 @@ t_ok('P5 axe (GeoIP): the compiled-files table, which has no control inside, tak
 	&& strpos((string)file_get_contents(__DIR__ . '/../panel/assets/app.src.css'), '.gp-filters-2 { @apply lg:grid-cols-2; }') !== false);
 t_ok('P5 UX-3 Rules list: every row button is named for its rule ("Delete: <name>", "Priority ↑: <name>")',
 	strpos($p5views['rules'], "aria-label=\"' . gp_e((\$aria !== '' ? \$aria : \$label) . ': ' . (\$r['name'] !== '' ? \$r['name'] : \$r['id'])) . '\"") !== false);
+
+// ---- FL-8 (2026.11.56): Change history date range (from, to) and Older pager (before) ------------------------------------------
+$a8_tz = date_default_timezone_get(); date_default_timezone_set('Europe/Berlin');   // a zone with an offset: the days are the panel's days
+$a8_prev = getenv('GV_AUDIT'); $a8_dir = sys_get_temp_dir() . '/gp-a8-' . getmypid(); @mkdir($a8_dir); $a8_f = $a8_dir . '/audit.jsonl';
+putenv('GV_AUDIT=' . $a8_f);
+// 600 rows, one every 30 minutes from 2026-11-01 00:00 Berlin (12.5 days); every 7th is a rule change by "bob", the rest config by "alice";
+// one damaged line in the middle.
+$a8_t0 = mktime(0, 0, 0, 11, 1, 2026); $a8_rows = array(); $a8_txt = '';
+for ($i = 0; $i < 600; $i++) {
+	$r = array('ts' => $a8_t0 + $i * 1800 + 0.25, 'event' => ($i % 7 === 0 ? 'rule_update' : 'config'), 'actor' => ($i % 7 === 0 ? 'bob' : 'alice'), 'ip' => '127.0.0.1', 'key' => 'k' . $i, 'old' => 1, 'new' => 2);
+	$a8_rows[] = $r; $a8_txt .= json_encode($r) . "\n";
+	if ($i === 300) { $a8_txt .= "{not json\n"; }
+}
+file_put_contents($a8_f, $a8_txt);
+$a8_ref = function (array $filter, $from_ts, $to_ts) use ($a8_rows) {   // the reference: a linear scan, newest first
+	$o = array();
+	foreach (array_reverse($a8_rows) as $r) {
+		if ($from_ts !== null && $r['ts'] < $from_ts) { continue; }
+		if ($to_ts !== null && $r['ts'] >= $to_ts) { continue; }
+		if (gp_audit_match($r, $filter)) { $o[] = $r['key']; }
+	}
+	return $o;
+};
+$a8_all = function (array $filter, array $range, $limit) {   // follow Older to the end; also returns the number of pages
+	$keys = array(); $n = 0;
+	do {
+		$pg = gp_audit_page($filter, $range, $limit); $n++;
+		foreach ($pg['rows'] as $r) { $keys[] = $r['key']; }
+		$range['before'] = $pg['older'];
+	} while ($pg['older'] !== null && $n < 1000);
+	return array($keys, $n);
+};
+$a8r = gp_audit_range(array('from' => '2026-11-03', 'to' => '2026-11-04', 'before' => '1234'));
+t_ok('FL-8 range: from / to are days in the panel\'s time zone, "to" includes its whole day, before is a byte offset',
+	$a8r['from_ts'] === mktime(0, 0, 0, 11, 3, 2026) && $a8r['to_ts'] === mktime(0, 0, 0, 11, 5, 2026) && $a8r['before'] === 1234 && !$a8r['bad']);
+$a8b = gp_audit_range(array('from' => '2026-02-30', 'to' => '<script>', 'before' => '-5'));
+$a8s = gp_audit_range(array('from' => '2026-11-09', 'to' => '2026-11-02'));
+$a8x = gp_audit_range(array('from' => array('x'), 'before' => '12abc'));
+t_ok('FL-8 range: a day that does not exist or is not a day is not used and is reported; a negative or non-number before is ignored; from after to is swapped',
+	$a8b['bad'] === array('from', 'to') && $a8b['from'] === '' && $a8b['to'] === '' && $a8b['before'] === null && $a8b['from_ts'] === null
+	&& $a8s['from'] === '2026-11-02' && $a8s['to'] === '2026-11-09' && $a8x['from'] === '' && $a8x['before'] === null && !$a8x['bad']);
+$a8_seek_ok = true;
+foreach (array($a8_t0 - 10, $a8_t0, $a8_t0 + 1, $a8_t0 + 1800 * 150 + 0.25, $a8_t0 + 1800 * 300 + 1, $a8_t0 + 1800 * 301, $a8_t0 + 1800 * 599 + 0.25, $a8_t0 + 1800 * 600) as $a8_ts) {
+	$off = gp_audit_seek_ts($a8_f, $a8_ts);
+	// reference: the first line at or after $off is the first row with ts >= $a8_ts
+	$lin = 0; $exp = strlen($a8_txt);
+	foreach (explode("\n", $a8_txt) as $ln) { $rw = json_decode($ln, true); if (is_array($rw) && $rw['ts'] >= $a8_ts) { $exp = $lin; break; } $lin += strlen($ln) + 1; }
+	if ($off !== $exp) { $a8_seek_ok = false; }
+}
+t_ok('FL-8 seek: the binary search finds the first entry at or after a time, also next to a damaged line and past both ends', $a8_seek_ok);
+$a8_none = array('from' => '', 'to' => '', 'before' => null, 'from_ts' => null, 'to_ts' => null, 'bad' => array());
+$a8p1 = gp_audit_page(array(), $a8_none);
+list($a8k, $a8n) = $a8_all(array(), $a8_none, 200);
+t_ok('FL-8 pager: the first page is the newest 200; following Older gives every entry exactly once, newest first, in 3 pages; the last page has no Older',
+	count($a8p1['rows']) === 200 && $a8p1['rows'][0]['key'] === 'k599' && $a8p1['older'] !== null && $a8k === $a8_ref(array(), null, null) && $a8n === 3);
+$a8f = gp_filter_parse(array('actor' => 'bob'), array('event' => 'choice', 'actor' => 'ident', 'q' => 'text'));
+$a8rg = gp_audit_range(array('from' => '2026-11-03', 'to' => '2026-11-06'));
+list($a8k2, $a8n2) = $a8_all($a8f, $a8rg, 5);
+$a8_ref2 = $a8_ref($a8f, $a8rg['from_ts'], $a8rg['to_ts']);
+t_ok('FL-8 range + filter + pager: four days of "bob" in pages of 5 equal a linear scan (no gap, no repeat), and the first row is on the last day',
+	$a8k2 === $a8_ref2 && count($a8_ref2) > 15 && $a8n2 >= 4 && date('Y-m-d', (int)$a8_rows[(int)substr($a8k2[0], 1)]['ts']) === '2026-11-06');
+$a8one = gp_audit_page(array(), gp_audit_range(array('from' => '2026-11-04', 'to' => '2026-11-04')));
+t_ok('FL-8 range: one day gives its 48 entries (00:00 to 23:30 in the panel\'s time zone) and no Older (the range starts on that day)',
+	count($a8one['rows']) === 48 && $a8one['older'] === null && date('H:i', (int)end($a8one['rows'])['ts']) === '00:00' && date('H:i', (int)$a8one['rows'][0]['ts']) === '23:30');
+$a8empty = gp_audit_page(array(), gp_audit_range(array('from' => '2027-01-01')));
+t_ok('FL-8 range: a range after the last entry is empty, without Older', $a8empty['rows'] === array() && $a8empty['older'] === null);
+// The byte cap: 5 MB of rows that do not match above one that does; the first page stops at the cap with Older, the next finds it.
+$a8_big = ''; $a8_pad = str_repeat('x', 900);
+for ($i = 0; $i < 5600; $i++) { $a8_big .= json_encode(array('ts' => $a8_t0 + 1800 * 600 + $i, 'event' => 'config', 'actor' => 'carol', 'key' => 'pad' . $i, 'new' => $a8_pad)) . "\n"; }
+file_put_contents($a8_f, $a8_big, FILE_APPEND);
+$a8c1 = gp_audit_page($a8f, $a8_none);
+$a8c2 = gp_audit_page($a8f, array_merge($a8_none, array('before' => $a8c1['older'])));
+t_ok('FL-8 cap: a page reads at most 4 MB; with no match there it ends with Older and the "capped" note, and Older continues to the matches',
+	$a8c1['rows'] === array() && $a8c1['capped'] === true && $a8c1['older'] !== null && $a8c1['older'] < (clearstatcache() ?: filesize($a8_f)) && count($a8c2['rows']) > 0 && $a8c2['rows'][0]['key'] === 'k595');
+// The view: the range fields, chips that keep the other filters, the pager with escaped links, the notes.
+$a8v = array('filter' => $a8f, 'range' => gp_audit_range(array('from' => '2026-11-03', 'to' => '2026-11-06', 'before' => '999')), 'entries' => array_slice($a8_rows, 0, 2), 'older' => 777,
+	'capped' => true, 'actors' => array('bob'), 'query' => '');
+list($a8h, $a8he) = $p2v('audit', $a8v);
+t_ok('FL-8 view: two day fields in the filter bar, a chip for each end that keeps the other filters, Newest and Older (keeps the filters and the range), the older-page and cap notes',
+	!$a8he && strpos($a8h, 'type="date" id="f-audit-from" name="from" value="2026-11-03"') !== false && strpos($a8h, 'name="to" value="2026-11-06"') !== false
+	&& strpos($a8h, 'data-chip="from"') !== false && strpos($a8h, 'href="index.php?r=audit&amp;actor=bob&amp;to=2026-11-06"') !== false
+	&& strpos($a8h, 'data-aud="older" rel="next" href="index.php?r=audit&amp;actor=bob&amp;from=2026-11-03&amp;to=2026-11-06&amp;before=777"') !== false
+	&& strpos($a8h, 'data-aud="newest" href="index.php?r=audit&amp;actor=bob&amp;from=2026-11-03&amp;to=2026-11-06"') !== false
+	&& strpos($a8h, 'data-aud="older-page"') !== false && strpos($a8h, 'data-aud="capped"') !== false && strpos($a8h, 'aria-label="Pages of the change history"') !== false);
+list($a8h2, $a8he2) = $p2v('audit', array_merge($a8v, array('range' => gp_audit_range(array('from' => '"><script>x', 'to' => '2026-13-01')), 'older' => null, 'capped' => false, 'entries' => array())));
+t_ok('FL-8 view: a value that is not a day is not echoed (a warning names the field), no pager on the first page without Older',
+	!$a8he2 && strpos($a8h2, '<script>x') === false && strpos($a8h2, 'Not a day') !== false && strpos($a8h2, 'data-aud="pager"') === false);
+t_ok('FL-8: the route reads the range and the page with GET only; the Change history permission is unchanged (GET operator, POST admin)',
+	strpos((string)file_get_contents(__DIR__ . '/../panel/index.php'), "\$arange = gp_audit_range(\$_GET);") !== false
+	&& strpos((string)file_get_contents(__DIR__ . '/../panel/acl.php'), "'audit'       => array('GET' => 'operator', 'POST' => 'admin'),") !== false);
+@unlink($a8_f); @rmdir($a8_dir); putenv($a8_prev === false ? 'GV_AUDIT' : 'GV_AUDIT=' . $a8_prev); date_default_timezone_set($a8_tz);
+
+// --------------------------------------------------------------------------
+t_section('P6: the panel reads the analyzer directory GV_ANALYZER_DIR names (tests keep it out of the checkout)');
+(function () use ($GP_TMP_AN) {
+	foreach (array('data', 'health', 'labels') as $f) { require_once __DIR__ . '/../panel/' . $f . '.php'; }
+	$js = getenv('GV_JOBSTATUS_DIR'); $gt = getenv('GV_GROUND_TRUTH');
+	putenv('GV_JOBSTATUS_DIR'); putenv('GV_GROUND_TRUTH');
+	t_ok('with GV_ANALYZER_DIR set, the snapshot, the job status files, the log store and ground-truth.txt are read from it',
+		gp_analyzer_dir() === $GP_TMP_AN && gp_snapshot_path() === $GP_TMP_AN . '/snapshot.json' && gp_status_dir() === $GP_TMP_AN
+		&& gp_gt_path() === $GP_TMP_AN . '/ground-truth.txt');
+	@mkdir($GP_TMP_AN . '/rowstore', 0775, true);
+	file_put_contents($GP_TMP_AN . '/rowstore/x.dat', str_repeat('x', 1234));
+	t_ok('...and the log store size counts the files there', gp_analyzer_store_bytes() === 1234);
+	@unlink($GP_TMP_AN . '/rowstore/x.dat'); @rmdir($GP_TMP_AN . '/rowstore');
+	putenv('GV_ANALYZER_DIR');
+	t_ok('without it, the install\'s own analyzer/ (unchanged default)', gp_analyzer_dir() === dirname(__DIR__) . '/analyzer'
+		&& gp_snapshot_path() === dirname(__DIR__) . '/analyzer/snapshot.json' && gp_status_dir() === dirname(__DIR__) . '/analyzer');
+	putenv('GV_ANALYZER_DIR=' . $GP_TMP_AN);
+	putenv($js === false ? 'GV_JOBSTATUS_DIR' : 'GV_JOBSTATUS_DIR=' . $js); putenv($gt === false ? 'GV_GROUND_TRUTH' : 'GV_GROUND_TRUTH=' . $gt);
+	$src = (string)file_get_contents(__DIR__ . '/e2e-pipeline.sh');
+	t_ok('pipeline end to end keeps the analyzer state in its own directory (GV_ANALYZER_CONFIG relocates model_path, GV_ANALYZER_DIR the panel readers) and never touches the checkout\'s analyzer/',
+		strpos($src, 'export GV_ANALYZER_CONFIG="$WORK/analyzer.json" GV_ANALYZER_DIR="$AN"') !== false && strpos($src, '$ROOT/analyzer/.') === false);
+	$tc = (string)file_get_contents(__DIR__ . '/lib-treecopy.sh');
+	$copies = true;
+	foreach (array('panel-layout-test.sh', 'update-e2e.sh', 'data-migration-e2e.sh') as $s) {
+		$b = (string)file_get_contents(__DIR__ . '/' . $s);
+		$copies = $copies && strpos($b, 'copy_tree ') !== false && !preg_match('/tar --exclude=\.git[^\n]*-cf - \./', $b);
+	}
+	t_ok('the suites that run on a copy of the tree copy only what git ships (lib-treecopy.sh: tracked and new files, never git-ignored state)',
+		$copies && strpos($tc, 'git ls-files -z --cached --others --exclude-standard') !== false);
+})();
 
 echo "PASS " . $GP_PASS . "  FAIL " . $GP_FAIL . "  SKIP " . $GP_SKIP . "\n";
 exit($GP_FAIL === 0 ? 0 : 1);
