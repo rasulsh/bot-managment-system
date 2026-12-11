@@ -469,7 +469,7 @@ function gp_dash_people_chart(array $buckets, array $lastweek, array $events, $d
 	$slot = $pw / $n;
 	$bw = max(1.0, $slot * ($days ? 0.8 : 0.66));
 	$u = gp_e($uid);
-	$svg = '<svg class="gp-dchart gp-pchart" viewBox="0 0 ' . $W . ' ' . $H . '" role="img" aria-labelledby="pch-t-' . $u . '" data-pchart="' . $u . '">'
+	$svg = '<svg class="gp-dchart gp-pchart" viewBox="0 0 ' . $W . ' ' . $H . '" role="group" aria-labelledby="pch-t-' . $u . '" data-pchart="' . $u . '">'
 		. '<title id="pch-t-' . $u . '">' . gp_e(gp_t($days ? 'dash_pc_title_7d' : 'dash_pc_title_24h')) . '</title>';
 	foreach (array(0, 0.25, 0.5, 0.75, 1) as $f) {
 		$y = $T + $ph - $ph * $f;
@@ -542,7 +542,7 @@ function gp_dash_people_chart(array $buckets, array $lastweek, array $events, $d
 			. '<circle cx="' . $x . '" cy="' . ($ty + 2) . '" r="' . ($cnt > 1 ? 4 : 3) . '" class="gp-pc-event-dot"/>'
 			. ($row === null ? '' : '<text x="' . ($anchor === 'start' ? $x + 5 : $x - 5) . '" y="' . $ty . '" class="gp-pc-event-text" text-anchor="' . $anchor . '">' . gp_e($short) . '</text>')
 			// The hover / focus / tap target of the tooltip: the label band above the plot only, so the hour bars keep their own.
-			. '<rect x="' . round($hx[0], 1) . '" y="' . ($ty - 12) . '" width="' . round($hx[1] - $hx[0], 1) . '" height="' . min(16, $T - ($ty - 12)) . '" class="gp-pc-ev-hit" tabindex="0" role="img"'
+			. '<rect x="' . round($hx[0], 1) . '" y="' . ($ty - 12) . '" width="' . round($hx[1] - $hx[0], 1) . '" height="' . min(16, $T - ($ty - 12)) . '" class="gp-pc-ev-hit" tabindex="0" role="group"'
 			. ' aria-label="' . gp_e($short . ': ' . implode('; ', $lines)) . '" data-label="' . gp_e($short) . '" data-lines="' . gp_e(implode("\n", $lines)) . '"/></g>';
 	}
 	return $svg . '</svg>';
@@ -635,12 +635,14 @@ function gp_dash_chart_script() {
 		if (shown) { shown.classList.remove('gp-pc-on'); }
 		shown = h; h.classList.add('gp-pc-on');
 	};
-	document.querySelectorAll('.gp-pc-hour').forEach(function (h) {
+	// Binds the charts on the page once each; again when a tab panel is drawn from its <template> (PF-3: the 7-day chart).
+	var fresh = function (sel) { return Array.prototype.filter.call(document.querySelectorAll(sel), function (x) { if (x.hasAttribute('data-gp-bound')) { return false; } x.setAttribute('data-gp-bound', ''); return true; }); };
+	var bindHours = function () { fresh('.gp-pc-hour').forEach(function (h) {
 		h.addEventListener('pointerdown', function (e) { touch = e.pointerType !== 'mouse'; });
 		h.addEventListener('mouseenter', function () { if (!touch) { show(h); } });
 		h.addEventListener('focus', function () { show(h); });
 		h.addEventListener('click', function (e) { if (touch && shown !== h) { e.preventDefault(); show(h); } });
-	});
+	}); };
 	// A change marker: its changes, one per line (a merged marker lists each one).
 	var showEv = function (h) {
 		var wrap = h.closest('.gp-pchart-wrap'); if (!wrap) { return; }
@@ -656,16 +658,21 @@ function gp_dash_chart_script() {
 		if (shown) { shown.classList.remove('gp-pc-on'); }
 		shown = h;
 	};
-	document.querySelectorAll('.gp-pc-ev-hit').forEach(function (h) {
+	var bind = function () {
+	bindHours();
+	fresh('.gp-pc-ev-hit').forEach(function (h) {
 		h.addEventListener('pointerdown', function (e) { touch = e.pointerType !== 'mouse'; });
 		h.addEventListener('mouseenter', function () { if (!touch) { showEv(h); } });
 		h.addEventListener('focus', function () { showEv(h); });
 		h.addEventListener('click', function () { showEv(h); });
 	});
-	document.querySelectorAll('.gp-pchart-wrap').forEach(function (w) {
+	fresh('.gp-pchart-wrap').forEach(function (w) {
 		w.scrollLeft = w.scrollWidth;          // a narrow screen scrolls the chart: start at the latest hours
 		w.addEventListener('mouseleave', function () { if (!touch) { hide(); } });
 	});
+	};
+	bind();
+	document.addEventListener('gp-tabchange', function () { hide(); bind(); });
 	document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { hide(); } });
 	document.addEventListener('click', function (e) { if (shown && !e.target.closest('.gp-pc-hour') && !e.target.closest('.gp-pc-ev-hit') && !e.target.closest('.gp-pc-tip')) { hide(); } });
 })();

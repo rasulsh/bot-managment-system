@@ -334,7 +334,8 @@
 .gp-badge-ipl-block { @apply border-bad-line bg-bad-bg text-bad-fg; }
 /* reason badges: the full name, the logged code small beside it, a "monitor" marker for SH_ codes */
 .gp-reason { @apply max-w-full flex-wrap; }
-.gp-reason-code { @apply font-mono text-[10px] font-normal opacity-75; overflow-wrap: anywhere; }
+/* RA-9 (2026.11.54): 11 px at full colour; the 75 % opacity gave 3.2-4.4:1 in the light theme. */
+.gp-reason-code { @apply font-mono text-[11px] font-normal; overflow-wrap: anywhere; }
 .gp-reason-mon { @apply rounded border border-current px-1 text-[10px] font-bold uppercase tracking-wide; }
 .gp-reason-link { @apply underline; }
 .gp-reason-gone { @apply line-through; }
@@ -388,6 +389,48 @@
 	text-muted; }
 .gp-table td { @apply border-b border-line py-2 align-top text-ink; }
 .gp-table-wrap { @apply -mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0; }
+/* The table helper (P4, 2026.11.54; ui-audit TB-6 to TB-11). */
+/* TB-6: numbers end-aligned with tabular digits, in every table (headers too). */
+.gp-num { text-align: end; font-variant-numeric: tabular-nums lining-nums; }
+.gp-table th.gp-num { text-align: end; }
+.gp-th-tz { @apply whitespace-nowrap font-normal text-subtle; }
+/* A long table scrolls inside its own box with the header kept on top (TB-6). */
+.gp-table-long { max-height: min(70vh, 48rem); overflow: auto; }
+.gp-table-long thead th { position: sticky; top: 0; z-index: 1; background: rgb(var(--gp-surface)); }
+/* TB-8 / TB-9: a cut value; the full one is the title, the accessible name, and what a tap shows. */
+.gp-trunc { @apply cursor-pointer rounded-sm text-start font-[inherit] text-inherit; background: none; border: 0; padding: 0; overflow-wrap: anywhere; }
+.gp-trunc:hover { text-decoration: underline dotted; }
+.gp-trunc[aria-expanded="true"] { white-space: normal; }
+/* TB-10: the actions column has a header for screen readers; its buttons are named per row (aria-label). */
+/* Row actions: each button keeps its label on one line; several buttons wrap onto a second line instead of widening the table. */
+.gp-td-act .gp-btn { white-space: nowrap; }
+/* TB-7: under 640 px a table marked gp-table-cards becomes one card per row: each cell says its column (data-label), the first cell
+   (the name) and then the actions come first, so nothing is off screen to the right. */
+@media (max-width: 639px) {
+	/* The header row becomes one line of sort links ("Sort: Name ▲ Role Created"); a column that does not sort is not shown there
+	   (its name is on every card). A visually hidden head would leave focusable links nobody can see. */
+	.gp-table-cards thead { display: block; }
+	.gp-table-cards thead tr { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0 .75rem; padding: .25rem 0; border-bottom: 1px solid rgb(var(--gp-line)); }
+	.gp-table-cards thead tr[data-sort-label]::before { content: attr(data-sort-label); font-size: .75rem; font-weight: 700; color: rgb(var(--gp-muted)); }
+	.gp-table-cards thead th { display: none; border: 0; padding: 0; background: none; }
+	.gp-table-cards thead th:has(> .gp-sort) { display: block; }
+	.gp-table-cards thead .gp-sort { display: inline-flex; align-items: center; min-height: 2.5rem; }
+	.gp-table-cards thead .gp-th-tz { display: none; }
+	.gp-table-cards, .gp-table-cards tbody { display: block; }
+	.gp-table-cards tr { display: flex; flex-direction: column; gap: .25rem; padding: .75rem 0; border-bottom: 1px solid rgb(var(--gp-line)); }
+	.gp-table-cards td { display: block; border: 0; padding: 0; text-align: start; }
+	.gp-table-cards td.gp-num { text-align: start; }
+	.gp-table-cards td:first-child { order: -2; font-weight: 700; }
+	.gp-table-cards td.gp-td-act { order: -1; white-space: normal; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+	.gp-table-cards td.gp-td-act > form { margin: 0; }
+	.gp-table-cards td[data-label]:not(:first-child):not(.gp-td-act)::before { content: attr(data-label) ": "; font-weight: 700; color: rgb(var(--gp-muted)); font-size: .75rem; }
+	.gp-table-cards td:empty { display: none; }
+}
+/* Sortable column headers (D7): the header is a link; aria-sort on the th says the order. */
+.gp-sort { @apply inline-flex items-center gap-1 text-muted no-underline hover:text-ink; }
+.gp-sort-ind { @apply text-[10px]; }
+th[aria-sort] .gp-sort { @apply text-ink; }
+.gp-rsort { @apply mb-3 flex flex-wrap items-center gap-2; }
 
 .gp-rows { @apply space-y-2; }
 .gp-row { @apply rounded-lg border border-line bg-surface p-3; }
@@ -406,12 +449,15 @@
 .gp-log-list { @apply overflow-hidden rounded-lg border border-line bg-surface; container-type: inline-size; }
 .gp-log { @apply border-t border-line px-3 py-2 first:border-t-0; }
 .gp-log-line { @apply grid grid-cols-1 items-center gap-x-3 gap-y-1 text-sm; }
-.gp-log-head { @apply hidden border-b border-line bg-sunken px-3 py-2 text-xs font-bold text-muted; }
-/* The column grid needs about 58rem (44rem of fixed tracks, the gaps, room for the request). It switches on by the width of the list
+.gp-log-head { @apply border-b border-line bg-sunken px-3 py-2 text-xs font-bold text-muted; }
+/* Stacked rows: the header row stays for screen readers (TB-5) but is not drawn; each cell shows its own label instead. */
+.gp-log-list { position: relative; }
+.gp-log-head { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; border-width: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* The column grid needs about 58rem (40rem of fixed tracks, the gaps, room for the request). It switches on by the width of the list
    itself, not of the screen: at 768 and 1024 px the side menu leaves too little, and the request column fell to 0 px (ui-audit RA-1). */
 @container (min-width: 58rem) {
-	.gp-log-line { grid-template-columns: 5rem 10rem minmax(0, 1fr) 9.5rem 4.5rem 3.5rem 11.5rem; }
-	.gp-log-head { display: grid; }
+	.gp-log-line { grid-template-columns: 5rem 10rem minmax(0, 1fr) 9.5rem 4.5rem 3.5rem 7rem; }
+	.gp-log-head { display: grid; position: static; width: auto; height: auto; margin: 0; padding: .5rem .75rem; border-bottom-width: 1px; overflow: visible; clip: auto; white-space: normal; }
 	.gp-log-actions { justify-content: flex-end; }
 }
 .gp-log-time { @apply font-mono text-xs text-muted; }
@@ -425,6 +471,11 @@
 .gp-log-status, .gp-log-none { @apply text-xs text-subtle; }
 .gp-log-actions { @apply flex flex-wrap gap-1; }
 .gp-log-reasons { @apply mt-1 flex flex-wrap gap-1 md:ps-[5.75rem]; }
+/* The column label inside a cell: shown only while the cells are stacked (the header row is shown on wide lists instead; TB-3). */
+.gp-log-lbl { @apply me-1 text-[11px] font-bold text-muted; }
+@container (min-width: 58rem) { .gp-log-lbl { display: none; } }
+.gp-log-head > span.gp-num { text-align: start; }
+.gp-log-detail-page { margin-top: 0; }
 /* Detail panel of one log entry: a property list per section. Each row is
  * "label (with the raw log key) | value"; the label column is fixed so values
  * line up and it is always clear which value belongs to which field. Values
@@ -666,7 +717,9 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
 @media (min-width: 1500px) { .gp-live-main { grid-template-columns: minmax(0, 1fr) 17rem; align-items: start; } }
 .gp-live-table { @apply min-w-0 p-0; container-type: inline-size; }
 .gp-live-rows { max-height: 70vh; overflow: auto; }
-.gp-live-row { display: grid; gap: .25rem .75rem; align-items: start; padding: .5rem .75rem; border-bottom: 1px solid rgb(var(--gp-line)); border-inline-start: 4px solid transparent; font-size: .8125rem; overflow-wrap: anywhere; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "time act st" "req req req" "ip dev score" "rs rs rs"; }
+.gp-live-row { display: grid; gap: .25rem .75rem; align-items: start; padding: .5rem .75rem; border-bottom: 1px solid rgb(var(--gp-line)); border-inline-start: 4px solid transparent; font-size: .8125rem; overflow-wrap: anywhere; grid-template-columns: minmax(5.5rem, 1fr) minmax(0, auto) auto; grid-template-areas: "time act st" "req req open" "ip dev score" "rs rs rs"; }
+/* RA-3 (2026.11.54): the time never wraps and its column never falls under 5.5rem next to a long action badge. */
+.gp-live-time { white-space: nowrap; }
 .gp-live-row > * { min-width: 0; }
 .gp-live-rs { display: flex; flex-wrap: wrap; gap: .25rem; }
 .gp-live-rs .gp-badge, .gp-live-act .gp-badge { white-space: normal; max-width: 100%; overflow-wrap: anywhere; }
@@ -678,17 +731,18 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
 .gp-live-row > .gp-live-rs { grid-area: rs; }
 .gp-live-row > .gp-live-score { grid-area: score; }
 .gp-live-row > .gp-live-st { grid-area: st; }
+.gp-live-row > .gp-live-open { grid-area: open; justify-self: end; }
 .gp-live-head { display: none; @apply bg-sunken text-xs font-bold text-muted; }
 /* The column grid (37.5rem of fixed tracks plus the request and reasons) switches on by the table's own width (ui-audit RA-2: at 1280 px
    the request and reasons columns fell to 0 px). */
 @container (min-width: 60rem) {
-	.gp-live-row { grid-template-columns: 4.5rem 11rem minmax(0, 1.5fr) 9.5rem 6rem minmax(0, 1.6fr) 3rem 3.5rem; grid-template-areas: none; }
+	.gp-live-row { grid-template-columns: 4.5rem 11rem minmax(0, 1.5fr) 9.5rem 6rem minmax(0, 1.6fr) 3rem 3.5rem 4.75rem; grid-template-areas: none; }
 	.gp-live-row > * { grid-area: auto !important; }
-	.gp-live-head { display: grid; position: sticky; top: 0; z-index: 1; }
+	.gp-live-head { display: grid; }    /* TB-8: not sticky; the rows scroll in their own box right under it (it slid under the top bar) */
 }
 .gp-live-row:not(.gp-live-head) { cursor: pointer; }
-.gp-live-row:not(.gp-live-head):hover, .gp-live-row:not(.gp-live-head):focus-visible { background: rgb(var(--gp-sunken)); }
-.gp-live-row:not(.gp-live-head):focus-visible { outline: 2px solid rgb(var(--gp-accent)); outline-offset: -2px; }
+/* RA-12: the row is not a button any more (a Details button in it is); a click on the row still opens it for the mouse. */
+.gp-live-row:not(.gp-live-head):hover, .gp-live-row:not(.gp-live-head):focus-within { background: rgb(var(--gp-sunken)); }
 .gp-live-r-allowed { border-inline-start-color: rgb(var(--gp-chart-ok)); }
 .gp-live-r-challenged { border-inline-start-color: rgb(var(--gp-chart-warn)); }
 .gp-live-r-captcha { border-inline-start-color: rgb(var(--gp-chart-info)); }
@@ -836,6 +890,9 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
 
 /* The monitoring-exclusions chip under the KPI tiles: one quiet line. */
 .gp-dchipnote { @apply col-span-full text-sm text-muted; padding-block: .5rem; }
+/* P4: the note is one sentence with two links; the card's flex column put every piece on its own line. */
+.gp-dcard.gp-dchipnote { display: block; }
+.gp-dchipnote > * + * { margin-inline-start: .25rem; }
 
 /* Country flags (panel/flags.php): a small round local SVG next to the code; the code stays as text. */
 .gp-cc { @apply inline-flex items-center gap-1 whitespace-nowrap; }
@@ -1120,3 +1177,6 @@ main:focus { outline: none; }
 .gp-sf-rename .gp-input { @apply h-10 w-40; }
 .gp-sf-save-row { @apply flex flex-wrap items-center gap-2; }
 .gp-sf-save-row .gp-input { @apply max-w-xs flex-1; }
+
+/* P4 dashboard: a Details tile whose total is in the four cards at the top keeps the tile's height with a short reference line. */
+.gp-dtile-value.gp-dtile-ref { @apply text-sm font-medium leading-snug text-muted; min-height: 1.875rem; }

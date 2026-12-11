@@ -188,8 +188,11 @@ $tzname = date_default_timezone_get() . ' (' . date('T P') . ')';
 		echo gp_dash_people_legend(count($lastweek) === count($hours) && $lastweek, (bool)$ev24);
 		gp_tab_end();
 		gp_tab_begin('dmain', 'd7', gp_t('dash_pc_title_7d'));
+		// PF-3: the hidden tab is sent inert and drawn when it opens (the tab script); without scripts a note says so.
+		echo '<noscript><p class="gp-help">' . gp_e(gp_t('dash_pc_noscript')) . '</p></noscript><template data-gp-lazy="d7">';
 		echo '<div class="gp-dchart-wrap gp-pchart-wrap">' . gp_dash_people_chart($days7, array(), $ev7, true, 'd7', $can_logs) . '</div>';
 		echo gp_dash_people_legend(false, (bool)$ev7) . '<p class="gp-help">' . gp_e(gp_t('dash_pc_nolw')) . '</p>';
+		echo '</template>';
 		gp_tab_end();
 		gp_tabs_end(); ?>
 	<?php if ($can_logs): ?><p class="gp-help"><?= gp_e(gp_t('dash_pc_help')) ?></p><?php endif; ?>
@@ -320,10 +323,14 @@ $tiles = array(
 </div>
 <?php else: foreach ($tiles as $k => $td): $cv = $kcur[$k] ?? null; $pv = $kprev[$k] ?? null;
 	$chg = gp_kpi_change($cv, $pv);
-	$bad = in_array($k, array('blocked', 'limited'), true) && $chg !== '' && $chg[0] === '+'; ?>
-<a class="gp-dcard gp-dtile gp-dspan-2" href="<?= gp_dash_tile_link($k) ?>" data-tile="<?= gp_e($k) ?>">
+	$bad = in_array($k, array('blocked', 'limited'), true) && $chg !== '' && $chg[0] === '+';
+	// P4: a number the four cards at the top already show is not printed again here; the tile keeps its trend, change and extras.
+	$dup = $ov['has'] && in_array($k, array('requests', 'blocked', 'limited', 'would_act'), true);
+	if ($dup && $k === 'requests') { $chg = ''; }                   // "vs the previous 24 h" is on the top card too ?>
+<a class="gp-dcard gp-dtile gp-dspan-2" href="<?= gp_dash_tile_link($k) ?>" data-tile="<?= gp_e($k) ?>"<?= $dup ? ' data-dup="top"' : '' ?>>
 	<span class="gp-dtile-label"><span class="gp-dtile-name"><?= gp_e(gp_t($td[0])) ?></span><?= $k === 'would_act' ? gp_tip('dash_would') : '' ?></span>
-	<span class="gp-dtile-value"><?= $cv === null ? '—' : gp_e(gp_num((int)$cv)) ?></span>
+	<?php if ($dup): ?><span class="gp-dtile-value gp-dtile-ref"><?= gp_e(gp_t('dash_tile_in_top')) ?></span>
+	<?php else: ?><span class="gp-dtile-value"><?= $cv === null ? '—' : gp_e(gp_num((int)$cv)) ?></span><?php endif; ?>
 	<span class="gp-dtile-delta <?= $bad ? 'gp-text-bad' : '' ?>"><?= $chg === '' ? '' : gp_e($chg) . ' ' . gp_e(gp_t('dash_vs_prev')) ?></span>
 	<?php if ($k === 'challenged'): $cs = $kcur['challenge_success'] ?? null; $cp = $kprev['challenge_success'] ?? null; ?>
 	<span class="gp-dtile-extra"><?= gp_e(gp_t('dash_solve_rate')) ?>: <b><?= $cs === null ? '—' : gp_e(gp_num((float)$cs, 1)) . '%' ?></b><?= ($cs !== null && $cp !== null) ? ' (' . gp_e(sprintf('%+.1f pt', $cs - $cp)) . ')' : '' ?></span>

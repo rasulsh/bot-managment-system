@@ -28,7 +28,10 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 const probe = () => {
 	const main = document.querySelector('main');
 	const vw = document.documentElement.clientWidth;
-	const visible = (el) => { const r = el.getBoundingClientRect(); if (r.width === 0 && r.height === 0) { return false; } const s = getComputedStyle(el); return s.visibility !== 'hidden' && s.display !== 'none' && !el.closest('[hidden]'); };
+	// Visually hidden (the screen-reader-only pattern: a 1 px box that clips, such as the Request log's column header row while the rows
+	// are stacked, 2026.11.54) is not a column anyone sees: what is inside it is not measured.
+	const srOnly = (el) => { for (let a = el; a && a !== document.body; a = a.parentElement) { const s = getComputedStyle(a); if (s.position === 'absolute' && s.clip === 'rect(0px, 0px, 0px, 0px)') { return true; } if ((s.clip !== 'auto' && s.clip !== '') || s.clipPath === 'inset(50%)') { const r = a.getBoundingClientRect(); if (r.width <= 1 && r.height <= 1) { return true; } } } return false; };
+	const visible = (el) => { const r = el.getBoundingClientRect(); if (r.width === 0 && r.height === 0) { return false; } const s = getComputedStyle(el); return s.visibility !== 'hidden' && s.display !== 'none' && !el.closest('[hidden]') && !srOnly(el); };
 	const desc = (el) => { const t = (el.getAttribute('name') || el.getAttribute('data-nav') || el.id || el.className || el.tagName).toString(); return el.tagName.toLowerCase() + '[' + t.slice(0, 40) + ']'; };
 	const out = { over: document.documentElement.scrollWidth - window.innerWidth, narrow: [], outside: [], unnamed: [] };
 	if (!main) { return out; }

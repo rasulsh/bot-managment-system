@@ -25,20 +25,27 @@ foreach ($entries as $e) { if ($e[1] === 1) { $bots++; } }
 	<?php if (!$entries): ?>
 	<p class="gp-note"><?= gp_e(gp_t('labels_none')) ?></p>
 	<?php else: ?>
+	<?php
+	// D7 (2026.11.54): ?sort= by identity, label or note.
+	$lsort = gp_sort_get(array('identity', 'label', 'when'));
+	$entries = gp_sort_rows($entries, array('identity' => function ($e) { return (string)$e[0]; }, 'label' => function ($e) { return (int)$e[1]; },
+		'when' => function ($e) { return $e[2] !== '' ? (string)$e[2] : null; }), $lsort);
+	$lso = function ($k, $key) use ($lsort) { return gp_sort_th(gp_e(gp_t($key)), $k, 'labels', $lsort, array('anchor' => '#labels-list')); };
+	?>
 	<div class="gp-table-wrap">
-	<table class="gp-table" data-labels-table>
-		<thead><tr><th scope="col"><?= gp_e(gp_t('ovr_identity')) ?></th><th scope="col"><?= gp_e(gp_t('labels_c_label')) ?></th><th scope="col"><?= gp_e(gp_t('labels_c_when')) ?></th><?php if ($can_edit): ?><th scope="col"><span class="gp-visually-hidden"><?= gp_e(gp_t('lbl_btn_clear')) ?></span></th><?php endif; ?></tr></thead>
+	<table class="gp-table gp-table-cards" data-labels-table>
+		<thead><tr data-sort-label="<?= gp_e(gp_t('rules_sort') . ':') ?>"><?= $lso('identity', 'ovr_identity') ?><?= $lso('label', 'labels_c_label') ?><?= $lso('when', 'labels_c_when') ?><?php if ($can_edit): ?><th scope="col"><span class="sr-only"><?= gp_e(gp_t('tbl_actions')) ?></span></th><?php endif; ?></tr></thead>
 		<tbody>
 		<?php foreach ($entries as $e): ?>
 		<tr>
-			<td><a class="gp-mono gp-ltr" href="index.php?r=identity&amp;id=<?= gp_u($e[0]) ?>"><?= gp_e($e[0]) ?></a></td>
-			<td><span class="gp-badge <?= $e[1] === 1 ? 'gp-badge-bad' : 'gp-badge-on' ?>"><?= gp_e(gp_t($e[1] === 1 ? 'lbl_is_bot' : 'lbl_is_human')) ?></span></td>
-			<td class="gp-help"><?= $e[2] !== '' ? gp_e($e[2]) : gp_e(gp_t('labels_by_hand')) ?></td>
+			<td data-label="<?= gp_e(gp_t('ovr_identity')) ?>"><a class="gp-mono gp-ltr" href="index.php?r=identity&amp;id=<?= gp_u($e[0]) ?>"><?= gp_e($e[0]) ?></a></td>
+			<td data-label="<?= gp_e(gp_t('labels_c_label')) ?>"><span class="gp-badge <?= $e[1] === 1 ? 'gp-badge-bad' : 'gp-badge-on' ?>"><?= gp_e(gp_t($e[1] === 1 ? 'lbl_is_bot' : 'lbl_is_human')) ?></span></td>
+			<td class="gp-help" data-label="<?= gp_e(gp_t('labels_c_when')) ?>"><?= $e[2] !== '' ? gp_e($e[2]) : gp_e(gp_t('labels_by_hand')) ?></td>
 			<?php if ($can_edit): ?>
-			<td><form method="post" action="index.php?r=labels" data-confirm="<?= gp_e(sprintf(gp_t('labels_remove_confirm'), $e[0])) ?>">
+			<td class="gp-td-act"><form method="post" action="index.php?r=labels" data-confirm="<?= gp_e(sprintf(gp_t('labels_remove_confirm'), $e[0])) ?>">
 				<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 				<input type="hidden" name="identity" value="<?= gp_e($e[0]) ?>">
-				<button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="label" value="clear"><?= gp_e(gp_t('lbl_btn_clear')) ?></button>
+				<button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="label" value="clear" aria-label="<?= gp_e(gp_t('lbl_btn_clear') . ': ' . $e[0]) ?>"><?= gp_e(gp_t('lbl_btn_clear')) ?></button>
 			</form></td>
 			<?php endif; ?>
 		</tr>

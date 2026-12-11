@@ -25,6 +25,9 @@ $chips = gp_rules_chip_counts($all, $rule_hits, $has_hits);
 // A role that may only read (ui-audit UX-2): no "New rule", "View" instead of "Edit", and one line instead of Save in the editor.
 $can_edit = gp_acl_allows($role ?? 'admin', 'rules', 'POST');
 $qs_keep = $_GET; unset($qs_keep['r'], $qs_keep['show'], $qs_keep['edit'], $qs_keep['new'], $qs_keep['impact']);
+// D7 (2026.11.54): ?sort= on the cards: priority (the order the guard applies them; the default), name, matches in 24 h (most first),
+// last changed (newest first). The chips and the filter keep it.
+$rsort = gp_sort_get(array('priority', 'name', 'hits', 'changed'));
 ?>
 
 <div>
@@ -60,7 +63,7 @@ $qs_keep = $_GET; unset($qs_keep['r'], $qs_keep['show'], $qs_keep['edit'], $qs_k
 	'asn' => array('geo_asn', 'is', array(GP_FILTER_NONE), 'flt_rule_asn'),
 	'ua' => array('logs_ua', 'has', array(), 'flt_ua')),
 	// The chip row above the cards (All / Active / Test / Quiet) is kept by the filter form and its chips: it travels as ?show=.
-	$filter, $show !== 'all' ? array('show' => $show) : array(), array('cc', 'asn', 'ua')) ?>
+	$filter, array_merge($show !== 'all' ? array('show' => $show) : array(), gp_sort_hidden($rsort)), array('cc', 'asn', 'ua')) ?>
 
 <?php /* ------------------------------------------------------------ the rules, as cards */ ?>
 <section class="gp-card" id="rules-list" aria-label="<?= gp_e(gp_t('rules_list')) ?>">
@@ -82,7 +85,19 @@ $qs_keep = $_GET; unset($qs_keep['r'], $qs_keep['show'], $qs_keep['edit'], $qs_k
 		if ($show === 'quiet' && !gp_rules_is_quiet($r, $rule_hits)) { continue; }
 		$cards[] = $r;
 	}
+	$cards = gp_sort_rows($cards, array(
+		'priority' => function ($r) { return is_int($r['priority']) ? $r['priority'] : (int)$r['priority']; },
+		'name' => function ($r) { return (string)$r['name']; },
+		'hits' => function ($r) use ($rule_hits) { return isset($rule_hits[$r['id']]['h24']) ? (int)$rule_hits[$r['id']]['h24'] : null; },
+		'changed' => function ($r) { $t = max((int)($r['updated_at'] ?? 0), (int)($r['created_at'] ?? 0)); return $t > 0 ? $t : null; }), $rsort);
 	?>
+	<nav class="gp-rsort" aria-label="<?= gp_e(gp_t('rules_sort')) ?>" data-rules="sort"><span class="gp-help"><?= gp_e(gp_t('rules_sort')) ?>:</span>
+		<?php foreach (array('priority' => false, 'name' => false, 'hits' => true, 'changed' => true) as $sk => $sdesc):
+			$on = $rsort[0] === $sk || ($rsort[0] === '' && $sk === 'priority');
+			$val = $sk === 'priority' ? '' : ($sdesc ? '-' : '') . $sk; ?>
+		<a class="gp-rchip<?= $on ? ' gp-rchip-on' : '' ?>" href="<?= gp_e(gp_sort_href('rules', $val, '#rules-list')) ?>"<?= $on ? ' aria-current="true"' : '' ?> data-sort="<?= gp_e($sk) ?>"><?= gp_e(gp_t('rules_sort_' . $sk)) ?></a>
+		<?php endforeach; ?>
+	</nav>
 	<?php if (!$cards): ?>
 		<p class="gp-help" data-rules="empty"><?= gp_e(gp_t(!$all ? 'rules_empty' : ($filter || $show !== 'all' ? 'flt_no_match' : 'no_results'))) ?></p>
 	<?php else: ?>
@@ -110,7 +125,7 @@ $qs_keep = $_GET; unset($qs_keep['r'], $qs_keep['show'], $qs_keep['edit'], $qs_k
 			<?= gp_e(gp_t('rules_card_24h')) ?> <b><?= gp_num((int)($h['h24'] ?? 0)) ?></b> · <?= gp_e(gp_t('rules_card_7d')) ?> <b><?= gp_num((int)($h['d7'] ?? 0)) ?></b>
 			· <?= gp_e(gp_t('rules_card_last')) ?> <b><?= !empty($h['last']) ? gp_e(gp_age((int)$h['last'])) . ' ' . gp_e(gp_t('ago')) : gp_e(gp_t('rules_card_never')) ?></b>
 			<?php else: ?><?= gp_e(gp_t('rules_card_nostats')) ?><?php endif; ?>
-			<?php if ($r['expires_at']): ?> · <?= gp_e(gp_t('rules_f_expires')) ?> <span class="gp-mono"><?= gp_e(gmdate('Y-m-d', (int)$r['expires_at'])) ?></span><?php endif; ?></p>
+			<?php if ($r['expires_at']): ?> · <?= gp_e(gp_t('rules_f_expires')) ?> <span class="gp-mono"><?= gp_e(gmdate('Y-m-d', (int)$r['expires_at'])) ?> UTC</span><?php endif; ?></p>
 		<div class="gp-rcard-actions">
 			<a class="gp-btn gp-btn-ghost gp-btn-sm" href="index.php?r=rules&amp;edit=<?= gp_u($r['id']) ?>#rule-editor"><?= gp_e(gp_t($can_edit ? 'rules_edit' : 'rules_view')) ?></a>
 			<?= $post('duplicate', gp_t('rules_duplicate')) ?>

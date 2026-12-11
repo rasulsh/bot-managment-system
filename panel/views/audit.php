@@ -30,18 +30,18 @@
 				<span class="gp-mono"><?= gp_e($entry['actor'] ?? '') ?></span>
 				<span class="gp-mono gp-ltr"><?= gp_e($entry['ip'] ?? '') ?></span>
 				<span class="gp-mono" style="margin-inline-start:auto">
-					<?= gp_e(gp_num_raw(date('Y-m-d H:i:s', (int)($entry['ts'] ?? 0)))) ?></span>
+					<?= gp_e(gp_num_raw(date('Y-m-d H:i:s', (int)($entry['ts'] ?? 0)))) ?> <span class="gp-th-tz"><?= gp_e(gp_tz_label()) ?></span></span>
 			</div>
 			<?php if (isset($entry['key'])): ?>
 			<div class="gp-row-meta">
 				<span class="gp-mono"><?= gp_e($entry['key']) ?></span>
 				<?php if (array_key_exists('old', $entry)): ?>
 				<span><?= gp_e(gp_t('aud_old')) ?>:
-					<code class="gp-mono gp-ltr"><?= gp_e(json_encode($entry['old'], JSON_UNESCAPED_UNICODE)) ?></code></span>
+					<code class="gp-mono gp-ltr" data-aud="old"><?= gp_log_value((string)json_encode($entry['old'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE), 120) ?></code></span>
 				<?php endif; ?>
 				<?php if (array_key_exists('new', $entry)): ?>
 				<span><?= gp_e(gp_t('aud_new')) ?>:
-					<code class="gp-mono gp-ltr"><?= gp_e(json_encode($entry['new'], JSON_UNESCAPED_UNICODE)) ?></code></span>
+					<code class="gp-mono gp-ltr" data-aud="new"><?= gp_log_value((string)json_encode($entry['new'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE), 120) ?></code></span>
 				<?php endif; ?>
 			</div>
 			<?php endif; ?>

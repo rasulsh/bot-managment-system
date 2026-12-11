@@ -247,12 +247,12 @@
 			img.src = 'index.php?' + q.join('&');
 		});
 	})();
-	document.querySelectorAll('form[data-confirm]').forEach(function (form) {
-		form.addEventListener('submit', function (event) {
-			if (!window.confirm(form.getAttribute('data-confirm'))) {
-				event.preventDefault();
-			}
-		});
+	// Delegated (2026.11.54): a form that arrives later (a Request log Details panel) asks the same way.
+	document.addEventListener('submit', function (event) {
+		var form = event.target;
+		if (form && form.hasAttribute && form.hasAttribute('data-confirm') && !window.confirm(form.getAttribute('data-confirm'))) {
+			event.preventDefault();
+		}
 	});
 	// One form behaviour everywhere (2026.11.51, Round 8 P2). Every POST form in the page body:
 	//  - locks while it is being sent (ui-audit F-13): the pressed button is disabled and a second press is ignored. A form a confirm
@@ -273,9 +273,12 @@
 			return out.join('\n');
 		};
 		var watched = forms.filter(function (f) { return f.hasAttribute('data-gp-form') && f.getAttribute('aria-disabled') !== 'true'; }).map(function (f) { return [f, snap(f)]; });
-		post.forEach(function (form) {
-			if (form.hasAttribute('data-no-lock')) { return; }
-			form.addEventListener('submit', function (e) {
+		// Delegated (2026.11.54): forms that arrive later (a Request log Details panel) lock the same way.
+		var isPost = function (f) { return !!f && f.tagName === 'FORM' && (f.getAttribute('method') || '').toLowerCase() === 'post' && !!f.closest('main'); };
+		document.addEventListener('submit', function (e) {
+			var form = e.target;
+			if (!isPost(form) || form.hasAttribute('data-no-lock')) { return; }
+			(function () {
 				if (e.defaultPrevented) { return; }
 				if (form.getAttribute('data-gp-sending') === '1') { e.preventDefault(); return; }   // a second press while the first is on its way
 				sending = true;
@@ -288,12 +291,12 @@
 					form.setAttribute('aria-busy', 'true');
 					if (b) { b.disabled = true; b.classList.add('gp-btn-busy'); }
 				}, 0);
-			});
+			})();
 		});
 		window.addEventListener('pageshow', function (e) {
 			if (!e.persisted) { return; }
 			sending = false;
-			post.forEach(function (form) {
+			Array.prototype.filter.call(document.querySelectorAll('main form'), isPost).forEach(function (form) {
 				form.removeAttribute('data-gp-sending'); form.removeAttribute('aria-busy');
 				form.querySelectorAll('.gp-btn-busy').forEach(function (b) { b.disabled = false; b.classList.remove('gp-btn-busy'); });
 			});
@@ -307,6 +310,22 @@
 		// A refused save: the summary at the top of the form takes the focus, so a screen reader reads it and Tab continues into the form.
 		var sum = document.querySelector('main [data-error-summary]');
 		if (sum && !window.location.hash) { sum.focus(); }
+	})();
+	// A link to a place inside a closed <details> (UX-16: a dashboard alert pointing at the Redis card in Details): open every closed
+	// <details> around the target, then bring it into view. Runs on load and when only the #part of the address changes.
+	(function () {
+		var openTo = function () {
+			var id = decodeURIComponent(window.location.hash.replace(/^#/, ''));
+			if (!/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(id)) { return; }
+			var t = document.getElementById(id), d = t, opened = false;
+			while (d && d !== document.body) {
+				if (d.tagName === 'DETAILS' && !d.open) { d.open = true; opened = true; }
+				d = d.parentElement;
+			}
+			if (t && opened) { t.scrollIntoView(); }
+		};
+		openTo();
+		window.addEventListener('hashchange', openTo);
 	})();
 	// Clean filter URLs (2026.11.47): a GET form leaves its empty fields out of the address, and an operator (<key>_op) goes only with a
 	// value in its field and not when it is the default (the first choice). The fields are disabled for the moment of the submit (a
@@ -344,6 +363,51 @@
 			button.setAttribute('aria-expanded', hidden ? 'true' : 'false');
 		});
 	});
+	// Request log Details (2026.11.54, ui-roadmap D5): the panel is not in the page. The link (which opens the row on a page of its own
+	// without this script) becomes a button that fetches the panel once (frag=1, same origin, the session cookie), shows it in place and
+	// then only toggles it. A redirect (the session ended) or an error says so in the panel and is tried again on the next press.
+	document.querySelectorAll('a[data-log-detail]').forEach(function (a) {
+		var panel = document.getElementById(a.getAttribute('data-log-detail'));
+		if (!panel) { return; }
+		var b = document.createElement('button');
+		b.type = 'button';
+		b.className = a.className;
+		b.innerHTML = a.innerHTML;
+		b.setAttribute('aria-expanded', 'false');
+		b.setAttribute('aria-controls', panel.id);
+		b.setAttribute('data-log-detail', panel.id);
+		var src = a.getAttribute('data-src'), loaded = false, busy = false;
+		var L = document.getElementById('gp-logs-l10n');
+		var say = function (k) { var t = L ? L.getAttribute('data-' + k) : ''; panel.innerHTML = ''; var p = document.createElement('p'); p.className = 'gp-help'; p.setAttribute('role', k === 'error' ? 'alert' : 'status'); p.textContent = t || ''; panel.appendChild(p); };
+		b.addEventListener('click', function () {
+			var open = panel.hasAttribute('hidden');
+			if (open) { panel.removeAttribute('hidden'); } else { panel.setAttribute('hidden', ''); }
+			b.setAttribute('aria-expanded', open ? 'true' : 'false');
+			if (!open || loaded || busy) { return; }
+			busy = true;
+			panel.setAttribute('aria-busy', 'true');
+			say('loading');
+			fetch(src, { credentials: 'same-origin', headers: { 'Accept': 'text/html' }, redirect: 'follow' }).then(function (r) {
+				return r.text().then(function (t) { return { ok: r.ok || r.status === 404, redirected: r.redirected, t: t }; });
+			}).then(function (r) {
+				busy = false; panel.removeAttribute('aria-busy');
+				if (!r.ok || r.redirected) { say('error'); return; }
+				panel.innerHTML = r.t;               // the panel's own markup, rendered (and escaped) by the server like the page
+				loaded = true;
+				if (window.gpTips) { window.gpTips(panel); }
+			}).catch(function () { busy = false; panel.removeAttribute('aria-busy'); say('error'); });
+		});
+		a.parentNode.replaceChild(b, a);
+	});
+	// A cut value in a table (gp_trunc): a tap or Enter shows the full value, a second one cuts it again. aria-label always has it whole.
+	document.addEventListener('click', function (e) {
+		var t = e.target.closest ? e.target.closest('[data-gp-trunc]') : null;
+		if (!t) { return; }
+		if (!t.hasAttribute('data-gp-cut')) { t.setAttribute('data-gp-cut', t.textContent); }
+		var full = t.getAttribute('aria-expanded') !== 'true';
+		t.textContent = full ? t.getAttribute('data-gp-trunc') : t.getAttribute('data-gp-cut');
+		t.setAttribute('aria-expanded', full ? 'true' : 'false');
+	});
 	// Collapsible lists that start open on wide screens and closed on a phone (the dashboard's alert list).
 	document.querySelectorAll('details[data-open-wide]').forEach(function (d) {
 		if (window.matchMedia && window.matchMedia('(min-width: 768px)').matches) { d.setAttribute('open', ''); }
@@ -370,7 +434,12 @@
 				if (on && focus) { t.focus(); }
 			});
 			panels.forEach(function (p) {
-				if (p.getAttribute('data-panel') === id) { p.removeAttribute('hidden'); } else { p.setAttribute('hidden', ''); }
+				if (p.getAttribute('data-panel') === id) {
+					// A panel sent as <template data-gp-lazy> (PF-3, the dashboard's 7-day chart) is drawn the first time it opens.
+					var lazy = p.querySelector(':scope > template[data-gp-lazy]');
+					if (lazy) { lazy.replaceWith(lazy.content); }
+					p.removeAttribute('hidden');
+				} else { p.setAttribute('hidden', ''); }
 			});
 			if (picker) { picker.value = id; }
 			if (remember) { try { window.history.replaceState(null, '', '#' + group + '-' + id); } catch (e) {} }
@@ -435,7 +504,7 @@
 	// bubble, Esc or a tap anywhere else closes it, and the bubble is nudged back
 	// inside the screen when it would be cut off at an edge.
 	(function () {
-		var tips = document.querySelectorAll('.gp-tip');
+		var tips = document.querySelectorAll('.gp-tip');            // refreshed by window.gpTips() when a block of markup arrives later
 		// The bubble is position:fixed and placed from the button's rectangle, so a scrolling table or a card with overflow can never
 		// clip it: below the button, flipped above when there is no room, and kept inside the screen sideways.
 		var place = function (tip) {
@@ -454,8 +523,11 @@
 		var closeAll = function (except) {
 			tips.forEach(function (t) { if (t !== except) { t.classList.remove('gp-open'); } });
 		};
-		tips.forEach(function (tip) {
+		var bindTip = function (tip) {
+			if (tip.hasAttribute('data-gp-tip-on')) { return; }
+			tip.setAttribute('data-gp-tip-on', '1');
 			var btn = tip.querySelector('.gp-tip-btn');
+			if (!btn) { return; }
 			btn.addEventListener('click', function (e) {
 				e.preventDefault();
 				e.stopPropagation();
@@ -465,7 +537,12 @@
 			});
 			tip.addEventListener('mouseenter', function () { place(tip); });
 			btn.addEventListener('focus', function () { place(tip); });
-		});
+			tip.addEventListener('mouseleave', function () { tip.classList.remove('gp-esc'); });
+			tip.addEventListener('mouseenter', function () { tip.classList.remove('gp-esc'); });
+			tip.addEventListener('focusin', function () { tip.classList.remove('gp-esc'); });
+		};
+		tips.forEach(bindTip);
+		window.gpTips = function (root) { (root || document).querySelectorAll('.gp-tip').forEach(bindTip); tips = document.querySelectorAll('.gp-tip'); };
 		document.addEventListener('click', function (e) { if (!e.target.closest || !e.target.closest('.gp-tip')) { closeAll(null); } });
 		window.addEventListener('scroll', function () { closeAll(null); }, true);     // a fixed bubble would stay behind a scrolled button
 		window.addEventListener('resize', function () { closeAll(null); });
@@ -474,11 +551,6 @@
 			closeAll(null);
 			tips.forEach(function (t) { t.classList.add('gp-esc'); });
 			if (document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('gp-tip-btn')) { document.activeElement.blur(); }
-		});
-		tips.forEach(function (t) {
-			t.addEventListener('mouseleave', function () { t.classList.remove('gp-esc'); });
-			t.addEventListener('mouseenter', function () { t.classList.remove('gp-esc'); });
-			t.addEventListener('focusin', function () { t.classList.remove('gp-esc'); });
 		});
 	})();
 	// "Share link": copy the absolute filter URL; without clipboard access the link

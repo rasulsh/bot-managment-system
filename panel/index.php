@@ -333,6 +333,22 @@ switch ($gp_route) {
 
 	case 'logs':
 		$filter = gp_logs_filter_from_request();
+		// One row's Details panel (ui-roadmap D5, 2026.11.54): ?r=logs&date=YYYYMMDD&row=<byte offset>&rid=<request id>. Read only, the
+		// same GET permission as the page. frag=1 answers the bare panel for the page's script; without it the panel is a page of its own
+		// (the link works without JavaScript). The row is read again from the log and must carry that request id (gp_logp_row).
+		if (isset($_GET['row'], $_GET['rid']) && is_string($_GET['row']) && is_string($_GET['rid'])) {
+			$dday = preg_replace('/\D/', '', (string)($filter['date'] ?? ''));
+			$drow = (ctype_digit($_GET['row']) && strlen($_GET['row']) <= 12 && strlen($dday) === 8) ? gp_logp_row($dday, (int)$_GET['row'], $_GET['rid']) : array(null, 'missing');
+			if (($_GET['frag'] ?? '') === '1') {
+				gp_send_headers();
+				if ($drow[0] === null) { http_response_code(404); echo '<p class="gp-help" role="alert" data-logs="detail-missing">' . gp_e(gp_t('logs_detail_missing')) . '</p>'; exit; }
+				$row = $drow[0]; $f = array('date' => $dday); $role = $gp_role;
+				require __DIR__ . '/views/logs_detail.php';
+				exit;
+			}
+			if ($drow[0] === null) { http_response_code(404); }
+			gp_render('logs_row', array('row' => $drow[0], 'day' => $dday));
+		}
 		// The day (YYYYMMDD or YYYY-MM-DD), the page size, the position (pos / dir: byte offsets, so a page can be shared) and a time to jump to.
 		$ldays = gp_logp_dates(400);
 		$lday = preg_replace('/\D/', '', (string)($filter['date'] ?? ''));

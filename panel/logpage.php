@@ -174,7 +174,8 @@ function gp_logp_avg_line($file) {
 
 // One page. $filter: the Logs filter set (gp_logs_filter_from_request); $hide: the exclusions context (gp_monitor_ctx) or null to show
 // everything; $opts: pos, dir (back|fwd), jump (a time stamp: start there), min_ts (drop rows before it). Returns array(rows, meta):
-// rows newest first (each with '_s', '_e' offsets removed), meta as described at the top of the file.
+// rows newest first (each with '_s', its byte offset in the day: the Details link reads the row again from there), meta as described at the
+// top of the file.
 function gp_logp_page(array $filter, $date, $limit, array $opts = array(), ?array $hide = null) {
 	$limit = max(1, min(500, (int)$limit));           // the largest page size offered (gp_logp_sizes)
 	$file = gp_logp_find($date);
@@ -277,7 +278,7 @@ function gp_logp_page(array $filter, $date, $limit, array $opts = array(), ?arra
 	// Rows newest first, with the offsets that make the links.
 	if ($dir === 'fwd') { $rows = array_reverse($rows); }
 	$out = array();
-	foreach ($rows as $r) { $out[] = $r[0]; }
+	foreach ($rows as $r) { $r[0]['_s'] = $r[1]; $out[] = $r[0]; }    // _s: the row's byte offset, for its Details link (D5)
 	if ($dir === 'back') {
 		$lowest = $rows ? $rows[count($rows) - 1][1] : ($last_scanned ? $last_scanned[0] : $pos);
 		if ($stop && !$meta['capped'] && $rows) { $lowest = $rows[count($rows) - 1][1]; }
@@ -302,6 +303,43 @@ function gp_logp_page(array $filter, $date, $limit, array $opts = array(), ?arra
 		$meta['to'] = $out ? $ahead_rows + count($out) : 0;
 	}
 	return array($out, $meta);
+}
+
+// One row of a day, for its Details panel (ui-roadmap D5: the panels are no longer sent with the page, 2026.11.54). $at is the byte offset the
+// page gave the row (_s) and $rid its request id: the line must START at $at and carry that rid, so a wrong or stale offset never shows
+// another request. The outcome line (o = 1) is joined from the lines that follow. Read only, bounded (one line, then GP_LOGP_LOOKAHEAD
+// lines; a .gz day is streamed up to $at). Returns array(row or null, error): error is '' or 'missing' (no such day, offset or request).
+function gp_logp_row($date, $at, $rid) {
+	$file = gp_logp_find($date);
+	$at = (int)$at;
+	$rid = (string)$rid;
+	if (!$file || $at < 0 || $at >= $file['size'] || !preg_match('/^[A-Za-z0-9_-]{1,64}$/', $rid)) { return array(null, 'missing'); }
+	if (!$file['gz'] && $at > 0) {                     // a line start: the byte before it is a line end
+		$fh = @fopen($file['path'], 'rb');
+		if (!$fh) { return array(null, 'missing'); }
+		fseek($fh, $at - 1, SEEK_SET);
+		$prev = (string)fread($fh, 1);
+		fclose($fh);
+		if ($prev !== "\n") { return array(null, 'missing'); }
+	}
+	$row = null;
+	$n = 0;
+	foreach ($file['gz'] ? gp_logp_gen_gz($file['path'], $at) : gp_logp_gen_fwd($file['path'], $at, $file['size']) as $l) {
+		if ($row === null) {
+			$r = json_decode($l[1], true);
+			if ($l[0] !== $at || !is_array($r) || (isset($r['o']) && $r['o'] === 1) || (string)($r['rid'] ?? '') !== $rid) { return array(null, 'missing'); }
+			$row = $r;
+			$row['_out'] = null;
+			$row['_s'] = $at;
+			continue;
+		}
+		if (++$n > GP_LOGP_LOOKAHEAD) { break; }
+		if (strpos($l[1], '"o":1') !== false) {
+			$o = json_decode($l[1], true);
+			if (is_array($o) && isset($o['o']) && $o['o'] === 1 && (string)($o['rid'] ?? '') === $rid) { $row['_out'] = $o; break; }
+		}
+	}
+	return $row === null ? array(null, 'missing') : array($row, '');
 }
 
 // The query string of a position: pos, dir, n and the date, with the filter.
