@@ -17,10 +17,7 @@ $lq = function (array $extra) use ($f, $size, $hide) { return gp_e(gp_logs_qs($f
 $here = !empty($jump_on) ? array('t' => (string)$jump) : array('pos' => (int)($meta['pos'] ?? 0), 'dir' => (($meta['dir'] ?? '') === 'fwd') ? 'fwd' : 'back');
 ?>
 
-<div>
-	<h1 class="gp-page-title"><?= gp_e(gp_t('logs_title')) ?></h1>
-	<p class="gp-page-sub"><?= gp_docs_link('14-REASON-CODES.md', '', 'logs_reason_docs') ?></p>
-	<p class="gp-page-sub gp-latin">
+<?php ob_start(); ?>
 		<bdi class="gp-mono"><?= gp_e($meta['file']) ?></bdi>
 		<span class="gp-sep">·</span>
 		<span><?= gp_e(gp_t('logs_scanned')) ?>: <?= gp_e(gp_latin((int)$meta['scanned_lines'])) ?></span>
@@ -30,9 +27,10 @@ $here = !empty($jump_on) ? array('t' => (string)$jump) : array('pos' => (int)($m
 		<span class="gp-sep">·</span>
 		<span data-logs="range"><?= gp_e(sprintf(gp_t('logs_range'), gp_num((int)$meta['from']), gp_num((int)$meta['to']), gp_num($f_filtered ? $meta['filtered_total'] : $meta['total']))) ?></span>
 		<?php endif; ?>
-	</p>
-	<?php if (!empty($meta['gz'])): ?><p class="gp-note" data-logs="gz" role="status"><?= gp_e(gp_t('logs_gz_note')) ?></p><?php endif; ?>
-</div>
+		<span class="gp-sep">·</span> <?= gp_docs_link('14-REASON-CODES.md', '', 'logs_reason_docs') ?>
+<?php $logs_meta = ob_get_clean(); ?>
+<?= gp_page_header(gp_t('logs_title'), array('sub' => gp_t('logs_sub'), 'meta_html' => '<span class="gp-latin">' . $logs_meta . '</span>',
+	'after_html' => !empty($meta['gz']) ? '<p class="gp-note" data-logs="gz" role="status">' . gp_e(gp_t('logs_gz_note')) . '</p>' : '')) ?>
 
 <?php
 // The filter bar (Round 8 P3): quick fields (time range, Action, Path, IP address, User-Agent, Query parameter), the rest under

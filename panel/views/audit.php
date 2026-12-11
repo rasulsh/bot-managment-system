@@ -2,10 +2,7 @@
 // Audit trail: append-only, read-only. Every config change, override, job and
 // login attempt lands here.
 ?>
-<div>
-	<h1 class="gp-page-title"><?= gp_e(gp_t('aud_title')) ?></h1>
-	<p class="gp-page-sub"><?= gp_e(gp_t('aud_readonly')) ?></p>
-</div>
+<?= gp_page_header(gp_t('aud_title'), array('sub' => gp_t('aud_sub'), 'meta_html' => gp_e(gp_t('aud_readonly')))) ?>
 
 <?= gp_filter_form_html('audit', array(
 	'event' => array('aud_event', 'is', gp_audit_events(), 'flt_event'),

@@ -4,26 +4,7 @@
 // needs to understand while a customer is on the phone.
 ?>
 
-<div>
-	<h1 class="gp-page-title"><?= gp_e(gp_t('ovr_title')) ?></h1>
-	<p class="gp-page-sub"><?= gp_e(gp_t('ovr_intro')) ?></p>
-	<p class="gp-page-sub"><strong data-ovr-immediate><?= gp_e(gp_t('ovr_immediate')) ?></strong></p>
-</div>
-
-<div class="gp-grid-2">
-	<div class="gp-note">
-		<strong><?= gp_e(gp_t('ovr_allow')) ?>:</strong> <?= gp_e(gp_t('ovr_rule_allow')) ?>
-	</div>
-	<div class="gp-note gp-note-strong">
-		<strong><?= gp_e(gp_t('ovr_deny')) ?>:</strong> <?= gp_e(gp_t('ovr_rule_deny')) ?>
-	</div>
-	<div class="gp-note gp-note-strong">
-		<strong><?= gp_e(gp_t('ovr_k_challenge')) ?> / <?= gp_e(gp_t('ovr_k_captcha')) ?>:</strong> <?= gp_e(gp_t('ovr_rule_chal')) ?>
-	</div>
-	<div class="gp-note">
-		<strong><?= gp_e(gp_t('ovr_precedence_title')) ?>:</strong> <?= gp_e(gp_t('ovr_precedence')) ?>
-	</div>
-</div>
+<?= gp_page_header(gp_t('ovr_title'), array('sub' => gp_t('ovr_sub'), 'sub_html' => ' <strong data-ovr-immediate>' . gp_e(gp_t('ovr_immediate')) . '</strong>')) ?>
 
 <?php if (!$redis_up): ?>
 <div class="gp-note gp-note-strong"><?= gp_e(gp_t('err_redis')) ?></div>
@@ -34,19 +15,18 @@
 	<a href="index.php?r=iplists&amp;list=<?= gp_u($slist) ?>#ipl-entries"><?= gp_e(gp_t('ovr_shadow_link')) ?></a></div>
 <?php endforeach; ?>
 
-<div class="gp-card" id="override-add">
-	<div class="gp-card-title"><?= gp_e(gp_t('ovr_add')) ?></div>
+<section class="gp-card" id="override-add" aria-labelledby="override-add-h">
+	<h2 class="gp-card-title" id="override-add-h"><?= gp_e(gp_t('ovr_add')) ?></h2>
 	<?php $new_identity = isset($new_identity) ? (string)$new_identity : ''; ?>
 	<?= $new_identity !== '' ? gp_override_shared_note($new_identity) : '' ?>
 	<form method="post" action="index.php?r=overrides" class="gp-form">
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 		<div class="gp-grid-2">
-			<?php $gp_fid = gp_fid(); ?><div class="gp-field">
-				<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('ovr_identity')) ?></label><?= gp_tip('ovr_identity') ?></span>
+			<?php $gp_fid = gp_fid(); ob_start(); ?>
 				<input id="<?= gp_e($gp_fid) ?>" class="gp-input gp-ltr" type="text" name="identity" required value="<?= gp_e(isset($new_typed) && $new_typed !== '' ? (string)$new_typed : $new_identity) ?>"
 					placeholder="device id / ip">
-				<span class="gp-help"><?= gp_e(gp_t('id_first_step')) ?></span>
-			</div>
+				<span class="gp-help"><?= gp_e(gp_t('ovr_identity_help')) ?></span>
+			<?php $gp_ctl = ob_get_clean(); ?><?= gp_field($gp_fid, gp_t('ovr_identity'), $gp_ctl, array('tip' => 'ovr_identity')) ?>
 			<div class="gp-field">
 				<?= gp_override_ttl_fields(3600) ?>
 				<span class="gp-help"><?= gp_e(gp_t('ovr_max_ttl')) ?></span>
@@ -55,7 +35,17 @@
 		<div class="gp-row-head"><?= gp_override_buttons() ?></div>
 	</form>
 	<?= gp_msg('override-add') ?>
-</div>
+	<?php // UX-9: the four notes in one disclosure under the form ?>
+	<details class="gp-disclosure" data-ovr="notes">
+		<summary><?= gp_e(gp_t('ovr_notes')) ?></summary>
+		<dl class="gp-ovr-notes">
+			<dt><?= gp_e(gp_t('ovr_deny')) ?></dt><dd><?= gp_e(gp_t('ovr_rule_deny')) ?></dd>
+			<dt><?= gp_e(gp_t('ovr_k_challenge')) ?> / <?= gp_e(gp_t('ovr_k_captcha')) ?></dt><dd><?= gp_e(gp_t('ovr_rule_chal')) ?></dd>
+			<dt><?= gp_e(gp_t('ovr_allow')) ?></dt><dd><?= gp_e(gp_t('ovr_rule_allow')) ?></dd>
+			<dt><?= gp_e(gp_t('ovr_precedence_title')) ?></dt><dd><?= gp_e(gp_t('ovr_precedence')) ?></dd>
+		</dl>
+	</details>
+</section>
 
 <?= gp_filter_form_html('overrides', array(
 	'kind' => array('ovr_kind', 'is', gp_override_kinds(), 'flt_kind'),
@@ -99,7 +89,7 @@
 					<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 					<input type="hidden" name="identity" value="<?= gp_e($item['identity']) ?>">
 					<input type="hidden" name="from" value="list">
-					<button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit"
+					<button class="gp-btn gp-btn-danger gp-btn-sm" type="submit"
 						name="override" value="clear" aria-label="<?= gp_e(gp_t('ovr_clear') . ': ' . $item['identity']) ?>"><?= gp_e(gp_t('ovr_clear')) ?></button>
 				</form>
 				<?= gp_msg('ovr-' . gp_row_key($item['identity'])) ?>

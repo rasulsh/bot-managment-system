@@ -6274,7 +6274,11 @@ t_section('PR O1: plain words, grouped menu, design tokens');
 		&& strpos($side, 'href="index.php?r=overrides"') !== false && strpos($side, 'href="index.php?r=replay"') !== false && strpos($side, 'href="index.php?r=audit"') !== false);
 	t_ok('menu: "Never-check list" opens the Settings tab with the exemptions (index.php?r=settings#set-paths); "Your labels" is its own page (?r=labels)',
 		strpos($side, 'href="index.php?r=settings#set-paths" data-nav="exempt"') !== false && strpos($side, 'href="index.php?r=labels" data-nav="labels"') !== false);
-	t_ok('menu: the phone "More" sheet shows the same seven group headings and the same pages', substr_count($ha, 'class="gp-more-heading"') === 7 && substr_count($ha, 'data-more-item=') === 19);
+	// P5 (NAV-6, NAV-8): the sheet leaves out the four pages on the bar and Overview (all on the bar), My account first.
+	t_ok('menu: the phone "More" sheet holds the 15 pages that are not on the bar, My account first, under six group headings (Overview is all on the bar)',
+		substr_count($ha, 'class="gp-more-heading"') === 6 && substr_count($ha, 'data-more-item=') === 15 && substr_count($ha, 'data-bar-item=') === 4
+		&& preg_match('/<div class="gp-more-sheet" id="gp-more-sheet">\s*(<p class="gp-more-here"[^>]*>.*?<\/p>\s*)?<a class="gp-more-link[^"]*" href="index.php\?r=account" data-more-item="account"/s', $ha) === 1
+		&& strpos($ha, 'data-more-item="dashboard"') === false && strpos($ha, 'data-more-item="logs"') === false);
 	t_ok('layout: the first focusable element is the "Skip to content" link to <main id="main" tabindex="-1"> (RA-7)',
 		preg_match('/<body[^>]*>\s*<a class="gp-skip" href="#main">Skip to content<\/a>/', $ha) === 1 && strpos($ha, '<main class="gp-main" id="main" tabindex="-1">') !== false);
 	list($ho, $eo) = $lay('operator', 'labels');
@@ -6283,6 +6287,12 @@ t_section('PR O1: plain words, grouped menu, design tokens');
 	list($hd, $ed) = $lay('demo', 'dashboard');
 	preg_match_all('/data-nav="([a-z_]+)"/', $hd, $md);
 	t_ok('menu (Demo): only Dashboard and My account, under Overview and People (an empty group is left out)', !$ed && $md[1] === array('dashboard', 'account') && substr_count($hd, 'class="gp-nav-heading"') === 2);
+	t_ok('NAV-12: with three pages or fewer (Demo) every page is on the phone bar and there is no "More" sheet',
+		substr_count($hd, 'data-bar-item=') === 2 && strpos($hd, 'data-bar-item="account"') !== false && strpos($hd, '<details class="gp-bottom-more"') === false && strpos($hd, 'id="gp-more-sheet"') === false);
+	list($hs, $es) = $lay('admin', 'settings');
+	t_ok('NAV-8: on a page that is not on the bar (Settings) the sheet names it at the top and marks it in its group',
+		!$es && preg_match('/<div class="gp-more-sheet" id="gp-more-sheet">\s*<p class="gp-more-here" data-more-here>You are on: <strong>Settings<\/strong><\/p>/', $hs) === 1
+		&& strpos($hs, 'data-more-item="settings" aria-current="page"') !== false && strpos($ha, 'data-more-here') === false);
 	// Your labels: the list, newest first, with who / when the panel wrote it; Remove only for the administrator.
 	$gt = sys_get_temp_dir() . '/gp-gt-o1-' . getmypid() . '.txt';
 	file_put_contents($gt, "# hand-written\n203.0.113.7,1\n# panel: 2026-12-01 10:00 UTC admin\ndevABCDEF12,0\n# panel: 2026-12-02 11:00 UTC admin\n198.51.100.4,1\nbad line\n");

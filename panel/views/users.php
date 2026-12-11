@@ -13,16 +13,17 @@ $admins = 0;
 foreach ($users as $u) { if ($u['role'] === 'admin' && $u['enabled']) { $admins++; } }
 ?>
 
-<div>
-	<h1 class="gp-page-title"><?= gp_e(gp_t('usr_title')) ?></h1>
-	<p class="gp-page-sub"><?= gp_e(gp_t('usr_sub')) ?></p>
-</div>
+<?= gp_page_header(gp_t('usr_title'), array('sub' => gp_t('usr_sub'),
+	'actions_html' => gp_button(gp_t('usr_new'), 'secondary', array('href' => '#users-create', 'attrs' => array('data-users' => 'new'))))) ?>
 <?php if (!empty($state['readonly'])): ?><div class="gp-note gp-note-strong" role="alert"><?= gp_e(gp_t('usr_err_readonly')) ?></div><?php endif; ?>
 
+<?php // UX-12: the filter only where it helps: above about ten users, or while a filter is set. ?>
+<?php if ($all_count > GP_USERS_FILTER_FROM || $filter): ?>
 <?= gp_filter_form_html('users', array(
 	'role' => array('usr_role', 'is', $roles, 'flt_usr_role', 'select'),
 	'enabled' => array('usr_enabled', 'is', array('yes', 'no'), 'flt_usr_enabled', 'select'),
 	'q' => array('usr_username', 'has', array(), 'flt_usr_q')), $filter, gp_sort_hidden($sort)) ?>
+<?php endif; ?>
 
 <section class="gp-card" id="users-list">
 	<h2 class="gp-card-title"><?= gp_e(gp_t('usr_list')) ?> <span class="gp-card-sub"><?= gp_num(count($users)) ?> / <?= gp_num($all_count) ?></span></h2>
@@ -40,7 +41,10 @@ foreach ($users as $u) { if ($u['role'] === 'admin' && $u['enabled']) { $admins+
 			<td class="gp-mono" data-label="<?= gp_e(gp_t('usr_created')) ?>"><?= gp_e($fmt($u['created_at'])) ?><br><span class="gp-help"><?= gp_e($u['created_by']) ?></span></td>
 			<td class="gp-mono" data-label="<?= gp_e(gp_t('usr_last_login')) ?>"><?= gp_e($fmt($u['last_login_at'])) ?><?= $u['last_login_ip'] !== '' ? '<br><span class="gp-help gp-ltr">' . gp_e($u['last_login_ip']) . '</span>' : '' ?></td>
 			<td class="gp-td-act" data-label="<?= gp_e(gp_t('usr_actions')) ?>">
-				<?php // The role and Enable / Disable are two forms (ui-audit F-17): Disable used to send the changed role along and ignore it. ?>
+				<?php // UX-12: the actions of a row behind one "Manage" disclosure. The role and Enable / Disable are two forms (ui-audit F-17). ?>
+				<details class="gp-row-manage" data-users="manage">
+				<summary class="gp-btn gp-btn-ghost gp-btn-sm" aria-label="<?= gp_e(gp_t('usr_manage') . ': ' . $u['username']) ?>"><?= gp_e(gp_t('usr_manage')) ?></summary>
+				<div class="gp-row-manage-body">
 				<form method="post" action="index.php?r=users" style="display:flex;gap:.4rem;flex-wrap:wrap;align-items:center">
 					<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 					<input type="hidden" name="username" value="<?= gp_e($u['username']) ?>">
@@ -69,6 +73,8 @@ foreach ($users as $u) { if ($u['role'] === 'admin' && $u['enabled']) { $admins+
 					<input type="hidden" name="username" value="<?= gp_e($u['username']) ?>">
 					<button class="gp-btn gp-btn-danger gp-btn-sm" type="submit" name="do" value="delete" aria-label="<?= gp_e(gp_t('usr_delete') . ': ' . $u['username']) ?>"<?= $self ? ' disabled title="' . gp_e(gp_t('usr_err_self')) . '"' : '' ?>><?= gp_e(gp_t('usr_delete')) ?></button>
 				</form>
+				</div>
+				</details>
 				<?= gp_msg('usr-' . gp_row_key($u['username'])) ?>
 			</td>
 		</tr>
@@ -83,20 +89,17 @@ foreach ($users as $u) { if ($u['role'] === 'admin' && $u['enabled']) { $admins+
 	<h2 class="gp-card-title"><?= gp_e(gp_t('usr_create')) ?></h2>
 	<form method="post" action="index.php?r=users" class="gp-form" data-gp-form>
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
-		<?php $gp_fid = gp_fid(); ?><div class="gp-field">
-			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('usr_username')) ?></label><?= gp_tip('usr_username') ?></span>
+		<?php $gp_fid = gp_fid(); ob_start(); ?>
 			<input id="<?= gp_e($gp_fid) ?>" class="gp-input" type="text" name="username" pattern="[A-Za-z0-9._-]{3,32}" required autocomplete="off" spellcheck="false" dir="ltr" value="<?= gp_e(isset($create['username']) ? (string)$create['username'] : '') ?>">
-		</div>
-		<?php $gp_fid = gp_fid(); ?><div class="gp-field">
-			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('usr_role')) ?></label><?= gp_tip('usr_role') ?></span>
+		<?php $gp_ctl = ob_get_clean(); ?><?= gp_field($gp_fid, gp_t('usr_username'), $gp_ctl, array('tip' => 'usr_username')) ?>
+		<?php $gp_fid = gp_fid(); ob_start(); ?>
 			<select id="<?= gp_e($gp_fid) ?>" class="gp-input" name="role">
 				<?php foreach (array('operator', 'demo', 'admin') as $r): ?><option value="<?= gp_e($r) ?>"<?= isset($create['role']) && $create['role'] === $r ? ' selected' : '' ?>><?= gp_e(gp_users_role_label($r)) ?></option><?php endforeach; ?>
 			</select>
-		</div>
-		<?php $gp_fid = gp_fid(); ?><div class="gp-field">
-			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('usr_password')) ?></label><?= gp_tip('usr_password') ?></span>
+		<?php $gp_ctl = ob_get_clean(); ?><?= gp_field($gp_fid, gp_t('usr_role'), $gp_ctl, array('tip' => 'usr_role')) ?>
+		<?php $gp_fid = gp_fid(); ob_start(); ?>
 			<input id="<?= gp_e($gp_fid) ?>" class="gp-input" type="password" name="password" autocomplete="new-password" minlength="<?= (int)GP_USERS_MIN_PASSWORD ?>" required dir="ltr">
-		</div>
+		<?php $gp_ctl = ob_get_clean(); ?><?= gp_field($gp_fid, gp_t('usr_password'), $gp_ctl, array('tip' => 'usr_password')) ?>
 		<button class="gp-btn gp-btn-primary" type="submit" name="do" value="create"><?= gp_e(gp_t('usr_create_btn')) ?></button>
 	</form>
 	<?= gp_msg('users-create') ?>
@@ -116,14 +119,12 @@ foreach ($users as $u) { if ($u['role'] === 'admin' && $u['enabled']) { $admins+
 	<p class="gp-help"><?= gp_e(gp_t('usr_unlock_help')) ?></p>
 	<form method="post" action="index.php?r=users" class="gp-form">
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
-		<?php $gp_fid = gp_fid(); ?><div class="gp-field">
-			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('usr_unlock_user')) ?></label><?= gp_tip('usr_unlock_user') ?></span>
+		<?php $gp_fid = gp_fid(); ob_start(); ?>
 			<input id="<?= gp_e($gp_fid) ?>" class="gp-input" type="text" name="unlock_user" autocomplete="off" spellcheck="false" dir="ltr">
-		</div>
-		<?php $gp_fid = gp_fid(); ?><div class="gp-field">
-			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('usr_unlock_ip')) ?></label><?= gp_tip('usr_unlock_ip') ?></span>
+		<?php $gp_ctl = ob_get_clean(); ?><?= gp_field($gp_fid, gp_t('usr_unlock_user'), $gp_ctl, array('tip' => 'usr_unlock_user')) ?>
+		<?php $gp_fid = gp_fid(); ob_start(); ?>
 			<input id="<?= gp_e($gp_fid) ?>" class="gp-input" type="text" name="unlock_ip" autocomplete="off" spellcheck="false" dir="ltr">
-		</div>
+		<?php $gp_ctl = ob_get_clean(); ?><?= gp_field($gp_fid, gp_t('usr_unlock_ip'), $gp_ctl, array('tip' => 'usr_unlock_ip')) ?>
 		<label class="gp-check"><input type="checkbox" name="unlock_all" value="1"> <?= gp_e(gp_t('usr_unlock_all')) ?></label>
 		<button class="gp-btn gp-btn-ghost" type="submit" name="do" value="unlock"><?= gp_e(gp_t('usr_unlock_btn')) ?></button>
 	</form>

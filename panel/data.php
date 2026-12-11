@@ -202,7 +202,7 @@ function gp_asn_of_ip($ip) {
 
 // log_skip_ips as the panel reads it: the configured entries (addresses and CIDRs).
 function gp_log_skip_ips() {
-	$cfg = gv_cfg_load();
+	$cfg = gp_cfg();
 	return array_values(array_filter(array_map('strval', (array)($cfg['log_skip_ips'] ?? array())), 'strlen'));
 }
 
@@ -438,8 +438,13 @@ function gp_snapshot() {
 	if (!is_file($path)) { return null; }
 	$raw = @file_get_contents($path);
 	if ($raw === false || $raw === '') { return null; }
+	// PF-5: decoded once per request for the same contents.
+	static $memo = array('', null);
+	$mk = md5($raw);
+	if ($memo[0] === $mk) { return $memo[1]; }
 	$data = json_decode($raw, true);
-	return is_array($data) ? $data : null;
+	$memo = array($mk, is_array($data) ? $data : null);
+	return $memo[1];
 }
 
 // --------------------------------------------------------------------------
@@ -447,7 +452,7 @@ function gp_snapshot() {
 // --------------------------------------------------------------------------
 
 function gp_log_dir() {
-	$cfg = gv_cfg_load();
+	$cfg = gp_cfg();
 	return (string)$cfg['log_dir'];
 }
 
@@ -710,7 +715,7 @@ function gp_redis($reset = false) {
 		return false;
 	}
 	if ($conn !== false) { return $conn; }
-	$cfg = gv_cfg_load();
+	$cfg = gp_cfg();
 	// The panel asks for the truth, not the request path's cached "Redis is
 	// down", so it bypasses the circuit breaker (third argument).
 	$conn = gv_redis_connect($cfg['redis'], (string)$cfg['log_dir'], false);
@@ -721,7 +726,7 @@ function gp_redis($reset = false) {
 // currently open (Redis marked down) and the newest line of guard-errors.log.
 // Read straight from the files the guard writes - no Redis, no outbound calls.
 function gp_guard_health() {
-	$cfg = gv_cfg_load();
+	$cfg = gp_cfg();
 	$dir = rtrim((string)$cfg['log_dir'], '/\\');
 	$out = array('breaker' => false, 'last_error' => '');
 	$ttl = isset($cfg['redis']['breaker_ttl']) ? (int)$cfg['redis']['breaker_ttl'] : 5;
@@ -776,7 +781,7 @@ function gp_note_panel_prefix($script_name = null, $allow_cli = false) {
 	try {
 		$prefix = gp_panel_prefix_of($script_name === null ? (isset($_SERVER['SCRIPT_NAME']) ? (string)$_SERVER['SCRIPT_NAME'] : '') : $script_name);
 		if ($prefix === '') { return false; }
-		$cfg = gv_cfg_load();
+		$cfg = gp_cfg();
 		if ((string)$cfg['log_dir'] === '' || !is_dir((string)$cfg['log_dir'])) { return false; }
 		// .panel-prefix: the same prefix for the monitoring exclusions ("hide the panel's own requests", Dashboard / Live / Logs), whether or not
 		// the guard skips them; .panel-path (below) is what the GUARD reads, and only while log_skip_panel is on.
@@ -799,7 +804,7 @@ function gp_note_panel_prefix($script_name = null, $allow_cli = false) {
 // warnings: rotate_never, rotate_stale, rotate_failed, disk_low, over_cap.
 function gp_log_storage($now = null) {
 	$now = $now === null ? time() : (int)$now;
-	$cfg = gv_cfg_load();
+	$cfg = gp_cfg();
 	$dir = rtrim((string)$cfg['log_dir'], '/\\');
 	$out = array('dir' => $dir, 'total' => 0, 'today' => 0, 'live_files' => 0, 'archives' => 0,
 		'oldest' => '', 'free' => null, 'disk' => null, 'min_free_mb' => (int)$cfg['log_min_free_mb'],
@@ -938,7 +943,7 @@ function gp_job_status_read_light($job) {
 // The same forecast for the Settings page, from the file names and sizes alone (no marker file, no disk figures).
 function gp_log_projection($now = null) {
 	$now = $now === null ? time() : (int)$now;
-	$cfg = gv_cfg_load();
+	$cfg = gp_cfg();
 	$dir = rtrim((string)$cfg['log_dir'], '/\\');
 	$gz = array(); $plain = array();
 	foreach ((array)glob($dir . '/guard-*') as $file) {
@@ -975,7 +980,7 @@ function gp_bytes($n) {
 
 function gp_pipeline_status($now = null) {
 	$now = $now === null ? time() : (int)$now;
-	$cfg = gv_cfg_load();
+	$cfg = gp_cfg();
 	$dir = rtrim((string)$cfg['log_dir'], '/\\');
 	$out = array('verdict' => 'never', 'dir' => $dir, 'writable' => false, 'last_ts' => 0.0,
 		'last_age' => null, 'file' => '', 'bytes' => 0, 'days' => 0, 'killed' => false);
@@ -1035,7 +1040,7 @@ function gp_exposure_paths($docroot, array $paths) {
 }
 
 function gp_exposure_warning() {
-	$cfg = gv_cfg_load();
+	$cfg = gp_cfg();
 	$docroot = isset($_SERVER['DOCUMENT_ROOT']) ? (string)$_SERVER['DOCUMENT_ROOT'] : '';
 	return gp_exposure_paths($docroot, array(dirname(__DIR__), (string)$cfg['log_dir']));
 }
@@ -1044,7 +1049,7 @@ function gp_exposure_warning() {
 // Deliberately built field by field: the password and username are NEVER part
 // of this array, only whether authentication is configured.
 function gp_redis_info() {
-	$cfg = gv_cfg_load();
+	$cfg = gp_cfg();
 	$r = isset($cfg['redis']) && is_array($cfg['redis']) ? $cfg['redis'] : array();
 	$socket = isset($r['socket']) ? trim((string)$r['socket']) : '';
 	return array(

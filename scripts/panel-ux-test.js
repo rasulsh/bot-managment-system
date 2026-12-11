@@ -65,14 +65,19 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			const side = document.querySelector('.gp-sidenav');
 			return { vis: !!vis, items: items, sideVisible: !!side && getComputedStyle(side).display !== 'none', sideLinks: Array.prototype.slice.call(document.querySelectorAll('.gp-sidenav a')).map((a) => a.getAttribute('href')), sideKeys: Array.prototype.slice.call(document.querySelectorAll('.gp-sidenav a')).map((a) => a.getAttribute('data-nav')),
 				sideGroups: Array.prototype.slice.call(document.querySelectorAll('.gp-sidenav .gp-nav-heading')).map((h) => h.textContent.trim()), sheetGroups: Array.prototype.slice.call(document.querySelectorAll('.gp-more-sheet .gp-more-heading')).map((h) => h.textContent.trim()),
-				sheetLinks: Array.prototype.slice.call(document.querySelectorAll('.gp-more-sheet a')).map((a) => a.getAttribute('href')), vw: window.innerWidth };
+				sheetLinks: Array.prototype.slice.call(document.querySelectorAll('.gp-more-sheet a')).map((a) => a.getAttribute('href')), sheetKeys: Array.prototype.slice.call(document.querySelectorAll('.gp-more-sheet a')).map((a) => a.getAttribute('data-more-item')),
+				barKeys: Array.prototype.slice.call(document.querySelectorAll('.gp-bottomnav [data-bar-item]')).map((a) => a.getAttribute('data-bar-item')), vw: window.innerWidth };
 		});
 		if (v.phone) {
 			check(T('bottom bar: Dashboard, Live, Log, Decisions and More, in that order'), bar.vis && bar.items.map((i) => i.t.replace(/^\S+\s+/, '')).join('|') === 'Dashboard|Live|Log|Decisions|More', JSON.stringify(bar.items));
-			check(T('the sheet shows the same seven groups as the side menu'), JSON.stringify(bar.sheetGroups) === JSON.stringify(GROUPS), JSON.stringify(bar.sheetGroups));
+			// P5 (NAV-6, NAV-8): the sheet leaves out the four pages on the bar, lists My account first, then the side menu's groups that still
+			// hold a page (Overview is all on the bar), in the side menu's order.
+			check(T('the sheet shows the side menu\'s groups minus Overview (its only page is on the bar)'), JSON.stringify(bar.sheetGroups) === JSON.stringify(GROUPS.filter((g) => g !== 'Overview')), JSON.stringify(bar.sheetGroups));
 			check(T('bottom bar: every item is at least 40 px wide and 40 px high and inside the screen'), bar.items.length === 5 && bar.items.every((i) => i.w >= 40 && i.h >= 40 && i.r <= bar.vw + 1), JSON.stringify(bar.items));
 			check(T('the side menu is not shown on a phone, so the sheet is the only way to the other pages'), !bar.sideVisible && bar.sheetLinks.length > 0);
-			check(T('the sheet lists every page of the side menu, in the same order'), JSON.stringify(bar.sheetLinks) === JSON.stringify(bar.sideLinks) && bar.sheetLinks.length === MENU.length, JSON.stringify([bar.sheetLinks.length, bar.sideLinks.length]));
+			const sheetWant = ['account'].concat(MENU.filter((k) => k !== 'account' && bar.barKeys.indexOf(k) === -1));
+			check(T('NAV-6/NAV-8: the sheet lists My account first, then every page NOT on the bar, in the side menu\'s order; bar + sheet = the whole menu'),
+				JSON.stringify(bar.sheetKeys) === JSON.stringify(sheetWant) && bar.barKeys.length + bar.sheetKeys.length === MENU.length, JSON.stringify([bar.barKeys, bar.sheetKeys]));
 			await page.click('.gp-bottom-more > summary');
 			await page.waitForTimeout(150);
 			const sh = await page.evaluate(() => {
@@ -82,16 +87,18 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 					barTop: Math.round(document.querySelector('.gp-bottomnav').getBoundingClientRect().top), shown: getComputedStyle(s).display !== 'none' };
 			});
 			check(T('More opens the sheet; it is inside the screen, above the bar, with no horizontal page scroll'), sh.open && sh.shown && sh.left >= 0 && sh.right <= v.width + 1 && sh.bottom <= sh.barTop + 1 && sh.top >= 0 && sh.scroll <= 1, JSON.stringify(sh));
-			check(T('every entry of the sheet is at least 40 px high and inside the screen'), sh.links.length === MENU.length && sh.links.every((l) => l.h >= 40 && l.l >= 0 && l.r <= v.width + 1), JSON.stringify(sh.links.filter((l) => l.h < 40 || l.r > v.width)));
+			check(T('every entry of the sheet is at least 40 px high and inside the screen'), sh.links.length === MENU.length - 4 && sh.links.every((l) => l.h >= 40 && l.l >= 0 && l.r <= v.width + 1), JSON.stringify(sh.links.filter((l) => l.h < 40 || l.r > v.width)));
 			if (SHOTS) { await page.screenshot({ path: SHOTS + '/' + v.name + '-more-sheet.png' }); }
 			await page.keyboard.press('Escape');
 			check(T('Esc closes the sheet'), !(await page.evaluate(() => document.querySelector('[data-gp-more]').hasAttribute('open'))));
-			await page.click('.gp-bottom-more > summary'); await page.click('.gp-more-sheet a[data-more-item=live]');
+			await page.click('.gp-bottom-more > summary'); await page.click('.gp-more-sheet a[data-more-item=rules]');
 			await page.waitForLoadState('load');
-			check(T('Live traffic is reachable from the sheet'), /[?&]r=live/.test(page.url()) && (await page.locator('#live-form').count()) === 1, page.url());
+			check(T('Rules is reachable from the sheet'), /[?&]r=rules/.test(page.url()) && (await page.locator('#rules-list').count()) === 1, page.url());
 			check(T('after a page change the sheet is closed and More is marked active on a page that is not in the bar'), true);
 			await page.goto(ROOT + '?r=settings');
-			check(T('on a page outside the bar (Settings) More is the active item and the sheet marks Settings'), await page.evaluate(() => document.querySelector('.gp-bottom-more > summary').classList.contains('gp-nav-active') && document.querySelector('.gp-more-link[data-more-item=settings]').classList.contains('gp-nav-active')));
+			check(T('on a page outside the bar (Settings) More is the active item and the sheet marks Settings, and names it at the top (NAV-8)'), await page.evaluate(() => document.querySelector('.gp-bottom-more > summary').classList.contains('gp-nav-active') && document.querySelector('.gp-more-link[data-more-item=settings]').classList.contains('gp-nav-active')
+				&& document.querySelector('.gp-more-link[data-more-item=settings]').getAttribute('aria-current') === 'page' && /Settings/.test((document.querySelector('[data-more-here]') || {}).textContent || '')
+				&& document.querySelector('.gp-more-sheet').firstElementChild.hasAttribute('data-more-here')));
 		} else {
 			check(T('the side menu is shown and the bottom bar is not'), bar.sideVisible && !bar.vis && bar.sideLinks.length === MENU.length);
 			check(T('the side menu has seven groups with headings, the pages in the agreed order'), JSON.stringify(bar.sideGroups) === JSON.stringify(GROUPS) && JSON.stringify(bar.sideKeys) === JSON.stringify(MENU), JSON.stringify([bar.sideGroups, bar.sideKeys]));

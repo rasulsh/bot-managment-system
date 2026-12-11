@@ -55,11 +55,13 @@ function gp_override_ttl_fields($selected = 3600, $select_name = 'ttl', $compact
 
 // The four action buttons of the form (the value of name="override" is the kind).
 function gp_override_buttons($small = false) {
+	// One button scheme (ui-audit UX-3): Block is the page's main forward action (primary); Allow lowers protection (danger); Browser
+	// check and CAPTCHA are secondary. Allow-green and block-red stay on the badges.
 	$sz = $small ? ' gp-btn-sm' : '';
-	return '<button class="gp-btn gp-btn-primary' . $sz . '" type="submit" name="override" value="allow">' . gp_e(gp_t('id_allow')) . '</button>'
-		. '<button class="gp-btn gp-btn-danger' . $sz . '" type="submit" name="override" value="deny">' . gp_e(gp_t('id_deny')) . '</button>'
-		. '<button class="gp-btn gp-btn-info' . $sz . '" type="submit" name="override" value="challenge">' . gp_e(gp_t('id_challenge')) . '</button>'
-		. '<button class="gp-btn gp-btn-info' . $sz . '" type="submit" name="override" value="captcha">' . gp_e(gp_t('id_captcha')) . '</button>';
+	return '<button class="gp-btn gp-btn-primary' . $sz . '" type="submit" name="override" value="deny">' . gp_e(gp_t('id_deny')) . '</button>'
+		. '<button class="gp-btn gp-btn-ghost' . $sz . '" type="submit" name="override" value="challenge">' . gp_e(gp_t('id_challenge')) . '</button>'
+		. '<button class="gp-btn gp-btn-ghost' . $sz . '" type="submit" name="override" value="captcha">' . gp_e(gp_t('id_captcha')) . '</button>'
+		. '<button class="gp-btn gp-btn-danger' . $sz . '" type="submit" name="override" value="allow">' . gp_e(gp_t('id_allow')) . '</button>';
 }
 
 // Colour class and label of a kind (the word is always printed, never colour alone).

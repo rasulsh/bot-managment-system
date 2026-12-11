@@ -35,7 +35,7 @@ function gp_replay_severity($action) {
 // Read the slider values out of the request, typed and bounded.
 function gp_replay_params_from_request() {
 	$src = $_SERVER['REQUEST_METHOD'] === 'POST' ? $_POST : $_GET;
-	$cfg = gv_cfg_load();
+	$cfg = gp_cfg();
 	$out = array(
 		'hard_block_score' => isset($src['hard_block_score'])
 			? max(10, min(200, (int)$src['hard_block_score']))
@@ -99,7 +99,7 @@ function gp_replay_cfg(array $params) {
 // uses challenge_unsolved, for the same reason analyzer/labels.py does not:
 // that is the guard's own decision fed back as ground truth.
 function gp_replay_run(array $params) {
-	$base_cfg = gv_cfg_load();
+	$base_cfg = gp_cfg();
 	$baseline = array(
 		'signals' => array(
 			'reputation' => !empty($base_cfg['signals']['reputation']),

@@ -8,10 +8,7 @@ $p = $params;
 $r = is_array($result) ? $result : null;
 ?>
 
-<div>
-	<h1 class="gp-page-title"><?= gp_e(gp_t('rep_title')) ?></h1>
-	<p class="gp-page-sub"><?= gp_e(gp_t('rep_intro')) ?></p>
-</div>
+<?= gp_page_header(gp_t('rep_title'), array('sub' => gp_t('rep_intro'))) ?>
 
 <form method="get" action="index.php" class="gp-card gp-form">
 	<input type="hidden" name="r" value="replay">
@@ -25,15 +22,14 @@ $r = is_array($result) ? $result : null;
 				data-output="out-hbs">
 			<span class="gp-help"><?= gp_e(gp_t('help_hard_block_score')) ?></span>
 		</div>
-		<label class="gp-field">
-			<span class="gp-label"><?= gp_e(gp_t('rep_window')) ?></span>
-			<select class="gp-input" name="days">
+		<?php $gp_fid = gp_fid(); ob_start(); ?>
+			<select id="<?= gp_e($gp_fid) ?>" class="gp-input" name="days">
 				<?php foreach (array(1, 3, 7, 14) as $d): ?>
 				<option value="<?= (int)$d ?>" <?= ((int)$p['days'] === $d) ? 'selected' : '' ?>>
 					<?= gp_e(gp_plural($d, 'day')) ?></option>
 				<?php endforeach; ?>
 			</select>
-		</label>
+		<?php $gp_ctl = ob_get_clean(); ?><?= gp_field($gp_fid, gp_t('rep_window'), $gp_ctl) ?>
 		<div class="gp-field">
 			<span class="gp-label"><label for="rep-ml-weight">ml_weight</label> — <output id="out-mlw" class="gp-stat-val" for="rep-ml-weight"></output></span>
 			<input id="rep-ml-weight" class="gp-range" type="range" name="ml_weight" min="0" max="2" step="0.05"

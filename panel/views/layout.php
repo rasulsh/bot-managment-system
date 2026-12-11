@@ -146,26 +146,40 @@
 <?php if (!empty($user)): ?>
 <nav class="gp-bottomnav" aria-label="<?= gp_e(gp_t('app_sub')) ?>">
 	<?php
-	// The four most used pages, then "More": a sheet with EVERY page this role may open, in the order of the side menu (the side menu is
-	// not shown on a phone or a tablet). It is a <details>, so it opens without JavaScript; the script below only closes it again.
-	$gp_primary = array('dashboard', 'live', 'logs', 'overrides');
+	// The four most used pages, then "More": a sheet with the OTHER pages this role may open (NAV-8: the pages already on the bar are left
+	// out), My account first (NAV-6), then the side menu's groups in its order; the current page is named at the top of the sheet and
+	// marked in its group. With three pages or fewer (the Demo role) every page is on the bar and there is no "More" (NAV-12). The side
+	// menu is not shown on a phone or a tablet. The sheet is a <details>, so it opens without JavaScript; the script below only closes it.
+	$gp_primary = count($gp_nav) <= 3 ? array_keys($gp_nav) : array('dashboard', 'live', 'logs', 'overrides');
+	$gp_primary = array_values(array_filter($gp_primary, function ($k) use ($gp_nav) { return isset($gp_nav[$k]); }));
 	$gp_in_primary = in_array($route, $gp_primary, true);
+	$gp_sheet = array();
+	if (isset($gp_nav['account']) && !in_array('account', $gp_primary, true)) { $gp_sheet[''] = array('account' => $gp_nav['account']); }
+	foreach ($gp_menu as $gp_g => $gp_items) {
+		foreach ($gp_items as $gp_key => $gp_item) {
+			if ($gp_key === 'account' || in_array($gp_key, $gp_primary, true)) { continue; }
+			$gp_sheet[$gp_g][$gp_key] = $gp_item;
+		}
+	}
 	foreach ($gp_primary as $gp_key):
-		if (!isset($gp_nav[$gp_key])) { continue; }
 		$gp_active = ($route === $gp_key) ? ' gp-nav-active' : ''; ?>
-	<a class="gp-bottom-item<?= $gp_active ?>" href="index.php?r=<?= gp_e($gp_key) ?>"<?= $route === $gp_key ? ' aria-current="page"' : '' ?>>
+	<a class="gp-bottom-item<?= $gp_active ?>" href="<?= gp_e($gp_nav[$gp_key][3]) ?>"<?= $route === $gp_key ? ' aria-current="page"' : '' ?> data-bar-item="<?= gp_e($gp_key) ?>">
 		<span class="gp-nav-icon" aria-hidden="true"><?= $gp_nav[$gp_key][1] ?></span>
 		<?php $gp_short = gp_t($gp_nav[$gp_key][0] . '_short'); ?><span class="gp-bottom-label"><?= gp_e($gp_short !== $gp_nav[$gp_key][0] . '_short' ? $gp_short : gp_t($gp_nav[$gp_key][0])) ?></span>
 	</a>
 	<?php endforeach; ?>
+	<?php if ($gp_sheet): ?>
 	<details class="gp-bottom-more" data-gp-more>
 		<summary class="gp-bottom-item<?= $gp_in_primary ? '' : ' gp-nav-active' ?>" aria-label="<?= gp_e(gp_t('nav_more_all')) ?>">
 			<span class="gp-nav-icon" aria-hidden="true">&#8943;</span>
 			<span class="gp-bottom-label"><?= gp_e(gp_t('nav_more')) ?></span>
 		</summary>
 		<div class="gp-more-sheet" id="gp-more-sheet">
-			<?php foreach ($gp_menu as $gp_g => $gp_items): ?>
-			<p class="gp-more-heading"><?= gp_e(gp_t($gp_g)) ?></p>
+			<?php if (!$gp_in_primary && isset($gp_nav[$route])): ?>
+			<p class="gp-more-here" data-more-here><?= gp_e(gp_t('nav_more_here')) ?> <strong><?= gp_e(gp_t($gp_nav[$route][0])) ?></strong></p>
+			<?php endif; ?>
+			<?php foreach ($gp_sheet as $gp_g => $gp_items): ?>
+			<?php if ($gp_g !== ''): ?><p class="gp-more-heading"><?= gp_e(gp_t($gp_g)) ?></p><?php endif; ?>
 			<?php foreach ($gp_items as $gp_key => $gp_item):
 				$gp_active = ($route === $gp_key) ? ' gp-nav-active' : ''; ?>
 			<a class="gp-more-link<?= $gp_active ?>" href="<?= gp_e($gp_item[3]) ?>" data-more-item="<?= gp_e($gp_key) ?>"<?= $route === $gp_key ? ' aria-current="page"' : '' ?>>
@@ -175,6 +189,7 @@
 			<?php endforeach; endforeach; ?>
 		</div>
 	</details>
+	<?php endif; ?>
 </nav>
 <?php endif; ?>
 
@@ -550,7 +565,7 @@
 			if (e.key !== 'Escape') { return; }
 			closeAll(null);
 			tips.forEach(function (t) { t.classList.add('gp-esc'); });
-			if (document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('gp-tip-btn')) { document.activeElement.blur(); }
+			// RA-17: the bubble hides (gp-esc) and focus STAYS on the help button; blurring it dropped focus to <body>.
 		});
 	})();
 	// "Share link": copy the absolute filter URL; without clipboard access the link

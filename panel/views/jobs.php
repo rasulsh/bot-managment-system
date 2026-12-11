@@ -10,10 +10,13 @@ $cron = isset($cron) && is_array($cron) ? $cron : array('mode' => 'none', 'repor
 $queue = isset($queue) && is_array($queue) ? $queue : array('length' => 0, 'oldest_age' => null, 'stuck' => false, 'redis' => false);
 $cron_lines = isset($cron_lines) && is_array($cron_lines) ? $cron_lines : array();
 ?>
-<div>
-	<h1 class="gp-page-title"><?= gp_e(gp_t('job_title')) ?></h1>
-	<p class="gp-page-sub"><?= gp_e(gp_t('job_needs_worker')) ?></p>
-</div>
+<?php if ($detail !== '' && isset($health[$detail])): ?>
+<?= gp_page_header(gp_job_name($detail), array('crumbs' => array(array(gp_t('job_title'), 'index.php?r=jobs'), array(gp_job_name($detail), '')),
+	'sub' => gp_t('job_detail_sub'), 'meta_html' => '<span class="gp-tech">' . gp_e($detail) . '</span>',
+	'actions_html' => gp_button(gp_t('job_back'), 'secondary', array('href' => 'index.php?r=jobs', 'size' => 'sm')))) ?>
+<?php else: ?>
+<?= gp_page_header(gp_t('job_title'), array('sub' => gp_t('job_sub'), 'meta_html' => gp_e(gp_t('job_needs_worker')))) ?>
+<?php endif; ?>
 
 <?php if (!$redis_up): ?>
 <div class="gp-note gp-note-strong"><?= gp_e(gp_t('job_needs_redis')) ?></div>
@@ -24,9 +27,9 @@ $cron_lines = isset($cron_lines) && is_array($cron_lines) ? $cron_lines : array(
 
 <?php /* ---------------------------------------------------- detail of one job */ ?>
 <?php if ($detail !== '' && isset($health[$detail])): $h = $health[$detail]; ?>
-<div class="gp-card" id="job-detail">
-	<div class="gp-card-title"><span><?= gp_job_name_html($detail) ?></span>
-		<?php $jst = gp_dash_job_state($detail, $h, $cron); ?><span class="gp-badge <?= gp_job_badge($jst) ?>"><?= gp_e(gp_t('job_s_' . $jst)) ?></span></div>
+<section class="gp-card" id="job-detail" aria-labelledby="job-detail-h">
+	<h2 class="gp-card-title" id="job-detail-h"><span><?= gp_job_name_html($detail) ?></span>
+		<?php $jst = gp_dash_job_state($detail, $h, $cron); ?><span class="gp-badge <?= gp_job_badge($jst) ?>"><?= gp_e(gp_t('job_s_' . $jst)) ?></span></h2>
 	<dl class="gp-props">
 		<div class="gp-prop"><dt class="gp-prop-name"><?= gp_e(gp_t('job_c_success')) ?></dt><dd class="gp-prop-val"><?= $h['last_success'] > 0 ? gp_e(gmdate('Y-m-d H:i:s', $h['last_success'])) . ' UTC (' . gp_e(gp_age($h['last_success'])) . ' ' . gp_e(gp_t('ago')) . ')' : '—' ?></dd></div>
 		<div class="gp-prop"><dt class="gp-prop-name"><?= gp_e(gp_t('job_c_failure')) ?></dt><dd class="gp-prop-val"><?= $h['last_failure'] > 0 ? gp_e(gmdate('Y-m-d H:i:s', $h['last_failure'])) . ' UTC (' . gp_e(gp_age($h['last_failure'])) . ' ' . gp_e(gp_t('ago')) . ')' : '—' ?></dd></div>
@@ -67,7 +70,8 @@ $cron_lines = isset($cron_lines) && is_array($cron_lines) ? $cron_lines : array(
 			<td class="gp-mono"><?= gp_e((string)($r['duration'] ?? '')) ?> s</td><td class="gp-mono gp-ltr"><?= gp_e((string)($r['error'] ?? '')) ?></td></tr>
 		<?php endforeach; ?></tbody></table></div>
 	<?php endif; ?>
-</div>
+	<p><a href="index.php?r=jobs" data-job-back>&larr; <?= gp_e(gp_t('job_back')) ?></a></p>
+</section>
 <?php endif; ?>
 
 <?php /* ---------------------------------------------------- health table */ ?>
@@ -106,7 +110,7 @@ $cron_lines = isset($cron_lines) && is_array($cron_lines) ? $cron_lines : array(
 	<?php else: ?>
 	<p class="gp-help"><?= gp_e(gp_t('cron_source_' . $cron['mode'])) ?><?= (in_array($cron['mode'], array('file', 'cache'), true) && $cron['age'] !== null) ? ' (' . gp_e(gp_age(time() - (int)$cron['age'])) . ' ' . gp_e(gp_t('ago')) . ')' : '' ?></p>
 	<div class="gp-table-wrap"><table class="gp-table">
-		<thead><tr><th><?= gp_e(gp_t('job_c_job')) ?></th><th><?= gp_e(gp_t('job_c_state')) ?></th><th><?= gp_e(gp_t('cron_c_schedule')) ?></th><th></th></tr></thead>
+		<thead><tr><th><?= gp_e(gp_t('job_c_job')) ?></th><th><?= gp_e(gp_t('job_c_state')) ?></th><th><?= gp_e(gp_t('cron_c_schedule')) ?></th><th><?= gp_e(gp_t('cron_c_message')) ?></th></tr></thead>
 		<tbody><?php foreach ($cron['report']['jobs'] as $cj): ?>
 		<tr><td><?= gp_job_name_html($cj['job']) ?></td>
 			<td><span class="gp-badge <?= ($cj['severity'] ?? 'ok') === 'ok' ? 'gp-badge-on' : (($cj['severity'] ?? '') === 'critical' ? 'gp-badge-bad' : (($cj['severity'] ?? '') === 'warning' ? 'gp-badge-warn' : 'gp-badge-off')) ?>"><?= gp_e(gp_t('cron_s_' . $cj['state'])) ?></span></td>
@@ -178,25 +182,26 @@ $cron_lines = isset($cron_lines) && is_array($cron_lines) ? $cron_lines : array(
 	<p class="gp-help"><?= gp_e(gp_t('job_queue_len')) ?>: <span class="gp-mono"><?= gp_num((int)$queue['length']) ?></span><?= $queue['oldest_age'] !== null ? ' · ' . gp_e(gp_t('job_oldest')) . ': ' . gp_e(gp_age(time() - (int)$queue['oldest_age'])) : '' ?></p>
 </div>
 
-<div class="gp-card">
-	<div class="gp-card-title"><?= gp_e(gp_t('job_type')) ?></div>
+<section class="gp-card" id="job-start" aria-labelledby="job-start-h">
+	<h2 class="gp-card-title" id="job-start-h"><?= gp_e(gp_t('job_start_title')) ?></h2>
+	<p class="gp-help"><?= gp_e(gp_t('job_start_help')) ?></p>
 	<form method="post" action="index.php?r=jobs">
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 		<div class="gp-row-head">
 			<?php foreach (array('verify', 'nightly', 'snapshot', 'geo_compile') as $type): ?>
 			<button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit"
-				name="job" value="<?= gp_e($type) ?>"><?= gp_e($type) ?></button>
+				name="job" value="<?= gp_e($type) ?>" data-job-start><?= gp_job_name_html($type) ?></button>
 			<?php endforeach; ?>
 		</div>
 	</form>
 	<?= gp_msg('jobs-start') ?>
-</div>
+</section>
 
-<div class="gp-card">
-	<div class="gp-card-title">
-		<?= gp_e(gp_t('job_title')) ?>
+<section class="gp-card" id="job-recent" aria-labelledby="job-recent-h">
+	<h2 class="gp-card-title" id="job-recent-h">
+		<?= gp_e(gp_t('job_recent')) ?>
 		<span class="gp-card-sub"><?= gp_num(count($jobs)) ?></span>
-	</div>
+	</h2>
 	<?php if (!$jobs): ?>
 		<p class="gp-help"><?= gp_e(gp_t('no_results')) ?></p>
 	<?php else: ?>
@@ -211,7 +216,7 @@ $cron_lines = isset($cron_lines) && is_array($cron_lines) ? $cron_lines : array(
 		<div class="gp-row">
 			<div class="gp-row-head">
 				<span class="gp-badge <?= $badge ?>"><?= gp_e(gp_t($label)) ?></span>
-				<span class="gp-mono"><?= gp_e($job['type'] ?? '') ?></span>
+				<span><?= gp_job_name_html((string)($job['type'] ?? '')) ?></span>
 				<span class="gp-mono gp-ltr"><?= gp_e($job['id'] ?? '') ?></span>
 				<span class="gp-mono" style="margin-inline-start:auto">
 					<?= gp_e(gp_num_raw(date('m-d H:i:s', (int)($job['requested_at'] ?? 0)))) ?></span>
@@ -231,4 +236,4 @@ $cron_lines = isset($cron_lines) && is_array($cron_lines) ? $cron_lines : array(
 		<?php endforeach; ?>
 	</div>
 	<?php endif; ?>
-</div>
+</section>

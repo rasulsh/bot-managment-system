@@ -3,10 +3,7 @@
 // Variable: me (the signed-in user's record, no hash).
 $when = $me['last_login_at'] > 0 ? date('Y-m-d H:i', (int)$me['last_login_at']) : '';
 ?>
-<div>
-	<h1 class="gp-page-title"><?= gp_e(gp_t('acc_title')) ?></h1>
-	<p class="gp-page-sub"><?= gp_e(gp_t('acc_sub')) ?></p>
-</div>
+<?= gp_page_header(gp_t('acc_title'), array('sub' => gp_t('acc_sub'))) ?>
 
 <section class="gp-card">
 	<div class="gp-stat-row"><span class="gp-stat-key"><?= gp_e(gp_t('usr_username')) ?></span><span class="gp-stat-val gp-mono"><?= gp_e($me['username']) ?></span></div>
@@ -18,20 +15,12 @@ $when = $me['last_login_at'] > 0 ? date('Y-m-d H:i', (int)$me['last_login_at']) 
 	<h2 class="gp-card-title"><?= gp_e(gp_t('acc_password')) ?></h2>
 	<form method="post" action="index.php?r=account" class="gp-form" data-allow>
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
-		<?php $gp_fid = gp_fid(); ?><div class="gp-field">
-			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('acc_current')) ?></label><?= gp_tip('acc_current') ?></span>
-			<input id="<?= gp_e($gp_fid) ?>" class="gp-input" type="password" name="current" autocomplete="current-password" required dir="ltr">
-		</div>
-		<?php $gp_fid = gp_fid(); ?><div class="gp-field">
-			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('acc_new')) ?></label><?= gp_tip('acc_new') ?></span>
-			<input id="<?= gp_e($gp_fid) ?>" class="gp-input" type="password" name="new" autocomplete="new-password" minlength="<?= (int)GP_USERS_MIN_PASSWORD ?>" required dir="ltr">
-		</div>
-		<label class="gp-field">
-			<span class="gp-label"><?= gp_e(gp_t('acc_repeat')) ?></span>
-			<input class="gp-input" type="password" name="repeat" autocomplete="new-password" minlength="<?= (int)GP_USERS_MIN_PASSWORD ?>" required dir="ltr">
-		</label>
+		<?php $f1 = gp_fid(); $f2 = gp_fid(); $f3 = gp_fid(); ?>
+		<?= gp_field($f1, gp_t('acc_current'), '<input id="' . gp_e($f1) . '" class="gp-input" type="password" name="current" autocomplete="current-password" required dir="ltr">', array('tip' => 'acc_current')) ?>
+		<?= gp_field($f2, gp_t('acc_new'), '<input id="' . gp_e($f2) . '" class="gp-input" type="password" name="new" autocomplete="new-password" minlength="' . (int)GP_USERS_MIN_PASSWORD . '" required dir="ltr">', array('tip' => 'acc_new')) ?>
+		<?= gp_field($f3, gp_t('acc_repeat'), '<input id="' . gp_e($f3) . '" class="gp-input" type="password" name="repeat" autocomplete="new-password" minlength="' . (int)GP_USERS_MIN_PASSWORD . '" required dir="ltr">') ?>
 		<p class="gp-help"><?= gp_e(gp_t('acc_help')) ?></p>
-		<button class="gp-btn gp-btn-primary" type="submit" name="do" value="password"><?= gp_e(gp_t('acc_change')) ?></button>
+		<?= gp_button(gp_t('acc_change'), 'primary', array('name' => 'do', 'value' => 'password')) ?>
 	</form>
 	<?= gp_msg('account-password') ?>
 </section>

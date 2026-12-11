@@ -20,6 +20,23 @@ if (!defined('GV_NO_AUTORUN')) { define('GV_NO_AUTORUN', 1); }
 
 require_once __DIR__ . '/../guard/guard.php';
 
+// PF-5 (Round 8 P5, 2026.11.55): the panel asks for the configuration many times in one request (23 times for the dashboard). gp_cfg()
+// is gv_cfg_load() remembered for the rest of the request, keyed on the paths AND the contents of the two files it reads (the PHP config
+// and the JSON overlay), so a save earlier in the same request, or a test that rewrites a file, is seen at once. The guard's own
+// gv_cfg_load() is not changed: the guard's request path stays as it is.
+function gp_cfg() {
+	static $memo = array();
+	$php = getenv('GV_CONFIG');
+	if (!is_string($php) || $php === '' || !is_file($php)) { $php = dirname(__DIR__) . '/guard/config.php'; }
+	$ovl = gv_overlay_path();
+	$key = $php . "\0" . md5((string)@file_get_contents($php)) . "\0" . $ovl . "\0" . (is_file($ovl) ? md5((string)@file_get_contents($ovl)) : '-');
+	if (!isset($memo[$key])) {
+		if (count($memo) >= 8) { $memo = array(); }                 // a long test run: keep it small
+		$memo[$key] = gv_cfg_load();
+	}
+	return $memo[$key];
+}
+
 function gp_audit_path() {
 	// GV_AUDIT lets the test harness keep the trail out of the working tree, like GV_CONFIG.
 	$env = getenv('GV_AUDIT');
@@ -189,7 +206,7 @@ function gp_analyzer_defaults() {
 // The effective configuration as the panel shows it: the guard's, plus the
 // analyzer block (defaults under whatever the overlay sets).
 function gp_effective_config() {
-	$cfg = gv_cfg_load();
+	$cfg = gp_cfg();
 	$cfg['analyzer'] = array_merge(gp_analyzer_defaults(),
 		isset($cfg['analyzer']) && is_array($cfg['analyzer']) ? $cfg['analyzer'] : array());
 	$cfg['monitor'] = gv_monitor_cfg($cfg);                    // the monitoring exclusions: defaults under what the overlay sets
@@ -656,7 +673,7 @@ function gp_overlay_file_save($text, $base_hash, $actor, $client_ip) {
 // identity gates, or trained before them on an ungrouped split). Switching it off, or keeping it as it is, is never refused.
 function gp_clf_switch_refused(array $values) {
 	if (!array_key_exists('signals.clf', $values) || $values['signals.clf'] !== true) { return false; }
-	$cfg = gv_cfg_load();
+	$cfg = gp_cfg();
 	if (!empty($cfg['signals']['clf'])) { return false; }
 	if (!function_exists('gp_clf_live_eligible')) { require_once __DIR__ . '/jobs.php'; }
 	list($ok, ) = gp_clf_live_eligible();

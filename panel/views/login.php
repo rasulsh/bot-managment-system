@@ -9,22 +9,22 @@
 			<small><?= gp_e(gp_t('app_sub')) ?></small>
 		</div>
 
+		<h1 class="gp-login-title"><?= gp_e(gp_t('login_title')) ?></h1>
+
 		<?php if (($login_msg ?? '') !== ''): ?>
 		<div class="gp-flash gp-flash-error gp-login-msg" role="alert"><?= gp_e($login_msg) ?></div>
 		<?php endif; ?>
 
 		<form method="post" action="index.php?r=login" class="gp-form">
 			<input type="hidden" name="csrf" value="<?= gp_e($login_csrf ?? '') ?>">
-			<label class="gp-field">
-				<span class="gp-label"><?= gp_e(gp_t('login_user')) ?></span>
-				<input class="gp-input" type="text" name="username" autocomplete="username"
+			<?php $gp_fid = gp_fid(); ob_start(); ?>
+				<input id="<?= gp_e($gp_fid) ?>" class="gp-input" type="text" name="username" autocomplete="username"
 					required<?= $login_failed ? '' : ' autofocus' ?> dir="ltr" value="<?= gp_e($login_user ?? '') ?>">
-			</label>
-			<label class="gp-field">
-				<span class="gp-label"><?= gp_e(gp_t('login_pass')) ?></span>
-				<input class="gp-input" type="password" name="password"
+			<?php $gp_ctl = ob_get_clean(); ?><?= gp_field($gp_fid, gp_t('login_user'), $gp_ctl) ?>
+			<?php $gp_fid = gp_fid(); ob_start(); ?>
+				<input id="<?= gp_e($gp_fid) ?>" class="gp-input" type="password" name="password"
 					autocomplete="current-password" required<?= $login_failed ? ' autofocus' : '' ?> dir="ltr">
-			</label>
+			<?php $gp_ctl = ob_get_clean(); ?><?= gp_field($gp_fid, gp_t('login_pass'), $gp_ctl) ?>
 			<button class="gp-btn gp-btn-primary gp-btn-block" type="submit">
 				<?= gp_e(gp_t('login_submit')) ?>
 			</button>

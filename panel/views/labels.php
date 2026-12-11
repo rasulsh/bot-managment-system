@@ -7,10 +7,7 @@ $can_edit = gp_acl_allows($role ?? '', 'labels', 'POST');
 $bots = 0;
 foreach ($entries as $e) { if ($e[1] === 1) { $bots++; } }
 ?>
-<div>
-	<h1 class="gp-page-title"><?= gp_e(gp_t('nav_labels')) ?></h1>
-	<p class="gp-page-sub"><?= gp_e(gp_t('labels_sub')) ?> <span class="gp-tech">ground_truth_path · analyzer/ground-truth.txt</span></p>
-</div>
+<?= gp_page_header(gp_t('nav_labels'), array('sub' => gp_t('labels_sub'), 'meta_html' => '<span class="gp-tech">ground_truth_path · analyzer/ground-truth.txt</span>')) ?>
 
 <?= gp_msg('labels') ?>
 

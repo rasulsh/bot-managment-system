@@ -502,7 +502,7 @@ function gp_data_probe_fetch($host, $path, $https) {
 // Gather every input the alerts need. Live reads only; each is small.
 function gp_health_inputs($now = null) {
 	$now = $now === null ? time() : (int)$now;
-	$cfg = gv_cfg_load();
+	$cfg = gp_cfg();
 	$rs = gp_rules_state();
 	$snap = gp_snapshot();
 	$def = gp_degraded_recent(900, $now);

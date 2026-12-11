@@ -26,6 +26,8 @@ if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 
 define('GP_USERS_FORMAT', 1);
 define('GP_USERS_MIN_PASSWORD', 12);
+// The Users page shows its filter only above this many users (ui-audit UX-12): a short list needs none.
+define('GP_USERS_FILTER_FROM', 10);
 define('GP_USERS_MAX_PASSWORD', 256);
 
 function gp_users_roles() { return array('admin', 'operator', 'demo'); }
