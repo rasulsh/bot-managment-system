@@ -6867,9 +6867,11 @@ t_ok('FL-13 Live: the refresh interval and rows kept are remembered in this brow
 	strpos($p3lsrc, "localStorage.setItem('gp_live_' + k") !== false && strpos($p3lsrc, "['interval_s', 'keep'].forEach") !== false && strpos($p3lsrc, "gp_t('live_gz_note')") !== false);
 list($p3lvh, $p3lve) = $p2v('live', array('req' => array('filter' => array('act' => array('v' => array('403'), 'not' => false), 'esc_min' => 5), 'mode' => 'live', 'minutes' => 5, 'show' => array(), 'hide' => true),
 	'dates' => array(), 'pipeline' => null, 'role' => 'operator', 'route' => 'live', 'user' => 'layout-op'));
-t_ok('Live: the same bar (id live-form, Apply live-apply, Pause / Clear / Export outside the drawer), the effective score field, saved filters for the operator',
+// 2026.11.57 (P7): Pause sits in the slim bar before the filter panel, and Live has no phone drawer (the panel itself folds away).
+t_ok('Live: the same bar (id live-form, Apply live-apply, Pause in the slim bar outside the filter panel), the effective score field, saved filters for the operator',
 	!$p3lve && strpos($p3lvh, 'id="live-form"') !== false && strpos($p3lvh, 'id="live-apply" data-fbar-apply') !== false && strpos($p3lvh, 'name="esc_min" value="5"') !== false
-	&& strpos($p3lvh, 'id="sf-live"') !== false && strpos($p3lvh, 'id="live-pause"') > strpos($p3lvh, 'data-fbar-open') && strpos($p3lvh, '"rangeOps"') !== false);
+	&& strpos($p3lvh, 'id="sf-live"') !== false && strpos($p3lvh, 'id="live-pause"') !== false && strpos($p3lvh, 'id="live-pause"') < strpos($p3lvh, 'id="live-ctl-panel"')
+	&& strpos($p3lvh, 'data-fbar-open') === false && strpos($p3lvh, '"rangeOps"') !== false);
 
 // ---------------------------------------------------------------------------------------------------------------------------
 t_section('Round 8 P4: tables, on-demand Request log details (D5), sort= (D7), dashboard (2026.11.54)');
@@ -7309,6 +7311,97 @@ t_section('P6: the panel reads the analyzer directory GV_ANALYZER_DIR names (tes
 	t_ok('the suites that run on a copy of the tree copy only what git ships (lib-treecopy.sh: tracked and new files, never git-ignored state)',
 		$copies && strpos($tc, 'git ls-files -z --cached --others --exclude-standard') !== false);
 })();
+
+// --------------------------------------------------------------------------
+t_section('Round 8 P7: Live traffic controls, the Route / query column, readable paths (2026.11.57)');
+// gp_url_show: valid UTF-8 is decoded one character at a time; broken bytes, controls and bidi / invisible marks keep their %XX form.
+$p7v = array(
+	'/%D8%B3%D9%84%D8%A7%D9%85/x' => '/سلام/x', '%2Fp%20q' => '/p q', 'a+b%2B' => 'a+b+', 'plain/path' => 'plain/path',
+	'%E2%80%AEevil' => '%E2%80%AEevil', '%E2%80%8Fx%E2%81%A6' => '%E2%80%8Fx%E2%81%A6', '%EF%BB%BF' => '%EF%BB%BF', '%D8%9C' => '%D8%9C',
+	'a%00b%0A%7F' => 'a%00b%0A%7F', '%C2%85' => '%C2%85', '%D8%B3%D9' => 'س%D9', '%C0%AF' => '%C0%AF', '%ED%A0%80' => '%ED%A0%80', '%F4%90%80%80' => '%F4%90%80%80',
+	'%ZZ%41' => '%ZZA', '%E2%80%8C' => "\u{200C}", '%F0%9F%98%80' => "\u{1F600}", '%3Cb%3E' => '<b>', '%' => '%', '%4' => '%4');
+$p7bad = array();
+foreach ($p7v as $in => $want) { if (gp_url_show($in) !== $want) { $p7bad[] = $in . ' => ' . gp_url_show($in); } }
+t_ok('readable paths: %XX that spells UTF-8 is decoded (Persian, "/", space, emoji, ZWNJ); broken bytes, overlong forms, surrogates, controls (C0, DEL, C1) and bidi / invisible marks (RLO, RLM, LRI, BOM, ALM) stay encoded; "+" stays',
+	$p7bad === array(), implode(' | ', $p7bad));
+t_ok('readable paths: the decoder needs no mbstring (validated bytes are copied) and the Live script mirrors the same rules',
+	strpos((string)file_get_contents(__DIR__ . '/../panel/ui.php'), 'mb_chr') === false
+	&& strpos((string)file_get_contents(__DIR__ . '/../panel/views/live.php'), 'function urlShow(') !== false);
+// gp_route_query: route / _route_ on / and /index.php only.
+$p7rq = array(
+	array('/index.php', 'route=newcheckout%2Fpayment%2Fconfirm&order_id=12&lang=fa', array('newcheckout/payment/confirm', 'order_id=12&lang=fa')),
+	array('/', 'a=1&_route_=%D9%85%D8%AD%D8%B5%D9%88%D9%84%D8%A7%D8%AA', array('محصولات', 'a=1')),
+	array('/', 'route=&x=1', array('route=&x=1', '')),
+	array('/index.php', 'route=a/b', array('a/b', '')),
+	array('/shop', 'route=a&q=%D8%B3', array('route=a&q=س', '')),
+	array('/index.phpx', 'route=a', array('route=a', '')),
+	array('/', 'q=1', array('q=1', '')),
+	array('/', '', array('', '')));
+$p7rbad = array();
+foreach ($p7rq as $c) { $r = gp_route_query($c[0], $c[1]); if (array($r[0], $r[1]) !== $c[2] || ($c[1] !== '' && $r[2] !== gp_url_show($c[1]))) { $p7rbad[] = $c[0] . '?' . $c[1] . ' => ' . json_encode($r, JSON_UNESCAPED_UNICODE); } }
+t_ok('Route / query: for exactly / and /index.php the first non-empty route or _route_ comes first and the rest after it; any other path (or an empty route) shows the query; the hover text is the whole decoded query',
+	$p7rbad === array(), implode(' | ', $p7rbad));
+$p7h = gp_route_query_html('/index.php', 'route=%3Cimg%20src%3Dx%3E&x=%22%3E%3Cscript%3E');
+t_ok('Route / query cell: a button (title, accessible name, aria-expanded) with the route and the muted rest, every value escaped; an empty query is a dash with a name',
+	strpos($p7h, '<button type="button" class="gp-rq" data-gp-wrap title="route=&lt;img src=x&gt;&amp;x=&quot;&gt;&lt;script&gt;"') === 0
+	&& strpos($p7h, '<span class="gp-rq-main">&lt;img src=x&gt;</span> <span class="gp-rq-rest">x=&quot;&gt;&lt;script&gt;</span>') !== false
+	&& strpos($p7h, '<img') === false && strpos($p7h, '<script') === false && strpos($p7h, 'aria-expanded="false"') !== false
+	&& gp_route_query_html('/a', '') === '<span class="gp-log-none" aria-label="' . gp_e(gp_t('logs_rq_none')) . '">&mdash;</span>');
+$p7lay = (string)file_get_contents(__DIR__ . '/../panel/views/layout.php');
+t_ok('Route / query cell: a tap or Enter shows the whole value (the layout script toggles aria-expanded; the click does not reach the Live row behind it)',
+	strpos($p7lay, "closest('[data-gp-wrap]')") !== false && strpos($p7lay, 'e.stopPropagation()') !== false);
+// The Request log: the new column after Request, the decoded path in the table, the raw values in Details.
+list($p7lh, $p7le) = $p2v('logs', array('filter' => array('date' => '20200102'), 'rows' => array(
+		array('ts' => 1577934000, 'rid' => 'r-p7', '_s' => 0, 'ip' => '203.0.113.7', 'm' => 'GET', 'p' => '/%D8%AC%D8%B3%D8%AA', 'q' => 'q=%D8%B3&page=2', 'esc' => 12, 'ua' => 'UA', '_out' => null),
+		array('ts' => 1577934001, 'rid' => 'r-p7b', '_s' => 99, 'ip' => '203.0.113.8', 'm' => 'GET', 'p' => '/index.php', 'q' => 'route=a%2Fb&x=%3Cs%3E', 'esc' => 0, '_out' => null),
+		array('ts' => 1577934002, 'rid' => 'r-p7c', '_s' => 199, 'ip' => '203.0.113.9', 'm' => 'GET', 'p' => '/x%E2%80%AE<b>', 'q' => '', 'esc' => 0, '_out' => null)),
+	'meta' => array('file' => 'guard-20200102.jsonl', 'scanned_lines' => 3, 'scanned_bytes' => 9, 'capped' => false, 'exists' => true, 'gz' => false,
+		'older_pos' => null, 'newer_pos' => null, 'hidden' => 0, 'hidden_by' => array(), 'from' => 1, 'to' => 3, 'total' => 3, 'filtered_total' => 3),
+	'size' => 50, 'hide' => true, 'jump' => '', 'dates' => array('20200102'), 'route' => 'logs', 'user' => 'tester', 'role' => 'operator'));
+$p7hd = strpos($p7lh, '>' . gp_t('logs_rq') . '</span>');
+t_ok('Request log: a "Route / query" column header right after Request, 8 columns (aria-colspan), and a labelled cell in every row',
+	!$p7le && $p7hd !== false && $p7hd > strpos($p7lh, '>' . gp_t('logs_request') . '</span>') && $p7hd < strpos($p7lh, '>' . gp_t('logs_ip') . '</span>')
+	&& substr_count($p7lh, 'class="gp-log-rq gp-ltr" role="cell"') === 3 && strpos($p7lh, 'aria-colspan="7"') === false && strpos($p7lh, 'aria-colspan="8"') !== false);
+t_ok('Request log: the path is shown decoded ("/جست"), the route and query decoded and escaped, a bidi mark and markup in a path stay inert ("%E2%80%AE&lt;b&gt;")',
+	strpos($p7lh, '/جست') !== false && strpos($p7lh, '<span class="gp-rq-main">q=س&amp;page=2</span>') !== false
+	&& strpos($p7lh, '<span class="gp-rq-main">a/b</span> <span class="gp-rq-rest">x=&lt;s&gt;</span>') !== false
+	&& strpos($p7lh, '/x%E2%80%AE&lt;b&gt;') !== false && strpos($p7lh, "\u{202E}") === false && strpos($p7lh, '<s>') === false);
+$p7row = array('ts' => 1577934000, 'rid' => 'r-p7', '_s' => 0, 'ip' => '203.0.113.7', 'dev' => '', 'm' => 'GET', 'p' => '/%D8%AC%D8%B3%D8%AA', 'q' => 'q=%D8%B3', 'ua' => 'UA', '_out' => null);
+list($p7dh, $p7de) = $p2v('logs_detail', array('row' => $p7row, 'f' => array('date' => '20200102'), 'role' => 'operator'));
+t_ok('Request log Details: the raw path and query as the log holds them (copy and export use the raw value)',
+	!$p7de && strpos($p7dh, '/%D8%AC%D8%B3%D8%AA') !== false && strpos($p7dh, 'q=%D8%B3') !== false);
+// Live: the slim bar, the menu, the panel, the two Clear buttons, Top right now below the table.
+list($p7lv, $p7lve) = $p2v('live', array('req' => array('filter' => array('act' => array('v' => array('403'), 'not' => false)), 'mode' => 'live', 'minutes' => 5, 'show' => array(), 'hide' => true),
+	'dates' => array(), 'pipeline' => null, 'role' => 'operator', 'route' => 'live', 'user' => 'layout-op'));
+$p7at = function ($id) use ($p7lv) { $i = strpos($p7lv, 'id="' . $id . '"'); return $i === false ? -1 : $i; };
+t_ok('Live: one slim bar first: "Filters (N)" (a button that controls the filter panel; N counts the active filters), the chips, the state, Pause and "View settings"',
+	!$p7lve && $p7at('live-ctl') >= 0 && $p7at('live-ctl-toggle') > $p7at('live-ctl') && strpos($p7lv, 'aria-controls="live-ctl-panel"') !== false
+	&& preg_match('/id="live-fn">1</', $p7lv) === 1 && $p7at('live-chips') > $p7at('live-ctl-toggle') && $p7at('live-pause') > $p7at('live-chips')
+	&& $p7at('live-menu') > $p7at('live-pause') && $p7at('live-ctl-panel') > $p7at('live-menu'));
+t_ok('Live: View settings holds the refresh, the rows kept (still in the form through form="live-form"), the exclusions box, Watched, Export CSV and Clear screen',
+	$p7at('live-interval') > $p7at('live-menu') && $p7at('live-keep') > $p7at('live-menu') && $p7at('live-x-chk') > $p7at('live-menu') && $p7at('live-watchlist') > $p7at('live-menu')
+	&& $p7at('live-export') > $p7at('live-menu') && $p7at('live-clear') > $p7at('live-menu') && $p7at('live-clear') < $p7at('live-ctl-panel')
+	&& preg_match('/<select[^>]*id="live-interval"[^>]*form="live-form"|<select[^>]*form="live-form"[^>]*id="live-interval"/', $p7lv) === 1
+	&& strpos(substr($p7lv, $p7at('live-ctl-panel')), 'name="interval_s"') === false);
+t_ok('Live: two different names, two places: "Clear filters" in the filter panel (a link that drops the filters) and "Clear screen" in View settings (empties the table, keeps following)',
+	gp_t('flt_clear_filters') === 'Clear filters' && gp_t('live_clear') === 'Clear screen'
+	&& strpos(substr($p7lv, $p7at('live-ctl-panel')), 'data-fbar-reset>Clear filters</a>') !== false && preg_match('/id="live-clear"[^>]*>Clear screen</', $p7lv) === 1);
+t_ok('Live: the filter panel has no phone drawer of its own (no "Filters" drawer button, so the script leaves it a plain panel), and the saved filters sit in it',
+	strpos($p7lv, 'data-fbar-open') === false && $p7at('sf-live') > $p7at('live-ctl-panel'));
+$p7tbl = strpos($p7lv, 'gp-live-table"');
+t_ok('Live: Top right now is a collapsed panel (details, closed) after the table, not a side column; the table head has Route / query after Request',
+	preg_match('/<details class="gp-card gp-live-top" id="live-top"[^>]*>/', $p7lv, $p7m) === 1 && strpos($p7m[0], ' open') === false
+	&& $p7tbl !== false && $p7at('live-top') > $p7tbl && $p7at('live-toplists') > $p7at('live-top')
+	&& strpos($p7lv, '>' . gp_t('logs_rq') . '</span>') > strpos($p7lv, '>' . gp_t('logs_request') . '</span>'));
+$p7ls = (string)file_get_contents(__DIR__ . '/../panel/views/live.php');
+t_ok('Live script: the panel is closed by default and remembered per browser (gp_live_ctl in localStorage, wrapped in try/catch); Clear screen keeps the cursor; Esc and a click outside close the menu',
+	strpos($p7ls, "localStorage.setItem('gp_live_ctl', open ? 'open' : 'closed')") !== false && strpos($p7ls, "setCtl(ctlSaved === 'open', false);") !== false
+	&& strpos($p7ls, "try { ctlSaved = localStorage.getItem('gp_live_ctl'); } catch (e)") !== false
+	&& preg_match('/function clearScreen\(\) \{(?:(?!\n\t\}).)*\n\t\}/s', $p7ls, $p7cs) === 1 && strpos($p7cs[0], 'st.cursor') === false && strpos($p7cs[0], 'st.rows = []') !== false
+	&& strpos($p7ls, "e.key === 'Escape' && menu.open") !== false && strpos($p7ls, 'if (menu.open && !menu.contains(e.target)) { menu.open = false; }') !== false);
+$p7css = (string)file_get_contents(__DIR__ . '/../panel/assets/app.src.css');
+t_ok('table CSS: a --gp-grid line colour in the light and both dark blocks, used for every cell border on Live and the Request log; header cells centred',
+	substr_count($p7css, '--gp-grid:') === 3 && substr_count($p7css, 'rgb(var(--gp-grid))') >= 3 && strpos((string)file_get_contents(__DIR__ . '/../panel/assets/app.css'), '--gp-grid') !== false);
 
 echo "PASS " . $GP_PASS . "  FAIL " . $GP_FAIL . "  SKIP " . $GP_SKIP . "\n";
 exit($GP_FAIL === 0 ? 0 : 1);

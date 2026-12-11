@@ -314,11 +314,12 @@ function gp_fbar_html(array $a) {
 	}
 	$h .= '</div><div class="gp-fbar-actions" data-fbar="actions">'
 		. '<button class="gp-btn gp-btn-ghost" type="submit"' . (isset($a['apply_id']) ? ' id="' . gp_e($a['apply_id']) . '"' : '') . ' data-fbar-apply>' . gp_e($a['apply'] ?? gp_t('flt_apply')) . '</button>'
-		. '<a class="gp-btn gp-btn-ghost" href="' . gp_e($clear) . '" data-fbar-reset>' . gp_e(gp_t('flt_clear')) . '</a>'
+		. '<a class="gp-btn gp-btn-ghost" href="' . gp_e($clear) . '" data-fbar-reset>' . gp_e(isset($a['clear_label']) ? (string)$a['clear_label'] : gp_t('flt_clear')) . '</a>'
 		. ($a['actions'] ?? '') . '</div></div>'
 		. '<div class="gp-fbar-bar">'
-		. '<button type="button" class="gp-btn gp-btn-ghost gp-fbar-open" data-fbar-open aria-expanded="false" aria-controls="' . gp_e($id) . '-sheet" hidden>'
-		. gp_e(gp_t('fbar_filters')) . ' <span class="gp-badge ' . ($n > 0 ? 'gp-badge-info' : 'gp-badge-off') . '" data-fbar="n">' . gp_e(gp_num($n)) . '</span></button>'
+		// drawer => false (Live traffic, 2026.11.57): the page has its own Filters (N) toggle for the whole panel; no phone drawer here.
+		. (($a['drawer'] ?? true) ? '<button type="button" class="gp-btn gp-btn-ghost gp-fbar-open" data-fbar-open aria-expanded="false" aria-controls="' . gp_e($id) . '-sheet" hidden>'
+		. gp_e(gp_t('fbar_filters')) . ' <span class="gp-badge ' . ($n > 0 ? 'gp-badge-info' : 'gp-badge-off') . '" data-fbar="n">' . gp_e(gp_num($n)) . '</span></button>' : '')
 		. ($a['tools'] ?? '') . '</div>'
 		. (isset($a['chips_html']) ? $a['chips_html'] : gp_filter_chips_html($a['chips'] ?? array(), $clear))
 		. ($a['after'] ?? '') . '</form>';

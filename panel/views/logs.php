@@ -145,6 +145,7 @@ $detail_q = function ($row) use ($f) {
 		<span role="columnheader"><?= gp_th_time('logs_time') ?></span>
 		<span role="columnheader"><?= gp_e(gp_t('logs_act')) ?></span>
 		<span role="columnheader"><?= gp_e(gp_t('logs_request')) ?></span>
+		<span role="columnheader"><?= gp_e(gp_t('logs_rq')) ?></span>
 		<span role="columnheader"><?= gp_e(gp_t('logs_ip')) ?></span>
 		<span role="columnheader" class="gp-num"><?= gp_e(gp_t('logs_score')) ?></span>
 		<span role="columnheader" class="gp-num">HTTP</span>
@@ -183,8 +184,10 @@ $detail_q = function ($row) use ($f) {
 			</div>
 			<div class="gp-log-req gp-ltr" role="cell">
 				<span class="gp-log-method"><?= gp_e($row['m'] ?? '') ?></span>
-				<span class="gp-log-path"><?= gp_e($row['p'] ?? '') ?></span>
+				<?php $p_raw = (string)($row['p'] ?? ''); $p_show = gp_url_show($p_raw); ?>
+				<span class="gp-log-path"<?= $p_show !== $p_raw ? ' title="' . gp_e($p_raw) . '"' : '' ?>><?= gp_e($p_show) ?></span>
 			</div>
+			<div class="gp-log-rq gp-ltr" role="cell"><span class="gp-log-lbl" aria-hidden="true"><?= gp_e(gp_t('logs_rq')) ?></span> <?= gp_route_query_html((string)($row['p'] ?? ''), (string)($row['q'] ?? '')) ?></div>
 			<div class="gp-log-ip gp-ltr" role="cell"><span class="gp-log-lbl" aria-hidden="true"><?= gp_e(gp_t('logs_ip')) ?></span> <?= gp_e($row['ip'] ?? '') ?>
 				<?php if ((string)($row['cc'] ?? '') !== ''): ?><span class="gp-badge gp-badge-off" data-cc><?= gp_flag_html((string)$row['cc']) ?></span><?php endif; ?></div>
 			<div class="gp-log-score gp-ltr" role="cell"
@@ -202,19 +205,19 @@ $detail_q = function ($row) use ($f) {
 			<div class="gp-log-actions" role="cell">
 				<?php if ($can_detail): ?>
 				<a class="gp-btn gp-btn-ghost gp-btn-sm" href="<?= gp_e($detail_q($row)) ?>" data-log-detail="<?= gp_e($detail_id) ?>"
-					data-src="<?= gp_e($detail_q($row) . '&frag=1') ?>"><?= gp_e(gp_t('logs_detail')) ?><span class="sr-only"> <?= gp_e(date('H:i:s', $ts) . ' ' . (string)($row['m'] ?? '') . ' ' . gp_cut((string)($row['p'] ?? ''), 60)) ?></span></a>
+					data-src="<?= gp_e($detail_q($row) . '&frag=1') ?>"><?= gp_e(gp_t('logs_detail')) ?><span class="sr-only"> <?= gp_e(date('H:i:s', $ts) . ' ' . (string)($row['m'] ?? '') . ' ' . gp_cut(gp_url_show((string)($row['p'] ?? '')), 60)) ?></span></a>
 				<?php endif; ?>
 			</div>
 		</div>
 		<?php if ($reasons): ?>
-		<div class="gp-log-sub" role="row"><div class="gp-log-reasons gp-ltr" role="cell" aria-colspan="7">
+		<div class="gp-log-sub" role="row"><div class="gp-log-reasons gp-ltr" role="cell" aria-colspan="8">
 			<?php foreach ($reasons as $reason): ?>
 				<?= gp_reason_badge($reason) ?>
 			<?php endforeach; ?>
 		</div></div>
 		<?php endif; ?>
 		<?php if ($can_detail): ?>
-		<div class="gp-log-sub" role="row"><div role="cell" aria-colspan="7">
+		<div class="gp-log-sub" role="row"><div role="cell" aria-colspan="8">
 			<div class="gp-log-detail" id="<?= gp_e($detail_id) ?>" role="region" aria-label="<?= gp_e(gp_t('logs_detail')) ?>" hidden data-logs="detail"></div>
 		</div></div>
 		<?php endif; ?>

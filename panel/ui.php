@@ -406,6 +406,82 @@ function gp_trunc($text, $max = 40) {
 		. gp_e($cut) . '</button>';
 }
 
+// A path or a query as people read it (2026.11.57): every %XX run that spells valid UTF-8 is decoded (Persian, accents, "/"), one character
+// at a time; a byte that is not part of valid UTF-8 and every character that is a control or a bidirectional / invisible format mark (it
+// could hide or reorder text) keeps its %XX form. "+" stays "+". The raw value is what the log holds: Details, copy and export use it.
+// The result is text: escape it as any other value. Mirrored in the Live script (urlShow) and checked against it in the browser test.
+function gp_url_show($s) {
+	$s = (string)$s;
+	if (strpos($s, '%') === false) { return $s; }
+	return (string)preg_replace_callback('/(?:%[0-9A-Fa-f]{2})+/', function ($m) {
+		$raw = $m[0];
+		$n = intdiv(strlen($raw), 3);
+		$b = array();
+		for ($i = 0; $i < $n; $i++) { $b[] = hexdec(substr($raw, $i * 3 + 1, 2)); }
+		$out = '';
+		for ($i = 0; $i < $n;) {
+			$c = $b[$i];
+			$len = $c < 0x80 ? 1 : (($c & 0xE0) === 0xC0 ? 2 : (($c & 0xF0) === 0xE0 ? 3 : (($c & 0xF8) === 0xF0 ? 4 : 0)));
+			$cp = -1;
+			if ($len === 1) { $cp = $c; }
+			elseif ($len > 1 && $i + $len <= $n) {
+				$cp = $c & (0xFF >> ($len + 1));
+				for ($k = 1; $k < $len; $k++) {
+					if (($b[$i + $k] & 0xC0) !== 0x80) { $cp = -1; break; }
+					$cp = ($cp << 6) | ($b[$i + $k] & 0x3F);
+				}
+				$min = array(2 => 0x80, 3 => 0x800, 4 => 0x10000);
+				if ($cp >= 0 && ($cp < $min[$len] || $cp > 0x10FFFF || ($cp >= 0xD800 && $cp <= 0xDFFF))) { $cp = -1; }
+			}
+			if ($cp < 0) { $out .= substr($raw, $i * 3, 3); $i++; continue; }
+			if (!gp_url_show_ok($cp)) { $out .= substr($raw, $i * 3, $len * 3); $i += $len; continue; }
+			for ($k = 0; $k < $len; $k++) { $out .= chr($b[$i + $k]); }   // the bytes are valid UTF-8 for $cp (no mbstring needed)
+			$i += $len;
+		}
+		return $out;
+	}, $s);
+}
+// A character gp_url_show() may decode: not a control (C0, DEL, C1) and not a bidirectional or invisible format mark. ZWNJ / ZWJ (U+200C,
+// U+200D) are allowed: Persian words use them.
+function gp_url_show_ok($cp) {
+	if ($cp < 0x20 || ($cp >= 0x7F && $cp <= 0x9F)) { return false; }
+	foreach (array(array(0x061C, 0x061C), array(0x180E, 0x180E), array(0x200B, 0x200B), array(0x200E, 0x200F), array(0x2028, 0x202E), array(0x2060, 0x206F), array(0xFEFF, 0xFEFF), array(0xFFF9, 0xFFFB)) as $r) {
+		if ($cp >= $r[0] && $cp <= $r[1]) { return false; }
+	}
+	return true;
+}
+
+// The "Route / query" column (2026.11.57): for / and /index.php the value of route (or _route_), with the rest of the query after it,
+// muted; for any other path the query string. Returns array(main, rest, full): decoded text (gp_url_show), not escaped; full is the whole
+// decoded query (the hover text). An empty query gives three empty strings.
+function gp_route_query($path, $query) {
+	$q = (string)$query;
+	if ($q === '') { return array('', '', ''); }
+	$full = gp_url_show($q);
+	$p = (string)$path;
+	if ($p === '/' || $p === '/index.php') {
+		$parts = explode('&', $q);
+		foreach ($parts as $i => $kv) {
+			$eq = strpos($kv, '=');
+			$name = gp_url_show($eq === false ? $kv : substr($kv, 0, $eq));
+			if (($name === 'route' || $name === '_route_') && $eq !== false && substr($kv, $eq + 1) !== '') {
+				unset($parts[$i]);
+				return array(gp_url_show(substr($kv, $eq + 1)), gp_url_show(implode('&', array_filter($parts, 'strlen'))), $full);
+			}
+		}
+	}
+	return array($full, '', $full);
+}
+
+// The cell of that column: one line, cut with an ellipsis by CSS; the full value is the title and the accessible name, and a tap or a key
+// press (the button) shows it whole (the layout script toggles aria-expanded). An empty query is a dash.
+function gp_route_query_html($path, $query) {
+	list($main, $rest, $full) = gp_route_query($path, $query);
+	if ($full === '') { return '<span class="gp-log-none" aria-label="' . gp_e(gp_t('logs_rq_none')) . '">&mdash;</span>'; }
+	return '<button type="button" class="gp-rq" data-gp-wrap title="' . gp_e($full) . '" aria-label="' . gp_e($full) . '" aria-expanded="false">'
+		. '<span class="gp-rq-main">' . gp_e($main) . '</span>' . ($rest !== '' ? ' <span class="gp-rq-rest">' . gp_e($rest) . '</span>' : '') . '</button>';
+}
+
 // The time zone a column is shown in (ui-audit TB-11): every table names it in the header. $utc: the column is in UTC; otherwise it is
 // the server's own zone (PHP's date(), as the Request log, Live traffic and Change history show it).
 function gp_tz_label($utc = false) {

@@ -344,12 +344,20 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		// 2026.11.53 (P3): the Live refresh and the Blocked / Challenged toggles are under "More filters", and on a phone every field is in
 		// the "Filters" drawer. These open them (as a person would) before a field is changed; Apply (a submit) closes the drawer.
 		// liveOpen first waits for a page load a click may have started (a chip's remove link is not awaited below).
-		const liveOpen = async () => { await page.waitForLoadState('load'); return page.evaluate(() => {
+		// 2026.11.57 (P7): on Live the filters sit in a panel behind "Filters (N)" (closed by default) and the refresh, the rows kept,
+		// the exclusions, Watched, Export and Clear screen in the "View settings" menu: liveOpen() opens the panel (and closes the
+		// menu, which would cover it), liveOpen('menu') opens the menu.
+		const liveOpen = async (what) => { await page.waitForLoadState('load'); return page.evaluate((what) => {
+			const m = document.getElementById('live-menu');
+			if (what === 'menu') { if (m) { m.open = true; } return; }
+			if (m) { m.open = false; }
+			const ct = document.getElementById('live-ctl-toggle'), cp = document.getElementById('live-ctl-panel');
+			if (ct && cp && cp.hidden) { ct.click(); }
 			const b = document.querySelector('[data-fbar-open]'), sh = document.querySelector('[data-fbar-sheet]');
 			if (b && !b.hidden && getComputedStyle(b).display !== 'none' && !sh.classList.contains('is-open')) { b.click(); }
 			const d = document.querySelector('details[data-fbar="more"]'); if (d) { d.open = true; }
-		}); };
-		const liveClose = () => page.evaluate(() => { const sh = document.querySelector('[data-fbar-sheet]'); if (sh && sh.classList.contains('is-open')) { document.querySelector('[data-fbar-close]').click(); } });
+		}, what || ''); };
+		const liveClose = () => page.evaluate(() => { const m = document.getElementById('live-menu'); if (m) { m.open = false; } const sh = document.querySelector('[data-fbar-sheet]'); if (sh && sh.classList.contains('is-open')) { document.querySelector('[data-fbar-close]').click(); } });
 		// ---- Live requests (PR H): follows the log, half lines wait, hover and hidden tab pause the polling, text is never markup, drawer with quick actions
 		if (process.env.LAYOUT_LOG_FILE) {
 			const fs = require('fs');
@@ -361,7 +369,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			let polls = 0;
 			page.on('request', (r) => { if (/[?&]poll=1/.test(r.url())) { polls++; } });
 			await page.goto(ROOT + '?r=live&minutes=60');
-			await liveOpen(); await page.selectOption('#live-interval', '2'); await liveClose();
+			await liveOpen('menu'); await page.selectOption('#live-interval', '2'); await liveClose();
 			await page.waitForSelector('#live-rows .gp-live-row');
 			if (SHOTS) { await page.screenshot({ path: SHOTS + '/' + v.name + '-live.png', fullPage: false }); }
 			const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -400,12 +408,12 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			await page.evaluate(() => { delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); });
 			await page.waitForTimeout(2600);
 			check(v.name + ' live: showing the tab again resumes the polling', polls > p1);
-			await liveOpen(); await page.selectOption('#live-interval', '0'); await liveClose();
+			await liveOpen('menu'); await page.selectOption('#live-interval', '0'); await liveClose();
 			await page.waitForTimeout(400);
 			const p2 = polls;
 			await page.waitForTimeout(3000);
 			check(v.name + ' live: interval "Paused" makes no request', polls === p2 && /Paused/.test(await page.locator('#live-state').innerText()));
-			await liveOpen(); await page.selectOption('#live-interval', '2'); await liveClose();
+			await liveOpen('menu'); await page.selectOption('#live-interval', '2'); await liveClose();
 			// details drawer, quick actions, watch
 			await page.locator('#live-rows .gp-live-row:has(.gp-live-path:text("live-xss-' + sfx + '"))').first().click();
 			check(v.name + ' live: a row opens the details drawer with the reasons, the identity links and all fields', await page.locator('#live-drawer').isVisible() && (await page.locator('#live-drawer .gp-prop').count()) >= 10 && (await page.locator('#live-drawer a[href*="r=identity"]').count()) >= 1 && (await page.locator('#live-drawer .gp-reason').count()) >= 1);
@@ -418,8 +426,9 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			check(v.name + ' live: Watch pins an address or device (a chip in the watch bar, kept in this browser)', (await page.locator('#live-watchlist .gp-chip').count()) === 1 && (await page.locator('#live-rows .gp-live-watched').count()) >= 1);
 			await page.keyboard.press('Escape');
 			check(v.name + ' live: Escape closes the drawer', !(await page.locator('#live-drawer').isVisible()));
-			await page.locator('#live-watchlist .gp-chip').first().click();
-			// a click on a "top right now" entry becomes a filter
+			await liveOpen('menu'); await page.locator('#live-watchlist .gp-chip').first().click(); await liveClose();
+			// a click on a "top right now" entry becomes a filter (2026.11.57: Top right now is a collapsed panel below the table)
+			await page.evaluate(() => { document.getElementById('live-top').open = true; });
 			const ipEntry = page.locator('#live-toplists .gp-live-top-sec').first().locator('.gp-live-top-i').first();
 			const ipVal = (await ipEntry.locator('.gp-live-top-v').innerText()).trim();
 			await ipEntry.click();
@@ -439,7 +448,9 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			await liveOpen(); await page.uncheck('[data-live-show=blocked]');
 			await page.click('#live-apply');
 			await page.waitForTimeout(900);
+			await liveOpen('menu');
 			const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#live-export')]);
+			await liveClose();
 			const csv = fs.readFileSync(await dl.path(), 'utf8');
 			check(v.name + ' live: Export CSV downloads the rows on screen (short columns plus the reasons spelled out)', /^﻿ts,rid,ip,dev,m,p,q,act,sh,hold,ovr,tok,sc,esc,rs,rep,ml,clf,botv,cc,asn,st,by,dur,rs_names/.test(csv) && csv.split('\r\n').length >= 5 && /Rule matched/.test(csv));
 			// a fixed window

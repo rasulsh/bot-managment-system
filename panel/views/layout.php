@@ -423,6 +423,13 @@
 		t.textContent = full ? t.getAttribute('data-gp-trunc') : t.getAttribute('data-gp-cut');
 		t.setAttribute('aria-expanded', full ? 'true' : 'false');
 	});
+	// A one-line cell cut by CSS (gp_route_query_html, Live's Route / query): a tap or Enter shows it whole, a second one cuts it again.
+	document.addEventListener('click', function (e) {
+		var t = e.target.closest ? e.target.closest('[data-gp-wrap]') : null;
+		if (!t) { return; }
+		e.stopPropagation();
+		t.setAttribute('aria-expanded', t.getAttribute('aria-expanded') === 'true' ? 'false' : 'true');
+	}, true);
 	// Collapsible lists that start open on wide screens and closed on a phone (the dashboard's alert list).
 	document.querySelectorAll('details[data-open-wide]').forEach(function (d) {
 		if (window.matchMedia && window.matchMedia('(min-width: 768px)').matches) { d.setAttribute('open', ''); }

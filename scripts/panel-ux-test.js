@@ -169,6 +169,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		await page.goto(ROOT + '?r=live&minutes=60');
 		await page.waitForFunction(() => document.querySelectorAll('#live-rows > *').length > 0, null, { timeout: 8000 }).catch(() => {});
 		const lv1 = await page.evaluate(() => ({ rows: document.querySelectorAll('#live-rows > *').length, hidden: parseInt((document.getElementById('live-hidden-n') || { textContent: '-1' }).textContent, 10) }));
+		await page.evaluate(() => { document.getElementById('live-menu').open = true; });   // 2026.11.57: the box is in View settings
 		await page.click('#live-x-chk');
 		await page.waitForFunction((n) => document.querySelectorAll('#live-rows > *').length > n, lv1.rows, { timeout: 8000 }).catch(() => {});
 		const lv0 = await page.evaluate(() => ({ rows: document.querySelectorAll('#live-rows > *').length, hidden: parseInt((document.getElementById('live-hidden-n') || { textContent: '-1' }).textContent, 10) }));
@@ -365,7 +366,8 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			check(T('IP lists: a new list refused for an empty name keeps the pasted entries in the box (F-4)'), /not saved|check the fields/i.test(f4.main) && /198\.18\.0\.0\/24/.test(f4.box) && /198\.18\.1\.5/.test(f4.box), JSON.stringify(f4.box));
 			if (SHOTS) { await page.screenshot({ path: SHOTS + '/p0-iplists-kept.png' }); }
 			// FL-1 / FL-2: Export CSV and Share link reproduce the page on screen (size, position, jump, exclusions).
-			const pathsOnPage = () => page.evaluate(() => Array.prototype.map.call(document.querySelectorAll('.gp-log-line:not(.gp-log-head) .gp-log-path'), (e) => e.textContent).sort());
+			// 2026.11.57: the table shows a readable path; the raw one (as logged and exported) is its title when the two differ.
+			const pathsOnPage = () => page.evaluate(() => Array.prototype.map.call(document.querySelectorAll('.gp-log-line:not(.gp-log-head) .gp-log-path'), (e) => e.title || e.textContent).sort());
 			const csvPaths = async (href) => {
 				const res = await page.request.get(new URL(href, ROOT).toString());
 				const lines = (await res.text()).replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l !== '');
@@ -679,6 +681,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			await page.goto(ROOT + '?r=live&act=403&esc_min=5');
 			await page.waitForTimeout(600);
 			const lv = await page.evaluate(() => ({ chips: Array.prototype.map.call(document.querySelectorAll('#live-chips .gp-chip'), (c) => c.getAttribute('data-chip')), all: !!document.querySelector('#live-chips [data-fbar-clear]') }));
+			await page.evaluate(() => { document.getElementById('live-menu').open = true; });   // 2026.11.57: in View settings
 			await page.selectOption('#live-interval', '2');
 			await page.reload(); await page.waitForTimeout(300);
 			const iv = await page.inputValue('#live-interval');
@@ -848,6 +851,127 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		await page.goto(ROOT + '?r=audit&before=1');
 		check(T('FL-8: an Older page says so, with a link back to the newest entries'), (await page.locator('[data-aud=older-page] a').count()) === 1 && (await page.locator('[data-aud=newest]').count()) === 1);
 		} // FL-8
+		await ctx.close();
+	}
+	// ---------------------------------------------------------------- P7 (2026.11.57): Live traffic controls, Route / query, gridded tables
+	// At 375 / 768 / 1280 / 1440 px (1280 and 1440 in light and dark), each in a fresh browser profile (nothing in localStorage).
+	const P7 = [{ w: 375, h: 812, s: 'light' }, { w: 768, h: 1024, s: 'dark' }, { w: 1280, h: 800, s: 'light' }, { w: 1280, h: 800, s: 'dark' }, { w: 1440, h: 900, s: 'light' }, { w: 1440, h: 900, s: 'dark' }];
+	// The same vectors as the PHP self-test of gp_url_show(): the Live script must decode exactly as the server does.
+	const P7URL = { '/%D8%B3%D9%84%D8%A7%D9%85/x': '/سلام/x', '%2Fp%20q': '/p q', 'a+b%2B': 'a+b+', '%E2%80%AEevil': '%E2%80%AEevil', '%E2%80%8Fx%E2%81%A6': '%E2%80%8Fx%E2%81%A6',
+		'%EF%BB%BF': '%EF%BB%BF', '%D8%9C': '%D8%9C', 'a%00b%0A%7F': 'a%00b%0A%7F', '%C2%85': '%C2%85', '%D8%B3%D9': 'س%D9', '%C0%AF': '%C0%AF', '%ED%A0%80': '%ED%A0%80',
+		'%F4%90%80%80': '%F4%90%80%80', '%ZZ%41': '%ZZA', '%E2%80%8C': '‌', '%F0%9F%98%80': '\u{1F600}', '%3Cb%3E': '<b>', '%': '%', '%4': '%4' };
+	for (const pv of P7) {
+		const ctx = await browser.newContext({ viewport: { width: pv.w, height: pv.h }, ignoreHTTPSErrors: true, deviceScaleFactor: 1, colorScheme: pv.s });
+		const page = await ctx.newPage();
+		const problems = [];
+		page.on('console', (m) => { if (m.type() === 'error') { problems.push('console: ' + m.text()); } });
+		page.on('pageerror', (e) => problems.push('pageerror: ' + e.message));
+		let polls = 0;
+		page.on('request', (r) => { if (/[?&]poll=1/.test(r.url())) { polls++; } });
+		const T = (s) => 'P7 ' + pv.w + ' ' + pv.s + ' ' + s;
+		await page.goto(ROOT + '?r=login');
+		await page.fill('input[name=username]', USER); await page.fill('input[name=password]', PASS);
+		await Promise.all([page.waitForNavigation(), page.click('form button[type=submit]')]);
+		await page.goto(ROOT + '?r=live&minutes=60&ip=198.51.100.23');
+		await page.waitForSelector('#live-rows .gp-live-row', { timeout: 8000 }).catch(() => {});
+		await page.waitForTimeout(300);
+		const m0 = await page.evaluate(() => {
+			const t = document.querySelector('.gp-live-table'), top = document.getElementById('live-top'), main = document.querySelector('main');
+			const tg = document.getElementById('live-ctl-toggle');
+			return { tableTop: Math.round(t.getBoundingClientRect().top), vh: innerHeight, panelHidden: document.getElementById('live-ctl-panel').hidden, exp: tg.getAttribute('aria-expanded'),
+				menuOpen: document.getElementById('live-menu').open, topOpen: top.open, topBelow: top.getBoundingClientRect().top >= t.getBoundingClientRect().bottom,
+				topW: Math.round(top.getBoundingClientRect().width), tableW: Math.round(t.getBoundingClientRect().width), mainW: Math.round(main.getBoundingClientRect().width),
+				chips: document.querySelectorAll('#live-chips .gp-chip').length, fn: document.getElementById('live-fn').textContent.trim(), over: document.documentElement.scrollWidth - innerWidth,
+				rq: Array.from(document.querySelectorAll('#live-rows .gp-live-rq')).map((e) => e.textContent.trim()), paths: Array.from(document.querySelectorAll('#live-rows .gp-live-path')).map((e) => e.textContent.trim()) };
+		});
+		check(T('Live: the controls start as one slim bar (filter panel and View settings closed, "Filters (1)" for the IP filter with its chip), the table starts within the first screen, no sideways scroll'),
+			m0.panelHidden && m0.exp === 'false' && !m0.menuOpen && m0.chips === 1 && m0.fn === '1' && m0.tableTop < m0.vh && m0.over <= 1, JSON.stringify(m0));
+		check(T('Live: Top right now is a closed panel below the table, as wide as the table (no side column)'), !m0.topOpen && m0.topBelow && Math.abs(m0.topW - m0.tableW) <= 2 && m0.tableW >= m0.mainW - 2, JSON.stringify(m0));
+		check(T('Live: Route / query shows the route first, then the rest; Persian route, path and query are readable; an encoded right-to-left override stays encoded'),
+			m0.rq.indexOf('newcheckout/payment/confirm order_id=12&lang=fa') >= 0 && m0.rq.indexOf('محصولات/کفش') >= 0 && m0.rq.indexOf('q=سلام&page=2') >= 0
+			&& m0.paths.some((p) => /\/جستجو$/.test(p)) && m0.paths.some((p) => /\/a%E2%80%AEtxt\.exe$/.test(p)) && !m0.paths.some((p) => /‮/.test(p)), JSON.stringify([m0.rq, m0.paths]));
+		// the column grid (1280 and wider): centred header cells, a border on every cell, numbers at the end, each column at the same x in every row
+		if (pv.w >= 1280) {
+			const g = await page.evaluate(() => {
+				const head = document.querySelector('.gp-live-head'), rows = Array.from(document.querySelectorAll('#live-rows .gp-live-row'));
+				const hs = Array.from(head.children), lefts = (el) => Array.from(el.children).map((c) => Math.round(c.getBoundingClientRect().left));
+				const cs = getComputedStyle(rows[0].children[0]), bg = getComputedStyle(document.querySelector('.gp-live-table')).backgroundColor;
+				const sc = rows[0].querySelector('.gp-live-score'), st = rows[0].querySelector('.gp-live-st');
+				return { shown: getComputedStyle(head).display !== 'none', centred: hs.filter((h) => h.textContent.trim()).every((h) => getComputedStyle(h).textAlign === 'center'),
+					bw: parseFloat(cs.borderInlineEndWidth), bc: cs.borderInlineEndColor, bg: bg, n: hs.length,
+					// the Details button is centred in the last column: every other column starts where its header does, the button inside it
+					same: rows.every((r) => JSON.stringify(lefts(r).slice(0, 9)) === JSON.stringify(lefts(head).slice(0, 9))
+						&& r.lastElementChild.getBoundingClientRect().left >= hs[9].getBoundingClientRect().left && r.lastElementChild.getBoundingClientRect().right <= hs[9].getBoundingClientRect().right + 1), num: [sc, st].map((e) => e ? getComputedStyle(e).textAlign : 'none') };
+			});
+			check(T('Live table: the header shows with centred cells, every cell has a visible border (not the background colour), score and HTTP are right-aligned, each column lines up in every row'),
+				g.shown && g.centred && g.bw >= 1 && g.bc !== g.bg && g.bc !== 'rgba(0, 0, 0, 0)' && g.n === 10 && g.same && g.num.every((a) => a === 'end' || a === 'right'), JSON.stringify(g));
+		}
+		// a long Route / query is one line; a press shows it whole and does not open the row's details
+		const rqb = page.locator('#live-rows .gp-rq').first();
+		const rq1 = await rqb.evaluate((b) => ({ ws: getComputedStyle(b).whiteSpace, title: b.title, name: b.getAttribute('aria-label') }));
+		await rqb.click();
+		const rq2 = await rqb.evaluate((b) => ({ exp: b.getAttribute('aria-expanded'), ws: getComputedStyle(b).whiteSpace, drawer: !document.getElementById('live-drawer').hidden && getComputedStyle(document.getElementById('live-drawer')).display !== 'none' }));
+		check(T('Live: a Route / query cell is one line with the full value as its title and name; a press shows it whole and does not open the row\'s details'),
+			rq1.ws === 'nowrap' && rq1.title.length > 0 && rq1.title === rq1.name && rq2.exp === 'true' && rq2.ws !== 'nowrap' && !rq2.drawer, JSON.stringify([rq1, rq2]));
+		// the details drawer keeps the raw values and adds the readable ones
+		await page.locator('#live-rows .gp-live-row:has(.gp-live-path:text("/جستجو"))').first().locator('.gp-live-time').click();
+		await page.waitForTimeout(200);
+		const dr = await page.evaluate(() => ({ text: document.getElementById('live-drawer').innerText, dec: document.querySelectorAll('#live-drawer [data-live=decoded]').length }));
+		check(T('Live details: the raw path and query as logged, plus the readable Request and Route / query'),
+			/%D8%AC%D8%B3%D8%AA%D8%AC%D9%88/.test(dr.text) && /q=%D8%B3%D9%84%D8%A7%D9%85&page=2/.test(dr.text) && /\/جستجو/.test(dr.text) && dr.dec === 2, JSON.stringify(dr).slice(0, 300));
+		await page.keyboard.press('Escape');
+		// Filters (N): keyboard, remembered per browser
+		await page.focus('#live-ctl-toggle'); await page.keyboard.press('Enter'); await page.waitForTimeout(100);
+		const o1 = await page.evaluate(() => ({ hidden: document.getElementById('live-ctl-panel').hidden, exp: document.getElementById('live-ctl-toggle').getAttribute('aria-expanded'), saved: localStorage.getItem('gp_live_ctl'),
+			focusIn: document.getElementById('live-ctl-panel').contains(document.activeElement), clear: (document.querySelector('#live-ctl-panel [data-fbar-reset]') || {}).textContent, over: document.documentElement.scrollWidth - innerWidth }));
+		await page.reload(); await page.waitForTimeout(300);
+		const o2 = await page.evaluate(() => !document.getElementById('live-ctl-panel').hidden);
+		await page.click('#live-ctl-toggle'); await page.reload(); await page.waitForTimeout(300);
+		const o3 = await page.evaluate(() => ({ hidden: document.getElementById('live-ctl-panel').hidden, saved: localStorage.getItem('gp_live_ctl') }));
+		check(T('Live: Enter on "Filters" opens the panel (focus moves into it, "Clear filters" there, no sideways scroll); open or closed is remembered after a reload'),
+			!o1.hidden && o1.exp === 'true' && o1.saved === 'open' && o1.focusIn && (o1.clear || '').trim() === 'Clear filters' && o1.over <= 1 && o2 && o3.hidden && o3.saved === 'closed', JSON.stringify([o1, o2, o3]));
+		// View settings: keyboard, Esc returns focus; Clear screen empties the table and keeps following
+		await page.focus('#live-menu > summary'); await page.keyboard.press('Enter'); await page.waitForTimeout(100);
+		const mn = await page.evaluate(() => { const p = document.querySelector('#live-menu .gp-live-menu-panel').getBoundingClientRect();
+			return { open: document.getElementById('live-menu').open, inside: p.left >= -1 && p.right <= innerWidth + 1, clear: document.getElementById('live-clear').textContent.trim(), vis: !!document.getElementById('live-interval').offsetParent }; });
+		await page.keyboard.press('Escape');
+		const mn2 = await page.evaluate(() => ({ open: document.getElementById('live-menu').open, focus: document.activeElement && document.activeElement.matches('#live-menu > summary') }));
+		check(T('Live: View settings opens with the keyboard inside the screen (refresh, Clear screen); Esc closes it and returns focus'),
+			mn.open && mn.inside && mn.vis && mn.clear === 'Clear screen' && !mn2.open && mn2.focus, JSON.stringify([mn, mn2]));
+		const cur0 = await page.evaluate(() => window.gpLive.state.cursor);
+		await page.click('#live-menu > summary'); await page.click('#live-clear');
+		const cs1 = await page.evaluate(() => ({ rows: document.querySelectorAll('#live-rows .gp-live-row').length, cursor: window.gpLive.state.cursor, url: location.search, chips: document.querySelectorAll('#live-chips .gp-chip').length }));
+		const pc = polls;
+		await page.mouse.move(2, 2); await page.waitForTimeout(6500);
+		check(T('Live: Clear screen empties the table but keeps the filters and the position, and polling goes on'),
+			cs1.rows === 0 && cur0 && cs1.cursor === cur0 && /ip=198\.51\.100\.23/.test(cs1.url) && cs1.chips === 1 && polls > pc, JSON.stringify([cs1, cur0, pc, polls]));
+		if (pv.w === 1280 && pv.s === 'light') {
+			const js = await page.evaluate((vs) => Object.keys(vs).filter((k) => window.gpLive.urlShow(k) !== vs[k]).map((k) => k + ' => ' + window.gpLive.urlShow(k)), P7URL);
+			check(T('Live script: urlShow() decodes the self-test vectors exactly as gp_url_show() does in PHP'), js.length === 0, js.join(' | '));
+		}
+		if (SHOTS) { await page.screenshot({ path: SHOTS + '/p7-live-' + pv.w + '-' + pv.s + '.png' }); }
+		// the Request log: the same column, the same readable text, the same grid
+		await page.goto(ROOT + '?r=logs&ip=198.51.100.23');
+		const lg = await page.evaluate(() => {
+			const head = document.querySelector('.gp-log-head'), lines = Array.from(document.querySelectorAll('.gp-log-line:not(.gp-log-head)'));
+			const lefts = (el) => Array.from(el.children).filter((c) => !c.classList.contains('gp-log-sub') && getComputedStyle(c).display !== 'none').map((c) => Math.round(c.getBoundingClientRect().left));
+			const hv = head && getComputedStyle(head).display !== 'none';
+			const sc = lines[0] && lines[0].querySelector('.gp-log-score');
+			return { rq: Array.from(document.querySelectorAll('.gp-log-rq')).map((e) => (e.querySelector('.gp-rq') || e).textContent.replace(/^Route \/ query/, '').trim()),
+				paths: lines.map((l) => (l.querySelector('.gp-log-req') || l).textContent.trim()), hv: hv, n: hv ? head.children.length : 0,
+				centred: hv && Array.from(head.children).filter((h) => h.textContent.trim()).every((h) => getComputedStyle(h).textAlign === 'center'),
+				same: hv && lines.every((l) => JSON.stringify(lefts(l).slice(0, 8)) === JSON.stringify(lefts(head))), bw: lines[0] ? parseFloat(getComputedStyle(lines[0].children[0]).borderInlineEndWidth) : 0,
+				num: sc ? getComputedStyle(sc).justifyContent : 'none', over: document.documentElement.scrollWidth - innerWidth };
+		});
+		check(T('Request log: the same Route / query texts and readable paths as Live (the bidi mark stays encoded), no sideways scroll'),
+			lg.rq.indexOf('newcheckout/payment/confirm order_id=12&lang=fa') >= 0 && lg.rq.indexOf('محصولات/کفش') >= 0 && lg.rq.indexOf('q=سلام&page=2') >= 0
+			&& lg.paths.some((p) => /\/جستجو/.test(p)) && lg.paths.some((p) => /\/a%E2%80%AEtxt\.exe/.test(p)) && lg.over <= 1, JSON.stringify([lg.rq, lg.paths]));
+		if (pv.w >= 1280) {
+			check(T('Request log table: 8 centred header cells, a border on every cell, the score at the end, each column lines up in every row'),
+				lg.hv && lg.n === 8 && lg.centred && lg.same && lg.bw >= 1 && /end/.test(lg.num), JSON.stringify(lg).slice(0, 400));
+		}
+		if (SHOTS) { await page.screenshot({ path: SHOTS + '/p7-logs-' + pv.w + '-' + pv.s + '.png' }); }
+		check(T('P7 pages: no console error'), problems.length === 0, problems.slice(0, 3).join(' | '));
 		await ctx.close();
 	}
 	await browser.close();

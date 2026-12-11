@@ -66,7 +66,17 @@ for k, (path, ip, rs) in enumerate([('/panel/index.php', '203.0.113.50', []), ('
     extra.append({'v': 5, 'rid': 'ex%010x' % k, 'ts': now - 3000 - k, 'ip': ip, 'ua': 'Mozilla/5.0 Chrome/130.0', 'uah': 'b' * 12, 'm': 'GET', 'p': path, 'q': '', 'aj': 0, 'nav': 1, 'gate': 1, 'tok': 'v',
                   'dev': 'devx', 'sf': '', 'al': 1, 'hc': 8, 'sc': 0, 'esc': 0, 'rs': rs, 'cd': 1, 'cdh': 1, 'cdd': 1, 'ciu': 1, 'ci': 1, 'rd': 0, 'hp': 0, 'bot': '', 'ref': '', 'botv': '', 'rep': 0,
                   'ml': -1, 'clf': -1, 'hold': 0, 'ovr': '', 'act': 'allow_override' if rs else 'allow', 'sh': 0, 'cc': 'DE', 'asn': 24940, 'ms': 1.0})
-rows = extra + rows
+# Route / query and readable paths (2026.11.57): a shop route with the rest of the query, a Persian SEO route, a Persian path and query,
+# and a path whose encoded right-to-left override must stay encoded.
+rq = []
+for k, (path, q) in enumerate([('/index.php', 'route=newcheckout%2Fpayment%2Fconfirm&order_id=12&lang=fa'),
+                               ('/', '_route_=%D9%85%D8%AD%D8%B5%D9%88%D9%84%D8%A7%D8%AA%2F%DA%A9%D9%81%D8%B4'),
+                               ('/%D8%AC%D8%B3%D8%AA%D8%AC%D9%88', 'q=%D8%B3%D9%84%D8%A7%D9%85&page=2'),
+                               ('/a%E2%80%AEtxt.exe', '')]):
+    rq.append({'v': 5, 'rid': 'rq%010x' % k, 'ts': now - 2500 + k, 'ip': '198.51.100.23', 'ua': 'Mozilla/5.0 Chrome/130.0', 'uah': 'c' * 12, 'm': 'GET', 'p': path, 'q': q, 'aj': 0, 'nav': 1, 'gate': 1, 'tok': 'v',
+               'dev': 'devrq', 'sf': '', 'al': 1, 'hc': 8, 'sc': 0, 'esc': 0, 'rs': [], 'cd': 1, 'cdh': 1, 'cdd': 1, 'ciu': 1, 'ci': 1, 'rd': 0, 'hp': 0, 'bot': '', 'ref': '', 'botv': '', 'rep': 0,
+               'ml': -1, 'clf': -1, 'hold': 0, 'ovr': '', 'act': 'allow', 'sh': 0, 'cc': 'IR', 'asn': 12880, 'ms': 1.0})
+rows = extra + rq + rows
 open(sys.argv[1], 'w').write('\n'.join(json.dumps(r) for r in rows) + '\n')
 # A finished day that exists only compressed (the Logs pager reads it by streaming).
 import gzip, datetime

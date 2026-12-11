@@ -2177,7 +2177,7 @@ return array(
 	'live_apply' => 'Apply',
 	'live_pause' => 'Pause',
 	'live_resume' => 'Resume',
-	'live_clear' => 'Clear',
+	'live_clear' => 'Clear screen',
 	'live_export' => 'Export CSV (this view)',
 	'live_watch' => 'Watched',
 	'live_watch_none' => 'Nothing watched. Open a row and press Watch to pin an address or a device: its rows are always shown and marked.',
@@ -2703,4 +2703,12 @@ return array(
 	'aud_older_page' => 'You are looking at older entries.',
 	'aud_no_older' => 'No older entries match.',
 	'aud_capped' => 'This page stopped after reading 4 MB of the history without filling up; Older continues from there.',
+	// 2026.11.57: Live traffic controls and the Route / query column (Live traffic and the Request log)
+	'logs_rq' => 'Route / query',
+	'logs_rq_none' => 'No query string',
+	'tip_logs_rq' => 'For / and /index.php: the route the shop was asked for (the route or _route_ parameter), then the rest of the query in grey. For other paths: the query string. Percent-encoded text is shown decoded; the raw value is in Details and in the export.',
+	'flt_clear_filters' => 'Clear filters',
+	'live_settings' => 'View settings',
+	'live_ctl_label' => 'Live traffic controls',
+	'tip_live_clear' => 'What it does: empties the table on screen and keeps showing new requests from now on. The filters stay as they are (Clear filters removes them).',
 );
