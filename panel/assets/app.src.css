@@ -381,6 +381,8 @@
 /* the five always-visible log filters fit one row on wide screens */
 .gp-filters-5 { @apply lg:grid-cols-5; }
 .gp-filters-3 { @apply lg:grid-cols-3 2xl:grid-cols-4; }
+/* P5: a filter with two fields (GeoIP source files) uses two wide columns, not two of four narrow ones. */
+.gp-filters-2 { @apply lg:grid-cols-2; }
 .gp-error { @apply mt-1 block text-[11px] font-bold text-bad-fg; }
 
 /* --- tables that become cards -------------------------------------- */
@@ -1180,3 +1182,34 @@ main:focus { outline: none; }
 
 /* P4 dashboard: a Details tile whose total is in the four cards at the top keeps the tile's height with a short reference line. */
 .gp-dtile-value.gp-dtile-ref { @apply text-sm font-medium leading-snug text-muted; min-height: 1.875rem; }
+
+/* ---- Round 8 P5 (2026.11.55) */
+/* RA-4: a long path or value in a page header wraps instead of widening the page. */
+.gp-wrap-any, .gp-page-meta code, .gp-page-sub code { overflow-wrap: anywhere; word-break: break-word; }
+.gp-page-title { overflow-wrap: anywhere; }
+/* UX-8: the User-Agent actions of a row in one control. */
+.gp-ua-menu, .gp-row-manage { display: inline-block; max-width: 100%; }
+.gp-ua-menu > summary, .gp-row-manage > summary { list-style: none; cursor: pointer; }
+.gp-ua-menu > summary::-webkit-details-marker, .gp-row-manage > summary::-webkit-details-marker { display: none; }
+.gp-ua-menu > summary::after, .gp-row-manage > summary::after { content: '\25BE'; margin-inline-start: .35rem; font-size: .7em; }
+.gp-ua-menu[open] > summary::after, .gp-row-manage[open] > summary::after { content: '\25B4'; }
+/* UX-12: the actions of a user row behind "Manage". */
+.gp-row-manage-body { display: flex; flex-direction: column; gap: var(--gp-space-2); margin-top: var(--gp-space-2); }
+.gp-row-manage-body form { margin: 0 !important; }
+.gp-ua-menu-body { display: flex; flex-wrap: wrap; gap: var(--gp-space-2); margin-top: var(--gp-space-2); }
+.gp-ua-menu-body .gp-ua-actions { display: contents; }
+/* A plain disclosure under a form (UX-9: the notes of Temporary decisions). */
+.gp-disclosure { margin-top: var(--gp-space-3); border-top: 1px solid rgb(var(--gp-line)); padding-top: var(--gp-space-2); font-size: 13px; }
+.gp-disclosure > summary { cursor: pointer; font-weight: 700; color: rgb(var(--gp-accent)); min-height: 24px; }
+.gp-ovr-notes { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gp-space-1); margin: var(--gp-space-2) 0 0; }
+.gp-ovr-notes dt { font-weight: 700; margin-top: var(--gp-space-2); }
+.gp-ovr-notes dd { margin: 0; color: rgb(var(--gp-muted)); }
+.gp-login-title { margin: 0 0 var(--gp-space-3); font-size: 1.125rem; font-weight: 700; color: rgb(var(--gp-ink)); }
+/* NAV-8: the current page named at the top of the phone "More" sheet. */
+.gp-more-here { grid-column: 1 / -1; margin: 0 0 var(--gp-space-1); padding: var(--gp-space-2) var(--gp-space-3); border-radius: 8px; background: rgb(var(--gp-sunken)); font-size: 13px; color: rgb(var(--gp-muted)); }
+.gp-more-here strong { color: rgb(var(--gp-ink)); }
+
+/* P5: the saved-filters help is a line inside the panel (no tip button inside <summary>). */
+.gp-sf-help { @apply mt-2 mb-0; }
+/* P5: the custom-minutes field is wide enough for its placeholder ("or minutes") on a phone. */
+.gp-fgroup input[name=ttl_minutes] { min-width: 8.5rem; }

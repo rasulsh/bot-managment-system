@@ -40,14 +40,9 @@ $cfg = array(
 		'ovr' => array('allow' => gp_field_value('ovr', 'allow'), 'deny' => gp_field_value('ovr', 'deny'), 'challenge' => gp_field_value('ovr', 'challenge'), 'captcha' => gp_field_value('ovr', 'captcha'))),
 );
 ?>
-<div>
-	<h1 class="gp-page-title"><?= gp_e(gp_t('live_title')) ?></h1>
-	<p class="gp-page-sub"><?= gp_e(gp_t('live_sub')) ?></p>
-	<p class="gp-page-sub"><?= gp_docs_link('14-REASON-CODES.md', '', 'logs_reason_docs') ?></p>
-	<?php $skip_ips = gp_log_skip_ips(); if ($skip_ips): ?>
-	<p class="gp-note" data-live="skip-ips"><?= gp_e(sprintf(gp_t('logs_skip_ips'), gp_num(count($skip_ips)))) ?> (<a href="index.php?r=settings#set-logs"><?= gp_e(gp_t('logs_skip_ips_where')) ?></a>)</p>
-	<?php endif; ?>
-</div>
+<?php $skip_ips = gp_log_skip_ips(); ?>
+<?= gp_page_header(gp_t('live_title'), array('sub' => gp_t('live_sub'), 'meta_html' => gp_docs_link('14-REASON-CODES.md', '', 'logs_reason_docs'),
+	'after_html' => $skip_ips ? '<p class="gp-note" data-live="skip-ips">' . gp_e(sprintf(gp_t('logs_skip_ips'), gp_num(count($skip_ips)))) . ' (<a href="index.php?r=settings#set-logs">' . gp_e(gp_t('logs_skip_ips_where')) . '</a>)</p>' : '')) ?>
 <noscript><div class="gp-note gp-note-strong"><?= gp_e(gp_t('live_needs_js')) ?></div></noscript>
 
 <?php

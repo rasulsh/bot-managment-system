@@ -313,7 +313,7 @@ function gp_fbar_html(array $a) {
 			. '<div class="gp-filters gp-filters-3">' . $a['more'] . '</div></details>';
 	}
 	$h .= '</div><div class="gp-fbar-actions" data-fbar="actions">'
-		. '<button class="gp-btn gp-btn-primary" type="submit"' . (isset($a['apply_id']) ? ' id="' . gp_e($a['apply_id']) . '"' : '') . ' data-fbar-apply>' . gp_e($a['apply'] ?? gp_t('flt_apply')) . '</button>'
+		. '<button class="gp-btn gp-btn-ghost" type="submit"' . (isset($a['apply_id']) ? ' id="' . gp_e($a['apply_id']) . '"' : '') . ' data-fbar-apply>' . gp_e($a['apply'] ?? gp_t('flt_apply')) . '</button>'
 		. '<a class="gp-btn gp-btn-ghost" href="' . gp_e($clear) . '" data-fbar-reset>' . gp_e(gp_t('flt_clear')) . '</a>'
 		. ($a['actions'] ?? '') . '</div></div>'
 		. '<div class="gp-fbar-bar">'

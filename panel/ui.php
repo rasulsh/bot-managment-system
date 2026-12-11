@@ -273,7 +273,19 @@ function gp_tabs_begin($group, array $tabs, array $errors = array(), array $side
 
 function gp_tab_begin($group, $id, $label) {
 	echo '<section class="gp-tabpanel" role="tabpanel" id="panel-' . gp_e($group . '-' . $id) . '" aria-labelledby="tab-' . gp_e($group . '-' . $id)
-		. '" data-panel="' . gp_e($id) . '"><h3 class="gp-tabpanel-title">' . gp_e($label) . '</h3>';
+		. '" data-panel="' . gp_e($id) . '"><h2 class="gp-tabpanel-title">' . gp_e($label) . '</h2>';
+}
+
+// The three request testers (Rules, IP lists, GeoIP) carry one name, "Test a request" (ui-audit UX-13), and link to each other. $here: the
+// page this one is on (rules | iplists | geo); the other two are linked.
+function gp_tester_links($here) {
+	$all = array('rules' => array('nav_rules', 'index.php?r=rules#rules-test'), 'iplists' => array('nav_iplists', 'index.php?r=iplists#ipl-tester'),
+		'geo' => array('nav_geo', 'index.php?r=geo#geo-tester'));
+	$links = array();
+	foreach ($all as $k => $d) {
+		if ($k !== $here) { $links[] = '<a href="' . gp_e($d[1]) . '" data-tester-link="' . gp_e($k) . '">' . gp_e(gp_t($d[0])) . '</a>'; }
+	}
+	return '<p class="gp-help" data-tester-links>' . gp_e(gp_t('tester_also')) . ' ' . implode(' · ', $links) . '</p>';
 }
 
 function gp_tab_end() { echo '</section>'; }

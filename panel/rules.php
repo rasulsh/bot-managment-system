@@ -23,6 +23,16 @@ function gp_rules_state() {
 	if (!is_file($path)) { return $out; }
 	$raw = @file_get_contents($path);
 	if ($raw === false || trim($raw) === '') { $out['state'] = 'ok'; return $out; }
+	// PF-5: parsed and validated once per request for the same contents; keyed on the contents, so a write in this request is seen.
+	static $memo = array();
+	$mk = $path . "\0" . md5($raw);
+	if (isset($memo[$mk])) { return $memo[$mk]; }
+	if (count($memo) >= 8) { $memo = array(); }
+	$memo[$mk] = gp_rules_state_parse($path, $raw, $out);
+	return $memo[$mk];
+}
+
+function gp_rules_state_parse($path, $raw, array $out) {
 	$data = json_decode($raw, true);
 	if (strlen($raw) > GV_RULES_MAX_BYTES || !is_array($data) || !isset($data['rules']) || !is_array($data['rules'])
 		|| ($data['rules'] && gv_is_assoc($data['rules']))) {

@@ -331,7 +331,7 @@ UI stack (Inter is not shipped; nothing is downloaded). Status pills: Test mode 
   shows which rule would match a UA/path (and what happens) without changing anything.
   **Install starter set** adds 16 disabled monitor rules (python-requests, python-urllib,
   aiohttp, httpx, Go-http-client, curl/, Wget, Scrapy, HeadlessChrome, PhantomJS, node-fetch,
-  axios/, okhttp, Java/, libwww-perl, empty UA). **Quick block** on a log or identity row opens
+  axios/, okhttp, Java/, libwww-perl, empty UA). **New rule from this User-Agent** (it was *Quick block*) on a log or identity row opens
   a pre-filled monitor rule (exact UA; a UA cut at 120 chars becomes a prefix rule). Hits come
   from the snapshot (log-derived), never from Redis counters. The create/edit/quick-block form
   shows an **impact preview**: what the rule would have matched in the recent logs (requests,
@@ -479,10 +479,11 @@ one place, with an argv array, to run `scripts/cron-check.sh`.
 
 * **Width.** The content is up to 1680 px wide (fluid below that); card grids use 1 column on a phone, 2 from
   1024 px and 3 from 1500 px; tables scroll inside their card, never the page.
-* **Tabs.** Settings has one tab per group (enforcement ... analyzer, GeoIP). The Rules form has Conditions /
-  Action / Advanced, the GeoIP page Databases / Sources and upload / Lookup tester. One form, one Save button:
+* **Tabs.** Settings has one tab per group (enforcement ... analyzer, GeoIP). The GeoIP page has
+  Databases / Sources and upload / Lookup tester. (The Rules editor has no tabs: one page with the sections *When*, *Then* and
+  *More settings*, 2026.11.55.) One form, one Save button:
   a rejected save opens the tab that holds the first error and puts an error count on every tab with errors.
-  The active tab is kept in the URL hash (`#set-limits`, `#rule-action`). Without JavaScript every section is
+  The active tab is kept in the URL hash (`#set-limits`). Without JavaScript every section is
   shown, stacked. Keyboard: arrow keys, Home and End (`role="tablist"`).
 * **Static assets and caching.** Every asset URL the panel emits goes through `gp_asset_url()` (`panel/ui.php`): `assets/app.css?v=<VERSION>-<8 hex of the file's contents>`, computed once per request; the two fonts are declared in `views/layout.php` (not in `app.css`) so their URLs are versioned too. The URL changes exactly when the file or `VERSION` changes, so a browser or LiteSpeed can never show an old copy after an update (the first page load after an update already carries the new URLs). `panel/assets/.htaccess` lets a **versioned** request be cached for a year (`public, max-age=31536000, immutable`) and makes an unversioned one revalidate (`no-cache`); nginx: README §2.6. Every panel response carries `Cache-Control: no-store` and `X-LiteSpeed-Cache-Control: no-cache` (LSCache caches on its own header). The guard's challenge and CAPTCHA pages are self-contained (inline CSS and script, `data:` images): they load no static asset, so there is nothing to version. panel-selftest fails on a view, a script or a stylesheet that names an asset any other way.
 * **Tooltips.** A `?` next to every setting, rule field, GeoIP field and filter. The text (lang.php key
@@ -815,8 +816,38 @@ unchanged; the server still checks every value, and the browser only mirrors wha
 * **Users:** a refused *Create user* keeps the name and the role (never the password). The role and
   *Disable* / *Enable* are separate forms, so *Disable* no longer drops a changed role silently.
 * **Read-only roles** (Monitoring operator, Demo): Rules and IP lists show *View* instead of *Edit*, no *New …*
-  buttons, and an editor that says "Read only" instead of a greyed-out Save. *Quick block* is not offered on *Look up
-  a visitor* and the Request log.
+  buttons, and an editor that says "Read only" instead of a greyed-out Save. *New rule from this User-Agent* (then *Quick
+  block*) is not offered on *Look up a visitor* and the Request log.
+
+## Round 8 P5: every page on the shell, the full pass (2026.11.55)
+
+Config keys, setting names, routes, query parameters, POST fields, log fields, reason codes, CLI commands, cron job names, file
+formats and the guard's request path are unchanged. The final report is [ui-final-report.md](ui-final-report.md).
+
+* **Page headers and breadcrumbs.** Every page starts with the same header: the title, one plain sentence of what the page is for,
+  and a grey line for files, paths and docs links. Sub-pages have a breadcrumb and a title that names the object: *Rules › Edit
+  rule: <name>*, *IP lists › Entries of <list>*, *Look up a visitor › Visitor <id>*, *Health and tasks › <task>*, *Settings ›
+  Config file*. An IP list link with `edit=`, `new=`, `list=`, `edit_feed=` or `new_feed=` opens its own tab.
+* **Buttons.** One primary action per page; filters, testers and *Apply* are secondary; red only for deleting and for actions that
+  lower protection (on *Temporary decisions* that is *Allow*; the first button is now *Block*, the word used everywhere, it was
+  *Deny*). Row buttons on Rules and IP lists are named for their object for screen readers. On Rules *Disable / Enable* is now
+  *Switch off / Switch on*.
+* **Pages.**
+  * *Bot-detection models:* the cards are titled with the plain model names; *Train* is the main action; *Promote* is greyed out with
+    the reason when there is no candidate.
+  * *Health and tasks:* "Start a task now" with plain task names, "Recent tasks", and a task's own page with a way back.
+  * *Users:* *New user* in the header; each user's actions behind one *Manage* control; the filter only above 10 users.
+  * *Look up a visitor:* the User-Agent actions of a row are one *User-Agent actions* menu; *Quick block* is now *New rule from this
+    User-Agent* (it always made a User-Agent rule).
+  * *Temporary decisions:* the four notes are one *How Block, Browser check, CAPTCHA and Allow work* disclosure under the form.
+  * *Rules editor:* one preview button (after *Save*, so Enter still saves), one *Cancel*.
+  * The three request testers (Rules, IP lists, GeoIP) are all called *Test a request* and link to each other.
+* **Phone bar.** The *More* sheet starts with *My account*, leaves out the four pages already on the bar and says which page you are
+  on. With three pages or fewer (the Demo role) all of them are on the bar and there is no *More*.
+* **Accessibility.** The login page has a heading; tab titles are second-level headings; every table column has a name; Escape on a
+  help button keeps the focus there; the path on *Config file* wraps on a phone.
+* **Speed (PF-5).** The panel reads the config, the rules, the IP list metadata and the dashboard snapshot once per request (it was up
+  to 23 times for the config on the dashboard). A file written during the request is read again.
 
 ## Round 8 P4: tables and dashboard (2026.11.54)
 
@@ -829,7 +860,7 @@ names, file formats and the guard's request path are unchanged. Two read-only qu
   and opens it. Without JavaScript the same link (without `frag=1`) opens the row on a page of its own, with a breadcrumb back. The
   row is read again from the log at that byte offset (plain or `.gz`) and must carry that request id; anything else answers 404 "This
   row is no longer in the log". Same GET permission as the Request log (operator and up), same escaping; the panel adds *Look up a
-  visitor* and, for a role that may change rules, *Quick block*.
+  visitor* and, for a role that may change rules, *Quick block* (since 2026.11.55 *New rule from this User-Agent*).
 * **Request log rows** are a table for a screen reader (`role="table"` with a column header row and a row count) and stay a stacked list
   on narrow screens; Score and HTTP show their column name on a phone. The two pagers have different names (top, bottom).
 * **Live traffic**: every row has a *Details* button (it was a clickable row); on a phone the drawer is a modal dialog (the rest of the

@@ -8,10 +8,7 @@ $ftime = function ($t) { return $t > 0 ? date('Y-m-d H:i', (int)$t) : ''; };
 $install_dir = dirname(__DIR__, 2);
 ?>
 
-<div>
-	<h1 class="gp-page-title"><?= gp_e(gp_t('upd_title')) ?></h1>
-	<p class="gp-page-sub"><?= gp_e(gp_t('upd_sub')) ?></p>
-</div>
+<?= gp_page_header(gp_t('upd_title'), array('sub' => gp_t('upd_sub'))) ?>
 
 <?php if ($res === 'ok' && $m): ?>
 <section class="gp-card" id="update-result" tabindex="-1">
@@ -132,10 +129,9 @@ $install_dir = dirname(__DIR__, 2);
 		<?php foreach ($need_confirm as $w): ?>
 		<label class="gp-check"><input type="checkbox" name="confirm[<?= gp_e($w) ?>]" value="1" required> <?= gp_e(gp_t('upd_confirm_' . $w)) ?></label>
 		<?php endforeach; ?>
-		<?php $gp_fid = gp_fid(); ?><div class="gp-field">
-			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('upd_password')) ?></label><?= gp_tip('upd_password') ?></span>
+		<?php $gp_fid = gp_fid(); ob_start(); ?>
 			<input id="<?= gp_e($gp_fid) ?>" class="gp-input" type="password" name="password" autocomplete="current-password" required dir="ltr">
-		</div>
+		<?php $gp_ctl = ob_get_clean(); ?><?= gp_field($gp_fid, gp_t('upd_password'), $gp_ctl, array('tip' => 'upd_password')) ?>
 		<p class="gp-help"><?= gp_e(gp_t('upd_apply_help')) ?></p>
 		<div style="display:flex;gap:.5rem;flex-wrap:wrap">
 			<button class="gp-btn gp-btn-primary" type="submit" name="do" value="apply"><?= gp_e(gp_t('upd_apply')) ?></button>
@@ -150,11 +146,10 @@ $install_dir = dirname(__DIR__, 2);
 	<h2 class="gp-card-title"><?= gp_e(gp_t('upd_upload_title')) ?></h2>
 	<form method="post" action="index.php?r=update" enctype="multipart/form-data" class="gp-form">
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
-		<?php $gp_fid = gp_fid(); ?><div class="gp-field">
-			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('upd_file')) ?></label><?= gp_tip('upd_file') ?></span>
+		<?php $gp_fid = gp_fid(); ob_start(); ?>
 			<input id="<?= gp_e($gp_fid) ?>" class="gp-input" type="file" name="zip" accept=".zip,application/zip" required>
 			<span class="gp-help"><?= gp_e(gp_t('upd_file_help')) ?> <?= gp_e(gp_t('upd_limit')) ?>: <?= gp_e($mb($env['limit'])) ?>.</span>
-		</div>
+		<?php $gp_ctl = ob_get_clean(); ?><?= gp_field($gp_fid, gp_t('upd_file'), $gp_ctl, array('tip' => 'upd_file')) ?>
 		<?php if (gp_upd_php_limit_low($env['php_limit'] ?? 0)): ?><div class="gp-note gp-note-strong" role="status" data-upd="php-limit"><?= gp_e(sprintf(gp_t('upd_php_limit_low'), gp_upd_mb_text($env['php_limit']))) ?></div><?php endif; ?>
 		<?php if (!$env['uploads']): ?><div class="gp-note gp-note-strong" role="alert"><?= gp_e(gp_t('upd_uploads_off')) ?></div><?php endif; ?>
 		<?php if ($env['backend'] === ''): ?><div class="gp-note gp-note-strong" role="alert"><?= gp_e(gp_t('upd_err_nozip')) ?></div><?php endif; ?>
@@ -168,7 +163,7 @@ $install_dir = dirname(__DIR__, 2);
 	<?= gp_msg('update-history') ?>
 	<?php if (!$history): ?><p class="gp-help"><?= gp_e(gp_t('upd_history_none')) ?></p><?php else: ?>
 	<div class="gp-table-wrap"><table class="gp-table">
-		<thead><tr><th><?= gp_e(gp_t('upd_h_when')) ?></th><th><?= gp_e(gp_t('upd_h_change')) ?></th><th><?= gp_e(gp_t('upd_h_status')) ?></th><th><?= gp_e(gp_t('upd_h_by')) ?></th><th></th></tr></thead>
+		<thead><tr><th><?= gp_e(gp_t('upd_h_when')) ?></th><th><?= gp_e(gp_t('upd_h_change')) ?></th><th><?= gp_e(gp_t('upd_h_status')) ?></th><th><?= gp_e(gp_t('upd_h_by')) ?></th><th><?= gp_e(gp_t('tbl_actions')) ?></th></tr></thead>
 		<tbody>
 		<?php foreach ($history as $h): ?>
 		<tr>

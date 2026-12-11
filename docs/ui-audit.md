@@ -152,6 +152,8 @@ The columns check four behaviours:
 
   Allow = blue and block = red stay on **badges** (docs/09 "IP list colours").
 
+**Fixed in P5 (2026.11.55).** See [ui-roadmap.md](ui-roadmap.md#p5-rollout-responsive-and-accessibility-pass-final-report) and [ui-final-report.md](ui-final-report.md). One scheme: the page's main forward action is primary; everything else is secondary; danger only for removing or protection-lowering actions (Delete on Rules, IP lists, GeoIP, feeds and Temporary decisions; Allow on Temporary decisions). "New block list" / "New allow list" are secondary. Rule and IP list row buttons are named for their object. Allow = blue / block = red stay on badges.
+
 ### UX-4 · Rules, Users, Temporary decisions, Look up a visitor, IP lists, Request log, Change history · Several primary buttons per view, and Filter is primary · Medium
 - **Evidence:**
   - Rules has "New rule" ×2, Test and Save.
@@ -163,6 +165,8 @@ The columns check four behaviours:
   - Filter, Test and Apply become secondary.
   - "Compile now" is primary only while changes are pending (`index.php:609` already knows).
 
+**Fixed in P5 (2026.11.55).** See [ui-roadmap.md](ui-roadmap.md#p5-rollout-responsive-and-accessibility-pass-final-report) and [ui-final-report.md](ui-final-report.md). One primary per view: Filter, Apply, Test and the testers are secondary; "New rule" is secondary while the editor is open; "Compile now" is primary only while changes are pending; Search on Look up a visitor is primary only before a visitor is chosen. One page keeps one primary per card on purpose: Bot-detection models (Train for each model; the two cards are separate tasks). A count at 1280 px found at most one visible primary on every other page.
+
 ### UX-5 · Models, Request log, Config file, Rules, Change history · Subtitles that do not describe the page · Medium
 - **Evidence:**
   - Models repeats the Health and tasks text (`views/models.php:13` = `views/jobs.php:15`).
@@ -172,6 +176,8 @@ The columns check four behaviours:
   - Change history has only the append-only note (`views/audit.php:7`).
 - **Fix:** one plain sentence of purpose per page. The technical line (file, path, docs link) goes to a grey meta line.
 
+**Fixed in P5 (2026.11.55).** See [ui-roadmap.md](ui-roadmap.md#p5-rollout-responsive-and-accessibility-pass-final-report) and [ui-final-report.md](ui-final-report.md). Every page has a page header: one plain sentence of purpose, and a grey meta line for the file, path or docs link (Models, Request log, Config file, Rules, Change history).
+
 ### UX-6 · Models · Technical ids as headings; "Promote" is primary and enabled with no candidate · Medium
 - **Evidence:**
   - The headings are `ml` / `clf` (`views/models.php:22-24`).
@@ -180,6 +186,8 @@ The columns check four behaviours:
   - Use the plain name as the heading, with the id in grey.
   - Make Train the primary action.
   - Make Promote secondary, and disable it with a reason when there is no candidate.
+
+**Fixed in P5 (2026.11.55).** See [ui-roadmap.md](ui-roadmap.md#p5-rollout-responsive-and-accessibility-pass-final-report) and [ui-final-report.md](ui-final-report.md). The cards are titled "Unusual-behaviour model" and "Bot model" with `ml` / `clf` in grey; Train is primary; Promote is secondary, and disabled with the reason ("Nothing to promote") when there is no candidate.
 
 ### UX-7 · Health and tasks · Card titled "Type", raw job ids on buttons, no way back from a job's detail · Medium
 - **Evidence:**
@@ -192,6 +200,8 @@ The columns check four behaviours:
   - Use the plain job names on the buttons (`gp_job_name_html`).
   - Add a breadcrumb and a back link to the job detail.
 
+**Fixed in P5 (2026.11.55).** See [ui-roadmap.md](ui-roadmap.md#p5-rollout-responsive-and-accessibility-pass-final-report) and [ui-final-report.md](ui-final-report.md). "Start a task now" with the plain task names, "Recent tasks"; a task's page has the breadcrumb "Health and tasks › <task>", an h1 with its name and a back link; the cron table's empty header is "Message".
+
 ### UX-8 · Look up a visitor, Request log, Live drawer · Two "block this User-Agent" actions on every row · Medium
 - **Evidence:**
   - "Quick block" (`rules&new=1&qua=`) is followed by "Block this User-Agent" and "Send this User-Agent to a browser check"
@@ -201,6 +211,8 @@ The columns check four behaviours:
 - **Fix:** keep both flows, but group them per row in one "User-Agent actions" control (or inside the row's details), and rename "Quick
   block" to "New rule from this User-Agent".
 
+**Fixed in P5 (2026.11.55).** See [ui-roadmap.md](ui-roadmap.md#p5-rollout-responsive-and-accessibility-pass-final-report) and [ui-final-report.md](ui-final-report.md). The User-Agent actions of a row are one "User-Agent actions" control; "Quick block" is now "New rule from this User-Agent". The Request log and Live drawer keep their single detail panel.
+
 ### UX-9 · Temporary decisions · Wrong helper text, "Deny" vs "Block", four notes before the form · Low
 - **Evidence:**
   - The Visitor field's helper text is `id_first_step`, the subtitle of another page (`panel/overrides.php:48`).
@@ -209,6 +221,8 @@ The columns check four behaviours:
   - Helper: "An IP address, a network or a device id."
   - Use one word for the action: Block (the docs/09 word).
   - Fold the notes into one disclosure under the form.
+
+**Fixed in P5 (2026.11.55).** See [ui-roadmap.md](ui-roadmap.md#p5-rollout-responsive-and-accessibility-pass-final-report) and [ui-final-report.md](ui-final-report.md). The helper is "An IP address, a network or a device id."; the action is Block everywhere; the four notes are one disclosure under the form.
 
 ### UX-10 · Rules editor · Two preview buttons, two Cancel buttons, id instead of name in the heading · Low
 - **Evidence:**
@@ -220,6 +234,8 @@ The columns check four behaviours:
   - One Preview button.
   - Heading: "Edit rule: <name>", with the id in grey.
   - One label pair for the switch.
+
+**Fixed in P5 (2026.11.55).** See [ui-roadmap.md](ui-roadmap.md#p5-rollout-responsive-and-accessibility-pass-final-report) and [ui-final-report.md](ui-final-report.md). One Preview button (after Save, so Enter still saves); one Cancel; the h1 and the breadcrumb are "Edit rule: <name>" with the id in grey; the switch is "Switch on / Switch off" everywhere.
 
 ### UX-11 · Request log · The filter form fills the first screen · Low (see also TB-3)
 - **Evidence:** 12 fields are open, and the first row starts at about y = 860 at 1280×900.
@@ -236,11 +252,15 @@ The columns check four behaviours:
   - Per-row actions behind a "Manage" disclosure.
   - Show the filter only above about 10 users.
 
+**Fixed in P5 (2026.11.55).** See [ui-roadmap.md](ui-roadmap.md#p5-rollout-responsive-and-accessibility-pass-final-report) and [ui-final-report.md](ui-final-report.md). "New user" in the page header; per-row actions behind one closed "Manage" control named for the user; the filter shows only above 10 users.
+
 ### UX-13 · Rules, GeoIP, IP lists, Dashboard, Models, Your labels · Duplicated testers and widgets · Low
 - **Evidence:**
   - There are three "test a request" boxes: Rules (`index.php:469-474`), GeoIP (`:500-513`) and IP lists.
   - The bot-model labels card is drawn on three pages (`dashboard.php:549`, `models.php:35`, `labels.php:20`).
 - **Fix:** keep them, give them the same name ("Test a request"), and link between them.
+
+**Fixed in P5 (2026.11.55).** See [ui-roadmap.md](ui-roadmap.md#p5-rollout-responsive-and-accessibility-pass-final-report) and [ui-final-report.md](ui-final-report.md). Every tester is called "Test a request" and links to the other two; the labels card stays on its three pages.
 
 ### UX-14 · All pages (operator, demo) · The role banner pushes the page title down · Low
 
@@ -507,6 +527,8 @@ The columns check four behaviours:
   - Editing a list becomes a sub-page with a breadcrumb.
   - Short term: the server opens the right tab (`data-open`) when `edit`, `new`, `list`, `edit_feed` or `new_feed` is in the query.
 
+**Fixed in P5 (2026.11.55).** See [ui-roadmap.md](ui-roadmap.md#p5-rollout-responsive-and-accessibility-pass-final-report) and [ui-final-report.md](ui-final-report.md). Short-term fix as planned: the server opens the tab of the sub-page (`edit`, `new`, `list`, `edit_feed`, `new_feed`), and the breadcrumb names the list ("IP lists › Entries of <list>"). The tabs stay as they are (no route change).
+
 ### NAV-5 · All sub-pages · No breadcrumbs; sub-pages keep the parent's title · Medium
 - **Evidence:**
   - No breadcrumb markup exists.
@@ -514,9 +536,13 @@ The columns check four behaviours:
   - On a phone the rule editor sits below all the rule cards (about y = 2600).
 - **Fix:** a breadcrumb above the h1 on the sub-pages listed in the target structure below, and an h1 that names the object.
 
+**Fixed in P5 (2026.11.55).** See [ui-roadmap.md](ui-roadmap.md#p5-rollout-responsive-and-accessibility-pass-final-report) and [ui-final-report.md](ui-final-report.md). A breadcrumb above the h1 on the sub-pages (Rules editor, IP list editor / entries / feeds, Look up a visitor with an id, a task's page, Config file), and an h1 that names the object.
+
 ### NAV-6 · All pages · My account is in the menu and in the top bar; on a phone the top-bar link is hidden · Low
 - **Evidence:** the top-bar link (`layout.php:43`) is `display:none` below `sm` (`app.src.css:251`); the menu item is at `layout.php:61`.
 - **Fix:** keep both entries. Put My account first in the phone More sheet.
+
+**Fixed in P5 (2026.11.55).** See [ui-roadmap.md](ui-roadmap.md#p5-rollout-responsive-and-accessibility-pass-final-report) and [ui-final-report.md](ui-final-report.md). Both entries stay; My account is first in the phone More sheet.
 
 ### NAV-7 · Menu · The System group mixes five kinds of pages · Medium
 
@@ -530,9 +556,13 @@ The columns check four behaviours:
   - Mark the current page at the top of the sheet.
   - Leave out the items that are already on the bar.
 
+**Fixed in P5 (2026.11.55).** See [ui-roadmap.md](ui-roadmap.md#p5-rollout-responsive-and-accessibility-pass-final-report) and [ui-final-report.md](ui-final-report.md). The sheet leaves out the four bar items and names the current page at the top ("You are on: …") when it is not on the bar.
+
 ### NAV-9 · Settings, Config file · Two entry points with no parent shown · Low
 - **Evidence:** the Settings subtitle link and the System menu item both open Config file. Config file has no link back.
 - **Fix:** a breadcrumb "Settings › Config file", and the menu item indented under Settings.
+
+**Fixed in P5 (2026.11.55).** See [ui-roadmap.md](ui-roadmap.md#p5-rollout-responsive-and-accessibility-pass-final-report) and [ui-final-report.md](ui-final-report.md). Breadcrumb "Settings › Config file"; the menu item was indented under Settings in P1.
 
 ### NAV-10 · Menu · Identical icons · Low
 
@@ -549,10 +579,14 @@ The columns check four behaviours:
 ### NAV-12 · Demo, phone · The More sheet repeats the only two pages · Low
 - **Fix:** with 3 pages or fewer, show them all on the bar and leave out More.
 
+**Fixed in P5 (2026.11.55).** See [ui-roadmap.md](ui-roadmap.md#p5-rollout-responsive-and-accessibility-pass-final-report) and [ui-final-report.md](ui-final-report.md). With three pages or fewer every page is on the bar and More is left out (the Demo role).
+
 ### NAV-13 · docs/09 · Describes Rules tabs that do not exist · Low
 - **Evidence:** `docs/09-ADMIN-PANEL.md:465-468` describes "Conditions / Action / Advanced" tabs; the editor has When / Then / More
   settings sections.
 - **Fix:** correct the docs.
+
+**Fixed in P5 (2026.11.55).** See [ui-roadmap.md](ui-roadmap.md#p5-rollout-responsive-and-accessibility-pass-final-report) and [ui-final-report.md](ui-final-report.md). docs/09 now describes the When / Then / More settings sections, and "New rule from this User-Agent".
 
 ### Target structure (removes nothing; routes and hashes unchanged)
 
@@ -772,6 +806,8 @@ What only Live traffic has:
   - A date range and an Older pager (later).
 
 **Fixed in P3 (2026.11.53).** See [ui-roadmap.md](ui-roadmap.md#p3-filter-system). One event registry (`gp_audit_events()`, every event the code writes) and a pick list of the actors seen. The date range and an Older pager are not in P3.
+
+**Fixed in P5 (2026.11.55).** See [ui-roadmap.md](ui-roadmap.md#p5-rollout-responsive-and-accessibility-pass-final-report) and [ui-final-report.md](ui-final-report.md). **Blocked** for the rest: the date range and the Older pager need new query parameters, which are not approved.
 
 ### FL-9 · Rules · The filter form resets the Active / Test / Quiet chip and sits below the list · Low
 - **Evidence:** no hidden `show` field (`views/rules.php:121-122`); the form is in a `<details>` after the cards (`:111`).
@@ -1029,6 +1065,8 @@ axe-core was installed in a scratch directory only.
   does not wrap (`app.src.css:532`).
 - **Fix:** `overflow-wrap:anywhere` on code in the page header.
 
+**Fixed in P5 (2026.11.55).** See [ui-roadmap.md](ui-roadmap.md#p5-rollout-responsive-and-accessibility-pass-final-report) and [ui-final-report.md](ui-final-report.md). Code in the page header wraps anywhere (`.gp-wrap-any`); the full pass measured 0 px of sideways scroll at 320 and 375 px.
+
 ### RA-7 · All pages · No skip link; 26 Tab presses to reach the content on desktop · Medium
 
 **Fixed in P1 (2026.11.50).** See [ui-roadmap.md](ui-roadmap.md#p1-foundation).
@@ -1089,6 +1127,8 @@ axe-core was installed in a scratch directory only.
   - The pages go from h1 straight to h3 (`views/settings.php:124`, `geo.php:15`, `iplists.php:19`, tab panels from `ui.php:243`).
 - **Fix:** an h1 on login; tab panel titles as h2.
 
+**Fixed in P5 (2026.11.55).** See [ui-roadmap.md](ui-roadmap.md#p5-rollout-responsive-and-accessibility-pass-final-report) and [ui-final-report.md](ui-final-report.md). The login page has an h1; tab panel titles are h2.
+
 ### RA-15 · Request log · Two pager landmarks with the same name · Low (`views/logs.php:139`)
 
 **Fixed in P4 (2026.11.54).** See [ui-roadmap.md](ui-roadmap.md#p4-tables-and-dashboard). The two navs are "Pages of this day (top)" and "(bottom)".
@@ -1096,7 +1136,11 @@ axe-core was installed in a scratch directory only.
 ### RA-16 · GeoIP, IP lists · Empty table headers · Low
 - **Evidence:** `views/geo.php:32,107`; `views/iplists.php:77,306,350`.
 
+**Fixed in P5 (2026.11.55).** See [ui-roadmap.md](ui-roadmap.md#p5-rollout-responsive-and-accessibility-pass-final-report) and [ui-final-report.md](ui-final-report.md). Every action column has a header ("Actions", visually hidden where the table already shows it); a self-test fails on an empty `<th>` in any view.
+
 ### RA-17 · All pages · Escape on a help button drops focus to `<body>` · Low (`layout.php:365` calls `blur()`)
+
+**Fixed in P5 (2026.11.55).** See [ui-roadmap.md](ui-roadmap.md#p5-rollout-responsive-and-accessibility-pass-final-report) and [ui-final-report.md](ui-final-report.md). Escape closes the help and keeps the focus on its button (no `blur()`).
 
 ### RA-18 · Dashboard · Focusable links inside an SVG with `role="img"` · Low
 - **Evidence:** `panel/dash.php:472,545`.
@@ -1176,6 +1220,8 @@ The layout test (`scripts/panel-layout-test.sh`) took **3 min 32 s** (792 PASS, 
   - `md5_file` runs on `app.css`, the fonts and `flags.css` on every request (`ui.php:35`).
   - Measured cost is small (5.7 µs per config load with OPcache).
 - **Fix:** memoize these calls per request. Low priority.
+
+**Fixed in P5 (2026.11.55).** See [ui-roadmap.md](ui-roadmap.md#p5-rollout-responsive-and-accessibility-pass-final-report) and [ui-final-report.md](ui-final-report.md). Per-request memos: `gp_cfg()` (keyed on the config file and overlay contents), `gp_rules_state()`, `gp_iplists_state()` and `gp_snapshot()` (keyed on md5 of the contents, so a write in the same request is seen at once). Measured again with the same instrumented copy: dashboard config loads 23 → 7, rules parsed 4 → 1, IP lists 3 → 1, snapshot 2 → 1; Request log IP lists 21 → 1, config 9 → 5; Live IP lists 20 → 1. The guard's own `gv_cfg_load()` is unchanged; the `VERSION` reads and the asset `md5_file` were not changed.
 
 ### PF-6 · All pages · Compression depends on the host · Low
 - **Evidence:** no `Content-Encoding` in any response here. Gzip would make the Request log 42 KB.

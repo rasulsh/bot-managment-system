@@ -4,6 +4,21 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.11.55
+
+Round 8 P5: every page on the shell, the full responsive and accessibility pass, the final report ([docs/ui-final-report.md](docs/ui-final-report.md), [docs/ui-roadmap.md](docs/ui-roadmap.md#progress-table), [docs/09-ADMIN-PANEL.md](docs/09-ADMIN-PANEL.md#round-8-p5-every-page-on-the-shell-the-full-pass-20261155)). Config keys, setting names, routes, query parameters, POST fields, log fields, reason codes, CLI commands, cron job names, file formats and the guard's request path are unchanged.
+
+- **Page header and breadcrumbs everywhere:** every view uses `gp_page_header()` (one plain sentence, a grey meta line); sub-pages have a breadcrumb and an h1 that names the object (Rules editor, IP list editor / entries / feeds, Look up a visitor with an id, a task's page, Config file) (UX-5, NAV-5, NAV-9, RA-4). An IP list link with `edit` / `new` / `list` / `edit_feed` / `new_feed` opens its tab on the server (NAV-4).
+- **Buttons:** one primary per view; Filter, Apply, Test and the testers secondary; danger only for removing and protection-lowering actions; Temporary decisions start with *Block* (was *Deny*) and *Allow* is danger; rule row buttons named for the rule (UX-3, UX-4, UX-9).
+- **Pages:** Models (plain names, Train primary, Promote disabled with its reason, UX-6); Health and tasks ("Start a task now", "Recent tasks", a task page with a way back, UX-7); Users (*New user* in the header, one *Manage* per row, the filter above 10 users, UX-12); Look up a visitor (*User-Agent actions*, "New rule from this User-Agent", UX-8); Rules editor (one Preview, one Cancel, "Switch on / off", UX-10); the three testers are "Test a request" and link to each other (UX-13).
+- **Field helper (P2 item 5):** the Rules editor, IP list editor, Users, My account, Temporary decisions, Updates, GeoIP and the login draw their fields with `gp_field()`.
+- **Phone bar:** the More sheet starts with My account, leaves out the bar's items and names the current page (NAV-6, NAV-8); with three pages or fewer there is no More (NAV-12).
+- **Accessibility:** an h1 on the login page and h2 tab titles (RA-14); no empty table header (RA-16); Escape keeps the focus on a help button (RA-17). From the full pass (axe 4.14.1, keyboard, 320 to 1440 px, light and dark, three roles): no button inside the saved-filters `<summary>`; the GeoIP compiled-files table is a focusable region; the Demo dashboard's chart hours are named keyboard stops; the GeoIP source filter uses two wide columns; the custom-minutes field fits its placeholder.
+- **Speed (PF-5):** per-request memos for the config (`gp_cfg()` in `panel/config_io.php`, keyed on the file contents), the rules, the IP list metadata and the snapshot (keyed on md5 of the contents). Dashboard config loads 23 → 7, Request log IP list parses 21 → 1.
+- **Backend files:** `panel/config_io.php`, `panel/data.php`, `panel/rules.php`, `panel/iplists.php`, `panel/geo.php`, `panel/health.php`, `panel/index.php`, `panel/replay.php` (PF-5); `panel/overrides.php`, `panel/users.php`, `panel/filters.php`, `panel/savedfilters.php`, `panel/dash.php` (presentation). No bug fix needed a backend change.
+- **Tests:** panel self-test (a P5 section), `scripts/panel-ux-test.js` (P5: NAV-4, NAV-5, UX-3, UX-7, UX-12, the More sheet), at every width of the UX test.
+- **Blocked:** the Change history date range and Older pager (FL-8) need new query parameters, not approved. Not planned: PF-4, PF-6.
+
 ## 2026.11.54
 
 Round 8 P4: tables and dashboard ([docs/ui-roadmap.md](docs/ui-roadmap.md#progress-table), [docs/09-ADMIN-PANEL.md](docs/09-ADMIN-PANEL.md#round-8-p4-tables-and-dashboard-20261154)). Config keys, setting names, routes, existing query parameters, POST fields, log fields, reason codes, CLI commands, cron job names, file formats and the guard's request path are unchanged; `row` / `rid` / `frag` (D5) and `sort` (D7) are new read-only query parameters.

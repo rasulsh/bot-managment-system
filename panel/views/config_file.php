@@ -8,10 +8,8 @@ $check = is_array($check ?? null) ? $check : null;
 $rules = gv_overlay_whitelist();
 ?>
 
-<div>
-	<h1 class="gp-page-title"><?= gp_e(gp_t('cf_title')) ?></h1>
-	<p class="gp-page-sub"><code class="gp-mono"><?= gp_e($path) ?></code></p>
-</div>
+<?= gp_page_header(gp_t('cf_title'), array('crumbs' => array(array(gp_t('nav_settings'), 'index.php?r=settings'), array(gp_t('cf_title'), '')),
+	'sub' => gp_t('cf_sub'), 'meta_html' => '<code class="gp-mono gp-wrap-any" data-cf-path>' . gp_e($path) . '</code>')) ?>
 
 <p class="gp-note"><?= gp_e(gp_t('cf_intro')) ?></p>
 

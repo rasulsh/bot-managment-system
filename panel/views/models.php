@@ -4,25 +4,20 @@
 $kinds = array('ml' => gp_t('mdl_train'), 'clf' => gp_t('mdl_train_clf'));
 $jobs = array('ml' => 'train', 'clf' => 'train_clf');
 $promote = array('ml' => 'promote_ml', 'clf' => 'promote_clf');
+$names = array('ml' => gp_t('mdl_name_ml'), 'clf' => gp_t('mdl_name_clf'));
 $confirm_clf = !empty($confirm_clf);
 $clf_gate = gp_clf_promotion($models);
 ?>
 
-<div>
-	<h1 class="gp-page-title"><?= gp_e(gp_t('mdl_title')) ?></h1>
-	<p class="gp-page-sub"><?= gp_e(gp_t('job_needs_worker')) ?></p>
-</div>
+<?= gp_page_header(gp_t('mdl_title'), array('sub' => gp_t('mdl_sub'), 'meta_html' => gp_e(gp_t('job_needs_worker')))) ?>
 
 <?php foreach ($kinds as $kind => $train_label):
 	$info = isset($models[$kind]) && is_array($models[$kind]) ? $models[$kind] : array();
 	$live = isset($info['live']) && is_array($info['live']) ? $info['live'] : null;
 	$cand = isset($info['candidate']) && is_array($info['candidate']) ? $info['candidate'] : null;
 ?>
-<div class="gp-card">
-	<div class="gp-card-title">
-		<span class="gp-mono"><?= gp_e($kind) ?></span>
-		<span class="gp-card-sub"><?= gp_e($train_label) ?></span>
-	</div>
+<section class="gp-card" id="model-<?= gp_e($kind) ?>" aria-labelledby="model-<?= gp_e($kind) ?>-h">
+	<h2 class="gp-card-title" id="model-<?= gp_e($kind) ?>-h"><?= gp_e($names[$kind]) ?> <span class="gp-card-sub gp-mono" data-model-id><?= gp_e($kind) ?></span></h2>
 
 	<?php if ($live !== null && !empty($live['stale'])): ?>
 	<div class="gp-note gp-note-strong" style="margin-bottom:.75rem">
@@ -107,13 +102,17 @@ $clf_gate = gp_clf_promotion($models);
 
 	<form method="post" action="index.php?r=models" style="margin-top:.75rem">
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
+		<?php $has_cand = $cand !== null && !empty($cand['exists']); $why = 'promote-why-' . $kind; ?>
 		<div class="gp-row-head">
-			<button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit"
-				name="job" value="<?= gp_e($jobs[$kind]) ?>"><?= gp_e($train_label) ?></button>
-			<button class="gp-btn gp-btn-primary gp-btn-sm" type="submit"
-				name="job" value="<?= gp_e($promote[$kind]) ?>"><?= gp_e(gp_t('mdl_promote')) ?></button>
+			<?= gp_button($train_label, 'primary', array('size' => 'sm', 'name' => 'job', 'value' => $jobs[$kind])) ?>
+			<?php if ($has_cand): ?>
+			<?= gp_button(gp_t('mdl_promote'), 'secondary', array('size' => 'sm', 'name' => 'job', 'value' => $promote[$kind])) ?>
+			<?php else: ?>
+			<button class="gp-btn gp-btn-ghost gp-btn-sm" type="button" disabled aria-describedby="<?= gp_e($why) ?>" data-promote-disabled><?= gp_e(gp_t('mdl_promote')) ?></button>
+			<span class="gp-help" id="<?= gp_e($why) ?>"><?= gp_e(gp_t('mdl_promote_none')) ?></span>
+			<?php endif; ?>
 		</div>
 	</form>
 	<?= gp_msg('models-' . $kind) ?>
-</div>
+</section>
 <?php endforeach; ?>

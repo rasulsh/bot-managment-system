@@ -65,14 +65,19 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			const side = document.querySelector('.gp-sidenav');
 			return { vis: !!vis, items: items, sideVisible: !!side && getComputedStyle(side).display !== 'none', sideLinks: Array.prototype.slice.call(document.querySelectorAll('.gp-sidenav a')).map((a) => a.getAttribute('href')), sideKeys: Array.prototype.slice.call(document.querySelectorAll('.gp-sidenav a')).map((a) => a.getAttribute('data-nav')),
 				sideGroups: Array.prototype.slice.call(document.querySelectorAll('.gp-sidenav .gp-nav-heading')).map((h) => h.textContent.trim()), sheetGroups: Array.prototype.slice.call(document.querySelectorAll('.gp-more-sheet .gp-more-heading')).map((h) => h.textContent.trim()),
-				sheetLinks: Array.prototype.slice.call(document.querySelectorAll('.gp-more-sheet a')).map((a) => a.getAttribute('href')), vw: window.innerWidth };
+				sheetLinks: Array.prototype.slice.call(document.querySelectorAll('.gp-more-sheet a')).map((a) => a.getAttribute('href')), sheetKeys: Array.prototype.slice.call(document.querySelectorAll('.gp-more-sheet a')).map((a) => a.getAttribute('data-more-item')),
+				barKeys: Array.prototype.slice.call(document.querySelectorAll('.gp-bottomnav [data-bar-item]')).map((a) => a.getAttribute('data-bar-item')), vw: window.innerWidth };
 		});
 		if (v.phone) {
 			check(T('bottom bar: Dashboard, Live, Log, Decisions and More, in that order'), bar.vis && bar.items.map((i) => i.t.replace(/^\S+\s+/, '')).join('|') === 'Dashboard|Live|Log|Decisions|More', JSON.stringify(bar.items));
-			check(T('the sheet shows the same seven groups as the side menu'), JSON.stringify(bar.sheetGroups) === JSON.stringify(GROUPS), JSON.stringify(bar.sheetGroups));
+			// P5 (NAV-6, NAV-8): the sheet leaves out the four pages on the bar, lists My account first, then the side menu's groups that still
+			// hold a page (Overview is all on the bar), in the side menu's order.
+			check(T('the sheet shows the side menu\'s groups minus Overview (its only page is on the bar)'), JSON.stringify(bar.sheetGroups) === JSON.stringify(GROUPS.filter((g) => g !== 'Overview')), JSON.stringify(bar.sheetGroups));
 			check(T('bottom bar: every item is at least 40 px wide and 40 px high and inside the screen'), bar.items.length === 5 && bar.items.every((i) => i.w >= 40 && i.h >= 40 && i.r <= bar.vw + 1), JSON.stringify(bar.items));
 			check(T('the side menu is not shown on a phone, so the sheet is the only way to the other pages'), !bar.sideVisible && bar.sheetLinks.length > 0);
-			check(T('the sheet lists every page of the side menu, in the same order'), JSON.stringify(bar.sheetLinks) === JSON.stringify(bar.sideLinks) && bar.sheetLinks.length === MENU.length, JSON.stringify([bar.sheetLinks.length, bar.sideLinks.length]));
+			const sheetWant = ['account'].concat(MENU.filter((k) => k !== 'account' && bar.barKeys.indexOf(k) === -1));
+			check(T('NAV-6/NAV-8: the sheet lists My account first, then every page NOT on the bar, in the side menu\'s order; bar + sheet = the whole menu'),
+				JSON.stringify(bar.sheetKeys) === JSON.stringify(sheetWant) && bar.barKeys.length + bar.sheetKeys.length === MENU.length, JSON.stringify([bar.barKeys, bar.sheetKeys]));
 			await page.click('.gp-bottom-more > summary');
 			await page.waitForTimeout(150);
 			const sh = await page.evaluate(() => {
@@ -82,16 +87,18 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 					barTop: Math.round(document.querySelector('.gp-bottomnav').getBoundingClientRect().top), shown: getComputedStyle(s).display !== 'none' };
 			});
 			check(T('More opens the sheet; it is inside the screen, above the bar, with no horizontal page scroll'), sh.open && sh.shown && sh.left >= 0 && sh.right <= v.width + 1 && sh.bottom <= sh.barTop + 1 && sh.top >= 0 && sh.scroll <= 1, JSON.stringify(sh));
-			check(T('every entry of the sheet is at least 40 px high and inside the screen'), sh.links.length === MENU.length && sh.links.every((l) => l.h >= 40 && l.l >= 0 && l.r <= v.width + 1), JSON.stringify(sh.links.filter((l) => l.h < 40 || l.r > v.width)));
+			check(T('every entry of the sheet is at least 40 px high and inside the screen'), sh.links.length === MENU.length - 4 && sh.links.every((l) => l.h >= 40 && l.l >= 0 && l.r <= v.width + 1), JSON.stringify(sh.links.filter((l) => l.h < 40 || l.r > v.width)));
 			if (SHOTS) { await page.screenshot({ path: SHOTS + '/' + v.name + '-more-sheet.png' }); }
 			await page.keyboard.press('Escape');
 			check(T('Esc closes the sheet'), !(await page.evaluate(() => document.querySelector('[data-gp-more]').hasAttribute('open'))));
-			await page.click('.gp-bottom-more > summary'); await page.click('.gp-more-sheet a[data-more-item=live]');
+			await page.click('.gp-bottom-more > summary'); await page.click('.gp-more-sheet a[data-more-item=rules]');
 			await page.waitForLoadState('load');
-			check(T('Live traffic is reachable from the sheet'), /[?&]r=live/.test(page.url()) && (await page.locator('#live-form').count()) === 1, page.url());
+			check(T('Rules is reachable from the sheet'), /[?&]r=rules/.test(page.url()) && (await page.locator('#rules-list').count()) === 1, page.url());
 			check(T('after a page change the sheet is closed and More is marked active on a page that is not in the bar'), true);
 			await page.goto(ROOT + '?r=settings');
-			check(T('on a page outside the bar (Settings) More is the active item and the sheet marks Settings'), await page.evaluate(() => document.querySelector('.gp-bottom-more > summary').classList.contains('gp-nav-active') && document.querySelector('.gp-more-link[data-more-item=settings]').classList.contains('gp-nav-active')));
+			check(T('on a page outside the bar (Settings) More is the active item and the sheet marks Settings, and names it at the top (NAV-8)'), await page.evaluate(() => document.querySelector('.gp-bottom-more > summary').classList.contains('gp-nav-active') && document.querySelector('.gp-more-link[data-more-item=settings]').classList.contains('gp-nav-active')
+				&& document.querySelector('.gp-more-link[data-more-item=settings]').getAttribute('aria-current') === 'page' && /Settings/.test((document.querySelector('[data-more-here]') || {}).textContent || '')
+				&& document.querySelector('.gp-more-sheet').firstElementChild.hasAttribute('data-more-here')));
 		} else {
 			check(T('the side menu is shown and the bottom bar is not'), bar.sideVisible && !bar.vis && bar.sideLinks.length === MENU.length);
 			check(T('the side menu has seven groups with headings, the pages in the agreed order'), JSON.stringify(bar.sideGroups) === JSON.stringify(GROUPS) && JSON.stringify(bar.sideKeys) === JSON.stringify(MENU), JSON.stringify([bar.sideGroups, bar.sideKeys]));
@@ -233,7 +240,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		check(T('logs pager: jump to a time (' + hhmm + ') opens the page that starts there, with Older and Newer'), pj.rows > 0 && pj.rows <= 50 && pj.older && pj.val === hhmm, JSON.stringify(pj));
 		const ymd = await page.evaluate(() => { const d = new Date(Date.now() - 86400000); const z = (n) => String(n).padStart(2, '0'); return d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()); });
 		await page.goto(ROOT + '?r=logs&x=0&n=50&date=' + ymd);
-		const gz = await page.evaluate(() => ({ rows: document.querySelectorAll('.gp-log-line:not(.gp-log-head)').length, note: !!document.querySelector('[data-logs=gz]'), older: !!document.querySelector('[data-logs=older]'), file: (document.querySelector('.gp-page-sub .gp-mono') || { innerText: '' }).innerText }));
+		const gz = await page.evaluate(() => ({ rows: document.querySelectorAll('.gp-log-line:not(.gp-log-head)').length, note: !!document.querySelector('[data-logs=gz]'), older: !!document.querySelector('[data-logs=older]'), file: (document.querySelector('.gp-page-meta .gp-mono') || { innerText: '' }).innerText }));
 		check(T('logs pager: a compressed day is readable (50 newest rows, a note that jumping is slower, Older)'), gz.rows === 50 && gz.note && gz.older && /\.jsonl\.gz$/.test(gz.file), JSON.stringify(gz));
 
 		// ------------------------------------------------------------------------------------------------ operator labelling and User-Agent rules (administrator)
@@ -790,6 +797,41 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		await page.goto(ROOT + '?r=dashboard#dash-sys-redis'); await page.waitForTimeout(200);
 		check(T('P4 UX-16: a link to a card inside the collapsed Details opens it there'), await page.evaluate(() => document.getElementById('dash-details').open));
 		} // P4
+		{ // ---------------------------------------------------------------------------------- Round 8 P5 (2026.11.55)
+		const head = () => page.evaluate(() => ({ h1: Array.from(document.querySelectorAll('h1')).map((h) => h.innerText.trim()),
+			crumbs: Array.from(document.querySelectorAll('nav.gp-crumbs li')).map((li) => (li.querySelector('a') ? 'a:' : '') + li.innerText.trim()),
+			cur: (document.querySelector('nav.gp-crumbs [aria-current=page]') || { innerText: '' }).innerText.trim(), over: document.documentElement.scrollWidth - innerWidth,
+			tab: (document.querySelector('[role=tab][aria-selected=true]') || { id: '' }).id }));
+		// NAV-4: an IP list sub-page opens its own tab on the server and names the list in a breadcrumb.
+		await page.goto(ROOT + '?r=iplists&list=hosting-ranges');
+		const n4 = await head();
+		check(T('P5 NAV-4: ?list= opens the Entries tab, the breadcrumb is "IP lists > Entries of Hosting ranges", one h1, no sideways scroll'),
+			n4.tab === 'tab-ipl-entries' && n4.crumbs[0] === 'a:IP lists' && n4.cur === 'Entries of Hosting ranges' && n4.h1.length === 1 && n4.over <= 1, JSON.stringify(n4));
+		await page.goto(ROOT + '?r=iplists&edit=hosting-ranges');
+		const n4e = await head();
+		check(T('P5 NAV-4: ?edit= opens the editor tab with the list named in the breadcrumb'), n4e.tab === 'tab-ipl-editor' && n4e.crumbs[0] === 'a:IP lists' && /Hosting ranges/.test(n4e.cur), JSON.stringify(n4e));
+		// NAV-5: the rules editor and a task's detail are sub-pages with a breadcrumb back and an h1 that names the object.
+		await page.goto(ROOT + '?r=rules&edit=r1a2b3c');
+		const n5 = await head();
+		check(T('P5 NAV-5: the rules editor reads "Rules > Edit rule: Scripted clients" and its h1 names the rule'),
+			n5.crumbs[0] === 'a:Rules' && n5.cur === 'Edit rule: Scripted clients' && JSON.stringify(n5.h1) === JSON.stringify(['Edit rule: Scripted clients']) && n5.over <= 1, JSON.stringify(n5));
+		await page.goto(ROOT + '?r=jobs&job=verify');
+		const n5j = await head();
+		check(T('P5 NAV-5 / UX-7: a task\'s page reads "Health and tasks > Crawler check", h1 "Crawler check", with a link back'),
+			n5j.crumbs[0] === 'a:Health and tasks' && n5j.cur === 'Crawler check' && JSON.stringify(n5j.h1) === JSON.stringify(['Crawler check']) && (await page.locator('[data-job-back]').count()) >= 1, JSON.stringify(n5j));
+		// UX-3: every rule row button is named for its rule.
+		await page.goto(ROOT + '?r=rules');
+		const rb = await page.evaluate(() => Array.from(document.querySelectorAll('article.gp-rcard[data-rule="r1a2b3c"] form button[name=do]')).map((b) => b.getAttribute('aria-label')));
+		check(T('P5 UX-3: the buttons of a rule are named for it ("Delete: Scripted clients")'), rb.length >= 4 && rb.every((l) => /: Scripted clients$/.test(l || '')) && rb.includes('Delete: Scripted clients'), JSON.stringify(rb));
+		// UX-12: a user's actions are behind one "Manage" control per row; it opens with the keyboard.
+		await page.goto(ROOT + '?r=users');
+		const mg = page.locator('details[data-users=manage]:has(summary[aria-label="Manage: layout-op"])');
+		const mg0 = { n: await page.locator('details[data-users=manage]').count(), open: await mg.evaluate((d) => d.open), vis: await mg.locator('.gp-row-manage-body').isVisible() };
+		await mg.locator('summary').focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(100);
+		const mg1 = { open: await mg.evaluate((d) => d.open), vis: await mg.locator('.gp-row-manage-body').isVisible(), btns: await mg.locator('.gp-row-manage-body button').count(), over: await page.evaluate(() => document.documentElement.scrollWidth - innerWidth) };
+		check(T('P5 UX-12: Users has one closed "Manage" per row (named for the user); Enter opens it with its actions, nothing scrolls sideways'),
+			mg0.n >= 2 && !mg0.open && !mg0.vis && mg1.open && mg1.vis && mg1.btns >= 2 && mg1.over <= 1, JSON.stringify([mg0, mg1]));
+		} // P5
 		await ctx.close();
 	}
 	await browser.close();

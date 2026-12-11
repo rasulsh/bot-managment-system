@@ -297,7 +297,7 @@ switch ($gp_route) {
 		}
 		$hin = gp_health_inputs();
 		$hjobs = $hin['jobs'];
-		$hcfg = gv_cfg_load();
+		$hcfg = gp_cfg();
 		$hrules = gp_rules_state();
 		$hlists = gp_iplists_state()['lists'];
 		gp_render('dashboard', array(
@@ -441,7 +441,7 @@ switch ($gp_route) {
 		));
 
 	case 'rules':
-		$rcfg = gv_cfg_load();
+		$rcfg = gp_cfg();
 		$draft = null;
 		$errors = array();
 		$details = array();
@@ -507,7 +507,7 @@ switch ($gp_route) {
 		));
 
 	case 'geo':
-		$gcfg = gv_cfg_load();
+		$gcfg = gp_cfg();
 		if ($gp_post && isset($_POST['do']) && is_string($_POST['do'])) {
 			$do = $_POST['do'];
 			$r = array(false, 'err_generic', '');
@@ -650,7 +650,7 @@ switch ($gp_route) {
 	case 'captcha_preview':
 		// A sample CAPTCHA image for the Settings page, drawn with the values typed in the form (query string) over the
 		// saved ones. Logged-in operators only (the session check above); nothing is saved and no answer is shown.
-		$cv = gv_cfg_load();
+		$cv = gp_cfg();
 		$pq = array();
 		if (isset($_GET['level']) && is_string($_GET['level']) && ctype_digit($_GET['level'])) { $pq['level'] = (int)$_GET['level']; }
 		if (isset($_GET['length']) && is_string($_GET['length']) && ctype_digit($_GET['length'])) { $pq['length'] = (int)$_GET['length']; }
@@ -687,7 +687,7 @@ switch ($gp_route) {
 			$result = gp_replay_run($params);
 		}
 		gp_render('replay', array('params' => $params, 'result' => $result,
-			'cfg' => gv_cfg_load(), 'dates' => gp_log_dates()));
+			'cfg' => gp_cfg(), 'dates' => gp_log_dates()));
 
 	case 'models':
 		$confirm_clf = false;

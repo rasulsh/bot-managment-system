@@ -174,7 +174,7 @@ function gp_geo_upload(array $file, $actor, $ip) {
 	if (!is_uploaded_file($tmp) && !(defined('GP_TEST_UPLOADS') && is_file($tmp))) { return array(false, 'geo_up_failed', 'not an upload'); }
 	// geo.upload_max_mb is enforced here, not only as a hint in the browser: a client that ignores the hint (or a script) could park a
 	// multi-gigabyte file in geo/ up to PHP's own limits.
-	$cfg = gv_cfg_load();
+	$cfg = gp_cfg();
 	$max = max(1, (int)$cfg['geo']['upload_max_mb']) * 1048576;
 	$size = (int)(isset($file['size']) ? $file['size'] : 0);
 	$real = (int)@filesize($tmp);
@@ -273,5 +273,5 @@ function gp_geo_dashboard_warnings() {
 	$rs = gp_rules_state();
 	$n = gp_geo_rules_need($rs['rules']);
 	if ($n === 0 && !$st['country'] && !$st['asn']) { return array(); }
-	return gp_geo_warnings($st, $n, gv_cfg_load());
+	return gp_geo_warnings($st, $n, gp_cfg());
 }

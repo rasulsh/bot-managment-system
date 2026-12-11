@@ -4,19 +4,18 @@
 $v = is_array($verdicts) ? $verdicts : array();
 ?>
 
-<div>
-	<h1 class="gp-page-title"><?= gp_e(gp_t('id_title')) ?></h1>
-	<p class="gp-page-sub"><?= gp_e(gp_t('id_first_step')) ?></p>
-</div>
+<?php if ($identity === ''): ?>
+<?= gp_page_header(gp_t('id_title'), array('sub' => gp_t('id_first_step'))) ?>
+<?php else: ?>
+<?= gp_page_header(sprintf(gp_t('id_title_for'), $identity), array('crumbs' => array(array(gp_t('id_title'), 'index.php?r=identity'), array($identity, '')),
+	'sub' => gp_t('id_sub_for'), 'class' => 'gp-phead-long')) ?>
+<?php endif; ?>
 
-<form method="get" action="index.php" class="gp-card gp-form">
+<form method="get" action="index.php" class="gp-card gp-form" role="search" aria-label="<?= gp_e(gp_t('id_title')) ?>">
 	<input type="hidden" name="r" value="identity">
-	<label class="gp-field">
-		<span class="gp-label"><?= gp_e(gp_t('ovr_identity')) ?></span>
-		<input class="gp-input gp-ltr" type="text" name="id" value="<?= gp_e($identity) ?>"
-			placeholder="device id / ip" required>
-	</label>
-	<button class="gp-btn gp-btn-primary" type="submit"><?= gp_e(gp_t('search')) ?></button>
+	<?php $fid = gp_fid(); ?>
+	<?= gp_field($fid, gp_t('ovr_identity'), '<input id="' . gp_e($fid) . '" class="gp-input gp-ltr" type="text" name="id" value="' . gp_e($identity) . '" placeholder="device id / ip" required>', array('help' => gp_t('id_help'))) ?>
+	<?= gp_button(gp_t('search'), $identity === '' ? 'primary' : 'secondary') ?>
 </form>
 
 <?php if ($identity === ''): ?>
@@ -156,13 +155,15 @@ $id_logs = gp_logs_qs(array_intersect_key($filter, array('act' => 1, 'path' => 1
 				<?php foreach ((array)($row['rs'] ?? array()) as $reason): ?>
 					<?= gp_reason_badge($reason) ?>
 				<?php endforeach; ?>
-				<?php if (isset($row['ua'])): ?>
-				<?php if (gp_acl_allows($role ?? 'admin', 'rules', 'POST')): // UX-2: not for a role that may only read ?>
-				<a class="gp-btn gp-btn-ghost gp-btn-sm"
-					href="index.php?r=rules&amp;new=1&amp;qua=<?= gp_u($row['ua']) ?>">
-					<?= gp_e(gp_t('rules_quick_block')) ?></a>
-				<?php endif; ?>
-				<?= gp_ua_actions_html((string)($row['ua'] ?? ''), $role ?? '') ?>
+				<?php if (isset($row['ua']) && gp_acl_allows($role ?? '', 'rules', 'POST')): // UX-2: not for a role that may only read; UX-8: one control per row ?>
+				<details class="gp-ua-menu" data-ua-menu>
+					<summary class="gp-btn gp-btn-ghost gp-btn-sm"><?= gp_e(gp_t('ua_menu')) ?></summary>
+					<div class="gp-ua-menu-body">
+						<a class="gp-btn gp-btn-ghost gp-btn-sm" data-ua-action="exact"
+							href="index.php?r=rules&amp;new=1&amp;qua=<?= gp_u($row['ua']) ?>"><?= gp_e(gp_t('rules_quick_block')) ?></a>
+						<?= gp_ua_actions_html((string)($row['ua'] ?? ''), $role ?? '') ?>
+					</div>
+				</details>
 				<?php endif; ?>
 			</div>
 		</div>

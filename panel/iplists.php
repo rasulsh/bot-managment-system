@@ -361,6 +361,17 @@ function gp_iplists_state() {
 	if (!is_file($path)) { return $out; }
 	$raw = @file_get_contents($path);
 	if ($raw === false || trim($raw) === '') { $out['state'] = 'ok'; return $out; }
+	// PF-5: parsed and validated once per request for the same contents (the Request log asked 21 times); keyed on the contents, so a
+	// write earlier in this request is seen at once.
+	static $memo = array();
+	$mk = $path . "\0" . md5($raw);
+	if (isset($memo[$mk])) { return $memo[$mk]; }
+	if (count($memo) >= 8) { $memo = array(); }
+	$memo[$mk] = gp_iplists_state_parse($raw, $out);
+	return $memo[$mk];
+}
+
+function gp_iplists_state_parse($raw, array $out) {
 	$d = json_decode($raw, true);
 	if (!is_array($d) || !isset($d['lists']) || !is_array($d['lists'])) { $out['state'] = 'invalid'; return $out; }
 	$out['state'] = 'ok';
