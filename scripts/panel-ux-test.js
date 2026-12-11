@@ -797,6 +797,41 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		await page.goto(ROOT + '?r=dashboard#dash-sys-redis'); await page.waitForTimeout(200);
 		check(T('P4 UX-16: a link to a card inside the collapsed Details opens it there'), await page.evaluate(() => document.getElementById('dash-details').open));
 		} // P4
+		{ // ---------------------------------------------------------------------------------- Round 8 P5 (2026.11.55)
+		const head = () => page.evaluate(() => ({ h1: Array.from(document.querySelectorAll('h1')).map((h) => h.innerText.trim()),
+			crumbs: Array.from(document.querySelectorAll('nav.gp-crumbs li')).map((li) => (li.querySelector('a') ? 'a:' : '') + li.innerText.trim()),
+			cur: (document.querySelector('nav.gp-crumbs [aria-current=page]') || { innerText: '' }).innerText.trim(), over: document.documentElement.scrollWidth - innerWidth,
+			tab: (document.querySelector('[role=tab][aria-selected=true]') || { id: '' }).id }));
+		// NAV-4: an IP list sub-page opens its own tab on the server and names the list in a breadcrumb.
+		await page.goto(ROOT + '?r=iplists&list=hosting-ranges');
+		const n4 = await head();
+		check(T('P5 NAV-4: ?list= opens the Entries tab, the breadcrumb is "IP lists > Entries of Hosting ranges", one h1, no sideways scroll'),
+			n4.tab === 'tab-ipl-entries' && n4.crumbs[0] === 'a:IP lists' && n4.cur === 'Entries of Hosting ranges' && n4.h1.length === 1 && n4.over <= 1, JSON.stringify(n4));
+		await page.goto(ROOT + '?r=iplists&edit=hosting-ranges');
+		const n4e = await head();
+		check(T('P5 NAV-4: ?edit= opens the editor tab with the list named in the breadcrumb'), n4e.tab === 'tab-ipl-editor' && n4e.crumbs[0] === 'a:IP lists' && /Hosting ranges/.test(n4e.cur), JSON.stringify(n4e));
+		// NAV-5: the rules editor and a task's detail are sub-pages with a breadcrumb back and an h1 that names the object.
+		await page.goto(ROOT + '?r=rules&edit=r1a2b3c');
+		const n5 = await head();
+		check(T('P5 NAV-5: the rules editor reads "Rules > Edit rule: Scripted clients" and its h1 names the rule'),
+			n5.crumbs[0] === 'a:Rules' && n5.cur === 'Edit rule: Scripted clients' && JSON.stringify(n5.h1) === JSON.stringify(['Edit rule: Scripted clients']) && n5.over <= 1, JSON.stringify(n5));
+		await page.goto(ROOT + '?r=jobs&job=verify');
+		const n5j = await head();
+		check(T('P5 NAV-5 / UX-7: a task\'s page reads "Health and tasks > Crawler check", h1 "Crawler check", with a link back'),
+			n5j.crumbs[0] === 'a:Health and tasks' && n5j.cur === 'Crawler check' && JSON.stringify(n5j.h1) === JSON.stringify(['Crawler check']) && (await page.locator('[data-job-back]').count()) >= 1, JSON.stringify(n5j));
+		// UX-3: every rule row button is named for its rule.
+		await page.goto(ROOT + '?r=rules');
+		const rb = await page.evaluate(() => Array.from(document.querySelectorAll('article.gp-rcard[data-rule="r1a2b3c"] form button[name=do]')).map((b) => b.getAttribute('aria-label')));
+		check(T('P5 UX-3: the buttons of a rule are named for it ("Delete: Scripted clients")'), rb.length >= 4 && rb.every((l) => /: Scripted clients$/.test(l || '')) && rb.includes('Delete: Scripted clients'), JSON.stringify(rb));
+		// UX-12: a user's actions are behind one "Manage" control per row; it opens with the keyboard.
+		await page.goto(ROOT + '?r=users');
+		const mg = page.locator('details[data-users=manage]:has(summary[aria-label="Manage: layout-op"])');
+		const mg0 = { n: await page.locator('details[data-users=manage]').count(), open: await mg.evaluate((d) => d.open), vis: await mg.locator('.gp-row-manage-body').isVisible() };
+		await mg.locator('summary').focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(100);
+		const mg1 = { open: await mg.evaluate((d) => d.open), vis: await mg.locator('.gp-row-manage-body').isVisible(), btns: await mg.locator('.gp-row-manage-body button').count(), over: await page.evaluate(() => document.documentElement.scrollWidth - innerWidth) };
+		check(T('P5 UX-12: Users has one closed "Manage" per row (named for the user); Enter opens it with its actions, nothing scrolls sideways'),
+			mg0.n >= 2 && !mg0.open && !mg0.vis && mg1.open && mg1.vis && mg1.btns >= 2 && mg1.over <= 1, JSON.stringify([mg0, mg1]));
+		} // P5
 		await ctx.close();
 	}
 	await browser.close();

@@ -89,6 +89,20 @@ One scheme on every page, from `gp_button($label, $kind, $opt)`:
 `form`, `size` (`sm`), `attrs` (extra attributes, escaped). Labels are verbs ("Save changes", "Remove", not "OK").
 A destructive action is confirmed in a dialog that names what goes away.
 
+Since 2026.11.55 (P5) every page follows it (ui-audit UX-3, UX-4):
+- the primary is the page's forward step: Save, Create user, Block (Temporary decisions), Search (Look up a visitor, only
+  before a visitor is chosen); "Compile now" only while changes are pending; "New rule" only while the editor is closed;
+- Filter, Apply, Test and the testers are secondary; so are "New block list" / "New allow list";
+- danger is Delete (Rules, IP lists, feeds, GeoIP files, users), Remove (Temporary decisions), Allow on Temporary decisions
+  (it lowers protection) and Pause all protection;
+- the one exception: Bot-detection models keeps a Train button per model card (two separate tasks on one page);
+- a row button names its object for a screen reader ("Delete: Hosting ranges", "Switch off: Scripted clients").
+
+**Row actions that do not fit** go behind one closed `<details>`: *Manage* on Users (`.gp-row-manage`, the summary named
+"Manage: <user>"), *User-Agent actions* on Look up a visitor (`.gp-ua-menu`). Notes that would push a form down go in a
+`.gp-disclosure` under it. Nothing focusable goes inside a `<summary>` (axe `nested-interactive`): a help text there is a
+line inside the panel instead of a "?" button.
+
 Buttons are 44px high (36px for `sm`), so they meet the tap-target rule below.
 
 ## 4. Fields
@@ -191,7 +205,7 @@ A role without POST on a page (`gp_acl_allows($role, $route, 'POST')`) sees no *
   `gp_filter_form_html()` builds it from a field list):
   - quick fields first (a `.gp-filters` grid), the rest in a "More filters" `<details>` that opens when one of its
     fields is in use and shows how many are;
-  - *Apply* (primary) and *Clear* (secondary) together; the page's own buttons (Export, Share link, New …) on the same
+  - *Apply* and *Clear* together, both secondary (2026.11.55, UX-4: a filter is never the page's primary action); the page's own buttons (Export, Share link, New …) on the same
     line from 640px, outside the drawer on a phone;
   - a removable chip for every key in the URL, ranges included ("Effective score ≥ 30"), and *Clear all*;
   - below 640px the layout script turns the fields into a full-screen drawer (`role="dialog"`) behind *Filters (N)*,
@@ -207,9 +221,11 @@ A role without POST on a page (`gp_acl_allows($role, $route, 'POST')`) sees no *
 ## 8. Responsive rules
 
 - Breakpoints: phone below 640px, tablet 640–1023px (bottom bar, no side menu), desktop from 1024px (side menu). Check
-  every page at **375, 768, 1024, 1280 and 1440px**.
+  every page at **320, 375, 768, 1024, 1280 and 1440px**, in light and dark.
 - Prefer container queries (`container-type: inline-size`) for anything that sits next to the side menu.
-- No horizontal page scroll at any width; long values (`.gp-mono`, URLs) break with `overflow-wrap: anywhere`.
+- No horizontal page scroll at any width; long values (`.gp-mono`, URLs) break with `overflow-wrap: anywhere` (`.gp-wrap-any`
+  for a path in the page header, RA-4).
+- A filter grid with two fields uses `.gp-filters gp-filters-2` (two wide columns), not two of four narrow ones.
 - `scripts/panel-sweep-test.js` sweeps every page at 768, 1024 and 1280px for overflow, columns under 30px and
   controls outside their box, and checks that every control in `main` is named.
 
@@ -221,7 +237,14 @@ A role without POST on a page (`gp_acl_allows($role, $route, 'POST')`) sees no *
   help button) gets an invisible hit area (`::after` with a negative inset).
 - **Scroll padding:** `html` has `scroll-padding-top` for the sticky top bar and, below 1024px,
   `scroll-padding-bottom` for the bottom bar and the save bar, so a focused field is never hidden behind them (RA-6).
-- One `h1` per page; card titles are `h2`. Landmarks: `header`, `nav` (labelled), `main`.
+- One `h1` per page, from `gp_page_header()` (the login page has its own); card and tab panel titles are `h2` (RA-14).
+  Landmarks: `header`, `nav` (labelled), `main`; sub-pages add the breadcrumb `nav` (NAV-5).
+- Every table header cell has a name (the actions column is "Actions", visually hidden where it would only repeat the
+  buttons, RA-16).
+- A region that scrolls sideways and holds no control takes focus itself (`tabindex="0" role="region"` with a name), so
+  a keyboard user can scroll it (axe `scrollable-region-focusable`). Chart hours without links are named keyboard stops.
+- Escape on a help button closes the help and leaves the focus on the button (RA-17).
+- The three request testers are named "Test a request" and link to each other (`gp_tester_links()`, UX-13).
 - Colour is never the only signal: badges and states always have a word.
 - Text in the panel is in `panel/lang.php` (plain words, the glossary in `ui-audit.md`). A view never hard-codes
   English.
