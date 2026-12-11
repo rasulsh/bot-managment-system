@@ -223,6 +223,23 @@ The part of P5 that was Blocked, now approved: new read-only query parameters on
 - Backend files: `panel/config_io.php` (`gp_audit_range`, `gp_audit_seek_ts`, `gp_audit_page`), `panel/index.php` (the route
   reads the page), `panel/views/audit.php`, `panel/lang.php`.
 
+### P7: Live traffic controls and the Route / query column (2026.11.57)
+
+Labels and presentation only (no route, setting, log field or query parameter changes).
+
+- Live: the controls collapse into one slim bar (active filter chips, *Filters (N)*, *Pause* / *Resume*, *View settings* for the
+  rest); open / closed is kept per browser (`localStorage` `gp_live_ctl`, wrapped in try/catch; closed by default). The table starts
+  within the first screen at 1280 px.
+- The two Clear buttons are *Clear filters* (filter panel) and *Clear screen* (View settings).
+- *Top right now* moves from the side column to a closed panel below the table.
+- A *Route / query* column after Request on Live and the Request log; percent-encoded paths and queries shown decoded (bidi and
+  control characters stay encoded), the raw value in Details, the hover title, copy and export.
+- One table style on both pages: centred headers, a border on every cell (`--gp-grid`), consistent widths, numbers at the end.
+- Evidence: `panel-selftest.php` "Round 8 P7"; `panel-ux-test.js` "P7" at 375 / 768 / 1280 / 1440 px, light and dark; screenshots
+  linked from the PR.
+- Backend files (presentation): `panel/ui.php`, `panel/filters.php`, `panel/views/live.php`, `panel/views/logs.php`,
+  `panel/views/layout.php`, `panel/lang.php`, `panel/assets/app.src.css`.
+
 ## Decisions needed before P1 (answered)
 
 The operator's answers are in the last column; they replace the recommendations where they differ.
@@ -286,6 +303,8 @@ tests and screenshots.
 | Live traffic | rows, drawer, contrast | P4 | Verified | RA-2, RA-3, RA-12, RA-13, TB-5, TB-8, RA-9: `panel-selftest.php` "RA-12", "RA-13"; `panel-ux-test.js` "P4 RA-12 / RA-13" (Enter opens, modal and inert on a phone, Esc returns the focus) at 390, 360 and 1600 px; sweep at 1280; screenshots `p4-*` |
 | Request log (`logs`) | filter component (Share and CSV are done in P0) | P3 | Verified | `panel-ux-test.js` "P3 TB-3", "P3 UX-11", "P3 FL-3 / FL-11"; P0 FL-1 / FL-2 checks still pass; screenshots `p3-logs-*` |
 | Request log | rows, lazy details | P4 | Verified | RA-1, TB-4, TB-5, PF-2 (D5), RA-15: `panel-selftest.php` "D5 gp_logp_row" (plain, gz, wrong id, mid-line, outcome line), "D5 route", "PF-2", "TB-4", "TB-5", "RA-15", the XSS checks over the fragment; `panel-ux-test.js` "P4 D5" (one fetch, toggle, page without JavaScript, 404); 1,055,866 → 232,822 bytes; sweep at 768 / 1024; screenshots `p4-*` |
+| Live traffic | slim controls bar, Clear filters / Clear screen, Top right now below the table | P7 | Verified | `panel-selftest.php` "Round 8 P7" (slim bar, View settings, two Clear names, no drawer, Top right now after the table, the script's memory and Clear screen); `panel-ux-test.js` "P7" at 375 / 768 / 1280 / 1440 px, light and dark (closed by default, table top within the first screen, Enter opens, remembered after a reload, Esc returns focus, Clear screen keeps the filters and the position); screenshots in the PR |
+| Live traffic and Request log | Route / query column, readable paths, gridded table | P7 | Verified | `panel-selftest.php` "Round 8 P7" (decoder vectors, route / `_route_`, escaping, the Request log column and raw Details); `panel-ux-test.js` "P7" (same texts on both pages, bidi mark stays encoded, the Live script equals the PHP vectors, centred headers, cell borders, numbers at the end, columns line up); FL-1 export check still passes (raw path in the CSV); screenshots in the PR |
 | Look up a visitor (`identity`) | breadcrumb, filters, empty state, row actions | P3, P5 | Verified | FL-10 (P3); UX-8 and NAV-5: `panel-selftest.php` "UX-8", breadcrumb "Look up a visitor › Visitor <id>"; full pass; screenshots `p5-*` in the pull request |
 | Temporary decisions (`overrides`) | form errors and input, filter cap, wording | P2, P3, P5 | Verified | F-10 (P2), FL-6 (P3); UX-9: `panel-selftest.php` "UX-9"; RA-10 label check; retime and clear in the browser with Redis (see Forms) |
 | Rules (`rules`) list | filters, sort, buttons | P3, P4, P5 | Verified | FL-9 (P3), D7 (P4); UX-4: `panel-selftest.php` "UX-4 Rules"; UX-3: row buttons named for the rule (`panel-selftest.php` and `panel-ux-test.js` "P5 UX-3"), Delete is danger |

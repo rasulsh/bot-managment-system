@@ -50,6 +50,7 @@
 	--gp-surface: 255 255 255;
 	--gp-sunken: 238 240 243;
 	--gp-line: 227 230 234;
+	--gp-grid: 212 217 224;          /* table gridlines (2026.11.57): light, but visible on white */
 	--gp-field: 122 132 151;
 	--gp-ink: 20 24 31;
 	--gp-muted: 91 100 114;
@@ -100,6 +101,7 @@
 		--gp-surface: 22 28 37;
 		--gp-sunken: 28 36 48;
 		--gp-line: 43 53 69;
+		--gp-grid: 58 70 89;
 		--gp-field: 122 132 151;
 		--gp-ink: 232 235 240;
 		--gp-muted: 167 177 192;
@@ -145,6 +147,7 @@
 	--gp-surface: 22 28 37;
 	--gp-sunken: 28 36 48;
 	--gp-line: 43 53 69;
+	--gp-grid: 58 70 89;
 	--gp-field: 122 132 151;
 	--gp-ink: 232 235 240;
 	--gp-muted: 167 177 192;
@@ -458,13 +461,32 @@ th[aria-sort] .gp-sort { @apply text-ink; }
 /* The column grid needs about 58rem (40rem of fixed tracks, the gaps, room for the request). It switches on by the width of the list
    itself, not of the screen: at 768 and 1024 px the side menu leaves too little, and the request column fell to 0 px (ui-audit RA-1). */
 @container (min-width: 58rem) {
-	.gp-log-line { grid-template-columns: 5rem 10rem minmax(0, 1fr) 9.5rem 4.5rem 3.5rem 7rem; }
-	.gp-log-head { display: grid; position: static; width: auto; height: auto; margin: 0; padding: .5rem .75rem; border-bottom-width: 1px; overflow: visible; clip: auto; white-space: normal; }
-	.gp-log-actions { justify-content: flex-end; }
+	.gp-log-line { grid-template-columns: 4.75rem 9.5rem minmax(0, 1.3fr) minmax(0, 1.2fr) 9rem 4.75rem 3.5rem 6.5rem; gap: 0; align-items: stretch; }
+	.gp-log-head { display: grid; position: static; width: auto; height: auto; margin: 0; padding: 0; border-bottom-width: 1px; overflow: visible; clip: auto; white-space: normal; }
+	.gp-log-actions { justify-content: center; }
+	/* 2026.11.57: a table with gridlines, the same as Live traffic: every cell has its own border and padding; headers are centred. */
+	.gp-log { padding: 0; }
+	.gp-log-line > *, .gp-log-head > span { padding: .4rem .5rem; border-inline-end: 1px solid rgb(var(--gp-grid)); min-width: 0; }
+	.gp-log-line > :last-child, .gp-log-head > span:last-child { border-inline-end: 0; }
+	.gp-log-head > span { text-align: center; align-self: center; }
+	.gp-log-head > span.gp-num { text-align: center; }
+	.gp-log-score, .gp-log-status { justify-content: flex-end; text-align: end; }
+	.gp-log-sub { border-top: 1px solid rgb(var(--gp-grid)); padding: .35rem .5rem; }
+	.gp-log-sub:has(> [role=cell] > .gp-log-detail[hidden]) { display: none; }
+	.gp-log-reasons { margin-top: 0; padding-inline-start: 0; }
 }
 .gp-log-time { @apply font-mono text-xs text-muted; }
 .gp-log-acts { @apply flex flex-wrap items-center gap-1; }
 .gp-log-req { @apply flex min-w-0 items-baseline gap-2 font-mono text-xs; }
+/* Route / query (2026.11.57): one line, cut with an ellipsis; the full value is the title, and a tap (the button) shows it whole. */
+.gp-log-rq { @apply min-w-0 font-mono text-xs; }
+.gp-rq { display: block; width: 100%; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none; border: 0; padding: 0;
+	font: inherit; color: inherit; text-align: start; cursor: pointer; @apply rounded-sm; }
+.gp-rq:hover { text-decoration: underline dotted; }
+.gp-rq[aria-expanded="true"] { white-space: normal; overflow-wrap: anywhere; }
+.gp-rq-main { @apply text-ink; }
+.gp-rq-rest { @apply text-subtle; }
+.gp-live-rq { @apply font-mono text-xs; }
 .gp-log-method { @apply shrink-0 font-bold text-muted; }
 .gp-log-path { @apply min-w-0 break-all text-ink; }
 .gp-log-ip { @apply font-mono text-xs text-ink; }
@@ -476,7 +498,6 @@ th[aria-sort] .gp-sort { @apply text-ink; }
 /* The column label inside a cell: shown only while the cells are stacked (the header row is shown on wide lists instead; TB-3). */
 .gp-log-lbl { @apply me-1 text-[11px] font-bold text-muted; }
 @container (min-width: 58rem) { .gp-log-lbl { display: none; } }
-.gp-log-head > span.gp-num { text-align: start; }
 .gp-log-detail-page { margin-top: 0; }
 /* Detail panel of one log entry: a property list per section. Each row is
  * "label (with the raw log key) | value"; the label column is fixed so values
@@ -693,10 +714,12 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
 .gp-lc-crawler { background: transparent; @apply border-ink; }
 .gp-live-watchbar { @apply flex flex-wrap items-center gap-2 text-xs; }
 .gp-chip-btn { @apply cursor-pointer; }
-.gp-live-strip { @apply grid gap-3; }
-.gp-live-stats { @apply flex flex-wrap gap-x-5 gap-y-2; }
-.gp-live-stat { @apply min-w-[4.5rem]; }
-.gp-live-stat-v { @apply text-lg font-bold leading-tight text-ink; }
+.gp-live-strip { @apply grid gap-3 px-3 py-2; container-type: inline-size; }
+.gp-live-stats { @apply flex flex-wrap gap-x-4 gap-y-1; }
+.gp-live-stat { @apply min-w-[3.5rem]; }
+.gp-live-stat-v { @apply text-base font-bold leading-tight text-ink; }
+/* 2026.11.57: the numbers beside the chart on a wide screen, so the table starts higher. */
+@media (min-width: 1100px) { .gp-live-strip { grid-template-columns: minmax(0, 38rem) minmax(0, 1fr); align-items: center; } }
 .gp-live-stat-k { @apply text-[11px] text-muted; }
 .gp-live-c-allowed .gp-live-stat-v { color: rgb(var(--gp-ok-fg)); }
 .gp-live-c-challenged .gp-live-stat-v { color: rgb(var(--gp-warn-fg)); }
@@ -715,19 +738,51 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
 .gp-live-legend { @apply mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted; }
 .gp-live-legend-i { @apply inline-flex items-center gap-1; }
 .gp-live-main { @apply grid gap-4; grid-template-columns: minmax(0, 1fr); }
-/* "Top right now" sits next to the table only from 1500 px; below that it goes under it, so the table keeps its width (RA-2). */
-@media (min-width: 1500px) { .gp-live-main { grid-template-columns: minmax(0, 1fr) 17rem; align-items: start; } }
+/* 2026.11.57: "Top right now" is a collapsed panel under the table at every width, so the table always has the full width. */
+.gp-live-top > summary { @apply flex cursor-pointer flex-wrap items-baseline justify-start gap-x-3 gap-y-1 text-start; list-style: none; }
+.gp-live-top > summary::-webkit-details-marker { display: none; }
+.gp-live-top > summary::before { content: "\25B8"; @apply text-muted; }
+.gp-live-top[open] > summary::before { content: "\25BE"; }
+.gp-live-top > summary .gp-help { @apply font-normal; }
+.gp-live-top > summary .gp-card-title { @apply m-0 inline; }
+.gp-live-toplists { @apply mt-3 grid gap-x-6 gap-y-2; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
+/* The controls (2026.11.57): one slim bar (Filters (N), the active filters as chips, the state, Pause / Resume, View settings); the
+   filter form and the saved filters open under it. */
+.gp-live-ctl { @apply px-3 py-2; }
+.gp-live-slim { @apply flex flex-wrap items-center gap-2; }
+.gp-live-slim > .gp-chips { flex: 1 1 14rem; min-width: 0; margin: 0; }
+.gp-live-slim-end { @apply ms-auto flex flex-wrap items-center justify-end gap-2; }
+.gp-live-ftoggle { @apply inline-flex items-center gap-2; }
+.gp-live-ctl-panel { @apply mt-2 border-t border-line pt-3; }
+.gp-live-ctl-panel[hidden] { display: none; }
+.gp-live-ctl-panel > .gp-fbar { @apply border-0 p-0 shadow-none; background: none; }
+.gp-live-ctl-panel > * + * { @apply mt-3; }
+.gp-live-menu { position: relative; }
+.gp-live-menu > summary { list-style: none; }
+.gp-live-menu > summary::-webkit-details-marker { display: none; }
+.gp-live-menu > summary::after { content: "\25BE"; @apply ms-1 text-muted; }
+.gp-live-menu-panel { position: absolute; inset-inline-end: 0; top: calc(100% + .25rem); z-index: 40; width: min(24rem, calc(100vw - 1.5rem)); @apply grid gap-3 rounded-lg border border-line bg-surface p-3 text-sm shadow-lg; }
+/* A phone: the menu opens under the whole bar (the button may sit at the start of a wrapped line), inside the screen. */
+@media (max-width: 639px) {
+	.gp-live-ctl { position: relative; }
+	.gp-live-menu { position: static; }
+	.gp-live-menu-panel { inset-inline: .5rem; width: auto; }
+}
+.gp-live-menu-acts { @apply flex flex-wrap items-center gap-2; }
+.gp-live-act-i { @apply inline-flex items-center gap-1; }
 .gp-live-table { @apply min-w-0 p-0; container-type: inline-size; }
 .gp-live-rows { max-height: 70vh; overflow: auto; }
-.gp-live-row { display: grid; gap: .25rem .75rem; align-items: start; padding: .5rem .75rem; border-bottom: 1px solid rgb(var(--gp-line)); border-inline-start: 4px solid transparent; font-size: .8125rem; overflow-wrap: anywhere; grid-template-columns: minmax(5.5rem, 1fr) minmax(0, auto) auto; grid-template-areas: "time act st" "req req open" "ip dev score" "rs rs rs"; }
+.gp-live-row { display: grid; gap: .25rem .75rem; align-items: start; padding: .5rem .75rem; border-bottom: 1px solid rgb(var(--gp-line)); border-inline-start: 4px solid transparent; font-size: .8125rem; overflow-wrap: anywhere; grid-template-columns: minmax(5.5rem, 1fr) minmax(0, auto) auto; grid-template-areas: "time act st" "req req open" "rq rq rq" "ip dev score" "rs rs rs"; }
 /* RA-3 (2026.11.54): the time never wraps and its column never falls under 5.5rem next to a long action badge. */
 .gp-live-time { white-space: nowrap; }
 .gp-live-row > * { min-width: 0; }
 .gp-live-rs { display: flex; flex-wrap: wrap; gap: .25rem; }
 .gp-live-rs .gp-badge, .gp-live-act .gp-badge { white-space: normal; max-width: 100%; overflow-wrap: anywhere; }
+.gp-live-act .gp-reason-code, .gp-log-acts .gp-reason-code { white-space: nowrap; }
 .gp-live-row > .gp-live-time { grid-area: time; }
 .gp-live-row > .gp-live-act { grid-area: act; }
 .gp-live-row > .gp-live-req { grid-area: req; }
+.gp-live-row > .gp-live-rq { grid-area: rq; }
 .gp-live-row > .gp-live-ip { grid-area: ip; }
 .gp-live-row > .gp-live-dev { grid-area: dev; }
 .gp-live-row > .gp-live-rs { grid-area: rs; }
@@ -738,9 +793,16 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
 /* The column grid (37.5rem of fixed tracks plus the request and reasons) switches on by the table's own width (ui-audit RA-2: at 1280 px
    the request and reasons columns fell to 0 px). */
 @container (min-width: 60rem) {
-	.gp-live-row { grid-template-columns: 4.5rem 11rem minmax(0, 1.5fr) 9.5rem 6rem minmax(0, 1.6fr) 3rem 3.5rem 4.75rem; grid-template-areas: none; }
+	.gp-live-row { grid-template-columns: 4.75rem 9.5rem minmax(0, 1.15fr) minmax(0, 1.3fr) 7.75rem 5rem minmax(0, 1.25fr) 3.25rem 3.25rem 5rem; grid-template-areas: none;
+		gap: 0; padding: 0; align-items: stretch; }
 	.gp-live-row > * { grid-area: auto !important; }
 	.gp-live-head { display: grid; }    /* TB-8: not sticky; the rows scroll in their own box right under it (it slid under the top bar) */
+	/* 2026.11.57: a table with gridlines: every cell has its own border and padding, so a value always sits in its column. */
+	.gp-live-row > * { padding: .4rem .5rem; border-inline-end: 1px solid rgb(var(--gp-grid)); }
+	.gp-live-row > :last-child { border-inline-end: 0; }
+	.gp-live-row > .gp-live-open { justify-self: center; align-self: center; margin: .3rem; padding-inline: .5rem; }
+	.gp-live-row > .gp-live-score, .gp-live-row > .gp-live-st { text-align: end; }
+	.gp-live-head > span { text-align: center; align-self: center; }
 }
 .gp-live-row:not(.gp-live-head) { cursor: pointer; }
 /* RA-12: the row is not a button any more (a Details button in it is); a click on the row still opens it for the mouse. */
@@ -910,6 +972,7 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
    look and get a larger invisible hit area instead. */
 @media (max-width: 1023px) {
 	.gp-btn, .gp-btn-sm, .gp-theme-btn, .gp-live-top-i, [role=tab], input.gp-input, select.gp-input, .gp-ms-toggle { min-height: 40px; }
+	.gp-rq { min-height: 40px; padding-block: .625rem; }
 	.gp-ms-toggle { min-width: 40px; }
 	main summary { min-height: 40px; padding-block: 0.5rem; }
 	.gp-range { height: 40px; }

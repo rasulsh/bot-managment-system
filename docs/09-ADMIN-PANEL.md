@@ -826,6 +826,25 @@ unchanged; the server still checks every value, and the browser only mirrors wha
   buttons, and an editor that says "Read only" instead of a greyed-out Save. *New rule from this User-Agent* (then *Quick
   block*) is not offered on *Look up a visitor* and the Request log.
 
+## Round 8 P7: Live traffic controls, Route / query, readable paths (2026.11.57)
+
+* **One slim bar on Live traffic.** *Filters (N)* opens the filter form (and the saved filters) under the bar; the active
+  filters stay visible as chips; *Pause* / *Resume* is always there; *View settings* holds the refresh, the rows on screen,
+  "Hide what the monitoring exclusions leave out", Watched, *Export CSV* and *Clear screen*. The panel is closed by default
+  and the browser remembers whether you left it open.
+* **Clear filters** (in the filter panel) removes the filters; **Clear screen** (in View settings) only empties the table:
+  Live keeps following from where it was.
+* **Top right now** is a closed panel below the table; open it to see the top addresses, devices, paths and reasons (a
+  press on an entry still becomes a filter).
+* **Route / query** (Live and the Request log, after Request): for `/` and `/index.php` the `route` or `_route_` value
+  first (`newcheckout/payment/confirm`), then the rest of the query in grey; for other paths the query string. A long value
+  is cut to one line; hover shows it whole, and a tap or Enter opens it in place.
+* **Readable paths:** `%D8%B3%D9%84%D8%A7%D9%85` is shown as `سلام`. Characters that could hide or reorder text (controls,
+  right-to-left overrides, invisible marks) and broken bytes stay encoded. The raw value, as logged, is in Details, in the
+  hover title of a decoded path and in Export CSV.
+* **Table:** centred column headers, a light line around every cell (light and dark theme), numbers right-aligned. Below
+  60rem (Live) / 58rem (Request log) of table width the rows are still cards with the column names.
+
 ## Round 8 P6: Change history date range and pager (2026.11.56)
 
 * **Date range:** two day fields, *From* and *To*, in the filter bar (`?r=audit&from=2026-12-01&to=2026-12-07`, days in the

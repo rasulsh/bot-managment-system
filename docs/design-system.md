@@ -24,6 +24,7 @@ the light and the dark theme (`prefers-color-scheme`). Never write a hex colour 
 | Action | `accent`, `accent-tint`, `brand`, `brand-hover`, `on-brand`, `danger`, `danger-hover`, `on-danger`, `info`, `on-info` | Links and focus (`accent`), the selected menu item (`accent-tint`), primary buttons (`brand`), destructive buttons (`danger`). |
 | Status | `ok-*`, `warn-*`, `bad-*`, `info-*` with `-bg`, `-fg`, `-line` | Badges, alerts, notes. Always the three together. |
 | Charts | `chart-ok`, `chart-info`, `chart-warn`, `chart-bad`, `chart-accent`, `chart-neutral`, `chart-people`, `chart-bot-pass`, `chart-bot-stop`, `chart-compare` | Series colours only. |
+| Gridlines | `grid` | Cell borders of the column tables (Live traffic, Request log; 2026.11.57): light, visible on `surface` in both themes; decorative (the columns are also told apart by the header and the layout). |
 | Radius | `radius-control` 8px, `radius-card` 12px | Buttons and fields; cards, dialogs and the save bar. |
 | Spacing | `space-1` 4px … `space-7` 32px (4, 8, 12, 16, 20, 24, 32) | Gaps and padding in hand-written rules. In markup use the Tailwind scale (`gap-2` = 8px …). |
 | Shadow | Tailwind `shadow-sm` (cards, save bar), `shadow-lg` (dialogs, the phone "More" sheet, tooltips) | Nothing else casts a shadow. |
@@ -196,6 +197,12 @@ A role without POST on a page (`gp_acl_allows($role, $route, 'POST')`) sees no *
     `gp_sort_th()` for the header (a link, `aria-sort` on the current column, the direction in words for a screen reader; numbers and
     dates start with the largest) and `gp_sort_hidden()` so the filter form keeps the order. Option `keep` lists the page's filter
     keys when other keys in the address must not be carried along.
+  - **Log tables** (Live traffic and the Request log, 2026.11.57) share one look: header cells centred, every cell padded with a
+    `--gp-grid` border (none after the last), fixed tracks for time, action, IP, the numbers and Details, flexible tracks for
+    Request, Route / query and the reasons; numbers at the end; a long value wraps or is cut inside its own cell.
+  - **Paths and queries** are shown with `gp_url_show()` (percent-encoded UTF-8 decoded; controls, bidi / invisible marks and
+    broken bytes stay `%XX`), escaped as any text; the raw value stays in Details, the hover title, copy and export.
+    `gp_route_query_html()` draws the *Route / query* cell.
   - **One pager pattern**: First / Older / Newer / Last buttons in a `nav` above and below the list, each `nav` with its own name ("Pages
     of this day (top)", "(bottom)", RA-15). Empty: `gp_empty_state()` or "No rows match the filters"; loading and error: a `gp-help`
     line with `role="status"` / `role="alert"` (the Request log's Details panel).
