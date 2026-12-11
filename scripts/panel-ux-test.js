@@ -240,7 +240,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		check(T('logs pager: jump to a time (' + hhmm + ') opens the page that starts there, with Older and Newer'), pj.rows > 0 && pj.rows <= 50 && pj.older && pj.val === hhmm, JSON.stringify(pj));
 		const ymd = await page.evaluate(() => { const d = new Date(Date.now() - 86400000); const z = (n) => String(n).padStart(2, '0'); return d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()); });
 		await page.goto(ROOT + '?r=logs&x=0&n=50&date=' + ymd);
-		const gz = await page.evaluate(() => ({ rows: document.querySelectorAll('.gp-log-line:not(.gp-log-head)').length, note: !!document.querySelector('[data-logs=gz]'), older: !!document.querySelector('[data-logs=older]'), file: (document.querySelector('.gp-page-sub .gp-mono') || { innerText: '' }).innerText }));
+		const gz = await page.evaluate(() => ({ rows: document.querySelectorAll('.gp-log-line:not(.gp-log-head)').length, note: !!document.querySelector('[data-logs=gz]'), older: !!document.querySelector('[data-logs=older]'), file: (document.querySelector('.gp-page-meta .gp-mono') || { innerText: '' }).innerText }));
 		check(T('logs pager: a compressed day is readable (50 newest rows, a note that jumping is slower, Older)'), gz.rows === 50 && gz.note && gz.older && /\.jsonl\.gz$/.test(gz.file), JSON.stringify(gz));
 
 		// ------------------------------------------------------------------------------------------------ operator labelling and User-Agent rules (administrator)

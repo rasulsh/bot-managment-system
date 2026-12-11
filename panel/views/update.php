@@ -163,7 +163,7 @@ $install_dir = dirname(__DIR__, 2);
 	<?= gp_msg('update-history') ?>
 	<?php if (!$history): ?><p class="gp-help"><?= gp_e(gp_t('upd_history_none')) ?></p><?php else: ?>
 	<div class="gp-table-wrap"><table class="gp-table">
-		<thead><tr><th><?= gp_e(gp_t('upd_h_when')) ?></th><th><?= gp_e(gp_t('upd_h_change')) ?></th><th><?= gp_e(gp_t('upd_h_status')) ?></th><th><?= gp_e(gp_t('upd_h_by')) ?></th><th></th></tr></thead>
+		<thead><tr><th><?= gp_e(gp_t('upd_h_when')) ?></th><th><?= gp_e(gp_t('upd_h_change')) ?></th><th><?= gp_e(gp_t('upd_h_status')) ?></th><th><?= gp_e(gp_t('upd_h_by')) ?></th><th><?= gp_e(gp_t('tbl_actions')) ?></th></tr></thead>
 		<tbody>
 		<?php foreach ($history as $h): ?>
 		<tr>

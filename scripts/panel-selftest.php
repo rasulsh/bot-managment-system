@@ -6996,5 +6996,166 @@ t_ok('RA-18: the people chart and its change markers (focusable) are role="group
 t_ok('Dashboard: a Details tile whose total is on the four cards at the top does not print it again (data-dup=top, "Total in the cards above")',
 	strpos($p4dv, "in_array(\$k, array('requests', 'blocked', 'limited', 'would_act'), true)") !== false && strpos($p4dv, "gp_t('dash_tile_in_top')") !== false);
 
+// ---- 2026.11.55 (Round 8 P5): rollout, responsive and accessibility pass. ----
+t_section('Round 8 P5: every page on the shell');
+$p5views = array();
+foreach (glob(__DIR__ . '/../panel/views/*.php') as $p5f) { $p5views[basename($p5f, '.php')] = (string)file_get_contents($p5f); }
+$p5raw = array();
+foreach ($p5views as $p5n => $p5s) { if (preg_match('/<h1\b/', $p5s) && $p5n !== 'login' && $p5n !== 'layout') { $p5raw[] = $p5n; } }
+t_ok('shell: no view writes its own <h1> any more: every page title comes from gp_page_header() (the login page has its own h1, RA-14)' . ($p5raw ? ' (' . implode(', ', $p5raw) . ')' : ''),
+	!$p5raw && strpos($p5views['login'], '<h1 class="gp-login-title">') !== false);
+$p5nohead = array();
+foreach (array('account', 'audit', 'config_file', 'geo', 'identity', 'iplists', 'jobs', 'labels', 'live', 'logs', 'models', 'overrides', 'replay', 'rules', 'update', 'users', 'forbidden') as $p5n) {
+	if (strpos($p5views[$p5n], 'gp_page_header(') === false) { $p5nohead[] = $p5n; }
+}
+t_ok('shell: the 17 remaining pages call gp_page_header()' . ($p5nohead ? ' (missing: ' . implode(', ', $p5nohead) . ')' : ''), !$p5nohead);
+$p5emptyth = array();
+foreach ($p5views as $p5n => $p5s) { if (preg_match('/<th(\s[^>]*)?>\s*<\/th>/', $p5s)) { $p5emptyth[] = $p5n; } }
+t_ok('RA-16: no table has an empty header cell (the actions column is named "Actions")' . ($p5emptyth ? ' (' . implode(', ', $p5emptyth) . ')' : ''), !$p5emptyth);
+ob_start(); gp_tab_begin('t5', 'a', 'Panel <A>'); gp_tab_end(); $p5tab = ob_get_clean();
+t_ok('RA-14: a tab panel title is an h2 (it was an h3 straight under the page h1)', strpos($p5tab, '<h2 class="gp-tabpanel-title">Panel &lt;A&gt;</h2>') !== false && strpos($p5tab, '<h3') === false);
+$p5lay = (string)file_get_contents(__DIR__ . '/../panel/views/layout.php');
+t_ok('RA-17: Escape on a help button hides the bubble and keeps focus on the button (no blur() that dropped focus to <body>)',
+	strpos($p5lay, "classList.contains('gp-tip-btn')) { document.activeElement.blur(); }") === false && strpos($p5lay, "tips.forEach(function (t) { t.classList.add('gp-esc'); });") !== false);
+$p5css = (string)file_get_contents(__DIR__ . '/../panel/assets/app.src.css');
+t_ok('RA-4: a path or value in a page header wraps anywhere (Config file shows its path in the grey meta line)',
+	strpos($p5css, '.gp-wrap-any, .gp-page-meta code, .gp-page-sub code { overflow-wrap: anywhere;') !== false && strpos($p5views['config_file'], 'gp-wrap-any') !== false);
+$p5btn = array();
+foreach ($p5views as $p5n => $p5s) { if (strpos($p5s, 'gp-btn-info') !== false) { $p5btn[] = $p5n; } }
+foreach (array('overrides', 'iplists', 'filters', 'uarule', 'ui') as $p5n) { if (strpos((string)file_get_contents(__DIR__ . '/../panel/' . $p5n . '.php'), 'gp-btn-info') !== false) { $p5btn[] = $p5n . '.php'; } }
+t_ok('UX-3: no button is allow-blue any more (blue and red stay on the badges); New block / allow list are secondary' . ($p5btn ? ' (' . implode(', ', $p5btn) . ')' : ''),
+	!$p5btn && strpos($p5views['iplists'], "gp_button(gp_t('ipl_new_block'), 'secondary'") !== false && strpos($p5views['iplists'], "gp_button(gp_t('ipl_new_allow'), 'secondary'") !== false);
+$p5ob = gp_override_buttons();
+t_ok('UX-3 Temporary decisions: Block is the primary action, Browser check and CAPTCHA are secondary, Allow (lowers protection) is danger; the four values are unchanged',
+	strpos($p5ob, '<button class="gp-btn gp-btn-primary" type="submit" name="override" value="deny">Block</button>') === 0
+	&& strpos($p5ob, 'gp-btn-ghost" type="submit" name="override" value="challenge">Browser check<') !== false && strpos($p5ob, 'gp-btn-ghost" type="submit" name="override" value="captcha">CAPTCHA<') !== false
+	&& strpos($p5ob, 'gp-btn-danger" type="submit" name="override" value="allow">Allow<') !== false);
+t_ok('UX-4: the filter bar\'s Apply is a secondary button (one primary per view)', strpos((string)file_get_contents(__DIR__ . '/../panel/filters.php'), '<button class="gp-btn gp-btn-ghost" type="submit"\' . (isset($a[\'apply_id\'])') !== false);
+t_ok('UX-4 IP lists: Compile now is primary only while changes are pending', strpos($p5views['iplists'], "gp_button(gp_t('ipl_compile_now'), \$pending ? 'primary' : 'secondary'") !== false);
+t_ok('UX-13: the three request testers carry one name, "Test a request", and link to the other two',
+	gp_t('tester_name') === 'Test a request' && gp_t('geo_tester') === 'Test a request' && gp_t('ipl_tester') === 'Test a request' && gp_t('ipl_tab_tester') === 'Test a request' && gp_t('geo_tab_tester') === 'Test a request'
+	&& substr_count(gp_tester_links('rules'), 'data-tester-link=') === 2 && strpos(gp_tester_links('rules'), 'data-tester-link="rules"') === false
+	&& strpos(gp_tester_links('geo'), 'href="index.php?r=iplists#ipl-tester"') !== false && strpos(gp_tester_links('iplists'), 'href="index.php?r=rules#rules-test"') !== false
+	&& strpos($p5views['rules'], "gp_tester_links('rules')") !== false && strpos($p5views['iplists'], "gp_tester_links('iplists')") !== false && strpos($p5views['geo'], "gp_tester_links('geo')") !== false);
+
+// Users (UX-12).
+$p5u = function ($n) {
+	$us = array();
+	for ($i = 0; $i < $n; $i++) { $us[] = array('username' => 'user' . $i, 'role' => 'operator', 'enabled' => true, 'created_at' => 0, 'created_by' => '', 'last_login_at' => 0, 'last_login_ip' => ''); }
+	return array('locks' => null, 'users' => $us, 'all_count' => $n, 'filter' => array(), 'state' => array('readonly' => false), 'me' => 'user0', 'role' => 'admin', 'route' => 'users');
+};
+list($p5u3, $p5u3e) = $p2v('users', $p5u(3));
+list($p5u11, $p5u11e) = $p2v('users', $p5u(11));
+t_ok('UX-12 Users: "New user" in the page header; each row\'s actions behind one "Manage" disclosure named for the user; the filter only above ten users',
+	!$p5u3e && !$p5u11e && strpos($p5u3, '<div class="gp-phead-act"><a class="gp-btn gp-btn-ghost" href="#users-create" data-users="new">New user</a></div>') !== false
+	&& substr_count($p5u3, '<details class="gp-row-manage" data-users="manage">') === 3 && strpos($p5u3, 'aria-label="Manage: user1">Manage</summary>') !== false
+	&& strpos($p5u3, 'data-fbar') === false && strpos($p5u11, 'data-fbar') !== false && GP_USERS_FILTER_FROM === 10);
+list($p5uf, $p5ufe) = $p2v('users', array_merge($p5u(3), array('filter' => array('role' => array('v' => array('operator'), 'not' => false)))));
+t_ok('UX-12 Users: with a filter set the bar stays (so it can be cleared) even with few users', !$p5ufe && strpos($p5uf, 'data-fbar') !== false);
+
+// My account (RA-5, P2 item 5): every field through gp_field(), a real <label for> per control.
+list($p5ac, $p5ace) = $p2v('account', array('me' => array('username' => 'olivia', 'role' => 'operator', 'last_login_at' => 0)));
+preg_match_all('/<label for="(fld-\d+)">/', $p5ac, $p5al);
+t_ok('My account: header from the helper; the three password fields each have a <label for> that names its control (field helper)', !$p5ace
+	&& strpos($p5ac, '<h1 class="gp-page-title">My account</h1>') !== false && count($p5al[1]) === 3
+	&& count(array_filter($p5al[1], function ($id) use ($p5ac) { return strpos($p5ac, 'id="' . $id . '" class="gp-input" type="password"') !== false; })) === 3);
+$p5fh = array();
+foreach (array('rules', 'iplists', 'iplists_feeds', 'users', 'account', 'overrides', 'update', 'geo', 'login') as $p5n) {
+	if (strpos($p5views[$p5n], '<label for="<?= gp_e($gp_fid) ?>">') !== false || preg_match('/<label class="gp-field"/', $p5views[$p5n])) { $p5fh[] = $p5n; }
+}
+t_ok('P2 item 5: the Rules editor, IP list editor, Users, My account, Temporary decisions, Updates, GeoIP and the login draw their fields with gp_field() (no hand-written label markup left)'
+	. ($p5fh ? ' (' . implode(', ', $p5fh) . ')' : ''), !$p5fh);
+
+// Models (UX-6).
+$p5mv = function ($cand) {
+	$m = array('exists' => true, 'loadable' => true, 'feature_count' => 3, 'mtime' => time() - 60);
+	return array('models' => array('ml' => array('live' => $m, 'candidate' => $cand), 'clf' => array('live' => null, 'candidate' => null)), 'clf_labels' => null, 'confirm_clf' => false);
+};
+list($p5m0, $p5m0e) = $p2v('models', $p5mv(null));
+list($p5m1, $p5m1e) = $p2v('models', $p5mv(array('exists' => true, 'loadable' => true, 'feature_count' => 3, 'mtime' => time())));
+t_ok('UX-6 Models: plain names as headings with the id in grey; Train is the primary button; a plain subtitle and the worker note in the meta line',
+	!$p5m0e && strpos($p5m0, '>Unusual-behaviour model <span class="gp-card-sub gp-mono" data-model-id>ml</span></h2>') !== false && strpos($p5m0, '>Bot model <span class="gp-card-sub gp-mono" data-model-id>clf</span></h2>') !== false
+	&& strpos($p5m0, '<button class="gp-btn gp-btn-primary gp-btn-sm" type="submit" name="job" value="train">') !== false && strpos($p5m0, '<p class="gp-page-meta">' . gp_e(gp_t('job_needs_worker')) . '</p>') !== false);
+t_ok('UX-6 Models: Promote is secondary, and disabled with the reason when there is no candidate (aria-describedby names it)',
+	!$p5m1e && strpos($p5m0, '<button class="gp-btn gp-btn-ghost gp-btn-sm" type="button" disabled aria-describedby="promote-why-ml" data-promote-disabled>') !== false
+	&& strpos($p5m0, 'id="promote-why-ml">Nothing to promote') !== false && strpos($p5m0, 'value="promote_ml"') === false
+	&& strpos($p5m1, '<button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="job" value="promote_ml">Promote the candidate</button>') !== false);
+
+// Health and tasks (UX-7, NAV-5).
+$p5jv = array('jobs' => array(array('id' => 'j1', 'type' => 'geo_compile', 'status' => 'done', 'requested_at' => time(), 'requested_by' => 'admin')), 'redis_up' => true,
+	'health' => array(), 'detail' => '', 'queue' => array('length' => 0, 'oldest_age' => null, 'stuck' => false, 'redis' => true), 'cron' => array('mode' => 'none', 'report' => null, 'age' => null),
+	'cron_lines' => array(), 'perms' => null, 'php_env' => null, 'runs' => array(), 'errors' => array());
+list($p5j, $p5je) = $p2v('jobs', $p5jv);
+t_ok('UX-7 Health and tasks: "Start a task now" with the plain task names, "Recent tasks" with the plain name of each task',
+	!$p5je && strpos($p5j, '>Start a task now</h2>') !== false && strpos($p5j, 'id="job-recent-h">') !== false && strpos($p5j, 'Recent tasks') !== false && strpos($p5j, 'value="nightly" data-job-start>Nightly learning <span class="gp-tech">nightly</span></button>') !== false
+	&& strpos($p5j, 'value="geo_compile" data-job-start>GeoIP compile <span class="gp-tech">geo_compile</span>') !== false && strpos($p5j, '>Type<') === false);
+$p5h1 = array('state' => 'failing', 'required' => true, 'interval' => 3600, 'last_success' => 0, 'last_failure' => time(), 'next_expected' => 0, 'runs' => 1, 'failures' => 1, 'skipped' => 0, 'duration' => 1,
+	'last_exit' => 1, 'skew' => false, 'warnings' => array(), 'notes' => array(), 'result' => null, 'last_error' => '', 'first_line' => '', 'seen' => false);
+list($p5jd, $p5jde) = $p2v('jobs', array_merge($p5jv, array('detail' => 'nightly', 'health' => array('nightly' => $p5h1))));
+t_ok('UX-7 / NAV-5: a task\'s detail is a sub-page: breadcrumb "Health and tasks > Nightly learning", an h1 that names the task, a back link',
+	!$p5jde && preg_match('/<nav class="gp-crumbs"[^>]*><ol><li><a href="index.php\?r=jobs">Health and tasks<\/a><\/li><li><span aria-current="page">Nightly learning<\/span><\/li><\/ol><\/nav>/', $p5jd) === 1
+	&& strpos($p5jd, '<h1 class="gp-page-title">Nightly learning</h1>') !== false && strpos($p5jd, 'data-job-back') !== false);
+
+// Config file (NAV-9, UX-5, RA-4).
+list($p5cf, $p5cfe) = $p2v('config_file', array('text' => '{}', 'base_hash' => 'x', 'check' => null, 'path' => '/srv/a-very-long/path/guard/config.local.json', 'from_backup' => '', 'backups' => array()));
+t_ok('NAV-9 Config file: breadcrumb Settings > Config file, a plain subtitle, the path in the grey meta line (it wraps)',
+	!$p5cfe && strpos($p5cf, '<li><a href="index.php?r=settings">Settings</a></li><li><span aria-current="page">Config file</span></li>') !== false
+	&& strpos($p5cf, '<p class="gp-page-meta"><code class="gp-mono gp-wrap-any" data-cf-path>/srv/a-very-long/path/guard/config.local.json</code></p>') !== false);
+
+// Temporary decisions (UX-9).
+list($p5ov, $p5ove) = $p2v('overrides', array('filter' => array(), 'items' => array(), 'redis_up' => true, 'list_meta' => array('capped' => false)));
+t_ok('UX-9 Temporary decisions: "Block" (not Deny), the helper "An IP address, a network or a device id.", the four notes folded into one disclosure under the form',
+	!$p5ove && strpos($p5ov, '<span class="gp-help">An IP address, a network or a device id.</span>') !== false && strpos($p5ov, '<details class="gp-disclosure" data-ovr="notes">') !== false
+	&& substr_count($p5ov, 'class="gp-note') === 0 && strpos($p5ov, '>Deny<') === false && strpos($p5ov, '<dt>Block</dt>') !== false && gp_t('id_deny') === 'Block'
+	&& strpos($p5ov, 'data-ovr-immediate') !== false);
+
+// Rules editor (UX-10, NAV-5): uses the harness of 2026.11.46 ($o2_rv).
+$o2_rvx = function ($draft) {
+	$errs = array(); set_error_handler(function ($no, $str) use (&$errs) { $errs[] = $str; return true; });
+	$state = array('state' => 'ok', 'rules' => array(), 'dropped' => 0, 'path' => ''); $all = array(); $visible = array(); $filter = array(); $errors = array(); $details = array(); $warnings = array();
+	$impact = null; $catch = null; $test = null; $test_in = array('ua' => '', 'path' => '', 'verified' => false, 'ip' => ''); $snapshot = null; $route = 'rules'; $user = 't'; $role = 'admin';
+	ob_start(); require __DIR__ . '/../panel/views/rules.php'; $h = ob_get_clean(); restore_error_handler(); return array($h, $errs);
+};
+$p5rd = array_merge(gp_rule_blank(), array('id' => 'old-scanner', 'name' => 'Old <scanner>', 'updated_at' => 1));
+list($p5r, $p5re) = $o2_rvx($p5rd);
+t_ok('UX-10 / NAV-5 Rules editor: breadcrumb Rules > Edit rule: <name>, the h1 names the rule (escaped), its id in grey; ONE Preview button, ONE Cancel, the switch pair "Switch on / off"',
+	!$p5re && strpos($p5r, '<h1 class="gp-page-title">Edit rule: Old &lt;scanner&gt;</h1>') !== false && strpos($p5r, '<span aria-current="page">Edit rule: Old &lt;scanner&gt;</span>') !== false
+	&& strpos($p5r, '<span class="gp-tech" data-rule-id>old-scanner</span>') !== false && substr_count($p5r, 'name="do" value="preview"') === 1 && substr_count($p5r, '>Cancel</a>') === 1
+	&& gp_t('rules_enable') === 'Switch on' && gp_t('rules_disable') === 'Switch off' && gp_t('rules_f_enabled') === 'Switched on');
+t_ok('UX-10: Save comes before the preview button in the form, so Enter in a field still saves (the first submit button is the default one)',
+	strpos($p5r, '>Save</button>') !== false && strpos($p5r, '>Save</button>') < strpos($p5r, 'name="do" value="preview"'));
+t_ok('UX-4 Rules: while the editor is open, "New rule" in the header is secondary; Save is the one primary', substr_count($p5r, 'gp-btn-primary') === 1
+	&& strpos($p5r, '<a class="gp-btn gp-btn-ghost" href="index.php?r=rules&amp;new=1#rule-editor" data-rules="new">New rule</a>') !== false);
+
+// Look up a visitor (UX-8, NAV-5).
+t_ok('UX-8: the User-Agent actions of a row are one control ("User-Agent actions"), and "Quick block" is now "New rule from this User-Agent"',
+	strpos($p5views['identity'], '<details class="gp-ua-menu" data-ua-menu>') !== false && gp_t('rules_quick_block') === 'New rule from this User-Agent' && gp_t('ua_menu') === 'User-Agent actions'
+	&& strpos($p5views['identity'], "gp_t('id_title_for')") !== false && strpos($p5views['identity'], "array(gp_t('id_title'), 'index.php?r=identity')") !== false);
+t_ok('NAV-4 IP lists: the server opens the tab of the sub-page (?edit= / ?new= editor, ?list= entries, ?edit_feed= / ?new_feed= feeds) and names the object in a breadcrumb',
+	strpos($p5views['iplists'], "if (!\$ipl_errs && \$ipl_open !== '') { \$ipl_errs = array(\$ipl_open => -1); }") !== false && strpos($p5views['iplists'], "\$ipl_open = 'entries';") !== false
+	&& strpos($p5views['iplists'], "\$ipl_open = 'feeds';") !== false && strpos($p5views['iplists'], "\$ipl_open = 'editor';") !== false);
+
+// PF-5: the per-request memos give the same answer as a fresh read, and see a write in the same request at once.
+$p5ov_prev = getenv('GV_OVERLAY'); $p5ovf = sys_get_temp_dir() . '/gp-p5-ovl-' . getmypid() . '.json';
+file_put_contents($p5ovf, '{"hard_block_score": 41}'); putenv('GV_OVERLAY=' . $p5ovf);
+$p5c1 = gp_cfg(); $p5c1b = gp_cfg(); $p5g1 = gv_cfg_load();
+file_put_contents($p5ovf, '{"hard_block_score": 42}');                         // same length, same second: the contents key sees it
+$p5c2 = gp_cfg();
+t_ok('PF-5 gp_cfg(): equal to gv_cfg_load(), remembered within the request, and a rewritten overlay (same size, same second) is seen at once',
+	$p5c1 === $p5g1 && $p5c1 === $p5c1b && (int)$p5c1['hard_block_score'] === 41 && (int)$p5c2['hard_block_score'] === 42 && $p5c2 === gv_cfg_load());
+@unlink($p5ovf); putenv($p5ov_prev === false ? 'GV_OVERLAY' : 'GV_OVERLAY=' . $p5ov_prev);
+$p5rp = getenv('GV_RULES'); $p5rf = sys_get_temp_dir() . '/gp-p5-rules-' . getmypid() . '.json';
+putenv('GV_RULES=' . $p5rf); @unlink($p5rf);
+$p5s0 = gp_rules_state();
+$p5w = gp_rules_write(array(array_merge(gp_rule_blank(), array('id' => 'p5-rule-a', 'name' => 'A', 'ua' => array('op' => 'include', 'type' => 'contains', 'values' => array('p5bot'))))));
+$p5s1 = gp_rules_state(); $p5s1b = gp_rules_state();
+t_ok('PF-5 gp_rules_state(): a rule written in this request is seen by the next read; two reads of the same file give the same answer',
+	$p5s0['state'] === 'missing' && $p5w[0] && count($p5s1['rules']) === 1 && $p5s1['rules'][0]['id'] === 'p5-rule-a' && $p5s1 === $p5s1b);
+@unlink($p5rf); putenv($p5rp === false ? 'GV_RULES' : 'GV_RULES=' . $p5rp);
+$p5src = (string)file_get_contents(__DIR__ . '/../panel/iplists.php') . (string)file_get_contents(__DIR__ . '/../panel/data.php') . (string)file_get_contents(__DIR__ . '/../panel/rules.php');
+t_ok('PF-5: the IP list metadata, the rules file and the snapshot are parsed once per request for the same contents (keyed on md5 of the contents)',
+	substr_count($p5src, '$mk = $path . "\0" . md5($raw);') === 2 && strpos($p5src, '$mk = md5($raw);') !== false
+	&& strpos((string)file_get_contents(__DIR__ . '/../guard/guard.php'), 'static $memo') === false);
+
 echo "PASS " . $GP_PASS . "  FAIL " . $GP_FAIL . "  SKIP " . $GP_SKIP . "\n";
 exit($GP_FAIL === 0 ? 0 : 1);

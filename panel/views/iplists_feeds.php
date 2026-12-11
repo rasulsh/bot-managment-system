@@ -23,7 +23,7 @@ $fe_age = function ($t) { return $t > 0 ? gp_e(gp_age((int)$t)) . ' ' . gp_e(gp_
 	<p class="gp-help"><?= gp_e(gp_t('feed_none')) ?></p>
 	<?php else: ?>
 	<div class="gp-table-wrap"><table class="gp-table">
-		<thead><tr><th><?= gp_e(gp_t('feed_f_name')) ?></th><th><?= gp_e(gp_t('feed_f_dest')) ?></th><th><?= gp_e(gp_t('feed_f_schedule')) ?></th><th><?= gp_e(gp_t('feed_c_last')) ?></th><th><?= gp_e(gp_t('feed_c_result')) ?></th><th></th></tr></thead>
+		<thead><tr><th><?= gp_e(gp_t('feed_f_name')) ?></th><th><?= gp_e(gp_t('feed_f_dest')) ?></th><th><?= gp_e(gp_t('feed_f_schedule')) ?></th><th><?= gp_e(gp_t('feed_c_last')) ?></th><th><?= gp_e(gp_t('feed_c_result')) ?></th><th><?= gp_e(gp_t('tbl_actions')) ?></th></tr></thead>
 		<tbody>
 		<?php foreach ($fe_state['feeds'] as $f): $s = $f['st']; $rk = gp_row_key($f['id']);
 			$post = function ($do, $label, $extra = '', $confirm = '', $cls = 'gp-btn-ghost') use ($f) {
