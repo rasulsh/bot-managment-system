@@ -172,7 +172,9 @@ function gp_sf_panel_html($user, $role, $page, $query) {
 			. '<input type="hidden" name="q" value="' . gp_e($q) . '" data-sf-q>';
 	};
 	$h = '<details class="gp-card gp-sf" id="sf-' . gp_e($page) . '" data-sf><summary class="gp-sf-sum">' . gp_e(gp_t('sf_title'))
-		. ' <span class="gp-badge gp-badge-off" data-sf="n">' . gp_e(gp_num(count($items))) . '</span>' . gp_tip('sf') . '</summary>';
+		. ' <span class="gp-badge gp-badge-off" data-sf="n">' . gp_e(gp_num(count($items))) . '</span></summary>'
+		// The help is a line inside the panel, not a tip button in the summary: a button inside <summary> is a control inside a control (axe nested-interactive, P5).
+		. '<p class="gp-help gp-sf-help" data-sf="help">' . gp_e(gp_t('tip_sf')) . '</p>';
 	if ($items) {
 		$h .= '<ul class="gp-sf-list">';
 		foreach ($items as $it) {

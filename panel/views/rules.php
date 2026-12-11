@@ -116,7 +116,8 @@ if ($form !== null) {
 			return '<form method="post" action="index.php?r=rules" class="gp-inline-form"' . ($confirm !== '' ? ' data-confirm="' . gp_e($confirm) . '"' : '') . '>'
 				. '<input type="hidden" name="csrf" value="' . gp_e(gp_csrf_token()) . '">'
 				. '<input type="hidden" name="id" value="' . gp_e($r['id']) . '">' . $extra
-				. '<button class="gp-btn ' . $kind . ' gp-btn-sm" type="submit" name="do" value="' . gp_e($do) . '"' . ($aria !== '' ? ' aria-label="' . gp_e($aria) . '"' : '') . '>' . gp_e($label) . '</button></form>';
+				// P5 (UX-3, as TB-10 for IP lists): every row button is named for its rule ("Delete: Scripted clients"), not only "Delete".
+				. '<button class="gp-btn ' . $kind . ' gp-btn-sm" type="submit" name="do" value="' . gp_e($do) . '" aria-label="' . gp_e(($aria !== '' ? $aria : $label) . ': ' . ($r['name'] !== '' ? $r['name'] : $r['id'])) . '">' . gp_e($label) . '</button></form>';
 		};
 		$editing = ($form !== null && $form['id'] === $r['id']);
 	?>

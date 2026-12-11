@@ -493,7 +493,9 @@ function gp_dash_people_chart(array $buckets, array $lastweek, array $events, $d
 			. ($lwv !== null ? ', ' . gp_t('dash_pc_lastweek') . ' ' . gp_num($lwv) : '');
 		$attrs = ' class="gp-pc-hour' . ($i === $partial_i ? ' gp-pc-partial' : '') . '" data-when="' . gp_e($when) . '" data-people="' . $people . '" data-pass="' . $pass . '" data-stop="' . $stop . '"'
 			. ($lwv !== null ? ' data-lw="' . $lwv . '"' : '') . ($i === $partial_i ? ' data-partial="1"' : '');
-		$svg .= $links ? '<a href="' . gp_dash_hour_link($t) . '"' . $attrs . ($days ? ' tabindex="-1"' : '') . ' aria-label="' . gp_e($title) . '">' : '<g' . $attrs . '>';
+		$svg .= $links ? '<a href="' . gp_dash_hour_link($t) . '"' . $attrs . ($days ? ' tabindex="-1"' : '') . ' aria-label="' . gp_e($title) . '">'
+			// P5: without the links (the Demo role) each hour is still a named keyboard stop that shows its numbers (axe scrollable-region-focusable on the phone).
+			: '<g' . $attrs . ' tabindex="' . ($days ? '-1' : '0') . '" role="img" aria-label="' . gp_e($title) . '">';
 		$svg .= '<title>' . gp_e($title) . '</title>';
 		// A transparent full-height target, so a thin or empty hour is still easy to hover, tap or click.
 		$svg .= '<rect x="' . round($L + $i * $slot, 2) . '" y="' . $T . '" width="' . round($slot, 2) . '" height="' . $ph . '" class="gp-pc-hit"/>';

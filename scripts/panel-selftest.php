@@ -7157,5 +7157,19 @@ t_ok('PF-5: the IP list metadata, the rules file and the snapshot are parsed onc
 	substr_count($p5src, '$mk = $path . "\0" . md5($raw);') === 2 && strpos($p5src, '$mk = md5($raw);') !== false
 	&& strpos((string)file_get_contents(__DIR__ . '/../guard/guard.php'), 'static $memo') === false);
 
+// P5 full pass (axe 4.14.1 and a keyboard walk at 375 / 1280 px, light and dark, admin / operator / demo): the findings fixed.
+$p5ch = gp_dash_people_chart($kpi_snap['dash']['hours'], array(), array(), 0, 'p5d', false, $jh_now);
+t_ok('P5 axe (Demo dashboard): without links every hour is a named keyboard stop (tabindex 0, role img, the numbers as its name), so the chart that scrolls on a phone can be reached',
+	strpos($p5ch, '<a ') === false && preg_match_all('/<g class="gp-pc-hour[^"]*"[^>]* tabindex="0" role="img" aria-label="[^"]+: People /', $p5ch) === substr_count($p5ch, '<g class="gp-pc-hour') && substr_count($p5ch, '<g class="gp-pc-hour') >= 2);
+$p5sf = gp_sf_panel_html('t', 'admin', 'logs', '');
+t_ok('P5 axe (saved filters): no button inside <summary> (nested-interactive); the help is a line inside the panel',
+	preg_match('~<summary class="gp-sf-sum">(?:(?!</summary>).)*<button~s', $p5sf) === 0 && strpos($p5sf, '<p class="gp-help gp-sf-help" data-sf="help">') !== false);
+t_ok('P5 axe (GeoIP): the compiled-files table, which has no control inside, takes keyboard focus as a named region (scrollable-region-focusable)',
+	strpos((string)file_get_contents(__DIR__ . '/../panel/views/geo.php'), '<div class="gp-table-wrap" tabindex="0" role="region" aria-labelledby="geo-active-h" data-geo="db-table">') !== false
+	&& strpos((string)file_get_contents(__DIR__ . '/../panel/views/geo.php'), '<div class="gp-filters gp-filters-2">') !== false
+	&& strpos((string)file_get_contents(__DIR__ . '/../panel/assets/app.src.css'), '.gp-filters-2 { @apply lg:grid-cols-2; }') !== false);
+t_ok('P5 UX-3 Rules list: every row button is named for its rule ("Delete: <name>", "Priority ↑: <name>")',
+	strpos($p5views['rules'], "aria-label=\"' . gp_e((\$aria !== '' ? \$aria : \$label) . ': ' . (\$r['name'] !== '' ? \$r['name'] : \$r['id'])) . '\"") !== false);
+
 echo "PASS " . $GP_PASS . "  FAIL " . $GP_FAIL . "  SKIP " . $GP_SKIP . "\n";
 exit($GP_FAIL === 0 ? 0 : 1);

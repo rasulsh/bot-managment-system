@@ -381,6 +381,8 @@
 /* the five always-visible log filters fit one row on wide screens */
 .gp-filters-5 { @apply lg:grid-cols-5; }
 .gp-filters-3 { @apply lg:grid-cols-3 2xl:grid-cols-4; }
+/* P5: a filter with two fields (GeoIP source files) uses two wide columns, not two of four narrow ones. */
+.gp-filters-2 { @apply lg:grid-cols-2; }
 .gp-error { @apply mt-1 block text-[11px] font-bold text-bad-fg; }
 
 /* --- tables that become cards -------------------------------------- */
@@ -1206,3 +1208,8 @@ main:focus { outline: none; }
 /* NAV-8: the current page named at the top of the phone "More" sheet. */
 .gp-more-here { grid-column: 1 / -1; margin: 0 0 var(--gp-space-1); padding: var(--gp-space-2) var(--gp-space-3); border-radius: 8px; background: rgb(var(--gp-sunken)); font-size: 13px; color: rgb(var(--gp-muted)); }
 .gp-more-here strong { color: rgb(var(--gp-ink)); }
+
+/* P5: the saved-filters help is a line inside the panel (no tip button inside <summary>). */
+.gp-sf-help { @apply mt-2 mb-0; }
+/* P5: the custom-minutes field is wide enough for its placeholder ("or minutes") on a phone. */
+.gp-fgroup input[name=ttl_minutes] { min-width: 8.5rem; }

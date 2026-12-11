@@ -21,8 +21,9 @@ $mb = function ($b) { return $b >= 1048576 ? sprintf('%.1f MiB', $b / 1048576) :
 
 <?php gp_tabs_begin('geo', $gt); gp_tab_begin('geo', 'db', $gt['db']); ?>
 <div class="gp-card">
-	<div class="gp-card-title"><?= gp_e(gp_t('geo_active')) ?><?= gp_tip('geo_active') ?></div>
-	<div class="gp-table-wrap">
+	<div class="gp-card-title" id="geo-active-h"><?= gp_e(gp_t('geo_active')) ?><?= gp_tip('geo_active') ?></div>
+	<?php /* A scrolling table with no control inside must take keyboard focus itself, so a keyboard user can scroll it (axe scrollable-region-focusable, P5). */ ?>
+	<div class="gp-table-wrap" tabindex="0" role="region" aria-labelledby="geo-active-h" data-geo="db-table">
 	<table class="gp-table">
 		<thead><tr>
 			<th><?= gp_e(gp_t('geo_c_db')) ?></th><th><?= gp_e(gp_t('geo_c_source')) ?></th><th><?= gp_e(gp_t('geo_c_built')) ?></th>
@@ -79,7 +80,7 @@ $mb = function ($b) { return $b >= 1048576 ? sprintf('%.1f MiB', $b / 1048576) :
 	?>
 	<form method="get" action="index.php#geo-sources" class="gp-form">
 		<input type="hidden" name="r" value="geo">
-		<div class="gp-filters">
+		<div class="gp-filters gp-filters-2">
 			<?php foreach ($gflt as $fk => $fd): $fv = isset($filter[$fk]) ? $filter[$fk] : null; ?>
 			<div class="gp-field">
 				<span class="gp-label"><label for="gf-<?= gp_e($fk) ?>"><?= gp_e(gp_t($fd[0])) ?></label><?= gp_tip($fk === 'name' ? 'geo_filter' : 'flt_use') ?></span>
