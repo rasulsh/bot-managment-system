@@ -24,6 +24,14 @@ RPORT="${E2E_REDIS_PORT:-6390}"
 WORK="$(mktemp -d)"
 LOGS="$WORK/logs"
 mkdir -p "$LOGS"
+# The analyzer's state (row store, daily totals, ingest state, markers, rule-hit cache, models, snapshot) and what the panel's readers
+# open (GV_ANALYZER_DIR) live in this run's own directory: state left in the checkout's analyzer/ can never change a result.
+AN="$WORK/analyzer"
+mkdir -p "$AN"
+cat > "$WORK/analyzer.json" <<EOF
+{"model_path": "$AN/model.joblib", "clf_path": "$AN/clf.joblib", "ground_truth_path": "$AN/ground-truth.txt", "snapshot_path": "$AN/snapshot.json"}
+EOF
+export GV_ANALYZER_CONFIG="$WORK/analyzer.json" GV_ANALYZER_DIR="$AN" GV_JOBSTATUS_DIR="$AN"
 
 UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'
 UA2='Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15'
@@ -167,7 +175,6 @@ else
 	python3 -c "import json,sys; print(json.load(open(sys.argv[1])).get('rules'))" "$WORK/snapshot.json" >&2; cat "$WORK/snapshot.out" >&2; grep -c SH_RULE "$LOGS"/guard-*.jsonl >&2
 	status=1
 fi
-rm -f "$ROOT/analyzer/.rule-hits.json"
 # The snapshot's 24 h KPIs, top lists and time zone (dashboard redesign): built from the same rows.
 if python3 -c "import json,sys; d=json.load(open(sys.argv[1])); k=d['kpi']['cur']; sys.exit(0 if k['requests']>20 and k['allowed']>0 and 'tz' in d and isinstance(d['tz']['offset'], int) and 'ips' in d['top'] and d['kpi']['window_h']==24 else 1)" "$WORK/snapshot.json"; then
 	echo "PASS  snapshot: 24 h KPIs (rolling window), top lists and time zone are present"

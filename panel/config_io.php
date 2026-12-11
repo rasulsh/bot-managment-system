@@ -37,6 +37,13 @@ function gp_cfg() {
 	return $memo[$key];
 }
 
+// The analyzer directory the panel reads (snapshot.json, the job status files, the log store, ground-truth.txt). GV_ANALYZER_DIR
+// lets the test harness point it at a temporary directory, so state left in a checkout's analyzer/ can never change a test result.
+function gp_analyzer_dir() {
+	$env = getenv('GV_ANALYZER_DIR');
+	return (is_string($env) && $env !== '') ? rtrim($env, '/') : dirname(__DIR__) . '/analyzer';
+}
+
 function gp_audit_path() {
 	// GV_AUDIT lets the test harness keep the trail out of the working tree, like GV_CONFIG.
 	$env = getenv('GV_AUDIT');
@@ -131,6 +138,118 @@ function gp_audit_read($limit = 200, $filter = '') {
 		$out[] = $row;
 		if (count($out) >= (int)$limit) { break; }
 	}
+	return $out;
+}
+
+// ---- Change history: a date range and an Older pager (2026.11.56, ui-audit FL-8) ----------------------------------------------
+// Three read-only query parameters: from=YYYY-MM-DD and to=YYYY-MM-DD (days in the panel's time zone, both inclusive) and before=<byte
+// offset> (the Older page continues above that point of the trail). The trail is append-only and never rewritten, so an offset stays
+// valid; its lines are in time order (each one is appended under a lock with the time of writing).
+define('GP_AUDIT_PAGE', 200);
+define('GP_AUDIT_PAGE_BYTES', 4194304);   // at most this much of the trail is read for one page; past it the page ends with Older
+
+// A day "YYYY-MM-DD" to the Unix time of its first second in the panel's time zone; null when it is not a real day.
+function gp_audit_day_ts($day) {
+	if (!is_string($day) || preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $day, $m) !== 1) { return null; }
+	if (!checkdate((int)$m[2], (int)$m[3], (int)$m[1]) || (int)$m[1] < 1970) { return null; }
+	$t = mktime(0, 0, 0, (int)$m[2], (int)$m[3], (int)$m[1]);
+	return $t === false ? null : $t;
+}
+
+// The range and the page position from a request: array('from' => day|'', 'to' => day|'', 'before' => int|null, 'from_ts' => int|null,
+// 'to_ts' => int|null (exclusive: the first second after the "to" day), 'bad' => list of the keys that were not a day). A "from" after
+// "to" is swapped. Pure apart from the time zone.
+function gp_audit_range(array $get) {
+	$r = array('from' => '', 'to' => '', 'before' => null, 'from_ts' => null, 'to_ts' => null, 'bad' => array());
+	foreach (array('from', 'to') as $k) {
+		$v = (isset($get[$k]) && is_string($get[$k])) ? trim($get[$k]) : '';
+		if ($v === '') { continue; }
+		if (gp_audit_day_ts($v) === null) { $r['bad'][] = $k; continue; }
+		$r[$k] = $v;
+	}
+	if ($r['from'] !== '' && $r['to'] !== '' && strcmp($r['from'], $r['to']) > 0) { $t = $r['from']; $r['from'] = $r['to']; $r['to'] = $t; }
+	if ($r['from'] !== '') { $r['from_ts'] = gp_audit_day_ts($r['from']); }
+	if ($r['to'] !== '') { $d = gp_audit_day_ts($r['to']); $r['to_ts'] = (int)strtotime('+1 day', $d); }
+	if (isset($get['before']) && is_string($get['before']) && preg_match('/^\d{1,15}$/', $get['before']) === 1) { $r['before'] = (int)$get['before']; }
+	return $r;
+}
+
+// The byte offset of the first line whose time is $ts or later (binary search over the lines; the file size when there is none).
+// A line that does not parse counts as "earlier", so a damaged line cannot hide the rows after it.
+function gp_audit_seek_ts($path, $ts) {
+	$fh = @fopen($path, 'rb');
+	if (!$fh) { return 0; }
+	clearstatcache(true, $path);   // the trail grows while PHP runs; a cached size would hide the newest lines
+	$size = (int)filesize($path);
+	// The first line that parses, starting at or after $off: array(start, end (after its newline), ts) or null at the end of the file.
+	$next = function ($off) use ($fh) {
+		if ($off > 0) {
+			if (fseek($fh, $off - 1) !== 0) { return null; }
+			if (fgetc($fh) !== "\n" && fgets($fh) === false) { return null; }   // $off is inside a line: skip to the next one
+		} elseif (fseek($fh, 0) !== 0) { return null; }
+		while (true) {
+			$start = ftell($fh);
+			$line = fgets($fh);
+			if ($line === false) { return null; }
+			$row = json_decode($line, true);
+			if (is_array($row) && isset($row['ts']) && is_numeric($row['ts'])) { return array($start, ftell($fh), (float)$row['ts']); }
+		}
+	};
+	// Smallest offset whose next line is at or after $ts (or none): everything before $lo is earlier.
+	$lo = 0; $hi = $size;
+	for ($i = 0; $i < 80 && $lo < $hi; $i++) {
+		$mid = intdiv($lo + $hi, 2);
+		$l = $next($mid);
+		if ($l === null || $l[2] >= $ts) { $hi = $mid; } else { $lo = $l[1]; }
+	}
+	$l = $next($lo);
+	fclose($fh);
+	return $l === null ? $size : $l[0];
+}
+
+// One page of the Change history, newest first: at most $limit rows that match $filter (see gp_audit_match) inside the range, above
+// $range['before']. Returns array('rows' => ..., 'older' => byte offset for the Older link or null, 'capped' => true when the page
+// stopped at GP_AUDIT_PAGE_BYTES). Reads backwards in chunks and never more than the byte cap.
+function gp_audit_page(array $filter, array $range, $limit = GP_AUDIT_PAGE) {
+	$out = array('rows' => array(), 'older' => null, 'capped' => false);
+	$path = gp_audit_path();
+	if (!is_file($path)) { return $out; }
+	clearstatcache(true, $path);
+	$size = (int)filesize($path);
+	$end = $size;
+	if ($range['before'] !== null) { $end = min($end, max(0, (int)$range['before'])); }
+	if ($range['to_ts'] !== null) { $end = min($end, gp_audit_seek_ts($path, $range['to_ts'])); }
+	if ($end <= 0) { return $out; }
+	$fh = @fopen($path, 'rb');
+	if (!$fh) { return $out; }
+	$pos = $end; $buf = ''; $read = 0;
+	while (true) {
+		// Whole lines in $buf start at $pos + offset; the first piece may be cut, unless $pos is 0.
+		$lines = explode("\n", $buf);
+		$first = ($pos > 0) ? array_shift($lines) : null;   // a part line: kept for the next chunk
+		$off = $pos + ($first !== null ? strlen($first) + 1 : 0);
+		$starts = array();
+		foreach ($lines as $ln) { $starts[] = $off; $off += strlen($ln) + 1; }
+		for ($i = count($lines) - 1; $i >= 0; $i--) {
+			$ln = $lines[$i];
+			if ($ln === '') { continue; }
+			$row = json_decode($ln, true);
+			if (!is_array($row)) { continue; }
+			if ($range['from_ts'] !== null && isset($row['ts']) && (float)$row['ts'] < $range['from_ts']) { fclose($fh); return $out; }   // before the range: done
+			if (!gp_audit_match($row, $filter)) { continue; }
+			$out['rows'][] = $row;
+			if (count($out['rows']) >= $limit) { $out['older'] = $starts[$i] > 0 ? $starts[$i] : null; fclose($fh); return $out; }
+		}
+		if ($pos <= 0) { break; }
+		if ($read >= GP_AUDIT_PAGE_BYTES) { $out['older'] = $pos + ($first !== null ? strlen($first) + 1 : 0); $out['capped'] = true; if ($out['older'] <= 0) { $out['older'] = null; } break; }
+		$chunk = (int)min(65536, $pos, GP_AUDIT_PAGE_BYTES - $read);
+		$pos -= $chunk; $read += $chunk;
+		if (fseek($fh, $pos) !== 0) { break; }
+		$data = fread($fh, $chunk);
+		if ($data === false) { break; }
+		$buf = $data . ($first !== null ? $first : '');
+	}
+	fclose($fh);
 	return $out;
 }
 

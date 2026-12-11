@@ -832,6 +832,22 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		check(T('P5 UX-12: Users has one closed "Manage" per row (named for the user); Enter opens it with its actions, nothing scrolls sideways'),
 			mg0.n >= 2 && !mg0.open && !mg0.vis && mg1.open && mg1.vis && mg1.btns >= 2 && mg1.over <= 1, JSON.stringify([mg0, mg1]));
 		} // P5
+		{ // ---------------------------------------------------------------- FL-8 (2026.11.56): Change history date range and Older pager
+		const today = await page.evaluate(() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); });
+		await page.goto(ROOT + '?r=audit');
+		if (v.phone) { await page.click('[data-fbar-open]'); await page.waitForTimeout(150); }
+		await page.fill('#f-audit-from', today); await page.fill('#f-audit-to', today);
+		await Promise.all([page.waitForNavigation(), page.click('#fbar-audit [data-fbar-apply]')]);
+		const a1 = await page.evaluate(() => ({ url: location.search, rows: document.querySelectorAll('.gp-card .gp-row').length, chips: Array.from(document.querySelectorAll('.gp-chips [data-chip]')).map((c) => c.dataset.chip),
+			from: document.getElementById('f-audit-from').value, over: document.documentElement.scrollWidth - innerWidth }));
+		check(T('FL-8: the two day fields filter Change history to today (from= and to= in the URL, two chips, the fields keep the days), no sideways scroll'),
+			a1.url.includes('from=' + today) && a1.url.includes('to=' + today) && a1.rows >= 1 && a1.chips.includes('from') && a1.chips.includes('to') && a1.from === today && a1.over <= 1, JSON.stringify(a1));
+		await page.goto(ROOT + '?r=audit&from=2001-01-01&to=2001-01-02');
+		check(T('FL-8: a range with no entries says no row matches and shows no pager'),
+			(await page.locator('[data-aud=empty]').count()) === 1 && (await page.locator('[data-aud=pager]').count()) === 0);
+		await page.goto(ROOT + '?r=audit&before=1');
+		check(T('FL-8: an Older page says so, with a link back to the newest entries'), (await page.locator('[data-aud=older-page] a').count()) === 1 && (await page.locator('[data-aud=newest]').count()) === 1);
+		} // FL-8
 		await ctx.close();
 	}
 	await browser.close();

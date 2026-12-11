@@ -974,9 +974,15 @@ switch ($gp_route) {
 		gp_render('labels', array('entries' => gp_gt_entries(), 'clf_labels' => gp_clf_labels()));
 
 	case 'audit':
+		// FL-8 (2026.11.56): a date range (from, to) and an Older pager (before), three read-only query parameters; same GET permission.
+		$arange = gp_audit_range($_GET);
+		$apage = gp_audit_page($afilter = gp_filter_parse($_GET, array('event' => 'choice', 'actor' => 'ident', 'q' => 'text')), $arange);
 		gp_render('audit', array(
-			'filter' => $afilter = gp_filter_parse($_GET, array('event' => 'choice', 'actor' => 'ident', 'q' => 'text')),
-			'entries' => gp_audit_read(200, $afilter),
+			'filter' => $afilter,
+			'range'   => $arange,
+			'entries' => $apage['rows'],
+			'older'   => $apage['older'],
+			'capped'  => $apage['capped'],
 			'actors'  => gp_audit_actors(),
 			'query'   => (string)($_GET['q'] ?? ''),
 		));

@@ -114,6 +114,7 @@ run_suite() {
 	local name="$1" quick="$2" log t0 t1 rc
 	shift 2
 	selected "$name" "$quick" || return 0
+	analyzer_listing > "$WORK/analyzer-before"
 	log="$LOGS/$(tr -c 'A-Za-z0-9._-' '_' <<<"$name" | sed 's/_*$//').log"
 	printf '%-44s ' "$name"
 	[ "$VERBOSE" = 1 ] && echo
@@ -126,6 +127,10 @@ run_suite() {
 		rc=$?
 	fi
 	t1="$(now_ms)"
+	analyzer_listing > "$WORK/analyzer-after"
+	if ! cmp -s "$WORK/analyzer-before" "$WORK/analyzer-after"; then
+		{ echo "== $name"; diff "$WORK/analyzer-before" "$WORK/analyzer-after"; } >> "$WORK/analyzer-changes"
+	fi
 	if [ "$rc" -eq 0 ]; then
 		record "$name" PASS "$(fmt_dur $((t1 - t0)))" ""
 		[ "$VERBOSE" = 1 ] && printf '%-44s ' "$name"
@@ -187,6 +192,22 @@ http_matrix() {
 
 browser_ok() {   # browser_ok chromium|firefox: Playwright can launch it
 	node -e "require('playwright')['$1'].launch().then(b => b.close()).then(() => process.exit(0), () => process.exit(1))" >/dev/null 2>&1
+}
+
+# The checkout's analyzer/ (path, size, modification time of every entry; bytecode caches aside): listed before and after
+# every suite. A suite keeps the analyzer's state (row store, daily totals, snapshot, markers, models) in its own temporary
+# directory, so state left in analyzer/ by a real install or an earlier run can never change a result.
+analyzer_listing() {
+	find "$ROOT/analyzer" -name __pycache__ -prune -o -printf '%P %y %s %T@\n' 2>/dev/null | LC_ALL=C sort
+}
+
+analyzer_unchanged() {
+	if [ -s "$WORK/analyzer-changes" ]; then
+		echo "FAIL: these suites read or wrote analyzer state in the checkout (analyzer/ before / after each suite: path, type, size, time):"
+		cat "$WORK/analyzer-changes"
+		return 1
+	fi
+	echo "analyzer/ in the checkout is the same before and after every suite"
 }
 
 tree_unchanged() {
@@ -439,6 +460,7 @@ done
 
 # ---- last: nothing was written into the repository
 run_suite "working tree unchanged by the suites" yes tree_unchanged
+run_suite "analyzer/ in the checkout unchanged by the suites" yes analyzer_unchanged
 
 # ------------------------------------------------------------------ summary
 summary() {

@@ -428,7 +428,7 @@ function gp_t_or($key) {
 // --------------------------------------------------------------------------
 
 function gp_snapshot_path() {
-	return __DIR__ . '/../analyzer/snapshot.json';
+	return gp_analyzer_dir() . '/snapshot.json';
 }
 
 // The dashboard reads only this file, so its cost is one small JSON read
@@ -933,7 +933,7 @@ function gp_log_waiting_reason($rot, $now) {
 
 // The "result" object of a job's status file, or null. Light: one small file.
 function gp_job_status_read_light($job) {
-	$p = (function_exists('gp_status_dir') ? gp_status_dir() : dirname(__DIR__) . '/analyzer') . '/.jobstatus-' . $job . '.json';
+	$p = (function_exists('gp_status_dir') ? gp_status_dir() : gp_analyzer_dir()) . '/.jobstatus-' . $job . '.json';
 	$raw = @file_get_contents($p);
 	$d = is_string($raw) ? json_decode($raw, true) : null;
 	$r = (is_array($d) && isset($d['result_json']) && is_string($d['result_json'])) ? json_decode($d['result_json'], true) : null;
@@ -961,7 +961,7 @@ function gp_log_projection($now = null) {
 function gp_analyzer_store_bytes() {
 	$total = 0;
 	foreach (array('rowstore', 'daily') as $d) {
-		foreach ((array)glob(dirname(__DIR__) . '/analyzer/' . $d . '/*') as $f) {
+		foreach ((array)glob(gp_analyzer_dir() . '/' . $d . '/*') as $f) {
 			if (is_file($f)) { $total += (int)@filesize($f); }
 		}
 	}

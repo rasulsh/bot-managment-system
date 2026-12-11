@@ -21,7 +21,10 @@ cleanup() { [ -n "$PID" ] && kill "$PID" 2>/dev/null; rm -rf "$WORK"; }
 trap cleanup EXIT
 INST="$WORK/inst"
 mkdir "$INST"
-(cd "$ROOT" && tar --exclude=.git --exclude=node_modules --exclude=updates/pending -cf - .) | tar -xf - -C "$INST"
+# The tree as a release carries it: no git-ignored state from the checkout (analyzer/, data/, logs/) reaches the copy.
+# shellcheck source=scripts/lib-treecopy.sh
+source "$ROOT/scripts/lib-treecopy.sh"
+copy_tree "$ROOT" "$INST" node_modules/ updates/pending/ || { echo "ERROR: could not copy the tree"; exit 2; }
 rm -rf "$INST"/updates/2* "$INST"/updates/*.php "$INST"/updates/*.json "$INST/guard.off"
 echo "2026.01.01" > "$INST/VERSION"
 PASSWORD="update-e2e-pass-12345"

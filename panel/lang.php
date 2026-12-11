@@ -2694,4 +2694,13 @@ return array(
 	'aud_sub' => 'Every change made in this panel: settings, rules, lists, temporary decisions, tasks and sign-ins, with who made it and when.',
 	'logs_sub' => 'Every request the guard decided on, with the reason, newest first.',
 	'nav_more_here' => 'You are on:',
+	// Change history: date range and Older pager (2026.11.56, FL-8)
+	'aud_range' => 'Days',
+	'tip_aud_range' => 'What it does: shows only the changes made on these days (both days included, in the panel\'s time zone). Leave one box empty for an open range. Safe value: any days. Risk: none, it only reads.',
+	'aud_bad_day' => 'Not a day (year-month-day), so it was not used: %s.',
+	'aud_pager' => 'Pages of the change history',
+	'aud_newest' => 'Newest',
+	'aud_older_page' => 'You are looking at older entries.',
+	'aud_no_older' => 'No older entries match.',
+	'aud_capped' => 'This page stopped after reading 4 MB of the history without filling up; Older continues from there.',
 );
