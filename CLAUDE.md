@@ -45,6 +45,10 @@ Before opening a pull request, and again before every push that updates one:
 5. Never write "CI is green" or "CI passes": there is no CI. Report the local summary instead ("scripts/test-all.sh:
    N PASS, 0 FAIL, M SKIPPED", with the table).
 
+Release ZIP size: the in-panel updater accepts up to 30 MB (`GP_UPD_MAX_ZIP`); 2 MB is only PHP's default `upload_max_filesize`. Keeping
+the ZIP under 2 MB is a **soft warning**, not a rule: a PR that takes it over 2 MB says so in its description (hosts on PHP's defaults
+must raise the upload limit before they can update), and is not blocked for it.
+
 Code changes also need a `VERSION` bump and a `CHANGELOG.md` entry; the `version-check` suite checks this against
 `origin/master` (run `git fetch origin master` first if the ref is missing or stale).
 

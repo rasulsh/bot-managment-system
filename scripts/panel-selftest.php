@@ -2805,7 +2805,7 @@ list($h_stale, $e_stale) = $jh_render('dashboard', array('snapshot' => array_mer
 t_ok('dashboard with a stale snapshot: the stale alert is raised from a LIVE judgement and the old numbers are still shown', !$e_stale && strpos($h_stale, 'data-alert="snapshot_stale"') !== false && strpos($h_stale, 'data-tile="requests"') !== false);
 list($h_ok, $e_ok) = $jh_render('dashboard', array('snapshot' => $kpi_snap));
 t_ok('dashboard, everything healthy: no alert strip, no cron card; protection state, 6 KPI tiles with change vs the previous 24 h, top lists linking to the Logs filters', !$e_ok && strpos($h_ok, 'gp-alerts') === false && strpos($h_ok, 'id="cron-setup"') === false
-	&& substr_count($h_ok, 'data-tile="') === 6 && strpos($h_ok, '+20 %') !== false && strpos($h_ok, '-3.5 pt') !== false && strpos($h_ok, 'dash_protection') === false && strpos($h_ok, 'Protection state') !== false);
+	&& substr_count($h_ok, 'data-tile="') === 6 && strpos($h_ok, '+20 %') !== false && strpos($h_ok, 'solve rate: <b>90 %</b> of the visitors served the check page') !== false && strpos($h_ok, 'dash_protection') === false && strpos($h_ok, 'Protection state') !== false);
 t_ok('top lists link to the matching Logs filter, with the value escaped and URL-encoded', strpos($h_ok, 'index.php?r=logs&amp;reason=RULE%3Ar1%2CSH_RULE%3Ar1') !== false && strpos($h_ok, 'index.php?r=logs&amp;ip=203.0.113.5') !== false
 	&& strpos($h_ok, 'index.php?r=logs&amp;cc=IR') !== false && strpos($h_ok, 'index.php?r=logs&amp;path=%2Fshop%3Fx%3D%3Cb%3E') !== false && strpos($h_ok, 'x=<b>') === false);
 $jh_bad = array();
@@ -3691,7 +3691,7 @@ $ck_snap['dash'] = array('v' => 1, 'hours' => array(array('t' => time(), 'n' => 
 	'funnel' => array('js' => array('served' => 50, 'solved' => 40, 'passed' => 30, 'failed' => 5, 'median_s' => null), 'captcha' => array('served' => 40, 'solved' => 30, 'passed' => 20, 'failed' => 15, 'median_s' => 6.5)));
 list($ck_h, $ck_e) = $jh_render('dashboard', array('snapshot' => $ck_snap));
 t_ok('dashboard funnel: the check page and the image CAPTCHA each show served, solved, passed and failed with the share of served, and the CAPTCHA median solve time',
-	!$ck_e && strpos($ck_h, 'id="dash-funnel"') !== false && strpos($ck_h, 'data-level="js"') !== false && strpos($ck_h, 'data-level="captcha"') !== false && strpos($ck_h, '(75%)') !== false && strpos($ck_h, '(80%)') !== false
+	!$ck_e && strpos($ck_h, 'id="dash-funnel"') !== false && strpos($ck_h, 'data-level="js"') !== false && strpos($ck_h, 'data-level="captcha"') !== false && strpos($ck_h, '(75 % of visitors)') !== false && strpos($ck_h, '(80 % of visitors)') !== false
 	&& strpos($ck_h, '6.5 s') !== false && strpos($ck_h, 'Median solve time') !== false);
 $ck_none = $ck_snap; $ck_none['dash']['funnel']['captcha'] = array('served' => 0, 'solved' => 0, 'passed' => 0, 'failed' => 0, 'median_s' => null);
 list($ck_h2, $ck_e2) = $jh_render('dashboard', array('snapshot' => $ck_none));
@@ -3750,7 +3750,7 @@ t_ok('fresh snapshot: no Stale badge anywhere', strpos($h_ok, 'Stale') === false
 t_ok('the page has the six tiles in order, each a link to Logs with the filter it counts (would act = the Logs filter wa=yes, not every shadow row)', (function () use ($h_ok) {
 	preg_match_all('/data-tile="([a-z_]+)"/', $h_ok, $m); return $m[1] === array('requests', 'allowed', 'challenged', 'blocked', 'limited', 'would_act'); })()
 	&& strpos($h_ok, 'href="index.php?r=logs&amp;act=403&amp;sh=0" data-tile="blocked"') !== false && strpos($h_ok, 'href="index.php?r=logs&amp;wa=yes" data-tile="would_act"') !== false);
-t_ok('every tile names its period and its comparison, the challenged tile adds the solve rate, and the sparklines come from the snapshot hours', strpos($h_ok, 'vs previous 24 h') !== false && substr_count($h_ok, 'last 24 h') >= 4 && strpos($h_ok, 'solve rate: <b>91.5%</b>') !== false && substr_count($h_ok, 'gp-dspark-line') === 6);
+t_ok('every tile names its period and its comparison, the challenged tile adds the solve rate, and the sparklines come from the snapshot hours', strpos($h_ok, 'vs previous 24 h') !== false && substr_count($h_ok, 'last 24 h') >= 4 && strpos($h_ok, 'solve rate: <b>90 %</b>') !== false && substr_count($h_ok, 'gp-dspark-line') === 6);
 t_ok('the main chart has the 24 h and 7 d tabs and a legend, and the top lists have the six tabs', strpos($h_ok, 'data-tabs="dmain"') !== false && strpos($h_ok, 'data-tabs="dtop"') !== false && substr_count($h_ok, 'data-tab="') >= 8
 	&& preg_match('/data-tab="(ips|devices|uas|paths|countries|asns)"/', $h_ok) === 1 && strpos($h_ok, 'gp-dlegend') !== false);
 t_ok('top lists: requests, share of the 24 h total (4 of 120 = 3.3%), the outcome mix bar and a quick action per row', strpos($h_ok, '3.3%') !== false && strpos($h_ok, 'gp-mixbar') !== false && strpos($h_ok, 'index.php?r=identity&amp;id=203.0.113.5') !== false && strpos($h_ok, 'r=live&amp;ua=curl%2F8.4&amp;minutes=60') !== false);
@@ -3801,7 +3801,7 @@ t_ok('chart: the subtitle names the panel time zone ("hours in UTC +00:00"), not
 // the funnel: the numbers the page shows only go down, percentages are of Served, the tooltip defines every stage
 $rv_snap = $kpi_snap; $rv_snap['dash']['funnel'] = array('js' => array('served' => 93, 'solved' => 60, 'passed' => 47, 'failed' => 5, 'median_s' => null), 'captcha' => array('served' => 18, 'solved' => 16, 'passed' => 14, 'failed' => 2, 'median_s' => 5.0));
 list($rv_h, $rv_e) = $jh_render('dashboard', array('snapshot' => $rv_snap));
-preg_match_all('/gp-funnel-v">([0-9,]+)(?: <small>\((\d+)%\)<\/small>)?</', $rv_h, $rv_f);
+preg_match_all('/gp-funnel-v">([0-9,]+)(?: <small>\((\d+) % of visitors\)<\/small>)?</', $rv_h, $rv_f);
 t_ok('funnel page: Served 93, Solved 60 (65%), Passed 47 (51%), Failed 5, then the CAPTCHA 18, 16 (89%), 14 (78%), 2: percentages are of Served', !$rv_e && $rv_f[1] === array('93', '60', '47', '5', '18', '16', '14', '2') && $rv_f[2] === array('', '65', '51', '', '', '89', '78', ''));
 t_ok('funnel tooltip: defines served, solved, passed and failed and says each stage is a subset of the one before', (function () { $t = gp_t('tip_dash_funnel'); foreach (array('Served =', 'Solved =', 'Passed =', 'Failed =', 'subset', 'Percentages are of Served') as $w) { if (strpos($t, $w) === false) { return false; } } return true; })());
 // kill switch: a confirmation step, no browser dialog, enforced by the server
@@ -5866,7 +5866,8 @@ $wa_cases = array(   // the same cases as analyzer/selftest.py: one definition i
 	array(array('act' => 'pow_bad', 'sh' => 1, 'tok' => 'm'), true), array(array('act' => '403', 'sh' => 0, 'tok' => 'm', 'rs' => array('RULE:blk')), false),
 	array(array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'sc' => 0, 'esc' => 0, 'rs' => array()), false),      // the built-in check page in monitor mode
 	array(array('act' => 'challenge', 'sh' => 1, 'tok' => 'o', 'dev' => 'd', 'sc' => 0, 'esc' => 0, 'rs' => array()), false),   // ...with an observe token: still "no token"
-	array(array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'sc' => 0, 'esc' => 0, 'rs' => array('SH_CANARY')), true),   // outside the challenge share
+	array(array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'sc' => 0, 'esc' => 0, 'rs' => array('SH_CANARY')), false),   // outside the challenge share, nothing else: only the check page (2026.12.01)
+	array(array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'rs' => array('SH_CAPT_ESC', 'SH_CANARY')), true),   // ...with the headless escalation: would act
 	array(array('act' => 'allow', 'sh' => 0, 'tok' => 'o', 'rs' => array('SH_RULE:chl')), true),        // an observe token does not satisfy a monitored challenge rule
 );
 $wa_bad = array();
@@ -6374,7 +6375,7 @@ t_ok('dashboard: header with the mode pill and "Pause all protection", then summ
 	&& preg_match('~<details class="gp-ddetails[^"]*" id="dash-details">~', $o2_h) === 1);
 t_ok('chart: one bar per hour, each a link to the Request log at that hour, with the numbers for the tooltip; the tooltip script is inline (the panel serves no .js file)',
 	substr_count($o2_h, 'class="gp-pc-hour"') >= 2 && strpos($o2_h, 'href="index.php?r=logs&amp;date=' . date('Ymd', $jh_now) . '&amp;t=' . date('H:00', $jh_now) . '"') !== false
-	&& strpos($o2_h, 'data-people="60" data-pass="1" data-stop="9"') !== false && strpos($o2_h, '<script data-gp="dash-chart">') !== false && strpos($o2_h, '<script src') === false);
+	&& strpos($o2_h, 'data-people="60" data-unv="0" data-pass="1" data-stop="9"') !== false && strpos($o2_h, '<script data-gp="dash-chart">') !== false && strpos($o2_h, '<script src') === false);
 // UX-1 (2026.11.49): the summary card is tinted by the worst open alert (never the calm accent while one is open), names the counts in
 // words, and the alert list moves directly under it with the Critical alerts first.
 $ux1_w = array('id' => 'w1', 'key' => 'al_x_warn', 'level' => 'warning', 'detail' => 'warning one', 'link' => '');
@@ -7012,8 +7013,8 @@ t_ok('PF-3: the 7-day chart tab is sent in <template data-gp-lazy> and drawn whe
 t_ok('RA-18: the people chart and its change markers (focusable) are role="group", not role="img"',
 	strpos($p4dash, 'class="gp-dchart gp-pchart" viewBox="0 0 \' . $W . \' \' . $H . \'" role="group"') !== false && strpos($p4dash, 'class="gp-pc-ev-hit" tabindex="0" role="group"') !== false
 	&& strpos($p4dash, 'tabindex="0" role="img"') === false);
-t_ok('Dashboard: a Details tile whose total is on the four cards at the top does not print it again (data-dup=top, "Total in the cards above")',
-	strpos($p4dv, "in_array(\$k, array('requests', 'blocked', 'limited', 'would_act'), true)") !== false && strpos($p4dv, "gp_t('dash_tile_in_top')") !== false);
+t_ok('Dashboard: every Details tile prints its number (2026.12.01: "Total in the cards above" is gone, it was not a number)',
+	strpos($p4dv, "gp_t('dash_tile_in_top')") === false && strpos($p4dv, 'data-dup=') === false && gp_t('dash_tile_in_top') === 'dash_tile_in_top');
 
 // ---- 2026.11.55 (Round 8 P5): rollout, responsive and accessibility pass. ----
 t_section('Round 8 P5: every page on the shell');
@@ -7402,6 +7403,121 @@ t_ok('Live script: the panel is closed by default and remembered per browser (gp
 $p7css = (string)file_get_contents(__DIR__ . '/../panel/assets/app.src.css');
 t_ok('table CSS: a --gp-grid line colour in the light and both dark blocks, used for every cell border on Live and the Request log; header cells centred',
 	substr_count($p7css, '--gp-grid:') === 3 && substr_count($p7css, 'rgb(var(--gp-grid))') >= 3 && strpos((string)file_get_contents(__DIR__ . '/../panel/assets/app.css'), '--gp-grid') !== false);
+
+// ======================================================================================================================================
+// 2026.12.01: one definition of a bot on the dashboard (Dec 12 review), solve rate in visitors, Details tiles, the bot model's next training
+// ======================================================================================================================================
+$bd_acts = array('blk' => 'block', 'chl' => 'challenge', 'cap' => 'captcha', 'lg' => 'log');
+$bd_cases = array(   // the same table as analyzer/selftest.py (traffic_kind): one definition in two languages
+	array(array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'sc' => 0, 'esc' => 0, 'rs' => array('SH_CANARY')), 'unverified'),
+	array(array('act' => 'challenge', 'sh' => 0, 'tok' => 'm', 'sc' => 10, 'esc' => 10, 'rs' => array()), 'unverified'),
+	array(array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'rs' => array()), 'unverified'),
+	array(array('act' => 'challenge', 'sh' => 1, 'tok' => 'b', 'rs' => array('SH_CANARY')), 'unverified'),
+	array(array('act' => 'challenge', 'sh' => 1, 'tok' => 'o', 'dev' => 'd', 'rs' => array('SH_CANARY')), 'unverified'),
+	array(array('act' => 'allow', 'sh' => 0, 'tok' => 'v', 'rs' => array()), 'person'),
+	array(array('act' => 'allow', 'sh' => 0, 'tok' => 'm', 'rs' => array()), 'person'),
+	array(array('act' => '403', 'sh' => 0, 'tok' => 'v', 'rs' => array('RULE:blk')), 'bot'),
+	array(array('act' => 'challenge', 'sh' => 0, 'tok' => 'm', 'rs' => array('RULE:chl')), 'bot'),
+	array(array('act' => 'allow', 'sh' => 0, 'tok' => 'v', 'rs' => array('RULE:chl')), 'person'),
+	array(array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'rs' => array('SH_RULE:chl', 'SH_CANARY')), 'bot'),
+	array(array('act' => 'allow', 'sh' => 0, 'tok' => 'v', 'rs' => array('SH_RULE:blk')), 'bot'),
+	array(array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'rs' => array('SH_RULE:lg', 'SH_CANARY')), 'unverified'),
+	array(array('act' => '403', 'sh' => 0, 'rs' => array('IPL_BLOCK:dc')), 'bot'),
+	array(array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'rs' => array('SH_IPL_BLOCK:dc')), 'bot'),
+	array(array('act' => 'allow', 'sh' => 0, 'tok' => 'm', 'rs' => array('IPL_ALLOW:partners')), 'person'),
+	array(array('act' => '403', 'sh' => 1, 'tok' => 'm', 'esc' => 75), 'bot'),
+	array(array('act' => '403', 'sh' => 1, 'hold' => 1, 'tok' => 'm', 'esc' => 75), 'bot'),
+	array(array('act' => '429', 'sh' => 1, 'tok' => 'v'), 'bot'),
+	array(array('act' => 'pow_bad', 'sh' => 0, 'tok' => 'm'), 'bot'),
+	array(array('act' => 'allow', 'cap' => 'wrong', 'tok' => 'm'), 'bot'),
+	array(array('act' => 'allow', 'cap' => 'ok', 'tok' => 'm'), 'person'),
+	array(array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'rs' => array('SH_CAPT_ESC')), 'bot'),
+	array(array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'botv' => 'bad', 'rs' => array('BOT_FAKE', 'SH_CANARY')), 'bot'),
+	array(array('act' => 'allow_bot', 'sh' => 0, 'botv' => 'ok'), 'bot'),
+	array(array('act' => '404_hp', 'sh' => 0, 'hp' => 1), 'bot'),
+);
+$bd_bad = array();
+foreach ($bd_cases as $i => $c) { if (gp_traffic_kind($c[0], $bd_acts) !== $c[1] || gp_bot_signal($c[0], $bd_acts) !== ($c[1] === 'bot')) { $bd_bad[] = $i; } }
+t_ok('bot or not (PHP): every case of the shared table gives the same answer as analyzer/wouldact.py traffic_kind' . ($bd_bad ? ' (wrong: ' . implode(',', $bd_bad) . ')' : ''), !$bd_bad);
+t_ok('bot or not: a request without a token, outside the browser-check share, with no other signal is NOT a bot and NOT "would be stopped"',
+	!gp_bot_signal(array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'rs' => array('SH_CANARY')), $bd_acts) && !gp_would_act(array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'rs' => array('SH_CANARY')), $bd_acts)
+	&& gp_no_token(array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'rs' => array('SH_CANARY')), $bd_acts));
+// The production picture: 1,360 requests = 300 people + 1,000 unverified + 60 bots (20 stopped, 40 let through).
+$bd_hours = array(array('t' => $jh_now - 3600, 'n' => 700, 'a' => 650, 'c' => 50, 'p' => 0, 'b' => 0, 'r' => 0, 'm' => 0, 'u' => 500, 'bs' => 0, 'bp' => 0, 'ips' => 500),
+	array('t' => $jh_now, 'n' => 660, 'a' => 550, 'c' => 50, 'p' => 0, 'b' => 20, 'r' => 0, 'm' => 40, 'u' => 500, 'bs' => 20, 'bp' => 40, 'ips' => 520));
+$bd_snap = $kpi_snap;
+$bd_snap['kpi']['cur']['requests'] = 1360;
+$bd_snap['dash']['hours'] = $bd_hours;
+$bd_snap['dash']['top']['asns'] = array(array('197207', 1300, 1250, 50, 0, 0, 0, 0, 1000), array('16276', 40, 0, 0, 0, 0, 40, 40, 0));
+$bd_snap['dash']['families'] = array(array('python-requests', 40, 0, 0, 40, 40, 16276, 'python-requests'));
+$bd_ov = gp_dash_overview($bd_snap);
+t_ok('overview: bots 60 (20 stopped, 40 let through), unverified 1,000, people 300; the share is 4 %, not "6 in 10"',
+	$bd_ov['bots'] === 60 && $bd_ov['bots_stop'] === 20 && $bd_ov['bots_pass'] === 40 && $bd_ov['unverified'] === 1000 && $bd_ov['people'] === 300 && abs($bd_ov['bot_share'] - 60 / 1360) < 1e-9);
+$bd_sum = gp_dash_summary($bd_ov, 0);
+t_ok('summary sentence: "About 1 in 23 came from bots (60)", then the unverified number in its own neutral sentence',
+	strpos($bd_sum[0], 'About 1 in 23 came from bots (60).') !== false && strpos($bd_sum[0], '1,000 more were unverified') !== false && strpos($bd_sum[0], 'in 10 came from bots') === false, $bd_sum[0]);
+t_ok('a bucket written before 2026.12.01 (no u / bs / bp) is read the old way; a new one by its split; a network entry likewise',
+	gp_dash_bucket_split(array('n' => 10, 'a' => 6, 'c' => 1, 'p' => 0, 'b' => 1, 'r' => 1, 'm' => 1)) === array(6, 0, 1, 3)
+	&& gp_dash_bucket_split(array('n' => 10, 'a' => 9, 'm' => 0, 'u' => 7, 'bs' => 1, 'bp' => 0)) === array(2, 7, 0, 1)
+	&& gp_dash_net_split(array('1', 10, 4, 3, 2, 1, 0)) === array(4, 0, 6) && gp_dash_net_split(array('1', 10, 4, 3, 2, 1, 0, 2, 5)) === array(3, 5, 2));
+list($bd_h, $bd_e) = $jh_render('dashboard', array('snapshot' => $bd_snap));
+t_ok('dashboard: the "From bots" card shows 60 (4 % of all requests) and "1,000 unverified (74 %), not counted as bots" with its explanation',
+	!$bd_e && preg_match('~data-card="bots".*?<p class="gp-dcard4-value">60 <span class="gp-dcard4-share">4 % of all requests</span>~s', $bd_h) === 1
+	&& strpos($bd_h, 'data-dash="unverified">1,000 unverified (74 %), not counted as bots') !== false && strpos($bd_h, 'A missing browser-check token alone is NOT a reason') !== false);
+t_ok('dashboard: "Where requests come from" splits MCI into 300 people, 1,000 unverified and 0 bots (it said 1,300 - people = bots)',
+	preg_match('~data-asn="197207".*?data-dash="net-split">300 people · 1,000 unverified · 0 bots<~s', $bd_h) === 1 && strpos($bd_h, 'class="gp-dnet-unv"') !== false);
+t_ok('dashboard: the chart has an Unverified layer and legend entry, and "Show the numbers" an Unverified column',
+	strpos($bd_h, 'data-people="100" data-unv="500" data-pass="40" data-stop="20"') !== false && strpos($bd_h, 'gp-pc-sw-unv') !== false && strpos($bd_h, '<th class="gp-num">Unverified</th>') !== false);
+t_ok('dashboard: the Details tiles print their numbers (Requests 1,360, Blocked 10, Rate-limited 2), never "Total in the cards above"',
+	strpos($bd_h, 'Total in the cards above') === false && preg_match('~data-tile="requests">.*?<span class="gp-dtile-value">1,360</span>~s', $bd_h) === 1
+	&& preg_match('~data-tile="blocked">.*?<span class="gp-dtile-value">10</span>~s', $bd_h) === 1 && preg_match('~data-tile="limited">.*?<span class="gp-dtile-value">2</span>~s', $bd_h) === 1
+	&& preg_match('~data-tile="would_act">.*?<span class="gp-dtile-value">(—|[0-9,]+)</span>~s', $bd_h) === 1);
+// Solve rate: one unit (visitors) on the tile and in the funnel.
+$bd_sr = $bd_snap; $bd_sr['dash']['funnel']['js'] = array('served' => 1000, 'solved' => 610, 'passed' => 500, 'failed' => 10, 'median_s' => null);
+$bd_sr['kpi']['cur']['challenge_success'] = 10.2;
+list($bd_sh, $bd_se) = $jh_render('dashboard', array('snapshot' => $bd_sr));
+t_ok('solve rate: the Browser-checked tile says requests for its number and gives the funnel\'s solve rate in visitors (61 %), not tokens per check page request (10.2 %)',
+	!$bd_se && strpos($bd_sh, 'data-dash="solve-rate">requests served a browser check or CAPTCHA<br>solve rate: <b>61 %</b> of the visitors served the check page') !== false && strpos($bd_sh, '10.2') === false
+	&& strpos($bd_sh, '610 <small>(61 % of visitors)</small>') !== false && strpos($bd_sh, 'Counts are visitors (a device, or an address without one), not requests.') !== false
+	&& gp_dash_solve_rate(array('funnel' => array('js' => array('served' => 0, 'solved' => 0)))) === null && gp_dash_solve_rate(null) === null);
+// The bot model's next training (train-clf: weekly, optional, writes a candidate).
+$bd_wed = mktime(12, 0, 0, 12, 9, 2026);     // Wednesday 9 Dec 2026, 12:00 (PHP's time zone)
+t_ok('cron next run: weekly Sunday 06:11, every 15 minutes, the 1st of the month, day of month OR day of week, @weekly, 7 = Sunday; an unreadable schedule is null',
+	gp_cron_next('11 6 * * 0', $bd_wed) === mktime(6, 11, 0, 12, 13, 2026) && gp_cron_next('*/15 * * * *', $bd_wed) === mktime(12, 15, 0, 12, 9, 2026)
+	&& gp_cron_next('23 3 1 * *', $bd_wed) === mktime(3, 23, 0, 1, 1, 2027) && gp_cron_next('0 0 13 * 4', $bd_wed) === mktime(0, 0, 0, 12, 10, 2026)
+	&& gp_cron_next('@weekly', $bd_wed) === mktime(0, 0, 0, 12, 13, 2026) && gp_cron_next('11 6 * * 7', $bd_wed) === mktime(6, 11, 0, 12, 13, 2026)
+	&& gp_cron_next('11 6 * * MON', $bd_wed) === null && gp_cron_next('61 * * * *', $bd_wed) === null && gp_cron_next('1 2 3', $bd_wed) === null
+	&& gp_cron_next('11 6 * * 0', mktime(6, 11, 0, 12, 13, 2026)) === mktime(6, 11, 0, 12, 20, 2026));
+$bd_rep = function ($state, $sched) { return array('mode' => 'cache', 'age' => 1, 'report' => array('jobs' => array(array('job' => 'train-clf', 'required' => false, 'state' => $state, 'schedule' => $sched)))); };
+t_ok('bot model training: from the crontab ("at" the next firing), not in it ("none"), crontab unreadable ("due" = last success + interval, else "unknown")',
+	gp_clf_next_training(array(), $bd_rep('ok', '11 6 * * 0'), $bd_wed) === array('at', mktime(6, 11, 0, 12, 13, 2026), '11 6 * * 0')
+	&& gp_clf_next_training(array(), $bd_rep('missing', ''), $bd_wed) === array('none', null, '') && gp_clf_next_training(array(), $bd_rep('disabled', '11 6 * * 0'), $bd_wed)[0] === 'none'
+	&& gp_clf_next_training(array('train-clf' => array('next_expected' => $bd_wed + 3600)), array('mode' => 'none', 'report' => null), $bd_wed) === array('due', $bd_wed + 3600, '')
+	&& gp_clf_next_training(array(), array('mode' => 'none', 'report' => null), $bd_wed)[0] === 'unknown');
+$bd_m = $kpi_snap;
+$bd_m['models'] = array('ml' => array('live' => null, 'candidate' => null), 'clf' => array('live' => array('exists' => true, 'loadable' => true, 'stale' => false, 'eligible' => false, 'not_eligible' => array('too few bot identities'), 'mtime' => $jh_now - 10 * 86400),
+	'candidate' => array('exists' => true, 'loadable' => true, 'stale' => false, 'eligible' => true, 'not_eligible' => array(), 'mtime' => $jh_now - 86400)));
+list($bd_mh, $bd_me) = $jh_render('dashboard', array('snapshot' => $bd_m, 'cron' => $bd_rep('ok', '11 6 * * 0')));
+list($bd_mh2, $bd_me2) = $jh_render('dashboard', array('snapshot' => $bd_m, 'cron' => $bd_rep('missing', '')));
+t_ok('Models card: the live bot model "not eligible", its eligible candidate, the next training time with its schedule, and why new labels do not change the live model',
+	!$bd_me && strpos($bd_mh, 'data-clf-eligible="0"') !== false && strpos($bd_mh, 'data-dash="clf-candidate"') !== false && preg_match('~data-dash="clf-next" data-kind="at">.*?\(weekly job train-clf, schedule 11 6 \* \* 0\)~s', $bd_mh) === 1
+	&& strpos($bd_mh, 'new labels count only from the next training') !== false
+	&& !$bd_me2 && strpos($bd_mh2, 'data-kind="none"') !== false && strpos($bd_mh2, 'not scheduled: the weekly job train-clf is not in the crontab') !== false);
+$bd_dm = gp_demo_model(array('snapshot' => $bd_snap, 'cfg' => gv_cfg_defaults(array()), 'rules' => array(), 'lists' => array(), 'jobs' => array(), 'now' => $jh_now));
+t_ok('Demo role: the chart keeps the people / unverified / bots split (numbers only) and the overview says the same 60 bots and 1,000 unverified',
+	$bd_dm['chart']['h24'][1]['u'] === 500 && $bd_dm['chart']['h24'][1]['bs'] === 20 && gp_dash_bucket_split($bd_dm['chart']['h24'][1]) === array(100, 500, 40, 20)
+	&& $bd_dm['overview']['bots'] === 60 && $bd_dm['overview']['unverified'] === 1000 && !isset(gp_demo_model(array('snapshot' => $kpi_snap, 'cfg' => gv_cfg_defaults(array()), 'rules' => array(), 'lists' => array(), 'jobs' => array(), 'now' => $jh_now))['chart']['h24'][0]['u']));
+// Route / query: a _route_ that only repeats the path is left out.
+t_ok('Route / query: /laptops?_route_=laptops is a dash, /laptops?_route_=laptops&sort=p shows sort=p, a different _route_ and / are unchanged',
+	gp_route_query('/laptops', '_route_=laptops') === array('', '', '') && gp_route_query('/laptops', '_route_=laptops&sort=p') === array('sort=p', '', 'sort=p')
+	&& gp_route_query('/laptops/', '_route_=%2Flaptops') === array('', '', '') && gp_route_query('/a', '_route_=b') === array('_route_=b', '', '_route_=b')
+	&& gp_route_query('/', '_route_=laptops') === array('laptops', '', '_route_=laptops')
+	&& gp_route_query('/%D9%84%D9%BE', '_route_=%D9%84%D9%BE&x=1') === array('x=1', '', 'x=1'));
+t_ok('Route / query: the Request log cell starts at the top (flex-start) and the Live script mirrors the _route_ rule',
+	strpos($p7css, '.gp-log-rq { display: flex; align-items: flex-start;') !== false && strpos((string)file_get_contents(__DIR__ . '/../panel/assets/app.css'), '.gp-log-rq{display:flex;align-items:flex-start') !== false
+	&& strpos((string)file_get_contents(__DIR__ . '/../panel/views/live.php'), "urlShow(kv.slice(0, eq)) === '_route_'") !== false);
+t_ok('the release ZIP size is a soft warning (CLAUDE.md, docs/ui-roadmap.md): the updater takes 30 MB, 2 MB is PHP\'s default upload limit',
+	strpos((string)file_get_contents(__DIR__ . '/../CLAUDE.md'), '**soft warning**') !== false && strpos((string)file_get_contents(__DIR__ . '/../docs/ui-roadmap.md'), 'Soft warning, not a rule') !== false);
 
 echo "PASS " . $GP_PASS . "  FAIL " . $GP_FAIL . "  SKIP " . $GP_SKIP . "\n";
 exit($GP_FAIL === 0 ? 0 : 1);

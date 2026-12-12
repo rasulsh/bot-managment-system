@@ -305,6 +305,10 @@ def top_lists(rows):
 
 OUTCOMES = ('a', 'c', 'p', 'b', 'r', 'm')       # allowed, challenged, CAPTCHA, blocked, rate limited, monitor-only AND would act (analyzer/wouldact.py; the bare check page is 'a')
 HOUR = 3600
+# People, unverified and bots (2026.12.01, wouldact.traffic_kind) per hour, next to the outcome classes: bs = bots that were stopped (blocked,
+# rate limited, sent to a browser check or a CAPTCHA), bp = bots let through (would be stopped, or allowed: a verified crawler), u = unverified
+# (no signal, only the guard's own browser check). People = n - bs - bp - u. A bucket written before 2026.12.01 lacks these keys.
+KINDS = ('u', 'bs', 'bp')
 SET_CAP = 2000                                    # distinct-set size cap per rule / list (the count stops growing there)
 TOP_KINDS = (('ips', 'ip'), ('devices', 'dev'), ('uas', 'ua'), ('paths', 'p'), ('countries', 'cc'), ('asns', 'asn'))
 
@@ -339,11 +343,24 @@ def _row_ts(row):
         return 0.0
 
 
+def kind_key(row, cls=None):
+    """'u' / 'bs' / 'bp' (KINDS) for one row, or '' for a person. Pure apart from the configured rule actions."""
+    kind = wouldact_mod.traffic_kind(row)
+    if kind == 'unverified':
+        return 'u'
+    if kind == 'bot':
+        return 'bs' if (cls or outcome_class(row)) in STOPPED_CLASSES else 'bp'
+    return ''
+
+
+STOPPED_CLASSES = ('b', 'r', 'c', 'p')
+
+
 def hour_buckets(rows, now, hours):
     """`hours` hourly buckets ending with the current hour, oldest first, zero-filled. Pure."""
     end = int(now) // HOUR * HOUR
     start = end - (hours - 1) * HOUR
-    out = [dict({'t': start + i * HOUR, 'n': 0, 'ips': 0}, **dict((k, 0) for k in OUTCOMES)) for i in range(hours)]
+    out = [dict({'t': start + i * HOUR, 'n': 0, 'ips': 0}, **dict((k, 0) for k in OUTCOMES + KINDS)) for i in range(hours)]
     sets = [set() for _ in range(hours)]
     for row in rows:
         ts = _row_ts(row)
@@ -352,7 +369,11 @@ def hour_buckets(rows, now, hours):
             continue
         i = (idx - start) // HOUR
         out[i]['n'] += 1
-        out[i][outcome_class(row)] += 1
+        cls = outcome_class(row)
+        out[i][cls] += 1
+        kind = kind_key(row, cls)
+        if kind:
+            out[i][kind] += 1
         ip = str(row.get('ip') or '')
         if ip and len(sets[i]) < SET_CAP:
             sets[i].add(ip)
@@ -524,12 +545,14 @@ def geo_resolver(geo_dir=None, max_cache=50000):
 
 
 def top_mix(rows, n=10, geo=None):
-    """Top lists over one window with the outcome mix per entry: [key, requests, a, c(+captcha), b, r, m]. Pure apart from geo.
+    """Top lists over one window with the outcome mix per entry: [key, requests, a, c(+captcha), b, r, m, bots, unverified]. Pure apart from geo.
+    bots / unverified (2026.12.01): wouldact.traffic_kind, the dashboard's one definition; people = requests - bots - unverified.
     geo (geo_resolver): a row WITHOUT the cc / asn key (no lookup ran: a block-list stop) is counted under its looked-up value, so the
     traffic a list stopped shows in its network and country (2026.11.47). A row with the key keeps what the guard wrote."""
     tables = dict((name, {}) for name, _ in TOP_KINDS)
     for row in rows:
         cls = outcome_class(row)
+        kind = wouldact_mod.traffic_kind(row)
         for name, field in TOP_KINDS:
             val = row.get(field)
             if geo is not None and field in ('cc', 'asn') and field not in row:
@@ -544,10 +567,14 @@ def top_mix(rows, n=10, geo=None):
             if val not in tab:
                 if len(tab) >= 5000:
                     continue
-                tab[val] = [0, 0, 0, 0, 0, 0]
+                tab[val] = [0, 0, 0, 0, 0, 0, 0, 0]
             rec = tab[val]
             rec[0] += 1
             rec[{'a': 1, 'c': 2, 'p': 2, 'b': 3, 'r': 4, 'm': 5}[cls]] += 1
+            if kind == 'bot':
+                rec[6] += 1
+            elif kind == 'unverified':
+                rec[7] += 1
     return dict((name, [[k] + v for k, v in sorted(tab.items(), key=lambda kv: (-kv[1][0], kv[0]))[:n]])
                 for name, tab in tables.items())
 
@@ -612,14 +639,14 @@ def bot_family(ua, rule_tokens=None, rule_hits=None):
 
 
 def families(rows, rule_tokens=None, n=FAMILY_TOP):
-    """The bot families of one window: [name, requests, people-like allowed, stopped (blocked + limited + checks), would be stopped, addresses,
-    top AS number, log filter text]. A row counts when it is not a plain allowed request (outcome other than 'a') or carries a checked bot claim (botv).
-    Sorted by requests. Pure."""
+    """The bot families of one window: [name, requests, allowed, stopped (blocked + limited + checks), would be stopped, addresses,
+    top AS number, log filter text]. A row counts when it carries a bot signal (wouldact.bot_signal, the dashboard's one definition since
+    2026.12.01): a request without a token and without any other signal is unverified, not a bot. Sorted by requests. Pure."""
     tab = {}
     for row in rows:
-        cls = outcome_class(row)
-        if cls == 'a' and not str(row.get('botv') or ''):          # botv: a bot claim was checked (the store keeps it; ingest.ROW_FIELDS)
+        if not wouldact_mod.bot_signal(row):
             continue
+        cls = outcome_class(row)
         name, flt = bot_family(row.get('ua'), rule_tokens, rule_ids(row))
         rec = tab.get(name)
         if rec is None:
@@ -627,12 +654,12 @@ def families(rows, rule_tokens=None, n=FAMILY_TOP):
                 continue
             rec = tab[name] = {'n': 0, 'a': 0, 's': 0, 'm': 0, 'ips': set(), 'asn': {}, 'f': flt}
         rec['n'] += 1
-        if cls == 'a':
-            rec['a'] += 1
+        if cls in STOPPED_CLASSES:
+            rec['s'] += 1
         elif cls == 'm':
             rec['m'] += 1
         else:
-            rec['s'] += 1
+            rec['a'] += 1
         ip = str(row.get('ip') or '')
         if ip and len(rec['ips']) < FAMILY_IP_CAP:
             rec['ips'].add(ip)
@@ -1007,6 +1034,9 @@ def incremental_inputs(cfg, now):
         for bucket in b192:
             if bucket['t'] < edge_ts and bucket['t'] in cells:
                 bucket.update(cells[bucket['t']])
+                if 'u' not in cells[bucket['t']]:          # written before 2026.12.01: no split, the panel falls back to the outcome classes
+                    for k in KINDS:
+                        bucket.pop(k, None)
         days7 = b192[24:]
         hits7 = []
         for key, _path in store.hit_days():

@@ -689,6 +689,76 @@ function gp_cron_defaults() {
 	);
 }
 
+// One field of a cron schedule as the sorted list of values it allows, or null when it cannot be read (names such as MON are not
+// supported). $lo / $hi: the field's range. Pure.
+function gp_cron_field($f, $lo, $hi) {
+	$out = array();
+	foreach (explode(',', (string)$f) as $part) {
+		if (!preg_match('#^(\*|(\d+)(?:-(\d+))?)(?:/(\d+))?$#', $part, $m)) { return null; }
+		$step = isset($m[4]) && $m[4] !== '' ? (int)$m[4] : 1;
+		if ($step < 1) { return null; }
+		if ($m[1] === '*') { $a = $lo; $b = $hi; }
+		else { $a = (int)$m[2]; $b = (isset($m[3]) && $m[3] !== '') ? (int)$m[3] : (($step > 1) ? $hi : $a); }
+		if ($a < $lo || $b > $hi || $a > $b) { return null; }
+		for ($v = $a; $v <= $b; $v += $step) { $out[$v] = true; }
+	}
+	$out = array_keys($out);
+	sort($out);
+	return $out;
+}
+
+// The next time a five-field cron schedule fires after $now (a unix time, in PHP's time zone, which is normally the host's and so cron's),
+// or null when the schedule cannot be read or does not fire within a year. Day of month and day of week follow cron: when both are
+// restricted, either one matches. Pure.
+function gp_cron_next($schedule, $now) {
+	$macros = array('@hourly' => '0 * * * *', '@daily' => '0 0 * * *', '@midnight' => '0 0 * * *', '@weekly' => '0 0 * * 0', '@monthly' => '0 0 1 * *', '@yearly' => '0 0 1 1 *', '@annually' => '0 0 1 1 *');
+	$schedule = trim((string)$schedule);
+	if (isset($macros[$schedule])) { $schedule = $macros[$schedule]; }
+	$f = preg_split('/\s+/', $schedule);
+	if (count($f) !== 5) { return null; }
+	$min = gp_cron_field($f[0], 0, 59); $hour = gp_cron_field($f[1], 0, 23); $dom = gp_cron_field($f[2], 1, 31);
+	$mon = gp_cron_field($f[3], 1, 12); $dow = gp_cron_field($f[4], 0, 7);
+	if ($min === null || $hour === null || $dom === null || $mon === null || $dow === null) { return null; }
+	if (in_array(7, $dow, true)) { $dow[] = 0; }
+	$dom_any = ($f[2] === '*'); $dow_any = ($f[4] === '*');
+	$start = (intdiv((int)$now, 60) + 1) * 60;
+	$y = (int)date('Y', $start); $mo = (int)date('n', $start); $d = (int)date('j', $start);
+	for ($i = 0; $i < 400; $i++) {
+		$day = mktime(0, 0, 0, $mo, $d + $i, $y);
+		$dm = (int)date('j', $day); $dw = (int)date('w', $day);
+		if (!in_array((int)date('n', $day), $mon, true)) { continue; }
+		$okd = in_array($dm, $dom, true); $okw = in_array($dw, $dow, true);
+		if (!(($dom_any || $dow_any) ? ($okd && $okw) : ($okd || $okw))) { continue; }
+		foreach ($hour as $h) {
+			foreach ($min as $mi) {
+				$t = mktime($h, $mi, 0, (int)date('n', $day), $dm, (int)date('Y', $day));
+				if ($t >= $start) { return $t; }
+			}
+		}
+	}
+	return null;
+}
+
+// When the weekly classifier training (train-clf) runs next, for the dashboard's Models card: array(kind, time, schedule). kind 'at' = the
+// crontab has the job (time from its schedule); 'due' = the crontab could not be read, the time is the last success plus the interval;
+// 'none' = the crontab was read and the job is not in it; 'unknown' = neither is known. Pure given its inputs.
+function gp_clf_next_training(array $jobs, array $cron, $now) {
+	$rep = is_array($cron['report'] ?? null) ? $cron['report'] : null;
+	if ($rep !== null) {
+		foreach ((array)($rep['jobs'] ?? array()) as $j) {
+			if (!is_array($j) || ($j['job'] ?? '') !== 'train-clf') { continue; }
+			$sched = (string)($j['schedule'] ?? '');
+			if (in_array((string)($j['state'] ?? ''), array('missing', 'disabled'), true) || $sched === '') { return array('none', null, ''); }
+			$t = gp_cron_next($sched, $now);
+			return $t === null ? array('unknown', null, $sched) : array('at', $t, $sched);
+		}
+		return array('none', null, '');
+	}
+	$h = $jobs['train-clf'] ?? null;
+	if (is_array($h) && (int)($h['next_expected'] ?? 0) > 0) { return array('due', (int)$h['next_expected'], ''); }
+	return array('unknown', null, '');
+}
+
 // The exact lines to add for what is missing (or all of them when the crontab could not be read), built from
 // the REAL install directory, starting with the GV_PYTHON= line. Pure apart from the directory it is given.
 function gp_cron_setup_lines(array $jobs, array $cron, $root = null) {

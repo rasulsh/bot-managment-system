@@ -72,7 +72,8 @@ rq = []
 for k, (path, q) in enumerate([('/index.php', 'route=newcheckout%2Fpayment%2Fconfirm&order_id=12&lang=fa'),
                                ('/', '_route_=%D9%85%D8%AD%D8%B5%D9%88%D9%84%D8%A7%D8%AA%2F%DA%A9%D9%81%D8%B4'),
                                ('/%D8%AC%D8%B3%D8%AA%D8%AC%D9%88', 'q=%D8%B3%D9%84%D8%A7%D9%85&page=2'),
-                               ('/a%E2%80%AEtxt.exe', '')]):
+                               ('/a%E2%80%AEtxt.exe', ''),
+                               ('/laptops', '_route_=laptops&sort=p')]):      # 2026.12.01: a friendly shop URL, its _route_ only repeats the path
     rq.append({'v': 5, 'rid': 'rq%010x' % k, 'ts': now - 2500 + k, 'ip': '198.51.100.23', 'ua': 'Mozilla/5.0 Chrome/130.0', 'uah': 'c' * 12, 'm': 'GET', 'p': path, 'q': q, 'aj': 0, 'nav': 1, 'gate': 1, 'tok': 'v',
                'dev': 'devrq', 'sf': '', 'al': 1, 'hc': 8, 'sc': 0, 'esc': 0, 'rs': [], 'cd': 1, 'cdh': 1, 'cdd': 1, 'ciu': 1, 'ci': 1, 'rd': 0, 'hp': 0, 'bot': '', 'ref': '', 'botv': '', 'rep': 0,
                'ml': -1, 'clf': -1, 'hold': 0, 'ovr': '', 'act': 'allow', 'sh': 0, 'cc': 'IR', 'asn': 12880, 'ms': 1.0})

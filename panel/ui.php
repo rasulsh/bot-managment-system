@@ -452,7 +452,7 @@ function gp_url_show_ok($cp) {
 }
 
 // The "Route / query" column (2026.11.57): for / and /index.php the value of route (or _route_), with the rest of the query after it,
-// muted; for any other path the query string. Returns array(main, rest, full): decoded text (gp_url_show), not escaped; full is the whole
+// muted; for any other path the query string, without a _route_ that equals the path (2026.12.01). Returns array(main, rest, full): decoded text (gp_url_show), not escaped; full is the whole
 // decoded query (the hover text). An empty query gives three empty strings.
 function gp_route_query($path, $query) {
 	$q = (string)$query;
@@ -469,6 +469,21 @@ function gp_route_query($path, $query) {
 				return array(gp_url_show(substr($kv, $eq + 1)), gp_url_show(implode('&', array_filter($parts, 'strlen'))), $full);
 			}
 		}
+	}
+	// 2026.12.01: a friendly shop URL is rewritten to index.php?_route_=<the path>, so the query only repeats the path: that parameter is left
+	// out (the rest of the query stays; nothing left is a dash). The raw query is still in Details and in the export.
+	$parts = explode('&', $q);
+	$same = false;
+	foreach ($parts as $i => $kv) {
+		$eq = strpos($kv, '=');
+		if ($eq !== false && gp_url_show(substr($kv, 0, $eq)) === '_route_' && trim(gp_url_show(substr($kv, $eq + 1)), '/') === trim(gp_url_show($p), '/')) {
+			unset($parts[$i]);
+			$same = true;
+		}
+	}
+	if ($same) {
+		$left = implode('&', array_filter($parts, 'strlen'));
+		return $left === '' ? array('', '', '') : array(gp_url_show($left), '', gp_url_show($left));
 	}
 	return array($full, '', $full);
 }

@@ -17,13 +17,13 @@ still there, in the collapsed **Details** section at the bottom (`#dash-details`
 2. **Summary sentence** (`#dash-summary`), built from the snapshot: "270,274 requests today. About 1 in 4 came from bots (66,173). 41,531 were stopped. 2 things need your attention." The last part links to *Needs your attention*. Since 2026.11.49 (UX-1) the card counts the open alerts by level above the sentence ("1 Critical", "3 Warning"; `data-dash="summary-levels"`) and takes the colour of the worst one: red while a Critical alert is open, amber while only warnings are open (`data-worst` = `critical` / `warning` / `none`). It is never green while an alert is open. Under 100 requests it gives plain counts; the share is said as "fewer than 1 in 100", "about 1 in N" (up to half), "about N in 10" or "almost all". The Demo role gets no attention part.
 3. **Four cards** (`data-card`):
    * *All requests*: the 24 h count and the change against the previous 24 h.
-   * *From bots*: bots let through + bots stopped (below), the share of all requests, and "would be stopped if every check were active" (`kpi.cur.would_act`).
+   * *From bots*: bots let through + bots stopped (below), the share of all requests, "would be stopped if every check were active" (`kpi.cur.would_act`), and the **unverified** requests with their share (2026.12.01), which are not bots.
    * *Stopped*: blocked + rate-limited + failed browser checks (JS and CAPTCHA `failed` of the funnel).
    * *Browser checks*: On / Off / N % (the challenge share); when Off, a link to the rollout guide in Settings.
-4. **People and bots, per hour** (`#dash-main`), tabs *24 h* / *7 d*: stacked bars *people* (`a`), *bots let through* (`m`, would be stopped), *bots stopped* (`b + r + c + p`); a dashed line for the **same hour last week** (24 h tab only: the 7 d tab would need 14 days); **change markers** from the change history (a rule or IP list switched between Test mode and Active, settings saved, an update applied, protection paused or resumed; one per kind per hour), listed under the chart too. Markers closer than about 60 px (in chart units) merge into one marker labelled "N changes"; hovering, focusing or tapping a marker's label shows each change (2026.11.47). Each hour is a link to the Request log at that hour (`?r=logs&date=YYYYMMDD&t=HH:00`); hovering, focusing or tapping it shows the exact numbers. *Show the numbers* opens the same data as a table.
+4. **People and bots, per hour** (`#dash-main`), tabs *24 h* / *7 d*: stacked bars *people*, *unverified*, *bots let through* and *bots stopped* (one definition of a bot, below; from the buckets' `u`, `bp`, `bs`, an hour written before 2026.12.01 is read the old way: people `a`, let through `m`, stopped `b + r + c + p`); a dashed line for the **same hour last week** (24 h tab only: the 7 d tab would need 14 days); **change markers** from the change history (a rule or IP list switched between Test mode and Active, settings saved, an update applied, protection paused or resumed; one per kind per hour), listed under the chart too. Markers closer than about 60 px (in chart units) merge into one marker labelled "N changes"; hovering, focusing or tapping a marker's label shows each change (2026.11.47). Each hour is a link to the Request log at that hour (`?r=logs&date=YYYYMMDD&t=HH:00`); hovering, focusing or tapping it shows the exact numbers. *Show the numbers* opens the same data as a table.
 5. Two columns:
-   * **Biggest bots today** (`#dash-bots`): bot families of the last 24 h (`dash.families`), with the network (name and kind, below) and the number of addresses, requests, a status pill (*Stopped* / *Would be stopped* / *Allowed*: whichever is the larger part) and *Details*, the Request log filtered by the family's browser-name text (`?r=logs&ua=...`).
-   * **Where requests come from** (`#dash-networks`): the top networks (AS numbers of `dash.top.asns`) with name, kind, requests and a people-vs-bots bar. A request a block list stopped is written before the GeoIP lookup and carries no `asn`; since 2026.11.47 the snapshot looks its address up in `geo/asn.bin` (and `geo/country.bin` for the countries list), so stopped traffic counts in its network. The log line is unchanged.
+   * **Biggest bots today** (`#dash-bots`): bot families of the last 24 h (`dash.families`), with the network (name and kind, below) and the number of addresses, requests, a status pill (*Stopped* / *Would be stopped* / *Allowed*: whichever is the larger part; only requests with a bot signal count, 2026.12.01) and *Details*, the Request log filtered by the family's browser-name text (`?r=logs&ua=...`).
+   * **Where requests come from** (`#dash-networks`): the top networks (AS numbers of `dash.top.asns`) with name, kind, requests and a people / unverified / bots bar (2026.12.01: bots and unverified come from `dash.top.asns` entries 7 and 8; before, everything that was not allowed counted as bots). A request a block list stopped is written before the GeoIP lookup and carries no `asn`; since 2026.11.47 the snapshot looks its address up in `geo/asn.bin` (and `geo/country.bin` for the countries list), so stopped traffic counts in its network. The log line is unchanged.
 6. **Needs your attention** (`#dash-attention`): while any alert is open it comes directly under the summary (before the chart and the cron card), Critical alerts first (2026.11.49); with none open it stays here. The open alerts in plain words, each with its own buttons. A failing auto-updated list: *Try again* / *Remove this list* (the IP lists page actions, administrator only); the bot model below its gates: *Mark customers* (Your labels). The first critical alert is always shown, the rest open by themselves from 768 px.
 7. **Details** (collapsed): the status strip, the six KPI tiles, the requests-per-hour chart by outcome, *Ready to switch on?*, the browser-check funnel, the top lists, the system cards and *More*, exactly as before.
 
@@ -35,7 +35,21 @@ panel serves no `.js` file, `panel/.htaccess` lets only CSS and fonts out of `as
 **Bot families** (`analyzer/snapshot.py` `bot_family`): the value of the rule that matched the request (a plain-text User-Agent value of an
 include rule), else any rule value the User-Agent contains, else a known tool (`python-requests`, `curl`, `HeadlessChrome` ...), else a word
 ending in bot / spider / crawler / agent / scanner ..., else the first product name of a non-browser User-Agent, else the browser, its major
-version and the system ("Chrome 120 on Windows"). A request counts when it was not a plain allowed request or carried a checked bot claim.
+version and the system ("Chrome 120 on Windows"). A request counts when it carries a bot signal (below).
+
+**What a bot is (2026.12.01, `analyzer/wouldact.py` `traffic_kind`, `panel/monitor.php` `gp_traffic_kind`, tested on the same table):** one
+definition for the summary sentence, the *From bots* card, the chart, *Biggest bots today* and *Where requests come from*.
+
+| Kind | A request ... |
+|---|---|
+| **Bot** | carries a signal: an access rule (Active or Test mode) whose action applies to it (block always; browser check without a valid token; CAPTCHA without a CAPTCHA-level token; a log-only rule never), an IP block list (`IPL_BLOCK` / `SH_IPL_BLOCK`), a 403 (the score block, also for the control group; a block rule or list; an operator deny), the rate limit (`429`, `mint_limited`), a failed check (`pow_bad`, `nonce_bad`, `nonce_replay`, a wrong / failed / invalid / expired CAPTCHA answer, a refuted crawler claim `BOT_FAKE`), the headless escalation (`CAPT_ESC`, `SH_CAPT_ESC`), a CAPTCHA served (`cap = show / esc`), the honeypot, or a verified crawler (`allow_bot`, `botv = ok`) |
+| **Unverified** | carries none of these, and its only "reason" is the guard's own browser check (`act = challenge`): it holds no valid token, whether the page was served, is in Test mode, or the visitor is outside the browser-check share (`SH_CANARY`). A neutral number: most are real visitors who have not solved a check yet |
+| **Person** | everything else |
+
+Until 2026.12.01 a request outside the browser-check share counted as "would be stopped" (`would_act`, class `m`) only because it had no
+token, and a served check page as "stopped" (`c`): on 10 % share that made real mobile visitors (Chrome 158 on Android, MCI) the biggest
+"bot". `SH_CANARY` alone is now "only the check page" (`no_token`), as the *Would be stopped* tooltip always said; with `SH_CAPT_ESC` on
+the same row it still counts.
 
 **Network names and kinds:** the name is the short name of `geo/asn-kinds.txt`, else the organisation from the GeoIP ASN database
 (`geo/asn-names.json`, written by the GeoIP compile), else `AS12345`. `geo/asn-kinds.txt` is a text file you edit, one network per line,
@@ -88,13 +102,13 @@ that row (grid `align-items: stretch`, card body is a flex column); no card sets
 
 | Key | Content |
 |---|---|
-| `dash.hours` | 24 hourly buckets (UTC hour start), oldest first: `t`, `n` requests, `a` allowed, `c` challenged, `p` CAPTCHA, `b` blocked, `r` rate limited, `m` monitor-only, `ips` distinct addresses |
+| `dash.hours` | 24 hourly buckets (UTC hour start), oldest first: `t`, `n` requests, `a` allowed, `c` challenged, `p` CAPTCHA, `b` blocked, `r` rate limited, `m` monitor-only, `ips` distinct addresses; since 2026.12.01 also `u` unverified, `bs` bots stopped, `bp` bots let through (people = `n - u - bs - bp`; absent in an hour folded before) |
 | `dash.days7` | 168 hourly buckets in the same shape for the 7 d view |
 | `dash.lastweek` (2026.11.46) | 24 request totals: the same 24 hours one week earlier (the dashed line); the snapshot reads 8 days for it. Empty in a snapshot written before |
 | `dash.families` (2026.11.46) | up to 12 bot families of the last 24 h: `[name, requests, allowed, stopped, would be stopped, addresses, top AS number, log filter text]`. Absent in an older snapshot (the card says bots are grouped from the next report on) |
 | `dash.readiness` | per rule id and per IP list id that is enabled in monitor mode: `h24`, `d7`, `ips`, `devs` (7 d), `tok` (share of hits that carried a valid token, 7 d) |
 | `dash.funnel` | per level (`js`, `captcha`): `served`, `solved`, `passed`, `failed`, `median_s` |
-| `dash.top` | per kind (`ips`, `devices`, `uas`, `paths`, `countries`, `asns`): rows `[key, n, allowed, challenged, blocked, limited, monitor]` |
+| `dash.top` | per kind (`ips`, `devices`, `uas`, `paths`, `countries`, `asns`): rows `[key, n, allowed, challenged, blocked, limited, monitor, bots, unverified]` (the last two since 2026.12.01) |
 | `kpi.cur.would_act` / `kpi.prev.would_act` | requests that something switched off WOULD have acted on (`analyzer/wouldact.py`): a monitored block list, a monitored rule whose action would apply (block always; challenge with no valid token; CAPTCHA unless a CAPTCHA-level token; a log-only rule never), the rate limit not enforced (shadow 429), a shadow proof-of-work / nonce rejection, the score block not enforced (shadow 403, never for the holdout) |
 | `kpi.cur.no_token` | the built-in check page of an install in monitor mode: a shadow challenge with nothing else on the row (nobody is ever served the page, so nobody holds a token, so every gated request would meet it once). It was counted in `would_act` until 2026.11.42, which is how 214 026 of 237 633 requests on one production site (90 %, 0 rules, scores 0) read as "would act" |
 | `monitor` | `hidden` requests of the last 24 h that the monitoring exclusions left out of every number above, `by` category (`panel`, `exempt`, `allow`, `server`, `crawler`), `select` the categories in force. The rollout readiness table counts every request |
@@ -114,7 +128,7 @@ Each stage counts distinct visitors (the device id, else the address, because a 
 | Passed | a solved visitor with a later allowed request carrying a valid token (`tok = v`) |
 | Failed | a served visitor with a refused attempt (`nonce_bad` and the other rejections; `cap` = wrong, fail, inv, exp); not a stage of the chain, always at most Served |
 
-Percentages are of Served. With a challenge share below 100 % (`challenge.pct`) only that share is served the check page, so the funnel describes the served share; the rest are in *Would act if enforced* (`SH_CANARY`). `analyzer/selftest.py` checks `passed <= solved <= served` and `failed <= served` on 300 random logs.
+Percentages are of Served, **in visitors** (2026.12.01: the card says so, and the *Browser-checked* tile in Details shows this same solve rate, Solved ÷ Served of the check page, instead of tokens per check-page request, which counted every reload and read 10 % next to the funnel's 61 %). With a challenge share below 100 % (`challenge.pct`) only that share is served the check page, so the funnel describes the served share; the rest are unverified (`SH_CANARY`), not bots. `analyzer/selftest.py` checks `passed <= solved <= served` and `failed <= served` on 300 random logs.
 
 ## 15.4c Kill switch and alerts
 

@@ -34,6 +34,7 @@ $c = $demo['counts'];
 	<h2 class="gp-dcard4-label"><?= gp_e(gp_t('dash_c4_bots')) ?></h2>
 	<p class="gp-dcard4-value"><?= $ov['has'] ? gp_e(gp_num($ov['bots'])) : '—' ?> <?php if ($ov['has']): ?><span class="gp-dcard4-share"><?= gp_e(sprintf(gp_t('dash_c4_share'), gp_num(100 * $ov['bot_share'], 0) . ' %')) ?></span><?php endif; ?></p>
 	<p class="gp-dcard4-sub"><?= gp_e(sprintf(gp_t('dash_c4_would'), gp_num($ov['would']))) ?></p>
+	<?php if ($ov['has']): ?><p class="gp-dcard4-sub" data-dash="unverified"><?= gp_e(sprintf(gp_t('dash_c4_unv'), gp_num($ov['unverified']), gp_num(100 * $ov['unverified_share'], 0) . ' %')) ?></p><?php endif; ?>
 </section>
 <section class="gp-dcard gp-dspan-3 gp-dcard4" data-card="stopped">
 	<h2 class="gp-dcard4-label"><?= gp_e(gp_t('dash_c4_stopped')) ?></h2>

@@ -890,6 +890,8 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		check(T('Live: Route / query shows the route first, then the rest; Persian route, path and query are readable; an encoded right-to-left override stays encoded'),
 			m0.rq.indexOf('newcheckout/payment/confirm order_id=12&lang=fa') >= 0 && m0.rq.indexOf('محصولات/کفش') >= 0 && m0.rq.indexOf('q=سلام&page=2') >= 0
 			&& m0.paths.some((p) => /\/جستجو$/.test(p)) && m0.paths.some((p) => /\/a%E2%80%AEtxt\.exe$/.test(p)) && !m0.paths.some((p) => /‮/.test(p)), JSON.stringify([m0.rq, m0.paths]));
+		check(T('Live: Route / query leaves out a _route_ that only repeats the path (/laptops?_route_=laptops&sort=p shows sort=p)'),
+			m0.rq.indexOf('sort=p') >= 0 && !m0.rq.some((r) => r.indexOf('_route_=laptops') >= 0), JSON.stringify(m0.rq));
 		// the column grid (1280 and wider): centred header cells, a border on every cell, numbers at the end, each column at the same x in every row
 		if (pv.w >= 1280) {
 			const g = await page.evaluate(() => {
@@ -957,7 +959,10 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			const lefts = (el) => Array.from(el.children).filter((c) => !c.classList.contains('gp-log-sub') && getComputedStyle(c).display !== 'none').map((c) => Math.round(c.getBoundingClientRect().left));
 			const hv = head && getComputedStyle(head).display !== 'none';
 			const sc = lines[0] && lines[0].querySelector('.gp-log-score');
-			return { rq: Array.from(document.querySelectorAll('.gp-log-rq')).map((e) => (e.querySelector('.gp-rq') || e).textContent.replace(/^Route \/ query/, '').trim()),
+			// 2026.12.01: the Route / query content starts at the top of its cell (the text of the button, not centred in a taller row)
+			const rqTop = Array.from(document.querySelectorAll('.gp-log-rq')).map((c) => { const b = c.querySelector('.gp-rq, .gp-log-none'); return b ? Math.round(b.getBoundingClientRect().top - c.getBoundingClientRect().top - parseFloat(getComputedStyle(c).paddingTop)) : 0; });
+			return { rqTop: rqTop, rqAlign: (document.querySelector('.gp-log-rq') ? getComputedStyle(document.querySelector('.gp-log-rq')).alignItems : ''),
+				rq: Array.from(document.querySelectorAll('.gp-log-rq')).map((e) => (e.querySelector('.gp-rq') || e).textContent.replace(/^Route \/ query/, '').trim()),
 				paths: lines.map((l) => (l.querySelector('.gp-log-req') || l).textContent.trim()), hv: hv, n: hv ? head.children.length : 0,
 				centred: hv && Array.from(head.children).filter((h) => h.textContent.trim()).every((h) => getComputedStyle(h).textAlign === 'center'),
 				same: hv && lines.every((l) => JSON.stringify(lefts(l).slice(0, 8)) === JSON.stringify(lefts(head))), bw: lines[0] ? parseFloat(getComputedStyle(lines[0].children[0]).borderInlineEndWidth) : 0,
@@ -966,6 +971,8 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		check(T('Request log: the same Route / query texts and readable paths as Live (the bidi mark stays encoded), no sideways scroll'),
 			lg.rq.indexOf('newcheckout/payment/confirm order_id=12&lang=fa') >= 0 && lg.rq.indexOf('محصولات/کفش') >= 0 && lg.rq.indexOf('q=سلام&page=2') >= 0
 			&& lg.paths.some((p) => /\/جستجو/.test(p)) && lg.paths.some((p) => /\/a%E2%80%AEtxt\.exe/.test(p)) && lg.over <= 1, JSON.stringify([lg.rq, lg.paths]));
+		check(T('Request log: Route / query leaves out a _route_ that only repeats the path, and its content starts at the top of the cell'),
+			lg.rq.indexOf('sort=p') >= 0 && !lg.rq.some((r) => r.indexOf('_route_=laptops') >= 0) && lg.rqAlign === 'flex-start' && lg.rqTop.every((d) => Math.abs(d) <= 2), JSON.stringify([lg.rq, lg.rqTop, lg.rqAlign]));
 		if (pv.w >= 1280) {
 			check(T('Request log table: 8 centred header cells, a border on every cell, the score at the end, each column lines up in every row'),
 				lg.hv && lg.n === 8 && lg.centred && lg.same && lg.bw >= 1 && /end/.test(lg.num), JSON.stringify(lg).slice(0, 400));

@@ -225,9 +225,37 @@ function gp_dash_holdout_empty_html($cfg) {
 // ============================================================================ 2026.11.46: the plain-language dashboard (Round 7, PR O2)
 // The top of the dashboard: a summary sentence, four cards, "People and bots, per hour", the biggest bots, where requests come from and
 // what needs attention. Every number comes from the same snapshot as before (the `kpi` and `dash` blocks): nothing here reads a log.
-//   people          = allowed requests that nothing switched off would have acted on (outcome class 'a')
-//   bots let through = requests a switched-off check would have stopped (class 'm', "would be stopped")
-//   bots stopped     = blocked, rate limited and sent to a browser check or CAPTCHA (classes b, r, c, p)
+// 2026.12.01: one definition of a bot for the summary, the cards, the chart, the biggest bots and the networks (analyzer/wouldact.py
+// traffic_kind, panel/monitor.php gp_traffic_kind): a request is a bot when it carries a signal (a rule or IP list in either mode, the score
+// block, the rate limit, a failed check, ...). A request whose only "reason" is the guard's own browser check (no token yet, also outside the
+// browser-check share) is UNVERIFIED: a separate, neutral number. The hourly buckets carry the split (u, bs, bp); a bucket written before
+// 2026.12.01 has only the outcome classes and is read the old way (gp_dash_bucket_split).
+//   people           = no signal and not waiting for the guard's own check
+//   unverified       = no signal, only the guard's own browser check (served, in test mode, or outside the browser-check share)
+//   bots let through = bots that were let through (would be stopped, or allowed: a verified crawler)
+//   bots stopped     = bots that were blocked, rate limited or sent to a browser check or CAPTCHA
+
+// One hourly bucket as array(people, unverified, bots let through, bots stopped). Pure.
+function gp_dash_bucket_split(array $b) {
+	$n = (int)($b['n'] ?? 0);
+	if (isset($b['u'])) {
+		$u = (int)$b['u']; $pass = (int)($b['bp'] ?? 0); $stop = (int)($b['bs'] ?? 0);
+		return array(max(0, $n - $u - $pass - $stop), $u, $pass, $stop);
+	}
+	return array((int)($b['a'] ?? 0), 0, (int)($b['m'] ?? 0), (int)($b['b'] ?? 0) + (int)($b['r'] ?? 0) + (int)($b['c'] ?? 0) + (int)($b['p'] ?? 0));
+}
+
+// One "Where requests come from" entry (top_mix: [key, n, a, c, b, r, m, bots, unverified]) as array(people, unverified, bots). An entry
+// written before 2026.12.01 has no bots / unverified: people = allowed, bots = the rest, as before. Pure.
+function gp_dash_net_split(array $rec) {
+	$n = (int)($rec[1] ?? 0);
+	if (count($rec) >= 9) {
+		$bots = (int)$rec[7]; $u = (int)$rec[8];
+		return array(max(0, $n - $bots - $u), $u, $bots);
+	}
+	$pp = (int)($rec[2] ?? 0);
+	return array($pp, 0, max(0, $n - $pp));
+}
 
 // The 24 h numbers of the four cards and the summary sentence, from the snapshot. Pure.
 function gp_dash_overview(array $snap) {
@@ -236,14 +264,16 @@ function gp_dash_overview(array $snap) {
 	$prev = isset($kpi['prev']) && is_array($kpi['prev']) ? $kpi['prev'] : array();
 	$dash = gp_dash_block($snap);
 	$o = array('has' => ($cur !== array()), 'requests' => (int)($cur['requests'] ?? 0), 'prev_requests' => isset($prev['requests']) ? (int)$prev['requests'] : null,
-		'people' => 0, 'bots' => 0, 'bots_pass' => 0, 'bots_stop' => 0, 'would' => (int)($cur['would_act'] ?? 0),
+		'people' => 0, 'unverified' => 0, 'bots' => 0, 'bots_pass' => 0, 'bots_stop' => 0, 'would' => (int)($cur['would_act'] ?? 0),
 		'blocked' => (int)($cur['blocked'] ?? 0), 'limited' => (int)($cur['limited'] ?? 0), 'failed' => 0, 'stopped' => 0);
 	$hn = 0;
 	foreach ((isset($dash['hours']) ? $dash['hours'] : array()) as $b) {
 		$hn += (int)($b['n'] ?? 0);
-		$o['people'] += (int)($b['a'] ?? 0);
-		$o['bots_pass'] += (int)($b['m'] ?? 0);
-		$o['bots_stop'] += (int)($b['b'] ?? 0) + (int)($b['r'] ?? 0) + (int)($b['c'] ?? 0) + (int)($b['p'] ?? 0);
+		$sp = gp_dash_bucket_split($b);
+		$o['people'] += $sp[0];
+		$o['unverified'] += $sp[1];
+		$o['bots_pass'] += $sp[2];
+		$o['bots_stop'] += $sp[3];
 	}
 	$o['bots'] = $o['bots_pass'] + $o['bots_stop'];
 	if (!$o['has'] && $hn > 0) { $o['has'] = true; $o['requests'] = $hn; }
@@ -252,7 +282,17 @@ function gp_dash_overview(array $snap) {
 	$o['stopped'] = $o['blocked'] + $o['limited'] + $o['failed'];
 	// The bot share is over the requests the chart counts (the same rows), so it never goes above 100 %.
 	$o['bot_share'] = $hn > 0 ? $o['bots'] / $hn : 0.0;
+	$o['unverified_share'] = $hn > 0 ? $o['unverified'] / $hn : 0.0;
 	return $o;
+}
+
+// The solve rate of the check page, in VISITORS (2026.12.01): Solved / Served of the funnel (distinct devices, else addresses), the same number
+// and unit as the funnel card. null when nobody was served the check page. (kpi.challenge_success is tokens / check pages served, in
+// requests: a visitor who reloads the page before solving it counts many times, which is why it read 10 % next to the funnel's 61 %.) Pure.
+function gp_dash_solve_rate($dash) {
+	$f = (is_array($dash) && isset($dash['funnel']['js']) && is_array($dash['funnel']['js'])) ? $dash['funnel']['js'] : array();
+	$served = (int)($f['served'] ?? 0);
+	return $served > 0 ? 100.0 * (int)($f['solved'] ?? 0) / $served : null;
 }
 
 // "About 1 in 4 came from bots (66,173)." and friends. Pure.
@@ -277,6 +317,8 @@ function gp_dash_summary(array $ov, $attention = null) {
 		$n = (int)$ov['requests'];
 		$parts[] = sprintf(gp_t($n === 1 ? 'dash_sum_req1' : 'dash_sum_req'), gp_num($n));
 		$parts[] = gp_dash_bot_phrase($n, (int)$ov['bots'], (float)$ov['bot_share']);
+		$u = (int)($ov['unverified'] ?? 0);
+		if ($u > 0) { $parts[] = sprintf(gp_t($u === 1 ? 'dash_sum_unv1' : 'dash_sum_unv'), gp_num($u)); }
 		$s = (int)$ov['stopped'];
 		$parts[] = $s === 0 ? gp_t('dash_sum_stop_none') : sprintf(gp_t($s === 1 ? 'dash_sum_stop1' : 'dash_sum_stop'), gp_num($s));
 	}
@@ -483,15 +525,13 @@ function gp_dash_people_chart(array $buckets, array $lastweek, array $events, $d
 	foreach ($buckets as $i => $b) {
 		$x = $L + $i * $slot + ($slot - $bw) / 2;
 		$t = (int)$b['t'];
-		$people = (int)($b['a'] ?? 0);
-		$pass = (int)($b['m'] ?? 0);
-		$stop = (int)($b['b'] ?? 0) + (int)($b['r'] ?? 0) + (int)($b['c'] ?? 0) + (int)($b['p'] ?? 0);
+		list($people, $unv, $pass, $stop) = gp_dash_bucket_split($b);
 		$when = date($days ? 'D M j, H:00' : 'H:00', $t) . '–' . date('H:00', $t + 3600);
 		$lwv = $lw ? (int)$lw[$i] : null;
 		$title = $when . ($i === $partial_i ? ' (' . gp_t('dash_chart_partial') . ')' : '') . ': ' . gp_t('dash_pc_people') . ' ' . gp_num($people) . ', '
-			. gp_t('dash_pc_pass') . ' ' . gp_num($pass) . ', ' . gp_t('dash_pc_stop') . ' ' . gp_num($stop)
+			. gp_t('dash_pc_unv') . ' ' . gp_num($unv) . ', ' . gp_t('dash_pc_pass') . ' ' . gp_num($pass) . ', ' . gp_t('dash_pc_stop') . ' ' . gp_num($stop)
 			. ($lwv !== null ? ', ' . gp_t('dash_pc_lastweek') . ' ' . gp_num($lwv) : '');
-		$attrs = ' class="gp-pc-hour' . ($i === $partial_i ? ' gp-pc-partial' : '') . '" data-when="' . gp_e($when) . '" data-people="' . $people . '" data-pass="' . $pass . '" data-stop="' . $stop . '"'
+		$attrs = ' class="gp-pc-hour' . ($i === $partial_i ? ' gp-pc-partial' : '') . '" data-when="' . gp_e($when) . '" data-people="' . $people . '" data-unv="' . $unv . '" data-pass="' . $pass . '" data-stop="' . $stop . '"'
 			. ($lwv !== null ? ' data-lw="' . $lwv . '"' : '') . ($i === $partial_i ? ' data-partial="1"' : '');
 		$svg .= $links ? '<a href="' . gp_dash_hour_link($t) . '"' . $attrs . ($days ? ' tabindex="-1"' : '') . ' aria-label="' . gp_e($title) . '">'
 			// P5: without the links (the Demo role) each hour is still a named keyboard stop that shows its numbers (axe scrollable-region-focusable on the phone).
@@ -500,7 +540,7 @@ function gp_dash_people_chart(array $buckets, array $lastweek, array $events, $d
 		// A transparent full-height target, so a thin or empty hour is still easy to hover, tap or click.
 		$svg .= '<rect x="' . round($L + $i * $slot, 2) . '" y="' . $T . '" width="' . round($slot, 2) . '" height="' . $ph . '" class="gp-pc-hit"/>';
 		$y = $T + $ph;
-		foreach (array(array($people, 'people'), array($pass, 'pass'), array($stop, 'stop')) as $seg) {
+		foreach (array(array($people, 'people'), array($unv, 'unv'), array($pass, 'pass'), array($stop, 'stop')) as $seg) {
 			if ($seg[0] <= 0) { continue; }
 			$h = $ph * $seg[0] / $top;
 			$y -= $h;
@@ -553,6 +593,7 @@ function gp_dash_people_chart(array $buckets, array $lastweek, array $events, $d
 function gp_dash_people_legend($with_lastweek, $with_events) {
 	$h = '<ul class="gp-dlegend gp-pc-legend">'
 		. '<li><span class="gp-dlegend-sw gp-pc-sw-people"></span>' . gp_e(gp_t('dash_pc_people')) . '</li>'
+		. '<li><span class="gp-dlegend-sw gp-pc-sw-unv"></span>' . gp_e(gp_t('dash_pc_unv')) . '</li>'
 		. '<li><span class="gp-dlegend-sw gp-pc-sw-pass"></span>' . gp_e(gp_t('dash_pc_pass')) . '</li>'
 		. '<li><span class="gp-dlegend-sw gp-pc-sw-stop"></span>' . gp_e(gp_t('dash_pc_stop')) . '</li>';
 	if ($with_lastweek) { $h .= '<li><span class="gp-pc-sw-lastweek"></span>' . gp_e(gp_t('dash_pc_lastweek')) . '</li>'; }
@@ -620,7 +661,7 @@ function gp_dash_chart_script() {
 	var hide = function () { document.querySelectorAll('.gp-pc-tip').forEach(function (t) { t.hidden = true; }); if (shown) { shown.classList.remove('gp-pc-on'); } shown = null; };
 	var show = function (h) {
 		var wrap = h.closest('.gp-pchart-wrap'); if (!wrap) { return; }
-		var t = tip(wrap), d = h.dataset, rows = [[W.people, d.people], [W.pass, d.pass], [W.stop, d.stop]];
+		var t = tip(wrap), d = h.dataset, rows = [[W.people, d.people], [W.unv, d.unv || 0], [W.pass, d.pass], [W.stop, d.stop]];
 		if (d.lw !== undefined) { rows.push([W.lastweek, d.lw]); }
 		t.textContent = '';
 		var b = document.createElement('b'); b.textContent = d.when + (d.partial ? ' (' + W.partial + ')' : ''); t.appendChild(b);
@@ -684,7 +725,7 @@ JS;
 
 // The words the tooltip uses, as JSON in a data block (the script itself has no strings).
 function gp_dash_chart_words() {
-	$w = array('people' => gp_t('dash_pc_people'), 'pass' => gp_t('dash_pc_pass'), 'stop' => gp_t('dash_pc_stop'), 'lastweek' => gp_t('dash_pc_lastweek'),
+	$w = array('people' => gp_t('dash_pc_people'), 'unv' => gp_t('dash_pc_unv'), 'pass' => gp_t('dash_pc_pass'), 'stop' => gp_t('dash_pc_stop'), 'lastweek' => gp_t('dash_pc_lastweek'),
 		'partial' => gp_t('dash_chart_partial'), 'open' => gp_t('dash_pc_open'));
 	return '<script type="application/json" id="gp-pc-words">' . json_encode($w, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . '</script>';
 }

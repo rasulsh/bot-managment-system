@@ -480,6 +480,10 @@ th[aria-sort] .gp-sort { @apply text-ink; }
 .gp-log-req { @apply flex min-w-0 items-baseline gap-2 font-mono text-xs; }
 /* Route / query (2026.11.57): one line, cut with an ellipsis; the full value is the title, and a tap (the button) shows it whole. */
 .gp-log-rq { @apply min-w-0 font-mono text-xs; }
+/* 2026.12.01: the column's content starts at the top of its cell (the label, then the value; a tap target keeps its height below the text). */
+.gp-log-rq { display: flex; align-items: flex-start; align-content: flex-start; gap: .25rem; }
+.gp-log-rq > .gp-log-lbl { flex: none; }
+.gp-log-rq > .gp-rq, .gp-log-rq > .gp-log-none { flex: 1 1 auto; min-width: 0; }
 .gp-rq { display: block; width: 100%; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none; border: 0; padding: 0;
 	font: inherit; color: inherit; text-align: start; cursor: pointer; @apply rounded-sm; }
 .gp-rq:hover { text-decoration: underline dotted; }
@@ -973,6 +977,7 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
 @media (max-width: 1023px) {
 	.gp-btn, .gp-btn-sm, .gp-theme-btn, .gp-live-top-i, [role=tab], input.gp-input, select.gp-input, .gp-ms-toggle { min-height: 40px; }
 	.gp-rq { min-height: 40px; padding-block: .625rem; }
+	.gp-log-rq .gp-rq { padding-block: 0 .625rem; }
 	.gp-ms-toggle { min-width: 40px; }
 	main summary { min-height: 40px; padding-block: 0.5rem; }
 	.gp-range { height: 40px; }
@@ -1017,6 +1022,7 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
 .gp-pc-people { fill: rgb(var(--gp-chart-people)); }
 .gp-pc-pass { fill: rgb(var(--gp-chart-bot-pass)); }
 .gp-pc-stop { fill: rgb(var(--gp-chart-bot-stop)); }
+.gp-pc-unv { fill: rgb(var(--gp-chart-neutral)); }
 .gp-pc-hit { fill: transparent; }
 .gp-pc-hour { cursor: pointer; outline: none; }
 .gp-pc-hour:hover .gp-pc-hit, .gp-pc-hour:focus .gp-pc-hit, .gp-pc-hour.gp-pc-on .gp-pc-hit { fill: rgb(var(--gp-ink) / .06); }
@@ -1033,6 +1039,7 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
 .gp-pc-sw-people { background: rgb(var(--gp-chart-people)); }
 .gp-pc-sw-pass { background: rgb(var(--gp-chart-bot-pass)); }
 .gp-pc-sw-stop { background: rgb(var(--gp-chart-bot-stop)); }
+.gp-pc-sw-unv { background: rgb(var(--gp-chart-neutral)); }
 .gp-pc-sw-lastweek { display: inline-block; width: 1.25rem; border-top: 2px dashed rgb(var(--gp-chart-compare)); }
 .gp-pc-sw-event { display: inline-block; width: 0; height: .9rem; border-left: 1px dashed rgb(var(--gp-ink)); }
 .gp-pc-tip { position: absolute; z-index: 30; min-width: 12rem; max-width: 16rem; padding: var(--gp-space-2) var(--gp-space-3); border: 1px solid rgb(var(--gp-line)); border-radius: var(--gp-radius-control); background: rgb(var(--gp-surface)); color: rgb(var(--gp-ink)); box-shadow: 0 6px 18px rgb(0 0 0 / .14); font-size: 13px; pointer-events: none; }   /* a click on the numbers reaches the bar under them */
@@ -1056,6 +1063,7 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
 .gp-dnet-bar { display: flex; height: 10px; overflow: hidden; border-radius: 999px; background: rgb(var(--gp-sunken)); }
 .gp-dnet-people { background: rgb(var(--gp-chart-people)); }
 .gp-dnet-bots { background: rgb(var(--gp-chart-bot-stop)); }
+.gp-dnet-unv { background: rgb(var(--gp-chart-neutral)); }
 .gp-dnet-kind[data-kind="mobile"] { background: rgb(var(--gp-chart-people) / .12); color: rgb(var(--gp-ink)); border-color: rgb(var(--gp-chart-people) / .35); }
 .gp-dnet-kind[data-kind="datacentre"] { background: rgb(var(--gp-warn-bg)); color: rgb(var(--gp-warn-fg)); }
 
@@ -1244,7 +1252,6 @@ main:focus { outline: none; }
 .gp-sf-save-row .gp-input { @apply max-w-xs flex-1; }
 
 /* P4 dashboard: a Details tile whose total is in the four cards at the top keeps the tile's height with a short reference line. */
-.gp-dtile-value.gp-dtile-ref { @apply text-sm font-medium leading-snug text-muted; min-height: 1.875rem; }
 
 /* ---- Round 8 P5 (2026.11.55) */
 /* RA-4: a long path or value in a page header wraps instead of widening the page. */

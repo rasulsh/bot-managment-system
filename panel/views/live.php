@@ -244,6 +244,14 @@ echo gp_sf_panel_html($user ?? '', $role ?? '', 'live', http_build_query(gp_filt
 				}
 			}
 		}
+		// 2026.12.01: a _route_ that only repeats the path (a friendly shop URL) is left out, as gp_route_query() does.
+		var kept = [], same = false;
+		q.split('&').forEach(function (kv) {
+			var eq = kv.indexOf('=');
+			if (eq >= 0 && urlShow(kv.slice(0, eq)) === '_route_' && urlShow(kv.slice(eq + 1)).replace(/^\/+|\/+$/g, '') === urlShow(p).replace(/^\/+|\/+$/g, '')) { same = true; return; }
+			if (kv !== '') { kept.push(kv); }
+		});
+		if (same) { var left = urlShow(kept.join('&')); return left === '' ? ['', '', ''] : [left, '', left]; }
 		return [full, '', full];
 	}
 	function rqNode(r) {
