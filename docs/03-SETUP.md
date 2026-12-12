@@ -347,12 +347,14 @@ publish the path, and crawlers that obey it would never see the noindex header.
 ## Step 6 — Set up the honeypot
 
 Pick the `honeypot_path` you configured (e.g. `/old-archive`) and add an invisible
-link to it somewhere on your site — typically in the footer, hidden from humans:
+link to it somewhere on your site — typically in the footer (e.g. `footer.tpl`), hidden from humans:
 
 ```html
-<a href="/old-archive" rel="nofollow" aria-hidden="true"
-   style="position:absolute;left:-9999px">archive</a>
+<a href="/old-archive" rel="nofollow" tabindex="-1" aria-hidden="true" style="position: absolute;left: 0;top: 0;width: 1px;height: 1px;overflow: hidden;clip-path: inset(50%); white-space: nowrap;">archive</a>
 ```
+
+It is a 1 px clipped box at the top left, so it stays inside the layout: it cannot widen or shift the page (an off-screen
+`left:-9999px` link broke a storefront layout in production).
 
 Also add it to your `robots.txt` as disallowed, so honest crawlers stay away and
 only misbehaving ones follow it:

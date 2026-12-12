@@ -208,7 +208,7 @@ Disallow: /old-archive
 And in the site template:
 
 ```html
-<a href="/old-archive" style="position:absolute;left:-9999px" tabindex="-1" rel="nofollow" aria-hidden="true">archive</a>
+<a href="/old-archive" rel="nofollow" tabindex="-1" aria-hidden="true" style="position: absolute;left: 0;top: 0;width: 1px;height: 1px;overflow: hidden;clip-path: inset(50%); white-space: nowrap;">archive</a>
 ```
 
 Real users never see it; a client that follows it is labelled for 7 days.
