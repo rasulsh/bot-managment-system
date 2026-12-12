@@ -24,23 +24,54 @@ function gp_would_act(array $row, ?array $acts = null) {
 	$acts = $acts === null ? gp_rule_actions() : $acts;
 	$sh = (int)($row['sh'] ?? 0) === 1;
 	$act = (string)($row['act'] ?? '');
-	$tok = (string)($row['tok'] ?? '');
-	foreach ((isset($row['rs']) && is_array($row['rs'])) ? $row['rs'] : array() as $reason) {
+	$rs = (isset($row['rs']) && is_array($row['rs'])) ? $row['rs'] : array();
+	foreach ($rs as $reason) {
 		if (!is_string($reason)) { continue; }
 		if (strncmp($reason, 'SH_IPL_BLOCK:', 13) === 0) { return true; }
-		// Outside the challenge share (challenge.pct): the guard's own challenge is enforced, only not for this visitor.
-		if ($reason === 'SH_CANARY') { return true; }
-		if (strncmp($reason, 'SH_RULE:', 8) === 0) {
-			$action = $acts[substr($reason, 8)] ?? '';
-			if ($action === 'block') { return true; }
-			if ($action === 'challenge' && $tok !== 'v') { return true; }
-			if ($action === 'captcha' && !($tok === 'v' && (string)($row['tl'] ?? '') === 'c')) { return true; }
-		}
+		// Outside the challenge share (challenge.pct) the guard's own challenge is enforced, only not for this visitor. On its own that is the
+		// built-in "no token yet" check page, which is not counted (2026.12.01: it made every token-less visitor outside the share a "would be
+		// stopped" bot). It counts with the headless escalation (SH_CAPT_ESC on the same row): that visitor would have been sent to a CAPTCHA.
+		if ($reason === 'SH_CANARY' && in_array('SH_CAPT_ESC', $rs, true)) { return true; }
+		if (strncmp($reason, 'SH_RULE:', 8) === 0 && gp_rule_applies($acts[substr($reason, 8)] ?? '', $row)) { return true; }
 	}
 	if (!$sh) { return false; }
 	if ($act === '429' || in_array($act, array('nonce_bad', 'nonce_replay', 'pow_bad', 'mint_limited'), true)) { return true; }
 	if ($act === '403') { return (int)($row['hold'] ?? 0) !== 1; }
 	return false;
+}
+
+// Whether a rule with this action applies to the request (the token it came with decides a browser check or a CAPTCHA). Pure.
+function gp_rule_applies($action, array $row) {
+	$tok = (string)($row['tok'] ?? '');
+	if ($action === 'block') { return true; }
+	if ($action === 'challenge') { return $tok !== 'v'; }
+	if ($action === 'captcha') { return !($tok === 'v' && (string)($row['tl'] ?? '') === 'c'); }
+	return false;
+}
+
+// What the dashboard calls a bot (2026.12.01), in one place; analyzer/wouldact.py bot_signal() is the same, both tested on the same rows.
+// A request is a BOT when it carries a signal: an access rule (active or test mode) whose action applies to it, an IP block list (active or
+// test mode), a 403 (the score block, a block rule or list, an operator deny), the rate limit, a failed check (proof of work, nonce, CAPTCHA
+// answer, a refuted crawler claim), the headless escalation to a CAPTCHA, a CAPTCHA served for any of these, the honeypot, or a crawler that
+// was verified as one. A missing token is NOT a signal. Pure given $acts.
+function gp_bot_signal(array $row, ?array $acts = null) {
+	$acts = $acts === null ? gp_rule_actions() : $acts;
+	if (gp_would_act($row, $acts)) { return true; }
+	if (in_array((string)($row['act'] ?? ''), array('403', '404_hp', '429', 'mint_limited', 'nonce_bad', 'nonce_replay', 'pow_bad', 'allow_bot'), true)) { return true; }
+	if (in_array((string)($row['cap'] ?? ''), array('show', 'esc', 'wrong', 'fail', 'inv', 'exp'), true)) { return true; }
+	if ((int)($row['hp'] ?? 0) === 1 || in_array((string)($row['botv'] ?? ''), array('ok', 'bad'), true)) { return true; }
+	foreach ((isset($row['rs']) && is_array($row['rs'])) ? $row['rs'] : array() as $reason) {
+		if (!is_string($reason)) { continue; }
+		if (in_array($reason, array('CAPT_ESC', 'SH_CAPT_ESC', 'BOT_FAKE'), true) || strncmp($reason, 'IPL_BLOCK:', 10) === 0) { return true; }
+		if (strncmp($reason, 'RULE:', 5) === 0 && gp_rule_applies($acts[substr($reason, 5)] ?? '', $row)) { return true; }
+	}
+	return false;
+}
+
+// 'bot', 'unverified' (no signal, only the guard's own browser check: it holds no valid token) or 'person'. Pure given $acts.
+function gp_traffic_kind(array $row, ?array $acts = null) {
+	if (gp_bot_signal($row, $acts)) { return 'bot'; }
+	return (string)($row['act'] ?? '') === 'challenge' ? 'unverified' : 'person';
 }
 
 // The built-in "no token yet" challenge in monitor mode: a shadow challenge that nothing else is behind.

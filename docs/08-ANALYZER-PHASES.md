@@ -252,8 +252,8 @@ rest of nightly did its work, and the Models page and the dashboard details show
 A positive must be independent of the guard's own decisions (see `analyzer/labels.py` for why *challenge unsolved* is never a label). There are three sources:
 
 1. **Honeypot hits.** A link no human can see. Put an invisible link to the guard's honeypot path in your pages, for example
-   `<a href="/old-archive" style="display:none" rel="nofollow" tabindex="-1" aria-hidden="true">archive</a>` (the path is `honeypot_path`, default `/old-archive`; it must
-   answer 404 today, and `robots.txt` should `Disallow` it so honest crawlers stay away). Every session that requests it is a positive. Nothing else to enable: the guard logs the hit
+   `<a href="/old-archive" rel="nofollow" tabindex="-1" aria-hidden="true" style="position: absolute;left: 0;top: 0;width: 1px;height: 1px;overflow: hidden;clip-path: inset(50%); white-space: nowrap;">archive</a>` (the path is `honeypot_path`, default `/old-archive`; it must
+   answer 404 today, and `robots.txt` must contain `Disallow: /old-archive` (your `honeypot_path`) so honest crawlers stay away). Every session that requests it is a positive. Nothing else to enable: the guard logs the hit
    (`hp`) whatever `enforce.*` says, and the nightly run reads it.
 2. **Refuted crawler claims.** A client that says it is Googlebot (or another entry of `known_bots`) and fails the reverse-DNS check. This needs the `verify` cron job
    (`*/10`, `analyzer-cron.sh verify`) and `known_bots` / `bot_suffixes` in the configuration (shipped for Google, Bing and AdsBot); verdict `bad` is written to the log row (`botv`) and counted.

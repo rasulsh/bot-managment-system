@@ -2,6 +2,12 @@
 
 What changed in each release and what to do about it. Newest first.
 
+## One definition of a bot on the dashboard (2026.12.01)
+
+* **What changed:** the dashboard counts a request as a bot only when it carries a signal (a rule or IP list in either mode, the score block, the rate limit, a failed check, the escalation, the honeypot, a verified crawler). A request whose only reason is the guard's own browser check (no token yet, also outside the browser-check share, `SH_CANARY`) is **unverified**, a separate number. `SH_CANARY` alone no longer counts as "would be stopped": the *Would be stopped* tile, the Logs filter `wa=yes` and the Live "test mode" class drop those rows (`wa=no_token` now matches them). Details tiles show their numbers again; the *Browser-checked* solve rate is the funnel's (visitors); the Models card shows the bot model's candidate and next training.
+* **Unchanged:** config keys, routes, log fields and reason codes; the guard. The snapshot adds `u` / `bs` / `bp` to the hourly buckets and two numbers to each `dash.top` entry; the panel reads an older snapshot (and hours folded before the update) the old way.
+* **Upgrade:** just update; the numbers change at the next dashboard refresh (snapshot job). **Rollback:** Update page *Roll back* to 2026.11.57.
+
 ## Local test runner, no automatic CI (2026.11.48)
 
 * **What changed:** for developers only. `scripts/test-all.sh` runs the test suites locally and prints a summary table; the GitHub Actions workflow runs only when started by hand. See [README §2.14](../README.md#214-testing-and-ci) and `CLAUDE.md`.

@@ -58,6 +58,8 @@ function gp_demo_model(array $in = array()) {
 			if (!is_array($b)) { continue; }
 			$row = array();
 			foreach (array('t', 'n', 'a', 'c', 'p', 'b', 'r', 'm', 'ips') as $f) { $row[$f] = isset($b[$f]) && is_numeric($b[$f]) ? (int)$b[$f] : 0; }
+			// 2026.12.01: the people / unverified / bots split (gp_dash_bucket_split); an hour written before has none and is read the old way.
+			if (isset($b['u'])) { foreach (array('u', 'bs', 'bp') as $f) { $row[$f] = isset($b[$f]) && is_numeric($b[$f]) ? (int)$b[$f] : 0; } }
 			$chart[$ck][] = $row;
 		}
 	}

@@ -3860,7 +3860,8 @@ wa_cases = [
     ('a proof-of-work rejection that monitor mode let through: acts', {'act': 'pow_bad', 'sh': 1, 'tok': 'm'}, True),
     ('an ENFORCED rule (RULE:) answered it: that is "blocked", not "would act"', {'act': '403', 'sh': 0, 'tok': 'm', 'rs': ['RULE:blk']}, False),
     ('the built-in check page with an observe token is still "no token", not "would act"', {'act': 'challenge', 'sh': 1, 'tok': 'o', 'dev': 'd', 'sc': 0, 'esc': 0, 'rs': []}, False),
-    ('outside the challenge share (SH_CANARY): would act', {'act': 'challenge', 'sh': 1, 'tok': 'm', 'sc': 0, 'esc': 0, 'rs': ['SH_CANARY']}, True),
+    ('outside the challenge share (SH_CANARY) and nothing else: only the check page, does NOT act (2026.12.01)', {'act': 'challenge', 'sh': 1, 'tok': 'm', 'sc': 0, 'esc': 0, 'rs': ['SH_CANARY']}, False),
+    ('outside the share with the headless escalation (SH_CAPT_ESC): would act', {'act': 'challenge', 'sh': 1, 'tok': 'm', 'rs': ['SH_CAPT_ESC', 'SH_CANARY']}, True),
     ('an observe token does not satisfy a monitored challenge rule', {'act': 'allow', 'sh': 0, 'tok': 'o', 'rs': ['SH_RULE:chl']}, True),
 ]
 for wa_name, wa_row, wa_want in wa_cases:
@@ -3927,7 +3928,7 @@ for dv_i in range(300):
 ok('funnel: for any input (300 random logs) passed <= solved <= served and failed <= served, per level', dv_mono)
 dv_t = dv_d['top']
 ok('top lists: every outcome counted (not only served ones), with the outcome mix per entry, an AS number as text, an empty value skipped',
-   dv_t['ips'][0][:2] == ['2.2.2.2', 3] and dv_t['ips'][0][2:] == [1, 1, 0, 0, 1] and dv_t['asns'] == [['123', 1, 1, 0, 0, 0, 0]] and dv_t['countries'] == [['IR', 1, 1, 0, 0, 0, 0]]
+   dv_t['ips'][0][:2] == ['2.2.2.2', 3] and dv_t['ips'][0][2:7] == [1, 1, 0, 0, 1] and dv_t['asns'] == [['123', 1, 1, 0, 0, 0, 0, 0, 0]] and dv_t['countries'] == [['IR', 1, 1, 0, 0, 0, 0, 0, 0]]
    and all(k in dv_t for k in ('ips', 'devices', 'uas', 'paths', 'countries', 'asns')))
 ok('top lists: at most 10 entries per list', len(dv_snap.top_mix([{'ts': 1, 'act': 'allow', 'ip': '9.9.9.%d' % i} for i in range(40)])['ips']) == 10)
 ok('the whole block is JSON-serialisable and small (an empty install is well under 64 KiB)', len(json.dumps(dv_snap.build_dash([], [], dv_now))) < 65536 and json.loads(json.dumps(dv_d))['v'] == 1)
@@ -4813,7 +4814,7 @@ ok('bot family: the value of the rule that matched the row wins over everything 
    and bf_snap.bot_family('curl/8.4 X-Thing', {'r9': ['X-Thing']})[0] == 'X-Thing')
 bf_rows = [dict(ua=CH, act='403', ip='198.51.100.%d' % i, asn=24940) for i in range(5)] + \
           [dict(ua=CH, act='allow', rs=['SH_IPL_BLOCK:dc'], ip='198.51.100.9', asn=24940),
-           dict(ua='python-requests/2.31', act='challenge', ip='203.0.113.1', asn=16276),
+           dict(ua='python-requests/2.31', act='challenge', cap='show', ip='203.0.113.1', asn=16276),
            dict(ua='Mozilla/5.0 (compatible; Googlebot/2.1)', act='allow', bot='google', botv='ok', ip='66.249.66.1', asn=15169),
            dict(ua='Mozilla/5.0 (Windows NT 10.0) Firefox/121.0', act='allow', ip='192.0.2.1')]        # a plain allowed request: not a bot row
 bf_f = bf_snap.families(bf_rows)
@@ -4857,11 +4858,88 @@ o3_rows += [dict(ip='5.6.7.8', act='allow', asn=3320, cc='DE', ts=1.0), dict(ip=
 o3_res = o3_snap.geo_resolver(o3_dir)
 o3_top = o3_snap.top_mix(o3_rows, geo=o3_res)['asns']
 ok('where requests come from: rows a block list stopped (written before the GeoIP lookup, no asn) count under their network; a row the guard looked up keeps its value',
-   o3_top[0][0] == '24940' and o3_top[0][1] == 37 and o3_top[0][4] == 37 and ['3320', 1, 1, 0, 0, 0, 0] in o3_top and len(o3_top) == 2)
+   o3_top[0][0] == '24940' and o3_top[0][1] == 37 and o3_top[0][4] == 37 and o3_top[0][7] == 37 and ['3320', 1, 1, 0, 0, 0, 0, 0, 0] in o3_top and len(o3_top) == 2)
 ok('...without a compiled ASN file nothing is looked up (the old counts), and an unreadable address is skipped',
-   o3_snap.geo_resolver(tempfile.mkdtemp()) is None and o3_snap.top_mix(o3_rows)['asns'] == [['3320', 1, 1, 0, 0, 0, 0]]
+   o3_snap.geo_resolver(tempfile.mkdtemp()) is None and o3_snap.top_mix(o3_rows)['asns'] == [['3320', 1, 1, 0, 0, 0, 0, 0, 0]]
    and o3_res('asn', 'not-an-ip') is None and o3_res('cc', '1.2.3.4') is None)
 shutil.rmtree(o3_dir, ignore_errors=True)
+
+# ---------------------------------------------------------------- 2026.12.01: one definition of a bot (Dec 12 dashboard review)
+# Production: "Chrome 158 on Android / MCI / 4,421 addresses" was the biggest "bot" and MCI showed more bots than people. Those were real
+# visitors without a token outside the 10 % browser-check share (SH_CANARY): a missing token alone is not a bot signal.
+section('Dashboard: one definition of a bot (a missing token alone is not one)')
+from analyzer import snapshot as bd_snap
+from analyzer import wouldact as bd_wa
+bd_acts = {'blk': 'block', 'chl': 'challenge', 'cap': 'captcha', 'lg': 'log'}
+bd_cases = [   # (name, row, kind) -- the same table is in scripts/panel-selftest.php (gp_traffic_kind)
+    ('no token, outside the share, nothing else (SH_CANARY)', {'act': 'challenge', 'sh': 1, 'tok': 'm', 'sc': 0, 'esc': 0, 'rs': ['SH_CANARY']}, 'unverified'),
+    ('no token, inside the share: the built-in check page was served', {'act': 'challenge', 'sh': 0, 'tok': 'm', 'sc': 10, 'esc': 10, 'rs': []}, 'unverified'),
+    ('no token, monitor mode: the built-in check page in test mode', {'act': 'challenge', 'sh': 1, 'tok': 'm', 'rs': []}, 'unverified'),
+    ('a bad token (expired) counts as no token', {'act': 'challenge', 'sh': 1, 'tok': 'b', 'rs': ['SH_CANARY']}, 'unverified'),
+    ('an observe token (device id only) is no token either', {'act': 'challenge', 'sh': 1, 'tok': 'o', 'dev': 'd', 'rs': ['SH_CANARY']}, 'unverified'),
+    ('a plain allowed request with a valid token', {'act': 'allow', 'sh': 0, 'tok': 'v', 'rs': []}, 'person'),
+    ('a token-less POST (not gated) that nothing flagged', {'act': 'allow', 'sh': 0, 'tok': 'm', 'rs': []}, 'person'),
+    ('an active block rule', {'act': '403', 'sh': 0, 'tok': 'v', 'rs': ['RULE:blk']}, 'bot'),
+    ('an active browser-check rule, no token', {'act': 'challenge', 'sh': 0, 'tok': 'm', 'rs': ['RULE:chl']}, 'bot'),
+    ('an active browser-check rule, valid token: the rule does not apply to it', {'act': 'allow', 'sh': 0, 'tok': 'v', 'rs': ['RULE:chl']}, 'person'),
+    ('a test-mode browser-check rule, no token (outside the share too)', {'act': 'challenge', 'sh': 1, 'tok': 'm', 'rs': ['SH_RULE:chl', 'SH_CANARY']}, 'bot'),
+    ('a test-mode block rule, valid token', {'act': 'allow', 'sh': 0, 'tok': 'v', 'rs': ['SH_RULE:blk']}, 'bot'),
+    ('a log-only rule is not a signal', {'act': 'challenge', 'sh': 1, 'tok': 'm', 'rs': ['SH_RULE:lg', 'SH_CANARY']}, 'unverified'),
+    ('an active IP block list', {'act': '403', 'sh': 0, 'rs': ['IPL_BLOCK:dc']}, 'bot'),
+    ('a test-mode IP block list', {'act': 'challenge', 'sh': 1, 'tok': 'm', 'rs': ['SH_IPL_BLOCK:dc']}, 'bot'),
+    ('an IP allow list is not a signal', {'act': 'allow', 'sh': 0, 'tok': 'm', 'rs': ['IPL_ALLOW:partners']}, 'person'),
+    ('the score block in test mode', {'act': '403', 'sh': 1, 'tok': 'm', 'esc': 75}, 'bot'),
+    ('the score block for the control group (never enforced, still a bad score)', {'act': '403', 'sh': 1, 'hold': 1, 'tok': 'm', 'esc': 75}, 'bot'),
+    ('the rate limit (test mode)', {'act': '429', 'sh': 1, 'tok': 'v'}, 'bot'),
+    ('a failed proof of work', {'act': 'pow_bad', 'sh': 0, 'tok': 'm'}, 'bot'),
+    ('a wrong CAPTCHA answer', {'act': 'allow', 'cap': 'wrong', 'tok': 'm'}, 'bot'),
+    ('a solved CAPTCHA is not a signal', {'act': 'allow', 'cap': 'ok', 'tok': 'm'}, 'person'),
+    ('the headless escalation in test mode', {'act': 'challenge', 'sh': 1, 'tok': 'm', 'rs': ['SH_CAPT_ESC']}, 'bot'),
+    ('a refuted crawler claim', {'act': 'challenge', 'sh': 1, 'tok': 'm', 'botv': 'bad', 'rs': ['BOT_FAKE', 'SH_CANARY']}, 'bot'),
+    ('a verified crawler', {'act': 'allow_bot', 'sh': 0, 'botv': 'ok'}, 'bot'),
+    ('the honeypot', {'act': '404_hp', 'sh': 0, 'hp': 1}, 'bot'),
+]
+for bd_name, bd_row, bd_want in bd_cases:
+    ok('bot or not: %s -> %s' % (bd_name, bd_want), bd_wa.traffic_kind(bd_row, bd_acts) == bd_want and bd_wa.bot_signal(bd_row, bd_acts) == (bd_want == 'bot'))
+bd_wa.configure(bd_acts)
+bd_now = 1800000000.0
+C158 = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36'
+MCI = 197207
+bd_rows = []
+for i in range(900):        # real visitors outside the 10 % share: no token, nothing else
+    bd_rows.append({'ts': bd_now - 60 - i, 'act': 'challenge', 'sh': 1, 'tok': 'm', 'sc': 15, 'esc': 15, 'rs': ['SH_CANARY'], 'ip': '5.120.%d.%d' % (i // 200, i % 200), 'asn': MCI, 'ua': C158})
+for i in range(100):        # ...and inside the share: served the check page
+    bd_rows.append({'ts': bd_now - 60 - i, 'act': 'challenge', 'sh': 0, 'tok': 'm', 'sc': 15, 'esc': 15, 'rs': [], 'ip': '5.121.0.%d' % (i + 1), 'asn': MCI, 'ua': C158})
+for i in range(300):        # people with a valid token
+    bd_rows.append({'ts': bd_now - 60 - i, 'act': 'allow', 'sh': 0, 'tok': 'v', 'rs': [], 'ip': '5.122.0.%d' % (i % 250 + 1), 'asn': MCI, 'ua': C158})
+for i in range(40):         # real bots: a scraper over the score block (test mode), a data-centre block list (active)
+    bd_rows.append({'ts': bd_now - 60 - i, 'act': '403', 'sh': 1, 'tok': 'm', 'sc': 80, 'esc': 80, 'rs': ['UA_SCRIPT', 'SH_CANARY'], 'ip': '203.0.113.%d' % (i + 1), 'asn': 16276, 'ua': 'python-requests/2.31'})
+for i in range(20):
+    bd_rows.append({'ts': bd_now - 60 - i, 'act': '403', 'sh': 0, 'tok': 'm', 'rs': ['IPL_BLOCK:dc'], 'ip': '198.51.100.%d' % (i + 1), 'asn': 24940, 'ua': 'Go-http-client/1.1'})
+bd_fam = bd_snap.families(bd_rows)
+ok('biggest bots: real Chrome 158 visitors without a token (outside and inside the share) are NOT a bot family; the scraper and the block-list hits are',
+   [f[0] for f in bd_fam] == ['python-requests', 'Go-http-client'] and not any(f[0].startswith('Chrome 158') for f in bd_fam))
+ok('biggest bots: the scraper is "would be stopped" (score block in test mode), the block-list hits are "stopped"',
+   bd_fam[0][1:5] == [40, 0, 0, 40] and bd_fam[1][1:5] == [20, 0, 20, 0])
+bd_h = bd_snap.hour_buckets(bd_rows, bd_now, 24)
+bd_sum = dict((k, sum(b[k] for b in bd_h)) for k in ('n', 'u', 'bs', 'bp'))
+ok('hourly buckets: 1,360 requests = 300 people + 1,000 unverified + 60 bots (20 stopped, 40 let through)',
+   bd_sum == {'n': 1360, 'u': 1000, 'bs': 20, 'bp': 40})
+ok('hourly buckets: the token-less visitors outside the share are no longer the "would be stopped" layer (m = the 40 scraper rows only)',
+   sum(b['m'] for b in bd_h) == 40)
+bd_net = dict((r[0], r) for r in bd_snap.top_mix(bd_rows)['asns'])
+ok('where requests come from: MCI has 0 bots, 1,000 unverified, 300 people (1,300 requests); the data-centre networks are all bots',
+   bd_net[str(MCI)][1] == 1300 and bd_net[str(MCI)][7] == 0 and bd_net[str(MCI)][8] == 1000
+   and bd_net['16276'][7] == 40 and bd_net['24940'][7] == 20)
+bd_k = bd_snap.kpi_counts(bd_rows)
+ok('kpi "would be stopped": the 40 scraper rows, not the 900 token-less visitors outside the share (they are "only the check page")',
+   bd_k['would_act'] == 40 and bd_k['no_token'] == 900)
+ok('one token-less request with no other signal is not a bot anywhere: families, buckets, networks',
+   bd_snap.families([bd_rows[0]]) == [] and sum(b['u'] for b in bd_snap.hour_buckets([bd_rows[0]], bd_now, 2)) == 1
+   and sum(b[k] for b in bd_snap.hour_buckets([bd_rows[0]], bd_now, 2) for k in ('bs', 'bp')) == 0 and bd_snap.top_mix([bd_rows[0]])['asns'][0][7:] == [0, 1])
+ok('a pre-2026.12.01 closed-day cell keeps no half split: folded rows only add the outcome classes (ingest) and the snapshot drops the keys',
+   "had_kinds = 'u' in old" in open(os.path.join(IL_ROOT, 'analyzer', 'ingest.py')).read()
+   and "if 'u' not in cells[bucket['t']]:" in open(os.path.join(IL_ROOT, 'analyzer', 'snapshot.py')).read())
 
 print('PASS %d  FAIL %d  SKIP %d' % (PASS, FAIL, SKIP))
 sys.exit(0 if FAIL == 0 else 1)

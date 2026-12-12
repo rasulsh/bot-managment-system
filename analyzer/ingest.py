@@ -514,8 +514,9 @@ def _prune(p, state, now, rowstore_hours, ingest_days, excl=None):
                 cells = summary.setdefault('cells', {})
                 old = cells.get(str(hour * HOUR))
                 if old:                     # rows of this hour that arrived after it was folded: the counts add up
+                    had_kinds = 'u' in old      # a cell folded before 2026.12.01 has no people / unverified / bots split: it does not get half of one
                     for k, v in bucket.items():
-                        if k != 't':
+                        if k != 't' and (had_kinds or k not in snapshot_mod.KINDS):
                             old[k] = old.get(k, 0) + v
                 else:
                     cells[str(hour * HOUR)] = bucket

@@ -729,7 +729,7 @@ Replacing the symlink with an `.htaccess` rewrite was tested on Apache 2.4 with 
 ## Observe tokens and the challenge share (2026.11.43)
 
 - **Settings -> Tokens and challenge behaviour -> Issue observe tokens while challenges are not enforced** (`challenge.observe_tokens`, default off): a token-less page view the guard lets through without its challenge gets a device-only token (`tok=o`), so device budgets, ml / reputation / classifier verdicts and the analyzer's sessions work in monitor mode. It never passes a challenge.
-- **Settings -> Enforcement -> Challenge share (%)** (`challenge.pct`, 0-100, default 100): the share of visitors the guard's own challenge (and the headless CAPTCHA escalation) is served to while `enforce.challenge` is on; the rest are logged `SH_CANARY` (would act). Rules, IP lists and overrides are not affected.
+- **Settings -> Enforcement -> Challenge share (%)** (`challenge.pct`, 0-100, default 100): the share of visitors the guard's own challenge (and the headless CAPTCHA escalation) is served to while `enforce.challenge` is on; the rest are logged `SH_CANARY` (unverified on the dashboard, not "would act"; 2026.12.01). Rules, IP lists and overrides are not affected.
 - **Dashboard:** Protection state shows "challenge N %" and "observe tokens on" (both link to the field); the Requests tile shows the share of requests with a real / observe / no token; the funnel notes that it counts the served share. Logs and Live show `tok` = *observe token* and the reason *Challenge share: outside*.
 
 ## The classifier on the Models page (2026.11.44)
