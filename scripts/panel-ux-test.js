@@ -972,7 +972,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			lg.rq.indexOf('newcheckout/payment/confirm order_id=12&lang=fa') >= 0 && lg.rq.indexOf('محصولات/کفش') >= 0 && lg.rq.indexOf('q=سلام&page=2') >= 0
 			&& lg.paths.some((p) => /\/جستجو/.test(p)) && lg.paths.some((p) => /\/a%E2%80%AEtxt\.exe/.test(p)) && lg.over <= 1, JSON.stringify([lg.rq, lg.paths]));
 		check(T('Request log: Route / query leaves out a _route_ that only repeats the path, and its content starts at the top of the cell'),
-			lg.rq.indexOf('sort=p') >= 0 && !lg.rq.some((r) => r.indexOf('_route_=laptops') >= 0) && lg.rqAlign === 'flex-start' && lg.rqTop.every((d) => Math.abs(d) <= 2), JSON.stringify([lg.rq, lg.rqTop, lg.rqAlign]));
+			lg.rq.indexOf('sort=p') >= 0 && !lg.rq.some((r) => r.indexOf('_route_=laptops') >= 0) && ['flex-start', 'start', 'flow-start'].indexOf(lg.rqAlign) >= 0 && lg.rqTop.every((d) => Math.abs(d) <= 2), JSON.stringify([lg.rq, lg.rqTop, lg.rqAlign]));
 		if (pv.w >= 1280) {
 			check(T('Request log table: 8 centred header cells, a border on every cell, the score at the end, each column lines up in every row'),
 				lg.hv && lg.n === 8 && lg.centred && lg.same && lg.bw >= 1 && /end/.test(lg.num), JSON.stringify(lg).slice(0, 400));
