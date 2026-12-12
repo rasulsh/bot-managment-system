@@ -2,6 +2,12 @@
 
 What changed in each release and what to do about it. Newest first.
 
+## Bots stopped / let through per network, crawlers by name (2026.12.02)
+
+* **What changed:** *Where requests come from* splits each network's bots into *bots stopped* (red) and *bots let through* (orange), with the legend of the per-hour chart. *Biggest bots today* groups a verified crawler (`botv` `ok`) by its crawler name ("Googlebot", "bingbot") before the browser family, also when the logged User-Agent (cut to 120 characters) lost the name.
+* **Unchanged:** config keys, routes, log fields, reason codes, the guard and the 2026.12.01 bot definition. The snapshot adds a 10th number (bots stopped) to each `dash.top` entry; the analyzer's row store keeps the row's `bot` field. An older snapshot is read as before.
+* **Upgrade:** just update; the bars change at the next dashboard refresh, and verified crawlers stored before the update keep their old family until they leave the 24-hour window. **Rollback:** Update page *Roll back* to 2026.12.01.
+
 ## One definition of a bot on the dashboard (2026.12.01)
 
 * **What changed:** the dashboard counts a request as a bot only when it carries a signal (a rule or IP list in either mode, the score block, the rate limit, a failed check, the escalation, the honeypot, a verified crawler). A request whose only reason is the guard's own browser check (no token yet, also outside the browser-check share, `SH_CANARY`) is **unverified**, a separate number. `SH_CANARY` alone no longer counts as "would be stopped": the *Would be stopped* tile, the Logs filter `wa=yes` and the Live "test mode" class drop those rows (`wa=no_token` now matches them). Details tiles show their numbers again; the *Browser-checked* solve rate is the funnel's (visitors); the Models card shows the bot model's candidate and next training.

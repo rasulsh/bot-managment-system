@@ -3928,7 +3928,7 @@ for dv_i in range(300):
 ok('funnel: for any input (300 random logs) passed <= solved <= served and failed <= served, per level', dv_mono)
 dv_t = dv_d['top']
 ok('top lists: every outcome counted (not only served ones), with the outcome mix per entry, an AS number as text, an empty value skipped',
-   dv_t['ips'][0][:2] == ['2.2.2.2', 3] and dv_t['ips'][0][2:7] == [1, 1, 0, 0, 1] and dv_t['asns'] == [['123', 1, 1, 0, 0, 0, 0, 0, 0]] and dv_t['countries'] == [['IR', 1, 1, 0, 0, 0, 0, 0, 0]]
+   dv_t['ips'][0][:2] == ['2.2.2.2', 3] and dv_t['ips'][0][2:7] == [1, 1, 0, 0, 1] and dv_t['asns'] == [['123', 1, 1, 0, 0, 0, 0, 0, 0, 0]] and dv_t['countries'] == [['IR', 1, 1, 0, 0, 0, 0, 0, 0, 0]]
    and all(k in dv_t for k in ('ips', 'devices', 'uas', 'paths', 'countries', 'asns')))
 ok('top lists: at most 10 entries per list', len(dv_snap.top_mix([{'ts': 1, 'act': 'allow', 'ip': '9.9.9.%d' % i} for i in range(40)])['ips']) == 10)
 ok('the whole block is JSON-serialisable and small (an empty install is well under 64 KiB)', len(json.dumps(dv_snap.build_dash([], [], dv_now))) < 65536 and json.loads(json.dumps(dv_d))['v'] == 1)
@@ -4815,7 +4815,7 @@ ok('bot family: the value of the rule that matched the row wins over everything 
 bf_rows = [dict(ua=CH, act='403', ip='198.51.100.%d' % i, asn=24940) for i in range(5)] + \
           [dict(ua=CH, act='allow', rs=['SH_IPL_BLOCK:dc'], ip='198.51.100.9', asn=24940),
            dict(ua='python-requests/2.31', act='challenge', cap='show', ip='203.0.113.1', asn=16276),
-           dict(ua='Mozilla/5.0 (compatible; Googlebot/2.1)', act='allow', bot='google', botv='ok', ip='66.249.66.1', asn=15169),
+           dict(ua='Mozilla/5.0 (compatible; Googlebot/2.1)', act='allow', bot='googlebot', botv='ok', ip='66.249.66.1', asn=15169),
            dict(ua='Mozilla/5.0 (Windows NT 10.0) Firefox/121.0', act='allow', ip='192.0.2.1')]        # a plain allowed request: not a bot row
 bf_f = bf_snap.families(bf_rows)
 ok('families: grouped by family, sorted by requests: [name, requests, allowed, stopped, would be stopped, addresses, top AS, filter]; a plain allowed request is left out',
@@ -4858,9 +4858,9 @@ o3_rows += [dict(ip='5.6.7.8', act='allow', asn=3320, cc='DE', ts=1.0), dict(ip=
 o3_res = o3_snap.geo_resolver(o3_dir)
 o3_top = o3_snap.top_mix(o3_rows, geo=o3_res)['asns']
 ok('where requests come from: rows a block list stopped (written before the GeoIP lookup, no asn) count under their network; a row the guard looked up keeps its value',
-   o3_top[0][0] == '24940' and o3_top[0][1] == 37 and o3_top[0][4] == 37 and o3_top[0][7] == 37 and ['3320', 1, 1, 0, 0, 0, 0, 0, 0] in o3_top and len(o3_top) == 2)
+   o3_top[0][0] == '24940' and o3_top[0][1] == 37 and o3_top[0][4] == 37 and o3_top[0][7] == 37 and ['3320', 1, 1, 0, 0, 0, 0, 0, 0, 0] in o3_top and len(o3_top) == 2)
 ok('...without a compiled ASN file nothing is looked up (the old counts), and an unreadable address is skipped',
-   o3_snap.geo_resolver(tempfile.mkdtemp()) is None and o3_snap.top_mix(o3_rows)['asns'] == [['3320', 1, 1, 0, 0, 0, 0, 0, 0]]
+   o3_snap.geo_resolver(tempfile.mkdtemp()) is None and o3_snap.top_mix(o3_rows)['asns'] == [['3320', 1, 1, 0, 0, 0, 0, 0, 0, 0]]
    and o3_res('asn', 'not-an-ip') is None and o3_res('cc', '1.2.3.4') is None)
 shutil.rmtree(o3_dir, ignore_errors=True)
 
@@ -4936,10 +4936,44 @@ ok('kpi "would be stopped": the 40 scraper rows, not the 900 token-less visitors
    bd_k['would_act'] == 40 and bd_k['no_token'] == 900)
 ok('one token-less request with no other signal is not a bot anywhere: families, buckets, networks',
    bd_snap.families([bd_rows[0]]) == [] and sum(b['u'] for b in bd_snap.hour_buckets([bd_rows[0]], bd_now, 2)) == 1
-   and sum(b[k] for b in bd_snap.hour_buckets([bd_rows[0]], bd_now, 2) for k in ('bs', 'bp')) == 0 and bd_snap.top_mix([bd_rows[0]])['asns'][0][7:] == [0, 1])
+   and sum(b[k] for b in bd_snap.hour_buckets([bd_rows[0]], bd_now, 2) for k in ('bs', 'bp')) == 0 and bd_snap.top_mix([bd_rows[0]])['asns'][0][7:] == [0, 1, 0])
 ok('a pre-2026.12.01 closed-day cell keeps no half split: folded rows only add the outcome classes (ingest) and the snapshot drops the keys',
    "had_kinds = 'u' in old" in open(os.path.join(IL_ROOT, 'analyzer', 'ingest.py')).read()
    and "if 'u' not in cells[bucket['t']]:" in open(os.path.join(IL_ROOT, 'analyzer', 'snapshot.py')).read())
+
+# ---------------------------------------------------------------- 2026.12.02: networks split stopped / let through, verified crawlers by name
+section('Dashboard: bots stopped / let through per network, verified crawlers named first')
+cn_snap = bd_snap
+cn_gsp = ('Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.7499.0 '
+          'Mobile Safari/537.36 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)')
+cn_cut = cn_gsp[:120]                         # what the guard logs (gv_cut 120): the crawler name is gone
+cn_bing = ('Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm) '
+           'Chrome/116.0.1938.76 Safari/537.36')[:120]
+ok('the logged Googlebot Smartphone User-Agent (cut to 120 characters) no longer holds "Googlebot" and alone groups as Chrome on Android',
+   'googlebot' not in cn_cut.lower() and cn_snap.bot_family(cn_cut)[0] == 'Chrome 158 on Android')
+cn_rows = ([dict(ua=cn_cut, act='allow_bot', bot='googlebot', botv='ok', ip='66.249.66.%d' % i, asn=15169) for i in range(4)]
+           + [dict(ua=cn_bing, act='allow_bot', bot='bingbot', botv='ok', ip='157.55.39.1', asn=8075)]
+           + [dict(ua=cn_cut, act='403', bot='googlebot', botv='bad', rs=['BOT_FAKE'], ip='203.0.113.7', asn=16276)])
+cn_f = dict((f[0], f) for f in cn_snap.families(cn_rows))
+ok('families: a verified Googlebot Smartphone row is "Googlebot" (the row\'s known_bots name), not "Chrome 158 on Android"; its filter is empty (the name is not in the logged text)',
+   cn_f.get('Googlebot', [None, 0])[1] == 4 and cn_f['Googlebot'][2] == 4 and cn_f['Googlebot'][6] == 15169 and cn_f['Googlebot'][7] == '')
+ok('families: a verified bingbot is "bingbot", filtered by "bingbot"', cn_f.get('bingbot', [None, 0])[1] == 1 and cn_f['bingbot'][7] == 'bingbot')
+ok('families: a refuted claim (botv bad) is not named after the crawler: it keeps the browser family',
+   cn_f.get('Chrome 158 on Android', [None, 0])[1] == 1 and cn_f['Chrome 158 on Android'][3] == 1)
+ok('verified_crawler: only botv ok; known names in their own spelling; another known_bots value as the User-Agent spells it, else as logged',
+   cn_snap.verified_crawler(dict(bot='googlebot', botv='ok')) == 'Googlebot' and cn_snap.verified_crawler(dict(bot='googlebot')) == ''
+   and cn_snap.verified_crawler(dict(bot='googlebot', botv='bad')) == '' and cn_snap.verified_crawler(dict(botv='ok')) == ''
+   and cn_snap.verified_crawler(dict(bot='yandexbot', botv='ok', ua='Mozilla/5.0 (compatible; YandexBot/3.0)')) == 'YandexBot'
+   and cn_snap.verified_crawler(dict(bot='yandexbot', botv='ok', ua='x')) == 'yandexbot')
+ok('bot_family: the verified crawler name goes before a rule value and the browser family',
+   cn_snap.bot_family(cn_cut, {'r1': ['Android']}, ['r1'], 'Googlebot') == ('Googlebot', '')
+   and cn_snap.bot_family(cn_gsp, None, None, 'Googlebot') == ('Googlebot', 'Googlebot') and cn_snap.bot_family(cn_cut, {'r1': ['Android']}, ['r1'])[0] == 'Android')
+ok('the row store keeps bot (the known_bots name), so the snapshot built from stored rows sees it', 'bot' in cs_ingest.ROW_FIELDS)
+cn_net = dict((r[0], r) for r in cn_snap.top_mix(cn_rows)['asns'])
+ok('where requests come from: 10 numbers per entry; Google LLC (all verified, allowed) is 4 bots, 0 stopped; the refuted claim is 1 bot, 1 stopped',
+   cn_net['15169'] == ['15169', 4, 4, 0, 0, 0, 0, 4, 0, 0] and cn_net['16276'][7] == 1 and cn_net['16276'][9] == 1 and len(cn_net['8075']) == 10)
+ok('...bots stopped per network add up to the hourly buckets\' "bs" (the same definition), let through to "bp"',
+   sum(r[9] for r in bd_snap.top_mix(bd_rows)['asns']) == bd_sum['bs'] and sum(r[7] - r[9] for r in bd_snap.top_mix(bd_rows)['asns']) == bd_sum['bp'])
 
 print('PASS %d  FAIL %d  SKIP %d' % (PASS, FAIL, SKIP))
 sys.exit(0 if FAIL == 0 else 1)

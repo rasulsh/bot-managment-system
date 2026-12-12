@@ -4,6 +4,16 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.02
+
+Dashboard display fix ([docs/15-DASHBOARD.md](docs/15-DASHBOARD.md), [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md#bots-stopped--let-through-per-network-crawlers-by-name-20261202)). Labels and display only: config keys, routes, log fields, reason codes, the guard and the bot definition of 2026.12.01 are unchanged.
+
+- **Where requests come from:** each network's bar splits its bots into **bots stopped** (red) and **bots let through** (orange), the colours and the legend of *People and bots, per hour*, and the line under it reads "N people · N unverified · N bots stopped · N bots let through". Allowed verified crawlers (Google LLC AS15169: 4,404 bots, all allowed) were one red bar and looked stopped. Stopped means the same as the chart's red layer (blocked, rate-limited or served a check).
+- **Biggest bots today:** a **verified** crawler (it matched `known_bots` and reverse DNS confirmed it, `botv` `ok`) is grouped by its crawler name first ("Googlebot", "bingbot"), before rule values and the browser / system family. The guard logs the User-Agent cut to 120 characters, so a Googlebot Smartphone request (a Chrome on Android string followed by "compatible; Googlebot/2.1") lost the name and was grouped as "Chrome 158 on Android / Google LLC"; the name now comes from the row's `bot` field (the `known_bots` value the guard matched). A refuted claim (`botv` `bad`) keeps its browser family. When the logged User-Agent no longer holds the name, the family's *Details* link opens the Request log without a User-Agent filter.
+- **Snapshot data:** each `dash.top` entry adds a 10th number, bots stopped (let through = bots - stopped). The analyzer's row store keeps `bot` (rows stored before the update lack it; they age out within 24 hours). An older snapshot is read as before: a 9-number entry takes the stopped requests less the unverified ones as bots stopped.
+- **Backend files:** `analyzer/snapshot.py` (`top_mix`, `verified_crawler`, `bot_family`, `families`), `analyzer/ingest.py` (`ROW_FIELDS`), `panel/dash.php` (`gp_dash_net_split`, `gp_dash_net_legend`), `panel/views/dashboard.php`, `panel/lang.php` (`dash_net_stop`, `dash_net_pass` replace `dash_net_bots`), `panel/assets/app.src.css` / `app.css` (`.gp-dnet-stop`, `.gp-dnet-pass` replace `.gp-dnet-bots`).
+- **Tests:** analyzer self-test "Dashboard: bots stopped / let through per network, verified crawlers named first" (the cut Googlebot Smartphone User-Agent, bingbot, a refuted claim, the 10-number entries and their sums against the hourly buckets); panel self-test "2026.12.02" (the split, the text, the bar widths and label, the legend, the colours in both CSS files, a "Googlebot" family).
+
 ## 2026.12.01
 
 Dashboard review (Dec 12): one definition of a bot, and the numbers that did not add up ([docs/15-DASHBOARD.md](docs/15-DASHBOARD.md), [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md#one-definition-of-a-bot-on-the-dashboard-20261201)). Config keys, routes, log fields and reason codes are unchanged; the guard is unchanged.
