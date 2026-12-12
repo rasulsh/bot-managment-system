@@ -1062,7 +1062,8 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
 .gp-dnet-n { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
 .gp-dnet-bar { display: flex; height: 10px; overflow: hidden; border-radius: 999px; background: rgb(var(--gp-sunken)); }
 .gp-dnet-people { background: rgb(var(--gp-chart-people)); }
-.gp-dnet-bots { background: rgb(var(--gp-chart-bot-stop)); }
+.gp-dnet-stop { background: rgb(var(--gp-chart-bot-stop)); }               /* bots stopped: red, as .gp-pc-stop in the per-hour chart */
+.gp-dnet-pass { background: rgb(var(--gp-chart-bot-pass)); }               /* bots let through (verified crawlers, allowed bots): orange, as .gp-pc-pass */
 .gp-dnet-unv { background: rgb(var(--gp-chart-neutral)); }
 .gp-dnet-kind[data-kind="mobile"] { background: rgb(var(--gp-chart-people) / .12); color: rgb(var(--gp-ink)); border-color: rgb(var(--gp-chart-people) / .35); }
 .gp-dnet-kind[data-kind="datacentre"] { background: rgb(var(--gp-warn-bg)); color: rgb(var(--gp-warn-fg)); }

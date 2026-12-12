@@ -7459,13 +7459,13 @@ t_ok('summary sentence: "About 1 in 23 came from bots (60)", then the unverified
 t_ok('a bucket written before 2026.12.01 (no u / bs / bp) is read the old way; a new one by its split; a network entry likewise',
 	gp_dash_bucket_split(array('n' => 10, 'a' => 6, 'c' => 1, 'p' => 0, 'b' => 1, 'r' => 1, 'm' => 1)) === array(6, 0, 1, 3)
 	&& gp_dash_bucket_split(array('n' => 10, 'a' => 9, 'm' => 0, 'u' => 7, 'bs' => 1, 'bp' => 0)) === array(2, 7, 0, 1)
-	&& gp_dash_net_split(array('1', 10, 4, 3, 2, 1, 0)) === array(4, 0, 6) && gp_dash_net_split(array('1', 10, 4, 3, 2, 1, 0, 2, 5)) === array(3, 5, 2));
+	&& gp_dash_net_split(array('1', 10, 4, 3, 2, 1, 0)) === array(4, 0, 6, 0) && gp_dash_net_split(array('1', 10, 4, 3, 2, 1, 0, 2, 5)) === array(3, 5, 1, 1));
 list($bd_h, $bd_e) = $jh_render('dashboard', array('snapshot' => $bd_snap));
 t_ok('dashboard: the "From bots" card shows 60 (4 % of all requests) and "1,000 unverified (74 %), not counted as bots" with its explanation',
 	!$bd_e && preg_match('~data-card="bots".*?<p class="gp-dcard4-value">60 <span class="gp-dcard4-share">4 % of all requests</span>~s', $bd_h) === 1
 	&& strpos($bd_h, 'data-dash="unverified">1,000 unverified (74 %), not counted as bots') !== false && strpos($bd_h, 'A missing browser-check token alone is NOT a reason') !== false);
 t_ok('dashboard: "Where requests come from" splits MCI into 300 people, 1,000 unverified and 0 bots (it said 1,300 - people = bots)',
-	preg_match('~data-asn="197207".*?data-dash="net-split">300 people · 1,000 unverified · 0 bots<~s', $bd_h) === 1 && strpos($bd_h, 'class="gp-dnet-unv"') !== false);
+	preg_match('~data-asn="197207".*?data-dash="net-split">300 people · 1,000 unverified · 0 bots stopped · 0 bots let through<~s', $bd_h) === 1 && strpos($bd_h, 'class="gp-dnet-unv"') !== false);
 t_ok('dashboard: the chart has an Unverified layer and legend entry, and "Show the numbers" an Unverified column',
 	strpos($bd_h, 'data-people="100" data-unv="500" data-pass="40" data-stop="20"') !== false && strpos($bd_h, 'gp-pc-sw-unv') !== false && strpos($bd_h, '<th class="gp-num">Unverified</th>') !== false);
 t_ok('dashboard: the Details tiles print their numbers (Requests 1,360, Blocked 10, Rate-limited 2), never "Total in the cards above"',
@@ -7518,6 +7518,36 @@ t_ok('Route / query: the Request log cell starts at the top (flex-start) and the
 	&& strpos((string)file_get_contents(__DIR__ . '/../panel/views/live.php'), "urlShow(kv.slice(0, eq)) === '_route_'") !== false);
 t_ok('the release ZIP size is a soft warning (CLAUDE.md, docs/ui-roadmap.md): the updater takes 30 MB, 2 MB is PHP\'s default upload limit',
 	strpos((string)file_get_contents(__DIR__ . '/../CLAUDE.md'), '**soft warning**') !== false && strpos((string)file_get_contents(__DIR__ . '/../docs/ui-roadmap.md'), 'Soft warning, not a rule') !== false);
+
+// ---------------------------------------------------------------- 2026.12.02: "Where requests come from" splits bots into stopped / let through
+echo "\n-- 2026.12.02: networks: bots stopped (red) and bots let through (orange), the per-hour chart legend\n";
+t_ok('network split: a 10-field entry (bots stopped last) gives people, unverified, bots stopped, bots let through; let through = bots - stopped; nothing below zero',
+	gp_dash_net_split(array('15169', 4404, 4404, 0, 0, 0, 0, 4404, 0, 0)) === array(0, 0, 0, 4404)
+	&& gp_dash_net_split(array('16276', 100, 10, 30, 40, 0, 20, 80, 10, 50)) === array(10, 10, 50, 30)
+	&& gp_dash_net_split(array('1', 5, 0, 0, 0, 0, 0, 2, 0, 9)) === array(3, 0, 2, 0));
+$cn_snap = $bd_snap;
+$cn_snap['dash']['top']['asns'] = array(array('15169', 4404, 4404, 0, 0, 0, 0, 4404, 0, 0), array('16276', 100, 10, 30, 40, 0, 20, 80, 10, 50));
+list($cn_h, $cn_e) = $jh_render('dashboard', array('snapshot' => $cn_snap));
+t_ok('dashboard: Google LLC (4,404 allowed verified crawlers) reads "0 people · 0 unverified · 0 bots stopped · 4,404 bots let through", an all-orange bar',
+	!$cn_e && preg_match('~data-asn="15169".*?<span class="gp-dnet-stop" style="width:0.00%"></span><span class="gp-dnet-pass" style="width:100.00%"></span>.*?data-dash="net-split">0 people · 0 unverified · 0 bots stopped · 4,404 bots let through<~s', $cn_h) === 1);
+t_ok('dashboard: a data-centre network: "10 people · 10 unverified · 50 bots stopped · 30 bots let through", red 50 % and orange 30 %; the bar\'s label says the same',
+	preg_match('~data-asn="16276".*?aria-label="People vs bots: 10 people, 10 unverified, 50 bots stopped, 30 bots let through"><span class="gp-dnet-people" style="width:10.00%"></span><span class="gp-dnet-unv" style="width:10.00%"></span><span class="gp-dnet-stop" style="width:50.00%"></span><span class="gp-dnet-pass" style="width:30.00%"></span>.*?data-dash="net-split">10 people · 10 unverified · 50 bots stopped · 30 bots let through<~s', $cn_h) === 1
+	&& strpos($cn_h, 'gp-dnet-bots') === false);
+t_ok('dashboard: the networks card has the per-hour chart\'s legend (People, Unverified, Bots let through, Bots stopped; the same swatches)',
+	preg_match('~id="dash-networks".*?<ul class="gp-dlegend gp-pc-legend gp-dnet-legend" data-dash="net-legend"><li><span class="gp-dlegend-sw gp-pc-sw-people"></span>People</li><li><span class="gp-dlegend-sw gp-pc-sw-unv"></span>Unverified</li><li><span class="gp-dlegend-sw gp-pc-sw-pass"></span>Bots let through</li><li><span class="gp-dlegend-sw gp-pc-sw-stop"></span>Bots stopped</li></ul>~s', $cn_h) === 1,
+	gp_dash_net_legend());
+$cn_css = file_get_contents(__DIR__ . '/../panel/assets/app.src.css');
+$cn_min = file_get_contents(__DIR__ . '/../panel/assets/app.css');
+t_ok('colours: bots stopped is the chart\'s red (--gp-chart-bot-stop), bots let through its orange (--gp-chart-bot-pass), in the source and the built CSS',
+	strpos($cn_css, '.gp-dnet-stop { background: rgb(var(--gp-chart-bot-stop)); }') !== false && strpos($cn_css, '.gp-dnet-pass { background: rgb(var(--gp-chart-bot-pass)); }') !== false
+	&& strpos($cn_css, '.gp-pc-sw-stop { background: rgb(var(--gp-chart-bot-stop)); }') !== false && strpos($cn_css, '.gp-pc-sw-pass { background: rgb(var(--gp-chart-bot-pass)); }') !== false
+	&& strpos($cn_min, '.gp-dnet-stop{background:rgb(var(--gp-chart-bot-stop))}') !== false && strpos($cn_min, '.gp-dnet-pass{background:rgb(var(--gp-chart-bot-pass))}') !== false
+	&& strpos($cn_min, 'gp-dnet-bots') === false);
+$cn_snap['dash']['families'] = array(array('Googlebot', 4404, 4404, 0, 0, 37, 15169, ''));
+list($cn_fh, $cn_fe) = $jh_render('dashboard', array('snapshot' => $cn_snap));
+t_ok('biggest bots: a verified crawler family "Googlebot" (empty filter: the logged User-Agent was cut before the name) is shown by its name, its link opens the Request log',
+	!$cn_fe && preg_match('~data-dash="families">.*?Googlebot~s', $cn_fh) === 1 && strpos($cn_fh, 'Chrome 158 on Android') === false
+	&& gp_dash_family_link(array('Googlebot', 1, 1, 0, 0, 1, 15169, '')) === 'index.php?r=logs');
 
 echo "PASS " . $GP_PASS . "  FAIL " . $GP_FAIL . "  SKIP " . $GP_SKIP . "\n";
 exit($GP_FAIL === 0 ? 0 : 1);

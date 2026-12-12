@@ -245,16 +245,26 @@ function gp_dash_bucket_split(array $b) {
 	return array((int)($b['a'] ?? 0), 0, (int)($b['m'] ?? 0), (int)($b['b'] ?? 0) + (int)($b['r'] ?? 0) + (int)($b['c'] ?? 0) + (int)($b['p'] ?? 0));
 }
 
-// One "Where requests come from" entry (top_mix: [key, n, a, c, b, r, m, bots, unverified]) as array(people, unverified, bots). An entry
-// written before 2026.12.01 has no bots / unverified: people = allowed, bots = the rest, as before. Pure.
+// One "Where requests come from" entry (top_mix: [key, n, a, c, b, r, m, bots, unverified, bots stopped]) as array(people, unverified,
+// bots stopped, bots let through): the same four parts, colours and words as the "People and bots, per hour" chart (2026.12.02). An entry
+// of 2026.12.01 (9 fields) has no bots stopped: the stopped requests (c + b + r) less the unverified ones (a challenge is stopped), at most
+// the bots. An entry written before 2026.12.01 has no bots / unverified: people = allowed, bots stopped = c + b + r, let through = m. Pure.
 function gp_dash_net_split(array $rec) {
 	$n = (int)($rec[1] ?? 0);
+	$stopped = (int)($rec[3] ?? 0) + (int)($rec[4] ?? 0) + (int)($rec[5] ?? 0);
 	if (count($rec) >= 9) {
 		$bots = (int)$rec[7]; $u = (int)$rec[8];
-		return array(max(0, $n - $bots - $u), $u, $bots);
+		$stop = count($rec) >= 10 ? (int)$rec[9] : max(0, $stopped - $u);
+		$stop = min(max(0, $stop), max(0, $bots));
+		return array(max(0, $n - $bots - $u), $u, $stop, max(0, $bots - $stop));
 	}
 	$pp = (int)($rec[2] ?? 0);
-	return array($pp, 0, max(0, $n - $pp));
+	return array($pp, 0, $stopped, max(0, $n - $pp - $stopped));
+}
+
+// The legend of the "Where requests come from" bars: the swatches and words of the per-hour chart legend (gp_dash_people_legend). Pure.
+function gp_dash_net_legend() {
+	return str_replace('<ul class="gp-dlegend gp-pc-legend">', '<ul class="gp-dlegend gp-pc-legend gp-dnet-legend" data-dash="net-legend">', gp_dash_people_legend(false, false));
 }
 
 // The 24 h numbers of the four cards and the summary sentence, from the snapshot. Pure.

@@ -545,8 +545,10 @@ def geo_resolver(geo_dir=None, max_cache=50000):
 
 
 def top_mix(rows, n=10, geo=None):
-    """Top lists over one window with the outcome mix per entry: [key, requests, a, c(+captcha), b, r, m, bots, unverified]. Pure apart from geo.
-    bots / unverified (2026.12.01): wouldact.traffic_kind, the dashboard's one definition; people = requests - bots - unverified.
+    """Top lists over one window with the outcome mix per entry: [key, requests, a, c(+captcha), b, r, m, bots, unverified, bots stopped].
+    Pure apart from geo. bots / unverified (2026.12.01): wouldact.traffic_kind, the dashboard's one definition; people = requests - bots -
+    unverified. bots stopped (2026.12.02): the bots whose outcome is in STOPPED_CLASSES, as in the hourly buckets' 'bs'; bots let through =
+    bots - bots stopped ('bp').
     geo (geo_resolver): a row WITHOUT the cc / asn key (no lookup ran: a block-list stop) is counted under its looked-up value, so the
     traffic a list stopped shows in its network and country (2026.11.47). A row with the key keeps what the guard wrote."""
     tables = dict((name, {}) for name, _ in TOP_KINDS)
@@ -567,12 +569,14 @@ def top_mix(rows, n=10, geo=None):
             if val not in tab:
                 if len(tab) >= 5000:
                     continue
-                tab[val] = [0, 0, 0, 0, 0, 0, 0, 0]
+                tab[val] = [0, 0, 0, 0, 0, 0, 0, 0, 0]
             rec = tab[val]
             rec[0] += 1
             rec[{'a': 1, 'c': 2, 'p': 2, 'b': 3, 'r': 4, 'm': 5}[cls]] += 1
             if kind == 'bot':
                 rec[6] += 1
+                if cls in STOPPED_CLASSES:
+                    rec[8] += 1
             elif kind == 'unverified':
                 rec[7] += 1
     return dict((name, [[k] + v for k, v in sorted(tab.items(), key=lambda kv: (-kv[1][0], kv[0]))[:n]])
@@ -580,7 +584,8 @@ def top_mix(rows, n=10, geo=None):
 
 
 # ---------------------------------------------------------------------------- bot families (2026.11.46, "Biggest bots today")
-# A family is what a person would call the bot: the rule value its User-Agent matched (TilnoAgent), a known tool or crawler name
+# A family is what a person would call the bot: a verified crawler's name (Googlebot, bingbot; 2026.12.02, even when the logged
+# User-Agent was cut before it), the rule value its User-Agent matched (TilnoAgent), a known tool or crawler name
 # (curl, Googlebot), the product name a non-browser User-Agent starts with (ItechoPriceUpdater/2.1 -> ItechoPriceUpdater), and
 # otherwise the browser, its major version and the system ("Chrome 120 on Windows"). Raw User-Agents are not grouped by their text.
 
@@ -595,15 +600,37 @@ _SYSTEMS = (('Android', 'Android'), ('iPhone', 'iOS'), ('iPad', 'iPadOS'), ('Win
             ('CrOS', 'ChromeOS'), ('Linux', 'Linux'))
 FAMILY_TOP = 12
 FAMILY_IP_CAP = 5000
+# How the dashboard writes the crawler names of guard/config.php known_bots (the guard logs the lowercase value it matched, field 'bot').
+# A name not listed here is shown as the User-Agent spells it, or else as logged.
+CRAWLER_NAMES = {'googlebot': 'Googlebot', 'adsbot-google': 'AdsBot-Google', 'mediapartners-google': 'Mediapartners-Google',
+                 'google-inspectiontool': 'Google-InspectionTool', 'storebot-google': 'Storebot-Google', 'googleother': 'GoogleOther',
+                 'bingbot': 'bingbot', 'adidxbot': 'adidxbot', 'bingpreview': 'BingPreview'}
 
 
-def bot_family(ua, rule_tokens=None, rule_hits=None):
+def verified_crawler(row):
+    """The crawler name of a VERIFIED known bot (the guard matched known_bots, field 'bot', and reverse DNS confirmed it, botv 'ok'), or ''.
+    The guard logs the User-Agent cut to 120 characters, and a long crawler User-Agent (Googlebot Smartphone: a Chrome on Android string
+    followed by "compatible; Googlebot/2.1") loses its crawler name there; the 'bot' field keeps it (2026.12.02). Pure."""
+    if str(row.get('botv') or '') != 'ok':
+        return ''
+    bot = str(row.get('bot') or '').strip().lower()
+    if not bot or bot in CRAWLER_NAMES:
+        return CRAWLER_NAMES.get(bot, '')
+    ua = str(row.get('ua') or '')
+    at = ua.lower().find(bot)
+    return ua[at:at + len(bot)] if at >= 0 else bot
+
+
+def bot_family(ua, rule_tokens=None, rule_hits=None, crawler=''):
     """(family name, log filter text) for one User-Agent. rule_tokens: {rule id: [values]}; rule_hits: the rule ids of the row
-    (their values are tried first). Pure."""
+    (their values are tried first). crawler (verified_crawler): a verified crawler is named by its crawler name before anything
+    else (2026.12.02); the filter text is the name when the logged User-Agent still holds it, else empty. Pure."""
     ua = str(ua or '').strip()
+    low = ua.lower()
+    if crawler:
+        return crawler, (crawler if crawler.lower() in low else '')
     if not ua:
         return '(no browser name)', ''
-    low = ua.lower()
     tokens = rule_tokens or {}
     order = list(rule_hits or []) + [k for k in sorted(tokens) if k not in (rule_hits or [])]
     for rid in order:
@@ -647,7 +674,7 @@ def families(rows, rule_tokens=None, n=FAMILY_TOP):
         if not wouldact_mod.bot_signal(row):
             continue
         cls = outcome_class(row)
-        name, flt = bot_family(row.get('ua'), rule_tokens, rule_ids(row))
+        name, flt = bot_family(row.get('ua'), rule_tokens, rule_ids(row), verified_crawler(row))
         rec = tab.get(name)
         if rec is None:
             if len(tab) >= 5000:
