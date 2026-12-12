@@ -332,7 +332,7 @@ UI stack (Inter is not shipped; nothing is downloaded). Status pills: Test mode 
   **Install starter set** adds 16 disabled monitor rules (python-requests, python-urllib,
   aiohttp, httpx, Go-http-client, curl/, Wget, Scrapy, HeadlessChrome, PhantomJS, node-fetch,
   axios/, okhttp, Java/, libwww-perl, empty UA). **New rule from this User-Agent** (it was *Quick block*) on a log or identity row opens
-  a pre-filled monitor rule (exact UA; a UA cut at 120 chars becomes a prefix rule). Hits come
+  a pre-filled monitor rule (exact UA; a UA cut at 512 chars, or an old row cut at 120 before 2026.12.03, becomes a prefix rule). Hits come
   from the snapshot (log-derived), never from Redis counters. The create/edit/quick-block form
   shows an **impact preview**: what the rule would have matched in the recent logs (requests,
   distinct IPs and devices, top 5 paths, requests that carried a valid token) with the scanned

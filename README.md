@@ -985,7 +985,7 @@ An IPv6 client is keyed by its `/64`.
 | Key | Meaning | Key | Meaning |
 |---|---|---|---|
 | `rid` | request id (joins outcome rows) | `ts`, `ms` | time, guard cost in ms |
-| `ip`, `ua` (120 chars), `uah` | address, User-Agent, its hash | `m`, `p`, `q` | method, path (200), query (100) |
+| `ip`, `ua` (512 chars; 120 before 2026.12.03), `uah` | address, User-Agent, its hash | `m`, `p`, `q` | method, path (200), query (100) |
 | `aj`, `nav`, `gate` | AJAX-like, navigation, must-carry-token | `tok` | `v` valid, `b` bad, `m` missing |
 | `dev` | device id | `sf`, `al`, `hc` | Sec-Fetch-Mode, has Accept-Language, header count |
 | `sc`, `esc` | static and effective score | `rs` | reasons (`UA_SCRIPT`, `RULE:<id>`, `SH_RULE:<id>`, `IPL_BLOCK:<id>`, `BOT_FAKE`, ...) |
@@ -1222,7 +1222,7 @@ Known limits: the allowed top-level folders and file types are fixed in `gp_upd_
 Full list: [docs/06-KNOWN-LIMITS.md](docs/06-KNOWN-LIMITS.md).
 
 - A client that solves the challenge pays for it and is then bounded by budgets: a patient scraper with a real browser and many addresses is slowed and made visible, not stopped.
-- Rules match the client-chosen User-Agent; the log keeps 120 characters of it.
+- Rules match the client-chosen User-Agent; the log keeps 512 characters of it (rows logged before 2026.12.03: 120).
 - Redis must be its own instance or database on `noeviction`, with an IP literal or socket as host.
 - Degraded mode switches off limits, overrides, verdicts and nonce single-use (§2.3).
 - GeoIP and ASN are guesses; unknown matches nothing; the database is only as fresh as its last compile.

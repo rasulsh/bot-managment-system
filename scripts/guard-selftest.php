@@ -326,6 +326,12 @@ t_ok('gate_post and the unverified-bot budget are tunable; trust_headers still i
 	&& gv_overlay_validate('challenge.trust_headers', true)[0] === false);
 $lr = gv_log_row(t_facts(array('method' => str_repeat('M', 500), 'sf' => str_repeat('s', 9000))), gv_state_new(), 'allow', 0, microtime(true));
 t_ok('the method and Sec-Fetch-Mode are capped in the log row', strlen($lr['m']) === 16 && strlen($lr['sf']) === 32);
+$ua_long = str_repeat('U', 600);
+$ua_short = str_repeat('u', 100);
+t_ok('2026.12.03: the User-Agent is logged up to 512 characters (a 600-char UA becomes its first 512; a 100-char UA is unchanged)',
+	gv_log_row(t_facts(array('ua' => $ua_long)), gv_state_new(), 'allow', 0, microtime(true))['ua'] === substr($ua_long, 0, 512)
+	&& gv_log_row(t_facts(array('ua' => $ua_short)), gv_state_new(), 'allow', 0, microtime(true))['ua'] === $ua_short
+	&& gv_log_row(t_facts(array('ua' => $ua_long)), gv_state_new(), 'allow', 0, microtime(true))['uah'] === substr(md5($ua_long), 0, 12));
 t_ok('trust_headers restores the old rule: only a navigation is gated',
 	gv_is_gate(t_facts(), true) === true
 	&& gv_is_gate(t_facts(array('accept' => '*/*')), true) === false

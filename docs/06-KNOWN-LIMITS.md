@@ -78,7 +78,7 @@ connection, and then skips Redis for `breaker_ttl` (5 s).
 - The log append is bounded by `log_write_timeout_ms` only while it waits for the **file lock**. A `write()` that the operating system itself stalls (a hung disk, a frozen network filesystem) cannot be interrupted from PHP; a line is one small append to the page cache, so this needs a storage failure, not just a busy disk.
 - `log_sample.exempt` below 1 drops exempt requests at random: a single payment callback may be missing from the log. Leave it at 1 when you need to reconstruct callbacks.
 - Why a finished day was not compressed on a given production host cannot be proven from the code; the rotation now reports a reason for every skipped or failed day (output, job status, `logs/.last-rotate`), see docs/07-CONFIG-REFERENCE.md, Log rotation.
-- A "Quick block" of a UA longer than 120 chars becomes a prefix rule because the log keeps 120.
+- A "Quick block" of a UA of 512 chars or more becomes a prefix rule because the log keeps 512. Rows logged before 2026.12.03 were cut at 120, so a UA of exactly 120 chars also becomes a prefix rule.
 
 ## GeoIP
 

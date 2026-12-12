@@ -2,6 +2,13 @@
 
 What changed in each release and what to do about it. Newest first.
 
+## User-Agent logged up to 512 characters (2026.12.03)
+
+* **What changed:** the guard logs the first 512 characters of a User-Agent (field `ua`) instead of 120. *Quick block* makes a prefix rule for a logged User-Agent of 512 characters or more, and for one of exactly 120 (an old cut row); otherwise an exact rule.
+* **Old rows:** rows logged before this version stay cut at 120 characters; nothing rewrites them. They leave the 24-hour dashboard window within a day, and the Request log shows them as they were logged until the log files age out.
+* **Unchanged:** rule matching (rules always used the full User-Agent), config keys, routes, reason codes, `uah`, and the log reader's byte budgets. Log rows are longer for long User-Agents.
+* **Upgrade:** just update. **Rollback:** Update page *Roll back* to 2026.12.02 (rows logged meanwhile keep their 512-character `ua`).
+
 ## Bots stopped / let through per network, crawlers by name (2026.12.02)
 
 * **What changed:** *Where requests come from* splits each network's bots into *bots stopped* (red) and *bots let through* (orange), with the legend of the per-hour chart. *Biggest bots today* groups a verified crawler (`botv` `ok`) by its crawler name ("Googlebot", "bingbot") before the browser family, also when the logged User-Agent (cut to 120 characters) lost the name.
