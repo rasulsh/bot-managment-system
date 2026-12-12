@@ -585,9 +585,10 @@ def top_mix(rows, n=10, geo=None):
 
 # ---------------------------------------------------------------------------- bot families (2026.11.46, "Biggest bots today")
 # A family is what a person would call the bot: a verified crawler's name (Googlebot, bingbot; 2026.12.02, even when the logged
-# User-Agent was cut before it), the rule value its User-Agent matched (TilnoAgent), a known tool or crawler name
-# (curl, Googlebot), the product name a non-browser User-Agent starts with (ItechoPriceUpdater/2.1 -> ItechoPriceUpdater), and
-# otherwise the browser, its major version and the system ("Chrome 120 on Windows"). Raw User-Agents are not grouped by their text.
+# User-Agent was cut before it: the log keeps 512 characters, rows logged before 2026.12.03 only 120), the rule value its User-Agent
+# matched (TilnoAgent), a known tool or crawler name (curl, Googlebot), the product name a non-browser User-Agent starts with
+# (ItechoPriceUpdater/2.1 -> ItechoPriceUpdater), and otherwise the browser, its major version and the system ("Chrome 120 on Windows").
+# Raw User-Agents are not grouped by their text.
 
 KNOWN_TOOLS = ('HeadlessChrome', 'python-requests', 'python-urllib', 'aiohttp', 'Go-http-client', 'okhttp', 'axios', 'node-fetch', 'undici',
                'libwww-perl', 'Scrapy', 'Wget', 'curl', 'PhantomJS', 'Java', 'Apache-HttpClient', 'GuzzleHttp', 'Dart', 'PostmanRuntime')
@@ -609,8 +610,9 @@ CRAWLER_NAMES = {'googlebot': 'Googlebot', 'adsbot-google': 'AdsBot-Google', 'me
 
 def verified_crawler(row):
     """The crawler name of a VERIFIED known bot (the guard matched known_bots, field 'bot', and reverse DNS confirmed it, botv 'ok'), or ''.
-    The guard logs the User-Agent cut to 120 characters, and a long crawler User-Agent (Googlebot Smartphone: a Chrome on Android string
-    followed by "compatible; Googlebot/2.1") loses its crawler name there; the 'bot' field keeps it (2026.12.02). Pure."""
+    The guard logs the User-Agent cut to 512 characters (2026.12.03; rows logged before were cut to 120). At 120 a long crawler User-Agent
+    (Googlebot Smartphone: a Chrome on Android string followed by "compatible; Googlebot/2.1") lost its crawler name; the 'bot' field
+    keeps it (2026.12.02), and stays the primary source of the name, for those old rows and for any User-Agent longer than 512. Pure."""
     if str(row.get('botv') or '') != 'ok':
         return ''
     bot = str(row.get('bot') or '').strip().lower()
