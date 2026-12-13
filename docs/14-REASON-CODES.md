@@ -33,6 +33,7 @@ A code that starts with `SH_` (for example `SH_RULE:<id>`, `SH_IPL_BLOCK:<id>`, 
 | `CANARY` | Outside the browser-check share | Browser check | The guard would have sent this visitor to a browser check, but it is outside the browser-check share (challenge.pct), so the request was let through and only logged. |
 | `CAPT_BUDGET` | CAPTCHA budget exceeded | CAPTCHA | The client is over its per-IP CAPTCHA budget; it gets a 429 instead of another CAPTCHA. |
 | `CAPT_ESC` | Escalated to CAPTCHA | CAPTCHA | The proof of work looked headless (score at or above captcha.escalate_score), so the client gets a CAPTCHA instead of a token. |
+| `CHAL_IGNORED` | Browser check ignored | CAPTCHA | This address + User-Agent was sent more than challenge.ignored_max page views without a token within challenge.ignored_window and solved no browser check, so it gets a CAPTCHA. |
 | `FEW_HDR` | Very few headers | Score signal | Fewer than five request headers; real browsers send more (+15). |
 | `HP_HIST` | Touched the honeypot before | Score signal | This client requested the hidden honeypot link earlier (+40). |
 | `NO_AL` | No Accept-Language on a page | Score signal | A page request without an Accept-Language header; browsers always send one (+15). |
@@ -47,6 +48,7 @@ A code that starts with `SH_` (for example `SH_RULE:<id>`, `SH_IPL_BLOCK:<id>`, 
 | `TEST` | Test cookie | Other | The request carried the operator test cookie (Settings, test mode); it is sent to a browser check on purpose. |
 
 `SH_CAPT_ESC` is the monitor-only form of `CAPT_ESC` (the proof of work looked headless, but CAPTCHA escalation is not enforced).
+`SH_CHAL_IGNORED` is the monitor-only form of `CHAL_IGNORED` (too many unsolved browser checks, but the visitor is outside the browser-check share, the browser check is in test mode, or no CAPTCHA can be drawn).
 
 ## Categories
 

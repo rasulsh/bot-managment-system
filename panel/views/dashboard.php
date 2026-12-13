@@ -632,8 +632,8 @@ $perms = isset($perms) && is_array($perms) ? $perms : null;
 		<div class="gp-dcard gp-dspan-6">
 			<div class="gp-dcard-title"><?= gp_e(gp_t('dash_coverage')) ?></div>
 			<p class="gp-help"><?= gp_e(gp_t('dash_coverage_sub')) ?></p>
-			<?php foreach (array('rep', 'ml', 'clf') as $k): $pc = (float)($coverage[$k] ?? 0); ?>
-			<div class="gp-dcov"><div class="gp-row-head" style="justify-content:space-between"><span class="gp-mono"><?= gp_e($k) ?></span><span class="gp-stat-val"><?= gp_num($pc, 1) ?>%</span></div>
+			<?php foreach (gp_dash_coverage_rows($coverage, is_array($cfg) ? $cfg : array()) as $cv): list($k, $pc, $sig_off) = $cv; ?>
+			<div class="gp-dcov" data-dash="cov-<?= gp_e($k) ?>"><div class="gp-row-head" style="justify-content:space-between"><span><span class="gp-mono"><?= gp_e($k) ?></span><?php if ($sig_off): ?> <span class="gp-stat-key" data-dash="cov-off"><?= gp_e(gp_t('dash_coverage_off')) ?></span><?php endif; ?></span><span class="gp-stat-val"><?= gp_num($pc, 1) ?>%</span></div>
 				<div class="gp-bar-track"><div class="gp-bar-fill<?= $pc < 20 ? ' gp-bar-fill-warn' : '' ?>" style="width:<?= number_format(max(0, min(100, $pc)), 1, '.', '') ?>%"></div></div></div>
 			<?php endforeach; ?>
 		</div>

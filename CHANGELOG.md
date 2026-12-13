@@ -4,6 +4,20 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.04
+
+The ignored check, off by default ([docs/07-CONFIG-REFERENCE.md](docs/07-CONFIG-REFERENCE.md)), and a clearer *Signal coverage* card. With `challenge.ignored_max` at 0 (the default) the guard reads, counts and logs nothing new.
+
+- **`challenge.ignored_max` / `challenge.ignored_window`** (default `0` = off / `3600` s; Settings -> Enforcement, next to *Check only N % of visitors*; suggested value 30). A client that loads more than N pages without a token from one address + User-Agent within the window, and never solves the browser check in between, is sent to a **CAPTCHA** with the new reason **`CHAL_IGNORED`**. Outside the browser-check share (`challenge.pct`), in monitor mode (`enforce.challenge` off) or where no CAPTCHA can be drawn it is only logged, as **`SH_CHAL_IGNORED`**. Example: 193.186.32.75 sent 27,315 requests in 24 h (about 100 per 5 minutes, far under `limits.ip` 1200), was served the check page almost every time and never solved it; it counted as *unverified*, not as a bot.
+  - Counted per address network + User-Agent hash (Redis key `chi:<md5>`, fixed window of `ignored_window` seconds), only for gated page navigations (GET, `Accept: text/html`, not XHR / `fetch()`) **without a valid token**; an observe token counts as no token. Another User-Agent on the same address has its own count.
+  - A token issued to that address + User-Agent (a solved proof of work or CAPTCHA) deletes the counter. A refused handshake does not.
+  - The read rides in the existing GET pipeline and the count in the existing counter pipeline: no extra round trip on the request path. The proof-of-work handshake keeps its connection open until the token decision (one `DEL` on the token path), only while the feature is on.
+  - An enforced rule, an override or the headless escalation decides first. The CAPTCHA counts against `captcha.ip_budget`, so a client that keeps ignoring it gets a 429 (`CAPT_BUDGET`).
+  - **Dashboard:** `CHAL_IGNORED` and `SH_CHAL_IGNORED` count as a **bot** (`analyzer/wouldact.py` `BOT_REASONS`, `panel/monitor.php` `gp_bot_signal`, both shared tables).
+- **Signal coverage card:** the subtitle now reads "Share of logged requests that carry each signal's verdict" (it said "Share of decisions in which each signal took part", which was wrong for a signal that is switched off). A signal that is off (`signals.reputation` / `ml` / `clf`) shows "(off, not used in scores)": with `signals.clf` off, clf verdicts are logged but `gv_effective_score` adds nothing for them (`panel/dash.php` `gp_dash_coverage_rows`).
+- **Backend files:** `guard/guard.php` (defaults, overlay whitelist, `gv_ignored_key`, `gv_ignored_on`, `gv_finish` `$close`, the read, the count, the decision, the reset), `guard/captcha.php` (reset on a CAPTCHA token), `guard/config.php`, `panel/views/settings.php`, `panel/lang.php`, `panel/reasons.php`, `panel/dash.php`, `panel/views/dashboard.php`, `scripts/gen-reason-docs.php`, `docs/14-REASON-CODES.md` (regenerated), `docs/07-CONFIG-REFERENCE.md`.
+- **Tests:** Redis self-test "2026.12.04: the ignored check" (real requests: off writes nothing; only gated token-less navigations count; a CAPTCHA with `CHAL_IGNORED` at N+1 inside the share; a mint resets, a refused handshake does not; another User-Agent on the same address is not affected; `SH_CHAL_IGNORED` only, outside the share and in monitor mode; overlay ranges). Analyzer and panel self-tests: the two reasons in the shared bot table; the coverage rows, the subtitle, the settings fields and the reason codes.
+
 ## 2026.12.02
 
 Dashboard display fix ([docs/15-DASHBOARD.md](docs/15-DASHBOARD.md), [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md#bots-stopped--let-through-per-network-crawlers-by-name-20261202)). Labels and display only: config keys, routes, log fields, reason codes, the guard and the bot definition of 2026.12.01 are unchanged.
