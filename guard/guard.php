@@ -2287,7 +2287,7 @@ function gv_run($t0) {
 	// The ignored check (challenge.ignored_max): this ip + UA was sent more than ignored_max token-less page views within
 	// ignored_window and solved none of them (a token resets the count). The page is a CAPTCHA (CHAL_IGNORED), only inside the
 	// challenge share while enforce.challenge is on and the image can be drawn; otherwise it is only logged (SH_CHAL_IGNORED).
-	// An enforced rule, an override or the escalation above keeps priority.
+	// An enforced rule or the headless escalation above decides first; an operator deny still ends in a 403 below.
 	if ($ign_cand && $ra[1] === '' && $tl !== 'c') {
 		$chi = $rv('chi');
 		if (is_numeric($chi) && (int)$chi >= (int)$cfg['challenge']['ignored_max']) {
