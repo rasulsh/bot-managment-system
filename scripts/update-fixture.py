@@ -15,7 +15,7 @@ import zipfile
 EXTS = ('.php', '.py', '.sh', '.md', '.txt', '.json', '.css', '.js', '.woff2', '.ttf', '.png', '.tpl')
 NAMES = ('.htaccess', '.gitkeep', '.gitignore', 'VERSION', 'LICENSE')
 TOP = ('guard', 'panel', 'analyzer', 'scripts', 'docs', 'geo', 'lists', 'logs', 'updates')
-LOCAL = ('panel/panel.config.php', 'panel/users.json', 'panel/audit.jsonl', 'guard/config.local.json', 'guard/rules.json', 'analyzer/snapshot.json', 'guard.off')
+LOCAL = ('guard/staff.key.php', 'panel/panel.config.php', 'panel/users.json', 'panel/audit.jsonl', 'guard/config.local.json', 'guard/rules.json', 'analyzer/snapshot.json', 'guard.off')
 SKIP_DIRS = ('.git', '.github', '__pycache__', '.ratelimit', '.venv', 'node_modules')
 DATA_DIRS = ('updates/', 'logs/', 'lists/', 'geo/')
 

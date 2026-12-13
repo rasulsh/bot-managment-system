@@ -626,6 +626,7 @@ inside the ZIP is read too and a file protected by either is skipped). On top of
 ```
 guard/config.php
 guard/config.local.json*
+guard/staff.key.php*
 guard/config-backups/
 guard/rules.json*
 guard/rules.cache.php*
@@ -725,6 +726,17 @@ Replacing the symlink with an `.htaccess` rewrite was tested on Apache 2.4 with 
 ## Where the panel keeps its data (2026.11.39)
 
 `users.json` (every account's password hash), `audit.jsonl`, `jobs-seen.json` and the sign-in counters live in **`<install>/data/panel/`** (config key `panel_data_dir`), not in `panel/`: `panel/` is the one directory that is published to the web by a symlink or a copy, so a missing server rule there would make the account store downloadable. The first request after the update copies the old files over (once; a file that already exists in the new place is never overwritten), uses the old place when the new one cannot be written, and leaves the old copies in `panel/` for a rollback until the first run of the next release removes them. The dashboard checks every 10 minutes, from the server, that `<panel URL>/users.json` and `/audit.jsonl` are not served (403 / 404 is right; a 200 that returns the file is a critical alert; a soft-404 page or no answer is not an alarm). `scripts/exposure-check.sh <URL> <panel path>` probes the same files from outside.
+
+## Staff bypass (2026.12.05)
+
+Settings -> **Staff bypass** (under Protection) shows whether the staff bypass is configured. Configured means the key file
+`guard/staff.key.php` exists and holds a key; the tab shows an 8-character fingerprint, a hash of the key and not part of
+it. The tab also has the cookie lifetime `staff.ttl` and **Rotate secret**. Rotate secret is for administrators, asks for
+confirmation and writes a new key. Every `_gvs` cookie stops working at once, until the operator's next admin page view.
+The audit records it as `staff_key_rotated`, without the value. The panel creates a missing key on its first page view after
+an install or an update (`staff_key_created`). It never shows the key: the key is not in the overlay, so neither the config
+file editor nor an overlay backup holds it. The shop side, and the one manual edit in the OpenCart admin, are described in
+[04-CMS-INTEGRATION.md](04-CMS-INTEGRATION.md#staff-bypass-shop-operators-are-never-checked-on-the-storefront-20261205).
 
 ## Observe tokens and the challenge share (2026.11.43)
 

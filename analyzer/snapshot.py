@@ -1050,7 +1050,7 @@ def incremental_inputs(cfg, now):
     excl = exclusions_mod.from_config(cfg)
 
     def shown(it):
-        return (r for r in it if not excl.hidden(r)) if excl.select else it
+        return (r for r in it if not excl.hidden(r)) if excl.active else it
     with ingest_mod.reader(cfg) as store:
         seen = list(store.rows(now - window))
         rows, hidden = exclusions_mod.split(seen, excl)
@@ -1087,7 +1087,7 @@ def assemble(cfg, inputs, now, days):
     # the funnel count the visible requests only; the rule / list readiness table counts every request. `select` lists the categories hidden.
     hidden = dict(inputs.get('hidden') or {})
     excl = exclusions_mod.from_config(cfg)
-    payload['monitor'] = {'v': 1, 'hidden': sum(hidden.values()), 'by': hidden, 'select': list(excl.select), 'window_h': days * 24}
+    payload['monitor'] = {'v': 1, 'hidden': sum(hidden.values()), 'by': hidden, 'select': list(excl.select) + (['allow'] if hidden.get('allow') and 'allow' not in excl.select else []), 'window_h': days * 24}
     ips = (payload['dash'].get('top') or {}).get('ips') or []
     payload['identify'] = identify(rows24, ips[0][0]) if ips else {}
     return payload

@@ -418,6 +418,25 @@ Machines have no browser cookie, so they would be challenged. Two routes:
 1. **By web address (best for gateways and webhooks).** In **Settings → Exemptions and honeypot**, add the address prefix (for example `/payment-callback/`) to **exempt paths**. *Risk:* an exempt path skips **everything**, including blocks; keep the list short, and end each entry with `/`.
 2. **By server address.** In **IP lists → New allow list**, add the partner's address (for example `192.0.2.10`), Monitor first, then Enforce. *Risk:* an allow list skips rules, scoring, limits and the challenge for those addresses. **Never allow-list a mobile operator's address range or a shared one** (everyone behind it would skip the guard).
 
+### Never check or rate-limit your own shop staff
+
+Operators signed in to the OpenCart admin can be exempted on the storefront too. The admin then gives them a signed cookie
+(`_gvs`), and the guard lets that browser through like an allow list: no browser check, CAPTCHA or rate limit, and nothing is
+counted on the dashboard. This takes **one manual edit**. In `admin/controller/common/header.php`, at the start of `index()`, add:
+
+```php
+		$gv_staff = '/ABSOLUTE/PATH/TO/bot-guard/guard/integrations/opencart-staff.php';
+		if ($this->user->isLogged() && is_file($gv_staff)) {
+			require_once $gv_staff;
+			gv_staff_mark($this->user->getId());
+		}
+```
+
+The full steps (OCMOD refresh, https, how to check it) are in [docs/04-CMS-INTEGRATION.md](docs/04-CMS-INTEGRATION.md#staff-bypass-shop-operators-are-never-checked-on-the-storefront-20261205).
+*Settings → Staff bypass* shows whether it is configured, sets the cookie lifetime (`staff.ttl`, 12 hours) and has **Rotate
+secret** (every operator loses the bypass until their next admin page view). *Risk:* a copied cookie skips the guard until it
+expires; rotate the secret if you suspect a leak.
+
 ### Block a list of addresses from a file
 
 1. **IP lists → New block list.** Give it a name, keep **Mode: Monitor**, and **paste or upload** a plain text file: one IPv4/IPv6 address or range (for example `198.51.100.0/24`) per line, `#` for comments. A **temporary entry**: add `# expires=2026-11-30` (valid through the end of that day, UTC) or `# expires=2026-11-30T14:30` (UTC, to the minute); the compile ignores an expired entry and removes its line, and the `worker` job (every minute) recompiles as soon as the earliest `expires=` time (stored as `next_expiry` in `lists/lists-status.json`) has passed, so an expired entry stops matching within about a minute; the nightly job is the safety net. A date that is not real refuses the line.

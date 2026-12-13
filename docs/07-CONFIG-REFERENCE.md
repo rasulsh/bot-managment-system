@@ -35,6 +35,8 @@ See [09-ADMIN-PANEL.md](09-ADMIN-PANEL.md#where-each-setting-lives).
 | `cookie_name` | Token cookie name. |
 | `token_ttl` | Token lifetime in seconds (default 7 days). |
 | `nonce_ttl` | Challenge nonce lifetime in seconds. |
+| `staff.ttl` | Staff bypass (2026.12.05): the lifetime in seconds of the `_gvs` cookie that `guard/integrations/opencart-staff.php` sets for a signed-in shop operator. Default 43200 (12 hours), range 300 to 604800. Panel: Settings -> Staff bypass. |
+| `staff.secret` | Not a config key: the staff bypass key lives in `guard/staff.key.php` (created by the panel, never shown, protected from updates, git-ignored). *Rotate secret* (Settings -> Staff bypass) replaces it. See [04-CMS-INTEGRATION.md](04-CMS-INTEGRATION.md#staff-bypass-shop-operators-are-never-checked-on-the-storefront-20261205). |
 | `enforce.block` | Serve 403 on hard-score GETs. Stage 1. |
 | `enforce.challenge` | Serve the JS challenge to every token-less GET or HEAD, whatever headers it sends. Stage 2. |
 | `enforce.ratelimit` | Serve 429 over the limits. Stage 3. |

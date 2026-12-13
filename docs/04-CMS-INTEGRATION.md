@@ -131,6 +131,72 @@ This is the platform the system was originally built alongside, so the
 `exempt_params` mechanism exists specifically for this `route=` shape. Add the
 admin directory (renamed admin folders are common — use your actual one).
 
+#### Staff bypass: shop operators are never checked on the storefront (2026.12.05)
+
+`/admin/` is exempt, but an operator who also browses the storefront all day is
+checked, rate-limited and counted like any visitor, and can get a 429. With the
+staff bypass, the OpenCart admin gives every signed-in operator a signed cookie,
+`_gvs`. While it is valid, the guard lets that browser through the whole site
+like an allow list. It applies no score, browser check, CAPTCHA or rate limit,
+and it counts nothing. The request is logged with the reason `STAFF` and is
+hidden by the monitoring exclusions like an allow list. The dashboard never
+counts it as people, bot or unverified.
+
+* **Cookie:** `_gvs` = `<user id>|<expiry>|<HMAC-SHA256>`, with `Path=/; Secure; HttpOnly; SameSite=Lax`.
+  An invalid, expired or rotated cookie is simply ignored, and the request is decided as usual.
+* **Secret:** `guard/staff.key.php`. The panel creates it on its first page view
+  after the install or update. The panel never shows it; *Settings → Staff
+  bypass* shows only whether it is set, plus a short fingerprint. **Rotate
+  secret** on that tab ends every staff cookie at once.
+* **Lifetime:** `staff.ttl` (Settings → Staff bypass), default 43200 s (12 hours). The admin sets the cookie again on
+  every admin page, so an operator who keeps the admin open stays exempt.
+
+**The one manual edit (OpenCart 2.0.3.1).** Edit one file in the shop: `admin/controller/common/header.php`
+(use your real admin folder if you renamed it). In the class `ControllerCommonHeader`, find the method
+`public function index() {` and add these lines as the first lines inside it:
+
+```php
+		// Bot Guard: staff bypass (a signed-in operator is never checked on the storefront).
+		$gv_staff = '/ABSOLUTE/PATH/TO/bot-guard/guard/integrations/opencart-staff.php';
+		if ($this->user->isLogged() && is_file($gv_staff)) {
+			require_once $gv_staff;
+			gv_staff_mark($this->user->getId());
+		}
+```
+
+The `is_file()` check keeps the admin working if Bot Guard is ever moved, rolled back or removed (a bare `require_once` of a
+missing file would be a fatal error). Replace `/ABSOLUTE/PATH/TO/bot-guard` with the absolute path of your Bot Guard
+install: the folder that holds `prepend.php`, `guard/` and `panel/`, for example
+`/home/shop/bot-guard`. Use the absolute path, never a relative one: OpenCart
+runs the admin from its own folder. Save the file, then:
+
+1. **If the shop uses OCMOD** (Extensions → Modifications lists modifications),
+   press **Refresh** on that page. OpenCart runs its cached copy under
+   `system/modification/`, and Refresh rebuilds it from the file you edited.
+2. Open the admin once (sign in, or reload any admin page). Then open the
+   storefront in the same browser. *Logs* shows your requests as **Allowed**
+   with the reason **STAFF** (use *Show hidden*: they are hidden like an allow
+   list).
+
+Notes:
+
+* `guard/integrations/opencart-staff.php` loads no OpenCart class and no Bot Guard
+  code, and it parses on PHP 5.4 and later. It fails silently: if the secret or
+  the settings cannot be read, it sets no cookie and the admin page renders as
+  always.
+* The cookie is `Secure`: **the admin must be opened over https**. Over plain
+  http the browser drops it, and the bypass does nothing.
+* The cookie belongs to the host the admin runs on. The admin must be on the
+  same host name as the storefront (`shop.example/admin/`), not on a separate
+  sub-domain.
+* The PHP user that runs the shop must be able to read `guard/staff.key.php`
+  (written with mode 0600 by the panel, which runs as the same web user on a
+  normal install).
+* Anyone who copies an operator's cookie skips the guard until it expires.
+  `HttpOnly` keeps it away from page scripts. If you suspect a leak, press
+  **Rotate secret**.
+* To undo, remove the lines again (and press Refresh under Modifications).
+
 ### Magento
 
 ```php

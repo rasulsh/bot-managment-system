@@ -44,6 +44,7 @@ A code that starts with `SH_` (for example `SH_RULE:<id>`, `SH_IPL_BLOCK:<id>`, 
 | `OVR_CAPTCHA` | Temporary CAPTCHA (temporary decision) | Temporary decision | An operator set a temporary CAPTCHA on this address or device: it is shown the image test until it holds a CAPTCHA-level token. |
 | `OVR_CHALLENGE` | Temporary browser check (temporary decision) | Temporary decision | An operator set a temporary browser check on this address or device: it is shown the check page until it holds a valid token. |
 | `OVR_DENY` | Temporary block (temporary decision) | Temporary decision | An operator set a temporary block on this address or device: the request is refused with a 403, whatever the protection switches say. |
+| `STAFF` | Shop staff (staff bypass) | Other | The request carried a valid staff cookie (_gvs), set by the shop admin for a signed-in operator: it was let through like an allow list, with no score, browser check, CAPTCHA or rate limit, and it is never counted on the dashboard. |
 | `TEST` | Test cookie | Other | The request carried the operator test cookie (Settings, test mode); it is sent to a browser check on purpose. |
 
 `SH_CAPT_ESC` is the monitor-only form of `CAPT_ESC` (the proof of work looked headless, but CAPTCHA escalation is not enforced).

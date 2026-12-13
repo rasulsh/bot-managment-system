@@ -509,7 +509,7 @@ def _prune(p, state, now, rowstore_hours, ingest_days, excl=None):
                 rows = []
                 for frame in _iter_frames(path):
                     rows.extend(frame)
-                if excl is not None and excl.select:
+                if excl is not None and excl.active:
                     rows = [r for r in rows if not excl.hidden(r)]        # the hour's cell counts what the dashboard shows (the monitoring exclusions)
                 bucket = snapshot_mod.hour_buckets(rows, hour * HOUR, 1)[0]
                 cells = summary.setdefault('cells', {})

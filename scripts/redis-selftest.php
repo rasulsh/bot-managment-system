@@ -909,6 +909,47 @@ $cfgGM = $cfgG; $cfgGM['enforce']['ratelimit'] = false; $cfgGM['log_dir'] = t_mk
 $p = t_probe($cfgGM, t_nav(), array('_gv' => $tokS));
 $row = t_lastrow($cfgGM);
 t_ok('with enforce.ratelimit off an exhausted budget is shadow only', $p['bytes'] === 0 && $row['act'] === '429' && $row['sh'] === 1);
+
+// Staff bypass (2026.12.05): the same exhausted device, on a storefront URL, with a staff cookie.
+t_section('staff bypass (_gvs) against an exceeded rate limit');
+$stKeyFile = $T_DIR . '/staff.key.php';
+$stKey = str_repeat('ab', 32);
+file_put_contents($stKeyFile, gv_staff_key_text($stKey));
+putenv('GV_STAFF_KEY=' . $stKeyFile);
+$stCk = function ($uid, $exp, $key) { return $uid . '|' . $exp . '|' . gv_staff_sig((string)$uid, (string)$exp, $key); };
+$stShop = function () { $s = t_nav(); $s['REQUEST_URI'] = '/laptops/macbook?page=2'; return $s; };
+$p = t_probe($cfgG, $stShop(), array('_gv' => $tokS));
+$row = t_lastrow($cfgG);
+t_ok('staff: without the cookie the storefront request is rate-limited (429)', $row['act'] === '429' && $p['code'] === 429);
+$rdd0 = (int)gv_redis_cmd($cx, array('GET', 'gv:rdd:' . $devS));
+$p = t_probe($cfgG, $stShop(), array('_gv' => $tokS, '_gvs' => $stCk(7, time() + 3600, $stKey)));
+$row = t_lastrow($cfgG);
+t_ok('staff: a valid _gvs passes the exceeded limit: no output, logged allow_override with only STAFF',
+	$p['bytes'] === 0 && $p['code'] !== 429 && $row['act'] === 'allow_override' && $row['rs'] === array('STAFF') && $row['ovr'] === 'allow' && $row['sh'] === 0);
+t_ok('staff: nothing is scored or counted (no Redis round trip, counters unchanged)',
+	$p['rt'] === 0 && $row['sc'] === 0 && $row['cd'] === 0 && $row['cdh'] === 0 && $row['cdd'] === 0 && $row['ci'] === 0
+	&& (int)gv_redis_cmd($cx, array('GET', 'gv:rdd:' . $devS)) === $rdd0);
+$p = t_probe($cfgG, $stShop(), array('_gvs' => $stCk(7, time() + 3600, $stKey)));
+$row = t_lastrow($cfgG);
+t_ok('staff: no browser check for a token-less staff browser while the challenge is enforced', $p['bytes'] === 0 && $row['act'] === 'allow_override' && $row['tok'] === 'm');
+$bad = $stCk(7, time() + 3600, $stKey); $bad[strlen($bad) - 1] = ($bad[strlen($bad) - 1] === '0') ? '1' : '0';
+$p = t_probe($cfgG, $stShop(), array('_gv' => $tokS, '_gvs' => $bad));
+$row = t_lastrow($cfgG);
+t_ok('staff: a wrong HMAC is ignored: normal processing (429), no STAFF reason', $p['code'] === 429 && $row['act'] === '429' && !in_array('STAFF', $row['rs'], true));
+$p = t_probe($cfgG, $stShop(), array('_gv' => $tokS, '_gvs' => $stCk(7, time() - 5, $stKey)));
+$row = t_lastrow($cfgG);
+t_ok('staff: an expired cookie is ignored: normal processing (429)', $p['code'] === 429 && $row['act'] === '429' && !in_array('STAFF', $row['rs'], true));
+$oldCk = $stCk(7, time() + 3600, $stKey);
+file_put_contents($stKeyFile, gv_staff_key_text(str_repeat('cd', 32)));           // Rotate secret
+$p = t_probe($cfgG, $stShop(), array('_gv' => $tokS, '_gvs' => $oldCk));
+$row = t_lastrow($cfgG);
+t_ok('staff: a cookie signed with the secret before rotation is ignored: normal processing (429)', $p['code'] === 429 && $row['act'] === '429' && !in_array('STAFF', $row['rs'], true));
+$p = t_probe($cfgG, $stShop(), array('_gv' => $tokS, '_gvs' => $stCk(7, time() + 3600, str_repeat('cd', 32))));
+t_ok('staff: ...and a cookie signed with the new secret passes', $p['bytes'] === 0 && t_lastrow($cfgG)['act'] === 'allow_override');
+@unlink($stKeyFile);
+$p = t_probe($cfgG, $stShop(), array('_gv' => $tokS, '_gvs' => $stCk(7, time() + 3600, str_repeat('cd', 32))));
+t_ok('staff: with no key file the bypass is off (429)', $p['code'] === 429 && t_lastrow($cfgG)['act'] === '429');
+putenv('GV_STAFF_KEY');
 gv_redis_cmd($cx, array('SET', 'gv:allow:' . $devS, '1', 'EX', '60'));
 $p = t_probe($cfgG, t_nav(), array('_gv' => $tokS));
 $row = t_lastrow($cfgG);

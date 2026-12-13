@@ -2,6 +2,26 @@
 
 What changed in each release and what to do about it. Newest first.
 
+## Staff bypass via a signed cookie (2026.12.05)
+
+* **What changed:** a shop operator signed in to the OpenCart admin can carry a signed cookie (`_gvs`, set by the new
+  `guard/integrations/opencart-staff.php`). With a valid one the guard treats the request like an enforced allow list:
+  `act` `allow_override`, `ovr` `allow`, `rs` `["STAFF"]`, and no score, browser check, CAPTCHA, rate-limit or
+  ignored-check counting. Live and the Request log hide STAFF rows together with the allow lists (`monitor.hide_allow`).
+  The dashboard snapshot always leaves them out and counts them in the exclusions box under "allow lists and staff".
+* **New:** the setting `staff.ttl` (default 43200 s) and the key file `guard/staff.key.php`. The panel creates the key on
+  its first page view after the update, then never shows it; it is protected from updates and git-ignored. Also new:
+  the Settings tab *Staff bypass* with **Rotate secret**, the reason code `STAFF` (docs/14), and the audit events
+  `staff_key_created` / `staff_key_rotated`.
+* **Unchanged:** the log row layout, the existing reason codes, every other decision. Without the manual edit in the
+  shop admin nobody gets the cookie, and nothing changes.
+* **Upgrade:** update, open the panel once (this creates the key), then make the one edit in
+  `admin/controller/common/header.php` described in
+  [04-CMS-INTEGRATION.md](04-CMS-INTEGRATION.md#staff-bypass-shop-operators-are-never-checked-on-the-storefront-20261205).
+  **Rollback:** *Roll back* on the Update page to 2026.12.04. The `_gvs` cookies are then ignored; the documented admin lines
+  check `is_file()` first, so the admin keeps working even where the integration file is gone. Remove them when you no
+  longer want the bypass.
+
 ## Bots stopped / let through per network, crawlers by name (2026.12.02)
 
 * **What changed:** *Where requests come from* splits each network's bots into *bots stopped* (red) and *bots let through* (orange), with the legend of the per-hour chart. *Biggest bots today* groups a verified crawler (`botv` `ok`) by its crawler name ("Googlebot", "bingbot") before the browser family, also when the logged User-Agent (cut to 120 characters) lost the name.

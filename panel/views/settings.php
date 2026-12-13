@@ -18,6 +18,7 @@ $groups = array(
 		'strings.noscript', 'strings.failed', 'strings.nocookie', 'strings.retry', 'strings.cap_title', 'strings.cap_sub', 'strings.cap_label', 'strings.cap_submit',
 		'strings.cap_new', 'strings.cap_wrong', 'strings.cap_failed', 'strings.cap_expired')),
 	'monitor'  => array('set_group_monitor', 'set_group_monitor_sub', array('monitor.hide_panel', 'monitor.hide_server', 'monitor.server_ips', 'monitor.hide_allow', 'monitor.allow_lists', 'monitor.hide_exempt', 'monitor.hide_crawlers', 'monitor.logs_default')),
+	'staff'    => array('set_group_staff', 'set_group_staff_sub', array('staff.ttl')),
 	'holdout'  => array('set_group_holdout', '', array('holdout_pct', 'capture_outcomes')),
 	'paths'    => array('set_group_paths', '', array('exempt_paths', 'exempt_params', 'exempt_params_paths', 'honeypot_path', 'honeypot_ip_ttl')),
 	'network'  => array('set_group_network', '', array('cdn_ranges', 'cdn_ranges_feed')),
@@ -176,7 +177,7 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 	}
 	// A vertical sub-menu in four groups (ui-audit NAV-3); every #set-<id> hash is unchanged.
 	gp_tabs_begin('set', $tab_labels, $tab_errors, array(
-		'set_sub_protection' => array('enforce', 'limits', 'paths', 'network', 'bots'),
+		'set_sub_protection' => array('enforce', 'limits', 'paths', 'network', 'bots', 'staff'),
 		'set_sub_checks'     => array('tokens', 'strings', 'captcha'),
 		'set_sub_scoring'    => array('signals', 'holdout', 'analyzer'),
 		'set_sub_monitoring' => array('monitor', 'logs', 'geo'),
@@ -189,6 +190,19 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 		<?php if ($gid === 'logs'): $ls_now = gp_log_projection(); if (!empty($ls_now['avg_day'])): ?>
 		<p class="gp-note" id="set-log-projection"><?= gp_e(gp_t('ls_projected')) ?>: <strong><?= gp_e(gp_bytes($ls_now['projected'])) ?></strong> · <?= gp_e(sprintf(gp_t('ls_projected_avg'), gp_bytes($ls_now['avg_day']), gp_num($ls_now['retention_days']))) ?><?= !empty($ls_now['estimated']) ? ' · ' . gp_e(sprintf(gp_t('ls_projected_est'), gp_num($ls_now['estimated']))) : '' ?></p>
 		<?php endif; endif; ?>
+		<?php if ($gid === 'staff'): $stf = gp_staff_status($cfg); ?>
+		<div class="gp-note<?= $stf['configured'] ? '' : ' gp-note-strong' ?>" role="status" id="set-staff-state" data-set="staff-state" style="margin-bottom:.75rem">
+			<strong><?= gp_e(gp_t('staff_state')) ?>:</strong>
+			<?= gp_e($stf['configured'] ? sprintf(gp_t('staff_on'), $stf['fingerprint']) : sprintf(gp_t('staff_off'), 'guard/staff.key.php')) ?>
+			· <code class="gp-prop-key">staff.ttl</code> <?= gp_e(gp_num($stf['ttl'])) ?> s
+		</div>
+		<div class="gp-set gp-set-wide" id="set-staff-rotate">
+			<div><button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" form="staff-rotate-form" data-set="staff-rotate"
+><?= gp_e(gp_t('staff_rotate')) ?></button></div>
+			<span class="gp-help"><?= gp_e(gp_t('staff_rotate_help')) ?></span>
+		</div>
+		<?= gp_msg('settings-staff') ?>
+		<?php endif; ?>
 		<?php if ($gid === 'captcha'): $gd_ok = gv_captcha_available(); ?>
 		<div class="gp-note<?= $gd_ok ? '' : ' gp-note-strong' ?>" role="status" id="cap-gd"><?= gp_e(gp_t($gd_ok ? 'cap_gd_ok' : 'cap_gd_missing')) ?></div>
 		<p class="gp-help"><?= gp_e(gp_t('cap_tab_note')) ?></p>
@@ -213,6 +227,11 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 		<button class="gp-btn gp-btn-primary" type="submit"><?= gp_e(gp_t('save')) ?></button>
 		<span class="gp-help"><?= gp_e(gp_t('set_applies_guard')) ?></span>
 	</div>
+</form>
+
+<form id="staff-rotate-form" method="post" action="index.php?r=settings" hidden data-confirm="<?= gp_e(gp_t('staff_rotate_confirm')) ?>">
+	<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
+	<input type="hidden" name="action" value="staff_rotate">
 </form>
 
 <form id="set-reset-form" method="post" action="index.php?r=settings" hidden>

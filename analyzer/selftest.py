@@ -4511,13 +4511,20 @@ ex_rows = {   # the same rows and answers as scripts/panel-selftest.php ($mx_row
     'exempt': ({'p': '/pay', 'act': 'exempt', 'ip': '203.0.113.9'}, 'exempt'), 'allow': ({'p': '/', 'ip': '203.0.113.9', 'rs': ['IPL_ALLOW:partners']}, 'allow'),
     'allow_monitor': ({'p': '/', 'ip': '203.0.113.9', 'rs': ['SH_IPL_ALLOW:partners']}, ''), 'server': ({'p': '/', 'ip': '192.0.2.77'}, 'server'), 'range': ({'p': '/', 'ip': '198.51.100.9'}, 'server'),
     'v6': ({'p': '/', 'ip': '2001:db8::5'}, 'server'), 'crawler': ({'p': '/', 'ip': '203.0.113.9', 'botv': 'ok'}, 'crawler'), 'crawler2': ({'p': '/', 'ip': '203.0.113.9', 'act': 'allow_bot'}, 'crawler'),
-    'plain': ({'p': '/shop', 'ip': '203.0.113.9', 'act': 'allow'}, '')}
+    'plain': ({'p': '/shop', 'ip': '203.0.113.9', 'act': 'allow'}, ''),
+    'staff': ({'p': '/laptops', 'ip': '203.0.113.9', 'act': 'allow_override', 'ovr': 'allow', 'rs': ['STAFF']}, 'allow')}
 ok('exclusions: panel prefix (exact or below it, not a look-alike), exempt, an ENFORCED allow list only, the server\'s own address / a range / IPv6, verified crawlers (the same answers as the panel)',
    all(ex_all.hidden(row) == want for row, want in ex_rows.values()))
 ex_pick = ex_mod.Exclusions({'hide_allow': True, 'allow_lists': ['partners'], 'hide_panel': False, 'hide_server': False}, '', [])
 ok('exclusions: picked allow lists count whether monitor or enforced, others do not; nothing selected hides nothing; disabled() hides nothing',
    ex_pick.hidden({'rs': ['SH_IPL_ALLOW:partners']}) == 'allow' and ex_pick.hidden({'rs': ['IPL_ALLOW:other']}) == '' and ex_mod.Exclusions.disabled().hidden({'p': '/panel/x', 'ip': '127.0.0.1', 'act': 'exempt'}) == ''
    and ex_mod.split([{'ip': '1.1.1.1'}], ex_mod.Exclusions.disabled())[0] == [{'ip': '1.1.1.1'}])
+ex_off_all = ex_mod.Exclusions({'hide_panel': False, 'hide_exempt': False, 'hide_allow': False, 'hide_server': False, 'hide_crawlers': False}, '', [])
+ok('exclusions: a STAFF row (staff bypass, 2026.12.05) is in the allow category and the snapshot hides it even with every exclusion off; disabled() shows it',
+   ex_off_all.categories({'rs': ['STAFF']}) == ['allow'] and ex_off_all.hidden({'rs': ['STAFF'], 'act': 'allow_override'}) == 'allow'
+   and ex_off_all.hidden({'rs': ['IPL_ALLOW:partners']}) == '' and ex_mod.Exclusions.disabled().hidden({'rs': ['STAFF']}) == ''
+   and ex_mod.split([{'rs': ['STAFF']}, {'ip': '1.1.1.1'}], ex_off_all) == ([{'ip': '1.1.1.1'}], {'allow': 1})
+   and ex_off_all.fingerprint() != ex_mod.Exclusions({'hide_allow': False}, '', [], staff=False).fingerprint())
 ex_php = None
 try:
     ex_php = subprocess.run(['php', '-r', 'define("GV_BOOT",1);define("GV_NO_AUTORUN",1);require "guard/guard.php";echo json_encode(gv_monitor_defaults());'], cwd=IL_ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=20)
@@ -4572,6 +4579,28 @@ ex_s_off, _h, ex_all_a, _b = ig_view(ex_none_c, ig_now)
 ok('exclusions: the same logs with every exclusion off count more requests; the difference is exactly what the "monitor" block says was hidden (24 h)',
    ex_s_off and ex_all_a['kpi']['cur']['requests'] - ex_a['kpi']['cur']['requests'] == ex_a['monitor']['hidden'] > 0 and sum(ex_a['monitor']['by'].values()) == ex_a['monitor']['hidden']
    and set(ex_a['monitor']['by']) <= {'panel', 'server', 'allow', 'crawler'} and ex_all_a['monitor']['hidden'] == 0 and ex_a['monitor']['select'] == ['panel', 'allow', 'server', 'crawler'])
+# Staff bypass (2026.12.05): the same logs with shop-operator requests added (STAFF rows). Every exclusion is off, and still the dashboard
+# counts exactly what it counted without them: no request, person, bot or unverified more, and the box says how many were left out.
+st_rows = ig_make_rows(random.Random(23), ig_today, 300, end_ts=ig_now - 3600)
+st_staff = []
+for st_i, st_r in enumerate(st_rows):
+    st_staff.append(st_r)
+    if st_i % 5 == 0 and st_r.get('o') != 1:
+        st_staff.append(dict(st_r, rid='st%010d' % st_i, act='allow_override', ovr='allow', rs=['STAFF'], tok='m', dev='', sh=0, ip='192.0.2.%d' % (st_i % 200 + 1)))
+st_n = len(st_staff) - len(st_rows)
+st_res = []
+for st_name, st_data in (('staff-base', st_rows), ('staff-with', st_staff)):
+    st_c, _d = ig_cfg(st_name)
+    st_c['monitor_settings'] = {'hide_panel': False, 'hide_server': False, 'hide_allow': False, 'hide_crawlers': False, 'hide_exempt': False}
+    ig_write(os.path.join(st_c['log_dir'], 'guard-%s.jsonl' % ig_today.strftime('%Y%m%d')), st_data)
+    st_res.append(ig_view(st_c, ig_now))
+st_base, st_with = st_res[0][2], st_res[1][2]
+st_hours = lambda d: [dict((k, v) for k, v in b.items() if k != 'ips') for b in d['dash']['hours']]
+ok('staff: %d STAFF rows with every exclusion off: the dashboard counts the same requests, people, bots and unverified per hour as without them' % st_n,
+   st_n > 0 and st_res[1][0] and st_with['kpi']['cur']['requests'] == st_base['kpi']['cur']['requests'] and st_hours(st_with) == st_hours(st_base)
+   and st_with['dash']['top']['ips'] == st_base['dash']['top']['ips'])
+ok('staff: ...and the exclusions box counts them like allow lists (by allow = %d, select names allow)' % st_n,
+   st_with['monitor']['by'] == {'allow': st_n} and st_with['monitor']['hidden'] == st_n and st_with['monitor']['select'] == ['allow'] and st_base['monitor']['hidden'] == 0)
 ok('exclusions: the 7-day chart (hours folded into cells) excludes them too: fewer requests than with the exclusions off', sum(b['n'] for b in ex_a['dash']['days7']) < sum(b['n'] for b in ex_all_a['dash']['days7']))
 ok('exclusions: the top lists and the identify hint never name a hidden address (127.0.0.1) and the busiest visible address is described',
    not any(r[0] == '127.0.0.1' for r in ex_a['dash']['top']['ips']) and (not ex_a['identify'] or (ex_a['identify']['ip'] == ex_a['dash']['top']['ips'][0][0] and ex_a['identify']['n'] == ex_a['dash']['top']['ips'][0][1] and ex_a['identify']['uas'])))

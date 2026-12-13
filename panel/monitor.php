@@ -122,6 +122,9 @@ function gp_monitor_row_categories(array $row, array $ctx) {
 	if ((string)($row['act'] ?? '') === 'exempt') { $out[] = 'exempt'; }
 	foreach ((isset($row['rs']) && is_array($row['rs'])) ? $row['rs'] : array() as $r) {
 		if (!is_string($r)) { continue; }
+		// A shop operator with a valid staff cookie (2026.12.05) is hidden with the allow lists here (Live, Request log). The dashboard
+		// snapshot (analyzer/exclusions.py) leaves it out whatever is selected.
+		if ($r === 'STAFF') { $out[] = 'allow'; break; }
 		if (strncmp($r, 'IPL_ALLOW:', 10) === 0 || strncmp($r, 'SH_IPL_ALLOW:', 13) === 0) {
 			$id = substr($r, strpos($r, ':') + 1);
 			$enforced = $r[0] === 'I';

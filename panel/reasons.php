@@ -56,6 +56,7 @@ function gp_reason_registry() {
 		'OVR_CHALLENGE'      => 'override',
 		'OVR_CAPTCHA'        => 'override',
 		'TEST'               => 'other',
+		'STAFF'              => 'other',       // staff bypass (2026.12.05): a shop operator's valid _gvs cookie
 		'403'                => 'rule',        // SH_403: a monitor-only rule would have blocked
 		'429'                => 'rule',        // SH_429
 		'challenge'          => 'rule',        // SH_challenge
