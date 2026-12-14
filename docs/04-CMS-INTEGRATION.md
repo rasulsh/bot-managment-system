@@ -159,13 +159,19 @@ counts it as people, bot or unverified.
 		// Bot Guard: staff bypass (a signed-in operator is never checked on the storefront).
 		$gv_staff = '/ABSOLUTE/PATH/TO/bot-guard/guard/integrations/opencart-staff.php';
 		if ($this->user->isLogged() && is_file($gv_staff)) {
-			require_once $gv_staff;
-			gv_staff_mark($this->user->getId());
+			try {
+				require_once $gv_staff;
+				gv_staff_mark($this->user->getId());
+			} catch (\Throwable $e) {
+			}
 		}
 ```
 
 The `is_file()` check keeps the admin working if Bot Guard is ever moved, rolled back or removed (a bare `require_once` of a
-missing file would be a fatal error). Replace `/ABSOLUTE/PATH/TO/bot-guard` with the absolute path of your Bot Guard
+missing file would be a fatal error). The `try` / `catch (\Throwable $e)` keeps it working if the integration file is ever
+damaged: on PHP 7 and later a parse error in an included file, and any exception or error thrown while it runs, is caught,
+and the admin page renders without the cookie. PHP 5 has no `\Throwable`, so there a damaged file would still be fatal; the
+shipped file is tested to parse on PHP 5.4. Replace `/ABSOLUTE/PATH/TO/bot-guard` with the absolute path of your Bot Guard
 install: the folder that holds `prepend.php`, `guard/` and `panel/`, for example
 `/home/shop/bot-guard`. Use the absolute path, never a relative one: OpenCart
 runs the admin from its own folder. Save the file, then:

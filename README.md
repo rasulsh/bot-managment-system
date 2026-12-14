@@ -427,11 +427,15 @@ counted on the dashboard. This takes **one manual edit**. In `admin/controller/c
 ```php
 		$gv_staff = '/ABSOLUTE/PATH/TO/bot-guard/guard/integrations/opencart-staff.php';
 		if ($this->user->isLogged() && is_file($gv_staff)) {
-			require_once $gv_staff;
-			gv_staff_mark($this->user->getId());
+			try {
+				require_once $gv_staff;
+				gv_staff_mark($this->user->getId());
+			} catch (\Throwable $e) {
+			}
 		}
 ```
 
+The `is_file()` check and the `try` / `catch` make sure a missing or damaged Bot Guard can never break the admin page.
 The full steps (OCMOD refresh, https, how to check it) are in [docs/04-CMS-INTEGRATION.md](docs/04-CMS-INTEGRATION.md#staff-bypass-shop-operators-are-never-checked-on-the-storefront-20261205).
 *Settings → Staff bypass* shows whether it is configured, sets the cookie lifetime (`staff.ttl`, 12 hours) and has **Rotate
 secret** (every operator loses the bypass until their next admin page view). *Risk:* a copied cookie skips the guard until it

@@ -2262,6 +2262,15 @@ $page = '<?php error_reporting(E_ALL); ini_set("display_errors", "1");'
 	. ' $r = gv_staff_mark(isset($_GET["uid"]) ? $_GET["uid"] : 42);'
 	. ' echo "ADMIN-PAGE-OK r=" . var_export($r, true);';
 file_put_contents($sdir . '/www/index.php', $page);
+// After output has started: every error is recorded (display_errors stays on, so one would also reach the body), and the
+// script reports whether PHP considers the headers sent and which Set-Cookie headers it holds.
+file_put_contents($sdir . '/www/late.php', '<?php error_reporting(E_ALL); ini_set("display_errors", "1"); $GLOBALS["gv_errs"] = array();'
+	. ' set_error_handler(function ($no, $str) { $GLOBALS["gv_errs"][] = $str; return false; });'
+	. ' putenv("GV_STAFF_KEY=" . $_GET["k"]); echo "x"; flush();'
+	. ' require_once ' . var_export($sint, true) . ';'
+	. ' $r = gv_staff_mark(42);'
+	. ' echo " sent=" . (headers_sent() ? 1 : 0) . " r=" . var_export($r, true) . " errs=" . count($GLOBALS["gv_errs"])'
+	. ' . " ck=" . count(preg_grep("/^Set-Cookie/i", headers_list()));');
 $sport = 18000 + getmypid() % 1000;
 $sproc = proc_open(array(PHP_BINARY, '-n', '-S', '127.0.0.1:' . $sport, '-t', $sdir . '/www'), array(0 => array('pipe', 'r'), 1 => array('file', '/dev/null', 'w'), 2 => array('file', '/dev/null', 'w')), $spipes);
 $sget = function ($q) use ($sport) {
@@ -2271,7 +2280,7 @@ $sget = function ($q) use ($sport) {
 		usleep(100000);
 	}
 	if (!$c) { return array('', ''); }
-	fwrite($c, "GET /index.php?" . $q . " HTTP/1.0\r\nHost: shop.test\r\n\r\n");
+	fwrite($c, "GET " . (strncmp($q, '/', 1) === 0 ? $q : '/index.php?' . $q) . " HTTP/1.0\r\nHost: shop.test\r\n\r\n");
 	$raw = stream_get_contents($c); fclose($c);
 	$p = strpos($raw, "\r\n\r\n");
 	return $p === false ? array($raw, '') : array(substr($raw, 0, $p), substr($raw, $p + 4));
@@ -2299,8 +2308,11 @@ list($h, $b) = $sget('k=' . rawurlencode($sdir . '/staff.key.php') . '&uid=0');
 t_ok('integration: no user id (0): no cookie, no error', $scook($h) === '' && trim($b) === 'ADMIN-PAGE-OK r=false');
 list($h, $b) = $sget('k=' . rawurlencode($sdir . '/staff.key.php') . '&late=1');
 t_ok('integration: headers already sent: no cookie, no warning', $scook($h) === '' && trim($b) === 'xADMIN-PAGE-OK r=false');
+list($h, $b) = $sget('/late.php?k=' . rawurlencode($sdir . '/staff.key.php'));
+t_ok('integration: gv_staff_mark() after output has started returns false at once: no warning or notice, no Set-Cookie (headers_list and the response)',
+	trim($b) === 'x sent=1 r=false errs=0 ck=0' && $scook($h) === '' && stripos($h, 'Set-Cookie') === false, trim($b));
 if (is_resource($sproc)) { proc_terminate($sproc); proc_close($sproc); }
-foreach (array('/www/index.php', '/staff.key.php', '/overlay.json', '/bad.json') as $fx) { @unlink($sdir . $fx); }
+foreach (array('/www/index.php', '/www/late.php', '/staff.key.php', '/overlay.json', '/bad.json') as $fx) { @unlink($sdir . $fx); }
 @rmdir($sdir . '/www'); @rmdir($sdir);
 // The edit the docs tell the operator to make, run as written (docs/04, README): inside a stub OpenCart header controller.
 $sdoc = (string)file_get_contents(__DIR__ . '/../docs/04-CMS-INTEGRATION.md');
@@ -2321,9 +2333,52 @@ $srun = function ($path, $logged) use ($sdsnip) {
 	@unlink($f);
 	return trim((string)$out);
 };
+t_ok('docs: the include and the call are inside try { ... } catch (\Throwable $e) { }, inside the is_file() check (docs/04 and README)',
+	preg_match('~if \(\$this->user->isLogged\(\) && is_file\(\$gv_staff\)\) \{\s*try \{\s*require_once \$gv_staff;\s*gv_staff_mark\(\$this->user->getId\(\)\);\s*\} catch \(\\\\Throwable \$e\) \{\s*\}\s*\}~', $sdsnip) === 1
+	&& strpos($sdsnip, trim($ssnip)) !== false);
 t_ok('docs: the snippet as written loads the file for a signed-in user, not for a guest, and a missing install never breaks the admin',
 	$srun($sint, true) === 'HEADER-OK loaded' && $srun($sint, false) === 'HEADER-OK not-loaded' && $srun('/nonexistent/bot-guard/opencart-staff.php', true) === 'HEADER-OK not-loaded');
+// A damaged integration file inside the documented try / catch: the admin page still renders, nothing fatal, nothing printed.
+$sbroken = array(
+	'a parse error' => "<?php\nfunction gv_staff_mark(\$u) { return ; ; }\n}}} this is not PHP (\n",
+	'an exception while it loads' => "<?php\nthrow new RuntimeException('damaged');\n",
+	'an Error while it loads (undefined function)' => "<?php\ngv_no_such_function_xyz();\n",
+	'gv_staff_mark itself throws' => "<?php\nfunction gv_staff_mark(\$u) { throw new LogicException('boom'); }\n",
+	'gv_staff_mark is missing (Error: undefined function)' => "<?php\n// nothing here\n",
+);
+$sbad = array();
+foreach ($sbroken as $sbn => $sbc) {
+	$sbf = sys_get_temp_dir() . '/gv-staff-broken-' . getmypid() . '-' . md5($sbn) . '.php';
+	file_put_contents($sbf, $sbc);
+	$sbo = $srun($sbf, true);
+	@unlink($sbf);
+	if (strncmp($sbo, 'HEADER-OK ', 10) !== 0 || stripos($sbo, 'fatal') !== false || stripos($sbo, 'error') !== false || stripos($sbo, 'warning') !== false) { $sbad[] = $sbn . ': ' . $sbo; }
+}
+t_ok('docs: a deliberately broken integration file (' . implode(', ', array_keys($sbroken)) . ') inside the try / catch snippet never breaks the admin page',
+	$sbad === array(), implode(' | ', $sbad));
+$sraw = str_replace(array("\t\t\ttry {\n", "\t\t\t} catch (\\Throwable \$e) {\n\t\t\t}\n"), '', $sdsnip);
+$sfile = sys_get_temp_dir() . '/gv-staff-broken-ctl-' . getmypid() . '.php';
+file_put_contents($sfile, $sbroken['a parse error']);
+$sctl = (function () use ($sraw, $sfile) {
+	$code = '<?php class GvU { function isLogged() { return true; } function getId() { return 7; } }'
+		. ' class ControllerCommonHeader { public $user; public function index() {' . str_replace('/ABSOLUTE/PATH/TO/bot-guard/guard/integrations/opencart-staff.php', $sfile, $sraw)
+		. ' return "HEADER-OK"; } } $c = new ControllerCommonHeader(); $c->user = new GvU(); echo $c->index();';
+	$f = tempnam(sys_get_temp_dir(), 'gvsnip'); file_put_contents($f, $code);
+	$out = shell_exec(escapeshellarg(PHP_BINARY) . ' -d display_errors=1 -d error_reporting=-1 ' . escapeshellarg($f) . ' 2>&1');
+	@unlink($f);
+	return (string)$out;
+})();
+@unlink($sfile);
+t_ok('docs: ...control: the same snippet WITHOUT the try / catch dies on the parse error (so the test above really exercises the catch)',
+	strpos($sraw, 'try {') === false && strpos($sctl, 'HEADER-OK') === false && stripos($sctl, 'Parse error') !== false, trim($sctl));
 $slint = shell_exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($sint) . ' 2>&1');
+t_ok('integration: gv_staff_mark checks headers_sent() before anything else and never calls setcookie()',
+	preg_match('~function gv_staff_mark\(\$userId\) \{\s*(//[^\n]*\n\s*)*if \(headers_sent\(\)\) \{ return false; \}~', file_get_contents($sint)) === 1
+	&& (function () use ($sint) {
+		$code = '';
+		foreach (token_get_all(file_get_contents($sint)) as $tk) { if (!is_array($tk) || ($tk[0] !== T_COMMENT && $tk[0] !== T_DOC_COMMENT)) { $code .= is_array($tk) ? $tk[1] : $tk; } }
+		return stripos($code, 'setcookie') === false && preg_match_all('~(?<![\w])header\(~', $code) === 1;   // the one raw header() call
+	})());
 t_ok('integration: the file parses and uses no syntax newer than PHP 5.4 (no ??, no type declarations, no fn)', strpos((string)$slint, 'No syntax errors') !== false
 	&& !preg_match('/\?\?|function\s+\w+\s*\([^)]*\b(int|string|array|bool)\s+\$|\bfn\s*\(|\):\s*\w+\s*\{/', file_get_contents($sint)));
 

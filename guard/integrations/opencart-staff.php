@@ -53,9 +53,11 @@ if (!function_exists('gv_staff_mark')) {
 	}
 
 	// Mark this browser as staff. Call it for a signed-in admin user only. Returns true when the cookie was sent; never throws.
+	// When output has already started (headers_sent()), it returns false at once: no header() / setcookie() call, so no
+	// "Cannot modify header information" warning, and no cookie.
 	function gv_staff_mark($userId) {
+		if (headers_sent()) { return false; }
 		try {
-			if (headers_sent()) { return false; }
 			$line = gv_staff_cookie_header($userId, gv_staff_read_key(), gv_staff_read_ttl(), time());
 			if ($line === '') { return false; }
 			header($line, false);              // a raw header: setcookie() has no SameSite before PHP 7.3

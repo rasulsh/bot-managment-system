@@ -19,7 +19,8 @@ What changed in each release and what to do about it. Newest first.
   `admin/controller/common/header.php` described in
   [04-CMS-INTEGRATION.md](04-CMS-INTEGRATION.md#staff-bypass-shop-operators-are-never-checked-on-the-storefront-20261205).
   **Rollback:** *Roll back* on the Update page to 2026.12.04. The `_gvs` cookies are then ignored; the documented admin lines
-  check `is_file()` first, so the admin keeps working even where the integration file is gone. Remove them when you no
+  check `is_file()` first and run the include inside `try { ... } catch (\Throwable $e) { }`, so the admin keeps working
+  even where the integration file is gone or damaged. Remove them when you no
   longer want the bypass.
 
 ## User-Agent logged up to 512 characters (2026.12.03)
