@@ -249,7 +249,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		// a rejected save opens the tab with the error and badges it
 		await page.goto(ROOT + '?r=settings#set-strings');
 		await page.evaluate(() => { const i = document.querySelector('input[name="f[hard_block_score]"]'); i.value = '999999'; });
-		await Promise.all([page.waitForNavigation(), page.click('form[action="index.php?r=settings"] button[type=submit]')]);
+		await Promise.all([page.waitForNavigation(), page.click('form[action="index.php?r=settings"] .gp-savebar button[type=submit]')]);
 		const sel = await page.locator('[data-tabs=set] > .gp-tablist > [aria-selected=true]').getAttribute('data-tab');
 		check(v.name + ' settings: a rejected save opens the tab holding the error, not the hash tab', sel === 'signals', sel);
 		check(v.name + ' settings: ...and that tab carries an error badge', (await page.locator('[data-tabs=set] .gp-tab-badge').count()) === 1);

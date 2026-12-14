@@ -1,7 +1,7 @@
 <?php
 // Prints the secret values of this install, one per line, for scripts/lib-jobstatus.sh to redact
 // from job error text before it is written to logs/jobs-errors.log or the job status.
-// Values only (secret, holdout_salt, Redis password, the panel's password hash and session
+// Values only (secret, holdout_salt, Redis password, the staff bypass key, the panel's password hash and session
 // secret). Never run it by hand into a terminal log; it is read through a pipe by the wrapper.
 if (!(PHP_SAPI === 'cli' || (strncmp(PHP_SAPI, 'cgi', 3) === 0 && !isset($_SERVER['REQUEST_METHOD']) && !isset($_SERVER['REMOTE_ADDR'])))) { exit; }   // the CLI, or a CGI php run from a shell
 define('GV_BOOT', 1);
@@ -11,7 +11,7 @@ try {
 	require __DIR__ . '/../guard/guard.php';
 	$cfg = gv_cfg_load();
 	foreach (array(isset($cfg['secret']) ? $cfg['secret'] : '', isset($cfg['holdout_salt']) ? $cfg['holdout_salt'] : '',
-		isset($cfg['redis']['password']) ? $cfg['redis']['password'] : '') as $v) {
+		isset($cfg['redis']['password']) ? $cfg['redis']['password'] : '', gv_staff_key_read()) as $v) {
 		if (is_string($v)) { $out[] = $v; }
 	}
 } catch (\Throwable $e) {

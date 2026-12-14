@@ -4,10 +4,12 @@ The same definition as panel/monitor.php (gp_monitor_row_categories), tested aga
   panel    its path is the admin panel's URL prefix (written by the panel into <log_dir>/.panel-prefix)
   exempt   act exempt (payment callbacks, APIs: the guard let them through untouched)
   allow    the request's address was in an allow list: IPL_ALLOW:<id> (an ENFORCED list) or, when ids are picked, those lists whether
-           monitor or enforced (SH_IPL_ALLOW:<id> too)
+           monitor or enforced (SH_IPL_ALLOW:<id> too); and a shop operator's request with a valid staff cookie (reason STAFF, 2026.12.05)
   server   the client address is one of the server's own addresses (found by PHP, see gv_server_addresses) or the operator's extra ones
   crawler  a verified crawler (botv ok, or act allow_bot)
 The selected categories are hidden from the snapshot's numbers; the snapshot says how many rows were hidden, so nothing is lost silently.
+A STAFF row is hidden from the snapshot whatever is selected (counted under 'allow'): an operator is never people, a bot or unverified on
+the dashboard. Live and the Request log (panel/monitor.php) hide it with the allow lists, as monitor.hide_allow says.
 Nothing here changes a decision, a log row or a verdict.
 """
 
@@ -32,10 +34,16 @@ def _networks(items):
     return out
 
 
+def is_staff(row):
+    """A shop operator's request (a valid staff cookie, reason STAFF; 2026.12.05). Pure."""
+    rs = row.get('rs') or []
+    return isinstance(rs, list) and 'STAFF' in rs
+
+
 class Exclusions(object):
     """The selection, prepared once. `Exclusions.disabled()` hides nothing."""
 
-    def __init__(self, monitor=None, prefix='', server_addresses=None):
+    def __init__(self, monitor=None, prefix='', server_addresses=None, staff=True):
         cfg = dict(DEFAULTS)
         for key, default in DEFAULTS.items():
             if monitor and key in monitor:
@@ -45,6 +53,8 @@ class Exclusions(object):
                 elif isinstance(value, list):
                     cfg[key] = [str(v) for v in value]
         self.select = tuple(cat for key, cat in SELECT_KEYS if cfg[key])
+        self.staff = bool(staff)                  # STAFF rows always hidden (the dashboard); False only for disabled()
+        self.active = bool(self.select) or self.staff
         self.prefix = str(prefix or '').strip().rstrip('/')
         self.lists = tuple(cfg['allow_lists'])
         self.exact = set()
@@ -61,11 +71,11 @@ class Exclusions(object):
                 except ValueError:
                     continue
         self.fingerprint_text = '|'.join([','.join(self.select), self.prefix, ','.join(sorted(self.lists)),
-                                          ','.join(sorted(str(a) for a in self.exact)), ','.join(sorted(str(n) for n in self.ranges))])
+                                          ','.join(sorted(str(a) for a in self.exact)), ','.join(sorted(str(n) for n in self.ranges))]) + ('|staff' if self.staff else '')
 
     @classmethod
     def disabled(cls):
-        return cls({'hide_panel': False, 'hide_exempt': False, 'hide_allow': False, 'hide_server': False, 'hide_crawlers': False})
+        return cls({'hide_panel': False, 'hide_exempt': False, 'hide_allow': False, 'hide_server': False, 'hide_crawlers': False}, staff=False)
 
     def fingerprint(self):
         """A short stamp of the selection: a closed day's summary written under another selection is rebuilt (analyzer/ingest.py)."""
@@ -83,6 +93,9 @@ class Exclusions(object):
         for reason in (row.get('rs') or []):
             if not isinstance(reason, str):
                 continue
+            if reason == 'STAFF':
+                out.append('allow')
+                break
             if reason.startswith('IPL_ALLOW:') or reason.startswith('SH_IPL_ALLOW:'):
                 ident = reason.split(':', 1)[1]
                 enforced = reason.startswith('IPL_')
@@ -103,18 +116,20 @@ class Exclusions(object):
 
     def hidden(self, row):
         """The first SELECTED category the row falls in, or '' when it is shown. Pure."""
-        if not self.select:
+        if not self.active:
             return ''
         for cat in self.categories(row):
             if cat in self.select:
                 return cat
+        if self.staff and is_staff(row):
+            return 'allow'
         return ''
 
 
 def split(rows, excl):
     """(visible rows list, {category: count} of the hidden ones). Streams `rows`. Pure."""
     visible, hidden = [], {}
-    if not excl.select:
+    if not excl.active:
         return list(rows), hidden
     for row in rows:
         why = excl.hidden(row)

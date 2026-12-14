@@ -19,6 +19,10 @@ require_once __DIR__ . '/rules.php';
 // Configuration
 // --------------------------------------------------------------------------
 
+// Staff bypass (2026.12.05). Bounds of staff.ttl, in seconds; the overlay whitelist repeats them.
+if (!defined('GV_STAFF_TTL_MIN')) { define('GV_STAFF_TTL_MIN', 300); }
+if (!defined('GV_STAFF_TTL_MAX')) { define('GV_STAFF_TTL_MAX', 604800); }
+
 // Merge a loaded config over the shipped defaults so a partial or damaged
 // config file can never produce a missing-key notice in the request path.
 function gv_cfg_defaults(array $cfg) {
@@ -80,6 +84,9 @@ function gv_cfg_defaults(array $cfg) {
 		'holdout_pct'      => 0,
 		'holdout_salt'     => 'CHANGE_ME_TOO',
 		'capture_outcomes' => false,
+		// Staff bypass (2026.12.05): ttl is how long the _gvs cookie set by guard/integrations/opencart-staff.php lasts. The secret is not
+		// here: it lives in guard/staff.key.php (gv_staff_key_read), written by the panel and never shown by it.
+		'staff'            => array('ttl' => 43200),
 		'bot_suffixes'     => array(
 			'googlebot'             => array('.googlebot.com', '.google.com'),
 			'adsbot-google'         => array('.googlebot.com', '.google.com'),
@@ -199,6 +206,9 @@ function gv_cfg_defaults(array $cfg) {
 	$cfg['captcha'] = array_merge($cap, $cfg['captcha']);
 	foreach (array('require_pow', 'device_budget') as $bk) { if (!is_bool($cfg['captcha'][$bk])) { $cfg['captcha'][$bk] = (bool)filter_var($cfg['captcha'][$bk], FILTER_VALIDATE_BOOLEAN); } }
 	$cfg['log_floor_delete'] = (bool)filter_var($cfg['log_floor_delete'], FILTER_VALIDATE_BOOLEAN);
+	if (!is_array($cfg['staff'])) { $cfg['staff'] = array(); }
+	$sttl = isset($cfg['staff']['ttl']) ? $cfg['staff']['ttl'] : 43200;
+	$cfg['staff']['ttl'] = ((is_int($sttl) || (is_string($sttl) && ctype_digit($sttl))) && (int)$sttl >= GV_STAFF_TTL_MIN && (int)$sttl <= GV_STAFF_TTL_MAX) ? (int)$sttl : 43200;
 	// 'false' and 'off' are non-empty strings: without this they read as ON.
 	foreach (array('enforce', 'signals', 'geo') as $grp) {
 		if (!isset($cfg[$grp]) || !is_array($cfg[$grp])) { continue; }
@@ -414,6 +424,8 @@ function gv_overlay_whitelist() {
 		'preview_bots'       => array('bots'),
 		'honeypot_path'      => array('hppath'),
 		'honeypot_ip_ttl'    => array('int', 60, 604800),
+		// Staff bypass: lifetime of the _gvs cookie (guard/integrations/opencart-staff.php). The secret is never an overlay key (guard/staff.key.php).
+		'staff.ttl'          => array('int', 300, 604800),
 		// Tokens and the challenge.
 		'token_ttl'          => array('int', 3600, 2592000),
 		'nonce_ttl'          => array('int', 30, 900),
@@ -958,6 +970,7 @@ function gv_facts(array $server, array $get, array $cookie, array $cfg) {
 		'cookies' => $cookies,
 		'testck'  => (isset($cookie[$name . 't']) && is_string($cookie[$name . 't'])) ? $cookie[$name . 't'] : '',
 		'capck'   => (isset($cookie[$name . 'c']) && is_string($cookie[$name . 'c'])) ? $cookie[$name . 'c'] : '',
+		'staffck' => (isset($cookie['_gvs']) && is_string($cookie['_gvs'])) ? $cookie['_gvs'] : '',   // staff bypass (2026.12.05)
 	);
 }
 
@@ -1719,6 +1732,62 @@ function gv_send_404() {
 }
 
 // --------------------------------------------------------------------------
+// Staff bypass (2026.12.05)
+// --------------------------------------------------------------------------
+// A shop operator signed in to the OpenCart admin carries the cookie _gvs = <user id>|<expiry>|<HMAC-SHA256>, set by
+// guard/integrations/opencart-staff.php (gv_staff_mark). While it is valid the guard treats the request like an enforced allow list:
+// no rules, score, counters, browser check or CAPTCHA, logged as act allow_override with the reason STAFF. An invalid, expired or
+// rotated cookie is ignored: the request is decided as if it had none (no penalty).
+// The key is in guard/staff.key.php (a PHP exit line, then 64 hex characters; gv_staff_key_text), written by the panel (panel/staff.php), outside the
+// overlay so no settings page, backup or audit line ever shows it. The same format is read by the integration file; keep both in step.
+
+function gv_staff_key_path() {
+	$env = getenv('GV_STAFF_KEY');                 // the test harness keeps the key out of the working tree, like GV_OVERLAY
+	if (is_string($env) && $env !== '') { return $env; }
+	return __DIR__ . '/staff.key.php';
+}
+
+// The key from the text of a key file, or '' when it is not one. Pure.
+function gv_staff_key_parse($raw) {
+	if (!is_string($raw) || strlen($raw) > 256) { return ''; }
+	return preg_match('/^<\?php exit; \?>\s*([0-9a-f]{64})\s*$/', $raw, $m) ? $m[1] : '';
+}
+
+// The text of a key file for $key. Pure.
+function gv_staff_key_text($key) { return "<?php exit; ?>\n" . $key . "\n"; }
+
+// The current key, or '' (no key: the bypass is off). Read only for a request that carries _gvs.
+function gv_staff_key_read() {
+	$p = gv_staff_key_path();
+	if (!is_file($p)) { return ''; }
+	return gv_staff_key_parse(@file_get_contents($p, false, null, 0, 257));
+}
+
+// The signature of one cookie. Pure. 'gvs1|' keeps it apart from every other HMAC made with any key.
+function gv_staff_sig($uid, $exp, $key) {
+	return hash_hmac('sha256', 'gvs1|' . $uid . '|' . $exp, $key);
+}
+
+// Whether a _gvs value is valid at $now under $key. Pure. The expiry may not lie further ahead than the longest staff.ttl
+// (plus 5 minutes of clock skew), so a cookie cannot outlive the setting's range.
+function gv_staff_ok($value, $key, $now) {
+	if (!is_string($value) || !is_string($key) || strlen($key) !== 64 || strlen($value) > 128) { return false; }
+	$p = explode('|', $value);
+	if (count($p) !== 3) { return false; }
+	if (!preg_match('/^[1-9][0-9]{0,9}$/', $p[0]) || !preg_match('/^[1-9][0-9]{0,11}$/', $p[1]) || !preg_match('/^[0-9a-f]{64}$/', $p[2])) { return false; }
+	$exp = (int)$p[1];
+	if ($exp <= (int)$now || $exp > (int)$now + GV_STAFF_TTL_MAX + 300) { return false; }
+	return hash_equals(gv_staff_sig($p[0], $p[1], $key), $p[2]);
+}
+
+// Whether this request carries a valid staff cookie. Free (no file read) without one.
+function gv_staff_request(array $f) {
+	$v = isset($f['staffck']) ? $f['staffck'] : '';
+	if (!is_string($v) || $v === '') { return false; }
+	return gv_staff_ok($v, gv_staff_key_read(), time());
+}
+
+// --------------------------------------------------------------------------
 // Request flow
 // --------------------------------------------------------------------------
 
@@ -1741,6 +1810,9 @@ function gv_run($t0) {
 	$f['redact'] = (array)$cfg['log_redact_params'];
 	$st  = gv_state_new();
 	gv_redis_ctx(array('log_dir' => $log));       // where swallowed errors are reported
+	// Staff bypass: a valid _gvs cookie (an operator signed in to the shop admin) is decided at step 3a, like an enforced
+	// allow list, and like one it also beats an enforced block list (1b).
+	$staff = gv_staff_request($f);
 
 	// 1b. Enforced IP block list (lists/block.bin): decided BEFORE the challenge handshake, so a listed
 	// address cannot drive handshake POSTs (nonce claim, counters, a Redis round trip) either. It still
@@ -1749,7 +1821,7 @@ function gv_run($t0) {
 	// kept for step 3a. With the secret unconfigured a block list is not applied (monitor-first).
 	$ipl = gv_iplist_check($f['ip']);
 	if ($ipl['block'] !== null && !$ipl['block']['monitor'] && $cfg['secret'] !== 'CHANGE_ME'
-		&& ($ipl['allow'] === null || $ipl['allow']['monitor'])
+		&& ($ipl['allow'] === null || $ipl['allow']['monitor']) && !$staff
 		&& !gv_is_exempt($f, $cfg['exempt_paths'], $cfg['exempt_params'], $cfg['exempt_params_paths'])) {
 		$st['rs'][] = gv_iplist_reason('block', $ipl['block']);
 		gv_emit($f, $st, '403', 0, $t0, $log);
@@ -1986,6 +2058,14 @@ function gv_run($t0) {
 	//     counters or challenge, and not even a Redis connection. It beats a block list and every rule.
 	//   monitor list (allow or block): only SH_IPL_*:<id> in rs, the request goes on as usual.
 	// An allow list only ever relaxes, so it applies with the secret unconfigured; a block list does not.
+	// Staff bypass (2026.12.05): a valid _gvs cookie is the same as an enforced allow list, logged with the reason STAFF.
+	if ($staff) {
+		$st['rs'][] = 'STAFF';
+		$st['ovr'] = 'allow';
+		gv_emit($f, $st, 'allow_override', 0, $t0, $log);
+		gv_arm_outcome($cfg, $f, $log);
+		return;                                       // zero bytes of output
+	}
 	if ($ipl['allow'] !== null) {
 		$st['rs'][] = gv_iplist_reason('allow', $ipl['allow']);
 		if (!$ipl['allow']['monitor']) {

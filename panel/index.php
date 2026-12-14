@@ -39,6 +39,7 @@ require_once __DIR__ . '/geo.php';
 require_once __DIR__ . '/rules.php';
 require_once __DIR__ . '/iplists.php';
 require_once __DIR__ . '/feeds.php';
+require_once __DIR__ . '/staff.php';
 
 $GP_LANG = require __DIR__ . '/lang.php';
 
@@ -107,6 +108,7 @@ if ($gp_cfg === null) {
 	// concerned. Run php panel/setpass.php to install it.
 	gp_bare_404();
 }
+if (PHP_SAPI !== 'cli') { gp_staff_ensure(); }     // staff bypass key: created on the first panel request after an install or update (panel/staff.php)
 
 if (!gp_ip_allowed($gp_cfg)) {
 	gp_send_headers();
@@ -764,6 +766,12 @@ switch ($gp_route) {
 				'present' => is_array($_POST['present'] ?? null) ? $_POST['present'] : array(),
 				'orig' => is_array($_POST['orig'] ?? null) ? $_POST['orig'] : array(),
 				'all' => !($save['ok'] && $save['applied']));
+		}
+		if ($gp_post && ($_POST['action'] ?? '') === 'staff_rotate') {
+			// Staff bypass (2026.12.05): a new key ends every staff cookie. Audited without the value (panel/staff.php).
+			$ok = gp_staff_rotate($gp_user, $gp_ip);
+			gp_flash($ok ? 'ok' : 'error', gp_t($ok ? 'staff_rotated' : 'staff_rotate_failed'), 'settings-staff');
+			gp_redirect('settings');
 		}
 		if ($gp_post && ($_POST['action'] ?? '') === 'reset' && isset($_POST['key'])) {
 			$reset_key = is_string($_POST['key']) ? $_POST['key'] : '';

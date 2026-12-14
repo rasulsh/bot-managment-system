@@ -38,6 +38,15 @@ register_shutdown_function(function () use ($GP_TMP_AN_ROOT) {
 require __DIR__ . '/../guard/guard.php';
 require __DIR__ . '/../panel/config_io.php';
 require __DIR__ . '/../panel/acl.php';          // the views ask it which links the role may follow
+require __DIR__ . '/../panel/staff.php';        // the Settings view shows the staff bypass state
+// The staff bypass key of this run lives in a temp directory, never in guard/ of the checkout.
+$GP_STAFF_DIR = sys_get_temp_dir() . '/gp-selftest-staff-' . getmypid();
+@mkdir($GP_STAFF_DIR, 0700, true);
+putenv('GV_STAFF_KEY=' . $GP_STAFF_DIR . '/staff.key.php');
+register_shutdown_function(function () use ($GP_STAFF_DIR) {
+	foreach ((array)glob($GP_STAFF_DIR . '/{,.}*', GLOB_BRACE) as $f) { if (is_file($f)) { @unlink($f); } }
+	@rmdir($GP_STAFF_DIR);
+});
 
 // Nothing this suite does may write into the repository tree, also when no Redis is running (a refused connect logs a line):
 // every error log the guard's helpers fall back to goes to a temp directory, removed at exit.
@@ -5897,12 +5906,18 @@ $mx_rows = array(
 	'exempt' => array('p' => '/pay', 'act' => 'exempt', 'ip' => '203.0.113.9'), 'allow' => array('p' => '/', 'ip' => '203.0.113.9', 'rs' => array('IPL_ALLOW:partners')), 'allow_monitor' => array('p' => '/', 'ip' => '203.0.113.9', 'rs' => array('SH_IPL_ALLOW:partners')),
 	'server' => array('p' => '/', 'ip' => '192.0.2.77'), 'range' => array('p' => '/', 'ip' => '198.51.100.9'), 'v6' => array('p' => '/', 'ip' => '2001:db8::5'), 'crawler' => array('p' => '/', 'ip' => '203.0.113.9', 'botv' => 'ok'),
 	'crawler2' => array('p' => '/', 'ip' => '203.0.113.9', 'act' => 'allow_bot'), 'plain' => array('p' => '/shop', 'ip' => '203.0.113.9', 'act' => 'allow'),
+	'staff' => array('p' => '/laptops', 'ip' => '203.0.113.9', 'act' => 'allow_override', 'ovr' => 'allow', 'rs' => array('STAFF')),
 );
 $mxc = $mx($mx_all);
 $mx_got = array();
 foreach ($mx_rows as $k => $r) { $mx_got[$k] = gp_monitor_hidden($r, $mxc); }
 t_ok('exclusions: panel prefix (exact or a path below it, not a look-alike), exempt, an ENFORCED allow list only (a monitor list is not enforced), the server\'s own address, a configured range and an IPv6 address, verified crawlers',
-	$mx_got === array('panel' => 'panel', 'panelexact' => 'panel', 'notpanel' => '', 'exempt' => 'exempt', 'allow' => 'allow', 'allow_monitor' => '', 'server' => 'server', 'range' => 'server', 'v6' => 'server', 'crawler' => 'crawler', 'crawler2' => 'crawler', 'plain' => ''), json_encode($mx_got));
+	$mx_got === array('panel' => 'panel', 'panelexact' => 'panel', 'notpanel' => '', 'exempt' => 'exempt', 'allow' => 'allow', 'allow_monitor' => '', 'server' => 'server', 'range' => 'server', 'v6' => 'server', 'crawler' => 'crawler', 'crawler2' => 'crawler', 'plain' => '', 'staff' => 'allow'), json_encode($mx_got));
+t_ok('exclusions: a STAFF row (staff bypass, 2026.12.05) is hidden on Live / Logs with the allow lists (monitor.hide_allow), like an enforced list',
+	gp_monitor_row_categories($mx_rows['staff'], $mxc) === array('allow')
+	&& gp_monitor_hidden($mx_rows['staff'], $mx(array('hide_panel' => true, 'hide_allow' => false, 'hide_server' => false, 'hide_exempt' => false, 'hide_crawlers' => false))) === ''
+	&& gp_monitor_hidden($mx_rows['staff'], $mx(array('hide_panel' => false, 'hide_allow' => true, 'hide_server' => false, 'hide_exempt' => false, 'hide_crawlers' => false))) === 'allow'
+	&& gp_traffic_kind($mx_rows['staff']) !== 'bot' && gp_t('mon_cat_allow') === 'allow lists and staff');
 $mxp = $mx(array('hide_panel' => true, 'hide_exempt' => false, 'hide_allow' => true, 'hide_server' => false, 'hide_crawlers' => false, 'allow_lists' => array('partners'), 'server_ips' => array()));
 t_ok('exclusions: with allow lists picked exactly those count (a monitor list too), the ones not picked do not; unselected categories hide nothing',
 	gp_monitor_hidden($mx_rows['allow_monitor'], $mxp) === 'allow' && gp_monitor_hidden(array('p' => '/', 'rs' => array('IPL_ALLOW:other')), $mxp) === '' && gp_monitor_hidden($mx_rows['server'], $mxp) === '' && gp_monitor_hidden($mx_rows['exempt'], $mxp) === ''
@@ -7573,6 +7588,56 @@ list($cn_fh, $cn_fe) = $jh_render('dashboard', array('snapshot' => $cn_snap));
 t_ok('biggest bots: a verified crawler family "Googlebot" (empty filter: the logged User-Agent was cut before the name) is shown by its name, its link opens the Request log',
 	!$cn_fe && preg_match('~data-dash="families">.*?Googlebot~s', $cn_fh) === 1 && strpos($cn_fh, 'Chrome 158 on Android') === false
 	&& gp_dash_family_link(array('Googlebot', 1, 1, 0, 0, 1, 15169, '')) === 'index.php?r=logs');
+
+
+// ---- 2026.12.05: staff bypass (panel side)
+t_section('2026.12.05: staff bypass: key file, Settings, Rotate secret');
+$sb_path = gv_staff_key_path();
+@unlink($sb_path);
+$sb_aud = function () { $n = array(); foreach (gp_audit_read(50) as $r) { $n[] = $r; } return $n; };
+t_ok('staff: the key file of this run is outside the checkout (GV_STAFF_KEY)', strpos($sb_path, realpath(__DIR__ . '/..')) !== 0 && gv_staff_key_read() === '');
+t_ok('staff: with no key the panel creates one (install / upgrade): 64 hex characters, mode 0600, read back by the guard',
+	gp_staff_ensure() === 'created' && preg_match('/^[0-9a-f]{64}$/', gv_staff_key_read()) === 1 && (fileperms($sb_path) & 0777) === 0600);
+$sb_key = gv_staff_key_read();
+t_ok('staff: a key that is there is kept (ensure is idempotent)', gp_staff_ensure() === 'ok' && gv_staff_key_read() === $sb_key);
+file_put_contents($sb_path, 'garbage');
+t_ok('staff: a file that is not a key is replaced by a fresh key', gp_staff_ensure() === 'created' && gv_staff_key_read() !== '' && gv_staff_key_read() !== $sb_key);
+$sb_key = gv_staff_key_read();
+$sb_ck = '9|' . (time() + 600) . '|' . gv_staff_sig('9', (string)(time() + 600), $sb_key);
+t_ok('staff: a cookie made with the key is valid', gv_staff_ok($sb_ck, gv_staff_key_read(), time()));
+t_ok('staff: Rotate secret writes a new key and the old cookie stops working', gp_staff_rotate('tester', '127.0.0.1') && gv_staff_key_read() !== $sb_key
+	&& !gv_staff_ok($sb_ck, gv_staff_key_read(), time()));
+$sb_rows = $sb_aud();
+$sb_rot = array_values(array_filter($sb_rows, function ($r) { return ($r['event'] ?? '') === 'staff_key_rotated'; }));
+t_ok('staff: rotation and creation are audited, and no audit line holds the key', $sb_rot && $sb_rot[0]['actor'] === 'tester'
+	&& array_filter($sb_rows, function ($r) { return ($r['event'] ?? '') === 'staff_key_created'; })
+	&& strpos(json_encode($sb_rows), gv_staff_key_read()) === false && strpos(json_encode($sb_rows), $sb_key) === false
+	&& in_array('staff_key_rotated', gp_audit_events(), true) && in_array('staff_key_created', gp_audit_events(), true));
+$sb_st = gp_staff_status(gp_effective_config());
+t_ok('staff: status says configured, with an 8-character fingerprint that is no part of the key, and the TTL (default 43200)',
+	$sb_st['configured'] && strlen($sb_st['fingerprint']) === 8 && strpos(gv_staff_key_read(), $sb_st['fingerprint']) === false && $sb_st['ttl'] === 43200);
+list($sb_h, $sb_e) = $cs_render();
+t_ok('staff: Settings has a Staff bypass tab: the state, the fingerprint, staff.ttl, the Rotate button (POST, CSRF, confirmation), and never the key',
+	!$sb_e && strpos($sb_h, 'data-panel="staff"') !== false && strpos($sb_h, 'data-set="staff-state"') !== false && strpos($sb_h, $sb_st['fingerprint']) !== false
+	&& strpos($sb_h, 'name="f[staff.ttl]"') !== false && preg_match('~<form id="staff-rotate-form" method="post"[^>]*data-confirm=~', $sb_h) === 1
+	&& preg_match('~id="staff-rotate-form".*?name="csrf".*?name="action" value="staff_rotate"~s', $sb_h) === 1
+	&& strpos($sb_h, gv_staff_key_read()) === false && strpos($sb_h, 'data-set="staff-rotate"') !== false);
+@unlink($sb_path);
+list($sb_h2, $sb_e2) = $cs_render();
+t_ok('staff: with no key the tab says not configured', !$sb_e2 && strpos($sb_h2, 'Not configured') !== false && !gp_staff_status(gp_effective_config())['configured']);
+$sb_idx = file_get_contents(__DIR__ . '/../panel/index.php');
+t_ok('staff: the panel creates a missing key on a web request after the install check, and Rotate is a Settings POST (administrators only)',
+	preg_match("~gp_bare_404\(\);\n\}\nif \(PHP_SAPI !== 'cli'\) \{ gp_staff_ensure\(\); \}~", $sb_idx) === 1 && strpos($sb_idx, "=== 'staff_rotate'") !== false
+	&& gp_acl_required('settings', 'POST', 'staff_rotate') === 'admin' && !gp_acl_allows('operator', 'settings', 'POST', 'staff_rotate'));
+t_ok('staff: the key file is protected from updates, git-ignored, and in the redaction list of secret-values.php',
+	strpos(file_get_contents(__DIR__ . '/../panel/update-protected.txt'), "\nguard/staff.key.php*\n") !== false && gp_upd_is_protected('guard/staff.key.php', gp_upd_patterns())
+	&& strpos(file_get_contents(__DIR__ . '/../.gitignore'), "\nguard/staff.key.php\n") !== false && strpos(file_get_contents(__DIR__ . '/secret-values.php'), 'gv_staff_key_read()') !== false);
+gp_staff_key_write(str_repeat('5a', 32));
+$sb_sv = shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/secret-values.php') . ' 2>/dev/null');
+t_ok('staff: secret-values.php prints the staff key (so job error text is redacted)', strpos((string)$sb_sv, str_repeat('5a', 32)) !== false);
+@unlink($sb_path);
+t_ok('staff: the integration file lives under guard/ (a folder every installed updater accepts), and the dashboard box names staff',
+	is_file(__DIR__ . '/../guard/integrations/opencart-staff.php') && in_array('guard', gp_upd_tree(), true) && gp_t('mon_cat_allow') === 'allow lists and staff');
 
 echo "PASS " . $GP_PASS . "  FAIL " . $GP_FAIL . "  SKIP " . $GP_SKIP . "\n";
 exit($GP_FAIL === 0 ? 0 : 1);

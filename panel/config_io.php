@@ -94,7 +94,7 @@ function gp_audit_match(array $row, array $f) {
 // the events written in the code, so a new event cannot be left out of the list again.
 function gp_audit_events() {
 	return array(
-		'config', 'config_reset', 'config_file', 'killswitch',
+		'config', 'config_reset', 'config_file', 'killswitch', 'staff_key_created', 'staff_key_rotated',
 		'override_allow', 'override_deny', 'override_challenge', 'override_captcha', 'override_clear', 'override_retime',
 		'rule_create', 'rule_update', 'rule_toggle', 'rule_delete', 'rule_duplicate', 'rule_reorder', 'rule_starter', 'rule_discard_invalid', 'iplist', 'label_set', 'label_remove',
 		'geo_upload', 'geo_delete', 'geo_rollback',

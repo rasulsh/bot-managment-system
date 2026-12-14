@@ -13,6 +13,7 @@
 # Configuration and secrets
 guard/config.php
 guard/config.local.json*
+guard/staff.key.php*
 guard/config-backups/
 guard/rules.json*
 guard/rules.cache.php*
