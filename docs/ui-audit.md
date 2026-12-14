@@ -666,7 +666,7 @@ Sources:
 | IP address | `ip` | is / is not, several values | An exact address or a CIDR (IPv4 or IPv6). Warns when the address is in `log_skip_ips`. |
 | Device | `dev` | is / is not, several values | Exact. |
 | Path | `path` | contains / does not contain | One value, case-insensitive. No prefix, exact or regex match. |
-| User-Agent | `ua` | contains / does not contain | One value. The log keeps the first 120 characters. |
+| User-Agent | `ua` | contains / does not contain | One value. The log keeps the first 512 characters (rows logged before 2026.12.03: 120). |
 | Query string | `qs` | contains (`has`), is (exact; `is (none)` means no query), does not contain (`not`), regex (`re`, bare or `/…/flags`) | A regex that does not compile shows an error and matches nothing. |
 | Query parameter | `qpn` + `qp` | Name: exact. Value: contains / is / does not contain. A name alone means "present". | `not` also matches requests without the parameter. Only the first 200 pairs are read. |
 | Response status | `status` | is / is not on the classes 2xx, 3xx, 404, 4xx (excluding 404), 5xx | Optional field. A literal `200` matches nothing. |
