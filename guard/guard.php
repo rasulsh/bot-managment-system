@@ -1301,7 +1301,7 @@ function gv_log_row(array $f, array $st, $act, $sh, $t0) {
 		'rid' => isset($f['rid']) ? (string)$f['rid'] : '',
 		'ts'  => round(microtime(true), 3),
 		'ip'  => (string)$f['ip'],
-		'ua'  => gv_cut($ua, 120),
+		'ua'  => gv_cut($ua, 512),
 		'uah' => substr(md5($ua), 0, 12),
 		'm'   => gv_cut((string)$f['method'], 16),
 		'p'   => gv_cut((string)$f['path'], 200),

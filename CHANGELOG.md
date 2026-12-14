@@ -4,6 +4,16 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.03
+
+The log keeps the first **512** characters of a User-Agent instead of 120 ([docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md#user-agent-logged-up-to-512-characters-20261203)). Rule matching is unchanged: rules already use the full User-Agent. Config keys, routes, reason codes and the scan / Live / preview byte budgets are unchanged.
+
+- **Guard:** the log row's `ua` field is cut at 512 characters (`gv_log_row`); `uah` is still the hash of the full User-Agent. Rows logged before this version stay cut at 120.
+- **Quick block** (`gp_rule_from_ua`): a logged User-Agent of 512 characters or more becomes a prefix rule, and so does one of exactly 120 (possibly an old cut row); any other stays an exact rule.
+- **Texts:** the rule impact note (`rules_impact_note`) and the Request log User-Agent filter tip (`tip_flt_ua`) say 512 and that rows logged before this version are cut at 120. Comments in `panel/rules.php` and `analyzer/snapshot.py`; the crawler name of *Biggest bots today* still comes from the row's `bot` field first.
+- **Docs:** README (row format, known limits), docs/06, docs/09, docs/15, docs/ui-audit.
+- **Tests:** guard self-test (a 600-character UA is logged as 512, a 100-character one unchanged); panel self-test (quick block of 512 / old 120 / 90 characters); analyzer self-test (the 120-cut Googlebot Smartphone row as an old row, plus a full one).
+
 ## 2026.12.02
 
 Dashboard display fix ([docs/15-DASHBOARD.md](docs/15-DASHBOARD.md), [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md#bots-stopped--let-through-per-network-crawlers-by-name-20261202)). Labels and display only: config keys, routes, log fields, reason codes, the guard and the bot definition of 2026.12.01 are unchanged.

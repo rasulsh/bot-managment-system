@@ -1643,7 +1643,10 @@ t_ok('the test box changes nothing: the file is as it was', file_get_contents($a
 // Quick block pre-fill.
 $qb = gp_rule_from_ua('curl/8.4.0');
 t_ok('quick block: exact UA rule in monitor mode', $qb['mode'] === 'monitor' && $qb['ua']['type'] === 'exact' && $qb['ua']['values'] === array('curl/8.4.0') && $qb['action'] === 'block');
-t_ok('quick block of a UA cut at 120 chars becomes a prefix rule', gp_rule_from_ua(str_repeat('a', 120))['ua']['type'] === 'prefix');
+t_ok('quick block of a UA cut at 512 chars (2026.12.03) becomes a prefix rule', gp_rule_from_ua(str_repeat('a', 512))['ua']['type'] === 'prefix'
+	&& gp_rule_from_ua(str_repeat('a', 512))['ua']['values'] === array(str_repeat('a', 512)));
+t_ok('quick block of an old row cut at 120 chars (logged before 2026.12.03) still becomes a prefix rule', gp_rule_from_ua(str_repeat('a', 120))['ua']['type'] === 'prefix');
+t_ok('quick block of a 90-char UA (not cut, old or new) stays an exact rule', gp_rule_from_ua(str_repeat('a', 90))['ua']['type'] === 'exact');
 t_ok('quick block of an empty UA uses <empty>', gp_rule_from_ua('')['ua']['values'] === array(GV_RULE_EMPTY));
 t_ok('the pre-filled rule validates', gv_rule_validate(array_merge($qb, array('id' => 'r-qb1')), true)[0] === true);
 
