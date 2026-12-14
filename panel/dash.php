@@ -235,6 +235,18 @@ function gp_dash_holdout_empty_html($cfg) {
 //   bots let through = bots that were let through (would be stopped, or allowed: a verified crawler)
 //   bots stopped     = bots that were blocked, rate limited or sent to a browser check or CAPTCHA
 
+// The rows of the "Signal coverage" card (2026.12.04): array(name, percent, off) for rep, ml and clf. percent is the share of logged requests
+// that carry the signal's verdict (snapshot coverage); off is true when the signal is switched off (signals.reputation / ml / clf), so the
+// verdict is logged but not added to any score: the card says so next to it. Pure.
+function gp_dash_coverage_rows(array $coverage, array $cfg) {
+	$sig = isset($cfg['signals']) && is_array($cfg['signals']) ? $cfg['signals'] : array();
+	$out = array();
+	foreach (array('rep' => 'reputation', 'ml' => 'ml', 'clf' => 'clf') as $k => $name) {
+		$out[] = array($k, (float)($coverage[$k] ?? 0), empty($sig[$name]));
+	}
+	return $out;
+}
+
 // One hourly bucket as array(people, unverified, bots let through, bots stopped). Pure.
 function gp_dash_bucket_split(array $b) {
 	$n = (int)($b['n'] ?? 0);

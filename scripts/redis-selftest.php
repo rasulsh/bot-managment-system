@@ -1134,6 +1134,102 @@ $cfgD['log_min_free_mb'] = 0;
 t_probe($cfgD, t_nav());
 t_ok('with the floor off (0) the same request is logged', count(t_rows($cfgD)) >= 1);
 
+// --------------------------------------------------------------------------
+t_section('2026.12.04: the ignored check (challenge.ignored_max), real requests');
+
+// One address, two User-Agents. ignored_max 3: page views 1-3 get the check page, the 4th (N+1) a CAPTCHA.
+$ig_ip = '198.51.100.41';
+$ig_ua2 = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0';
+$ig_nav = function ($ua = null, array $extra = array()) use ($ig_ip) {
+	$r = t_nav();
+	$r['REMOTE_ADDR'] = $ig_ip;
+	if ($ua !== null) { $r['HTTP_USER_AGENT'] = $ua; }
+	return array_merge($r, $extra);
+};
+$ig_key = function ($ua) use ($ig_ip) {
+	return gv_ignored_key(array('ipn' => gv_ip_net($ig_ip), 'ua' => $ua));
+};
+$ig_cnt = function ($ua) use ($cx, $ig_key) { $v = gv_redis_cmd($cx, array('GET', $ig_key($ua))); return is_numeric($v) ? (int)$v : 0; };
+$ig_rs = function ($row) { return (isset($row['rs']) && is_array($row['rs'])) ? $row['rs'] : array(); };
+$ig_has = function ($row, $code) use ($ig_rs) { return in_array($code, $ig_rs($row), true); };
+$ig_ua1 = t_nav()['HTTP_USER_AGENT'];
+$ig_lim = array('ip' => 100000, 'ip_ua' => 100000, 'device' => 100000, 'mint' => 100000);
+
+// Off (the default, ignored_max 0): nothing is read, counted or logged.
+gv_redis_cmd($cx, array('FLUSHALL'));
+$cfgI0 = t_cfg(array(), array('log_dir' => t_mkdir_log('ign0'), 'limits' => $ig_lim));
+t_ok('config: challenge.ignored_max defaults to 0 (off) and ignored_window to 3600',
+	gv_cfg_defaults(array())['challenge']['ignored_max'] === 0 && gv_cfg_defaults(array())['challenge']['ignored_window'] === 3600);
+for ($i = 0; $i < 6; $i++) { t_probe($cfgI0, $ig_nav()); }
+$ig_rows = t_rows($cfgI0);
+$ig_keys = gv_redis_cmd($cx, array('KEYS', '*chi:*'));
+t_ok('ignored_max 0: six unsolved check pages write no counter key and no CHAL_IGNORED / SH_CHAL_IGNORED reason; every row is the plain check page',
+	count($ig_rows) === 6 && is_array($ig_keys) && $ig_keys === array()
+	&& !array_filter($ig_rows, function ($r) use ($ig_has) { return $ig_has($r, 'CHAL_IGNORED') || $ig_has($r, 'SH_CHAL_IGNORED') || ($r['cap'] ?? '') !== '' || $r['act'] !== 'challenge'; }));
+
+// On, inside the share (pct 100), enforce.challenge on.
+gv_redis_cmd($cx, array('FLUSHALL'));
+$cfgI = t_cfg(array(), array('log_dir' => t_mkdir_log('ign1'), 'limits' => $ig_lim, 'challenge' => array('pow_bits' => 10, 'ignored_max' => 3, 'ignored_window' => 3600)));
+for ($i = 0; $i < 3; $i++) { t_probe($cfgI, $ig_nav()); }
+$ig_rows = t_rows($cfgI);
+$ttl = gv_redis_cmd($cx, array('TTL', $ig_key($ig_ua1)));
+t_ok('page views 1-3 without a token: the plain check page each time, the counter is 3 with the window as its TTL',
+	count($ig_rows) === 3 && $ig_cnt($ig_ua1) === 3 && is_int($ttl) && $ttl > 3500 && $ttl <= 3600
+	&& !array_filter($ig_rows, function ($r) use ($ig_rs) { return $r['act'] !== 'challenge' || ($r['cap'] ?? '') !== '' || $ig_rs($r) !== array(); }));
+// Requests that are not gated token-less page navigations do not count.
+t_probe($cfgI, $ig_nav(null, array('HTTP_ACCEPT' => 'application/json', 'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest')));
+t_probe($cfgI, $ig_nav(null, array('REQUEST_METHOD' => 'POST')));
+t_probe($cfgI, $ig_nav(), array('_gv' => gv_tok_make('rt-secret', 'ign-nonce-1', 'p')));
+$ig_rows = t_rows($cfgI);
+$ig_tokrow = end($ig_rows);
+t_ok('an XHR / JSON GET, a POST and a page view WITH a valid token leave the counter at 3; the token holder is allowed',
+	$ig_cnt($ig_ua1) === 3 && $ig_tokrow['tok'] === 'v' && $ig_tokrow['act'] === 'allow' && !$ig_has($ig_tokrow, 'CHAL_IGNORED'));
+$p = t_probe($cfgI, $ig_nav());
+$ig_r4 = t_lastrow($cfgI);
+t_ok('page view N+1 (the 4th) without a token: a CAPTCHA (cap show) with reason CHAL_IGNORED, and the counter is 4',
+	$p['code'] === 503 && $p['bytes'] > 0 && $ig_r4['act'] === 'challenge' && ($ig_r4['cap'] ?? '') === 'show' && $ig_has($ig_r4, 'CHAL_IGNORED') && !$ig_has($ig_r4, 'SH_CHAL_IGNORED') && $ig_cnt($ig_ua1) === 4);
+t_ok('...and the CAPTCHA page counted against the per-IP CAPTCHA budget (cpi)', (int)gv_redis_cmd($cx, array('GET', gv_key('cpi:' . gv_ip_net($ig_ip)))) === 1);
+// Shared address: another User-Agent has its own counter.
+t_probe($cfgI, $ig_nav($ig_ua2));
+$ig_o = t_lastrow($cfgI);
+t_ok('same address, another User-Agent: the plain check page (no CAPTCHA, no CHAL_IGNORED), its own counter at 1, the first one still 4',
+	$ig_o['act'] === 'challenge' && ($ig_o['cap'] ?? '') === '' && !$ig_has($ig_o, 'CHAL_IGNORED') && $ig_cnt($ig_ua2) === 1 && $ig_cnt($ig_ua1) === 4);
+// Reset on mint: a solved proof of work for this address + User-Agent deletes the counter.
+$ig_n = gv_nonce_make('rt-secret', $ig_ua1, $ig_ip, 10);
+$p = t_post($cfgI, $ig_n, t_solve($ig_n), $ig_ua1, $ig_ip);
+t_ok('a solved check (token issued, 204) resets the counter of that address + User-Agent; the other User-Agent keeps its count',
+	$p['code'] === 204 && t_lastrow($cfgI)['act'] === 'token_issued' && gv_redis_cmd($cx, array('EXISTS', $ig_key($ig_ua1))) === 0 && $ig_cnt($ig_ua2) === 1);
+t_probe($cfgI, $ig_nav());
+$ig_a = t_lastrow($cfgI);
+t_ok('...so the next token-less page view from it is the plain check page again (counter 1)',
+	$ig_a['act'] === 'challenge' && ($ig_a['cap'] ?? '') === '' && !$ig_has($ig_a, 'CHAL_IGNORED') && $ig_cnt($ig_ua1) === 1);
+// A refused handshake (a wrong proof of work, enforce.challenge on: 403) is no token, so it does not reset.
+$ig_n = gv_nonce_make('rt-secret', $ig_ua1, $ig_ip, 10);
+$p = t_post($cfgI, $ig_n, 'nope', $ig_ua1, $ig_ip);
+t_ok('a refused handshake (pow_bad, 403) issues no token and does not reset the counter', $p['code'] === 403 && $ig_cnt($ig_ua1) === 1);
+$ig_csrc = (string)file_get_contents(__DIR__ . '/../guard/captcha.php');
+t_ok('the CAPTCHA handshake resets the counter on its token path too (source)', strpos($ig_csrc, "array('DEL', gv_ignored_key(\$f))") !== false);
+
+// Outside the share (pct 0): only logged.
+gv_redis_cmd($cx, array('FLUSHALL'));
+$cfgIo = t_cfg(array(), array('log_dir' => t_mkdir_log('ign2'), 'limits' => $ig_lim, 'challenge' => array('pct' => 0, 'ignored_max' => 3)));
+for ($i = 0; $i < 4; $i++) { $p = t_probe($cfgIo, $ig_nav()); }
+$ig_rows = t_rows($cfgIo);
+$ig_last = end($ig_rows);
+t_ok('outside the browser-check share: page view N+1 is let through (sh 1, SH_CANARY) and only logged with SH_CHAL_IGNORED, no CAPTCHA',
+	count($ig_rows) === 4 && $ig_last['sh'] === 1 && ($ig_last['cap'] ?? '') === '' && $ig_has($ig_last, 'SH_CHAL_IGNORED') && !$ig_has($ig_last, 'CHAL_IGNORED')
+	&& $ig_has($ig_last, 'SH_CANARY') && $p['bytes'] === 0 && !$ig_has($ig_rows[2], 'SH_CHAL_IGNORED') && $ig_cnt($ig_ua1) === 4);
+// Monitor mode (enforce.challenge off): only logged.
+gv_redis_cmd($cx, array('FLUSHALL'));
+$cfgIm = t_cfg(array(), array('log_dir' => t_mkdir_log('ign3'), 'limits' => $ig_lim, 'enforce' => array('challenge' => false), 'challenge' => array('ignored_max' => 3)));
+for ($i = 0; $i < 4; $i++) { $p = t_probe($cfgIm, $ig_nav()); }
+$ig_last = t_lastrow($cfgIm);
+t_ok('monitor mode (enforce.challenge off): page view N+1 is let through and only logged with SH_CHAL_IGNORED',
+	$ig_last['sh'] === 1 && ($ig_last['cap'] ?? '') === '' && $ig_has($ig_last, 'SH_CHAL_IGNORED') && !$ig_has($ig_last, 'CHAL_IGNORED') && $p['bytes'] === 0);
+t_ok('overlay: challenge.ignored_max takes 0..100000, ignored_window 60..86400',
+	gv_overlay_validate('challenge.ignored_max', 0)[0] && gv_overlay_validate('challenge.ignored_max', 30)[0] && !gv_overlay_validate('challenge.ignored_max', -1)[0]
+	&& gv_overlay_validate('challenge.ignored_window', 60)[0] && !gv_overlay_validate('challenge.ignored_window', 59)[0] && !gv_overlay_validate('challenge.ignored_window', 86401)[0]);
+
 gv_redis_ctx(array('log_dir' => $T_DIR));
 gv_redis_cmd($cx, array('FLUSHALL'));
 

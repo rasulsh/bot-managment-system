@@ -141,13 +141,14 @@ def would_act(row, acts=None):
 # What the dashboard calls a bot (2026.12.01), in one place; panel/monitor.php gp_bot_signal() is the same, both tested on the same rows.
 # A request is a BOT when it carries a signal: an access rule (active or test mode) whose action applies to it, an IP block list (active or
 # test mode), a 403 (the score block, a block rule or list, an operator deny), the rate limit, a failed check (proof of work, nonce, CAPTCHA
-# answer, a refuted crawler claim), the headless escalation to a CAPTCHA, a CAPTCHA served for any of these, the honeypot, or a crawler
+# answer, a refuted crawler claim), the headless escalation to a CAPTCHA, an ignored check (CHAL_IGNORED), a CAPTCHA served for any of these, the honeypot, or a crawler
 # that was verified as one. A missing token is NOT a signal: a request whose only "reason" is the guard's own browser check (served, in
 # test mode, or outside the browser-check share) is UNVERIFIED, a separate and neutral number. Everything else is a person.
 
 BOT_ACTS = ('403', '404_hp', '429', 'mint_limited', 'nonce_bad', 'nonce_replay', 'pow_bad', 'allow_bot')
 BOT_CAPS = ('show', 'esc', 'wrong', 'fail', 'inv', 'exp')
-BOT_REASONS = ('CAPT_ESC', 'SH_CAPT_ESC', 'BOT_FAKE')
+# CHAL_IGNORED / SH_CHAL_IGNORED (2026.12.04): more than challenge.ignored_max check pages served to one address + User-Agent, none solved.
+BOT_REASONS = ('CAPT_ESC', 'SH_CAPT_ESC', 'BOT_FAKE', 'CHAL_IGNORED', 'SH_CHAL_IGNORED')
 
 
 def rule_applies(action, row):
