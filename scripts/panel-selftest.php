@@ -1652,7 +1652,10 @@ t_ok('the test box changes nothing: the file is as it was', file_get_contents($a
 // Quick block pre-fill.
 $qb = gp_rule_from_ua('curl/8.4.0');
 t_ok('quick block: exact UA rule in monitor mode', $qb['mode'] === 'monitor' && $qb['ua']['type'] === 'exact' && $qb['ua']['values'] === array('curl/8.4.0') && $qb['action'] === 'block');
-t_ok('quick block of a UA cut at 120 chars becomes a prefix rule', gp_rule_from_ua(str_repeat('a', 120))['ua']['type'] === 'prefix');
+t_ok('quick block of a UA cut at 512 chars (2026.12.03) becomes a prefix rule', gp_rule_from_ua(str_repeat('a', 512))['ua']['type'] === 'prefix'
+	&& gp_rule_from_ua(str_repeat('a', 512))['ua']['values'] === array(str_repeat('a', 512)));
+t_ok('quick block of an old row cut at 120 chars (logged before 2026.12.03) still becomes a prefix rule', gp_rule_from_ua(str_repeat('a', 120))['ua']['type'] === 'prefix');
+t_ok('quick block of a 90-char UA (not cut, old or new) stays an exact rule', gp_rule_from_ua(str_repeat('a', 90))['ua']['type'] === 'exact');
 t_ok('quick block of an empty UA uses <empty>', gp_rule_from_ua('')['ua']['values'] === array(GV_RULE_EMPTY));
 t_ok('the pre-filled rule validates', gv_rule_validate(array_merge($qb, array('id' => 'r-qb1')), true)[0] === true);
 
@@ -7447,10 +7450,32 @@ $bd_cases = array(   // the same table as analyzer/selftest.py (traffic_kind): o
 	array(array('act' => 'allow', 'cap' => 'wrong', 'tok' => 'm'), 'bot'),
 	array(array('act' => 'allow', 'cap' => 'ok', 'tok' => 'm'), 'person'),
 	array(array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'rs' => array('SH_CAPT_ESC')), 'bot'),
+	array(array('act' => 'challenge', 'sh' => 0, 'tok' => 'm', 'cap' => 'show', 'rs' => array('CHAL_IGNORED')), 'bot'),
+	array(array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'rs' => array('SH_CHAL_IGNORED', 'SH_CANARY')), 'bot'),
+	array(array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'rs' => array('SH_CHAL_IGNORED')), 'bot'),
 	array(array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'botv' => 'bad', 'rs' => array('BOT_FAKE', 'SH_CANARY')), 'bot'),
 	array(array('act' => 'allow_bot', 'sh' => 0, 'botv' => 'ok'), 'bot'),
 	array(array('act' => '404_hp', 'sh' => 0, 'hp' => 1), 'bot'),
 );
+t_section('2026.12.04: the ignored check in Settings, the reason codes and the Signal coverage card');
+$ig_cov = gp_dash_coverage_rows(array('rep' => 12.5, 'ml' => 20.3, 'clf' => 20.3), array('signals' => array('reputation' => true, 'ml' => false, 'clf' => false)));
+t_ok('coverage card: rep / ml / clf with their percentages; a switched-off signal (ml, clf) is marked off, an active one (reputation) is not',
+	$ig_cov === array(array('rep', 12.5, false), array('ml', 20.3, true), array('clf', 20.3, true)));
+t_ok('coverage card: with no signals block in the config every signal is off (the guard default)',
+	array_column(gp_dash_coverage_rows(array(), array()), 2) === array(true, true, true));
+$ig_dv = (string)file_get_contents(__DIR__ . '/../panel/views/dashboard.php');
+t_ok('coverage card: the subtitle says "Share of logged requests that carry each signal\'s verdict", the view prints "(off, not used in scores)" for an off signal',
+	gp_t('dash_coverage_sub') === "Share of logged requests that carry each signal's verdict" && gp_t('dash_coverage_off') === '(off, not used in scores)'
+	&& strpos($ig_dv, 'gp_dash_coverage_rows($coverage') !== false && strpos($ig_dv, "gp_t('dash_coverage_off')") !== false);
+$ig_sv = (string)file_get_contents(__DIR__ . '/../panel/views/settings.php');
+t_ok('settings: challenge.ignored_max and challenge.ignored_window sit right after "Check only N % of visitors", with labels, help (suggesting 30) and tooltips',
+	strpos($ig_sv, "'challenge.pct', 'challenge.ignored_max', 'challenge.ignored_window'") !== false
+	&& gp_t('lbl_challenge_ignored_max') !== 'lbl_challenge_ignored_max' && gp_t('lbl_challenge_ignored_window') !== 'lbl_challenge_ignored_window'
+	&& strpos(gp_t('help_challenge_ignored_max'), '30') !== false && strpos(gp_t('help_challenge_ignored_max'), '0 turns it off') !== false
+	&& gp_t('tip_set_challenge_ignored_max') !== 'tip_set_challenge_ignored_max' && gp_t('tip_set_challenge_ignored_window') !== 'tip_set_challenge_ignored_window');
+t_ok('reason codes: CHAL_IGNORED and its monitor-only form SH_CHAL_IGNORED are known, in the CAPTCHA category, with a name',
+	gp_reason_parse('CHAL_IGNORED')[3] === true && gp_reason_parse('SH_CHAL_IGNORED')[3] === true && gp_reason_parse('SH_CHAL_IGNORED')[2] === true
+	&& gp_reason_registry()['CHAL_IGNORED'] === 'captcha' && gp_t('rsn_CHAL_IGNORED') === 'Browser check ignored');
 $bd_bad = array();
 foreach ($bd_cases as $i => $c) { if (gp_traffic_kind($c[0], $bd_acts) !== $c[1] || gp_bot_signal($c[0], $bd_acts) !== ($c[1] === 'bot')) { $bd_bad[] = $i; } }
 t_ok('bot or not (PHP): every case of the shared table gives the same answer as analyzer/wouldact.py traffic_kind' . ($bd_bad ? ' (wrong: ' . implode(',', $bd_bad) . ')' : ''), !$bd_bad);

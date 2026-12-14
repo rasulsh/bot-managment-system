@@ -123,13 +123,21 @@ function gv_cfg_defaults(array $cfg) {
 	// device id and nothing else (guard/challenge.php). pct: the share (0-100) of visitors the guard's OWN challenge
 	// (enforce.challenge and the headless escalation) is served to; the rest are logged as monitor-only (SH_CANARY).
 	// Rules, IP lists and temporary overrides are never affected. Defaults: off and 100, the behaviour before both existed.
+	// ignored_max / ignored_window (2026.12.04): more than ignored_max token-less page navigations from one address + User-Agent
+	// within ignored_window seconds, none of them followed by a solved check, send that client to a CAPTCHA (CHAL_IGNORED; only
+	// logged as SH_CHAL_IGNORED outside the challenge share or in monitor mode). 0 = off: no counter, no read, no reason.
 	$challenge = array('pow_bits' => 16, 'bind_ip' => true, 'trust_headers' => false,
-		'gate_post' => false, 'test_key' => '', 'observe_tokens' => false, 'pct' => 100);
+		'gate_post' => false, 'test_key' => '', 'observe_tokens' => false, 'pct' => 100,
+		'ignored_max' => 0, 'ignored_window' => 3600);
 	if (!isset($cfg['challenge']) || !is_array($cfg['challenge'])) { $cfg['challenge'] = array(); }
 	$cfg['challenge'] = array_merge($challenge, $cfg['challenge']);
 	if (!is_bool($cfg['challenge']['observe_tokens'])) { $cfg['challenge']['observe_tokens'] = (bool)filter_var($cfg['challenge']['observe_tokens'], FILTER_VALIDATE_BOOLEAN); }
 	$cpct = $cfg['challenge']['pct'];
 	$cfg['challenge']['pct'] = ((is_int($cpct) || (is_string($cpct) && ctype_digit($cpct))) && (int)$cpct >= 0 && (int)$cpct <= 100) ? (int)$cpct : 100;
+	$cim = $cfg['challenge']['ignored_max'];
+	$cfg['challenge']['ignored_max'] = ((is_int($cim) || (is_string($cim) && ctype_digit($cim))) && (int)$cim >= 0 && (int)$cim <= 100000) ? (int)$cim : 0;
+	$ciw = $cfg['challenge']['ignored_window'];
+	$cfg['challenge']['ignored_window'] = ((is_int($ciw) || (is_string($ciw) && ctype_digit($ciw))) && (int)$ciw >= 60 && (int)$ciw <= 86400) ? (int)$ciw : 3600;
 	$redis = array('host' => '127.0.0.1', 'port' => 6379, 'socket' => '',
 		'username' => '', 'password' => '', 'db' => 0, 'prefix' => '',
 		'timeout' => 0.05, 'breaker_ttl' => 5);
@@ -405,6 +413,8 @@ function gv_overlay_whitelist() {
 		'limits.bot_unverified' => array('int', 1, 100000),
 		'challenge.gate_post' => array('bool'),
 		'challenge.pct'      => array('int', 0, 100),
+		'challenge.ignored_max'    => array('int', 0, 100000),
+		'challenge.ignored_window' => array('int', 60, 86400),
 		'challenge.pow_bits' => array('int', 0, 22),
 		'holdout_pct'        => array('int', 0, 5),
 		'capture_outcomes'   => array('bool'),
@@ -1314,7 +1324,7 @@ function gv_log_row(array $f, array $st, $act, $sh, $t0) {
 		'rid' => isset($f['rid']) ? (string)$f['rid'] : '',
 		'ts'  => round(microtime(true), 3),
 		'ip'  => (string)$f['ip'],
-		'ua'  => gv_cut($ua, 120),
+		'ua'  => gv_cut($ua, 512),
 		'uah' => substr(md5($ua), 0, 12),
 		'm'   => gv_cut((string)$f['method'], 16),
 		'p'   => gv_cut((string)$f['path'], 200),
@@ -1389,7 +1399,7 @@ function gv_arm_outcome(array $cfg, array $f, $log_dir) {
 //
 // A Redis that answers but refuses to count (see gv_bump_result) is degraded
 // too: rd=1 on the row, and one line in guard-errors.log.
-function gv_finish($conn, array &$st) {
+function gv_finish($conn, array &$st, $close = true) {
 	if (!gv_redis_alive($conn)) { $st['rd'] = 1; }
 	$c = gv_redis_ctx();
 	if (!empty($c['cmd_err'])) {
@@ -1397,7 +1407,18 @@ function gv_finish($conn, array &$st) {
 		gv_errlog('redis_cmd_error', 'Redis refused a counter write (read-only, out of memory or loading?)');
 		gv_redis_ctx(array('cmd_err' => false));
 	}
-	gv_redis_close($conn);
+	if ($close) { gv_redis_close($conn); }
+}
+
+// The ignored-check counter of this address + User-Agent (challenge.ignored_max): token-less page navigations since the last
+// token this ip + UA was issued. Same identity as the escalation flag (gv_cesc_key): the address network and the User-Agent.
+function gv_ignored_key(array $f) {
+	return gv_key('chi:' . md5($f['ipn'] . '|' . substr(md5((string)$f['ua']), 0, 12)));
+}
+
+// Whether the ignored-check counter is on (challenge.ignored_max > 0). Pure.
+function gv_ignored_on(array $cfg) {
+	return isset($cfg['challenge']['ignored_max']) && (int)$cfg['challenge']['ignored_max'] > 0;
 }
 
 // Default per-request state, filled in as the flow progresses.
@@ -1891,7 +1912,10 @@ function gv_run($t0) {
 		if ($mint_at >= 0 && ($replay || $mint_refused) && gv_redis_alive($conn)) {
 			gv_redis_cmd($conn, array('DECR', gv_key('mint:' . $f['ipn'])));
 		}
-		gv_finish($conn, $st);
+		// With the ignored-check counter on, the connection stays open until it is known whether a token is issued (it is reset
+		// there, one command on that path only); every other exit leaves it to PHP to close.
+		$ign_on = gv_ignored_on($cfg);
+		gv_finish($conn, $st, !$ign_on);
 
 		if (!$valid) {
 			if (empty($cfg['enforce']['challenge'])) {
@@ -1967,6 +1991,11 @@ function gv_run($t0) {
 		// confirmation (Redis down) observe tokens, which cost nothing to get, would turn one solved nonce into many device ids.
 		$keep = ($parsed && $reads[1] === 'OK' && gv_observe_on($cfg))
 			? gv_tok_observe_dev($f['cookies'], $cfg['secret'], $cfg['token_ttl']) : '';
+		// A token is issued: the ignored-check counter of this ip + UA starts again (challenge.ignored_max).
+		if ($ign_on) {
+			if (gv_redis_alive($conn)) { gv_redis_cmd($conn, array('DEL', gv_ignored_key($f))); }
+			gv_redis_close($conn);
+		}
 		$token = gv_tok_make($cfg['secret'], $parsed ? $parsed[0] : '', 'p', $keep);
 		$dev   = gv_tok_check($token, $cfg['secret'], $cfg['token_ttl']);
 		gv_set_token_cookie($cfg, $token, $f['https']);
@@ -2099,6 +2128,7 @@ function gv_run($t0) {
 
 	$reads = array();
 	$cap_cand = false;
+	$ign_cand = false;
 	if ($bot !== '') {
 		$reads['botbad'] = array('GET', gv_key('botbad:' . $f['ip']));
 		$reads['botok']  = array('GET', gv_key('botok:' . $f['ip']));
@@ -2127,6 +2157,14 @@ function gv_run($t0) {
 		$cap_cand = ($f['capck'] !== '' || ($rule !== null && $rule['action'] === 'captcha') || !empty($cfg['captcha']['device_budget']) || $esc_read);
 		if ($cap_cand) { $reads['capb'] = array('GET', gv_key('cpi:' . $f['ipn'])); }
 		if ($esc_read) { $reads['cesc'] = array('GET', gv_cesc_key($f)); }
+		// The ignored-check counter (challenge.ignored_max > 0): a token-less page navigation the check applies to reads how many
+		// came before it (here) and adds itself (in the counters below). Over the maximum, the page is a CAPTCHA, so the CAPTCHA
+		// budget is read too. Off: nothing is read or counted.
+		$ign_cand = (gv_ignored_on($cfg) && $gate && $tok !== 'v' && gv_gate_enforced($f, !empty($cfg['challenge']['gate_post'])) && gv_is_nav($f));
+		if ($ign_cand) {
+			$reads['chi'] = array('GET', gv_ignored_key($f));
+			if (!$cap_cand) { $cap_cand = true; $reads['capb'] = array('GET', gv_key('cpi:' . $f['ipn'])); }
+		}
 	}
 	$val = array();                               // label => reply; empty = no signal
 	if ($reads && gv_redis_alive($conn)) {
@@ -2326,6 +2364,21 @@ function gv_run($t0) {
 			$canary_out = true;
 		}
 	}
+	// The ignored check (challenge.ignored_max): this ip + UA was sent more than ignored_max token-less page views within
+	// ignored_window and solved none of them (a token resets the count). The page is a CAPTCHA (CHAL_IGNORED), only inside the
+	// challenge share while enforce.challenge is on and the image can be drawn; otherwise it is only logged (SH_CHAL_IGNORED).
+	// An enforced rule or the headless escalation above decides first; an operator deny still ends in a 403 below.
+	if ($ign_cand && $ra[1] === '' && $tl !== 'c') {
+		$chi = $rv('chi');
+		if (is_numeric($chi) && (int)$chi >= (int)$cfg['challenge']['ignored_max']) {
+			if (!empty($cfg['enforce']['challenge']) && $cap_ok && $share_in()) {
+				$ra = array('captcha', 'captcha');
+				$st['rs'][] = 'CHAL_IGNORED';
+			} else {
+				$st['rs'][] = 'SH_CHAL_IGNORED';
+			}
+		}
+	}
 	// A temporary challenge / CAPTCHA override (Temporary blocks page). Read in the pipeline above, decided here exactly like an
 	// enforced rule of that action; a rule that asks for more (a block, or a CAPTCHA over a challenge) keeps priority.
 	$capb_x = false;                              // the CAPTCHA budget, read on its own only for an override (no rule or flag read it)
@@ -2365,6 +2418,7 @@ function gv_run($t0) {
 		$uah = substr(md5((string)$f['ua']), 0, 12);
 		$items[] = array(gv_key('riu:' . md5($f['ipn'] . '|' . $uah)), $window);
 		$items[] = array(gv_key('ri:' . $f['ipn']), $window);
+		if ($ign_cand) { $items[] = array(gv_ignored_key($f), (int)$cfg['challenge']['ignored_window']); }
 		// The CAPTCHA page about to be served counts against the per-IP budget in this same pipeline; a client already over
 		// its budget adds NOTHING (no key, no write): it gets a 429 below.
 		if ($cap_count === 'pipe') {

@@ -43,6 +43,7 @@ function gp_reason_registry() {
 		'DEV_HOUR'           => 'ratelimit',
 		'DEV_DAY'            => 'ratelimit',
 		'CAPT_ESC'           => 'captcha',
+		'CHAL_IGNORED'       => 'captcha',     // CHAL_IGNORED / SH_CHAL_IGNORED (challenge.ignored_max)
 		'CAPT_BUDGET'        => 'captcha',
 		'CAPT_DEGRADED'      => 'degraded',
 		'CANARY'             => 'challenge',   // only as SH_CANARY: outside the challenge share (challenge.pct)

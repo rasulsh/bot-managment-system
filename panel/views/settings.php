@@ -9,7 +9,7 @@ $rules = gv_overlay_whitelist();
 $errors = is_array($errors ?? null) ? $errors : array();
 
 $groups = array(
-	'enforce'  => array('set_group_enforce', '', array('enforce.block', 'enforce.challenge', 'challenge.pct', 'enforce.ratelimit', 'challenge.gate_post')),
+	'enforce'  => array('set_group_enforce', '', array('enforce.block', 'enforce.challenge', 'challenge.pct', 'challenge.ignored_max', 'challenge.ignored_window', 'enforce.ratelimit', 'challenge.gate_post')),
 	'signals'  => array('set_group_signals', '', array('signals.reputation', 'signals.ml', 'signals.clf', 'hard_block_score', 'ml_weight', 'clf_weight')),
 	'limits'   => array('set_group_limits', '', array('limits.window', 'limits.device', 'limits.ip_ua', 'limits.ip', 'limits.bot',
 		'limits.mint', 'limits.device_hour', 'limits.device_day', 'limits.preview', 'limits.bot_unverified')),

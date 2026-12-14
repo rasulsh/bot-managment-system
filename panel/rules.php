@@ -325,8 +325,8 @@ function gp_rules_filter_match(array $rule, array $f, $now) {
 // Reuses the log reader's caps (GP_MAX_SCAN_BYTES, GP_MAX_SCAN_LINES): newest
 // rows first, today's file then the day before, stopping at the first cap. The
 // time range actually covered is returned so the page can state it. The log
-// keeps only the first 120 characters of a UA, so an exact or regex rule on a
-// longer UA can under-count; the page says so.
+// keeps only the first 512 characters of a UA (rows logged before 2026.12.03:
+// 120), so an exact or regex rule on a longer UA can under-count; the page says so.
 function gp_log_scan(array $dates, callable $each) {
 	$meta = array('scanned_lines' => 0, 'scanned_bytes' => 0, 'capped' => false, 'files' => 0, 'newest' => 0.0, 'oldest' => 0.0);
 	foreach ($dates as $d) {
@@ -581,8 +581,10 @@ function gp_rules_action($action, array $p, $actor, $client_ip, array $cfg) {
 }
 
 // Pre-fill for the "Quick block" button on a log row: an exact UA rule in
-// monitor mode. The log keeps only the first 120 characters of a UA, so a
-// longer one becomes a prefix rule (an exact match on the cut text never fires).
+// monitor mode. The log keeps only the first 512 characters of a UA, so one of
+// 512 or more becomes a prefix rule (an exact match on the cut text never fires).
+// Rows logged before 2026.12.03 were cut at 120, so a UA of exactly 120 may be
+// such a cut row and also becomes a prefix rule.
 function gp_rule_from_ua($ua) {
 	$rule = gp_rule_blank();
 	$ua = (string)$ua;
@@ -592,7 +594,8 @@ function gp_rule_from_ua($ua) {
 	if ($ua === '') {
 		$rule['ua'] = array('op' => 'include', 'type' => 'exact', 'values' => array(GV_RULE_EMPTY));
 	} else {
-		$rule['ua'] = array('op' => 'include', 'type' => (strlen($ua) >= 120 ? 'prefix' : 'exact'), 'values' => array($ua));
+		$n = function_exists('mb_strlen') ? mb_strlen($ua, 'UTF-8') : strlen($ua); // characters, as gv_cut counts them
+		$rule['ua'] = array('op' => 'include', 'type' => (($n >= 512 || $n === 120) ? 'prefix' : 'exact'), 'values' => array($ua));
 	}
 	return $rule;
 }

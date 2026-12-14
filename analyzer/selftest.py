@@ -4924,6 +4924,9 @@ bd_cases = [   # (name, row, kind) -- the same table is in scripts/panel-selftes
     ('a wrong CAPTCHA answer', {'act': 'allow', 'cap': 'wrong', 'tok': 'm'}, 'bot'),
     ('a solved CAPTCHA is not a signal', {'act': 'allow', 'cap': 'ok', 'tok': 'm'}, 'person'),
     ('the headless escalation in test mode', {'act': 'challenge', 'sh': 1, 'tok': 'm', 'rs': ['SH_CAPT_ESC']}, 'bot'),
+    ('an ignored check sent to a CAPTCHA (CHAL_IGNORED, 2026.12.04)', {'act': 'challenge', 'sh': 0, 'tok': 'm', 'cap': 'show', 'rs': ['CHAL_IGNORED']}, 'bot'),
+    ('an ignored check, logged only (SH_CHAL_IGNORED, outside the share)', {'act': 'challenge', 'sh': 1, 'tok': 'm', 'rs': ['SH_CHAL_IGNORED', 'SH_CANARY']}, 'bot'),
+    ('an ignored check, logged only (SH_CHAL_IGNORED, monitor mode)', {'act': 'challenge', 'sh': 1, 'tok': 'm', 'rs': ['SH_CHAL_IGNORED']}, 'bot'),
     ('a refuted crawler claim', {'act': 'challenge', 'sh': 1, 'tok': 'm', 'botv': 'bad', 'rs': ['BOT_FAKE', 'SH_CANARY']}, 'bot'),
     ('a verified crawler', {'act': 'allow_bot', 'sh': 0, 'botv': 'ok'}, 'bot'),
     ('the honeypot', {'act': '404_hp', 'sh': 0, 'hp': 1}, 'bot'),
@@ -4975,10 +4978,10 @@ section('Dashboard: bots stopped / let through per network, verified crawlers na
 cn_snap = bd_snap
 cn_gsp = ('Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.7499.0 '
           'Mobile Safari/537.36 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)')
-cn_cut = cn_gsp[:120]                         # what the guard logs (gv_cut 120): the crawler name is gone
+cn_cut = cn_gsp[:120]                         # an old row (logged before 2026.12.03, gv_cut 120): the crawler name is gone
 cn_bing = ('Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm) '
            'Chrome/116.0.1938.76 Safari/537.36')[:120]
-ok('the logged Googlebot Smartphone User-Agent (cut to 120 characters) no longer holds "Googlebot" and alone groups as Chrome on Android',
+ok('an old logged Googlebot Smartphone User-Agent (cut to 120 characters before 2026.12.03) no longer holds "Googlebot" and alone groups as Chrome on Android',
    'googlebot' not in cn_cut.lower() and cn_snap.bot_family(cn_cut)[0] == 'Chrome 158 on Android')
 cn_rows = ([dict(ua=cn_cut, act='allow_bot', bot='googlebot', botv='ok', ip='66.249.66.%d' % i, asn=15169) for i in range(4)]
            + [dict(ua=cn_bing, act='allow_bot', bot='bingbot', botv='ok', ip='157.55.39.1', asn=8075)]
@@ -4997,6 +5000,11 @@ ok('verified_crawler: only botv ok; known names in their own spelling; another k
 ok('bot_family: the verified crawler name goes before a rule value and the browser family',
    cn_snap.bot_family(cn_cut, {'r1': ['Android']}, ['r1'], 'Googlebot') == ('Googlebot', '')
    and cn_snap.bot_family(cn_gsp, None, None, 'Googlebot') == ('Googlebot', 'Googlebot') and cn_snap.bot_family(cn_cut, {'r1': ['Android']}, ['r1'])[0] == 'Android')
+cn_full = cn_gsp[:512]                        # what the guard logs since 2026.12.03 (gv_cut 512): the whole User-Agent
+cn_full_f = dict((f[0], f) for f in cn_snap.families([dict(ua=cn_full, act='allow_bot', bot='googlebot', botv='ok', ip='66.249.66.9', asn=15169)]))
+ok('families: a full (uncut) Googlebot Smartphone User-Agent, as logged since 2026.12.03, keeps "Googlebot": the family is "Googlebot" from the bot field, '
+   'filtered by "Googlebot" (the name is in the logged text)',
+   cn_full == cn_gsp and 'googlebot' in cn_full.lower() and cn_full_f.get('Googlebot', [None, 0])[1] == 1 and cn_full_f['Googlebot'][7] == 'Googlebot')
 ok('the row store keeps bot (the known_bots name), so the snapshot built from stored rows sees it', 'bot' in cs_ingest.ROW_FIELDS)
 cn_net = dict((r[0], r) for r in cn_snap.top_mix(cn_rows)['asns'])
 ok('where requests come from: 10 numbers per entry; Google LLC (all verified, allowed) is 4 bots, 0 stopped; the refuted claim is 1 bot, 1 stopped',

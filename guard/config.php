@@ -86,6 +86,11 @@ return array(
 		                                      // set, opening /?gv_test=KEY shows the real challenge
 		                                      // page to THAT browser only (10 minutes, or until it
 		                                      // is solved). Use a long random value; see docs
+		'ignored_max' => 0,                   // CAPTCHA after more than N token-less page views
+		                                      // from one address + User-Agent with no check
+		                                      // solved in between (CHAL_IGNORED). 0 = off;
+		                                      // 30 is a good start. See docs/07
+		'ignored_window' => 3600,             // seconds the unsolved checks are counted
 	),
 	'honeypot_path'    => '/old-archive',     // change per site; must 404 today
 	'exempt_paths'     => array(),            // URI prefixes, e.g. '/wp-cron.php', '/wp-json/'

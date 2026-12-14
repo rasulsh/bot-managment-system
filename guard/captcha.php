@@ -480,6 +480,10 @@ function gv_captcha_handshake(array $cfg, array $f, array $st, $t0, $log) {
 	if ($correct && !$replay && $tries <= $max && !$mint_refused && (int)$cfg['captcha']['escalate_score'] > 0 && gv_redis_alive($conn)) {
 		gv_redis_cmd($conn, array('DEL', gv_cesc_key($f)));
 	}
+	// The same success path resets the ignored-check counter of this ip + UA (challenge.ignored_max).
+	if ($correct && !$replay && $tries <= $max && !$mint_refused && gv_ignored_on($cfg) && gv_redis_alive($conn)) {
+		gv_redis_cmd($conn, array('DEL', gv_ignored_key($f)));
+	}
 	gv_finish($conn, $st);
 
 	if (!$correct) {

@@ -52,7 +52,7 @@ function gp_rule_applies($action, array $row) {
 // What the dashboard calls a bot (2026.12.01), in one place; analyzer/wouldact.py bot_signal() is the same, both tested on the same rows.
 // A request is a BOT when it carries a signal: an access rule (active or test mode) whose action applies to it, an IP block list (active or
 // test mode), a 403 (the score block, a block rule or list, an operator deny), the rate limit, a failed check (proof of work, nonce, CAPTCHA
-// answer, a refuted crawler claim), the headless escalation to a CAPTCHA, a CAPTCHA served for any of these, the honeypot, or a crawler that
+// answer, a refuted crawler claim), the headless escalation to a CAPTCHA, an ignored check (CHAL_IGNORED), a CAPTCHA served for any of these, the honeypot, or a crawler that
 // was verified as one. A missing token is NOT a signal. Pure given $acts.
 function gp_bot_signal(array $row, ?array $acts = null) {
 	$acts = $acts === null ? gp_rule_actions() : $acts;
@@ -62,7 +62,7 @@ function gp_bot_signal(array $row, ?array $acts = null) {
 	if ((int)($row['hp'] ?? 0) === 1 || in_array((string)($row['botv'] ?? ''), array('ok', 'bad'), true)) { return true; }
 	foreach ((isset($row['rs']) && is_array($row['rs'])) ? $row['rs'] : array() as $reason) {
 		if (!is_string($reason)) { continue; }
-		if (in_array($reason, array('CAPT_ESC', 'SH_CAPT_ESC', 'BOT_FAKE'), true) || strncmp($reason, 'IPL_BLOCK:', 10) === 0) { return true; }
+		if (in_array($reason, array('CAPT_ESC', 'SH_CAPT_ESC', 'BOT_FAKE', 'CHAL_IGNORED', 'SH_CHAL_IGNORED'), true) || strncmp($reason, 'IPL_BLOCK:', 10) === 0) { return true; }
 		if (strncmp($reason, 'RULE:', 5) === 0 && gp_rule_applies($acts[substr($reason, 5)] ?? '', $row)) { return true; }
 	}
 	return false;
