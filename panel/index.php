@@ -408,11 +408,13 @@ switch ($gp_route) {
 			gp_redirect('identity', array('id' => $identity));
 		}
 		$idfilter = gp_filter_parse($_GET, array('act' => 'choice', 'path' => 'text'));
+		$idfound = $identity !== '' ? gp_identity_search($identity, 60, $idfilter) : array(array(), array());
 		gp_render('identity', array(
 			'filter'   => $idfilter,
 			'identity' => $identity,
 			'verdicts' => $identity !== '' ? gp_identity_verdicts($identity) : array(),
-			'rows'     => $identity !== '' ? gp_identity_rows($identity, 60, $idfilter) : array(),
+			'rows'     => $idfound[0],
+			'id_days'  => $idfound[1],            // which days were searched, and how far (gp_identity_search)
 			// The allow-list overlap of a deny override reads the logs (the addresses a device was seen on): only when asked for (?shadow=1).
 			'shadow'   => ($identity !== '' && ($_GET['shadow'] ?? '') === '1') ? gp_iplists_deny_shadow(array($identity)) : array(),
 			'shadow_ran' => (($_GET['shadow'] ?? '') === '1'),

@@ -4,6 +4,16 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.06
+
+Filtered searches read the whole day (panel only). On production a day has ~27,000 log rows (~15 MB), and the Request log scanned only the newest 4 MB (~6,900 rows): "Action = 403 + User-Agent contains Chrome/158" said "Nothing found" while matches existed earlier in the day, and Identity / Look up said "Nothing is recorded" for an address with 4,000 rows the day before.
+
+- **Request log:** with a filter on a plain day file the page streams on through older (or, paging forwards, newer) parts of the file, line by line, until the page is full, the file ends or **3 seconds** (`GP_LOGP_FILTER_BUDGET`) are up; the 4 MB / 40,000-line caps still bound an unfiltered page and a `.gz` day. Memory stays flat (one outcome kept per pending request). When the time stops the scan the page says how far it got: "Searched 23:59 back to 14:10 (N of ~M rows). Continue older", the link resuming from the oldest row reached (forwards: "... forward to ...", *Continue newer*).
+- **Identity / Look up:** searches today's and yesterday's files with one shared 3-second budget (it read the newest 4 MB of each of the last four files) and says which days were searched: whole day, newest rows (list full), back to a time (time limit), not searched, or no log file.
+- `GP_LIVE_MAX_BYTES` (Live traffic) is unchanged.
+- **Files:** `panel/logpage.php`, `panel/data.php` (`gp_identity_search`), `panel/index.php`, `panel/views/logs.php`, `panel/views/identity.php`, `panel/lang.php`, docs/06, docs/09.
+- **Tests:** logs pager self-test: a 24.6 MB synthetic day where the only Action 403 + Chrome/158 rows are in the first hour is searched whole and finds them (with flat memory); a budget that runs out reports the times and rows searched and an Older position, and resuming from it finds the next matches (every match once); the same forwards; Identity finds rows that exist only in yesterday's file and reports each day's state. The two pager checks that expected a filtered search to stop at the 4 MB cap now expect the whole day to be searched, and the stop-and-resume path is tested with a zero budget.
+
 ## 2026.12.05
 
 Staff bypass via a signed cookie ([docs/04-CMS-INTEGRATION.md](docs/04-CMS-INTEGRATION.md#staff-bypass-shop-operators-are-never-checked-on-the-storefront-20261205), [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md#staff-bypass-via-a-signed-cookie-20261205)). Shop operators work in the OpenCart admin (`/admin/`, exempt) and browse the storefront all day; with rate limiting active one got a 429. Operators are now never checked, limited or counted.
