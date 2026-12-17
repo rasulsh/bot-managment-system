@@ -687,17 +687,38 @@ function gp_overrides_filter(array $items, array $f) {
 	return $out;
 }
 
-function gp_identity_rows($identity, $limit = 60, array $extra = array()) {
+// The rows of one identity (device id or address), newest first, from TODAY and YESTERDAY (2026.12.06): two day files, read by the Request
+// log's pager (gp_logp_page) with one shared time budget, so a busy day (15 MB and more) is streamed through instead of stopping after its
+// newest 4 MB. Returns array(rows, days): days = one entry per day, newest first, array(date, state, ts_to) with state
+//   all      the whole file was searched         full     enough rows were found (the newest $limit are shown)
+//   partial  the time ran out (ts_to: the oldest row reached)
+//   skipped  no time was left for this day       missing  no log file for this day
+//   unneeded the rows found on newer days already filled the list
+// $days and $budget are for the self-test; by default today and yesterday by the server's clock, GP_LOGP_FILTER_BUDGET seconds.
+function gp_identity_search($identity, $limit = 60, array $extra = array(), ?array $days = null, $budget = null) {
+	$days = $days ?? array(date('Ymd'), date('Ymd', strtotime('-1 day')));
+	$deadline = microtime(true) + ($budget === null ? GP_LOGP_FILTER_BUDGET : (float)$budget);
+	$is_ip = filter_var($identity, FILTER_VALIDATE_IP) !== false;
 	$rows = array();
-	foreach (gp_log_dates(4) as $date) {
-		$is_ip = filter_var($identity, FILTER_VALIDATE_IP) !== false;
+	$info = array();
+	foreach ($days as $date) {
+		$date = (string)$date;
+		$left = $deadline - microtime(true);
+		if (!gp_logp_find($date)) { $info[] = array('date' => $date, 'state' => 'missing', 'ts_to' => 0.0); continue; }
+		if (count($rows) >= $limit) { $info[] = array('date' => $date, 'state' => 'unneeded', 'ts_to' => 0.0); continue; }
+		if ($left <= 0) { $info[] = array('date' => $date, 'state' => 'skipped', 'ts_to' => 0.0); continue; }
 		$filter = array_merge($extra, array('date' => $date));
 		$filter[$is_ip ? 'ip' : 'dev'] = $identity;
-		$found = gp_log_query($filter, 0, $limit - count($rows));
-		$rows = array_merge($rows, $found[0]);
-		if (count($rows) >= $limit) { break; }
+		list($found, $m) = gp_logp_page($filter, $date, $limit - count($rows), array('budget' => $left));
+		$rows = array_merge($rows, $found);
+		$state = !empty($m['capped']) ? 'partial' : (count($rows) >= $limit && $m['older_pos'] !== null ? 'full' : 'all');
+		$info[] = array('date' => $date, 'state' => $state, 'ts_to' => (float)$m['ts_to']);
 	}
-	return array_slice($rows, 0, $limit);
+	return array(array_slice($rows, 0, $limit), $info);
+}
+
+function gp_identity_rows($identity, $limit = 60, array $extra = array()) {
+	return gp_identity_search($identity, $limit, $extra)[0];
 }
 
 // --------------------------------------------------------------------------

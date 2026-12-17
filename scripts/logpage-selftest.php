@@ -73,10 +73,16 @@ t_ok('page sizes 50, 100, 200 and 500 give exactly that many rows; any other num
 
 list($rows, $m) = gp_logp_page(gp_filter_parse(array('act' => '403'), array('act' => 'choice')) + $F, $day, 100);
 t_ok('a filter keeps working: act is 403 gives only those rows', count($rows) === 100 && !array_filter($rows, function ($r) { return $r['act'] !== '403'; }));
-list($rows, $m) = gp_logp_page(gp_filter_parse(array('ip' => '10.0.0.9'), array('ip' => 'ident')) + $F, $day, 50);
-t_ok('a filter that matches a few rows far apart stops at the scan cap and says so (capped), and the Older link continues where the scan stopped', count($rows) >= 10 && count($rows) < 30 && $m['capped'] && $m['older_pos'] > 0);
-list($rows3, $m3) = gp_logp_page(gp_filter_parse(array('ip' => '10.0.0.9'), array('ip' => 'ident')) + $F, $day, 50, array('pos' => $m['older_pos'], 'dir' => 'back'));
-t_ok('...the next page has the rest (30 in all, none twice)', count($rows) + count($rows3) === 30 && !array_intersect(array_column($rows, 'rid'), array_column($rows3, 'rid')));
+$F9 = gp_filter_parse(array('ip' => '10.0.0.9'), array('ip' => 'ident')) + $F;
+list($rows, $m) = gp_logp_page($F9, $day, 50);
+t_ok('a filter that matches a few rows far apart is no longer stopped after 4 MB: within the time budget the whole day is searched, all 30 rows in one page, not capped, no Older link', count($rows) === 30 && !$m['capped'] && !$m['budget_stop'] && $m['older_pos'] === null && $m['scanned_bytes'] === $size);
+list($rows, $m) = gp_logp_page($F9, $day, 50, array('budget' => 0));
+t_ok('with no time left a filtered scan stops at once and says so (capped, budget_stop), with an Older link where it stopped', count($rows) < 30 && $m['capped'] && $m['budget_stop'] && $m['older_pos'] > 0 && $m['decisions'] > 0);
+$seen9 = array_column($rows, 'rid'); $m3 = $m; $hops = 0;
+while ($m3['older_pos'] !== null && $hops++ < 1000) { list($rows3, $m3) = gp_logp_page($F9, $day, 50, array('pos' => $m3['older_pos'], 'dir' => 'back', 'budget' => 0)); $seen9 = array_merge($seen9, array_column($rows3, 'rid')); }
+t_ok('...following its Older link again and again finds the rest (30 in all, none twice)', count($seen9) === 30 && count(array_unique($seen9)) === 30);
+list($rows, $m) = gp_logp_page($F9, $day, 50, array('pos' => 0, 'dir' => 'fwd', 'budget' => 0));
+t_ok('...the same forwards (budget_stop, a Newer link)', $m['budget_stop'] && $m['newer_pos'] > 0 && $m['dir'] === 'fwd');
 
 $ctx = gp_monitor_ctx(array('hide_panel' => false, 'hide_exempt' => false, 'hide_allow' => false, 'hide_server' => true, 'server_ips' => array('10.0.0.9'), 'hide_crawlers' => false, 'allow_lists' => array()), '', array(), true);
 list($rows, $m) = gp_logp_page($F, $day, 500, array('pos' => 0, 'dir' => 'fwd'), $ctx);
@@ -113,6 +119,76 @@ list($rp) = gp_logp_page(array('date' => $gzday), $gzday, 5);
 t_ok('a day with BOTH files is read once, from the plain file (LOG-15: never counted twice)', count($rp) === 1 && $rp[0]['rid'] === 'only-plain');
 list($none, $mn) = gp_logp_page(array('date' => '20200101'), '20200101', 50);
 t_ok('a day without a file: an empty page that says the file does not exist', $none === array() && $mn['exists'] === false);
+
+// A busy day (2026.12.06): ~20 MB of rows with 512-character User-Agents, as on production (~27,000 rows, ~15 MB a day). A filtered search
+// streams through the whole file within its time budget; when the budget stops it, it says how far it got and the link resumes there.
+$bday = '20261106';
+$bt0 = strtotime('2026-11-06 00:00:00 UTC');
+$BN = 36000;
+$pad = str_repeat('x', 380);
+$bh = fopen($dir . '/logs/guard-' . $bday . '.jsonl', 'w');
+$want_first = array(); $want_many = array();
+for ($i = 0; $i < $BN; $i++) {
+	$ts = $bt0 + $i * 2.4;                            // 36000 rows over the day
+	$ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 ' . $pad;
+	$act = ($i % 9 === 0) ? '403' : 'allow';
+	if ($i % 500 === 11 && $ts < $bt0 + 3600) { $ua = 'Mozilla/5.0 Chrome/158.0 ' . $pad; $act = '403'; $want_first[] = sprintf('b%07d', $i); }
+	if ($i % 300 === 17) { $ua = 'Mozilla/5.0 Probe/7 ' . $pad; $want_many[] = sprintf('b%07d', $i); }
+	$row = array('v' => 4, 'rid' => sprintf('b%07d', $i), 'ts' => $ts, 'ip' => '198.51.100.' . ($i % 200 + 1), 'm' => 'GET', 'p' => '/catalog/item-' . $i . '?ref=list', 'act' => $act, 'sh' => 0, 'ua' => $ua, 'tok' => 'm', 'rs' => array('UA_OK'), 'cc' => 'DE', 'sc' => 10, 'esc' => 0);
+	fwrite($bh, json_encode($row) . "\n");
+	if ($i % 2 === 0) { fwrite($bh, json_encode(array('o' => 1, 'rid' => $row['rid'], 'st' => 200, 'by' => 1, 'dur' => 1.0, 'ts' => $ts + 0.1)) . "\n"); }
+}
+fclose($bh);
+$bsize = filesize($dir . '/logs/guard-' . $bday . '.jsonl');
+t_ok('busy-day fixture: ' . round($bsize / 1048576, 1) . ' MB, ' . $BN . ' rows; the only rows with Action 403 and Chrome/158 are in the first hour (' . count($want_first) . ')', $bsize >= 20 * 1048576 && count($want_first) >= 2);
+$BF = gp_filter_parse(array('act' => '403', 'ua' => 'Chrome/158'), array('act' => 'choice', 'ua' => 'text')) + array('date' => $bday);
+if (function_exists('memory_reset_peak_usage')) { memory_reset_peak_usage(); }      // PHP 8.2+; on 8.0 / 8.1 the peak may include earlier tests
+$mem0 = memory_get_usage();
+$tb = microtime(true);
+list($rows, $m) = gp_logp_page($BF, $bday, 50);
+$tb = microtime(true) - $tb;
+t_ok('Action = 403 + User-Agent contains Chrome/158: the first-hour matches are found (all ' . count($want_first) . ', with their outcomes), the whole file scanned, not capped (' . round($tb, 2) . ' s)',
+	array_column($rows, 'rid') === array_reverse($want_first) && !$m['capped'] && $m['scanned_bytes'] === $bsize && $m['older_pos'] === null && (int)($rows[0]['_out']['st'] ?? 0) === ((int)substr($rows[0]['rid'], 1) % 2 === 0 ? 200 : 0));
+t_ok('...streamed: the memory used stays far below the file size (' . round((memory_get_peak_usage() - $mem0) / 1048576, 1) . ' MB peak growth)', memory_get_peak_usage() - $mem0 < (function_exists('memory_reset_peak_usage') ? 8 : 64) * 1048576);
+t_ok('...the unfiltered newest page still reads only what it needs', ($u = gp_logp_page(array('date' => $bday), $bday, 50)[1]) && !$u['capped'] && $u['scanned_bytes'] < 1048576);
+
+// The budget stops the scan: how far it got, and the resume link.
+$PF = gp_filter_parse(array('ua' => 'Probe/7'), array('ua' => 'text')) + array('date' => $bday);
+list($rows, $m) = gp_logp_page($PF, $bday, 500, array('budget' => 0.005));
+t_ok('a budget that runs out: budget_stop, the times searched (newest back to older), rows scanned of ~rows in the day, and an Older link at the oldest row reached',
+	$m['budget_stop'] && $m['capped'] && count($rows) > 0 && count($rows) < count($want_many) && $m['ts_from'] > $m['ts_to'] && $m['ts_to'] > $bt0 && $m['decisions'] > 0 && $m['decisions'] < $BN && abs($m['total'] - $BN) / $BN < 0.1 && $m['older_pos'] > 0 && $m['older_pos'] < $bsize);
+$got = array_column($rows, 'rid');
+list($rows2, $mr) = gp_logp_page($PF, $bday, 500, array('pos' => $m['older_pos'], 'dir' => 'back'));
+t_ok('...resuming from that link (the full budget) finds the next matches: older rows only, none repeated, and together every match of the day', $rows2 && !$mr['capped'] && max(array_map(function ($r) { return $r['ts']; }, $rows2)) < $m['ts_to'] + 1
+	&& !array_intersect($got, array_column($rows2, 'rid')) && count(array_merge($got, array_column($rows2, 'rid'))) === count($want_many) && array_merge($got, array_column($rows2, 'rid')) === array_reverse($want_many));
+list($rows3, $m3) = gp_logp_page($PF, $bday, 500, array('budget' => 0.005, 'pos' => 0, 'dir' => 'fwd'));
+t_ok('...forwards too: Searched 00:00 forward, with a Newer link that resumes', $m3['budget_stop'] && $m3['ts_from'] < $m3['ts_to'] && $m3['newer_pos'] > 0);
+
+// The page shows it: "Searched HH:MM back to HH:MM (N of ~M rows). Continue older" with the resume link.
+$vsrc = (string)file_get_contents($ROOT . '/panel/views/logs.php');
+$lang = require $ROOT . '/panel/lang.php';
+$msg = sprintf($lang['logs_searched_back'], date('H:i', (int)$m['ts_from']), date('H:i', (int)$m['ts_to']), gp_num($m['decisions']), gp_num($m['total']));
+t_ok('the Request log says how far a stopped search got ("' . $msg . ' ' . $lang['logs_continue_older'] . '") with a link to its older_pos', preg_match('/^Searched \d\d:\d\d back to \d\d:\d\d \([\d,]+ of ~[\d,]+ rows\)\.$/', $msg) === 1
+	&& strpos($vsrc, "data-logs=\"continue\"") !== false && strpos($vsrc, "\$bs_back ? \$meta['older_pos'] : \$meta['newer_pos']") !== false && strpos($vsrc, "'logs_continue_older'") !== false);
+
+// Look up / Identity: today and yesterday, one budget; rows that exist only in yesterday's file are found, and the days searched are named.
+$today = '20261107';
+file_put_contents($dir . '/logs/guard-' . $today . '.jsonl', json_encode(array('v' => 4, 'rid' => 't1', 'ts' => $bt0 + 86400 + 60, 'ip' => '192.0.2.50', 'p' => '/', 'act' => 'allow')) . "\n");
+$yip = '198.51.100.7';                                   // rows of the busy day (yesterday) only
+$yrows = array(); for ($i = 0; $i < $BN; $i++) { if ($i % 200 === 6) { $yrows[] = sprintf('b%07d', $i); } }
+list($ir, $id) = gp_identity_search($yip, 60, array(), array($today, $bday));
+t_ok('identity: an address with rows only in yesterday\'s file is found (the newest 60 of its ' . count($yrows) . ' rows of yesterday)', count($ir) === 60 && array_column($ir, 'rid') === array_slice(array_reverse($yrows), 0, 60));
+t_ok('...and the page is told which days were searched: today whole day, yesterday until the list was full', $id[0]['date'] === $today && $id[0]['state'] === 'all' && $id[1]['date'] === $bday && $id[1]['state'] === 'full');
+list($ir, $id) = gp_identity_search('198.51.100.250', 60, array(), array($today, $bday));
+t_ok('...an address seen nowhere: both days searched whole (an honest "nothing is recorded")', $ir === array() && $id[0]['state'] === 'all' && $id[1]['state'] === 'all');
+list($ir, $id) = gp_identity_search($yip, 60, array(), array($today, $bday), 0);
+t_ok('...no time left: the days not searched say so', $id[1]['state'] === 'skipped' || $id[1]['state'] === 'partial');
+list($ir, $id) = gp_identity_search($yip, 60, array(), array('20200101', $bday));
+t_ok('...a day without a file says so', $id[0]['state'] === 'missing' && count($ir) === 60);
+t_ok('...with the default days (today and yesterday by the server clock)', count(gp_identity_search($yip, 5)[1]) === 2 && gp_identity_search($yip, 5)[1][1]['date'] === date('Ymd', strtotime('-1 day')));
+foreach (array('all', 'full', 'partial', 'skipped', 'unneeded', 'missing') as $st) { if (!isset($lang['id_day_' . $st])) { t_ok('string id_day_' . $st, false); } }
+$isrc = (string)file_get_contents($ROOT . '/panel/views/identity.php');
+t_ok('the identity page names the days searched (data-id="days")', strpos($isrc, 'data-id="days"') !== false && strpos($isrc, "gp_t('id_day_' . \$dd['state'])") !== false);
 
 echo "PASS $PASS  FAIL $FAIL\n";
 exit($FAIL === 0 ? 0 : 1);

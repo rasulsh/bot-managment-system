@@ -13,12 +13,16 @@ if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 //   jump by reading until the time), which is why those pages are slower; the page says so.
 //
 // Every page scans a bounded number of bytes and lines (GP_MAX_SCAN_*); when that ends before the page is full, `capped` says so and the
-// Older / Newer link continues from where the scan stopped, so no row is skipped. Outcome lines (o = 1) follow their decision row; they
+// Older / Newer link continues from where the scan stopped, so no row is skipped. With a FILTER on a plain day the bound is a time budget
+// instead (GP_LOGP_FILTER_BUDGET seconds, 2026.12.06): the scan streams on through older (or newer) parts of the file until the page is
+// full, the file ends or the time is up, so a match in the first hour of a 15 MB day is found. When the time stops it, `budget_stop`,
+// `ts_from` / `ts_to` (the times of the first and last rows scanned) and `decisions` (the rows scanned) let the page say how far it got. Outcome lines (o = 1) follow their decision row; they
 // are joined onto it from the same scan plus a short look-ahead (a decision at the very end of a read may lack its status).
 
 define('GP_LOGP_SIZES', '50,100,200,500');
 define('GP_LOGP_GZ_MAX_BYTES', 268435456);      // uncompressed bytes one page may stream from a .gz day
 define('GP_LOGP_LOOKAHEAD', 2000);              // lines read past the page to find the outcomes of its last rows
+define('GP_LOGP_FILTER_BUDGET', 3.0);           // seconds a filtered page of a plain day may scan (replaces the byte / line caps)
 
 function gp_logp_sizes() { return array(50, 100, 200, 500); }
 function gp_logp_size($n) { $n = (int)$n; return in_array($n, gp_logp_sizes(), true) ? $n : 50; }
@@ -173,7 +177,8 @@ function gp_logp_avg_line($file) {
 }
 
 // One page. $filter: the Logs filter set (gp_logs_filter_from_request); $hide: the exclusions context (gp_monitor_ctx) or null to show
-// everything; $opts: pos, dir (back|fwd), jump (a time stamp: start there), min_ts (drop rows before it). Returns array(rows, meta):
+// everything; $opts: pos, dir (back|fwd), jump (a time stamp: start there), min_ts (drop rows before it), budget (seconds for a filtered
+// scan of a plain day; default GP_LOGP_FILTER_BUDGET). Returns array(rows, meta):
 // rows newest first (each with '_s', its byte offset in the day: the Details link reads the row again from there), meta as described at the
 // top of the file.
 function gp_logp_page(array $filter, $date, $limit, array $opts = array(), ?array $hide = null) {
@@ -182,7 +187,8 @@ function gp_logp_page(array $filter, $date, $limit, array $opts = array(), ?arra
 	$meta = array('file' => $file ? basename($file['path']) : 'guard-' . preg_replace('/[^0-9]/', '', (string)$date) . '.jsonl', 'exists' => $file !== null,
 		'gz' => $file ? $file['gz'] : false, 'size' => $file ? $file['size'] : 0, 'scanned_lines' => 0, 'scanned_bytes' => 0, 'capped' => false,
 		'older_pos' => null, 'newer_pos' => null, 'hidden' => 0, 'hidden_by' => array(), 'from' => 0, 'to' => 0, 'total' => 0, 'filtered_total' => 0,
-		'dir' => 'back', 'pos' => 0, 'page_first' => false, 'page_last' => false);
+		'dir' => 'back', 'pos' => 0, 'page_first' => false, 'page_last' => false,
+		'budget_stop' => false, 'ts_from' => 0.0, 'ts_to' => 0.0, 'decisions' => 0);
 	if (!$file) { return array(array(), $meta); }
 	$size = $file['size'];
 	$dir = (isset($opts['dir']) && $opts['dir'] === 'fwd') ? 'fwd' : 'back';
@@ -193,6 +199,9 @@ function gp_logp_page(array $filter, $date, $limit, array $opts = array(), ?arra
 	}
 	$meta['dir'] = $dir; $meta['pos'] = $pos;
 	$min_ts = isset($opts['min_ts']) ? (float)$opts['min_ts'] : 0.0;
+	// A filtered page of a plain day is bounded by time, not bytes: the lines are streamed (gp_logp_gen_*), so memory stays flat.
+	$budget = (!$file['gz'] && array_diff_key($filter, array('date' => 1))) ? max(0.0, (float)($opts['budget'] ?? GP_LOGP_FILTER_BUDGET)) : -1.0;
+	$deadline = $budget >= 0 ? microtime(true) + $budget : 0.0;
 
 	// The line source. A .gz day cannot be read backwards: it is streamed up to $pos and the last rows before it are kept.
 	$ahead = array();                                     // lines after the page (outcome look-ahead)
@@ -228,9 +237,12 @@ function gp_logp_page(array $filter, $date, $limit, array $opts = array(), ?arra
 		$row = json_decode($l[1], true);
 		if (!is_array($row) || (isset($row['o']) && $row['o'] === 1)) { return; }
 		$decisions++;
+		$ts = (float)($row['ts'] ?? 0);
+		if ($ts > 0) { if ($meta['ts_from'] <= 0) { $meta['ts_from'] = $ts; } $meta['ts_to'] = $ts; }
 		if ($min_ts > 0 && (float)($row['ts'] ?? 0) < $min_ts) { return; }
 		$rid = isset($row['rid']) ? (string)$row['rid'] : '';
 		$row['_out'] = ($rid !== '' && isset($outcomes[$rid])) ? $outcomes[$rid] : null;
+		if ($row['_out'] !== null) { unset($outcomes[$rid]); }          // one outcome per request: a long scan keeps no more than it needs
 		if ($hide !== null && ($why = gp_monitor_hidden($row, $hide)) !== '') {
 			$meta['hidden']++; $meta['hidden_by'][$why] = ($meta['hidden_by'][$why] ?? 0) + 1;
 			return;
@@ -265,15 +277,20 @@ function gp_logp_page(array $filter, $date, $limit, array $opts = array(), ?arra
 			$buffer[] = $l;
 			if (count($buffer) >= 2 * GP_LOGP_LOOKAHEAD) { $flush(false); if ($stop) { break; } }
 		}
-		if ($meta['scanned_bytes'] >= GP_MAX_SCAN_BYTES * ($file['gz'] ? 16 : 1) || $meta['scanned_lines'] >= GP_MAX_SCAN_LINES * ($file['gz'] ? 4 : 1)) {
+		$over = $budget >= 0
+			? ($meta['scanned_lines'] % 256 === 0 && microtime(true) >= $deadline)
+			: ($meta['scanned_bytes'] >= GP_MAX_SCAN_BYTES * ($file['gz'] ? 16 : 1) || $meta['scanned_lines'] >= GP_MAX_SCAN_LINES * ($file['gz'] ? 4 : 1));
+		if ($over) {
 			if ($dir === 'fwd') { $flush(true); }
 			$meta['capped'] = count($rows) < $limit;
+			$meta['budget_stop'] = $budget >= 0 && $meta['capped'];
 			$stop = true;
 			break;
 		}
 	}
 	if ($dir === 'fwd' && !$stop) { $flush(true); }
 	elseif ($dir === 'fwd' && $buffer) { $buffer = array(); }
+	$meta['decisions'] = $decisions;
 
 	// Rows newest first, with the offsets that make the links.
 	if ($dir === 'fwd') { $rows = array_reverse($rows); }
