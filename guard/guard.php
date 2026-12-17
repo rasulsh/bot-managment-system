@@ -98,6 +98,14 @@ function gv_cfg_defaults(array $cfg) {
 			'adidxbot'              => array('.search.msn.com'),
 			'bingpreview'           => array('.search.msn.com'),
 		),
+		// Known bots verified by the network they crawl from instead of reverse DNS (2026.12.07): name => list of AS numbers. Meta's
+		// crawlers publish no PTR names to check; they crawl from AS32934 only. Read in the request path from geo/asn.bin (gv_bot_asn_verdict).
+		'bot_asns'         => array(
+			'meta-webindexer'     => array(32934),
+			'facebookexternalhit' => array(32934),
+			'facebookcatalog'     => array(32934),
+			'meta-externalads'    => array(32934),
+		),
 	);
 	foreach ($d as $k => $v) {
 		if (!isset($cfg[$k])) { $cfg[$k] = $v; }
@@ -217,7 +225,7 @@ function gv_cfg_defaults(array $cfg) {
 			if (!is_bool($v)) { $cfg[$grp][$k] = (bool)filter_var($v, FILTER_VALIDATE_BOOLEAN); }
 		}
 	}
-	foreach (array('exempt_paths', 'exempt_params', 'exempt_params_paths', 'known_bots', 'preview_bots', 'cdn_ranges', 'cdn_ranges_feed', 'bot_suffixes', 'log_skip_paths', 'log_skip_ips', 'log_skip_params', 'log_redact_params') as $k) {
+	foreach (array('exempt_paths', 'exempt_params', 'exempt_params_paths', 'known_bots', 'preview_bots', 'cdn_ranges', 'cdn_ranges_feed', 'bot_suffixes', 'bot_asns', 'log_skip_paths', 'log_skip_ips', 'log_skip_params', 'log_redact_params') as $k) {
 		if (!is_array($cfg[$k])) { $cfg[$k] = array(); }
 	}
 	return $cfg;
@@ -1249,6 +1257,28 @@ function gv_match_bot($ua, array $known_bots) {
 	return '';
 }
 
+// The AS numbers a known bot must crawl from (config bot_asns), as positive ints; an empty list means the bot is verified by reverse
+// DNS (bot_suffixes) as before. A value that is not an AS number is dropped. Pure.
+function gv_bot_asns(array $cfg, $bot) {
+	$m = isset($cfg['bot_asns']) && is_array($cfg['bot_asns']) ? $cfg['bot_asns'] : array();
+	$l = isset($m[$bot]) ? (array)$m[$bot] : array();
+	$out = array();
+	foreach ($l as $a) {
+		if ((is_int($a) || (is_string($a) && ctype_digit($a))) && (int)$a > 0 && (int)$a <= 4294967295) { $out[] = (int)$a; }
+	}
+	return $out;
+}
+
+// In-band verdict of a known bot verified by its network: 'ok' when the address is in one of $asns, 'bad' when the ASN database
+// names another AS, '' when it cannot tell (no database, or the address is not in it). '' must never pass: the caller fails closed.
+// $asn_of is gv_geo_asn (injectable for tests); it is called only when the database file exists.
+function gv_bot_asn_verdict($ip, array $asns, $db_present, $asn_of = 'gv_geo_asn') {
+	if (!$asns || !$db_present || (string)$ip === '') { return ''; }
+	$a = (int)call_user_func($asn_of, (string)$ip, true);
+	if ($a <= 0) { return ''; }
+	return in_array($a, $asns, true) ? 'ok' : 'bad';
+}
+
 // Fixed-window counters, any number in ONE round trip. $items is a list of
 // array(key, window); returns the matching list of counts (0 in degraded mode).
 //
@@ -2196,9 +2226,23 @@ function gv_run($t0) {
 		$st['bot'] = $bot;
 		$bot = '';                                    // denied: judged like anyone else
 	}
+	// A bot verified by its network (bot_asns: Meta's crawlers) is judged here, in band: the ASN lookup is a local file read, and its
+	// answer replaces the reverse-DNS verdict. No ASN database, or an address it does not know: FAIL CLOSED - no bot pass and no
+	// verdict (BOT_ASN_UNKNOWN); the request is handled like any other client (a link-preview fetcher still gets its preview budget).
+	$bot_asns = ($bot !== '') ? gv_bot_asns($cfg, $bot) : array();
+	$asn_verdict = '';
+	if ($bot_asns) {
+		$asn_verdict = gv_bot_asn_verdict($f['ip'], $bot_asns, is_file(gv_geo_file(GV_GEO_ASN)));
+		if (gv_geo_ran()['asn']) { $f['asn'] = gv_geo_asn($f['ip'], true); }
+		if ($asn_verdict === '') {
+			$st['bot'] = $bot;
+			$st['rs'][] = 'BOT_ASN_UNKNOWN';
+			$bot = '';
+		}
+	}
 	if ($bot !== '') {
 		$st['bot'] = $bot;
-		$verdict = gv_bot_verdict_from($rv('botbad'), $rv('botok'));
+		$verdict = $bot_asns ? $asn_verdict : gv_bot_verdict_from($rv('botbad'), $rv('botok'));
 		// A VERIFIED crawler skips a rule that asks for it (the default). A claim
 		// that is unverified, or refuted ('bad'), never does. With Redis down no
 		// verdict can be read, and a known bot keeps its pass during an outage, so

@@ -1094,6 +1094,55 @@ $cfgKD = t_cfg(array('port' => 63997), array('log_dir' => t_mkdir_log('botpass-d
 $p = t_probe($cfgKD, $gb('198.51.100.9'));
 t_ok('Redis down: the crawler pass stays open (documented)', $p['bytes'] === 0 && t_lastrow($cfgKD)['act'] === 'allow_bot');
 
+// Meta crawlers (2026.12.07): verified in band by their network (bot_asns, AS32934), not by reverse DNS. The config below names no
+// bot_asns, so the shipped default applies, as on an install whose config.php predates it.
+require_once __DIR__ . '/geo-fixture.php';
+$asn_dir = $T_DIR . '/geo-asn'; @mkdir($asn_dir);
+$a4 = array(gf_cidr4('57.141.0.0/16'), gf_cidr4('173.252.0.0/16'), gf_cidr4('198.51.100.0/24'));
+$a4[0][] = 32934; $a4[1][] = 32934; $a4[2][] = 64500;
+file_put_contents($asn_dir . '/asn.bin', gf_pack(2, $a4, array()));
+$noasn_dir = $T_DIR . '/geo-none'; @mkdir($noasn_dir);
+gv_redis_cmd($cx, array('FLUSHALL'));
+$cfgM = t_cfg(array(), array('log_dir' => t_mkdir_log('meta'),
+	'known_bots' => array('googlebot', 'meta-webindexer', 'facebookexternalhit', 'facebookcatalog', 'meta-externalads'),
+	'preview_bots' => array('facebookexternalhit'), 'limits' => array('bot_unverified' => 1000)));
+$meta = function ($ua, $ip) { return array('HTTP_USER_AGENT' => $ua, 'HTTP_ACCEPT' => 'text/html', 'HTTP_HOST' => 'x', 'REMOTE_ADDR' => $ip); };
+$UA_WI = 'meta-webindexer/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler)';
+$UA_FB = 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)';
+$UA_AG = 'meta-externalagent/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler)';
+putenv('GV_GEO_DIR=' . $asn_dir);
+$p = t_probe($cfgM, $meta($UA_WI, '57.141.0.9')); $row = t_lastrow($cfgM);
+t_ok('meta-webindexer from AS32934 passes as a verified crawler (allow_bot, botv ok, its own name)',
+	$p['bytes'] === 0 && $row['act'] === 'allow_bot' && $row['botv'] === 'ok' && $row['bot'] === 'meta-webindexer' && ($row['asn'] ?? 0) === 32934);
+$p = t_probe($cfgM, $meta($UA_WI, '173.252.1.2')); $row = t_lastrow($cfgM);
+t_ok('...also from its other range (the address that posts the challenge solution today)', $row['act'] === 'allow_bot' && $row['botv'] === 'ok');
+t_ok('...and a verified Meta crawler does not draw on the unverified budget', gv_redis_cmd($cx, array('GET', 'gv:rbu:meta-webindexer')) === null);
+gv_redis_cmd($cx, array('SET', 'gv:botok:198.51.100.7', '1', 'EX', '60'));
+$p = t_probe($cfgM, $meta($UA_WI, '198.51.100.7')); $row = t_lastrow($cfgM);
+t_ok('meta-webindexer from another AS is a fake claim (botv bad, BOT_FAKE) and is processed normally, whatever a DNS verdict says',
+	in_array($row['act'], array('challenge', '403'), true) && $p['code'] === ($row['act'] === '403' ? 403 : 503)
+	&& $row['botv'] === 'bad' && $row['bot'] === 'meta-webindexer' && in_array('BOT_FAKE', $row['rs'], true) && $row['sc'] >= 35);
+$p = t_probe($cfgM, $meta($UA_FB, '173.252.1.3')); $row = t_lastrow($cfgM);
+t_ok('facebookexternalhit from AS32934 passes as a verified crawler', $row['act'] === 'allow_bot' && $row['botv'] === 'ok' && $row['bot'] === 'facebookexternalhit');
+$p = t_probe($cfgM, $meta($UA_FB, '198.51.100.8')); $row = t_lastrow($cfgM);
+t_ok('facebookexternalhit from another AS is a fake claim and gets no preview pass either',
+	in_array($row['act'], array('challenge', '403'), true) && $row['botv'] === 'bad' && in_array('BOT_FAKE', $row['rs'], true));
+$p = t_probe($cfgM, $meta($UA_AG, '57.141.0.10')); $row = t_lastrow($cfgM);
+t_ok('meta-externalagent (AI training) is not a known bot, even from AS32934: no pass',
+	$p['code'] === 503 && $row['act'] === 'challenge' && (string)($row['bot'] ?? '') === '' && (string)($row['botv'] ?? '') === '');
+putenv('GV_GEO_DIR=' . $noasn_dir);
+gv_redis_cmd($cx, array('FLUSHALL'));
+$p = t_probe($cfgM, $meta($UA_WI, '57.141.0.9')); $row = t_lastrow($cfgM);
+t_ok('no ASN database: meta-webindexer fails CLOSED (no pass, no verdict, BOT_ASN_UNKNOWN)',
+	$p['code'] === 503 && $row['act'] === 'challenge' && (string)($row['botv'] ?? '') === '' && in_array('BOT_ASN_UNKNOWN', $row['rs'], true));
+gv_redis_cmd($cx, array('SET', 'gv:botok:57.141.0.9', '1', 'EX', '60'));
+$p = t_probe($cfgM, $meta($UA_WI, '57.141.0.9')); $row = t_lastrow($cfgM);
+t_ok('...a stored reverse-DNS verdict does not open it either', $row['act'] === 'challenge' && in_array('BOT_ASN_UNKNOWN', $row['rs'], true));
+$p = t_probe($cfgM, $meta($UA_FB, '173.252.1.3')); $row = t_lastrow($cfgM);
+t_ok('no ASN database: facebookexternalhit keeps its link-preview pass (allow_preview), as before',
+	$p['bytes'] === 0 && $row['act'] === 'allow_preview' && $row['bot'] === 'facebookexternalhit');
+putenv('GV_GEO_DIR');
+
 // Cookies.
 $cfgC = t_cfg(array(), array('log_dir' => t_mkdir_log('cookie')));
 $good = gv_tok_make('rt-secret');

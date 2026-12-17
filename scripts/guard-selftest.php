@@ -353,9 +353,32 @@ t_ok('a config file without them still gets them (old installs keep working)',
 	&& gv_cfg_defaults(array('limits' => array('device' => 7)))['limits']['device'] === 7);
 t_ok('preview_bots defaults to an empty list and is forced to a list',
 	$gate_cfg['preview_bots'] === array() && gv_cfg_defaults(array('preview_bots' => 'x'))['preview_bots'] === array());
-t_ok('every default known bot has a suffix list to be verified against',
+t_ok('every default known bot has a suffix list or an AS list to be verified against',
 	count(array_diff((require __DIR__ . '/../guard/config.php')['known_bots'],
-		array_keys((require __DIR__ . '/../guard/config.php')['bot_suffixes']))) === 0);
+		array_keys((require __DIR__ . '/../guard/config.php')['bot_suffixes']),
+		array_keys((require __DIR__ . '/../guard/config.php')['bot_asns']))) === 0);
+$kb_ship = (require __DIR__ . '/../guard/config.php')['known_bots'];
+t_ok('Meta crawlers match a default known bot by name; the AI-training crawler meta-externalagent does not',
+	gv_match_bot('meta-webindexer/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler)', $kb_ship) === 'meta-webindexer'
+	&& gv_match_bot('facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)', $kb_ship) === 'facebookexternalhit'
+	&& gv_match_bot('facebookcatalog/1.0', $kb_ship) === 'facebookcatalog'
+	&& gv_match_bot('meta-externalads/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler)', $kb_ship) === 'meta-externalads'
+	&& gv_match_bot('meta-externalagent/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler)', $kb_ship) === '');
+$asn_cfg = gv_cfg_defaults(array());
+t_ok('bot_asns: an install whose config file predates it gets Meta = AS32934, and Googlebot stays on reverse DNS',
+	gv_bot_asns($asn_cfg, 'meta-webindexer') === array(32934) && gv_bot_asns($asn_cfg, 'facebookexternalhit') === array(32934)
+	&& gv_bot_asns($asn_cfg, 'googlebot') === array() && gv_bot_asns($asn_cfg, 'meta-externalagent') === array()
+	&& gv_bot_asns(gv_cfg_defaults(array('bot_asns' => 'x')), 'meta-webindexer') === array()
+	&& gv_bot_asns(array('bot_asns' => array('x' => array('32934', 0, -1, 'AS1', 4294967296, 7))), 'x') === array(32934, 7));
+$asn_of = function ($ip) { return array('57.141.0.9' => 32934, '173.252.1.2' => 32934, '198.51.100.7' => 64500)[$ip] ?? 0; };
+t_ok('ASN verdict: ok inside the AS, bad in another AS, and NEVER ok without the database or for an address it does not know',
+	gv_bot_asn_verdict('57.141.0.9', array(32934), true, $asn_of) === 'ok'
+	&& gv_bot_asn_verdict('173.252.1.2', array(32934), true, $asn_of) === 'ok'
+	&& gv_bot_asn_verdict('198.51.100.7', array(32934), true, $asn_of) === 'bad'
+	&& gv_bot_asn_verdict('57.141.0.9', array(32934), false, $asn_of) === ''
+	&& gv_bot_asn_verdict('192.0.2.1', array(32934), true, $asn_of) === ''
+	&& gv_bot_asn_verdict('', array(32934), true, $asn_of) === ''
+	&& gv_bot_asn_verdict('57.141.0.9', array(), true, $asn_of) === '');
 t_ok('the Google ad and inspection crawlers match a default known bot',
 	gv_match_bot('AdsBot-Google (+http://www.google.com/adsbot.html)',
 		(require __DIR__ . '/../guard/config.php')['known_bots']) === 'adsbot-google'
