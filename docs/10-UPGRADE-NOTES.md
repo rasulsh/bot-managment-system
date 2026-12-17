@@ -2,6 +2,25 @@
 
 What changed in each release and what to do about it. Newest first.
 
+## Meta crawlers verified by their network (2026.12.07)
+
+* **What changed:** a new config key `bot_asns` (name => AS numbers) marks known bots that are verified by the network
+  they crawl from instead of reverse DNS. The guard checks it in the request path against the ASN database
+  (`geo/asn.bin`, GeoIP page): an address in a listed AS is a verified crawler (`act` `allow_bot`, `botv` `ok`, counted
+  under its name on the dashboard); an address in any other AS is a refuted claim (`botv` `bad`, `BOT_FAKE`, +35,
+  processed like any client); with no ASN database, or an address it does not know, the claim fails **closed**: no
+  crawler pass, no verdict, new reason code `BOT_ASN_UNKNOWN`. The shipped default lists Meta's `meta-webindexer`,
+  `facebookexternalhit`, `facebookcatalog` and `meta-externalads` with AS32934. Meta's AI-training crawler
+  `meta-externalagent` is deliberately not listed.
+* **Why:** `meta-webindexer/1.1` fetched a page from 57.141.0.0/16, got the browser check and posted the solution from
+  173.252.0.0/16; with `challenge.bind_ip` on every solution was `nonce_bad`. A verified crawler never sees the check.
+* **Unchanged:** Google and Bing are still verified by reverse DNS; the analyzer's verifier does not look at the Meta
+  names (they are not in its own `known_bots`). Without the ASN database `facebookexternalhit` keeps its
+  `allow_preview` budget exactly as before.
+* **Upgrade:** `bot_asns` needs no edit (an existing `config.php` without it gets the default). `known_bots` comes from
+  `config.php` or the panel, so add the four names there (Settings -> Bots, or copy the list from the shipped
+  `guard/config.php`). Install the ASN database if it is not there yet, or the Meta crawlers keep getting the check.
+
 ## Staff bypass via a signed cookie (2026.12.05)
 
 * **What changed:** a shop operator signed in to the OpenCart admin can carry a signed cookie (`_gvs`, set by the new

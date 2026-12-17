@@ -26,7 +26,8 @@ A code that starts with `SH_` (for example `SH_RULE:<id>`, `SH_IPL_BLOCK:<id>`, 
 | `SH_challenge` | Browser check | Rule | A higher-priority rule would have sent this request to a browser check; a lower one that is active decided what was served. |
 | `IPL_ALLOW:<id>` | On an allow list | IP list | The address is in an IP allow list (IP lists page). It skips the checks the list exempts. |
 | `IPL_BLOCK:<id>` | On a block list | IP list | The address is in an IP block list (IP lists page). An active list refuses the request. |
-| `BOT_FAKE` | Crawler claim refuted | Bot verification | The User-Agent claims to be a known crawler but reverse DNS refuted it. The pass is revoked and the client is scored like any other (+35). |
+| `BOT_ASN_UNKNOWN` | Crawler network not checkable | Bot verification | The User-Agent claims a crawler that is verified by its network (bot_asns, e.g. Meta's), but the ASN database is missing or does not know the address. No crawler pass; the request is handled like any other client. Install the ASN database (GeoIP page). |
+| `BOT_FAKE` | Crawler claim refuted | Bot verification | The User-Agent claims to be a known crawler but reverse DNS refuted it (for a crawler verified by its network, such as Meta's, the address is in another AS). The pass is revoked and the client is scored like any other (+35). |
 | `BOT_UNVERIFIED` | Unverified crawler over its budget | Bot verification | A crawler claim that is not verified used up its shared budget; the request is handled like any other client. |
 | `DEV_DAY` | Device over its daily limit | Rate limit | This device sent more requests in the day than limits.device_day allows. |
 | `DEV_HOUR` | Device over its hourly limit | Rate limit | This device sent more requests in the hour than limits.device_hour allows. |

@@ -236,7 +236,12 @@ connection, and then skips Redis for `breaker_ttl` (5 s).
 
 - Only crawlers in `known_bots` pass. Every other crawler, monitor and SEO tool
   gets the 503 challenge page on every visit.
-- A claim is verified out of band by `analyzer-cron.sh verify` (reverse DNS that
+- Meta's crawlers (`bot_asns`, AS32934; 2026.12.07) are verified in the request path by
+  the ASN database instead: from AS32934 they pass (`botv` ok), from any other AS the
+  claim is refuted (`botv` bad, `BOT_FAKE`), and without `geo/asn.bin` they get no
+  crawler pass at all (`BOT_ASN_UNKNOWN`; `facebookexternalhit` keeps its link-preview
+  budget). Meta's AI-training crawler `meta-externalagent` is not a known bot.
+- Every other claim is verified out of band by `analyzer-cron.sh verify` (reverse DNS that
   forward-confirms). Until then it draws on `limits.bot_unverified`, one budget
   per crawler name for the whole site. **Without that cron job a real crawler
   never leaves the shared budget**, and anybody sending the same User-Agent can

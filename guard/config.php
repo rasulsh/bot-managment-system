@@ -45,6 +45,16 @@ return array(
 		'adidxbot'              => array('.search.msn.com'),
 		'bingpreview'           => array('.search.msn.com'),
 	),
+	'bot_asns'         => array(              // known bots verified by the network they crawl
+	                                          // from, not reverse DNS: name => AS numbers.
+	                                          // Checked in the request path against
+	                                          // geo/asn.bin; without that database these
+	                                          // bots get NO pass (fail closed). Meta: AS32934.
+		'meta-webindexer'     => array(32934),
+		'facebookexternalhit' => array(32934),
+		'facebookcatalog'     => array(32934),
+		'meta-externalads'    => array(32934),
+	),
 	'hard_block_score' => 60,
 	'limits'           => array(              // fixed window, per 'window' seconds
 		'window' => 300,
@@ -100,15 +110,22 @@ return array(
 	                                          // paths (the front controller). On an SEO URL
 	                                          // the parameter is just something the client added
 	'known_bots'       => array(              // lowercase UA substrings. Each one needs a
-	                                          // bot_suffixes entry: the pass is revoked for
-	                                          // an address that fails reverse-DNS verification
+	                                          // bot_suffixes entry (the pass is revoked for
+	                                          // an address that fails reverse-DNS verification)
+	                                          // or a bot_asns entry (the address must be in
+	                                          // one of its AS numbers). Meta's AI-training
+	                                          // crawler meta-externalagent is NOT listed
 		'googlebot', 'adsbot-google', 'mediapartners-google', 'google-inspectiontool',
 		'storebot-google', 'googleother', 'bingbot', 'adidxbot', 'bingpreview',
+		'meta-webindexer', 'facebookexternalhit', 'facebookcatalog', 'meta-externalads',
 	),
 	'preview_bots'     => array(              // link-preview fetchers, lowercase UA substrings.
 	                                          // Nothing verifies them, so all addresses of one
 	                                          // name share limits.preview; over it they are
-	                                          // treated like any other client
+	                                          // treated like any other client. A name also in
+	                                          // known_bots (facebookexternalhit) gets the crawler
+	                                          // pass when verified, this budget only while its
+	                                          // network cannot be checked (no ASN database)
 		'telegrambot', 'whatsapp', 'facebookexternalhit', 'twitterbot', 'linkedinbot',
 	),
 	'cdn_ranges'       => array(),            // v4 CIDRs; XFF trusted only when

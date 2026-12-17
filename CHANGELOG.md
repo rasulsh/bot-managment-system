@@ -4,6 +4,16 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.07
+
+Meta's crawlers are verified crawlers, like Googlebot ([docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md#meta-crawlers-verified-by-their-network-20261207)). On production `meta-webindexer/1.1` (Meta AI search indexer) fetched a page from 57.141.0.0/16, got the browser check and posted the solution from 173.252.0.0/16; with `challenge.bind_ip` on every solution was rejected as `nonce_bad`. Both ranges are AS32934.
+
+- **Guard:** new config key `bot_asns` (name => AS numbers): a known bot listed there is verified in the request path by the ASN database (`geo/asn.bin`, a local file read) instead of reverse DNS. In a listed AS: `allow_bot`, `botv` `ok`, outside the unverified budget. In another AS: `botv` `bad`, `BOT_FAKE` (+35), processed like any client (no preview pass either), whatever a stored DNS verdict says. No ASN database, or an address it does not know: fail closed, no pass and no verdict, new reason code **`BOT_ASN_UNKNOWN`**; `facebookexternalhit` then keeps its `allow_preview` budget as before.
+- **Config:** `known_bots` adds `meta-webindexer`, `facebookexternalhit`, `facebookcatalog`, `meta-externalads`; `bot_asns` maps them to `32934` (also the built-in default, so an existing `config.php` needs only the four names in `known_bots`). `meta-externalagent` (AI training) is not added and gets no pass.
+- **Dashboard:** a verified Meta crawler is counted under its crawler name (the existing `botv` = ok path).
+- **Files:** `guard/guard.php` (`gv_bot_asns`, `gv_bot_asn_verdict`, the bot pass), `guard/config.php`, `panel/reasons.php`, `panel/lang.php`, `docs/14-REASON-CODES.md` (generated), `analyzer/config.py` (comment), docs/03, docs/06, docs/10.
+- **Tests:** guard self-test (Meta UAs match their names and `meta-externalagent` does not; `bot_asns` defaults and sanitising; the ASN verdict is never `ok` without the database or for an unknown address); Redis self-test with a fixture ASN database and real requests: `meta-webindexer` from AS32934 (both ranges) -> `allow_bot`, `botv` ok, no unverified budget; from another AS -> `botv` bad, `BOT_FAKE`, normal processing; `facebookexternalhit` from AS32934 -> `allow_bot`, from another AS -> no pass; `meta-externalagent` from AS32934 -> no pass; no ASN database -> `meta-webindexer` fails closed (also with a stored DNS `ok`) and `facebookexternalhit` still gets `allow_preview`.
+
 ## 2026.12.06
 
 Filtered searches read the whole day (panel only). On production a day has ~27,000 log rows (~15 MB), and the Request log scanned only the newest 4 MB (~6,900 rows): "Action = 403 + User-Agent contains Chrome/158" said "Nothing found" while matches existed earlier in the day, and Identity / Look up said "Nothing is recorded" for an address with 4,000 rows the day before.

@@ -51,7 +51,8 @@ DEFAULTS = {
     'ml_min_train': 200,
     'contamination': 0.05,
     'model_path': os.path.join(REPO_ROOT, 'analyzer', 'model.joblib'),
-    # Must match guard/config.php.
+    # Must match guard/config.php, except the crawlers verified by their network (guard bot_asns, Meta's): the guard
+    # verifies those in the request path, so they are deliberately absent here and get no reverse-DNS lookup.
     'known_bots': ['googlebot', 'adsbot-google', 'mediapartners-google',
                    'google-inspectiontool', 'storebot-google', 'googleother',
                    'bingbot', 'adidxbot', 'bingpreview'],
