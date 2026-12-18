@@ -47,6 +47,10 @@ function gp_replay_params_from_request() {
 			? max(0.0, min(2.0, (float)$src['clf_weight']))
 			: (float)$cfg['clf_weight'],
 		'days' => isset($src['days']) ? max(1, min(14, (int)$src['days'])) : 1,
+		// The score CAPTCHA threshold (captcha.score, 0 = off), for the CAPTCHA column.
+		'captcha_score' => isset($src['captcha_score'])
+			? max(0, min(100, (int)$src['captcha_score']))
+			: (int)($cfg['captcha']['score'] ?? 0),
 	);
 	foreach (array('reputation', 'ml', 'clf') as $signal) {
 		$key = 'signals_' . $signal;
@@ -61,7 +65,7 @@ function gp_replay_params_from_request() {
 // redirect to it (ui-audit F-9), so a reload shows the result again instead of sending the action again.
 function gp_replay_query(array $params) {
 	$q = array('run' => '1');
-	foreach (array('hard_block_score', 'ml_weight', 'clf_weight', 'days') as $k) { $q[$k] = (string)$params[$k]; }
+	foreach (array('hard_block_score', 'ml_weight', 'clf_weight', 'days', 'captcha_score') as $k) { if (isset($params[$k])) { $q[$k] = (string)$params[$k]; } }
 	foreach (array('reputation', 'ml', 'clf') as $signal) { if (!empty($params['signals_' . $signal])) { $q['signals_' . $signal] = '1'; } }
 	return $q;
 }
@@ -75,6 +79,7 @@ function gp_replay_overlay_from_params(array $params) {
 		'signals.reputation' => (bool)$params['signals_reputation'],
 		'signals.ml'         => (bool)$params['signals_ml'],
 		'signals.clf'        => (bool)$params['signals_clf'],
+		'captcha.score'      => (int)($params['captcha_score'] ?? 0),
 	);
 }
 
@@ -112,6 +117,12 @@ function gp_replay_run(array $params) {
 	$candidate = gp_replay_cfg($params);
 	$base_hard = (int)$base_cfg['hard_block_score'];
 	$cand_hard = (int)$params['hard_block_score'];
+	// The score CAPTCHA (captcha.score): the threshold in force and the candidate's, judged on what the guard's own decision would
+	// serve under the enforce switches in force (analyzer/replay.py row_score_captcha, the same rule).
+	$baseline['captcha_score'] = (int)($base_cfg['captcha']['score'] ?? 0);
+	$candidate['captcha_score'] = (int)($params['captcha_score'] ?? $baseline['captcha_score']);
+	$baseline['enforce'] = $candidate['enforce'] = is_array($base_cfg['enforce'] ?? null) ? $base_cfg['enforce'] : array();
+	$baseline['gate_post'] = $candidate['gate_post'] = !empty($base_cfg['challenge']['gate_post']);
 
 	$result = array(
 		'considered' => 0, 'skipped' => 0, 'esc_changed' => 0,
@@ -120,10 +131,15 @@ function gp_replay_run(array $params) {
 		'human_rows' => 0, 'human_newly' => 0,
 		'holdout_rows' => 0, 'holdout_newly' => 0,
 		'capped' => false, 'scanned_lines' => 0, 'days' => (int)$params['days'],
+		// The CAPTCHA column: per decision, the rows captcha.score would send to the CAPTCHA with score_mode enforce.
+		'captcha_baseline' => array(), 'captcha_candidate' => array(),
+		'captcha_score_baseline' => $baseline['captcha_score'], 'captcha_score_candidate' => $candidate['captcha_score'],
 	);
 	foreach (gp_replay_actions() as $action) {
 		$result['baseline'][$action] = 0;
 		$result['candidate'][$action] = 0;
+		$result['captcha_baseline'][$action] = 0;
+		$result['captcha_candidate'][$action] = 0;
 	}
 
 	$labels = array();
@@ -233,6 +249,12 @@ function gp_replay_scan_day($date, array $baseline, array $candidate, $base_hard
 			$move = $base_act . '->' . $cand_act;
 			$result['movement'][$move] = ($result['movement'][$move] ?? 0) + 1;
 		}
+		if (gp_replay_row_captcha($row, $base_esc, $base_hard, $baseline, 'enforce') === 'CAPT_SCORE') {
+			$result['captcha_baseline'][$base_act] = ($result['captcha_baseline'][$base_act] ?? 0) + 1;
+		}
+		if (gp_replay_row_captcha($row, $cand_esc, $cand_hard, $candidate, 'enforce') === 'CAPT_SCORE') {
+			$result['captcha_candidate'][$cand_act] = ($result['captcha_candidate'][$cand_act] ?? 0) + 1;
+		}
 
 		$stricter = gp_replay_severity($cand_act) > gp_replay_severity($base_act);
 		$key = gp_identity_key($row);
@@ -249,6 +271,32 @@ function gp_replay_scan_day($date, array $baseline, array $candidate, $base_hard
 			if ($stricter) { $result['holdout_newly']++; }
 		}
 	}
+}
+
+// A known crawler that still held its pass when the guard decided this row: never sent to the score CAPTCHA. Mirrors
+// analyzer/replay.py row_crawler_pass(). Pure.
+function gp_replay_crawler_pass(array $row) {
+	if ((string)($row['bot'] ?? '') === '' || (string)($row['botv'] ?? '') === 'bad') { return false; }
+	$rs = (isset($row['rs']) && is_array($row['rs'])) ? $row['rs'] : array();
+	return !in_array('BOT_UNVERIFIED', $rs, true) && !in_array('BOT_ASN_UNKNOWN', $rs, true);
+}
+
+// What the score CAPTCHA (captcha.score) does with one row at effective score $esc: gv_score_captcha on what the guard's own decision
+// would serve (gv_served with the enforce switches and the holdout of $cfg; the challenge share does not matter, an allow and a browser
+// check are both eligible). The image is assumed drawable; the per-IP CAPTCHA budget, rules, IP lists and overrides are not replayed.
+// Mirrors analyzer/replay.py row_score_captcha(). Pure.
+function gp_replay_row_captcha(array $row, $esc, $hard, array $cfg, $mode) {
+	$threshold = (int)($cfg['captcha_score'] ?? 0);
+	if ($threshold <= 0) { return ''; }
+	$act = (string)($row['act'] ?? '');
+	$gate = (int)($row['gate'] ?? $row['nav'] ?? 0) === 1;
+	$method = strtoupper((string)($row['m'] ?? 'GET'));
+	$page = $method === 'GET' || $method === 'HEAD' || !empty($cfg['gate_post']);
+	$hold = (int)($row['hold'] ?? 0);
+	$served = gv_served($esc, $act === '429', $gate, (string)($row['tok'] ?? 'm'), $hard, (string)($row['ovr'] ?? ''),
+		is_array($cfg['enforce'] ?? null) ? $cfg['enforce'] : array(), $hold, $page, true);
+	$nav = $gate && $page && (int)($row['nav'] ?? 0) === 1;
+	return gv_score_captcha($esc, $served, $nav, (string)($row['tl'] ?? ''), true, $hold, gp_replay_crawler_pass($row), $threshold, $mode);
 }
 
 // Session key: the device id when present, else ip|uah. Mirrors

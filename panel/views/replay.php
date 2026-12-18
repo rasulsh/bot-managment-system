@@ -40,6 +40,12 @@ $r = is_array($result) ? $result : null;
 			<input id="rep-clf-weight" class="gp-range" type="range" name="clf_weight" min="0" max="2" step="0.05"
 				value="<?= gp_e((string)$p['clf_weight']) ?>" data-output="out-clfw">
 		</div>
+		<div class="gp-field">
+			<span class="gp-label"><label for="rep-captcha-score">captcha.score</label></span>
+			<input id="rep-captcha-score" class="gp-input" type="number" name="captcha_score" min="0" max="100" step="1" inputmode="numeric"
+				value="<?= gp_e((string)($p['captcha_score'] ?? 0)) ?>" data-rep="captcha-score">
+			<span class="gp-help"><?= gp_e(gp_t('rep_captcha_score_help')) ?></span>
+		</div>
 	</div>
 
 	<div class="gp-grid-3">
@@ -76,6 +82,7 @@ $r = is_array($result) ? $result : null;
 			<th><?= gp_e(gp_t('rep_baseline')) ?></th>
 			<th><?= gp_e(gp_t('rep_candidate')) ?></th>
 			<th><?= gp_e(gp_t('rep_delta')) ?></th>
+			<th data-rep="captcha-col"><?= gp_e(gp_t('rep_captcha')) ?></th>
 		</tr></thead>
 		<tbody>
 		<?php foreach (array('allow', 'challenge', '403', '429') as $action):
@@ -89,11 +96,18 @@ $r = is_array($result) ? $result : null;
 				<td class="<?= $d > 0 ? 'gp-stat-val' : '' ?>">
 					<?= $d === 0 ? '—' : ($d > 0 ? '+' : '−') . gp_num(abs($d)) ?>
 				</td>
+				<?php $cp = (int)($r['captcha_candidate'][$action] ?? 0); ?>
+				<td data-rep="captcha-<?= gp_e($action) ?>"><?= (int)($r['captcha_score_candidate'] ?? 0) > 0 ? gp_num($cp) : '—' ?></td>
 			</tr>
 		<?php endforeach; ?>
 		</tbody>
 	</table>
 	</div>
+	<?php $cpb = array_sum(array_map('intval', (array)($r['captcha_baseline'] ?? array()))); $cpc = array_sum(array_map('intval', (array)($r['captcha_candidate'] ?? array()))); ?>
+	<p class="gp-help" data-rep="captcha-note"><?= gp_e(sprintf(gp_t('rep_captcha_note'),
+		(int)($r['captcha_score_baseline'] ?? 0) > 0 ? (string)(int)$r['captcha_score_baseline'] : gp_t('rep_captcha_off'),
+		(int)($r['captcha_score_candidate'] ?? 0) > 0 ? (string)(int)$r['captcha_score_candidate'] : gp_t('rep_captcha_off'),
+		gp_num($cpb), gp_num($cpc))) ?></p>
 </div>
 
 <div class="gp-card">
@@ -144,8 +158,8 @@ $r = is_array($result) ? $result : null;
 	<form method="post" action="index.php?r=replay" class="gp-form"
 		data-confirm="<?= gp_e(gp_t('rep_apply')) ?>?">
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
-		<?php foreach (array('hard_block_score', 'ml_weight', 'clf_weight', 'days') as $k): ?>
-		<input type="hidden" name="<?= gp_e($k) ?>" value="<?= gp_e((string)$p[$k]) ?>">
+		<?php foreach (array('hard_block_score', 'ml_weight', 'clf_weight', 'days', 'captcha_score') as $k): ?>
+		<input type="hidden" name="<?= gp_e($k) ?>" value="<?= gp_e((string)($p[$k] ?? 0)) ?>">
 		<?php endforeach; ?>
 		<?php foreach (array('reputation', 'ml', 'clf') as $signal):
 			if (!empty($p['signals_' . $signal])): ?>

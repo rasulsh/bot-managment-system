@@ -1045,6 +1045,107 @@ ok('Replay reads the method (m): a POST is a page request only with gate_post', 
    and replay_mod.row_served(dict(cs_rows[0], m='POST'), cs_base, cs_key) == 'allow'
    and replay_mod.row_served(dict(cs_rows[0], m='POST'), dict(cs_base, gate_post=True), cs_key) == 'challenge')
 
+from analyzer import wouldact as bd_wa_pre
+from analyzer import snapshot as sc_snap_pre
+
+section('2026.12.10: the score CAPTCHA (captcha.score) in the decision mirror and Replay')
+# gv_score_captcha, case by case against PHP: on its own, and on top of gv_served the way the guard and both replays call it.
+if php_bin and os.path.isfile(PARITY_SCRIPT):
+    try:
+        sc_m = json_parity.loads(subprocess.check_output([php_bin, PARITY_SCRIPT, '--emit-score'], stderr=subprocess.PIPE).decode('utf-8', 'replace'))
+    except Exception as exc:
+        sc_m = None
+        skip('score CAPTCHA parity against PHP', 'could not run the emitter: %s' % exc)
+    if sc_m is not None:
+        sc_bad = [c for c in sc_m['score'] if decision.score_captcha(c['esc'], c['served'], c['nav'], c['tl'], c['cap_ok'], c['hold'], c['crawler'],
+                                                                     c['threshold'], c['mode']) != c['r']]
+        ok('gv_score_captcha == decision.score_captcha on every case (%d: score around the threshold, every served action, nav, tl, image, '
+           'holdout, crawler, threshold, mode)' % len(sc_m['score']), not sc_bad and len(sc_m['score']) >= 5000)
+        if sc_bad:
+            print('      first mismatch: %r' % (sc_bad[0],))
+        ok('...the matrix has all three answers: CAPT_SCORE, SH_CAPT_SCORE and nothing', set(c['r'] for c in sc_m['score']) == set(['', 'CAPT_SCORE', 'SH_CAPT_SCORE']))
+        ch_bad = [c for c in sc_m['chain'] if decision.served(c['esc'], c['over'], True, c['tok'], c['hard'], c['ovr'], c['enforce'], c['hold'], c['page'], True) != c['served']
+                  or decision.score_captcha(c['esc'], c['served'], c['page'], '', True, c['hold'], False, 40, 'enforce') != c['r']]
+        ok('on top of gv_served (enforce switches, holdout, deny, rate limit; %d cases): the same served action and the same answer' % len(sc_m['chain']), not ch_bad)
+        ok('...a served 403 or 429 is never turned into the CAPTCHA, an allow and a browser check are, and the holdout only marks',
+           all(c['r'] == '' for c in sc_m['chain'] if c['served'] in ('403', '429'))
+           and any(c['r'] == 'CAPT_SCORE' and c['served'] == 'allow' for c in sc_m['chain'])
+           and any(c['r'] == 'CAPT_SCORE' and c['served'] == 'challenge' for c in sc_m['chain'])
+           and all(c['r'] != 'CAPT_SCORE' for c in sc_m['chain'] if c['hold'] == 1))
+        ok('...the score block in test mode (esc 75, block off, not the holdout) becomes the CAPTCHA; with the block active it stays a 403',
+           any(c['esc'] == 75 and not c['enforce']['block'] and c['hold'] == 0 and c['page'] and c['ovr'] == '' and not (c['over'] and c['enforce']['ratelimit'])
+               and c['r'] == 'CAPT_SCORE' for c in sc_m['chain'])
+           and all(c['r'] == '' for c in sc_m['chain'] if c['esc'] == 75 and c['enforce']['block'] and c['hold'] == 0 and c['page']))
+else:
+    skip('score CAPTCHA parity against PHP', 'php or decision-parity.php not available')
+
+sc_g = bridge.decision_config({'captcha': {'score': 40, 'score_mode': 'enforce'}})
+ok('decision_config: captcha_score / captcha_score_mode from the guard config (off and log by default; a bad value is off / log, as in the guard)',
+   sc_g['captcha_score'] == 40 and sc_g['captcha_score_mode'] == 'enforce'
+   and bridge.decision_config({})['captcha_score'] == 0 and bridge.decision_config({})['captcha_score_mode'] == 'log'
+   and bridge.decision_config({'captcha': {'score': 101, 'score_mode': 'on'}})['captcha_score'] == 0
+   and bridge.decision_config({'captcha': {'score': True}})['captcha_score'] == 0
+   and bridge.decision_config({'captcha': {'score': '55'}})['captcha_score'] == 55)
+sc_o = bridge.decision_config({}, replay_mod.parse_set(['captcha.score=35', 'captcha.score_mode=enforce']))
+ok('replay --set captcha.score=35 --set captcha.score_mode=enforce reaches the candidate config', sc_o['captcha_score'] == 35 and sc_o['captcha_score_mode'] == 'enforce')
+ok('Replay reads the token level (tl): a CAPTCHA-level token is never sent to the score CAPTCHA again', 'tl' in logs_mod.REPLAY_FIELDS)
+
+# row_score_captcha: the rule on log rows (threshold 40, block in test mode, browser check active).
+sc_cfg = bridge.decision_config({'hard_block_score': 60, 'enforce': {'challenge': True},
+                                 'captcha': {'score': 40, 'score_mode': 'enforce'}})
+sc_rows = [   # (name, row, answer under sc_cfg)
+    ('a token holder at the threshold (allowed)', row(1.0, dev='d1', sc=40), 'CAPT_SCORE'),
+    ('one point below the threshold', row(1.0, dev='d1', sc=39), ''),
+    ('a shadow score block (esc 80, block in test mode)', row(1.0, dev='d1', sc=80, act='403', sh=1), 'CAPT_SCORE'),
+    ('a token-less page view at 50 (the browser check is served)', row(1.0, sc=50, act='challenge'), 'CAPT_SCORE'),
+    ('a CAPTCHA-level token', dict(row(1.0, dev='d1', sc=80), tl='c'), ''),
+    ('not a page navigation (XHR)', dict(row(1.0, dev='d1', sc=80, nav=0), gate=1), ''),
+    ('a POST (gate_post off)', dict(row(1.0, dev='d1', sc=80), m='POST', gate=1), ''),
+    ('the control group: only marked', row(1.0, dev='d1', sc=80, hold=1), 'SH_CAPT_SCORE'),
+    ('an operator deny (served 403)', row(1.0, dev='d1', sc=80, act='403', ovr='deny'), ''),
+    ('a verified crawler that reached the decision (over its rate budget)', row(1.0, sc=50, act='429', sh=1, bot='googlebot', botv='ok'), ''),
+    ('a crawler not verified yet, still holding its pass', row(1.0, sc=50, act='429', sh=1, bot='googlebot'), ''),
+    ('a refuted crawler claim (botv bad): judged like anyone', row(1.0, sc=85, act='challenge', bot='googlebot', botv='bad', rs=['BOT_FAKE']), 'CAPT_SCORE'),
+    ('an unverified claim over the shared budget (BOT_UNVERIFIED)', row(1.0, sc=50, act='challenge', bot='googlebot', rs=['BOT_UNVERIFIED']), 'CAPT_SCORE'),
+    ('a network-verified bot without an ASN answer (BOT_ASN_UNKNOWN)', row(1.0, sc=50, act='challenge', bot='meta-webindexer', rs=['BOT_ASN_UNKNOWN']), 'CAPT_SCORE'),
+]
+for sc_name, sc_row, sc_want in sc_rows:
+    ok('row_score_captcha: %s -> %r' % (sc_name, sc_want), replay_mod.row_score_captcha(sc_row, sc_cfg) == sc_want)
+ok('row_score_captcha: log mode marks the same rows (SH_CAPT_SCORE), threshold 0 marks none',
+   [replay_mod.row_score_captcha(r, dict(sc_cfg, captcha_score_mode='log')) for _, r, w in sc_rows] == [('SH_CAPT_SCORE' if w else '') for _, r, w in sc_rows]
+   and all(replay_mod.row_score_captcha(r, dict(sc_cfg, captcha_score=0)) == '' for _, r, _w in sc_rows))
+sc_blk = bridge.decision_config({'hard_block_score': 60, 'enforce': {'block': True, 'challenge': True}, 'captcha': {'score': 40, 'score_mode': 'enforce'}})
+ok('row_score_captcha: with the block active the score block is served (403), not the CAPTCHA; below it the CAPTCHA still applies',
+   replay_mod.row_score_captcha(row(1.0, dev='d1', sc=80, act='403'), sc_blk) == '' and replay_mod.row_score_captcha(row(1.0, dev='d1', sc=45), sc_blk) == 'CAPT_SCORE')
+sc_ml = dict(sc_cfg, signals={'reputation': False, 'ml': False, 'clf': False})
+ok('row_score_captcha: an ml verdict counts only with signals.ml on (ml 100 at weight 0.4 = 40)',
+   replay_mod.row_score_captcha(row(1.0, dev='d1', ml=100), sc_ml) == ''
+   and replay_mod.row_score_captcha(row(1.0, dev='d1', ml=100), dict(sc_ml, signals={'reputation': False, 'ml': True, 'clf': False})) == 'CAPT_SCORE')
+sc_r = replay_mod.replay_rows([r for _, r, _w in sc_rows], dict(sc_cfg, captcha_score=0), sc_cfg)
+ok('replay_rows: the CAPTCHA counts per decision (off in the baseline, 40 in the candidate; enforce view, the holdout never)',
+   sum(sc_r['captcha_baseline'].values()) == 0 and sum(sc_r['captcha_candidate'].values()) == sum(1 for _, _r, w in sc_rows if w == 'CAPT_SCORE')
+   and sc_r['captcha_candidate']['403'] == 2 and sc_r['captcha_candidate']['allow'] == 1 and sc_r['captcha_candidate']['challenge'] == 3)
+sc_rep_txt = replay_mod.format_report(sc_r, dict(sc_cfg, captcha_score=0), sc_cfg, {'captcha.score': 40}, 'threshold', 'guard')
+sc_hdr = [ln for ln in sc_rep_txt.split('\n') if ln.startswith('decision ')]
+ok('the report has a CAPTCHA column and says what it counts', len(sc_hdr) == 1 and sc_hdr[0].rstrip().endswith('CAPTCHA')
+   and 'CAPTCHA = rows captcha.score would send to the CAPTCHA' in sc_rep_txt)
+ok('...baseline off, candidate %d, and the budget is named as not replayed' % sum(sc_r['captcha_candidate'].values()),
+   'threshold off -> 40' in sc_rep_txt and ('baseline 0, candidate %d' % sum(sc_r['captcha_candidate'].values())) in sc_rep_txt and 'budget' in sc_rep_txt)
+
+# What the dashboard does with the two reasons (the shared bot table below has them too).
+ok('would act: SH_CAPT_SCORE on a plain allow, a served browser check or a shadow 403 counts as "would be stopped"; not for the control group',
+   bd_wa_pre.would_act({'act': 'allow', 'sh': 0, 'tok': 'v', 'rs': ['SH_CAPT_SCORE']}, {})
+   and bd_wa_pre.would_act({'act': 'challenge', 'sh': 0, 'tok': 'm', 'rs': ['SH_CAPT_SCORE']}, {})
+   and bd_wa_pre.would_act({'act': '403', 'sh': 1, 'tok': 'v', 'rs': ['SH_CAPT_SCORE']}, {})
+   and not bd_wa_pre.would_act({'act': 'allow', 'sh': 0, 'tok': 'v', 'hold': 1, 'rs': ['SH_CAPT_SCORE']}, {})
+   and not bd_wa_pre.would_act({'act': 'challenge', 'sh': 0, 'tok': 'm', 'cap': 'show', 'rs': ['CAPT_SCORE']}, {}))
+ok('...and both are bot signals; on the hourly chart a marked allow is a bot let through, a served score CAPTCHA a bot stopped',
+   bd_wa_pre.bot_signal({'act': 'allow', 'sh': 0, 'tok': 'v', 'hold': 1, 'rs': ['SH_CAPT_SCORE']}, {})
+   and bd_wa_pre.bot_signal({'act': '429', 'sh': 0, 'tok': 'v', 'rs': ['CAPT_SCORE', 'CAPT_BUDGET']}, {})
+   and sc_snap_pre.kind_key({'act': 'allow', 'sh': 0, 'tok': 'v', 'rs': ['SH_CAPT_SCORE']}) == 'bp'
+   and sc_snap_pre.kind_key({'act': 'challenge', 'sh': 0, 'tok': 'v', 'cap': 'show', 'rs': ['CAPT_SCORE']}) == 'bs'
+   and sc_snap_pre.outcome_class({'act': 'allow', 'sh': 0, 'tok': 'v', 'rs': ['SH_CAPT_SCORE']}) == 'm')
+
 ok('php_round rounds half away from zero like PHP',
    decision.php_round(0.5) == 1 and decision.php_round(1.5) == 2
    and decision.php_round(2.5) == 3)
@@ -1390,6 +1491,59 @@ ok('a schema 5 row with gate 0 (a POST) is never challenged on replay',
    replay_hs.row_decision(rp_post, rp_cfg)[1] == 'allow')
 ok('replay treats the preview pass as a non-decision', 'allow_preview' in replay_hs.NON_DECISION_ACTS)
 shutil.rmtree(rp_dir, ignore_errors=True)
+
+# The CAPTCHA column (captcha.score, 2026.12.10): the panel's What-if and analyzer/replay.py count the same rows, on rows that cover
+# every way out (a CAPTCHA-level token, the holdout, a crawler holding its pass or not, a POST, a non-navigation, an operator deny, a 429).
+rpc_dir = tempfile.mkdtemp(prefix='gv-selftest-replay-captcha-')
+rpc_rows = []
+for i in range(120):
+    r = row(2000.0 + i, dev=('c%d' % (i % 9)) if i % 3 else '', ip='10.8.0.%d' % (i % 6), sc=(i * 13) % 100,
+            act=('allow', 'challenge', '403', '429', 'allow', 'challenge')[i % 6], sh=1 if i % 6 in (2, 3) and i % 4 else 0,
+            rep=(i % 4) * 5, ml=(i * 17) % 100 if i % 5 else -1, nav=0 if i % 11 == 0 else 1,
+            hold=1 if i % 13 == 0 else 0, ovr='deny' if i % 17 == 0 else '',
+            bot=('googlebot' if i % 8 == 0 else ''), botv=('ok' if i % 16 == 0 else ('bad' if i % 24 == 8 else '')))
+    if i % 7 == 0:
+        r['tl'] = 'c'
+    elif i % 7 == 3:
+        r['tl'] = 'v'
+    if i % 10 == 4:
+        r['m'] = 'POST'
+    if i % 19 == 5:
+        r['rs'] = ['BOT_UNVERIFIED']
+    elif r['bot'] and i % 3 == 1:
+        r['rs'] = ['BOT_ASN_UNKNOWN']
+    if i % 4:
+        r['gate'] = 0 if (i % 10 == 4 or i % 11 == 0) else 1
+    rpc_rows.append(r)
+with open(os.path.join(rpc_dir, 'guard-%s.jsonl' % datetime.date.today().strftime('%Y%m%d')), 'w') as fh:
+    for r in rpc_rows:
+        fh.write(json_rp.dumps(r) + '\n')
+if not rp_php:
+    skip('panel/analyzer CAPTCHA column parity', 'php not available')
+else:
+    for rpc_args, rpc_enf in ((('45', 'reputation,ml', '40', '0', 'challenge'), {'block': False, 'challenge': True, 'ratelimit': False}),
+                              (('55', 'ml', '30', '55', 'block,challenge,ratelimit'), {'block': True, 'challenge': True, 'ratelimit': True}),
+                              (('60', '', '0', '35', ''), {'block': False, 'challenge': False, 'ratelimit': False})):
+        rpc_out = json_rp.loads(subprocess.check_output([rp_php, rp_script, rpc_dir] + list(rpc_args)).decode())
+        rpc_sig = rpc_args[1].split(',')
+        rpc_base = {'hard_block_score': 60, 'signals': {'reputation': False, 'ml': False, 'clf': False}, 'ml_weight': 0.4, 'clf_weight': 0.5,
+                    'captcha_score': int(rpc_args[3]), 'enforce': rpc_enf, 'gate_post': False}
+        rpc_cand = {'hard_block_score': int(rpc_args[0]), 'signals': {'reputation': 'reputation' in rpc_sig, 'ml': 'ml' in rpc_sig, 'clf': False},
+                    'ml_weight': 0.4, 'clf_weight': 0.5, 'captcha_score': int(rpc_args[2]), 'enforce': rpc_enf, 'gate_post': False}
+        rpc_py = replay_hs.replay_rows(rpc_rows, rpc_base, rpc_cand)
+        ok('CAPTCHA column, threshold %s in force -> %s, enforce %s: the panel and analyzer/replay.py count the same rows per decision '
+           '(baseline %d, candidate %d)' % (rpc_args[3], rpc_args[2], rpc_args[4] or 'all off', sum(rpc_py['captcha_baseline'].values()),
+                                            sum(rpc_py['captcha_candidate'].values())),
+           rpc_out['captcha_baseline'] == rpc_py['captcha_baseline'] and rpc_out['captcha_candidate'] == rpc_py['captcha_candidate']
+           and rpc_out['baseline'] == rpc_py['baseline'] and rpc_out['candidate'] == rpc_py['candidate'])
+        if rpc_args[2] != '0':
+            ok('...the candidate sends some rows to the CAPTCHA and leaves some out above the threshold',
+               sum(rpc_py['captcha_candidate'].values()) > 0
+               and any(replay_hs.row_score_captcha(r, rpc_cand, 'enforce') == '' and replay_hs.row_decision(r, rpc_cand)[0] >= int(rpc_args[2])
+                       for r in rpc_rows if str(r.get('act')) in replay_hs.ACTIONS))
+        else:
+            ok('...a candidate threshold of 0 counts nothing', sum(rpc_py['captcha_candidate'].values()) == 0 and sum(rpc_out['captcha_candidate'].values()) == 0)
+shutil.rmtree(rpc_dir, ignore_errors=True)
 
 # ---------------------------------------------------------------------------
 section('Period report')
@@ -4928,6 +5082,11 @@ bd_cases = [   # (name, row, kind) -- the same table is in scripts/panel-selftes
     ('an ignored check, logged only (SH_CHAL_IGNORED, outside the share)', {'act': 'challenge', 'sh': 1, 'tok': 'm', 'rs': ['SH_CHAL_IGNORED', 'SH_CANARY']}, 'bot'),
     ('an ignored check, logged only (SH_CHAL_IGNORED, monitor mode)', {'act': 'challenge', 'sh': 1, 'tok': 'm', 'rs': ['SH_CHAL_IGNORED']}, 'bot'),
     ('a refuted crawler claim', {'act': 'challenge', 'sh': 1, 'tok': 'm', 'botv': 'bad', 'rs': ['BOT_FAKE', 'SH_CANARY']}, 'bot'),
+    ('the score CAPTCHA served (CAPT_SCORE, 2026.12.10)', {'act': 'challenge', 'sh': 0, 'tok': 'v', 'cap': 'show', 'esc': 45, 'rs': ['CAPT_SCORE']}, 'bot'),
+    ('the score CAPTCHA over the per-IP budget (a 429)', {'act': '429', 'sh': 0, 'tok': 'm', 'esc': 45, 'rs': ['CAPT_SCORE', 'CAPT_BUDGET']}, 'bot'),
+    ('the score CAPTCHA in log mode, an allowed token holder (SH_CAPT_SCORE)', {'act': 'allow', 'sh': 0, 'tok': 'v', 'esc': 45, 'rs': ['SH_CAPT_SCORE']}, 'bot'),
+    ('the score CAPTCHA in log mode, no token (the check page was served)', {'act': 'challenge', 'sh': 0, 'tok': 'm', 'esc': 45, 'rs': ['SH_CAPT_SCORE']}, 'bot'),
+    ('the score CAPTCHA marked for the control group', {'act': 'allow', 'sh': 0, 'tok': 'v', 'hold': 1, 'esc': 45, 'rs': ['SH_CAPT_SCORE']}, 'bot'),
     ('a verified crawler', {'act': 'allow_bot', 'sh': 0, 'botv': 'ok'}, 'bot'),
     ('the honeypot', {'act': '404_hp', 'sh': 0, 'hp': 1}, 'bot'),
 ]

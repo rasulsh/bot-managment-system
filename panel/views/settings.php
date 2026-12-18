@@ -9,7 +9,7 @@ $rules = gv_overlay_whitelist();
 $errors = is_array($errors ?? null) ? $errors : array();
 
 $groups = array(
-	'enforce'  => array('set_group_enforce', '', array('enforce.block', 'enforce.challenge', 'challenge.pct', 'challenge.ignored_max', 'challenge.ignored_window', 'enforce.ratelimit', 'challenge.gate_post')),
+	'enforce'  => array('set_group_enforce', '', array('enforce.block', 'enforce.challenge', 'challenge.pct', 'challenge.ignored_max', 'challenge.ignored_window', 'captcha.score', 'captcha.score_mode', 'enforce.ratelimit', 'challenge.gate_post')),
 	'signals'  => array('set_group_signals', '', array('signals.reputation', 'signals.ml', 'signals.clf', 'hard_block_score', 'ml_weight', 'clf_weight')),
 	'limits'   => array('set_group_limits', '', array('limits.window', 'limits.device', 'limits.ip_ua', 'limits.ip', 'limits.bot',
 		'limits.mint', 'limits.device_hour', 'limits.device_day', 'limits.preview', 'limits.bot_unverified')),
@@ -103,8 +103,10 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 				value="<?= gp_e($text) ?>">
 		<?php elseif ($type === 'enum'): ?>
 			<select class="gp-input" id="<?= gp_e($id) ?>" name="<?= gp_e($name) ?>">
-				<?php foreach ($spec[1] as $opt): ?>
-				<option value="<?= gp_e($opt) ?>" <?= $text === (string)$opt ? 'selected' : '' ?>><?= gp_e($opt) ?></option>
+				<?php foreach ($spec[1] as $opt):
+					// An option may have words of its own (opt_<key>_<value> in lang.php); the value saved is always the option itself.
+					$ok = 'opt_' . str_replace('.', '_', $key) . '_' . $opt; $ot = gp_t($ok); ?>
+				<option value="<?= gp_e($opt) ?>" <?= $text === (string)$opt ? 'selected' : '' ?>><?= gp_e($ot === $ok ? (string)$opt : $ot) ?></option>
 				<?php endforeach; ?>
 			</select>
 		<?php elseif (in_array($type, array('paths', 'exactpaths', 'bots', 'cidrs4', 'regexes', 'ips', 'names'), true)): ?>

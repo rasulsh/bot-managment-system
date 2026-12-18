@@ -7454,6 +7454,11 @@ $bd_cases = array(   // the same table as analyzer/selftest.py (traffic_kind): o
 	array(array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'rs' => array('SH_CHAL_IGNORED', 'SH_CANARY')), 'bot'),
 	array(array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'rs' => array('SH_CHAL_IGNORED')), 'bot'),
 	array(array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'botv' => 'bad', 'rs' => array('BOT_FAKE', 'SH_CANARY')), 'bot'),
+	array(array('act' => 'challenge', 'sh' => 0, 'tok' => 'v', 'cap' => 'show', 'esc' => 45, 'rs' => array('CAPT_SCORE')), 'bot'),
+	array(array('act' => '429', 'sh' => 0, 'tok' => 'm', 'esc' => 45, 'rs' => array('CAPT_SCORE', 'CAPT_BUDGET')), 'bot'),
+	array(array('act' => 'allow', 'sh' => 0, 'tok' => 'v', 'esc' => 45, 'rs' => array('SH_CAPT_SCORE')), 'bot'),
+	array(array('act' => 'challenge', 'sh' => 0, 'tok' => 'm', 'esc' => 45, 'rs' => array('SH_CAPT_SCORE')), 'bot'),
+	array(array('act' => 'allow', 'sh' => 0, 'tok' => 'v', 'hold' => 1, 'esc' => 45, 'rs' => array('SH_CAPT_SCORE')), 'bot'),
 	array(array('act' => 'allow_bot', 'sh' => 0, 'botv' => 'ok'), 'bot'),
 	array(array('act' => '404_hp', 'sh' => 0, 'hp' => 1), 'bot'),
 );
@@ -7638,6 +7643,90 @@ t_ok('staff: secret-values.php prints the staff key (so job error text is redact
 @unlink($sb_path);
 t_ok('staff: the integration file lives under guard/ (a folder every installed updater accepts), and the dashboard box names staff',
 	is_file(__DIR__ . '/../guard/integrations/opencart-staff.php') && in_array('guard', gp_upd_tree(), true) && gp_t('mon_cat_allow') === 'allow lists and staff');
+
+t_section('2026.12.10: the score CAPTCHA (captcha.score) in Settings, the reason codes, the dashboard and the What-if page');
+$scp_sv = (string)file_get_contents(__DIR__ . '/../panel/views/settings.php');
+t_ok('settings: captcha.score and captcha.score_mode sit right after "CAPTCHA after N unsolved browser checks" (challenge.ignored_max / _window)',
+	strpos($scp_sv, "'challenge.ignored_max', 'challenge.ignored_window', 'captcha.score', 'captcha.score_mode'") !== false);
+t_ok('settings: both have a label, a help text (0 turns it off; test mode first) and a tooltip',
+	gp_t('lbl_captcha_score') === 'CAPTCHA at effective score N (0 = off)' && gp_t('lbl_captcha_score_mode') !== 'lbl_captcha_score_mode'
+	&& strpos(gp_t('help_captcha_score'), '0') !== false && gp_t('help_captcha_score_mode') !== 'help_captcha_score_mode'
+	&& gp_t('tip_set_captcha_score') !== 'tip_set_captcha_score' && gp_t('tip_set_captcha_score_mode') !== 'tip_set_captcha_score_mode');
+list($scp_h, $scp_e) = $cs_render();
+t_ok('settings: the page renders a 0-100 number field and a mode select whose options read "Test mode" (log, the default) and "Active" (enforce)',
+	!$scp_e && strpos($scp_h, 'name="f[captcha.score]"') !== false && strpos($scp_h, 'name="f[captcha.score_mode]"') !== false
+	&& preg_match('~<option value="log"[^>]*>Test mode: only mark the requests \(log\)</option>~', $scp_h) === 1
+	&& preg_match('~<option value="enforce"[^>]*>Active: show the CAPTCHA</option>~', $scp_h) === 1);
+t_ok('settings: an enum without option labels still shows its raw values (only captcha.score_mode has opt_ labels)',
+	preg_match('~name="f\[captcha\.charset\]".*?<option value="digits"[^>]*>digits</option>~s', $scp_h) === 1);
+t_ok('overlay: captcha.score takes 0-100, captcha.score_mode only log / enforce; the guard defaults are 0 and log',
+	gv_overlay_validate('captcha.score', 40) === array(true, 40) && gv_overlay_validate('captcha.score', 0) === array(true, 0)
+	&& !gv_overlay_validate('captcha.score', 101)[0] && !gv_overlay_validate('captcha.score', -1)[0]
+	&& gv_overlay_validate('captcha.score_mode', 'enforce') === array(true, 'enforce') && !gv_overlay_validate('captcha.score_mode', 'on')[0]
+	&& gv_cfg_defaults(array())['captcha']['score'] === 0 && gv_cfg_defaults(array())['captcha']['score_mode'] === 'log');
+t_ok('reason codes: CAPT_SCORE and its monitor-only form SH_CAPT_SCORE are known, in the CAPTCHA category, with a name and an explanation',
+	gp_reason_parse('CAPT_SCORE')[3] === true && gp_reason_parse('SH_CAPT_SCORE')[3] === true && gp_reason_parse('SH_CAPT_SCORE')[2] === true
+	&& gp_reason_registry()['CAPT_SCORE'] === 'captcha' && gp_t('rsn_CAPT_SCORE') === 'CAPTCHA for a high score' && gp_t('rsn_CAPT_SCORE_x') !== 'rsn_CAPT_SCORE_x');
+t_ok('dashboard: SH_CAPT_SCORE is "would be stopped" (an allow, a served check or a shadow 403), not for the control group; CAPT_SCORE served is a bot, not "would be stopped"',
+	gp_would_act(array('act' => 'allow', 'sh' => 0, 'tok' => 'v', 'rs' => array('SH_CAPT_SCORE')), array())
+	&& gp_would_act(array('act' => 'challenge', 'sh' => 0, 'tok' => 'm', 'rs' => array('SH_CAPT_SCORE')), array())
+	&& gp_would_act(array('act' => '403', 'sh' => 1, 'tok' => 'v', 'rs' => array('SH_CAPT_SCORE')), array())
+	&& !gp_would_act(array('act' => 'allow', 'sh' => 0, 'tok' => 'v', 'hold' => 1, 'rs' => array('SH_CAPT_SCORE')), array())
+	&& !gp_would_act(array('act' => 'challenge', 'sh' => 0, 'tok' => 'v', 'cap' => 'show', 'rs' => array('CAPT_SCORE')), array())
+	&& gp_bot_signal(array('act' => 'challenge', 'sh' => 0, 'tok' => 'v', 'cap' => 'show', 'rs' => array('CAPT_SCORE')), array())
+	&& gp_bot_signal(array('act' => 'allow', 'sh' => 0, 'tok' => 'v', 'hold' => 1, 'rs' => array('SH_CAPT_SCORE')), array()));
+
+// What-if: the same rule as analyzer/replay.py row_score_captcha (both are checked on the same rows by analyzer/selftest.py).
+$scp_cfg = array('captcha_score' => 40, 'enforce' => array('block' => false, 'challenge' => true, 'ratelimit' => false), 'gate_post' => false);
+$scp_row = function (array $x) { return array_merge(array('act' => 'allow', 'sh' => 0, 'tok' => 'v', 'nav' => 1, 'gate' => 1, 'm' => 'GET', 'hold' => 0, 'ovr' => '', 'bot' => '', 'botv' => '', 'rs' => array()), $x); };
+t_ok('What-if: a token holder at the threshold -> CAPT_SCORE, one below -> nothing, log mode -> SH_CAPT_SCORE, threshold 0 -> nothing',
+	gp_replay_row_captcha($scp_row(array()), 40, 60, $scp_cfg, 'enforce') === 'CAPT_SCORE' && gp_replay_row_captcha($scp_row(array()), 39, 60, $scp_cfg, 'enforce') === ''
+	&& gp_replay_row_captcha($scp_row(array()), 40, 60, $scp_cfg, 'log') === 'SH_CAPT_SCORE'
+	&& gp_replay_row_captcha($scp_row(array()), 90, 60, array_merge($scp_cfg, array('captcha_score' => 0)), 'enforce') === '');
+t_ok('What-if: never a CAPTCHA-level token, a non-navigation, a POST, an operator deny, a crawler holding its pass; the control group is only marked',
+	gp_replay_row_captcha($scp_row(array('tl' => 'c')), 80, 60, $scp_cfg, 'enforce') === ''
+	&& gp_replay_row_captcha($scp_row(array('nav' => 0)), 80, 60, $scp_cfg, 'enforce') === ''
+	&& gp_replay_row_captcha($scp_row(array('m' => 'POST')), 80, 60, $scp_cfg, 'enforce') === ''
+	&& gp_replay_row_captcha($scp_row(array('ovr' => 'deny')), 80, 60, $scp_cfg, 'enforce') === ''
+	&& gp_replay_row_captcha($scp_row(array('bot' => 'googlebot', 'botv' => 'ok')), 80, 60, $scp_cfg, 'enforce') === ''
+	&& gp_replay_row_captcha($scp_row(array('bot' => 'googlebot')), 80, 60, $scp_cfg, 'enforce') === ''
+	&& gp_replay_row_captcha($scp_row(array('bot' => 'googlebot', 'botv' => 'bad')), 80, 60, $scp_cfg, 'enforce') === 'CAPT_SCORE'
+	&& gp_replay_row_captcha($scp_row(array('hold' => 1)), 80, 60, $scp_cfg, 'enforce') === 'SH_CAPT_SCORE');
+t_ok('What-if: with the block active a score over hard_block_score is served (403), not the CAPTCHA; a token-less visitor at the check page gets it',
+	gp_replay_row_captcha($scp_row(array()), 80, 60, array_merge($scp_cfg, array('enforce' => array('block' => true, 'challenge' => true, 'ratelimit' => false))), 'enforce') === ''
+	&& gp_replay_row_captcha($scp_row(array('tok' => 'm', 'act' => 'challenge')), 50, 60, $scp_cfg, 'enforce') === 'CAPT_SCORE');
+$scp_get = $_GET; $scp_srv = $_SERVER['REQUEST_METHOD'] ?? null; $_SERVER['REQUEST_METHOD'] = 'GET';
+$_GET = array('run' => '1', 'captcha_score' => '150');
+$scp_p1 = gp_replay_params_from_request();
+$_GET = array('run' => '1');
+$scp_p2 = gp_replay_params_from_request();
+$_GET = $scp_get; if ($scp_srv === null) { unset($_SERVER['REQUEST_METHOD']); } else { $_SERVER['REQUEST_METHOD'] = $scp_srv; }
+t_ok('What-if: captcha_score is clamped to 0-100, defaults to the threshold in force, is kept in the result link and is applied with the other values',
+	$scp_p1['captcha_score'] === 100 && $scp_p2['captcha_score'] === (int)(gp_cfg()['captcha']['score'] ?? 0)
+	&& gp_replay_query($scp_p1)['captcha_score'] === '100' && gp_replay_overlay_from_params($scp_p1)['captcha.score'] === 100
+	&& gv_overlay_validate('captcha.score', gp_replay_overlay_from_params($scp_p1)['captcha.score'])[0]);
+$scp_res = array('considered' => 12, 'scanned_lines' => 12, 'capped' => false, 'skipped' => 0, 'esc_changed' => 0, 'movement' => array(),
+	'baseline' => array('allow' => 8, 'challenge' => 2, '403' => 1, '429' => 1), 'candidate' => array('allow' => 7, 'challenge' => 2, '403' => 2, '429' => 1),
+	'captcha_baseline' => array('allow' => 0, 'challenge' => 0, '403' => 0, '429' => 0), 'captcha_candidate' => array('allow' => 3, 'challenge' => 2, '403' => 1, '429' => 0),
+	'captcha_score_baseline' => 0, 'captcha_score_candidate' => 40,
+	'bot_rows' => 0, 'bot_newly' => 0, 'human_rows' => 1, 'human_newly' => 0, 'holdout_rows' => 0, 'holdout_newly' => 0);
+$scp_render = function (array $res, array $par) {
+	$params = $par; $result = $res; $cfg = gp_cfg(); $dates = array();
+	$errs = array(); set_error_handler(function ($no, $str) use (&$errs) { $errs[] = $str; return true; });
+	ob_start(); require __DIR__ . '/../panel/views/replay.php'; $h = ob_get_clean(); restore_error_handler(); return array($h, $errs);
+};
+list($scp_vh, $scp_ve) = $scp_render($scp_res, array_merge($scp_p2, array('captcha_score' => 40)));
+t_ok('What-if page: a captcha.score field, a CAPTCHA column with one count per proposed decision, the note (off -> 40: 0 now, 6 proposed) and the value in the apply form',
+	!$scp_ve && strpos($scp_vh, 'id="rep-captcha-score"') !== false && preg_match('~name="captcha_score"[^>]*value="40"~', $scp_vh) === 1
+	&& strpos($scp_vh, '<th data-rep="captcha-col">CAPTCHA</th>') !== false
+	&& strpos($scp_vh, '<td data-rep="captcha-allow">3</td>') !== false && strpos($scp_vh, '<td data-rep="captcha-challenge">2</td>') !== false
+	&& strpos($scp_vh, '<td data-rep="captcha-403">1</td>') !== false && strpos($scp_vh, '<td data-rep="captcha-429">0</td>') !== false
+	&& strpos($scp_vh, 'current threshold off, proposed 40: 0 now, 6 proposed') !== false
+	&& preg_match('~<input type="hidden" name="captcha_score" value="40">~', $scp_vh) === 1);
+list($scp_vh0, $scp_ve0) = $scp_render(array_merge($scp_res, array('captcha_score_candidate' => 0, 'captcha_candidate' => array('allow' => 0, 'challenge' => 0, '403' => 0, '429' => 0))),
+	array_merge($scp_p2, array('captcha_score' => 0)));
+t_ok('What-if page: with the proposed threshold at 0 the CAPTCHA cells read "—"', !$scp_ve0 && strpos($scp_vh0, '<td data-rep="captcha-allow">—</td>') !== false
+	&& strpos($scp_vh0, 'proposed off') !== false);
 
 echo "PASS " . $GP_PASS . "  FAIL " . $GP_FAIL . "  SKIP " . $GP_SKIP . "\n";
 exit($GP_FAIL === 0 ? 0 : 1);

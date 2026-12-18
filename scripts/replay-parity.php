@@ -4,6 +4,7 @@
 // the very same rows.
 //
 //   php scripts/replay-parity.php <log_dir> <hard_block_score> <signals csv: reputation,ml,clf>
+//                                 [<candidate captcha.score> <captcha.score in force> <enforce csv: block,challenge,ratelimit>]
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 if (PHP_VERSION_ID < 80000) { fwrite(STDERR, 'Bot Guard requires PHP 8.0 or newer (found ' . PHP_VERSION . ").\n"); exit(1); }
 define('GV_BOOT', 1);
@@ -15,6 +16,8 @@ $cfgfile = sys_get_temp_dir() . '/gv-replay-parity-' . getmypid() . '.php';
 file_put_contents($cfgfile, '<?php if (!defined("GV_BOOT")) { exit; } return ' . var_export(array(
 	'secret' => 'x', 'log_dir' => $argv[1], 'hard_block_score' => 60,
 	'signals' => array('reputation' => false, 'ml' => false, 'clf' => false),
+	'captcha' => array('score' => isset($argv[5]) ? (int)$argv[5] : 0),
+	'enforce' => array_fill_keys(array_values(array_filter(explode(',', isset($argv[6]) ? $argv[6] : ''))), true),
 ), true) . ';');
 putenv('GV_CONFIG=' . $cfgfile);
 require __DIR__ . '/../guard/guard.php';
@@ -30,8 +33,10 @@ $params = array(
 	'signals_reputation' => in_array('reputation', $signals, true),
 	'signals_ml'         => in_array('ml', $signals, true),
 	'signals_clf'        => in_array('clf', $signals, true),
+	'captcha_score'      => isset($argv[4]) ? (int)$argv[4] : 0,
 );
 $r = gp_replay_run($params);
 @unlink($cfgfile);
 echo json_encode(array('considered' => $r['considered'], 'skipped' => $r['skipped'],
-	'esc_changed' => $r['esc_changed'], 'baseline' => $r['baseline'], 'candidate' => $r['candidate'])) . "\n";
+	'esc_changed' => $r['esc_changed'], 'baseline' => $r['baseline'], 'candidate' => $r['candidate'],
+	'captcha_baseline' => $r['captcha_baseline'], 'captcha_candidate' => $r['captcha_candidate'])) . "\n";

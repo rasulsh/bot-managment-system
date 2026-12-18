@@ -281,7 +281,8 @@ def device_history(sessions):
 # with and without the projection). A job that passes `fields` to read_lines holds a dozen keys per row instead of fifty, which is
 # what lets a week of a busy site's rows fit in memory. `_out` (the outcome) is always attached.
 SESSION_FIELDS = ('ts', 'ip', 'dev', 'uah', 'p', 'sc', 'esc', 'nav', 'rs', 'hp', 'act', 'sh', 'hold', 'botv', 'clf', 'ml', 'rep', 'tok')
-REPLAY_FIELDS = SESSION_FIELDS + ('gate', 'ovr', 'ua', 'bot', 'm')
+# tl (the token level: 'c' = a CAPTCHA-level token) is read by the score CAPTCHA replay (captcha.score, 2026.12.10).
+REPLAY_FIELDS = SESSION_FIELDS + ('gate', 'ovr', 'ua', 'bot', 'm', 'tl')
 # The nightly job spools these: the session fields plus what a replayed decision reads (the classifier's promotion Replay, 2026.11.44).
 NIGHTLY_FIELDS = SESSION_FIELDS + ('gate', 'ovr', 'm')
 REPORT_FIELDS = REPLAY_FIELDS + ('ms', 'rd', 'q', 'cc', 'asn')
