@@ -127,6 +127,7 @@ function gp_clf_labels_html($l) {
 			array(gp_t('mdl_lbl_bot') . ' - ' . gp_t('mdl_src_truth'), $l['sources_ids']['ground_truth'], $l['sources']['ground_truth']),
 			array(gp_t('mdl_lbl_bot'), $l['positive_ids'], $l['positives']),
 			array(gp_t('mdl_lbl_human') . ' - ' . gp_t('mdl_src_handshake'), $l['human_sources_ids']['human'], $l['human_sources']['human']),
+			array(gp_t('mdl_lbl_human') . ' - ' . gp_t('mdl_src_purchased'), $l['human_sources_ids']['purchased'] ?? 0, $l['human_sources']['purchased'] ?? 0),
 			array(gp_t('mdl_lbl_human') . ' - ' . gp_t('mdl_src_truth'), $l['human_sources_ids']['ground_truth'], $l['human_sources']['ground_truth']),
 			array(gp_t('mdl_lbl_human'), $l['human_ids'], $l['humans']),
 		);
