@@ -1165,6 +1165,74 @@ t_ok('no ASN database: facebookexternalhit keeps its link-preview pass (allow_pr
 	$p['bytes'] === 0 && $row['act'] === 'allow_preview' && $row['bot'] === 'facebookexternalhit');
 putenv('GV_GEO_DIR');
 
+// AI crawlers (2026.12.10): verified in band by the IP range list their operator publishes (bot_ranges), never by the User-Agent alone.
+// The config below names no bot_ranges, so the shipped default applies, as on an install whose config.php predates it.
+$rl_dir = $T_DIR . '/lists-botrange'; @mkdir($rl_dir);
+putenv('GV_LISTS_DIR=' . $rl_dir);
+gv_redis_cmd($cx, array('FLUSHALL'));
+$cfgR = t_cfg(array(), array('log_dir' => t_mkdir_log('botranges'),
+	'known_bots' => array('googlebot', 'claudebot', 'claude-searchbot', 'claude-user', 'gptbot', 'oai-searchbot', 'chatgpt-user', 'perplexitybot', 'perplexity-user'),
+	'limits' => array('bot_unverified' => 1000)));
+$UA_CB = 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)';
+$UA_GPT = 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; GPTBot/1.2; +https://openai.com/gptbot';
+$UA_PX = 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; PerplexityBot/1.0; +https://perplexity.ai/perplexitybot)';
+$CB_URL = 'https://claude.com/crawling/bots.json';
+$GPT_URL = 'https://openai.com/gptbot.json';
+$PX_URL = 'https://www.perplexity.ai/perplexitybot.json';
+$p = t_probe($cfgR, $meta($UA_CB, '216.73.216.5')); $row = t_lastrow($cfgR);
+t_ok('ClaudeBot, its range list never downloaded: fails CLOSED (no pass, no verdict, BOT_RANGES_MISSING)',
+	$p['code'] === 503 && $row['act'] === 'challenge' && (string)($row['botv'] ?? '') === '' && $row['bot'] === 'claudebot' && in_array('BOT_RANGES_MISSING', $row['rs'], true));
+gv_redis_cmd($cx, array('SET', 'gv:botok:216.73.216.5', '1', 'EX', '60'));
+$p = t_probe($cfgR, $meta($UA_CB, '216.73.216.5')); $row = t_lastrow($cfgR);
+t_ok('...a stored reverse-DNS verdict does not open it either', $row['act'] === 'challenge' && in_array('BOT_RANGES_MISSING', $row['rs'], true));
+file_put_contents(gv_bot_range_file($CB_URL), "#gv-botrange v1 v6=0\n216.73.216.0/22\n34.162.230.222/32\n");
+file_put_contents(gv_bot_range_file($GPT_URL), "#gv-botrange v1 v6=0\n132.196.86.0/24\n");
+file_put_contents(gv_bot_range_file($PX_URL), "#gv-botrange v1 v6=0\n18.97.9.96/32\n");
+gv_redis_cmd($cx, array('FLUSHALL'));
+$p = t_probe($cfgR, $meta($UA_CB, '216.73.216.5')); $row = t_lastrow($cfgR);
+t_ok('ClaudeBot from inside Anthropic\'s published ranges passes as a verified crawler (allow_bot, botv ok, its own name)',
+	$p['bytes'] === 0 && $row['act'] === 'allow_bot' && $row['botv'] === 'ok' && $row['bot'] === 'claudebot');
+t_ok('...and a verified crawler does not draw on the unverified budget', gv_redis_cmd($cx, array('GET', 'gv:rbu:claudebot')) === null);
+$p = t_probe($cfgR, $meta('Mozilla/5.0 (compatible; Claude-User/1.0; +Claude-User@anthropic.com)', '34.162.230.222')); $row = t_lastrow($cfgR);
+t_ok('Claude-User from an address on the same (shared Anthropic) list passes too', $row['act'] === 'allow_bot' && $row['botv'] === 'ok' && $row['bot'] === 'claude-user');
+$p = t_probe($cfgR, $meta($UA_GPT, '132.196.86.77')); $row = t_lastrow($cfgR);
+t_ok('GPTBot inside OpenAI\'s gptbot.json ranges passes', $row['act'] === 'allow_bot' && $row['botv'] === 'ok' && $row['bot'] === 'gptbot');
+$p = t_probe($cfgR, $meta($UA_PX, '18.97.9.96')); $row = t_lastrow($cfgR);
+t_ok('PerplexityBot on its published /32 passes', $row['act'] === 'allow_bot' && $row['botv'] === 'ok' && $row['bot'] === 'perplexitybot');
+gv_redis_cmd($cx, array('SET', 'gv:botok:3.5.5.5', '1', 'EX', '60'));
+$p = t_probe($cfgR, $meta($UA_CB, '3.5.5.5')); $row = t_lastrow($cfgR);
+t_ok('ClaudeBot from an AWS address outside the published ranges is a fake claim (botv bad, BOT_FAKE) and is processed normally, whatever a DNS verdict says',
+	in_array($row['act'], array('challenge', '403'), true) && $p['code'] === ($row['act'] === '403' ? 403 : 503)
+	&& $row['botv'] === 'bad' && $row['bot'] === 'claudebot' && in_array('BOT_FAKE', $row['rs'], true) && $row['sc'] >= 35);
+$p = t_probe($cfgR, $meta($UA_PX, '18.97.9.97')); $row = t_lastrow($cfgR);
+t_ok('PerplexityBot one address next to its /32 is a fake claim', $row['botv'] === 'bad' && in_array('BOT_FAKE', $row['rs'], true));
+$p = t_probe($cfgR, $meta($UA_GPT, '2001:db8::5')); $row = t_lastrow($cfgR);
+t_ok('GPTBot from IPv6 while the list holds no IPv6 range is a fake claim', $row['botv'] === 'bad' && in_array('BOT_FAKE', $row['rs'], true));
+$p = t_probe($cfgR, $meta($UA_GPT, '216.73.216.9')); $row = t_lastrow($cfgR);
+t_ok('the list of ANOTHER operator verifies nothing: GPTBot from Anthropic\'s range is a fake claim', $row['bot'] === 'gptbot' && $row['botv'] === 'bad');
+touch(gv_bot_range_file($CB_URL), time() - 10 * 86400);
+$p = t_probe($cfgR, $meta($UA_CB, '216.73.216.5')); $row = t_lastrow($cfgR);
+t_ok('a list last updated 10 days ago (a host that cannot download it) keeps working: allow_bot, botv ok',
+	$p['bytes'] === 0 && $row['act'] === 'allow_bot' && $row['botv'] === 'ok' && !in_array('BOT_RANGES_MISSING', $row['rs'] ?? array(), true));
+touch(gv_bot_range_file($CB_URL), time() - 31 * 86400);
+$p = t_probe($cfgR, $meta($UA_CB, '216.73.216.5')); $row = t_lastrow($cfgR);
+t_ok('...31 days old: still allow_bot, botv ok (only the panel warns, past GV_BOT_RANGES_WARN_AGE = 30 days)',
+	$p['bytes'] === 0 && $row['act'] === 'allow_bot' && $row['botv'] === 'ok' && GV_BOT_RANGES_WARN_AGE === 30 * 86400);
+$p = t_probe($cfgR, $meta($UA_CB, '3.5.5.5')); $row = t_lastrow($cfgR);
+t_ok('...and an old list still refutes a claim from outside it (botv bad, BOT_FAKE)', $row['botv'] === 'bad' && in_array('BOT_FAKE', $row['rs'], true));
+file_put_contents(gv_bot_range_file($CB_URL), "not a range file\n216.73.216.0/22\n");
+$p = t_probe($cfgR, $meta($UA_CB, '216.73.216.5')); $row = t_lastrow($cfgR);
+t_ok('an unreadable list (no header): fails CLOSED', $row['act'] === 'challenge' && in_array('BOT_RANGES_MISSING', $row['rs'], true));
+$cfgR2 = $cfgR; $cfgR2['bot_ranges'] = array('claudebot' => '');
+$p = t_probe($cfgR2, $meta($UA_CB, '3.5.5.6')); $row = t_lastrow($cfgR2);
+t_ok('bot_ranges emptied for a name: back to the reverse-DNS path (no ranges reason, unverified pass)', $row['act'] === 'allow_bot' && !in_array('BOT_RANGES_MISSING', $row['rs'] ?? array(), true) && (string)($row['botv'] ?? '') === '');
+$cfgR3 = $cfgR; $cfgR3['bot_ranges'] = array(); $cfgR3['bot_asns'] = array('claudebot' => array(16509, 14618));
+$p = t_probe($cfgR3, $meta($UA_CB, '3.5.5.7')); $row = t_lastrow($cfgR3);
+t_ok('a shared cloud AS (AWS) in bot_asns is ignored: it verifies nobody', gv_bot_asns($cfgR3, 'claudebot') === array() && gv_bot_asns(array('bot_asns' => array('x' => array(8075, 15169, 13335, 32934))), 'x') === array(32934)
+	&& (string)($row['botv'] ?? '') !== 'ok');
+foreach ((array)glob($rl_dir . '/*') as $x) { @unlink($x); }
+putenv('GV_LISTS_DIR');
+
 // Cookies.
 $cfgC = t_cfg(array(), array('log_dir' => t_mkdir_log('cookie')));
 $good = gv_tok_make('rt-secret');

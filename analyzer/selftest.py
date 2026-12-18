@@ -5074,6 +5074,17 @@ cn_full_f = dict((f[0], f) for f in cn_snap.families([dict(ua=cn_full, act='allo
 ok('families: a full (uncut) Googlebot Smartphone User-Agent, as logged since 2026.12.03, keeps "Googlebot": the family is "Googlebot" from the bot field, '
    'filtered by "Googlebot" (the name is in the logged text)',
    cn_full == cn_gsp and 'googlebot' in cn_full.lower() and cn_full_f.get('Googlebot', [None, 0])[1] == 1 and cn_full_f['Googlebot'][7] == 'Googlebot')
+cn_ai = dict((f[0], f) for f in cn_snap.families([
+    dict(ua='Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)', act='allow_bot', bot='claudebot', botv='ok', ip='216.73.216.5', asn=0),
+    dict(ua='Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; GPTBot/1.2; +https://openai.com/gptbot', act='allow_bot', bot='gptbot', botv='ok', ip='132.196.86.5', asn=8075),
+    dict(ua='Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; PerplexityBot/1.0; +https://perplexity.ai/perplexitybot)', act='allow_bot', bot='perplexitybot', botv='ok', ip='18.97.9.96', asn=16509),
+    dict(ua='Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)', act='challenge', bot='claudebot', botv='bad', rs=['BOT_FAKE'], ip='3.5.5.5', asn=16509)]))
+ok('families (2026.12.10): a crawler verified by its published IP ranges is counted under its crawler name (ClaudeBot, GPTBot, PerplexityBot); '
+   'a refuted ClaudeBot claim (botv bad) counts as stopped there, never as allowed',
+   cn_ai.get('ClaudeBot', [None, 0])[1] == 2 and cn_ai['ClaudeBot'][2] == 1 and cn_ai['ClaudeBot'][3] == 1 and cn_ai.get('GPTBot', [None, 0])[1] == 1
+   and cn_ai.get('PerplexityBot', [None, 0])[1] == 1 and cn_ai['ClaudeBot'][7] == 'ClaudeBot'
+   and all(cn_snap.verified_crawler(dict(bot=b, botv='ok')) == n for b, n in (('claude-searchbot', 'Claude-SearchBot'), ('claude-user', 'Claude-User'),
+           ('oai-searchbot', 'OAI-SearchBot'), ('chatgpt-user', 'ChatGPT-User'), ('perplexity-user', 'Perplexity-User'))))
 ok('the row store keeps bot (the known_bots name), so the snapshot built from stored rows sees it', 'bot' in cs_ingest.ROW_FIELDS)
 cn_net = dict((r[0], r) for r in cn_snap.top_mix(cn_rows)['asns'])
 ok('where requests come from: 10 numbers per entry; Google LLC (all verified, allowed) is 4 bots, 0 stopped; the refuted claim is 1 bot, 1 stopped',

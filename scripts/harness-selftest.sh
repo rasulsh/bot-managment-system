@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Self-test of the test harness itself (audit LOG-16 / LOG-17): the HTTP matrix must FAIL when a row is wrong, and the end-to-end scripts must
 # leave an operator's own guard.off alone, and test-all.sh's "analyzer/ in the checkout unchanged" row must ignore bytecode caches
-# (__pycache__/, *.pyc) but see every real change, and "update from previous release" must pick the newest LOWER VERSION in the history.
+# (__pycache__/, *.pyc) but see every real change, and "update from previous release" must pick the newest LOWER VERSION in the history,
+# and a release ZIP over 2 MB must install and be a WARNING, never a FAIL.
 # Throw-away directories, git repositories and a throw-away Python server only.
 #   bash scripts/harness-selftest.sh
 set -uo pipefail
@@ -144,6 +145,31 @@ printf '2026.12.08\n' > "$R/VERSION"
 (cd "$R" && bash scripts/test-all.sh --quick --only '^none$') > "$WORK/rel.out" 2>&1
 ok "test-all.sh names its row after that release: 'update from previous release (2026.12.07)'" \
 	"$(yes_if grep -qE '^update from previous release \(2026\.12\.07\) +SKIPPED ' "$R/test-results/summary.txt")"
+
+# Release ZIP size (2026.12.10): over 2 MB is a soft warning, never a failure (CLAUDE.md). The update test runs its PHP with 32M upload
+# limits, so a 3 MB ZIP is installed by the previous release's updater (and the test says WARNING); test-all.sh shows a WARNING row.
+cp "$REPO/scripts/release-zip.py" "$F/scripts/"
+size_run() { (cd "$F" && env "$@" bash scripts/test-all.sh --quick --only '^release ZIP size') > "$WORK/size.out" 2>&1; }
+ZROW='release ZIP size (soft limit 2 MB)'
+size_run RELEASE_ZIP_PAD_BYTES=3200000; src=$?
+ok "test-all.sh: a 3 MB release ZIP is a WARNING row with its size, the run has 0 FAIL and exits 0" \
+	"$([ "$src" -eq 0 ] && [ "$(row "$ZROW")" = WARNING ] && grep -qE '^release ZIP size \(soft limit 2 MB\) +WARNING +- +3[0-9]{6} bytes, over 2 MB' "$F/test-results/summary.txt" \
+		&& grep -q '^Totals: 0 PASS, 0 FAIL, .* 1 WARNING' "$F/test-results/summary.txt" && grep -q '^Result: no failures' "$F/test-results/summary.txt" && echo 1 || echo 0)"
+[ "$src" -eq 0 ] || sed 's/^/    | /' "$WORK/size.out"
+size_run; src=$?
+ok "...and a small one is a PASS row (0 WARNING)" "$([ "$src" -eq 0 ] && [ "$(row "$ZROW")" = PASS ] && grep -q ', 0 WARNING' "$F/test-results/summary.txt" && echo 1 || echo 0)"
+if bash "$REPO/scripts/update-prev-e2e.sh" --print-prev >/dev/null 2>&1; then
+	UPD_OUT="$(RELEASE_ZIP_PAD_BYTES=1200000 UPDATE_PREV_E2E_PORT="${HARNESS_UPDATE_PORT:-8157}" bash "$REPO/scripts/update-prev-e2e.sh" 2>&1)"; urc=$?
+	zb="$(sed -n 's/^release ZIP: \([0-9]*\) bytes$/\1/p' <<<"$UPD_OUT")"
+	ok "update-prev-e2e.sh: a release ZIP over 3 MB ($zb bytes) is staged and applied by the previous release's updater (32M upload limits) and only WARNs" \
+		"$([ "$urc" -eq 0 ] && [ "${zb:-0}" -gt 3145728 ] && grep -q '^PASS .*updater and staged$' <<<"$UPD_OUT" && grep -q '^PASS .*passes the health check in a fresh request' <<<"$UPD_OUT" \
+			&& grep -q '^WARNING  the release ZIP is [0-9]* bytes, over 2 MB' <<<"$UPD_OUT" && ! grep -q '^FAIL' <<<"$UPD_OUT" && echo 1 || echo 0)"
+	[ "$urc" -eq 0 ] || sed 's/^/    | /' <<<"$UPD_OUT" | tail -15
+	ok "...its PHP server is started with upload_max_filesize = post_max_size = 32M (that process only)" \
+		"$(yes_if grep -q -- '-d upload_max_filesize=32M -d post_max_size=32M -S ' "$REPO/scripts/update-prev-e2e.sh")"
+else
+	echo "SKIP  update-prev-e2e.sh with a 3 MB ZIP: no earlier release in the git history (git fetch --unshallow)"
+fi
 
 echo
 echo "PASS $PASS  FAIL $FAIL"

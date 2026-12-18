@@ -241,6 +241,11 @@ connection, and then skips Redis for `breaker_ttl` (5 s).
   claim is refuted (`botv` bad, `BOT_FAKE`), and without `geo/asn.bin` they get no
   crawler pass at all (`BOT_ASN_UNKNOWN`; `facebookexternalhit` keeps its link-preview
   budget). Meta's AI-training crawler `meta-externalagent` is not a known bot.
+- OpenAI, Perplexity and Anthropic crawlers (`bot_ranges`, 2026.12.10) are verified in the
+  request path by the IP range list their operator publishes, downloaded by an auto-updated
+  list (destination Crawler ranges) or pasted there by hand. Inside the list they pass (`botv`
+  ok), outside it the claim is refuted (`BOT_FAKE`); a list of any age keeps working (older
+  than 30 days: a Health warning), no list at all gives no pass (`BOT_RANGES_MISSING`). A shared cloud AS is never a verification.
 - Every other claim is verified out of band by `analyzer-cron.sh verify` (reverse DNS that
   forward-confirms). Until then it draws on `limits.bot_unverified`, one budget
   per crawler name for the whole site. **Without that cron job a real crawler

@@ -2,6 +2,51 @@
 
 What changed in each release and what to do about it. Newest first.
 
+## AI crawlers verified by their published IP ranges (2026.12.10)
+
+* **What changed:** a new config key `bot_ranges` (name => URL) marks known bots that are verified by the IP range list
+  their operator publishes. The list is downloaded by an auto-updated list with the new destination **Crawler ranges**
+  (IP lists -> Auto-updated lists; same downloader, same daily schedule), or pasted / uploaded there by hand, into
+  `lists/botrange-<hash of the URL>.txt`, and
+  the guard reads that file in the request path: an address inside is a verified crawler (`act` `allow_bot`, `botv`
+  `ok`, counted under its name on the dashboard, outside `limits.bot_unverified`); the same User-Agent from anywhere
+  else is a refuted claim (`botv` `bad`, `BOT_FAKE`, +35, processed like any client). A list keeps working at any age;
+  when its last good update (downloaded or pasted) is older than 30 days the Health page and the list row warn. No list
+  at all, or an unreadable one, fails **closed**: no pass, no verdict, reason `BOT_RANGES_MISSING`, and a warning on the
+  Health page. Built-in defaults:
+
+  | known_bots name | range list (operator documentation) |
+  |---|---|
+  | `claudebot`, `claude-searchbot`, `claude-user` | `https://claude.com/crawling/bots.json` (one list for all three) |
+  | `gptbot` | `https://openai.com/gptbot.json` |
+  | `oai-searchbot` | `https://openai.com/searchbot.json` |
+  | `chatgpt-user` | `https://openai.com/chatgpt-user.json` |
+  | `perplexitybot` | `https://www.perplexity.ai/perplexitybot.json` |
+  | `perplexity-user` | `https://www.perplexity.ai/perplexity-user.json` |
+
+  `bot_asns` now ignores shared cloud and CDN AS numbers (AWS, Azure, Google Cloud, Cloudflare and others,
+  `gv_shared_asns()`): anyone can rent an address there.
+* **Why:** these operators publish no reverse-DNS names, so the analyzer's verifier could never confirm them and every
+  claim stayed on the shared unverified budget, open to anyone sending the same User-Agent. ClaudeBot claims on
+  production come from AWS addresses; Anthropic's list has no AWS address, so they stay stopped (now as `BOT_FAKE`).
+* **Unchanged:** Google and Bing (reverse DNS) and Meta (`bot_asns`, AS32934). `known_bots` does not ship with the new
+  names. An existing allow feed for one of these operators (for example a hand-made `feed-perplexitybot`) keeps working
+  as an allow list: it lets ANY User-Agent from those addresses through and logs them as `IPL_ALLOW`, not as the crawler.
+* **Upgrade, in this order:**
+  1. IP lists -> Auto-updated lists: add the six presets "Anthropic (ClaudeBot, Claude-SearchBot, Claude-User)",
+     "OpenAI GPTBot", "OpenAI OAI-SearchBot", "OpenAI ChatGPT-User", "Perplexity PerplexityBot", "Perplexity
+     Perplexity-User" (destination Crawler ranges, daily: press **Add** on each preset, then **Save**) and press
+     **Update now** on each. The feeds cron job (`analyzer-cron.sh feeds`) keeps them fresh.
+     **If the server cannot download a list** ("could not connect"): on that list's row open *Paste or upload a list*,
+     paste what the operator's URL shows in a browser (its JSON), or upload the saved file, press **Check the list**,
+     read the added / removed / unchanged counts, then **Apply this list**. Set that list's schedule to *manual* so the
+     daily download stops failing; paste the current list again when the Health page says it is older than 30 days.
+  2. Settings -> Bots and verification -> `known_bots`: add the names you want to let through (one per line):
+     `claudebot`, `claude-searchbot`, `claude-user`, `gptbot`, `oai-searchbot`, `chatgpt-user`, `perplexitybot`,
+     `perplexity-user`. A name added before its list is downloaded or pasted gets no pass (and a Health warning), never a pass
+     by User-Agent.
+  3. Optional: once PerplexityBot shows as `allow_bot` / `botv` ok, disable an old allow feed for the same addresses.
+  `bot_ranges` needs no edit (an existing `config.php` without it gets the defaults).
 ## Completed purchases are human labels (2026.12.09)
 
 * **What changed:** a new human label source for the bot model, `purchased`: an identity (device id; an address only

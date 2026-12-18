@@ -8,7 +8,7 @@
 #
 # This replaces the GitHub Actions CI (.github/workflows/ci.yml, which now runs only when started by hand). It runs
 # the suites that CI ran, as far as the tools are installed here, and says for every suite that it did not run why
-# not (for example "Apache not installed"). A SKIPPED suite never counts as passed.
+# not (for example "Apache not installed"). A SKIPPED suite never counts as passed. WARNING (the release ZIP over 2 MB) is no failure.
 #
 # Run scripts/setup-dev.sh first in a new environment. These suites are REQUIRED: when their tool or packages are
 # missing they FAIL (with the hint "run scripts/setup-dev.sh") instead of being skipped: shellcheck, php -l and the PHP
@@ -389,6 +389,26 @@ run_suite "data migration end to end" no bash scripts/data-migration-e2e.sh
 run_suite "in-panel updater end to end" no bash scripts/update-e2e.sh
 # The previous release comes out of git history, chosen by update-prev-e2e.sh itself: the newest commit whose VERSION is lower than
 # this tree's (not merely different: a branch that lowered its VERSION still has the higher, never released one in its history).
+# The size of the release ZIP (scripts/release-zip.py, as GitHub serves it). Over 2 MB is a soft limit, a WARNING row and never a FAIL
+# (CLAUDE.md, docs/ui-roadmap.md): the updater takes up to 30 MB; only a host on PHP's default upload_max_filesize (2M) must raise it.
+zip_size_row() {
+	local name="release ZIP size (soft limit 2 MB)" bytes log
+	selected "$name" yes || return 0
+	log="$LOGS/release_ZIP_size.log"
+	printf '%-44s ' "$name"
+	if ! bytes="$(python3 "$ROOT/scripts/release-zip.py" "$ROOT" "$WORK/release-size.zip" 2>"$log")" || [ -z "$bytes" ]; then
+		record "$name" FAIL "-" "the ZIP could not be built, log: test-results/logs/release_ZIP_size.log"; echo FAIL; return 0
+	fi
+	echo "$bytes bytes" >> "$log"
+	if [ "$bytes" -gt 2097152 ]; then
+		record "$name" WARNING "-" "$bytes bytes, over 2 MB: hosts on PHP's default upload_max_filesize (2M) must raise it and post_max_size before updating; say so in the PR"
+		echo "WARNING  $bytes bytes"
+	else
+		record "$name" PASS "-" "$bytes bytes"
+		echo "PASS     $bytes bytes"
+	fi
+}
+zip_size_row
 PREV_FOUND="$(bash scripts/update-prev-e2e.sh --print-prev 2>/dev/null | cut -d' ' -f1)"
 if [ -n "$PREV_FOUND" ]; then
 	run_suite "update from previous release ($PREV_FOUND)" no bash scripts/update-prev-e2e.sh
@@ -462,10 +482,10 @@ run_suite "analyzer/ in the checkout unchanged by the suites" yes analyzer_uncha
 
 # ------------------------------------------------------------------ summary
 summary() {
-	local i w=5 pass=0 fail=0 skipped=0 total
+	local i w=5 pass=0 fail=0 skipped=0 warn=0 total
 	for i in "${!NAMES[@]}"; do [ "${#NAMES[$i]}" -gt "$w" ] && w=${#NAMES[$i]}; done
 	for i in "${!STATUS[@]}"; do
-		case "${STATUS[$i]}" in PASS) pass=$((pass + 1)) ;; FAIL) fail=$((fail + 1)) ;; *) skipped=$((skipped + 1)) ;; esac
+		case "${STATUS[$i]}" in PASS) pass=$((pass + 1)) ;; FAIL) fail=$((fail + 1)) ;; WARNING) warn=$((warn + 1)) ;; *) skipped=$((skipped + 1)) ;; esac
 	done
 	total=$(( $(date +%s) - RUN_START ))
 	echo "Bot Guard test summary"
@@ -477,7 +497,7 @@ summary() {
 		printf "%-${w}s  %-7s  %8s  %s\n" "${NAMES[$i]}" "${STATUS[$i]}" "${DURS[$i]}" "${NOTES[$i]}"
 	done
 	echo
-	echo "Totals: $pass PASS, $fail FAIL, $skipped SKIPPED (a SKIPPED suite did not run and is not a pass)."
+	echo "Totals: $pass PASS, $fail FAIL, $skipped SKIPPED, $warn WARNING (a SKIPPED suite did not run and is not a pass; a WARNING is no failure)."
 	if [ "$fail" -gt 0 ]; then echo "Result: FAIL"; else echo "Result: no failures"; fi
 }
 echo
