@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Self-test of the test harness itself (audit LOG-16 / LOG-17): the HTTP matrix must FAIL when a row is wrong, and the end-to-end scripts must
-# leave an operator's own guard.off alone. Throw-away directories and a throw-away Python server only.
+# leave an operator's own guard.off alone, and test-all.sh's "analyzer/ in the checkout unchanged" row must ignore bytecode caches
+# (__pycache__/, *.pyc) but see every real change. Throw-away directories, git repositories and a throw-away Python server only.
 #   bash scripts/harness-selftest.sh
 set -uo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -47,6 +48,79 @@ cp "$REPO/scripts/monitor-check.sh" "$REPO/scripts/guard-test.sh" "$REPO/scripts
 mkdir -p "$T/bin"; printf '#!/bin/sh\nexit 1\n' > "$T/bin/php"; chmod +x "$T/bin/php"      # a php that dies at once: the server never comes up
 mout="$(PATH="$T/bin:$PATH" bash "$T/scripts/monitor-check.sh" 8196 2>&1)"; mrc=$?
 ok "monitor-check.sh fails with an error when its test server does not come up" "$(grep -q 'test server did not start' <<<"$mout" && [ "$mrc" -ne 0 ] && echo 1 || echo 0)"
+
+# The row "analyzer/ in the checkout unchanged by the suites" of test-all.sh (scripts/lib-treestate.sh). In a fresh checkout the first
+# compileall creates analyzer/__pycache__/, which changes the time of analyzer/ itself: that failed the first full run in every new
+# container (2026.12.11). A bytecode cache must not count as a change; an edit of a tracked file must, also one that keeps the size and time.
+# shellcheck source=scripts/lib-treestate.sh
+source "$REPO/scripts/lib-treestate.sh"
+G="$WORK/st"; A="$G/analyzer"; OLD='2001-02-03 04:05:06'
+mkdir -p "$A/sub"
+printf '__pycache__/\n*.pyc\nanalyzer/.lastrun-*\nanalyzer/rowstore/\n' > "$G/.gitignore"
+printf 'X = 1\n' > "$A/mod.py"; printf 'Y = 2\n' > "$A/sub/other.py"; printf 'state\n' > "$A/.lastrun-nightly"
+git -C "$G" init -q && git -C "$G" add -A
+touch -d "$OLD" "$A/mod.py" "$A/sub/other.py" "$A/.lastrun-nightly" "$A/sub" "$A"
+tree_state "$A" > "$WORK/st-0"
+ok "tree_state lists a tracked file by its SHA-256, git-ignored state by size and time, a folder by its path" \
+	"$(grep -qx "mod.py f sha256 $(sha256sum < "$A/mod.py" | cut -d' ' -f1)" "$WORK/st-0" && grep -q '^\.lastrun-nightly f 6 bytes, modified .* (git-ignored)$' "$WORK/st-0" && grep -qx 'sub d' "$WORK/st-0" && echo 1 || echo 0)"
+python3 -m compileall -q "$A" >/dev/null
+printf 'stale' > "$A/legacy.pyc"
+ok "compileall created analyzer/__pycache__/ and analyzer/sub/__pycache__/ and changed the time of analyzer/ (the fixture is real)" \
+	"$([ -d "$A/__pycache__" ] && [ -d "$A/sub/__pycache__" ] && [ "$(stat -c %Y "$A")" != "$(date -d "$OLD" +%s)" ] && echo 1 || echo 0)"
+tree_state "$A" > "$WORK/st-1"
+ok "a new __pycache__/ (and a *.pyc) does not count as a change of analyzer/" "$(yes_if cmp -s "$WORK/st-0" "$WORK/st-1")"
+touch "$A" "$A/sub"; tree_state "$A" > "$WORK/st-1"
+ok "...nor does a new modification time of a folder alone" "$(yes_if cmp -s "$WORK/st-0" "$WORK/st-1")"
+printf 'X = 2\n' > "$A/mod.py"; touch -d "$OLD" "$A/mod.py"   # the same size and the same time: only the content differs
+tree_state "$A" > "$WORK/st-2"
+diff "$WORK/st-0" "$WORK/st-2" > "$WORK/st-2.diff"   # not piped: diff exits 1 on a difference, and this script runs with pipefail
+ok "an edit of a tracked .py file counts as a change, also with the same size and modification time, and names the file" \
+	"$([ "$(stat -c '%s %Y' "$A/mod.py")" = "6 $(date -d "$OLD" +%s)" ] && ! cmp -s "$WORK/st-0" "$WORK/st-2" && grep -q '^> mod\.py f sha256 ' "$WORK/st-2.diff" && echo 1 || echo 0)"
+printf 'X = 1\n' > "$A/mod.py"; tree_state "$A" > "$WORK/st-2"
+ok "...and putting the content back is no change again" "$(yes_if cmp -s "$WORK/st-0" "$WORK/st-2")"
+strict=1
+check_change() {   # check_change WHAT DO UNDO: DO changes analyzer/ (the listing must differ), UNDO puts it back (the same listing again)
+	eval "$2"; tree_state "$A" > "$WORK/st-x"
+	if cmp -s "$WORK/st-0" "$WORK/st-x"; then echo "  not seen as a change: $1"; strict=0; fi
+	eval "$3"; tree_state "$A" > "$WORK/st-x"
+	if ! cmp -s "$WORK/st-0" "$WORK/st-x"; then echo "  fixture not restored after: $1"; strict=0; fi
+}
+check_change "a tracked file in a subfolder edited" 'printf "Y = 3\n" >> "$A/sub/other.py"' 'printf "Y = 2\n" > "$A/sub/other.py"'
+check_change "a tracked file deleted" 'rm "$A/sub/other.py"' 'printf "Y = 2\n" > "$A/sub/other.py"'
+check_change "a tracked file replaced by a symbolic link" 'rm "$A/mod.py"; ln -s sub/other.py "$A/mod.py"' 'rm "$A/mod.py"; printf "X = 1\n" > "$A/mod.py"'
+check_change "a new file that is not git-ignored" 'printf "Z = 1\n" > "$A/new.py"' 'rm "$A/new.py"'
+check_change "new git-ignored state (row store)" 'mkdir "$A/rowstore"; printf "row\n" > "$A/rowstore/2026-12-18.jsonl"' 'rm -r "$A/rowstore"'
+check_change "git-ignored state rewritten" 'printf "state2\n" > "$A/.lastrun-nightly"' 'printf "state\n" > "$A/.lastrun-nightly"; touch -d "$OLD" "$A/.lastrun-nightly"'
+check_change "git-ignored state touched" 'touch "$A/.lastrun-nightly"' 'touch -d "$OLD" "$A/.lastrun-nightly"'
+check_change "a new empty folder" 'mkdir "$A/daily"' 'rmdir "$A/daily"'
+ok "every other change of analyzer/ still counts (tracked edit, delete, symbolic link; new file; state; new folder)" "$strict"
+
+# The same through test-all.sh itself, in a fresh tree (no __pycache__/ anywhere): its compileall row, then its analyzer/ row.
+F="$WORK/fresh"; mkdir -p "$F/scripts" "$F/analyzer/sub"
+cp "$REPO/scripts/test-all.sh" "$REPO/scripts/lib-treestate.sh" "$F/scripts/"; cp "$REPO/VERSION" "$F/"
+printf '__pycache__/\n*.pyc\n/test-results/\n' > "$F/.gitignore"
+printf 'X = 1\n' > "$F/analyzer/mod.py"; printf 'Y = 2\n' > "$F/analyzer/sub/other.py"
+git -C "$F" init -q && git -C "$F" add -A
+touch -d "$OLD" "$F/analyzer/mod.py" "$F/analyzer/sub" "$F/analyzer"
+fresh_run() { (cd "$F" && env "$@" bash scripts/test-all.sh --quick --only '^(python compileall|analyzer/ in the checkout unchanged by the suites)$') > "$WORK/fresh.out" 2>&1; }
+row() {   # row NAME: PASS, FAIL or SKIPPED, from the summary of the last fresh_run
+	awk -v n="$1" 'index($0, n "  ") == 1 { r = substr($0, length(n) + 1); split(r, f, " "); print f[1]; exit }' "$F/test-results/summary.txt"
+}
+AROW='analyzer/ in the checkout unchanged by the suites'
+fresh_run; frc=$?
+ok "test-all.sh in a fresh tree: its compileall creates analyzer/__pycache__/ and the analyzer/ row PASSes (it failed every first run)" \
+	"$([ "$frc" -eq 0 ] && [ -d "$F/analyzer/__pycache__" ] && [ "$(row 'python compileall')" = PASS ] && [ "$(row "$AROW")" = PASS ] && echo 1 || echo 0)"
+[ "$frc" -eq 0 ] || sed 's/^/    | /' "$WORK/fresh.out"
+# A "compileall" that also edits a tracked file (keeping its size and time) must fail the row, naming the suite and the file.
+rm -rf "$F/test-results" "$F/analyzer/__pycache__" "$F/analyzer/sub/__pycache__"
+mkdir -p "$F/bin"
+printf '#!/bin/sh\ncase "$*" in *compileall*) "%s" "$@" || exit; printf "X = 2\\n" > analyzer/mod.py; touch -d "%s" analyzer/mod.py ;; *) exec "%s" "$@" ;; esac\n' \
+	"$(command -v python3)" "$OLD" "$(command -v python3)" > "$F/bin/python3"
+chmod +x "$F/bin/python3"
+fresh_run PATH="$F/bin:$PATH"; frc=$?
+flog="$F/test-results/logs/analyzer__in_the_checkout_unchanged_by_the_suites.log"
+ok "...and a suite there that edits a tracked .py file (same size and time) FAILs the row, naming the suite and the file" \
+	"$([ "$frc" -ne 0 ] && grep -qx 'X = 2' "$F/analyzer/mod.py" && [ "$(row "$AROW")" = FAIL ] && grep -qx '== python compileall' "$flog" && grep -q '^> mod\.py f sha256 ' "$flog" && echo 1 || echo 0)"
 
 echo
 echo "PASS $PASS  FAIL $FAIL"

@@ -194,16 +194,18 @@ browser_ok() {   # browser_ok chromium|firefox: Playwright can launch it
 	node -e "require('playwright')['$1'].launch().then(b => b.close()).then(() => process.exit(0), () => process.exit(1))" >/dev/null 2>&1
 }
 
-# The checkout's analyzer/ (path, size, modification time of every entry; bytecode caches aside): listed before and after
-# every suite. A suite keeps the analyzer's state (row store, daily totals, snapshot, markers, models) in its own temporary
-# directory, so state left in analyzer/ by a real install or an earlier run can never change a result.
-analyzer_listing() {
-	find "$ROOT/analyzer" -name __pycache__ -prune -o -printf '%P %y %s %T@\n' 2>/dev/null | LC_ALL=C sort
-}
+# The checkout's analyzer/, listed before and after every suite (scripts/lib-treestate.sh): the content of every file a release
+# carries, the size and time of git-ignored state; bytecode caches and the times of directories aside, so the __pycache__/ that the
+# first compileall creates in a fresh checkout is not a change. A suite keeps the analyzer's state (row store, daily totals,
+# snapshot, markers, models) in its own temporary directory, so state left in analyzer/ by a real install or an earlier run can
+# never change a result.
+# shellcheck source=scripts/lib-treestate.sh
+source "$ROOT/scripts/lib-treestate.sh"
+analyzer_listing() { tree_state "$ROOT/analyzer"; }
 
 analyzer_unchanged() {
 	if [ -s "$WORK/analyzer-changes" ]; then
-		echo "FAIL: these suites read or wrote analyzer state in the checkout (analyzer/ before / after each suite: path, type, size, time):"
+		echo "FAIL: these suites wrote into analyzer/ in the checkout (analyzer/ before / after each suite: the SHA-256 of every file a release carries, the size and time of git-ignored files, every path; __pycache__/ and *.pyc aside):"
 		cat "$WORK/analyzer-changes"
 		return 1
 	fi
