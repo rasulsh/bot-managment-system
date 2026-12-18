@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Self-test of the test harness itself (audit LOG-16 / LOG-17): the HTTP matrix must FAIL when a row is wrong, and the end-to-end scripts must
 # leave an operator's own guard.off alone, and test-all.sh's "analyzer/ in the checkout unchanged" row must ignore bytecode caches
-# (__pycache__/, *.pyc) but see every real change. Throw-away directories, git repositories and a throw-away Python server only.
+# (__pycache__/, *.pyc) but see every real change, and "update from previous release" must pick the newest LOWER VERSION in the history.
+# Throw-away directories, git repositories and a throw-away Python server only.
 #   bash scripts/harness-selftest.sh
 set -uo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -121,6 +122,28 @@ fresh_run PATH="$F/bin:$PATH"; frc=$?
 flog="$F/test-results/logs/analyzer__in_the_checkout_unchanged_by_the_suites.log"
 ok "...and a suite there that edits a tracked .py file (same size and time) FAILs the row, naming the suite and the file" \
 	"$([ "$frc" -ne 0 ] && grep -qx 'X = 2' "$F/analyzer/mod.py" && [ "$(row "$AROW")" = FAIL ] && grep -qx '== python compileall' "$flog" && grep -q '^> mod\.py f sha256 ' "$flog" && echo 1 || echo 0)"
+
+# The previous release of "update from previous release" (update-prev-e2e.sh --print-prev, which also names test-all.sh's row): the newest
+# commit whose VERSION is LOWER than this tree's. A branch that lowered its VERSION (2026.12.11 -> 2026.12.08, merged first) still has the
+# higher, never released one in its history; "different" picked it, and updating from it is a downgrade the updater does not apply.
+R="$WORK/rel"; mkdir -p "$R/scripts"
+cp "$REPO/scripts/update-prev-e2e.sh" "$REPO/scripts/test-all.sh" "$REPO/scripts/lib-treestate.sh" "$R/scripts/"
+printf '/test-results/\n' > "$R/.gitignore"
+gitr() { git -C "$R" -c user.name=selftest -c user.email=selftest@localhost "$@"; }
+setv() { printf '%s\n' "$1" > "$R/VERSION" && gitr add -A && gitr commit -q -m "VERSION $1"; }
+prev() { bash "$R/scripts/update-prev-e2e.sh" --print-prev 2>/dev/null; }
+gitr init -q && setv 2026.11.57 && setv 2026.12.07; c07="$(gitr rev-parse HEAD)"
+setv 2026.12.08
+ok "update-prev-e2e.sh --print-prev: after a plain bump (2026.12.07 -> 2026.12.08) the previous release is 2026.12.07" "$(yes_if [ "$(prev)" = "2026.12.07 $c07" ])"
+setv 2026.12.11; setv 2026.12.08
+ok "...on a branch that lowered its VERSION (2026.12.07 -> 2026.12.11 -> 2026.12.08) still 2026.12.07, not the never released 2026.12.11" \
+	"$(yes_if [ "$(prev)" = "2026.12.07 $c07" ])"
+printf '2026.11.01\n' > "$R/VERSION"
+ok "...and nothing (exit 1) when no commit has a lower VERSION" "$(prev > "$WORK/prev.out"; rc=$?; [ "$rc" -eq 1 ] && [ ! -s "$WORK/prev.out" ] && echo 1 || echo 0)"
+printf '2026.12.08\n' > "$R/VERSION"
+(cd "$R" && bash scripts/test-all.sh --quick --only '^none$') > "$WORK/rel.out" 2>&1
+ok "test-all.sh names its row after that release: 'update from previous release (2026.12.07)'" \
+	"$(yes_if grep -qE '^update from previous release \(2026\.12\.07\) +SKIPPED ' "$R/test-results/summary.txt")"
 
 echo
 echo "PASS $PASS  FAIL $FAIL"

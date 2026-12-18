@@ -2,12 +2,13 @@
 # N-1 -> N: the release ZIP of THIS tree must be installable by the in-panel updater of the PREVIOUS release, with no manual editing of the ZIP.
 #
 #   bash scripts/update-prev-e2e.sh
+#   bash scripts/update-prev-e2e.sh --print-prev   # only print "<version> <commit>" of the previous release (scripts/test-all.sh)
 #
 # Why: the updater that is already running on a server is the one that judges the next ZIP. 2026.11.39 added a data/ folder that only
 # its own updater knew; the 2026.11.38 updater on production refused the ZIP ("a file outside the expected project folders:
 # data/.gitkeep"). Every other updater test installs a ZIP with the CURRENT updater, so it could not see that.
 #
-# What it does: takes the previous release out of git (the commit that set the previous VERSION; PREV_REF overrides), installs it in a
+# What it does: takes the previous release out of git (the newest commit whose VERSION is lower than this tree's; PREV_REF overrides), installs it in a
 # scratch directory with a panel login, builds the ZIP of the current tree the way GitHub does (one wrapper folder, every tracked file,
 # no modes; ZIP_REF=<git ref> builds it from a commit instead of the working tree), uploads it through the PREVIOUS release's Update page
 # with curl, applies it with the password, and checks the result: the new version runs, the signed-in administrator is still signed in,
@@ -16,23 +17,32 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PHP_BIN="${GV_PHP:-php}"
 PORT="${UPDATE_PREV_E2E_PORT:-8156}"
-for need in git "$PHP_BIN" python3 curl tar; do
-	command -v "$need" >/dev/null 2>&1 || { echo "ERROR: '$need' is required." >&2; exit 2; }
-done
+command -v git >/dev/null 2>&1 || { echo "ERROR: 'git' is required." >&2; exit 2; }
 cd "$ROOT" || exit 2
 NEW_VERSION="$(tr -d '[:space:]' < VERSION)"
 if [ -n "${ZIP_REF:-}" ]; then NEW_VERSION="$(git show "$ZIP_REF:VERSION" | tr -d '[:space:]')"; fi
 
-# The previous release: the newest commit (before the ZIP's) whose VERSION file says something else.
+# The previous release: the newest commit (before the ZIP's) whose VERSION is LOWER than the ZIP's (sort -V), not merely different. A
+# branch that lowers its VERSION (a pull request merged before another one, 2026.12.08) still has its first, higher VERSION in its history.
+# That version was never released, and "updating" from it is a downgrade, which the updater does not apply.
+version_lt() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | sed -n 1p)" = "$1" ]; }
 PREV_REF="${PREV_REF:-}"
 if [ -z "$PREV_REF" ]; then
 	for c in $(git log --format=%H -- VERSION); do
 		v="$(git show "$c:VERSION" 2>/dev/null | tr -d '[:space:]')"
-		if [ -n "$v" ] && [ "$v" != "$NEW_VERSION" ]; then PREV_REF="$c"; break; fi
+		if [ -n "$v" ] && version_lt "$v" "$NEW_VERSION"; then PREV_REF="$c"; break; fi
 	done
 fi
+if [ "${1:-}" = --print-prev ]; then
+	[ -n "$PREV_REF" ] || exit 1
+	echo "$(git show "$PREV_REF:VERSION" | tr -d '[:space:]') $PREV_REF"
+	exit 0
+fi
+for need in "$PHP_BIN" python3 curl tar; do
+	command -v "$need" >/dev/null 2>&1 || { echo "ERROR: '$need' is required." >&2; exit 2; }
+done
 if [ -z "$PREV_REF" ]; then
-	echo "ERROR: no earlier release found in the git history (a shallow clone? use fetch-depth: 0), or set PREV_REF." >&2
+	echo "ERROR: no earlier release (a VERSION lower than $NEW_VERSION) found in the git history (a shallow clone? use fetch-depth: 0), or set PREV_REF." >&2
 	exit 2
 fi
 PREV_VERSION="$(git show "$PREV_REF:VERSION" | tr -d '[:space:]')"

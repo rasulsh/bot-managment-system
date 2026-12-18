@@ -387,17 +387,13 @@ e2e_needs_redis "pipeline end to end" scripts/e2e-pipeline.sh
 e2e_needs_redis "observe tokens end to end" scripts/observe-e2e.sh
 run_suite "data migration end to end" no bash scripts/data-migration-e2e.sh
 run_suite "in-panel updater end to end" no bash scripts/update-e2e.sh
-# The previous release comes out of git history: the newest commit whose VERSION differs from this tree's.
-PREV_FOUND=""
-CUR_VERSION="$(tr -d '[:space:]' < VERSION)"
-for c in $(git log --format=%H -- VERSION 2>/dev/null); do
-	pv="$(git show "$c:VERSION" 2>/dev/null | tr -d '[:space:]')"
-	if [ -n "$pv" ] && [ "$pv" != "$CUR_VERSION" ]; then PREV_FOUND="$pv"; break; fi
-done
+# The previous release comes out of git history, chosen by update-prev-e2e.sh itself: the newest commit whose VERSION is lower than
+# this tree's (not merely different: a branch that lowered its VERSION still has the higher, never released one in its history).
+PREV_FOUND="$(bash scripts/update-prev-e2e.sh --print-prev 2>/dev/null | cut -d' ' -f1)"
 if [ -n "$PREV_FOUND" ]; then
 	run_suite "update from previous release ($PREV_FOUND)" no bash scripts/update-prev-e2e.sh
 else
-	skip "update from previous release" "no earlier release in the git history (shallow clone: git fetch --unshallow)"
+	skip "update from previous release" "no earlier release (a lower VERSION) in the git history (shallow clone: git fetch --unshallow)"
 fi
 
 # ---- HTTP: the dev router, the matrix, byte identity, monitor mode
