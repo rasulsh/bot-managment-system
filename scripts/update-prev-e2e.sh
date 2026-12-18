@@ -12,7 +12,8 @@
 # scratch directory with a panel login, builds the ZIP of the current tree the way GitHub does (one wrapper folder, every tracked file,
 # no modes; ZIP_REF=<git ref> builds it from a commit instead of the working tree), uploads it through the PREVIOUS release's Update page
 # with curl, applies it with the password, and checks the result: the new version runs, the signed-in administrator is still signed in,
-# the panel's data folder was created by the new code (0700, deny .htaccess). Needs: git (full history), php, python3, curl, tar.
+# the panel's data folder was created by the new code (0700, deny .htaccess). Needs: git (full history), php, python3, curl, tar. The PHP server
+# runs with upload_max_filesize = post_max_size = 32M; a ZIP over 2 MB prints a WARNING line and is no failure.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PHP_BIN="${GV_PHP:-php}"
@@ -59,26 +60,19 @@ PASSWORD="update-prev-e2e-pass-12345"
 (cd "$INST" && printf 'admin\n%s\n%s\n' "$PASSWORD" "$PASSWORD" | "$PHP_BIN" panel/setpass.php >/dev/null 2>&1)
 echo '{"mode":"monitor"}' > "$INST/guard/config.local.json"
 
-# The ZIP GitHub would serve for this tree: every tracked file under one wrapper folder, nothing filtered, no Unix modes.
-python3 - "$ROOT" "$WORK/release.zip" "${ZIP_REF:-}" <<'PY'
-import subprocess, sys, zipfile
-root, out, ref = sys.argv[1:4]
-if ref:
-    names = subprocess.check_output(['git', '-C', root, 'ls-tree', '-r', '-z', '--name-only', ref]).decode().split('\0')
-    read = lambda n: subprocess.check_output(['git', '-C', root, 'show', '%s:%s' % (ref, n)])
-else:
-    names = subprocess.check_output(['git', '-C', root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard']).decode().split('\0')
-    read = lambda n: open('%s/%s' % (root, n), 'rb').read()
-with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
-    for n in sorted(x for x in names if x):
-        try:
-            data = read(n)
-        except (OSError, subprocess.CalledProcessError):
-            continue                      # tracked but deleted in the working tree
-        z.writestr('bot-managment-system-master/' + n, data)
-PY
+# The ZIP GitHub would serve for this tree (scripts/release-zip.py: one wrapper folder, every tracked file, nothing filtered, no modes).
+ZIP_BYTES="$(python3 "$ROOT/scripts/release-zip.py" "$ROOT" "$WORK/release.zip" "${ZIP_REF:-}")" || { echo "ERROR: the release ZIP could not be built." >&2; exit 2; }
+echo "release ZIP: $ZIP_BYTES bytes"
+# Over 2 MB is a soft warning, never a failure (CLAUDE.md, docs/ui-roadmap.md): the updater takes up to 30 MB (GP_UPD_MAX_ZIP) and
+# production allows 30 MB uploads; only a host still on PHP's default upload_max_filesize (2M) must raise it first. test-all.sh shows
+# it as its own WARNING row ("release ZIP size").
+if [ "$ZIP_BYTES" -gt 2097152 ]; then
+	echo "WARNING  the release ZIP is $ZIP_BYTES bytes, over 2 MB: a host on PHP's default upload_max_filesize (2M) must raise upload_max_filesize and post_max_size before it can update"
+fi
 
-"$PHP_BIN" -S "127.0.0.1:$PORT" -t "$INST" >"$WORK/php.log" 2>&1 &
+# The upload limits of a host that can take any release ZIP the updater accepts (production: "Largest upload: 30.0 MB"), for this PHP
+# process only. PHP's defaults (upload_max_filesize 2M) would make this test about the test machine's php.ini, not about the updater.
+"$PHP_BIN" -d upload_max_filesize=32M -d post_max_size=32M -S "127.0.0.1:$PORT" -t "$INST" >"$WORK/php.log" 2>&1 &
 PID=$!
 URL="http://127.0.0.1:$PORT/panel/index.php"
 for _ in $(seq 1 50); do curl -s -o /dev/null "$URL" 2>/dev/null && break; sleep 0.1; done
