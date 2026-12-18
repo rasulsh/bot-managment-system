@@ -605,7 +605,11 @@ FAMILY_IP_CAP = 5000
 # A name not listed here is shown as the User-Agent spells it, or else as logged.
 CRAWLER_NAMES = {'googlebot': 'Googlebot', 'adsbot-google': 'AdsBot-Google', 'mediapartners-google': 'Mediapartners-Google',
                  'google-inspectiontool': 'Google-InspectionTool', 'storebot-google': 'Storebot-Google', 'googleother': 'GoogleOther',
-                 'bingbot': 'bingbot', 'adidxbot': 'adidxbot', 'bingpreview': 'BingPreview'}
+                 'bingbot': 'bingbot', 'adidxbot': 'adidxbot', 'bingpreview': 'BingPreview',
+                 # verified by their operator's published IP ranges (guard bot_ranges, 2026.12.08)
+                 'claudebot': 'ClaudeBot', 'claude-searchbot': 'Claude-SearchBot', 'claude-user': 'Claude-User',
+                 'gptbot': 'GPTBot', 'oai-searchbot': 'OAI-SearchBot', 'chatgpt-user': 'ChatGPT-User',
+                 'perplexitybot': 'PerplexityBot', 'perplexity-user': 'Perplexity-User'}
 
 
 def verified_crawler(row):

@@ -8,6 +8,9 @@ require_once __DIR__ . '/iplists.php';
 //   destination "allow"  the feed owns one IP list (feed-<id>, type allow); an update replaces that list's entries
 //   destination "cdn"    the ranges join the trusted CDN / proxy ranges: written to the overlay key cdn_ranges_feed, which the guard
 //                        merges with the manually typed cdn_ranges (a feed never touches those)
+//   destination "bot"    a crawler operator's published range list (OpenAI, Perplexity, Anthropic): written to
+//                        lists/botrange-<hash of the URL>.txt (gv_bot_range_file), which the guard reads to verify the known bots whose
+//                        bot_ranges entry names that URL. It allows nothing by itself: a matching User-Agent is still required (2026.12.08)
 //
 //   lists/feeds.json        the feeds (settings + the state of the last run), written only here (temp file + rename, under a lock)
 //   lists/feed-<id>.txt     a cdn feed's applied entries (an allow feed's entries are its list's source file)
@@ -26,6 +29,9 @@ define('GP_FEED_SHRINK', 0.5);              // a fetch that removes MORE than th
 define('GP_FEED_CDN_MAX', 100);             // the cidrs4 limit of cdn_ranges_feed (guard/guard.php)
 define('GP_FEED_FAIL_ALERT', 2);            // consecutive failures before the dashboard says so
 define('GP_FEED_FORMATS', 'auto,text,google,json');
+define('GP_FEED_BOT_MAX', 2000);            // the most ranges one crawler range list may hold
+define('GP_FEED_BOT_MIN_PREFIX', 16);       // a crawler range wider than /16 is held by the cap (no operator publishes one)
+define('GP_FEED_DESTS', 'allow,cdn,bot');
 
 // ---------------------------------------------------------------- paths and the presets
 
@@ -41,8 +47,34 @@ function gp_feed_presets() {
 		'uptimerobot' => array('name' => 'UptimeRobot', 'url' => 'https://uptimerobot.com/inc/files/ips/IPv4.txt', 'format' => 'text', 'dest' => 'allow'),
 		'arvancloud' => array('name' => 'ArvanCloud', 'url' => 'https://www.arvancloud.ir/en/ips.txt', 'format' => 'text', 'dest' => 'cdn'),
 		'cloudflare' => array('name' => 'Cloudflare', 'url' => 'https://www.cloudflare.com/ips-v4', 'format' => 'text', 'dest' => 'cdn'),
+	) + gp_feed_bot_presets();
+}
+
+// The crawler range lists the operators publish (destination "bot"; the URLs are the defaults of the guard's bot_ranges).
+function gp_feed_bot_presets() {
+	return array(
+		'ai-claude' => array('name' => 'Anthropic (ClaudeBot, Claude-SearchBot, Claude-User)', 'url' => 'https://claude.com/crawling/bots.json', 'format' => 'google', 'dest' => 'bot'),
+		'ai-gptbot' => array('name' => 'OpenAI GPTBot', 'url' => 'https://openai.com/gptbot.json', 'format' => 'google', 'dest' => 'bot'),
+		'ai-oai-searchbot' => array('name' => 'OpenAI OAI-SearchBot', 'url' => 'https://openai.com/searchbot.json', 'format' => 'google', 'dest' => 'bot'),
+		'ai-chatgpt-user' => array('name' => 'OpenAI ChatGPT-User', 'url' => 'https://openai.com/chatgpt-user.json', 'format' => 'google', 'dest' => 'bot'),
+		'ai-perplexitybot' => array('name' => 'Perplexity PerplexityBot', 'url' => 'https://www.perplexity.ai/perplexitybot.json', 'format' => 'google', 'dest' => 'bot'),
+		'ai-perplexity-user' => array('name' => 'Perplexity Perplexity-User', 'url' => 'https://www.perplexity.ai/perplexity-user.json', 'format' => 'google', 'dest' => 'bot'),
 	);
 }
+
+// A crawler range file: read (canonical lines, the header skipped) and write (header with the IPv6 count, then one range per line).
+function gp_feed_bot_read($url) {
+	return array_values(array_filter(gp_feed_read_lines(gv_bot_range_file($url)), function ($l) { return $l[0] !== '#'; }));
+}
+function gp_feed_bot_write($url, array $lines, $v6) {
+	$path = gv_bot_range_file($url);
+	if (!gp_ipl_ensure_dir()) { return false; }
+	$tmp = $path . '.tmp' . getmypid();
+	if (@file_put_contents($tmp, '#gv-botrange v1 v6=' . (int)$v6 . "\n" . ($lines ? implode("\n", $lines) . "\n" : ''), LOCK_EX) === false || !@rename($tmp, $path)) { @unlink($tmp); return false; }
+	@chmod($path, 0640);           // like the other list files the guard reads
+	return true;
+}
+function gp_feed_bot_ok($text) { return preg_match('/^(\d+\.\d+\.\d+\.\d+)\/(\d+)$/', $text, $m) ? (int)$m[2] >= GP_FEED_BOT_MIN_PREFIX : true; }
 
 // Whether a feed's URL host looks like a CDN the site may sit behind (a warning on an ALLOW destination; never a refusal).
 function gp_feed_cdn_host($url) {
@@ -88,7 +120,7 @@ function gp_feed_validate($f) {
 	$format = isset($f['format']) && is_string($f['format']) ? $f['format'] : 'auto';
 	if (!in_array($format, explode(',', GP_FEED_FORMATS), true)) { $err['format'] = 'bad_format'; }
 	$dest = isset($f['dest']) && is_string($f['dest']) ? $f['dest'] : '';
-	if (!in_array($dest, array('allow', 'cdn'), true)) { $err['dest'] = 'bad_dest'; }
+	if (!in_array($dest, explode(',', GP_FEED_DESTS), true)) { $err['dest'] = 'bad_dest'; }
 	$mode = isset($f['mode']) && is_string($f['mode']) ? $f['mode'] : 'monitor';
 	if (!in_array($mode, array('enforce', 'monitor'), true)) { $err['mode'] = 'bad_mode'; }
 	$sched = isset($f['schedule']) && is_string($f['schedule']) ? $f['schedule'] : 'manual';
@@ -474,8 +506,10 @@ function gp_feed_sync($id, $actor, $ip, array $o = array()) {
 		$cap_samples = array();
 		$cap_n = 0;
 		$apply = array();
-		if ($f['dest'] === 'cdn') {
-			foreach ($entries as $e) { if (gp_feed_cdn_ok($e)) { $apply[] = $e; } else { $cap_n++; if (count($cap_samples) < GP_IPL_SAMPLES) { $cap_samples[] = $e; } } }
+		if ($f['dest'] === 'cdn' || $f['dest'] === 'bot') {
+			$okf = $f['dest'] === 'cdn' ? 'gp_feed_cdn_ok' : 'gp_feed_bot_ok';
+			foreach ($entries as $e) { if ($okf($e)) { $apply[] = $e; } else { $cap_n++; if (count($cap_samples) < GP_IPL_SAMPLES) { $cap_samples[] = $e; } } }
+			if ($f['dest'] === 'bot' && !$apply) { return $fail('zero'); }
 		} else {
 			$prot = gp_ipl_protected(array());
 			foreach ($entries as $e) {
@@ -484,8 +518,8 @@ function gp_feed_sync($id, $actor, $ip, array $o = array()) {
 			}
 			$apply = $entries;                // all are written; the compile drops the capped ones (and says so) unless the feed is forced
 		}
-		$cur_path = $f['dest'] === 'cdn' ? gp_feed_src_path($f['id']) : gp_ipl_source_path(gp_feed_list_id($f['id']));
-		$current = gp_feed_read_lines($cur_path);
+		$cur_path = $f['dest'] === 'cdn' ? gp_feed_src_path($f['id']) : ($f['dest'] === 'bot' ? gv_bot_range_file($f['url']) : gp_ipl_source_path(gp_feed_list_id($f['id'])));
+		$current = $f['dest'] === 'bot' ? gp_feed_bot_read($f['url']) : gp_feed_read_lines($cur_path);
 		$new_set = array_flip($apply);
 		$cur_set = array_flip($current);
 		$added = count(array_diff_key($new_set, $cur_set));
@@ -505,7 +539,11 @@ function gp_feed_sync($id, $actor, $ip, array $o = array()) {
 			return $res;
 		}
 		// Apply.
-		if ($f['dest'] === 'cdn') {
+		if ($f['dest'] === 'bot') {
+			// Rewritten on EVERY good download, unchanged or not: the file's age is what the guard and the Health page call stale.
+			if (count($apply) > GP_FEED_BOT_MAX) { return $fail('bot_too_many', (string)count($apply)); }
+			if (!gp_feed_bot_write($f['url'], $apply, $p['v6'])) { return $fail('write_failed'); }
+		} elseif ($f['dest'] === 'cdn') {
 			$union = gp_feed_cdn_union($fs['feeds'], array($f['id'] => $apply));
 			if (count($union) > GP_FEED_CDN_MAX) { return $fail('cdn_too_many', (string)count($union)); }
 			if (!gp_feed_write_text($cur_path, $apply)) { return $fail('write_failed'); }
@@ -554,12 +592,16 @@ function gp_feed_save(array $p, $actor, $ip) {
 		$rec['id'] = $nid; $rec['created_by'] = (string)$actor; $rec['created_at'] = time();
 	}
 	$res['draft'] = $rec;
-	if ($rec['dest'] === 'cdn') { $rec['force'] = false; }
+	if ($rec['dest'] === 'cdn' || $rec['dest'] === 'bot') { $rec['force'] = false; }
 	$v = gp_feed_validate($rec);
 	if (!$v[0]) { $res['errors'] = $v[1]; return $res; }
 	$new = $v[1];
 	if (!$old && $new['dest'] === 'allow') {
 		foreach (gp_iplists_state()['lists'] as $l) { if ($l['id'] === gp_feed_list_id($new['id'])) { $res['msg'] = 'feed_id_taken'; return $res; } }
+	}
+	// Two crawler range lists with one URL would write one file: refused.
+	if ($new['dest'] === 'bot') {
+		foreach ($fs['feeds'] as $x) { if ($x['dest'] === 'bot' && $x['id'] !== $new['id'] && $x['url'] === $new['url']) { $res['errors'] = array('url' => 'bot_url_taken'); return $res; } }
 	}
 	$r = gp_feeds_update(function ($feeds) use ($new, $old) {
 		if ($old) { foreach ($feeds as $i => $x) { if ($x['id'] === $new['id']) { $feeds[$i] = $new; } } }
@@ -571,7 +613,12 @@ function gp_feed_save(array $p, $actor, $ip) {
 		array('url' => $new['url'], 'dest' => $new['dest'], 'enabled' => $new['enabled'], 'schedule' => $new['schedule'], 'mode' => $new['mode'], 'force' => $new['force'], 'format' => $new['format']));
 	// Keep the destination in step with the record (the list's enabled / mode / force, or the merged cdn ranges).
 	if ($new['dest'] === 'allow') { $c = gp_feed_sync_list($new, $actor, $ip, true); }
-	else { $all = gp_feeds_state()['feeds']; $c = gp_feed_cdn_save(gp_feed_cdn_union($all), $actor, $ip); }
+	elseif ($new['dest'] === 'bot') {
+		// A disabled list, or the file of a URL the list no longer has, verifies nobody: removed (the guard then fails closed).
+		if ($old && $old['url'] !== $new['url']) { @unlink(gv_bot_range_file($old['url'])); }
+		if (!$new['enabled']) { @unlink(gv_bot_range_file($new['url'])); }
+		$c = array(true, '');
+	} else { $all = gp_feeds_state()['feeds']; $c = gp_feed_cdn_save(gp_feed_cdn_union($all), $actor, $ip); }
 	$res['ok'] = true;
 	$res['msg'] = $old ? 'feed_saved' : 'feed_created';
 	$res['detail'] = $c[0] ? '' : gp_t_safe('feed_dest_failed');
@@ -591,6 +638,8 @@ function gp_feed_delete($id, $actor, $ip) {
 		gp_iplists_update(function ($lists, $next) use ($lid) { return array(array_values(array_filter($lists, function ($x) use ($lid) { return $x['id'] !== $lid; })), $next); });
 		@unlink(gp_ipl_source_path($lid));
 		gp_iplists_compile_auto($actor);
+	} elseif ($f['dest'] === 'bot') {
+		@unlink(gv_bot_range_file($f['url']));
 	} else {
 		@unlink(gp_feed_src_path($f['id']));
 		gp_feed_cdn_save(gp_feed_cdn_union(gp_feeds_state()['feeds']), $actor, $ip);
@@ -657,6 +706,28 @@ function gp_feeds_health(?array $feeds = null) {
 		if ($f['enabled'] && $f['schedule'] !== 'manual') { $out['scheduled']++; }
 		if ($f['enabled'] && $f['st']['fail_streak'] >= GP_FEED_FAIL_ALERT) { $out['failing'][] = array('id' => $f['id'], 'name' => $f['name'], 'n' => $f['st']['fail_streak'], 'error' => $f['st']['error']); }
 		if ($f['st']['held'] !== '') { $out['held'][] = array('id' => $f['id'], 'name' => $f['name']); }
+	}
+	return $out;
+}
+
+// For the Health page: the crawler range lists the guard needs and cannot use. One entry per range-list URL that a known bot (known_bots
+// with a bot_ranges entry) depends on and that is not usable: array(url, bots, state) where state is nofeed (no enabled auto-updated list
+// with destination "bot" downloads that URL), missing (never downloaded), stale (the last good download is older than 4 days) or
+// invalid. Those bots get no crawler pass until it is fixed (fail closed). Pure on its inputs.
+function gp_bot_ranges_health(array $cfg, ?array $feeds = null, $now = null) {
+	$feeds = $feeds === null ? gp_feeds_state()['feeds'] : $feeds;
+	$by = array();
+	foreach ((array)($cfg['known_bots'] ?? array()) as $b) {
+		$b = strtolower((string)$b);
+		$u = gv_bot_range_url($cfg, $b);
+		if ($u !== '') { $by[$u][] = $b; }
+	}
+	$out = array();
+	foreach ($by as $u => $bots) {
+		$has = false;
+		foreach ($feeds as $f) { if ($f['dest'] === 'bot' && $f['enabled'] && $f['url'] === $u) { $has = true; } }
+		$state = $has ? gv_bot_range_load($u, $now)[0] : 'nofeed';
+		if ($state !== 'ok') { $out[] = array('url' => $u, 'bots' => array_values(array_unique($bots)), 'state' => $state); }
 	}
 	return $out;
 }

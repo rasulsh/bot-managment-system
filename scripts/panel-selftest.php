@@ -3581,6 +3581,51 @@ $big = gp_feed_sync('big', 'admin', '');
 t_ok('cdn: more than 100 ranges in total cannot be applied (the cidrs4 limit): a failure, nothing written', !$big['ok'] && $big['error'] === 'cdn_too_many' && !is_file(gp_feed_src_path('big')));
 gp_feed_delete('big', 'admin', '');
 
+// destination bot (2026.12.08): a crawler operator's published range list, read by the guard to verify its known bots (bot_ranges)
+$bot_url = 'https://claude.com/crawling/bots.json';
+$bot_body = json_encode(array('creationTime' => '2026-12-08T00:00:00Z', 'prefixes' => array(array('ipv4Prefix' => '216.73.216.0/22'), array('ipv4Prefix' => '34.162.230.222/32'),
+	array('ipv4Prefix' => '7.0.0.0/8'), array('ipv6Prefix' => '2600:1f00::/40'))));
+$GLOBALS['gp_feed_transport'] = function () use (&$bot_body) { return array(200, '', $bot_body, ''); };
+$bcfg = array('known_bots' => array('googlebot', 'claudebot', 'claude-user', 'gptbot'), 'bot_ranges' => gv_cfg_load()['bot_ranges']);
+$bh0 = gp_bot_ranges_health($bcfg, array());
+t_ok('bot: the presets name every operator list of the guard\'s bot_ranges defaults (destination bot, format google)', (function () {
+	$urls = array(); foreach (gp_feed_presets() as $p) { if ($p['dest'] === 'bot' && $p['format'] === 'google') { $urls[] = $p['url']; } }
+	return !array_diff(array_unique(array_values(gv_cfg_load()['bot_ranges'])), $urls) && count(gv_cfg_load()['bot_ranges']) === 8; })());
+t_ok('bot: every preset is a valid auto-updated list as it stands (name length, URL, format, destination)', !array_filter(gp_feed_presets(), function ($p) {
+	return !gp_feed_validate(array_merge(gp_feed_blank(), $p, array('id' => 'x')))[0]; }));
+t_ok('bot: Health warns when a known bot\'s list has no auto-updated list (one warning per URL, naming the bots), linking to the IP lists page',
+	count($bh0) === 2 && $bh0[0]['state'] === 'nofeed' && $bh0[0]['bots'] === array('claudebot', 'claude-user')
+	&& ($al_b = array_values(array_filter(gp_health_alerts(array('bot_ranges' => $bh0)), function ($x) { return strpos($x['id'], 'bot_ranges_') === 0; })))
+	&& count($al_b) === 2 && $al_b[0]['key'] === 'al_bot_ranges_nofeed' && $al_b[0]['link'] === 'iplists' && strpos($al_b[0]['detail'], 'claudebot, claude-user') === 0 && gp_t('al_bot_ranges_nofeed') !== 'al_bot_ranges_nofeed');
+$bs = gp_feed_save(array('name' => 'Anthropic crawlers', 'url' => $bot_url, 'dest' => 'bot', 'format' => 'google', 'schedule' => 'daily', 'enabled' => '1'), 'admin', '');
+$bid = gp_feeds_state()['feeds'][count(gp_feeds_state()['feeds']) - 1]['id'];
+$bh1 = gp_bot_ranges_health($bcfg);
+t_ok('bot: an enabled list never downloaded is "missing" on the Health page, and the guard fails closed', $bs['ok'] && $bh1[0]['state'] === 'missing' && gv_bot_range_verdict('216.73.216.5', $bot_url) === '');
+$bsy = gp_feed_sync($bid, 'admin', '');
+$bst = gp_feed_find(gp_feeds_state()['feeds'], $bid)['st'];
+t_ok('bot: the update writes the range file the guard reads (header, IPv4 only, the /8 held by the cap), and touches no allow list, cdn range or IP list',
+	$bsy['ok'] && gp_feed_bot_read($bot_url) === array('34.162.230.222', '216.73.216.0/22') && $bst['cap_held'] === 1 && $bst['v6'] === 1
+	&& strpos((string)file_get_contents(gv_bot_range_file($bot_url)), '#gv-botrange v1 v6=1') === 0
+	&& gp_ipl_find(gp_iplists_state()['lists'], gp_feed_list_id($bid)) === null && !is_file(gp_feed_src_path($bid)));
+t_ok('bot: in range -> ok, out of range -> bad, IPv6 while the list had IPv6 ranges -> cannot tell (fail closed); Health is quiet for that URL',
+	gv_bot_range_verdict('216.73.217.1', $bot_url) === 'ok' && gv_bot_range_verdict('3.5.5.5', $bot_url) === 'bad' && gv_bot_range_verdict('7.1.1.1', $bot_url) === 'bad'
+	&& gv_bot_range_verdict('2001:db8::1', $bot_url) === '' && count(gp_bot_ranges_health($bcfg)) === 1 && gp_bot_ranges_health($bcfg)[0]['bots'] === array('gptbot'));
+touch(gv_bot_range_file($bot_url), time() - GV_BOT_RANGES_MAX_AGE - 10);
+t_ok('bot: a list whose last good download is older than 4 days is "stale" on the Health page and the guard fails closed',
+	gp_bot_ranges_health($bcfg)[0]['state'] === 'stale' && gv_bot_range_verdict('216.73.216.5', $bot_url) === '');
+$GLOBALS['gp_feed_transport'] = function () { return array(500, '', '', ''); };
+$bfail = gp_feed_sync($bid, 'admin', '');
+t_ok('bot: a failed download keeps the last good file (and its age: still stale)', !$bfail['ok'] && gp_feed_bot_read($bot_url) === array('34.162.230.222', '216.73.216.0/22') && gp_bot_ranges_health($bcfg)[0]['state'] === 'stale');
+$GLOBALS['gp_feed_transport'] = function () use (&$bot_body) { return array(200, '', $bot_body, ''); };
+$bnc = gp_feed_sync($bid, 'admin', '');
+t_ok('bot: an unchanged download rewrites the file, so it is fresh again', $bnc['ok'] && $bnc['status'] === 'nochange' && gv_bot_range_load($bot_url)[0] === 'ok');
+$bdup = gp_feed_save(array('name' => 'Anthropic again', 'url' => $bot_url, 'dest' => 'bot', 'format' => 'google', 'schedule' => 'daily', 'enabled' => '1'), 'admin', '');
+t_ok('bot: a second crawler range list for the same URL is refused', !$bdup['ok'] && ($bdup['errors']['url'] ?? '') === 'bot_url_taken' && gp_t('feed_err_bot_url_taken') !== 'feed_err_bot_url_taken');
+gp_feed_save(array('id' => $bid, 'name' => 'Anthropic crawlers', 'url' => $bot_url, 'schedule' => 'daily', 'format' => 'google', 'mode' => 'monitor'), 'admin', '');      // enabled unticked
+t_ok('bot: disabling the list removes its file (nobody is verified by it; the guard fails closed)', !is_file(gv_bot_range_file($bot_url)) && gp_bot_ranges_health($bcfg)[0]['state'] === 'nofeed');
+gp_feed_delete($bid, 'admin', '');
+t_ok('bot: deleting it leaves no file and no record', !is_file(gv_bot_range_file($bot_url)) && gp_feed_find(gp_feeds_state()['feeds'], $bid) === null);
+
 // schedule: manual never, daily after ~20 h, weekly after ~6.8 days; disabled never
 $sch = array('manual' => 'manual', 'daily' => 'daily', 'weekly' => 'weekly');
 $GLOBALS['gp_feed_transport'] = function () { return array(200, '', "50.0.0.0/24\n", ''); };
@@ -3608,7 +3653,8 @@ t_ok('feed validation: https only, bounded name / note, unknown format / destina
 	$r = gp_feed_save(array('name' => 'Clash', 'url' => 'https://good.test/c', 'dest' => 'allow'), 'a', '');
 	return gp_feed_validate($b)[0] && $r['ok'] === false && $r['msg'] === 'feed_id_taken';
 })());
-t_ok('presets: the four examples with their destinations (Google and UptimeRobot allow, ArvanCloud and Cloudflare cdn), all HTTPS', array_map(function ($p) { return $p['dest']; }, gp_feed_presets()) === array('google' => 'allow', 'uptimerobot' => 'allow', 'arvancloud' => 'cdn', 'cloudflare' => 'cdn')
+t_ok('presets: the four examples with their destinations (Google and UptimeRobot allow, ArvanCloud and Cloudflare cdn), then the six crawler range lists (bot), all HTTPS', array_map(function ($p) { return $p['dest']; }, gp_feed_presets()) === array('google' => 'allow', 'uptimerobot' => 'allow', 'arvancloud' => 'cdn', 'cloudflare' => 'cdn',
+		'ai-claude' => 'bot', 'ai-gptbot' => 'bot', 'ai-oai-searchbot' => 'bot', 'ai-chatgpt-user' => 'bot', 'ai-perplexitybot' => 'bot', 'ai-perplexity-user' => 'bot')
 	&& !array_filter(gp_feed_presets(), function ($p) { return gp_feed_url_check($p['url']) !== ''; }) && gp_feed_cdn_host('https://www.cloudflare.com/ips-v4') && !gp_feed_cdn_host('https://uptimerobot.com/inc/files/ips/IPv4.txt'));
 unset($GLOBALS['gp_feed_resolver'], $GLOBALS['gp_feed_transport']);
 t_ok('the feeds tests left nothing in the repository (no lists/feeds.json, no config.local.json change)', !is_file(__DIR__ . '/../lists/feeds.json') && !is_file(__DIR__ . '/../lists/feed-monitor-x.txt'));

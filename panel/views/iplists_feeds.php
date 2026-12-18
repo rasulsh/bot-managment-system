@@ -55,7 +55,7 @@ $fe_age = function ($t) { return $t > 0 ? gp_e(gp_age((int)$t)) . ' ' . gp_e(gp_
 					<?= $post('feed_discard_hold', gp_t('feed_discard_hold')) ?></div>
 				<?php endif; ?>
 				<?php if ($s['cap_held'] > 0): ?>
-				<div class="gp-note" role="status"><strong><?= gp_e(gp_num($s['cap_held'])) ?></strong> <?= gp_e(gp_t($f['dest'] === 'allow' ? 'feed_cap_held_allow' : 'feed_cap_held_cdn')) ?>
+				<div class="gp-note" role="status"><strong><?= gp_e(gp_num($s['cap_held'])) ?></strong> <?= gp_e(gp_t('feed_cap_held_' . $f['dest'])) ?>
 					<span class="gp-mono gp-ltr"><?= gp_e(implode(', ', array_slice($s['cap_samples'], 0, 5))) ?></span>
 					<?php if ($f['dest'] === 'allow'): ?><?= $post('feed_accept_cap', gp_t('feed_accept_cap'), '', gp_t('feed_accept_cap_confirm')) ?><?php endif; ?></div>
 				<?php endif; ?>
@@ -101,6 +101,7 @@ $fe_age = function ($t) { return $t > 0 ? gp_e(gp_age((int)$t)) . ' ' . gp_e(gp_
 			<select id="<?= gp_e($gp_fid) ?>" class="gp-input" name="dest">
 				<option value="allow"<?= $fe_form['dest'] === 'allow' ? ' selected' : '' ?>><?= gp_e(gp_t('feed_dest_allow')) ?></option>
 				<option value="cdn"<?= $fe_form['dest'] === 'cdn' ? ' selected' : '' ?>><?= gp_e(gp_t('feed_dest_cdn')) ?></option>
+				<option value="bot"<?= $fe_form['dest'] === 'bot' ? ' selected' : '' ?>><?= gp_e(gp_t('feed_dest_bot')) ?></option>
 			</select>
 			<?php endif; ?>
 			<span class="gp-help"><?= gp_e(gp_t('feed_dest_help')) ?></span>
