@@ -4,6 +4,16 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.09
+
+Completed purchases are human labels for the bot model ([docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md#completed-purchases-are-human-labels-20261209)). An identity was labelled human only if it solved the check, made at least 2 sessions and had a median dwell of at least 20 s, so one-visit customers were never human labels; on production the bot model scored normal one-page customers 82-100.
+
+- **Analyzer:** new human label source `purchased` (`analyzer/labels.py`): a device (an address only when there is no device id and it also has a non-exempt row) whose browser navigated (`nav` 1) to a route in the new config key `purchase_routes` (default `payment/*/callback`, the page a payment gateway returns the customer to) in the label window. No 2-session / 20 s rule. Never for an identity with a `STAFF` row, a scripted client (`script_ratio` > 0) or a bot label from another source (honeypot, refuted claim, ground truth). Cart and checkout-form routes never count. The nightly job reads the logged query and keeps only a one-byte flag per row (`buy`).
+- **Guard (log only):** an `exempt` row carries `tok` / `dev` from the token or observe cookie (the HMAC check, no Redis) and the reason `STAFF` for a valid staff cookie. No decision changes.
+- **Panel:** the Models card shows "Human - completed a purchase" with identities and sessions. The eligibility gates and `signals.clf` are unchanged.
+- **Files:** `guard/guard.php` (`gv_exempt_log_state`), `analyzer/labels.py`, `analyzer/run_nightly.py`, `analyzer/config.py`, `panel/jobs.php`, `panel/ui.php`, `panel/lang.php`, `docs/14-REASON-CODES.md` (generated), docs/08, docs/10.
+- **Tests:** analyzer self-test: a one-session device that reached the gateway callback is labelled human (`purchased`); a STAFF identity is not; a device that only reached the cart / checkout form / confirm click is not; a device with a honeypot hit stays a bot; an XHR to the callback, a scripted client and a gateway calling from its own servers are not; a whole nightly run counts exactly the one buyer. Redis self-test: an exempt request with a token logs `tok` v and its `dev` with no Redis round trip and is still exempt; a forged token logs `tok` b; a staff cookie on an exempt path logs `STAFF` and stays exempt. Panel self-test: the Models card row and an older snapshot without the source.
+
 ## 2026.12.07
 
 Meta's crawlers are verified crawlers, like Googlebot ([docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md#meta-crawlers-verified-by-their-network-20261207)). On production `meta-webindexer/1.1` (Meta AI search indexer) fetched a page from 57.141.0.0/16, got the browser check and posted the solution from 173.252.0.0/16; with `challenge.bind_ip` on every solution was rejected as `nonce_bad`. Both ranges are AS32934.

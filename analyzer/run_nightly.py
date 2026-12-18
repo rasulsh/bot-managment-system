@@ -137,9 +137,10 @@ def build_spool(cfg, count):
     """Read the window once, in a stream, into a Spool. `count` is a one-element list that receives the number of rows."""
     spool = Spool(ingest_mod.base_dir(cfg))
     try:
-        for row in logs_mod.read_lines(cfg['log_dir'], cfg['window_days'], fields=logs_mod.NIGHTLY_FIELDS):
+        routes = cfg.get('purchase_routes', labels_mod.DEFAULT_PURCHASE_ROUTES)
+        for row in logs_mod.read_lines(cfg['log_dir'], cfg['window_days'], fields=logs_mod.NIGHTLY_FIELDS + ('q',)):
             count[0] += 1
-            spool.add(row)
+            spool.add(labels_mod.mark_purchase(row, routes))   # the query becomes the one-byte purchase flag (labels 'purchased')
         spool.seal()
     except BaseException:
         spool.close()
@@ -300,8 +301,8 @@ def new_progress(needed):
     return {'positives': 0, 'humans': 0, 'needed': int(needed), 'positive_identities': 0, 'human_identities': 0,
             'sources': {labels_mod.SOURCE_HONEYPOT: 0, labels_mod.SOURCE_REFUTED: 0, labels_mod.SOURCE_GROUND_TRUTH: 0},
             'sources_ids': {labels_mod.SOURCE_HONEYPOT: 0, labels_mod.SOURCE_REFUTED: 0, labels_mod.SOURCE_GROUND_TRUTH: 0},
-            'human_sources': {labels_mod.SOURCE_HUMAN: 0, labels_mod.SOURCE_GROUND_TRUTH: 0},
-            'human_sources_ids': {labels_mod.SOURCE_HUMAN: 0, labels_mod.SOURCE_GROUND_TRUTH: 0}}
+            'human_sources': {labels_mod.SOURCE_HUMAN: 0, labels_mod.SOURCE_PURCHASED: 0, labels_mod.SOURCE_GROUND_TRUTH: 0},
+            'human_sources_ids': {labels_mod.SOURCE_HUMAN: 0, labels_mod.SOURCE_PURCHASED: 0, labels_mod.SOURCE_GROUND_TRUTH: 0}}
 
 
 def count_label(progress, label, source, n):

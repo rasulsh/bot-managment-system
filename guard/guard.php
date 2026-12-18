@@ -1406,6 +1406,17 @@ function gv_log_row(array $f, array $st, $act, $sh, $t0) {
 	return $row;
 }
 
+// What an EXEMPT row records about the visitor (2026.12.09): tok and dev of the request's token or observe cookie
+// (gv_tok_from_cookies, the HMAC check of step 4; no Redis) and the reason STAFF when it carries a valid staff cookie. Log only:
+// the request stays exempt whatever this finds, and nothing is scored, counted or limited. Pure apart from the clock.
+function gv_exempt_log_state(array $st, array $f, array $cfg, $staff) {
+	list($tok, $dev) = gv_tok_from_cookies($f['cookies'], $cfg['secret'], $cfg['token_ttl'], gv_observe_on($cfg));
+	$st['tok'] = $tok;
+	$st['dev'] = $dev;
+	if ($staff) { $st['rs'][] = 'STAFF'; }
+	return $st;
+}
+
 // Emit the single log line for this request.
 function gv_emit(array $f, array $st, $act, $sh, $t0, $log_dir) {
 	gv_log(gv_log_row($f, $st, $act, $sh, $t0), $log_dir);
@@ -2073,6 +2084,9 @@ function gv_run($t0) {
 	if (gv_is_exempt($f, $cfg['exempt_paths'], $cfg['exempt_params'], $cfg['exempt_params_paths'])) {
 		// log_sample.exempt < 1: only that share of exempt requests is logged (the outcome line follows the decision line).
 		if (gv_exempt_sampled_out((float)$cfg['log_sample']['exempt'])) { gv_log_policy(array('skip' => true)); }
+		// Log only (2026.12.09): the device id of the token / observe cookie (a pure HMAC check, no Redis, nothing decided on it) and
+		// STAFF for a shop operator, so the analyzer can tie a payment callback to the customer's browser and leave staff orders out.
+		$st = gv_exempt_log_state($st, $f, $cfg, $staff);
 		gv_emit($f, $st, 'exempt', 0, $t0, $log);
 		gv_arm_outcome($cfg, $f, $log);
 		return;

@@ -175,8 +175,9 @@ function gp_clf_labels(?array $snapshot = null) {
 		'has_ids' => isset($l['human_identities']),
 		'positive_ids' => max(0, (int)($l['positive_identities'] ?? 0)), 'human_ids' => max(0, (int)($l['human_identities'] ?? 0)),
 		'sources_ids' => array('honeypot' => $n($sid, 'honeypot'), 'refuted_claim' => $n($sid, 'refuted_claim'), 'ground_truth' => $n($sid, 'ground_truth')),
-		'human_sources' => array('human' => $n($hs, 'human'), 'ground_truth' => $n($hs, 'ground_truth')),
-		'human_sources_ids' => array('human' => $n($hid, 'human'), 'ground_truth' => $n($hid, 'ground_truth')));
+		// 'purchased' (2026.12.09): completed a purchase; 0 in a snapshot written before.
+		'human_sources' => array('human' => $n($hs, 'human'), 'purchased' => $n($hs, 'purchased'), 'ground_truth' => $n($hs, 'ground_truth')),
+		'human_sources_ids' => array('human' => $n($hid, 'human'), 'purchased' => $n($hid, 'purchased'), 'ground_truth' => $n($hid, 'ground_truth')));
 }
 
 // Whether the classifier may be promoted / signals.clf switched on, read from the snapshot (the analyzer inspects the bundles; the
