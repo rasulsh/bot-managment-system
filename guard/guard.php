@@ -106,7 +106,9 @@ function gv_cfg_defaults(array $cfg) {
 			'facebookcatalog'     => array(32934),
 			'meta-externalads'    => array(32934),
 		),
-		// Known bots verified by their operator's published IP range list (2026.12.10): name => its URL (gv_bot_range_verdict).
+		// Known bots verified by the IP range list their operator publishes (2026.12.10): name => the list's URL. The list is downloaded
+		// by an auto-updated list (panel/feeds.php, destination "bot") into lists/botrange-<hash>.txt and read here (gv_bot_range_verdict).
+		// Never downloaded, or older than GV_BOT_RANGES_MAX_AGE: fail closed (BOT_RANGES_MISSING).
 		'bot_ranges'       => array(
 			'claudebot'        => 'https://claude.com/crawling/bots.json',
 			'claude-searchbot' => 'https://claude.com/crawling/bots.json',
@@ -1282,9 +1284,10 @@ function gv_bot_asns(array $cfg, $bot) {
 
 // ---- Known bots verified by their operator's published IP range list (2026.12.10)
 //
-// config bot_ranges: name => the operator's list URL. An auto-updated list with destination "bot" and that URL (panel/feeds.php) writes
-// lists/botrange-<sha1(url)[:16]>.txt ("#gv-botrange v1 v6=<n>", then one IPv4 CIDR per line) on every good download: its age is the
-// age of the last good download.
+// config bot_ranges: name => the URL of the list the operator publishes (OpenAI, Perplexity, Anthropic: JSON, prefixes[].ipv4Prefix).
+// An auto-updated list with destination "bot" and the same URL downloads it (panel/feeds.php, the feeds cron job) and writes one file,
+// lists/botrange-<first 16 hex of sha1(url)>.txt: a header line "#gv-botrange v1 v6=<n>" then one canonical IPv4 CIDR per line. The file
+// is rewritten on every successful download, so its age is the age of the last good download.
 
 define('GV_BOT_RANGES_MAX_AGE', 345600);       // 4 days: a daily download that failed three times in a row is no longer trusted
 
@@ -1329,8 +1332,10 @@ function gv_bot_range_verdict($ip, $url, $now = null) {
 	return 'bad';
 }
 
-// AS numbers shared by unrelated customers (AWS, Azure, Google Cloud, Cloudflare, Oracle, DigitalOcean, Hetzner, OVH, Linode, Alibaba,
-// Tencent, Fastly, Akamai): anyone can rent an address there, so gv_bot_asns() drops them whatever the config says.
+// AS numbers shared by many unrelated customers (public clouds and CDNs). Anyone can rent an address there, so such an AS proves nothing
+// about who is crawling: gv_bot_asns() drops them, whatever the config says. AWS 16509 14618 8987, Azure 8075 8068 8069, Google Cloud
+// 15169 396982 19527 36040 139070, Cloudflare 13335 209242, Oracle 31898, DigitalOcean 14061, Hetzner 24940, OVH 16276, Linode 63949,
+// Alibaba 45102 37963, Tencent 132203, Fastly 54113, Akamai 20940 16625.
 function gv_shared_asns() {
 	return array(16509, 14618, 8987, 8075, 8068, 8069, 15169, 396982, 19527, 36040, 139070, 13335, 209242, 31898, 14061, 24940, 16276, 63949,
 		45102, 37963, 132203, 54113, 20940, 16625);

@@ -54,11 +54,14 @@ return array(
 		'facebookexternalhit' => array(32934),
 		'facebookcatalog'     => array(32934),
 		'meta-externalads'    => array(32934),
-	),
-	'bot_ranges'       => array(              // known bots verified by their operator's
-	                                          // published IP range list: name => its URL
-	                                          // (downloaded by an auto-updated list, Crawler
-	                                          // ranges). Missing or > 4 days old: NO pass.
+	),                                        // A shared cloud AS (AWS, Azure, GCP, Cloudflare...)
+	                                          // is refused here: it verifies nobody.
+	'bot_ranges'       => array(              // known bots verified by the IP range list their
+	                                          // operator publishes: name => that list's URL.
+	                                          // The list is downloaded by an auto-updated list
+	                                          // (IP lists -> Auto-updated lists, destination
+	                                          // "Crawler ranges") with the same URL. Never
+	                                          // downloaded, or older than 4 days: NO pass.
 		'claudebot'        => 'https://claude.com/crawling/bots.json',
 		'claude-searchbot' => 'https://claude.com/crawling/bots.json',
 		'claude-user'      => 'https://claude.com/crawling/bots.json',
