@@ -194,16 +194,18 @@ browser_ok() {   # browser_ok chromium|firefox: Playwright can launch it
 	node -e "require('playwright')['$1'].launch().then(b => b.close()).then(() => process.exit(0), () => process.exit(1))" >/dev/null 2>&1
 }
 
-# The checkout's analyzer/ (path, size, modification time of every entry; bytecode caches aside): listed before and after
-# every suite. A suite keeps the analyzer's state (row store, daily totals, snapshot, markers, models) in its own temporary
-# directory, so state left in analyzer/ by a real install or an earlier run can never change a result.
-analyzer_listing() {
-	find "$ROOT/analyzer" -name __pycache__ -prune -o -printf '%P %y %s %T@\n' 2>/dev/null | LC_ALL=C sort
-}
+# The checkout's analyzer/, listed before and after every suite (scripts/lib-treestate.sh): the content of every file a release
+# carries, the size and time of git-ignored state; bytecode caches and the times of directories aside, so the __pycache__/ that the
+# first compileall creates in a fresh checkout is not a change. A suite keeps the analyzer's state (row store, daily totals,
+# snapshot, markers, models) in its own temporary directory, so state left in analyzer/ by a real install or an earlier run can
+# never change a result.
+# shellcheck source=scripts/lib-treestate.sh
+source "$ROOT/scripts/lib-treestate.sh"
+analyzer_listing() { tree_state "$ROOT/analyzer"; }
 
 analyzer_unchanged() {
 	if [ -s "$WORK/analyzer-changes" ]; then
-		echo "FAIL: these suites read or wrote analyzer state in the checkout (analyzer/ before / after each suite: path, type, size, time):"
+		echo "FAIL: these suites wrote into analyzer/ in the checkout (analyzer/ before / after each suite: the SHA-256 of every file a release carries, the size and time of git-ignored files, every path; __pycache__/ and *.pyc aside):"
 		cat "$WORK/analyzer-changes"
 		return 1
 	fi
@@ -385,17 +387,13 @@ e2e_needs_redis "pipeline end to end" scripts/e2e-pipeline.sh
 e2e_needs_redis "observe tokens end to end" scripts/observe-e2e.sh
 run_suite "data migration end to end" no bash scripts/data-migration-e2e.sh
 run_suite "in-panel updater end to end" no bash scripts/update-e2e.sh
-# The previous release comes out of git history: the newest commit whose VERSION differs from this tree's.
-PREV_FOUND=""
-CUR_VERSION="$(tr -d '[:space:]' < VERSION)"
-for c in $(git log --format=%H -- VERSION 2>/dev/null); do
-	pv="$(git show "$c:VERSION" 2>/dev/null | tr -d '[:space:]')"
-	if [ -n "$pv" ] && [ "$pv" != "$CUR_VERSION" ]; then PREV_FOUND="$pv"; break; fi
-done
+# The previous release comes out of git history, chosen by update-prev-e2e.sh itself: the newest commit whose VERSION is lower than
+# this tree's (not merely different: a branch that lowered its VERSION still has the higher, never released one in its history).
+PREV_FOUND="$(bash scripts/update-prev-e2e.sh --print-prev 2>/dev/null | cut -d' ' -f1)"
 if [ -n "$PREV_FOUND" ]; then
 	run_suite "update from previous release ($PREV_FOUND)" no bash scripts/update-prev-e2e.sh
 else
-	skip "update from previous release" "no earlier release in the git history (shallow clone: git fetch --unshallow)"
+	skip "update from previous release" "no earlier release (a lower VERSION) in the git history (shallow clone: git fetch --unshallow)"
 fi
 
 # ---- HTTP: the dev router, the matrix, byte identity, monitor mode
