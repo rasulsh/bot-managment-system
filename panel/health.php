@@ -587,9 +587,11 @@ function gp_health_alerts(array $in) {
 	$fh = isset($in['feeds']) && is_array($in['feeds']) ? $in['feeds'] : array();
 	foreach ((array)($fh['failing'] ?? array()) as $x) { $add('feed_failing_' . $x['id'], 'warning', 'al_feed_failing', $x['name'] . ' (' . (int)$x['n'] . 'x)', 'iplists'); }
 	foreach ((array)($fh['held'] ?? array()) as $x) { $add('feed_held_' . $x['id'], 'warning', 'al_feed_held', $x['name'], 'iplists'); }
-	// Crawler range lists (bot_ranges): a known bot whose operator's list is not downloaded, or is stale, gets NO crawler pass (fail closed).
+	// Crawler range lists (bot_ranges): no list (or an unreadable one) means NO crawler pass for those bots (fail closed); a list whose last
+	// good update is older than 30 days still works and only warns.
 	foreach ((array)($in['bot_ranges'] ?? array()) as $x) {
-		$add('bot_ranges_' . substr(sha1((string)$x['url']), 0, 8), 'warning', 'al_bot_ranges_' . $x['state'], implode(', ', (array)$x['bots']) . ' (' . $x['url'] . ')', 'iplists');
+		$add('bot_ranges_' . substr(sha1((string)$x['url']), 0, 8), 'warning', 'al_bot_ranges_' . $x['state'],
+			implode(', ', (array)$x['bots']) . ' (' . $x['url'] . ($x['state'] === 'old' && ($x['age'] ?? -1) >= 0 ? ', ' . (int)floor($x['age'] / 86400) . ' d' : '') . ')', 'iplists');
 	}
 	// The panel-wide sign-in limit is reached: nobody on an unknown device can sign in until it expires or an administrator clears it.
 	if (!empty($in['login_global']['locked'])) { $add('login_global', 'warning', 'al_login_global', (string)(int)ceil(((int)($in['login_global']['ttl'] ?? 0)) / 60), 'users'); }

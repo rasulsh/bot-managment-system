@@ -58,10 +58,10 @@ return array(
 	                                          // is refused here: it verifies nobody.
 	'bot_ranges'       => array(              // known bots verified by the IP range list their
 	                                          // operator publishes: name => that list's URL.
-	                                          // The list is downloaded by an auto-updated list
+	                                          // The list is downloaded (or pasted) in an auto-updated list
 	                                          // (IP lists -> Auto-updated lists, destination
 	                                          // "Crawler ranges") with the same URL. Never
-	                                          // downloaded, or older than 4 days: NO pass.
+	                                          // downloaded nor pasted (or unreadable): NO pass.
 		'claudebot'        => 'https://claude.com/crawling/bots.json',
 		'claude-searchbot' => 'https://claude.com/crawling/bots.json',
 		'claude-user'      => 'https://claude.com/crawling/bots.json',

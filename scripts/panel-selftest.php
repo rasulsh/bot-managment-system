@@ -3610,12 +3610,79 @@ t_ok('bot: the update writes the range file the guard reads (header, IPv4 only, 
 t_ok('bot: in range -> ok, out of range -> bad, IPv6 while the list had IPv6 ranges -> cannot tell (fail closed); Health is quiet for that URL',
 	gv_bot_range_verdict('216.73.217.1', $bot_url) === 'ok' && gv_bot_range_verdict('3.5.5.5', $bot_url) === 'bad' && gv_bot_range_verdict('7.1.1.1', $bot_url) === 'bad'
 	&& gv_bot_range_verdict('2001:db8::1', $bot_url) === '' && count(gp_bot_ranges_health($bcfg)) === 1 && gp_bot_ranges_health($bcfg)[0]['bots'] === array('gptbot'));
-touch(gv_bot_range_file($bot_url), time() - GV_BOT_RANGES_MAX_AGE - 10);
-t_ok('bot: a list whose last good download is older than 4 days is "stale" on the Health page and the guard fails closed',
-	gp_bot_ranges_health($bcfg)[0]['state'] === 'stale' && gv_bot_range_verdict('216.73.216.5', $bot_url) === '');
+$bot_row = function () {           // the Auto-updated lists tab as it renders now: array(html, PHP notices)
+	$errs = array();
+	set_error_handler(function ($no, $str) use (&$errs) { $errs[] = $str; return true; });
+	$feeds_state = gp_feeds_state(); $feed_edit = null; $feed_save = null;
+	ob_start();
+	require __DIR__ . '/../panel/views/iplists_feeds.php';
+	$html = ob_get_clean();
+	restore_error_handler();
+	return array($html, $errs);
+};
+list($bh_html, $bh_err) = $bot_row();
+t_ok('bot: the row shows the source (download) and the last good update, and offers "Paste or upload a list" (a multipart form, do=feed_manual)',
+	!$bh_err && strpos($bh_html, 'data-feed-src="download"') !== false && strpos($bh_html, gp_t('feed_last_good_update')) !== false && strpos($bh_html, gp_t('feed_manual_title')) !== false
+	&& strpos($bh_html, 'value="feed_manual"') !== false && strpos($bh_html, 'enctype="multipart/form-data"') !== false && strpos($bh_html, 'data-feed-old') === false);
+touch(gv_bot_range_file($bot_url), time() - 10 * 86400);
+t_ok('bot: a list last updated 10 days ago keeps working and the Health page is quiet about it', gv_bot_range_verdict('216.73.216.5', $bot_url) === 'ok' && count(gp_bot_ranges_health($bcfg)) === 1);
+touch(gv_bot_range_file($bot_url), time() - 31 * 86400);
+$bh_old = gp_bot_ranges_health($bcfg);
+$al_old = array_values(array_filter(gp_health_alerts(array('bot_ranges' => $bh_old)), function ($x) { return strpos($x['id'], 'bot_ranges_') === 0; }));
+list($bh_html) = $bot_row();
+t_ok('bot: 31 days old: still verifies (ok), and warns on the Health page ("old", with its age) and on the list row',
+	gv_bot_range_verdict('216.73.216.5', $bot_url) === 'ok' && $bh_old[0]['state'] === 'old' && $bh_old[0]['age'] >= 31 * 86400 && $al_old[0]['key'] === 'al_bot_ranges_old'
+	&& $al_old[0]['level'] === 'warning' && strpos($al_old[0]['detail'], '31 d') !== false && gp_t('al_bot_ranges_old') !== 'al_bot_ranges_old' && strpos($bh_html, 'data-feed-old="1"') !== false);
 $GLOBALS['gp_feed_transport'] = function () { return array(500, '', '', ''); };
 $bfail = gp_feed_sync($bid, 'admin', '');
-t_ok('bot: a failed download keeps the last good file (and its age: still stale)', !$bfail['ok'] && gp_feed_bot_read($bot_url) === array('34.162.230.222', '216.73.216.0/22') && gp_bot_ranges_health($bcfg)[0]['state'] === 'stale');
+t_ok('bot: a failed download keeps the last good file in force (and its age: still "old")', !$bfail['ok'] && gp_feed_bot_read($bot_url) === array('34.162.230.222', '216.73.216.0/22') && gp_bot_ranges_health($bcfg)[0]['state'] === 'old');
+
+// Paste or upload (2026.12.10): for a host that cannot reach the operator. The same checks as a download, shown before it is applied.
+$GLOBALS['gp_feed_transport'] = function () { return array(0, '', '', 'connect'); };          // production: perplexity.ai "could not connect"
+$m_json = json_encode(array('creationTime' => '2026-12-18T00:00:00Z', 'prefixes' => array(array('ipv4Prefix' => '216.73.216.0/22'), array('ipv4Prefix' => '160.79.104.0/23'),
+	array('ipv4Prefix' => '9.0.0.0/8'), array('ipv6Prefix' => '2600:1f00::/40'))));
+$mj = gp_feed_manual($bid, $m_json, null, 'admin', '203.0.113.1');
+$mst = gp_feed_find(gp_feeds_state()['feeds'], $bid)['st'];
+t_ok('manual (JSON): the operator\'s JSON is checked like a download and HELD with its counts: 2 ranges, +1 / -1 / =1, IPv6 dropped 1, the /8 held by the cap; nothing applied yet',
+	$mj[0] && $mj[1] === 'feed_manual_held' && $mst['held'] === 'manual' && $mst['held_n'] === 2 && $mst['held_added'] === 1 && $mst['held_removed'] === 1 && $mst['held_unchanged'] === 1
+	&& $mst['held_v6'] === 1 && $mst['cap_held'] === 1 && $mst['cap_samples'] === array('9.0.0.0/8') && gv_bot_range_verdict('160.79.104.9', $bot_url) === 'bad'
+	&& gp_feed_bot_read($bot_url) === array('34.162.230.222', '216.73.216.0/22'));
+list($bh_html) = $bot_row();
+t_ok('manual: the row shows the held list with added / removed / unchanged and Apply / Discard', strpos($bh_html, 'data-feed-held="manual"') !== false
+	&& strpos($bh_html, sprintf(gp_t('feed_held_manual'), '2', '1', '1', '1', '1', '0')) !== false && strpos($bh_html, gp_t('feed_manual_apply')) !== false && strpos($bh_html, 'value="feed_discard_hold"') !== false);
+t_ok('manual: a held list is not downloaded over by the schedule (it waits for the admin)', !in_array($bid, gp_feeds_due(time() + 30 * 86400), true));
+$ma = gp_feed_sync($bid, 'admin', '203.0.113.1', array('accept_hold' => true));
+$mst = gp_feed_find(gp_feeds_state()['feeds'], $bid)['st'];
+list($bh_html) = $bot_row();
+t_ok('manual: Apply puts it in force (source manual, fresh, last good update now; the guard verifies the new range), the hold is gone',
+	$ma['ok'] && $mst['src'] === 'manual' && $mst['held'] === '' && $mst['v6'] === 1 && gp_feed_bot_read($bot_url) === array('160.79.104.0/23', '216.73.216.0/22')
+	&& gv_bot_range_verdict('160.79.104.9', $bot_url) === 'ok' && gv_bot_range_verdict('34.162.230.222', $bot_url) === 'bad' && !is_file(gp_feed_hold_path($bid))
+	&& count(gp_bot_ranges_health($bcfg)) === 1 && strpos($bh_html, 'data-feed-src="manual"') !== false && strpos($bh_html, 'data-feed-old') === false
+	&& (function () { $a = gp_audit_read(3); foreach ($a as $e) { if (($e['new']['held'] ?? '') === 'manual') { return true; } } return false; })());
+$mt = gp_feed_manual($bid, "# Anthropic crawler ranges, copied by hand\n216.73.216.0/22\n34.162.230.222\n\n2600:1f00::/40\nnot-an-address\n", null, 'admin', '');
+$mst = gp_feed_find(gp_feeds_state()['feeds'], $bid)['st'];
+t_ok('manual (plain text, one per line): comments and blank lines ignored, a bare address is a /32, IPv6 and invalid lines counted; held with its counts',
+	$mt[0] && $mst['held'] === 'manual' && $mst['held_n'] === 2 && $mst['held_added'] === 1 && $mst['held_removed'] === 1 && $mst['held_unchanged'] === 1 && $mst['held_v6'] === 1 && $mst['held_invalid'] === 1);
+gp_feed_discard_hold($bid, 'admin', '');
+$mst = gp_feed_find(gp_feeds_state()['feeds'], $bid)['st'];
+t_ok('manual: Discard drops it; the list in force is unchanged', $mst['held'] === '' && $mst['held_n'] === 0 && !is_file(gp_feed_hold_path($bid)) && gp_feed_bot_read($bot_url) === array('160.79.104.0/23', '216.73.216.0/22'));
+$m_up = $fe_tmp . '/perplexitybot.json';
+file_put_contents($m_up, '{"creationTime":"2026-11-18T16:30:18.000000","prefixes":[{"ipv4Prefix":"107.20.236.150/32"},{"ipv4Prefix":"18.97.9.96/32"},{"ipv4Prefix":"216.73.216.0/22"}]}');
+$mu = gp_feed_manual($bid, 'ignored when a file is uploaded', array('name' => 'perplexitybot.json', 'type' => 'application/json', 'tmp_name' => $m_up, 'error' => UPLOAD_ERR_OK, 'size' => filesize($m_up)), 'admin', '');
+gp_feed_sync($bid, 'admin', '', array('accept_hold' => true));
+t_ok('manual (upload): an uploaded file wins over the box and is applied the same way', $mu[0] && (function () use ($bot_url) { $l = gp_feed_bot_read($bot_url); sort($l); return $l === array('107.20.236.150', '18.97.9.96', '216.73.216.0/22'); })()
+	&& gp_feed_find(gp_feeds_state()['feeds'], $bid)['st']['src'] === 'manual');
+t_ok('manual: refused with a reason, nothing held: empty, not JSON, no IPv4 entry, only ranges wider than /16, too large, a failed upload, a list that is not a crawler range list',
+	!gp_feed_manual($bid, "  \n", null, 'a', '')[0] && gp_feed_manual($bid, "  \n", null, 'a', '')[2] === gp_t('feed_err_manual_empty')
+	&& !gp_feed_manual($bid, '{"prefixes": [', null, 'a', '')[0] && !gp_feed_manual($bid, "2600:1f00::/40\n", null, 'a', '')[0]
+	&& !gp_feed_manual($bid, "8.0.0.0/8\n", null, 'a', '')[0] && !gp_feed_manual($bid, str_repeat('1.2.3.4' . "\n", (int)(GP_FEED_MAX_BYTES / 8) + 10), null, 'a', '')[0]
+	&& !gp_feed_manual($bid, '', array('error' => UPLOAD_ERR_INI_SIZE), 'a', '')[0] && !gp_feed_manual('no-such-list', "1.2.3.4\n", null, 'a', '')[0]
+	&& gp_feed_find(gp_feeds_state()['feeds'], $bid)['st']['held'] === '' && !is_file(gp_feed_hold_path($bid)));
+t_ok('manual: the source stays "manual" after a failed download (the pasted list stays in force); a good download makes it "download" again',
+	!gp_feed_sync($bid, 'admin', '')['ok'] && gp_feed_find(gp_feeds_state()['feeds'], $bid)['st']['src'] === 'manual'
+	&& (function () use ($bid, &$bot_body) { $GLOBALS['gp_feed_transport'] = function () use (&$bot_body) { return array(200, '', $bot_body, ''); };
+		$r = gp_feed_sync($bid, 'admin', '', array()); if ($r['status'] === 'held') { $r = gp_feed_sync($bid, 'admin', '', array('accept_hold' => true)); }
+		return $r['ok'] && gp_feed_find(gp_feeds_state()['feeds'], $bid)['st']['src'] === 'download'; })());
 $GLOBALS['gp_feed_transport'] = function () use (&$bot_body) { return array(200, '', $bot_body, ''); };
 $bnc = gp_feed_sync($bid, 'admin', '');
 t_ok('bot: an unchanged download rewrites the file, so it is fresh again', $bnc['ok'] && $bnc['status'] === 'nochange' && gv_bot_range_load($bot_url)[0] === 'ok');

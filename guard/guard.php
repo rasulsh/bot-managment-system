@@ -108,7 +108,7 @@ function gv_cfg_defaults(array $cfg) {
 		),
 		// Known bots verified by the IP range list their operator publishes (2026.12.10): name => the list's URL. The list is downloaded
 		// by an auto-updated list (panel/feeds.php, destination "bot") into lists/botrange-<hash>.txt and read here (gv_bot_range_verdict).
-		// Never downloaded, or older than GV_BOT_RANGES_MAX_AGE: fail closed (BOT_RANGES_MISSING).
+		// No list (never downloaded or pasted) or an unreadable one: fail closed (BOT_RANGES_MISSING). A list of any age keeps working.
 		'bot_ranges'       => array(
 			'claudebot'        => 'https://claude.com/crawling/bots.json',
 			'claude-searchbot' => 'https://claude.com/crawling/bots.json',
@@ -1289,7 +1289,9 @@ function gv_bot_asns(array $cfg, $bot) {
 // lists/botrange-<first 16 hex of sha1(url)>.txt: a header line "#gv-botrange v1 v6=<n>" then one canonical IPv4 CIDR per line. The file
 // is rewritten on every successful download, so its age is the age of the last good download.
 
-define('GV_BOT_RANGES_MAX_AGE', 345600);       // 4 days: a daily download that failed three times in a row is no longer trusted
+// A list keeps working at any age: an operator's ranges change slowly, and a host that cannot reach the operator (a failed download, or a
+// list pasted by hand) must not lose its verified crawlers. Older than this, the Health page and the list's row warn (panel/feeds.php).
+define('GV_BOT_RANGES_WARN_AGE', 2592000);     // 30 days
 
 // The range-list URL of a known bot (config bot_ranges), or ''. Only an https URL counts. Pure.
 function gv_bot_range_url(array $cfg, $bot) {
@@ -1302,7 +1304,7 @@ function gv_bot_range_file($url) {
 	return gv_iplist_dir() . '/botrange-' . substr(sha1((string)$url), 0, 16) . '.txt';
 }
 
-// array(state, cidrs, v6 dropped, mtime) of a range file. state: ok | missing | stale | invalid. Never throws.
+// array(state, cidrs, v6 dropped, mtime) of a range file. state: ok (any age) | missing | invalid. Never throws.
 function gv_bot_range_load($url, $now = null) {
 	$now = $now === null ? time() : (int)$now;
 	$path = gv_bot_range_file($url);
@@ -1315,12 +1317,11 @@ function gv_bot_range_load($url, $now = null) {
 	$cidrs = array();
 	foreach (array_slice($lines, 1) as $l) { $l = trim($l); if ($l !== '' && $l[0] !== '#') { $cidrs[] = $l; } }
 	if (!$cidrs) { return array('invalid', array(), $v6, $mt); }
-	if ($now - $mt > GV_BOT_RANGES_MAX_AGE) { return array('stale', $cidrs, $v6, $mt); }
 	return array('ok', $cidrs, $v6, $mt);
 }
 
 // In-band verdict of a known bot verified by its operator's range list: 'ok' when the address is inside the list, 'bad' when it is not,
-// '' when it cannot tell (the list was never downloaded, is stale or unreadable; an IPv6 client while the list had IPv6 ranges that the
+// '' when it cannot tell (there is no list, or it is unreadable; an IPv6 client while the list had IPv6 ranges that the
 // IPv4-only download dropped). '' must never pass: the caller fails closed. Never throws.
 function gv_bot_range_verdict($ip, $url, $now = null) {
 	$ip = (string)$ip;
@@ -2316,7 +2317,7 @@ function gv_run($t0) {
 	// answer replaces the reverse-DNS verdict. No ASN database, or an address it does not know: FAIL CLOSED - no bot pass and no
 	// verdict (BOT_ASN_UNKNOWN); the request is handled like any other client (a link-preview fetcher still gets its preview budget).
 	// A bot verified by its operator's published IP range list (bot_ranges: OpenAI, Perplexity, Anthropic) is judged the same way, from
-	// the downloaded list (a local file read). Never downloaded, or stale: FAIL CLOSED (BOT_RANGES_MISSING). It wins over bot_asns.
+	// its list (downloaded or pasted; a local file read, any age). No list, or unreadable: FAIL CLOSED (BOT_RANGES_MISSING). It wins over bot_asns.
 	$range_url = ($bot !== '') ? gv_bot_range_url($cfg, $bot) : '';
 	$bot_asns = ($bot !== '' && $range_url === '') ? gv_bot_asns($cfg, $bot) : array();
 	$asn_verdict = '';

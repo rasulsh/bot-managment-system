@@ -49,7 +49,11 @@ $fe_age = function ($t) { return $t > 0 ? gp_e(gp_age((int)$t)) . ' ' . gp_e(gp_
 					· <?= gp_e(gp_t('feed_entries')) ?>: <?= gp_e(gp_num($s['applied'])) ?> · IPv6 <?= gp_e(gp_t('feed_dropped')) ?>: <?= gp_e(gp_num($s['v6'])) ?> · <?= gp_e(gp_t('feed_invalid')) ?>: <?= gp_e(gp_num($s['invalid'])) ?>
 					· HTTP <?= gp_e((string)$s['http']) ?> · <?= gp_e(gp_bytes($s['bytes'])) ?> · <?= gp_e(gp_num($s['ms'])) ?> ms · <?= gp_e($s['format']) ?></div>
 				<?php endif; ?>
-				<?php if ($s['held'] !== ''): ?>
+				<?php if ($s['held'] === 'manual'): ?>
+				<div class="gp-note gp-note-strong" role="alert" data-feed-held="manual"><?= gp_e(sprintf(gp_t('feed_held_manual'), gp_num($s['held_n']), gp_num($s['held_added']), gp_num($s['held_removed']), gp_num($s['held_unchanged']), gp_num($s['held_v6']), gp_num($s['held_invalid']))) ?>
+					<?= $post('feed_accept_hold', gp_t('feed_manual_apply'), '', gp_t('feed_manual_apply_confirm')) ?>
+					<?= $post('feed_discard_hold', gp_t('feed_discard_hold')) ?></div>
+				<?php elseif ($s['held'] !== ''): ?>
 				<div class="gp-note gp-note-strong" role="alert"><?= gp_e(sprintf(gp_t('feed_held_shrink'), gp_num($s['held_removed']), gp_num($s['held_n']))) ?>
 					<?= $post('feed_accept_hold', gp_t('feed_accept_hold'), '', gp_t('feed_accept_hold_confirm')) ?>
 					<?= $post('feed_discard_hold', gp_t('feed_discard_hold')) ?></div>
@@ -58,6 +62,26 @@ $fe_age = function ($t) { return $t > 0 ? gp_e(gp_age((int)$t)) . ' ' . gp_e(gp_
 				<div class="gp-note" role="status"><strong><?= gp_e(gp_num($s['cap_held'])) ?></strong> <?= gp_e(gp_t('feed_cap_held_' . $f['dest'])) ?>
 					<span class="gp-mono gp-ltr"><?= gp_e(implode(', ', array_slice($s['cap_samples'], 0, 5))) ?></span>
 					<?php if ($f['dest'] === 'allow'): ?><?= $post('feed_accept_cap', gp_t('feed_accept_cap'), '', gp_t('feed_accept_cap_confirm')) ?><?php endif; ?></div>
+				<?php endif; ?>
+				<?php if ($f['dest'] === 'bot'): $b_age = gp_feed_bot_age($f); ?>
+				<div class="gp-help" data-feed-src="<?= gp_e($b_age >= 0 ? ($s['src'] !== '' ? $s['src'] : 'download') : 'none') ?>">
+					<?php if ($b_age < 0): ?><span class="gp-badge gp-badge-bad" role="alert"><?= gp_e(gp_t('feed_bot_none')) ?></span>
+					<?php else: ?><?= gp_e(gp_t('feed_src')) ?>: <strong><?= gp_e(gp_t('feed_src_' . ($s['src'] === 'manual' ? 'manual' : 'download'))) ?></strong>
+						· <?= gp_e(gp_t('feed_last_good_update')) ?>: <?= $fe_age(time() - $b_age) ?>
+						<?php if ($b_age > GV_BOT_RANGES_WARN_AGE): ?><br><span class="gp-badge gp-badge-warn" role="status" data-feed-old="1"><?= gp_e(gp_t('feed_bot_old')) ?></span><?php endif; ?>
+					<?php endif; ?></div>
+				<details class="gp-feed-manual">
+					<summary><?= gp_e(gp_t('feed_manual_title')) ?></summary>
+					<form method="post" action="index.php?r=iplists" enctype="multipart/form-data" class="gp-form">
+						<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>"><input type="hidden" name="id" value="<?= gp_e($f['id']) ?>">
+						<p class="gp-help"><?= gp_e(sprintf(gp_t('feed_manual_help'), $f['url'])) ?></p>
+						<?php $gp_fid = gp_fid(); ?><label class="gp-label" for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('feed_manual_text')) ?></label>
+						<textarea id="<?= gp_e($gp_fid) ?>" class="gp-input gp-mono gp-ltr" name="text" rows="5" spellcheck="false"></textarea>
+						<?php $gp_fid = gp_fid(); ?><label class="gp-label" for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('feed_manual_file')) ?></label>
+						<input id="<?= gp_e($gp_fid) ?>" class="gp-input" type="file" name="file" accept=".json,.txt">
+						<button class="gp-btn gp-btn-sm" type="submit" name="do" value="feed_manual"><?= gp_e(gp_t('feed_manual_submit')) ?></button>
+					</form>
+				</details>
 				<?php endif; ?>
 				<?= gp_msg('fd-' . $rk) ?>
 			</td>

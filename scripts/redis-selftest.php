@@ -1210,10 +1210,16 @@ $p = t_probe($cfgR, $meta($UA_GPT, '2001:db8::5')); $row = t_lastrow($cfgR);
 t_ok('GPTBot from IPv6 while the list holds no IPv6 range is a fake claim', $row['botv'] === 'bad' && in_array('BOT_FAKE', $row['rs'], true));
 $p = t_probe($cfgR, $meta($UA_GPT, '216.73.216.9')); $row = t_lastrow($cfgR);
 t_ok('the list of ANOTHER operator verifies nothing: GPTBot from Anthropic\'s range is a fake claim', $row['bot'] === 'gptbot' && $row['botv'] === 'bad');
-touch(gv_bot_range_file($CB_URL), time() - GV_BOT_RANGES_MAX_AGE - 60);
+touch(gv_bot_range_file($CB_URL), time() - 10 * 86400);
 $p = t_probe($cfgR, $meta($UA_CB, '216.73.216.5')); $row = t_lastrow($cfgR);
-t_ok('a stale list (last good download more than 4 days ago): fails CLOSED (no pass, BOT_RANGES_MISSING)',
-	$p['code'] === 503 && $row['act'] === 'challenge' && (string)($row['botv'] ?? '') === '' && in_array('BOT_RANGES_MISSING', $row['rs'], true));
+t_ok('a list last updated 10 days ago (a host that cannot download it) keeps working: allow_bot, botv ok',
+	$p['bytes'] === 0 && $row['act'] === 'allow_bot' && $row['botv'] === 'ok' && !in_array('BOT_RANGES_MISSING', $row['rs'] ?? array(), true));
+touch(gv_bot_range_file($CB_URL), time() - 31 * 86400);
+$p = t_probe($cfgR, $meta($UA_CB, '216.73.216.5')); $row = t_lastrow($cfgR);
+t_ok('...31 days old: still allow_bot, botv ok (only the panel warns, past GV_BOT_RANGES_WARN_AGE = 30 days)',
+	$p['bytes'] === 0 && $row['act'] === 'allow_bot' && $row['botv'] === 'ok' && GV_BOT_RANGES_WARN_AGE === 30 * 86400);
+$p = t_probe($cfgR, $meta($UA_CB, '3.5.5.5')); $row = t_lastrow($cfgR);
+t_ok('...and an old list still refutes a claim from outside it (botv bad, BOT_FAKE)', $row['botv'] === 'bad' && in_array('BOT_FAKE', $row['rs'], true));
 file_put_contents(gv_bot_range_file($CB_URL), "not a range file\n216.73.216.0/22\n");
 $p = t_probe($cfgR, $meta($UA_CB, '216.73.216.5')); $row = t_lastrow($cfgR);
 t_ok('an unreadable list (no header): fails CLOSED', $row['act'] === 'challenge' && in_array('BOT_RANGES_MISSING', $row['rs'], true));

@@ -6,12 +6,14 @@ What changed in each release and what to do about it. Newest first.
 
 * **What changed:** a new config key `bot_ranges` (name => URL) marks known bots that are verified by the IP range list
   their operator publishes. The list is downloaded by an auto-updated list with the new destination **Crawler ranges**
-  (IP lists -> Auto-updated lists; same downloader, same daily schedule) into `lists/botrange-<hash of the URL>.txt`, and
+  (IP lists -> Auto-updated lists; same downloader, same daily schedule), or pasted / uploaded there by hand, into
+  `lists/botrange-<hash of the URL>.txt`, and
   the guard reads that file in the request path: an address inside is a verified crawler (`act` `allow_bot`, `botv`
   `ok`, counted under its name on the dashboard, outside `limits.bot_unverified`); the same User-Agent from anywhere
-  else is a refuted claim (`botv` `bad`, `BOT_FAKE`, +35, processed like any client). A list that was never
-  downloaded, is older than 4 days or cannot be read fails **closed**: no pass, no verdict, reason `BOT_RANGES_MISSING`,
-  and a warning on the Health page. Built-in defaults:
+  else is a refuted claim (`botv` `bad`, `BOT_FAKE`, +35, processed like any client). A list keeps working at any age;
+  when its last good update (downloaded or pasted) is older than 30 days the Health page and the list row warn. No list
+  at all, or an unreadable one, fails **closed**: no pass, no verdict, reason `BOT_RANGES_MISSING`, and a warning on the
+  Health page. Built-in defaults:
 
   | known_bots name | range list (operator documentation) |
   |---|---|
@@ -35,10 +37,14 @@ What changed in each release and what to do about it. Newest first.
      "OpenAI GPTBot", "OpenAI OAI-SearchBot", "OpenAI ChatGPT-User", "Perplexity PerplexityBot", "Perplexity
      Perplexity-User" (destination Crawler ranges, daily: press **Add** on each preset, then **Save**) and press
      **Update now** on each. The feeds cron job (`analyzer-cron.sh feeds`) keeps them fresh.
+     **If the server cannot download a list** ("could not connect"): on that list's row open *Paste or upload a list*,
+     paste what the operator's URL shows in a browser (its JSON), or upload the saved file, press **Check the list**,
+     read the added / removed / unchanged counts, then **Apply this list**. Set that list's schedule to *manual* so the
+     daily download stops failing; paste the current list again when the Health page says it is older than 30 days.
   2. Settings -> Bots and verification -> `known_bots`: add the names you want to let through (one per line):
      `claudebot`, `claude-searchbot`, `claude-user`, `gptbot`, `oai-searchbot`, `chatgpt-user`, `perplexitybot`,
-     `perplexity-user`. A name added before its list is downloaded gets no pass (and a Health warning), never a pass by
-     User-Agent.
+     `perplexity-user`. A name added before its list is downloaded or pasted gets no pass (and a Health warning), never a pass
+     by User-Agent.
   3. Optional: once PerplexityBot shows as `allow_bot` / `botv` ok, disable an old allow feed for the same addresses.
   `bot_ranges` needs no edit (an existing `config.php` without it gets the defaults).
 ## Completed purchases are human labels (2026.12.09)
