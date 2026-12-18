@@ -51,7 +51,7 @@ ok "monitor-check.sh fails with an error when its test server does not come up" 
 
 # The row "analyzer/ in the checkout unchanged by the suites" of test-all.sh (scripts/lib-treestate.sh). In a fresh checkout the first
 # compileall creates analyzer/__pycache__/, which changes the time of analyzer/ itself: that failed the first full run in every new
-# container (2026.12.11). A bytecode cache must not count as a change; an edit of a tracked file must, also one that keeps the size and time.
+# container (2026.12.08). A bytecode cache must not count as a change; an edit of a tracked file must, also one that keeps the size and time.
 # shellcheck source=scripts/lib-treestate.sh
 source "$REPO/scripts/lib-treestate.sh"
 G="$WORK/st"; A="$G/analyzer"; OLD='2001-02-03 04:05:06'

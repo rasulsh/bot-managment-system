@@ -4,7 +4,7 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
-## 2026.12.11
+## 2026.12.08
 
 Test runner only (`scripts/`): the first full `scripts/test-all.sh` run in a fresh container no longer fails "analyzer/ in the checkout unchanged by the suites" (also on untouched master). The row listed the modification time of every entry of `analyzer/`, the folder itself included: the first `compileall` creates `analyzer/__pycache__/`, which changes the time of `analyzer/`, and the row failed naming "python compileall". The second run passed, because the cache was there by then.
 

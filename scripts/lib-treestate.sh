@@ -12,7 +12,7 @@
 #   - a symbolic link: path, type and its target; a directory: path and type only.
 # Left out: bytecode caches (__pycache__/ folders, *.pyc files) and the times and sizes of directories. The first compileall or
 # import in a fresh checkout creates analyzer/__pycache__/, which changes the modification time of analyzer/ itself; listing that
-# time failed the first full run in every fresh container (2026.12.11).
+# time failed the first full run in every fresh container (2026.12.08).
 # Outside a git checkout (or when git refuses the directory) every file is listed by size and modification time.
 # Needs bash 4+ (associative array), GNU find and sha256sum. No process substitution (it runs under restricted shells too).
 
