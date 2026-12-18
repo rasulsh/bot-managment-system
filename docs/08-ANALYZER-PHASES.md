@@ -260,8 +260,16 @@ A positive must be independent of the guard's own decisions (see `analyzer/label
 3. **Operator ground truth.** A text file, `analyzer/ground-truth.txt` (the config key `ground_truth_path`, or `--ground-truth FILE` on `run_nightly.py`), one `identity,label` per line, `1` = bot and `0` = human, `#` comments
    allowed. The identity is a device id or an address. The usual way: run a scraper you control against a staging copy, then list its device ids / addresses as `1`. Ground truth wins over every inferred label.
 
-Humans are labelled only on strong evidence (solved the handshake, browsed at least 20 s, came back more than once, never looked like a script library), so a quiet site may show humans before it shows
-positives. **Operator ground truth `identity,0` is a human whatever else**, with no handshake needed: on an install in monitor mode, where nobody solves the check, it is the way to
+Humans are labelled only on strong evidence, from two inferred sources (plus the operator's ground truth). **Solved the check, came back, browsed:** solved the handshake, browsed at least 20 s,
+came back more than once, never looked like a script library. **Completed a purchase** (2026.12.09, source `purchased`): the identity's browser navigated (a GET page view, `nav` 1) to a route
+in `purchase_routes` (analyzer config file; default `payment/*/callback`, `*` = one route segment), the page the payment gateway sends the customer back to. One visit is enough: the
+2-session / 20 s rule does not apply, which is what lets one-page customers stop looking like bots. Cart and checkout-form routes (`checkout/cart*`, `newcheckout/*`, the confirm click
+`newcheckout/payment/confirm`) never count, because bots reach them. The route is read from the logged query (`?route=...` on the front controller). Gateway callbacks are usually in
+`exempt_params`; since 2026.12.09 an exempt row carries the `tok` / `dev` of the visitor's token or observe cookie (log only, nothing is decided on it), so the callback is tied to the
+customer's device. The token cookie is `SameSite=Lax`: it rides on the browser's return navigation and never on a gateway's server-to-server call. An identity without a device (an
+address + User-Agent) counts only if it also has a non-exempt row (it browsed the shop itself). Never labelled: an identity with any `STAFF` row (an operator's order; since 2026.12.09
+an exempt row of a staff browser carries `STAFF` too), a scripted client, and any identity with a bot label (honeypot, refuted claim, ground truth `1`), whichever it bought.
+A quiet site may show humans before it shows positives. **Operator ground truth `identity,0` is a human whatever else**, with no handshake needed: on an install in monitor mode, where nobody solves the check, it is the way to
 get human labels (with observe tokens on, list device ids). The Models page counts every label twice: in **identities** (the unit of the 2026.11.44 gates: 300 human and 50 bot
 identities, no identity above 10 % of the bot sessions, at least 2 bot label sources) and in **sessions** (the unit of `clf_min_positive`). Lowering `clf_min_positive` makes the first classifier cheaper and worse; leaving the signal off
 (`signals.clf`, the default) means a classifier that is still waiting changes nothing about enforcement.

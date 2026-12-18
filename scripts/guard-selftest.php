@@ -371,7 +371,7 @@ t_ok('bot_asns: an install whose config file predates it gets Meta = AS32934, an
 	&& gv_bot_asns(gv_cfg_defaults(array('bot_asns' => 'x')), 'meta-webindexer') === array()
 	&& gv_bot_asns(array('bot_asns' => array('x' => array('32934', 0, -1, 'AS1', 4294967296, 7))), 'x') === array(32934, 7));
 $ai_ship = (require __DIR__ . '/../guard/config.php')['bot_ranges'];
-t_ok('bot_ranges (2026.12.08): config.php and the built-in defaults list the same eight crawlers and URLs, all https; an old config file gets them',
+t_ok('bot_ranges (2026.12.10): config.php and the built-in defaults list the same eight crawlers and URLs, all https; an old config file gets them',
 	$ai_ship === gv_cfg_defaults(array())['bot_ranges'] && count($ai_ship) === 8
 	&& !array_filter($ai_ship, function ($u) { return strncmp($u, 'https://', 8) !== 0; })
 	&& gv_bot_range_url($asn_cfg, 'claudebot') === 'https://claude.com/crawling/bots.json' && gv_bot_range_url($asn_cfg, 'gptbot') === 'https://openai.com/gptbot.json'

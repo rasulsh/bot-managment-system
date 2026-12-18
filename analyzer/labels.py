@@ -26,10 +26,22 @@ from __future__ import print_function
 import os
 import sys
 
+try:
+    from urllib.parse import unquote_plus
+except ImportError:            # Python 2
+    from urllib import unquote_plus
+
 # A negative needs all of these. Deliberately strict: a wrong negative teaches
 # the model that a scraper is a customer, which is the expensive direction.
 MIN_HUMAN_DWELL_S = 20.0    # median session dwell that reads as a real visit
 MIN_HUMAN_SESSIONS = 2      # one session is not a browsing history
+
+# A completed purchase (2026.12.09). The front-controller routes (?route=..., OpenCart) whose page the customer's OWN browser reaches
+# when the payment gateway sends it back to the shop. '*' is exactly one route segment. Only a gateway return counts: a bot can
+# reach the cart or the checkout form (it has), but not a gateway's payment page and back. The token cookie is SameSite=Lax, so it
+# rides on that top-level GET navigation and never on a gateway's server-to-server call, which is why the row must be a navigation
+# (nav 1). Set in the analyzer config file (purchase_routes).
+DEFAULT_PURCHASE_ROUTES = ('payment/*/callback',)
 
 
 def load_ground_truth(path):
@@ -69,12 +81,85 @@ SOURCE_GROUND_TRUTH = 'ground_truth'
 SOURCE_HONEYPOT = 'honeypot'
 SOURCE_REFUTED = 'refuted_claim'
 SOURCE_HUMAN = 'human'
+SOURCE_PURCHASED = 'purchased'
+
+
+def query_route(query):
+    """The value of the first `route` parameter of a logged query string ('' for none). Pure."""
+    for part in str(query or '').split('&'):
+        name, eq, value = part.partition('=')
+        if eq and name == 'route':
+            try:
+                return unquote_plus(value)
+            except Exception:
+                return value
+    return ''
+
+
+def route_matches(route, patterns):
+    """Whether a route matches one of the patterns: segment by segment, '*' is any one non-empty segment, the segment count must
+    be the same (payment/*/callback matches payment/snapp_financing/callback, not payment/x/callback/y or newcheckout/payment). Pure."""
+    segs = str(route or '').strip('/').split('/')
+    if segs == ['']:
+        return False
+    for pattern in patterns or ():
+        want = str(pattern or '').strip('/').split('/')
+        if len(want) != len(segs):
+            continue
+        if all((w == '*' and g != '') or w == g for w, g in zip(want, segs)):
+            return True
+    return False
+
+
+def is_purchase_row(row, patterns=None):
+    """Whether a decision row proves a completed purchase: a page navigation (nav 1) to a purchase route. The nightly spool sets
+    `buy` once and drops the query (mark_purchase); a row that still has its query is matched here. Pure."""
+    if 'buy' in row:
+        return bool(row.get('buy'))
+    try:
+        nav = int(row.get('nav') or 0)
+    except (TypeError, ValueError):
+        nav = 0
+    if nav != 1:
+        return False
+    return route_matches(query_route(row.get('q')), DEFAULT_PURCHASE_ROUTES if patterns is None else patterns)
+
+
+def mark_purchase(row, patterns=None):
+    """Replace the row's query by the one-byte `buy` flag (set only when the row is a purchase proof), in place: the nightly job
+    keeps a week of rows in memory and needs no other part of the query. Returns the row."""
+    if is_purchase_row(row, patterns):
+        row['buy'] = 1
+    row.pop('q', None)
+    return row
+
+
+def _is_staff(row):
+    rs = row.get('rs')
+    return isinstance(rs, (list, tuple)) and 'STAFF' in rs
+
+
+def purchased(session, rows, patterns=None):
+    """Whether this identity completed a purchase in the window, for the human label source 'purchased'.
+
+    A device: one of its rows is a purchase proof. An address (no device id): the same, AND it has at least one row that is not
+    exempt, i.e. it browsed the shop itself; a gateway that calls the callback from its own servers never does. Never an identity
+    with any STAFF row (a shop operator placing an order). Pure."""
+    rows = rows or []
+    if any(_is_staff(r) for r in rows):
+        return False
+    if not any(is_purchase_row(r, patterns) for r in rows):
+        return False
+    if (session or {}).get('dev'):
+        return True
+    return any(str(r.get('act') or '') != 'exempt' for r in rows)
 
 
 def bot_label_source(session, labels, rows, ground_truth=None, session_count=1,
-                     median_dwell=None):
+                     median_dwell=None, purchase_routes=None):
     """(label, source): label is 1 (bot), 0 (human) or None (excluded from training); source says which rule decided it:
-    'ground_truth' (the operator), 'honeypot', 'refuted_claim' (reverse DNS refuted a known-bot claim), 'human', or None.
+    'ground_truth' (the operator), 'honeypot', 'refuted_claim' (reverse DNS refuted a known-bot claim), 'human', 'purchased'
+    (completed a purchase, 2026.12.09), or None.
 
     session: a session dict from logs.sessionize
     labels:  the outcome labels from features.session_labels
@@ -82,6 +167,7 @@ def bot_label_source(session, labels, rows, ground_truth=None, session_count=1,
     ground_truth: optional {identity: 0|1} from the operator
     session_count: how many sessions this identity has in the window
     median_dwell: median dur_s across the identity's sessions
+    purchase_routes: the purchase routes for rows that still carry their query (default DEFAULT_PURCHASE_ROUTES)
     """
     session = session or {}
     labels = labels or {}
@@ -120,6 +206,12 @@ def bot_label_source(session, labels, rows, ground_truth=None, session_count=1,
             and int(session_count) >= MIN_HUMAN_SESSIONS
             and script_ratio == 0.0):
         return 0, SOURCE_HUMAN
+
+    # Negative: a completed purchase. The customer's browser went through checkout and a payment gateway and came back: one visit
+    # is enough, so the session-count and dwell rules do not apply. The bot sources above come first, so a device with a honeypot
+    # hit or a refuted crawler claim stays a bot whatever it bought; STAFF rows (an operator's order) never count.
+    if script_ratio == 0.0 and purchased(session, rows, purchase_routes):
+        return 0, SOURCE_PURCHASED
 
     # Everything else, including challenge_unsolved on its own.
     return None, None

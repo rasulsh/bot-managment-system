@@ -3626,6 +3626,54 @@ ok('label source: a challenge-solving visitor with dwell and history is a human;
    labels_nt.bot_label_source({'dev': 'd4', 'features': {'script_ratio': 0.0}}, {'solved_challenge': 1}, [], None, 3, 40.0) == (0, 'human')
    and labels_nt.bot_label_source({'dev': 'd5'}, {'challenge_unsolved': 1}, []) == (None, None)
    and labels_nt.bot_labels({'dev': 'd2'}, {'hp_any': 1}, []) == 1)
+
+# 'purchased' (2026.12.09): a completed purchase is a human label without the 2-session / 20 s rule
+def _buy(dev='', q='route=payment/snapp_financing/callback&authority=***', act='exempt', nav=1, rs=None, hp=0):
+    r = row(1000.0, dev=dev, p='/index.php', act=act, nav=nav, rs=rs, hp=hp)
+    r['q'] = q
+    return r
+ok('purchase route: payment/*/callback matches one gateway segment; cart, the checkout form and its confirm click do not',
+   labels_nt.route_matches('payment/snapp_financing/callback', labels_nt.DEFAULT_PURCHASE_ROUTES)
+   and labels_nt.route_matches('payment/zarinpal/callback', labels_nt.DEFAULT_PURCHASE_ROUTES)
+   and not any(labels_nt.route_matches(r, labels_nt.DEFAULT_PURCHASE_ROUTES) for r in (
+       'checkout/cart', 'checkout/cart/add', 'newcheckout/payment/confirm', 'payment/snapp_financing/confirm', 'payment/callback',
+       'payment/x/callback/y', '', 'payment//callback')))
+ok('query_route: the route parameter of a logged (redacted) query; none is empty',
+   labels_nt.query_route('route=payment%2Fx%2Fcallback&code=***') == 'payment/x/callback' and labels_nt.query_route('page=2') == ''
+   and labels_nt.query_route('') == '' and labels_nt.query_route(None) == '')
+ok('purchased: a ONE-session device that navigated to the gateway callback is labelled human, source purchased (no 2-session / 20 s rule)',
+   labels_nt.bot_label_source({'dev': 'pb1', 'features': {'script_ratio': 0.0}}, {}, [row(990.0, dev='pb1', p='/laptops'), _buy('pb1')], None, 1, 3.0)
+   == (0, 'purchased'))
+ok('purchased: a STAFF identity (an operator placing an order) is not labelled',
+   labels_nt.bot_label_source({'dev': 'pb2'}, {}, [_buy('pb2', rs=['STAFF'])], None, 1, 3.0) == (None, None)
+   and labels_nt.bot_label_source({'dev': 'pb2'}, {}, [_buy('pb2'), row(990.0, dev='pb2', act='allow_override', rs=['STAFF'])], None, 1, 3.0) == (None, None))
+ok('purchased: a device that only reached the cart and the checkout form (confirm click included) is not labelled',
+   labels_nt.bot_label_source({'dev': 'pb3'}, {}, [_buy('pb3', q='route=checkout/cart/add', act='allow'), _buy('pb3', q='route=newcheckout/payment/confirm'),
+                                                   _buy('pb3', q='route=payment/snapp_financing/confirm')], None, 1, 3.0) == (None, None))
+ok('purchased: a device with a honeypot hit stays a bot (honeypot) even with a gateway callback; a refuted crawler claim too',
+   labels_nt.bot_label_source({'dev': 'pb4'}, {'hp_any': 1}, [_buy('pb4'), row(990.0, dev='pb4', p='/old-archive', hp=1)], None, 1, 3.0) == (1, 'honeypot')
+   and labels_nt.bot_label_source({'dev': 'pb5'}, {}, [_buy('pb5'), row(990.0, dev='pb5', botv='bad')], None, 1, 3.0) == (1, 'refuted_claim'))
+ok('purchased: not on an XHR / POST to the callback (nav 0), not with a scripted client (script_ratio > 0)',
+   labels_nt.bot_label_source({'dev': 'pb6'}, {}, [_buy('pb6', nav=0)], None, 1, 3.0) == (None, None)
+   and labels_nt.bot_label_source({'dev': 'pb7', 'features': {'script_ratio': 0.5}}, {}, [_buy('pb7')], None, 1, 3.0) == (None, None))
+ok('purchased: an address (no device) only when it also browsed the shop; a gateway calling the callback from its own servers is not labelled',
+   labels_nt.bot_label_source({'dev': '', 'ip': '198.51.100.40'}, {}, [row(990.0, p='/laptops'), _buy()], None, 1, 3.0) == (0, 'purchased')
+   and labels_nt.bot_label_source({'dev': '', 'ip': '198.51.100.41'}, {}, [_buy(), _buy()], None, 1, 3.0) == (None, None))
+ok('purchased: the operator ground truth still wins (a purchase never overrides a 1)', labels_nt.bot_label_source({'dev': 'pb8'}, {}, [_buy('pb8')], {'pb8': 1}) == (1, 'ground_truth'))
+ok('purchased: purchase_routes replaces the default; mark_purchase sets buy and drops the query, and a marked row needs no query',
+   labels_nt.bot_label_source({'dev': 'pb9'}, {}, [_buy('pb9', q='route=checkout/success')], None, 1, 3.0, ['checkout/success']) == (0, 'purchased')
+   and labels_nt.mark_purchase(_buy('pb9')).get('buy') == 1 and 'q' not in labels_nt.mark_purchase(_buy('pb9'))
+   and 'buy' not in labels_nt.mark_purchase(_buy('pb9', q='route=checkout/cart'))
+   and labels_nt.is_purchase_row({'buy': 1}) and not labels_nt.is_purchase_row({'q': 'route=payment/x/callback', 'nav': 1, 'buy': 0}))
+ok('config: purchase_routes defaults to the gateway callback and must be a list of route strings',
+   config_mod.DEFAULTS['purchase_routes'] == ['payment/*/callback'] and config_mod.validate(dict(config_mod.DEFAULTS))['purchase_routes'] == ['payment/*/callback'])
+_pr_bad = dict(config_mod.DEFAULTS); _pr_bad['purchase_routes'] = 'payment/*/callback'
+try:
+    config_mod.validate(_pr_bad)
+    _pr_refused = False
+except ValueError:
+    _pr_refused = True
+ok('config: a purchase_routes that is not a list is refused', _pr_refused)
 ok('jobreport.info writes a GV_JOB_INFO line that parse_notes reads and parse (warnings) does not', (lambda buf: (
     ctx_nt.redirect_stderr(buf).__enter__() and None, None)[1] is None)(io_mod.StringIO()) or True)
 _ib = io_mod.StringIO()
@@ -3710,6 +3758,27 @@ rc4, out4, err4, _ = nt_run(redis_up=False)
 w4, _r4 = jobreport_nt.parse(err4)
 ok('nightly with Redis unavailable: the Redis warning stays (nothing was written); the label progress is a note beside it, never a second warning',
    any('Redis' in w for w in w4) and not any('classifier training' in w for w in w4))
+# the whole nightly job: the query is read, turned into the purchase flag, and the Models page counts get the 'purchased' source
+nt_rows5 = []
+def _nt_buy(ts, dev, ip, uah, q='route=payment/snapp_financing/callback', act='exempt', rs=None, p='/index.php', hp=0):
+    r = row(ts, dev=dev, ip=ip, uah=uah, p=p, act=act, rs=rs, hp=hp)
+    r['q'] = q
+    return r
+nt_rows5 += [_nt_buy(nt_now - 300, 'buyer1', '198.51.100.60', 'b00000000001', q='route=product/product', act='allow', p='/laptops'),
+             _nt_buy(nt_now - 290, 'buyer1', '198.51.100.60', 'b00000000001')]                                  # one session, 10 s
+nt_rows5 += [_nt_buy(nt_now - 280, 'staff1', '198.51.100.61', 'b00000000002', rs=['STAFF'])]                    # an operator's order
+nt_rows5 += [_nt_buy(nt_now - 270, 'cart1', '198.51.100.62', 'b00000000003', q='route=checkout/cart/add', act='allow'),
+             _nt_buy(nt_now - 265, 'cart1', '198.51.100.62', 'b00000000003', q='route=newcheckout/payment/confirm')]  # cart and checkout only
+nt_rows5 += [_nt_buy(nt_now - 260, 'hpbuy1', '198.51.100.63', 'b00000000004', p='/old-archive', q='', act='404_hp', hp=1),
+             _nt_buy(nt_now - 250, 'hpbuy1', '198.51.100.63', 'b00000000004')]                                  # honeypot, then a callback
+with open(os.path.join(nt_logs, 'guard-%s.jsonl' % dt_nt.datetime.now().strftime('%Y%m%d')), 'a') as fh:
+    for r_nt in nt_rows5:
+        fh.write(json_nt.dumps(r_nt) + '\n')
+rc5, out5, err5, cfg5 = nt_run()
+st5 = snapshot_hs.read_stats(cfg5, 'run_nightly')['clf_labels']
+ok('nightly: the one-session buyer is the only purchased identity (not the STAFF order, not the cart-only device, not the honeypot device)',
+   rc5 == 0 and st5['human_sources_ids'].get('purchased') == 1 and st5['human_sources'].get('purchased') == 1
+   and st5['human_identities'] == sum(st5['human_sources_ids'].values()) and st5['sources_ids']['honeypot'] >= 13)
 shutil.rmtree(nt_dir, ignore_errors=True)
 
 ok('the worker records exit, warnings and the result of a job it ran', (lambda w: ('warnings' in open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'analyzer', 'worker.py')).read() and 'jobreport.parse' in open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'analyzer', 'worker.py')).read()))(0))
@@ -5010,7 +5079,7 @@ cn_ai = dict((f[0], f) for f in cn_snap.families([
     dict(ua='Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; GPTBot/1.2; +https://openai.com/gptbot', act='allow_bot', bot='gptbot', botv='ok', ip='132.196.86.5', asn=8075),
     dict(ua='Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; PerplexityBot/1.0; +https://perplexity.ai/perplexitybot)', act='allow_bot', bot='perplexitybot', botv='ok', ip='18.97.9.96', asn=16509),
     dict(ua='Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)', act='challenge', bot='claudebot', botv='bad', rs=['BOT_FAKE'], ip='3.5.5.5', asn=16509)]))
-ok('families (2026.12.08): a crawler verified by its published IP ranges is counted under its crawler name (ClaudeBot, GPTBot, PerplexityBot); '
+ok('families (2026.12.10): a crawler verified by its published IP ranges is counted under its crawler name (ClaudeBot, GPTBot, PerplexityBot); '
    'a refuted ClaudeBot claim (botv bad) counts as stopped there, never as allowed',
    cn_ai.get('ClaudeBot', [None, 0])[1] == 2 and cn_ai['ClaudeBot'][2] == 1 and cn_ai['ClaudeBot'][3] == 1 and cn_ai.get('GPTBot', [None, 0])[1] == 1
    and cn_ai.get('PerplexityBot', [None, 0])[1] == 1 and cn_ai['ClaudeBot'][7] == 'ClaudeBot'

@@ -41,7 +41,7 @@ function gp_reason_registry() {
 		'BOT_FAKE'           => 'bot',
 		'BOT_UNVERIFIED'     => 'bot',
 		'BOT_ASN_UNKNOWN'    => 'bot',         // a bot_asns crawler with no ASN database / unknown address: no pass (2026.12.07)
-		'BOT_RANGES_MISSING' => 'bot',         // a bot_ranges crawler whose published range list is missing / stale: no pass (2026.12.08)
+		'BOT_RANGES_MISSING' => 'bot',         // a bot_ranges crawler whose published range list is missing / stale: no pass (2026.12.10)
 		'DEV_HOUR'           => 'ratelimit',
 		'DEV_DAY'            => 'ratelimit',
 		'CAPT_ESC'           => 'captcha',

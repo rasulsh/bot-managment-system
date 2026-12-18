@@ -1045,6 +1045,28 @@ $p = $get($cfgE, '/admin/../product/x', '');
 t_ok('a dot-segment path under an exempt prefix is challenged', $p['code'] === 503);
 $p = $get($cfgE, '/admin/index.php', '');
 t_ok('the real exempt path still is exempt', $p['bytes'] === 0 && t_lastrow($cfgE)['act'] === 'exempt');
+// 2026.12.09: an exempt row carries the device id of the token cookie and STAFF for an operator. Log only: still exempt, no output,
+// no Redis round trip, nothing scored.
+$exTok = gv_tok_make('rt-secret');
+$exDev = gv_tok_check($exTok, 'rt-secret', 604800);
+$p = t_probe($cfgE, array_merge(t_nav(), array('REQUEST_URI' => '/admin/pay')), array('_gv' => $exTok));
+$row = t_lastrow($cfgE);
+t_ok('exempt with a token: the row carries tok v and the device id, and it is still exempt with no Redis round trip and no score',
+	$p['bytes'] === 0 && $row['act'] === 'exempt' && $row['tok'] === 'v' && $row['dev'] === $exDev && $p['rt'] === 0 && $row['sc'] === 0 && $row['rs'] === array());
+$p = t_probe($cfgE, array_merge(t_nav(), array('REQUEST_URI' => '/admin/pay')), array('_gv' => 'forged.1.x'));
+$row = t_lastrow($cfgE);
+t_ok('exempt with a forged token: tok b, no device id, still exempt (nothing is decided on it)', $p['bytes'] === 0 && $row['act'] === 'exempt' && $row['tok'] === 'b' && $row['dev'] === '');
+$exKeyFile = $T_DIR . '/staff-exempt.key.php';
+file_put_contents($exKeyFile, gv_staff_key_text(str_repeat('ef', 32)));
+putenv('GV_STAFF_KEY=' . $exKeyFile);
+$exExp = time() + 3600;
+$p = t_probe($cfgE, array_merge(t_nav(), array('REQUEST_URI' => '/admin/pay')),
+	array('_gv' => $exTok, '_gvs' => '9|' . $exExp . '|' . gv_staff_sig('9', (string)$exExp, str_repeat('ef', 32))));
+$row = t_lastrow($cfgE);
+putenv('GV_STAFF_KEY');
+@unlink($exKeyFile);
+t_ok('exempt with a valid staff cookie: still act exempt, with the reason STAFF and the device id', $p['bytes'] === 0 && $row['act'] === 'exempt'
+	&& $row['rs'] === array('STAFF') && $row['dev'] === $exDev && $row['ovr'] === '');
 
 // IPv6: one /64, one counter.
 gv_redis_cmd($cx, array('FLUSHALL'));
@@ -1143,7 +1165,7 @@ t_ok('no ASN database: facebookexternalhit keeps its link-preview pass (allow_pr
 	$p['bytes'] === 0 && $row['act'] === 'allow_preview' && $row['bot'] === 'facebookexternalhit');
 putenv('GV_GEO_DIR');
 
-// AI crawlers (2026.12.08): verified in band by the IP range list their operator publishes (bot_ranges), never by the User-Agent alone.
+// AI crawlers (2026.12.10): verified in band by the IP range list their operator publishes (bot_ranges), never by the User-Agent alone.
 // The config below names no bot_ranges, so the shipped default applies, as on an install whose config.php predates it.
 $rl_dir = $T_DIR . '/lists-botrange'; @mkdir($rl_dir);
 putenv('GV_LISTS_DIR=' . $rl_dir);

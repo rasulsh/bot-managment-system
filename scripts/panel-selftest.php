@@ -3581,7 +3581,7 @@ $big = gp_feed_sync('big', 'admin', '');
 t_ok('cdn: more than 100 ranges in total cannot be applied (the cidrs4 limit): a failure, nothing written', !$big['ok'] && $big['error'] === 'cdn_too_many' && !is_file(gp_feed_src_path('big')));
 gp_feed_delete('big', 'admin', '');
 
-// destination bot (2026.12.08): a crawler operator's published range list, read by the guard to verify its known bots (bot_ranges)
+// destination bot (2026.12.10): a crawler operator's published range list, read by the guard to verify its known bots (bot_ranges)
 $bot_url = 'https://claude.com/crawling/bots.json';
 $bot_body = json_encode(array('creationTime' => '2026-12-08T00:00:00Z', 'prefixes' => array(array('ipv4Prefix' => '216.73.216.0/22'), array('ipv4Prefix' => '34.162.230.222/32'),
 	array('ipv4Prefix' => '7.0.0.0/8'), array('ipv6Prefix' => '2600:1f00::/40'))));
@@ -6270,10 +6270,17 @@ t_section('2026.11.44 (PR N): classifier gates refuse signals.clf; promotion is 
 			&& gp_job_params('promote_clf', array('replay_at' => '<x>'))[0] === false);
 		$models = gp_model_status(); $clf_labels = array('positives' => 5352, 'humans' => 18, 'needed' => 50, 'sources' => array('honeypot' => 5352, 'refuted_claim' => 0, 'ground_truth' => 0),
 			'has_ids' => true, 'positive_ids' => 8, 'human_ids' => 9, 'sources_ids' => array('honeypot' => 8, 'refuted_claim' => 0, 'ground_truth' => 0),
-			'human_sources' => array('human' => 18, 'ground_truth' => 0), 'human_sources_ids' => array('human' => 9, 'ground_truth' => 0));
+			'human_sources' => array('human' => 18, 'purchased' => 4321, 'ground_truth' => 0), 'human_sources_ids' => array('human' => 9, 'purchased' => 1234, 'ground_truth' => 0));
 		$confirm_clf = true;
 		ob_start(); require __DIR__ . '/../panel/views/models.php'; $html = ob_get_clean();
 		t_ok('Models page: label counts by identity and by session, per class and source', strpos($html, 'data-clf-label-table="1"') !== false && strpos($html, '>8<') !== false && strpos($html, '5,352') !== false);
+		t_ok('Models page: the human source "completed a purchase" (2026.12.09) has its row with identities and sessions',
+			strpos($html, '<td>Human - completed a purchase</td><td>1,234</td><td>4,321</td>') !== false);
+		$pl = gp_clf_labels(array('clf_labels' => array('positives' => 1, 'needed' => 50, 'human_identities' => 3,
+			'human_sources' => array('human' => 2, 'purchased' => 7), 'human_sources_ids' => array('human' => 1, 'purchased' => 2))));
+		$pl_old = gp_clf_labels(array('clf_labels' => array('positives' => 1, 'needed' => 50, 'human_sources' => array('human' => 2))));
+		t_ok('gp_clf_labels reads the purchased source from the snapshot, and an older snapshot without it reads 0',
+			$pl['human_sources']['purchased'] === 7 && $pl['human_sources_ids']['purchased'] === 2 && $pl_old['human_sources']['purchased'] === 0);
 		t_ok('Models page: confusion matrix of the test identities, the human FPR with its 95 % upper bound, marked meaningless', strpos($html, 'data-clf-confusion="1"') !== false
 			&& strpos($html, 'data-fpr-meaningless="1"') !== false && strpos($html, '77.6') !== false);
 		t_ok('Models page: the gates line by line and the behaviour-only model next to the full one', strpos($html, 'data-clf-gates="1"') !== false && strpos($html, gp_t('mdl_behaviour_only')) !== false);

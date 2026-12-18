@@ -241,7 +241,7 @@ connection, and then skips Redis for `breaker_ttl` (5 s).
   claim is refuted (`botv` bad, `BOT_FAKE`), and without `geo/asn.bin` they get no
   crawler pass at all (`BOT_ASN_UNKNOWN`; `facebookexternalhit` keeps its link-preview
   budget). Meta's AI-training crawler `meta-externalagent` is not a known bot.
-- OpenAI, Perplexity and Anthropic crawlers (`bot_ranges`, 2026.12.08) are verified in the
+- OpenAI, Perplexity and Anthropic crawlers (`bot_ranges`, 2026.12.10) are verified in the
   request path by the IP range list their operator publishes, downloaded by an auto-updated
   list (destination Crawler ranges). Inside the list they pass (`botv` ok), outside it the
   claim is refuted (`BOT_FAKE`); a list never downloaded or older than 4 days gives no pass

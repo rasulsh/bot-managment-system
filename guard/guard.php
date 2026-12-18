@@ -106,7 +106,7 @@ function gv_cfg_defaults(array $cfg) {
 			'facebookcatalog'     => array(32934),
 			'meta-externalads'    => array(32934),
 		),
-		// Known bots verified by the IP range list their operator publishes (2026.12.08): name => the list's URL. The list is downloaded
+		// Known bots verified by the IP range list their operator publishes (2026.12.10): name => the list's URL. The list is downloaded
 		// by an auto-updated list (panel/feeds.php, destination "bot") into lists/botrange-<hash>.txt and read here (gv_bot_range_verdict).
 		// Never downloaded, or older than GV_BOT_RANGES_MAX_AGE: fail closed (BOT_RANGES_MISSING).
 		'bot_ranges'       => array(
@@ -1282,7 +1282,7 @@ function gv_bot_asns(array $cfg, $bot) {
 	return $out;
 }
 
-// ---- Known bots verified by their operator's published IP range list (2026.12.08)
+// ---- Known bots verified by their operator's published IP range list (2026.12.10)
 //
 // config bot_ranges: name => the URL of the list the operator publishes (OpenAI, Perplexity, Anthropic: JSON, prefixes[].ipv4Prefix).
 // An auto-updated list with destination "bot" and the same URL downloads it (panel/feeds.php, the feeds cron job) and writes one file,
@@ -1476,6 +1476,17 @@ function gv_log_row(array $f, array $st, $act, $sh, $t0) {
 	if (!empty($st['ot'])) { $row['ot'] = 1; }
 	if (isset($st['hs'])) { $row['hs'] = (int)$st['hs']; $row['hf'] = (string)($st['hf'] ?? ''); }
 	return $row;
+}
+
+// What an EXEMPT row records about the visitor (2026.12.09): tok and dev of the request's token or observe cookie
+// (gv_tok_from_cookies, the HMAC check of step 4; no Redis) and the reason STAFF when it carries a valid staff cookie. Log only:
+// the request stays exempt whatever this finds, and nothing is scored, counted or limited. Pure apart from the clock.
+function gv_exempt_log_state(array $st, array $f, array $cfg, $staff) {
+	list($tok, $dev) = gv_tok_from_cookies($f['cookies'], $cfg['secret'], $cfg['token_ttl'], gv_observe_on($cfg));
+	$st['tok'] = $tok;
+	$st['dev'] = $dev;
+	if ($staff) { $st['rs'][] = 'STAFF'; }
+	return $st;
 }
 
 // Emit the single log line for this request.
@@ -2145,6 +2156,9 @@ function gv_run($t0) {
 	if (gv_is_exempt($f, $cfg['exempt_paths'], $cfg['exempt_params'], $cfg['exempt_params_paths'])) {
 		// log_sample.exempt < 1: only that share of exempt requests is logged (the outcome line follows the decision line).
 		if (gv_exempt_sampled_out((float)$cfg['log_sample']['exempt'])) { gv_log_policy(array('skip' => true)); }
+		// Log only (2026.12.09): the device id of the token / observe cookie (a pure HMAC check, no Redis, nothing decided on it) and
+		// STAFF for a shop operator, so the analyzer can tie a payment callback to the customer's browser and leave staff orders out.
+		$st = gv_exempt_log_state($st, $f, $cfg, $staff);
 		gv_emit($f, $st, 'exempt', 0, $t0, $log);
 		gv_arm_outcome($cfg, $f, $log);
 		return;

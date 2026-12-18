@@ -10,7 +10,7 @@ require_once __DIR__ . '/iplists.php';
 //                        merges with the manually typed cdn_ranges (a feed never touches those)
 //   destination "bot"    a crawler operator's published range list (OpenAI, Perplexity, Anthropic): written to
 //                        lists/botrange-<hash of the URL>.txt (gv_bot_range_file), which the guard reads to verify the known bots whose
-//                        bot_ranges entry names that URL. It allows nothing by itself: a matching User-Agent is still required (2026.12.08)
+//                        bot_ranges entry names that URL. It allows nothing by itself: a matching User-Agent is still required (2026.12.10)
 //
 //   lists/feeds.json        the feeds (settings + the state of the last run), written only here (temp file + rename, under a lock)
 //   lists/feed-<id>.txt     a cdn feed's applied entries (an allow feed's entries are its list's source file)

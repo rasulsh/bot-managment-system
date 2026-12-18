@@ -2,7 +2,7 @@
 
 What changed in each release and what to do about it. Newest first.
 
-## AI crawlers verified by their published IP ranges (2026.12.08)
+## AI crawlers verified by their published IP ranges (2026.12.10)
 
 * **What changed:** a new config key `bot_ranges` (name => URL) marks known bots that are verified by the IP range list
   their operator publishes. The list is downloaded by an auto-updated list with the new destination **Crawler ranges**
@@ -41,6 +41,22 @@ What changed in each release and what to do about it. Newest first.
      User-Agent.
   3. Optional: once PerplexityBot shows as `allow_bot` / `botv` ok, disable an old allow feed for the same addresses.
   `bot_ranges` needs no edit (an existing `config.php` without it gets the defaults).
+## Completed purchases are human labels (2026.12.09)
+
+* **What changed:** a new human label source for the bot model, `purchased`: an identity (device id; an address only
+  when it has no device id and also browsed the shop) whose browser navigated to a payment gateway's return route
+  (`purchase_routes`, analyzer config file, default `payment/*/callback`) within the label window. It needs neither two
+  sessions nor 20 s of dwell. The Models card shows it as "Human - completed a purchase", identities and sessions.
+  Never labelled: identities with a `STAFF` row, a scripted client, or any bot label. Cart and checkout-form routes
+  never count.
+* **Log rows:** an `exempt` row now carries `tok` and `dev` of the visitor's token / observe cookie (they were always
+  `m` and empty), and the reason `STAFF` when the request carries a valid staff cookie. Log only: the request stays
+  exempt, with no Redis round trip, score, counter or limit. The dashboard snapshot counts a STAFF exempt row under
+  "allow lists and staff" (it always leaves STAFF rows out) instead of "exempt".
+* **Unchanged:** every decision of the guard, the eligibility gates (precision >= 0.98, 300 human / 50 bot identities,
+  ...), and `signals.clf` (still off by default; nothing switches it on).
+* **Upgrade:** nothing to do. If your gateway returns to another route, set `purchase_routes` in the analyzer config
+  file (`GV_ANALYZER_CONFIG`), e.g. `["payment/*/callback", "payment/*/return"]`. Do not list cart or checkout routes.
 
 ## Meta crawlers verified by their network (2026.12.07)
 
