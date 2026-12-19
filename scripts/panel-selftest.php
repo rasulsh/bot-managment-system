@@ -272,6 +272,16 @@ $cases = array(
 	array('analyzer.dns_canary', 'not a host', false),
 	array('analyzer.path_listing', array('^/category/'), true),
 	array('analyzer.path_listing', array('(unclosed'), false),
+	array('analyzer.purchase_routes', array('checkout/success', 'payment/*/callback', 'order/thanks'), true),
+	array('analyzer.purchase_routes', array(), true),
+	array('analyzer.purchase_routes', array('*'), false),
+	array('analyzer.purchase_routes', array('*/*'), false),
+	array('analyzer.purchase_routes', array('pay*/callback'), false),
+	array('analyzer.purchase_routes', array('index.php?route=checkout/success'), false),
+	array('analyzer.purchase_routes', array('checkout success'), false),
+	array('analyzer.purchase_routes', array('checkout//success'), false),
+	array('analyzer.purchase_routes', 'checkout/success', false),
+	array('analyzer.purchase_routes', array_fill(0, 21, 'a/b'), false),
 	// File-only (Category A): never reachable through the overlay.
 	array('secret', 'x', false),
 	array('holdout_salt', 'x', false),
@@ -6348,6 +6358,48 @@ t_section('2026.11.44 (PR N): classifier gates refuse signals.clf; promotion is 
 		$pl_old = gp_clf_labels(array('clf_labels' => array('positives' => 1, 'needed' => 50, 'human_sources' => array('human' => 2))));
 		t_ok('gp_clf_labels reads the purchased source from the snapshot, and an older snapshot without it reads 0',
 			$pl['human_sources']['purchased'] === 7 && $pl['human_sources_ids']['purchased'] === 2 && $pl_old['human_sources']['purchased'] === 0);
+		// 2026.12.12: the purchase row split by route, so the operator sees which routes match on the shop.
+		$pr = gp_clf_labels(array('clf_labels' => array('positives' => 1, 'needed' => 50, 'human_identities' => 9,
+			'human_sources' => array('purchased' => 12), 'human_sources_ids' => array('purchased' => 9),
+			'purchase_routes_ids' => array('checkout/success' => 7, 'newcheckout/success' => 0, 'payment/*/callback' => 3, '404' => 1, '' => 5),
+			'purchase_routes_sessions' => array('checkout/success' => 9, 'payment/*/callback' => 4, '404' => 1))));
+		t_ok('gp_clf_labels reads the purchase routes in the snapshot\'s order (a numeric route stays text, an empty one is dropped, a missing session count is 0); an older snapshot has none',
+			$pr['purchase_routes'] === array(array('route' => 'checkout/success', 'ids' => 7, 'sessions' => 9), array('route' => 'newcheckout/success', 'ids' => 0, 'sessions' => 0),
+				array('route' => 'payment/*/callback', 'ids' => 3, 'sessions' => 4), array('route' => '404', 'ids' => 1, 'sessions' => 1))
+			&& $pl_old['purchase_routes'] === array() && $pl['purchase_routes'] === array());
+		$clf_labels['purchase_routes'] = array(array('route' => 'checkout/success', 'ids' => 1100, 'sessions' => 4000), array('route' => 'newcheckout/success', 'ids' => 0, 'sessions' => 0),
+			array('route' => 'payment/*/callback', 'ids' => 140, 'sessions' => 330));
+		ob_start(); require __DIR__ . '/../panel/views/models.php'; $html_r = ob_get_clean();
+		$at = strpos($html_r, '<td>Human - completed a purchase</td>');
+		t_ok('Models page: under "completed a purchase", one row per route with its identities and sessions, a route nobody reached included, and the note that a buyer counts under every route it reached',
+			$at !== false && strpos($html_r, 'data-clf-purchase-route="checkout/success"', $at) !== false
+			&& preg_match('#<tr data-clf-purchase-route="checkout/success"><td[^>]*><span class="gp-help">by route:</span> <code class="gp-mono gp-ltr" dir="ltr">checkout/success</code></td><td>1,100</td><td>4,000</td></tr>'
+				. '<tr data-clf-purchase-route="newcheckout/success">.*?<td>0</td><td>0</td></tr><tr data-clf-purchase-route="payment/\\*/callback">.*?<td>140</td><td>330</td></tr><tr><td>Human - your labels</td>#', $html_r) === 1
+			&& strpos($html_r, 'data-clf-routes-note="1"') !== false && strpos($html, 'data-clf-purchase-route') === false && strpos($html, 'data-clf-routes-note') === false);
+		$clf_labels['purchase_routes'] = array(array('route' => '<b>x</b>', 'ids' => 1, 'sessions' => 1));
+		ob_start(); require __DIR__ . '/../panel/views/models.php'; $html_x = ob_get_clean();
+		t_ok('Models page: a route name from the snapshot is escaped', strpos($html_x, '<b>x</b>') === false && strpos($html_x, '&lt;b&gt;x&lt;/b&gt;') !== false);
+		unset($clf_labels['purchase_routes']);
+		// The setting: Settings -> Analyzer, one route pattern per line, saved normalised; the guard reads it back and the analyzer gets it.
+		$s = gp_analyzer_defaults();
+		$set_src = file_get_contents(__DIR__ . '/../panel/views/settings.php');
+		t_ok('purchase routes: a panel setting on the Analyzer tab (default: the success pages and the gateway callback), a one-per-line box with its help text and tooltip',
+			$s['purchase_routes'] === array('checkout/success', 'newcheckout/success', 'payment/*/callback') && gv_overlay_whitelist()['analyzer.purchase_routes'] === array('routes')
+			&& strpos($set_src, "'analyzer.clf_max_identity_share', 'analyzer.purchase_routes',") !== false
+			&& gp_t('help_analyzer_purchase_routes') === "Routes that prove a placed order. Add your checkout's success route if it differs."
+			&& gp_t('lbl_analyzer_purchase_routes') !== 'lbl_analyzer_purchase_routes' && stripos(gp_t('tip_set_analyzer_purchase_routes'), 'what it does') !== false
+			&& stripos(gp_t('tip_set_analyzer_purchase_routes'), 'safe value') !== false && stripos(gp_t('tip_set_analyzer_purchase_routes'), 'risk') !== false
+			&& strpos(gp_t('tip_set_analyzer_purchase_routes'), 'checkout step earlier in the label window') !== false
+			&& gp_settings_field_text('analyzer.purchase_routes', $s['purchase_routes']) === "checkout/success\nnewcheckout/success\npayment/*/callback"
+			&& gp_settings_parse_field('routes', "checkout/success\r\n\r\n /order/thanks/ \n")[1] === array('checkout/success', '/order/thanks/'));
+		t_ok('purchase routes: a bad pattern is refused by name with a message that says how to write one',
+			gp_overlay_msg('bad_route', 'analyzer.purchase_routes') === gp_t('verr_bad_route') && strpos(gp_t('verr_bad_route'), 'route=') !== false
+			&& gp_config_save(array('analyzer.purchase_routes' => array('checkout/success', '*')), 'tester', '203.0.113.9')['errors']['analyzer.purchase_routes'] === 'bad_route');
+		$pr_save = gp_config_save(array('analyzer.purchase_routes' => array('checkout/success', '/payment/*/callback/', 'order/thanks', 'order/thanks', '%D8%B3%D9%84%D8%A7%D9%85')), 'tester', '203.0.113.9');
+		$pr_now = gv_cfg_load()['analyzer']['purchase_routes'] ?? null;
+		t_ok('purchase routes: a custom route added in the panel is saved normalised (outer slashes off, each once, decoded) and the guard reads it back for the analyzer',
+			$pr_save['ok'] === true && $pr_now === array('checkout/success', 'payment/*/callback', 'order/thanks', "\u{0633}\u{0644}\u{0627}\u{0645}")
+			&& gp_effective_config()['analyzer']['purchase_routes'] === $pr_now);
 		t_ok('Models page: confusion matrix of the test identities, the human FPR with its 95 % upper bound, marked meaningless', strpos($html, 'data-clf-confusion="1"') !== false
 			&& strpos($html, 'data-fpr-meaningless="1"') !== false && strpos($html, '77.6') !== false);
 		t_ok('Models page: the gates line by line and the behaviour-only model next to the full one', strpos($html, 'data-clf-gates="1"') !== false && strpos($html, gp_t('mdl_behaviour_only')) !== false);

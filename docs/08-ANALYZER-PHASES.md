@@ -261,14 +261,32 @@ A positive must be independent of the guard's own decisions (see `analyzer/label
    allowed. The identity is a device id or an address. The usual way: run a scraper you control against a staging copy, then list its device ids / addresses as `1`. Ground truth wins over every inferred label.
 
 Humans are labelled only on strong evidence, from two inferred sources (plus the operator's ground truth). **Solved the check, came back, browsed:** solved the handshake, browsed at least 20 s,
-came back more than once, never looked like a script library. **Completed a purchase** (2026.12.09, source `purchased`): the identity's browser navigated (a GET page view, `nav` 1) to a route
-in `purchase_routes` (analyzer config file; default `payment/*/callback`, `*` = one route segment), the page the payment gateway sends the customer back to. One visit is enough: the
-2-session / 20 s rule does not apply, which is what lets one-page customers stop looking like bots. Cart and checkout-form routes (`checkout/cart*`, `newcheckout/*`, the confirm click
-`newcheckout/payment/confirm`) never count, because bots reach them. The route is read from the logged query (`?route=...` on the front controller). Gateway callbacks are usually in
-`exempt_params`; since 2026.12.09 an exempt row carries the `tok` / `dev` of the visitor's token or observe cookie (log only, nothing is decided on it), so the callback is tied to the
-customer's device. The token cookie is `SameSite=Lax`: it rides on the browser's return navigation and never on a gateway's server-to-server call. An identity without a device (an
-address + User-Agent) counts only if it also has a non-exempt row (it browsed the shop itself). Never labelled: an identity with any `STAFF` row (an operator's order; since 2026.12.09
-an exempt row of a staff browser carries `STAFF` too), a scripted client, and any identity with a bot label (honeypot, refuted claim, ground truth `1`), whichever it bought.
+came back more than once, never looked like a script library. **Completed a purchase** (2026.12.09, source `purchased`; the order success pages since 2026.12.12): the identity's browser navigated (a GET page view,
+`nav` 1) to a route in **Settings -> Analyzer -> Purchase routes** (`analyzer.purchase_routes`, one route pattern per line, `*` = one whole route segment). The default is
+`checkout/success`, `newcheckout/success` and `payment/*/callback`: the order success page, which every placed order reaches whatever it was paid with, and the page a payment
+gateway sends the customer back to. In OpenCart 2.0.3.1 every built-in payment method ends on `checkout/success`: bank transfer, cheque, cash on delivery and free checkout through
+their confirm step (an XHR, which does not count by itself), the gateways through their return URL; `newcheckout/success` is the same page of the one-page checkout module. So an
+order paid without an online gateway (bank transfer, cheque, COD, crypto, free checkout) is a label too; `payment/*/callback` alone only ever saw the gateway orders. OpenCart's
+other `*/success` pages are not orders and are not listed: `account/success` and `affiliate/success` (an account was created) and `account/voucher/success` (a gift certificate
+was put in the cart). Add your checkout's own success route if it differs. **A success page needs an earlier checkout step:** OpenCart renders
+`checkout/success` without an order, so a client can open it directly. A success route (every purchase route except a gateway return under `payment/`) counts only
+when the same identity reached a checkout step **earlier in the same label window**: any request to a `checkout/...`, `newcheckout/...` or `payment/...` route (two
+segments or more), a page view or an XHR, exempt rows included (they carry `dev` since 2026.12.09). A success route itself is never a step, so reloading the success
+page, or fetching it as an XHR first, proves nothing. A gateway return (`payment/*/callback`, or any pattern you add under `payment/`) is itself a payment step and counts
+on its own, as in 2026.12.09. The steps are matched by route (`?route=`, `_route_`, path), so a checkout whose steps live under other routes never makes its success
+page count; with `log_sample.exempt` below 1 some exempt `payment/...` steps are not logged, but the cart and checkout pages still are. One visit is enough: the 2-session / 20 s rule does not apply, which is what lets one-page customers
+stop looking like bots. Cart and checkout-form routes (`checkout/cart*`, `checkout/checkout`, `newcheckout/*` but its success page, the confirm click `newcheckout/payment/confirm`)
+never count, because bots reach them: never list them. A row's route is read from the logged query (`?route=...` on the front controller), from its `_route_` and from the request
+path (percent-decoded, without its slashes): a shop with SEO URLs rewrites `/<path>` to `index.php?_route_=<path>`, so a friendly success page is matched by its path
+(`order-complete` for `/order-complete`). Gateway callbacks are usually in `exempt_params`; since 2026.12.09 an exempt row carries the `tok` / `dev` of the visitor's token or
+observe cookie (log only, nothing is decided on it), so the callback is tied to the customer's device. The token cookie is `SameSite=Lax`: it rides on the browser's return
+navigation and never on a gateway's server-to-server call. An identity without a device (an address + User-Agent) counts only if it also has a row that is neither exempt nor itself
+a purchase proof (it browsed the shop itself; since 2026.12.12, because the success page is a gated page, a client that fetched only that page does not count). Never labelled: an
+identity with any `STAFF` row (an operator's order; since 2026.12.09 an exempt row of a staff browser carries `STAFF` too), a scripted client, and any identity with a bot label
+(honeypot, refuted claim, ground truth `1`), whichever it bought. The Models card splits the purchase row by route ("by route: `checkout/success`" with its identities and
+sessions, a route nobody reached shows 0), so you can see which routes match on your shop; a buyer that reached the gateway callback and then the success page counts under both,
+so the routes can add up to more than the purchase row. `purchase_routes` in the analyzer config file (`GV_ANALYZER_CONFIG`) is ignored since 2026.12.12, with a warning on
+the nightly job.
 A quiet site may show humans before it shows positives. **Operator ground truth `identity,0` is a human whatever else**, with no handshake needed: on an install in monitor mode, where nobody solves the check, it is the way to
 get human labels (with observe tokens on, list device ids). The Models page counts every label twice: in **identities** (the unit of the 2026.11.44 gates: 300 human and 50 bot
 identities, no identity above 10 % of the bot sessions, at least 2 bot label sources) and in **sessions** (the unit of `clf_min_positive`). Lowering `clf_min_positive` makes the first classifier cheaper and worse; leaving the signal off

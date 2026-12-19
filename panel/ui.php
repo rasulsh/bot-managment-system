@@ -127,16 +127,26 @@ function gp_clf_labels_html($l) {
 			array(gp_t('mdl_lbl_bot') . ' - ' . gp_t('mdl_src_truth'), $l['sources_ids']['ground_truth'], $l['sources']['ground_truth']),
 			array(gp_t('mdl_lbl_bot'), $l['positive_ids'], $l['positives']),
 			array(gp_t('mdl_lbl_human') . ' - ' . gp_t('mdl_src_handshake'), $l['human_sources_ids']['human'], $l['human_sources']['human']),
-			array(gp_t('mdl_lbl_human') . ' - ' . gp_t('mdl_src_purchased'), $l['human_sources_ids']['purchased'] ?? 0, $l['human_sources']['purchased'] ?? 0),
+			array(gp_t('mdl_lbl_human') . ' - ' . gp_t('mdl_src_purchased'), $l['human_sources_ids']['purchased'] ?? 0, $l['human_sources']['purchased'] ?? 0, 'purchased'),
 			array(gp_t('mdl_lbl_human') . ' - ' . gp_t('mdl_src_truth'), $l['human_sources_ids']['ground_truth'], $l['human_sources']['ground_truth']),
 			array(gp_t('mdl_lbl_human'), $l['human_ids'], $l['humans']),
 		);
 		$h .= '<table class="gp-table" data-clf-label-table="1"><thead><tr><th>' . gp_e(gp_t('mdl_lbl_class')) . '</th><th>' . gp_e(gp_t('mdl_lbl_ids'))
 			. '</th><th>' . gp_e(gp_t('mdl_lbl_sessions')) . '</th></tr></thead><tbody>';
+		$routes = isset($l['purchase_routes']) && is_array($l['purchase_routes']) ? $l['purchase_routes'] : array();
 		foreach ($rows as $r) {
 			$h .= '<tr><td>' . gp_e($r[0]) . '</td><td>' . gp_e(gp_num($r[1])) . '</td><td>' . gp_e(gp_num($r[2])) . '</td></tr>';
+			// 2026.12.12: under "completed a purchase", one row per purchase route ("checkout/success: N identities"), so the operator
+			// sees which routes match on the shop. A route nobody reached shows 0.
+			if (($r[3] ?? '') === 'purchased') {
+				foreach ($routes as $rt) {
+					$h .= '<tr data-clf-purchase-route="' . gp_e($rt['route']) . '"><td style="padding-inline-start:1.5rem"><span class="gp-help">' . gp_e(gp_t('mdl_src_route'))
+						. '</span> <code class="gp-mono gp-ltr" dir="ltr">' . gp_e($rt['route']) . '</code></td><td>' . gp_e(gp_num($rt['ids'])) . '</td><td>' . gp_e(gp_num($rt['sessions'])) . '</td></tr>';
+				}
+			}
 		}
 		$h .= '</tbody></table>';
+		if ($routes) { $h .= '<p class="gp-help" data-clf-routes-note="1">' . gp_e(gp_t('mdl_routes_note')) . '</p>'; }
 	}
 	return $h;
 }

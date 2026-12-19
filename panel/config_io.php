@@ -316,7 +316,8 @@ function gp_analyzer_defaults() {
 		'botv_ttl' => 86400, 'botbad_ttl' => 3600, 'dns_canary' => 'www.google.com', 'ml_min_train' => 200,
 		'contamination' => 0.05, 'clf_min_positive' => 50, 'clf_target_precision' => 0.98,
 		'clf_min_human_ids' => 300, 'clf_min_bot_ids' => 50, 'clf_max_identity_share' => 0.1,
-		'path_listing' => array(), 'path_detail' => array(), 'report_days' => 7, 'report_top_n' => 20,
+		'path_listing' => array(), 'path_detail' => array(), 'purchase_routes' => array('checkout/success', 'newcheckout/success', 'payment/*/callback'),
+		'report_days' => 7, 'report_top_n' => 20,
 		'challenge_success_target' => 0.95, 'snapshot_days' => 1, 'job_ttl' => 86400, 'worker_max_jobs' => 4,
 		'interval_verify' => 10, 'interval_worker' => 1, 'interval_snapshot' => 15, 'interval_nightly' => 1440, 'interval_logrotate' => 1440,
 		'interval_train' => 10080, 'interval_train_clf' => 10080, 'interval_geo' => 43200, 'interval_feeds' => 1440, 'interval_report' => 10080);
@@ -877,7 +878,7 @@ function gp_settings_field_text($key, $value) {
 		if (is_array($value)) { foreach ($value as $n => $list) { $lines[] = $n . ': ' . implode(', ', (array)$list); } }
 		return implode("\n", $lines);
 	}
-	if (in_array($type, array('paths', 'exactpaths', 'bots', 'cidrs4', 'regexes', 'ips', 'names'), true)) {
+	if (in_array($type, array('paths', 'exactpaths', 'bots', 'cidrs4', 'routes', 'regexes', 'ips', 'names'), true)) {
 		return is_array($value) ? implode("\n", $value) : (is_scalar($value) ? (string)$value : '');
 	}
 	if (is_bool($value)) { return $value ? '1' : '0'; }
@@ -900,7 +901,7 @@ function gp_settings_parse_field($type, $raw) {
 			$raw = trim($raw);
 			if ($raw === '') { return array(false, null, array()); }
 			return array(true, is_numeric($raw) ? (float)$raw : $raw, array());
-		case 'paths': case 'exactpaths': case 'bots': case 'cidrs4': case 'regexes': case 'ips': case 'names':
+		case 'paths': case 'exactpaths': case 'bots': case 'cidrs4': case 'routes': case 'regexes': case 'ips': case 'names':
 			return array(true, gp_lines_to_list($raw), array());
 		case 'params': case 'suffixes':
 			$bad = array();

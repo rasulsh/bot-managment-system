@@ -559,6 +559,7 @@ function gv_overlay_whitelist() {
 		'analyzer.clf_max_identity_share' => array('float', 0.01, 1.0),
 		'analyzer.path_listing'     => array('regexes'),
 		'analyzer.path_detail'      => array('regexes'),
+		'analyzer.purchase_routes'  => array('routes'),          // 2026.12.12: routes that prove a placed order (analyzer label 'purchased')
 		'analyzer.report_days'      => array('int', 1, 90),
 		'analyzer.report_top_n'     => array('int', 1, 200),
 		'analyzer.challenge_success_target' => array('float', 0.5, 1.0),
@@ -761,6 +762,30 @@ function gv_overlay_validate($key, $value) {
 			return array(false, 'bad_host');
 		}
 		return array(true, strtolower($value));
+	}
+	if ($type === 'routes') {
+		// Route patterns the analyzer matches against a page view's ?route=, _route_ and path (analyzer/labels.py), '*' = one whole
+		// segment. Stored as clean_routes() there normalises them: percent-decoded, without outer slashes, each once. Refused: an empty
+		// segment, a '*' inside a segment, a pattern of '*' only (it would match every page of that depth), white space, a control
+		// character, a '%' left after decoding (so a stored value decodes to itself) and ? # & = (a query, not a route).
+		if (!is_array($value) || gv_is_assoc($value)) { return array(false, 'not_list'); }
+		if (count($value) > 20) { return array(false, 'too_many'); }
+		$out = array();
+		foreach ($value as $route) {
+			$err = gv_overlay_text_ok($route, 200);
+			if ($err !== '') { return array(false, $err); }
+			$route = trim(rawurldecode(trim($route)), '/');
+			if ($route === '' || !preg_match('//u', $route) || preg_match('/[\p{Cc}\p{Z}%?#&=]/u', $route)) { return array(false, 'bad_route'); }
+			$segs = explode('/', $route);
+			$literal = false;
+			foreach ($segs as $seg) {
+				if ($seg === '' || ($seg !== '*' && strpos($seg, '*') !== false)) { return array(false, 'bad_route'); }
+				if ($seg !== '*') { $literal = true; }
+			}
+			if (!$literal) { return array(false, 'bad_route'); }
+			if (!in_array($route, $out, true)) { $out[] = $route; }
+		}
+		return array(true, $out);
 	}
 	if ($type === 'regexes') {
 		// Python reads these (re module). Only checked here for size and for
