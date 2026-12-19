@@ -2,6 +2,39 @@
 
 What changed in each release and what to do about it. Newest first.
 
+## Link previews are never fake crawler claims (2026.12.14)
+
+* **What changed:** a `known_bots` name that is also in `preview_bots` (in the shipped config: `facebookexternalhit`) is
+  a crawler only when its in-band network check passes. When the check refutes it (`bot_asns`: the address is in another
+  AS; `bot_ranges`: the address is outside the published list), the request is handled exactly as a link preview, as
+  before 2026.12.07: `act` `allow_preview` on the site-wide `limits.preview` budget of its name, then like any other
+  client. It gets no verdict (`botv` stays empty), no `BOT_FAKE`, no +35 and no new reason code; the row's `bot` field is
+  the preview name when the preview pass is given. From AS32934 it is still a verified crawler (`allow_bot`, `botv` `ok`);
+  without the ASN database it is a link preview as since 2026.12.07 (`BOT_ASN_UNKNOWN` on the row). A known bot that is
+  **not** in `preview_bots` (`meta-webindexer`, `facebookcatalog`, `meta-externalads`, the AI crawlers) is refuted as
+  before (`botv` `bad`, `BOT_FAKE`).
+* **Dashboard:** a link-preview pass (`allow_preview`) is now a bot signal: it is counted as a bot **let through**
+  (summary, *From bots*, *People and bots per hour*, *Where requests come from*) and in *Biggest bots today* under its
+  preview name (`facebookexternalhit`, `TelegramBot`, `WhatsApp`, ...; from the row's `bot` field), not as a fake claim
+  and not under a name taken from its User-Agent ("Facebot"). Before, a link-preview pass counted as a person, so every
+  install sees its bot share go up by its link previews. A request past the preview budget that only gets the browser
+  check stays unverified, as before.
+* **Why:** after 2026.12.07, requests from more than 1,000 Iranian mobile and home addresses a day whose User-Agent
+  contains `facebookexternalhit` were logged as `BOT_FAKE` (+35) and got the browser check. They are the Instagram and
+  Facebook apps prefetching a shared link on the phone, from the visitor's own network, not Meta's crawler; before
+  2026.12.07 they were `allow_preview`.
+* **Unchanged:** the shipped `known_bots` keeps `facebookexternalhit` (safe there only with this fix), and the shipped
+  `preview_bots` keeps it too; both are needed. Google and Bing (reverse DNS) are unchanged: only the in-band
+  network checks (`bot_asns`, `bot_ranges`) hand a refuted preview name to the link-preview step.
+* **Upgrade:** an install that removed `facebookexternalhit` from `known_bots` as a workaround (production did) can add it
+  back after this update (Settings -> Bots and verification -> Known bots), so Meta's real link-preview crawler from AS32934 is a verified
+  crawler again instead of drawing on the preview budget. Keep it in *Link-preview services* as well.
+* **Data logged before the update:** rows written by 2026.12.07 to 2026.12.13 still carry `botv` `bad` and `BOT_FAKE` for
+  these requests. The dashboard shows them as stopped fake claims until they leave its window, and the bot model's labels
+  count a session with such a row as a bot (*refuted crawler claim*) until it leaves the nightly job's window
+  (`analyzer.window_days`, 7 days by default). Do not promote a classifier candidate trained before then without looking at
+  its *refuted crawler claim* label count.
+
 ## AI crawlers verified by their published IP ranges (2026.12.10)
 
 * **What changed:** a new config key `bot_ranges` (name => URL) marks known bots that are verified by the IP range list

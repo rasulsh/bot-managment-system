@@ -239,8 +239,16 @@ connection, and then skips Redis for `breaker_ttl` (5 s).
 - Meta's crawlers (`bot_asns`, AS32934; 2026.12.07) are verified in the request path by
   the ASN database instead: from AS32934 they pass (`botv` ok), from any other AS the
   claim is refuted (`botv` bad, `BOT_FAKE`), and without `geo/asn.bin` they get no
-  crawler pass at all (`BOT_ASN_UNKNOWN`; `facebookexternalhit` keeps its link-preview
-  budget). Meta's AI-training crawler `meta-externalagent` is not a known bot.
+  crawler pass at all (`BOT_ASN_UNKNOWN`). Meta's AI-training crawler `meta-externalagent`
+  is not a known bot.
+- A name in both `known_bots` and `preview_bots` (`facebookexternalhit`, 2026.12.14) is a
+  crawler only when its network check passes. From any other network (the Instagram and
+  Facebook apps prefetch a shared link on the visitor's phone with that User-Agent), or
+  without `geo/asn.bin`, it is a link preview: the site-wide `limits.preview` budget of its
+  name, then like any other client, never `BOT_FAKE`. So the preview budget is shared by
+  every phone that prefetches a link and is used up quickly on a busy day; past it those
+  requests get the browser check like any visitor without a token, as before 2026.12.07.
+  A scraper that borrows the User-Agent shares the same budget, as for any preview name.
 - OpenAI, Perplexity and Anthropic crawlers (`bot_ranges`, 2026.12.10) are verified in the
   request path by the IP range list their operator publishes, downloaded by an auto-updated
   list (destination Crawler ranges) or pasted there by hand. Inside the list they pass (`botv`

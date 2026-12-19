@@ -449,7 +449,7 @@ panel) — it takes effect on their next request.
 | `exempt_paths` | URI prefixes the guard never touches | add payment/cron/webhook/admin paths |
 | `exempt_params` | query param → value-prefix exemptions | e.g. `route => ['payment/','api/']` |
 | `known_bots` | lowercase UA substrings given the fast pass | Google and Bing crawler families; Meta's `meta-webindexer`, `facebookexternalhit`, `facebookcatalog`, `meta-externalads` (not `meta-externalagent`) |
-| `bot_asns` | known bots verified by the AS they crawl from (in the request path, `geo/asn.bin`) instead of reverse DNS; no ASN database = no pass | the four Meta names above → `32934` |
+| `bot_asns` | known bots verified by the AS they crawl from (in the request path, `geo/asn.bin`) instead of reverse DNS; no ASN database = no pass. A name also in `preview_bots` (`facebookexternalhit`) is a link preview from any other AS, never `BOT_FAKE` | the four Meta names above → `32934` |
 | `cdn_ranges` | IPv4 CIDRs whose XFF is trusted | empty unless behind a CDN |
 | `redis` | host, port, socket, username, password, db, prefix, timeout, breaker_ttl | `127.0.0.1:6379`, no auth, db 0, no prefix, 0.05s, 5s |
 | `limits.mint` / `challenge.pow_bits` / `challenge.bind_ip` | token minting cap per address and window, proof-of-work bits, nonce IP binding | 300 / 16 / true |

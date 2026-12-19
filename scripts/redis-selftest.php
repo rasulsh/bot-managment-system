@@ -1120,8 +1120,10 @@ t_ok('Redis down: the crawler pass stays open (documented)', $p['bytes'] === 0 &
 // bot_asns, so the shipped default applies, as on an install whose config.php predates it.
 require_once __DIR__ . '/geo-fixture.php';
 $asn_dir = $T_DIR . '/geo-asn'; @mkdir($asn_dir);
-$a4 = array(gf_cidr4('57.141.0.0/16'), gf_cidr4('173.252.0.0/16'), gf_cidr4('198.51.100.0/24'));
-$a4[0][] = 32934; $a4[1][] = 32934; $a4[2][] = 64500;
+// 2026.12.14: an Iranian mobile network (MCI, AS197207) and a home network (TCI, AS58224) too: the Instagram and Facebook apps prefetch a
+// shared link on the phone with a facebookexternalhit User-Agent, from the visitor's own address.
+$a4 = array(gf_cidr4('2.176.0.0/12'), gf_cidr4('5.112.0.0/12'), gf_cidr4('57.141.0.0/16'), gf_cidr4('173.252.0.0/16'), gf_cidr4('198.51.100.0/24'));
+$a4[0][] = 58224; $a4[1][] = 197207; $a4[2][] = 32934; $a4[3][] = 32934; $a4[4][] = 64500;
 file_put_contents($asn_dir . '/asn.bin', gf_pack(2, $a4, array()));
 $noasn_dir = $T_DIR . '/geo-none'; @mkdir($noasn_dir);
 gv_redis_cmd($cx, array('FLUSHALL'));
@@ -1146,9 +1148,51 @@ t_ok('meta-webindexer from another AS is a fake claim (botv bad, BOT_FAKE) and i
 	&& $row['botv'] === 'bad' && $row['bot'] === 'meta-webindexer' && in_array('BOT_FAKE', $row['rs'], true) && $row['sc'] >= 35);
 $p = t_probe($cfgM, $meta($UA_FB, '173.252.1.3')); $row = t_lastrow($cfgM);
 t_ok('facebookexternalhit from AS32934 passes as a verified crawler', $row['act'] === 'allow_bot' && $row['botv'] === 'ok' && $row['bot'] === 'facebookexternalhit');
+// 2026.12.14: a name that is ALSO in preview_bots is never a fake claim because its network check failed: it is a link preview, exactly
+// as before 2026.12.07 (allow_preview on the site-wide preview budget of its name, no verdict, no BOT_FAKE; past the budget like any client).
+$UA_IG = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_11_1) AppleWebKit/601.2.4 (KHTML, like Gecko) Version/9.0.1 Safari/601.2.4 facebookexternalhit/1.1 Facebot Twitterbot/1.0';
+$fb_link = function ($row, $p) {
+	return $p['bytes'] === 0 && $row['act'] === 'allow_preview' && $row['bot'] === 'facebookexternalhit'
+		&& (string)($row['botv'] ?? '') === '' && !in_array('BOT_FAKE', $row['rs'] ?? array(), true) && (int)($row['sc'] ?? 0) === 0;
+};
+$p = t_probe($cfgM, $meta($UA_FB, '5.112.7.9')); $row = t_lastrow($cfgM);
+t_ok('facebookexternalhit from an Iranian mobile network (MCI, AS197207) is a link preview: allow_preview, no verdict, no BOT_FAKE',
+	$fb_link($row, $p) && ($row['asn'] ?? 0) === 197207);
+t_ok('...it draws on the preview budget of its name, not on the crawler budgets',
+	gv_redis_cmd($cx, array('GET', 'gv:rp:facebookexternalhit')) === '1' && gv_redis_cmd($cx, array('GET', 'gv:rbu:facebookexternalhit')) === null
+	&& gv_redis_cmd($cx, array('GET', 'gv:rb:5.112.7.9')) === null);
+$p = t_probe($cfgM, $meta($UA_IG, '2.180.33.4')); $row = t_lastrow($cfgM);
+t_ok('the same from a home network (TCI, AS58224) with the on-device link-preview User-Agent (facebookexternalhit/1.1 Facebot Twitterbot/1.0)',
+	$fb_link($row, $p) && ($row['asn'] ?? 0) === 58224 && gv_redis_cmd($cx, array('GET', 'gv:rp:facebookexternalhit')) === '2');
+gv_redis_cmd($cx, array('SET', 'gv:botok:198.51.100.8', '1', 'EX', '60'));
 $p = t_probe($cfgM, $meta($UA_FB, '198.51.100.8')); $row = t_lastrow($cfgM);
-t_ok('facebookexternalhit from another AS is a fake claim and gets no preview pass either',
-	in_array($row['act'], array('challenge', '403'), true) && $row['botv'] === 'bad' && in_array('BOT_FAKE', $row['rs'], true));
+t_ok('facebookexternalhit from any other AS is a link preview too, whatever a stored DNS verdict says (no crawler pass from it)', $fb_link($row, $p));
+$p = t_probe($cfgM, $meta($UA_WI, '5.112.7.10')); $row = t_lastrow($cfgM);
+t_ok('meta-webindexer (a known bot NOT in preview_bots) from the same Iranian mobile network is still a fake claim (botv bad, BOT_FAKE, +35)',
+	in_array($row['act'], array('challenge', '403'), true) && $row['botv'] === 'bad' && $row['bot'] === 'meta-webindexer'
+	&& in_array('BOT_FAKE', $row['rs'], true) && $row['sc'] >= 35);
+$cfgMP = $cfgM; $cfgMP['log_dir'] = t_mkdir_log('meta-preview-budget'); $cfgMP['limits']['preview'] = 3;
+gv_redis_cmd($cx, array('DEL', 'gv:rp:facebookexternalhit'));
+$acts = array(); $fakes = 0; $verdicts = 0;
+for ($i = 1; $i <= 5; $i++) {
+	t_probe($cfgMP, $meta($UA_FB, '5.112.8.' . $i)); $row = t_lastrow($cfgMP);
+	$acts[] = $row['act'];
+	if (in_array('BOT_FAKE', $row['rs'] ?? array(), true)) { $fakes++; }
+	if ((string)($row['botv'] ?? '') !== '') { $verdicts++; }
+}
+t_ok('past the preview budget (limits.preview 3) such a request is handled like any other client, never as a fake claim (' . implode(',', $acts) . ')',
+	$acts === array('allow_preview', 'allow_preview', 'allow_preview', 'challenge', 'challenge') && $fakes === 0 && $verdicts === 0
+	&& (string)($row['bot'] ?? '') === '' && (int)$row['sc'] < 35);
+$cfgMS = t_cfg(array(), array('log_dir' => t_mkdir_log('meta-shipped'), 'limits' => array('bot_unverified' => 1000)));
+$cfgMS['known_bots'] = (require __DIR__ . '/../guard/config.php')['known_bots'];
+$cfgMS['preview_bots'] = (require __DIR__ . '/../guard/config.php')['preview_bots'];
+gv_redis_cmd($cx, array('DEL', 'gv:rp:facebookexternalhit'));
+$p = t_probe($cfgMS, $meta($UA_FB, '173.252.1.4')); $row = t_lastrow($cfgMS);
+$ms_ok = $row['act'] === 'allow_bot' && $row['botv'] === 'ok' && $row['bot'] === 'facebookexternalhit';
+$p = t_probe($cfgMS, $meta($UA_FB, '5.112.9.1')); $row = t_lastrow($cfgMS);
+t_ok('the shipped known_bots and preview_bots (facebookexternalhit in both): AS32934 -> allow_bot, an Iranian mobile address -> allow_preview',
+	in_array('facebookexternalhit', $cfgMS['known_bots'], true) && in_array('facebookexternalhit', $cfgMS['preview_bots'], true)
+	&& $ms_ok && $fb_link($row, $p));
 $p = t_probe($cfgM, $meta($UA_AG, '57.141.0.10')); $row = t_lastrow($cfgM);
 t_ok('meta-externalagent (AI training) is not a known bot, even from AS32934: no pass',
 	$p['code'] === 503 && $row['act'] === 'challenge' && (string)($row['bot'] ?? '') === '' && (string)($row['botv'] ?? '') === '');
@@ -1210,6 +1254,22 @@ $p = t_probe($cfgR, $meta($UA_GPT, '2001:db8::5')); $row = t_lastrow($cfgR);
 t_ok('GPTBot from IPv6 while the list holds no IPv6 range is a fake claim', $row['botv'] === 'bad' && in_array('BOT_FAKE', $row['rs'], true));
 $p = t_probe($cfgR, $meta($UA_GPT, '216.73.216.9')); $row = t_lastrow($cfgR);
 t_ok('the list of ANOTHER operator verifies nothing: GPTBot from Anthropic\'s range is a fake claim', $row['bot'] === 'gptbot' && $row['botv'] === 'bad');
+// 2026.12.14: the same rule as for bot_asns. A range-verified name that the operator ALSO lists in preview_bots (here ChatGPT-User, which
+// fetches a page a user shared in a chat) is a link preview when its range check fails, never BOT_FAKE; GPTBot (not in preview_bots) still is.
+$CU_URL = 'https://openai.com/chatgpt-user.json';
+file_put_contents(gv_bot_range_file($CU_URL), "#gv-botrange v1 v6=0
+23.98.142.176/28
+");
+$cfgRP = $cfgR; $cfgRP['log_dir'] = t_mkdir_log('botranges-preview'); $cfgRP['preview_bots'] = array('chatgpt-user');
+$UA_CU = 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; ChatGPT-User/1.0; +https://openai.com/bot';
+$p = t_probe($cfgRP, $meta($UA_CU, '23.98.142.180')); $row = t_lastrow($cfgRP);
+t_ok('ChatGPT-User (also in preview_bots) inside its published range: allow_bot, botv ok', $row['act'] === 'allow_bot' && $row['botv'] === 'ok' && $row['bot'] === 'chatgpt-user');
+$p = t_probe($cfgRP, $meta($UA_CU, '5.112.7.11')); $row = t_lastrow($cfgRP);
+t_ok('...outside it: a link preview (allow_preview, its preview budget), no verdict, no BOT_FAKE',
+	$p['bytes'] === 0 && $row['act'] === 'allow_preview' && $row['bot'] === 'chatgpt-user' && (string)($row['botv'] ?? '') === ''
+	&& !in_array('BOT_FAKE', $row['rs'] ?? array(), true) && gv_redis_cmd($cx, array('GET', 'gv:rp:chatgpt-user')) === '1');
+$p = t_probe($cfgRP, $meta($UA_GPT, '5.112.7.12')); $row = t_lastrow($cfgRP);
+t_ok('...while GPTBot, not in preview_bots, from the same address is still a fake claim', $row['bot'] === 'gptbot' && $row['botv'] === 'bad' && in_array('BOT_FAKE', $row['rs'], true));
 touch(gv_bot_range_file($CB_URL), time() - 10 * 86400);
 $p = t_probe($cfgR, $meta($UA_CB, '216.73.216.5')); $row = t_lastrow($cfgR);
 t_ok('a list last updated 10 days ago (a host that cannot download it) keeps working: allow_bot, botv ok',
