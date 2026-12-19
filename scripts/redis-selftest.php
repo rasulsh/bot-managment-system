@@ -1569,6 +1569,20 @@ t_ok('...and the same crawler over its rate budget (limits.bot 1, rate limit and
 	$pn2['bytes'] === 0 && $rn2['act'] === '429' && $rn2['sh'] === 1 && $rn2['botv'] === 'ok' && $rn2['bot'] === 'googlebot' && $rn2['esc'] >= 10 && $sc_none($rn2) && !isset($rn2['cap']));
 list($pn3, $rn3) = $sc_run($cfgSN, array_merge($sc_gb, array('HTTP_USER_AGENT' => t_nav()['HTTP_USER_AGENT'], 'REMOTE_ADDR' => '203.0.113.81')));
 t_ok('control: a browser with the same headers and score is sent to the CAPTCHA (CAPT_SCORE)', $pn3['code'] === 503 && $sc_has($rn3, 'CAPT_SCORE'));
+// A crawler verified by its operator's range list (bot_ranges, 2026.12.10): without its list it lost the pass (BOT_RANGES_MISSING) and
+// is judged like anyone, score CAPTCHA included; with its list, in range, it is a verified crawler and never sent to it.
+$sc_rld = $T_DIR . '/score-botrange'; @mkdir($sc_rld);
+putenv('GV_LISTS_DIR=' . $sc_rld);
+$cfgSNg = $sc_cfg('scoreng', array('score' => 10, 'score_mode' => 'enforce'), array('known_bots' => array('googlebot', 'gptbot')));
+$sc_gpt = array('HTTP_USER_AGENT' => $UA_GPT, 'HTTP_ACCEPT' => 'text/html', 'HTTP_HOST' => 'x', 'REMOTE_ADDR' => '132.196.86.7');
+list($pr1, $rr1) = $sc_run($cfgSNg, $sc_gpt);
+file_put_contents(gv_bot_range_file($GPT_URL), "#gv-botrange v1 v6=0\n132.196.86.0/24\n");
+list($pr2, $rr2) = $sc_run($cfgSNg, $sc_gpt);
+putenv('GV_LISTS_DIR');
+t_ok('GPTBot without its range list (BOT_RANGES_MISSING, no pass) scoring ' . $rr1['esc'] . ': the CAPTCHA, like anyone (CAPT_SCORE)',
+	$pr1['code'] === 503 && $rr1['bot'] === 'gptbot' && $sc_has($rr1, 'BOT_RANGES_MISSING') && $sc_has($rr1, 'CAPT_SCORE') && ($rr1['cap'] ?? '') === 'show');
+t_ok('...with its list, in range: a verified crawler (allow_bot, botv ok), no CAPTCHA',
+	$pr2['bytes'] === 0 && $rr2['act'] === 'allow_bot' && $rr2['botv'] === 'ok' && $sc_none($rr2));
 $stKeyFile2 = $T_DIR . '/staff2.key.php';
 $stKey2 = str_repeat('ef', 32);
 file_put_contents($stKeyFile2, gv_staff_key_text($stKey2));

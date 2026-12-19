@@ -273,12 +273,19 @@ function gp_replay_scan_day($date, array $baseline, array $candidate, $base_hard
 	}
 }
 
-// A known crawler that still held its pass when the guard decided this row: never sent to the score CAPTCHA. Mirrors
-// analyzer/replay.py row_crawler_pass(). Pure.
+// The reasons the guard logs when it takes a known crawler's pass away (gv_run: each one is followed by $bot = ''). The same list as
+// analyzer/replay.py PASS_LOST_REASONS; a self-test reads guard.php and checks both.
+function gp_replay_pass_lost_reasons() {
+	return array('BOT_UNVERIFIED', 'BOT_ASN_UNKNOWN', 'BOT_RANGES_MISSING');
+}
+
+// A known crawler that still held its pass when the guard decided this row: never sent to the score CAPTCHA. A refuted claim (botv
+// bad) and a row with one of gp_replay_pass_lost_reasons() lost the pass. Mirrors analyzer/replay.py row_crawler_pass(). Pure.
 function gp_replay_crawler_pass(array $row) {
 	if ((string)($row['bot'] ?? '') === '' || (string)($row['botv'] ?? '') === 'bad') { return false; }
 	$rs = (isset($row['rs']) && is_array($row['rs'])) ? $row['rs'] : array();
-	return !in_array('BOT_UNVERIFIED', $rs, true) && !in_array('BOT_ASN_UNKNOWN', $rs, true);
+	foreach (gp_replay_pass_lost_reasons() as $lost) { if (in_array($lost, $rs, true)) { return false; } }
+	return true;
 }
 
 // What the score CAPTCHA (captcha.score) does with one row at effective score $esc: gv_score_captcha on what the guard's own decision

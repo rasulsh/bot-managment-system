@@ -7811,10 +7811,15 @@ t_ok('What-if: never a CAPTCHA-level token, a non-navigation, a POST, an operato
 	&& gp_replay_row_captcha($scp_row(array('bot' => 'googlebot', 'botv' => 'ok')), 80, 60, $scp_cfg, 'enforce') === ''
 	&& gp_replay_row_captcha($scp_row(array('bot' => 'googlebot')), 80, 60, $scp_cfg, 'enforce') === ''
 	&& gp_replay_row_captcha($scp_row(array('bot' => 'googlebot', 'botv' => 'bad')), 80, 60, $scp_cfg, 'enforce') === 'CAPT_SCORE'
+	&& gp_replay_row_captcha($scp_row(array('bot' => 'gptbot', 'rs' => array('BOT_RANGES_MISSING'))), 80, 60, $scp_cfg, 'enforce') === 'CAPT_SCORE'
+	&& gp_replay_row_captcha($scp_row(array('bot' => 'googlebot', 'rs' => array('BOT_UNVERIFIED'))), 80, 60, $scp_cfg, 'enforce') === 'CAPT_SCORE'
 	&& gp_replay_row_captcha($scp_row(array('hold' => 1)), 80, 60, $scp_cfg, 'enforce') === 'SH_CAPT_SCORE');
 t_ok('What-if: with the block active a score over hard_block_score is served (403), not the CAPTCHA; a token-less visitor at the check page gets it',
 	gp_replay_row_captcha($scp_row(array()), 80, 60, array_merge($scp_cfg, array('enforce' => array('block' => true, 'challenge' => true, 'ratelimit' => false))), 'enforce') === ''
 	&& gp_replay_row_captcha($scp_row(array('tok' => 'm', 'act' => 'challenge')), 50, 60, $scp_cfg, 'enforce') === 'CAPT_SCORE');
+preg_match_all("~\\\$st\\['rs'\\]\\[\\] = '([A-Z_]+)';\\s*\\n\\s*\\\$bot = '';~", (string)file_get_contents(__DIR__ . '/../guard/guard.php'), $scp_lost);
+t_ok('What-if: every reason the guard logs when it takes a crawler pass away (' . implode(', ', $scp_lost[1]) . ') is in gp_replay_pass_lost_reasons()',
+	count($scp_lost[1]) >= 3 && !array_diff($scp_lost[1], gp_replay_pass_lost_reasons()));
 $scp_get = $_GET; $scp_srv = $_SERVER['REQUEST_METHOD'] ?? null; $_SERVER['REQUEST_METHOD'] = 'GET';
 $_GET = array('run' => '1', 'captcha_score' => '150');
 $scp_p1 = gp_replay_params_from_request();

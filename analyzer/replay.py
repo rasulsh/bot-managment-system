@@ -125,17 +125,22 @@ def row_served(row, cfg, share_key=''):
     return decision.served(esc, over, gate, tok, cfg['hard_block_score'], ovr, enforce, int(row.get('hold') or 0), page, inside)
 
 
+# The reasons the guard logs when it takes a known crawler's pass away and judges it like anyone else (gv_run: each one is followed by
+# $bot = ''): an unverified claim over the shared budget, a network-verified bot with no ASN answer, a range-verified bot without its
+# range list. panel/replay.php gp_replay_pass_lost_reasons() is the same list; a self-test reads guard.php and checks both.
+PASS_LOST_REASONS = ('BOT_UNVERIFIED', 'BOT_ASN_UNKNOWN', 'BOT_RANGES_MISSING')
+
+
 def row_crawler_pass(row):
     """A known crawler that still held its pass when the guard decided this row (a verified one, or one not refuted yet, that got to
     the decision only over its rate budget or for an enforced rule): the guard never sends it to the score CAPTCHA. A refuted claim
-    (botv bad), an unverified claim over the shared budget (BOT_UNVERIFIED) and a network-verified bot with no ASN answer
-    (BOT_ASN_UNKNOWN) lost the pass and are judged like anyone else."""
+    (botv bad) and a row with one of PASS_LOST_REASONS lost the pass and are judged like anyone else."""
     if not str(row.get('bot') or ''):
         return False
     if str(row.get('botv') or '') == 'bad':
         return False
     rs = row.get('rs') if isinstance(row.get('rs'), list) else []
-    return not any(r in ('BOT_UNVERIFIED', 'BOT_ASN_UNKNOWN') for r in rs)
+    return not any(r in PASS_LOST_REASONS for r in rs)
 
 
 def row_score_captcha(row, cfg, mode=None):

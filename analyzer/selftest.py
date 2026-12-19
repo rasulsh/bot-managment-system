@@ -1108,9 +1108,14 @@ sc_rows = [   # (name, row, answer under sc_cfg)
     ('a refuted crawler claim (botv bad): judged like anyone', row(1.0, sc=85, act='challenge', bot='googlebot', botv='bad', rs=['BOT_FAKE']), 'CAPT_SCORE'),
     ('an unverified claim over the shared budget (BOT_UNVERIFIED)', row(1.0, sc=50, act='challenge', bot='googlebot', rs=['BOT_UNVERIFIED']), 'CAPT_SCORE'),
     ('a network-verified bot without an ASN answer (BOT_ASN_UNKNOWN)', row(1.0, sc=50, act='challenge', bot='meta-webindexer', rs=['BOT_ASN_UNKNOWN']), 'CAPT_SCORE'),
+    ('a range-verified bot without its range list (BOT_RANGES_MISSING)', row(1.0, sc=50, act='challenge', bot='gptbot', rs=['BOT_RANGES_MISSING']), 'CAPT_SCORE'),
 ]
 for sc_name, sc_row, sc_want in sc_rows:
     ok('row_score_captcha: %s -> %r' % (sc_name, sc_want), replay_mod.row_score_captcha(sc_row, sc_cfg) == sc_want)
+sc_guard_src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'guard', 'guard.php')).read()
+sc_lost = set(re.findall(r"\$st\['rs'\]\[\] = '([A-Z_]+)';\s*\n\s*\$bot = '';", sc_guard_src))
+ok('every reason the guard logs when it takes a crawler pass away (%s) is in replay.PASS_LOST_REASONS' % ', '.join(sorted(sc_lost)),
+   len(sc_lost) >= 3 and sc_lost <= set(replay_mod.PASS_LOST_REASONS))
 ok('row_score_captcha: log mode marks the same rows (SH_CAPT_SCORE), threshold 0 marks none',
    [replay_mod.row_score_captcha(r, dict(sc_cfg, captcha_score_mode='log')) for _, r, w in sc_rows] == [('SH_CAPT_SCORE' if w else '') for _, r, w in sc_rows]
    and all(replay_mod.row_score_captcha(r, dict(sc_cfg, captcha_score=0)) == '' for _, r, _w in sc_rows))
@@ -1124,7 +1129,7 @@ ok('row_score_captcha: an ml verdict counts only with signals.ml on (ml 100 at w
 sc_r = replay_mod.replay_rows([r for _, r, _w in sc_rows], dict(sc_cfg, captcha_score=0), sc_cfg)
 ok('replay_rows: the CAPTCHA counts per decision (off in the baseline, 40 in the candidate; enforce view, the holdout never)',
    sum(sc_r['captcha_baseline'].values()) == 0 and sum(sc_r['captcha_candidate'].values()) == sum(1 for _, _r, w in sc_rows if w == 'CAPT_SCORE')
-   and sc_r['captcha_candidate']['403'] == 2 and sc_r['captcha_candidate']['allow'] == 1 and sc_r['captcha_candidate']['challenge'] == 3)
+   and sc_r['captcha_candidate']['403'] == 2 and sc_r['captcha_candidate']['allow'] == 1 and sc_r['captcha_candidate']['challenge'] == 4)
 sc_rep_txt = replay_mod.format_report(sc_r, dict(sc_cfg, captcha_score=0), sc_cfg, {'captcha.score': 40}, 'threshold', 'guard')
 sc_hdr = [ln for ln in sc_rep_txt.split('\n') if ln.startswith('decision ')]
 ok('the report has a CAPTCHA column and says what it counts', len(sc_hdr) == 1 and sc_hdr[0].rstrip().endswith('CAPTCHA')
@@ -1512,6 +1517,8 @@ for i in range(120):
         r['rs'] = ['BOT_UNVERIFIED']
     elif r['bot'] and i % 3 == 1:
         r['rs'] = ['BOT_ASN_UNKNOWN']
+    elif r['bot'] and i % 3 == 2:
+        r['rs'] = ['BOT_RANGES_MISSING']
     if i % 4:
         r['gate'] = 0 if (i % 10 == 4 or i % 11 == 0) else 1
     rpc_rows.append(r)
