@@ -563,6 +563,7 @@ switch ($gp_route) {
 					if ($do === 'feed_delete') { $r = gp_feed_delete($fid, $gp_user, $gp_ip); $r[0] && ($sec_override = 'feeds-list'); }
 					elseif ($do === 'feed_accept_cap') { $r = gp_feed_accept_cap($fid, $gp_user, $gp_ip); }
 					elseif ($do === 'feed_discard_hold') { $r = gp_feed_discard_hold($fid, $gp_user, $gp_ip); }
+					elseif ($do === 'feed_manual') { $r = gp_feed_manual($fid, $_POST['text'] ?? '', isset($_FILES['file']) && is_array($_FILES['file']) ? $_FILES['file'] : null, $gp_user, $gp_ip); }
 					elseif ($do === 'feed_update' || $do === 'feed_accept_hold') {
 						$sr = gp_feed_sync($fid, $gp_user, $gp_ip, $do === 'feed_accept_hold' ? array('accept_hold' => true) : array());
 						if ($sr['ok']) {

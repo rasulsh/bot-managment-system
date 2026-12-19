@@ -13,7 +13,7 @@ A request WOULD ACT when one of these is true (each is something the operator ca
   * the rate limit was over and not enforced (act 429, shadow), or a proof-of-work / nonce / mint rejection that monitor mode let through;
   * the score reached hard_block_score and the block was not enforced (act 403, shadow), unless the holdout suppressed it (hold = 1: the
     holdout is never enforced against, so it would not act even with every switch on);
-  * the score reached captcha.score in log mode (SH_CAPT_SCORE, 2026.12.10, whatever act and sh say), again unless hold = 1.
+  * the score reached captcha.score in log mode (SH_CAPT_SCORE, 2026.12.11, whatever act and sh say), again unless hold = 1.
 The built-in "no token yet" challenge (act challenge, shadow, nothing else on the row) is NOT counted as would-act, and neither is the same
 challenge outside the challenge share (SH_CANARY alone, 2026.12.01; with SH_CAPT_ESC it counts). It is counted
 separately (`no_token`): it is what the first request of every visitor looks like, once per visitor in real enforcement.
@@ -153,7 +153,7 @@ def would_act(row, acts=None):
 BOT_ACTS = ('403', '404_hp', '429', 'mint_limited', 'nonce_bad', 'nonce_replay', 'pow_bad', 'allow_bot')
 BOT_CAPS = ('show', 'esc', 'wrong', 'fail', 'inv', 'exp')
 # CHAL_IGNORED / SH_CHAL_IGNORED (2026.12.04): more than challenge.ignored_max check pages served to one address + User-Agent, none solved.
-# CAPT_SCORE / SH_CAPT_SCORE (2026.12.10): the effective score reached captcha.score (served, or only logged in log mode / the holdout).
+# CAPT_SCORE / SH_CAPT_SCORE (2026.12.11): the effective score reached captcha.score (served, or only logged in log mode / the holdout).
 BOT_REASONS = ('CAPT_ESC', 'SH_CAPT_ESC', 'BOT_FAKE', 'CHAL_IGNORED', 'SH_CHAL_IGNORED', 'CAPT_SCORE', 'SH_CAPT_SCORE')
 
 

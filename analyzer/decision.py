@@ -85,7 +85,7 @@ def served(esc, over, gate, tok, hard_block_score, ovr, enforce, hold, page, sha
 
 
 def score_captcha(esc, served_act, nav, tl, cap_ok, hold, crawler, threshold, mode):
-    """Mirror of gv_score_captcha (captcha.score, 2026.12.10): 'CAPT_SCORE', 'SH_CAPT_SCORE' or ''.
+    """Mirror of gv_score_captcha (captcha.score, 2026.12.11): 'CAPT_SCORE', 'SH_CAPT_SCORE' or ''.
 
     served_act is what the guard is about to serve ('allow', 'challenge', '403', '429', 'captcha'); only an allow or a browser
     check can become the CAPTCHA. nav is a gated page navigation, tl the token level ('c' = a CAPTCHA-level token), cap_ok whether

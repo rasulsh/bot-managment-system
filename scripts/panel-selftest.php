@@ -3581,6 +3581,118 @@ $big = gp_feed_sync('big', 'admin', '');
 t_ok('cdn: more than 100 ranges in total cannot be applied (the cidrs4 limit): a failure, nothing written', !$big['ok'] && $big['error'] === 'cdn_too_many' && !is_file(gp_feed_src_path('big')));
 gp_feed_delete('big', 'admin', '');
 
+// destination bot (2026.12.10): a crawler operator's published range list, read by the guard to verify its known bots (bot_ranges)
+$bot_url = 'https://claude.com/crawling/bots.json';
+$bot_body = json_encode(array('creationTime' => '2026-12-08T00:00:00Z', 'prefixes' => array(array('ipv4Prefix' => '216.73.216.0/22'), array('ipv4Prefix' => '34.162.230.222/32'),
+	array('ipv4Prefix' => '7.0.0.0/8'), array('ipv6Prefix' => '2600:1f00::/40'))));
+$GLOBALS['gp_feed_transport'] = function () use (&$bot_body) { return array(200, '', $bot_body, ''); };
+$bcfg = array('known_bots' => array('googlebot', 'claudebot', 'claude-user', 'gptbot'), 'bot_ranges' => gv_cfg_load()['bot_ranges']);
+$bh0 = gp_bot_ranges_health($bcfg, array());
+t_ok('bot: the presets name every operator list of the guard\'s bot_ranges defaults (destination bot, format google)', (function () {
+	$urls = array(); foreach (gp_feed_presets() as $p) { if ($p['dest'] === 'bot' && $p['format'] === 'google') { $urls[] = $p['url']; } }
+	return !array_diff(array_unique(array_values(gv_cfg_load()['bot_ranges'])), $urls) && count(gv_cfg_load()['bot_ranges']) === 8; })());
+t_ok('bot: every preset is a valid auto-updated list as it stands (name length, URL, format, destination)', !array_filter(gp_feed_presets(), function ($p) {
+	return !gp_feed_validate(array_merge(gp_feed_blank(), $p, array('id' => 'x')))[0]; }));
+t_ok('bot: Health warns when a known bot\'s list has no auto-updated list (one warning per URL, naming the bots), linking to the IP lists page',
+	count($bh0) === 2 && $bh0[0]['state'] === 'nofeed' && $bh0[0]['bots'] === array('claudebot', 'claude-user')
+	&& ($al_b = array_values(array_filter(gp_health_alerts(array('bot_ranges' => $bh0)), function ($x) { return strpos($x['id'], 'bot_ranges_') === 0; })))
+	&& count($al_b) === 2 && $al_b[0]['key'] === 'al_bot_ranges_nofeed' && $al_b[0]['link'] === 'iplists' && strpos($al_b[0]['detail'], 'claudebot, claude-user') === 0 && gp_t('al_bot_ranges_nofeed') !== 'al_bot_ranges_nofeed');
+$bs = gp_feed_save(array('name' => 'Anthropic crawlers', 'url' => $bot_url, 'dest' => 'bot', 'format' => 'google', 'schedule' => 'daily', 'enabled' => '1'), 'admin', '');
+$bid = gp_feeds_state()['feeds'][count(gp_feeds_state()['feeds']) - 1]['id'];
+$bh1 = gp_bot_ranges_health($bcfg);
+t_ok('bot: an enabled list never downloaded is "missing" on the Health page, and the guard fails closed', $bs['ok'] && $bh1[0]['state'] === 'missing' && gv_bot_range_verdict('216.73.216.5', $bot_url) === '');
+$bsy = gp_feed_sync($bid, 'admin', '');
+$bst = gp_feed_find(gp_feeds_state()['feeds'], $bid)['st'];
+t_ok('bot: the update writes the range file the guard reads (header, IPv4 only, the /8 held by the cap), and touches no allow list, cdn range or IP list',
+	$bsy['ok'] && gp_feed_bot_read($bot_url) === array('34.162.230.222', '216.73.216.0/22') && $bst['cap_held'] === 1 && $bst['v6'] === 1
+	&& strpos((string)file_get_contents(gv_bot_range_file($bot_url)), '#gv-botrange v1 v6=1') === 0
+	&& gp_ipl_find(gp_iplists_state()['lists'], gp_feed_list_id($bid)) === null && !is_file(gp_feed_src_path($bid)));
+t_ok('bot: in range -> ok, out of range -> bad, IPv6 while the list had IPv6 ranges -> cannot tell (fail closed); Health is quiet for that URL',
+	gv_bot_range_verdict('216.73.217.1', $bot_url) === 'ok' && gv_bot_range_verdict('3.5.5.5', $bot_url) === 'bad' && gv_bot_range_verdict('7.1.1.1', $bot_url) === 'bad'
+	&& gv_bot_range_verdict('2001:db8::1', $bot_url) === '' && count(gp_bot_ranges_health($bcfg)) === 1 && gp_bot_ranges_health($bcfg)[0]['bots'] === array('gptbot'));
+$bot_row = function () {           // the Auto-updated lists tab as it renders now: array(html, PHP notices)
+	$errs = array();
+	set_error_handler(function ($no, $str) use (&$errs) { $errs[] = $str; return true; });
+	$feeds_state = gp_feeds_state(); $feed_edit = null; $feed_save = null;
+	ob_start();
+	require __DIR__ . '/../panel/views/iplists_feeds.php';
+	$html = ob_get_clean();
+	restore_error_handler();
+	return array($html, $errs);
+};
+list($bh_html, $bh_err) = $bot_row();
+t_ok('bot: the row shows the source (download) and the last good update, and offers "Paste or upload a list" (a multipart form, do=feed_manual)',
+	!$bh_err && strpos($bh_html, 'data-feed-src="download"') !== false && strpos($bh_html, gp_t('feed_last_good_update')) !== false && strpos($bh_html, gp_t('feed_manual_title')) !== false
+	&& strpos($bh_html, 'value="feed_manual"') !== false && strpos($bh_html, 'enctype="multipart/form-data"') !== false && strpos($bh_html, 'data-feed-old') === false);
+touch(gv_bot_range_file($bot_url), time() - 10 * 86400);
+t_ok('bot: a list last updated 10 days ago keeps working and the Health page is quiet about it', gv_bot_range_verdict('216.73.216.5', $bot_url) === 'ok' && count(gp_bot_ranges_health($bcfg)) === 1);
+touch(gv_bot_range_file($bot_url), time() - 31 * 86400);
+$bh_old = gp_bot_ranges_health($bcfg);
+$al_old = array_values(array_filter(gp_health_alerts(array('bot_ranges' => $bh_old)), function ($x) { return strpos($x['id'], 'bot_ranges_') === 0; }));
+list($bh_html) = $bot_row();
+t_ok('bot: 31 days old: still verifies (ok), and warns on the Health page ("old", with its age) and on the list row',
+	gv_bot_range_verdict('216.73.216.5', $bot_url) === 'ok' && $bh_old[0]['state'] === 'old' && $bh_old[0]['age'] >= 31 * 86400 && $al_old[0]['key'] === 'al_bot_ranges_old'
+	&& $al_old[0]['level'] === 'warning' && strpos($al_old[0]['detail'], '31 d') !== false && gp_t('al_bot_ranges_old') !== 'al_bot_ranges_old' && strpos($bh_html, 'data-feed-old="1"') !== false);
+$GLOBALS['gp_feed_transport'] = function () { return array(500, '', '', ''); };
+$bfail = gp_feed_sync($bid, 'admin', '');
+t_ok('bot: a failed download keeps the last good file in force (and its age: still "old")', !$bfail['ok'] && gp_feed_bot_read($bot_url) === array('34.162.230.222', '216.73.216.0/22') && gp_bot_ranges_health($bcfg)[0]['state'] === 'old');
+
+// Paste or upload (2026.12.10): for a host that cannot reach the operator. The same checks as a download, shown before it is applied.
+$GLOBALS['gp_feed_transport'] = function () { return array(0, '', '', 'connect'); };          // production: perplexity.ai "could not connect"
+$m_json = json_encode(array('creationTime' => '2026-12-18T00:00:00Z', 'prefixes' => array(array('ipv4Prefix' => '216.73.216.0/22'), array('ipv4Prefix' => '160.79.104.0/23'),
+	array('ipv4Prefix' => '9.0.0.0/8'), array('ipv6Prefix' => '2600:1f00::/40'))));
+$mj = gp_feed_manual($bid, $m_json, null, 'admin', '203.0.113.1');
+$mst = gp_feed_find(gp_feeds_state()['feeds'], $bid)['st'];
+t_ok('manual (JSON): the operator\'s JSON is checked like a download and HELD with its counts: 2 ranges, +1 / -1 / =1, IPv6 dropped 1, the /8 held by the cap; nothing applied yet',
+	$mj[0] && $mj[1] === 'feed_manual_held' && $mst['held'] === 'manual' && $mst['held_n'] === 2 && $mst['held_added'] === 1 && $mst['held_removed'] === 1 && $mst['held_unchanged'] === 1
+	&& $mst['held_v6'] === 1 && $mst['cap_held'] === 1 && $mst['cap_samples'] === array('9.0.0.0/8') && gv_bot_range_verdict('160.79.104.9', $bot_url) === 'bad'
+	&& gp_feed_bot_read($bot_url) === array('34.162.230.222', '216.73.216.0/22'));
+list($bh_html) = $bot_row();
+t_ok('manual: the row shows the held list with added / removed / unchanged and Apply / Discard', strpos($bh_html, 'data-feed-held="manual"') !== false
+	&& strpos($bh_html, sprintf(gp_t('feed_held_manual'), '2', '1', '1', '1', '1', '0')) !== false && strpos($bh_html, gp_t('feed_manual_apply')) !== false && strpos($bh_html, 'value="feed_discard_hold"') !== false);
+t_ok('manual: a held list is not downloaded over by the schedule (it waits for the admin)', !in_array($bid, gp_feeds_due(time() + 30 * 86400), true));
+$ma = gp_feed_sync($bid, 'admin', '203.0.113.1', array('accept_hold' => true));
+$mst = gp_feed_find(gp_feeds_state()['feeds'], $bid)['st'];
+list($bh_html) = $bot_row();
+t_ok('manual: Apply puts it in force (source manual, fresh, last good update now; the guard verifies the new range), the hold is gone',
+	$ma['ok'] && $mst['src'] === 'manual' && $mst['held'] === '' && $mst['v6'] === 1 && gp_feed_bot_read($bot_url) === array('160.79.104.0/23', '216.73.216.0/22')
+	&& gv_bot_range_verdict('160.79.104.9', $bot_url) === 'ok' && gv_bot_range_verdict('34.162.230.222', $bot_url) === 'bad' && !is_file(gp_feed_hold_path($bid))
+	&& count(gp_bot_ranges_health($bcfg)) === 1 && strpos($bh_html, 'data-feed-src="manual"') !== false && strpos($bh_html, 'data-feed-old') === false
+	&& (function () { $a = gp_audit_read(3); foreach ($a as $e) { if (($e['new']['held'] ?? '') === 'manual') { return true; } } return false; })());
+$mt = gp_feed_manual($bid, "# Anthropic crawler ranges, copied by hand\n216.73.216.0/22\n34.162.230.222\n\n2600:1f00::/40\nnot-an-address\n", null, 'admin', '');
+$mst = gp_feed_find(gp_feeds_state()['feeds'], $bid)['st'];
+t_ok('manual (plain text, one per line): comments and blank lines ignored, a bare address is a /32, IPv6 and invalid lines counted; held with its counts',
+	$mt[0] && $mst['held'] === 'manual' && $mst['held_n'] === 2 && $mst['held_added'] === 1 && $mst['held_removed'] === 1 && $mst['held_unchanged'] === 1 && $mst['held_v6'] === 1 && $mst['held_invalid'] === 1);
+gp_feed_discard_hold($bid, 'admin', '');
+$mst = gp_feed_find(gp_feeds_state()['feeds'], $bid)['st'];
+t_ok('manual: Discard drops it; the list in force is unchanged', $mst['held'] === '' && $mst['held_n'] === 0 && !is_file(gp_feed_hold_path($bid)) && gp_feed_bot_read($bot_url) === array('160.79.104.0/23', '216.73.216.0/22'));
+$m_up = $fe_tmp . '/perplexitybot.json';
+file_put_contents($m_up, '{"creationTime":"2026-11-18T16:30:18.000000","prefixes":[{"ipv4Prefix":"107.20.236.150/32"},{"ipv4Prefix":"18.97.9.96/32"},{"ipv4Prefix":"216.73.216.0/22"}]}');
+$mu = gp_feed_manual($bid, 'ignored when a file is uploaded', array('name' => 'perplexitybot.json', 'type' => 'application/json', 'tmp_name' => $m_up, 'error' => UPLOAD_ERR_OK, 'size' => filesize($m_up)), 'admin', '');
+gp_feed_sync($bid, 'admin', '', array('accept_hold' => true));
+t_ok('manual (upload): an uploaded file wins over the box and is applied the same way', $mu[0] && (function () use ($bot_url) { $l = gp_feed_bot_read($bot_url); sort($l); return $l === array('107.20.236.150', '18.97.9.96', '216.73.216.0/22'); })()
+	&& gp_feed_find(gp_feeds_state()['feeds'], $bid)['st']['src'] === 'manual');
+t_ok('manual: refused with a reason, nothing held: empty, not JSON, no IPv4 entry, only ranges wider than /16, too large, a failed upload, a list that is not a crawler range list',
+	!gp_feed_manual($bid, "  \n", null, 'a', '')[0] && gp_feed_manual($bid, "  \n", null, 'a', '')[2] === gp_t('feed_err_manual_empty')
+	&& !gp_feed_manual($bid, '{"prefixes": [', null, 'a', '')[0] && !gp_feed_manual($bid, "2600:1f00::/40\n", null, 'a', '')[0]
+	&& !gp_feed_manual($bid, "8.0.0.0/8\n", null, 'a', '')[0] && !gp_feed_manual($bid, str_repeat('1.2.3.4' . "\n", (int)(GP_FEED_MAX_BYTES / 8) + 10), null, 'a', '')[0]
+	&& !gp_feed_manual($bid, '', array('error' => UPLOAD_ERR_INI_SIZE), 'a', '')[0] && !gp_feed_manual('no-such-list', "1.2.3.4\n", null, 'a', '')[0]
+	&& gp_feed_find(gp_feeds_state()['feeds'], $bid)['st']['held'] === '' && !is_file(gp_feed_hold_path($bid)));
+t_ok('manual: the source stays "manual" after a failed download (the pasted list stays in force); a good download makes it "download" again',
+	!gp_feed_sync($bid, 'admin', '')['ok'] && gp_feed_find(gp_feeds_state()['feeds'], $bid)['st']['src'] === 'manual'
+	&& (function () use ($bid, &$bot_body) { $GLOBALS['gp_feed_transport'] = function () use (&$bot_body) { return array(200, '', $bot_body, ''); };
+		$r = gp_feed_sync($bid, 'admin', '', array()); if ($r['status'] === 'held') { $r = gp_feed_sync($bid, 'admin', '', array('accept_hold' => true)); }
+		return $r['ok'] && gp_feed_find(gp_feeds_state()['feeds'], $bid)['st']['src'] === 'download'; })());
+$GLOBALS['gp_feed_transport'] = function () use (&$bot_body) { return array(200, '', $bot_body, ''); };
+$bnc = gp_feed_sync($bid, 'admin', '');
+t_ok('bot: an unchanged download rewrites the file, so it is fresh again', $bnc['ok'] && $bnc['status'] === 'nochange' && gv_bot_range_load($bot_url)[0] === 'ok');
+$bdup = gp_feed_save(array('name' => 'Anthropic again', 'url' => $bot_url, 'dest' => 'bot', 'format' => 'google', 'schedule' => 'daily', 'enabled' => '1'), 'admin', '');
+t_ok('bot: a second crawler range list for the same URL is refused', !$bdup['ok'] && ($bdup['errors']['url'] ?? '') === 'bot_url_taken' && gp_t('feed_err_bot_url_taken') !== 'feed_err_bot_url_taken');
+gp_feed_save(array('id' => $bid, 'name' => 'Anthropic crawlers', 'url' => $bot_url, 'schedule' => 'daily', 'format' => 'google', 'mode' => 'monitor'), 'admin', '');      // enabled unticked
+t_ok('bot: disabling the list removes its file (nobody is verified by it; the guard fails closed)', !is_file(gv_bot_range_file($bot_url)) && gp_bot_ranges_health($bcfg)[0]['state'] === 'nofeed');
+gp_feed_delete($bid, 'admin', '');
+t_ok('bot: deleting it leaves no file and no record', !is_file(gv_bot_range_file($bot_url)) && gp_feed_find(gp_feeds_state()['feeds'], $bid) === null);
+
 // schedule: manual never, daily after ~20 h, weekly after ~6.8 days; disabled never
 $sch = array('manual' => 'manual', 'daily' => 'daily', 'weekly' => 'weekly');
 $GLOBALS['gp_feed_transport'] = function () { return array(200, '', "50.0.0.0/24\n", ''); };
@@ -3608,7 +3720,8 @@ t_ok('feed validation: https only, bounded name / note, unknown format / destina
 	$r = gp_feed_save(array('name' => 'Clash', 'url' => 'https://good.test/c', 'dest' => 'allow'), 'a', '');
 	return gp_feed_validate($b)[0] && $r['ok'] === false && $r['msg'] === 'feed_id_taken';
 })());
-t_ok('presets: the four examples with their destinations (Google and UptimeRobot allow, ArvanCloud and Cloudflare cdn), all HTTPS', array_map(function ($p) { return $p['dest']; }, gp_feed_presets()) === array('google' => 'allow', 'uptimerobot' => 'allow', 'arvancloud' => 'cdn', 'cloudflare' => 'cdn')
+t_ok('presets: the four examples with their destinations (Google and UptimeRobot allow, ArvanCloud and Cloudflare cdn), then the six crawler range lists (bot), all HTTPS', array_map(function ($p) { return $p['dest']; }, gp_feed_presets()) === array('google' => 'allow', 'uptimerobot' => 'allow', 'arvancloud' => 'cdn', 'cloudflare' => 'cdn',
+		'ai-claude' => 'bot', 'ai-gptbot' => 'bot', 'ai-oai-searchbot' => 'bot', 'ai-chatgpt-user' => 'bot', 'ai-perplexitybot' => 'bot', 'ai-perplexity-user' => 'bot')
 	&& !array_filter(gp_feed_presets(), function ($p) { return gp_feed_url_check($p['url']) !== ''; }) && gp_feed_cdn_host('https://www.cloudflare.com/ips-v4') && !gp_feed_cdn_host('https://uptimerobot.com/inc/files/ips/IPv4.txt'));
 unset($GLOBALS['gp_feed_resolver'], $GLOBALS['gp_feed_transport']);
 t_ok('the feeds tests left nothing in the repository (no lists/feeds.json, no config.local.json change)', !is_file(__DIR__ . '/../lists/feeds.json') && !is_file(__DIR__ . '/../lists/feed-monitor-x.txt'));
@@ -6224,10 +6337,17 @@ t_section('2026.11.44 (PR N): classifier gates refuse signals.clf; promotion is 
 			&& gp_job_params('promote_clf', array('replay_at' => '<x>'))[0] === false);
 		$models = gp_model_status(); $clf_labels = array('positives' => 5352, 'humans' => 18, 'needed' => 50, 'sources' => array('honeypot' => 5352, 'refuted_claim' => 0, 'ground_truth' => 0),
 			'has_ids' => true, 'positive_ids' => 8, 'human_ids' => 9, 'sources_ids' => array('honeypot' => 8, 'refuted_claim' => 0, 'ground_truth' => 0),
-			'human_sources' => array('human' => 18, 'ground_truth' => 0), 'human_sources_ids' => array('human' => 9, 'ground_truth' => 0));
+			'human_sources' => array('human' => 18, 'purchased' => 4321, 'ground_truth' => 0), 'human_sources_ids' => array('human' => 9, 'purchased' => 1234, 'ground_truth' => 0));
 		$confirm_clf = true;
 		ob_start(); require __DIR__ . '/../panel/views/models.php'; $html = ob_get_clean();
 		t_ok('Models page: label counts by identity and by session, per class and source', strpos($html, 'data-clf-label-table="1"') !== false && strpos($html, '>8<') !== false && strpos($html, '5,352') !== false);
+		t_ok('Models page: the human source "completed a purchase" (2026.12.09) has its row with identities and sessions',
+			strpos($html, '<td>Human - completed a purchase</td><td>1,234</td><td>4,321</td>') !== false);
+		$pl = gp_clf_labels(array('clf_labels' => array('positives' => 1, 'needed' => 50, 'human_identities' => 3,
+			'human_sources' => array('human' => 2, 'purchased' => 7), 'human_sources_ids' => array('human' => 1, 'purchased' => 2))));
+		$pl_old = gp_clf_labels(array('clf_labels' => array('positives' => 1, 'needed' => 50, 'human_sources' => array('human' => 2))));
+		t_ok('gp_clf_labels reads the purchased source from the snapshot, and an older snapshot without it reads 0',
+			$pl['human_sources']['purchased'] === 7 && $pl['human_sources_ids']['purchased'] === 2 && $pl_old['human_sources']['purchased'] === 0);
 		t_ok('Models page: confusion matrix of the test identities, the human FPR with its 95 % upper bound, marked meaningless', strpos($html, 'data-clf-confusion="1"') !== false
 			&& strpos($html, 'data-fpr-meaningless="1"') !== false && strpos($html, '77.6') !== false);
 		t_ok('Models page: the gates line by line and the behaviour-only model next to the full one', strpos($html, 'data-clf-gates="1"') !== false && strpos($html, gp_t('mdl_behaviour_only')) !== false);
@@ -7644,7 +7764,7 @@ t_ok('staff: secret-values.php prints the staff key (so job error text is redact
 t_ok('staff: the integration file lives under guard/ (a folder every installed updater accepts), and the dashboard box names staff',
 	is_file(__DIR__ . '/../guard/integrations/opencart-staff.php') && in_array('guard', gp_upd_tree(), true) && gp_t('mon_cat_allow') === 'allow lists and staff');
 
-t_section('2026.12.10: the score CAPTCHA (captcha.score) in Settings, the reason codes, the dashboard and the What-if page');
+t_section('2026.12.11: the score CAPTCHA (captcha.score) in Settings, the reason codes, the dashboard and the What-if page');
 $scp_sv = (string)file_get_contents(__DIR__ . '/../panel/views/settings.php');
 t_ok('settings: captcha.score and captcha.score_mode sit right after "CAPTCHA after N unsolved browser checks" (challenge.ignored_max / _window)',
 	strpos($scp_sv, "'challenge.ignored_max', 'challenge.ignored_window', 'captcha.score', 'captcha.score_mode'") !== false);

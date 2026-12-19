@@ -71,6 +71,10 @@ DEFAULTS = {
     # default: nothing here knows anything about any particular platform.
     'path_listing': [],
     'path_detail': [],
+    # Front-controller routes (?route=...) that prove a completed purchase: the page the payment gateway sends the customer's own
+    # browser back to. '*' is one route segment. A device that navigated to one is labelled human (label source 'purchased',
+    # analyzer/labels.py). Cart and checkout-form routes must not be listed: bots reach those.
+    'purchase_routes': ['payment/*/callback'],
 
     # --- Phase 3 -----------------------------------------------------------
     # The supervised classifier. Its thresholds are chosen for precision, not
@@ -199,6 +203,9 @@ def validate(cfg):
     for key in ('path_listing', 'path_detail'):
         if not isinstance(cfg.get(key), (list, tuple)):
             raise ValueError(key + ' must be a list of regex strings')
+    routes = cfg.get('purchase_routes')
+    if not isinstance(routes, (list, tuple)) or not all(isinstance(r, str) and r.strip('/') for r in routes):
+        raise ValueError('purchase_routes must be a list of non-empty route strings')
     if not 0.0 < float(cfg.get('clf_target_precision', 0)) <= 1.0:
         raise ValueError('clf_target_precision must be between 0 and 1')
     if not 0.0 < float(cfg.get('clf_test_size', 0)) < 1.0:

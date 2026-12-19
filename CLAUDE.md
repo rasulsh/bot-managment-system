@@ -23,9 +23,10 @@ bash scripts/test-all.sh
 ```
 
 `--quick` runs only the fast suites (lint and the unit self-tests); the full run is the default. The run ends with a
-summary table (suite, PASS / FAIL / SKIPPED, duration, and the reason for every SKIPPED suite), also written to
-`test-results/summary.txt` (git-ignored). Each suite's full output is in `test-results/logs/`. Exit code 0 means
-no suite failed; a SKIPPED suite never counts as a pass.
+summary table (suite, PASS / FAIL / SKIPPED / WARNING, duration, and the reason for every SKIPPED or WARNING row), also
+written to `test-results/summary.txt` (git-ignored). Each suite's full output is in `test-results/logs/`. Exit code 0 means
+no suite failed; a SKIPPED suite never counts as a pass, and a WARNING never counts as a failure. The only WARNING row is
+"release ZIP size (soft limit 2 MB)": the size of the release ZIP, PASS up to 2 MB and WARNING above, **never a FAIL**.
 
 **Required suites** FAIL, not SKIP, when their tool or packages are missing, with the hint "run
 scripts/setup-dev.sh": shellcheck, `php -l` and the PHP self-tests on the installed PHP 8.x (including the Redis
@@ -40,14 +41,17 @@ Before opening a pull request, and again before every push that updates one:
 2. Read the **whole** summary in `test-results/summary.txt`, not only its last lines. Check every row.
 3. Fix every FAIL (read its log in `test-results/logs/`), then run the full suite again. Never skip, disable or
    quarantine a test to get a clean table.
-4. Paste the summary table into the pull request description (in a code block), including the SKIPPED rows and
-   their reasons. Update it when you push again.
+4. Paste the summary table into the pull request description (in a code block), including the SKIPPED and WARNING
+   rows and their reasons. Update it when you push again.
 5. Never write "CI is green" or "CI passes": there is no CI. Report the local summary instead ("scripts/test-all.sh:
-   N PASS, 0 FAIL, M SKIPPED", with the table).
+   N PASS, 0 FAIL, M SKIPPED, K WARNING", with the table).
 
 Release ZIP size: the in-panel updater accepts up to 30 MB (`GP_UPD_MAX_ZIP`); 2 MB is only PHP's default `upload_max_filesize`. Keeping
 the ZIP under 2 MB is a **soft warning**, not a rule: a PR that takes it over 2 MB says so in its description (hosts on PHP's defaults
-must raise the upload limit before they can update), and is not blocked for it.
+must raise the upload limit before they can update), and is not blocked for it. `test-all.sh` shows it as the WARNING row
+"release ZIP size (soft limit 2 MB)", never a FAIL, and "update from previous release" runs the previous release's panel with
+`upload_max_filesize` and `post_max_size` at 32M (production allows 30 MB uploads), so a larger ZIP still installs there.
+Never shorten comments, docs or the CHANGELOG to get under 2 MB.
 
 Code changes also need a `VERSION` bump and a `CHANGELOG.md` entry; the `version-check` suite checks this against
 `origin/master` (run `git fetch origin master` first if the ref is missing or stale).

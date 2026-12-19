@@ -106,6 +106,19 @@ function gv_cfg_defaults(array $cfg) {
 			'facebookcatalog'     => array(32934),
 			'meta-externalads'    => array(32934),
 		),
+		// Known bots verified by the IP range list their operator publishes (2026.12.10): name => the list's URL. The list is downloaded
+		// by an auto-updated list (panel/feeds.php, destination "bot") into lists/botrange-<hash>.txt and read here (gv_bot_range_verdict).
+		// No list (never downloaded or pasted) or an unreadable one: fail closed (BOT_RANGES_MISSING). A list of any age keeps working.
+		'bot_ranges'       => array(
+			'claudebot'        => 'https://claude.com/crawling/bots.json',
+			'claude-searchbot' => 'https://claude.com/crawling/bots.json',
+			'claude-user'      => 'https://claude.com/crawling/bots.json',
+			'gptbot'           => 'https://openai.com/gptbot.json',
+			'oai-searchbot'    => 'https://openai.com/searchbot.json',
+			'chatgpt-user'     => 'https://openai.com/chatgpt-user.json',
+			'perplexitybot'    => 'https://www.perplexity.ai/perplexitybot.json',
+			'perplexity-user'  => 'https://www.perplexity.ai/perplexity-user.json',
+		),
 	);
 	foreach ($d as $k => $v) {
 		if (!isset($cfg[$k])) { $cfg[$k] = $v; }
@@ -204,7 +217,7 @@ function gv_cfg_defaults(array $cfg) {
 	$cfg['geo']['upload_max_mb'] = max(1, min(2048, (int)$cfg['geo']['upload_max_mb']));
 	// The image CAPTCHA and the headless signals (guard/captcha.php). 'auto' / 0 = take the value of the level.
 	// escalate_score 0 = off. The w_* values are the weights of the headless signals.
-	// score / score_mode (2026.12.10): a gated page navigation whose effective score reaches `score` gets the CAPTCHA instead of
+	// score / score_mode (2026.12.11): a gated page navigation whose effective score reaches `score` gets the CAPTCHA instead of
 	// what it would have been served (allow or the browser check); 0 = off. score_mode 'log' (the default) only logs SH_CAPT_SCORE,
 	// 'enforce' serves the CAPTCHA (CAPT_SCORE). gv_score_captcha() has the whole rule.
 	// (a literal: this runs on every request. gv_headless_weights_default() holds the same numbers; a test compares them.)
@@ -233,7 +246,7 @@ function gv_cfg_defaults(array $cfg) {
 			if (!is_bool($v)) { $cfg[$grp][$k] = (bool)filter_var($v, FILTER_VALIDATE_BOOLEAN); }
 		}
 	}
-	foreach (array('exempt_paths', 'exempt_params', 'exempt_params_paths', 'known_bots', 'preview_bots', 'cdn_ranges', 'cdn_ranges_feed', 'bot_suffixes', 'bot_asns', 'log_skip_paths', 'log_skip_ips', 'log_skip_params', 'log_redact_params') as $k) {
+	foreach (array('exempt_paths', 'exempt_params', 'exempt_params_paths', 'known_bots', 'preview_bots', 'cdn_ranges', 'cdn_ranges_feed', 'bot_suffixes', 'bot_asns', 'bot_ranges', 'log_skip_paths', 'log_skip_ips', 'log_skip_params', 'log_redact_params') as $k) {
 		if (!is_array($cfg[$k])) { $cfg[$k] = array(); }
 	}
 	return $cfg;
@@ -1275,9 +1288,69 @@ function gv_bot_asns(array $cfg, $bot) {
 	$l = isset($m[$bot]) ? (array)$m[$bot] : array();
 	$out = array();
 	foreach ($l as $a) {
-		if ((is_int($a) || (is_string($a) && ctype_digit($a))) && (int)$a > 0 && (int)$a <= 4294967295) { $out[] = (int)$a; }
+		if ((is_int($a) || (is_string($a) && ctype_digit($a))) && (int)$a > 0 && (int)$a <= 4294967295 && !in_array((int)$a, gv_shared_asns(), true)) { $out[] = (int)$a; }
 	}
 	return $out;
+}
+
+// ---- Known bots verified by their operator's published IP range list (2026.12.10)
+//
+// config bot_ranges: name => the URL of the list the operator publishes (OpenAI, Perplexity, Anthropic: JSON, prefixes[].ipv4Prefix).
+// An auto-updated list with destination "bot" and the same URL downloads it (panel/feeds.php, the feeds cron job) and writes one file,
+// lists/botrange-<first 16 hex of sha1(url)>.txt: a header line "#gv-botrange v1 v6=<n>" then one canonical IPv4 CIDR per line. The file
+// is rewritten on every successful download, so its age is the age of the last good download.
+
+// A list keeps working at any age: an operator's ranges change slowly, and a host that cannot reach the operator (a failed download, or a
+// list pasted by hand) must not lose its verified crawlers. Older than this, the Health page and the list's row warn (panel/feeds.php).
+define('GV_BOT_RANGES_WARN_AGE', 2592000);     // 30 days
+
+// The range-list URL of a known bot (config bot_ranges), or ''. Only an https URL counts. Pure.
+function gv_bot_range_url(array $cfg, $bot) {
+	$m = isset($cfg['bot_ranges']) && is_array($cfg['bot_ranges']) ? $cfg['bot_ranges'] : array();
+	$u = isset($m[$bot]) && is_string($m[$bot]) ? trim($m[$bot]) : '';
+	return (strncasecmp($u, 'https://', 8) === 0 && strlen($u) <= 500) ? $u : '';
+}
+
+function gv_bot_range_file($url) {
+	return gv_iplist_dir() . '/botrange-' . substr(sha1((string)$url), 0, 16) . '.txt';
+}
+
+// array(state, cidrs, v6 dropped, mtime) of a range file. state: ok (any age) | missing | invalid. Never throws.
+function gv_bot_range_load($url, $now = null) {
+	$now = $now === null ? time() : (int)$now;
+	$path = gv_bot_range_file($url);
+	$mt = @filemtime($path);
+	if ($mt === false) { return array('missing', array(), 0, 0); }
+	$raw = @file_get_contents($path, false, null, 0, 262144);
+	if (!is_string($raw) || strncmp($raw, '#gv-botrange v1', 15) !== 0) { return array('invalid', array(), 0, $mt); }
+	$lines = explode("\n", $raw);
+	$v6 = preg_match('/\bv6=(\d+)/', $lines[0], $m) ? (int)$m[1] : 0;
+	$cidrs = array();
+	foreach (array_slice($lines, 1) as $l) { $l = trim($l); if ($l !== '' && $l[0] !== '#') { $cidrs[] = $l; } }
+	if (!$cidrs) { return array('invalid', array(), $v6, $mt); }
+	return array('ok', $cidrs, $v6, $mt);
+}
+
+// In-band verdict of a known bot verified by its operator's range list: 'ok' when the address is inside the list, 'bad' when it is not,
+// '' when it cannot tell (there is no list, or it is unreadable; an IPv6 client while the list had IPv6 ranges that the
+// IPv4-only download dropped). '' must never pass: the caller fails closed. Never throws.
+function gv_bot_range_verdict($ip, $url, $now = null) {
+	$ip = (string)$ip;
+	if ($url === '' || $ip === '') { return ''; }
+	$l = gv_bot_range_load($url, $now);
+	if ($l[0] !== 'ok') { return ''; }
+	if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) === false) { return $l[2] > 0 ? '' : 'bad'; }
+	foreach ($l[1] as $c) { if (gv_cidr_match($ip, $c)) { return 'ok'; } }
+	return 'bad';
+}
+
+// AS numbers shared by many unrelated customers (public clouds and CDNs). Anyone can rent an address there, so such an AS proves nothing
+// about who is crawling: gv_bot_asns() drops them, whatever the config says. AWS 16509 14618 8987, Azure 8075 8068 8069, Google Cloud
+// 15169 396982 19527 36040 139070, Cloudflare 13335 209242, Oracle 31898, DigitalOcean 14061, Hetzner 24940, OVH 16276, Linode 63949,
+// Alibaba 45102 37963, Tencent 132203, Fastly 54113, Akamai 20940 16625.
+function gv_shared_asns() {
+	return array(16509, 14618, 8987, 8075, 8068, 8069, 15169, 396982, 19527, 36040, 139070, 13335, 209242, 31898, 14061, 24940, 16276, 63949,
+		45102, 37963, 132203, 54113, 20940, 16625);
 }
 
 // In-band verdict of a known bot verified by its network: 'ok' when the address is in one of $asns, 'bad' when the ASN database
@@ -1415,6 +1488,17 @@ function gv_log_row(array $f, array $st, $act, $sh, $t0) {
 	if (!empty($st['ot'])) { $row['ot'] = 1; }
 	if (isset($st['hs'])) { $row['hs'] = (int)$st['hs']; $row['hf'] = (string)($st['hf'] ?? ''); }
 	return $row;
+}
+
+// What an EXEMPT row records about the visitor (2026.12.09): tok and dev of the request's token or observe cookie
+// (gv_tok_from_cookies, the HMAC check of step 4; no Redis) and the reason STAFF when it carries a valid staff cookie. Log only:
+// the request stays exempt whatever this finds, and nothing is scored, counted or limited. Pure apart from the clock.
+function gv_exempt_log_state(array $st, array $f, array $cfg, $staff) {
+	list($tok, $dev) = gv_tok_from_cookies($f['cookies'], $cfg['secret'], $cfg['token_ttl'], gv_observe_on($cfg));
+	$st['tok'] = $tok;
+	$st['dev'] = $dev;
+	if ($staff) { $st['rs'][] = 'STAFF'; }
+	return $st;
 }
 
 // Emit the single log line for this request.
@@ -1673,7 +1757,7 @@ function gv_score_captcha_on(array $cfg) {
 	return isset($cfg['captcha']['score']) && (int)$cfg['captcha']['score'] > 0;
 }
 
-// The score CAPTCHA (captcha.score, 2026.12.10): what it does with one request, given what the guard is about to SERVE.
+// The score CAPTCHA (captcha.score, 2026.12.11): what it does with one request, given what the guard is about to SERVE.
 //   'CAPT_SCORE'    the CAPTCHA is served instead (captcha.score_mode 'enforce');
 //   'SH_CAPT_SCORE' it would be, and is only logged (score_mode 'log', or the holdout, which is never enforced against);
 //   ''              it does not apply.
@@ -2107,6 +2191,9 @@ function gv_run($t0) {
 	if (gv_is_exempt($f, $cfg['exempt_paths'], $cfg['exempt_params'], $cfg['exempt_params_paths'])) {
 		// log_sample.exempt < 1: only that share of exempt requests is logged (the outcome line follows the decision line).
 		if (gv_exempt_sampled_out((float)$cfg['log_sample']['exempt'])) { gv_log_policy(array('skip' => true)); }
+		// Log only (2026.12.09): the device id of the token / observe cookie (a pure HMAC check, no Redis, nothing decided on it) and
+		// STAFF for a shop operator, so the analyzer can tie a payment callback to the customer's browser and leave staff orders out.
+		$st = gv_exempt_log_state($st, $f, $cfg, $staff);
 		gv_emit($f, $st, 'exempt', 0, $t0, $log);
 		gv_arm_outcome($cfg, $f, $log);
 		return;
@@ -2272,8 +2359,19 @@ function gv_run($t0) {
 	// A bot verified by its network (bot_asns: Meta's crawlers) is judged here, in band: the ASN lookup is a local file read, and its
 	// answer replaces the reverse-DNS verdict. No ASN database, or an address it does not know: FAIL CLOSED - no bot pass and no
 	// verdict (BOT_ASN_UNKNOWN); the request is handled like any other client (a link-preview fetcher still gets its preview budget).
-	$bot_asns = ($bot !== '') ? gv_bot_asns($cfg, $bot) : array();
+	// A bot verified by its operator's published IP range list (bot_ranges: OpenAI, Perplexity, Anthropic) is judged the same way, from
+	// its list (downloaded or pasted; a local file read, any age). No list, or unreadable: FAIL CLOSED (BOT_RANGES_MISSING). It wins over bot_asns.
+	$range_url = ($bot !== '') ? gv_bot_range_url($cfg, $bot) : '';
+	$bot_asns = ($bot !== '' && $range_url === '') ? gv_bot_asns($cfg, $bot) : array();
 	$asn_verdict = '';
+	if ($range_url !== '') {
+		$asn_verdict = gv_bot_range_verdict($f['ip'], $range_url);
+		if ($asn_verdict === '') {
+			$st['bot'] = $bot;
+			$st['rs'][] = 'BOT_RANGES_MISSING';
+			$bot = '';
+		}
+	}
 	if ($bot_asns) {
 		$asn_verdict = gv_bot_asn_verdict($f['ip'], $bot_asns, is_file(gv_geo_file(GV_GEO_ASN)));
 		if (gv_geo_ran()['asn']) { $f['asn'] = gv_geo_asn($f['ip'], true); }
@@ -2285,7 +2383,7 @@ function gv_run($t0) {
 	}
 	if ($bot !== '') {
 		$st['bot'] = $bot;
-		$verdict = $bot_asns ? $asn_verdict : gv_bot_verdict_from($rv('botbad'), $rv('botok'));
+		$verdict = ($bot_asns || $range_url !== '') ? $asn_verdict : gv_bot_verdict_from($rv('botbad'), $rv('botok'));
 		// A VERIFIED crawler skips a rule that asks for it (the default). A claim
 		// that is unverified, or refuted ('bad'), never does. With Redis down no
 		// verdict can be read, and a known bot keeps its pass during an outage, so

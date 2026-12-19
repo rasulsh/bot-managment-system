@@ -1043,6 +1043,12 @@ rename under a lock; the state of the last run is stored in the same record). Li
 - **Destination "allow list".** The feed owns the IP list `feed-<id>` (type allow, named "Feed: <name>", logged as `IPL_ALLOW:feed-<id>`); it cannot be edited or
   deleted from the lists table. The compile caps of the IP lists apply: an allow entry wider than /16 is **held by the cap** (shown with samples) until an admin
   accepts it for this feed (the list's `force` flag, audit-logged). Start in monitor mode like any allow list.
+- **Destination "crawler ranges"** (`bot`, 2026.12.10). A crawler operator's published list (OpenAI, Perplexity, Anthropic: the
+  presets). The ranges go only to `lists/botrange-<hash of the URL>.txt`, rewritten on every good download; the guard verifies the known bots whose
+  `bot_ranges` entry is that URL against it and allows nothing else by it. Wider than /16 is held by the cap, at most 2000 ranges, one list per URL.
+  **Paste or upload a list** (on the row) does the same by hand for a server that cannot download it: the operator's JSON or one CIDR per line, the
+  same checks, held with added / removed / unchanged until *Apply*. The row shows the source (download / manual) and the last good update. A list keeps
+  working at any age (older than 30 days: a warning on the row and the Health page); missing or disabled: those crawlers get no pass and Health warns.
 - **Destination "trusted CDN ranges".** The ranges are merged into the overlay key `cdn_ranges_feed` (whitelisted `cidrs4`: /8 to /32, at most 100 in total
   across all CDN feeds). The guard trusts `cdn_ranges` plus `cdn_ranges_feed` for `X-Forwarded-For`; the manual `cdn_ranges` are never read or written by a feed.
   Disabling or deleting a feed removes only its share.

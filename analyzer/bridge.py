@@ -295,7 +295,7 @@ def decision_config(guard_cfg, overrides=None):
     except (TypeError, ValueError):
         out['challenge_pct'] = 100
     out['gate_post'] = bool(chal.get('gate_post'))
-    # The score CAPTCHA (captcha.score / captcha.score_mode, 2026.12.10): 0 = off; a mode other than 'enforce' is 'log', as in the guard.
+    # The score CAPTCHA (captcha.score / captcha.score_mode, 2026.12.11): 0 = off; a mode other than 'enforce' is 'log', as in the guard.
     cap = guard_cfg.get('captcha') or {}
     out['captcha_score'] = _captcha_score(cap.get('score', 0))
     out['captcha_score_mode'] = 'enforce' if cap.get('score_mode') == 'enforce' else 'log'

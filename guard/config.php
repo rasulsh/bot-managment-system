@@ -54,6 +54,22 @@ return array(
 		'facebookexternalhit' => array(32934),
 		'facebookcatalog'     => array(32934),
 		'meta-externalads'    => array(32934),
+	),                                        // A shared cloud AS (AWS, Azure, GCP, Cloudflare...)
+	                                          // is refused here: it verifies nobody.
+	'bot_ranges'       => array(              // known bots verified by the IP range list their
+	                                          // operator publishes: name => that list's URL.
+	                                          // The list is downloaded (or pasted) in an auto-updated list
+	                                          // (IP lists -> Auto-updated lists, destination
+	                                          // "Crawler ranges") with the same URL. Never
+	                                          // downloaded nor pasted (or unreadable): NO pass.
+		'claudebot'        => 'https://claude.com/crawling/bots.json',
+		'claude-searchbot' => 'https://claude.com/crawling/bots.json',
+		'claude-user'      => 'https://claude.com/crawling/bots.json',
+		'gptbot'           => 'https://openai.com/gptbot.json',
+		'oai-searchbot'    => 'https://openai.com/searchbot.json',
+		'chatgpt-user'     => 'https://openai.com/chatgpt-user.json',
+		'perplexitybot'    => 'https://www.perplexity.ai/perplexitybot.json',
+		'perplexity-user'  => 'https://www.perplexity.ai/perplexity-user.json',
 	),
 	'hard_block_score' => 60,
 	'limits'           => array(              // fixed window, per 'window' seconds

@@ -370,6 +370,31 @@ t_ok('bot_asns: an install whose config file predates it gets Meta = AS32934, an
 	&& gv_bot_asns($asn_cfg, 'googlebot') === array() && gv_bot_asns($asn_cfg, 'meta-externalagent') === array()
 	&& gv_bot_asns(gv_cfg_defaults(array('bot_asns' => 'x')), 'meta-webindexer') === array()
 	&& gv_bot_asns(array('bot_asns' => array('x' => array('32934', 0, -1, 'AS1', 4294967296, 7))), 'x') === array(32934, 7));
+$ai_ship = (require __DIR__ . '/../guard/config.php')['bot_ranges'];
+t_ok('bot_ranges (2026.12.10): config.php and the built-in defaults list the same eight crawlers and URLs, all https; an old config file gets them',
+	$ai_ship === gv_cfg_defaults(array())['bot_ranges'] && count($ai_ship) === 8
+	&& !array_filter($ai_ship, function ($u) { return strncmp($u, 'https://', 8) !== 0; })
+	&& gv_bot_range_url($asn_cfg, 'claudebot') === 'https://claude.com/crawling/bots.json' && gv_bot_range_url($asn_cfg, 'gptbot') === 'https://openai.com/gptbot.json'
+	&& gv_bot_range_url($asn_cfg, 'googlebot') === '' && gv_bot_range_url(array('bot_ranges' => array('x' => 'http://a/b')), 'x') === ''
+	&& gv_cfg_defaults(array('bot_ranges' => 'x'))['bot_ranges'] === array());
+t_ok('bot_ranges: every AI crawler User-Agent matches its own known_bots name, none another one',
+	(function () {
+		$kb = array('claudebot', 'claude-searchbot', 'claude-user', 'gptbot', 'oai-searchbot', 'chatgpt-user', 'perplexitybot', 'perplexity-user');
+		$ua = array('claudebot' => 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)',
+			'claude-searchbot' => 'Mozilla/5.0 (compatible; Claude-SearchBot/1.0; +Claude-SearchBot@anthropic.com)',
+			'claude-user' => 'Mozilla/5.0 (compatible; Claude-User/1.0; +Claude-User@anthropic.com)',
+			'gptbot' => 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; GPTBot/1.2; +https://openai.com/gptbot',
+			'oai-searchbot' => 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; OAI-SearchBot/1.0; +https://openai.com/searchbot',
+			'chatgpt-user' => 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; ChatGPT-User/1.0; +https://openai.com/bot',
+			'perplexitybot' => 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; PerplexityBot/1.0; +https://perplexity.ai/perplexitybot)',
+			'perplexity-user' => 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Perplexity-User/1.0; +https://perplexity.ai/perplexity-user)');
+		foreach ($ua as $n => $u) { if (gv_match_bot($u, $kb) !== $n) { return false; } }
+		return true;
+	})());
+t_ok('a shared cloud / CDN AS (AWS, Azure, Google Cloud, Cloudflare) is never a bot_asns verification, whatever the config says',
+	gv_bot_asns(array('bot_asns' => array('x' => array(16509, 14618, 8075, 15169, 396982, 13335, 32934))), 'x') === array(32934)
+	&& count(array_intersect(array(16509, 14618, 8075, 15169, 396982, 13335), gv_shared_asns())) === 6
+	&& !array_intersect(array(32934), gv_shared_asns()));
 $asn_of = function ($ip) { return array('57.141.0.9' => 32934, '173.252.1.2' => 32934, '198.51.100.7' => 64500)[$ip] ?? 0; };
 t_ok('ASN verdict: ok inside the AS, bad in another AS, and NEVER ok without the database or for an address it does not know',
 	gv_bot_asn_verdict('57.141.0.9', array(32934), true, $asn_of) === 'ok'

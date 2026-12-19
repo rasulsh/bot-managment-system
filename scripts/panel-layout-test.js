@@ -596,7 +596,8 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		check(v.name + ' feeds: the Feeds tab opens on the hash, the preset fills the form (name, URL, allow-list destination), the CDN warning is visible',
 			(await page.locator('#ipl-feed-editor input[name=name]').inputValue()) === 'UptimeRobot' && /uptimerobot\.com/.test(await page.locator('#ipl-feed-editor input[name=url]').inputValue())
 			&& (await page.locator('#ipl-feed-editor select[name=dest]').inputValue()) === 'allow' && (await page.locator('[role=tabpanel]:not([hidden]) .gp-note-strong').first().innerText()).indexOf('CDN') >= 0);
-		check(v.name + ' feeds: every field of the feed form has a tooltip (?) and the four presets are offered', (await page.locator('#ipl-feed-editor .gp-tip').count()) >= 8 && (await page.locator('a[href*="preset="]').count()) === 4);
+		check(v.name + ' feeds: every field of the feed form has a tooltip (?) and the ten presets are offered (four IP lists, six crawler range lists)', (await page.locator('#ipl-feed-editor .gp-tip').count()) >= 8 && (await page.locator('a[href*="preset="]').count()) === 10
+			&& (await page.locator('a[href*="preset=ai-"]').count()) === 6);
 		await page.fill('#ipl-feed-editor input[name=name]', 'SSRF check');
 		await page.fill('#ipl-feed-editor input[name=url]', 'https://127.0.0.1/ips.txt');
 		await Promise.all([page.waitForNavigation(), page.click('#ipl-feed-editor button[value=feed_save]')]);
