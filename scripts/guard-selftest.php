@@ -319,6 +319,22 @@ t_ok('the overlay refuses an exempt path that covers the whole site',
 t_ok('the overlay refuses a bot fragment that matches every browser',
 	gv_overlay_validate('known_bots', array('a'))[0] === false && gv_overlay_validate('known_bots', array('mozilla'))[0] === false
 	&& gv_overlay_validate('preview_bots', array('chrome'))[0] === false && gv_overlay_validate('known_bots', array('bingbot'))[0] === true);
+// 2026.12.14: the shipped known_bots plus the eight bot_ranges crawlers (21) was over the old limit of 20 and could not be saved.
+$kb_lim = (function () {
+	$ship = (require __DIR__ . '/../guard/config.php');
+	$full = array_values(array_unique(array_merge($ship['known_bots'], array_keys($ship['bot_ranges']))));
+	$n = function ($k, array $have) { for ($i = 0; count($have) < $k; $i++) { $have[] = 'testcrawler' . $i; } return $have; };
+	$f = sys_get_temp_dir() . '/gv-kblim-' . getmypid() . '.json';
+	file_put_contents($f, json_encode(array('known_bots' => $n(64, $full), 'preview_bots' => $n(65, array()))));
+	$read = gv_overlay_read($f);
+	@unlink($f);
+	return count($full) > 20 && gv_overlay_validate('known_bots', $full) === array(true, $full)
+		&& gv_overlay_whitelist()['known_bots'] === array('bots', 64) && gv_overlay_whitelist()['preview_bots'] === array('bots', 64)
+		&& gv_overlay_whitelist()['bot_suffixes'] === array('suffixes', 64, 20)
+		&& gv_overlay_validate('known_bots', $n(65, $full)) === array(false, 'too_many')
+		&& count($read['known_bots'] ?? array()) === 64 && !isset($read['preview_bots']);
+})();
+t_ok('known_bots, preview_bots and bot_suffixes take 64 entries: the shipped known_bots plus the AI crawlers is valid, an overlay of 64 is read, one of 65 is dropped', $kb_lim);
 t_ok('the overlay refuses a honeypot on the home page', gv_overlay_validate('honeypot_path', '/')[0] === false && gv_overlay_validate('honeypot_path', '/old-archive')[0] === true);
 t_ok('proof-of-work is capped where a phone can still solve it', gv_overlay_validate('challenge.pow_bits', 24)[0] === false && gv_overlay_validate('challenge.pow_bits', 22)[0] === true);
 t_ok('gate_post and the unverified-bot budget are tunable; trust_headers still is not',

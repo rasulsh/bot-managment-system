@@ -357,6 +357,43 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			if (SHOTS) { await page.locator('#f-bot_suffixes').scrollIntoViewIfNeeded(); await page.screenshot({ path: SHOTS + '/p0-settings-bad-line.png' }); }
 			await page.goto(ROOT + '?r=settings&reload=1#set-bots');   // a new URL: the same one with another hash would not load the page again
 			check(T('Settings: ...and the saved value is unchanged (F-3)'), (await page.inputValue('#f-bot_suffixes')) === suf0);
+			// 2026.12.14: known_bots took 20 entries, so the shipped list plus the eight AI crawlers of bot_ranges (21, the step the
+			// 2026.12.10 upgrade notes ask for) was refused with "Too many entries.". Now 64; the 65th is refused with the limit in the message.
+			const ship = JSON.parse(require('child_process').execFileSync('php', ['-r',
+				'define("GV_BOOT", 1); $c = require $argv[1]; echo json_encode(array_values(array_unique(array_merge($c["known_bots"], array_keys($c["bot_ranges"])))));',
+				require('path').join(__dirname, '..', 'guard', 'config.php')]).toString());
+			const fill = (n) => { const o = ship.slice(); for (let i = 0; o.length < n; i++) { o.push('testcrawler' + String(i).padStart(2, '0')); } return o; };
+			const kbState = () => page.evaluate(() => { const t = document.getElementById('f-known_bots'); const e = t.closest('.gp-set').querySelector('.gp-error');
+				return { box: t.value.split('\n').filter((l) => l.trim() !== ''), err: e ? e.innerText : '', main: document.querySelector('main').innerText,
+					meta: t.closest('.gp-set').querySelector('.gp-set-meta').innerText }; });
+			await page.goto(ROOT + '?r=settings&kb=0#set-bots');
+			const kb0 = await page.inputValue('#f-known_bots');
+			const kbMeta = (await kbState()).meta;
+			await page.fill('#f-known_bots', ship.join('\n'));
+			await save(page);
+			const kbMsg = await page.locator('main').innerText();
+			await page.goto(ROOT + '?r=settings&kb=1#set-bots');
+			const kbA = await kbState();
+			check(T('Settings -> Bots and verification: known_bots = the shipped list + the AI crawlers (' + ship.length + ' names) saves and reads back (2026.12.14)'),
+				ship.length > 20 && /Settings saved/.test(kbMsg) && kbA.err === '' && JSON.stringify(kbA.box) === JSON.stringify(ship) && /at most 64/.test(kbMeta), JSON.stringify([kbA.box.length, kbA.err, kbMeta]));
+			await page.fill('#f-known_bots', fill(64).join('\n'));
+			await save(page);
+			const kb64msg = await page.locator('main').innerText();
+			await page.goto(ROOT + '?r=settings&kb=2#set-bots');
+			const kb64 = await kbState();
+			check(T('Settings: known_bots with 64 entries saves (2026.12.14)'), /Settings saved/.test(kb64msg) && kb64.err === '' && JSON.stringify(kb64.box) === JSON.stringify(fill(64)), JSON.stringify([kb64.box.length, kb64.err]));
+			await page.fill('#f-known_bots', fill(65).join('\n'));
+			await save(page);
+			const kb65 = await kbState();
+			if (SHOTS) { await page.locator('#f-known_bots').scrollIntoViewIfNeeded(); await page.screenshot({ path: SHOTS + '/settings-known-bots-65.png' }); }
+			check(T('Settings: known_bots with 65 entries is refused with "Too many entries (max 64).", the box keeps all 65, nothing is saved (2026.12.14)'),
+				kb65.err === 'Too many entries (max 64).' && kb65.box.length === 65 && !/Settings saved/.test(kb65.main), JSON.stringify([kb65.err, kb65.box.length]));
+			await page.goto(ROOT + '?r=settings&kb=3#set-bots');
+			check(T('Settings: ...and the 64 saved before are still in force (2026.12.14)'), JSON.stringify((await kbState()).box) === JSON.stringify(fill(64)));
+			await page.fill('#f-known_bots', kb0);                                    // back to the value of the server (it leaves the settings file)
+			await save(page);
+			await page.goto(ROOT + '?r=settings&kb=4#set-bots');
+			check(T('Settings: known_bots is back to the value it had'), (await page.inputValue('#f-known_bots')) === kb0);
 			// F-4: a list refused for its name keeps the pasted entries.
 			await page.goto(ROOT + '?r=iplists&new=1&type=block#ipl-editor');
 			await page.fill('#panel-ipl-editor input[name=name]', '');

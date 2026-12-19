@@ -41,25 +41,46 @@ function gp_feed_src_path($id) { return gp_ipl_dir() . '/feed-' . $id . '.txt'; 
 function gp_feed_hold_path($id) { return gp_ipl_dir() . '/.feedhold-' . $id . '.txt'; }
 function gp_feed_list_id($id) { return 'feed-' . $id; }
 
+// The URL of every preset, in this one list (2026.12.14): when an operator moves its list, this is the only line to change. Each was
+// checked against the operator's own documentation on 2026-12-19: Google moved its crawler ranges from /static/search/apis/ipranges/
+// (now a 404) to /static/crawling/ipranges/, and UptimeRobot publishes its list on cdn.uptimerobot.com (its locations page). Only
+// https. The six crawler range lists are the URLs of the guard's bot_ranges defaults (guard/guard.php, guard/config.php): the range
+// file the guard reads is named after the URL, so a change here is a change there too (the panel self-test compares them).
+// A preset only fills the form of a NEW list: a list added before keeps the URL it was saved with.
+define('GP_FEED_PRESET_URLS', array(
+	'google'             => 'https://developers.google.com/static/crawling/ipranges/common-crawlers.json',
+	'uptimerobot'        => 'https://cdn.uptimerobot.com/api/IPv4.txt',
+	'arvancloud'         => 'https://www.arvancloud.ir/en/ips.txt',
+	'cloudflare'         => 'https://www.cloudflare.com/ips-v4',
+	'ai-claude'          => 'https://claude.com/crawling/bots.json',
+	'ai-gptbot'          => 'https://openai.com/gptbot.json',
+	'ai-oai-searchbot'   => 'https://openai.com/searchbot.json',
+	'ai-chatgpt-user'    => 'https://openai.com/chatgpt-user.json',
+	'ai-perplexitybot'   => 'https://www.perplexity.ai/perplexitybot.json',
+	'ai-perplexity-user' => 'https://www.perplexity.ai/perplexity-user.json',
+));
+
 // The four example feeds with the destination that is right for each. CDN ranges belong in cdn_ranges, never in an allow list.
 function gp_feed_presets() {
+	$u = GP_FEED_PRESET_URLS;
 	return array(
-		'google' => array('name' => 'Google common crawlers', 'url' => 'https://developers.google.com/static/search/apis/ipranges/common-crawlers.json', 'format' => 'google', 'dest' => 'allow'),
-		'uptimerobot' => array('name' => 'UptimeRobot', 'url' => 'https://uptimerobot.com/inc/files/ips/IPv4.txt', 'format' => 'text', 'dest' => 'allow'),
-		'arvancloud' => array('name' => 'ArvanCloud', 'url' => 'https://www.arvancloud.ir/en/ips.txt', 'format' => 'text', 'dest' => 'cdn'),
-		'cloudflare' => array('name' => 'Cloudflare', 'url' => 'https://www.cloudflare.com/ips-v4', 'format' => 'text', 'dest' => 'cdn'),
+		'google' => array('name' => 'Google common crawlers', 'url' => $u['google'], 'format' => 'google', 'dest' => 'allow'),
+		'uptimerobot' => array('name' => 'UptimeRobot', 'url' => $u['uptimerobot'], 'format' => 'text', 'dest' => 'allow'),
+		'arvancloud' => array('name' => 'ArvanCloud', 'url' => $u['arvancloud'], 'format' => 'text', 'dest' => 'cdn'),
+		'cloudflare' => array('name' => 'Cloudflare', 'url' => $u['cloudflare'], 'format' => 'text', 'dest' => 'cdn'),
 	) + gp_feed_bot_presets();
 }
 
 // The crawler range lists the operators publish (destination "bot"; the URLs are the defaults of the guard's bot_ranges).
 function gp_feed_bot_presets() {
+	$u = GP_FEED_PRESET_URLS;
 	return array(
-		'ai-claude' => array('name' => 'Anthropic (ClaudeBot, Claude-SearchBot, Claude-User)', 'url' => 'https://claude.com/crawling/bots.json', 'format' => 'google', 'dest' => 'bot'),
-		'ai-gptbot' => array('name' => 'OpenAI GPTBot', 'url' => 'https://openai.com/gptbot.json', 'format' => 'google', 'dest' => 'bot'),
-		'ai-oai-searchbot' => array('name' => 'OpenAI OAI-SearchBot', 'url' => 'https://openai.com/searchbot.json', 'format' => 'google', 'dest' => 'bot'),
-		'ai-chatgpt-user' => array('name' => 'OpenAI ChatGPT-User', 'url' => 'https://openai.com/chatgpt-user.json', 'format' => 'google', 'dest' => 'bot'),
-		'ai-perplexitybot' => array('name' => 'Perplexity PerplexityBot', 'url' => 'https://www.perplexity.ai/perplexitybot.json', 'format' => 'google', 'dest' => 'bot'),
-		'ai-perplexity-user' => array('name' => 'Perplexity Perplexity-User', 'url' => 'https://www.perplexity.ai/perplexity-user.json', 'format' => 'google', 'dest' => 'bot'),
+		'ai-claude' => array('name' => 'Anthropic (ClaudeBot, Claude-SearchBot, Claude-User)', 'url' => $u['ai-claude'], 'format' => 'google', 'dest' => 'bot'),
+		'ai-gptbot' => array('name' => 'OpenAI GPTBot', 'url' => $u['ai-gptbot'], 'format' => 'google', 'dest' => 'bot'),
+		'ai-oai-searchbot' => array('name' => 'OpenAI OAI-SearchBot', 'url' => $u['ai-oai-searchbot'], 'format' => 'google', 'dest' => 'bot'),
+		'ai-chatgpt-user' => array('name' => 'OpenAI ChatGPT-User', 'url' => $u['ai-chatgpt-user'], 'format' => 'google', 'dest' => 'bot'),
+		'ai-perplexitybot' => array('name' => 'Perplexity PerplexityBot', 'url' => $u['ai-perplexitybot'], 'format' => 'google', 'dest' => 'bot'),
+		'ai-perplexity-user' => array('name' => 'Perplexity Perplexity-User', 'url' => $u['ai-perplexity-user'], 'format' => 'google', 'dest' => 'bot'),
 	);
 }
 

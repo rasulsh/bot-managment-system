@@ -134,9 +134,9 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 			<?php if ($type === 'int' || $type === 'float'): ?>
 			<span><?= gp_e(gp_t('set_range')) ?>: <?= gp_e((string)$spec[1]) ?>–<?= gp_e((string)$spec[2]) ?></span>
 			<?php elseif (in_array($type, array('paths', 'exactpaths', 'bots', 'cidrs4', 'routes', 'regexes', 'ips', 'names'), true)): ?>
-			<span><?= gp_e(gp_t('set_one_per_line')) ?></span>
+			<span><?= gp_e(sprintf(gp_t('set_one_per_line'), $spec[1])) ?></span>
 			<?php elseif ($type === 'params' || $type === 'suffixes'): ?>
-			<span><?= gp_e(gp_t('set_name_values')) ?></span>
+			<span><?= gp_e(sprintf(gp_t('set_name_values'), $spec[1], $spec[2])) ?></span>
 			<?php endif; ?>
 		</div>
 		<span class="gp-help"><?= gp_e(gp_t('help_' . str_replace('.', '_', $key))) ?></span>

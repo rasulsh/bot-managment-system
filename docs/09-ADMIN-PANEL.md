@@ -131,7 +131,10 @@ change nothing — so what the panel accepts on write has to be the same code th
 guard runs on read, permanently.
 
 **Whitelist:** `gv_overlay_whitelist()` in `guard/guard.php` is the complete list, with
-the type and range of every key (the **Config file** page prints it too). It covers
+the type and range of every key, and for a list the most entries it takes (the **Config file** page
+prints it too; Settings shows a list's limit under its box, "One per line, at most 64.", and a list
+refused for its length says it: "Too many entries (max 64)."). Every shipped default list is at
+least 10 entries under its limit (2026.12.14, checked by the panel self-test). It covers
 enforcement, signals and weights, every rate limit, the challenge (`pow_bits`, `gate_post`,
 `bind_ip`, `token_ttl`, `nonce_ttl`), the challenge page text
 (`strings.*`), holdout and outcome capture, exemptions and the honeypot,
@@ -408,6 +411,9 @@ UI stack (Inter is not shipped; nothing is downloaded). Status pills: Test mode 
 IP lists -> **Feeds** (admin only). A feed has a name, an HTTPS URL, a format (auto-detect, plain text, Google JSON, any JSON), a **destination**, a mode (for an
 allow list), a schedule (manual, daily, weekly), enabled, a note and, for an allow list, "accept entries wider than /16 (this feed only)". Every field has a `?` tooltip.
 The four presets fill the form with the recommended destination: Google common crawlers and UptimeRobot -> allow list; ArvanCloud and Cloudflare -> trusted CDN ranges.
+Every preset URL (these four and the six crawler range lists) is in one list, `GP_FEED_PRESET_URLS` in `panel/feeds.php`, https only, checked against each
+operator's documentation when it changes (2026.12.14: Google's crawler list moved to `/static/crawling/ipranges/`, UptimeRobot's to `cdn.uptimerobot.com`).
+A preset only fills the form of a new feed: a feed added before keeps the URL it was saved with; edit its URL when the operator moves the list.
 
 **Warning, shown on the tab and next to a CDN feed that points at an allow list: CDN ranges do not belong in an allow list.** If the site is behind that CDN every visitor arrives
 from those addresses, so an allow list would allow the whole site; even if it is not, anyone can send requests from those networks (Cloudflare Workers, WARP) and bypass the guard.

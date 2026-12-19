@@ -4,6 +4,44 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.14
+
+Settings -> Bots and verification refused to save `known_bots` with "Too many entries." The shipped list (13 names) plus the eight AI crawlers that the 2026.12.10 upgrade notes ask you to add is 21 names, and the limit was 20 ([docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md#longer-crawler-lists-in-settings-20261214)). Nothing to do on an install: if that save was refused, do it again.
+
+Also: the *Google common crawlers* preset of the auto-updated lists pointed at a URL that answers 404 since Google moved the list, and UptimeRobot publishes its list at a new address. A feed added from either preset before keeps its old URL: edit it ([docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md#feed-presets-google-and-uptimerobot-moved-their-lists-20261214)).
+
+- **Limits:** `known_bots` and `preview_bots` take up to **64** entries (was 20). `bot_suffixes` takes up to **64** crawlers (was 30) of up to **20** suffixes each (was 10). Every list stays bounded. The guard reads the overlay with the same validator, so a list of 65 is still dropped there, and the config file's value stays in force.
+- **One place for each limit:** the most entries of a list setting is now part of its whitelist entry (`gv_overlay_whitelist()`: `array('bots', 64)`; a map of lists has the most names and the most values of one name, e.g. `array('suffixes', 64, 20)`) instead of a number written into the validator. The validator, the message, the Settings page and the Config file page all read it from there.
+- **Every other list setting checked:** each shipped default, and each built-in default (for a `config.php` that does not name the key), is now at least 10 entries under its own limit. That counts `known_bots` with the `bot_ranges` crawlers and the values of one name of a map. The only other default within 10 of its limit was the per-crawler suffix list of `bot_suffixes` (2 of 10), which is why that limit is now 20. The other limits are unchanged: `exempt_paths` and `log_skip_paths` 50, `exempt_params` and `log_skip_params` 20 names of 50 values, `exempt_params_paths` 20 (2 shipped), `log_redact_params` 60 (14 shipped), `monitor.allow_lists` 60, `log_skip_ips` and `monitor.server_ips` 200, `cdn_ranges` and `cdn_ranges_feed` 100, `analyzer.path_listing` and `analyzer.path_detail` 20, `analyzer.purchase_routes` 20 (3 shipped).
+- **Messages:** a list refused for its length names its limit: "Too many entries (max 64).". Too many values for one name of `exempt_params`, `log_skip_params` or `bot_suffixes` has its own message and code: "Too many values for one name (max 20)." (`too_many_values`, was `too_many`). Under every list box Settings shows the limit before you save ("One per line, at most 64.", "One per line: name: value, value (at most 64 names, 20 values each)"). The key list of the Config file page shows it too ("bots, max 64").
+- **Feed presets:** every preset URL was checked against its operator's current documentation (2026-12-19).
+  - **Google common crawlers:** `https://developers.google.com/static/crawling/ipranges/common-crawlers.json`. The old `.../static/search/apis/ipranges/common-crawlers.json` answers 404.
+  - **UptimeRobot:** `https://cdn.uptimerobot.com/api/IPv4.txt`, the list its locations page publishes now. The old `https://uptimerobot.com/inc/files/ips/IPv4.txt` still serves the same 103 ranges today.
+  - **Unchanged**, as their operators document them: ArvanCloud (`https://www.arvancloud.ir/en/ips.txt`), Cloudflare (`https://www.cloudflare.com/ips-v4`), Anthropic (`https://claude.com/crawling/bots.json`), OpenAI (`gptbot.json`, `searchbot.json`, `chatgpt-user.json` on `openai.com`), Perplexity (`perplexitybot.json`, `perplexity-user.json` on `www.perplexity.ai`). Every list parses with its preset's format.
+  - **One list:** every preset URL is now in one constant, `GP_FEED_PRESET_URLS` (`panel/feeds.php`), and the presets read their URL from it. The six crawler range URLs stay the guard's `bot_ranges` defaults, which are not changed.
+  - A preset only fills the form of a new feed: a feed added before keeps the URL it was saved with.
+- **Files:** `guard/guard.php` (whitelist, `gv_overlay_validate`), `panel/feeds.php` (`GP_FEED_PRESET_URLS`, `gp_feed_presets`, `gp_feed_bot_presets`), `panel/config_io.php` (`gp_overlay_msg`, new `gp_overlay_list_types`, `gp_overlay_list_max`), `panel/lang.php`, `panel/views/settings.php`, `panel/views/config_file.php`, docs/07, docs/09, docs/10.
+- **Tests:**
+  - Panel self-test:
+    - The full shipped `known_bots` is valid. So is the shipped list plus the `bot_ranges` crawlers (21 names, over the old limit).
+    - Both save from the Settings form as a browser posts it, and the guard reads them back. The shipped list leaves the settings file.
+    - 64 entries save. 65 are refused by name, nothing is written, and the message is "Too many entries (max 64).".
+    - The same for `preview_bots` and `bot_suffixes`, plus 21 suffixes of one crawler ("max 20").
+    - The message of other lists names their own limit.
+    - No shipped or built-in default list is longer than its validator limit, every one validates, and every one is at least 10 entries under its limit. A fabricated default of 65 crawlers, or a crawler with 21 suffixes, makes that check fail.
+    - The copies of a limit outside the whitelist (`GP_FEED_CDN_MAX`, the analyzer's `MAX_PURCHASE_ROUTES`) match it.
+    - The Settings and Config file views show the limits.
+    - 9 new whitelist cases.
+    - Feed presets: every preset URL is https and comes from `GP_FEED_PRESET_URLS` (one entry per preset, in order, each a different URL, none written into the presets themselves).
+    - The six crawler range URLs equal the guard's `bot_ranges` defaults (built-in and `guard/config.php`).
+    - Google and UptimeRobot have their new URLs, and neither old URL is left in `guard/` or `panel/`.
+    - No preset URL is written anywhere else in the panel, and `feeds.php` has no URL literal outside the list.
+  - Guard self-test: an overlay with 64 crawlers is read, and one with 65 is dropped.
+  - Chromium (panel UX test), on the real Settings page:
+    - The shipped list plus the AI crawlers saves and reads back, with "at most 64" under the box.
+    - 64 entries save.
+    - 65 are refused with "Too many entries (max 64).", the box keeps all 65, and the 64 saved before stay in force.
+
 ## 2026.12.13
 
 Temporary decisions and Look up a visitor: the decision controls no longer overlap, button labels stay on one line, the Type filter is one select, and the decision buttons take the colours of the dashboard legend (panel only: labels, markup and CSS; config keys, routes, POST fields, log fields and reason codes are unchanged, nothing to do for an install).

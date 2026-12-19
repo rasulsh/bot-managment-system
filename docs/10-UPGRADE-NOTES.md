@@ -2,6 +2,31 @@
 
 What changed in each release and what to do about it. Newest first.
 
+## Longer crawler lists in Settings (2026.12.14)
+
+* **What changed:** `known_bots` and `preview_bots` take up to 64 names (was 20), `bot_suffixes` up to 64 crawlers (was
+  30) of up to 20 suffixes each (was 10). A list refused for its length names its limit ("Too many entries (max 64).",
+  "Too many values for one name (max 20)."), and Settings shows the limit under every list box. The other limits are
+  unchanged.
+* **Why:** step 2 of the 2026.12.10 upgrade (the shipped `known_bots` plus the eight AI crawlers, 21 names) was refused
+  with "Too many entries.".
+* **Upgrade:** nothing to do. If Settings refused step 2 of the 2026.12.10 notes, do that step again now.
+
+## Feed presets: Google and UptimeRobot moved their lists (2026.12.14)
+
+* **What changed:** the preset *Google common crawlers* points at
+  `https://developers.google.com/static/crawling/ipranges/common-crawlers.json`. The old URL
+  (`.../static/search/apis/ipranges/common-crawlers.json`) answers 404 since Google moved it. The preset *UptimeRobot* points at
+  `https://cdn.uptimerobot.com/api/IPv4.txt`, the list UptimeRobot's locations page publishes now; the old
+  `https://uptimerobot.com/inc/files/ips/IPv4.txt` still serves the same list today. The other eight presets (ArvanCloud,
+  Cloudflare, and the Anthropic, OpenAI and Perplexity crawler range lists) are unchanged: they are the URLs their
+  operators document. Every preset URL is now in one list in the code (`GP_FEED_PRESET_URLS`, `panel/feeds.php`).
+* **Upgrade:** a preset only fills the form of a new feed, so a feed added before keeps its old URL. On IP lists ->
+  Auto-updated lists:
+  1. A feed with the old Google URL fails on every run. Open it (**Edit**), set its URL to the new one above, press
+     **Save**, then **Update now**. Its allow list, mode and schedule stay as they are.
+  2. Optional: do the same for a feed with the old UptimeRobot URL, before UptimeRobot stops serving it.
+
 ## AI crawlers verified by their published IP ranges (2026.12.10)
 
 * **What changed:** a new config key `bot_ranges` (name => URL) marks known bots that are verified by the IP range list
