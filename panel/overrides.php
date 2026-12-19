@@ -41,27 +41,34 @@ function gp_override_ttl_from_post(array $post) {
 // The time chooser: the presets plus a custom value in minutes. $selected is the preset shown first.
 function gp_override_ttl_fields($selected = 3600, $select_name = 'ttl', $compact = false) {
 	// The select has its own <label for> (the help button sits next to it, not inside it: ui-audit RA-5); the compact row form names it
-	// with aria-label.
+	// with aria-label. The compact pair (a decision's row) is two fixed-width boxes that wrap as a pair (gp-ttl-compact); the minutes box
+	// sits in a plain label (gp-ttl-min), not a spaced gp-field, so it lines up with the select (2026.12.13).
 	$sid = gp_fid('ttl');
 	$h = ($compact ? '' : '<span class="gp-label"><label for="' . $sid . '">' . gp_e(gp_t('id_ttl')) . '</label>' . gp_tip('ovr_ttl') . '</span>')
-		. '<div class="gp-fgroup"><select class="gp-input" id="' . $sid . '" name="' . gp_e($select_name) . '"' . ($compact ? ' aria-label="' . gp_e(gp_t('id_ttl')) . '"' : '') . '>';
+		. '<div class="gp-fgroup gp-ttl' . ($compact ? ' gp-ttl-compact' : '') . '"><select class="gp-input" id="' . $sid . '" name="' . gp_e($select_name) . '"' . ($compact ? ' aria-label="' . gp_e(gp_t('id_ttl')) . '"' : '') . '>';
 	foreach (gp_override_presets() as $p) {
 		$h .= '<option value="' . (int)$p . '"' . ((int)$p === (int)$selected ? ' selected' : '') . '>' . gp_e(gp_override_ttl_label($p)) . '</option>';
 	}
-	return $h . '</select><label class="gp-field"><span class="sr-only">' . gp_e(gp_t('ovr_custom')) . '</span>'
+	return $h . '</select><label class="gp-ttl-min"><span class="sr-only">' . gp_e(gp_t('ovr_custom')) . '</span>'
 		. '<input class="gp-input gp-ltr" type="number" name="ttl_minutes" min="1" max="' . GP_OVERRIDE_CUSTOM_MAX_MIN . '" inputmode="numeric" placeholder="' . gp_e(gp_t('ovr_custom_ph')) . '" aria-label="' . gp_e(gp_t('ovr_custom')) . '"></label></div>'
 		. ($compact ? '' : '<span class="gp-help">' . gp_e(gp_t('ovr_custom_help')) . gp_tip('ovr_custom') . '</span>');
 }
 
+// The button colour of a kind (2026.12.13): the colours of the dashboard legend and of the badges, red = stopped, green = allowed.
+// Block is red (gp-btn-danger), Allow is green (gp-btn-allow), Browser check and CAPTCHA are neutral (outline). The word is always
+// printed, never colour alone. Used by the form buttons and the quick actions.
+function gp_override_btn_class($kind) {
+	return $kind === 'deny' ? 'gp-btn-danger' : ($kind === 'allow' ? 'gp-btn-allow' : 'gp-btn-ghost');
+}
+
 // The four action buttons of the form (the value of name="override" is the kind).
 function gp_override_buttons($small = false) {
-	// One button scheme (ui-audit UX-3): Block is the page's main forward action (primary); Allow lowers protection (danger); Browser
-	// check and CAPTCHA are secondary. Allow-green and block-red stay on the badges.
 	$sz = $small ? ' gp-btn-sm' : '';
-	return '<button class="gp-btn gp-btn-primary' . $sz . '" type="submit" name="override" value="deny">' . gp_e(gp_t('id_deny')) . '</button>'
-		. '<button class="gp-btn gp-btn-ghost' . $sz . '" type="submit" name="override" value="challenge">' . gp_e(gp_t('id_challenge')) . '</button>'
-		. '<button class="gp-btn gp-btn-ghost' . $sz . '" type="submit" name="override" value="captcha">' . gp_e(gp_t('id_captcha')) . '</button>'
-		. '<button class="gp-btn gp-btn-danger' . $sz . '" type="submit" name="override" value="allow">' . gp_e(gp_t('id_allow')) . '</button>';
+	$h = '';
+	foreach (array('deny' => 'id_deny', 'challenge' => 'id_challenge', 'captcha' => 'id_captcha', 'allow' => 'id_allow') as $kind => $label) {
+		$h .= '<button class="gp-btn ' . gp_override_btn_class($kind) . $sz . '" type="submit" name="override" value="' . $kind . '">' . gp_e(gp_t($label)) . '</button>';
+	}
+	return $h;
 }
 
 // Colour class and label of a kind (the word is always printed, never colour alone).
@@ -111,7 +118,7 @@ function gp_quick_actions_html($identity, $back, $role) {
 		. '<input type="hidden" name="back" value="' . gp_e($back) . '">'
 		. '<span class="gp-quick-who gp-ltr"><b>' . gp_e(gp_t($is_ip ? 'ovr_q_ip' : 'ovr_q_dev')) . '</b> <span class="gp-mono">' . gp_e($identity) . '</span></span>';
 	foreach (gp_quick_specs() as $key => $spec) {
-		$h .= '<button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="quick" value="' . gp_e($key) . '">' . gp_e(gp_t($spec[2])) . '</button>';
+		$h .= '<button class="gp-btn ' . gp_override_btn_class($spec[0]) . ' gp-btn-sm" type="submit" name="quick" value="' . gp_e($key) . '">' . gp_e(gp_t($spec[2])) . '</button>';
 	}
 	return $h . '<a class="gp-btn gp-btn-ghost gp-btn-sm" href="index.php?r=overrides&amp;new=' . gp_u($identity) . '#override-add' . '">' . gp_e(gp_t('ovr_q_custom')) . '</a>'
 		. gp_tip('ovr_quick') . '</form>';

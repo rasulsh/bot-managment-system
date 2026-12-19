@@ -1378,6 +1378,9 @@ $th_pairs = array(
 	array('ink', 'surface', 4.5), array('ink', 'page', 4.5), array('ink', 'sunken', 4.5),
 	array('muted', 'surface', 4.5), array('muted', 'page', 4.5), array('subtle', 'surface', 4.5),
 	array('on-brand', 'brand', 4.5), array('on-danger', 'danger', 4.5),
+	// 2026.12.13: the Allow button (green) and the Block button (red) of Temporary decisions: text 4.5:1, the fill 3:1 on a card (WCAG 1.4.11).
+	array('on-allow', 'allow', 4.5), array('on-allow', 'allow-hover', 4.5), array('on-danger', 'danger-hover', 4.5),
+	array('allow', 'surface', 3.0), array('danger', 'surface', 3.0),
 	array('ok-fg', 'ok-bg', 4.5), array('warn-fg', 'warn-bg', 4.5),
 	array('bad-fg', 'bad-bg', 4.5), array('info-fg', 'info-bg', 4.5),
 	array('field', 'surface', 3.0),
@@ -7236,10 +7239,12 @@ foreach (array('overrides', 'iplists', 'filters', 'uarule', 'ui') as $p5n) { if 
 t_ok('UX-3: no button is allow-blue any more (blue and red stay on the badges); New block / allow list are secondary' . ($p5btn ? ' (' . implode(', ', $p5btn) . ')' : ''),
 	!$p5btn && strpos($p5views['iplists'], "gp_button(gp_t('ipl_new_block'), 'secondary'") !== false && strpos($p5views['iplists'], "gp_button(gp_t('ipl_new_allow'), 'secondary'") !== false);
 $p5ob = gp_override_buttons();
-t_ok('UX-3 Temporary decisions: Block is the primary action, Browser check and CAPTCHA are secondary, Allow (lowers protection) is danger; the four values are unchanged',
-	strpos($p5ob, '<button class="gp-btn gp-btn-primary" type="submit" name="override" value="deny">Block</button>') === 0
+// 2026.12.13 replaced the UX-3 colours of this form (Block primary green, Allow danger red): they now follow the dashboard legend.
+t_ok('UX-3 / 2026.12.13 Temporary decisions: Block is red (danger), Browser check and CAPTCHA are neutral (outline), Allow is green (gp-btn-allow); the four values and their order are unchanged',
+	strpos($p5ob, '<button class="gp-btn gp-btn-danger" type="submit" name="override" value="deny">Block</button>') === 0
 	&& strpos($p5ob, 'gp-btn-ghost" type="submit" name="override" value="challenge">Browser check<') !== false && strpos($p5ob, 'gp-btn-ghost" type="submit" name="override" value="captcha">CAPTCHA<') !== false
-	&& strpos($p5ob, 'gp-btn-danger" type="submit" name="override" value="allow">Allow<') !== false);
+	&& strpos($p5ob, 'gp-btn-allow" type="submit" name="override" value="allow">Allow<') !== false && strpos($p5ob, 'gp-btn-primary') === false
+	&& preg_match_all('/value="(deny|challenge|captcha|allow)"/', $p5ob, $p5obm) === 4 && $p5obm[1] === array('deny', 'challenge', 'captcha', 'allow'));
 t_ok('UX-4: the filter bar\'s Apply is a secondary button (one primary per view)', strpos((string)file_get_contents(__DIR__ . '/../panel/filters.php'), '<button class="gp-btn gp-btn-ghost" type="submit"\' . (isset($a[\'apply_id\'])') !== false);
 t_ok('UX-4 IP lists: Compile now is primary only while changes are pending', strpos($p5views['iplists'], "gp_button(gp_t('ipl_compile_now'), \$pending ? 'primary' : 'secondary'") !== false);
 t_ok('UX-13: the three request testers carry one name, "Test a request", and link to the other two',
@@ -7904,6 +7909,59 @@ list($scp_vh0, $scp_ve0) = $scp_render(array_merge($scp_res, array('captcha_scor
 	array_merge($scp_p2, array('captcha_score' => 0)));
 t_ok('What-if page: with the proposed threshold at 0 the CAPTCHA cells read "—"', !$scp_ve0 && strpos($scp_vh0, '<td data-rep="captcha-allow">—</td>') !== false
 	&& strpos($scp_vh0, 'proposed off') !== false);
+
+
+t_section('2026.12.13: Temporary decisions and Look up a visitor: the decision row, the Type filter, the button colours');
+// Colours follow the dashboard legend: red = stopped (Block), green = allowed (Allow), Browser check and CAPTCHA neutral.
+t_ok('the colour of a kind: deny red (gp-btn-danger), allow green (gp-btn-allow), challenge and captcha neutral (gp-btn-ghost); the small form buttons all carry gp-btn-sm',
+	gp_override_btn_class('deny') === 'gp-btn-danger' && gp_override_btn_class('allow') === 'gp-btn-allow' && gp_override_btn_class('challenge') === 'gp-btn-ghost' && gp_override_btn_class('captcha') === 'gp-btn-ghost'
+	&& substr_count(gp_override_buttons(true), ' gp-btn-sm"') === 4 && strpos(gp_override_buttons(true), '<button class="gp-btn gp-btn-allow gp-btn-sm" type="submit" name="override" value="allow">Allow</button>') !== false);
+$od_qa = gp_quick_actions_html('203.0.113.9', 'index.php?r=identity&id=203.0.113.9', 'admin');
+t_ok('quick actions (Look up a visitor, Request log, Live traffic): Block 15 min red, Browser check 1 h and CAPTCHA 1 h neutral, Allow 1 h green, Custom... neutral; values unchanged',
+	strpos($od_qa, '<button class="gp-btn gp-btn-danger gp-btn-sm" type="submit" name="quick" value="deny:900">Block 15 min</button>') !== false
+	&& strpos($od_qa, '<button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="quick" value="challenge:3600">Browser check 1 h</button>') !== false
+	&& strpos($od_qa, '<button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="quick" value="captcha:3600">CAPTCHA 1 h</button>') !== false
+	&& strpos($od_qa, '<button class="gp-btn gp-btn-allow gp-btn-sm" type="submit" name="quick" value="allow:3600">Allow 1 h</button>') !== false
+	&& strpos($od_qa, '<a class="gp-btn gp-btn-ghost gp-btn-sm" href="index.php?r=overrides&amp;new=203.0.113.9#override-add">Custom...</a>') !== false);
+$od_tc = gp_override_ttl_fields(3600, 'ttl', true);
+$od_tf = gp_override_ttl_fields(3600);
+t_ok('time pair: the row\'s pair is one gp-ttl-compact group; the minutes box sits in a plain label (gp-ttl-min, not a spaced gp-field that put it 6 px below the select); both boxes keep their names',
+	strpos($od_tc, '<div class="gp-fgroup gp-ttl gp-ttl-compact"><select class="gp-input"') === 0 && strpos($od_tc, 'aria-label="' . gp_e(gp_t('id_ttl')) . '"') !== false
+	&& strpos($od_tc, '<label class="gp-ttl-min"><span class="sr-only">' . gp_e(gp_t('ovr_custom')) . '</span><input class="gp-input gp-ltr" type="number" name="ttl_minutes"') !== false
+	&& strpos($od_tf, '<div class="gp-fgroup gp-ttl"><select') !== false && strpos($od_tf, 'gp-ttl-compact') === false && strpos($od_tc . $od_tf, 'class="gp-field"') === false);
+list($od_h, $od_e) = $p2v('overrides', array('new_identity' => '', 'new_typed' => '', 'filter' => array('kind' => array('v' => array('deny'), 'not' => false)), 'items_all' => array(),
+	'items' => array(array('kind' => 'deny', 'identity' => '203.0.113.9', 'ttl' => 3000)), 'list_meta' => array('capped' => false), 'shadow' => array(), 'redis_up' => true, 'role' => 'admin', 'route' => 'overrides'));
+$od_sel = preg_match('~<select class="gp-input" id="f-overrides-kind" name="kind">(.*?)</select>~s', $od_h, $od_m) ? $od_m[1] : '';
+t_ok('Type filter: ONE plain select like the Request log and IP lists (Any, then the four kinds by name with their value), the chosen one selected; no text box with a pick-list button',
+	!$od_e && $od_sel !== '' && substr_count($od_sel, '<option') === 5 && strpos($od_sel, '<option value="">' . gp_e(gp_t('flt_any')) . '</option>') === 0
+	&& strpos($od_sel, '<option value="allow">Allow (allow)</option>') !== false && strpos($od_sel, '<option value="deny" selected>Block (deny)</option>') !== false
+	&& strpos($od_sel, '<option value="challenge">Browser check (challenge)</option>') !== false && strpos($od_sel, '<option value="captcha">CAPTCHA (captcha)</option>') !== false
+	&& strpos($od_h, 'id="f-overrides-kind-ms"') === false && strpos($od_h, 'type="text" id="f-overrides-kind"') === false && strpos($od_h, 'name="kind_op"') !== false);
+$od_row = (string)substr($od_h, (int)strpos($od_h, 'data-ovr="row-actions"'));
+$od_at = array();
+foreach (array('look' => 'href="index.php?r=identity&amp;id=203.0.113.9"', 'ttl' => 'name="ttl"', 'min' => 'name="ttl_minutes"', 'set' => 'value="retime"', 'tip' => 'class="gp-tip-btn"', 'rm' => 'value="clear"') as $k => $needle) { $od_at[$k] = strpos($od_row, $needle); }
+t_ok('decision row: one gp-ovr-acts line in the order Look up a visitor, duration, minutes, Set time left, its help, Remove; Set time left and its help stay together; the message under the row',
+	strpos($od_h, '<div class="gp-ovr-acts" data-ovr="row-actions">') !== false && !in_array(false, $od_at, true) && $od_at['look'] < $od_at['ttl'] && $od_at['ttl'] < $od_at['min'] && $od_at['min'] < $od_at['set'] && $od_at['set'] < $od_at['tip'] && $od_at['tip'] < $od_at['rm']
+	&& strpos($od_row, '<span class="gp-retime-go"><button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="override" value="retime"') !== false
+	&& strpos($od_h, 'class="gp-row-meta"') === false && strpos($od_h, 'style="display:inline"') === false);
+t_ok('decision row: Remove keeps the destructive style (gp-btn-danger) and its confirmation; the add form\'s buttons are Block red, Allow green in a gp-ovr-btns row',
+	preg_match('~<form method="post" action="index.php\?r=overrides" class="gp-ovr-remove"\s+data-confirm="Remove\?">~', $od_h) === 1
+	&& preg_match('~class="gp-btn gp-btn-danger gp-btn-sm" type="submit"\s+name="override" value="clear"~', $od_h) === 1
+	&& strpos($od_h, '<div class="gp-row-head gp-ovr-btns"><button class="gp-btn gp-btn-danger" type="submit" name="override" value="deny">Block</button>') !== false
+	&& strpos($od_h, '<button class="gp-btn gp-btn-allow" type="submit" name="override" value="allow">Allow</button>') !== false);
+t_ok('Look up a visitor: the decision form\'s buttons sit in a gp-ovr-btns row (labels on one line) and take the same colours',
+	strpos((string)file_get_contents(__DIR__ . '/../panel/views/identity.php'), "<div class=\"gp-row-head gp-ovr-btns\">\n\t\t\t\t<?= gp_override_buttons(true) ?>") !== false);
+$od_css = (string)file_get_contents(__DIR__ . '/../panel/assets/app.src.css');
+$od_min = (string)file_get_contents(__DIR__ . '/../panel/assets/app.css');
+t_ok('CSS: the 6rem minutes column under "Set time left" is gone; the row wraps whole controls; override buttons keep their label on one line; the compact boxes are 8.5rem and as high as the small buttons (36 px, 40 px below 1024 px)',
+	strpos($od_css, 'grid-cols-[8rem_6rem]') === false && strpos($od_css, '.gp-ovr-acts { display: flex; flex-wrap: wrap; align-items: center;') !== false
+	&& strpos($od_css, '.gp-ovr-acts .gp-btn, .gp-quick .gp-btn, .gp-ovr-btns .gp-btn { white-space: nowrap; flex: none; }') !== false
+	&& strpos($od_css, '.gp-ttl-compact select.gp-input, .gp-ttl-compact input.gp-input { width: 8.5rem; height: 36px; min-height: 36px; padding-block: 0; }') !== false
+	&& strpos($od_css, ".gp-ttl-compact select.gp-input, .gp-ttl-compact input.gp-input { height: 40px; min-height: 40px; }") !== false);
+t_ok('CSS: gp-btn-allow fills with --gp-allow (light, both dark copies) and the built app.css has the new rules and tokens',
+	strpos($od_css, '.gp-btn-allow { background-color: rgb(var(--gp-allow)); color: rgb(var(--gp-on-allow)); }') !== false && substr_count($od_css, '--gp-allow:') === 3 && substr_count($od_css, '--gp-on-allow:') === 3
+	&& strpos($od_min, '.gp-btn-allow{background-color:rgb(var(--gp-allow));color:rgb(var(--gp-on-allow))}') !== false && strpos($od_min, '.gp-ovr-acts .gp-btn,') !== false
+	&& strpos($od_min, '.gp-fgroup.gp-ttl-compact{display:flex;flex-wrap:wrap') !== false && substr_count($od_min, '--gp-allow:') === 3 && strpos($od_min, '8rem_6rem') === false);
 
 echo "PASS " . $GP_PASS . "  FAIL " . $GP_FAIL . "  SKIP " . $GP_SKIP . "\n";
 exit($GP_FAIL === 0 ? 0 : 1);

@@ -1123,7 +1123,7 @@ return array(
 	'tip_flt_score' => 'What it does: range of the BASE score of the row (sc: the score before reputation, the model and temporary decisions). The lists show the effective score; filter on that one with the field above. Safe value: leave empty. Risk: none.',
 	'tip_flt_esc' => 'What it does: range of the EFFECTIVE score of the row (esc), the number the lists show and the one the guard acted on. From and to are included. Safe value: from 30 to inspect suspicious traffic. Risk: none.',
 	'tip_flt_q' => 'What it does: free-text search over names, notes and condition values. Safe value: contains. Risk: none.',
-	'tip_flt_kind' => 'What it does: the kind of temporary decision. Safe value: deny to review active blocks. Risk: none.',
+	'tip_flt_kind' => 'What it does: the kind of temporary decision. Safe value: Block (deny), to review the active blocks. Risk: none.',
 	'tip_flt_event' => 'What it does: the audit event type (config, rule_update, login_failed, ...). Safe value: is. Risk: none.',
 	'tip_flt_actor' => 'What it does: the panel user or address that made the change. Safe value: is. Risk: none.',
 	'tip_flt_use' => 'What it does: filters sources by whether the last compile used them. Safe value: used. Risk: none.',

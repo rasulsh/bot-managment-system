@@ -576,6 +576,92 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		await page.fill('form.gp-form input[name=identity]', '203.0.113.9');
 		await Promise.all([page.waitForNavigation(), page.click('button[name=override][value=allow]')]);
 		await ctxCheck('override', 'msg-override-add', '.gp-card');
+		// ---- 2026.12.13: Temporary decisions and Look up a visitor with the Allow decision just added in the list: at 375, 768, 1280 and
+		// 1440 px no control of the decision row overlaps another or leaves the row, no button label breaks, no page scroll sideways; the
+		// Type filter is one select; the button colours follow the dashboard legend in both themes, with WCAG AA contrast. Once (first view).
+		if (v === VIEWS[0]) {
+			await page.emulateMedia({ reducedMotion: 'reduce' });                 // no colour transition while the styles are read
+			await page.mouse.move(1, 1);                                          // nothing hovered
+			const geo = (rowSel, btnSel) => page.evaluate(([rowSel, btnSel]) => {
+				const row = document.querySelector(rowSel);
+				if (!row) { return { found: false }; }
+				const name = (e) => e.getAttribute('name') || e.getAttribute('value') || e.textContent.trim();
+				const ctl = Array.from(row.querySelectorAll('a.gp-btn, select, input:not([type=hidden]), button')).filter((e) => e.offsetWidth > 0);
+				const rs = ctl.map((e) => e.getBoundingClientRect());
+				const overlap = [];
+				for (let i = 0; i < rs.length; i++) {
+					for (let j = i + 1; j < rs.length; j++) {
+						if (rs[i].left < rs[j].right - 0.5 && rs[j].left < rs[i].right - 0.5 && rs[i].top < rs[j].bottom - 0.5 && rs[j].top < rs[i].bottom - 0.5) { overlap.push(name(ctl[i]) + '/' + name(ctl[j])); }
+					}
+				}
+				const box = (row.closest('.gp-row') || row.closest('.gp-card')).getBoundingClientRect();
+				const out = ctl.filter((e, i) => rs[i].left < box.left - 0.5 || rs[i].right > box.right + 0.5).map(name);
+				const lines = (el) => { const rg = document.createRange(); rg.selectNodeContents(el); return new Set(Array.from(rg.getClientRects()).filter((r) => r.width > 1).map((r) => Math.round(r.top))).size; };
+				const broken = Array.from(document.querySelectorAll(btnSel)).filter((b) => b.offsetWidth > 0 && (lines(b) > 1 || b.scrollWidth > b.clientWidth + 1)).map((b) => b.textContent.trim());
+				// every button of the row is as high as the others (a stretched or two-line button is taller)
+				const hs = Array.from(row.querySelectorAll('.gp-btn')).filter((b) => b.offsetWidth > 0).map((b) => Math.round(b.getBoundingClientRect().height));
+				return { found: true, n: ctl.length, overlap, out, broken, heights: hs, even: hs.length > 0 && Math.max(...hs) - Math.min(...hs) <= 1, hscroll: document.documentElement.scrollWidth - window.innerWidth };
+			}, [rowSel, btnSel]);
+			for (const w of [375, 768, 1280, 1440]) {
+				await page.setViewportSize({ width: w, height: 900 });
+				await page.goto(ROOT + '?r=overrides');
+				const g = await geo('[data-ovr=row-actions]', '[data-ovr=row-actions] .gp-btn, .gp-ovr-btns .gp-btn');
+				check(v.name + ' 2026.12.13 Temporary decisions at ' + w + ' px: the decision row (Look up a visitor, duration, minutes, Set time left, help, Remove) has no two controls on top of each other and none outside the row; no button label breaks and its buttons are equally high; no sideways scroll',
+					g.found && g.n === 6 && !g.overlap.length && !g.out.length && !g.broken.length && g.even && g.hscroll <= 1, JSON.stringify(g));
+				await page.goto(ROOT + '?r=identity&id=203.0.113.9');
+				const gi = await geo('form.gp-quick:not(.gp-label-form)', '.gp-quick .gp-btn, .gp-ovr-btns .gp-btn');
+				check(v.name + ' 2026.12.13 Look up a visitor at ' + w + ' px: the quick buttons do not overlap or leave the card and are equally high, and no decision button label breaks',
+					gi.found && gi.n >= 5 && !gi.overlap.length && !gi.out.length && !gi.broken.length && gi.even && gi.hscroll <= 1, JSON.stringify(gi));
+			}
+			await page.setViewportSize({ width: 1280, height: 900 });
+			await page.goto(ROOT + '?r=overrides');
+			check(v.name + ' 2026.12.13 Temporary decisions: the Type filter is one select (Any + the four kinds), with no text box or pick-list button',
+				(await page.locator('#fbar-overrides select[name=kind] option').count()) === 5 && (await page.locator('#fbar-overrides select[name=kind]').isVisible())
+				&& (await page.locator('#fbar-overrides [data-fbar-key=kind] [data-gp-ms], #fbar-overrides input[name=kind]').count()) === 0);
+			const colours = (sel) => page.evaluate((sel) => {
+				const rgb = (s) => (String(s).match(/\d+(\.\d+)?/g) || []).slice(0, 3).map(Number);
+				const tok = (n) => getComputedStyle(document.documentElement).getPropertyValue('--gp-' + n).trim().split(/\s+/).map(Number);
+				const lum = (c) => { const f = (x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+				const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+				const same = (x, y) => x.length === 3 && y.length === 3 && x.every((c, i) => Math.abs(c - y[i]) <= 1);
+				const o = {};
+				for (const [k, s] of Object.entries(sel)) {
+					const el = document.querySelector(s);
+					if (!el) { o[k] = null; continue; }
+					const cs = getComputedStyle(el);
+					o[k] = { bg: rgb(cs.backgroundColor), fg: rgb(cs.color), line: rgb(cs.borderTopColor) };
+				}
+				const sf = tok('surface');
+				const kind = (b) => !b ? 'missing' : same(b.bg, tok('danger')) ? 'red' : same(b.bg, tok('allow')) ? 'green' : same(b.bg, sf) ? 'neutral' : 'other';
+				const res = { theme: document.documentElement.getAttribute('data-theme'), kinds: {}, text: {}, fill: {} };
+				for (const [k, b] of Object.entries(o)) {
+					res.kinds[k] = kind(b);
+					if (b) { res.text[k] = Math.round(ratio(b.fg, b.bg) * 100) / 100; res.fill[k] = Math.round(ratio(res.kinds[k] === 'neutral' ? b.line : b.bg, sf) * 100) / 100; }
+				}
+				return res;
+			}, sel);
+			const prevTheme = await page.evaluate(() => localStorage.getItem('gp_theme'));
+			for (const theme of ['light', 'dark']) {
+				await page.evaluate((t) => localStorage.setItem('gp_theme', t), theme);
+				await page.goto(ROOT + '?r=overrides');
+				await page.mouse.move(1, 1);
+				const c = await colours({ block: '#override-add button[value=deny]', chal: '#override-add button[value=challenge]', cap: '#override-add button[value=captcha]', allow: '#override-add button[value=allow]',
+					remove: '[data-ovr=row-actions] button[value=clear]' });
+				const aa = Object.values(c.text).every((r) => r >= 4.5) && Object.values(c.fill).every((r) => r >= 3);
+				check(v.name + ' 2026.12.13 Temporary decisions (' + theme + '): Block red, Browser check and CAPTCHA neutral, Allow green, Remove keeps its red; text 4.5:1 and fill / outline 3:1 (WCAG 2.2 AA)',
+					c.theme === theme && c.kinds.block === 'red' && c.kinds.chal === 'neutral' && c.kinds.cap === 'neutral' && c.kinds.allow === 'green' && c.kinds.remove === 'red' && aa, JSON.stringify(c));
+				await page.goto(ROOT + '?r=identity&id=203.0.113.9');
+				await page.mouse.move(1, 1);
+				const q = await colours({ block: '.gp-quick button[value="deny:900"]', chal: '.gp-quick button[value="challenge:3600"]', cap: '.gp-quick button[value="captcha:3600"]', allow: '.gp-quick button[value="allow:3600"]',
+					custom: '.gp-quick a[href*="#override-add"]', fblock: '.gp-ovr-btns button[value=deny]', fallow: '.gp-ovr-btns button[value=allow]' });
+				const qaa = Object.values(q.text).every((r) => r >= 4.5) && Object.values(q.fill).every((r) => r >= 3);
+				check(v.name + ' 2026.12.13 Look up a visitor (' + theme + '): Block 15 min red, Browser check 1 h / CAPTCHA 1 h / Custom... neutral, Allow 1 h green, the form\'s Block red and Allow green; WCAG 2.2 AA contrast',
+					q.theme === theme && q.kinds.block === 'red' && q.kinds.chal === 'neutral' && q.kinds.cap === 'neutral' && q.kinds.custom === 'neutral' && q.kinds.allow === 'green' && q.kinds.fblock === 'red' && q.kinds.fallow === 'green' && qaa, JSON.stringify(q));
+			}
+			await page.evaluate((t) => { if (t === null) { localStorage.removeItem('gp_theme'); } else { localStorage.setItem('gp_theme', t); } }, prevTheme);
+			await page.setViewportSize({ width: v.width, height: v.height });
+			await page.emulateMedia({ reducedMotion: null });
+		}
 		await page.goto(ROOT + '?r=dashboard');
 		let dialogs = 0; const onDialog = () => { dialogs++; }; page.on('dialog', onDialog);
 		await Promise.all([page.waitForNavigation(), page.click('#dash-kill a[href*="kill_confirm=1"]')]);
