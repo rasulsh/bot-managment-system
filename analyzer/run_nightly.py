@@ -140,7 +140,7 @@ def build_spool(cfg, count):
         routes = cfg.get('purchase_routes', labels_mod.DEFAULT_PURCHASE_ROUTES)
         for row in logs_mod.read_lines(cfg['log_dir'], cfg['window_days'], fields=logs_mod.NIGHTLY_FIELDS + ('q',)):
             count[0] += 1
-            spool.add(labels_mod.mark_purchase(row, routes))   # the query becomes the small purchase-route mark (labels 'purchased')
+            spool.add(labels_mod.mark_purchase(row, routes))   # the query becomes the small purchase marks (labels 'purchased')
         spool.seal()
     except BaseException:
         spool.close()
@@ -311,15 +311,16 @@ def new_progress(needed, routes=None):
 
 
 def count_purchase_routes(progress, entry, routes, n):
-    """Add a 'purchased' identity of n sessions to every purchase route it reached (an identity that reached the gateway callback
-    and then the success page counts under both, so the routes can add up to more than the 'purchased' row)."""
+    """Add a 'purchased' identity of n sessions to every purchase route it proves (labels.purchase_proofs: a success page only after
+    an earlier checkout step; an identity that reached the gateway callback and then the success page counts under both, so the routes
+    can add up to more than the 'purchased' row)."""
     routes = list(labels_mod.DEFAULT_PURCHASE_ROUTES if routes is None else routes)
     rows = []
     for session in entry['sessions']:
         rows.extend(session.get('rows') or [])
     ids = progress.setdefault('purchase_routes_ids', {})
     sess = progress.setdefault('purchase_routes_sessions', {})
-    for i in labels_mod.purchase_route_hits(rows, routes):
+    for i in labels_mod.purchase_proofs(rows, routes):
         if i < len(routes):
             ids[routes[i]] = ids.get(routes[i], 0) + 1
             sess[routes[i]] = sess.get(routes[i], 0) + n

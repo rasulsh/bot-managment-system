@@ -268,7 +268,13 @@ gateway sends the customer back to. In OpenCart 2.0.3.1 every built-in payment m
 their confirm step (an XHR, which does not count by itself), the gateways through their return URL; `newcheckout/success` is the same page of the one-page checkout module. So an
 order paid without an online gateway (bank transfer, cheque, COD, crypto, free checkout) is a label too; `payment/*/callback` alone only ever saw the gateway orders. OpenCart's
 other `*/success` pages are not orders and are not listed: `account/success` and `affiliate/success` (an account was created) and `account/voucher/success` (a gift certificate
-was put in the cart). Add your checkout's own success route if it differs. One visit is enough: the 2-session / 20 s rule does not apply, which is what lets one-page customers
+was put in the cart). Add your checkout's own success route if it differs. **A success page needs an earlier checkout step:** OpenCart renders
+`checkout/success` without an order, so a client can open it directly. A success route (every purchase route except a gateway return under `payment/`) counts only
+when the same identity reached a checkout step **earlier in the same label window**: any request to a `checkout/...`, `newcheckout/...` or `payment/...` route (two
+segments or more), a page view or an XHR, exempt rows included (they carry `dev` since 2026.12.09). A success route itself is never a step, so reloading the success
+page, or fetching it as an XHR first, proves nothing. A gateway return (`payment/*/callback`, or any pattern you add under `payment/`) is itself a payment step and counts
+on its own, as in 2026.12.09. The steps are matched by route (`?route=`, `_route_`, path), so a checkout whose steps live under other routes never makes its success
+page count; with `log_sample.exempt` below 1 some exempt `payment/...` steps are not logged, but the cart and checkout pages still are. One visit is enough: the 2-session / 20 s rule does not apply, which is what lets one-page customers
 stop looking like bots. Cart and checkout-form routes (`checkout/cart*`, `checkout/checkout`, `newcheckout/*` but its success page, the confirm click `newcheckout/payment/confirm`)
 never count, because bots reach them: never list them. A row's route is read from the logged query (`?route=...` on the front controller), from its `_route_` and from the request
 path (percent-decoded, without its slashes): a shop with SEO URLs rewrites `/<path>` to `index.php?_route_=<path>`, so a friendly success page is matched by its path

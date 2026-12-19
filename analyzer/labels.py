@@ -46,7 +46,15 @@ MIN_HUMAN_SESSIONS = 2      # one session is not a browsing history
 # gift certificate was put in the cart). Cart and checkout-form routes never count: bots reach them. The row must be a page navigation
 # (nav 1): the token cookie is SameSite=Lax, so it rides on a top-level GET and never on a gateway's server-to-server call. Set in the
 # panel, Settings -> Analyzer (analyzer.purchase_routes); this default mirrors analyzer/config.py and panel gp_analyzer_defaults().
+#
+# The success page proves nothing by itself: OpenCart renders checkout/success without an order, so a client can open it directly. A
+# success route therefore counts only when the same identity reached a checkout step EARLIER in the label window (CHECKOUT_STEP_PREFIXES:
+# any checkout/..., newcheckout/... or payment/... request, page view or XHR, exempt rows included now that they carry dev, but never a
+# success route itself). A gateway return (a pattern under payment/, like payment/*/callback) is itself a payment step and counts on its
+# own, as in 2026.12.09.
 DEFAULT_PURCHASE_ROUTES = ('checkout/success', 'newcheckout/success', 'payment/*/callback')
+CHECKOUT_STEP_PREFIXES = ('checkout', 'newcheckout', 'payment')
+GATEWAY_PREFIX = 'payment'
 MAX_PURCHASE_ROUTES = 20          # the panel's limit (gv_overlay_validate, type routes)
 MAX_PURCHASE_ROUTE_LEN = 200
 
@@ -168,46 +176,90 @@ def purchase_route_index(row, patterns=None):
     return -1
 
 
-def _proof_index(row, patterns=None):
-    """The purchase route index a row proves, or -1. A row the nightly spool marked carries `buy` (1 + the index) and no query
-    (mark_purchase); a row without its query and without `buy` proves nothing, as in 2026.12.09: its path alone is never matched
+def needs_checkout_step(pattern):
+    """Whether a purchase route is a success page, which counts only after a checkout step: every pattern but a gateway return (a
+    pattern under payment/, which counts on its own). Pure."""
+    return str(pattern or '').strip('/').split('/')[0] != GATEWAY_PREFIX
+
+
+def is_checkout_step_route(route):
+    """Whether a route is a checkout step: under checkout/, newcheckout/ or payment/ (at least one segment after it). Pure."""
+    segs = str(route or '').strip('/').split('/')
+    return len(segs) >= 2 and segs[0] in CHECKOUT_STEP_PREFIXES and all(segs[1:])
+
+
+def row_marks(row, patterns=None):
+    """(proof, needs_step, step) for one decision row:
+    proof       the index of the purchase route the row proves (a page navigation to it), or -1;
+    needs_step  that route is a success page, so it counts only after an earlier checkout step (needs_checkout_step);
+    step        the row is a checkout step (any request, page view or XHR, exempt or not, under checkout/, newcheckout/ or payment/),
+                and none of its routes is a success route (a success page, reloaded or fetched as an XHR, is never its own step).
+    A row the nightly spool marked carries the marks (mark_purchase: buy = 1 + the index, bst = needs a step, cks = a step) and no
+    query; a row without its query and without marks proves nothing and is no step, as in 2026.12.09: its kept path is never matched
     against other patterns than the ones it was marked with (the spool keeps the path, and the replay reads no query). Pure."""
-    if 'buy' in row:
+    if 'buy' in row or 'cks' in row or 'bst' in row:
         try:
-            return int(row.get('buy') or 0) - 1
+            proof = int(row.get('buy') or 0) - 1
         except (TypeError, ValueError):
-            return -1
+            proof = -1
+        return max(proof, -1), proof >= 0 and bool(row.get('bst')), bool(row.get('cks'))
     if 'q' not in row:
-        return -1
-    return purchase_route_index(row, patterns)
+        return -1, False, False
+    patterns = DEFAULT_PURCHASE_ROUTES if patterns is None else patterns
+    proof = purchase_route_index(row, patterns)
+    success = [p for p in patterns if needs_checkout_step(p)]
+    routes = row_routes(row)
+    step = any(is_checkout_step_route(r) for r in routes) and not any(route_index(r, success) >= 0 for r in routes)
+    return proof, proof >= 0 and needs_checkout_step(patterns[proof]), step
+
+
+def _ts(row):
+    try:
+        return float(row.get('ts') or 0)
+    except (TypeError, ValueError):
+        return 0.0
 
 
 def is_purchase_row(row, patterns=None):
-    """Whether a decision row proves a placed order: a page navigation (nav 1) to a purchase route. The nightly spool sets `buy`
-    once and drops the query (mark_purchase); a row that still has its query is matched here. Pure."""
-    return _proof_index(row, patterns) >= 0
+    """Whether a decision row is a page navigation (nav 1) to a purchase route, on its own (a success route still needs an earlier
+    checkout step to count: purchase_proofs). The nightly spool marks the row once and drops the query (mark_purchase); a row that
+    still has its query is matched here. Pure."""
+    return row_marks(row, patterns)[0] >= 0
 
 
 def mark_purchase(row, patterns=None):
-    """Replace the row's query by the small `buy` number (1 + the index of the purchase route it proves; set only on a purchase
-    proof), in place: the nightly job keeps a week of rows in memory and needs no other part of the query. Returns the row."""
-    if 'buy' not in row:
-        i = _proof_index(row, patterns)
-        if i >= 0:
-            row['buy'] = i + 1
+    """Replace the row's query by its small marks, in place: buy = 1 + the index of the purchase route it proves, bst = 1 when that
+    route is a success page (needs an earlier checkout step), cks = 1 when the row is a checkout step; each set only when it applies.
+    The nightly job keeps a week of rows in memory and needs no other part of the query. Returns the row."""
+    if 'buy' not in row and 'cks' not in row and 'bst' not in row:
+        proof, needs_step, step = row_marks(row, patterns)
+        if proof >= 0:
+            row['buy'] = proof + 1
+            if needs_step:
+                row['bst'] = 1
+        if step:
+            row['cks'] = 1
     row.pop('q', None)
     return row
 
 
-def purchase_route_hits(rows, patterns=None):
-    """The indexes of the purchase routes an identity's rows prove, sorted, each once (the Models card counts an identity under every
-    route it reached). Pure."""
+def purchase_proofs(rows, patterns=None):
+    """The indexes of the purchase routes an identity's rows prove, sorted, each once: a gateway return on its own, a success route
+    only when one of the identity's checkout steps is earlier (by ts) than that page view. The Models card counts an identity under
+    every route here. Pure."""
+    rows = list(rows or ())
+    marks = [row_marks(r, patterns) for r in rows]
+    steps = [_ts(r) for r, m in zip(rows, marks) if m[2]]
+    first_step = min(steps) if steps else None
     hits = set()
-    for r in rows or ():
-        i = _proof_index(r, patterns)
-        if i >= 0:
-            hits.add(i)
+    for r, (proof, needs_step, _step) in zip(rows, marks):
+        if proof < 0:
+            continue
+        if needs_step and (first_step is None or not first_step < _ts(r)):
+            continue
+        hits.add(proof)
     return sorted(hits)
+
 
 
 def clean_routes(value):
@@ -254,19 +306,18 @@ def _is_staff(row):
 def purchased(session, rows, patterns=None):
     """Whether this identity placed an order in the window, for the human label source 'purchased'.
 
-    A device: one of its rows is a purchase proof. An address (no device id): the same, AND it has at least one row that is neither
-    exempt nor itself a purchase proof, i.e. it browsed the shop itself; a gateway that calls the callback from its own servers never
-    does, nor does a client that only fetched the success page (a gated page since 2026.12.12, so it no longer counts as browsing).
-    Never an identity with any STAFF row (a shop operator placing an order). Pure."""
+    A device: its rows prove a purchase route (purchase_proofs: a gateway return on its own, a success page only after an earlier
+    checkout step). An address (no device id): the same, AND it has at least one row that is neither exempt nor itself a purchase page
+    view, i.e. it browsed the shop itself; a gateway that calls the callback from its own servers never does, nor does a client that
+    only fetched the success page. Never an identity with any STAFF row (a shop operator placing an order). Pure."""
     rows = rows or []
     if any(_is_staff(r) for r in rows):
         return False
-    proofs = [is_purchase_row(r, patterns) for r in rows]
-    if not any(proofs):
+    if not purchase_proofs(rows, patterns):
         return False
     if (session or {}).get('dev'):
         return True
-    return any(not proof and str(r.get('act') or '') != 'exempt' for r, proof in zip(rows, proofs))
+    return any(not is_purchase_row(r, patterns) and str(r.get('act') or '') != 'exempt' for r in rows)
 
 
 def bot_label_source(session, labels, rows, ground_truth=None, session_count=1,

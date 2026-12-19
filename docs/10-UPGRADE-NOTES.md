@@ -54,6 +54,10 @@ What changed in each release and what to do about it. Newest first.
   delivery, crypto, free checkout, and any future method without a callback. The default purchase routes are now
   `checkout/success`, `newcheckout/success` and `payment/*/callback`: the order success page is the one step every placed
   order reaches. A row's route is its `?route=`, its `_route_` or its path (SEO URLs); page navigations only (`nav` 1).
+* **A success page needs a checkout step before it:** OpenCart renders `checkout/success` without an order, so a client
+  could open it directly. A success route counts only when the same identity reached a checkout step earlier in the same
+  label window: any `checkout/...`, `newcheckout/...` or `payment/...` request (page view or XHR, exempt rows included). The
+  success page itself is never a step. A gateway return under `payment/` (`payment/*/callback`) counts on its own, as before.
 * **Where it is set:** Settings -> Analyzer -> *Purchase routes* (`analyzer.purchase_routes`), one route pattern per line,
   `*` = one whole segment. "Routes that prove a placed order. Add your checkout's success route if it differs." A pattern of
   `*` alone, a `*` inside a segment, a query (`?`, `&`, `=`, `#`) or a space is refused by name. An empty box means no
@@ -71,7 +75,7 @@ What changed in each release and what to do about it. Newest first.
   success page is a gated page, so a client that fetched only it no longer counts as having browsed the shop).
 * **Upgrade:** nothing to do for a standard OpenCart 2.0.3.1 checkout or the one-page `newcheckout` module. If your
   checkout's success page has another route or a friendly URL, add it in Settings -> Analyzer (for `/order-complete`,
-  write `order-complete`). If you had set `purchase_routes` in the analyzer config file, copy its routes into the panel
+  write `order-complete`); its checkout steps must still be `checkout/...`, `newcheckout/...` or `payment/...` routes. If you had set `purchase_routes` in the analyzer config file, copy its routes into the panel
   setting and delete the key from the file. Expect more human labels on the Models card after the next nightly run.
 
 ## Completed purchases are human labels (2026.12.09)

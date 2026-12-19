@@ -6389,6 +6389,7 @@ t_section('2026.11.44 (PR N): classifier gates refuse signals.clf; promotion is 
 			&& gp_t('help_analyzer_purchase_routes') === "Routes that prove a placed order. Add your checkout's success route if it differs."
 			&& gp_t('lbl_analyzer_purchase_routes') !== 'lbl_analyzer_purchase_routes' && stripos(gp_t('tip_set_analyzer_purchase_routes'), 'what it does') !== false
 			&& stripos(gp_t('tip_set_analyzer_purchase_routes'), 'safe value') !== false && stripos(gp_t('tip_set_analyzer_purchase_routes'), 'risk') !== false
+			&& strpos(gp_t('tip_set_analyzer_purchase_routes'), 'checkout step earlier in the label window') !== false
 			&& gp_settings_field_text('analyzer.purchase_routes', $s['purchase_routes']) === "checkout/success\nnewcheckout/success\npayment/*/callback"
 			&& gp_settings_parse_field('routes', "checkout/success\r\n\r\n /order/thanks/ \n")[1] === array('checkout/success', '/order/thanks/'));
 		t_ok('purchase routes: a bad pattern is refused by name with a message that says how to write one',

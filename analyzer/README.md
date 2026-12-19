@@ -356,7 +356,7 @@ they have no stable device id, so their data is sound in aggregate only.
 | `clf_test_size` | Held-out fraction for the metrics. |
 | `clf_target_precision` | Precision the operating threshold must reach (on validation; the test precision is a gate). |
 | `clf_min_human_ids`, `clf_min_bot_ids`, `clf_max_identity_share` | The identity gates (300, 50, 0.10). Below them a candidate is not eligible. |
-| `purchase_routes` | Routes that prove a placed order (human label source `purchased`; default `checkout/success`, `newcheckout/success`, `payment/*/callback`). Panel only since 2026.12.12 (Settings -> Analyzer): this file's value is ignored with a warning. See docs/08, "Classifier labels". |
+| `purchase_routes` | Routes that prove a placed order (human label source `purchased`; default `checkout/success`, `newcheckout/success`, `payment/*/callback`). A success route counts only after an earlier checkout step (`checkout/...`, `newcheckout/...`, `payment/...`); a gateway return under `payment/` counts alone. Panel only since 2026.12.12 (Settings -> Analyzer): this file's value is ignored with a warning. See docs/08, "Classifier labels". |
 | `ground_truth_path` | Optional operator label file. |
 | `php_bin`, `guard_config_path` | How the bridge reaches the guard's config. |
 | `report_days`, `report_top_n` | Report window and table caps. |
