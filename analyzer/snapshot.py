@@ -585,7 +585,8 @@ def top_mix(rows, n=10, geo=None):
 
 # ---------------------------------------------------------------------------- bot families (2026.11.46, "Biggest bots today")
 # A family is what a person would call the bot: a verified crawler's name (Googlebot, bingbot; 2026.12.02, even when the logged
-# User-Agent was cut before it: the log keeps 512 characters, rows logged before 2026.12.03 only 120), the rule value its User-Agent
+# User-Agent was cut before it: the log keeps 512 characters, rows logged before 2026.12.03 only 120), the preview name of a link-preview
+# pass (facebookexternalhit, TelegramBot; 2026.12.14), the rule value its User-Agent
 # matched (TilnoAgent), a known tool or crawler name (curl, Googlebot), the product name a non-browser User-Agent starts with
 # (ItechoPriceUpdater/2.1 -> ItechoPriceUpdater), and otherwise the browser, its major version and the system ("Chrome 120 on Windows").
 # Raw User-Agents are not grouped by their text.
@@ -627,10 +628,31 @@ def verified_crawler(row):
     return ua[at:at + len(bot)] if at >= 0 else bot
 
 
+# How the dashboard writes the link-preview names of guard/config.php preview_bots (the guard logs the lowercase value it matched, field
+# 'bot', on an allow_preview row). A name not listed here is shown as the User-Agent spells it, or else as logged.
+PREVIEW_NAMES = {'telegrambot': 'TelegramBot', 'whatsapp': 'WhatsApp', 'facebookexternalhit': 'facebookexternalhit',
+                 'twitterbot': 'Twitterbot', 'linkedinbot': 'LinkedInBot'}
+
+
+def preview_service(row):
+    """The link-preview name of a row the guard let through as a link preview (act allow_preview, field 'bot' = the preview_bots name it
+    matched), or ''. 2026.12.14: facebookexternalhit from a visitor's own network (the Instagram / Facebook apps prefetch a link on the
+    phone) is a link preview again, counted under that name, not a refuted crawler claim. Pure."""
+    if str(row.get('act') or '') != 'allow_preview':
+        return ''
+    bot = str(row.get('bot') or '').strip().lower()
+    if not bot or bot in PREVIEW_NAMES:
+        return PREVIEW_NAMES.get(bot, '')
+    ua = str(row.get('ua') or '')
+    at = ua.lower().find(bot)
+    return ua[at:at + len(bot)] if at >= 0 else bot
+
+
 def bot_family(ua, rule_tokens=None, rule_hits=None, crawler=''):
     """(family name, log filter text) for one User-Agent. rule_tokens: {rule id: [values]}; rule_hits: the rule ids of the row
-    (their values are tried first). crawler (verified_crawler): a verified crawler is named by its crawler name before anything
-    else (2026.12.02); the filter text is the name when the logged User-Agent still holds it, else empty. Pure."""
+    (their values are tried first). crawler (verified_crawler, or preview_service for a link-preview pass, 2026.12.14): a verified
+    crawler is named by its crawler name before anything else (2026.12.02), a link preview by its preview name; the filter text is
+    the name when the logged User-Agent still holds it, else empty. Pure."""
     ua = str(ua or '').strip()
     low = ua.lower()
     if crawler:
@@ -680,7 +702,7 @@ def families(rows, rule_tokens=None, n=FAMILY_TOP):
         if not wouldact_mod.bot_signal(row):
             continue
         cls = outcome_class(row)
-        name, flt = bot_family(row.get('ua'), rule_tokens, rule_ids(row), verified_crawler(row))
+        name, flt = bot_family(row.get('ua'), rule_tokens, rule_ids(row), verified_crawler(row) or preview_service(row))
         rec = tab.get(name)
         if rec is None:
             if len(tab) >= 5000:

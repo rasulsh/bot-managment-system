@@ -56,12 +56,12 @@ function gp_rule_applies($action, array $row) {
 // A request is a BOT when it carries a signal: an access rule (active or test mode) whose action applies to it, an IP block list (active or
 // test mode), a 403 (the score block, a block rule or list, an operator deny), the rate limit, a failed check (proof of work, nonce, CAPTCHA
 // answer, a refuted crawler claim), the headless escalation to a CAPTCHA, an ignored check (CHAL_IGNORED), the score CAPTCHA (CAPT_SCORE,
-// SH_CAPT_SCORE), a CAPTCHA served for any of these, the honeypot, or a crawler that was verified as one. A missing token is NOT a signal.
-// Pure given $acts.
+// SH_CAPT_SCORE), a CAPTCHA served for any of these, the honeypot, a crawler that was verified as one, or a link-preview pass (allow_preview,
+// 2026.12.14). A missing token is NOT a signal. Pure given $acts.
 function gp_bot_signal(array $row, ?array $acts = null) {
 	$acts = $acts === null ? gp_rule_actions() : $acts;
 	if (gp_would_act($row, $acts)) { return true; }
-	if (in_array((string)($row['act'] ?? ''), array('403', '404_hp', '429', 'mint_limited', 'nonce_bad', 'nonce_replay', 'pow_bad', 'allow_bot'), true)) { return true; }
+	if (in_array((string)($row['act'] ?? ''), array('403', '404_hp', '429', 'mint_limited', 'nonce_bad', 'nonce_replay', 'pow_bad', 'allow_bot', 'allow_preview'), true)) { return true; }
 	if (in_array((string)($row['cap'] ?? ''), array('show', 'esc', 'wrong', 'fail', 'inv', 'exp'), true)) { return true; }
 	if ((int)($row['hp'] ?? 0) === 1 || in_array((string)($row['botv'] ?? ''), array('ok', 'bad'), true)) { return true; }
 	foreach ((isset($row['rs']) && is_array($row['rs'])) ? $row['rs'] : array() as $reason) {

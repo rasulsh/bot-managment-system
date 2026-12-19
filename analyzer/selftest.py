@@ -5326,6 +5326,7 @@ bd_cases = [   # (name, row, kind) -- the same table is in scripts/panel-selftes
     ('the score CAPTCHA in log mode, no token (the check page was served)', {'act': 'challenge', 'sh': 0, 'tok': 'm', 'esc': 45, 'rs': ['SH_CAPT_SCORE']}, 'bot'),
     ('the score CAPTCHA marked for the control group', {'act': 'allow', 'sh': 0, 'tok': 'v', 'hold': 1, 'esc': 45, 'rs': ['SH_CAPT_SCORE']}, 'bot'),
     ('a verified crawler', {'act': 'allow_bot', 'sh': 0, 'botv': 'ok'}, 'bot'),
+    ('a link-preview pass (allow_preview, 2026.12.14)', {'act': 'allow_preview', 'sh': 0, 'tok': 'm', 'bot': 'facebookexternalhit'}, 'bot'),
     ('the honeypot', {'act': '404_hp', 'sh': 0, 'hp': 1}, 'bot'),
 ]
 for bd_name, bd_row, bd_want in bd_cases:
@@ -5419,6 +5420,49 @@ ok('where requests come from: 10 numbers per entry; Google LLC (all verified, al
    cn_net['15169'] == ['15169', 4, 4, 0, 0, 0, 0, 4, 0, 0] and cn_net['16276'][7] == 1 and cn_net['16276'][9] == 1 and len(cn_net['8075']) == 10)
 ok('...bots stopped per network add up to the hourly buckets\' "bs" (the same definition), let through to "bp"',
    sum(r[9] for r in bd_snap.top_mix(bd_rows)['asns']) == bd_sum['bs'] and sum(r[7] - r[9] for r in bd_snap.top_mix(bd_rows)['asns']) == bd_sum['bp'])
+
+# ---------------------------------------------------------------- 2026.12.14: link previews counted under their preview name, not as fake claims
+# Production after 2026.12.07: facebookexternalhit from 1,000+ Iranian mobile and home addresses (the Instagram / Facebook apps prefetch a
+# shared link on the phone) was BOT_FAKE and the browser check. The guard now logs those as allow_preview (bot = the preview_bots name).
+section('Dashboard: link-preview passes counted under the preview service name (2026.12.14)')
+lp_fb = 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)'
+lp_ig = ('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_11_1) AppleWebKit/601.2.4 (KHTML, like Gecko) Version/9.0.1 Safari/601.2.4 '
+         'facebookexternalhit/1.1 Facebot Twitterbot/1.0')
+lp_wi = 'meta-webindexer/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler)'
+lp_rows = ([dict(ua=lp_fb, act='allow_preview', sh=0, tok='m', bot='facebookexternalhit', ip='5.112.%d.%d' % (i // 200, i % 200 + 1), asn=197207)
+            for i in range(30)]
+           + [dict(ua=lp_ig, act='allow_preview', sh=0, tok='m', bot='facebookexternalhit', ip='2.180.0.%d' % (i + 1), asn=58224) for i in range(6)]
+           + [dict(ua=lp_fb, act='allow_bot', sh=0, bot='facebookexternalhit', botv='ok', ip='173.252.1.%d' % (i + 1), asn=32934) for i in range(4)]
+           + [dict(ua=lp_wi, act='challenge', sh=0, tok='m', bot='meta-webindexer', botv='bad', rs=['BOT_FAKE'], sc=35, ip='5.112.9.%d' % (i + 1), asn=197207)
+              for i in range(2)]
+           + [dict(ua='TelegramBot (like TwitterBot)', act='allow_preview', sh=0, tok='m', bot='telegrambot', ip='149.154.161.1', asn=62041)])
+lp_f = dict((f[0], f) for f in bd_snap.families(lp_rows))
+ok('families: every facebookexternalhit link preview (the plain and the on-device "... facebookexternalhit/1.1 Facebot Twitterbot/1.0" User-Agent) '
+   'and every verified crawl is ONE family "facebookexternalhit": 40 requests, all allowed, none stopped, 40 addresses, top network MCI, filtered by its name',
+   lp_f.get('facebookexternalhit', [None, 0])[1] == 40 and lp_f['facebookexternalhit'][2] == 40 and lp_f['facebookexternalhit'][3] == 0
+   and lp_f['facebookexternalhit'][4] == 0 and lp_f['facebookexternalhit'][5] == 40 and lp_f['facebookexternalhit'][6] == 197207
+   and lp_f['facebookexternalhit'][7] == 'facebookexternalhit')
+ok('families: no family is named after the on-device User-Agent\'s other words (Facebot, Twitterbot, Safari 9 on macOS)',
+   not any(n in lp_f for n in ('Facebot', 'Twitterbot', 'Safari 9 on macOS')))
+ok('families: a link preview of another service is under its own preview name (TelegramBot); meta-webindexer refuted from MCI stays a stopped fake claim',
+   lp_f.get('TelegramBot', [None, 0])[1] == 1 and lp_f['TelegramBot'][2] == 1
+   and lp_f.get('meta-webindexer', [None, 0])[1] == 2 and lp_f['meta-webindexer'][3] == 2 and lp_f['meta-webindexer'][2] == 0)
+lp_net = dict((r[0], r) for r in bd_snap.top_mix(lp_rows)['asns'])
+ok('where requests come from: MCI is 32 bots, 30 let through (the link previews) and 2 stopped (the refuted meta-webindexer), no fake facebookexternalhit claim',
+   lp_net['197207'][1] == 32 and lp_net['197207'][7] == 32 and lp_net['197207'][9] == 2 and lp_net['58224'][7] == 6 and lp_net['58224'][9] == 0)
+ok('preview_service: only an allow_preview row; known preview names in their own spelling; another preview_bots value as the User-Agent spells it, else as logged',
+   bd_snap.preview_service(dict(act='allow_preview', bot='facebookexternalhit')) == 'facebookexternalhit'
+   and bd_snap.preview_service(dict(act='allow_preview', bot='whatsapp')) == 'WhatsApp'
+   and bd_snap.preview_service(dict(act='allow_preview', bot='linkedinbot')) == 'LinkedInBot'
+   and bd_snap.preview_service(dict(act='challenge', bot='facebookexternalhit')) == ''
+   and bd_snap.preview_service(dict(act='allow_bot', bot='facebookexternalhit', botv='ok')) == ''
+   and bd_snap.preview_service(dict(act='allow_preview')) == ''
+   and bd_snap.preview_service(dict(act='allow_preview', bot='discordbot', ua='Mozilla/5.0 (compatible; Discordbot/2.0)')) == 'Discordbot'
+   and bd_snap.preview_service(dict(act='allow_preview', bot='discordbot', ua='x')) == 'discordbot')
+ok('a link-preview pass is a bot let through (traffic_kind bot, outcome allowed); a facebookexternalhit request past the preview budget (no bot, '
+   'only the browser check) is unverified, not a bot',
+   bd_wa.traffic_kind(lp_rows[0], {}) == 'bot' and bd_snap.outcome_class(lp_rows[0]) == 'a'
+   and bd_wa.traffic_kind(dict(ua=lp_fb, act='challenge', sh=0, tok='m', rs=[], ip='5.112.8.4', asn=197207), {}) == 'unverified')
 
 print('PASS %d  FAIL %d  SKIP %d' % (PASS, FAIL, SKIP))
 sys.exit(0 if FAIL == 0 else 1)

@@ -1306,6 +1306,17 @@ function gv_match_bot($ua, array $known_bots) {
 	return '';
 }
 
+// Whether a known_bots name is also a link-preview fetcher (config preview_bots, compared lowercase). Such a name (facebookexternalhit)
+// is a crawler only when its network check passes; when the check refutes it, it is a link preview, never BOT_FAKE (2026.12.14). Pure.
+function gv_bot_is_preview(array $cfg, $bot) {
+	$bot = strtolower((string)$bot);
+	if ($bot === '') { return false; }
+	foreach ((isset($cfg['preview_bots']) && is_array($cfg['preview_bots'])) ? $cfg['preview_bots'] : array() as $p) {
+		if (strtolower((string)$p) === $bot) { return true; }
+	}
+	return false;
+}
+
 // The AS numbers a known bot must crawl from (config bot_asns), as positive ints; an empty list means the bot is verified by reverse
 // DNS (bot_suffixes) as before. A value that is not an AS number is dropped. Pure.
 function gv_bot_asns(array $cfg, $bot) {
@@ -2405,6 +2416,15 @@ function gv_run($t0) {
 			$st['rs'][] = 'BOT_ASN_UNKNOWN';
 			$bot = '';
 		}
+	}
+	// A refuted network check of a name that is ALSO a link-preview fetcher (preview_bots: facebookexternalhit) is no fake claim
+	// (2026.12.14). The Instagram and Facebook apps prefetch a shared link ON THE PHONE with that User-Agent, from the visitor's mobile
+	// or home network: on production 1,000+ Iranian addresses a day were BOT_FAKE (+35) and got the browser check. Such a request is
+	// handled exactly as a link preview (5b below), as before 2026.12.07: the preview budget of its name, then like any other client.
+	// No verdict, no BOT_FAKE, no reason, and the row's bot field is the preview name only when the preview pass is given. Only for the
+	// in-band network checks (bot_asns, bot_ranges); a name not in preview_bots (meta-webindexer) is still refuted below.
+	if ($bot !== '' && $asn_verdict === 'bad' && gv_bot_is_preview($cfg, $bot)) {
+		$bot = '';
 	}
 	if ($bot !== '') {
 		$st['bot'] = $bot;
