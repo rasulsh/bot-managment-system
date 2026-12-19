@@ -3856,7 +3856,41 @@ t_ok('feed validation: https only, bounded name / note, unknown format / destina
 })());
 t_ok('presets: the four examples with their destinations (Google and UptimeRobot allow, ArvanCloud and Cloudflare cdn), then the six crawler range lists (bot), all HTTPS', array_map(function ($p) { return $p['dest']; }, gp_feed_presets()) === array('google' => 'allow', 'uptimerobot' => 'allow', 'arvancloud' => 'cdn', 'cloudflare' => 'cdn',
 		'ai-claude' => 'bot', 'ai-gptbot' => 'bot', 'ai-oai-searchbot' => 'bot', 'ai-chatgpt-user' => 'bot', 'ai-perplexitybot' => 'bot', 'ai-perplexity-user' => 'bot')
-	&& !array_filter(gp_feed_presets(), function ($p) { return gp_feed_url_check($p['url']) !== ''; }) && gp_feed_cdn_host('https://www.cloudflare.com/ips-v4') && !gp_feed_cdn_host('https://uptimerobot.com/inc/files/ips/IPv4.txt'));
+	&& !array_filter(gp_feed_presets(), function ($p) { return gp_feed_url_check($p['url']) !== ''; }) && gp_feed_cdn_host(GP_FEED_PRESET_URLS['cloudflare']) && !gp_feed_cdn_host(GP_FEED_PRESET_URLS['uptimerobot']));
+// 2026.12.14: Google moved its crawler list (the preset's URL answered 404); UptimeRobot publishes its list on cdn.uptimerobot.com. Every
+// preset URL now comes from one constant list, GP_FEED_PRESET_URLS in panel/feeds.php, checked against each operator's documentation.
+$pu_src = (string)file_get_contents(__DIR__ . '/../panel/feeds.php');
+$pu_fn = function ($name) use ($pu_src) {
+	$a = strpos($pu_src, 'function ' . $name . '(');
+	$b = $a === false ? false : strpos($pu_src, "\n}\n", $a);
+	return ($a === false || $b === false) ? '' : substr($pu_src, $a, $b - $a);
+};
+t_ok('presets (2026.12.14): every preset URL is https and comes from the one constant list GP_FEED_PRESET_URLS: one entry per preset, in order, each a different URL, none written into the presets themselves',
+	defined('GP_FEED_PRESET_URLS') && is_array(GP_FEED_PRESET_URLS) && count(GP_FEED_PRESET_URLS) === 10
+	&& array_map(function ($p) { return $p['url']; }, gp_feed_presets()) === GP_FEED_PRESET_URLS
+	&& count(array_unique(GP_FEED_PRESET_URLS)) === count(GP_FEED_PRESET_URLS)
+	&& !array_filter(GP_FEED_PRESET_URLS, function ($u) { return !is_string($u) || strncmp($u, 'https://', 8) !== 0 || parse_url($u, PHP_URL_SCHEME) !== 'https' || gp_feed_url_check($u) !== ''; })
+	&& $pu_fn('gp_feed_presets') !== '' && $pu_fn('gp_feed_bot_presets') !== '' && strpos($pu_fn('gp_feed_presets'), '://') === false && strpos($pu_fn('gp_feed_bot_presets'), '://') === false);
+t_ok('presets: the six crawler range URLs are exactly the guard\'s bot_ranges defaults (built-in and guard/config.php), so a preset writes the range file the guard reads',
+	array_values(array_map(function ($p) { return $p['url']; }, gp_feed_bot_presets())) === array_values(array_unique(gv_cfg_defaults(array())['bot_ranges']))
+	&& array_values(array_unique((require __DIR__ . '/../guard/config.php')['bot_ranges'])) === array_values(array_unique(gv_cfg_defaults(array())['bot_ranges'])));
+t_ok('presets: Google common crawlers is the list at its current place, /static/crawling/ipranges/ (the old /static/search/apis/ipranges/ answers 404), UptimeRobot the one on cdn.uptimerobot.com; neither old URL is left in guard/ or panel/',
+	GP_FEED_PRESET_URLS['google'] === 'https://developers.google.com/static/crawling/ipranges/common-crawlers.json'
+	&& GP_FEED_PRESET_URLS['uptimerobot'] === 'https://cdn.uptimerobot.com/api/IPv4.txt'
+	&& gp_feed_presets()['google']['format'] === 'google' && gp_feed_presets()['uptimerobot']['format'] === 'text'
+	&& (function () {
+		foreach (array_merge(glob(__DIR__ . '/../guard/*.php'), glob(__DIR__ . '/../panel/*.php'), glob(__DIR__ . '/../panel/views/*.php')) as $f) {
+			$t = (string)file_get_contents($f);
+			if (strpos($t, 'developers.google.com/static/search/apis/ipranges') !== false || strpos($t, 'uptimerobot.com/inc/files/ips') !== false) { return false; }
+		}
+		return true; })());
+t_ok('presets: no preset URL is written anywhere else in the panel (views, other files), and feeds.php has no URL literal outside GP_FEED_PRESET_URLS', (function () use ($pu_src) {
+	foreach (array_merge(glob(__DIR__ . '/../panel/*.php'), glob(__DIR__ . '/../panel/views/*.php')) as $f) {
+		if (basename($f) === 'feeds.php' && basename(dirname($f)) === 'panel') { continue; }
+		$t = (string)file_get_contents($f);
+		foreach (GP_FEED_PRESET_URLS as $u) { if (strpos($t, $u) !== false) { return false; } }
+	}
+	return preg_match_all("~'https?://[^']+'~", $pu_src) === count(GP_FEED_PRESET_URLS); })());
 unset($GLOBALS['gp_feed_resolver'], $GLOBALS['gp_feed_transport']);
 t_ok('the feeds tests left nothing in the repository (no lists/feeds.json, no config.local.json change)', !is_file(__DIR__ . '/../lists/feeds.json') && !is_file(__DIR__ . '/../lists/feed-monitor-x.txt'));
 putenv('GV_LISTS_DIR=' . $il_tmp . '/lists'); putenv('GV_OVERLAY'); putenv('GV_AUDIT=' . $il_tmp . '/audit.jsonl');
