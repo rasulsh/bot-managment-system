@@ -21,7 +21,7 @@ the light and the dark theme (`prefers-color-scheme`). Never write a hex colour 
 |---|---|---|
 | Surfaces | `page`, `surface`, `sunken`, `line`, `field` | Page background, cards, insets and code, hairlines, form-field borders (3:1 against the surface). |
 | Text | `ink`, `muted`, `subtle` | Body text, secondary text, grey meta text. All at 4.5:1 or better on `surface` and `sunken`. |
-| Action | `accent`, `accent-tint`, `brand`, `brand-hover`, `on-brand`, `danger`, `danger-hover`, `on-danger`, `info`, `on-info` | Links and focus (`accent`), the selected menu item (`accent-tint`), primary buttons (`brand`), destructive buttons (`danger`). |
+| Action | `accent`, `accent-tint`, `brand`, `brand-hover`, `on-brand`, `danger`, `danger-hover`, `on-danger`, `allow`, `allow-hover`, `on-allow`, `info`, `on-info` | Links and focus (`accent`), the selected menu item (`accent-tint`), primary buttons (`brand`), destructive buttons and Block (`danger`), the Allow buttons of temporary decisions (`allow`, green; since 2026.12.13). |
 | Status | `ok-*`, `warn-*`, `bad-*`, `info-*` with `-bg`, `-fg`, `-line` | Badges, alerts, notes. Always the three together. |
 | Charts | `chart-ok`, `chart-info`, `chart-warn`, `chart-bad`, `chart-accent`, `chart-neutral`, `chart-people`, `chart-bot-pass`, `chart-bot-stop`, `chart-compare` | Series colours only. |
 | Gridlines | `grid` | Cell borders of the column tables (Live traffic, Request log; 2026.11.57): light, visible on `surface` in both themes; decorative (the columns are also told apart by the header and the layout). |
@@ -91,11 +91,18 @@ One scheme on every page, from `gp_button($label, $kind, $opt)`:
 A destructive action is confirmed in a dialog that names what goes away.
 
 Since 2026.11.55 (P5) every page follows it (ui-audit UX-3, UX-4):
-- the primary is the page's forward step: Save, Create user, Block (Temporary decisions), Search (Look up a visitor, only
+- the primary is the page's forward step: Save, Create user, Search (Look up a visitor, only
   before a visitor is chosen); "Compile now" only while changes are pending; "New rule" only while the editor is closed;
 - Filter, Apply, Test and the testers are secondary; so are "New block list" / "New allow list";
-- danger is Delete (Rules, IP lists, feeds, GeoIP files, users), Remove (Temporary decisions), Allow on Temporary decisions
-  (it lowers protection) and Pause all protection;
+- danger is Delete (Rules, IP lists, feeds, GeoIP files, users), Remove (Temporary decisions) and Pause all protection;
+- **temporary decisions (since 2026.12.13)** take the colours of the dashboard legend instead, wherever they are offered (the
+  Temporary decisions form, the decision form and the quick buttons on Look up a visitor, the quick buttons of the Request log
+  and Live traffic): **Block** red (`.gp-btn-danger`, "stopped"), **Allow** green (`.gp-btn-allow`, "allowed"), **Browser
+  check** and **CAPTCHA** neutral (`.gp-btn-ghost`), *Custom...* neutral; one helper, `gp_override_btn_class($kind)`. The
+  word is always printed. Green and red each reach 4.5:1 for their white text and 3:1 for the fill against a card, in both
+  themes (panel-selftest checks the tokens, the Chromium layout test the rendered buttons). These buttons, and the controls of
+  a decision's row, keep their label on one line (`white-space: nowrap`): on a narrow screen a whole control moves to the
+  next line;
 - the one exception: Bot-detection models keeps a Train button per model card (two separate tasks on one page);
 - a row button names its object for a screen reader ("Delete: Hosting ranges", "Switch off: Scripted clients").
 

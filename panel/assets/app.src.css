@@ -62,6 +62,9 @@
 	--gp-danger: 143 29 58;
 	--gp-danger-hover: 118 22 47;
 	--gp-on-danger: 255 255 255;
+	--gp-allow: 14 107 75;           /* 2026.12.13: the Allow button (green = allowed, the dashboard legend's colour; Block is danger, red = stopped) */
+	--gp-allow-hover: 10 85 59;
+	--gp-on-allow: 255 255 255;
 	--gp-ok-bg: 231 243 238;
 	--gp-ok-fg: 14 107 75;
 	--gp-ok-line: 167 210 190;
@@ -113,6 +116,9 @@
 		--gp-danger: 200 64 47;
 		--gp-danger-hover: 171 52 39;
 		--gp-on-danger: 255 255 255;
+		--gp-allow: 11 122 90;
+		--gp-allow-hover: 9 105 78;
+		--gp-on-allow: 255 255 255;
 		--gp-ok-bg: 18 56 42;
 		--gp-ok-fg: 143 224 184;
 		--gp-ok-line: 37 98 74;
@@ -159,6 +165,9 @@
 	--gp-danger: 200 64 47;
 	--gp-danger-hover: 171 52 39;
 	--gp-on-danger: 255 255 255;
+	--gp-allow: 11 122 90;
+	--gp-allow-hover: 9 105 78;
+	--gp-on-allow: 255 255 255;
 	--gp-ok-bg: 18 56 42;
 	--gp-ok-fg: 143 224 184;
 	--gp-ok-line: 37 98 74;
@@ -345,8 +354,6 @@
 .gp-quick { @apply flex flex-wrap items-center gap-2; }
 .gp-quick-who { @apply me-1 text-xs; }
 .gp-quick-list { @apply space-y-2; }
-.gp-retime { @apply flex flex-wrap items-center gap-2; }
-.gp-retime .gp-fgroup { @apply grid-cols-[8rem_6rem]; }
 .gp-col-name { min-width: 11rem; overflow-wrap: anywhere; }
 .gp-upload-msg { @apply rounded-lg border border-bad-line bg-bad-bg p-3 text-xs font-bold text-bad-fg; }
 .gp-upload-msg[hidden] { display: none; }
@@ -359,6 +366,10 @@
 .gp-btn-primary { @apply bg-brand text-on-brand hover:bg-brand-hover active:bg-brand-hover; }
 .gp-btn-ghost { @apply border-field bg-surface text-ink hover:bg-sunken active:bg-sunken; }
 .gp-btn-danger { @apply bg-danger text-on-danger hover:bg-danger-hover active:bg-danger-hover; }
+/* Allow (a temporary decision that lets a visitor through, 2026.12.13): green, the "allowed" colour of the dashboard legend and of the
+ * Allow badge; Block is gp-btn-danger (red, "stopped"). White text 6.5:1 (light) and 5.3:1 (dark), the fill 3:1 or more on a card. */
+.gp-btn-allow { background-color: rgb(var(--gp-allow)); color: rgb(var(--gp-on-allow)); }
+.gp-btn-allow:hover, .gp-btn-allow:active { background-color: rgb(var(--gp-allow-hover)); }
 .gp-btn-info { background-color: rgb(var(--gp-info)); color: rgb(var(--gp-on-info)); }
 .gp-btn-info:hover, .gp-btn-info:active { background-color: rgb(var(--gp-info-hover)); }
 .gp-btn-block { @apply w-full; }
@@ -1284,3 +1295,20 @@ main:focus { outline: none; }
 .gp-sf-help { @apply mt-2 mb-0; }
 /* P5: the custom-minutes field is wide enough for its placeholder ("or minutes") on a phone. */
 .gp-fgroup input[name=ttl_minutes] { min-width: 8.5rem; }
+
+/* --- 2026.12.13: Temporary decisions and Look up a visitor, the decision controls. ---------------------------------------------
+ * A decision's row is ONE wrapping line of whole controls: Look up a visitor, the time pair (preset + minutes), Set time left with its
+ * help, Remove. Nothing shrinks below its content and no label breaks, so on a narrow screen a control moves to the next line instead of
+ * sliding under its neighbour (the minutes box was 8.5rem wide in a 6rem column and lay under "Set time left"). The row's boxes are as
+ * high as the small buttons beside them (36 px, 40 px below 1024 px like every control there). */
+.gp-ovr-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gp-space-2) var(--gp-space-3); margin-top: var(--gp-space-2); min-width: 0; }
+.gp-retime { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gp-space-2); min-width: 0; margin: 0; }
+.gp-retime-go { display: inline-flex; align-items: center; gap: var(--gp-space-1); }
+.gp-ovr-remove { margin: 0; }
+.gp-ttl-min { display: block; min-width: 0; }
+.gp-fgroup.gp-ttl-compact { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gp-space-2); }
+.gp-ttl-compact select.gp-input, .gp-ttl-compact input.gp-input { width: 8.5rem; height: 36px; min-height: 36px; padding-block: 0; }
+.gp-ovr-acts .gp-btn, .gp-quick .gp-btn, .gp-ovr-btns .gp-btn { white-space: nowrap; flex: none; }
+@media (max-width: 1023px) {
+	.gp-ttl-compact select.gp-input, .gp-ttl-compact input.gp-input { height: 40px; min-height: 40px; }
+}

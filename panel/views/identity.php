@@ -96,7 +96,7 @@ $v = is_array($verdicts) ? $verdicts : array();
 			<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 			<input type="hidden" name="identity" value="<?= gp_e($identity) ?>">
 			<div class="gp-field"><?= gp_override_ttl_fields(3600) ?></div>
-			<div class="gp-row-head">
+			<div class="gp-row-head gp-ovr-btns">
 				<?= gp_override_buttons(true) ?>
 				<button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit"
 					name="override" value="clear"><?= gp_e(gp_t('ovr_clear')) ?></button>

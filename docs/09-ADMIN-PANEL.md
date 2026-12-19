@@ -313,9 +313,13 @@ UI stack (Inter is not shipped; nothing is downloaded). Status pills: Test mode 
   every entry shows the time left and the absolute expiry (UTC) and can be **extended, shortened** (*Set time left*) or removed. For an
   address in `100.64.0.0/10` or in a known mobile network (ASN from the compiled GeoIP ASN database when there is one: MCI, Irancell,
   Rightel and a few large carriers; a hint, not a complete list) the page and the result message warn that many users share the address.
-  **Quick actions** (*Block 15 min*, *Challenge 1 h*, *CAPTCHA 1 h*, *Allow 1 h*, *Custom...*) are in the details of every log row and
+  **Quick actions** (*Block 15 min*, *Browser check 1 h*, *CAPTCHA 1 h*, *Allow 1 h*, *Custom...*) are in the details of every log row and
   on the Identity page, for the address and for the device (admin only; the POST is the admin-only Overrides route, CSRF-checked and
-  audited with `via: quick`); they return to the page they were pressed on. Audit events: `override_allow`, `override_deny`,
+  audited with `via: quick`); they return to the page they were pressed on. Since 2026.12.13 the decision buttons (the form and the
+  quick actions) take the colours of the dashboard legend: *Block* red, *Allow* green, *Browser check*, *CAPTCHA* and *Custom...*
+  neutral; *Remove* stays red. A decision's row is one line of controls (*Look up a visitor*, the duration and the minutes, *Set time
+  left* with its help, *Remove*) that wraps whole controls on a narrow screen, and the list's *Type* filter is one select (*Any*,
+  *Allow*, *Block*, *Browser check*, *CAPTCHA*). Audit events: `override_allow`, `override_deny`,
   `override_challenge`, `override_captcha`, `override_retime`, `override_clear`.
 - **Replay** — `replay.py` against real history before a threshold change, run
   natively in PHP through the guard's own `gv_effective_score()` and
