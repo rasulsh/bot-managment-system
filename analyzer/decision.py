@@ -1,8 +1,8 @@
 """Pure Python mirror of the guard's scoring fold and decision.
 
 This module mirrors the guard's decision functions and nothing else:
-gv_effective_score, gv_decide, gv_served and the challenge share (gv_share_ident,
-gv_share_bucket, gv_share_in). Keeping decision logic in two languages is a
+gv_effective_score, gv_decide, gv_served, the score CAPTCHA (gv_score_captcha)
+and the challenge share (gv_share_ident, gv_share_bucket, gv_share_in). Keeping decision logic in two languages is a
 maintenance hazard; scripts/decision-parity.php plus the parity assertions in
 selftest.py are what make it acceptable. If you change either function here or
 there, the parity test fails until both match again. Do not add behaviour to
@@ -82,6 +82,22 @@ def served(esc, over, gate, tok, hard_block_score, ovr, enforce, hold, page, sha
     if a == 'challenge' and (not enforce.get('challenge') or int(hold) == 1 or not share_in):
         return 'allow'
     return a
+
+
+def score_captcha(esc, served_act, nav, tl, cap_ok, hold, crawler, threshold, mode):
+    """Mirror of gv_score_captcha (captcha.score, 2026.12.11): 'CAPT_SCORE', 'SH_CAPT_SCORE' or ''.
+
+    served_act is what the guard is about to serve ('allow', 'challenge', '403', '429', 'captcha'); only an allow or a browser
+    check can become the CAPTCHA. nav is a gated page navigation, tl the token level ('c' = a CAPTCHA-level token), cap_ok whether
+    the image can be drawn, crawler a known crawler still holding its pass. The holdout (hold == 1) and mode 'log' only log.
+    """
+    if int(threshold) <= 0 or not nav or tl == 'c' or not cap_ok or crawler:
+        return ''
+    if served_act not in ('allow', 'challenge'):
+        return ''
+    if int(esc) < int(threshold):
+        return ''
+    return 'CAPT_SCORE' if (mode == 'enforce' and int(hold) != 1) else 'SH_CAPT_SCORE'
 
 
 def share_ident(dev, ip, uah):

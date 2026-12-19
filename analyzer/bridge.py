@@ -295,6 +295,10 @@ def decision_config(guard_cfg, overrides=None):
     except (TypeError, ValueError):
         out['challenge_pct'] = 100
     out['gate_post'] = bool(chal.get('gate_post'))
+    # The score CAPTCHA (captcha.score / captcha.score_mode, 2026.12.11): 0 = off; a mode other than 'enforce' is 'log', as in the guard.
+    cap = guard_cfg.get('captcha') or {}
+    out['captcha_score'] = _captcha_score(cap.get('score', 0))
+    out['captcha_score_mode'] = 'enforce' if cap.get('score_mode') == 'enforce' else 'log'
 
     for key, value in (overrides or {}).items():
         if key.startswith('signals.'):
@@ -307,4 +311,19 @@ def decision_config(guard_cfg, overrides=None):
             out['enforce'][key.split('.', 1)[1]] = bool(value) if not isinstance(value, str) else value.lower() in ('true', 'yes', 'on', '1')
         elif key == 'challenge.pct':
             out['challenge_pct'] = max(0, min(100, int(value)))
+        elif key == 'captcha.score':
+            out['captcha_score'] = _captcha_score(value)
+        elif key == 'captcha.score_mode':
+            out['captcha_score_mode'] = 'enforce' if str(value) == 'enforce' else 'log'
     return out
+
+
+def _captcha_score(value):
+    """captcha.score as the guard reads it: a whole number 0-100, anything else 0 (off)."""
+    if isinstance(value, bool):
+        return 0
+    try:
+        v = int(value) if isinstance(value, int) or (isinstance(value, str) and value.isdigit()) else -1
+    except (TypeError, ValueError):
+        v = -1
+    return v if 0 <= v <= 100 else 0

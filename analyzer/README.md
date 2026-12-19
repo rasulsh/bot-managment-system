@@ -149,7 +149,13 @@ python3 analyzer/replay.py --set hard_block_score=50
 python3 analyzer/replay.py --set signals.clf=true --days 14
 python3 analyzer/replay.py --mode full --set ml_weight=0.6
 python3 analyzer/replay.py --set enforce.challenge=true --set challenge.pct=10
+python3 analyzer/replay.py --set captcha.score=40
 ```
+
+`captcha.score` (the score CAPTCHA) fills the CAPTCHA column of the decision
+table: per decision, how many rows that threshold would send to the CAPTCHA once
+`captcha.score_mode` is `enforce` (never a crawler, the control group or a
+CAPTCHA-level token; the per-IP CAPTCHA budget is not replayed).
 
 `enforce.*` and `challenge.pct` change what the guard would SERVE (check page,
 CAPTCHA, block), printed as a separate "served" section; with a share below 100 %

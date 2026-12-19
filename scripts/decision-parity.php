@@ -4,6 +4,7 @@
 //
 //   php scripts/decision-parity.php --emit
 //   php scripts/decision-parity.php --emit-share    (gv_served and the challenge share)
+//   php scripts/decision-parity.php --emit-score    (gv_score_captcha: captcha.score, on top of gv_served)
 //
 // The decision logic exists in two languages: gv_effective_score/gv_decide in
 // PHP, and analyzer/decision.py in Python. That duplication is a maintenance
@@ -18,10 +19,12 @@ require __DIR__ . '/../guard/guard.php';
 
 $gv_emit = false;
 $gv_emit_share = false;
+$gv_emit_score = false;
 if (isset($argv) && is_array($argv)) {
 	foreach ($argv as $gv_a) {
 		if ($gv_a === '--emit') { $gv_emit = true; }
 		if ($gv_a === '--emit-share') { $gv_emit = true; $gv_emit_share = true; }
+		if ($gv_a === '--emit-score') { $gv_emit = true; $gv_emit_score = true; }
 		if ($gv_a === '--help' || $gv_a === '-h') {
 			fwrite(STDERR, "Usage: php scripts/decision-parity.php --emit\n");
 			exit(0);
@@ -31,6 +34,33 @@ if (isset($argv) && is_array($argv)) {
 if (!$gv_emit) {
 	fwrite(STDERR, "Usage: php scripts/decision-parity.php --emit\n");
 	exit(2);
+}
+
+if ($gv_emit_score) {
+	// gv_score_captcha over every input it reads, on its own, and on top of gv_served (enforce switches, holdout, an operator deny,
+	// the rate limit) the way the guard and both replays call it: the score around the threshold, every served action, navigation or
+	// not, the token level, the image, the holdout, a crawler pass, threshold off / on and both modes.
+	$out = array('score' => array(), 'chain' => array());
+	foreach (array(0, 39, 40, 41, 90) as $esc) { foreach (array('allow', 'challenge', '403', '429', 'captcha') as $sv) {
+		foreach (array(true, false) as $nav) { foreach (array('', 'c') as $tl) { foreach (array(true, false) as $cok) {
+			foreach (array(0, 1) as $hold) { foreach (array(false, true) as $crw) { foreach (array(0, 40, 100) as $thr) { foreach (array('log', 'enforce', 'x') as $mode) {
+				$out['score'][] = array('esc' => $esc, 'served' => $sv, 'nav' => $nav, 'tl' => $tl, 'cap_ok' => $cok, 'hold' => $hold, 'crawler' => $crw,
+					'threshold' => $thr, 'mode' => $mode, 'r' => gv_score_captcha($esc, $sv, $nav, $tl, $cok, $hold, $crw, $thr, $mode));
+			} } }
+		} } } }
+	} }
+	foreach (array(false, true) as $eb) { foreach (array(false, true) as $ec) { foreach (array(false, true) as $er) {
+		$enf = array('block' => $eb, 'challenge' => $ec, 'ratelimit' => $er);
+		foreach (array(array(35, false), array(45, false), array(75, false), array(45, true)) as $eo) {
+			foreach (array('v', 'm') as $tk) { foreach (array(0, 1) as $hold) { foreach (array(true, false) as $page) { foreach (array('', 'deny') as $ovr) {
+				$sv = gv_served($eo[0], $eo[1], true, $tk, 60, $ovr, $enf, $hold, $page, true);
+				$out['chain'][] = array('esc' => $eo[0], 'over' => $eo[1], 'tok' => $tk, 'hard' => 60, 'ovr' => $ovr, 'enforce' => $enf, 'hold' => $hold,
+					'page' => $page, 'served' => $sv, 'r' => gv_score_captcha($eo[0], $sv, $page, '', true, $hold, false, 40, 'enforce'));
+			} } } }
+		}
+	} } }
+	echo json_encode($out, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
+	exit(0);
 }
 
 if ($gv_emit_share) {

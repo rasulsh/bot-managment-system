@@ -12,7 +12,8 @@ A request WOULD ACT when one of these is true (each is something the operator ca
     request carried no valid token; captcha unless it carried a CAPTCHA-level token; log never (a log-only rule acts on nothing);
   * the rate limit was over and not enforced (act 429, shadow), or a proof-of-work / nonce / mint rejection that monitor mode let through;
   * the score reached hard_block_score and the block was not enforced (act 403, shadow), unless the holdout suppressed it (hold = 1: the
-    holdout is never enforced against, so it would not act even with every switch on).
+    holdout is never enforced against, so it would not act even with every switch on);
+  * the score reached captcha.score in log mode (SH_CAPT_SCORE, 2026.12.11, whatever act and sh say), again unless hold = 1.
 The built-in "no token yet" challenge (act challenge, shadow, nothing else on the row) is NOT counted as would-act, and neither is the same
 challenge outside the challenge share (SH_CANARY alone, 2026.12.01; with SH_CAPT_ESC it counts). It is counted
 separately (`no_token`): it is what the first request of every visitor looks like, once per visitor in real enforcement.
@@ -125,6 +126,10 @@ def would_act(row, acts=None):
         # stopped" bot). It counts with the headless escalation (SH_CAPT_ESC on the same row): that visitor would have been sent to a CAPTCHA.
         if reason == 'SH_CANARY' and 'SH_CAPT_ESC' in _reasons(row):
             return True
+        # The score CAPTCHA in log mode (SH_CAPT_SCORE, captcha.score): would have been sent to a CAPTCHA, whatever the row's act and sh.
+        # Not for the control group (hold 1), which is never enforced against.
+        if reason == 'SH_CAPT_SCORE' and int(row.get('hold') or 0) != 1:
+            return True
         if reason.startswith('SH_RULE:'):
             if rule_applies(acts.get(reason[len('SH_RULE:'):]), row):
                 return True
@@ -141,14 +146,15 @@ def would_act(row, acts=None):
 # What the dashboard calls a bot (2026.12.01), in one place; panel/monitor.php gp_bot_signal() is the same, both tested on the same rows.
 # A request is a BOT when it carries a signal: an access rule (active or test mode) whose action applies to it, an IP block list (active or
 # test mode), a 403 (the score block, a block rule or list, an operator deny), the rate limit, a failed check (proof of work, nonce, CAPTCHA
-# answer, a refuted crawler claim), the headless escalation to a CAPTCHA, an ignored check (CHAL_IGNORED), a CAPTCHA served for any of these, the honeypot, or a crawler
-# that was verified as one. A missing token is NOT a signal: a request whose only "reason" is the guard's own browser check (served, in
+# answer, a refuted crawler claim), the headless escalation to a CAPTCHA, an ignored check (CHAL_IGNORED), the score CAPTCHA (CAPT_SCORE, SH_CAPT_SCORE), a CAPTCHA served
+# for any of these, the honeypot, or a crawler that was verified as one. A missing token is NOT a signal: a request whose only "reason" is the guard's own browser check (served, in
 # test mode, or outside the browser-check share) is UNVERIFIED, a separate and neutral number. Everything else is a person.
 
 BOT_ACTS = ('403', '404_hp', '429', 'mint_limited', 'nonce_bad', 'nonce_replay', 'pow_bad', 'allow_bot')
 BOT_CAPS = ('show', 'esc', 'wrong', 'fail', 'inv', 'exp')
 # CHAL_IGNORED / SH_CHAL_IGNORED (2026.12.04): more than challenge.ignored_max check pages served to one address + User-Agent, none solved.
-BOT_REASONS = ('CAPT_ESC', 'SH_CAPT_ESC', 'BOT_FAKE', 'CHAL_IGNORED', 'SH_CHAL_IGNORED')
+# CAPT_SCORE / SH_CAPT_SCORE (2026.12.11): the effective score reached captcha.score (served, or only logged in log mode / the holdout).
+BOT_REASONS = ('CAPT_ESC', 'SH_CAPT_ESC', 'BOT_FAKE', 'CHAL_IGNORED', 'SH_CHAL_IGNORED', 'CAPT_SCORE', 'SH_CAPT_SCORE')
 
 
 def rule_applies(action, row):

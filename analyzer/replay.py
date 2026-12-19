@@ -19,6 +19,7 @@ Two modes:
 Usage:
   python3 analyzer/replay.py --set hard_block_score=50 --set signals.clf=true
   python3 analyzer/replay.py --mode full --set ml_weight=0.6 --days 14
+  python3 analyzer/replay.py --set captcha.score=40
 """
 
 from __future__ import print_function
@@ -124,6 +125,46 @@ def row_served(row, cfg, share_key=''):
     return decision.served(esc, over, gate, tok, cfg['hard_block_score'], ovr, enforce, int(row.get('hold') or 0), page, inside)
 
 
+# The reasons the guard logs when it takes a known crawler's pass away and judges it like anyone else (gv_run: each one is followed by
+# $bot = ''): an unverified claim over the shared budget, a network-verified bot with no ASN answer, a range-verified bot without its
+# range list. panel/replay.php gp_replay_pass_lost_reasons() is the same list; a self-test reads guard.php and checks both.
+PASS_LOST_REASONS = ('BOT_UNVERIFIED', 'BOT_ASN_UNKNOWN', 'BOT_RANGES_MISSING')
+
+
+def row_crawler_pass(row):
+    """A known crawler that still held its pass when the guard decided this row (a verified one, or one not refuted yet, that got to
+    the decision only over its rate budget or for an enforced rule): the guard never sends it to the score CAPTCHA. A refuted claim
+    (botv bad) and a row with one of PASS_LOST_REASONS lost the pass and are judged like anyone else."""
+    if not str(row.get('bot') or ''):
+        return False
+    if str(row.get('botv') or '') == 'bad':
+        return False
+    rs = row.get('rs') if isinstance(row.get('rs'), list) else []
+    return not any(r in PASS_LOST_REASONS for r in rs)
+
+
+def row_score_captcha(row, cfg, mode=None):
+    """What the score CAPTCHA (captcha.score) does with this row under cfg: 'CAPT_SCORE', 'SH_CAPT_SCORE' or '' (gv_score_captcha on
+    what the guard's own decision would serve: enforce switches and holdout applied; the challenge share does not matter, an allow and a
+    browser check are both eligible). mode None = cfg's captcha_score_mode. Replay assumes the image can be drawn, and does not replay the
+    per-IP CAPTCHA budget (a client over it gets a 429 instead), rules, IP lists or overrides."""
+    threshold = int(cfg.get('captcha_score') or 0)
+    if threshold <= 0:
+        return ''
+    esc, _ = row_decision(row, cfg)
+    over = str(row.get('act') or '') == '429'
+    gate = int(row.get('gate', row.get('nav')) or 0) == 1
+    tok = str(row.get('tok') or 'm')
+    ovr = str(row.get('ovr') or '')
+    method = str(row.get('m') or 'GET').upper()
+    page = method in ('GET', 'HEAD') or bool(cfg.get('gate_post'))
+    hold = int(row.get('hold') or 0)
+    served = decision.served(esc, over, gate, tok, cfg['hard_block_score'], ovr, cfg.get('enforce') or {}, hold, page, True)
+    nav = gate and page and int(row.get('nav') or 0) == 1
+    return decision.score_captcha(esc, served, nav, str(row.get('tl') or ''), True, hold, row_crawler_pass(row), threshold,
+                                  cfg.get('captcha_score_mode', 'log') if mode is None else mode)
+
+
 def baseline_action(row):
     """The decision the guard actually reached for this row.
 
@@ -158,6 +199,10 @@ def replay_rows(rows, base_cfg, cand_cfg, identity_labels=None, share_key=''):
         'served_baseline': dict((a, 0) for a in ACTIONS),
         'served_candidate': dict((a, 0) for a in ACTIONS),
         'served_unknown': 0,
+        # The score CAPTCHA (captcha.score): per decision, how many of the rows with that decision it would send to the CAPTCHA once
+        # captcha.score_mode is enforce (the holdout never). Counted under each config's own threshold.
+        'captcha_baseline': dict((a, 0) for a in ACTIONS),
+        'captcha_candidate': dict((a, 0) for a in ACTIONS),
     }
 
     for row in rows:
@@ -184,6 +229,10 @@ def replay_rows(rows, base_cfg, cand_cfg, identity_labels=None, share_key=''):
         if base_act != cand_act:
             key = base_act + '->' + cand_act
             result['movement'][key] = result['movement'].get(key, 0) + 1
+        if row_score_captcha(row, base_cfg, 'enforce') == 'CAPT_SCORE':
+            result['captcha_baseline'][base_act] = result['captcha_baseline'].get(base_act, 0) + 1
+        if row_score_captcha(row, cand_cfg, 'enforce') == 'CAPT_SCORE':
+            result['captcha_candidate'][cand_act] = result['captcha_candidate'].get(cand_act, 0) + 1
 
         # A hand-built config without the enforce switches gets no served view.
         sb = row_served(row, base_cfg, share_key) if 'enforce' in base_cfg else False
@@ -325,12 +374,21 @@ def format_report(result, base_cfg, cand_cfg, overrides, mode, source):
     lines.append('Rows whose effective score moved: %d' % result['esc_changed'])
     lines.append('')
 
-    lines.append('%-12s %10s %10s %10s' % ('decision', 'baseline', 'candidate', 'delta'))
-    lines.append('-' * 46)
+    # The CAPTCHA column (captcha.score): how many of the candidate's rows with that decision the score CAPTCHA would send to the
+    # CAPTCHA with captcha.score_mode enforce.
+    lines.append('%-12s %10s %10s %10s %10s' % ('decision', 'baseline', 'candidate', 'delta', 'CAPTCHA'))
+    lines.append('-' * 57)
+    cap_cand = result.get('captcha_candidate') or {}
     for act in ACTIONS:
         base = result['baseline'].get(act, 0)
         cand = result['candidate'].get(act, 0)
-        lines.append('%-12s %10d %10d %+10d' % (act, base, cand, cand - base))
+        lines.append('%-12s %10d %10d %+10d %10d' % (act, base, cand, cand - base, cap_cand.get(act, 0)))
+    cap_base_n = sum((result.get('captcha_baseline') or {}).values())
+    cap_cand_n = sum(cap_cand.values())
+    lines.append('CAPTCHA = rows captcha.score would send to the CAPTCHA with score_mode enforce (threshold %s -> %s, mode now %s):'
+                 % (base_cfg.get('captcha_score', 0) or 'off', cand_cfg.get('captcha_score', 0) or 'off', cand_cfg.get('captcha_score_mode', 'log')))
+    lines.append('  baseline %d, candidate %d. Never a crawler, the holdout or a CAPTCHA-level token; the per-IP CAPTCHA budget' % (cap_base_n, cap_cand_n))
+    lines.append('  (a 429 instead) is not replayed.')
     lines.append('')
 
     if result.get('served_baseline') is not None:

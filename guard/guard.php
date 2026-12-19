@@ -217,15 +217,23 @@ function gv_cfg_defaults(array $cfg) {
 	$cfg['geo']['upload_max_mb'] = max(1, min(2048, (int)$cfg['geo']['upload_max_mb']));
 	// The image CAPTCHA and the headless signals (guard/captcha.php). 'auto' / 0 = take the value of the level.
 	// escalate_score 0 = off. The w_* values are the weights of the headless signals.
+	// score / score_mode (2026.12.11): a gated page navigation whose effective score reaches `score` gets the CAPTCHA instead of
+	// what it would have been served (allow or the browser check); 0 = off. score_mode 'log' (the default) only logs SH_CAPT_SCORE,
+	// 'enforce' serves the CAPTCHA (CAPT_SCORE). gv_score_captcha() has the whole rule.
 	// (a literal: this runs on every request. gv_headless_weights_default() holds the same numbers; a test compares them.)
 	$cap = array('level' => 2, 'length' => 0, 'charset' => 'auto', 'warp' => 'auto', 'noise' => 'auto', 'overlap' => 'auto',
 		'time_limit' => 0, 'max_attempts' => 3, 'ip_budget' => 10, 'ip_window' => 900, 'require_pow' => true,
-		'escalate_score' => 0, 'device_budget' => false,
+		'escalate_score' => 0, 'device_budget' => false, 'score' => 0, 'score_mode' => 'log',
 		'w_webdriver' => 40, 'w_ua_headless' => 40, 'w_ua_mismatch' => 25, 'w_no_languages' => 15, 'w_no_chrome' => 20, 'w_no_plugins' => 10,
 		'w_webgl_soft' => 15, 'w_screen_zero' => 20, 'w_notification' => 15, 'w_too_fast' => 20, 'w_no_input' => 20, 'w_ua_spoof' => 25);
 	if (!isset($cfg['captcha']) || !is_array($cfg['captcha'])) { $cfg['captcha'] = array(); }
 	$cfg['captcha'] = array_merge($cap, $cfg['captcha']);
 	foreach (array('require_pow', 'device_budget') as $bk) { if (!is_bool($cfg['captcha'][$bk])) { $cfg['captcha'][$bk] = (bool)filter_var($cfg['captcha'][$bk], FILTER_VALIDATE_BOOLEAN); } }
+	// A hand-edited config.php is validated like the overlay: a score that is not a whole number 0-100 is off, a mode other than
+	// 'enforce' is 'log' (the safe side: nobody is shown a CAPTCHA by a typo).
+	$csc = $cfg['captcha']['score'];
+	$cfg['captcha']['score'] = ((is_int($csc) || (is_string($csc) && ctype_digit($csc))) && (int)$csc >= 0 && (int)$csc <= 100) ? (int)$csc : 0;
+	$cfg['captcha']['score_mode'] = ($cfg['captcha']['score_mode'] === 'enforce') ? 'enforce' : 'log';
 	$cfg['log_floor_delete'] = (bool)filter_var($cfg['log_floor_delete'], FILTER_VALIDATE_BOOLEAN);
 	if (!is_array($cfg['staff'])) { $cfg['staff'] = array(); }
 	$sttl = isset($cfg['staff']['ttl']) ? $cfg['staff']['ttl'] : 43200;
@@ -502,6 +510,8 @@ function gv_overlay_whitelist() {
 		'captcha.require_pow' => array('bool'),
 		'captcha.escalate_score' => array('int', 0, 200),
 		'captcha.device_budget' => array('bool'),
+		'captcha.score'      => array('int', 0, 100),
+		'captcha.score_mode' => array('enum', array('log', 'enforce')),
 		'captcha.w_webdriver' => array('int', 0, 100),
 		'captcha.w_ua_headless' => array('int', 0, 100),
 		'captcha.w_ua_mismatch' => array('int', 0, 100),
@@ -852,6 +862,7 @@ function gv_cfg_load() {
 		$cfg['enforce']['block']     = false;
 		$cfg['enforce']['challenge'] = false;
 		$cfg['enforce']['ratelimit'] = false;
+		$cfg['captcha']['score_mode'] = 'log';          // captcha.score: logged, never served, like the three switches above
 	}
 	return $cfg;
 }
@@ -1741,6 +1752,29 @@ function gv_served($esc, $over, $gate, $tok, $hard_block_score, $ovr, array $enf
 	return $a;
 }
 
+// Whether the score CAPTCHA is on (captcha.score > 0). Pure.
+function gv_score_captcha_on(array $cfg) {
+	return isset($cfg['captcha']['score']) && (int)$cfg['captcha']['score'] > 0;
+}
+
+// The score CAPTCHA (captcha.score, 2026.12.11): what it does with one request, given what the guard is about to SERVE.
+//   'CAPT_SCORE'    the CAPTCHA is served instead (captcha.score_mode 'enforce');
+//   'SH_CAPT_SCORE' it would be, and is only logged (score_mode 'log', or the holdout, which is never enforced against);
+//   ''              it does not apply.
+// It applies when the threshold is on ($threshold > 0) and the effective score reaches it, to a gated page navigation ($nav: gated,
+// page rules enforced for the method, a GET that asks for HTML, not XHR / fetch()) that is about to be served allow or the browser check,
+// holds no CAPTCHA-level token ($tl !== 'c'), can be shown the image ($cap_ok), and is not a known crawler still holding its pass
+// ($crawler: a verified one, or one not refuted yet, that only got here over its rate budget or for an enforced rule). A 403 or 429
+// that is served stays what it is; so does a CAPTCHA served for another reason. Exempt paths, allow lists, STAFF, an operator allow and
+// a crawler or preview pass never get this far. The challenge share (challenge.pct) and enforce.challenge do not apply: score_mode is
+// the switch. Pure; mirrored by analyzer/decision.py score_captcha().
+function gv_score_captcha($esc, $served, $nav, $tl, $cap_ok, $hold, $crawler, $threshold, $mode) {
+	if ((int)$threshold <= 0 || !$nav || $tl === 'c' || !$cap_ok || $crawler) { return ''; }
+	if ($served !== 'allow' && $served !== 'challenge') { return ''; }
+	if ((int)$esc < (int)$threshold) { return ''; }
+	return ($mode === 'enforce' && (int)$hold !== 1) ? 'CAPT_SCORE' : 'SH_CAPT_SCORE';
+}
+
 // Observe tokens are on: the setting, and a real secret (a token signed with the public default could be forged, so none is
 // issued and none is believed while the secret is unconfigured).
 function gv_observe_on(array $cfg) {
@@ -2246,6 +2280,7 @@ function gv_run($t0) {
 	$reads = array();
 	$cap_cand = false;
 	$ign_cand = false;
+	$scs_cand = false;
 	if ($bot !== '') {
 		$reads['botbad'] = array('GET', gv_key('botbad:' . $f['ip']));
 		$reads['botok']  = array('GET', gv_key('botok:' . $f['ip']));
@@ -2281,6 +2316,14 @@ function gv_run($t0) {
 		if ($ign_cand) {
 			$reads['chi'] = array('GET', gv_ignored_key($f));
 			if (!$cap_cand) { $cap_cand = true; $reads['capb'] = array('GET', gv_key('cpi:' . $f['ipn'])); }
+		}
+		// The score CAPTCHA (captcha.score > 0): a gated page navigation without a CAPTCHA-level token may need the CAPTCHA once its
+		// effective score is known (after these reads). In enforce mode the per-IP CAPTCHA budget is read here, in the same pipeline;
+		// in log mode nothing is read. Off: nothing at all.
+		$scs_cand = (gv_score_captcha_on($cfg) && $gate && $tl !== 'c' && gv_is_nav($f));
+		if ($scs_cand && !$cap_cand && $cfg['captcha']['score_mode'] === 'enforce') {
+			$cap_cand = true;
+			$reads['capb'] = array('GET', gv_key('cpi:' . $f['ipn']));
 		}
 	}
 	$val = array();                               // label => reply; empty = no signal
@@ -2489,9 +2532,9 @@ function gv_run($t0) {
 		return $share_memo;
 	};
 	$canary_out = false;                          // the share kept the guard's own challenge from this request
-	$is_nav = $cap_cand ? gv_is_nav($f) : false;
+	$is_nav = ($cap_cand || $scs_cand) ? gv_is_nav($f) : false;
 	$cap_ok = true;                               // only asked when a CAPTCHA could be needed
-	if ($cap_cand) { $cap_ok = gv_captcha_available(); }
+	if ($cap_cand || $scs_cand) { $cap_ok = gv_captcha_available(); }
 	$ra = ($rule !== null) ? gv_rule_act($rule, $st['tok'], $gate, $page, $tl, $is_nav, $cap_ok) : array('', '');
 	// An escalation flag (a proof of work that looked headless): the next HTML page is a CAPTCHA, never for an
 	// exempt path or an allowed client (they returned long before this point).
@@ -2604,13 +2647,22 @@ function gv_run($t0) {
 
 	// 10b. $ra (computed before the counters): what an enforced rule adds.
 
+	// 10c. The score CAPTCHA (captcha.score): does the effective score reach the threshold on a request it can apply to? The same
+	// rule as below, asked as if the request were allowed; the decision itself is taken on what is served (gv_score_captcha). A known
+	// crawler still holding its pass (verified, or not refuted yet: it only got here over its rate budget or for an enforced rule) is
+	// never sent to it.
+	$scs_nav = ($scs_cand && $is_nav && $gate && $page);
+	$scs_crawler = ($bot !== '' && !$bot_fake);
+	$scs_hit = ($scs_cand && gv_score_captcha($st['esc'], 'allow', $scs_nav, $tl, $cap_ok, 0, $scs_crawler,
+		$cfg['captcha']['score'], $cfg['captcha']['score_mode']) !== '');
+
 	// 11. Act. Every branch logs exactly one line.
-	if ($intended === 'allow' && $ra[0] === '') {
+	if ($intended === 'allow' && $ra[0] === '' && !$scs_hit) {
 		gv_emit($f, $st, 'allow', 0, $t0, $log);
 		gv_arm_outcome($cfg, $f, $log);
 		return;                                   // zero bytes of output
 	}
-	if ($intended === 'allow') { $intended = ($ra[0] === 'captcha') ? 'challenge' : $ra[0]; }     // a CAPTCHA page is a challenge in the log
+	if ($intended === 'allow' && $ra[0] !== '') { $intended = ($ra[0] === 'captcha') ? 'challenge' : $ra[0]; }     // a CAPTCHA page is a challenge in the log
 
 	// Holdout: a small deterministic slice measured but never enforced against.
 	// It is the only source of outcome data this system has not already biased
@@ -2637,6 +2689,18 @@ function gv_run($t0) {
 	elseif ($ra[1] === 'challenge' && $served === 'allow') { $served = 'challenge'; }
 	elseif ($ra[1] === 'captcha' && ($served === 'allow' || $served === 'challenge')) { $served = 'captcha'; }
 	elseif ($cap_dev && $served === '429') { $served = 'captcha'; }
+	// The score CAPTCHA (captcha.score): only on top of an allow or a browser check, so a 403, a 429 or a CAPTCHA already decided
+	// above stays as it is. In enforce mode (outside the holdout) the page is a CAPTCHA (CAPT_SCORE) and counts against the per-IP
+	// CAPTCHA budget read in the pipeline; in log mode it is only logged (SH_CAPT_SCORE) and nothing changes for the visitor.
+	$scs = $scs_hit ? gv_score_captcha($st['esc'], $served, $scs_nav, $tl, $cap_ok, $st['hold'], $scs_crawler,
+		$cfg['captcha']['score'], $cfg['captcha']['score_mode']) : '';
+	if ($scs !== '') { $st['rs'][] = $scs; }
+	if ($scs === 'CAPT_SCORE') {
+		$served = 'captcha';
+		if ($intended === 'allow') { $intended = 'challenge'; }   // a CAPTCHA page is a challenge in the log
+		$cb = $rv('capb');
+		if (is_numeric($cb) && (int)$cb >= (int)$cfg['captcha']['ip_budget']) { $cap_over = true; }
+	}
 	// A CAPTCHA for a client over its per-IP CAPTCHA budget is a 429, decided here with NO Redis work at all.
 	if ($served === 'captcha' && $cap_over) { $served = '429'; $st['rs'][] = 'CAPT_BUDGET'; }
 	$served_act = ($served === 'captcha') ? 'challenge' : $served;
@@ -2660,7 +2724,8 @@ function gv_run($t0) {
 			$was_in = ($opct < 100) ? gv_share_in($okey, gv_share_ident('', $f['ip'], substr(md5((string)$f['ua']), 0, 12)), $opct) : true;
 			if (gv_observe_issue($cfg, $f, gv_tok_observe_make($cfg['secret'], $opct, $okey, $was_in))) { $st['ot'] = 1; }
 		}
-		gv_emit($f, $st, $intended, 1, $t0, $log);
+		// intended 'allow' gets here only with SH_CAPT_SCORE on the row (log mode, or the holdout): it is a plain allow, not a shadow.
+		gv_emit($f, $st, $intended, $intended === 'allow' ? 0 : 1, $t0, $log);
 		gv_arm_outcome($cfg, $f, $log);
 		return;
 	}
@@ -2675,9 +2740,9 @@ function gv_run($t0) {
 	if ($intended === '403') { gv_send_403(); exit; }
 	if ($intended === '429') { gv_send_429(); exit; }
 	if ($served === 'captcha') {
-		// The CAPTCHA instead of a device 429 is counted here (one extra command, only on that path); a rule's CAPTCHA
-		// was counted in the counters pipeline.
-		if ($cap_dev && $ra[1] !== 'captcha') { gv_captcha_count_page($cfg, $f, $log); }
+		// The CAPTCHA instead of a device 429 and the score CAPTCHA are counted here (one extra command, only on those paths); a rule's
+		// CAPTCHA was counted in the counters pipeline.
+		if (($cap_dev && $ra[1] !== 'captcha') || $scs === 'CAPT_SCORE') { gv_captcha_count_page($cfg, $f, $log); }
 		$pb = max(0, min(24, (int)$cfg['challenge']['pow_bits']));
 		if ($rule !== null && (int)$rule['pow_bits'] > 0) { $pb = (int)$rule['pow_bits']; }
 		gv_captcha_serve($cfg, $f, gv_captcha_pow_bits($cfg, $pb, !empty($st['rd'])), !empty($st['rd']));

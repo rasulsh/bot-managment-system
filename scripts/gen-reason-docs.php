@@ -42,7 +42,8 @@ function gp_reason_docs() {
 		$o .= '| `' . $code . '` | ' . gp_doc_cell(gp_t('rsn_' . $base)) . ' | ' . gp_doc_cell(gp_t('rsn_cat_' . $cat)) . ' | ' . gp_doc_cell(gp_t('rsn_' . $base . '_x')) . " |\n";
 	}
 	$o .= "\n`SH_CAPT_ESC` is the monitor-only form of `CAPT_ESC` (the proof of work looked headless, but CAPTCHA escalation is not enforced).\n";
-	$o .= "`SH_CHAL_IGNORED` is the monitor-only form of `CHAL_IGNORED` (too many unsolved browser checks, but the visitor is outside the browser-check share, the browser check is in test mode, or no CAPTCHA can be drawn).\n\n";
+	$o .= "`SH_CHAL_IGNORED` is the monitor-only form of `CHAL_IGNORED` (too many unsolved browser checks, but the visitor is outside the browser-check share, the browser check is in test mode, or no CAPTCHA can be drawn).\n";
+	$o .= "`SH_CAPT_SCORE` is the monitor-only form of `CAPT_SCORE` (the effective score reached captcha.score, but captcha.score_mode is log or the visitor is in the control group).\n\n";
 	$o .= "## Categories\n\n";
 	foreach (array_keys(gp_reason_categories()) as $c) { $o .= '* ' . gp_t('rsn_cat_' . $c) . "\n"; }
 	$o .= "\n## Other short fields of a log row\n\n";

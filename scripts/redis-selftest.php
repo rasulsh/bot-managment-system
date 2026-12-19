@@ -1422,6 +1422,191 @@ t_ok('overlay: challenge.ignored_max takes 0..100000, ignored_window 60..86400',
 	gv_overlay_validate('challenge.ignored_max', 0)[0] && gv_overlay_validate('challenge.ignored_max', 30)[0] && !gv_overlay_validate('challenge.ignored_max', -1)[0]
 	&& gv_overlay_validate('challenge.ignored_window', 60)[0] && !gv_overlay_validate('challenge.ignored_window', 59)[0] && !gv_overlay_validate('challenge.ignored_window', 86401)[0]);
 
+t_section('2026.12.11: the score CAPTCHA (captcha.score), real requests');
+
+// The effective score is set exactly through the reputation verdict of a device (signals.reputation is on in t_cfg, and t_nav()
+// scores 0): a token whose device has rep:<dev> = N comes in at esc N. A token-less page view with only three headers scores
+// 50 (NO_AL 15 + NO_SF 20 + FEW_HDR 15).
+$sc_ip = '198.51.100.71';
+$sc_lim = array('ip' => 100000, 'ip_ua' => 100000, 'device' => 100000, 'mint' => 100000, 'device_hour' => 100000, 'device_day' => 100000);
+$sc_dev = function ($n) { return sprintf('%024x', 0xc0de00 + $n); };
+$sc_tok = function ($n, $level = 'p') use ($sc_dev) { return array('_gv' => gv_tok_make('rt-secret', '', $level, $sc_dev($n))); };
+$sc_rep = function ($n, $rep) use ($cx, $sc_dev) { gv_redis_cmd($cx, array('SET', gv_key('rep:' . $sc_dev($n)), (string)$rep, 'EX', '600')); };
+$sc_nav = function (array $extra = array()) use ($sc_ip) { $r = t_nav(); $r['REMOTE_ADDR'] = $sc_ip; return array_merge($r, $extra); };
+$sc_bare = function () use ($sc_ip) { return array('HTTP_USER_AGENT' => t_nav()['HTTP_USER_AGENT'], 'HTTP_ACCEPT' => 'text/html', 'HTTP_HOST' => 'x', 'REMOTE_ADDR' => $sc_ip); };
+$sc_rs = function ($row) { return (isset($row['rs']) && is_array($row['rs'])) ? $row['rs'] : array(); };
+$sc_has = function ($row, $code) use ($sc_rs) { return in_array($code, $sc_rs($row), true); };
+$sc_none = function ($row) use ($sc_has) { return !$sc_has($row, 'CAPT_SCORE') && !$sc_has($row, 'SH_CAPT_SCORE'); };
+$sc_cpi = function () use ($cx, $sc_ip) { $v = gv_redis_cmd($cx, array('GET', gv_key('cpi:' . gv_ip_net($sc_ip)))); return is_numeric($v) ? (int)$v : 0; };
+$sc_cfg = function ($name, array $cap, array $over = array()) use ($sc_lim) {
+	return t_cfg(array(), array_replace_recursive(array('log_dir' => t_mkdir_log($name), 'limits' => $sc_lim, 'hard_block_score' => 60,
+		'enforce' => array('block' => false, 'challenge' => true, 'ratelimit' => true), 'challenge' => array('pow_bits' => 10),
+		'captcha' => array_merge(array('ip_budget' => 100, 'ip_window' => 900), $cap)), $over));
+};
+$sc_run = function (array $cfg, array $server, array $cookie = array()) { $p = t_probe($cfg, $server, $cookie); return array($p, t_lastrow($cfg)); };
+
+// Config: defaults, validation, the overlay, the unconfigured secret.
+$sc_d = gv_cfg_defaults(array());
+t_ok('config: captcha.score defaults to 0 (off) and captcha.score_mode to log',
+	$sc_d['captcha']['score'] === 0 && $sc_d['captcha']['score_mode'] === 'log');
+$sc_v = function ($score, $mode) { $c = gv_cfg_defaults(array('captcha' => array('score' => $score, 'score_mode' => $mode))); return array($c['captcha']['score'], $c['captcha']['score_mode']); };
+t_ok('config.php: a score that is not a whole number 0-100 is off; a mode other than enforce is log',
+	$sc_v(40, 'enforce') === array(40, 'enforce') && $sc_v('55', 'log') === array(55, 'log') && $sc_v(101, 'enforce') === array(0, 'enforce')
+	&& $sc_v(-5, 'x') === array(0, 'log') && $sc_v('4.5', 'ENFORCE') === array(0, 'log') && $sc_v(true, true) === array(0, 'log') && $sc_v(100, 'log') === array(100, 'log'));
+t_ok('overlay: captcha.score takes the whole numbers 0..100, captcha.score_mode log or enforce',
+	gv_overlay_validate('captcha.score', 0)[0] && gv_overlay_validate('captcha.score', 100)[0] && !gv_overlay_validate('captcha.score', 101)[0]
+	&& !gv_overlay_validate('captcha.score', -1)[0] && !gv_overlay_validate('captcha.score', '40')[0]
+	&& gv_overlay_validate('captcha.score_mode', 'log')[0] && gv_overlay_validate('captcha.score_mode', 'enforce')[0] && !gv_overlay_validate('captcha.score_mode', 'on')[0]);
+$sc_cf = $T_DIR . '/cfg-score-unset.php';
+file_put_contents($sc_cf, '<?php return ' . var_export(array('secret' => 'CHANGE_ME', 'captcha' => array('score' => 40, 'score_mode' => 'enforce')), true) . ';');
+putenv('GV_CONFIG=' . $sc_cf); putenv('GV_OVERLAY=' . $T_DIR . '/no-overlay.json');
+$sc_u = gv_cfg_load();
+putenv('GV_CONFIG'); putenv('GV_OVERLAY');
+t_ok('the secret unconfigured: score_mode is forced to log (the threshold stays, so the rows are still marked)',
+	$sc_u['captcha']['score_mode'] === 'log' && $sc_u['captcha']['score'] === 40);
+
+// Off (the default): nothing new on any row, no budget read or count, the same round trips as before.
+gv_redis_cmd($cx, array('FLUSHALL'));
+$cfgS0 = $sc_cfg('score0', array());
+$sc_rep(1, 80);
+list($p0, $r0) = $sc_run($cfgS0, $sc_nav(), $sc_tok(1));
+list($p0b, $r0b) = $sc_run($cfgS0, $sc_bare());
+t_ok('off: a token holder at esc 80 (block in test mode) is let through as a shadow 403, a token-less page at 50 gets the browser check; no CAPT_SCORE / SH_CAPT_SCORE, no CAPTCHA',
+	$p0['bytes'] === 0 && $r0['esc'] === 80 && $r0['act'] === '403' && $r0['sh'] === 1 && $sc_none($r0) && !isset($r0['cap'])
+	&& $p0b['code'] === 503 && $r0b['act'] === 'challenge' && $r0b['sc'] === 50 && $sc_none($r0b) && !isset($r0b['cap']) && $sc_cpi() === 0);
+
+// Log mode: only SH_CAPT_SCORE, nobody sees a change.
+gv_redis_cmd($cx, array('FLUSHALL'));
+$cfgSL = $sc_cfg('scorel', array('score' => 40, 'score_mode' => 'log'));
+$sc_rep(1, 80); $sc_rep(2, 50); $sc_rep(3, 39);
+list($pl1, $rl1) = $sc_run($cfgSL, $sc_nav(), $sc_tok(1));
+list($pl2, $rl2) = $sc_run($cfgSL, $sc_nav(), $sc_tok(2));
+list($pl3, $rl3) = $sc_run($cfgSL, $sc_nav(), $sc_tok(3));
+list($pl4, $rl4) = $sc_run($cfgSL, $sc_bare());
+t_ok('log mode, esc 80 (would be a 403, block in test mode): still let through (shadow 403), the row only adds SH_CAPT_SCORE',
+	$pl1['bytes'] === 0 && $rl1['act'] === '403' && $rl1['sh'] === 1 && $sc_has($rl1, 'SH_CAPT_SCORE') && !$sc_has($rl1, 'CAPT_SCORE') && !isset($rl1['cap']));
+t_ok('log mode, esc 50 (a plain allow): still allowed, a plain row (sh 0) with SH_CAPT_SCORE; esc 39 (below the threshold) has nothing',
+	$pl2['bytes'] === 0 && $rl2['act'] === 'allow' && $rl2['sh'] === 0 && $rl2['esc'] === 50 && $sc_rs($rl2) === array('SH_CAPT_SCORE')
+	&& $pl3['bytes'] === 0 && $rl3['act'] === 'allow' && $rl3['esc'] === 39 && $sc_rs($rl3) === array());
+t_ok('log mode, a token-less page view at 50: the same browser check page as before (no CAPTCHA) with SH_CAPT_SCORE',
+	$pl4['code'] === 503 && $pl4['bytes'] === $p0b['bytes'] && $rl4['act'] === 'challenge' && $rl4['sh'] === 0 && $sc_has($rl4, 'SH_CAPT_SCORE') && !isset($rl4['cap']));
+t_ok('log mode: no CAPTCHA was counted against the per-IP budget, and the round trips are those of the feature switched off',
+	$sc_cpi() === 0 && $pl1['rt'] === $p0['rt'] && $pl4['rt'] === $p0b['rt']);
+
+// Enforce mode: the CAPTCHA from the threshold on, counted against the budget.
+gv_redis_cmd($cx, array('FLUSHALL'));
+$cfgSE = $sc_cfg('scoree', array('score' => 40, 'score_mode' => 'enforce'));
+$sc_rep(1, 40); $sc_rep(2, 39); $sc_rep(3, 80);
+list($pe1, $re1) = $sc_run($cfgSE, $sc_nav(), $sc_tok(1));
+t_ok('enforce, esc exactly at the threshold (40) with a valid token: a CAPTCHA (cap show, act challenge, sh 0) with CAPT_SCORE, nothing else',
+	$pe1['code'] === 503 && $pe1['bytes'] > 0 && $re1['act'] === 'challenge' && $re1['sh'] === 0 && ($re1['cap'] ?? '') === 'show'
+	&& $re1['esc'] === 40 && $sc_rs($re1) === array('CAPT_SCORE'));
+t_ok('...and the CAPTCHA page counted against the per-IP CAPTCHA budget (cpi 1)', $sc_cpi() === 1);
+list($pe2, $re2) = $sc_run($cfgSE, $sc_nav(), $sc_tok(2));
+t_ok('enforce, esc 39: allowed, nothing on the row, nothing counted', $pe2['bytes'] === 0 && $re2['act'] === 'allow' && $sc_rs($re2) === array() && $sc_cpi() === 1);
+list($pe3, $re3) = $sc_run($cfgSE, $sc_nav(), $sc_tok(3));
+t_ok('enforce, esc 80 with the block in test mode: a CAPTCHA instead of the shadow 403 (CAPT_SCORE, and SH_403 names the block it replaces)',
+	$pe3['code'] === 503 && ($re3['cap'] ?? '') === 'show' && $re3['act'] === 'challenge' && $re3['sh'] === 0 && $sc_has($re3, 'CAPT_SCORE') && $sc_has($re3, 'SH_403'));
+list($pe4, $re4) = $sc_run($cfgSE, $sc_bare());
+t_ok('enforce, a token-less page view at 50: the CAPTCHA instead of the browser check',
+	$pe4['code'] === 503 && ($re4['cap'] ?? '') === 'show' && $re4['act'] === 'challenge' && $sc_has($re4, 'CAPT_SCORE') && $pe4['bytes'] !== $p0b['bytes']);
+$sc_rep(4, 80);
+list($pe5, $re5) = $sc_run($cfgSE, $sc_nav(), $sc_tok(4, 'c'));
+t_ok('enforce: a visitor that already holds a CAPTCHA-level token (tl c) is never sent to it again', $pe5['bytes'] === 0 && ($re5['tl'] ?? '') === 'c' && $sc_none($re5) && !isset($re5['cap']));
+list($pe6, $re6) = $sc_run($cfgSE, $sc_nav(array('HTTP_ACCEPT' => 'application/json', 'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest', 'HTTP_SEC_FETCH_MODE' => 'cors')), $sc_tok(3));
+t_ok('enforce: an XHR / JSON request at esc 80 is not a page navigation: not sent to the CAPTCHA', $pe6['bytes'] === 0 && $sc_none($re6) && !isset($re6['cap']));
+$cfgSB = $sc_cfg('scoreb', array('score' => 40, 'score_mode' => 'enforce'), array('enforce' => array('block' => true)));
+list($pe7, $re7) = $sc_run($cfgSB, $sc_nav(), $sc_tok(3));
+t_ok('enforce with the block active: esc 80 is still served the 403, no CAPTCHA (only an allow or a browser check becomes the CAPTCHA)',
+	$pe7['code'] === 403 && $re7['act'] === '403' && $re7['sh'] === 0 && $sc_none($re7));
+t_ok('enforce: the CAPTCHA-level token, the XHR and the 403 counted nothing (cpi 3: the three CAPTCHAs)', $sc_cpi() === 3);
+
+// The effective score exactly as gv_effective_score: an ml verdict counts only with signals.ml on.
+gv_redis_cmd($cx, array('FLUSHALL'));
+gv_redis_cmd($cx, array('SET', gv_key('ml:' . $sc_dev(5)), '100', 'EX', '600'));
+$cfgSM0 = $sc_cfg('scorem0', array('score' => 40, 'score_mode' => 'enforce'), array('signals' => array('ml' => false), 'ml_weight' => 0.4));
+$cfgSM1 = $sc_cfg('scorem1', array('score' => 40, 'score_mode' => 'enforce'), array('signals' => array('ml' => true), 'ml_weight' => 0.4));
+list($pm0, $rm0) = $sc_run($cfgSM0, $sc_nav(), $sc_tok(5));
+list($pm1, $rm1) = $sc_run($cfgSM1, $sc_nav(), $sc_tok(5));
+t_ok('an ml verdict of 100 with signals.ml off adds nothing (esc 0, allowed); with signals.ml on at weight 0.4 it is esc 40: the CAPTCHA',
+	$rm0['ml'] === 100 && $rm0['esc'] === 0 && $pm0['bytes'] === 0 && $sc_none($rm0)
+	&& $rm1['esc'] === 40 && ($rm1['cap'] ?? '') === 'show' && $sc_has($rm1, 'CAPT_SCORE')
+	&& $rm1['esc'] === gv_effective_score(0, 0, 100, -1, array('signals' => array('ml' => true), 'ml_weight' => 0.4)));
+
+// The budget: a client that keeps getting the score CAPTCHA reaches captcha.ip_budget and gets a 429 (CAPT_BUDGET).
+gv_redis_cmd($cx, array('FLUSHALL'));
+$cfgSG = $sc_cfg('scoreg', array('score' => 40, 'score_mode' => 'enforce', 'ip_budget' => 3));
+$sc_rep(1, 80);
+$sc_codes = array();
+for ($i = 0; $i < 5; $i++) { list($pg, $rg) = $sc_run($cfgSG, $sc_nav(), $sc_tok(1)); $sc_codes[] = $pg['code']; }
+t_ok('budget 3: CAPTCHA, CAPTCHA, CAPTCHA, then 429 for every repeat (' . implode(',', $sc_codes) . ')', $sc_codes === array(503, 503, 503, 429, 429));
+t_ok('...the 429 row carries CAPT_SCORE and CAPT_BUDGET (act 429, no CAPTCHA shown), and the budget stays at 3 (a client over it adds nothing)',
+	$rg['act'] === '429' && $rg['sh'] === 0 && $sc_has($rg, 'CAPT_SCORE') && $sc_has($rg, 'CAPT_BUDGET') && !isset($rg['cap']) && $sc_cpi() === 3);
+
+// The holdout (control group) is never enforced against: only marked.
+gv_redis_cmd($cx, array('FLUSHALL'));
+$sc_hn = 0;
+for ($i = 100; $i < 5000; $i++) { if (gv_is_holdout($sc_dev($i), 'hs-salt', 5)) { $sc_hn = $i; break; } }
+$cfgSH = $sc_cfg('scoreh', array('score' => 40, 'score_mode' => 'enforce'), array('holdout_pct' => 5, 'holdout_salt' => 'hs-salt'));
+$sc_rep($sc_hn, 80);
+list($ph, $rh) = $sc_run($cfgSH, $sc_nav(), $sc_tok($sc_hn));
+t_ok('enforce, a device in the control group at esc 80: let through (hold 1) and only marked SH_CAPT_SCORE, nothing counted',
+	$sc_hn > 0 && $ph['bytes'] === 0 && $rh['hold'] === 1 && $sc_has($rh, 'SH_CAPT_SCORE') && !$sc_has($rh, 'CAPT_SCORE') && !isset($rh['cap']) && $sc_cpi() === 0);
+
+// Never: verified crawlers, STAFF, allow lists, a temporary Allow, exempt paths. The threshold is 10, so every request below scores
+// above it; the control (a browser with the same headers) shows that it would otherwise get the CAPTCHA.
+gv_redis_cmd($cx, array('FLUSHALL'));
+$cfgSN = $sc_cfg('scoren', array('score' => 10, 'score_mode' => 'enforce'), array('exempt_paths' => array('/feed/'), 'limits' => array('bot' => 1)));
+$sc_gb = array('HTTP_USER_AGENT' => 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)', 'HTTP_ACCEPT' => 'text/html', 'HTTP_HOST' => 'x', 'REMOTE_ADDR' => '66.249.66.9');
+gv_redis_cmd($cx, array('SET', gv_key('botok:66.249.66.9'), '1', 'EX', '600'));
+list($pn1, $rn1) = $sc_run($cfgSN, $sc_gb);
+t_ok('a verified crawler (botv ok) scoring ' . $rn1['sc'] . ': its pass (allow_bot), no CAPTCHA', $pn1['bytes'] === 0 && $rn1['act'] === 'allow_bot' && $rn1['botv'] === 'ok' && $sc_none($rn1));
+// Over its rate budget with the rate limit and the browser check in test mode, the crawler reaches the decision and would be ALLOWED:
+// exactly where the score CAPTCHA applies to anyone else.
+$cfgSNr = $sc_cfg('scorenr', array('score' => 10, 'score_mode' => 'enforce'), array('limits' => array('bot' => 1), 'enforce' => array('ratelimit' => false, 'challenge' => false)));
+list($pn2, $rn2) = $sc_run($cfgSNr, $sc_gb);
+t_ok('...and the same crawler over its rate budget (limits.bot 1, rate limit and browser check in test mode) reaches the decision, scored ' . $rn2['esc'] . ', and is still not sent to the CAPTCHA',
+	$pn2['bytes'] === 0 && $rn2['act'] === '429' && $rn2['sh'] === 1 && $rn2['botv'] === 'ok' && $rn2['bot'] === 'googlebot' && $rn2['esc'] >= 10 && $sc_none($rn2) && !isset($rn2['cap']));
+list($pn3, $rn3) = $sc_run($cfgSN, array_merge($sc_gb, array('HTTP_USER_AGENT' => t_nav()['HTTP_USER_AGENT'], 'REMOTE_ADDR' => '203.0.113.81')));
+t_ok('control: a browser with the same headers and score is sent to the CAPTCHA (CAPT_SCORE)', $pn3['code'] === 503 && $sc_has($rn3, 'CAPT_SCORE'));
+// A crawler verified by its operator's range list (bot_ranges, 2026.12.10): without its list it lost the pass (BOT_RANGES_MISSING) and
+// is judged like anyone, score CAPTCHA included; with its list, in range, it is a verified crawler and never sent to it.
+$sc_rld = $T_DIR . '/score-botrange'; @mkdir($sc_rld);
+putenv('GV_LISTS_DIR=' . $sc_rld);
+$cfgSNg = $sc_cfg('scoreng', array('score' => 10, 'score_mode' => 'enforce'), array('known_bots' => array('googlebot', 'gptbot')));
+$sc_gpt = array('HTTP_USER_AGENT' => $UA_GPT, 'HTTP_ACCEPT' => 'text/html', 'HTTP_HOST' => 'x', 'REMOTE_ADDR' => '132.196.86.7');
+list($pr1, $rr1) = $sc_run($cfgSNg, $sc_gpt);
+file_put_contents(gv_bot_range_file($GPT_URL), "#gv-botrange v1 v6=0\n132.196.86.0/24\n");
+list($pr2, $rr2) = $sc_run($cfgSNg, $sc_gpt);
+putenv('GV_LISTS_DIR');
+t_ok('GPTBot without its range list (BOT_RANGES_MISSING, no pass) scoring ' . $rr1['esc'] . ': the CAPTCHA, like anyone (CAPT_SCORE)',
+	$pr1['code'] === 503 && $rr1['bot'] === 'gptbot' && $sc_has($rr1, 'BOT_RANGES_MISSING') && $sc_has($rr1, 'CAPT_SCORE') && ($rr1['cap'] ?? '') === 'show');
+t_ok('...with its list, in range: a verified crawler (allow_bot, botv ok), no CAPTCHA',
+	$pr2['bytes'] === 0 && $rr2['act'] === 'allow_bot' && $rr2['botv'] === 'ok' && $sc_none($rr2));
+$stKeyFile2 = $T_DIR . '/staff2.key.php';
+$stKey2 = str_repeat('ef', 32);
+file_put_contents($stKeyFile2, gv_staff_key_text($stKey2));
+putenv('GV_STAFF_KEY=' . $stKeyFile2);
+$sc_exp = time() + 3600;
+list($pn4, $rn4) = $sc_run($cfgSN, $sc_bare(), array('_gvs' => '9|' . $sc_exp . '|' . gv_staff_sig('9', (string)$sc_exp, $stKey2)));
+putenv('GV_STAFF_KEY');
+t_ok('STAFF (a valid _gvs cookie): allow_override with only STAFF, no CAPTCHA', $pn4['bytes'] === 0 && $rn4['act'] === 'allow_override' && $rn4['rs'] === array('STAFF'));
+$sc_ld = $T_DIR . '/score-lists'; @mkdir($sc_ld);
+$sc_al = array(array_merge(gf_cidr4('198.51.100.0/24'), array(1)));
+file_put_contents($sc_ld . '/allow.bin', gf_pack(3, $sc_al, array()));
+putenv('GV_LISTS_DIR=' . $sc_ld);
+list($pn5, $rn5) = $sc_run($cfgSN, $sc_bare());
+putenv('GV_LISTS_DIR');
+t_ok('an enforced IP allow list: allow_override with IPL_ALLOW, no CAPTCHA', $pn5['bytes'] === 0 && $rn5['act'] === 'allow_override' && $sc_has($rn5, 'IPL_ALLOW:list1') && $sc_none($rn5));
+gv_redis_cmd($cx, array('SET', gv_key('allow:' . $sc_ip), '1', 'EX', '60'));
+list($pn6, $rn6) = $sc_run($cfgSN, $sc_bare());
+gv_redis_cmd($cx, array('DEL', gv_key('allow:' . $sc_ip)));
+t_ok('a temporary Allow decision on the address: allow_override, no CAPTCHA', $pn6['bytes'] === 0 && $rn6['act'] === 'allow_override' && $rn6['ovr'] === 'allow' && $sc_none($rn6));
+list($pn7, $rn7) = $sc_run($cfgSN, array_merge($sc_bare(), array('REQUEST_URI' => '/feed/rss')));
+t_ok('an exempt path: exempt, no CAPTCHA', $pn7['bytes'] === 0 && $rn7['act'] === 'exempt' && $sc_none($rn7));
+list($pn8, $rn8) = $sc_run($cfgSN, $sc_bare());
+t_ok('...and the same request from that address once the Allow is gone gets the CAPTCHA (CAPT_SCORE)', $pn8['code'] === 503 && $sc_has($rn8, 'CAPT_SCORE'));
+
 gv_redis_ctx(array('log_dir' => $T_DIR));
 gv_redis_cmd($cx, array('FLUSHALL'));
 
