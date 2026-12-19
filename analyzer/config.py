@@ -17,6 +17,7 @@ import sys
 
 from analyzer import botverify
 from analyzer import bridge
+from analyzer import labels
 from analyzer import logs
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -71,10 +72,12 @@ DEFAULTS = {
     # default: nothing here knows anything about any particular platform.
     'path_listing': [],
     'path_detail': [],
-    # Front-controller routes (?route=...) that prove a completed purchase: the page the payment gateway sends the customer's own
-    # browser back to. '*' is one route segment. A device that navigated to one is labelled human (label source 'purchased',
-    # analyzer/labels.py). Cart and checkout-form routes must not be listed: bots reach those.
-    'purchase_routes': ['payment/*/callback'],
+    # Routes that prove a placed order (label source 'purchased', analyzer/labels.py): the order success pages, which every order
+    # reaches whatever it was paid with, and the page a payment gateway sends the customer's own browser back to. '*' is one route
+    # segment; a row's route is its ?route=, its _route_ or its path (SEO URLs). Cart and checkout-form routes must not be listed:
+    # bots reach those. A panel setting since 2026.12.12 (Settings -> Analyzer, analyzer.purchase_routes): this file's value is
+    # ignored with a warning (FILE_IGNORED). Mirrors labels.DEFAULT_PURCHASE_ROUTES and panel gp_analyzer_defaults().
+    'purchase_routes': ['checkout/success', 'newcheckout/success', 'payment/*/callback'],
 
     # --- Phase 3 -----------------------------------------------------------
     # The supervised classifier. Its thresholds are chosen for precision, not
@@ -204,8 +207,8 @@ def validate(cfg):
         if not isinstance(cfg.get(key), (list, tuple)):
             raise ValueError(key + ' must be a list of regex strings')
     routes = cfg.get('purchase_routes')
-    if not isinstance(routes, (list, tuple)) or not all(isinstance(r, str) and r.strip('/') for r in routes):
-        raise ValueError('purchase_routes must be a list of non-empty route strings')
+    if not isinstance(routes, (list, tuple)) or labels.clean_routes(routes)[1]:
+        raise ValueError('purchase_routes must be a list of route patterns (one per line in Settings -> Analyzer)')
     if not 0.0 < float(cfg.get('clf_target_precision', 0)) <= 1.0:
         raise ValueError('clf_target_precision must be between 0 and 1')
     if not 0.0 < float(cfg.get('clf_test_size', 0)) < 1.0:
@@ -270,6 +273,13 @@ def load(path=None):
         if not os.path.isfile(path):
             raise ValueError('config file not found: ' + path)
         overrides = _read_overrides(path)
+        for key in FILE_IGNORED:
+            if key in overrides:
+                # Moved to the panel: a value here is not used, and saying so on every load keeps it from looking applied.
+                cfg['file_ignored'] = sorted(set(cfg.get('file_ignored', [])) | set([key]))
+                print('WARN: %s in the analyzer config file (%s) is ignored since 2026.12.12: set it in the panel, Settings -> Analyzer'
+                      % (key, path), file=sys.stderr)
+                overrides.pop(key)
         explicit = set(overrides)
         if isinstance(overrides.get('redis'), dict):
             explicit_redis = dict(overrides['redis'])
@@ -289,6 +299,9 @@ def load(path=None):
     return validate(cfg)
 
 
+# Keys that only the panel sets: the analyzer config file's value is ignored (load() warns). purchase_routes moved there in 2026.12.12.
+FILE_IGNORED = ('purchase_routes',)
+
 # Analyzer keys the admin panel may set (guard overlay analyzer.*). Paths,
 # php_bin and Redis stay file-only: they are installation, not operation.
 PANEL_KEYS = {
@@ -296,7 +309,7 @@ PANEL_KEYS = {
     'botv_ttl': int, 'botbad_ttl': int, 'dns_canary': str, 'ml_min_train': int,
     'contamination': float, 'clf_min_positive': int, 'clf_target_precision': float,
     'clf_min_human_ids': int, 'clf_min_bot_ids': int, 'clf_max_identity_share': float,
-    'path_listing': list, 'path_detail': list, 'report_days': int, 'report_top_n': int,
+    'path_listing': list, 'path_detail': list, 'purchase_routes': list, 'report_days': int, 'report_top_n': int,
     'challenge_success_target': float, 'snapshot_days': int, 'job_ttl': int,
     'worker_max_jobs': int,
     'interval_verify': int, 'interval_worker': int, 'interval_snapshot': int, 'interval_nightly': int,
@@ -331,5 +344,10 @@ def apply_panel(cfg, settings=None):
                     print('WARN: panel setting %s: pattern %r does not compile in Python; ignored'
                           % (key, pattern), file=sys.stderr)
             value = good
+        if key == 'purchase_routes':
+            # Checked like the panel checks them (gv_overlay_validate, type routes); one bad entry is dropped, never the setting.
+            value, refused = labels.clean_routes(value)
+            for entry in refused:
+                print('WARN: panel setting purchase_routes: %r is not a route pattern; ignored' % (entry,), file=sys.stderr)
         cfg[key] = value
     return cfg

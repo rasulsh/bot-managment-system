@@ -140,7 +140,7 @@ def build_spool(cfg, count):
         routes = cfg.get('purchase_routes', labels_mod.DEFAULT_PURCHASE_ROUTES)
         for row in logs_mod.read_lines(cfg['log_dir'], cfg['window_days'], fields=logs_mod.NIGHTLY_FIELDS + ('q',)):
             count[0] += 1
-            spool.add(labels_mod.mark_purchase(row, routes))   # the query becomes the one-byte purchase flag (labels 'purchased')
+            spool.add(labels_mod.mark_purchase(row, routes))   # the query becomes the small purchase-route mark (labels 'purchased')
         spool.seal()
     except BaseException:
         spool.close()
@@ -205,8 +205,9 @@ def build_device_view(sessions, cfg):
 _median = labels_mod.median
 
 
-def _labelled(devices, ground_truth):
-    """Yield (entry, label, source) for every identity that carries a label independent of the guard."""
+def _labelled(devices, ground_truth, routes=None):
+    """Yield (entry, label, source) for every identity that carries a label independent of the guard. `routes`: the purchase routes,
+    for rows that still carry their query (the spool's rows carry the `buy` mark instead, labels.mark_purchase)."""
     for entry in devices.values():
         if entry.get('holdout'):
             continue
@@ -219,7 +220,7 @@ def _labelled(devices, ground_truth):
         merged['features'] = labels_mod.identity_features(entry['features'])
         label, source = labels_mod.bot_label_source(merged, agg, rows, ground_truth,
                                                     session_count=len(entry['sessions']),
-                                                    median_dwell=median_dwell)
+                                                    median_dwell=median_dwell, purchase_routes=routes)
         if label is None:
             continue
         yield entry, int(label), source
@@ -296,13 +297,32 @@ def gate_cfg(cfg):
     return clf_mod.gate_cfg_from(cfg)
 
 
-def new_progress(needed):
-    """The label progress the Models page and the dashboard show: sessions AND identities, per class and per label source."""
+def new_progress(needed, routes=None):
+    """The label progress the Models page and the dashboard show: sessions AND identities, per class and per label source, and
+    (2026.12.12) the 'purchased' identities and their sessions per purchase route, in the configured order, a route nobody reached
+    included (purchase_routes_ids / purchase_routes_sessions)."""
+    routes = list(labels_mod.DEFAULT_PURCHASE_ROUTES if routes is None else routes)
     return {'positives': 0, 'humans': 0, 'needed': int(needed), 'positive_identities': 0, 'human_identities': 0,
             'sources': {labels_mod.SOURCE_HONEYPOT: 0, labels_mod.SOURCE_REFUTED: 0, labels_mod.SOURCE_GROUND_TRUTH: 0},
             'sources_ids': {labels_mod.SOURCE_HONEYPOT: 0, labels_mod.SOURCE_REFUTED: 0, labels_mod.SOURCE_GROUND_TRUTH: 0},
             'human_sources': {labels_mod.SOURCE_HUMAN: 0, labels_mod.SOURCE_PURCHASED: 0, labels_mod.SOURCE_GROUND_TRUTH: 0},
-            'human_sources_ids': {labels_mod.SOURCE_HUMAN: 0, labels_mod.SOURCE_PURCHASED: 0, labels_mod.SOURCE_GROUND_TRUTH: 0}}
+            'human_sources_ids': {labels_mod.SOURCE_HUMAN: 0, labels_mod.SOURCE_PURCHASED: 0, labels_mod.SOURCE_GROUND_TRUTH: 0},
+            'purchase_routes_ids': dict((r, 0) for r in routes), 'purchase_routes_sessions': dict((r, 0) for r in routes)}
+
+
+def count_purchase_routes(progress, entry, routes, n):
+    """Add a 'purchased' identity of n sessions to every purchase route it reached (an identity that reached the gateway callback
+    and then the success page counts under both, so the routes can add up to more than the 'purchased' row)."""
+    routes = list(labels_mod.DEFAULT_PURCHASE_ROUTES if routes is None else routes)
+    rows = []
+    for session in entry['sessions']:
+        rows.extend(session.get('rows') or [])
+    ids = progress.setdefault('purchase_routes_ids', {})
+    sess = progress.setdefault('purchase_routes_sessions', {})
+    for i in labels_mod.purchase_route_hits(rows, routes):
+        if i < len(routes):
+            ids[routes[i]] = ids.get(routes[i], 0) + 1
+            sess[routes[i]] = sess.get(routes[i], 0) + n
 
 
 def count_label(progress, label, source, n):
@@ -345,12 +365,14 @@ def collect_training_set(devices, ground_truth):
     return X, y
 
 
-def label_progress(devices, ground_truth, needed):
+def label_progress(devices, ground_truth, needed, routes=None):
     """How far the supervised classifier is from having enough labels, counted the way training counts them (sessions of labelled
     identities): positives and humans, and where the positives came from. The panel shows it on the Models page and the dashboard."""
-    progress = new_progress(needed)
-    for entry, label, source in _labelled(devices, ground_truth):
+    progress = new_progress(needed, routes)
+    for entry, label, source in _labelled(devices, ground_truth, routes):
         count_label(progress, label, source, len(entry['features']))
+        if source == labels_mod.SOURCE_PURCHASED:
+            count_purchase_routes(progress, entry, routes, len(entry['features']))
     return progress
 
 
@@ -439,7 +461,8 @@ def first_pass(spool, cfg, ground_truth, ml_sample, clf_sample, on_rep):
     """Pass 1 over the spooled buckets. For every identity with a browsing device and no holdout, on_rep(entry, reputation) is called;
     the clean sessions go to ml_sample and the labelled ones to clf_sample (each a Reservoir, or None when that model is not trained
     this run). Returns the label progress (additive over buckets), the counts and the number of sessions."""
-    progress = new_progress(cfg['clf_min_positive'])
+    routes = cfg.get('purchase_routes', labels_mod.DEFAULT_PURCHASE_ROUTES)
+    progress = new_progress(cfg['clf_min_positive'], routes)
     holdout_skipped = device_keys = session_count = ip_identities = 0
     for rows in spool.buckets():
         sessions = logs_mod.sessionize(rows, cfg['session_gap_s'])
@@ -461,8 +484,10 @@ def first_pass(spool, cfg, ground_truth, ml_sample, clf_sample, on_rep):
                 for i, (feats, labels) in enumerate(zip(entry['features'], entry['labels'])):
                     if model_mod.is_clean_session(labels, feats):
                         ml_sample.add((key, i), features_mod.feature_vector(feats))
-        for entry, label, source in _labelled(devices, ground_truth):
+        for entry, label, source in _labelled(devices, ground_truth, routes):
             count_label(progress, label, source, len(entry['features']))
+            if source == labels_mod.SOURCE_PURCHASED:
+                count_purchase_routes(progress, entry, routes, len(entry['features']))
             if clf_sample is not None:
                 key = entry['sessions'][0]['key']
                 for i, feats in enumerate(entry['features']):
@@ -644,6 +669,10 @@ def run_window(args, cfg, spool, row_count, phases):
         jobreport.warn(reason)
     if not row_count[0]:
         jobreport.warn('no input rows: the log directory has no decision rows in the last %s day(s)' % cfg['window_days'])
+    if 'purchase_routes' in (cfg.get('file_ignored') or ()):
+        # 2026.12.12: a panel setting. The run used the panel's routes (or the default), not the file's, and says so until it is moved.
+        jobreport.warn('purchase_routes in the analyzer config file is ignored: set the routes in the panel, Settings -> Analyzer '
+                       '(now: %s)' % ', '.join(cfg.get('purchase_routes') or []))
     if not model_mod.SKLEARN_AVAILABLE:
         jobreport.warn('scikit-learn is not installed for this Python: no model or classifier (check GV_PYTHON)')
     elif bundle is None:

@@ -124,20 +124,32 @@ overlay_path = os.path.join(overlay_dir, 'config.local.json')
 saved_env = os.environ.get('GV_OVERLAY')
 try:
     with open(overlay_path, 'w', encoding='utf-8') as fh:
-        fh.write('{"analyzer.window_days": 21, "analyzer.report_top_n": 5, "analyzer.window_days_typo": 1}')
+        fh.write('{"analyzer.window_days": 21, "analyzer.report_top_n": 5, "analyzer.window_days_typo": 1,'
+                 ' "analyzer.purchase_routes": ["checkout/success", "payment/*/callback", "order/thanks"]}')
     os.environ['GV_OVERLAY'] = overlay_path
     config_mod.bridge._REDIS_CACHE.clear()
     config_mod.bridge._PANEL_CACHE.clear()
     handle, json_path = tempfile.mkstemp(suffix='.json')
     with os.fdopen(handle, 'w', encoding='utf-8') as fh:
-        fh.write('{"window_days": 3, "report_days": 9}')
-    via_php = config_mod.load(json_path)
+        fh.write('{"window_days": 3, "report_days": 9, "purchase_routes": ["payment/*/return"]}')
+    import contextlib as _ctx_ld
+    import io as _io_ld
+    _ld_err = _io_ld.StringIO()
+    with _ctx_ld.redirect_stderr(_ld_err):
+        via_php = config_mod.load(json_path)
     os.unlink(json_path)
     if config_mod.bridge.last_error:
         skip('panel settings reach the analyzer through PHP', 'php not available: ' + config_mod.bridge.last_error)
     else:
         ok('panel settings reach the analyzer through PHP and win over the analyzer file',
            via_php['window_days'] == 21 and via_php['report_top_n'] == 5 and via_php['report_days'] == 9)
+        # 2026.12.12: purchase_routes is a panel setting (Settings -> Analyzer). A custom route saved there reaches the analyzer through
+        # the guard's overlay check and the config dump, and labels the visitor that reached it; the analyzer file's value is ignored, loudly.
+        ok('purchase_routes: a custom route saved in the panel reaches the analyzer through PHP and labels its visitor; the file\'s value is ignored with a warning',
+           via_php['purchase_routes'] == ['checkout/success', 'payment/*/callback', 'order/thanks'] and via_php.get('file_ignored') == ['purchase_routes']
+           and 'purchase_routes in the analyzer config file' in _ld_err.getvalue() and 'Settings -> Analyzer' in _ld_err.getvalue()
+           and labels_mod.bot_label_source({'dev': 'thx1'}, {}, [dict(row(1000.0, dev='thx1', p='/index.php'), q='route=order/thanks')], None, 1, 3.0,
+                                           via_php['purchase_routes']) == (0, 'purchased'))
 finally:
     if saved_env is None:
         os.environ.pop('GV_OVERLAY', None)
@@ -3823,11 +3835,71 @@ ok('purchased: an address (no device) only when it also browsed the shop; a gate
 ok('purchased: the operator ground truth still wins (a purchase never overrides a 1)', labels_nt.bot_label_source({'dev': 'pb8'}, {}, [_buy('pb8')], {'pb8': 1}) == (1, 'ground_truth'))
 ok('purchased: purchase_routes replaces the default; mark_purchase sets buy and drops the query, and a marked row needs no query',
    labels_nt.bot_label_source({'dev': 'pb9'}, {}, [_buy('pb9', q='route=checkout/success')], None, 1, 3.0, ['checkout/success']) == (0, 'purchased')
-   and labels_nt.mark_purchase(_buy('pb9')).get('buy') == 1 and 'q' not in labels_nt.mark_purchase(_buy('pb9'))
+   and labels_nt.mark_purchase(_buy('pb9')).get('buy') == labels_nt.DEFAULT_PURCHASE_ROUTES.index('payment/*/callback') + 1
+   and 'q' not in labels_nt.mark_purchase(_buy('pb9'))
    and 'buy' not in labels_nt.mark_purchase(_buy('pb9', q='route=checkout/cart'))
    and labels_nt.is_purchase_row({'buy': 1}) and not labels_nt.is_purchase_row({'q': 'route=payment/x/callback', 'nav': 1, 'buy': 0}))
-ok('config: purchase_routes defaults to the gateway callback and must be a list of route strings',
-   config_mod.DEFAULTS['purchase_routes'] == ['payment/*/callback'] and config_mod.validate(dict(config_mod.DEFAULTS))['purchase_routes'] == ['payment/*/callback'])
+ok('config: purchase_routes defaults to the order success pages and the gateway callback (2026.12.12), the same list as labels, and must be a list of route patterns',
+   config_mod.DEFAULTS['purchase_routes'] == ['checkout/success', 'newcheckout/success', 'payment/*/callback']
+   and list(labels_nt.DEFAULT_PURCHASE_ROUTES) == config_mod.DEFAULTS['purchase_routes']
+   and config_mod.validate(dict(config_mod.DEFAULTS))['purchase_routes'] == config_mod.DEFAULTS['purchase_routes'])
+
+# 2026.12.12: the order success page proves an order whatever it was paid with (cash on delivery, bank transfer, cheque, crypto,
+# free checkout: no gateway, no callback). The route is the query's route, its _route_ or the path (SEO URLs).
+def _pg(dev='', q='', p='/index.php', act='allow', nav=1, rs=None):
+    r = row(1000.0, dev=dev, p=p, act=act, nav=nav, rs=rs)
+    r['q'] = q
+    return r
+_cod = [_pg('cod1', q='route=product/product&product_id=42', p='/index.php'), _pg('cod1', q='route=checkout/cart'),
+        _pg('cod1', q='route=checkout/checkout'), _pg('cod1', q='route=payment/cod/confirm', nav=0), _pg('cod1', q='route=checkout/success')]
+ok('purchased (2026.12.12): a cash-on-delivery order (cart, checkout, the XHR confirm, then the success page; no callback) is labelled human',
+   labels_nt.bot_label_source({'dev': 'cod1', 'features': {'script_ratio': 0.0}}, {}, _cod, None, 1, 3.0) == (0, 'purchased'))
+ok('purchased (2026.12.12): the one-page checkout success page (newcheckout/success) is a purchase route too',
+   labels_nt.bot_label_source({'dev': 'cod2'}, {}, [_pg('cod2', q='route=newcheckout/success')], None, 1, 3.0) == (0, 'purchased'))
+ok('purchased (2026.12.12): a callback-only order (the gateway callback, never the success page) is still labelled human',
+   labels_nt.bot_label_source({'dev': 'cb1'}, {}, [_pg('cb1', q='route=payment/zarinpal/callback&authority=***', act='exempt')], None, 1, 3.0) == (0, 'purchased'))
+ok('purchased (2026.12.12): a STAFF order on the success page is not labelled (an operator placing an order)',
+   labels_nt.bot_label_source({'dev': 'st1'}, {}, [_pg('st1', q='route=checkout/success', act='allow_staff', rs=['STAFF'])], None, 1, 3.0) == (None, None)
+   and labels_nt.bot_label_source({'dev': 'st1'}, {}, [_pg('st1', q='route=checkout/success'), _pg('st1', p='/laptops', rs=['STAFF'])], None, 1, 3.0) == (None, None))
+ok('purchased (2026.12.12): a visitor who only reached the cart and the checkout form is not labelled',
+   labels_nt.bot_label_source({'dev': 'ca1'}, {}, [_pg('ca1', q='route=checkout/cart'), _pg('ca1', q='route=checkout/cart/add', nav=0),
+                                                   _pg('ca1', q='route=checkout/checkout'), _pg('ca1', q='route=newcheckout/payment/confirm', nav=0)],
+                               None, 1, 3.0) == (None, None))
+ok('purchased (2026.12.12): the success page as an XHR (nav 0), a scripted client on it, and a honeypot device on it are not labelled human',
+   labels_nt.bot_label_source({'dev': 'x1'}, {}, [_pg('x1', q='route=checkout/success', nav=0)], None, 1, 3.0) == (None, None)
+   and labels_nt.bot_label_source({'dev': 'x2', 'features': {'script_ratio': 1.0}}, {}, [_pg('x2', q='route=checkout/success')], None, 1, 3.0) == (None, None)
+   and labels_nt.bot_label_source({'dev': 'x3'}, {'hp_any': 1}, [_pg('x3', q='route=checkout/success')], None, 1, 3.0) == (1, 'honeypot'))
+ok('purchased (2026.12.12): an address that only fetched the success page is not labelled (a gated page is no browsing); with a shop page before it, it is',
+   labels_nt.bot_label_source({'dev': '', 'ip': '198.51.100.70'}, {}, [_pg(q='route=checkout/success')], None, 1, 3.0) == (None, None)
+   and labels_nt.bot_label_source({'dev': '', 'ip': '198.51.100.71'}, {}, [_pg(q='route=checkout/success'), _pg(q='route=checkout/success')], None, 1, 3.0) == (None, None)
+   and labels_nt.bot_label_source({'dev': '', 'ip': '198.51.100.72'}, {}, [_pg(p='/laptops'), _pg(q='route=checkout/success')], None, 1, 3.0) == (0, 'purchased'))
+ok('row_routes: the query\'s route, its _route_, the decoded path (SEO URLs); the bare front controller is no route',
+   labels_nt.row_routes(_pg(q='route=checkout%2Fsuccess')) == ['checkout/success']
+   and labels_nt.row_routes(_pg(p='/checkout/success', q='_route_=checkout/success')) == ['checkout/success']
+   and labels_nt.row_routes(_pg(p='/%D8%B3%D9%81%D8%A7%D8%B1%D8%B4-%D9%85%D9%88%D9%81%D9%82/', q='')) == [u'\u0633\u0641\u0627\u0631\u0634-\u0645\u0648\u0641\u0642']
+   and labels_nt.row_routes(_pg(p='/', q='')) == [] and labels_nt.row_routes(_pg(p='/index.php', q='page=2')) == [])
+ok('purchased (2026.12.12): an SEO URL of the success page (/checkout/success, rewritten to _route_) matches, and so does a custom friendly path once listed',
+   labels_nt.bot_label_source({'dev': 'seo1'}, {}, [_pg('seo1', p='/checkout/success', q='_route_=checkout/success')], None, 1, 3.0) == (0, 'purchased')
+   and labels_nt.bot_label_source({'dev': 'seo2'}, {}, [_pg('seo2', p='/order-complete', q='_route_=order-complete')], None, 1, 3.0) == (None, None)
+   and labels_nt.bot_label_source({'dev': 'seo2'}, {}, [_pg('seo2', p='/order-complete', q='_route_=order-complete')], None, 1, 3.0,
+                                  ['checkout/success', 'order-complete']) == (0, 'purchased'))
+ok('purchase routes: account and affiliate sign-up and the gift-certificate page are not orders (OpenCart 2.0.3.1 */success pages that are not listed)',
+   not any(labels_nt.route_matches(r, labels_nt.DEFAULT_PURCHASE_ROUTES) for r in ('account/success', 'affiliate/success', 'account/voucher/success', 'checkout/success/x')))
+ok('purchase_route_hits: the routes an identity proves, each once, by index; a row without its query proves nothing unless it is marked',
+   labels_nt.purchase_route_hits([_pg(q='route=payment/x/callback'), _pg(q='route=checkout/success'), _pg(q='route=checkout/success')]) == [0, 2]
+   and labels_nt.purchase_route_hits([labels_nt.mark_purchase(_pg(q='route=newcheckout/success'))]) == [1]
+   and labels_nt.purchase_route_hits([{'p': '/checkout/success', 'nav': 1}]) == []
+   and labels_nt.mark_purchase(_pg(q='route=checkout/success', nav=0)).get('buy') is None)
+_cr_good, _cr_bad = labels_nt.clean_routes([' /checkout/success/ ', 'payment/*/callback', 'checkout/success', '%D8%B3%D9%84%D8%A7%D9%85', '*', '*/*', 'pay*/x',
+                                            'a b', 'index.php?route=checkout/success', 'a//b', 7, '%FF', 'a%2541', ''])
+ok('clean_routes (the panel\'s rules, gv_overlay_validate type routes): decoded, outer slashes off, each once; a bare *, a * inside a segment, spaces, a query, an empty segment, non-text and broken UTF-8 are refused',
+   _cr_good == ['checkout/success', 'payment/*/callback', u'\u0633\u0644\u0627\u0645'] and len(_cr_bad) == 10
+   and labels_nt.clean_routes(['r%d/x' % i for i in range(25)])[0] == ['r%d/x' % i for i in range(20)] and labels_nt.clean_routes('checkout/success')[0] == [])
+_pr_cfg = config_mod.apply_panel(dict(config_mod.DEFAULTS), {'purchase_routes': ['checkout/success', 'order/thanks', '*']})
+ok('panel settings: a custom purchase route is applied (a bad entry is dropped, the rest kept) and then matches; the default does not know it',
+   _pr_cfg['purchase_routes'] == ['checkout/success', 'order/thanks']
+   and labels_nt.bot_label_source({'dev': 'ty1'}, {}, [_pg('ty1', q='route=order/thanks')], None, 1, 3.0, _pr_cfg['purchase_routes']) == (0, 'purchased')
+   and labels_nt.bot_label_source({'dev': 'ty1'}, {}, [_pg('ty1', q='route=order/thanks')], None, 1, 3.0) == (None, None))
 _pr_bad = dict(config_mod.DEFAULTS); _pr_bad['purchase_routes'] = 'payment/*/callback'
 try:
     config_mod.validate(_pr_bad)
@@ -3940,6 +4012,44 @@ st5 = snapshot_hs.read_stats(cfg5, 'run_nightly')['clf_labels']
 ok('nightly: the one-session buyer is the only purchased identity (not the STAFF order, not the cart-only device, not the honeypot device)',
    rc5 == 0 and st5['human_sources_ids'].get('purchased') == 1 and st5['human_sources'].get('purchased') == 1
    and st5['human_identities'] == sum(st5['human_sources_ids'].values()) and st5['sources_ids']['honeypot'] >= 13)
+ok('nightly (2026.12.12): the purchase row is split by route, in the order of the setting, a route nobody reached included',
+   list(st5.get('purchase_routes_ids', {})) == ['checkout/success', 'newcheckout/success', 'payment/*/callback']
+   and st5['purchase_routes_ids'] == {'checkout/success': 0, 'newcheckout/success': 0, 'payment/*/callback': 1}
+   and st5['purchase_routes_sessions'] == {'checkout/success': 0, 'newcheckout/success': 0, 'payment/*/callback': 1})
+# 2026.12.12: orders paid without an online gateway reach only the success page. A whole nightly run with the panel's routes (a custom
+# one added) counts each buyer once in the purchase row and under every route it reached.
+nt_rows6 = [_nt_buy(nt_now - 240, 'cod1', '198.51.100.70', 'b00000000010', q='route=product/product&product_id=40', act='allow', p='/index.php'),
+            _nt_buy(nt_now - 235, 'cod1', '198.51.100.70', 'b00000000010', q='route=checkout/cart', act='allow'),
+            _nt_buy(nt_now - 230, 'cod1', '198.51.100.70', 'b00000000010', q='route=checkout/success', act='allow')]   # COD: success page only
+nt_rows6 += [_nt_buy(nt_now - 225, 'cb2', '198.51.100.71', 'b00000000011', q='route=payment/zarinpal/callback&authority=***')]  # callback only
+nt_rows6 += [_nt_buy(nt_now - 220, 'both1', '198.51.100.72', 'b00000000012'),
+             _nt_buy(nt_now - 218, 'both1', '198.51.100.72', 'b00000000012', q='route=checkout/success', act='allow')]   # callback, then success
+nt_rows6 += [_nt_buy(nt_now - 215, 'seo1', '198.51.100.73', 'b00000000013', q='_route_=checkout/success', act='allow', p='/checkout/success')]  # SEO URL
+nt_rows6 += [_nt_buy(nt_now - 210, 'staff2', '198.51.100.74', 'b00000000014', q='route=checkout/success', act='allow_staff', rs=['STAFF'])]  # operator
+nt_rows6 += [_nt_buy(nt_now - 205, 'cart2', '198.51.100.75', 'b00000000015', q='route=checkout/cart', act='allow'),
+             _nt_buy(nt_now - 200, 'cart2', '198.51.100.75', 'b00000000015', q='route=checkout/checkout', act='allow')]  # cart only
+nt_rows6 += [_nt_buy(nt_now - 195, '', '198.51.100.76', 'b00000000016', q='route=checkout/success', act='allow')]   # address: success page only
+nt_rows6 += [_nt_buy(nt_now - 190, 'thx2', '198.51.100.77', 'b00000000017', q='route=order/thanks', act='allow')]   # the custom route
+with open(os.path.join(nt_logs, 'guard-%s.jsonl' % dt_nt.datetime.now().strftime('%Y%m%d')), 'a') as fh:
+    for r_nt in nt_rows6:
+        fh.write(json_nt.dumps(r_nt) + '\n')
+nt_routes6 = ['checkout/success', 'newcheckout/success', 'payment/*/callback', 'order/thanks']
+rc6, out6, err6, cfg6 = nt_run({'purchase_routes': nt_routes6})
+st6 = snapshot_hs.read_stats(cfg6, 'run_nightly')['clf_labels']
+ok('nightly (2026.12.12): a COD buyer, a callback-only buyer, a buyer with both, an SEO-URL buyer and a custom-route buyer are purchased; the STAFF order, the cart-only device and an address that only fetched the success page are not',
+   rc6 == 0 and st6['human_sources_ids'].get('purchased') == 6 and st6['human_sources'].get('purchased') == 6
+   and st6['human_identities'] == sum(st6['human_sources_ids'].values()))
+ok('nightly (2026.12.12): the Models card split counts each buyer under every route it reached (checkout/success 3, payment/*/callback 3, order/thanks 1)',
+   list(st6['purchase_routes_ids']) == nt_routes6
+   and st6['purchase_routes_ids'] == {'checkout/success': 3, 'newcheckout/success': 0, 'payment/*/callback': 3, 'order/thanks': 1}
+   and st6['purchase_routes_sessions'] == st6['purchase_routes_ids'])
+rc7, out7, err7, cfg7 = nt_run({'file_ignored': ['purchase_routes']})
+st7 = snapshot_hs.read_stats(cfg7, 'run_nightly')['clf_labels']
+w7, _r7 = jobreport_nt.parse(err7)
+ok('nightly (2026.12.12): without the custom route its visitor is not labelled (5 buyers), and a purchase_routes left in the analyzer file is a job warning',
+   rc7 == 0 and st7['human_sources_ids'].get('purchased') == 5 and 'order/thanks' not in st7['purchase_routes_ids']
+   and any('purchase_routes in the analyzer config file is ignored' in w and 'Settings -> Analyzer' in w for w in w7)
+   and not any('purchase_routes' in w for w in jobreport_nt.parse(err6)[0]))
 shutil.rmtree(nt_dir, ignore_errors=True)
 
 ok('the worker records exit, warnings and the result of a job it ran', (lambda w: ('warnings' in open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'analyzer', 'worker.py')).read() and 'jobreport.parse' in open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'analyzer', 'worker.py')).read()))(0))

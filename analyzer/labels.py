@@ -25,23 +25,30 @@ from __future__ import print_function
 
 import os
 import sys
+import unicodedata
 
 try:
-    from urllib.parse import unquote_plus
+    from urllib.parse import unquote, unquote_plus
 except ImportError:            # Python 2
-    from urllib import unquote_plus
+    from urllib import unquote, unquote_plus
 
 # A negative needs all of these. Deliberately strict: a wrong negative teaches
 # the model that a scraper is a customer, which is the expensive direction.
 MIN_HUMAN_DWELL_S = 20.0    # median session dwell that reads as a real visit
 MIN_HUMAN_SESSIONS = 2      # one session is not a browsing history
 
-# A completed purchase (2026.12.09). The front-controller routes (?route=..., OpenCart) whose page the customer's OWN browser reaches
-# when the payment gateway sends it back to the shop. '*' is exactly one route segment. Only a gateway return counts: a bot can
-# reach the cart or the checkout form (it has), but not a gateway's payment page and back. The token cookie is SameSite=Lax, so it
-# rides on that top-level GET navigation and never on a gateway's server-to-server call, which is why the row must be a navigation
-# (nav 1). Set in the analyzer config file (purchase_routes).
-DEFAULT_PURCHASE_ROUTES = ('payment/*/callback',)
+# A placed order (2026.12.09; the success pages since 2026.12.12). The routes whose page the customer's OWN browser reaches once the
+# order is placed: the order success page, which every order reaches whatever it was paid with (OpenCart 2.0.3.1 sends every built-in
+# payment method there: bank transfer, cheque, cash on delivery and free checkout through their confirm step, the gateways through
+# their return URL; newcheckout/success is the same page of the one-page checkout module), and the page a payment gateway returns the
+# customer to (payment/*/callback). '*' is exactly one route segment. OpenCart 2.0.3.1 has three other */success pages and none is an
+# order: account/success (an account was created), affiliate/success (an affiliate account was created) and account/voucher/success (a
+# gift certificate was put in the cart). Cart and checkout-form routes never count: bots reach them. The row must be a page navigation
+# (nav 1): the token cookie is SameSite=Lax, so it rides on a top-level GET and never on a gateway's server-to-server call. Set in the
+# panel, Settings -> Analyzer (analyzer.purchase_routes); this default mirrors analyzer/config.py and panel gp_analyzer_defaults().
+DEFAULT_PURCHASE_ROUTES = ('checkout/success', 'newcheckout/success', 'payment/*/callback')
+MAX_PURCHASE_ROUTES = 20          # the panel's limit (gv_overlay_validate, type routes)
+MAX_PURCHASE_ROUTE_LEN = 200
 
 
 def load_ground_truth(path):
@@ -84,11 +91,11 @@ SOURCE_HUMAN = 'human'
 SOURCE_PURCHASED = 'purchased'
 
 
-def query_route(query):
-    """The value of the first `route` parameter of a logged query string ('' for none). Pure."""
+def query_param(query, wanted):
+    """The decoded value of the first `wanted` parameter of a logged query string ('' for none). Pure."""
     for part in str(query or '').split('&'):
         name, eq, value = part.partition('=')
-        if eq and name == 'route':
+        if eq and name == wanted:
             try:
                 return unquote_plus(value)
             except Exception:
@@ -96,42 +103,147 @@ def query_route(query):
     return ''
 
 
-def route_matches(route, patterns):
-    """Whether a route matches one of the patterns: segment by segment, '*' is any one non-empty segment, the segment count must
-    be the same (payment/*/callback matches payment/snapp_financing/callback, not payment/x/callback/y or newcheckout/payment). Pure."""
+def query_route(query):
+    """The value of the first `route` parameter of a logged query string ('' for none). Pure."""
+    return query_param(query, 'route')
+
+
+def row_routes(row):
+    """The routes a decision row names, in this order: the `route` parameter of its logged query (index.php?route=checkout/success),
+    its `_route_` parameter and its path, the friendly URL of a shop with SEO URLs (OpenCart rewrites /<path> to
+    index.php?_route_=<path>, so both name the same page). Each is decoded and loses its outer slashes; the bare front controller
+    (/ and /index.php) is not a route. Pure."""
+    out = []
+    q = row.get('q')
+    for name in ('route', '_route_'):
+        value = query_param(q, name).strip('/')
+        if value and value not in out:
+            out.append(value)
+    path = str(row.get('p') or '')
+    try:
+        path = unquote(path)
+    except Exception:
+        pass
+    path = path.strip('/')
+    if path and path != 'index.php' and path not in out:
+        out.append(path)
+    return out
+
+
+def route_index(route, patterns):
+    """The index of the first pattern a route matches, or -1: segment by segment, '*' is any one non-empty segment, the segment
+    count must be the same (payment/*/callback matches payment/snapp_financing/callback, not payment/x/callback/y or
+    newcheckout/payment). Pure."""
     segs = str(route or '').strip('/').split('/')
     if segs == ['']:
-        return False
-    for pattern in patterns or ():
+        return -1
+    for i, pattern in enumerate(patterns or ()):
         want = str(pattern or '').strip('/').split('/')
         if len(want) != len(segs):
             continue
         if all((w == '*' and g != '') or w == g for w, g in zip(want, segs)):
-            return True
-    return False
+            return i
+    return -1
 
 
-def is_purchase_row(row, patterns=None):
-    """Whether a decision row proves a completed purchase: a page navigation (nav 1) to a purchase route. The nightly spool sets
-    `buy` once and drops the query (mark_purchase); a row that still has its query is matched here. Pure."""
-    if 'buy' in row:
-        return bool(row.get('buy'))
+def route_matches(route, patterns):
+    """Whether a route matches one of the patterns (see route_index). Pure."""
+    return route_index(route, patterns) >= 0
+
+
+def purchase_route_index(row, patterns=None):
+    """The index of the purchase route a decision row proves, or -1: a page navigation (nav 1) whose route (row_routes: the query's
+    route, its _route_ or the path) matches a pattern. Pure."""
     try:
         nav = int(row.get('nav') or 0)
     except (TypeError, ValueError):
         nav = 0
     if nav != 1:
-        return False
-    return route_matches(query_route(row.get('q')), DEFAULT_PURCHASE_ROUTES if patterns is None else patterns)
+        return -1
+    patterns = DEFAULT_PURCHASE_ROUTES if patterns is None else patterns
+    for route in row_routes(row):
+        i = route_index(route, patterns)
+        if i >= 0:
+            return i
+    return -1
+
+
+def _proof_index(row, patterns=None):
+    """The purchase route index a row proves, or -1. A row the nightly spool marked carries `buy` (1 + the index) and no query
+    (mark_purchase); a row without its query and without `buy` proves nothing, as in 2026.12.09: its path alone is never matched
+    against other patterns than the ones it was marked with (the spool keeps the path, and the replay reads no query). Pure."""
+    if 'buy' in row:
+        try:
+            return int(row.get('buy') or 0) - 1
+        except (TypeError, ValueError):
+            return -1
+    if 'q' not in row:
+        return -1
+    return purchase_route_index(row, patterns)
+
+
+def is_purchase_row(row, patterns=None):
+    """Whether a decision row proves a placed order: a page navigation (nav 1) to a purchase route. The nightly spool sets `buy`
+    once and drops the query (mark_purchase); a row that still has its query is matched here. Pure."""
+    return _proof_index(row, patterns) >= 0
 
 
 def mark_purchase(row, patterns=None):
-    """Replace the row's query by the one-byte `buy` flag (set only when the row is a purchase proof), in place: the nightly job
-    keeps a week of rows in memory and needs no other part of the query. Returns the row."""
-    if is_purchase_row(row, patterns):
-        row['buy'] = 1
+    """Replace the row's query by the small `buy` number (1 + the index of the purchase route it proves; set only on a purchase
+    proof), in place: the nightly job keeps a week of rows in memory and needs no other part of the query. Returns the row."""
+    if 'buy' not in row:
+        i = _proof_index(row, patterns)
+        if i >= 0:
+            row['buy'] = i + 1
     row.pop('q', None)
     return row
+
+
+def purchase_route_hits(rows, patterns=None):
+    """The indexes of the purchase routes an identity's rows prove, sorted, each once (the Models card counts an identity under every
+    route it reached). Pure."""
+    hits = set()
+    for r in rows or ():
+        i = _proof_index(r, patterns)
+        if i >= 0:
+            hits.add(i)
+    return sorted(hits)
+
+
+def clean_routes(value):
+    """(good, bad): the purchase route patterns of a setting, normalised as the panel stores them (gv_overlay_validate, type routes:
+    percent-decoded, without outer slashes, each once), and the entries refused. A pattern is refused when it is not text, is empty,
+    too long, is not UTF-8 once decoded, has a control character, white space, a '%' left after decoding or one of ? # & =, an
+    empty segment, a '*' that is not a whole segment, or no segment but '*' (it would match every page of that depth). Pure."""
+    good, bad = [], []
+    if not isinstance(value, (list, tuple)):
+        return good, [value]
+    for entry in value:
+        text = entry
+        if not isinstance(text, str):
+            bad.append(entry)
+            continue
+        try:
+            try:
+                text = unquote(text.strip(), errors='strict')
+            except TypeError:           # Python 2: no errors argument
+                text = unquote(text.strip())
+        except Exception:
+            bad.append(entry)
+            continue
+        text = text.strip('/')
+        segs = text.split('/')
+        if (not text or len(text.encode('utf-8')) > MAX_PURCHASE_ROUTE_LEN
+                or any(unicodedata.category(ch) == 'Cc' or unicodedata.category(ch).startswith('Z') or ch in '%?#&=' for ch in text)
+                or any(s == '' or ('*' in s and s != '*') for s in segs) or all(s == '*' for s in segs)):
+            bad.append(entry)
+            continue
+        if text not in good:
+            good.append(text)
+    if len(good) > MAX_PURCHASE_ROUTES:
+        bad.extend(good[MAX_PURCHASE_ROUTES:])
+        good = good[:MAX_PURCHASE_ROUTES]
+    return good, bad
 
 
 def _is_staff(row):
@@ -140,26 +252,28 @@ def _is_staff(row):
 
 
 def purchased(session, rows, patterns=None):
-    """Whether this identity completed a purchase in the window, for the human label source 'purchased'.
+    """Whether this identity placed an order in the window, for the human label source 'purchased'.
 
-    A device: one of its rows is a purchase proof. An address (no device id): the same, AND it has at least one row that is not
-    exempt, i.e. it browsed the shop itself; a gateway that calls the callback from its own servers never does. Never an identity
-    with any STAFF row (a shop operator placing an order). Pure."""
+    A device: one of its rows is a purchase proof. An address (no device id): the same, AND it has at least one row that is neither
+    exempt nor itself a purchase proof, i.e. it browsed the shop itself; a gateway that calls the callback from its own servers never
+    does, nor does a client that only fetched the success page (a gated page since 2026.12.12, so it no longer counts as browsing).
+    Never an identity with any STAFF row (a shop operator placing an order). Pure."""
     rows = rows or []
     if any(_is_staff(r) for r in rows):
         return False
-    if not any(is_purchase_row(r, patterns) for r in rows):
+    proofs = [is_purchase_row(r, patterns) for r in rows]
+    if not any(proofs):
         return False
     if (session or {}).get('dev'):
         return True
-    return any(str(r.get('act') or '') != 'exempt' for r in rows)
+    return any(not proof and str(r.get('act') or '') != 'exempt' for r, proof in zip(rows, proofs))
 
 
 def bot_label_source(session, labels, rows, ground_truth=None, session_count=1,
                      median_dwell=None, purchase_routes=None):
     """(label, source): label is 1 (bot), 0 (human) or None (excluded from training); source says which rule decided it:
     'ground_truth' (the operator), 'honeypot', 'refuted_claim' (reverse DNS refuted a known-bot claim), 'human', 'purchased'
-    (completed a purchase, 2026.12.09), or None.
+    (placed an order, 2026.12.09), or None.
 
     session: a session dict from logs.sessionize
     labels:  the outcome labels from features.session_labels
@@ -167,7 +281,8 @@ def bot_label_source(session, labels, rows, ground_truth=None, session_count=1,
     ground_truth: optional {identity: 0|1} from the operator
     session_count: how many sessions this identity has in the window
     median_dwell: median dur_s across the identity's sessions
-    purchase_routes: the purchase routes for rows that still carry their query (default DEFAULT_PURCHASE_ROUTES)
+    purchase_routes: the purchase routes for rows that still carry their query (default DEFAULT_PURCHASE_ROUTES; the nightly job
+                     marks its rows with the configured ones, mark_purchase)
     """
     session = session or {}
     labels = labels or {}
@@ -207,9 +322,10 @@ def bot_label_source(session, labels, rows, ground_truth=None, session_count=1,
             and script_ratio == 0.0):
         return 0, SOURCE_HUMAN
 
-    # Negative: a completed purchase. The customer's browser went through checkout and a payment gateway and came back: one visit
-    # is enough, so the session-count and dwell rules do not apply. The bot sources above come first, so a device with a honeypot
-    # hit or a refuted crawler claim stays a bot whatever it bought; STAFF rows (an operator's order) never count.
+    # Negative: a placed order. The customer's browser went through checkout and reached the order success page, or a payment
+    # gateway and came back: one visit is enough, so the session-count and dwell rules do not apply. The bot sources above come
+    # first, so a device with a honeypot hit or a refuted crawler claim stays a bot whatever it bought; STAFF rows (an operator's
+    # order) never count.
     if script_ratio == 0.0 and purchased(session, rows, purchase_routes):
         return 0, SOURCE_PURCHASED
 

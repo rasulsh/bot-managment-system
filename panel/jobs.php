@@ -169,6 +169,19 @@ function gp_clf_labels(?array $snapshot = null) {
 	$src = isset($l['sources']) && is_array($l['sources']) ? $l['sources'] : array();
 	$n = function ($a, $k) { return is_array($a) ? max(0, (int)($a[$k] ?? 0)) : 0; };
 	$sid = $l['sources_ids'] ?? null; $hs = $l['human_sources'] ?? null; $hid = $l['human_sources_ids'] ?? null;
+	// 2026.12.12: the 'purchased' identities and sessions per purchase route, in the order of the setting the nightly run used (a route
+	// nobody reached is 0). Absent in a snapshot written before: no split is shown. A JSON key that reads as a number comes back as an int.
+	$routes = array();
+	$rid = $l['purchase_routes_ids'] ?? null; $rss = $l['purchase_routes_sessions'] ?? null;
+	if (is_array($rid)) {
+		foreach ($rid as $route => $ids) {
+			if (count($routes) >= 50) { break; }
+			if (!is_scalar($ids)) { continue; }
+			$route = (string)$route;
+			if ($route === '' || strlen($route) > 200 || !preg_match('//u', $route)) { continue; }
+			$routes[] = array('route' => $route, 'ids' => max(0, (int)$ids), 'sessions' => is_array($rss) ? max(0, (int)($rss[$route] ?? 0)) : 0);
+		}
+	}
 	return array('positives' => max(0, (int)$l['positives']), 'humans' => max(0, (int)($l['humans'] ?? 0)), 'needed' => max(1, (int)$l['needed']),
 		'sources' => array('honeypot' => max(0, (int)($src['honeypot'] ?? 0)), 'refuted_claim' => max(0, (int)($src['refuted_claim'] ?? 0)), 'ground_truth' => max(0, (int)($src['ground_truth'] ?? 0))),
 		// 2026.11.44: identities next to sessions (written by run_nightly from this release; absent before, shown as unknown).
@@ -177,7 +190,8 @@ function gp_clf_labels(?array $snapshot = null) {
 		'sources_ids' => array('honeypot' => $n($sid, 'honeypot'), 'refuted_claim' => $n($sid, 'refuted_claim'), 'ground_truth' => $n($sid, 'ground_truth')),
 		// 'purchased' (2026.12.09): completed a purchase; 0 in a snapshot written before.
 		'human_sources' => array('human' => $n($hs, 'human'), 'purchased' => $n($hs, 'purchased'), 'ground_truth' => $n($hs, 'ground_truth')),
-		'human_sources_ids' => array('human' => $n($hid, 'human'), 'purchased' => $n($hid, 'purchased'), 'ground_truth' => $n($hid, 'ground_truth')));
+		'human_sources_ids' => array('human' => $n($hid, 'human'), 'purchased' => $n($hid, 'purchased'), 'ground_truth' => $n($hid, 'ground_truth')),
+		'purchase_routes' => $routes);
 }
 
 // Whether the classifier may be promoted / signals.clf switched on, read from the snapshot (the analyzer inspects the bundles; the

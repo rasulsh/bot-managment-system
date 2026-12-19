@@ -47,6 +47,33 @@ What changed in each release and what to do about it. Newest first.
      by User-Agent.
   3. Optional: once PerplexityBot shows as `allow_bot` / `botv` ok, disable an old allow feed for the same addresses.
   `bot_ranges` needs no edit (an existing `config.php` without it gets the defaults).
+## Order success pages are purchase labels; purchase routes in the panel (2026.12.12)
+
+* **What changed:** the human label source `purchased` (2026.12.09) matched only `payment/*/callback`, the page an online
+  payment gateway returns the customer to, so every order paid without one was missed: bank transfer, cheque, cash on
+  delivery, crypto, free checkout, and any future method without a callback. The default purchase routes are now
+  `checkout/success`, `newcheckout/success` and `payment/*/callback`: the order success page is the one step every placed
+  order reaches. A row's route is its `?route=`, its `_route_` or its path (SEO URLs); page navigations only (`nav` 1).
+* **Where it is set:** Settings -> Analyzer -> *Purchase routes* (`analyzer.purchase_routes`), one route pattern per line,
+  `*` = one whole segment. "Routes that prove a placed order. Add your checkout's success route if it differs." A pattern of
+  `*` alone, a `*` inside a segment, a query (`?`, `&`, `=`, `#`) or a space is refused by name. An empty box means no
+  purchase labels.
+* **Moved, not copied:** `purchase_routes` in the analyzer config file (`GV_ANALYZER_CONFIG`) is no longer read. A file that
+  still sets it gets a warning on every nightly run (status warning) naming the panel setting, and the run uses the panel's
+  routes (or the default).
+* **Models card:** under "Human - completed a purchase", one row per route with its identities and sessions ("by route:
+  `checkout/success`"), a route nobody reached included, so you can see which routes match on your shop. A buyer that
+  reached the gateway callback and then the success page counts under both. The split appears after the first nightly
+  run of this version.
+* **Unchanged exclusions:** never labelled are identities with a `STAFF` row (an operator's order), scripted clients,
+  identities with a bot label (honeypot, refuted claim) and operator ground truth `1`. Cart and checkout-form routes never
+  count. One tightening: an address without a device id needs a page that is neither exempt nor a purchase proof (the
+  success page is a gated page, so a client that fetched only it no longer counts as having browsed the shop).
+* **Upgrade:** nothing to do for a standard OpenCart 2.0.3.1 checkout or the one-page `newcheckout` module. If your
+  checkout's success page has another route or a friendly URL, add it in Settings -> Analyzer (for `/order-complete`,
+  write `order-complete`). If you had set `purchase_routes` in the analyzer config file, copy its routes into the panel
+  setting and delete the key from the file. Expect more human labels on the Models card after the next nightly run.
+
 ## Completed purchases are human labels (2026.12.09)
 
 * **What changed:** a new human label source for the bot model, `purchased`: an identity (device id; an address only
@@ -63,6 +90,7 @@ What changed in each release and what to do about it. Newest first.
   ...), and `signals.clf` (still off by default; nothing switches it on).
 * **Upgrade:** nothing to do. If your gateway returns to another route, set `purchase_routes` in the analyzer config
   file (`GV_ANALYZER_CONFIG`), e.g. `["payment/*/callback", "payment/*/return"]`. Do not list cart or checkout routes.
+  (Since 2026.12.12 this is a panel setting, Settings -> Analyzer; the file key is ignored.)
 
 ## Meta crawlers verified by their network (2026.12.07)
 

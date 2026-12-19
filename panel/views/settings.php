@@ -32,7 +32,7 @@ $groups = array(
 	'analyzer' => array('set_group_analyzer', 'set_group_analyzer_sub', array('analyzer.window_days', 'analyzer.session_gap_s',
 		'analyzer.rep_ttl', 'analyzer.ml_ttl', 'analyzer.botv_ttl', 'analyzer.botbad_ttl', 'analyzer.dns_canary',
 		'analyzer.ml_min_train', 'analyzer.contamination', 'analyzer.clf_min_positive', 'analyzer.clf_target_precision',
-		'analyzer.clf_min_human_ids', 'analyzer.clf_min_bot_ids', 'analyzer.clf_max_identity_share',
+		'analyzer.clf_min_human_ids', 'analyzer.clf_min_bot_ids', 'analyzer.clf_max_identity_share', 'analyzer.purchase_routes',
 		'analyzer.report_days', 'analyzer.report_top_n', 'analyzer.challenge_success_target', 'analyzer.snapshot_days',
 		'analyzer.job_ttl', 'analyzer.worker_max_jobs', 'analyzer.path_listing', 'analyzer.path_detail',
 		'analyzer.interval_verify', 'analyzer.interval_worker', 'analyzer.interval_snapshot', 'analyzer.interval_nightly', 'analyzer.interval_logrotate', 'analyzer.interval_train', 'analyzer.interval_train_clf', 'analyzer.interval_geo', 'analyzer.interval_feeds', 'analyzer.interval_report')),
@@ -82,7 +82,7 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 	$id = 'f-' . str_replace('.', '-', $key);
 	$name = 'f[' . $key . ']';
 	$err = isset($errors[$key]) ? gp_overlay_msg($errors[$key], $key) : '';
-	$wide = in_array($type, array('paths', 'exactpaths', 'bots', 'cidrs4', 'regexes', 'ips', 'names', 'params', 'suffixes', 'text'), true);
+	$wide = in_array($type, array('paths', 'exactpaths', 'bots', 'cidrs4', 'routes', 'regexes', 'ips', 'names', 'params', 'suffixes', 'text'), true);
 	?>
 	<div class="gp-set<?= $wide ? ' gp-set-wide' : '' ?><?= $err !== '' ? ' gp-set-invalid' : '' ?>">
 	<input type="hidden" name="orig[<?= gp_e($key) ?>]" value="<?= gp_e($orig_of($key)) ?>">
@@ -109,7 +109,7 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 				<option value="<?= gp_e($opt) ?>" <?= $text === (string)$opt ? 'selected' : '' ?>><?= gp_e($ot === $ok ? (string)$opt : $ot) ?></option>
 				<?php endforeach; ?>
 			</select>
-		<?php elseif (in_array($type, array('paths', 'exactpaths', 'bots', 'cidrs4', 'regexes', 'ips', 'names'), true)): ?>
+		<?php elseif (in_array($type, array('paths', 'exactpaths', 'bots', 'cidrs4', 'routes', 'regexes', 'ips', 'names'), true)): ?>
 			<textarea class="gp-textarea" id="<?= gp_e($id) ?>" name="<?= gp_e($name) ?>" rows="4"
 				spellcheck="false"><?= gp_e($text) ?></textarea>
 		<?php elseif ($type === 'params' || $type === 'suffixes'): ?>
@@ -133,7 +133,7 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 			<?php endif; ?>
 			<?php if ($type === 'int' || $type === 'float'): ?>
 			<span><?= gp_e(gp_t('set_range')) ?>: <?= gp_e((string)$spec[1]) ?>–<?= gp_e((string)$spec[2]) ?></span>
-			<?php elseif (in_array($type, array('paths', 'exactpaths', 'bots', 'cidrs4', 'regexes', 'ips', 'names'), true)): ?>
+			<?php elseif (in_array($type, array('paths', 'exactpaths', 'bots', 'cidrs4', 'routes', 'regexes', 'ips', 'names'), true)): ?>
 			<span><?= gp_e(gp_t('set_one_per_line')) ?></span>
 			<?php elseif ($type === 'params' || $type === 'suffixes'): ?>
 			<span><?= gp_e(gp_t('set_name_values')) ?></span>
