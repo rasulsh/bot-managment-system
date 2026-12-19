@@ -131,7 +131,10 @@ change nothing — so what the panel accepts on write has to be the same code th
 guard runs on read, permanently.
 
 **Whitelist:** `gv_overlay_whitelist()` in `guard/guard.php` is the complete list, with
-the type and range of every key (the **Config file** page prints it too). It covers
+the type and range of every key, and for a list the most entries it takes (the **Config file** page
+prints it too; Settings shows a list's limit under its box, "One per line, at most 64.", and a list
+refused for its length says it: "Too many entries (max 64)."). Every shipped default list is at
+least 10 entries under its limit (2026.12.14, checked by the panel self-test). It covers
 enforcement, signals and weights, every rate limit, the challenge (`pow_bits`, `gate_post`,
 `bind_ip`, `token_ttl`, `nonce_ttl`), the challenge page text
 (`strings.*`), holdout and outcome capture, exemptions and the honeypot,

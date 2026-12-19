@@ -2,6 +2,16 @@
 
 What changed in each release and what to do about it. Newest first.
 
+## Longer crawler lists in Settings (2026.12.14)
+
+* **What changed:** `known_bots` and `preview_bots` take up to 64 names (was 20), `bot_suffixes` up to 64 crawlers (was
+  30) of up to 20 suffixes each (was 10). A list refused for its length names its limit ("Too many entries (max 64).",
+  "Too many values for one name (max 20)."), and Settings shows the limit under every list box. The other limits are
+  unchanged.
+* **Why:** step 2 of the 2026.12.10 upgrade (the shipped `known_bots` plus the eight AI crawlers, 21 names) was refused
+  with "Too many entries.".
+* **Upgrade:** nothing to do. If Settings refused step 2 of the 2026.12.10 notes, do that step again now.
+
 ## AI crawlers verified by their published IP ranges (2026.12.10)
 
 * **What changed:** a new config key `bot_ranges` (name => URL) marks known bots that are verified by the IP range list
