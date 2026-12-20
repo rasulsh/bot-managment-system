@@ -87,14 +87,14 @@ echo gp_sf_panel_html($user ?? '', $role ?? '', 'logs', http_build_query(gp_filt
 // scan stopped; First / Last of the day jump to its ends.
 $nav_html = function ($where) use ($lq, $meta, $rows) {
 	ob_start(); ?>
-	<nav class="gp-logs-nav" aria-label="<?= gp_e(gp_t($where === 'top' ? 'logs_pager_top' : 'logs_pager_bottom')) ?>" data-logs="nav-<?= gp_e($where) ?>">
-		<a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" data-logs="first" href="<?= $lq(array('first' => 1)) ?>"><?= gp_e(gp_t('logs_first')) ?></a>
-		<?php if ($meta['older_pos'] !== null): ?><a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" data-logs="older" rel="next" href="<?= $lq(array('pos' => (int)$meta['older_pos'], 'dir' => 'back')) ?>"><?= gp_e(gp_t('logs_older')) ?></a>
-		<?php else: ?><span class="gp-btn gp-btn-ghost gp-btn-sm gp-btn-off btn btn-outline-secondary btn-sm" aria-disabled="true"><?= gp_e(gp_t('logs_older')) ?></span><?php endif; ?>
-		<?php if ($meta['newer_pos'] !== null): ?><a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" data-logs="newer" rel="prev" href="<?= $lq(array('pos' => (int)$meta['newer_pos'], 'dir' => 'fwd')) ?>"><?= gp_e(gp_t('logs_newer')) ?></a>
-		<?php else: ?><span class="gp-btn gp-btn-ghost gp-btn-sm gp-btn-off btn btn-outline-secondary btn-sm" aria-disabled="true"><?= gp_e(gp_t('logs_newer')) ?></span><?php endif; ?>
-		<a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" data-logs="last" href="<?= $lq(array()) ?>"><?= gp_e(gp_t('logs_last')) ?></a>
-	</nav>
+	<nav class="gp-logs-nav" aria-label="<?= gp_e(gp_t($where === 'top' ? 'logs_pager_top' : 'logs_pager_bottom')) ?>" data-logs="nav-<?= gp_e($where) ?>"><ul class="pagination pagination-sm mb-0">
+		<li class="page-item"><a class="page-link" data-logs="first" href="<?= $lq(array('first' => 1)) ?>"><i class="bi bi-chevron-double-left me-1" aria-hidden="true"></i><?= gp_e(gp_t('logs_first')) ?></a></li>
+		<?php if ($meta['older_pos'] !== null): ?><li class="page-item"><a class="page-link" data-logs="older" rel="next" href="<?= $lq(array('pos' => (int)$meta['older_pos'], 'dir' => 'back')) ?>"><i class="bi bi-chevron-left me-1" aria-hidden="true"></i><?= gp_e(gp_t('logs_older')) ?></a></li>
+		<?php else: ?><li class="page-item disabled"><span class="page-link gp-btn-off" aria-disabled="true"><i class="bi bi-chevron-left me-1" aria-hidden="true"></i><?= gp_e(gp_t('logs_older')) ?></span></li><?php endif; ?>
+		<?php if ($meta['newer_pos'] !== null): ?><li class="page-item"><a class="page-link" data-logs="newer" rel="prev" href="<?= $lq(array('pos' => (int)$meta['newer_pos'], 'dir' => 'fwd')) ?>"><?= gp_e(gp_t('logs_newer')) ?><i class="bi bi-chevron-right ms-1" aria-hidden="true"></i></a></li>
+		<?php else: ?><li class="page-item disabled"><span class="page-link gp-btn-off" aria-disabled="true"><?= gp_e(gp_t('logs_newer')) ?><i class="bi bi-chevron-right ms-1" aria-hidden="true"></i></span></li><?php endif; ?>
+		<li class="page-item"><a class="page-link" data-logs="last" href="<?= $lq(array()) ?>"><?= gp_e(gp_t('logs_last')) ?><i class="bi bi-chevron-double-right ms-1" aria-hidden="true"></i></a></li>
+	</ul></nav>
 	<?php return ob_get_clean();
 };
 $mctx_v = gp_monitor_ctx();
@@ -117,7 +117,7 @@ $skip_hits = isset($f['ip']) ? gp_log_skip_hits($f['ip'], $skip_ips) : array();
 	<a class="gp-link" href="index.php?r=settings#set-monitor"><?= gp_e(gp_t('mon_settings')) ?></a>
 </p>
 <?php endif; ?>
-<?= $nav_html('top') ?>
+<?php if (!$rows): ?><?= $nav_html('top') ?><?php endif; ?>
 <?php if (!empty($meta['budget_stop'])):
 	// A filtered scan stopped by its time budget: how far it got, and a link that resumes exactly there (the Older / Newer offset).
 	$bs_back = ($meta['dir'] ?? 'back') !== 'fwd';
@@ -147,6 +147,9 @@ $detail_q = function ($row) use ($f) {
 	return gp_logs_qs(array('date' => (string)($f['date'] ?? '')), array('row' => (int)($row['_s'] ?? 0), 'rid' => (string)($row['rid'] ?? '')));
 };
 ?>
+<section class="card gp-log-card" aria-label="<?= gp_e(gp_t('logs_title')) ?>">
+<div class="card-header gp-log-card-head"><?= $nav_html('top') ?></div>
+<div class="card-body p-0">
 <span id="gp-logs-l10n" hidden data-loading="<?= gp_e(gp_t('logs_detail_loading')) ?>" data-error="<?= gp_e(gp_t('logs_detail_error')) ?>"></span>
 <div class="gp-log-list gp-latin" role="table" aria-label="<?= gp_e(gp_t('logs_title')) ?>" aria-rowcount="<?= count($rows) + 1 ?>" data-logs="table">
 	<div class="gp-log-line gp-log-head" role="row" aria-rowindex="1">
@@ -232,6 +235,7 @@ $detail_q = function ($row) use ($f) {
 	</div>
 	<?php endforeach; ?>
 </div>
-
-<?= $nav_html('bottom') ?>
+</div>
+<div class="card-footer gp-log-card-foot"><?= $nav_html('bottom') ?></div>
+</section>
 <?php endif; ?>

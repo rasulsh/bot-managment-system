@@ -81,33 +81,10 @@ $tzname = date_default_timezone_get() . ' (' . date('T P') . ')';
 <div class="gp-dash">
 
 <?php if (!empty($ip_open)): ?><div class="gp-note gp-dspan-12 alert alert-secondary"><?= gp_e(gp_t('dash_ip_open')) ?></div><?php endif; ?>
-<?php /* ------------------------------------------------------------ four cards: the Metis stats row (icon tile, label, big number, a line under it) */ ?>
-<?php $chg = gp_kpi_change($ov['has'] ? $ov['requests'] : null, $ov['prev_requests']);
-	// The change against the previous 24 hours, as the Metis delta line: an arrow up or down, the number in the text.
-	$delta = function ($c, $text) { if ($c === '') { return '<small class="gp-stat-delta">' . gp_e($text) . '</small>'; }
-		$up = $c[0] === '+'; return '<small class="gp-stat-delta ' . ($up ? 'text-success-emphasis' : 'text-danger-emphasis') . '"><i class="bi ' . ($up ? 'bi-arrow-up' : 'bi-arrow-down') . '" aria-hidden="true"></i> ' . gp_e($text) . '</small>'; };
-	$stat = function ($key, $icon, $tone, $label_html, $value_html, $sub_html, $attrs = '') {
-		return '<div class="gp-dspan-3"><section class="gp-dcard4 card stats-card h-100" data-card="' . gp_e($key) . '"' . $attrs . '><div class="card-body"><div class="d-flex align-items-start">'
-			. '<div class="flex-shrink-0"><div class="stats-icon bg-' . $tone . ' bg-opacity-10 text-' . $tone . '" aria-hidden="true"><i class="bi ' . gp_e($icon) . '"></i></div></div>'
-			. '<div class="flex-grow-1 ms-3 min-w-0"><h2 class="gp-dcard4-label h6 mb-0 text-muted">' . $label_html . '</h2>'
-			. '<p class="gp-dcard4-value h3 mb-0">' . $value_html . '</p>' . $sub_html . '</div></div></div></section></div>'; }; ?>
-<?= $stat('all', 'bi-activity', 'primary', gp_e(gp_t('dash_c4_all')), $ov['has'] ? gp_e(gp_num($ov['requests'])) : '—',
-	$chg !== '' ? $delta($chg, sprintf(gp_t('dash_c4_vs'), $chg)) : $delta('', gp_t('dash_period_24h'))) ?>
-<?= $stat('bots', 'bi-robot', 'warning', gp_e(gp_t('dash_c4_bots')) . gp_tip('dash_bots'),
-	($ov['has'] ? gp_e(gp_num($ov['bots'])) : '—') . ($ov['has'] ? ' <span class="gp-dcard4-share">' . gp_e(sprintf(gp_t('dash_c4_share'), gp_num(100 * $ov['bot_share'], 0) . ' %')) . '</span>' : ''),
-	'<small class="gp-dcard4-sub">' . gp_e(sprintf(gp_t('dash_c4_would'), gp_num($ov['would']))) . '</small>'
-	. ($ov['has'] ? '<small class="gp-dcard4-sub" data-dash="unverified">' . gp_e(sprintf(gp_t('dash_c4_unv'), gp_num($ov['unverified']), gp_num(100 * $ov['unverified_share'], 0) . ' %')) . gp_tip('dash_unv') . '</small>' : '')) ?>
-<?= $stat('stopped', 'bi-shield-x', 'danger', gp_e(gp_t('dash_c4_stopped')), $ov['has'] ? gp_e(gp_num($ov['stopped'])) : '—',
-	'<small class="gp-dcard4-sub">' . gp_e(sprintf(gp_t('dash_c4_stop_parts'), gp_num($ov['blocked']), gp_num($ov['limited']), gp_num($ov['failed']))) . '</small>') ?>
-<?= $stat('checks', 'bi-patch-check', 'success', gp_e(gp_t('dash_c4_checks')), gp_e($chk[1]),
-	'<small class="gp-dcard4-sub">' . gp_e(gp_t('dash_chk_' . $chk[0] . '_sub'))
-	. (($chk[0] !== 'on' && gp_acl_allows($role_now, 'settings', 'GET')) ? ' <a href="index.php?r=settings#f-challenge-pct" data-dash="rollout-guide">' . gp_e(gp_t('dash_chk_guide')) . '</a>' : '') . '</small>',
-	' data-check="' . gp_e($chk[0]) . '"') ?>
-
 <?php /* ------------------------------------------------------------ summary sentence: a Metis alert in the colour of the worst open alert */ ?>
 <?php $sum_cls = $att_worst === 'critical' ? 'alert-danger' : ($att_worst === 'warning' ? 'alert-warning' : 'alert-success');
 	$sum_icon = $att_worst === 'critical' ? 'bi-exclamation-octagon' : ($att_worst === 'warning' ? 'bi-exclamation-triangle' : 'bi-check-circle'); ?>
-<section aria-label="<?= gp_e(gp_t('dash_sum_title')) ?>" class="gp-dspan-12 gp-dsummary alert <?= $sum_cls ?> d-flex align-items-start gap-3 mb-0<?= $att_worst !== '' ? ' gp-dsummary-' . $att_worst : '' ?>" id="dash-summary" data-worst="<?= gp_e($att_worst === '' ? 'none' : $att_worst) ?>">
+<section aria-label="<?= gp_e(gp_t('dash_sum_title')) ?>" class="gp-dspan-12 alert <?= $sum_cls ?> d-flex align-items-start gap-3 mb-0 gp-dsummary<?= $att_worst !== '' ? ' gp-dsummary-' . $att_worst : '' ?>" id="dash-summary" data-worst="<?= gp_e($att_worst === '' ? 'none' : $att_worst) ?>">
 	<i class="bi <?= $sum_icon ?> gp-dsummary-icon" aria-hidden="true"></i>
 	<div class="flex-grow-1 min-w-0">
 	<?php if ($att_worst !== ''): ?><p class="gp-dsummary-levels" data-dash="summary-levels"><?php foreach (array('critical' => 'gp-badge-bad', 'warning' => 'gp-badge-warn') as $lv => $bc): if ($att_count[$lv]): ?>
@@ -178,6 +155,29 @@ $tzname = date_default_timezone_get() . ' (' . date('T P') . ')';
 	</div>
 </div>
 <?php endif; ?>
+
+<?php /* ------------------------------------------------------------ four cards: the Metis stats row (icon tile, label, big number, a line under it) */ ?>
+<?php $chg = gp_kpi_change($ov['has'] ? $ov['requests'] : null, $ov['prev_requests']);
+	// The change against the previous 24 hours, as the Metis delta line: an arrow up or down, the number in the text.
+	$delta = function ($c, $text) { if ($c === '') { return '<small class="gp-stat-delta">' . gp_e($text) . '</small>'; }
+		$up = $c[0] === '+'; return '<small class="gp-stat-delta ' . ($up ? 'text-success-emphasis' : 'text-danger-emphasis') . '"><i class="bi ' . ($up ? 'bi-arrow-up' : 'bi-arrow-down') . '" aria-hidden="true"></i> ' . gp_e($text) . '</small>'; };
+	$stat = function ($key, $icon, $tone, $label_html, $value_html, $sub_html, $attrs = '') {
+		return '<div class="gp-dspan-3"><section class="gp-dcard4 card stats-card h-100" data-card="' . gp_e($key) . '"' . $attrs . '><div class="card-body"><div class="d-flex align-items-start">'
+			. '<div class="flex-shrink-0"><div class="stats-icon bg-' . $tone . ' bg-opacity-10 text-' . $tone . '" aria-hidden="true"><i class="bi ' . gp_e($icon) . '"></i></div></div>'
+			. '<div class="flex-grow-1 ms-3 min-w-0"><h2 class="gp-dcard4-label h6 mb-0 text-muted">' . $label_html . '</h2>'
+			. '<p class="gp-dcard4-value">' . $value_html . '</p>' . $sub_html . '</div></div></div></section></div>'; }; ?>
+<?= $stat('all', 'bi-activity', 'primary', gp_e(gp_t('dash_c4_all')), $ov['has'] ? gp_e(gp_num($ov['requests'])) : '—',
+	$chg !== '' ? $delta($chg, sprintf(gp_t('dash_c4_vs'), $chg)) : $delta('', gp_t('dash_period_24h'))) ?>
+<?= $stat('bots', 'bi-robot', 'warning', gp_e(gp_t('dash_c4_bots')) . gp_tip('dash_bots'),
+	($ov['has'] ? gp_e(gp_num($ov['bots'])) : '—') . ($ov['has'] ? ' <span class="gp-dcard4-share">' . gp_e(sprintf(gp_t('dash_c4_share'), gp_num(100 * $ov['bot_share'], 0) . ' %')) . '</span>' : ''),
+	'<small class="gp-dcard4-sub">' . gp_e(sprintf(gp_t('dash_c4_would'), gp_num($ov['would']))) . '</small>'
+	. ($ov['has'] ? '<small class="gp-dcard4-sub" data-dash="unverified">' . gp_e(sprintf(gp_t('dash_c4_unv'), gp_num($ov['unverified']), gp_num(100 * $ov['unverified_share'], 0) . ' %')) . gp_tip('dash_unv') . '</small>' : '')) ?>
+<?= $stat('stopped', 'bi-shield-x', 'danger', gp_e(gp_t('dash_c4_stopped')), $ov['has'] ? gp_e(gp_num($ov['stopped'])) : '—',
+	'<small class="gp-dcard4-sub">' . gp_e(sprintf(gp_t('dash_c4_stop_parts'), gp_num($ov['blocked']), gp_num($ov['limited']), gp_num($ov['failed']))) . '</small>') ?>
+<?= $stat('checks', 'bi-patch-check', 'success', gp_e(gp_t('dash_c4_checks')), gp_e($chk[1]),
+	'<small class="gp-dcard4-sub">' . gp_e(gp_t('dash_chk_' . $chk[0] . '_sub'))
+	. (($chk[0] !== 'on' && gp_acl_allows($role_now, 'settings', 'GET')) ? ' <a href="index.php?r=settings#f-challenge-pct" data-dash="rollout-guide">' . gp_e(gp_t('dash_chk_guide')) . '</a>' : '') . '</small>',
+	' data-check="' . gp_e($chk[0]) . '"') ?>
 
 <?php /* ------------------------------------------------------------ people and bots, per hour */ ?>
 <section class="gp-dcard card gp-dspan-12" id="dash-main" aria-label="<?= gp_e(gp_t('dash_pc_title')) ?>">

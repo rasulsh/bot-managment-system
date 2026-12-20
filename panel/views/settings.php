@@ -87,9 +87,9 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 	<div class="gp-set<?= $wide ? ' gp-set-wide' : '' ?><?= $err !== '' ? ' gp-set-invalid' : '' ?>">
 	<input type="hidden" name="orig[<?= gp_e($key) ?>]" value="<?= gp_e($orig_of($key)) ?>">
 	<?php if ($type === 'bool'): ?>
-		<label class="gp-check" for="<?= gp_e($id) ?>">
+		<label class="gp-check form-switch" for="<?= gp_e($id) ?>">
 			<input type="hidden" name="present[<?= gp_e($key) ?>]" value="1">
-			<input type="checkbox" id="<?= gp_e($id) ?>" name="<?= gp_e($name) ?>" value="1" <?= $text === '1' ? 'checked' : '' ?><?= isset($forced_off[$key]) ? ' disabled aria-describedby="set-secret-unset"' : '' ?>>
+			<input class="form-check-input" type="checkbox" role="switch" id="<?= gp_e($id) ?>" name="<?= gp_e($name) ?>" value="1" <?= $text === '1' ? 'checked' : '' ?><?= isset($forced_off[$key]) ? ' disabled aria-describedby="set-secret-unset"' : '' ?>>
 			<span class="gp-set-label"><?= gp_e($lbl($key)) ?></span>
 			<?= gp_tip('set_' . str_replace('.', '_', $key), $key) ?>
 		</label>
@@ -186,8 +186,8 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 	));
 	foreach ($groups as $gid => $g):
 		gp_tab_begin('set', $gid, $tab_labels[$gid]); ?>
-		<div class="gp-card card card-body">
-		<?php if ($g[1] !== ''): ?><p class="gp-help" style="margin-bottom:.75rem"><?= gp_e(gp_t($g[1])) ?></p><?php endif; ?>
+		<div class="gp-set-section">
+		<?php if ($g[1] !== ''): ?><p class="gp-help"><?= gp_e(gp_t($g[1])) ?></p><?php endif; ?>
 		<?php if ($gid === 'enforce' && $secret_unset): ?><div class="gp-note gp-note-strong alert alert-warning" role="status" id="set-secret-unset" data-set="secret-unset" style="margin-bottom:.75rem"><?= gp_e(gp_t('set_secret_unset')) ?></div><?php endif; ?>
 		<?php if ($gid === 'logs'): $ls_now = gp_log_projection(); if (!empty($ls_now['avg_day'])): ?>
 		<p class="gp-note alert alert-secondary" id="set-log-projection"><?= gp_e(gp_t('ls_projected')) ?>: <strong><?= gp_e(gp_bytes($ls_now['projected'])) ?></strong> · <?= gp_e(sprintf(gp_t('ls_projected_avg'), gp_bytes($ls_now['avg_day']), gp_num($ls_now['retention_days']))) ?><?= !empty($ls_now['estimated']) ? ' · ' . gp_e(sprintf(gp_t('ls_projected_est'), gp_num($ls_now['estimated']))) : '' ?></p>
@@ -226,7 +226,7 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 
 	<?= gp_msg('settings-save') ?>
 	<div class="gp-savebar">
-		<button class="gp-btn gp-btn-primary btn btn-primary" type="submit"><?= gp_e(gp_t('save')) ?></button>
+		<button class="gp-btn gp-btn-primary btn btn-primary" type="submit"><i class="bi bi-check-lg me-1" aria-hidden="true"></i><?= gp_e(gp_t('save')) ?></button>
 		<span class="gp-help"><?= gp_e(gp_t('set_applies_guard')) ?></span>
 	</div>
 </form>

@@ -11,13 +11,12 @@ $web_limit = gp_geo_web_limit($cfg);
 $mb = function ($b) { return $b >= 1048576 ? sprintf('%.1f MiB', $b / 1048576) : sprintf('%.0f KiB', $b / 1024); };
 ?>
 
-<?= gp_page_header(gp_t('geo_title'), array('sub' => gp_t('geo_sub'), 'meta_html' => gp_e(gp_t('geo_meta')))) ?>
+<?= gp_page_header(gp_t('geo_title'), array('sub' => gp_t('geo_sub'), 'about' => gp_t('geo_unknown_rule'), 'meta_html' => gp_e(gp_t('geo_meta')))) ?>
 
 <?php $gt = array('db' => gp_t('geo_tab_db'), 'sources' => gp_t('geo_tab_sources'), 'tester' => gp_t('geo_tab_tester')); ?>
 <?php foreach ($warn as $w): ?>
 <div class="gp-note gp-note-strong alert alert-warning" role="alert"><?= gp_e(gp_t('geo_w_' . $w)) ?></div>
 <?php endforeach; ?>
-<div class="gp-note alert alert-secondary"><?= gp_e(gp_t('geo_unknown_rule')) ?></div>
 
 <?php gp_tabs_begin('geo', $gt); gp_tab_begin('geo', 'db', $gt['db']); ?>
 <div class="gp-card card">

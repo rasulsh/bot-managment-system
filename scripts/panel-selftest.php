@@ -4163,7 +4163,8 @@ list($rv_r, $rv_re) = $jh_render('dashboard', array('snapshot' => $dv_snap), arr
 t_ok('readiness table: the chips "Rule", "IP list · block" and "IP list · allow" under the name, a grouped "Hits" header with "24 h" and "7 d", one "Addresses / devices" column ("12 / 11"), the full "Ready to enforce" badge, nowrap headers', !$rv_re && strpos($rv_r, 'colspan="2" class="gp-num gp-dgroup">Hits<') !== false && strpos($rv_r, '>Addresses / devices<') !== false && strpos($rv_r, '12 / 11') !== false && strpos($rv_r, '>Type<') === false && strpos($rv_r, 'data-type="rule">Rule<') !== false && strpos($rv_r, 'data-type="list-block">IP list · block<') !== false && strpos($rv_r, 'data-type="list-allow">IP list · allow<') !== false
 	&& strpos(file_get_contents(__DIR__ . '/../panel/assets/app.src.css'), '.gp-dready th { white-space: nowrap;') !== false);
 
-t_ok('bottom navigation: "Temporary decisions" has the short label "Decisions" there (the side menu and page title keep the full name)', strpos(file_get_contents(__DIR__ . '/../panel/views/layout.php'), "'_short'") !== false && gp_t('nav_overrides_short') === 'Decisions' && gp_t('nav_overrides') === 'Temporary decisions');
+// 2026.12.17 (Metis redo): the phone bottom bar is gone (the Metis sidebar opens off-canvas instead), so no short label is drawn any more.
+t_ok('navigation: "Temporary decisions" keeps its full name in the menu (the phone bottom bar and its short labels are gone with the Metis shell)', strpos(file_get_contents(__DIR__ . '/../panel/views/layout.php'), "'_short'") === false && strpos(file_get_contents(__DIR__ . '/../panel/views/layout.php'), 'gp-bottom') === false && gp_t('nav_overrides') === 'Temporary decisions');
 
 // ---- Dashboard polish: allow lists, quiet rows, the hour in progress, border, empty states, job state, geo sentence
 t_section('Dashboard polish');
@@ -4300,10 +4301,13 @@ $lg_render = function ($msg, $user) {
 };
 $lg_ok = $lg_render('', '');
 $lg_bad = $lg_render(gp_t('login_failed'), 'open"cart<x>');
-$lg_card = (preg_match('~<div class="gp-login-card card card-body">(.*)</div>\s*</div>\s*$~s', $lg_bad, $lg_m) === 1) ? $lg_m[1] : '';
+// 2026.12.17 (Metis auth page): the brand sits in the top bar of the form column; the form column's body (.auth-body) holds the heading, the
+// message and the form.
+$lg_card = (preg_match('~<div class="auth-body gp-login-card">(.*?)</form>~s', $lg_bad, $lg_m) === 1) ? $lg_m[1] : '';
 t_ok('login: a clean page has no message box', strpos($lg_ok, 'role="alert"') === false && strpos($lg_ok, 'gp-flash') === false);
-t_ok('login: the message sits inside the card, between the brand block and the form',
-	$lg_card !== '' && ($a = strpos($lg_card, 'gp-login-brand')) !== false && ($b = strpos($lg_card, 'role="alert"')) !== false && ($c = strpos($lg_card, '<form')) !== false && $a < $b && $b < $c);
+t_ok('login: the message sits in the form column, between the heading and the form, under the brand',
+	$lg_card !== '' && ($a = strpos($lg_card, 'gp-login-title')) !== false && ($b = strpos($lg_card, 'role="alert"')) !== false && ($c = strpos($lg_card, '<form')) !== false && $a < $b && $b < $c
+	&& strpos($lg_bad, 'gp-login-brand') < strpos($lg_bad, 'auth-body gp-login-card'));
 t_ok('login: the message box is an alert carrying the text', strpos($lg_bad, 'role="alert"') !== false && strpos($lg_bad, gp_t('login_failed')) !== false);
 t_ok('login: the typed username is kept and escaped', strpos($lg_bad, 'value="open&quot;cart&lt;x&gt;"') !== false && strpos($lg_bad, 'cart<x>') === false);
 t_ok('login: the password field never has a value', preg_match('~type="password"[^>]*\svalue=~', $lg_bad) !== 1);
@@ -5293,10 +5297,12 @@ t_ok('demo: the page shows the banner, the numbers, and no other nav entry than 
 t_ok('demo: the view model is a plain array of numbers and fixed words (no string from the data survives json_encode)', (function () use ($model, $seed) { $j = json_encode($model); foreach (array_merge($seed['ips'], array($seed['ua'], $seed['path'], $seed['dev'], $seed['pattern'], $seed['err'])) as $n) { if (strpos($j, $n) !== false) { return false; } } return true; })());
 $dcase = substr($ui_src, strpos($ui_src, "case 'dashboard':"), 900);
 t_ok('demo: the dashboard handler answers a demo user with the demo model BEFORE it reads any health, log or config data', strpos($dcase, "gp_role === 'demo'") !== false && strpos($dcase, "gp_render('demo'") !== false && strpos($dcase, "gp_role === 'demo'") < strpos($ui_src, 'gp_health_inputs()', strpos($ui_src, "case 'dashboard':")));
-$op_html = (function () use ($model) { ob_start(); $user = 'olivia'; $role = 'operator'; $route = 'logs'; $flash = array(); $view_file = __DIR__ . '/../panel/views/forbidden.php'; require __DIR__ . '/../panel/views/layout.php'; return ob_get_clean(); })();
+// A page inside the shell: since 2026.12.17 the 403 page is a Metis error page without the menu, so a stand-in view is used.
+$sh_view = function () { $f = sys_get_temp_dir() . '/gp-st-view-' . getmypid() . '.php'; file_put_contents($f, '<p>view</p>'); return $f; };
+$op_html = (function () use ($model, $sh_view) { ob_start(); $user = 'olivia'; $role = 'operator'; $route = 'logs'; $flash = array(); $view_file = $sh_view(); require __DIR__ . '/../panel/views/layout.php'; @unlink($view_file); return ob_get_clean(); })();
 t_ok('operator: the navigation has every page except Config, Update and Users, shows the read-only note and the role in the top bar', strpos($op_html, 'r=audit') !== false && strpos($op_html, 'r=jobs') !== false && strpos($op_html, 'r=config_file') === false
 	&& strpos($op_html, 'r=update') === false && strpos($op_html, 'r=users') === false && strpos($op_html, 'Monitoring operator') !== false && strpos($op_html, '<body class="gp-body admin-layout gp-signed-in" data-readonly="1">') !== false);
-$ad_html = (function () { ob_start(); $user = 'legacyadmin'; $role = 'admin'; $route = 'users'; $flash = array(); $view_file = __DIR__ . '/../panel/views/forbidden.php'; require __DIR__ . '/../panel/views/layout.php'; return ob_get_clean(); })();
+$ad_html = (function () use ($sh_view) { ob_start(); $user = 'legacyadmin'; $role = 'admin'; $route = 'users'; $flash = array(); $view_file = $sh_view(); require __DIR__ . '/../panel/views/layout.php'; @unlink($view_file); return ob_get_clean(); })();
 t_ok('admin: the navigation has Update and Users, and the top bar names user and role', strpos($ad_html, 'r=update') !== false && strpos($ad_html, 'r=users') !== false && strpos($ad_html, 'r=config_file') !== false && strpos($ad_html, 'legacyadmin') !== false && strpos($ad_html, 'Administrator') !== false && strpos($ad_html, '<body class="gp-body admin-layout gp-signed-in">') !== false);
 
 // ---- operator never sees secrets
@@ -6675,10 +6681,12 @@ t_section('PR O1: plain words, grouped menu, design tokens');
 		return array($h, $errs);
 	};
 	list($ha, $ea) = $lay('admin', 'dashboard');
-	$side = substr($ha, strpos($ha, '<nav class="gp-sidenav admin-sidebar"'), strpos($ha, '</nav>') - strpos($ha, '<nav class="gp-sidenav admin-sidebar"'));
-	t_ok('menu: the side menu is the Metis sidebar (nav.admin-sidebar#gp-sidebar > .sidebar-nav, Bootstrap nav links)', strpos($ha, '<nav class="gp-sidenav admin-sidebar" id="gp-sidebar"') !== false && strpos($side, '<div class="sidebar-content sidebar-nav">') !== false
+	// 2026.12.17 (Metis redo): the sidebar is the template's own structure, aside.admin-sidebar > .sidebar-content > nav.sidebar-nav > ul.nav.
+	$side = substr($ha, strpos($ha, '<aside class="admin-sidebar gp-sidenav"'), strpos($ha, '</aside>') - strpos($ha, '<aside class="admin-sidebar gp-sidenav"'));
+	t_ok('menu: the side menu is the Metis sidebar (aside.admin-sidebar#gp-sidebar > .sidebar-content > nav.sidebar-nav, Bootstrap nav links)', strpos($ha, '<aside class="admin-sidebar gp-sidenav" id="gp-sidebar">') !== false
+		&& strpos($side, '<div class="sidebar-content">') !== false && strpos($side, '<nav class="sidebar-nav" aria-label="') !== false
 		&& substr_count($side, '<li class="nav-item"><a class="nav-link gp-nav-item') === 20 && substr_count($side, ' active gp-nav-active"') === 1);
-	preg_match_all('/data-nav="([a-z_]+)"/', $side, $mk); preg_match_all('/class="gp-nav-heading"[^>]*>([^<]+)</', $side, $mg);
+	preg_match_all('/data-nav="([a-z_]+)"/', $side, $mk); preg_match_all('/class="gp-nav-heading[^"]*"[^>]*>([^<]+)</', $side, $mg);
 	// 2026.11.50 (Round 8 P1, ui-audit NAV-7, decision D6): seven groups; GeoIP under Protection, Settings and People of their own.
 	t_ok('menu (admin): seven groups in order (Overview, Traffic, Protection, Learning, Settings, System, People) with the pages in the agreed order, no warning', !$ea
 		&& $mg[1] === array('Overview', 'Traffic', 'Protection', 'Learning', 'Settings', 'System', 'People')
@@ -6692,25 +6700,27 @@ t_section('PR O1: plain words, grouped menu, design tokens');
 		&& strpos($side, 'href="index.php?r=overrides"') !== false && strpos($side, 'href="index.php?r=replay"') !== false && strpos($side, 'href="index.php?r=audit"') !== false);
 	t_ok('menu: "Never-check list" opens the Settings tab with the exemptions (index.php?r=settings#set-paths); "Your labels" is its own page (?r=labels)',
 		strpos($side, 'href="index.php?r=settings#set-paths" data-nav="exempt"') !== false && strpos($side, 'href="index.php?r=labels" data-nav="labels"') !== false);
-	// P5 (NAV-6, NAV-8): the sheet leaves out the four pages on the bar and Overview (all on the bar), My account first.
-	t_ok('menu: the phone "More" sheet holds the 16 pages that are not on the bar (Export since 2026.12.16), My account first, under six group headings (Overview is all on the bar)',
-		substr_count($ha, 'class="gp-more-heading"') === 6 && substr_count($ha, 'data-more-item=') === 16 && substr_count($ha, 'data-bar-item=') === 4
-		&& preg_match('/<div class="gp-more-sheet" id="gp-more-sheet">\s*(<p class="gp-more-here"[^>]*>.*?<\/p>\s*)?<a class="gp-more-link[^"]*" href="index.php\?r=account" data-more-item="account"/s', $ha) === 1
-		&& strpos($ha, 'data-more-item="dashboard"') === false && strpos($ha, 'data-more-item="logs"') === false);
+	// 2026.12.17 (Metis redo): the Metis header replaces the old top bar and the phone bottom bar with its "More" sheet. On a phone the same
+	// sidebar opens off-canvas from the hamburger; the user menu holds My account and Sign out.
+	t_ok('header (Metis): the hamburger toggles the sidebar, the breadcrumb names the group and the page, the theme menu, the user menu with My account and Sign out (a POST with the CSRF token); no phone bottom bar and no "More" sheet',
+		strpos($ha, '<button class="hamburger-menu" type="button" data-gp-sidebar-toggle aria-controls="gp-sidebar" aria-expanded="false"') !== false
+		&& preg_match('~<ol class="breadcrumb mb-0" data-header-crumb>\s*<li class="breadcrumb-item">Overview</li>\s*<li class="breadcrumb-item active">Dashboard</li>\s*</ol>~', $ha) === 1
+		&& strpos($ha, '<details class="dropdown gp-theme" data-gp-dropdown>') !== false && substr_count($ha, 'data-theme-set=') === 3
+		&& strpos($ha, '<details class="dropdown gp-usermenu" data-gp-dropdown>') !== false && strpos($ha, 'class="dropdown-item" href="index.php?r=account"') !== false
+		&& preg_match('~<form method="post" action="index.php\?r=logout" class="gp-logout-form">\s*<input type="hidden" name="csrf" value="[^"]*">\s*<button type="submit" class="dropdown-item gp-logout">~', $ha) === 1
+		&& strpos($ha, 'gp-bottom') === false && strpos($ha, 'gp-more-sheet') === false && strpos($ha, 'data-bar-item') === false && strpos($ha, 'data-more-item') === false);
 	t_ok('layout: the first focusable element is the "Skip to content" link to <main id="main" tabindex="-1"> (RA-7)',
 		preg_match('/<body[^>]*>\s*<a class="gp-skip skip-link" href="#main">Skip to content<\/a>/', $ha) === 1 && strpos($ha, '<main class="gp-main admin-main" id="main" tabindex="-1">') !== false);
 	list($ho, $eo) = $lay('operator', 'labels');
 	t_ok('menu (Monitoring operator): the same groups, without Updates, Users, Config file and Export; Your labels and the Never-check list are there', !$eo && strpos($ho, 'data-nav="update"') === false && strpos($ho, 'data-nav="users"') === false && strpos($ho, 'data-nav="export"') === false
-		&& strpos($ho, 'data-nav="config_file"') === false && strpos($ho, 'data-nav="labels" aria-current="page"') !== false && strpos($ho, 'data-nav="exempt"') !== false && substr_count($ho, 'class="gp-nav-heading"') === 7);
+		&& strpos($ho, 'data-nav="config_file"') === false && strpos($ho, 'data-nav="labels" aria-current="page"') !== false && strpos($ho, 'data-nav="exempt"') !== false && substr_count($ho, 'class="gp-nav-heading ') === 7);
 	list($hd, $ed) = $lay('demo', 'dashboard');
 	preg_match_all('/data-nav="([a-z_]+)"/', $hd, $md);
-	t_ok('menu (Demo): only Dashboard and My account, under Overview and People (an empty group is left out)', !$ed && $md[1] === array('dashboard', 'account') && substr_count($hd, 'class="gp-nav-heading"') === 2);
-	t_ok('NAV-12: with three pages or fewer (Demo) every page is on the phone bar and there is no "More" sheet',
-		substr_count($hd, 'data-bar-item=') === 2 && strpos($hd, 'data-bar-item="account"') !== false && strpos($hd, '<details class="gp-bottom-more"') === false && strpos($hd, 'id="gp-more-sheet"') === false);
-	list($hs, $es) = $lay('admin', 'settings');
-	t_ok('NAV-8: on a page that is not on the bar (Settings) the sheet names it at the top and marks it in its group',
-		!$es && preg_match('/<div class="gp-more-sheet" id="gp-more-sheet">\s*<p class="gp-more-here" data-more-here>You are on: <strong>Settings<\/strong><\/p>/', $hs) === 1
-		&& strpos($hs, 'data-more-item="settings" aria-current="page"') !== false && strpos($ha, 'data-more-here') === false);
+	t_ok('menu (Demo): only Dashboard and My account, under Overview and People (an empty group is left out)', !$ed && $md[1] === array('dashboard', 'account') && substr_count($hd, 'class="gp-nav-heading ') === 2);
+	list($hs, $es) = $lay('admin', 'config_file');
+	t_ok('NAV-8 (Metis): on a page under another one (Config file) the header breadcrumb names its group and the page, and the menu marks it',
+		!$es && preg_match('~<ol class="breadcrumb mb-0" data-header-crumb>\s*<li class="breadcrumb-item">Settings</li>\s*<li class="breadcrumb-item active">Config file</li>~', $hs) === 1
+		&& strpos($hs, 'href="index.php?r=config_file" data-nav="config_file" aria-current="page"') !== false);
 	// Your labels: the list, newest first, with who / when the panel wrote it; Remove only for the administrator.
 	$gt = sys_get_temp_dir() . '/gp-gt-o1-' . getmypid() . '.txt';
 	file_put_contents($gt, "# hand-written\n203.0.113.7,1\n# panel: 2026-12-01 10:00 UTC admin\ndevABCDEF12,0\n# panel: 2026-12-02 11:00 UTC admin\n198.51.100.4,1\nbad line\n");
@@ -6796,7 +6806,7 @@ t_ok('dashboard, a Critical alert open: the summary card is red (gp-dsummary-cri
 t_ok('dashboard, alerts open: Needs your attention comes straight after the summary (before the four cards and the chart), the Critical alert first',
 	$ux1_pos($ux1_h, 'id="dash-summary"') < $ux1_pos($ux1_h, 'id="dash-attention"') && $ux1_pos($ux1_h, 'id="dash-attention"') < $ux1_pos($ux1_h, 'data-card="all"')
 	&& $ux1_pos($ux1_h, 'id="dash-attention"') < $ux1_pos($ux1_h, 'id="dash-main"') && substr_count($ux1_h, 'id="dash-attention"') === 1
-	&& preg_match('~data-alerts-first="1">\s*<li class="gp-alert gp-alert-critical" data-alert="c1"~', $ux1_h) === 1
+	&& preg_match('~data-alerts-first="1">\s*<li class="gp-alert gp-alert-critical[^"]*" data-alert="c1"~', $ux1_h) === 1
 	&& $ux1_pos($ux1_h, 'data-alert="c1"') < $ux1_pos($ux1_h, 'data-alert="w1"'));
 list($ux1_hw) = $jh_render('dashboard', array('snapshot' => $kpi_snap), array('alerts' => array($ux1_w)));
 t_ok('dashboard, only a warning open: the summary card is amber (gp-dsummary-warning)', preg_match('~gp-dsummary gp-dsummary-warning"[^>]*data-worst="warning"~', $ux1_hw) === 1);
@@ -6995,16 +7005,16 @@ t_ok('gp_button: four kinds (primary, secondary, danger, quiet), an unknown kind
 t_ok('gp_alert: an error is role=alert, the other kinds role=status, an unknown kind is info, text escaped',
 	gp_alert('error', '<x>') === '<div class="gp-flash gp-flash-error alert alert-danger" role="alert">&lt;x&gt;</div>' && strpos(gp_alert('ok', 'a'), 'gp-flash-ok alert alert-success" role="status"') !== false
 	&& strpos(gp_alert('nope', 'a'), 'gp-flash-info alert alert-info"') !== false);
-t_ok('gp_empty_state: title, text and the action; no empty paragraph without text',
-	gp_empty_state('T<', '', '<a>go</a>') === '<div class="gp-empty" data-empty><p class="gp-empty-title">T&lt;</p><div class="gp-empty-act"><a>go</a></div></div>');
+t_ok('gp_empty_state: the Metis empty state (an icon, the title, text and the action); no empty paragraph without text',
+	gp_empty_state('T<', '', '<a>go</a>') === '<div class="gp-empty text-center" data-empty><div class="gp-empty-icon" aria-hidden="true"><i class="bi bi-inbox"></i></div><p class="gp-empty-title">T&lt;</p><div class="gp-empty-act"><a>go</a></div></div>');
 $p1c = gp_breadcrumbs(array(array('Settings', 'index.php?r=settings'), array('Config <file>', 'x')));
 t_ok('gp_breadcrumbs: nothing for one item; a labelled nav, links for the parents, the last item aria-current and not a link',
 	gp_breadcrumbs(array(array('Only', 'x'))) === '' && strpos($p1c, '<nav class="gp-crumbs" aria-label="') === 0
 	&& strpos($p1c, '<a href="index.php?r=settings">Settings</a>') !== false && strpos($p1c, '<span aria-current="page">Config &lt;file&gt;</span>') !== false);
 $p1h = gp_page_header('T<', array('sub' => 'S', 'actions_html' => '<b>A</b>', 'crumbs' => array(array('A', 'a'), array('B', ''))));
 t_ok('gp_page_header: breadcrumbs, one escaped h1, the purpose line, the actions, then the marker where the layout puts the role banner',
-	substr_count($p1h, '<h1') === 1 && strpos($p1h, '<h1 class="gp-page-title">T&lt;</h1>') !== false && strpos($p1h, '<p class="gp-page-sub">S</p>') !== false
-	&& strpos($p1h, '<div class="gp-phead-act"><b>A</b></div>') !== false && strpos($p1h, 'gp-crumbs') < strpos($p1h, '<h1')
+	substr_count($p1h, '<h1') === 1 && strpos($p1h, '<h1 class="gp-page-title h3 mb-0">T&lt;</h1>') !== false && strpos($p1h, '<p class="gp-page-sub text-muted mb-0">S</p>') !== false
+	&& strpos($p1h, '<div class="gp-phead-act d-flex flex-wrap gap-2 flex-shrink-0"><b>A</b></div>') !== false && strpos($p1h, 'gp-crumbs') !== false && strpos($p1h, 'gp-crumbs') < strpos($p1h, '<h1')
 	&& substr($p1h, -strlen('</header><!--gp-after-header-->')) === '</header><!--gp-after-header-->');
 // The layout puts the role banner right after the page header (ui-audit UX-14), and a page that is not there is a 404 inside the layout.
 $lay_view = function ($role, $route, $file) {
@@ -7014,13 +7024,22 @@ $lay_view = function ($role, $route, $file) {
 	restore_error_handler();
 	return array($h, $errs);
 };
-list($p1o, $p1e) = $lay_view('operator', 'notfound', __DIR__ . '/../panel/views/notfound.php');
+$p1v = sys_get_temp_dir() . '/gp-st-hview-' . getmypid() . '.php';
+file_put_contents($p1v, '<?= gp_page_header("Some page", array("sub" => "S")) ?><p>body</p>');
+list($p1o, $p1e) = $lay_view('operator', 'logs', $p1v);
 $p1hd = strpos($p1o, '</header>', strpos($p1o, 'data-page-header')); $p1bn = strpos($p1o, 'data-role-banner');
-t_ok('layout (operator): the role banner comes right after the page header, not before the h1; the 404 page has its heading, text and a Dashboard button, no warning',
-	!$p1e && $p1hd !== false && $p1bn !== false && $p1bn > $p1hd && $p1bn - $p1hd < 80 && strpos($p1o, '<!--gp-after-header-->') === false
-	&& strpos($p1o, '<h1 class="gp-page-title">Page not found</h1>') !== false && strpos($p1o, 'href="index.php?r=dashboard">Dashboard</a>') !== false);
-list($p1d, $p1de) = $lay_view('demo', 'notfound', __DIR__ . '/../panel/views/notfound.php');
+t_ok('layout (operator): the role banner comes right after the page header, not before the h1, no warning',
+	!$p1e && $p1hd !== false && $p1bn !== false && $p1bn > $p1hd && $p1bn - $p1hd < 80 && strpos($p1o, '<!--gp-after-header-->') === false);
+list($p1d, $p1de) = $lay_view('demo', 'dashboard', $p1v);
 t_ok('layout (demo): the demo banner after the page header too', !$p1de && strpos($p1d, 'data-demo-banner') > strpos($p1d, '</header>', strpos($p1d, 'data-page-header')));
+@unlink($p1v);
+// 2026.12.17 (Metis redo): the 404 and 403 pages are the Metis error page (pages/_errors.scss), drawn without the sidebar: the code, the
+// title, the text, a Dashboard button and the pages this role may open.
+list($p1n, $p1ne) = $lay_view('operator', 'notfound', __DIR__ . '/../panel/views/notfound.php');
+t_ok('layout: the 404 page is the Metis error page (code, h1, text, a Dashboard button, links to the pages this role may open), without the sidebar and the role banner, no warning',
+	!$p1ne && strpos($p1n, '<div class="error-layout gp-error-page" data-error="404">') !== false && strpos($p1n, '<h1 class="error-title gp-page-title">Page not found</h1>') !== false
+	&& preg_match('~<a class="gp-btn gp-btn-primary btn btn-primary" href="index.php\?r=dashboard">.*?Dashboard</a>~s', $p1n) === 1 && strpos($p1n, 'data-error-link') !== false
+	&& strpos($p1n, 'admin-sidebar') === false && strpos($p1n, 'data-role-banner') === false && strpos($p1n, '<main class="error-body gp-main" id="main" tabindex="-1">') !== false);
 $p1ix = file_get_contents(__DIR__ . '/../panel/index.php');
 t_ok('router: an unknown route answers 404 with the notfound view inside the layout (NAV-11); a known route the role may not open stays 403',
 	preg_match_all("/http_response_code\\(404\\);\\s*gp_render\\('notfound'\\);/", $p1ix) === 2 && strpos($p1ix, 'http_response_code(403)') !== false);
@@ -7150,12 +7169,15 @@ t_ok('Country: a pick list of every country with a search box (the long list), s
 	&& strpos(gp_multi_input('y', 'm', '', array('GET', 'POST')), 'data-gp-ms-search') === false);
 // The bar itself.
 $p3bar = gp_fbar_html(array('route' => 'logs', 'quick' => '<i>Q</i>', 'more' => '<i>M</i>', 'more_open' => true, 'more_n' => 2, 'chips' => $p3c, 'n' => 5, 'tools' => '<a data-t>T</a>'));
-t_ok('filter bar: quick fields, an open "More filters" with its count, Apply and Clear in the sheet, the tools and the "Filters (N)" button outside it, the chips last',
-	strpos($p3bar, 'data-fbar>') !== false && strpos($p3bar, '<details class="gp-more gp-fbar-more" data-fbar="more" open>') !== false && strpos($p3bar, 'data-fbar="more-n">2<') !== false
-	&& strpos($p3bar, 'data-fbar-apply>Apply</button>') !== false && strpos($p3bar, 'data-fbar-reset>Clear</a>') !== false
+// 2026.12.17 (Metis redo): the bar is a Metis filter card. Its header holds the title, the phone's "Filters (N)" button and the page's tools
+// (outside the drawer); its body the sheet (quick fields, "More filters", Apply and Clear); its footer the chips.
+t_ok('filter bar: a card; the header has the "Filters (N)" button and the tools, the body the sheet with the quick fields, an open "More filters" with its count, Apply and Clear; the chips in the footer',
+	strpos($p3bar, 'class="gp-form gp-fbar card" id="fbar-logs" data-fbar>') !== false && strpos($p3bar, '<details class="gp-more gp-fbar-more" data-fbar="more" open>') !== false && strpos($p3bar, 'data-fbar="more-n">2<') !== false
+	&& strpos($p3bar, 'data-fbar-apply><i class="bi bi-funnel me-1" aria-hidden="true"></i>Apply</button>') !== false && strpos($p3bar, 'data-fbar-reset>Clear</a>') !== false
 	&& strpos($p3bar, 'data-fbar-open aria-expanded="false" aria-controls="fbar-logs-sheet" hidden>') !== false && strpos($p3bar, 'data-fbar="n">5<') !== false
-	&& strpos($p3bar, 'data-fbar-sheet') < strpos($p3bar, 'data-fbar-apply') && strpos($p3bar, 'data-fbar-apply') < strpos($p3bar, 'data-fbar-open') && strpos($p3bar, '<a data-t>T</a>') > strpos($p3bar, 'data-fbar-open')
-	&& strrpos($p3bar, 'gp-chips') > strpos($p3bar, '<a data-t>T</a>'));
+	&& strpos($p3bar, '<div class="card-header gp-fbar-head">') < strpos($p3bar, 'data-fbar-open') && strpos($p3bar, 'data-fbar-open') < strpos($p3bar, '<a data-t>T</a>')
+	&& strpos($p3bar, '<a data-t>T</a>') < strpos($p3bar, 'data-fbar-sheet') && strpos($p3bar, 'data-fbar-sheet') < strpos($p3bar, 'data-fbar-apply')
+	&& strpos($p3bar, '<div class="card-footer gp-fbar-foot"><ul class="gp-chips"') > strpos($p3bar, 'data-fbar-reset'));
 $p3lay = file_get_contents(__DIR__ . '/../panel/views/layout.php');
 $p3css = file_get_contents(__DIR__ . '/../panel/assets/app.src.css');
 t_ok('filter bar on a phone: the script opens the drawer (dialog, focus on Close, Esc and Apply close it); the CSS pins Apply and Clear to the foot; no JavaScript = fields in the page',
@@ -7383,9 +7405,9 @@ t_ok('D7 sort= is on Rules, IP lists, Users and Your labels only, each with a fi
 	&& strpos($p4v['labels'], 'gp_sort_get(array(') !== false && substr_count($p4v['users'] . $p4v['iplists'] . $p4v['labels'] . $p4v['rules'], 'gp_sort_hidden(') === 3
 	&& count(array_filter(glob(__DIR__ . '/../panel/views/*.php'), function ($f) { return strpos((string)file_get_contents($f), 'gp_sort_get(') !== false; })) === 4);
 list($p4uh, $p4ue) = $p2v('users', $p2u + array());
-t_ok('TB-10 Users: row actions are labelled buttons that name the user ("Disable: alice"); D7 the headers sort; TB-7 the table turns into cards on a phone',
+t_ok('TB-10 Users: row actions are labelled buttons that name the user ("Disable: alice"); D7 the headers sort; on a phone the Metis table scrolls sideways (2026.12.17: no stacked cards)',
 	!$p4ue && strpos($p4uh, 'aria-label="' . gp_t('usr_disable') . ': alice"') !== false && strpos($p4uh, 'aria-label="' . gp_t('usr_new_password') . ': alice"') !== false
-	&& strpos($p4uh, 'data-sort="name"') !== false && strpos($p4uh, 'gp-table-cards') !== false && strpos($p4uh, 'data-label="') !== false);
+	&& strpos($p4uh, 'data-sort="name"') !== false && strpos($p4uh, 'gp-table-cards') === false && strpos($p4uh, '<div class="gp-table-wrap table-responsive"><table class="gp-table table table-hover align-middle" data-users="table">') !== false);
 // The table helper.
 t_ok('TB-8 / TB-9 gp_trunc: a long value is cut with "…", the full value in title and aria-label and on a tap (data-gp-trunc); escaped; a short value is plain text',
 	gp_cut('abcdef', 4) === 'abc…' && gp_cut('abc', 4) === 'abc' && gp_trunc('short') === 'short' && gp_trunc('<b>') === '&lt;b&gt;'
@@ -7394,8 +7416,8 @@ t_ok('TB-8 / TB-9 gp_trunc: a long value is cut with "…", the full value in ti
 t_ok('TB-11 gp_tz_label: "UTC" for a UTC column, otherwise the server zone\'s abbreviation or UTC±hh:mm; gp_th_time puts it in the header',
 	gp_tz_label(true) === 'UTC' && preg_match('/^([A-Za-z]{2,6}|UTC[+-]\d\d:\d\d)$/', gp_tz_label()) === 1 && strpos(gp_th_time('logs_time', true), '<span class="gp-th-tz">(UTC)</span>') !== false);
 $p4css = (string)file_get_contents(__DIR__ . '/../panel/assets/app.src.css');
-t_ok('TB-6 / TB-7 / sticky header: numbers right-aligned with tabular digits, phone cards with the column name, a sticky head on long tables; RA-9 the reason code has no opacity',
-	strpos($p4css, '.gp-num') !== false && strpos($p4css, 'tabular-nums') !== false && strpos($p4css, '.gp-table-cards') !== false && strpos($p4css, 'attr(data-label)') !== false
+t_ok('TB-6 / sticky header: numbers right-aligned with tabular digits, a sticky head on long tables, no stacked phone cards (the Metis table scrolls sideways); RA-9 the reason code has no opacity',
+	strpos($p4css, '.gp-num') !== false && strpos($p4css, 'tabular-nums') !== false && strpos($p4css, '.gp-table-cards') === false && strpos($p4css, 'attr(data-label)') === false
 	&& strpos($p4css, '.gp-table-long') !== false && preg_match('/\.gp-reason-code\s*\{[^}]*opacity/', $p4css) === 0);
 // Live rows.
 $p4live = (string)file_get_contents(__DIR__ . '/../panel/views/live.php');
@@ -7429,14 +7451,15 @@ t_section('Round 8 P5: every page on the shell');
 $p5views = array();
 foreach (glob(__DIR__ . '/../panel/views/*.php') as $p5f) { $p5views[basename($p5f, '.php')] = (string)file_get_contents($p5f); }
 $p5raw = array();
-foreach ($p5views as $p5n => $p5s) { if (preg_match('/<h1\b/', $p5s) && $p5n !== 'login' && $p5n !== 'layout') { $p5raw[] = $p5n; } }
-t_ok('shell: no view writes its own <h1> any more: every page title comes from gp_page_header() (the login page has its own h1, RA-14)' . ($p5raw ? ' (' . implode(', ', $p5raw) . ')' : ''),
-	!$p5raw && strpos($p5views['login'], '<h1 class="gp-login-title">') !== false);
+foreach ($p5views as $p5n => $p5s) { if (preg_match('/<h1\b/', $p5s) && $p5n !== 'login' && $p5n !== 'layout' && $p5n !== 'error_page') { $p5raw[] = $p5n; } }
+t_ok('shell: no view writes its own <h1> any more: every page title comes from gp_page_header() (the login page and the Metis error page of 404 / 403 have their own h1, RA-14)' . ($p5raw ? ' (' . implode(', ', $p5raw) . ')' : ''),
+	!$p5raw && strpos($p5views['login'], '<h1 class="gp-login-title">') !== false && strpos($p5views['error_page'], '<h1 class="error-title gp-page-title">') !== false);
 $p5nohead = array();
-foreach (array('account', 'audit', 'config_file', 'geo', 'identity', 'iplists', 'jobs', 'labels', 'live', 'logs', 'models', 'overrides', 'replay', 'rules', 'update', 'users', 'forbidden') as $p5n) {
+foreach (array('account', 'audit', 'config_file', 'geo', 'identity', 'iplists', 'jobs', 'labels', 'live', 'logs', 'models', 'overrides', 'replay', 'rules', 'update', 'users') as $p5n) {
 	if (strpos($p5views[$p5n], 'gp_page_header(') === false) { $p5nohead[] = $p5n; }
 }
-t_ok('shell: the 17 remaining pages call gp_page_header()' . ($p5nohead ? ' (missing: ' . implode(', ', $p5nohead) . ')' : ''), !$p5nohead);
+t_ok('shell: the 16 remaining pages call gp_page_header(); 404 and 403 draw the Metis error page (error_page.php)' . ($p5nohead ? ' (missing: ' . implode(', ', $p5nohead) . ')' : ''),
+	!$p5nohead && strpos($p5views['forbidden'], "require __DIR__ . '/error_page.php';") !== false && strpos($p5views['notfound'], "require __DIR__ . '/error_page.php';") !== false);
 $p5emptyth = array();
 foreach ($p5views as $p5n => $p5s) { if (preg_match('/<th(\s[^>]*)?>\s*<\/th>/', $p5s)) { $p5emptyth[] = $p5n; } }
 t_ok('RA-16: no table has an empty header cell (the actions column is named "Actions")' . ($p5emptyth ? ' (' . implode(', ', $p5emptyth) . ')' : ''), !$p5emptyth);
@@ -7477,7 +7500,7 @@ $p5u = function ($n) {
 list($p5u3, $p5u3e) = $p2v('users', $p5u(3));
 list($p5u11, $p5u11e) = $p2v('users', $p5u(11));
 t_ok('UX-12 Users: "New user" in the page header; each row\'s actions behind one "Manage" disclosure named for the user; the filter only above ten users',
-	!$p5u3e && !$p5u11e && strpos($p5u3, '<div class="gp-phead-act"><a class="gp-btn gp-btn-ghost btn btn-outline-secondary" href="#users-create" data-users="new">New user</a></div>') !== false
+	!$p5u3e && !$p5u11e && strpos($p5u3, '<div class="gp-phead-act d-flex flex-wrap gap-2 flex-shrink-0"><a class="gp-btn gp-btn-ghost btn btn-outline-secondary" href="#users-create" data-users="new"><i class="bi bi-person-plus me-1" aria-hidden="true"></i>New user</a></div>') !== false
 	&& substr_count($p5u3, '<details class="gp-row-manage" data-users="manage">') === 3 && strpos($p5u3, 'aria-label="Manage: user1">Manage</summary>') !== false
 	&& strpos($p5u3, 'data-fbar') === false && strpos($p5u11, 'data-fbar') !== false && GP_USERS_FILTER_FROM === 10);
 list($p5uf, $p5ufe) = $p2v('users', array_merge($p5u(3), array('filter' => array('role' => array('v' => array('operator'), 'not' => false)))));
@@ -7487,7 +7510,7 @@ t_ok('UX-12 Users: with a filter set the bar stays (so it can be cleared) even w
 list($p5ac, $p5ace) = $p2v('account', array('me' => array('username' => 'olivia', 'role' => 'operator', 'last_login_at' => 0)));
 preg_match_all('/<label for="(fld-\d+)">/', $p5ac, $p5al);
 t_ok('My account: header from the helper; the three password fields each have a <label for> that names its control (field helper)', !$p5ace
-	&& strpos($p5ac, '<h1 class="gp-page-title">My account</h1>') !== false && count($p5al[1]) === 3
+	&& strpos($p5ac, '<h1 class="gp-page-title h3 mb-0">My account</h1>') !== false && count($p5al[1]) === 3
 	&& count(array_filter($p5al[1], function ($id) use ($p5ac) { return strpos($p5ac, 'id="' . $id . '" class="gp-input form-control" type="password"') !== false; })) === 3);
 $p5fh = array();
 foreach (array('rules', 'iplists', 'iplists_feeds', 'users', 'account', 'overrides', 'update', 'geo', 'login') as $p5n) {
@@ -7505,7 +7528,7 @@ list($p5m0, $p5m0e) = $p2v('models', $p5mv(null));
 list($p5m1, $p5m1e) = $p2v('models', $p5mv(array('exists' => true, 'loadable' => true, 'feature_count' => 3, 'mtime' => time())));
 t_ok('UX-6 Models: plain names as headings with the id in grey; Train is the primary button; a plain subtitle and the worker note in the meta line',
 	!$p5m0e && strpos($p5m0, '>Unusual-behaviour model <span class="gp-card-sub gp-mono" data-model-id>ml</span></h2>') !== false && strpos($p5m0, '>Bot model <span class="gp-card-sub gp-mono" data-model-id>clf</span></h2>') !== false
-	&& strpos($p5m0, '<button class="gp-btn gp-btn-primary gp-btn-sm btn btn-primary btn-sm" type="submit" name="job" value="train">') !== false && strpos($p5m0, '<p class="gp-page-meta">' . gp_e(gp_t('job_needs_worker')) . '</p>') !== false);
+	&& strpos($p5m0, '<button class="gp-btn gp-btn-primary gp-btn-sm btn btn-primary btn-sm" type="submit" name="job" value="train">') !== false && strpos($p5m0, '<p class="gp-page-meta small text-muted mb-0">' . gp_e(gp_t('job_needs_worker')) . '</p>') !== false);
 t_ok('UX-6 Models: Promote is secondary, and disabled with the reason when there is no candidate (aria-describedby names it)',
 	!$p5m1e && strpos($p5m0, '<button class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" type="button" disabled aria-describedby="promote-why-ml" data-promote-disabled>') !== false
 	&& strpos($p5m0, 'id="promote-why-ml">Nothing to promote') !== false && strpos($p5m0, 'value="promote_ml"') === false
@@ -7524,13 +7547,13 @@ $p5h1 = array('state' => 'failing', 'required' => true, 'interval' => 3600, 'las
 list($p5jd, $p5jde) = $p2v('jobs', array_merge($p5jv, array('detail' => 'nightly', 'health' => array('nightly' => $p5h1))));
 t_ok('UX-7 / NAV-5: a task\'s detail is a sub-page: breadcrumb "Health and tasks > Nightly learning", an h1 that names the task, a back link',
 	!$p5jde && preg_match('/<nav class="gp-crumbs"[^>]*><ol class="breadcrumb"><li class="breadcrumb-item"><a href="index.php\?r=jobs">Health and tasks<\/a><\/li><li class="breadcrumb-item active"><span aria-current="page">Nightly learning<\/span><\/li><\/ol><\/nav>/', $p5jd) === 1
-	&& strpos($p5jd, '<h1 class="gp-page-title">Nightly learning</h1>') !== false && strpos($p5jd, 'data-job-back') !== false);
+	&& strpos($p5jd, '<h1 class="gp-page-title h3 mb-0">Nightly learning</h1>') !== false && strpos($p5jd, 'data-job-back') !== false);
 
 // Config file (NAV-9, UX-5, RA-4).
 list($p5cf, $p5cfe) = $p2v('config_file', array('text' => '{}', 'base_hash' => 'x', 'check' => null, 'path' => '/srv/a-very-long/path/guard/config.local.json', 'from_backup' => '', 'backups' => array()));
 t_ok('NAV-9 Config file: breadcrumb Settings > Config file, a plain subtitle, the path in the grey meta line (it wraps)',
 	!$p5cfe && strpos($p5cf, '<li class="breadcrumb-item"><a href="index.php?r=settings">Settings</a></li><li class="breadcrumb-item active"><span aria-current="page">Config file</span></li>') !== false
-	&& strpos($p5cf, '<p class="gp-page-meta"><code class="gp-mono gp-wrap-any" data-cf-path>/srv/a-very-long/path/guard/config.local.json</code></p>') !== false);
+	&& strpos($p5cf, '<p class="gp-page-meta small text-muted mb-0"><code class="gp-mono gp-wrap-any" data-cf-path>/srv/a-very-long/path/guard/config.local.json</code></p>') !== false);
 
 // Temporary decisions (UX-9).
 list($p5ov, $p5ove) = $p2v('overrides', array('filter' => array(), 'items' => array(), 'redis_up' => true, 'list_meta' => array('capped' => false)));
@@ -7549,13 +7572,13 @@ $o2_rvx = function ($draft) {
 $p5rd = array_merge(gp_rule_blank(), array('id' => 'old-scanner', 'name' => 'Old <scanner>', 'updated_at' => 1));
 list($p5r, $p5re) = $o2_rvx($p5rd);
 t_ok('UX-10 / NAV-5 Rules editor: breadcrumb Rules > Edit rule: <name>, the h1 names the rule (escaped), its id in grey; ONE Preview button, ONE Cancel, the switch pair "Switch on / off"',
-	!$p5re && strpos($p5r, '<h1 class="gp-page-title">Edit rule: Old &lt;scanner&gt;</h1>') !== false && strpos($p5r, '<span aria-current="page">Edit rule: Old &lt;scanner&gt;</span>') !== false
+	!$p5re && strpos($p5r, '<h1 class="gp-page-title h3 mb-0">Edit rule: Old &lt;scanner&gt;</h1>') !== false && strpos($p5r, '<span aria-current="page">Edit rule: Old &lt;scanner&gt;</span>') !== false
 	&& strpos($p5r, '<span class="gp-tech" data-rule-id>old-scanner</span>') !== false && substr_count($p5r, 'name="do" value="preview"') === 1 && substr_count($p5r, '>Cancel</a>') === 1
 	&& gp_t('rules_enable') === 'Switch on' && gp_t('rules_disable') === 'Switch off' && gp_t('rules_f_enabled') === 'Switched on');
 t_ok('UX-10: Save comes before the preview button in the form, so Enter in a field still saves (the first submit button is the default one)',
 	strpos($p5r, '>Save</button>') !== false && strpos($p5r, '>Save</button>') < strpos($p5r, 'name="do" value="preview"'));
 t_ok('UX-4 Rules: while the editor is open, "New rule" in the header is secondary; Save is the one primary', substr_count($p5r, 'gp-btn-primary') === 1
-	&& strpos($p5r, '<a class="gp-btn gp-btn-ghost btn btn-outline-secondary" href="index.php?r=rules&amp;new=1#rule-editor" data-rules="new">New rule</a>') !== false);
+	&& strpos($p5r, '<a class="gp-btn gp-btn-ghost btn btn-outline-secondary" href="index.php?r=rules&amp;new=1#rule-editor" data-rules="new"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New rule</a>') !== false);
 
 // Look up a visitor (UX-8, NAV-5).
 t_ok('UX-8: the User-Agent actions of a row are one control ("User-Agent actions"), and "Quick block" is now "New rule from this User-Agent"',
@@ -7811,8 +7834,11 @@ t_ok('Live script: the panel is closed by default and remembered per browser (gp
 	&& preg_match('/function clearScreen\(\) \{(?:(?!\n\t\}).)*\n\t\}/s', $p7ls, $p7cs) === 1 && strpos($p7cs[0], 'st.cursor') === false && strpos($p7cs[0], 'st.rows = []') !== false
 	&& strpos($p7ls, "e.key === 'Escape' && menu.open") !== false && strpos($p7ls, 'if (menu.open && !menu.contains(e.target)) { menu.open = false; }') !== false);
 $p7css = (string)file_get_contents(__DIR__ . '/../panel/assets/app.src.css');
-t_ok('table CSS: a --gp-grid line colour in the light and the dark block, used for every cell border on Live and the Request log; header cells centred',
-	substr_count($p7css, '--gp-grid:') === 2 && substr_count($p7css, 'rgb(var(--gp-grid))') >= 3 && strpos((string)file_get_contents(__DIR__ . '/../panel/assets/app.css'), '--gp-grid') !== false);
+// 2026.12.17 (Metis redo): the Request log is a Metis table (horizontal rules only, the header row left-aligned like .table th); Live keeps
+// its cell grid in --gp-grid.
+t_ok('table CSS: a --gp-grid line colour in the light and the dark block, used for the cell grid of Live; the Request log draws Metis table rules (no vertical gridlines)',
+	substr_count($p7css, '--gp-grid:') === 2 && substr_count($p7css, 'rgb(var(--gp-grid))') >= 1 && strpos((string)file_get_contents(__DIR__ . '/../panel/assets/app.css'), '--gp-grid') !== false
+	&& strpos($p7css, '.gp-log { border-top: 1px solid var(--bs-border-color);') !== false && strpos($p7css, '.gp-log-line > *, .gp-log-head > span { padding: .625rem .5rem; min-width: 0; }') !== false);
 
 // ======================================================================================================================================
 // 2026.12.01: one definition of a bot on the dashboard (Dec 12 review), solve rate in visitors, Details tiles, the bot model's next training

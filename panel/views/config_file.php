@@ -9,9 +9,8 @@ $rules = gv_overlay_whitelist();
 ?>
 
 <?= gp_page_header(gp_t('cf_title'), array('crumbs' => array(array(gp_t('nav_settings'), 'index.php?r=settings'), array(gp_t('cf_title'), '')),
-	'sub' => gp_t('cf_sub'), 'meta_html' => '<code class="gp-mono gp-wrap-any" data-cf-path>' . gp_e($path) . '</code>')) ?>
+	'sub' => gp_t('cf_sub'), 'about' => gp_t('cf_intro'), 'meta_html' => '<code class="gp-mono gp-wrap-any" data-cf-path>' . gp_e($path) . '</code>')) ?>
 
-<p class="gp-note alert alert-secondary"><?= gp_e(gp_t('cf_intro')) ?></p>
 
 <?php if ($from_backup !== ''): ?>
 <div class="gp-flash gp-flash-warn alert alert-warning" role="status"><?= gp_e(sprintf(gp_t('cf_from_backup'), $from_backup)) ?></div>

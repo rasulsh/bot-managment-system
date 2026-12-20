@@ -299,11 +299,23 @@ function gp_fbar_html(array $a) {
 	$id = isset($a['id']) ? (string)$a['id'] : 'fbar-' . (string)$a['route'];
 	$n = (int)($a['n'] ?? count($a['chips'] ?? array()));
 	$clear = (string)($a['clear'] ?? ('index.php?r=' . $a['route']));
-	$h = '<form method="get" action="index.php' . gp_e($a['anchor'] ?? '') . '" class="gp-card gp-form gp-fbar card card-body" id="' . gp_e($id) . '" data-fbar' . (isset($a['form_attr']) ? ' ' . $a['form_attr'] : '') . '>'
+	// drawer => false (Live traffic, 2026.11.57): the page has its own Filters (N) toggle for the whole panel; no phone drawer here,
+	// and no card header either (the page's panel is the card).
+	$drawer = $a['drawer'] ?? true;
+	$open = $drawer ? '<button type="button" class="gp-btn gp-btn-ghost gp-fbar-open btn btn-outline-secondary btn-sm" data-fbar-open aria-expanded="false" aria-controls="' . gp_e($id) . '-sheet" hidden>'
+		. '<i class="bi bi-funnel" aria-hidden="true"></i> ' . gp_e(gp_t('fbar_filters')) . ' <span class="gp-badge ' . ($n > 0 ? 'gp-badge-info' : 'gp-badge-off') . ' badge" data-fbar="n">' . gp_e(gp_num($n)) . '</span></button>' : '';
+	$bar = '<div class="gp-fbar-bar">' . $open . ($a['tools'] ?? '') . '</div>';
+	$h = '<form method="get" action="index.php' . gp_e($a['anchor'] ?? '') . '" class="gp-form gp-fbar card' . ($drawer ? '' : ' gp-fbar-plain') . '" id="' . gp_e($id) . '" data-fbar' . (isset($a['form_attr']) ? ' ' . $a['form_attr'] : '') . '>'
 		. '<input type="hidden" name="r" value="' . gp_e($a['route']) . '">';
 	foreach (($a['hidden'] ?? array()) as $k => $v) { $h .= '<input type="hidden" name="' . gp_e($k) . '" value="' . gp_e($v) . '"' . (isset($a['hidden_ids'][$k]) ? ' id="' . gp_e($a['hidden_ids'][$k]) . '"' : '') . '>'; }
-	$h .= '<div class="gp-fbar-sheet" id="' . gp_e($id) . '-sheet" data-fbar-sheet role="group" aria-label="' . gp_e(gp_t('fbar_filters')) . '">'
-		. '<div class="gp-fbar-sheet-head"><h2 class="gp-card-title card-title">' . gp_e(gp_t('fbar_filters')) . '</h2>'
+	// The card header (Metis "orders" / "users" filters): the title with the number of active filters, and on the right the phone's
+	// "Filters (N)" button and the page's own tools (Export, Share link, ...), which stay on screen when the drawer is closed.
+	if ($drawer) {
+		$h .= '<div class="card-header gp-fbar-head"><h2 class="h5 card-title mb-0 gp-fbar-title"><i class="bi bi-funnel me-2 text-muted" aria-hidden="true"></i>' . gp_e(gp_t('fbar_filters'))
+			. ($n > 0 ? ' <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis ms-1">' . gp_e(gp_num($n)) . '</span>' : '') . '</h2>' . $bar . '</div>';
+	}
+	$h .= '<div class="card-body gp-fbar-main"><div class="gp-fbar-sheet" id="' . gp_e($id) . '-sheet" data-fbar-sheet role="group" aria-label="' . gp_e(gp_t('fbar_filters')) . '">'
+		. '<div class="gp-fbar-sheet-head"><span class="h5 mb-0">' . gp_e(gp_t('fbar_filters')) . '</span>'
 		. '<button type="button" class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" data-fbar-close>' . gp_e(gp_t('fbar_close')) . '</button></div>'
 		. '<div class="gp-fbar-body"><div class="gp-filters gp-filters-3 gp-fbar-quick" data-fbar="quick">' . $a['quick'] . '</div>';
 	if (($a['more'] ?? '') !== '') {
@@ -313,16 +325,12 @@ function gp_fbar_html(array $a) {
 			. '<div class="gp-filters gp-filters-3">' . $a['more'] . '</div></details>';
 	}
 	$h .= '</div><div class="gp-fbar-actions" data-fbar="actions">'
-		. '<button class="gp-btn gp-btn-ghost btn btn-outline-secondary" type="submit"' . (isset($a['apply_id']) ? ' id="' . gp_e($a['apply_id']) . '"' : '') . ' data-fbar-apply>' . gp_e($a['apply'] ?? gp_t('flt_apply')) . '</button>'
+		. '<button class="gp-btn gp-btn-ghost btn btn-outline-secondary" type="submit"' . (isset($a['apply_id']) ? ' id="' . gp_e($a['apply_id']) . '"' : '') . ' data-fbar-apply><i class="bi bi-funnel me-1" aria-hidden="true"></i>' . gp_e($a['apply'] ?? gp_t('flt_apply')) . '</button>'
 		. '<a class="gp-btn gp-btn-ghost btn btn-outline-secondary" href="' . gp_e($clear) . '" data-fbar-reset>' . gp_e(isset($a['clear_label']) ? (string)$a['clear_label'] : gp_t('flt_clear')) . '</a>'
 		. ($a['actions'] ?? '') . '</div></div>'
-		. '<div class="gp-fbar-bar">'
-		// drawer => false (Live traffic, 2026.11.57): the page has its own Filters (N) toggle for the whole panel; no phone drawer here.
-		. (($a['drawer'] ?? true) ? '<button type="button" class="gp-btn gp-btn-ghost gp-fbar-open btn btn-outline-secondary" data-fbar-open aria-expanded="false" aria-controls="' . gp_e($id) . '-sheet" hidden>'
-		. gp_e(gp_t('fbar_filters')) . ' <span class="gp-badge ' . ($n > 0 ? 'gp-badge-info' : 'gp-badge-off') . ' badge" data-fbar="n">' . gp_e(gp_num($n)) . '</span></button>' : '')
-		. ($a['tools'] ?? '') . '</div>'
-		. (isset($a['chips_html']) ? $a['chips_html'] : gp_filter_chips_html($a['chips'] ?? array(), $clear))
-		. ($a['after'] ?? '') . '</form>';
+		. ($drawer ? '' : $bar);
+	$chips = isset($a['chips_html']) ? $a['chips_html'] : gp_filter_chips_html($a['chips'] ?? array(), $clear);
+	$h .= ($a['after'] ?? '') . '</div>' . ($chips !== '' ? '<div class="card-footer gp-fbar-foot">' . $chips . '</div>' : '') . '</form>';
 	return $h;
 }
 

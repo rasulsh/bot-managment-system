@@ -32,14 +32,14 @@ $rsort = gp_sort_get(array('priority', 'name', 'hits', 'changed'));
 
 <?php
 // NAV-5 / UX-10: editing (or creating, or viewing) a rule is a sub-page: a breadcrumb and an h1 that names the rule, its id in grey.
-$new_btn = $can_edit ? gp_button(gp_t('rules_new'), $form === null ? 'primary' : 'secondary', array('href' => 'index.php?r=rules&new=1#rule-editor', 'attrs' => array('data-rules' => 'new'))) : '';
+$new_btn = $can_edit ? gp_button(gp_t('rules_new'), $form === null ? 'primary' : 'secondary', array('href' => 'index.php?r=rules&new=1#rule-editor', 'icon' => 'bi-plus-lg', 'attrs' => array('data-rules' => 'new'))) : '';
 if ($form !== null) {
 	$rname = $form['id'] === '' ? '' : ((string)$form['name'] !== '' ? (string)$form['name'] : (string)$form['id']);
 	$rtitle = $form['id'] === '' ? gp_t('rules_new') : sprintf(gp_t($can_edit ? 'rules_edit_title' : 'rules_view_title_n'), $rname);
 	echo gp_page_header($rtitle, array('crumbs' => array(array(gp_t('rules_title'), 'index.php?r=rules'), array($rtitle, '')),
-		'sub' => gp_t('rules_sub'), 'meta_html' => $form['id'] !== '' ? '<span class="gp-tech" data-rule-id>' . gp_e($form['id']) . '</span>' : '', 'actions_html' => $new_btn));
+		'sub' => gp_t('rules_sub'), 'about' => gp_t('rules_precedence'), 'meta_html' => $form['id'] !== '' ? '<span class="gp-tech" data-rule-id>' . gp_e($form['id']) . '</span>' : '', 'actions_html' => $new_btn));
 } else {
-	echo gp_page_header(gp_t('rules_title'), array('sub' => gp_t('rules_sub'), 'actions_html' => $new_btn));
+	echo gp_page_header(gp_t('rules_title'), array('sub' => gp_t('rules_sub'), 'about' => gp_t('rules_precedence'), 'actions_html' => $new_btn));
 }
 ?>
 
@@ -56,7 +56,6 @@ if ($form !== null) {
 	<?= gp_msg('rules-file') ?>
 </div>
 <?php endif; ?>
-<div class="gp-note alert alert-secondary"><?= gp_e(gp_t('rules_precedence')) ?></div>
 
 <div class="gp-rules-layout<?= $form !== null ? ' gp-rules-editing' : '' ?>">
 <div class="gp-rules-main">
@@ -139,7 +138,7 @@ if ($form !== null) {
 			<a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" href="index.php?r=rules&amp;edit=<?= gp_u($r['id']) ?>#rule-editor"><?= gp_e(gp_t($can_edit ? 'rules_edit' : 'rules_view')) ?></a>
 			<?= $post('duplicate', gp_t('rules_duplicate')) ?>
 			<?= $post('toggle', gp_t($r['enabled'] ? 'rules_disable' : 'rules_enable')) ?>
-			<?= $post('delete', gp_t('rules_delete'), '', gp_t('rules_delete_confirm'), '', 'gp-btn-danger btn-danger') ?>
+			<?= $post('delete', gp_t('rules_delete'), '', gp_t('rules_delete_confirm'), '', 'gp-btn-danger btn-outline-danger') ?>
 			<span class="gp-rcard-order"><span class="gp-help"><?= gp_e(gp_t('rules_c_pri')) ?> <span class="gp-mono"><?= gp_e((string)$r['priority']) ?></span></span>
 				<?= $post('move', "\u{2191}", '<input type="hidden" name="dir" value="up">', '', gp_t('rules_c_pri') . ' ' . "\u{2191}") ?>
 				<?= $post('move', "\u{2193}", '<input type="hidden" name="dir" value="down">', '', gp_t('rules_c_pri') . ' ' . "\u{2193}") ?></span>

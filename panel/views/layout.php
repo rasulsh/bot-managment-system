@@ -72,6 +72,14 @@ if (!empty($user)) {
 	}
 }
 $gp_icon = function ($name) { return '<i class="bi ' . gp_e($name) . ' gp-nav-icon" aria-hidden="true"></i>'; };
+// The view first, before the shell (2026.12.17): it draws the messages of its own sections (gp_msg), and a page under another one (a rule,
+// a list, a job) hands its breadcrumbs to the header, which shows the whole trail (gp_page_header with 'crumbs'): one breadcrumb, as in Metis.
+$GLOBALS['gp_crumbs_in_header'] = !$gp_bare && $gp_here !== null;
+$GLOBALS['gp_page_crumbs'] = array();
+ob_start();
+require $view_file;
+$gp_view_html = ob_get_clean();
+$GLOBALS['gp_crumbs_in_header'] = false;
 ?>
 <?php if (!$gp_bare): ?>
 <div class="admin-wrapper gp-shell" id="admin-wrapper">
@@ -95,7 +103,11 @@ $gp_icon = function ($name) { return '<i class="bi ' . gp_e($name) . ' gp-nav-ic
 					<?php if ($gp_here !== null): ?>
 					<nav aria-label="<?= gp_e(gp_t('crumbs_label')) ?>"><ol class="breadcrumb mb-0" data-header-crumb>
 						<li class="breadcrumb-item"><?= gp_e(gp_t($gp_here[0])) ?></li>
+						<?php if (!empty($GLOBALS['gp_page_crumbs'])): $gp_cl = count($GLOBALS['gp_page_crumbs']) - 1; foreach (array_values($GLOBALS['gp_page_crumbs']) as $gp_ci => $gp_c): ?>
+						<li class="breadcrumb-item<?= $gp_ci === $gp_cl ? ' active' : '' ?>"<?= $gp_ci === $gp_cl ? ' aria-current="page"' : '' ?>><?php if ($gp_ci !== $gp_cl && !empty($gp_c[1])): ?><a href="<?= gp_e((string)$gp_c[1]) ?>"><?= gp_e((string)$gp_c[0]) ?></a><?php else: ?><?= gp_e((string)$gp_c[0]) ?><?php endif; ?></li>
+						<?php endforeach; else: ?>
 						<li class="breadcrumb-item active"><?= gp_e(gp_t($gp_here[1])) ?></li>
+						<?php endif; ?>
 					</ol></nav>
 					<?php endif; ?>
 				</div>
@@ -167,9 +179,6 @@ $gp_icon = function ($name) { return '<i class="bi ' . gp_e($name) . ' gp-nav-ic
 		// The view first: it draws the messages of its own sections (gp_msg). What is left (no section, or a section this page
 		// does not show) is drawn here at the top, so a message is never lost. A page drawn without the sidebar (sign-in, the error pages)
 		// places them itself with the marker <!--gp-msg-top-->.
-		ob_start();
-		require $view_file;
-		$gp_view_html = ob_get_clean();
 		$gp_top = '';
 		foreach (($flash ?? array()) as $gp_m) {
 			if (!empty($gp_m['section']) && !empty($GLOBALS['gp_msg_drawn'][$gp_m['section']])) { continue; }

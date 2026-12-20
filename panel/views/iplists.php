@@ -34,8 +34,8 @@ if ($form !== null) {
 	$ipl_open = 'entries';
 }
 echo $ipl_obj !== ''
-	? gp_page_header($ipl_obj, array('crumbs' => array(array(gp_t('ipl_title'), 'index.php?r=iplists'), array($ipl_obj, '')), 'sub' => gp_t('ipl_sub')))
-	: gp_page_header(gp_t('ipl_title'), array('sub' => gp_t('ipl_sub')));
+	? gp_page_header($ipl_obj, array('crumbs' => array(array(gp_t('ipl_title'), 'index.php?r=iplists'), array($ipl_obj, '')), 'sub' => gp_t('ipl_sub'), 'about' => gp_t('ipl_precedence')))
+	: gp_page_header(gp_t('ipl_title'), array('sub' => gp_t('ipl_sub'), 'about' => gp_t('ipl_precedence')));
 ?>
 
 <?php if ($state['state'] === 'invalid'): ?><div class="gp-note gp-note-strong alert alert-warning" role="alert"><?= gp_e(gp_t('ipl_file_invalid')) ?></div><?php endif; ?>
@@ -45,7 +45,6 @@ echo $ipl_obj !== ''
 <?php foreach ($warnings as $w): ?>
 <div class="gp-note gp-note-strong alert alert-warning" role="alert"><strong><?= gp_e(gp_t('ipl_w_' . $w[0])) ?></strong><?= $w[1] !== '' ? ' <span class="gp-mono gp-ltr">' . gp_e($w[1]) . '</span>' : '' ?></div>
 <?php endforeach; ?>
-<div class="gp-note alert alert-secondary"><?= gp_e(gp_t('ipl_precedence')) ?></div>
 
 <?php
 $it = array('lists' => gp_t('ipl_tab_lists'), 'editor' => gp_t('ipl_tab_editor'), 'entries' => gp_t('ipl_tab_entries'), 'feeds' => gp_t('ipl_tab_feeds'), 'tester' => gp_t('ipl_tab_tester'), 'compile' => gp_t('ipl_tab_compile'));

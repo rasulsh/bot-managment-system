@@ -361,9 +361,11 @@ function gp_button($label, $kind = 'secondary', array $opt = array()) {
 	foreach ((isset($opt['attrs']) && is_array($opt['attrs']) ? $opt['attrs'] : array()) as $k => $v) {
 		if (preg_match('/^[a-z][a-z0-9-]*$/', (string)$k)) { $a .= ' ' . $k . '="' . gp_e((string)$v) . '"'; }
 	}
-	if (isset($opt['href'])) { return '<a class="' . $c . '" href="' . gp_e((string)$opt['href']) . '"' . $a . '>' . gp_e($label) . '</a>'; }
+	// icon: a Bootstrap Icon before the label (Metis page actions: "+ Add User"); decorative, the label stays the name.
+	$ic = !empty($opt['icon']) && preg_match('/^bi-[a-z0-9-]+$/', (string)$opt['icon']) ? '<i class="bi ' . $opt['icon'] . ' me-1" aria-hidden="true"></i>' : '';
+	if (isset($opt['href'])) { return '<a class="' . $c . '" href="' . gp_e((string)$opt['href']) . '"' . $a . '>' . $ic . gp_e($label) . '</a>'; }
 	$type = (isset($opt['type']) && $opt['type'] === 'button') ? 'button' : 'submit';
-	return '<button class="' . $c . '" type="' . $type . '"' . $a . '>' . gp_e($label) . '</button>';
+	return '<button class="' . $c . '" type="' . $type . '"' . $a . '>' . $ic . gp_e($label) . '</button>';
 }
 
 // A message box. $kind: ok | warn | error | info. Errors are role=alert (read out at once), the others role=status.
@@ -403,10 +405,24 @@ function gp_breadcrumbs(array $items) {
 //   row under the title, e.g. the message of a header action), about (plain text) / about_html (markup): the collapsed explanation,
 //   id, class
 function gp_page_header($title, array $opt = array()) {
+	// Inside the panel's layout the trail goes to the header's breadcrumb (layout.php); a page drawn alone keeps it above its title.
+	if (!empty($opt['crumbs']) && !empty($GLOBALS['gp_crumbs_in_header']) && count($opt['crumbs']) >= 2) { $GLOBALS['gp_page_crumbs'] = $opt['crumbs']; }
 	$h = '<header class="gp-phead mb-4' . (!empty($opt['class']) ? ' ' . gp_e($opt['class']) : '') . '"' . (!empty($opt['id']) ? ' id="' . gp_e($opt['id']) . '"' : '') . ' data-page-header>'
-		. (!empty($opt['crumbs']) ? gp_breadcrumbs($opt['crumbs']) : '')
+		. (!empty($opt['crumbs']) && empty($GLOBALS['gp_crumbs_in_header']) ? gp_breadcrumbs($opt['crumbs']) : '')
 		. '<div class="gp-phead-row d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3">'
 		. '<div class="gp-phead-text"><h1 class="gp-page-title h3 mb-0">' . gp_e($title) . '</h1>';
+	// A long subtitle (over 120 characters, ui-audit "content above the fold", 2026.12.17): its first sentence stays under the title as
+	// the one-line subtitle, the rest opens first in "About this page" (collapsed). The text itself is not changed.
+	if (!empty($opt['sub']) && empty($opt['no_split'])) {
+		$s = (string)$opt['sub'];
+		$len = function_exists('mb_strlen') ? mb_strlen($s, 'UTF-8') : strlen($s);
+		$cut = $len > 120 ? strpos($s, '. ', 30) : false;
+		if ($cut !== false && $cut < strlen($s) - 3) {
+			$opt['sub'] = substr($s, 0, $cut + 1) . (!empty($opt['sub_html']) ? ' ' : '');
+			$opt['about_html'] = '<p>' . gp_e(substr($s, $cut + 2)) . '</p>' . (!empty($opt['about']) ? '<p>' . gp_e($opt['about']) . '</p>' : '') . ($opt['about_html'] ?? '');
+			unset($opt['about']);
+		}
+	}
 	if (!empty($opt['sub']) || !empty($opt['sub_html'])) {
 		$h .= '<p class="gp-page-sub text-muted mb-0">' . (!empty($opt['sub']) ? gp_e($opt['sub']) : '') . (!empty($opt['sub_html']) ? $opt['sub_html'] : '') . '</p>';
 	}

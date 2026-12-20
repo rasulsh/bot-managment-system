@@ -14,7 +14,7 @@ foreach ($users as $u) { if ($u['role'] === 'admin' && $u['enabled']) { $admins+
 ?>
 
 <?= gp_page_header(gp_t('usr_title'), array('sub' => gp_t('usr_sub'),
-	'actions_html' => gp_button(gp_t('usr_new'), 'secondary', array('href' => '#users-create', 'attrs' => array('data-users' => 'new'))))) ?>
+	'actions_html' => gp_button(gp_t('usr_new'), 'secondary', array('href' => '#users-create', 'icon' => 'bi-person-plus', 'attrs' => array('data-users' => 'new'))))) ?>
 <?php if (!empty($state['readonly'])): ?><div class="gp-note gp-note-strong alert alert-warning" role="alert"><?= gp_e(gp_t('usr_err_readonly')) ?></div><?php endif; ?>
 
 <?php // UX-12: the filter only where it helps: above about ten users, or while a filter is set. ?>
@@ -26,7 +26,7 @@ foreach ($users as $u) { if ($u['role'] === 'admin' && $u['enabled']) { $admins+
 <?php endif; ?>
 
 <section class="gp-card card" id="users-list">
-	<div class="card-header"><h2 class="gp-card-title card-title"><?= gp_e(gp_t('usr_list')) ?> <span class="gp-card-sub"><?= gp_num(count($users)) ?> / <?= gp_num($all_count) ?></span></h2></div>
+	<div class="card-header"><h2 class="gp-card-title card-title"><span><i class="bi bi-people me-2 text-muted" aria-hidden="true"></i><?= gp_e(gp_t('usr_list')) ?></span> <span class="gp-card-sub badge rounded-pill bg-secondary-subtle text-secondary-emphasis"><?= gp_num(count($users)) ?> / <?= gp_num($all_count) ?></span></h2></div>
 	<div class="card-body">
 	<?= gp_msg('users-list') ?>
 	<?php if (!$users): ?><p class="gp-help"><?= gp_e(gp_t($filter ? 'flt_no_match' : 'no_results')) ?></p><?php else: ?>
@@ -83,20 +83,20 @@ foreach ($users as $u) { if ($u['role'] === 'admin' && $u['enabled']) { $admins+
 		</tbody>
 	</table></div>
 	<?php endif; ?>
-	<p class="gp-help"><?= gp_e(gp_t('usr_rules_help')) ?></p>
 	</div>
+	<div class="card-footer"><p class="gp-help mb-0"><?= gp_e(gp_t('usr_rules_help')) ?></p></div>
 </section>
 
 <section class="gp-card card" id="users-create">
-	<div class="card-header"><h2 class="gp-card-title card-title"><?= gp_e(gp_t('usr_create')) ?></h2></div>
+	<div class="card-header"><h2 class="gp-card-title card-title"><span><i class="bi bi-person-plus me-2 text-muted" aria-hidden="true"></i><?= gp_e(gp_t('usr_create')) ?></span></h2></div>
 	<div class="card-body">
-	<form method="post" action="index.php?r=users" class="gp-form" data-gp-form>
+	<form method="post" action="index.php?r=users" class="gp-form gp-form-grid" data-gp-form>
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 		<?php $gp_fid = gp_fid(); ob_start(); ?>
 			<input id="<?= gp_e($gp_fid) ?>" class="gp-input form-control" type="text" name="username" pattern="[A-Za-z0-9._-]{3,32}" required autocomplete="off" spellcheck="false" dir="ltr" value="<?= gp_e(isset($create['username']) ? (string)$create['username'] : '') ?>">
 		<?php $gp_ctl = ob_get_clean(); ?><?= gp_field($gp_fid, gp_t('usr_username'), $gp_ctl, array('tip' => 'usr_username')) ?>
 		<?php $gp_fid = gp_fid(); ob_start(); ?>
-			<select id="<?= gp_e($gp_fid) ?>" class="gp-input form-control" name="role">
+			<select id="<?= gp_e($gp_fid) ?>" class="gp-input form-select" name="role">
 				<?php foreach (array('operator', 'demo', 'admin') as $r): ?><option value="<?= gp_e($r) ?>"<?= isset($create['role']) && $create['role'] === $r ? ' selected' : '' ?>><?= gp_e(gp_users_role_label($r)) ?></option><?php endforeach; ?>
 			</select>
 		<?php $gp_ctl = ob_get_clean(); ?><?= gp_field($gp_fid, gp_t('usr_role'), $gp_ctl, array('tip' => 'usr_role')) ?>
@@ -110,7 +110,7 @@ foreach ($users as $u) { if ($u['role'] === 'admin' && $u['enabled']) { $admins+
 </section>
 
 <section class="gp-card card" id="users-unlock">
-	<div class="card-header"><h2 class="gp-card-title card-title"><?= gp_e(gp_t('usr_unlock_title')) ?></h2></div>
+	<div class="card-header"><h2 class="gp-card-title card-title"><span><i class="bi bi-unlock me-2 text-muted" aria-hidden="true"></i><?= gp_e(gp_t('usr_unlock_title')) ?></span></h2></div>
 	<div class="card-body">
 	<?php $lk = isset($locks) && is_array($locks) ? $locks : null; if ($lk): $lg = $lk['global']; ?>
 	<div class="gp-table-wrap table-responsive"><table class="gp-table table table-hover align-middle"><caption class="gp-help"><?= gp_e(gp_t('usr_locks_title')) ?><?= gp_tip('usr_locks') ?></caption><tbody>
@@ -122,7 +122,7 @@ foreach ($users as $u) { if ($u['role'] === 'admin' && $u['enabled']) { $admins+
 	</tbody></table></div>
 	<?php endif; ?>
 	<p class="gp-help"><?= gp_e(gp_t('usr_unlock_help')) ?></p>
-	<form method="post" action="index.php?r=users" class="gp-form">
+	<form method="post" action="index.php?r=users" class="gp-form gp-form-grid">
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 		<?php $gp_fid = gp_fid(); ob_start(); ?>
 			<input id="<?= gp_e($gp_fid) ?>" class="gp-input form-control" type="text" name="unlock_user" autocomplete="off" spellcheck="false" dir="ltr">
