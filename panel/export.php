@@ -14,10 +14,10 @@ if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 //      salt, the Redis password, the operator test key, the staff key, the panel's session secret and password hashes, every user's
 //      password hash, the cookies and the CSRF token of this request) and against 12-character pieces of the longer ones; a string that
 //      holds one becomes "[redacted]" as a whole (gp_export_scrub). URL parameters and headers that carry keys are redacted too.
-//   2. With "Mask IP addresses and device ids" (the default), no full IPv4 address, IPv6 address or device id is left: IPv4 keeps its first
-//      three octets (5.114.47.x), IPv6 its first three groups (2001:db8:1::x), a device id its first 6 characters and "…". AS numbers and
-//      countries are kept. Done by value over the whole document after the scrub (gp_export_mask_all), so a log value, an audit line or a
-//      setting cannot slip through by being in an unexpected place.
+//   2. With "Mask IP addresses and device ids" (the default), after the scrub: IPv4 keeps its first three octets (5.114.47.x), IPv6 its
+//      first three groups (2001:db8:1::x), a device id its first 6 characters and "…". AS numbers, countries and User-Agent strings are
+//      kept as they are. A field that holds an address or a device id is masked as a whole; in free text (a note, a path, an error) an
+//      address is masked unless it is right after "/" or a letter, so a browser version such as Chrome/130.0.0.1 stays (gp_export_mask_doc).
 
 define('GP_EXPORT_FORMAT', 1);
 define('GP_EXPORT_REDACTED', '[redacted]');
@@ -146,6 +146,22 @@ function gp_export_url($url) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------- masking
+//
+// By FIELD, not by value over the whole file: a User-Agent string is never touched, because its browser version (Chrome/130.0.0.1) has the
+// shape of an address and is exactly what a bot analysis reads. With the box on (gp_export_mask_doc):
+//   - a field that holds an address or a device id is masked as a whole: the keys ip, address and entry (an IP list entry, a CIDR), dev,
+//     device and identity (a temporary decision); the address and device top lists; the identity an override or label line of Change
+//     history names; an object key that is itself an address or a device id (a look-up key);
+//   - the User-Agent fields are left as they are: the keys ua, user_agent, user_agents, bot (a crawler name), known_bots and
+//     preview_bots, and the User-Agent top list;
+//   - every other string is free text (a note, a path, an error, a setting): an IPv4 address in it is masked only where it is NOT right
+//     after "/" or a letter, and an IPv6 address under the same rule. "Chrome/130.0.0.1", "v1.2.3.4" and "/files/1.2.3.4" stay; "from
+//     1.2.3.4", "ip=1.2.3.4" and "(1.2.3.4)" are masked. A device id is not looked for in free text: the guard's ids are 24 hex characters,
+//     like a database id in a path (/item/5f8d0d55b54764421b7156c9).
+
+function gp_export_ua_keys() { return array('ua', 'user_agent', 'user_agents', 'bot', 'known_bots', 'preview_bots'); }
+function gp_export_addr_keys() { return array('ip', 'address', 'entry'); }
+function gp_export_id_keys() { return array('dev', 'device', 'identity'); }
 
 function gp_export_mask_ipv4($ip) {
 	$p = explode('.', (string)$ip);
@@ -166,44 +182,97 @@ function gp_export_mask_dev($dev) {
 	return substr($dev, 0, max(1, min(6, intdiv(strlen($dev), 2)))) . '…';
 }
 
-// An identity (an address or a device id) masked.
+// A field that holds an address: the address, or address/prefix (an IP list entry, a CIDR), masked. Anything else in such a field has
+// every address masked wherever it stands, "/" or a letter before it or not: the field is known to hold addresses.
+function gp_export_mask_addr($v) {
+	$v = (string)$v;
+	$p = strpos($v, '/');
+	$a = $p === false ? $v : substr($v, 0, $p);
+	$len = $p === false ? '' : substr($v, $p);
+	if ($len === '' || preg_match('~^/[0-9]{1,3}$~', $len) === 1) {
+		if (filter_var($a, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false) { return gp_export_mask_ipv4($a) . $len; }
+		if (filter_var($a, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false) { return gp_export_mask_ipv6($a) . $len; }
+	}
+	return gp_export_mask_text($v, true);
+}
+
+// An identity (an address, a prefix or a device id) masked as a whole.
 function gp_export_mask_identity($id) {
 	$id = (string)$id;
-	if (filter_var($id, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false) { return gp_export_mask_ipv4($id); }
-	if (filter_var($id, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false) { return gp_export_mask_ipv6($id); }
+	if ($id === '') { return ''; }
+	$p = strpos($id, '/');
+	if (filter_var($p === false ? $id : substr($id, 0, $p), FILTER_VALIDATE_IP) !== false) { return gp_export_mask_addr($id); }
 	return gp_export_mask_dev($id);
 }
 
-// Every address and device id inside one string masked: dotted quads (not part of a longer dotted number), IPv6 addresses (checked by
-// PHP's own validator, so a time such as 12:30:45 or a reason code is left alone) and the guard's 24-hex-character device ids.
-function gp_export_mask_text($s) {
+// A look-up key: an object key that is an address, address/prefix or a guard device id (24 lowercase hex characters).
+function gp_export_is_identity($k) {
+	$k = (string)$k;
+	if (preg_match('/^[0-9a-f]{24}$/', $k) === 1) { return true; }
+	$p = strpos($k, '/');
+	return filter_var($p === false ? $k : substr($k, 0, $p), FILTER_VALIDATE_IP) !== false && ($p === false || preg_match('~^/[0-9]{1,3}$~', substr($k, $p)) === 1);
+}
+
+// Free text: every IPv4 address (not part of a longer dotted number) that is not right after "/" or a letter, and every IPv6 address
+// (checked by PHP's own validator, so a time such as 12:30:45 or a reason code is left alone) under the same rule. $anywhere: also after
+// "/" or a letter (for a field known to hold addresses).
+function gp_export_mask_text($s, $anywhere = false) {
 	$s = (string)$s;
 	$o = '(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])';
-	$s = preg_replace_callback('/(?<![0-9.])' . $o . '\.' . $o . '\.' . $o . '\.' . $o . '(?![0-9]|\.[0-9])/', function ($m) { return gp_export_mask_ipv4($m[0]); }, $s);
-	if (strpos($s, ':') !== false) {
-		$s = preg_replace_callback('/(?<![0-9A-Za-z:.])[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}(?![0-9A-Za-z:.])/', function ($m) {
+	$not4 = $anywhere ? '0-9.' : '0-9.\/A-Za-z';
+	$s = preg_replace_callback('/(?<![' . $not4 . '])' . $o . '\.' . $o . '\.' . $o . '\.' . $o . '(?![0-9]|\.[0-9])/', function ($m) { return gp_export_mask_ipv4($m[0]); }, $s);
+	if (strpos((string)$s, ':') !== false) {
+		$not6 = $anywhere ? '0-9A-Za-z:.' : '0-9A-Za-z:.\/';
+		$s = preg_replace_callback('/(?<![' . $not6 . '])[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}(?![0-9A-Za-z:.])/', function ($m) {
 			return (strlen($m[0]) >= 2 && filter_var($m[0], FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false) ? gp_export_mask_ipv6($m[0]) : $m[0];
-		}, $s);
+		}, (string)$s);
 	}
-	$s = preg_replace_callback('/(?<![0-9a-f])[0-9a-f]{24}(?![0-9a-f])/', function ($m) { return gp_export_mask_dev($m[0]); }, $s);
 	return (string)$s;
 }
 
-// Rule 2 over a whole document: every string, and every key, masked. Two keys that mask to the same text (two addresses of one /24) are
-// both kept: the second gets " (2)", the third " (3)" ...
-function gp_export_mask_all($doc) {
-	if (is_string($doc)) { return gp_export_mask_text($doc); }
+// Every field of a (part of the) document by its kind, as described at the top of this section. $key: the key the value sits under (a
+// list's items inherit the list's key, so "ip": ["1.2.3.4", ...] is an address list). Two keys that mask to the same text (two addresses
+// of one /24) are both kept: the second gets " (2)", the third " (3)" ...
+function gp_export_mask_all($doc, $key = null) {
+	if (is_string($key) && in_array($key, gp_export_ua_keys(), true)) { return $doc; }
+	if (is_string($doc)) {
+		if (is_string($key) && in_array($key, gp_export_addr_keys(), true)) { return gp_export_mask_addr($doc); }
+		if (is_string($key) && in_array($key, gp_export_id_keys(), true)) { return gp_export_mask_identity($doc); }
+		return gp_export_mask_text($doc);
+	}
 	if (!is_array($doc)) { return $doc; }
 	$out = array();
 	foreach ($doc as $k => $v) {
+		$mk = $k;
 		if (is_string($k)) {
-			$mk = gp_export_mask_text($k);
+			$mk = gp_export_is_identity($k) ? gp_export_mask_identity($k) : gp_export_mask_text($k);
 			for ($n = 2, $base = $mk; array_key_exists($mk, $out); $n++) { $mk = $base . ' (' . $n . ')'; }
-			$k = $mk;
 		}
-		$out[$k] = gp_export_mask_all($v);
+		$out[$mk] = gp_export_mask_all($v, is_string($k) ? $k : $key);
 	}
 	return $out;
+}
+
+// The whole document masked. The fields that hold an address or a device id under a general name are masked by place first (the "value"
+// of the address and device top lists, the "key" of an override or label line of Change history); the User-Agent top list is set aside
+// and put back untouched; then every field by its kind (gp_export_mask_all).
+function gp_export_mask_doc(array $doc) {
+	$tl = (isset($doc['reports']['top_lists']) && is_array($doc['reports']['top_lists'])) ? $doc['reports']['top_lists'] : null;
+	if ($tl !== null) {
+		foreach (array('ips', 'devices') as $list) {
+			foreach ((isset($tl[$list]) && is_array($tl[$list]) ? $tl[$list] : array()) as $i => $r) {
+				if (is_array($r) && isset($r['value'])) { $doc['reports']['top_lists'][$list][$i]['value'] = $list === 'ips' ? gp_export_mask_addr($r['value']) : gp_export_mask_dev($r['value']); }
+			}
+		}
+	}
+	foreach ((isset($doc['changes']) && is_array($doc['changes']) ? $doc['changes'] : array()) as $i => $c) {
+		$ev = is_array($c) ? (string)($c['event'] ?? '') : '';
+		if (isset($c['key']) && is_string($c['key']) && (strncmp($ev, 'override_', 9) === 0 || strncmp($ev, 'label_', 6) === 0)) { $doc['changes'][$i]['key'] = gp_export_mask_identity($c['key']); }
+	}
+	$uas = ($tl !== null && array_key_exists('user_agents', $tl)) ? $tl['user_agents'] : null;
+	$doc = gp_export_mask_all($doc);
+	if ($uas !== null) { $doc['reports']['top_lists']['user_agents'] = $uas; }
+	return $doc;
 }
 
 // ---------------------------------------------------------------------------------------------------------------- settings
@@ -721,7 +790,7 @@ function gp_export_build(array $opt = array()) {
 			'about' => array(
 				'This file is a snapshot of one Bot Guard install at generated_at; nothing in it updates.',
 				'Secrets are never included: the token secret, the holdout salt, the Redis password, the operator test key, the staff bypass key, passwords and their hashes, session ids, cookie values and API keys are replaced by "[redacted]".',
-				$masked ? 'IP addresses and device ids are masked: IPv4 keeps three octets (a.b.c.x), IPv6 three groups (a:b:c::x), a device id its first 6 characters. AS numbers and countries are not masked.'
+				$masked ? 'IP addresses and device ids are masked: IPv4 keeps three octets (a.b.c.x), IPv6 three groups (a:b:c::x), a device id its first 6 characters. A field that holds an address or a device id is masked as a whole; in free text an address is masked unless it follows "/" or a letter. User-Agent strings, AS numbers and countries are not masked.'
 					: 'IP addresses and device ids are NOT masked in this file.',
 				'settings: every setting with its effective value and its source (default, config_file = guard/config.php, panel = Settings / Config file), the rules, IP lists, auto-updated lists, temporary decisions and the lists the guard never checks.',
 				'reports: the Dashboard numbers from the analyzer snapshot; each section has its own "window" field (the snapshot keeps 7 days only for the per-hour series, the totals and the rule / list hits).',
@@ -735,17 +804,7 @@ function gp_export_build(array $opt = array()) {
 		'changes' => gp_export_changes(),
 	);
 	$doc = gp_export_scrub($doc, gp_export_needles(gp_export_secret_values()));
-	if ($masked) {
-		// The device ids the document names as such (a top-list entry, a temporary decision, the identity of an override or label in the
-		// Change history) are masked by place first, whatever their form; then every string by value.
-		foreach ($doc['reports']['top_lists']['devices'] as $i => $r) { $doc['reports']['top_lists']['devices'][$i]['value'] = gp_export_mask_dev($r['value']); }
-		foreach ($doc['settings']['temporary_decisions']['decisions'] as $i => $d) { $doc['settings']['temporary_decisions']['decisions'][$i]['identity'] = gp_export_mask_identity($d['identity']); }
-		foreach ($doc['changes'] as $i => $c) {
-			$ev = (string)($c['event'] ?? '');
-			if (isset($c['key']) && is_string($c['key']) && (strncmp($ev, 'override_', 9) === 0 || strncmp($ev, 'label_', 6) === 0)) { $doc['changes'][$i]['key'] = gp_export_mask_identity($c['key']); }
-		}
-		$doc = gp_export_mask_all($doc);
-	}
+	if ($masked) { $doc = gp_export_mask_doc($doc); }
 	return $doc;
 }
 

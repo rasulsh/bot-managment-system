@@ -5,9 +5,11 @@
 //
 // Run by scripts/panel-layout-test.sh against its throw-away panel (and its snapshot). Checks:
 //   * the page: Export under SYSTEM in the side menu, the description, 24 h checked, the mask box checked, one Export button;
-//   * clicking Export downloads bot-guard-export-YYYYMMDD-HHMM.json: valid JSON with every top-level key, masked by default (no full
-//     IPv4 address), and the button is usable again at once (the form is not locked by the submit guard);
-//   * 7 days with the box cleared: an unmasked file of the 7-day window with the full addresses;
+//   * clicking Export downloads bot-guard-export-YYYYMMDD-HHMM.json: valid JSON with every top-level key, masked by default (outside the
+//     User-Agent fields, no full IPv4 address except right after "/" or a letter, as in Chrome/130.0.0.1), and the button is usable again
+//     at once (the form is not locked by the submit guard);
+//   * 7 days with the box cleared: an unmasked file of the 7-day window with the full addresses, and the same User-Agents as the masked
+//     file (masking never touches a User-Agent);
 //   * a POST without the CSRF token, or with a wrong one, gets the page with the error and no file;
 //   * the operator: no Export in the menu, 403 for the page and for the POST (with the operator's own valid token);
 //   * every export is in Change history ("Export downloaded", the window, masked yes / no);
@@ -20,6 +22,16 @@ if (!BASE || !USER || !PASS) { console.error('Usage: node panel-export-test.js B
 const ROOT = BASE.replace(/\/$/, '') + '/' + (PANEL || '/panel').replace(/^\/|\/$/g, '') + '/index.php';
 const KEYS = ['meta', 'settings', 'reports', 'models', 'system', 'changes'];
 const IPV4 = /(?<![0-9.])(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}(?![0-9]|\.\d)/g;
+// The full IPv4 addresses a masked file may not hold: outside the User-Agent fields (never masked), any not right after "/" or a letter.
+const UA_KEYS = new Set(['ua', 'user_agent', 'user_agents', 'bot', 'known_bots', 'preview_bots']);
+function looseIpv4(doc) {
+	const strip = (d) => Array.isArray(d) ? d.map(strip)
+		: (d && typeof d === 'object') ? Object.fromEntries(Object.entries(d).map(([k, v]) => [k, UA_KEYS.has(k) ? '' : strip(v)])) : d;
+	const rest = strip(doc);
+	if (rest.reports && rest.reports.top_lists) { rest.reports.top_lists.user_agents = []; }
+	const t = JSON.stringify(rest);
+	return [...t.matchAll(IPV4)].filter((m) => !/[\/A-Za-z]/.test(t[m.index - 1] || '')).map((m) => m[0]);
+}
 let failed = 0;
 const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } else { failed++; console.log('FAIL  ' + name + (extra ? ' (' + extra + ')' : '')); } };
 
@@ -69,8 +81,8 @@ const download = async (page) => {
 		const a = await download(page);
 		check('Export downloads bot-guard-export-YYYYMMDD-HHMM.json', /^bot-guard-export-\d{8}-\d{4}\.json$/.test(a.name), a.name);
 		check('the file is valid JSON with every top-level key', a.json !== null && JSON.stringify(Object.keys(a.json)) === JSON.stringify(KEYS), a.json ? Object.keys(a.json).join(',') : 'not JSON');
-		const ips = (a.text.match(IPV4) || []);
-		check('by default the file is masked (24 h, masked: true) and holds no full IPv4 address', a.json && a.json.meta.window === '24h' && a.json.meta.masked === true && ips.length === 0
+		const ips = a.json ? looseIpv4(a.json) : ['not JSON'];
+		check('by default the file is masked (24 h, masked: true) and holds no full IPv4 address outside the User-Agents (none not after "/" or a letter)', a.json && a.json.meta.window === '24h' && a.json.meta.masked === true && ips.length === 0
 			&& a.text.indexOf('203.0.113.x') >= 0, ips.slice(0, 5).join(' '));
 		check('the file holds the settings and the snapshot\'s reports', a.json && a.json.settings.values.secret.value === '[redacted]' && a.json.reports.snapshot.available === true
 			&& a.json.reports.top_lists.ips.length > 0 && a.json.settings.rules.count >= 1);
@@ -82,6 +94,8 @@ const download = async (page) => {
 		const b = await download(page);
 		check('7 days, box cleared: an unmasked file of the 7-day window with the full addresses', b.json && b.json.meta.window === '7d' && b.json.meta.masked === false
 			&& b.json.reports.per_hour.window === '7d' && b.json.reports.per_hour.hours.length > 24 && /"203\.0\.113\.5"/.test(b.text), b.json ? JSON.stringify(b.json.meta) : 'not JSON');
+		check('masking leaves the User-Agents as they are: the same User-Agent top list in the masked and the unmasked file', a.json && b.json
+			&& a.json.reports.top_lists.user_agents.length > 0 && JSON.stringify(a.json.reports.top_lists.user_agents) === JSON.stringify(b.json.reports.top_lists.user_agents));
 
 		// No CSRF token, and a wrong one: the page with the error, no file.
 		for (const [label, form] of [['without the CSRF token', { window: '24h', mask: '1' }], ['with a wrong CSRF token', { csrf: 'x'.repeat(64), window: '24h', mask: '1' }]]) {

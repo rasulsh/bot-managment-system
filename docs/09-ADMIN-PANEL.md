@@ -740,19 +740,30 @@ that holds one of them, or any 12-character piece of one of 16 characters or mor
 URL or text parameter whose name says key, token, secret, password, signature or session (`?api_key=...`, `token=...`), a `Bearer` /
 `Basic` value and a written-out key header (`X-Api-Key: ...`) are redacted in place. A user name and password in a URL are dropped.
 
-**Masking.** With the box on, after the secret check, every string and key is masked by value: an IPv4 address keeps three octets
-(`5.114.47.x`, also inside a path or a CIDR: `203.0.113.x/24`), an IPv6 address its first three groups (`2001:db8:5::x`), a device id
-its first 6 characters (`a1b2c3…`). The device ids in the top list, the temporary decisions and the Change history lines of overrides
-and labels are masked by place whatever their form. AS numbers and countries are kept. A User-Agent version written as four numbers
-reads like an address and is masked too (`Chrome/130.0.0.x`).
+**Masking.** With the box on, after the secret check, by field (`gp_export_mask_doc`). An IPv4 address keeps three octets
+(`5.114.47.x`), an IPv6 address its first three groups (`2001:db8:5::x`), a device id its first 6 characters (`a1b2c3…`). AS numbers
+and countries are kept.
+
+* **Fields that hold an address or a device id** are masked as a whole: `ip`, `address`, an IP list `entry` (a CIDR keeps its prefix:
+  `203.0.113.x/24`), `dev`, `device`, `identity` (a temporary decision), the address and device top lists, the identity an override or
+  label line of Change history names, and an object key that is itself an address or a device id (a look-up key).
+* **User-Agent strings are never changed:** `ua`, `user_agent`, `user_agents`, the User-Agent top list, a rule's User-Agent condition
+  and the crawler names (`bot`, `known_bots`, `preview_bots`). A browser version such as `Chrome/130.0.0.1` has the shape of an address
+  and is exactly what a bot analysis reads.
+* **Every other string is free text** (a rule note, a path, an error, a setting): an IPv4 address in it is masked only where it is
+  **not** right after `/` or a letter, and an IPv6 address under the same rule. `from 203.0.113.9`, `?ref=203.0.113.9` and
+  `(203.0.113.9)` become `203.0.113.x`; `Chrome/130.0.0.1`, `v1.2.3.4` and `/files/1.2.3.4` stay. Free text is not searched for device
+  ids: 24 hex characters in a path are usually a database id (`/item/5f8d0d55b54764421b7156c9`).
 
 **Tests.** `php scripts/export-selftest.php` builds a test install with known secrets placed where a careless export would copy them
 (the settings, a rule note, `guard-errors.log`, a job's error, the Change history, a feed URL) and checks: valid JSON with every top-level
-key; no secret value, and no 12-character piece of one, in the masked or the unmasked file; no full IPv4 / IPv6 address and no full device
-id in the masked file, all of them in the unmasked one; AS numbers and countries kept; the sections' contents and windows; the Change
-history line; admin only. `scripts/panel-export-test.js` (run by `scripts/panel-layout-test.sh`) clicks Export in Chromium and reads the
-downloaded file (masked 24 h, then unmasked 7 d), posts without a CSRF token and with a wrong one (refused, no file), checks the operator
-gets 403 for the page and for the POST, and finds both exports in Change history.
+key; no secret value, and no 12-character piece of one, in the masked or the unmasked file; none of the install's addresses and device ids
+in the masked file, all of them in the unmasked one; outside the User-Agent fields, no full IPv4 address in the masked file that is not
+right after `/` or a letter; `Chrome/130.0.0.1` unchanged in a User-Agent while the same visitor's address is masked; an address inside a
+rule note masked, a version in the same note not; a database id in a path kept; AS numbers and countries kept; the sections' contents and
+windows; the Change history line; admin only. `scripts/panel-export-test.js` (run by `scripts/panel-layout-test.sh`) clicks Export in
+Chromium and reads the downloaded file (masked 24 h, then unmasked 7 d, with the same User-Agents), posts without a CSRF token and with a
+wrong one (refused, no file), checks the operator gets 403 for the page and for the POST, and finds both exports in Change history.
 
 ## Testing
 

@@ -1,8 +1,10 @@
 <?php
 // Self-test of System -> Export (panel/export.php): the file is valid JSON with every top-level key; no secret value of the install
 // appears in it, not even in part (the test install plants each one where a careless export would copy it: the settings, a rule note,
-// guard-errors.log, a job's error, the Change history); the masked file has no full IPv4 / IPv6 address and no full device id while
-// the unmasked file has them; AS numbers and countries stay; the 7-day window; the Change history line; the route is admin only.
+// guard-errors.log, a job's error, the Change history); the masked file has none of the install's addresses and device ids while the
+// unmasked file has them; masking is by field: a User-Agent (Chrome/130.0.0.1) is never changed, the same visitor's address is, and an
+// address in free text (a rule note) is unless it follows "/" or a letter; AS numbers and countries stay; the 7-day window; the Change
+// history line; the route is admin only.
 //   php scripts/export-selftest.php
 // The HTTP side (403 for a non-administrator, a POST without the CSRF token refused, the download in a real browser) is in
 // scripts/panel-export-test.js, run by scripts/panel-layout-test.sh.
@@ -35,6 +37,15 @@ $BEARER = 'bearer-tok-Mn3Bv5Cx7Zl9';
 // The addresses and devices of the fixture traffic.
 $IP1 = '203.0.113.77'; $IP2 = '198.51.100.23'; $IP3 = '192.0.2.144'; $IP6 = '2001:db8:5:6::7';
 $DEV1 = 'a1b2c3d4e5f6a7b8c9d0e1f2'; $DEV2 = '0f1e2d3c4b5a69788796a5b4';
+// User-Agents that read like an address: a browser version with four numbers after "/", and one after a space. Never masked.
+$UA_CHROME = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.1 Safari/537.36';
+$UA_PROBE = 'Uptime-Probe 1.2.0.9 (+https://probe.example.com)';
+$UA_RULE = 'ScanBot 10.1.2.3';
+// A rule note with addresses in free text (after a space, after "=", an IPv6) and two versions that are not addresses.
+$NOTE_IN = 'Flood from 203.0.113.9 (ref=198.51.100.7) and 2001:db8:7::9; not Chrome/130.0.0.1 or v1.2.3.4';
+$NOTE_OUT = 'Flood from 203.0.113.x (ref=198.51.100.x) and 2001:db8:7::x; not Chrome/130.0.0.1 or v1.2.3.4';
+// A database id in a path: 24 hex characters like a device id, but free text.
+$PATH_OID = '/item/5f8d0d55b54764421b7156c9';
 
 $cfg_file = $dir . '/config.php';
 file_put_contents($cfg_file, "<?php if (!defined('GV_BOOT')) { exit; }\n\$c = require " . var_export($ROOT . '/scripts/config.dev.php', true) . ";\n"
@@ -75,10 +86,10 @@ function t_ok($name, $cond) { global $PASS, $FAIL; if ($cond) { $PASS++; echo "P
 // ---------------------------------------------------------------- the fixture install
 // Rules: one in Test mode whose note quotes part of the staff key (a careless note), one active.
 $rw = gp_rules_write(array(
-	array('id' => 'r1exp01', 'name' => 'Scripts', 'enabled' => true, 'mode' => 'monitor', 'action' => 'block', 'priority' => 10, 'ua' => array('op' => 'include', 'type' => 'contains', 'values' => array('curl')),
+	array('id' => 'r1exp01', 'name' => 'Scripts', 'enabled' => true, 'mode' => 'monitor', 'action' => 'block', 'priority' => 10, 'ua' => array('op' => 'include', 'type' => 'contains', 'values' => array('curl', $UA_RULE)),
 		'note' => 'staff cookie key starts ' . substr($STAFF, 0, 20), 'created_by' => 'admin', 'created_at' => $now - 3600, 'updated_at' => $now - 3600),
 	array('id' => 'r2exp02', 'name' => 'Login flood', 'enabled' => true, 'mode' => 'enforce', 'action' => 'challenge', 'priority' => 20, 'path' => array('op' => 'include', 'type' => 'prefix', 'values' => array('/login')),
-		'created_by' => 'admin', 'created_at' => $now - 7200, 'updated_at' => $now - 7200)));
+		'note' => $NOTE_IN, 'created_by' => 'admin', 'created_at' => $now - 7200, 'updated_at' => $now - 7200)));
 t_ok('fixture: two rules written', $rw[0] === true);
 // IP lists: a small block list (its entries are in the file), a large allow list (only the count).
 $lists = array(
@@ -131,7 +142,7 @@ $snap = array('generated_at' => $now - 120, 'tz' => array('name' => 'UTC', 'offs
 	'rules' => array('r1exp01' => array('h24' => 90, 'd7' => 400, 'last' => $now - 300), 'r2exp02' => array('h24' => 30, 'd7' => 150, 'last' => $now - 900)),
 	'iplists' => array('block:hosting' => array('h24' => 12, 'd7' => 60, 'last' => $now - 400)),
 	'identify' => array('ip' => $IP2, 'n' => 300, 'first' => $now - 7200, 'last' => $now - 60, 'cc' => 'IR', 'asn' => 44244,
-		'uas' => array(array('Mozilla/5.0 (X11; Linux x86_64) Chrome/130.0.0.0 Safari/537.36', 280)), 'paths' => array(array('/shop/item-1', 120))),
+		'uas' => array(array($UA_CHROME, 280)), 'paths' => array(array('/shop/item-1', 120))),
 	'monitor' => array('v' => 1, 'hidden' => 40, 'by' => array('panel' => 30, 'server' => 10), 'select' => array('panel', 'server'), 'window_h' => 24),
 	'bot_verify' => array('verified' => 4, 'flagged' => 1, 'unknown' => 3, 'skipped' => 0, 'candidates' => 8),
 	'models' => array('ml' => array('live' => null, 'candidate' => null),
@@ -146,8 +157,8 @@ $snap = array('generated_at' => $now - 120, 'tz' => array('name' => 'UTC', 'offs
 		'funnel' => array('js' => array('served' => 200, 'solved' => 150, 'passed' => 140, 'failed' => 20, 'median_s' => 2.5), 'captcha' => array('served' => 40, 'solved' => 30, 'passed' => 28, 'failed' => 8, 'median_s' => 9)),
 		'readiness' => array('rules' => array('r1exp01' => array('h24' => 90, 'd7' => 400, 'ips' => 50, 'devs' => 30, 'tok' => 1.5)), 'lists' => array('block:hosting' => array('h24' => 12, 'd7' => 60, 'ips' => 3, 'devs' => 2, 'tok' => 0.0))),
 		'top' => array('ips' => array($row($IP1, 500), $row($IP6, 200), $row($IP3, 90)), 'devices' => array($row($DEV1, 300), $row($DEV2, 120)),
-			'uas' => array($row('curl/8.4.0', 400), $row('Mozilla/5.0 (X11; Linux x86_64) Chrome/130.0.0.0 Safari/537.36', 1200)),
-			'paths' => array($row('/shop/item-1?ref=' . $IP1, 300), $row('/login', 200)), 'countries' => array($row('IR', 1500), $row('US', 400)),
+			'uas' => array($row('curl/8.4.0', 400), $row($UA_CHROME, 1200), $row($UA_PROBE, 60)),
+			'paths' => array($row('/shop/item-1?ref=' . $IP1, 300), $row('/login', 200), $row($PATH_OID, 50)), 'countries' => array($row('IR', 1500), $row('US', 400)),
 			'asns' => array($row(44244, 1200), $row(24940, 400))),
 		'families' => array(array('curl', 400, 100, 250, 50, 12, 24940, 'curl/'))));
 file_put_contents($dir . '/an/analyzer/snapshot.json', json_encode($snap));
@@ -216,25 +227,61 @@ t_ok('the secret list includes this install\'s values and leaves out placeholder
 $rx4 = '/(?<![0-9.])(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}(?![0-9]|\.\d)/';
 $rxdev = '/(?<![0-9a-f])[0-9a-f]{24}(?![0-9a-f])/';
 $v6 = function ($json) { $n = 0; preg_match_all('/[0-9A-Fa-f:]*:[0-9A-Fa-f:]*:[0-9A-Fa-f:.]*/', $json, $mm); foreach ($mm[0] as $c) { $c = rtrim($c, ':'); if (strlen($c) > 2 && filter_var($c, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false && substr($c, -2) !== '::') { $n++; } } return $n; };
-preg_match_all($rx4, $m_json, $m4);
+// Outside the User-Agent fields (left as they are, whatever they hold), every IPv4 still in the file must follow "/" or a letter.
+$no_ua = function ($d) use (&$no_ua) {
+	if (!is_array($d)) { return $d; }
+	foreach ($d as $k => $v) { $d[$k] = (is_string($k) && in_array($k, gp_export_ua_keys(), true)) ? '(User-Agent field)' : $no_ua($v); }
+	return $d;
+};
+$m_rest = $m; $m_rest['reports']['top_lists']['user_agents'] = array();
+$m_rest_json = gp_export_json($no_ua($m_rest));
+preg_match_all($rx4, $m_rest_json, $m4, PREG_OFFSET_CAPTURE);
+$left4 = array();
+foreach ($m4[0] as $hit) { if (!preg_match('~[/A-Za-z]~', substr($m_rest_json, $hit[1] - 1, 1))) { $left4[] = $hit[0]; } }
+$has = function ($json, $v) { return preg_match('/(?<![0-9A-Za-z.:])' . preg_quote($v, '/') . '(?![0-9A-Za-z])/', $json) === 1; };
+$found = array_values(array_filter(array($IP1, $IP2, $IP3, '203.0.113.9', '198.51.100.7', $IP6, '2001:db8:7::9', $DEV1, $DEV2), function ($v) use ($has, $m_json) { return $has($m_json, $v); }));
+t_ok('masked: none of the install\'s addresses or device ids is in the file' . ($found ? ' (found ' . implode(', ', $found) . ')' : ''), $found === array());
+t_ok('masked: outside the User-Agent fields, every full IPv4 left in the file is right after "/" or a letter (a version such as Chrome/130.0.0.1 or v1.2.3.4)' . ($left4 ? ' (found ' . implode(', ', array_slice(array_unique($left4), 0, 5)) . ')' : ''),
+	$left4 === array() && count($m4[0]) > 0);
 preg_match_all($rxdev, $m_json, $md);
-t_ok('masked: no full IPv4 address anywhere in the file' . ($m4[0] ? ' (found ' . implode(', ', array_slice(array_unique($m4[0]), 0, 5)) . ')' : ''), $m4[0] === array());
-t_ok('masked: no full device id anywhere in the file' . ($md[0] ? ' (found ' . implode(', ', array_slice(array_unique($md[0]), 0, 5)) . ')' : ''), $md[0] === array());
+t_ok('masked: the only 24-hex value left is the database id in a path (free text is not searched for device ids)' . ($md[0] ? ' (' . implode(', ', array_slice(array_unique($md[0]), 0, 5)) . ')' : ''),
+	array_values(array_unique($md[0])) === array(substr($PATH_OID, 6)));
 t_ok('masked: no full IPv6 address', strpos($m_json, $IP6) === false && $v6($m_json) === 0);
 t_ok('masked: addresses keep three octets / three groups and devices their first 6 characters (5.114.47.x style; a1b2c3…)',
 	$m['reports']['top_lists']['ips'][0]['value'] === '203.0.113.x' && $m['reports']['top_lists']['ips'][1]['value'] === '2001:db8:5::x'
 	&& $m['reports']['top_lists']['devices'][0]['value'] === 'a1b2c3…' && $m['reports']['busiest_address']['address'] === '198.51.100.x'
 	&& $m['changes'][count($m['changes']) - 1]['key'] === 'a1b2c3…' && $m['changes'][count($m['changes']) - 1]['ip'] === '192.0.2.x'
 	&& $m['settings']['ip_lists']['lists'][0]['entries'][0]['entry'] === '203.0.113.x' && $m['reports']['top_lists']['paths'][0]['value'] === '/shop/item-1?ref=203.0.113.x');
+// The three cases of the masking rule (by field, not by value).
+$ua_m = array_column($m['reports']['top_lists']['user_agents'], 'value');
+t_ok('masked: a User-Agent is never changed: Chrome/130.0.0.1 in the busiest address\'s User-Agent and in the User-Agent top list, a version after a space, a rule\'s User-Agent condition',
+	$m['reports']['busiest_address']['user_agents'][0]['user_agent'] === $UA_CHROME && in_array($UA_CHROME, $ua_m, true) && in_array($UA_PROBE, $ua_m, true)
+	&& $m['reports']['top_lists']['user_agents'] === $u['reports']['top_lists']['user_agents'] && $m['settings']['rules']['rules'][0]['ua']['values'] === array('curl', $UA_RULE)
+	&& strpos($m_json, '"' . $UA_CHROME . '"') !== false);
+t_ok('masked: the same visitor\'s address is masked (198.51.100.23 -> 198.51.100.x) next to its unchanged Chrome/130.0.0.1 User-Agent',
+	$m['reports']['busiest_address']['address'] === '198.51.100.x' && $u['reports']['busiest_address']['address'] === $IP2 && $u['reports']['busiest_address']['user_agents'][0]['user_agent'] === $UA_CHROME);
+t_ok('masked: an address inside a rule note is masked (after a space, after "=", an IPv6); a version after "/" or a letter in the same note is not',
+	$m['settings']['rules']['rules'][1]['note'] === $NOTE_OUT && $u['settings']['rules']['rules'][1]['note'] === $NOTE_IN, $m['settings']['rules']['rules'][1]['note']);
+t_ok('masked: a database id in a path stays (24 hex characters in free text are not a device id)', in_array($PATH_OID, array_column($m['reports']['top_lists']['paths'], 'value'), true));
 t_ok('masked: AS numbers and countries are kept', strpos($m_json, '"AS44244"') !== false && $m['reports']['top_lists']['countries'][0]['value'] === 'IR'
 	&& $m['reports']['where_requests_come_from']['networks'][0]['asn'] === 'AS44244' && $m['reports']['busiest_address']['country'] === 'IR');
 preg_match_all($rx4, $u_json, $u4);
 t_ok('unmasked: the full addresses and device ids are there', in_array($IP1, $u4[0], true) && in_array($IP2, $u4[0], true) && strpos($u_json, $DEV1) !== false
 	&& strpos($u_json, $DEV2) !== false && strpos($u_json, '"' . $IP6 . '"') !== false && $u['reports']['top_lists']['devices'][0]['value'] === $DEV1);
-t_ok('mask helpers: IPv4, IPv6, device id; a time, an AS number and a version with three parts are left alone',
+t_ok('mask helpers: free text masks an IPv4 / IPv6 unless it follows "/" or a letter, and no device id; a time, an AS number and a version with three parts stay',
 	gp_export_mask_text('5.114.47.200') === '5.114.47.x' && gp_export_mask_text('from 2001:db8::1 at 12:30:45') === 'from 2001:db8:0::x at 12:30:45'
-	&& gp_export_mask_text('dev ' . $DEV2 . '.') === 'dev 0f1e2d….' && gp_export_mask_text('AS44244 v2026.12.15') === 'AS44244 v2026.12.15'
+	&& gp_export_mask_text('Chrome/130.0.0.1') === 'Chrome/130.0.0.1' && gp_export_mask_text('v1.2.3.4 and /files/1.2.3.4') === 'v1.2.3.4 and /files/1.2.3.4'
+	&& gp_export_mask_text('ip=1.2.3.4 (5.6.7.8), "9.9.9.9"') === 'ip=1.2.3.x (5.6.7.x), "9.9.9.x"' && gp_export_mask_text('/x/2001:db8::1') === '/x/2001:db8::1'
+	&& gp_export_mask_text('dev ' . $DEV2 . '.') === 'dev ' . $DEV2 . '.' && gp_export_mask_text('AS44244 v2026.12.15') === 'AS44244 v2026.12.15'
 	&& gp_export_mask_text('203.0.113.0/24') === '203.0.113.x/24' && gp_export_mask_dev('dev3') === 'de…');
+t_ok('mask helpers: an address field masks the address or address/prefix whatever is before it; an identity is an address or a device id',
+	gp_export_mask_addr('203.0.113.0/24') === '203.0.113.x/24' && gp_export_mask_addr('2001:db8:5:6::/64') === '2001:db8:5::x/64' && gp_export_mask_addr('via/198.51.100.4') === 'via/198.51.100.x'
+	&& gp_export_mask_identity('198.51.100.23') === '198.51.100.x' && gp_export_mask_identity($DEV2) === '0f1e2d…' && gp_export_mask_identity('') === '');
+t_ok('mask by field: a log row keeps its User-Agent and masks ip and dev; a path and a note follow the free-text rule; an address list; look-up keys',
+	gp_export_mask_all(array('rows' => array(array('ip' => '203.0.113.5', 'dev' => $DEV1, 'ua' => 'Probe 1.2.3.4 Chrome/130.0.0.1', 'p' => '/a?x=203.0.113.6', 'note' => 'v1.2.3.4 from 1.2.3.4')),
+		'ip' => array('192.0.2.1', '192.0.2.2'), 'user_agents' => array('X 10.0.0.1'), 'by_identity' => array('203.0.113.5' => 1, $DEV1 => 2, '203.0.113.0/24' => 3))) === array(
+		'rows' => array(array('ip' => '203.0.113.x', 'dev' => 'a1b2c3…', 'ua' => 'Probe 1.2.3.4 Chrome/130.0.0.1', 'p' => '/a?x=203.0.113.x', 'note' => 'v1.2.3.4 from 1.2.3.x')),
+		'ip' => array('192.0.2.x', '192.0.2.x'), 'user_agents' => array('X 10.0.0.1'), 'by_identity' => array('203.0.113.x' => 1, 'a1b2c3…' => 2, '203.0.113.x/24' => 3)));
 
 // ---------------------------------------------------------------- what the sections hold
 $s = $m['settings'];
@@ -264,7 +311,7 @@ t_ok('reports: totals and per hour over the window (24 buckets / 168 with 7 d), 
 t_ok('reports: headline, biggest bots, networks, funnel, top lists, reasons, rules by hits, ready to switch on, score, coverage, unverified, exclusions',
 	$r['headline']['kpi']['requests']['value'] === 2400 && $r['headline']['kpi']['requests']['change'] === '+20 %' && $r['biggest_bots']['bots'][0]['bot'] === 'curl'
 	&& $r['where_requests_come_from']['networks'][0]['people'] > 0 && $r['funnel']['browser_check']['solve_rate_pct'] === 75.0
-	&& count($r['top_lists']['user_agents']) === 2 && $r['score_reasons']['reasons'][0]['code'] === 'UA_SCRIPT' && $r['rules_by_hits']['rules'][0]['name'] === 'Scripts'
+	&& count($r['top_lists']['user_agents']) === 3 && $r['score_reasons']['reasons'][0]['code'] === 'UA_SCRIPT' && $r['rules_by_hits']['rules'][0]['name'] === 'Scripts'
 	&& $r['ready_to_switch_on']['items'][0]['id'] === 'r1exp01' && $r['ready_to_switch_on']['items'][0]['verdict'] === 'ready'
 	&& $r['score_distribution']['score']['60+'] === 80 && $r['signal_coverage']['signals']['rep']['pct'] === 40.0
 	&& $r['unverified_addresses']['count'] === 3 && $r['monitoring_exclusions']['hidden_requests'] === 40);

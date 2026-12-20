@@ -17,18 +17,24 @@ New page: **System -> Export** (administrators only). One click writes a JSON fi
   - `system`: background jobs, queue, crontab check, Redis (reachable, password on / off, circuit breaker), the guard's last error, log storage, GeoIP database ages, auto-updated lists that fail or wait, the permission scan, and the open alerts.
   - `changes`: the newest 100 Change history entries, each with an ISO time.
 - **Secrets, never even in part:** `secret`, `holdout_salt`, `redis.password` and `challenge.test_key` are `"[redacted]"` by name, with `set` true / false. Then every string of the document is checked against every secret value of the install: those four, the staff key, the panel's session secret, password hash and password, every user's password hash, and this request's cookies and CSRF token. A string that holds one, or any 12-character piece of one, becomes `"[redacted]"`. Key-like URL and text parameters (`api_key=`, `token=`, `password=` ...), `Bearer` / `Basic` values and written-out key headers are redacted in place.
-- **Masking** (the default): by value over the whole document, after the secret check. IPv4 keeps three octets (`5.114.47.x`, also inside a path or a CIDR), IPv6 three groups (`2001:db8:5::x`), a device id its first 6 characters (`a1b2c3…`). AS numbers and countries are kept. A four-number User-Agent version reads like an address and is masked too (`Chrome/130.0.0.x`).
+- **Masking** (the default), by field, after the secret check. IPv4 keeps three octets (`5.114.47.x`), IPv6 three groups (`2001:db8:5::x`), a device id its first 6 characters (`a1b2c3…`). AS numbers and countries are kept.
+  - **Address and device fields** are masked as a whole: `ip`, `address`, IP list entries (`203.0.113.x/24`), `dev`, `device`, temporary decisions, the address and device top lists, the target of an override or label line in Change history, and object keys that are an address or a device id.
+  - **User-Agent strings are never changed:** `ua`, `user_agent`, `user_agents`, the User-Agent top list, rule User-Agent conditions and crawler names. A browser version such as `Chrome/130.0.0.1` stays as it is.
+  - **Free text** (a rule note, a path, an error, a setting): an IPv4 or IPv6 address is masked only where it is not right after `/` or a letter (`from 203.0.113.9` and `?ref=203.0.113.9` are masked; `Chrome/130.0.0.1`, `v1.2.3.4` and `/files/1.2.3.4` are not). Free text is not searched for device ids: 24 hex characters in a path are usually a database id.
 - **Files:** new `panel/export.php` and `panel/views/export.php`; `panel/index.php` (route), `panel/acl.php` (`export`: admin for GET and POST), `panel/views/layout.php` (menu entry), `panel/config_io.php` (audit event `export_downloaded`), `panel/lang.php`; docs/09, docs/10, README.
 - **Tests:**
   - New `scripts/export-selftest.php` (in `scripts/test-all.sh` on every PHP version, and in the manual CI workflow). It runs on a test install whose secrets are planted in the settings, a rule note, `guard-errors.log`, a job's error, the Change history and a feed URL. It checks:
     - the file is valid JSON with every top-level key;
     - no secret, and no 12-character piece of one, is in the masked or the unmasked file;
-    - the masked file has no full IPv4 / IPv6 address and no full device id, and the unmasked file has them all;
-    - AS numbers and countries are kept;
+    - the masked file has none of the install's addresses and device ids, and the unmasked file has them all;
+    - outside the User-Agent fields, the masked file has no full IPv4 address that is not right after `/` or a letter;
+    - `Chrome/130.0.0.1` in a User-Agent is unchanged in the masked file, and the same visitor's address is masked;
+    - an address inside a rule note is masked, and a version in the same note is not;
+    - a database id in a path is kept, and AS numbers and countries are kept;
     - each section holds what it should, with its window;
     - the Change history line is written, the route is admin only, the page is right, and no file is kept.
   - New `scripts/panel-export-test.js` (run by `scripts/panel-layout-test.sh`) in Chromium:
-    - clicking Export downloads `bot-guard-export-YYYYMMDD-HHMM.json`: masked 24 h by default, then unmasked 7 d;
+    - clicking Export downloads `bot-guard-export-YYYYMMDD-HHMM.json`: masked 24 h by default, then unmasked 7 d, with the same User-Agents in both;
     - the button is usable again after the download;
     - a POST without the CSRF token, or with a wrong one, is refused with no file;
     - the operator gets 403 for the page and for the POST, even with a valid token of their own;

@@ -6,8 +6,8 @@ What changed in each release and what to do about it. Newest first.
 
 * **What changed:** a new page, **System -> Export** (administrators only), downloads one JSON file with every setting (and
   where it comes from), the rules and lists, the Dashboard reports, the models, the background jobs and the newest 100 Change
-  history entries. Secrets are never in it; addresses and device ids are masked unless the box is cleared. Each export is one
-  Change history line (`export_downloaded`). See [09-ADMIN-PANEL.md](09-ADMIN-PANEL.md#export-20261216).
+  history entries. Secrets are never in it; addresses and device ids are masked unless the box is cleared (User-Agent strings never
+  are). Each export is one Change history line (`export_downloaded`). See [09-ADMIN-PANEL.md](09-ADMIN-PANEL.md#export-20261216).
 * **Unchanged:** the guard, the analyzer, config keys, log fields and every other route.
 * **Upgrade:** just update. **Rollback:** Update page *Roll back* to 2026.12.15.
 

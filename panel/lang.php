@@ -2828,7 +2828,7 @@ return array(
 	'exp_card' => 'Export settings and reports',
 	'exp_about_what' => 'Every setting and its source (default, config file or panel), the rules and lists, the Dashboard reports, the models, the jobs and the last 100 changes.',
 	'exp_about_secrets' => 'Never included, not even in part: secret keys, passwords and their hashes, session ids, cookies and API keys. They read [redacted].',
-	'exp_about_mask' => 'IP addresses and device ids are masked by default (5.114.47.x, 3f9a2c…); AS numbers and countries are kept.',
+	'exp_about_mask' => 'IP addresses and device ids are masked by default (5.114.47.x, 3f9a2c…); AS numbers, countries and User-Agents are kept.',
 	'exp_about_moment' => 'The file shows the moment of export. Nothing is kept on the server.',
 	'exp_window' => 'Report window',
 	'exp_window_24h' => 'Last 24 hours',
