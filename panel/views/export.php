@@ -26,7 +26,7 @@ $windows = isset($windows) && is_array($windows) ? $windows : gp_export_windows(
 		</fieldset>
 		<div class="gp-field">
 			<input type="hidden" name="mask" value="0">
-			<label class="gp-check"><input class="form-check-input" type="checkbox" name="mask" value="1" checked data-export="mask"><span><?= gp_e(gp_t('exp_mask')) ?></span></label>
+			<label class="gp-check"><input type="checkbox" name="mask" value="1" checked class="form-check-input" data-export="mask"><span><?= gp_e(gp_t('exp_mask')) ?></span></label>
 			<span class="gp-help"><?= gp_e(gp_t('exp_mask_help')) ?></span>
 		</div>
 		<?= gp_button(gp_t('exp_button'), 'primary', array('attrs' => array('data-export' => 'submit'))) ?>
