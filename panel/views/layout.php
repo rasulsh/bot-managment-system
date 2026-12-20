@@ -1,95 +1,114 @@
 <?php if (!defined('GP_BOOT')) { http_response_code(404); exit; } ?>
 <!doctype html>
-<html lang="en" dir="ltr">
+<html lang="en" dir="ltr" data-bs-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow,noarchive,nosnippet">
 <meta name="color-scheme" content="light dark">
 <script>
-// Apply the saved theme before the first paint, so there is no flash. "system"
-// (nothing saved) leaves the attribute off and the OS preference decides.
+// Apply the saved theme before the first paint, so there is no flash (2026.12.17: Metis dark mode, data-bs-theme). The choice is stored
+// as before (localStorage gp_theme: light | dark; nothing saved = Auto). Auto follows the system setting; the script at the end of the
+// page keeps following it when the system setting changes. data-theme stays set for a saved choice, as before.
 (function () {
-	try {
-		var t = window.localStorage.getItem('gp_theme');
-		if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t); }
-	} catch (e) {}
+	var d = document.documentElement, t = null;
+	try { t = window.localStorage.getItem('gp_theme'); } catch (e) {}
+	if (t === 'light' || t === 'dark') { d.setAttribute('data-theme', t); }
+	else { t = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light'; }
+	d.setAttribute('data-bs-theme', t);
 })();
 </script>
 <title><?= gp_e(gp_t('app_name')) ?> — <?= gp_e(gp_t('app_sub')) ?></title>
+<link rel="stylesheet" href="<?= gp_e(gp_asset_url('metis/metis.css')) ?>">
 <link rel="stylesheet" href="<?= gp_e(gp_asset_url('app.css')) ?>">
 <style>
-/* The fonts are declared here, not in app.css: their URLs carry the same version query string as the stylesheet. */
-@font-face { font-family: 'Vazirmatn'; src: url('<?= gp_e(gp_asset_url('vazirmatn-regular.woff2')) ?>') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
-@font-face { font-family: 'Vazirmatn'; src: url('<?= gp_e(gp_asset_url('vazirmatn-bold.woff2')) ?>') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }
+/* The fonts are declared here, not in the stylesheets: their URLs carry the same version query string as the stylesheets.
+ * Inter (Metis' Latin font, variable weight) for Latin; Vazirmatn only for Arabic script (unicode-range), so Persian text in paths, product
+ * names and User-Agents renders in it inside any table; Bootstrap Icons: the subset of the icons the panel uses. */
+@font-face { font-family: 'Inter'; src: url('<?= gp_e(gp_asset_url('metis/inter-latin.woff2')) ?>') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Vazirmatn'; src: url('<?= gp_e(gp_asset_url('vazirmatn-regular.woff2')) ?>') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200F, U+FB50-FDFF, U+FE70-FEFE; }
+@font-face { font-family: 'Vazirmatn'; src: url('<?= gp_e(gp_asset_url('vazirmatn-bold.woff2')) ?>') format('woff2'); font-weight: 600 900; font-style: normal; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200F, U+FB50-FDFF, U+FE70-FEFE; }
+@font-face { font-family: 'bootstrap-icons'; src: url('<?= gp_e(gp_asset_url('metis/bootstrap-icons.woff2')) ?>') format('woff2'); font-display: block; }
 </style>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>&#128737;</text></svg>">
 </head>
-<body class="gp-body"<?= (!empty($user) && ($role ?? '') !== 'admin') ? ' data-readonly="1"' : '' ?>>
-<a class="gp-skip" href="#main"><?= gp_e(gp_t('skip_to_content')) ?></a>
+<body class="gp-body admin-layout<?= !empty($user) ? ' gp-signed-in' : '' ?>"<?= (!empty($user) && ($role ?? '') !== 'admin') ? ' data-readonly="1"' : '' ?>>
+<a class="gp-skip skip-link" href="#main"><?= gp_e(gp_t('skip_to_content')) ?></a>
 
-<?php if (!empty($user)): ?>
-<header class="gp-topbar">
-	<div class="gp-topbar-inner">
-		<a class="gp-brand" href="index.php?r=dashboard">
-			<span class="gp-brand-mark" aria-hidden="true">&#9679;</span>
-			<span class="gp-brand-text">
-				<strong><?= gp_e(gp_t('app_name')) ?></strong>
-				<small><?= gp_e(gp_t('app_sub')) ?></small>
-			</span>
-		</a>
-		<form method="post" action="index.php?r=logout" class="gp-topbar-actions">
-			<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
-			<?php require __DIR__ . '/theme_switch.php'; ?>
-			<a class="gp-user" href="index.php?r=account" title="<?= gp_e(gp_t('nav_account')) ?>"><?= gp_e($user) ?> <span class="gp-user-role">(<?= gp_e(gp_users_role_label($role ?? '')) ?>)</span></a>
-			<button type="submit" class="gp-btn gp-btn-ghost"><?= gp_e(gp_t('logout')) ?></button>
-		</form>
+<?php if (!empty($user)):
+	// The menu in seven groups (2026.11.50, Round 8 P1: ui-audit.md NAV-7, decision D6; it stays fixed after this). Each item:
+	// route => array(label key, Bootstrap Icons name, ACL route, href, extra class). The routes (?r=...) and hashes are unchanged. "Never-check
+	// list" is a shortcut to the Settings section that holds the exemptions (same page, same permission). Every item has its own icon
+	// (NAV-10; 2026.12.17: Bootstrap Icons, the Metis icon set, instead of text symbols).
+	$gp_groups = array(
+		'nav_g_overview'   => array('dashboard' => array('nav_dashboard', 'bi-speedometer2')),
+		'nav_g_traffic'    => array('live' => array('nav_live', 'bi-broadcast'), 'logs' => array('nav_logs', 'bi-list-ul'), 'identity' => array('id_title', 'bi-person-bounding-box')),
+		'nav_g_protection' => array('rules' => array('nav_rules', 'bi-funnel'), 'iplists' => array('nav_iplists', 'bi-card-list'), 'overrides' => array('nav_overrides', 'bi-hourglass-split'),
+			'exempt' => array('nav_exempt', 'bi-check2-circle', 'settings', 'index.php?r=settings#set-paths'), 'geo' => array('nav_geo', 'bi-globe2')),
+		'nav_g_learning'   => array('models' => array('nav_models', 'bi-cpu'), 'replay' => array('nav_replay', 'bi-shuffle'), 'labels' => array('nav_labels', 'bi-tags')),
+		'nav_g_settings'   => array('settings' => array('nav_settings', 'bi-gear'), 'config_file' => array('nav_config_file', 'bi-file-earmark-code', null, null, 'gp-nav-sub')),
+		'nav_g_system'     => array('jobs' => array('nav_jobs', 'bi-heart-pulse'), 'update' => array('nav_update', 'bi-arrow-up-circle'), 'audit' => array('nav_audit', 'bi-clock-history'), 'export' => array('nav_export', 'bi-download')),
+		'nav_g_people'     => array('users' => array('nav_users', 'bi-people'), 'account' => array('nav_account', 'bi-person-circle')),
+	);
+	// The groups as this role sees them (an empty group is left out), and the flat list the bottom bar uses.
+	$gp_menu = array();
+	$gp_nav = array();
+	foreach ($gp_groups as $gp_g => $gp_items) {
+		foreach ($gp_items as $gp_key => $gp_item) {
+			$gp_acl = !empty($gp_item[2]) ? $gp_item[2] : $gp_key;
+			if (!gp_acl_allows($role ?? '', $gp_acl, 'GET')) { continue; }
+			$gp_item[3] = !empty($gp_item[3]) ? $gp_item[3] : 'index.php?r=' . $gp_key;
+			$gp_menu[$gp_g][$gp_key] = $gp_item;
+			$gp_nav[$gp_key] = $gp_item;
+		}
+	}
+	$gp_icon = function ($name) { return '<i class="bi ' . gp_e($name) . ' gp-nav-icon" aria-hidden="true"></i>'; };
+?>
+<header class="gp-topbar admin-header">
+	<div class="navbar gp-navbar">
+		<div class="container-fluid gp-topbar-inner">
+			<?php // The sidebar is a slide-in panel below 992 px (Metis): this button opens it. It needs the script, so it starts hidden. ?>
+			<button class="hamburger-menu gp-menu-btn" type="button" data-gp-sidebar-toggle aria-controls="gp-sidebar" aria-expanded="false" aria-label="<?= gp_e(gp_t('nav_menu')) ?>" hidden>
+				<i class="bi bi-list" aria-hidden="true"></i>
+			</button>
+			<a class="navbar-brand gp-brand" href="index.php?r=dashboard">
+				<span class="gp-brand-mark" aria-hidden="true"><i class="bi bi-shield-check"></i></span>
+				<span class="gp-brand-text">
+					<strong><?= gp_e(gp_t('app_name')) ?></strong>
+					<small><?= gp_e(gp_t('app_sub')) ?></small>
+				</span>
+			</a>
+			<form method="post" action="index.php?r=logout" class="gp-topbar-actions">
+				<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
+				<?php require __DIR__ . '/theme_switch.php'; ?>
+				<a class="gp-user btn" href="index.php?r=account" title="<?= gp_e(gp_t('nav_account')) ?>"><i class="bi bi-person-circle" aria-hidden="true"></i> <span class="gp-user-name"><?= gp_e($user) ?></span> <span class="gp-user-role">(<?= gp_e(gp_users_role_label($role ?? '')) ?>)</span></a>
+				<button type="submit" class="gp-btn gp-btn-ghost btn btn-outline-secondary gp-logout"><i class="bi bi-box-arrow-right" aria-hidden="true"></i><span class="gp-logout-label"><?= gp_e(gp_t('logout')) ?></span></button>
+			</form>
+		</div>
 	</div>
 </header>
 
-<div class="gp-shell">
-	<nav class="gp-sidenav" aria-label="<?= gp_e(gp_t('app_sub')) ?>">
-		<?php
-		// The menu in seven groups (2026.11.50, Round 8 P1: ui-audit.md NAV-7, decision D6; it stays fixed after this). Each item:
-		// route => array(label key, icon, ACL route, href, extra class). The routes (?r=...) and hashes are unchanged. "Never-check list" is
-		// a shortcut to the Settings section that holds the exemptions (same page, same permission). Every item has its own icon (NAV-10).
-		$gp_groups = array(
-			'nav_g_overview'   => array('dashboard' => array('nav_dashboard', '&#9632;')),
-			'nav_g_traffic'    => array('live' => array('nav_live', '&#9654;'), 'logs' => array('nav_logs', '&#9776;'), 'identity' => array('id_title', '&#9678;')),
-			'nav_g_protection' => array('rules' => array('nav_rules', '&#9888;'), 'iplists' => array('nav_iplists', '&#9783;'), 'overrides' => array('nav_overrides', '&#9873;'),
-				'exempt' => array('nav_exempt', '&#10003;', 'settings', 'index.php?r=settings#set-paths'), 'geo' => array('nav_geo', '&#9737;')),
-			'nav_g_learning'   => array('models' => array('nav_models', '&#9707;'), 'replay' => array('nav_replay', '&#8644;'), 'labels' => array('nav_labels', '&#9998;')),
-			'nav_g_settings'   => array('settings' => array('nav_settings', '&#9881;'), 'config_file' => array('nav_config_file', '&#123;&#125;', null, null, 'gp-nav-sub')),
-			'nav_g_system'     => array('jobs' => array('nav_jobs', '&#8635;'), 'update' => array('nav_update', '&#8679;'), 'audit' => array('nav_audit', '&#8801;'), 'export' => array('nav_export', '&#8681;')),
-			'nav_g_people'     => array('users' => array('nav_users', '&#9786;'), 'account' => array('nav_account', '&#9787;')),
-		);
-		// The groups as this role sees them (an empty group is left out), and the flat list the bottom bar uses.
-		$gp_menu = array();
-		$gp_nav = array();
-		foreach ($gp_groups as $gp_g => $gp_items) {
-			foreach ($gp_items as $gp_key => $gp_item) {
-				$gp_acl = !empty($gp_item[2]) ? $gp_item[2] : $gp_key;
-				if (!gp_acl_allows($role ?? '', $gp_acl, 'GET')) { continue; }
-				$gp_item[3] = !empty($gp_item[3]) ? $gp_item[3] : 'index.php?r=' . $gp_key;
-				$gp_menu[$gp_g][$gp_key] = $gp_item;
-				$gp_nav[$gp_key] = $gp_item;
-			}
-		}
-		foreach ($gp_menu as $gp_g => $gp_items): ?>
-		<div class="gp-nav-group" role="group" aria-labelledby="gp-ng-<?= gp_e(substr($gp_g, 6)) ?>" data-nav-group="<?= gp_e(substr($gp_g, 6)) ?>">
-			<p class="gp-nav-heading" id="gp-ng-<?= gp_e(substr($gp_g, 6)) ?>"><?= gp_e(gp_t($gp_g)) ?></p>
-			<?php foreach ($gp_items as $gp_key => $gp_item):
-				$gp_on = ($route === $gp_key); ?>
-			<a class="gp-nav-item<?= $gp_on ? ' gp-nav-active' : '' ?><?= !empty($gp_item[4]) ? ' ' . gp_e($gp_item[4]) : '' ?>" href="<?= gp_e($gp_item[3]) ?>" data-nav="<?= gp_e($gp_key) ?>"<?= $gp_on ? ' aria-current="page"' : '' ?>>
-				<span class="gp-nav-icon" aria-hidden="true"><?= $gp_item[1] ?></span>
-				<span class="gp-nav-label"><?= gp_e(gp_t($gp_item[0])) ?></span>
-			</a>
-			<?php endforeach; ?>
-		</div>
+<div class="gp-shell admin-wrapper">
+	<nav class="gp-sidenav admin-sidebar" id="gp-sidebar" aria-label="<?= gp_e(gp_t('app_sub')) ?>">
+		<div class="sidebar-content sidebar-nav">
+		<?php foreach ($gp_menu as $gp_g => $gp_items): ?>
+			<div class="gp-nav-group" role="group" aria-labelledby="gp-ng-<?= gp_e(substr($gp_g, 6)) ?>" data-nav-group="<?= gp_e(substr($gp_g, 6)) ?>">
+				<p class="gp-nav-heading" id="gp-ng-<?= gp_e(substr($gp_g, 6)) ?>"><?= gp_e(gp_t($gp_g)) ?></p>
+				<ul class="nav flex-column">
+				<?php foreach ($gp_items as $gp_key => $gp_item):
+					$gp_on = ($route === $gp_key); ?>
+					<li class="nav-item"><a class="nav-link gp-nav-item<?= $gp_on ? ' active gp-nav-active' : '' ?><?= !empty($gp_item[4]) ? ' ' . gp_e($gp_item[4]) : '' ?>" href="<?= gp_e($gp_item[3]) ?>" data-nav="<?= gp_e($gp_key) ?>"<?= $gp_on ? ' aria-current="page"' : '' ?>>
+						<?= $gp_icon($gp_item[1]) ?><span class="gp-nav-label"><?= gp_e(gp_t($gp_item[0])) ?></span>
+					</a></li>
+				<?php endforeach; ?>
+				</ul>
+			</div>
 		<?php endforeach; ?>
+		</div>
 	</nav>
+	<div class="gp-sidebar-backdrop" data-gp-sidebar-backdrop hidden></div>
 
-	<main class="gp-main" id="main" tabindex="-1">
+	<main class="gp-main admin-main" id="main" tabindex="-1">
 <?php else: ?>
 <div class="gp-shell gp-shell-bare">
 	<main class="gp-main gp-main-bare" id="main" tabindex="-1">
@@ -100,9 +119,9 @@
 		// helper gets it after its first header block (the element that holds the h1), or at the top when there is no h1.
 		$gp_banner = '';
 		if (!empty($user) && ($role ?? '') === 'demo') {
-			$gp_banner = '<div class="gp-note gp-note-strong" role="status" data-demo-banner>' . gp_e(gp_t('demo_banner')) . '</div>';
+			$gp_banner = '<div class="gp-note gp-note-strong alert alert-warning" role="status" data-demo-banner>' . gp_e(gp_t('demo_banner')) . '</div>';
 		} elseif (!empty($user) && ($role ?? '') === 'operator') {
-			$gp_banner = '<div class="gp-note" role="status" data-role-banner>' . gp_e(gp_t('operator_banner')) . '</div>';
+			$gp_banner = '<div class="gp-note alert alert-secondary" role="status" data-role-banner>' . gp_e(gp_t('operator_banner')) . '</div>';
 		}
 		?>
 
@@ -115,7 +134,7 @@
 		$gp_top = '';
 		foreach (($flash ?? array()) as $gp_m) {
 			if (!empty($gp_m['section']) && !empty($GLOBALS['gp_msg_drawn'][$gp_m['section']])) { continue; }
-			$gp_top .= '<div class="gp-flash gp-flash-' . gp_e($gp_m['kind']) . '" role="' . ($gp_m['kind'] === 'error' ? 'alert' : 'status') . '">' . gp_e($gp_m['message']) . '</div>';
+			$gp_top .= '<div class="gp-flash gp-flash-' . gp_e($gp_m['kind']) . ' alert ' . gp_e(gp_alert_class($gp_m['kind'])) . '" role="' . ($gp_m['kind'] === 'error' ? 'alert' : 'status') . '">' . gp_e($gp_m['message']) . '</div>';
 		}
 		if ($gp_top !== '') { echo '<div class="gp-msg" id="msg-top" tabindex="-1" data-gp-msg>' . $gp_top . '</div>'; }
 		// A page that shows a country flag loads the flag stylesheet (one versioned file, cached for a year); the others never fetch it.
@@ -137,7 +156,7 @@
 		?>
 
 		<?php if (!empty($user)): $gp_ver = function_exists('gp_upd_version') ? gp_upd_version() : ''; ?>
-		<p class="gp-help gp-footer" style="margin-top:2rem"><?= gp_e(gp_t('footer_version')) ?>: <span class="gp-mono"><?= gp_e($gp_ver !== '' ? $gp_ver : gp_t('unknown')) ?></span></p>
+		<footer class="gp-footer admin-footer"><p class="gp-help"><?= gp_e(gp_t('footer_version')) ?>: <span class="gp-mono"><?= gp_e($gp_ver !== '' ? $gp_ver : gp_t('unknown')) ?></span></p></footer>
 		<?php endif; ?>
 
 	</main>
@@ -148,8 +167,9 @@
 	<?php
 	// The four most used pages, then "More": a sheet with the OTHER pages this role may open (NAV-8: the pages already on the bar are left
 	// out), My account first (NAV-6), then the side menu's groups in its order; the current page is named at the top of the sheet and
-	// marked in its group. With three pages or fewer (the Demo role) every page is on the bar and there is no "More" (NAV-12). The side
-	// menu is not shown on a phone or a tablet. The sheet is a <details>, so it opens without JavaScript; the script below only closes it.
+	// marked in its group. With three pages or fewer (the Demo role) every page is on the bar and there is no "More" (NAV-12). On a phone
+	// or a tablet the side menu is a slide-in panel behind the top bar's menu button (2026.12.17); this bar stays. The sheet is a <details>,
+	// so it opens without JavaScript; the script below only closes it.
 	$gp_primary = count($gp_nav) <= 3 ? array_keys($gp_nav) : array('dashboard', 'live', 'logs', 'overrides');
 	$gp_primary = array_values(array_filter($gp_primary, function ($k) use ($gp_nav) { return isset($gp_nav[$k]); }));
 	$gp_in_primary = in_array($route, $gp_primary, true);
@@ -164,14 +184,14 @@
 	foreach ($gp_primary as $gp_key):
 		$gp_active = ($route === $gp_key) ? ' gp-nav-active' : ''; ?>
 	<a class="gp-bottom-item<?= $gp_active ?>" href="<?= gp_e($gp_nav[$gp_key][3]) ?>"<?= $route === $gp_key ? ' aria-current="page"' : '' ?> data-bar-item="<?= gp_e($gp_key) ?>">
-		<span class="gp-nav-icon" aria-hidden="true"><?= $gp_nav[$gp_key][1] ?></span>
+		<?= $gp_icon($gp_nav[$gp_key][1]) ?>
 		<?php $gp_short = gp_t($gp_nav[$gp_key][0] . '_short'); ?><span class="gp-bottom-label"><?= gp_e($gp_short !== $gp_nav[$gp_key][0] . '_short' ? $gp_short : gp_t($gp_nav[$gp_key][0])) ?></span>
 	</a>
 	<?php endforeach; ?>
 	<?php if ($gp_sheet): ?>
 	<details class="gp-bottom-more" data-gp-more>
 		<summary class="gp-bottom-item<?= $gp_in_primary ? '' : ' gp-nav-active' ?>" aria-label="<?= gp_e(gp_t('nav_more_all')) ?>">
-			<span class="gp-nav-icon" aria-hidden="true">&#8943;</span>
+			<?= $gp_icon('bi-three-dots') ?>
 			<span class="gp-bottom-label"><?= gp_e(gp_t('nav_more')) ?></span>
 		</summary>
 		<div class="gp-more-sheet" id="gp-more-sheet">
@@ -183,7 +203,7 @@
 			<?php foreach ($gp_items as $gp_key => $gp_item):
 				$gp_active = ($route === $gp_key) ? ' gp-nav-active' : ''; ?>
 			<a class="gp-more-link<?= $gp_active ?>" href="<?= gp_e($gp_item[3]) ?>" data-more-item="<?= gp_e($gp_key) ?>"<?= $route === $gp_key ? ' aria-current="page"' : '' ?>>
-				<span class="gp-nav-icon" aria-hidden="true"><?= $gp_item[1] ?></span>
+				<?= $gp_icon($gp_item[1]) ?>
 				<span class="gp-nav-label"><?= gp_e(gp_t($gp_item[0])) ?></span>
 			</a>
 			<?php endforeach; endforeach; ?>
@@ -198,22 +218,35 @@
 // block removed (the theme then simply follows the system setting). No framework, no bundler, no network call.
 (function () {
 	'use strict';
-	// Theme switcher: light, dark, or follow the system. The choice lives in this
-	// browser (localStorage) and is applied before first paint by the head script.
+	// Theme switcher: light, dark, or follow the system (Auto). The choice lives in this browser (localStorage gp_theme) and is applied
+	// before first paint by the head script; Metis' dark mode is data-bs-theme on <html> (2026.12.17). In Auto the page follows a
+	// change of the system setting while it is open.
 	(function () {
 		var buttons = document.querySelectorAll('[data-theme-set]');
+		var root = document.documentElement;
+		var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 		var current = function () {
 			try {
 				var t = window.localStorage.getItem('gp_theme');
 				return (t === 'light' || t === 'dark') ? t : 'system';
 			} catch (e) { return 'system'; }
 		};
+		var apply = function (value) {
+			if (value === 'system') { root.removeAttribute('data-theme'); root.setAttribute('data-bs-theme', mq && mq.matches ? 'dark' : 'light'); }
+			else { root.setAttribute('data-theme', value); root.setAttribute('data-bs-theme', value); }
+		};
 		var show = function (value) {
 			buttons.forEach(function (b) {
-				b.setAttribute('aria-pressed', b.getAttribute('data-theme-set') === value ? 'true' : 'false');
+				var on = b.getAttribute('data-theme-set') === value;
+				b.setAttribute('aria-pressed', on ? 'true' : 'false');
+				b.classList.toggle('active', on);
 			});
 		};
 		show(current());
+		if (mq) {
+			var follow = function () { if (current() === 'system') { apply('system'); } };
+			if (mq.addEventListener) { mq.addEventListener('change', follow); } else if (mq.addListener) { mq.addListener(follow); }
+		}
 		buttons.forEach(function (button) {
 			button.addEventListener('click', function () {
 				var value = button.getAttribute('data-theme-set');
@@ -221,11 +254,33 @@
 					if (value === 'system') { window.localStorage.removeItem('gp_theme'); }
 					else { window.localStorage.setItem('gp_theme', value); }
 				} catch (e) {}
-				if (value === 'system') { document.documentElement.removeAttribute('data-theme'); }
-				else { document.documentElement.setAttribute('data-theme', value); }
+				apply(value);
 				show(value);
 			});
 		});
+	})();
+	// The side menu below 992 px (Metis): a panel that slides in from the start edge, opened by the top bar's menu button. It is a
+	// modal while open: the focus moves into it, Esc, the backdrop or a followed link closes it, and the focus returns to the button.
+	// Without this script the button stays hidden and the bottom bar's "More" sheet still reaches every page.
+	(function () {
+		var btn = document.querySelector('[data-gp-sidebar-toggle]'), side = document.getElementById('gp-sidebar'), back = document.querySelector('[data-gp-sidebar-backdrop]');
+		if (!btn || !side || !back) { return; }
+		btn.hidden = false;
+		var mq = window.matchMedia ? window.matchMedia('(max-width: 991.98px)') : null;
+		var isOpen = function () { return side.classList.contains('show'); };
+		var set = function (on, refocus) {
+			side.classList.toggle('show', on);
+			back.hidden = !on;
+			btn.setAttribute('aria-expanded', on ? 'true' : 'false');
+			document.documentElement.classList.toggle('gp-sidebar-open', on);
+			if (on) { side.setAttribute('role', 'dialog'); side.setAttribute('aria-modal', 'true'); var f = side.querySelector('a[aria-current], a'); if (f) { f.focus(); } }
+			else { side.removeAttribute('role'); side.removeAttribute('aria-modal'); if (refocus) { btn.focus(); } }
+		};
+		btn.addEventListener('click', function () { set(!isOpen(), false); });
+		back.addEventListener('click', function () { set(false, true); });
+		document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && isOpen()) { e.preventDefault(); set(false, true); } });
+		side.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('a') && isOpen()) { set(false, false); } });
+		if (mq && mq.addEventListener) { mq.addEventListener('change', function (e) { if (!e.matches && isOpen()) { set(false, false); } }); }
 	})();
 	// Read-only roles: a form that the server would answer with 403 gets its buttons disabled. This is only courtesy:
 	// the permission map in panel/acl.php is what protects, and it is checked on the server for every request.
@@ -453,6 +508,7 @@
 				var on = t.getAttribute('data-tab') === id;
 				t.setAttribute('aria-selected', on ? 'true' : 'false');
 				t.setAttribute('tabindex', on ? '0' : '-1');
+				t.classList.toggle('active', on);                  // Bootstrap's nav-link look follows the selection
 				if (on && focus) { t.focus(); }
 			});
 			panels.forEach(function (p) {
@@ -511,6 +567,7 @@
 		var mark = function (list, on) {
 			list.forEach(function (a) {
 				a.classList.toggle('gp-nav-active', on);
+				if (a.classList.contains('nav-link')) { a.classList.toggle('active', on); }
 				if (on) { a.setAttribute('aria-current', 'page'); } else { a.removeAttribute('aria-current'); }
 			});
 		};

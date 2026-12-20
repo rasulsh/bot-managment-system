@@ -2432,6 +2432,7 @@ return array(
 	'nav_more' => 'More',
 	'nav_live_short' => 'Live',
 	'nav_more_all' => 'More pages',
+	'nav_menu' => 'Menu',
 	'nav_g_overview' => 'Overview',
 	'nav_g_traffic' => 'Traffic',
 	'nav_g_protection' => 'Protection',

@@ -44,19 +44,19 @@ if ($form !== null) {
 ?>
 
 <?php if ($state['state'] === 'invalid'): ?>
-<div class="gp-note gp-note-strong">
+<div class="gp-note gp-note-strong alert alert-warning">
 	<?= gp_e(gp_t('rules_file_invalid')) ?>
 	<?php if ($state['rules'] || $state['dropped']): ?>
 	<form method="post" action="index.php?r=rules" data-confirm="<?= gp_e(gp_t('rules_discard_confirm')) ?>" style="display:inline">
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
-		<button class="gp-btn gp-btn-danger gp-btn-sm" type="submit" name="do" value="discard_invalid">
+		<button class="gp-btn gp-btn-danger gp-btn-sm btn btn-danger btn-sm" type="submit" name="do" value="discard_invalid">
 			<?= gp_e(gp_t('rules_discard')) ?></button>
 	</form>
 	<?php endif; ?>
 	<?= gp_msg('rules-file') ?>
 </div>
 <?php endif; ?>
-<div class="gp-note"><?= gp_e(gp_t('rules_precedence')) ?></div>
+<div class="gp-note alert alert-secondary"><?= gp_e(gp_t('rules_precedence')) ?></div>
 
 <div class="gp-rules-layout<?= $form !== null ? ' gp-rules-editing' : '' ?>">
 <div class="gp-rules-main">
@@ -74,8 +74,8 @@ if ($form !== null) {
 	$filter, array_merge($show !== 'all' ? array('show' => $show) : array(), gp_sort_hidden($rsort)), array('cc', 'asn', 'ua')) ?>
 
 <?php /* ------------------------------------------------------------ the rules, as cards */ ?>
-<section class="gp-card" id="rules-list" aria-label="<?= gp_e(gp_t('rules_list')) ?>">
-	<div class="gp-card-title">
+<section class="gp-card card card-body" id="rules-list" aria-label="<?= gp_e(gp_t('rules_list')) ?>">
+	<div class="gp-card-title card-title">
 		<span><?= gp_e(gp_t('rules_list')) ?> <span class="gp-card-sub"><?= gp_num(count($visible)) ?> / <?= gp_num(count($all)) ?></span></span>
 	</div>
 	<nav class="gp-rchips" aria-label="<?= gp_e(gp_t('rules_chips')) ?>" data-rules="chips">
@@ -112,20 +112,20 @@ if ($form !== null) {
 	<?php foreach ($cards as $r):
 		$h = isset($rule_hits[$r['id']]) && is_array($rule_hits[$r['id']]) ? $rule_hits[$r['id']] : array();
 		$expired = ((int)$r['expires_at'] !== 0 && (int)$r['expires_at'] <= $now);
-		$post = function ($do, $label, $extra = '', $confirm = '', $aria = '', $kind = 'gp-btn-ghost') use ($r) {
+		$post = function ($do, $label, $extra = '', $confirm = '', $aria = '', $kind = 'gp-btn-ghost btn-outline-secondary') use ($r) {
 			return '<form method="post" action="index.php?r=rules" class="gp-inline-form"' . ($confirm !== '' ? ' data-confirm="' . gp_e($confirm) . '"' : '') . '>'
 				. '<input type="hidden" name="csrf" value="' . gp_e(gp_csrf_token()) . '">'
 				. '<input type="hidden" name="id" value="' . gp_e($r['id']) . '">' . $extra
 				// P5 (UX-3, as TB-10 for IP lists): every row button is named for its rule ("Delete: Scripted clients"), not only "Delete".
-				. '<button class="gp-btn ' . $kind . ' gp-btn-sm" type="submit" name="do" value="' . gp_e($do) . '" aria-label="' . gp_e(($aria !== '' ? $aria : $label) . ': ' . ($r['name'] !== '' ? $r['name'] : $r['id'])) . '">' . gp_e($label) . '</button></form>';
+				. '<button class="gp-btn ' . $kind . ' gp-btn-sm btn-sm btn" type="submit" name="do" value="' . gp_e($do) . '" aria-label="' . gp_e(($aria !== '' ? $aria : $label) . ': ' . ($r['name'] !== '' ? $r['name'] : $r['id'])) . '">' . gp_e($label) . '</button></form>';
 		};
 		$editing = ($form !== null && $form['id'] === $r['id']);
 	?>
 	<article class="gp-rcard<?= $editing ? ' gp-rcard-on' : '' ?><?= (!$r['enabled'] || $expired) ? ' gp-rcard-off' : '' ?>" data-rule="<?= gp_e($r['id']) ?>" data-chip="<?= gp_rules_chip_of($r) ?>">
 		<div class="gp-rcard-head">
-			<h2 class="gp-rcard-name"><?= gp_e($r['name'] !== '' ? $r['name'] : $r['id']) ?></h2>
-			<span class="gp-badge <?= $r['mode'] === 'enforce' ? 'gp-badge-on' : 'gp-badge-warn' ?>" data-mode-pill="<?= gp_e($r['mode']) ?>"><?= gp_e(gp_t('rules_mode_' . $r['mode'])) ?></span>
-			<?php if (!$r['enabled']): ?><span class="gp-badge gp-badge-off"><?= gp_e(gp_t('rules_card_off')) ?></span><?php elseif ($expired): ?><span class="gp-badge gp-badge-off"><?= gp_e(gp_t('rules_card_expired')) ?></span><?php endif; ?>
+			<h2 class="gp-rcard-name" dir="auto"><?= gp_e($r['name'] !== '' ? $r['name'] : $r['id']) ?></h2>
+			<span class="gp-badge <?= $r['mode'] === 'enforce' ? 'gp-badge-on' : 'gp-badge-warn' ?> badge" data-mode-pill="<?= gp_e($r['mode']) ?>"><?= gp_e(gp_t('rules_mode_' . $r['mode'])) ?></span>
+			<?php if (!$r['enabled']): ?><span class="gp-badge gp-badge-off badge"><?= gp_e(gp_t('rules_card_off')) ?></span><?php elseif ($expired): ?><span class="gp-badge gp-badge-off badge"><?= gp_e(gp_t('rules_card_expired')) ?></span><?php endif; ?>
 			<span class="gp-tech" title="id"><?= gp_e($r['id']) ?></span>
 		</div>
 		<p class="gp-rcard-sentence" data-rule-sentence><?= gp_rule_sentence($r) ?></p>
@@ -135,10 +135,10 @@ if ($form !== null) {
 			<?php else: ?><?= gp_e(gp_t('rules_card_nostats')) ?><?php endif; ?>
 			<?php if ($r['expires_at']): ?> · <?= gp_e(gp_t('rules_f_expires')) ?> <span class="gp-mono"><?= gp_e(gmdate('Y-m-d', (int)$r['expires_at'])) ?> UTC</span><?php endif; ?></p>
 		<div class="gp-rcard-actions">
-			<a class="gp-btn gp-btn-ghost gp-btn-sm" href="index.php?r=rules&amp;edit=<?= gp_u($r['id']) ?>#rule-editor"><?= gp_e(gp_t($can_edit ? 'rules_edit' : 'rules_view')) ?></a>
+			<a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" href="index.php?r=rules&amp;edit=<?= gp_u($r['id']) ?>#rule-editor"><?= gp_e(gp_t($can_edit ? 'rules_edit' : 'rules_view')) ?></a>
 			<?= $post('duplicate', gp_t('rules_duplicate')) ?>
 			<?= $post('toggle', gp_t($r['enabled'] ? 'rules_disable' : 'rules_enable')) ?>
-			<?= $post('delete', gp_t('rules_delete'), '', gp_t('rules_delete_confirm'), '', 'gp-btn-danger') ?>
+			<?= $post('delete', gp_t('rules_delete'), '', gp_t('rules_delete_confirm'), '', 'gp-btn-danger btn-danger') ?>
 			<span class="gp-rcard-order"><span class="gp-help"><?= gp_e(gp_t('rules_c_pri')) ?> <span class="gp-mono"><?= gp_e((string)$r['priority']) ?></span></span>
 				<?= $post('move', "\u{2191}", '<input type="hidden" name="dir" value="up">', '', gp_t('rules_c_pri') . ' ' . "\u{2191}") ?>
 				<?= $post('move', "\u{2193}", '<input type="hidden" name="dir" value="down">', '', gp_t('rules_c_pri') . ' ' . "\u{2193}") ?></span>
@@ -150,33 +150,33 @@ if ($form !== null) {
 
 		<form method="post" action="index.php?r=rules" style="margin-top:.5rem">
 			<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
-			<button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="do" value="starter"><?= gp_e(gp_t('rules_starter')) ?></button>
+			<button class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" type="submit" name="do" value="starter"><?= gp_e(gp_t('rules_starter')) ?></button>
 			<span class="gp-help"><?= gp_e(gp_t('rules_starter_help')) ?></span>
 		</form>
 </section>
 
 <?php /* ------------------------------------------------------------ test box */ ?>
-<form method="get" action="index.php#rules-test" class="gp-card gp-form" id="rules-test" aria-labelledby="rules-test-h">
+<form method="get" action="index.php#rules-test" class="gp-card gp-form card card-body" id="rules-test" aria-labelledby="rules-test-h">
 	<input type="hidden" name="r" value="rules">
-	<h2 class="gp-card-title" id="rules-test-h"><?= gp_e(gp_t('tester_name')) ?></h2>
+	<h2 class="gp-card-title card-title" id="rules-test-h"><?= gp_e(gp_t('tester_name')) ?></h2>
 	<p class="gp-help"><?= gp_e(gp_t('rules_test_help')) ?></p>
 	<?= gp_tester_links('rules') ?>
 	<div class="gp-grid-2">
 		<?php $f1 = gp_fid(); $f2 = gp_fid(); $f3 = gp_fid(); ?>
-		<?= gp_field($f1, gp_t('rules_test_ua'), '<input id="' . gp_e($f1) . '" class="gp-input gp-ltr" type="text" name="test_ua" value="' . gp_e($test_in['ua']) . '" spellcheck="false">') ?>
-		<?= gp_field($f2, gp_t('rules_test_path'), '<input id="' . gp_e($f2) . '" class="gp-input gp-ltr" type="text" name="test_path" value="' . gp_e($test_in['path']) . '" placeholder="/">') ?>
-		<?= gp_field($f3, gp_t('rules_test_ip'), '<input id="' . gp_e($f3) . '" class="gp-input gp-ltr" type="text" name="test_ip" value="' . gp_e($test_in['ip']) . '" placeholder="203.0.113.7">') ?>
+		<?= gp_field($f1, gp_t('rules_test_ua'), '<input id="' . gp_e($f1) . '" class="gp-input gp-ltr form-control" type="text" name="test_ua" value="' . gp_e($test_in['ua']) . '" spellcheck="false">') ?>
+		<?= gp_field($f2, gp_t('rules_test_path'), '<input id="' . gp_e($f2) . '" class="gp-input gp-ltr form-control" type="text" name="test_path" value="' . gp_e($test_in['path']) . '" placeholder="/">') ?>
+		<?= gp_field($f3, gp_t('rules_test_ip'), '<input id="' . gp_e($f3) . '" class="gp-input gp-ltr form-control" type="text" name="test_ip" value="' . gp_e($test_in['ip']) . '" placeholder="203.0.113.7">') ?>
 	</div>
 	<label class="gp-check"><input type="checkbox" name="test_verified" value="1"<?= $test_in['verified'] ? ' checked' : '' ?>>
 		<span><?= gp_e(gp_t('rules_test_verified')) ?></span></label>
 	<div class="gp-row-head"><?= gp_button(gp_t('rules_test_run'), 'secondary', array('name' => 'test', 'value' => '1')) ?></div>
 	<?php if ($test !== null): ?>
-	<div class="gp-note<?= $test['winner'] ? ' gp-note-strong' : '' ?>" role="status">
+	<div class="gp-note<?= $test['winner'] ? ' gp-note-strong' : '' ?> alert alert-secondary" role="status">
 		<?php if ($test['ip'] !== ''): ?><div><?= gp_e(gp_t('rules_test_geo')) ?>: <code class="gp-mono"><?= $test['cc'] !== '' ? gp_flag_html($test['cc']) : gp_e(gp_t('geo_unknown')) ?></code>
 			/ <code class="gp-mono"><?= gp_e($test['asn'] > 0 ? 'AS' . $test['asn'] : gp_t('geo_unknown')) ?></code></div><?php endif; ?>
 		<?php if ($test['bot'] !== ''): ?><div><?= gp_e(gp_t('rules_test_bot')) ?>: <code class="gp-mono"><?= gp_e($test['bot']) ?></code></div><?php endif; ?>
 		<?php if ($test['winner']): $w = $test['winner']; ?>
-		<div><strong><?= gp_e(gp_t('rules_test_winner')) ?>:</strong> <?= gp_e($w['name']) ?> (<code class="gp-mono"><?= gp_e($w['id']) ?></code>)
+		<div><strong><?= gp_e(gp_t('rules_test_winner')) ?>:</strong> <bdi><?= gp_e($w['name']) ?></bdi> (<code class="gp-mono"><?= gp_e($w['id']) ?></code>)
 			&rarr; <?= gp_e(gp_t('rules_act_' . $w['action'])) ?>,
 			<?= gp_e(gp_t('rules_mode_' . $w['mode'])) ?></div>
 		<div class="gp-help"><?= gp_e(gp_t($w['mode'] === 'monitor' ? 'rules_test_monitor' : 'rules_test_enforce')) ?></div>
@@ -213,20 +213,20 @@ if ($form !== null) {
 	foreach ($conds as $c) { if (!empty($c['values'])) { $any_cond = true; } }
 ?>
 <aside class="gp-rules-side" id="rule-editor" aria-label="<?= gp_e($rtitle) ?>">
-<form method="post" action="index.php?r=rules<?= $is_new ? '' : '&amp;edit=' . gp_u($form['id']) ?>" class="gp-card gp-form gp-red" novalidate data-gp-form>
+<form method="post" action="index.php?r=rules<?= $is_new ? '' : '&amp;edit=' . gp_u($form['id']) ?>" class="gp-card gp-form gp-red card card-body" novalidate data-gp-form>
 	<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 	<input type="hidden" name="do" value="save">
 	<input type="hidden" name="id" value="<?= gp_e($form['id']) ?>">
 	<?php if ($form['id'] !== ''): ?><input type="hidden" name="base_updated_at" value="<?= gp_e((string)(int)(array_key_exists('base_updated_at', $form) && $form['base_updated_at'] !== null ? $form['base_updated_at'] : ($form['updated_at'] ?? 0))) ?>"><?php endif; ?>
 	<?php if (!empty($ua_flow)): ?><input type="hidden" name="ua_token" value="1"><?php endif; ?>
-	<h2 class="gp-card-title" data-rules="editor-title"><span><?= gp_e($rtitle) ?><?php if (!$is_new): ?> <span class="gp-tech"><?= gp_e($form['id']) ?></span><?php endif; ?></span></h2>
+	<h2 class="gp-card-title card-title" data-rules="editor-title"><span><?= gp_e($rtitle) ?><?php if (!$is_new): ?> <span class="gp-tech"><?= gp_e($form['id']) ?></span><?php endif; ?></span></h2>
 	<?php if (!empty($ua_flow)): ?>
-	<div class="gp-note" role="status" data-ua="intro"><?= gp_e(gp_t(!empty($ua_none) ? 'ua_intro_none' : 'ua_intro')) ?></div>
+	<div class="gp-note alert alert-secondary" role="status" data-ua="intro"><?= gp_e(gp_t(!empty($ua_none) ? 'ua_intro_none' : 'ua_intro')) ?></div>
 	<?php endif; ?>
 
-	<?php if (isset($errors['_rule'])): ?><div class="gp-flash gp-flash-error"><?= gp_e($err_text('_rule')) ?></div><?php endif; ?>
+	<?php if (isset($errors['_rule'])): ?><div class="gp-flash gp-flash-error alert alert-danger"><?= gp_e($err_text('_rule')) ?></div><?php endif; ?>
 	<?php if (!empty($warnings)): ?>
-	<div class="gp-note gp-note-strong" role="alert">
+	<div class="gp-note gp-note-strong alert alert-warning" role="alert">
 		<strong><?= gp_e(gp_t('rules_warn_title')) ?></strong>
 		<ul>
 		<?php foreach ($warnings as $w): ?>
@@ -239,10 +239,10 @@ if ($form !== null) {
 	<?php endif; ?>
 
 	<?php $fid = gp_fid(); ?>
-	<?= gp_field($fid, gp_t('rules_f_name'), '<input id="' . gp_e($fid) . '" class="gp-input" type="text" name="name" maxlength="80" value="' . gp_e($form['name']) . '">',
+	<?= gp_field($fid, gp_t('rules_f_name'), '<input id="' . gp_e($fid) . '" class="gp-input form-control" type="text" name="name" maxlength="80" dir="auto" value="' . gp_e($form['name']) . '">',
 		array('tip' => 'rule_name', 'tech' => 'name', 'help' => gp_t('rules_h_name'), 'error' => $err_text('name'))) ?>
 	<?php if ($any_cond): ?>
-	<p class="gp-rsays" data-rules="says"><span class="gp-label"><?= gp_e(gp_t('rules_ed_preview_sentence')) ?>:</span> <?= gp_rule_sentence($form) ?></p>
+	<p class="gp-rsays" data-rules="says"><span class="gp-label form-label"><?= gp_e(gp_t('rules_ed_preview_sentence')) ?>:</span> <?= gp_rule_sentence($form) ?></p>
 	<?php endif; ?>
 
 	<fieldset class="gp-red-sec" data-rules="when">
@@ -255,13 +255,13 @@ if ($form !== null) {
 			$ph = array('ua' => '', 'path' => '/wp-login.php', 'country' => 'IR, US', 'asn' => '13335, 15169')[$ck]; ?>
 		<div class="gp-cond" data-cond="<?= gp_e($ck) ?>"<?= $empty ? ' data-cond-empty="1"' : '' ?>>
 			<div class="gp-cond-head">
-				<span class="gp-cond-field"><span class="gp-label"><?= gp_e(gp_t('rules_ed_field')) ?>:</span> <b><?= gp_e(gp_t('rules_ed_f_' . $ck)) ?></b><?= gp_tip('rule_' . $ck, $ck) ?></span>
-				<button type="button" class="gp-btn gp-btn-ghost gp-btn-sm" data-cond-remove hidden><?= gp_e(gp_t('rules_ed_remove')) ?></button>
+				<span class="gp-cond-field"><span class="gp-label form-label"><?= gp_e(gp_t('rules_ed_field')) ?>:</span> <b><?= gp_e(gp_t('rules_ed_f_' . $ck)) ?></b><?= gp_tip('rule_' . $ck, $ck) ?></span>
+				<button type="button" class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" data-cond-remove hidden><?= gp_e(gp_t('rules_ed_remove')) ?></button>
 			</div>
 			<div class="gp-cond-row">
 				<?php if ($ck === 'ua'): ?>
 				<?php $gp_fid = gp_fid(); ob_start(); ?>
-					<select id="<?= gp_e($gp_fid) ?>" class="gp-input" name="ua_type">
+					<select id="<?= gp_e($gp_fid) ?>" class="gp-input form-control" name="ua_type">
 						<?php foreach (gv_rule_ua_types() as $t): ?>
 						<option value="<?= gp_e($t) ?>"<?= $sel($cv['type'], $t) ?>><?= gp_e(gp_t('rules_ed_m_' . $t)) ?></option>
 						<?php endforeach; ?>
@@ -270,7 +270,7 @@ if ($form !== null) {
 				<?php $gp_ctl = ob_get_clean(); ?><?= gp_field($gp_fid, gp_t('rules_ed_match'), $gp_ctl) ?>
 				<?php endif; ?>
 				<?php $gp_fid = gp_fid(); ob_start(); ?>
-					<select id="<?= gp_e($gp_fid) ?>" class="gp-input" name="<?= gp_e($ck) ?>_op">
+					<select id="<?= gp_e($gp_fid) ?>" class="gp-input form-control" name="<?= gp_e($ck) ?>_op">
 						<option value="include"<?= $sel($cv['op'], 'include') ?>><?= gp_e($ck === 'path' ? gp_t('rules_ed_m_path') : ($ck === 'ua' ? gp_t('rules_op_include') : gp_t('rules_ed_m_include'))) ?></option>
 						<option value="exclude"<?= $sel($cv['op'], 'exclude') ?>><?= gp_e($ck === 'path' ? gp_t('rules_ed_m_path_not') : ($ck === 'ua' ? gp_t('rules_op_exclude') : gp_t('rules_ed_m_exclude'))) ?></option>
 					</select>
@@ -278,40 +278,40 @@ if ($form !== null) {
 				<?php $gp_ctl = ob_get_clean(); ?><?= gp_field($gp_fid, $ck === 'ua' ? gp_t('rules_ed_op') : gp_t('rules_ed_match'), $gp_ctl) ?>
 			</div>
 			<?php $gp_fid = gp_fid(); ob_start(); ?>
-				<textarea id="<?= gp_e($gp_fid) ?>" class="gp-textarea gp-ltr" name="<?= gp_e($vname) ?>" rows="<?= $ck === 'ua' ? 4 : 2 ?>" spellcheck="false"<?= $ph !== '' ? ' placeholder="' . gp_e($ph) . '"' : '' ?>><?= gp_e(implode("\n", $cv['values'])) ?></textarea>
+				<textarea id="<?= gp_e($gp_fid) ?>" class="gp-textarea gp-ltr form-control" name="<?= gp_e($vname) ?>" rows="<?= $ck === 'ua' ? 4 : 2 ?>" spellcheck="false"<?= $ph !== '' ? ' placeholder="' . gp_e($ph) . '"' : '' ?>><?= gp_e(implode("\n", $cv['values'])) ?></textarea>
 				<span class="gp-help"><?= gp_e(gp_t(array('ua' => 'rules_h_ua_values', 'path' => 'rules_h_path_values', 'country' => 'rules_h_country', 'asn' => 'rules_h_asn')[$ck])) ?></span>
 				<?php if ($ck === 'country' || $ck === 'asn'): ?><span class="gp-help"><strong><?= gp_e(gp_t('rules_h_geo_unknown')) ?></strong></span><?php endif; ?>
 				<span class="gp-tech"><?= gp_e($vname) ?></span>
-				<?php if ($cerr !== ''): ?><span class="gp-error" role="alert"><?= gp_e($cerr) ?></span><?php endif; ?>
+				<?php if ($cerr !== ''): ?><span class="gp-error invalid-feedback d-block" role="alert"><?= gp_e($cerr) ?></span><?php endif; ?>
 			<?php $gp_ctl = ob_get_clean(); ?><?= gp_field($gp_fid, gp_t('rules_ed_values'), $gp_ctl) ?>
 		</div>
 		<?php endforeach; ?>
 		<div class="gp-cond-add" data-cond-add hidden>
-			<?php $gp_fid = gp_fid(); $gp_ctl = '<select id="' . gp_e($gp_fid) . '" class="gp-input" data-cond-pick>';
+			<?php $gp_fid = gp_fid(); $gp_ctl = '<select id="' . gp_e($gp_fid) . '" class="gp-input form-select" data-cond-pick>';
 			foreach ($conds as $ck => $cv) { $gp_ctl .= '<option value="' . gp_e($ck) . '">' . gp_e(gp_t('rules_ed_f_' . $ck)) . '</option>'; } ?>
 			<?= gp_field($gp_fid, gp_t('rules_ed_add_which'), $gp_ctl . '</select>') ?>
-			<button type="button" class="gp-btn gp-btn-ghost" data-cond-add-btn><?= gp_e(gp_t('rules_ed_add')) ?></button>
+			<button type="button" class="gp-btn gp-btn-ghost btn btn-outline-secondary" data-cond-add-btn><?= gp_e(gp_t('rules_ed_add')) ?></button>
 		</div>
 	</fieldset>
 
 	<fieldset class="gp-red-sec" data-rules="then">
 		<legend class="gp-red-h"><?= gp_e(gp_t('rules_ed_then')) ?></legend>
 		<fieldset class="gp-choices">
-			<legend class="gp-label"><?= gp_e(gp_t('rules_ed_action')) ?><?= gp_tip('rule_action', 'action') ?></legend>
+			<legend class="gp-label form-label"><?= gp_e(gp_t('rules_ed_action')) ?><?= gp_tip('rule_action', 'action') ?></legend>
 			<?php foreach (gv_rule_actions() as $a): if ($a === 'log' && $form['action'] !== 'log') { continue; } ?>
 			<label class="gp-choice"><input type="radio" name="action" value="<?= gp_e($a) ?>"<?= $chk($form['action'], $a) ?>>
 				<span class="gp-choice-t"><?= gp_e(gp_t('rules_ed_a_' . $a)) ?></span><span class="gp-choice-s"><?= gp_e(gp_t('rules_ed_a_' . $a . '_sub')) ?></span><span class="gp-tech"><?= gp_e($a) ?></span></label>
 			<?php endforeach; ?>
-			<?php if ($err_text('action') !== ''): ?><span class="gp-error" role="alert"><?= gp_e($err_text('action')) ?></span><?php endif; ?>
+			<?php if ($err_text('action') !== ''): ?><span class="gp-error invalid-feedback d-block" role="alert"><?= gp_e($err_text('action')) ?></span><?php endif; ?>
 		</fieldset>
 		<fieldset class="gp-choices gp-choices-2">
-			<legend class="gp-label"><?= gp_e(gp_t('rules_ed_mode')) ?><?= gp_tip('rule_mode', 'mode') ?></legend>
+			<legend class="gp-label form-label"><?= gp_e(gp_t('rules_ed_mode')) ?><?= gp_tip('rule_mode', 'mode') ?></legend>
 			<?php foreach (array('monitor', 'enforce') as $m): ?>
 			<label class="gp-choice"><input type="radio" name="mode" value="<?= gp_e($m) ?>"<?= $chk($form['mode'], $m) ?>>
 				<span class="gp-choice-t"><?= gp_e(gp_t('rules_ed_m_' . $m)) ?></span><span class="gp-choice-s"><?= gp_e(gp_t('rules_ed_m_' . $m . '_sub')) ?></span><span class="gp-tech"><?= gp_e($m) ?></span></label>
 			<?php endforeach; ?>
 			<span class="gp-help"><?= gp_e(gp_t('rules_h_mode')) ?></span>
-			<?php if ($err_text('mode') !== ''): ?><span class="gp-error" role="alert"><?= gp_e($err_text('mode')) ?></span><?php endif; ?>
+			<?php if ($err_text('mode') !== ''): ?><span class="gp-error invalid-feedback d-block" role="alert"><?= gp_e($err_text('mode')) ?></span><?php endif; ?>
 		</fieldset>
 	</fieldset>
 
@@ -319,13 +319,13 @@ if ($form !== null) {
 		<summary><?= gp_e(gp_t('rules_ed_more')) ?></summary>
 		<div class="gp-grid-2">
 			<?php $f1 = gp_fid(); $f2 = gp_fid(); $f3 = gp_fid(); $f4 = gp_fid(); ?>
-			<?= gp_field($f1, gp_t('rules_f_priority'), '<input id="' . gp_e($f1) . '" class="gp-input gp-ltr" type="number" name="priority" min="1" max="100000" value="' . gp_e((string)$form['priority']) . '">',
+			<?= gp_field($f1, gp_t('rules_f_priority'), '<input id="' . gp_e($f1) . '" class="gp-input gp-ltr form-control" type="number" name="priority" min="1" max="100000" value="' . gp_e((string)$form['priority']) . '">',
 				array('tip' => 'rule_priority', 'tech' => 'priority', 'help' => gp_t('rules_h_priority'), 'error' => $err_text('priority'))) ?>
-			<?= gp_field($f2, gp_t('rules_f_expires'), '<input id="' . gp_e($f2) . '" class="gp-input gp-ltr" type="date" name="expires_date" value="' . gp_e($exp_date) . '">',
+			<?= gp_field($f2, gp_t('rules_f_expires'), '<input id="' . gp_e($f2) . '" class="gp-input gp-ltr form-control" type="date" name="expires_date" value="' . gp_e($exp_date) . '">',
 				array('tip' => 'rule_expires', 'tech' => 'expires_at', 'help' => gp_t('rules_h_expires'), 'error' => $err_text('expires_at'))) ?>
-			<?= gp_field($f3, gp_t('rules_f_pow'), '<input id="' . gp_e($f3) . '" class="gp-input gp-ltr" type="number" name="pow_bits" min="0" max="22" value="' . gp_e((string)$form['pow_bits']) . '">',
+			<?= gp_field($f3, gp_t('rules_f_pow'), '<input id="' . gp_e($f3) . '" class="gp-input gp-ltr form-control" type="number" name="pow_bits" min="0" max="22" value="' . gp_e((string)$form['pow_bits']) . '">',
 				array('tip' => 'rule_pow', 'tech' => 'pow_bits', 'help' => gp_t('rules_h_pow'), 'error' => $err_text('pow_bits'))) ?>
-			<?= gp_field($f4, gp_t('rules_f_note'), '<input id="' . gp_e($f4) . '" class="gp-input" type="text" name="note" maxlength="300" value="' . gp_e($form['note']) . '">',
+			<?= gp_field($f4, gp_t('rules_f_note'), '<input id="' . gp_e($f4) . '" class="gp-input form-control" type="text" name="note" maxlength="300" dir="auto" value="' . gp_e($form['note']) . '">',
 				array('tip' => 'rule_note', 'tech' => 'note')) ?>
 			<div class="gp-field">
 				<label class="gp-check"><input type="checkbox" name="skip_verified_bots" value="1"<?= $form['skip_verified_bots'] ? ' checked' : '' ?>>
@@ -342,11 +342,11 @@ if ($form !== null) {
 
 	<?php if (!$can_edit): ?>
 	<div class="gp-row-head"><p class="gp-readonly-note" data-readonly-note><?= gp_e(gp_t('readonly_note')) ?></p>
-		<a class="gp-btn gp-btn-ghost" href="index.php?r=rules"><?= gp_e(gp_t('close')) ?></a></div>
+		<a class="gp-btn gp-btn-ghost btn btn-outline-secondary" href="index.php?r=rules"><?= gp_e(gp_t('close')) ?></a></div>
 	<?php else: ?>
 	<div class="gp-row-head">
-		<button class="gp-btn gp-btn-primary" type="submit"><?= gp_e(gp_t(!empty($warnings) ? 'rules_save_anyway' : 'save')) ?></button>
-		<a class="gp-btn gp-btn-ghost" href="index.php?r=rules"><?= gp_e(gp_t('cancel')) ?></a>
+		<button class="gp-btn gp-btn-primary btn btn-primary" type="submit"><?= gp_e(gp_t(!empty($warnings) ? 'rules_save_anyway' : 'save')) ?></button>
+		<a class="gp-btn gp-btn-ghost btn btn-outline-secondary" href="index.php?r=rules"><?= gp_e(gp_t('cancel')) ?></a>
 	</div>
 	<?php endif; ?>
 	<?= gp_msg('rule-editor') ?>
@@ -355,7 +355,7 @@ if ($form !== null) {
 	<section class="gp-red-sec gp-rcatch" id="rule-catch" aria-label="<?= gp_e(gp_t('rules_catch')) ?>">
 		<h3 class="gp-red-h"><?= gp_e(gp_t('rules_catch')) ?></h3>
 	<?php if (!empty($ua_flow) && is_array($ua_preview ?? null)): $up = $ua_preview; ?>
-	<div class="gp-note gp-note-strong" role="status" data-ua="preview">
+	<div class="gp-note gp-note-strong alert alert-warning" role="status" data-ua="preview">
 		<strong><?= gp_e(gp_t('ua_preview')) ?></strong>: <span class="gp-mono gp-ltr"><?= gp_e($up['token']) ?></span>
 		<dl class="gp-props">
 			<div class="gp-prop"><dt class="gp-prop-name"><?= gp_e(gp_t('ua_pv_24h')) ?></dt><dd class="gp-prop-val gp-mono" data-ua="n24"><?= gp_e(gp_num($up['requests24'])) ?></dd></div>
@@ -365,7 +365,7 @@ if ($form !== null) {
 		<div class="gp-help"><?= gp_e(gp_t('ua_pv_top')) ?>:</div>
 		<?php if (!$up['top']): ?><div class="gp-help"><?= gp_e(gp_t('ua_pv_none')) ?></div><?php else: ?>
 		<ol class="gp-ua-top" data-ua="top"><?php foreach ($up['top'] as $t): ?>
-			<li><span class="gp-mono gp-ltr gp-ident-ua"><?= gp_e($t[0] === '' ? '(empty)' : $t[0]) ?></span> <b><?= gp_e(gp_num($t[1])) ?></b><?= $t[2] ? ' <span class="gp-badge gp-badge-warn">' . gp_e(gp_t('ua_pv_browser')) . '</span>' : '' ?></li>
+			<li><span class="gp-mono gp-ltr gp-ident-ua"><?= gp_e($t[0] === '' ? '(empty)' : $t[0]) ?></span> <b><?= gp_e(gp_num($t[1])) ?></b><?= $t[2] ? ' <span class="gp-badge gp-badge-warn badge">' . gp_e(gp_t('ua_pv_browser')) . '</span>' : '' ?></li>
 		<?php endforeach; ?></ol><?php endif; ?>
 		<div class="gp-help"><?= gp_e(sprintf(gp_t($up['complete'] ? 'ua_pv_complete' : 'ua_pv_partial'), gp_num((int)round($up['scanned_bytes'] / 1048576)), $up['seconds'])) ?></div>
 	</div>
@@ -373,9 +373,9 @@ if ($form !== null) {
 	<p class="gp-help"><?= gp_e(gp_t('ua_pv_help')) ?></p>
 	<?php endif; ?>
 	<?php if ($can_edit): // UX-10: ONE preview button; it previews what is in the form now, saved or not ?>
-	<p class="gp-help"><button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="do" value="preview" data-rules="catch-button" formaction="index.php?r=rules<?= $is_new ? '' : '&amp;edit=' . gp_u($form['id']) ?>#rule-catch"><?= gp_e(gp_t('rules_catch_button')) ?></button> <?= gp_e(gp_t('rules_catch_help')) ?></p>
+	<p class="gp-help"><button class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" type="submit" name="do" value="preview" data-rules="catch-button" formaction="index.php?r=rules<?= $is_new ? '' : '&amp;edit=' . gp_u($form['id']) ?>#rule-catch"><?= gp_e(gp_t('rules_catch_button')) ?></button> <?= gp_e(gp_t('rules_catch_help')) ?></p>
 	<?php elseif (!is_array($impact ?? null) && !is_array($catch ?? null) && $draft !== null): ?>
-	<p class="gp-help"><a class="gp-btn gp-btn-ghost gp-btn-sm" data-rules="catch-button" href="index.php?<?= gp_e(preg_replace('/&?impact=1|#.*$/', '', (string)($_SERVER['QUERY_STRING'] ?? 'r=rules'))) ?>&amp;impact=1#rule-catch"><?= gp_e(gp_t('rules_catch_button')) ?></a> <?= gp_e(gp_t('rules_catch_help')) ?></p>
+	<p class="gp-help"><a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" data-rules="catch-button" href="index.php?<?= gp_e(preg_replace('/&?impact=1|#.*$/', '', (string)($_SERVER['QUERY_STRING'] ?? 'r=rules'))) ?>&amp;impact=1#rule-catch"><?= gp_e(gp_t('rules_catch_button')) ?></a> <?= gp_e(gp_t('rules_catch_help')) ?></p>
 	<?php endif; ?>
 	<?php if (is_array($catch ?? null)): $ca = $catch; ?>
 	<div class="gp-rcatch-sum<?= $ca['browser_uas'] > 3 ? ' gp-rcatch-warn' : '' ?>" role="status" data-rules="catch">
@@ -385,9 +385,9 @@ if ($form !== null) {
 			<div><dt><?= gp_e(gp_t('rules_catch_browsers')) ?><?= gp_tip('rules_catch_browsers') ?></dt><dd data-catch="browsers"><?= gp_num($ca['browser_uas']) ?></dd></div>
 		</dl>
 		<?php if (!$ca['top']): ?><p class="gp-help"><?= gp_e(gp_t('rules_catch_none')) ?></p><?php else: ?>
-		<div class="gp-label"><?= gp_e(gp_t('rules_catch_top')) ?></div>
+		<div class="gp-label form-label"><?= gp_e(gp_t('rules_catch_top')) ?></div>
 		<ol class="gp-ua-top" data-catch="top"><?php foreach ($ca['top'] as $t): ?>
-			<li><span class="gp-mono gp-ltr gp-ident-ua"><?= gp_e($t[0] === '' ? gp_t('rules_s_empty') : $t[0]) ?></span> <b><?= gp_e(gp_num($t[1])) ?></b><?= $t[2] ? ' <span class="gp-badge gp-badge-warn">' . gp_e(gp_t('rules_catch_browser')) . '</span>' : '' ?></li>
+			<li><span class="gp-mono gp-ltr gp-ident-ua"><?= gp_e($t[0] === '' ? gp_t('rules_s_empty') : $t[0]) ?></span> <b><?= gp_e(gp_num($t[1])) ?></b><?= $t[2] ? ' <span class="gp-badge gp-badge-warn badge">' . gp_e(gp_t('rules_catch_browser')) . '</span>' : '' ?></li>
 		<?php endforeach; ?></ol><?php endif; ?>
 		<?php if (!$ca['complete']): ?><p class="gp-help"><?= gp_e(gp_t('rules_catch_partial')) ?></p><?php endif; ?>
 		<?php if ($ca['geo_none'] > 0): ?><p class="gp-help"><?= gp_e(sprintf(gp_t('rules_catch_geo'), gp_num($ca['geo_none']))) ?></p><?php endif; ?>
@@ -395,7 +395,7 @@ if ($form !== null) {
 	<?php endif; ?>
 	<?php if (is_array($impact ?? null)): $im = $impact; $mt = $im['meta']; ?>
 	<?php if (is_array($catch ?? null)): ?><details class="gp-rcatch-more"><summary><?= gp_e(gp_t('rules_impact')) ?></summary><?php endif; ?>
-	<div class="gp-note<?= $im['danger'] ? ' gp-note-strong' : '' ?>" role="status"<?= $im['danger'] ? ' style="border-color:#c0392b"' : '' ?>>
+	<div class="gp-note<?= $im['danger'] ? ' gp-note-strong' : '' ?> alert alert-secondary" role="status"<?= $im['danger'] ? ' style="border-color:#c0392b"' : '' ?>>
 		<strong><?= gp_e(gp_t('rules_impact')) ?></strong>
 		<?php if ($im['danger']): ?>
 		<div class="gp-text-bad" role="alert"><?= gp_e(gp_t('rules_impact_danger')) ?></div>

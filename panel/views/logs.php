@@ -30,7 +30,7 @@ $here = !empty($jump_on) ? array('t' => (string)$jump) : array('pos' => (int)($m
 		<span class="gp-sep">·</span> <?= gp_docs_link('14-REASON-CODES.md', '', 'logs_reason_docs') ?>
 <?php $logs_meta = ob_get_clean(); ?>
 <?= gp_page_header(gp_t('logs_title'), array('sub' => gp_t('logs_sub'), 'meta_html' => '<span class="gp-latin">' . $logs_meta . '</span>',
-	'after_html' => !empty($meta['gz']) ? '<p class="gp-note" data-logs="gz" role="status">' . gp_e(gp_t('logs_gz_note')) . '</p>' : '')) ?>
+	'after_html' => !empty($meta['gz']) ? '<p class="gp-note alert alert-secondary" data-logs="gz" role="status">' . gp_e(gp_t('logs_gz_note')) . '</p>' : '')) ?>
 
 <?php
 // The filter bar (Round 8 P3): quick fields (time range, Action, Path, IP address, User-Agent, Query parameter), the rest under
@@ -41,12 +41,12 @@ $here = !empty($jump_on) ? array('t' => (string)$jump) : array('pos' => (int)($m
 $day_iso = substr((string)($f['date'] ?? ''), 0, 4) . '-' . substr((string)($f['date'] ?? ''), 4, 2) . '-' . substr((string)($f['date'] ?? ''), 6, 2);
 ob_start(); ?>
 		<?php $gp_fid = gp_fid(); ?><div class="gp-field" data-fbar-key="date">
-			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('logs_date')) ?></label><?= gp_tip('flt_date') ?></span>
-			<input id="<?= gp_e($gp_fid) ?>" class="gp-input gp-ltr" type="date" name="date" value="<?= gp_e($day_iso) ?>"<?= $dates ? ' min="' . gp_e(substr($dates[count($dates) - 1], 0, 4) . '-' . substr($dates[count($dates) - 1], 4, 2) . '-' . substr($dates[count($dates) - 1], 6, 2)) . '" max="' . gp_e(substr($dates[0], 0, 4) . '-' . substr($dates[0], 4, 2) . '-' . substr($dates[0], 6, 2)) . '"' : '' ?> data-logs="day">
+			<span class="gp-label form-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('logs_date')) ?></label><?= gp_tip('flt_date') ?></span>
+			<input id="<?= gp_e($gp_fid) ?>" class="gp-input gp-ltr form-control" type="date" name="date" value="<?= gp_e($day_iso) ?>"<?= $dates ? ' min="' . gp_e(substr($dates[count($dates) - 1], 0, 4) . '-' . substr($dates[count($dates) - 1], 4, 2) . '-' . substr($dates[count($dates) - 1], 6, 2)) . '" max="' . gp_e(substr($dates[0], 0, 4) . '-' . substr($dates[0], 4, 2) . '-' . substr($dates[0], 6, 2)) . '"' : '' ?> data-logs="day">
 		</div>
 		<?php $gp_fid = gp_fid(); ?><div class="gp-field" data-fbar-key="t">
-			<span class="gp-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('logs_jump')) ?></label><?= gp_tip('logs_jump') ?></span>
-			<input id="<?= gp_e($gp_fid) ?>" class="gp-input gp-ltr" type="time" name="t" step="60" value="<?= gp_e((string)($jump ?? '')) ?>" placeholder="14:30" data-logs="jump">
+			<span class="gp-label form-label"><label for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('logs_jump')) ?></label><?= gp_tip('logs_jump') ?></span>
+			<input id="<?= gp_e($gp_fid) ?>" class="gp-input gp-ltr form-control" type="time" name="t" step="60" value="<?= gp_e((string)($jump ?? '')) ?>" placeholder="14:30" data-logs="jump">
 		</div>
 		<?php foreach (gp_log_filter_quick() as $k) { echo gp_log_filter_field_html($k, $f, 'flt'); } ?>
 		<?= gp_qfilter_fields_html($f, 'flt', 'qp') ?>
@@ -61,8 +61,8 @@ foreach (array('esc_min', 'esc_max', 'sc_min', 'sc_max') as $k) { if (isset($f[$
 $more_h .= gp_log_range_fields_html($f, 'flt');
 ob_start(); ?>
 		<label class="gp-field" data-fbar-key="n">
-			<span class="gp-label"><?= gp_e(gp_t('logs_page_size')) ?></span>
-			<select class="gp-input gp-ltr" name="n" data-logs="size">
+			<span class="gp-label form-label"><?= gp_e(gp_t('logs_page_size')) ?></span>
+			<select class="gp-input gp-ltr form-select" name="n" data-logs="size">
 				<?php foreach (gp_logp_sizes() as $psz): ?><option value="<?= (int)$psz ?>"<?= (int)$size === $psz ? ' selected' : '' ?>><?= (int)$psz ?></option><?php endforeach; ?>
 			</select>
 		</label>
@@ -71,10 +71,10 @@ $more_h .= ob_get_clean();
 // The day is a key of the URL too (FL-3): an older day than the newest gets a chip, which takes the page back to the newest day.
 $chips = gp_log_filter_chips($f, 'logs', array(), ($dates && (string)($f['date'] ?? '') !== (string)$dates[0]) ? array('date' => array(gp_t('logs_date'), '=')) : array());
 ob_start(); ?>
-		<a class="gp-btn gp-btn-ghost" href="<?= $lq(array_merge($here, array('export' => 'csv'))) ?>" data-logs="export"
+		<a class="gp-btn gp-btn-ghost btn btn-outline-secondary" href="<?= $lq(array_merge($here, array('export' => 'csv'))) ?>" data-logs="export"
 			title="<?= gp_e(gp_t('logs_export_hint')) ?>">
 			<?= gp_e(gp_t('logs_export')) ?></a>
-		<a class="gp-btn gp-btn-ghost" href="<?= $lq($here) ?>" data-logs="share" data-copy-link><?= gp_e(gp_t('logs_share')) ?></a>
+		<a class="gp-btn gp-btn-ghost btn btn-outline-secondary" href="<?= $lq($here) ?>" data-logs="share" data-copy-link><?= gp_e(gp_t('logs_share')) ?></a>
 <?php
 $tools_h = ob_get_clean();
 echo gp_fbar_html(array('route' => 'logs', 'id' => 'fbar-logs', 'hidden' => array('x' => !empty($hide) ? '1' : '0'), 'quick' => $quick_h, 'more' => $more_h,
@@ -88,12 +88,12 @@ echo gp_sf_panel_html($user ?? '', $role ?? '', 'logs', http_build_query(gp_filt
 $nav_html = function ($where) use ($lq, $meta, $rows) {
 	ob_start(); ?>
 	<nav class="gp-logs-nav" aria-label="<?= gp_e(gp_t($where === 'top' ? 'logs_pager_top' : 'logs_pager_bottom')) ?>" data-logs="nav-<?= gp_e($where) ?>">
-		<a class="gp-btn gp-btn-ghost gp-btn-sm" data-logs="first" href="<?= $lq(array('first' => 1)) ?>"><?= gp_e(gp_t('logs_first')) ?></a>
-		<?php if ($meta['older_pos'] !== null): ?><a class="gp-btn gp-btn-ghost gp-btn-sm" data-logs="older" rel="next" href="<?= $lq(array('pos' => (int)$meta['older_pos'], 'dir' => 'back')) ?>"><?= gp_e(gp_t('logs_older')) ?></a>
-		<?php else: ?><span class="gp-btn gp-btn-ghost gp-btn-sm gp-btn-off" aria-disabled="true"><?= gp_e(gp_t('logs_older')) ?></span><?php endif; ?>
-		<?php if ($meta['newer_pos'] !== null): ?><a class="gp-btn gp-btn-ghost gp-btn-sm" data-logs="newer" rel="prev" href="<?= $lq(array('pos' => (int)$meta['newer_pos'], 'dir' => 'fwd')) ?>"><?= gp_e(gp_t('logs_newer')) ?></a>
-		<?php else: ?><span class="gp-btn gp-btn-ghost gp-btn-sm gp-btn-off" aria-disabled="true"><?= gp_e(gp_t('logs_newer')) ?></span><?php endif; ?>
-		<a class="gp-btn gp-btn-ghost gp-btn-sm" data-logs="last" href="<?= $lq(array()) ?>"><?= gp_e(gp_t('logs_last')) ?></a>
+		<a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" data-logs="first" href="<?= $lq(array('first' => 1)) ?>"><?= gp_e(gp_t('logs_first')) ?></a>
+		<?php if ($meta['older_pos'] !== null): ?><a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" data-logs="older" rel="next" href="<?= $lq(array('pos' => (int)$meta['older_pos'], 'dir' => 'back')) ?>"><?= gp_e(gp_t('logs_older')) ?></a>
+		<?php else: ?><span class="gp-btn gp-btn-ghost gp-btn-sm gp-btn-off btn btn-outline-secondary btn-sm" aria-disabled="true"><?= gp_e(gp_t('logs_older')) ?></span><?php endif; ?>
+		<?php if ($meta['newer_pos'] !== null): ?><a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" data-logs="newer" rel="prev" href="<?= $lq(array('pos' => (int)$meta['newer_pos'], 'dir' => 'fwd')) ?>"><?= gp_e(gp_t('logs_newer')) ?></a>
+		<?php else: ?><span class="gp-btn gp-btn-ghost gp-btn-sm gp-btn-off btn btn-outline-secondary btn-sm" aria-disabled="true"><?= gp_e(gp_t('logs_newer')) ?></span><?php endif; ?>
+		<a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" data-logs="last" href="<?= $lq(array()) ?>"><?= gp_e(gp_t('logs_last')) ?></a>
 	</nav>
 	<?php return ob_get_clean();
 };
@@ -103,10 +103,10 @@ $skip_ips = gp_log_skip_ips();
 $skip_hits = isset($f['ip']) ? gp_log_skip_hits($f['ip'], $skip_ips) : array();
 ?>
 <?php if ($skip_ips): ?>
-<p class="gp-note" data-logs="skip-ips"><?= gp_e(sprintf(gp_t('logs_skip_ips'), gp_num(count($skip_ips)))) ?> (<a href="index.php?r=settings#set-logs"><?= gp_e(gp_t('logs_skip_ips_where')) ?></a>)</p>
+<p class="gp-note alert alert-secondary" data-logs="skip-ips"><?= gp_e(sprintf(gp_t('logs_skip_ips'), gp_num(count($skip_ips)))) ?> (<a href="index.php?r=settings#set-logs"><?= gp_e(gp_t('logs_skip_ips_where')) ?></a>)</p>
 <?php endif; ?>
 <?php if ($any_sel): ?>
-<p class="gp-note" data-logs="hidden-chip" role="status">
+<p class="gp-note alert alert-secondary" data-logs="hidden-chip" role="status">
 	<?php if (!empty($hide)): ?>
 		<?= gp_e(sprintf(gp_t('mon_hidden_logs'), gp_num((int)$meta['hidden']))) ?>
 		<a href="<?= $lq(array('x' => '0')) ?>" data-logs="show-hidden"><?= gp_e(gp_t('mon_show')) ?></a>
@@ -123,19 +123,19 @@ $skip_hits = isset($f['ip']) ? gp_log_skip_hits($f['ip'], $skip_ips) : array();
 	$bs_back = ($meta['dir'] ?? 'back') !== 'fwd';
 	$bs_pos = $bs_back ? $meta['older_pos'] : $meta['newer_pos'];
 	$bs_t = function ($ts) { return $ts > 0 ? date('H:i', (int)$ts) : '—'; }; ?>
-<div class="gp-note gp-note-strong" data-logs="budget" role="status"><span class="gp-latin"><?= gp_e(sprintf(gp_t($bs_back ? 'logs_searched_back' : 'logs_searched_fwd'),
+<div class="gp-note gp-note-strong alert alert-warning" data-logs="budget" role="status"><span class="gp-latin"><?= gp_e(sprintf(gp_t($bs_back ? 'logs_searched_back' : 'logs_searched_fwd'),
 	$bs_t($meta['ts_from']), $bs_t($meta['ts_to']), gp_num((int)$meta['decisions']), gp_num(max((int)$meta['total'], (int)$meta['decisions'])))) ?></span>
 	<?php if ($bs_pos !== null): ?><a class="gp-link" data-logs="continue" href="<?= $lq(array('pos' => (int)$bs_pos, 'dir' => $bs_back ? 'back' : 'fwd')) ?>"><?= gp_e(gp_t($bs_back ? 'logs_continue_older' : 'logs_continue_newer')) ?></a><?php endif; ?></div>
 <?php elseif (!empty($meta['capped'])): ?>
-<div class="gp-note gp-note-strong"><?= gp_e(gp_t('logs_capped')) ?></div>
+<div class="gp-note gp-note-strong alert alert-warning"><?= gp_e(gp_t('logs_capped')) ?></div>
 <?php endif; ?>
 
 <?php if (!$rows && $skip_hits): ?>
-<div class="gp-card" data-logs="skip-hit"><p class="gp-note gp-note-strong" role="status"><?= gp_e(sprintf(gp_t('logs_skip_hit'), implode(', ', $skip_hits))) ?> <a href="index.php?r=settings#set-logs"><?= gp_e(gp_t('logs_skip_ips_where')) ?></a></p></div>
+<div class="gp-card card card-body" data-logs="skip-hit"><p class="gp-note gp-note-strong alert alert-warning" role="status"><?= gp_e(sprintf(gp_t('logs_skip_hit'), implode(', ', $skip_hits))) ?> <a href="index.php?r=settings#set-logs"><?= gp_e(gp_t('logs_skip_ips_where')) ?></a></p></div>
 <?php elseif (!$rows): ?>
-<div class="gp-card"><p class="gp-help"><?= gp_e(gp_t('no_results')) ?></p>
+<div class="gp-card card card-body"><p class="gp-help"><?= gp_e(gp_t('no_results')) ?></p>
 	<?php if (!empty($pipeline) && is_array($pipeline) && $pipeline['verdict'] !== 'ok'): ?>
-	<p class="gp-help"><span class="gp-badge gp-badge-bad"><?= gp_e(gp_t('pipe_' . $pipeline['verdict'])) ?></span></p>
+	<p class="gp-help"><span class="gp-badge gp-badge-bad badge"><?= gp_e(gp_t('pipe_' . $pipeline['verdict'])) ?></span></p>
 	<?php endif; ?></div>
 <?php else: ?>
 
@@ -179,15 +179,15 @@ $detail_q = function ($row) use ($f) {
 			<span class="gp-log-cell" role="cell"><time class="gp-log-time gp-ltr" datetime="<?= gp_e(gmdate('c', $ts)) ?>"
 				title="<?= gp_e(date('Y-m-d H:i:s', $ts)) ?>"><?= gp_e(date('H:i:s', $ts)) ?></time></span>
 			<div class="gp-log-acts" role="cell">
-				<span class="gp-badge <?= $badge ?> gp-ltr" title="<?= gp_e(gp_field_name('act')) ?>"><?= gp_e(gp_field_value('act', $act)) ?> <code class="gp-reason-code"><?= gp_e($act) ?></code></span>
+				<span class="gp-badge <?= $badge ?> gp-ltr badge" title="<?= gp_e(gp_field_name('act')) ?>"><?= gp_e(gp_field_value('act', $act)) ?> <code class="gp-reason-code"><?= gp_e($act) ?></code></span>
 				<?php if ((int)($row['sh'] ?? 0) === 1): ?>
-					<span class="gp-badge gp-badge-info"><?= gp_e(gp_t('logs_shadow')) ?></span>
+					<span class="gp-badge gp-badge-info badge"><?= gp_e(gp_t('logs_shadow')) ?></span>
 				<?php endif; ?>
 				<?php if ((int)($row['hold'] ?? 0) === 1): ?>
-					<span class="gp-badge gp-badge-info"><?= gp_e(gp_t('logs_holdout')) ?></span>
+					<span class="gp-badge gp-badge-info badge"><?= gp_e(gp_t('logs_holdout')) ?></span>
 				<?php endif; ?>
 				<?php if ((string)($row['ovr'] ?? '') !== ''): ?>
-					<span class="gp-badge gp-badge-warn gp-ltr" title="<?= gp_e(gp_field_name('ovr')) ?>"><?= gp_e(gp_field_value('ovr', $row['ovr'])) ?> <code class="gp-reason-code"><?= gp_e($row['ovr']) ?></code></span>
+					<span class="gp-badge gp-badge-warn gp-ltr badge" title="<?= gp_e(gp_field_name('ovr')) ?>"><?= gp_e(gp_field_value('ovr', $row['ovr'])) ?> <code class="gp-reason-code"><?= gp_e($row['ovr']) ?></code></span>
 				<?php endif; ?>
 			</div>
 			<div class="gp-log-req gp-ltr" role="cell">
@@ -197,22 +197,22 @@ $detail_q = function ($row) use ($f) {
 			</div>
 			<div class="gp-log-rq gp-ltr" role="cell"><span class="gp-log-lbl" aria-hidden="true"><?= gp_e(gp_t('logs_rq')) ?></span> <?= gp_route_query_html((string)($row['p'] ?? ''), (string)($row['q'] ?? '')) ?></div>
 			<div class="gp-log-ip gp-ltr" role="cell"><span class="gp-log-lbl" aria-hidden="true"><?= gp_e(gp_t('logs_ip')) ?></span> <?= gp_e($row['ip'] ?? '') ?>
-				<?php if ((string)($row['cc'] ?? '') !== ''): ?><span class="gp-badge gp-badge-off" data-cc><?= gp_flag_html((string)$row['cc']) ?></span><?php endif; ?></div>
+				<?php if ((string)($row['cc'] ?? '') !== ''): ?><span class="gp-badge gp-badge-off badge" data-cc><?= gp_flag_html((string)$row['cc']) ?></span><?php endif; ?></div>
 			<div class="gp-log-score gp-ltr" role="cell"
 				title="<?= gp_e(gp_t('logs_sc')) ?> / <?= gp_e(gp_t('logs_esc')) ?>">
 				<span class="gp-log-lbl" aria-hidden="true"><?= gp_e(gp_t('logs_score')) ?></span>
 				<?php if ($sc !== $esc): ?><span class="gp-log-base"><?= gp_e(gp_latin($sc)) ?> →</span><?php endif; ?>
-				<span class="gp-badge <?= $score_cls ?>"><?= gp_e(gp_latin($esc)) ?></span>
+				<span class="gp-badge <?= $score_cls ?> badge"><?= gp_e(gp_latin($esc)) ?></span>
 			</div>
 			<div class="gp-log-status gp-ltr" role="cell">
 				<span class="gp-log-lbl" aria-hidden="true">HTTP</span>
 				<?php if ($out !== null && isset($out['st'])): ?>
-					<span class="gp-badge <?= gp_log_status_badge($out['st']) ?>"><?= gp_e(gp_latin((int)$out['st'])) ?></span>
+					<span class="gp-badge <?= gp_log_status_badge($out['st']) ?> badge"><?= gp_e(gp_latin((int)$out['st'])) ?></span>
 				<?php else: ?><span class="gp-log-none"><?= $dash ?></span><?php endif; ?>
 			</div>
 			<div class="gp-log-actions" role="cell">
 				<?php if ($can_detail): ?>
-				<a class="gp-btn gp-btn-ghost gp-btn-sm" href="<?= gp_e($detail_q($row)) ?>" data-log-detail="<?= gp_e($detail_id) ?>"
+				<a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" href="<?= gp_e($detail_q($row)) ?>" data-log-detail="<?= gp_e($detail_id) ?>"
 					data-src="<?= gp_e($detail_q($row) . '&frag=1') ?>"><?= gp_e(gp_t('logs_detail')) ?><span class="sr-only"> <?= gp_e(date('H:i:s', $ts) . ' ' . (string)($row['m'] ?? '') . ' ' . gp_cut(gp_url_show((string)($row['p'] ?? '')), 60)) ?></span></a>
 				<?php endif; ?>
 			</div>

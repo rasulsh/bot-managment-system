@@ -7,23 +7,23 @@
 <?= gp_page_header(gp_t('ovr_title'), array('sub' => gp_t('ovr_sub'), 'sub_html' => ' <strong data-ovr-immediate>' . gp_e(gp_t('ovr_immediate')) . '</strong>')) ?>
 
 <?php if (!$redis_up): ?>
-<div class="gp-note gp-note-strong"><?= gp_e(gp_t('err_redis')) ?></div>
+<div class="gp-note gp-note-strong alert alert-warning"><?= gp_e(gp_t('err_redis')) ?></div>
 <?php endif; ?>
 
 <?php $shadow = isset($shadow) && is_array($shadow) ? $shadow : array(); foreach ($shadow as $sid => $slist): ?>
-<div class="gp-note gp-note-strong" role="alert" data-shadow="<?= gp_e($sid) ?>"><span class="gp-mono gp-ltr"><?= gp_e($sid) ?></span>: <?= gp_e(str_replace('%s', $slist, gp_t('ovr_deny_shadowed'))) ?>
+<div class="gp-note gp-note-strong alert alert-warning" role="alert" data-shadow="<?= gp_e($sid) ?>"><span class="gp-mono gp-ltr"><?= gp_e($sid) ?></span>: <?= gp_e(str_replace('%s', $slist, gp_t('ovr_deny_shadowed'))) ?>
 	<a href="index.php?r=iplists&amp;list=<?= gp_u($slist) ?>#ipl-entries"><?= gp_e(gp_t('ovr_shadow_link')) ?></a></div>
 <?php endforeach; ?>
 
-<section class="gp-card" id="override-add" aria-labelledby="override-add-h">
-	<h2 class="gp-card-title" id="override-add-h"><?= gp_e(gp_t('ovr_add')) ?></h2>
+<section class="gp-card card card-body" id="override-add" aria-labelledby="override-add-h">
+	<h2 class="gp-card-title card-title" id="override-add-h"><?= gp_e(gp_t('ovr_add')) ?></h2>
 	<?php $new_identity = isset($new_identity) ? (string)$new_identity : ''; ?>
 	<?= $new_identity !== '' ? gp_override_shared_note($new_identity) : '' ?>
 	<form method="post" action="index.php?r=overrides" class="gp-form">
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 		<div class="gp-grid-2">
 			<?php $gp_fid = gp_fid(); ob_start(); ?>
-				<input id="<?= gp_e($gp_fid) ?>" class="gp-input gp-ltr" type="text" name="identity" required value="<?= gp_e(isset($new_typed) && $new_typed !== '' ? (string)$new_typed : $new_identity) ?>"
+				<input id="<?= gp_e($gp_fid) ?>" class="gp-input gp-ltr form-control" type="text" name="identity" required value="<?= gp_e(isset($new_typed) && $new_typed !== '' ? (string)$new_typed : $new_identity) ?>"
 					placeholder="device id / ip">
 				<span class="gp-help"><?= gp_e(gp_t('ovr_identity_help')) ?></span>
 			<?php $gp_ctl = ob_get_clean(); ?><?= gp_field($gp_fid, gp_t('ovr_identity'), $gp_ctl, array('tip' => 'ovr_identity')) ?>
@@ -52,8 +52,8 @@
 	'kind' => array('ovr_kind', 'is', array_combine(gp_override_kinds(), array_map(function ($k) { return gp_t('ovr_k_' . $k); }, gp_override_kinds())), 'flt_kind', 'select'),
 	'identity' => array('ovr_identity', 'is', array(), 'flt_ip')), $filter) ?>
 
-<div class="gp-card">
-	<div class="gp-card-title">
+<div class="gp-card card card-body">
+	<div class="gp-card-title card-title">
 		<?= gp_e(gp_t('ovr_title')) ?>
 		<?php $lm = isset($list_meta) && is_array($list_meta) ? $list_meta : array('capped' => false); ?>
 		<span class="gp-card-sub" data-ovr="count"><?= gp_num(count($items)) ?><?= !empty($lm['capped']) ? '+ (' . gp_e(gp_t('ovr_capped')) . ')' : '' ?></span>
@@ -77,7 +77,7 @@
 			// Each control keeps its own width and one-line label; on a narrow screen whole controls move to the next line, never on top
 			// of each other. ?>
 			<div class="gp-ovr-acts" data-ovr="row-actions">
-				<a class="gp-btn gp-btn-ghost gp-btn-sm"
+				<a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm"
 					href="index.php?r=identity&amp;id=<?= gp_u($item['identity']) ?>" aria-label="<?= gp_e(gp_t('id_title') . ': ' . $item['identity']) ?>">
 					<?= gp_e(gp_t('id_title')) ?></a>
 				<form method="post" action="index.php?r=overrides" class="gp-retime">
@@ -86,14 +86,14 @@
 					<input type="hidden" name="kind" value="<?= gp_e($item['kind']) ?>">
 					<input type="hidden" name="from" value="list">
 					<?= gp_override_ttl_fields(3600, 'ttl', true) ?>
-					<span class="gp-retime-go"><button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="override" value="retime" aria-label="<?= gp_e(gp_t('ovr_retime') . ': ' . $item['identity']) ?>"><?= gp_e(gp_t('ovr_retime')) ?></button><?= gp_tip('ovr_retime') ?></span>
+					<span class="gp-retime-go"><button class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" type="submit" name="override" value="retime" aria-label="<?= gp_e(gp_t('ovr_retime') . ': ' . $item['identity']) ?>"><?= gp_e(gp_t('ovr_retime')) ?></button><?= gp_tip('ovr_retime') ?></span>
 				</form>
 				<form method="post" action="index.php?r=overrides" class="gp-ovr-remove"
 					data-confirm="<?= gp_e(gp_t('ovr_clear')) ?>?">
 					<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 					<input type="hidden" name="identity" value="<?= gp_e($item['identity']) ?>">
 					<input type="hidden" name="from" value="list">
-					<button class="gp-btn gp-btn-danger gp-btn-sm" type="submit"
+					<button class="gp-btn gp-btn-danger gp-btn-sm btn btn-danger btn-sm" type="submit"
 						name="override" value="clear" aria-label="<?= gp_e(gp_t('ovr_clear') . ': ' . $item['identity']) ?>"><?= gp_e(gp_t('ovr_clear')) ?></button>
 				</form>
 			</div>

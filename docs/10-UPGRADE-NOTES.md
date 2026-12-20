@@ -2,6 +2,20 @@
 
 What changed in each release and what to do about it. Newest first.
 
+## The panel in the Metis admin template (2026.12.17)
+
+* **What changed:** the admin panel is drawn with the Metis admin template (Bootstrap 5.3, MIT). Its compiled stylesheet, an icon
+  subset and the Inter font are in `panel/assets/metis/`, served by the panel itself; nothing is fetched from another host. Every page,
+  route, field, permission and number is the same. See [design-system.md](design-system.md#0-metis-and-bootstrap-how-a-view-is-marked-up).
+* **Theme:** the Light / Dark / Auto choice saved in the browser carries over. Without JavaScript the panel is now light (it followed
+  the system setting before).
+* **Web server:** `panel/.htaccess` and `panel/assets/.htaccess` now also serve `assets/metis/*.css` and `*.woff2` (and nothing else
+  from that folder). On nginx the `assets/` location of README §2.6 is a prefix and already covers the new folder. After a manual
+  upload, the new folder needs the same permissions as `panel/assets/` (0755, files 0644; see
+  [13-PANEL-WEB-ACCESS.md](13-PANEL-WEB-ACCESS.md)).
+* **Unchanged:** the guard, the analyzer, config keys, log fields and the Content-Security-Policy.
+* **Upgrade:** just update. **Rollback:** Update page *Roll back* to 2026.12.16.
+
 ## System -> Export (2026.12.16)
 
 * **What changed:** a new page, **System -> Export** (administrators only), downloads one JSON file with every setting (and

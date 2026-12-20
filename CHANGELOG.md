@@ -4,6 +4,51 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.17
+
+The admin panel is drawn with the **Metis** admin template (Bootstrap 5.3). This is a visual change only: every page, route, query parameter, form field, CSRF token, permission, help text and number is the same. Nothing to do on an install; the guard, the analyzer and the config keys are unchanged ([docs/design-system.md](docs/design-system.md#0-metis-and-bootstrap-how-a-view-is-marked-up)).
+
+- **Source:** Metis by Colorlib, MIT, version 3.6.0 (tag `v3.6.0`, commit `4c5966d`; `package.json` checked to say 3.6.0), with Bootstrap 5.3.8 and Bootstrap Icons 1.13.1. Only its design (SCSS, layout, components) is used: no demo page, demo data, screenshot, avatar or flag.
+- **Vendor folder `panel/assets/metis/`** (compiled once and committed; production needs no Node and no build step):
+  - `metis.css` (291 KB, minified): Bootstrap 5.3 and the Metis layout, with the panel's colours as Bootstrap variables. Bootstrap's smooth scrolling is off (the panel scrolls to messages and anchors itself).
+  - `bootstrap-icons.woff2` (3.7 KB): a subset with only the 27 icons the panel uses.
+  - `inter-latin.woff2` (48 KB): Inter, the template's Latin font (variable weight).
+  - The licences next to them: `LICENSE` (Metis, MIT), `bootstrap-LICENSE.txt`, `bootstrap-icons-LICENSE.txt`, `inter-OFL.txt`.
+  - Vazirmatn stays in `panel/assets/` and is now used only for Arabic script (`unicode-range`), so Persian text in a path, a product name or a User-Agent renders in it inside any table.
+- **No outside requests:** no CDN, no Google Fonts; every font, icon and stylesheet comes from the panel's own folder, with the version query string. **No Bootstrap JavaScript** and no Alpine.js: the few behaviours (the side menu on phones, the theme switch, the "More" sheet) are small vanilla scripts in `layout.php`, as before. The Content-Security-Policy is unchanged.
+- **Build:** new `scripts/build-panel-assets.sh` builds `metis.css`, the icon subset and the Latin font from a Metis 3.6.0 checkout, and `app.css` from `app.src.css`. `--check` rebuilds into a temporary folder and compares with the committed files. Tailwind is no longer used (`panel/assets/tailwind.config.js` is deleted).
+- **Layout:**
+  - A fixed top bar (brand, theme switch, user, Sign out) and a fixed side menu beside the content from 992 px. Below 992 px the side menu is a slide-in panel behind the top bar's menu button (Escape and the backdrop close it); the bottom bar and its "More" sheet stay on phones.
+  - The side menu keeps its groups and order: Overview, Traffic, Protection, Learning, Settings, System, People. Each entry has a Bootstrap icon instead of a text symbol.
+  - The content is fluid (no 80 rem cap), cards are Bootstrap cards, tables Bootstrap tables, messages Bootstrap alerts, tabs Bootstrap tabs, breadcrumbs Bootstrap breadcrumbs.
+  - The sign-in page is the Metis sign-in card, with the brand inside the card and the theme switch above it.
+  - Fields and buttons are 37 px high, the Metis density (small buttons 36 px; 44 px before), and at least 40 px below 1024 px for touch.
+  - On a phone the top bar is one row: the theme switch shows icons only below 1200 px and Sign out an icon only below 768 px, each at least 40 x 40 px.
+- **Theme:** Light / Dark / Auto map to Bootstrap's `data-bs-theme` on `<html>`. The choice is stored as before (`localStorage` key `gp_theme`: `light` or `dark`; nothing stored = Auto), so a saved choice carries over. Auto follows the system setting, also when it changes while the page is open. Without JavaScript the panel is light (before, it followed the system setting).
+- **Markup:** every existing class, id, `data-` attribute and field name stays. The Bootstrap classes are added next to them:
+  - `gp-btn`: `btn`, with `btn-primary`, `btn-outline-secondary` (ghost), `btn-danger`, `btn-outline-danger`, `btn-success` (Allow) and `btn-sm`.
+  - `gp-input`: `form-control` (`form-select` on a select); `gp-card`: `card card-body`; `gp-table`: `table`; `gp-badge`: `badge`.
+  - `gp-flash` and `gp-note`: `alert` with its colour; `gp-label`: `form-label`; help text: `form-text`.
+- **Hooks that moved** (no class, id or attribute was removed; these elements are wrapped differently):
+  - `<html>` has `data-bs-theme`; `<body>` has `admin-layout` and, when signed in, `gp-signed-in`.
+  - The top bar (`.gp-topbar.admin-header`) holds a `.navbar` and a `.container-fluid.gp-topbar-inner`.
+  - The side menu is `nav.gp-sidenav.admin-sidebar#gp-sidebar`; each entry is `li.nav-item > a.nav-link.gp-nav-item` in a `ul.nav` inside its `.gp-nav-group`.
+  - The menu icon is `<i class="bi bi-… gp-nav-icon">` (was a `span.gp-nav-icon` with a text symbol), also on the bottom bar.
+  - `main` is `.gp-main.admin-main`; the version line is a `footer.gp-footer.admin-footer` (it had an inline style).
+  - The theme switch is a `.btn-group` of `.gp-theme-btn.btn` with an icon and a label; the current one also has `.active`.
+  - On the sign-in page the brand is `.gp-login-brand.auth-brand` inside `.gp-login-card.card`, and the heading is inside `.auth-heading`.
+- **Right-to-left user data:** a free-text value typed by a person (a rule, list or feed name and note, a saved filter name) is shown and typed with `dir="auto"` or in `<bdi>`, and every cell that shows request data (path, User-Agent, referer) is isolated (`unicode-bidi: isolate`), so Persian text no longer reorders the table around it.
+- **Layout fixed:** IP lists, Entries tab: the **Add entry** box was 9.5 rem wide and the button stretched across the card, so an IPv6 network did not fit. The box now takes the row and the button keeps its width.
+- **Files:** `panel/views/*.php` (every page), `panel/ui.php` (helpers: `gp_alert_class()`, buttons, tabs, breadcrumbs, fields), `panel/overrides.php` (`gp_override_bs_class()`), `panel/filters.php`, `panel/labels.php`, `panel/lang.php`, `panel/reasons.php`, `panel/savedfilters.php`, `panel/uarule.php`, `panel/assets/app.src.css` and `app.css`, `panel/.htaccess` and `panel/assets/.htaccess` (they serve `assets/metis/*.css` and `*.woff2`, nothing else from that folder); docs/09, docs/13, docs/design-system.md, README (licences).
+- **Tests:**
+  - New `scripts/panel-metis-test.js` (run by `scripts/panel-layout-test.sh`): every page at 1440 and 390 px in light and dark, the sign-in page, the 404 page, and the read-only roles with the operator's 403 page. It checks:
+    - each page answers in the Metis layout with the right `data-bs-theme`, loads `metis.css` then `app.css` (both versioned), Inter, the icon font, and Vazirmatn for Arabic script only;
+    - no Content-Security-Policy violation, no console error, no failed request and no request to another host;
+    - no outside URL in any rendered page or in any stylesheet it loads (`url()` only to `data:` or the panel's own files, no `@import`);
+    - the phone menu opens and closes (also with Escape), Auto follows the system and switches live, and a Persian path in the Request log is isolated and drawn in Vazirmatn.
+  - `scripts/panel-selftest.php`, `scripts/panel-layout-test.js`, `scripts/panel-ux-test.js` and `scripts/panel-smoke.sh` follow the new markup and tokens; their checks are unchanged in what they test.
+- **Size:** the release ZIP grows by about 120 KB (to about 2.3 MB; the updater takes up to 30 MB).
+
 ## 2026.12.16
 
 New page: **System -> Export** (administrators only). One click writes a JSON file with every setting and the key reports, to give to an AI tool for analysis. Nothing to do on an install ([docs/09-ADMIN-PANEL.md](docs/09-ADMIN-PANEL.md#export-20261216)).

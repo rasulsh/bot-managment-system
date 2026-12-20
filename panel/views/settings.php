@@ -96,13 +96,13 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 	<?php else: ?>
 		<div><label class="gp-set-label" for="<?= gp_e($id) ?>"><?= gp_e($lbl($key)) ?></label><?= gp_tip('set_' . str_replace('.', '_', $key), $key) ?></div>
 		<?php if ($type === 'int' || $type === 'float'): ?>
-			<input class="gp-input" type="number" id="<?= gp_e($id) ?>" name="<?= gp_e($name) ?>"
+			<input class="gp-input form-control" type="number" id="<?= gp_e($id) ?>" name="<?= gp_e($name) ?>"
 				inputmode="<?= $type === 'int' ? 'numeric' : 'decimal' ?>"
 				step="<?= $type === 'int' ? '1' : 'any' ?>"
 				min="<?= gp_e((string)$spec[1]) ?>" max="<?= gp_e((string)$spec[2]) ?>"
 				value="<?= gp_e($text) ?>">
 		<?php elseif ($type === 'enum'): ?>
-			<select class="gp-input" id="<?= gp_e($id) ?>" name="<?= gp_e($name) ?>">
+			<select class="gp-input form-select" id="<?= gp_e($id) ?>" name="<?= gp_e($name) ?>">
 				<?php foreach ($spec[1] as $opt):
 					// An option may have words of its own (opt_<key>_<value> in lang.php); the value saved is always the option itself.
 					$ok = 'opt_' . str_replace('.', '_', $key) . '_' . $opt; $ot = gp_t($ok); ?>
@@ -110,13 +110,13 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 				<?php endforeach; ?>
 			</select>
 		<?php elseif (in_array($type, array('paths', 'exactpaths', 'bots', 'cidrs4', 'routes', 'regexes', 'ips', 'names'), true)): ?>
-			<textarea class="gp-textarea" id="<?= gp_e($id) ?>" name="<?= gp_e($name) ?>" rows="4"
+			<textarea class="gp-textarea form-control" id="<?= gp_e($id) ?>" name="<?= gp_e($name) ?>" rows="4"
 				spellcheck="false"><?= gp_e($text) ?></textarea>
 		<?php elseif ($type === 'params' || $type === 'suffixes'): ?>
-			<textarea class="gp-textarea" id="<?= gp_e($id) ?>" name="<?= gp_e($name) ?>" rows="4"
+			<textarea class="gp-textarea form-control" id="<?= gp_e($id) ?>" name="<?= gp_e($name) ?>" rows="4"
 				spellcheck="false" placeholder="<?= $type === 'params' ? 'route: payment/, api/' : 'googlebot: .googlebot.com, .google.com' ?>"><?= gp_e($text) ?></textarea>
 		<?php else: ?>
-			<input class="gp-input" type="text" id="<?= gp_e($id) ?>" name="<?= gp_e($name) ?>"
+			<input class="gp-input form-control" type="text" id="<?= gp_e($id) ?>" name="<?= gp_e($name) ?>"
 				<?= $type === 'text' ? 'maxlength="' . (int)$spec[1] . '"' : '' ?>
 				value="<?= gp_e($text) ?>"
 				<?= strncmp($key, 'strings.', 8) === 0 ? 'dir="auto"' : 'spellcheck="false"' ?>>
@@ -126,10 +126,10 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 			<code class="gp-prop-key"><?= gp_e($key) ?></code>
 			<?php // Where the value comes from (2026.11.50): the panel's settings file, with Reset next to it, or the config file. ?>
 			<?php if (array_key_exists($key, $overlay)): ?>
-			<span class="gp-set-src" data-src="panel"><span class="gp-badge gp-badge-info"><?= gp_e(gp_t('set_overridden')) ?></span>
-				<button class="gp-btn gp-btn-quiet gp-btn-sm" type="submit" form="set-reset-form" name="key" value="<?= gp_e($key) ?>" aria-label="<?= gp_e(sprintf(gp_t('set_reset_field_label'), $lbl($key))) ?>" data-reset="<?= gp_e($key) ?>"><?= gp_e(gp_t('set_reset_field')) ?></button></span>
+			<span class="gp-set-src" data-src="panel"><span class="gp-badge gp-badge-info badge"><?= gp_e(gp_t('set_overridden')) ?></span>
+				<button class="gp-btn gp-btn-quiet gp-btn-sm btn btn-sm" type="submit" form="set-reset-form" name="key" value="<?= gp_e($key) ?>" aria-label="<?= gp_e(sprintf(gp_t('set_reset_field_label'), $lbl($key))) ?>" data-reset="<?= gp_e($key) ?>"><?= gp_e(gp_t('set_reset_field')) ?></button></span>
 			<?php else: ?>
-			<span class="gp-badge gp-badge-off" data-src="file"><?= gp_e(gp_t('set_src_file')) ?></span>
+			<span class="gp-badge gp-badge-off badge" data-src="file"><?= gp_e(gp_t('set_src_file')) ?></span>
 			<?php endif; ?>
 			<?php if ($type === 'int' || $type === 'float'): ?>
 			<span><?= gp_e(gp_t('set_range')) ?>: <?= gp_e((string)$spec[1]) ?>–<?= gp_e((string)$spec[2]) ?></span>
@@ -140,7 +140,7 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 			<?php endif; ?>
 		</div>
 		<span class="gp-help"><?= gp_e(gp_t('help_' . str_replace('.', '_', $key))) ?></span>
-		<?php if ($err !== ''): ?><span class="gp-error" role="alert"><?= gp_e($err) ?></span><?php endif; ?>
+		<?php if ($err !== ''): ?><span class="gp-error invalid-feedback d-block" role="alert"><?= gp_e($err) ?></span><?php endif; ?>
 	</div>
 	<?php
 };
@@ -153,7 +153,7 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 <?php if ($errors): ?>
 <?php // One summary at the top that names each refused field and links to it (the link opens its tab, NAV-2); the message under each
 // field says why. It replaces the second banner "A value is invalid" (ui-audit F-16). ?>
-<div class="gp-flash gp-flash-error" role="alert" id="set-error-summary" data-set="error-summary" data-error-summary tabindex="-1">
+<div class="gp-flash gp-flash-error alert alert-danger" role="alert" id="set-error-summary" data-set="error-summary" data-error-summary tabindex="-1">
 	<?= gp_e(gp_t(is_array($posted ?? null) && empty($posted['all']) ? 'set_errors_some' : 'set_errors_below')) ?>
 	<ul class="gp-err-list">
 	<?php foreach (array_keys($errors) as $ek): if (!isset($rules[$ek])) { continue; } ?>
@@ -186,34 +186,34 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 	));
 	foreach ($groups as $gid => $g):
 		gp_tab_begin('set', $gid, $tab_labels[$gid]); ?>
-		<div class="gp-card">
+		<div class="gp-card card card-body">
 		<?php if ($g[1] !== ''): ?><p class="gp-help" style="margin-bottom:.75rem"><?= gp_e(gp_t($g[1])) ?></p><?php endif; ?>
-		<?php if ($gid === 'enforce' && $secret_unset): ?><div class="gp-note gp-note-strong" role="status" id="set-secret-unset" data-set="secret-unset" style="margin-bottom:.75rem"><?= gp_e(gp_t('set_secret_unset')) ?></div><?php endif; ?>
+		<?php if ($gid === 'enforce' && $secret_unset): ?><div class="gp-note gp-note-strong alert alert-warning" role="status" id="set-secret-unset" data-set="secret-unset" style="margin-bottom:.75rem"><?= gp_e(gp_t('set_secret_unset')) ?></div><?php endif; ?>
 		<?php if ($gid === 'logs'): $ls_now = gp_log_projection(); if (!empty($ls_now['avg_day'])): ?>
-		<p class="gp-note" id="set-log-projection"><?= gp_e(gp_t('ls_projected')) ?>: <strong><?= gp_e(gp_bytes($ls_now['projected'])) ?></strong> · <?= gp_e(sprintf(gp_t('ls_projected_avg'), gp_bytes($ls_now['avg_day']), gp_num($ls_now['retention_days']))) ?><?= !empty($ls_now['estimated']) ? ' · ' . gp_e(sprintf(gp_t('ls_projected_est'), gp_num($ls_now['estimated']))) : '' ?></p>
+		<p class="gp-note alert alert-secondary" id="set-log-projection"><?= gp_e(gp_t('ls_projected')) ?>: <strong><?= gp_e(gp_bytes($ls_now['projected'])) ?></strong> · <?= gp_e(sprintf(gp_t('ls_projected_avg'), gp_bytes($ls_now['avg_day']), gp_num($ls_now['retention_days']))) ?><?= !empty($ls_now['estimated']) ? ' · ' . gp_e(sprintf(gp_t('ls_projected_est'), gp_num($ls_now['estimated']))) : '' ?></p>
 		<?php endif; endif; ?>
 		<?php if ($gid === 'staff'): $stf = gp_staff_status($cfg); ?>
-		<div class="gp-note<?= $stf['configured'] ? '' : ' gp-note-strong' ?>" role="status" id="set-staff-state" data-set="staff-state" style="margin-bottom:.75rem">
+		<div class="gp-note<?= $stf['configured'] ? '' : ' gp-note-strong' ?> alert alert-secondary" role="status" id="set-staff-state" data-set="staff-state" style="margin-bottom:.75rem">
 			<strong><?= gp_e(gp_t('staff_state')) ?>:</strong>
 			<?= gp_e($stf['configured'] ? sprintf(gp_t('staff_on'), $stf['fingerprint']) : sprintf(gp_t('staff_off'), 'guard/staff.key.php')) ?>
 			· <code class="gp-prop-key">staff.ttl</code> <?= gp_e(gp_num($stf['ttl'])) ?> s
 		</div>
 		<div class="gp-set gp-set-wide" id="set-staff-rotate">
-			<div><button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" form="staff-rotate-form" data-set="staff-rotate"
+			<div><button class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" type="submit" form="staff-rotate-form" data-set="staff-rotate"
 ><?= gp_e(gp_t('staff_rotate')) ?></button></div>
 			<span class="gp-help"><?= gp_e(gp_t('staff_rotate_help')) ?></span>
 		</div>
 		<?= gp_msg('settings-staff') ?>
 		<?php endif; ?>
 		<?php if ($gid === 'captcha'): $gd_ok = gv_captcha_available(); ?>
-		<div class="gp-note<?= $gd_ok ? '' : ' gp-note-strong' ?>" role="status" id="cap-gd"><?= gp_e(gp_t($gd_ok ? 'cap_gd_ok' : 'cap_gd_missing')) ?></div>
+		<div class="gp-note<?= $gd_ok ? '' : ' gp-note-strong' ?> alert alert-secondary" role="status" id="cap-gd"><?= gp_e(gp_t($gd_ok ? 'cap_gd_ok' : 'cap_gd_missing')) ?></div>
 		<p class="gp-help"><?= gp_e(gp_t('cap_tab_note')) ?></p>
 		<?php if ($gd_ok): ?>
 		<div class="gp-set gp-set-wide" id="cap-preview-box">
 			<div><span class="gp-set-label"><?= gp_e(gp_t('cap_preview')) ?></span></div>
 			<img id="cap-preview" alt="" width="240" height="76" style="display:block;margin:.4rem 0;border:1px solid #d5d8dd;border-radius:6px;background:#fff;max-width:100%;height:auto"
 				src="index.php?r=captcha_preview&amp;_=<?= gp_e((string)time()) ?>">
-			<button type="button" class="gp-btn gp-btn-ghost gp-btn-sm" id="cap-preview-btn"><?= gp_e(gp_t('cap_preview_btn')) ?></button>
+			<button type="button" class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" id="cap-preview-btn"><?= gp_e(gp_t('cap_preview_btn')) ?></button>
 			<span class="gp-help"><?= gp_e(gp_t('cap_preview_help')) ?></span>
 		</div>
 		<?php endif; ?>
@@ -226,7 +226,7 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 
 	<?= gp_msg('settings-save') ?>
 	<div class="gp-savebar">
-		<button class="gp-btn gp-btn-primary" type="submit"><?= gp_e(gp_t('save')) ?></button>
+		<button class="gp-btn gp-btn-primary btn btn-primary" type="submit"><?= gp_e(gp_t('save')) ?></button>
 		<span class="gp-help"><?= gp_e(gp_t('set_applies_guard')) ?></span>
 	</div>
 </form>
@@ -241,8 +241,8 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 	<input type="hidden" name="action" value="reset">
 </form>
 
-<section class="gp-card" id="set-file-only">
-	<div class="gp-card-title"><?= gp_e(gp_t('set_group_file_only')) ?></div>
+<section class="gp-card card card-body" id="set-file-only">
+	<div class="gp-card-title card-title"><?= gp_e(gp_t('set_group_file_only')) ?></div>
 	<p class="gp-help" style="margin-bottom:.5rem"><?= gp_e(gp_t('set_file_only_sub')) ?></p>
 	<?php
 	$secret_state = function ($v, $placeholder) {
@@ -271,8 +271,8 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 </section>
 
 <?php if ($overlay): ?>
-<section class="gp-card">
-	<div class="gp-card-title"><?= gp_e(gp_t('set_overridden')) ?></div>
+<section class="gp-card card card-body">
+	<div class="gp-card-title card-title"><?= gp_e(gp_t('set_overridden')) ?></div>
 	<?= gp_msg('settings-reset') ?>
 	<div class="gp-rows">
 		<?php foreach ($overlay as $key => $value): ?>
@@ -284,7 +284,7 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 					<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 					<input type="hidden" name="action" value="reset">
 					<input type="hidden" name="key" value="<?= gp_e($key) ?>">
-					<button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit"><?= gp_e(gp_t('set_reset')) ?></button>
+					<button class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" type="submit"><?= gp_e(gp_t('set_reset')) ?></button>
 				</form>
 			</div>
 		</div>

@@ -64,7 +64,8 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				focus: document.activeElement && document.activeElement.name };
 		});
 		for (const theme of ['light', 'dark', 'auto']) {
-			await page.evaluate((t) => { if (t === 'auto') { document.documentElement.removeAttribute('data-theme'); } else { document.documentElement.setAttribute('data-theme', t); } }, theme);
+			// 2026.12.17: the theme is Bootstrap's data-bs-theme (Metis); data-theme stays set for a saved choice, as before.
+			await page.evaluate((t) => { const d = document.documentElement; if (t === 'auto') { d.removeAttribute('data-theme'); d.setAttribute('data-bs-theme', matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); } else { d.setAttribute('data-theme', t); d.setAttribute('data-bs-theme', t); } }, theme);
 			const lb = await lbox();
 			const inside = !!lb && lb.mx >= lb.cx - 0.5 && lb.my >= lb.cy - 0.5 && lb.mx + lb.mw <= lb.cx + lb.cw + 0.5 && lb.my + lb.mh <= lb.cy + lb.ch + 0.5;
 			check(v.name + ' login (' + theme + '): the error box is inside the card', inside, JSON.stringify(lb));
@@ -77,7 +78,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				if (SHOTS) { await page.screenshot({ path: SHOTS + '/' + v.name + '-login-error.png', fullPage: false }); }
 			}
 		}
-		await page.evaluate(() => document.documentElement.removeAttribute('data-theme'));
+		await page.evaluate(() => { document.documentElement.removeAttribute('data-theme'); document.documentElement.setAttribute('data-bs-theme', 'light'); });
 		await page.goto(ROOT + '?r=login');
 		await page.fill('input[name=username]', USER);
 		await page.fill('input[name=password]', PASS);

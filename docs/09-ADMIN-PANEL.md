@@ -789,7 +789,7 @@ changed it.
 
 ## Themes
 
-The sidebar and login page have a Light / Dark / Automatic switcher. The choice is kept in the browser (`localStorage`, key `gp_theme`) and applied before first paint, so there is no flash. Automatic follows the system setting. All colours are CSS variables defined once in `panel/assets/app.src.css`; the self-test checks the contrast of every text/background pair in both themes (4.5:1 for text, 3:1 for control borders). The switcher needs JavaScript; without it the panel follows the system setting.
+The top bar and the sign-in page have a Light / Dark / Auto switcher. The choice is kept in the browser (`localStorage`, key `gp_theme`) and applied before first paint, so there is no flash. Auto follows the system setting, also when it changes. Since 2026.12.17 the panel is drawn with the Metis admin template (Bootstrap 5.3): the head script sets Bootstrap's `data-bs-theme` attribute on `<html>`, which switches both the Metis stylesheet (`panel/assets/metis/metis.css`) and the panel's own colour variables (defined once per theme in `panel/assets/app.src.css`); the self-test checks the contrast of every text/background pair in both themes (4.5:1 for text, 3:1 for control borders), the Bootstrap alert and badge colours of the built Metis file included. The switcher needs JavaScript; without it the panel is drawn in the light theme. How the markup, the build and the vendor files fit together: [design-system.md](design-system.md#0-metis-and-bootstrap-how-a-view-is-marked-up).
 
 ## Why the panel is still exposed by symlink
 

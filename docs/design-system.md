@@ -4,18 +4,68 @@ This page describes how the admin panel looks and behaves, so every page is buil
 already in `panel/assets/app.src.css`; it does not replace them. Round 8 P1 (2026.11.50) introduced it; the
 findings it answers are in [`ui-audit.md`](ui-audit.md) and the plan in [`ui-roadmap.md`](ui-roadmap.md).
 
-Build the CSS after any change to `app.src.css` or to a class used in the PHP:
+Since 2026.12.17 the panel is drawn with the **Metis** admin template (Bootstrap 5.3, MIT, Colorlib; version 3.6.0) — its
+design only: the SCSS, the layout and the components, no demo page, data or image (section 0). Two stylesheets are served,
+both committed and both versioned by `gp_asset_url()`:
+
+| File | What it is | Built from |
+|---|---|---|
+| `panel/assets/metis/metis.css` | Bootstrap 5.3.8 and the Metis layout and components, compiled and minified | the Metis SCSS (tag `v3.6.0`) with the panel's few variable changes |
+| `panel/assets/app.css` | the panel's own tokens and components (`gp-*`), minified | `panel/assets/app.src.css` (plain CSS) |
+
+Build them again after a change (Node and Sass are needed only where you build; the panel never needs Node at run time):
 
 ```bash
-npx tailwindcss@3 -c panel/assets/tailwind.config.js -i panel/assets/app.src.css -o panel/assets/app.css --minify
+bash scripts/build-panel-assets.sh          # everything: metis.css, the icon subset, Inter, the licences and app.css
+bash scripts/build-panel-assets.sh --app    # only app.css, after a change to app.src.css
+bash scripts/build-panel-assets.sh --check  # build into a temp folder and compare with what is committed
 ```
 
-The served `app.css` is committed; the panel never needs Node at run time.
+The script clones Metis at `v3.6.0` (or uses `METIS_DIR`), checks the commit and `package.json` version, and scans the
+views for the Bootstrap Icons they use: a new `bi-*` icon in a view needs a rebuild, or it shows as an empty box.
+
+## 0. Metis and Bootstrap: how a view is marked up
+
+Every element keeps its panel class (`gp-*`: what the scripts, the tests and `app.css` hook on) and carries the Bootstrap /
+Metis class of the component it is. The panel class comes first and the Bootstrap class is added after it:
+
+| Panel class | Bootstrap / Metis class | Notes |
+|---|---|---|
+| `gp-btn` + `gp-btn-primary` / `-ghost` / `-danger` / `-danger-ghost` / `-allow` | `btn` + `btn-primary` / `btn-outline-secondary` / `btn-danger` / `btn-outline-danger` / `btn-success` | `gp-btn-quiet` and `gp-btn-info` are drawn by `app.css` on `btn`; `gp-btn-sm` + `btn-sm`, `gp-btn-block` + `w-100` |
+| `gp-input`, `gp-textarea` | `form-control` (`form-select` on a `<select>`) | |
+| `gp-label`, `gp-help`, `gp-error` | `form-label`, `form-text`, `invalid-feedback d-block` | from `gp_field()` |
+| `gp-card`, `gp-card-title` | `card card-body`, `card-title` | one card with its body padding |
+| `gp-table`, `gp-table-wrap` | `table`, `table-responsive` | header cells in sentence case (no capitals) |
+| `gp-badge` | `badge` | the colour stays the panel's (`gp-badge-on` …) |
+| `gp-flash gp-flash-<kind>` | `alert alert-success` / `-warning` / `-danger` / `-info` | from `gp_alert()`, `gp_msg()`, `gp_alert_class()` |
+| `gp-note`, `gp-note-strong` | `alert alert-secondary`, `alert alert-warning` | |
+| `gp-tablist`, `gp-tab` | `nav nav-tabs` (`nav-pills` for side tabs), `nav-link` | the selected tab also gets `active` |
+| `gp-crumbs` | `breadcrumb`, `breadcrumb-item` | from `gp_breadcrumbs()` |
+
+The layout (`views/layout.php`) is the Metis shell: a fixed top bar `header.gp-topbar.admin-header` (brand, theme switch,
+user, sign-out), the sidebar `nav.gp-sidenav.admin-sidebar#gp-sidebar` (the seven groups in their order; from 992px beside
+the content, below it a slide-in panel behind the menu button `[data-gp-sidebar-toggle]`, closed by Escape, the backdrop or
+a link), `main.gp-main.admin-main#main`, the footer, and the phone bottom bar (below 992px). Menu icons are Bootstrap Icons
+(`<i class="bi bi-…">`), shipped as a subset with only the icons the views use.
+
+**Theme:** Light / Dark / Auto in the top bar (`views/theme_switch.php`). The choice is stored as before, in
+`localStorage` `gp_theme` (`light` or `dark`; no entry is Auto). A script in the `<head>` sets `data-bs-theme` on `<html>`
+before the first paint (Bootstrap's dark mode, which Metis styles), and in Auto it follows `prefers-color-scheme`, also when
+the system setting changes. The panel's tokens use the same attribute.
+
+**No Bootstrap JavaScript** is shipped: the few behaviours (sidebar, tabs, disclosures, tooltips) are the panel's own small
+scripts in the layout, under the unchanged Content-Security-Policy. No Alpine.js.
+
+**Vendor folder:** `panel/assets/metis/` holds `metis.css`, `inter-latin.woff2`, `bootstrap-icons.woff2` and their licences
+(`LICENSE` of Metis, `bootstrap-LICENSE.txt`, `bootstrap-icons-LICENSE.txt`, `inter-OFL.txt`). The web server serves only its
+`.css` and `.woff2` files (`panel/.htaccess`, `panel/assets/.htaccess`).
 
 ## 1. Tokens
 
-All colours are CSS variables holding `R G B`, so Tailwind's `bg-surface/95` works and a component is written once for
-the light and the dark theme (`prefers-color-scheme`). Never write a hex colour in a view.
+All colours are CSS variables holding `R G B` (used as `rgb(var(--gp-line))` or `rgb(var(--gp-line) / .5)`), so a
+component is written once for the light and the dark theme. The values are the Metis palette (zinc greys, blue primary),
+moved where needed to reach WCAG AA, and Bootstrap's own variables (`--bs-*`) follow the same theme: both are keyed on
+`data-bs-theme` on `<html>` (section 0). Never write a hex colour in a view.
 
 | Group | Variables (`--gp-…`) | Use |
 |---|---|---|
@@ -25,9 +75,9 @@ the light and the dark theme (`prefers-color-scheme`). Never write a hex colour 
 | Status | `ok-*`, `warn-*`, `bad-*`, `info-*` with `-bg`, `-fg`, `-line` | Badges, alerts, notes. Always the three together. |
 | Charts | `chart-ok`, `chart-info`, `chart-warn`, `chart-bad`, `chart-accent`, `chart-neutral`, `chart-people`, `chart-bot-pass`, `chart-bot-stop`, `chart-compare` | Series colours only. |
 | Gridlines | `grid` | Cell borders of the column tables (Live traffic, Request log; 2026.11.57): light, visible on `surface` in both themes; decorative (the columns are also told apart by the header and the layout). |
-| Radius | `radius-control` 8px, `radius-card` 12px | Buttons and fields; cards, dialogs and the save bar. |
-| Spacing | `space-1` 4px … `space-7` 32px (4, 8, 12, 16, 20, 24, 32) | Gaps and padding in hand-written rules. In markup use the Tailwind scale (`gap-2` = 8px …). |
-| Shadow | Tailwind `shadow-sm` (cards, save bar), `shadow-lg` (dialogs, the phone "More" sheet, tooltips) | Nothing else casts a shadow. |
+| Radius | `radius-control` 6px, `radius-card` 8px (the Metis radii) | Buttons and fields; cards, dialogs and the save bar. |
+| Spacing | `space-1` 4px … `space-7` 32px (4, 8, 12, 16, 20, 24, 32) | Gaps and padding in hand-written rules. In markup a component class comes first; Bootstrap's spacing utilities (`gap-2` = 8px …) are there when a view needs one. |
+| Shadow | the Metis card shadow (cards, save bar), `--box-shadow-lg` (dialogs, the phone "More" sheet, tooltips, the sign-in card) | Nothing else casts a shadow. |
 
 ### Type scale
 
@@ -40,7 +90,10 @@ the light and the dark theme (`prefers-color-scheme`). Never write a hex colour 
 | Help, meta, badges | `.gp-help`, `.gp-page-meta`, `.gp-badge` | 11–12px, `subtle` |
 | Code, keys, file names | `.gp-mono`, `.gp-tech`, `code` | monospace, `subtle` |
 
-The font stack is the system font (`system-ui`, … , Vazirmatn, Tahoma): no web font is loaded.
+The font is **Inter** (as the template; Latin), with **Vazirmatn** for Arabic script: both are self-hosted woff2 files
+declared in `views/layout.php`, Vazirmatn with a `unicode-range` that covers only Arabic script, and both stacks start
+with it (`"Vazirmatn", "Inter", …`; monospace `"Vazirmatn", ui-monospace, …`), so a Persian path, product name or
+User-Agent is drawn in Vazirmatn and every Latin character still in Inter. Nothing is fetched from another host.
 
 ## 2. Page structure
 
@@ -81,10 +134,10 @@ One scheme on every page, from `gp_button($label, $kind, $opt)`:
 
 | Kind | Class | When |
 |---|---|---|
-| `primary` | `.gp-btn-primary` | The page's main forward action. **At most one per view** (one per dialog). |
-| `secondary` | `.gp-btn-ghost` | Everything else: Filter, Test, Cancel, Export. |
-| `danger` | `.gp-btn-danger` | Only destructive or protection-lowering actions (Delete, Pause all protection, Empty the list). |
-| `quiet` | `.gp-btn-quiet` | Low-emphasis actions inside rows and fields (Reset, Show). |
+| `primary` | `.gp-btn-primary` (`btn-primary`) | The page's main forward action. **At most one per view** (one per dialog). |
+| `secondary` | `.gp-btn-ghost` (`btn-outline-secondary`) | Everything else: Filter, Test, Cancel, Export. |
+| `danger` | `.gp-btn-danger` (`btn-danger`) | Only destructive or protection-lowering actions (Delete, Pause all protection, Empty the list). |
+| `quiet` | `.gp-btn-quiet` (`btn`) | Low-emphasis actions inside rows and fields (Reset, Show). |
 
 `$opt`: `href` (renders a link that looks like a button), `type` (`submit` by default, or `button`), `name`, `value`,
 `form`, `size` (`sm`), `attrs` (extra attributes, escaped). Labels are verbs ("Save changes", "Remove", not "OK").
@@ -111,7 +164,8 @@ Since 2026.11.55 (P5) every page follows it (ui-audit UX-3, UX-4):
 `.gp-disclosure` under it. Nothing focusable goes inside a `<summary>` (axe `nested-interactive`): a help text there is a
 line inside the panel instead of a "?" button.
 
-Buttons are 44px high (36px for `sm`), so they meet the tap-target rule below.
+Buttons and fields are the Metis 37px (36px for `sm`) on a desktop; below 1024px every button, field, tab and menu entry is
+at least 40px high, so they meet the tap-target rule below.
 
 ## 4. Fields
 
@@ -168,9 +222,9 @@ A role without POST on a page (`gp_acl_allows($role, $route, 'POST')`) sees no *
 
 | Pattern | Markup | When |
 |---|---|---|
-| Badge | `.gp-badge` + `-on` / `-off` / `-warn` / `-bad` / `-info` | A short state next to a name. Always with a word, never colour alone. |
+| Badge | `.gp-badge` + `-on` / `-off` / `-warn` / `-bad` / `-info`, with Bootstrap's `badge` | A short state next to a name. Always with a word, never colour alone. |
 | Alert | `gp_alert($kind, $text)`: `ok`, `warn`, `error`, `info` | The result of an action, at the top of the page or card. `error` is `role=alert`, the others `role=status`. |
-| Note | `.gp-note`, `.gp-note-strong` | A standing explanation (why a control is off, what a page cannot do). |
+| Note | `.gp-note` (`alert alert-secondary`), `.gp-note-strong` (`alert alert-warning`) | A standing explanation (why a control is off, what a page cannot do). |
 | Toast | the flash message after a redirect (`.gp-flash`) | Saved / removed confirmations. It stays until the page changes; it never carries the only copy of an error. |
 
 ## 6. Empty, loading and error states
@@ -210,6 +264,10 @@ A role without POST on a page (`gp_acl_allows($role, $route, 'POST')`) sees no *
   - **Paths and queries** are shown with `gp_url_show()` (percent-encoded UTF-8 decoded; controls, bidi / invisible marks and
     broken bytes stay `%XX`), escaped as any text; the raw value stays in Details, the hover title, copy and export.
     `gp_route_query_html()` draws the *Route / query* cell.
+  - **Right-to-left user data** (2026.12.17): a value from a request or typed by a person may be Persian or Arabic. A technical
+    value (`.gp-ltr`, `.gp-mono`, a path) stays left-to-right and is its own bidi island (`unicode-bidi: isolate`); a name a
+    person typed (a rule, list, feed or saved filter name, a note) carries `dir="auto"` or sits in `<bdi>`, and so do the inputs
+    for them. Neither can reorder the text or the table around it; Arabic script is drawn in Vazirmatn.
   - **One pager pattern**: First / Older / Newer / Last buttons in a `nav` above and below the list, each `nav` with its own name ("Pages
     of this day (top)", "(bottom)", RA-15). Empty: `gp_empty_state()` or "No rows match the filters"; loading and error: a `gp-help`
     line with `role="status"` / `role="alert"` (the Request log's Details panel).
@@ -234,8 +292,9 @@ A role without POST on a page (`gp_acl_allows($role, $route, 'POST')`) sees no *
 
 ## 8. Responsive rules
 
-- Breakpoints: phone below 640px, tablet 640–1023px (bottom bar, no side menu), desktop from 1024px (side menu). Check
-  every page at **320, 375, 768, 1024, 1280 and 1440px**, in light and dark.
+- Breakpoints: phone below 640px, tablet 640–991px (bottom bar, the side menu behind the menu button), desktop from 992px
+  (Bootstrap's `lg`: the side menu beside the content). Check every page at **320, 375, 768, 1024, 1280 and 1440px**, in
+  light and dark.
 - Prefer container queries (`container-type: inline-size`) for anything that sits next to the side menu.
 - No horizontal page scroll at any width; long values (`.gp-mono`, URLs) break with `overflow-wrap: anywhere` (`.gp-wrap-any`
   for a path in the page header, RA-4).
@@ -249,7 +308,7 @@ A role without POST on a page (`gp_acl_allows($role, $route, 'POST')`) sees no *
   rgb(var(--gp-accent))` with an offset; the accent is 3:1 or better against `surface` and `page` in both themes.
 - **Tap targets:** at least 24×24px everywhere (WCAG 2.5.8), 44px for buttons and fields. A small icon button (the "?"
   help button) gets an invisible hit area (`::after` with a negative inset).
-- **Scroll padding:** `html` has `scroll-padding-top` for the sticky top bar and, below 1024px,
+- **Scroll padding:** `html` has `scroll-padding-top` for the fixed top bar and, below 992px,
   `scroll-padding-bottom` for the bottom bar and the save bar, so a focused field is never hidden behind them (RA-6).
 - One `h1` per page, from `gp_page_header()` (the login page has its own); card and tab panel titles are `h2` (RA-14).
   Landmarks: `header`, `nav` (labelled), `main`; sub-pages add the breadcrumb `nav` (NAV-5).

@@ -10,20 +10,20 @@ $r = is_array($result) ? $result : null;
 
 <?= gp_page_header(gp_t('rep_title'), array('sub' => gp_t('rep_intro'))) ?>
 
-<form method="get" action="index.php" class="gp-card gp-form">
+<form method="get" action="index.php" class="gp-card gp-form card card-body">
 	<input type="hidden" name="r" value="replay">
 	<input type="hidden" name="run" value="1">
 
 	<div class="gp-grid-2">
 		<div class="gp-field">
-			<span class="gp-label"><label for="rep-hard-block-score">hard_block_score</label> — <output id="out-hbs" class="gp-stat-val" for="rep-hard-block-score"></output></span>
+			<span class="gp-label form-label"><label for="rep-hard-block-score">hard_block_score</label> — <output id="out-hbs" class="gp-stat-val" for="rep-hard-block-score"></output></span>
 			<input id="rep-hard-block-score" class="gp-range" type="range" name="hard_block_score" min="10" max="200"
 				step="1" value="<?= gp_e((string)$p['hard_block_score']) ?>"
 				data-output="out-hbs">
 			<span class="gp-help"><?= gp_e(gp_t('help_hard_block_score')) ?></span>
 		</div>
 		<?php $gp_fid = gp_fid(); ob_start(); ?>
-			<select id="<?= gp_e($gp_fid) ?>" class="gp-input" name="days">
+			<select id="<?= gp_e($gp_fid) ?>" class="gp-input form-control" name="days">
 				<?php foreach (array(1, 3, 7, 14) as $d): ?>
 				<option value="<?= (int)$d ?>" <?= ((int)$p['days'] === $d) ? 'selected' : '' ?>>
 					<?= gp_e(gp_plural($d, 'day')) ?></option>
@@ -31,18 +31,18 @@ $r = is_array($result) ? $result : null;
 			</select>
 		<?php $gp_ctl = ob_get_clean(); ?><?= gp_field($gp_fid, gp_t('rep_window'), $gp_ctl) ?>
 		<div class="gp-field">
-			<span class="gp-label"><label for="rep-ml-weight">ml_weight</label> — <output id="out-mlw" class="gp-stat-val" for="rep-ml-weight"></output></span>
+			<span class="gp-label form-label"><label for="rep-ml-weight">ml_weight</label> — <output id="out-mlw" class="gp-stat-val" for="rep-ml-weight"></output></span>
 			<input id="rep-ml-weight" class="gp-range" type="range" name="ml_weight" min="0" max="2" step="0.05"
 				value="<?= gp_e((string)$p['ml_weight']) ?>" data-output="out-mlw">
 		</div>
 		<div class="gp-field">
-			<span class="gp-label"><label for="rep-clf-weight">clf_weight</label> — <output id="out-clfw" class="gp-stat-val" for="rep-clf-weight"></output></span>
+			<span class="gp-label form-label"><label for="rep-clf-weight">clf_weight</label> — <output id="out-clfw" class="gp-stat-val" for="rep-clf-weight"></output></span>
 			<input id="rep-clf-weight" class="gp-range" type="range" name="clf_weight" min="0" max="2" step="0.05"
 				value="<?= gp_e((string)$p['clf_weight']) ?>" data-output="out-clfw">
 		</div>
 		<div class="gp-field">
-			<span class="gp-label"><label for="rep-captcha-score">captcha.score</label></span>
-			<input id="rep-captcha-score" class="gp-input" type="number" name="captcha_score" min="0" max="100" step="1" inputmode="numeric"
+			<span class="gp-label form-label"><label for="rep-captcha-score">captcha.score</label></span>
+			<input id="rep-captcha-score" class="gp-input form-control" type="number" name="captcha_score" min="0" max="100" step="1" inputmode="numeric"
 				value="<?= gp_e((string)($p['captcha_score'] ?? 0)) ?>" data-rep="captcha-score">
 			<span class="gp-help"><?= gp_e(gp_t('rep_captcha_score_help')) ?></span>
 		</div>
@@ -58,25 +58,25 @@ $r = is_array($result) ? $result : null;
 		<?php endforeach; ?>
 	</div>
 
-	<button class="gp-btn gp-btn-primary" type="submit"><?= gp_e(gp_t('rep_recompute')) ?></button>
+	<button class="gp-btn gp-btn-primary btn btn-primary" type="submit"><?= gp_e(gp_t('rep_recompute')) ?></button>
 </form>
 
 <?php if ($r !== null): ?>
 
 <?php if (!empty($r['capped'])): ?>
-<div class="gp-note gp-note-strong"><?= gp_e(gp_t('logs_capped')) ?></div>
+<div class="gp-note gp-note-strong alert alert-warning"><?= gp_e(gp_t('logs_capped')) ?></div>
 <?php endif; ?>
 
-<div class="gp-card">
-	<div class="gp-card-title">
+<div class="gp-card card card-body">
+	<div class="gp-card-title card-title">
 		<?= gp_e(gp_t('rep_baseline')) ?> / <?= gp_e(gp_t('rep_candidate')) ?>
 		<span class="gp-card-sub">
 			<?= gp_num((int)$r['considered']) ?> ·
 			<?= gp_e(gp_t('logs_scanned')) ?> <?= gp_num((int)$r['scanned_lines']) ?>
 		</span>
 	</div>
-	<div class="gp-table-wrap">
-	<table class="gp-table">
+	<div class="gp-table-wrap table-responsive">
+	<table class="gp-table table">
 		<thead><tr>
 			<th><?= gp_e(gp_t('logs_act')) ?></th>
 			<th><?= gp_e(gp_t('rep_baseline')) ?></th>
@@ -110,8 +110,8 @@ $r = is_array($result) ? $result : null;
 		gp_num($cpb), gp_num($cpc))) ?></p>
 </div>
 
-<div class="gp-card">
-	<div class="gp-card-title"><?= gp_e(gp_t('rep_movement')) ?></div>
+<div class="gp-card card card-body">
+	<div class="gp-card-title card-title"><?= gp_e(gp_t('rep_movement')) ?></div>
 	<?php if (empty($r['movement'])): ?>
 		<p class="gp-help"><?= gp_e(gp_t('rep_no_movement')) ?></p>
 	<?php else: ?>
@@ -120,7 +120,7 @@ $r = is_array($result) ? $result : null;
 </div>
 
 <div class="gp-grid-3">
-	<div class="gp-card">
+	<div class="gp-card card card-body">
 		<div class="gp-kpi-label"><?= gp_e(gp_t('rep_bot_rows')) ?></div>
 		<div class="gp-kpi-value"><?= gp_num((int)$r['bot_newly']) ?></div>
 		<div class="gp-kpi-hint">
@@ -130,7 +130,7 @@ $r = is_array($result) ? $result : null;
 	</div>
 
 	<!-- The number that decides the change. -->
-	<div class="gp-card gp-card-danger">
+	<div class="gp-card gp-card-danger card card-body">
 		<div class="gp-kpi-label gp-text-bad" style="font-weight:700">
 			<?= gp_e(gp_t('rep_human_rows')) ?>
 		</div>
@@ -143,7 +143,7 @@ $r = is_array($result) ? $result : null;
 		</div>
 	</div>
 
-	<div class="gp-card">
+	<div class="gp-card card card-body">
 		<div class="gp-kpi-label"><?= gp_e(gp_t('rep_holdout_rows')) ?></div>
 		<div class="gp-kpi-value"><?= gp_num((int)$r['holdout_newly']) ?></div>
 		<div class="gp-kpi-hint">(<?= gp_num((int)$r['holdout_rows']) ?>)</div>
@@ -151,10 +151,10 @@ $r = is_array($result) ? $result : null;
 </div>
 
 <?php if ((int)$r['human_rows'] === 0): ?>
-<div class="gp-note gp-note-strong"><?= gp_e(gp_t('rep_no_human')) ?></div>
+<div class="gp-note gp-note-strong alert alert-warning"><?= gp_e(gp_t('rep_no_human')) ?></div>
 <?php endif; ?>
 
-<div class="gp-card">
+<div class="gp-card card card-body">
 	<form method="post" action="index.php?r=replay" class="gp-form"
 		data-confirm="<?= gp_e(gp_t('rep_apply')) ?>?">
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
@@ -166,9 +166,9 @@ $r = is_array($result) ? $result : null;
 		<input type="hidden" name="signals_<?= gp_e($signal) ?>" value="1">
 		<?php endif; endforeach; ?>
 		<div class="gp-row-head">
-			<button class="gp-btn gp-btn-primary" type="submit" name="action" value="apply">
+			<button class="gp-btn gp-btn-primary btn btn-primary" type="submit" name="action" value="apply">
 				<?= gp_e(gp_t('rep_apply')) ?></button>
-			<button class="gp-btn gp-btn-ghost" type="submit" name="action" value="full">
+			<button class="gp-btn gp-btn-ghost btn btn-outline-secondary" type="submit" name="action" value="full">
 				<?= gp_e(gp_t('rep_full')) ?></button>
 		</div>
 	</form>

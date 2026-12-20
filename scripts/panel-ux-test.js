@@ -915,9 +915,10 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		const m0 = await page.evaluate(() => {
 			const t = document.querySelector('.gp-live-table'), top = document.getElementById('live-top'), main = document.querySelector('main');
 			const tg = document.getElementById('live-ctl-toggle');
+			// mainW is the content box of <main>: in the Metis layout (2026.12.17) <main> itself carries the page padding.
 			return { tableTop: Math.round(t.getBoundingClientRect().top), vh: innerHeight, panelHidden: document.getElementById('live-ctl-panel').hidden, exp: tg.getAttribute('aria-expanded'),
 				menuOpen: document.getElementById('live-menu').open, topOpen: top.open, topBelow: top.getBoundingClientRect().top >= t.getBoundingClientRect().bottom,
-				topW: Math.round(top.getBoundingClientRect().width), tableW: Math.round(t.getBoundingClientRect().width), mainW: Math.round(main.getBoundingClientRect().width),
+				topW: Math.round(top.getBoundingClientRect().width), tableW: Math.round(t.getBoundingClientRect().width), mainW: Math.round(main.clientWidth - parseFloat(getComputedStyle(main).paddingLeft) - parseFloat(getComputedStyle(main).paddingRight)),
 				chips: document.querySelectorAll('#live-chips .gp-chip').length, fn: document.getElementById('live-fn').textContent.trim(), over: document.documentElement.scrollWidth - innerWidth,
 				rq: Array.from(document.querySelectorAll('#live-rows .gp-live-rq')).map((e) => e.textContent.trim()), paths: Array.from(document.querySelectorAll('#live-rows .gp-live-path')).map((e) => e.textContent.trim()) };
 		});

@@ -17,9 +17,9 @@ $c = $demo['counts'];
 ?>
 <?php $ov = $demo['overview']; $sum = gp_dash_summary($ov, null); $tzname = date_default_timezone_get() . ' (' . date('T P') . ')'; ?>
 <?php ob_start(); ?><span data-dash="head-sub"><?= gp_e($demo['generated'] > 0 ? sprintf(gp_t('dash_head_sub'), gp_age($demo['generated']), $tzname) : sprintf(gp_t('dash_head_nosnap'), $tzname)) ?>
-			<?php if ($demo['stale']): ?><span class="gp-badge gp-badge-warn"><?= gp_e(gp_t('dash_stale')) ?></span><?php endif; ?></span><?php $dash_sub = ob_get_clean(); ?>
+			<?php if ($demo['stale']): ?><span class="gp-badge gp-badge-warn badge"><?= gp_e(gp_t('dash_stale')) ?></span><?php endif; ?></span><?php $dash_sub = ob_get_clean(); ?>
 <?= gp_page_header(gp_t('dash_title'), array('class' => 'gp-dhead-p1', 'sub_html' => $dash_sub,
-	'actions_html' => '<span class="gp-badge gp-dpill ' . ($demo['protection'] === 'enforcing' ? 'gp-badge-on' : 'gp-badge-warn') . '" data-dash="mode-pill">' . gp_e(gp_t('demo_mode_' . $demo['protection'])) . '</span>')) ?>
+	'actions_html' => '<span class="gp-badge gp-dpill ' . ($demo['protection'] === 'enforcing' ? 'gp-badge-on' : 'gp-badge-warn') . ' badge" data-dash="mode-pill">' . gp_e(gp_t('demo_mode_' . $demo['protection'])) . '</span>')) ?>
 
 <div class="gp-dash">
 <section class="gp-dcard gp-dspan-12 gp-dsummary" id="dash-summary" aria-label="<?= gp_e(gp_t('dash_sum_title')) ?>">
@@ -48,7 +48,7 @@ $c = $demo['counts'];
 </section>
 <section class="gp-dcard gp-dspan-12" aria-label="<?= gp_e(gp_t('dash_pc_title')) ?>" id="dash-main">
 	<div class="gp-dcard-title"><?= gp_e(gp_t('dash_pc_title')) ?> <span class="gp-card-sub"><?= gp_e(sprintf(gp_t('dash_pc_sub'), date('T P'))) ?></span></div>
-	<?php if (!$demo['chart']['h24']): ?><p class="gp-note"><?= gp_e(gp_t($demo['generated'] > 0 ? 'dash_no_dash' : 'dash_no_snapshot')) ?></p><?php else:
+	<?php if (!$demo['chart']['h24']): ?><p class="gp-note alert alert-secondary"><?= gp_e(gp_t($demo['generated'] > 0 ? 'dash_no_dash' : 'dash_no_snapshot')) ?></p><?php else:
 		$dlw = count($demo['lastweek']) === count($demo['chart']['h24']) ? $demo['lastweek'] : array();
 		gp_tabs_begin('dmain', array('h24' => gp_t('dash_range_24h'), 'd7' => gp_t('dash_range_7d')));
 		gp_tab_begin('dmain', 'h24', gp_t('dash_pc_title_24h')); echo '<div class="gp-dchart-wrap gp-pchart-wrap">' . gp_dash_people_chart($demo['chart']['h24'], $dlw, array(), false, 'h24', false) . '</div>' . gp_dash_people_legend((bool)$dlw, false); gp_tab_end();
@@ -59,8 +59,8 @@ $c = $demo['counts'];
 </div>
 
 <section aria-label="<?= gp_e(gp_t('dash_24h')) ?>">
-	<h2 class="gp-card-title"><?= gp_e(gp_t('dash_24h')) ?> <span class="gp-card-sub"><?= gp_e(gp_t('dash_24h_sub')) ?></span></h2>
-	<?php if (!$demo['has_data']): ?><div class="gp-note"><?= gp_e(gp_t('dash_k_none')) ?></div><?php else: ?>
+	<h2 class="gp-card-title card-title"><?= gp_e(gp_t('dash_24h')) ?> <span class="gp-card-sub"><?= gp_e(gp_t('dash_24h_sub')) ?></span></h2>
+	<?php if (!$demo['has_data']): ?><div class="gp-note alert alert-secondary"><?= gp_e(gp_t('dash_k_none')) ?></div><?php else: ?>
 	<div class="gp-grid-kpi"><?php foreach ($kt as $k => $label) { echo $tile($k, $label); } ?></div>
 	<?php endif; ?>
 </section>
@@ -68,13 +68,13 @@ $c = $demo['counts'];
 
 <?php if ($demo['has_data'] && $cap_any): ?>
 <section aria-label="<?= gp_e(gp_t('dash_captcha')) ?>">
-	<h2 class="gp-card-title"><?= gp_e(gp_t('dash_captcha')) ?> <span class="gp-card-sub"><?= gp_e(gp_t('dash_24h_sub')) ?></span></h2>
+	<h2 class="gp-card-title card-title"><?= gp_e(gp_t('dash_captcha')) ?> <span class="gp-card-sub"><?= gp_e(gp_t('dash_24h_sub')) ?></span></h2>
 	<div class="gp-grid-kpi"><?php foreach ($ct as $k => $label) { echo $tile($k, $label); } ?></div>
 </section>
 <?php endif; ?>
 
-<section class="gp-card" aria-label="<?= gp_e(gp_t('demo_counts')) ?>">
-	<div class="gp-card-title"><?= gp_e(gp_t('demo_counts')) ?></div>
+<section class="gp-card card card-body" aria-label="<?= gp_e(gp_t('demo_counts')) ?>">
+	<div class="gp-card-title card-title"><?= gp_e(gp_t('demo_counts')) ?></div>
 	<div class="gp-stat-row"><span class="gp-stat-key"><?= gp_e(gp_t('demo_rules')) ?></span><span class="gp-stat-val"><?= gp_num($c['rules_enabled']) ?> / <?= gp_num($c['rules_total']) ?></span></div>
 	<div class="gp-stat-row"><span class="gp-stat-key"><?= gp_e(gp_t('demo_lists')) ?></span><span class="gp-stat-val"><?= gp_num($c['lists_enabled']) ?> / <?= gp_num($c['lists_total']) ?></span></div>
 	<div class="gp-stat-row"><span class="gp-stat-key"><?= gp_e(gp_t('demo_jobs_ok')) ?></span><span class="gp-stat-val"><?= gp_num($c['jobs_healthy']) ?></span></div>

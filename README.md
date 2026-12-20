@@ -1283,4 +1283,7 @@ owner before reusing the code. Bundled third-party files keep their own licences
 
 - `guard/captcha-font.ttf`: DejaVu Sans Mono Bold under the Bitstream Vera / public-domain licence ([`guard/captcha-font.LICENSE.txt`](guard/captcha-font.LICENSE.txt)).
 - `panel/assets/vazirmatn-*.woff2`: Vazirmatn, SIL Open Font License 1.1 ([`panel/assets/vazirmatn-OFL.txt`](panel/assets/vazirmatn-OFL.txt)).
-- `panel/assets/app.css` is generated with Tailwind CSS from `panel/assets/app.src.css`; the panel needs no npm, CDN or network access at run time.
+- `panel/assets/metis/metis.css`: the Metis admin template 3.6.0 by Colorlib (MIT, [`panel/assets/metis/LICENSE`](panel/assets/metis/LICENSE)), compiled with Bootstrap 5.3.8 (MIT, [`panel/assets/metis/bootstrap-LICENSE.txt`](panel/assets/metis/bootstrap-LICENSE.txt)); only its design is used, no demo page, data or image.
+- `panel/assets/metis/bootstrap-icons.woff2`: a subset of Bootstrap Icons 1.13.1 with only the icons the panel uses (MIT, [`panel/assets/metis/bootstrap-icons-LICENSE.txt`](panel/assets/metis/bootstrap-icons-LICENSE.txt)).
+- `panel/assets/metis/inter-latin.woff2`: Inter, SIL Open Font License 1.1 ([`panel/assets/metis/inter-OFL.txt`](panel/assets/metis/inter-OFL.txt)).
+- `panel/assets/metis/metis.css` and `panel/assets/app.css` (from `panel/assets/app.src.css`) are built with `scripts/build-panel-assets.sh` (Node and Sass on the machine that builds) and committed; the panel needs no npm, CDN or network access at run time.
