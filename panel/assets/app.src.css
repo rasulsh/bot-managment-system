@@ -1361,3 +1361,37 @@ main:focus { outline: none; }
 @media (max-width: 1023px) {
 	.gp-ttl-compact select.gp-input, .gp-ttl-compact input.gp-input { height: 40px; min-height: 40px; }
 }
+
+/* --- 2026.12.18: the Request log's index search. ----------------------------------------------------------------------------------
+ * The results are the day view's Metis table card (.gp-log-card): its header holds the status line (rows shown, the total, the time;
+ * "Searching…" with Bootstrap's small spinner while a search runs, the rows below dimmed a little) and the line "Index up to HH:MM:SS",
+ * its footer Load more. The rows span days, so the time cell carries the date on a line of its own and is a little wider. */
+/* The day view's one line that says why it is the day view (no index yet, switched off, no SQLite) or that it was opened on purpose:
+ * small text in the page header, not an alert box, so the rows start where they do without it. */
+.gp-lx-mode { margin-top: .5rem; color: var(--bs-secondary-color); }
+.gp-lx-mode > .bi { color: var(--bs-primary); }
+.gp-lx-mode + .gp-note { margin-top: .75rem; }
+.gp-log-date { display: block; white-space: nowrap; }
+.gp-log-list-ix .gp-log-line { grid-template-columns: 6.75rem 9.5rem minmax(0, 1.3fr) minmax(0, 1.2fr) 9rem 4.75rem 3.5rem 7rem; }
+.gp-log-list-ix .gp-log-sub:not(.gp-log-sub-detail) { padding-inline-start: 6.75rem; }
+.gp-lx { display: flex; flex-direction: column; gap: .75rem; }
+.gp-lx > .gp-note, .gp-lx > .alert { margin-bottom: 0; }
+.gp-lx-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; min-height: 1.5rem; font-size: .8125rem; color: var(--bs-secondary-color); }
+.gp-lx-bar [data-lx="summary"] { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 .25rem; }
+.gp-lx-busy { display: inline-flex; align-items: center; gap: .5rem; font-weight: 600; color: var(--bs-emphasis-color); }
+.gp-lx-busy[hidden] { display: none; }
+.gp-lx-fresh { font-size: .8125rem; color: var(--bs-secondary-color); }
+.gp-lx-running [data-lx="list"] { opacity: .55; transition: opacity .15s; }
+.gp-lx-error { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.gp-lx-error[hidden] { display: none; }
+.gp-lx-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.gp-lx-foot > [data-lx="partial"] > .gp-note { margin: 0; }
+.gp-lx-foot > :empty { display: none; }
+.gp-lx-foot:not(:has(> :not(:empty))) { display: none; }
+.gp-lx [data-lx="list"] > .gp-empty { padding: 2rem 1rem; }
+/* Health and tasks, the index card: a value may be a long path or version line without a space; it wraps instead of widening the page. */
+.gp-lx-card .gp-stat-row { align-items: baseline; }
+.gp-lx-card .gp-stat-val { min-width: 0; text-align: end; overflow-wrap: anywhere; }
+.gp-lx-card code { overflow-wrap: anywhere; }
+.gp-lx-card .progress { max-width: 20rem; margin-inline-start: auto; }
+.gp-lx-card-foot { display: grid; gap: .5rem; }

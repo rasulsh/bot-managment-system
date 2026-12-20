@@ -765,11 +765,214 @@ windows; the Change history line; admin only. `scripts/panel-export-test.js` (ru
 Chromium and reads the downloaded file (masked 24 h, then unmasked 7 d, with the same User-Agents), posts without a CSRF token and with a
 wrong one (refused, no file), checks the operator gets 403 for the page and for the POST, and finds both exports in Change history.
 
+## Request log search index (2026.12.18)
+
+The Request log searches **every retained day at once**, newest first, through a SQLite index of the JSONL log. Before, it searched one
+day at a time and the operator clicked *Older* / *Newer* from day to day to find an address or a User-Agent. Code: `panel/logindex.php`
+(the index: schema, ingest, retention, status), `panel/logsearch.php` (the search, the JSON answer, the Health and tasks card),
+`scripts/logindex.php` (the job and its commands), `scripts/logindex-cron.sh` (one run, started by the worker), the views
+`panel/views/logs_search.php`, `logs_rows.php` (the rows, shared with the day view) and `logs_ixdetail.php`.
+
+**Three rules it keeps.**
+
+* **The guard does not change.** It writes the JSONL log exactly as before and never reads the index. JSONL stays the source of truth;
+  the index is a copy that can be deleted and built again from the logs at any time.
+* **Only the background job writes the index.** No web request writes it, the storefront's least of all. The panel opens the file read
+  only (`SQLITE_OPEN_READONLY`) with `PRAGMA query_only=1`; a search that needs a TEMP table for a long id list lifts `query_only` for
+  those statements only, which still writes nothing to the file. The job is the one writer: see **One writer** below.
+* **Nothing breaks without it.** No `pdo_sqlite` and no `sqlite3` extension, a SQLite older than 3.8.3, an index that is missing, being
+  built for the first time, switched off or unreadable: the Request log keeps its JSONL day pager and says why in one line, with a link
+  to Health and tasks. All of this is detected at run time (`gp_lx_state`), never a fatal error.
+
+**The file.** `logindex.sqlite` in the panel's data directory, next to `users.json` and `audit.jsonl` (`<install>/data/panel/`, config
+key `panel_data_dir`, outside the web root; `GV_LOGINDEX_DB` overrides the path), mode 0600 (the `-wal` and `-shm` files too), WAL
+journal, `busy_timeout` 5 s for the job and 3 s for the panel, `auto_vacuum=INCREMENTAL`. Beside it: `logindex.sqlite.status.json` (what
+the last run did, read by the panel), `.request.json` (a button pressed on Health and tasks, read by the next run) and `.off` (switched off).
+
+**The job.** No new crontab line. The worker line every install already has (`* * * * * bash .../scripts/analyzer-cron.sh worker`)
+starts `scripts/logindex-cron.sh` in the background each minute, before the Python checks (a broken Python never stops the index).
+`GV_LOGINDEX=off` in the crontab stops that. One run takes at most 50 seconds (`GV_LOGINDEX_BUDGET`) and is kept gentle on a shared
+host, where on CloudLinux the job counts against the same LVE limit as the shop (see **Load on a shared host** below). It is recorded
+like every other job (`analyzer/.jobstatus-logindex.json`, `logs/jobs.log`). Each run:
+
+1. **Today and yesterday** (and every day the backfill has finished): reads each day's text from the byte offset it reached last time
+   (the `files` table: day, file name, offset, sizes and times of the plain and the compressed file, a SHA-1 of the first line), complete lines
+   only, in batches of 1 000 lines (one transaction each; see the limits below). A partial last line waits for the next run. An outcome line (`"o":1`, the HTTP status) is joined to
+   its decision row by request id; a decision row waits for its outcome in the `pending` table (an hour at most in the live day).
+2. **Rotation and gzip:** when the rotation compresses a day, the archive holds the same text, so the job goes on from the same offset
+   inside the decompressed archive; late rows merged into an archive are found the same way, and the moment both files exist is handled
+   (the plain file counts only when it is newer than the archive). A day whose first line changed (a replaced file) is read again from
+   the start; a day whose files are gone is deleted from the index. A line that is not JSON is skipped and counted (`bad`).
+3. **Retention**, once a day: the days older than `log_retention_days` are deleted from the index (in batches), unused User-Agents,
+   paths and addresses with them, then `PRAGMA incremental_vacuum` gives the free pages back to the disk.
+4. **The backfill**, when it was asked for: the older retained days, newest first, as much as the time allows; the next run goes on.
+
+**The first build and the backfill.** The first runs index **today and yesterday** (a few minutes); until then the Request log uses the
+day pager and says "The search index is not built yet". Older retained days are added by the backfill, started either way:
+
+* **Panel:** *System -> Health and tasks*, card **Request log search index**, button **Build for all retained days** (administrators).
+  The card shows the progress (days done of all, rows, an estimate of the time left); **Cancel the build** stops it after the current
+  batch. The worker runs it in the background, 50 seconds a minute.
+* **Command line** (SSH, as the user that owns the install, from the install directory), faster because it is not split into minutes:
+  ```bash
+  php scripts/logindex.php backfill
+  ```
+  It prints its progress and can be stopped with Ctrl-C at any moment: the next run goes on where it stopped. It keeps the same limits
+  as the worker's runs (below); `--throttle=100 --max-rows-per-second=0` lifts both on a server of its own.
+
+**One writer.** The button, the command line and the worker's run each minute can all be started at the same moment; only one of them
+writes the index at a time, and none of them waits on the others while holding anything:
+
+* `gp_lx_run()` (`panel/logindex.php`) is the only code that opens the file for writing. It first takes an exclusive, non-blocking
+  `flock` on `logindex.sqlite.lock`; when another process holds it, it returns at once with `lock=busy` and opens nothing. The
+  worker's run then prints "Another index run is in progress; skipped." (its next firing a minute later tries again); the command line
+  prints "another run holds the lock; waiting" and tries again every 5 seconds. A run that crashes loses the lock with its process.
+* `scripts/logindex-cron.sh` also holds `flock -n` on `analyzer/.logindex.lock`, so two worker firings never even start PHP twice.
+* The buttons on Health and tasks write only the small request file (`logindex.sqlite.request.json`), never the index. The run that
+  holds the lock takes the request (renamed to a name of its own first, so a button pressed while it is being read is not lost) and
+  acts on it. A backfill is stored in the index itself, so whichever run holds the lock next goes on with it: the command line and
+  the worker's runs take turns on the same backfill, never on two.
+* Inside SQLite the same holds a second time: WAL with `busy_timeout` 5 s, so the panel's read-only searches never block the writer and
+  never see half a batch.
+
+`scripts/logindex-writer-test.sh` (suite "logs index: one writer (concurrent runs)") starts all three at once against a growing log
+and checks that no two runs ever held the lock together, that every row is in the index exactly once and that the file is intact.
+
+**Load on a shared host.** The backfill reads millions of rows; it must not take the CPU, the disk or the LVE limit from the shop's
+own PHP processes. Each run (the worker's and the command line's alike):
+
+* runs at the lowest priority: `nice` / `ionice -c3` from the wrapper when they exist, and `proc_nice(19)` inside PHP, so the command
+  line started by hand is low priority too;
+* writes in **batches of 1 000 lines** (one transaction each, so the write lock is held for a few milliseconds and the searches go on
+  between batches) and then **sleeps**;
+* the sleep keeps it to about **half of one CPU** (`--throttle=N`, `GV_LOGINDEX_THROTTLE`, default 50: after each batch it rests as long
+  as the batch took) and to at most **5 000 rows a second** (`--max-rows-per-second=N`, `GV_LOGINDEX_MAX_RPS`, default 5 000; 0 = no
+  limit). The rows-a-second limit is a token bucket that saves at most one second of credit, so it never catches up in a burst. The
+  batch follows the limit (a fifth of a second's rows, 100 to 4 000 lines), so the sleeps are short and frequent;
+* stops after 50 seconds (worker) and goes on at the next minute.
+
+At the defaults the backfill of 28 older days (6.7 million rows) takes about 22 minutes on the command line or 27 from the panel; the
+live day adds a few rows a second and is never held back. The status file, `php scripts/logindex.php status` and the Health and tasks
+card show the limits the last run used.
+
+**Freshness.** The index is as new as the worker's last run: rows the guard wrote after it (up to about a minute) are not found by the
+search yet. The results header says so on every search, "Index up to 14:03:01 · newer requests appear within a minute": the time is
+when the last complete read of today's log started (`caught_up_at` in the status file), so every row logged before it is in the index.
+The *Day view* reads the JSONL itself and shows the newest rows at once. When the index is more than 5 minutes behind the log, a
+warning above the search says so too.
+
+Other commands: `php scripts/logindex.php status` (`--json`), `check` (SQLite's integrity check: reads the whole file), `rebuild` (delete
+the index and build it again from the logs, then the backfill), `off` / `on`, `cron` (one run, as the worker does).
+
+**Health and tasks.** The card **Request log search index** shows the mode (*Index: every retained day*, or *one day at a time* and
+why), the rows, the file size, the days indexed of the days the logs keep, the newest row and how far the index is behind the log (a
+warning when it is more than 5 minutes behind), the last run, the job's limits (CPU share, rows a second, batch), the skipped lines, the
+backfill and its progress bar, the days on disk that are not indexed yet, the web server's PHP, driver and SQLite and the job's PHP, the
+wrapper and the file. Buttons (administrators):
+**Build for all retained days** / **Cancel the build**, **Rebuild from the logs** (asks first), **Turn the index off** / **Turn the
+index on**. Each button press is a Change history line (`logindex_backfill`, `logindex_rebuild`, `logindex_cancel`, `logindex_off`,
+`logindex_on`) and only leaves a request for the next run: the page itself never touches the index.
+
+**The schema** (`gp_lx_schema_sql`, schema version 1 in `meta`):
+
+| Table | Columns | What for |
+|---|---|---|
+| `requests` | `id` INTEGER PRIMARY KEY (= time in ms × 1024 + n: the id order is the time order, so the primary key is the `(ts, id)` keyset), `ts` (ms), `file_id`, `off` (byte offset of the line in the day's text), `rid`, `ip_id`, `dev`, `ua_id`, `path_id`, `m`, `q`, `act`, `rs` (reason codes, `\x1f`-separated), `sc`, `esc`, `st` (HTTP status), `cc`, `asn`, `tok`, `botv`, `ovr`, `sh`, `hold`, `tl` | one row per decision line |
+| `ua` | `ua_id`, `ua` UNIQUE | User-Agents, each once: "User-Agent contains X" finds the matching `ua_id`s here first |
+| `paths` | `path_id`, `p` UNIQUE | paths, the same way |
+| `ips` | `ip_id`, `ip` UNIQUE, `ipx` (hex of the packed address: `4` + 8 or `6` + 32 digits) | addresses; a CIDR is a range of `ipx` |
+| `files` | `file_id`, `day`, `name`, offset, sizes and times of both files, `head` (SHA-1 of the first line), `rows`, `bad`, `min_id`, `max_id`, `done` | where the ingest is in each day; the day and file of a row for its original line |
+| `pending` | `rid`, `id`, `file_id` | decision rows still waiting for their outcome line |
+| `meta` | `k`, `v` | `schema`, `created`, `ready`, `scope_from` (the oldest day kept up to date), `retention_day` |
+
+Indexes: `ix_r_ip (ip_id)`, `ix_r_dev (dev) WHERE dev IS NOT NULL`, `ix_r_ua (ua_id)`, `ix_r_path (path_id)`, `ix_r_act (act) WHERE act
+<> 'allow'`, `ix_ips_x (ipx)`. Every SQLite index ends with the row's id, so `ix_r_ip` is `(ip_id, id)`: the rows of one address in time
+order, as asked for `(ip, ts)`. The primary key is the time index.
+
+**The search** (`gp_lx_search`). The filters are the Request log's own and mean exactly what they mean on the day pager:
+
+1. Each filter becomes SQL where that is exact (`gp_lx_plan`): action, address (exact or CIDR), device, User-Agent and path (contains,
+   case-insensitive like the JSONL scan), method, country, network, status, bot verdict, token, override, shadow, holdout, reasons, IP
+   list kind, query string and the score ranges. Every value is a bound parameter; `%`, `_` and `\` in a "contains" value are escaped
+   (`LIKE ? ESCAPE '\'`). Each row the SQL returns is checked again with the day pager's own `gp_log_match` and the exclusions, so a
+   filter SQL cannot express (*would act*, a query-string regex or parameter, an ASN looked up live) still means the same.
+2. One index leads (`INDEXED BY`): the address, the device, the User-Agents or paths that contain the text (up to 5 000 of them), or the
+   action (any but `allow`); else the primary key. `scripts/logindex-selftest.php` checks every such plan with `EXPLAIN QUERY PLAN`:
+   no full scan for address, device, User-Agent, path or action.
+3. The scan walks back in time in windows of ids, each one statement with `ORDER BY id DESC LIMIT k`, so no statement is long. A page
+   has 2 seconds; when they run out first, the page shows what it found and says how far back it searched, and *Load more* goes on from
+   there.
+4. **Keyset pagination, no OFFSET:** the next page starts below the id of the last row shown (`before=<id>`). Rows that arrive between
+   two pages have higher ids, so they never move a row from one page to the next.
+5. The total is counted on the first page only, up to 10 000 ("Matches: 10,000+"), in 0.8 seconds at most.
+
+**The page.** Default range: all retained days, newest first. *From* / *To* (date, or date and time) narrow it. The filter bar is the
+Request log's; the page size is 100. *Apply* searches without reloading the page (`fetch` of `index.php?r=logs&api=search&...` with an
+`AbortController`: a new search cancels the one before). While it runs: a spinner, "Searching…", *Apply* disabled and the old rows
+dimmed. Then the header says how many rows are shown, the approximate total and the search time. An error shows its message and
+**Retry**; no match shows an empty state that says what was searched. The address bar follows the search (`history.replaceState`), so
+*Share link* and a reload give the same search. **Load more** appends the next 100 rows (keyset). Without JavaScript the form and *Load
+more* are plain links that work the same. *Export CSV* exports the rows shown, each read back from its original line. *Day view*
+(`view=day`) opens the old day pager (also used for a link with a byte position: `pos`, `first`, `cursor`). Every existing link into the
+Request log (Dashboard top lists and cards, *Look up a visitor*, Live traffic, saved filters, the Change history) opens the search with
+its filter; an old link with `date=YYYYMMDD` searches that day, `date` + `t=HH:MM` (the Dashboard chart) that hour.
+
+**Details.** A row's *Details* (`?r=logs&ix=<id>`) is built from the index row, without reading the log. **Load the full original
+line** reads the line by its day file and byte offset (`raw=1`; it must still carry the row's request id) and shows it with its outcome
+line.
+
+**The JSON endpoint** (`index.php?r=logs&api=search`): the same session, role and ACL checks as the Request log (operator and up; GET
+only, read only), answers 401 `login` without a session, 403 `denied` for a role below operator, 503 `index` when the index cannot be
+used (the page then reloads into the day pager), never cached.
+
+**Size and speed.** Measured with `php scripts/logindex-bench.php --cold` (PHP 8.3, SQLite 3.45.1, one core of a 2.1 GHz Xeon,
+virtual SSD). The traffic is synthetic: 240 000 requests a day for 30 days, 400 000 addresses, 288 000 devices, 10 550 User-Agents and
+60 000 paths, a few of them very busy (one address has 1 % of all rows):
+
+* **Disk:** about **190 MB per 1 million rows**. Rows written by the job's real ingest take 198 bytes each: the row 107, the device
+  index 23, the address, User-Agent and path indexes 17 to 18 each, the action index 3, the dictionaries 4, free pages 5. For 30 days
+  at 240 000 requests a day (7.2 million rows) that is about **1.4 GB**. The JSONL of the same synthetic days is about 4 GB plain or
+  0.5 GB compressed.
+* **Ingest:** about 15 000 rows a second on one full CPU (reading the `.gz` or plain day, joining the outcomes, the dictionaries, every
+  index). Half a CPU would be about 7 500 rows a second, so at the defaults the 5 000 rows-a-second limit is the one that holds: the
+  backfill of 28 older days (6.7 million rows) takes about 22 minutes on the command line and about 27 minutes from the panel (50
+  seconds a minute); `--throttle=100 --max-rows-per-second=0` takes about 8 minutes. The live day adds under 3 rows a second, so each
+  minute's run takes well under a second.
+* **Search on 7.2 million rows:** server time of one JSON answer (`gp_lxs_page` + `gp_lxs_answer` + `json_encode`, a new read-only
+  connection each time, the first page of 100 with the total counted up to 10 000), 40 searches of each kind. Targets are half drawn
+  by traffic and half uniformly. "Cold" drops the file from the operating system's page cache before every search.
+
+| Search | warm p50 | warm p95 | cold p50 | cold p95 | cold max |
+|---|---:|---:|---:|---:|---:|
+| Address is | 2 ms | 5 ms | 8 ms | 22 ms | 30 ms |
+| User-Agent contains | 7 ms | 25 ms | 34 ms | 85 ms | 277 ms |
+| Device is | 2 ms | 4 ms | 8 ms | 19 ms | 33 ms |
+| Action is + date range | 5 ms | 6 ms | 28 ms | 33 ms | 35 ms |
+| No filter (newest first) | 5 ms | 6 ms | 21 ms | 26 ms | 29 ms |
+| Path contains | 13 ms | 38 ms | 38 ms | 201 ms | 222 ms |
+| Address is + User-Agent contains | 11 ms | 20 ms | 23 ms | 123 ms | 389 ms |
+
+  *Load more* (the next page) is in the same range. A filter no index leads (for example only a score range or a method) scans back
+  in time and stops after 2 seconds with "searched back to ..." and *Load more*. A busy shared server, a slower disk or a cold cache
+  of a much larger file will be slower than this, but the indexed searches have a wide margin under the 1-second target.
+
+**Rollback.** The index changes nothing else, so it can be turned off or deleted at any time:
+
+* **Switch it off:** *Turn the index off* on Health and tasks, or `php scripts/logindex.php off`. The Request log goes back to the day
+  pager at once; the file stays (`on` uses it again).
+* **Stop the job:** `GV_LOGINDEX=off` on the worker's crontab line (or in its environment): the worker no longer starts it.
+* **Delete it:** switch it off, then delete `data/panel/logindex.sqlite*` (the `-wal`, `-shm`, `.status.json`, `.request.json`,
+  `.lock` files with it). `on` and the next run build it again from the logs.
+* **The release:** Update page *Roll back* to 2026.12.17. The older release ignores the file; delete it as above to free the space.
+
 ## Testing
 
 ```bash
 php scripts/panel-selftest.php     # exit 0 on success
 php scripts/export-selftest.php    # System -> Export (secrets, masking, sections)
+php scripts/logindex-selftest.php  # the Request log index: ingest, search, fallback (needs pdo_sqlite or sqlite3)
+bash scripts/panel-logsearch-test.sh   # the Request log search in Chromium
+php scripts/logindex-bench.php     # size and speed on 7.2 million synthetic rows (by hand: minutes, 1.5 GB of disk)
 ```
 
 It covers overlay precedence and the never-fatal rules, that `secret` and

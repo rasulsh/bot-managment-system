@@ -309,6 +309,7 @@ for i in "${!PHP_VERS[@]}"; do
 	run_suite "guard self-test (PHP $v)" yes php_selftest "$b" scripts/guard-selftest.php
 	run_suite "panel self-test (PHP $v)" yes php_selftest "$b" scripts/panel-selftest.php
 	run_suite "logs pager self-test (PHP $v)" yes php_selftest "$b" scripts/logpage-selftest.php
+	run_suite "logs index self-test (PHP $v)" yes php_selftest "$b" scripts/logindex-selftest.php
 	run_suite "export self-test (PHP $v)" yes php_selftest "$b" scripts/export-selftest.php
 	if have redis-server; then
 		run_suite "redis self-test (PHP $v)" yes php_selftest "$b" scripts/redis-selftest.php
@@ -324,6 +325,8 @@ fi
 
 # ---- shell self-tests
 run_suite "job status self-test" yes bash scripts/jobstatus-selftest.sh
+# 2026.12.18: one writer for the Request log index: the panel button, the SSH backfill and the per-minute worker at the same time.
+run_suite "logs index: one writer (concurrent runs)" no bash scripts/logindex-writer-test.sh
 run_suite "logrotate self-test" yes bash scripts/logrotate-selftest.sh
 if have python3; then
 	run_suite "test harness self-test" yes bash scripts/harness-selftest.sh
@@ -464,6 +467,12 @@ if [ -n "$PW_NOTE" ]; then required_missing "$name" no "$PW_NOTE"
 elif ! selected "$name" no; then :
 elif ! browser_ok chromium; then required_missing "$name" no "Playwright Chromium is not installed or does not start"
 else run_suite "$name" no bash scripts/panel-layout-test.sh
+fi
+name="Request log search in Chromium (index, AJAX, fallback)"
+if [ -n "$PW_NOTE" ]; then required_missing "$name" no "$PW_NOTE"
+elif ! selected "$name" no; then :
+elif ! browser_ok chromium; then required_missing "$name" no "Playwright Chromium is not installed or does not start"
+else run_suite "$name" no bash scripts/panel-logsearch-test.sh
 fi
 
 # ---- real web servers: .github/ci/webserver-test.sh installs and reconfigures a system web server, so it runs here only

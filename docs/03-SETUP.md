@@ -253,7 +253,7 @@ without `worker`, panel-triggered jobs sit queued forever.
 | Job (cron mode) | Interval | Required | If it does not run |
 |---|---|---|---|
 | `verify` | 10 min | yes | Real crawlers never leave the shared `limits.bot_unverified` budget; fake crawlers are not refuted. |
-| `worker` | 1 min | yes | Jobs started from the panel (compile GeoIP or IP lists, train, promote, replay) wait in the queue for ever. Small IP lists compile inside the panel request and do not need it. |
+| `worker` | 1 min | yes | Jobs started from the panel (compile GeoIP or IP lists, train, promote, replay) wait in the queue for ever. Small IP lists compile inside the panel request and do not need it. The Request log search index falls behind (the worker starts its job each minute, see below). |
 | `snapshot` | 15 min | yes | The dashboard numbers (24 h KPIs, top lists, charts) freeze; the dashboard keeps looking normal. |
 | `nightly` | 24 h | yes | Reputations and anomaly levels expire (14 d / 24 h) and stop being refreshed; scoring gets weaker. |
 | `guard-logrotate.sh` | 24 h | yes | Logs are never compressed or deleted: the disk fills, then the guard stops logging at the floor. |
@@ -262,6 +262,28 @@ without `worker`, panel-triggered jobs sit queued forever.
 | `report` | 7 d | optional | No periodic report. |
 
 The expected interval of each job is editable in Settings > Analyzer; a job is **late** after twice that.
+
+**The Request log search index (2026.12.18) needs no crontab line.** The `worker` line starts `scripts/logindex-cron.sh` in the
+background every minute (PHP only, at most 50 seconds, idle priority, about half of one CPU and at most 5,000 rows a second, in
+batches of 1,000 lines with a sleep after each, so it does not compete with the shop under CloudLinux LVE limits; `GV_LOGINDEX=off`
+on the worker line stops it). It keeps `data/panel/logindex.sqlite` (mode 0600) up to date from the JSONL log, so the Request log can search every
+retained day at once. It needs the PHP extension `pdo_sqlite` or `sqlite3` (SQLite 3.8.3 or newer) in the **command line** PHP that
+runs the jobs, and in the web server's PHP for the panel to read it; cPanel and CloudLinux PHP builds normally have both
+(`php -m | grep -i sqlite`). Without one, the Request log keeps searching one day at a time and says why. The first runs index today and
+yesterday. To index the older retained days once, after the install or the update:
+
+* in the panel: *System -> Health and tasks*, card **Request log search index**, **Build for all retained days** (it runs in the
+  background, 50 seconds each minute; the card shows the progress), or
+* over SSH, as the user that owns the install, from the install directory (not split into minutes, same limits; Ctrl-C is safe,
+  the next run goes on; `--max-rows-per-second=N` changes the limit, 0 lifts it; started while the worker's run holds the index it
+  waits for it):
+  ```bash
+  php scripts/logindex.php backfill
+  ```
+
+At 240 000 requests a day and 30 days of logs the index is about 1.4 GB and the backfill takes about 22 minutes over SSH (27
+from the panel) at the default limits.
+Details, the schema and how to turn it off: [09-ADMIN-PANEL.md](09-ADMIN-PANEL.md#request-log-search-index-20261218).
 
 ### Is it really running? Job status, error logs and the crontab check
 

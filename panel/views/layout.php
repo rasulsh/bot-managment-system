@@ -472,7 +472,13 @@ $GLOBALS['gp_crumbs_in_header'] = false;
 	// Request log Details (2026.11.54, ui-roadmap D5): the panel is not in the page. The link (which opens the row on a page of its own
 	// without this script) becomes a button that fetches the panel once (frag=1, same origin, the session cookie), shows it in place and
 	// then only toggles it. A redirect (the session ended) or an error says so in the panel and is tried again on the next press.
-	document.querySelectorAll('a[data-log-detail]').forEach(function (a) {
+	// window.gpLogDetails(root) (2026.12.18): also for the rows the index search adds without a page load (Apply, Load more).
+	var gpDetailFetch = function (src) {
+		return fetch(src, { credentials: 'same-origin', headers: { 'Accept': 'text/html' }, redirect: 'follow' }).then(function (r) {
+			return r.text().then(function (t) { return { ok: r.ok || r.status === 404, status: r.status, redirected: r.redirected, t: t }; });
+		});
+	};
+	window.gpLogDetails = function (root) { (root || document).querySelectorAll('a[data-log-detail]').forEach(function (a) {
 		var panel = document.getElementById(a.getAttribute('data-log-detail'));
 		if (!panel) { return; }
 		var b = document.createElement('button');
@@ -493,9 +499,7 @@ $GLOBALS['gp_crumbs_in_header'] = false;
 			busy = true;
 			panel.setAttribute('aria-busy', 'true');
 			say('loading');
-			fetch(src, { credentials: 'same-origin', headers: { 'Accept': 'text/html' }, redirect: 'follow' }).then(function (r) {
-				return r.text().then(function (t) { return { ok: r.ok || r.status === 404, redirected: r.redirected, t: t }; });
-			}).then(function (r) {
+			gpDetailFetch(src).then(function (r) {
 				busy = false; panel.removeAttribute('aria-busy');
 				if (!r.ok || r.redirected) { say('error'); return; }
 				panel.innerHTML = r.t;               // the panel's own markup, rendered (and escaped) by the server like the page
@@ -504,6 +508,33 @@ $GLOBALS['gp_crumbs_in_header'] = false;
 			}).catch(function () { busy = false; panel.removeAttribute('aria-busy'); say('error'); });
 		});
 		a.parentNode.replaceChild(b, a);
+	}); };
+	window.gpLogDetails(document);
+	// The index search's Details panel is built from the index; "Load the full original line" (data-lx-raw) replaces it in place with the
+	// panel of the original JSONL line. Without this script the link opens that panel on a page of its own.
+	document.addEventListener('click', function (e) {
+		var a = e.target.closest ? e.target.closest('a[data-lx-raw]') : null;
+		var panel = a ? a.closest('[data-logs="detail"]') : null;
+		if (!a || !panel || a.getAttribute('aria-disabled') === 'true') { return; }
+		e.preventDefault();
+		a.setAttribute('aria-disabled', 'true');
+		panel.setAttribute('aria-busy', 'true');
+		var L = document.getElementById('gp-logs-l10n');
+		var fail = function () {
+			panel.removeAttribute('aria-busy'); a.removeAttribute('aria-disabled');
+			var p = document.createElement('p'); p.className = 'gp-help'; p.setAttribute('role', 'alert'); p.textContent = L ? L.getAttribute('data-error') : '';
+			a.parentNode.appendChild(p);
+		};
+		gpDetailFetch(a.getAttribute('data-lx-raw')).then(function (r) {
+			if (!r.ok || r.redirected) { fail(); return; }
+			panel.removeAttribute('aria-busy');
+			// The line is gone (its day was removed or changed): the server's message goes under the link, the index panel stays.
+			if (r.status === 404) { var w = document.createElement('div'); w.innerHTML = r.t; a.parentNode.appendChild(w); a.remove(); return; }
+			panel.innerHTML = r.t;                     // rendered and escaped by the server, like the panel it replaces
+			if (window.gpTips) { window.gpTips(panel); }
+			var h = panel.querySelector('[data-lx="raw"] h3');
+			if (h) { h.setAttribute('tabindex', '-1'); try { h.focus({ preventScroll: true }); } catch (x) { h.focus(); } }
+		}).catch(fail);
 	});
 	// A cut value in a table (gp_trunc): a tap or Enter shows the full value, a second one cuts it again. aria-label always has it whole.
 	document.addEventListener('click', function (e) {

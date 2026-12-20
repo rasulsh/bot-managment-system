@@ -2,6 +2,34 @@
 
 What changed in each release and what to do about it. Newest first.
 
+## Request log search across every retained day (2026.12.18)
+
+* **What changed:** the Request log searches **every retained day at once**, newest first, through a SQLite index of the JSONL
+  log (`data/panel/logindex.sqlite`, mode 0600). The search runs without reloading the page: 100 rows, **Load more**, the total
+  up to 10,000 and the search time. *From* / *To* narrow the range; *Day view* opens the old day pager. Every existing link into the
+  Request log opens the search with its filter. Health and tasks has a new card, **Request log search index**. See
+  [09-ADMIN-PANEL.md](09-ADMIN-PANEL.md#request-log-search-index-20261218).
+* **Unchanged:** the guard (it writes the same JSONL and never reads the index), the log files, config keys, the crontab, and every
+  other route. The JSONL log stays the source of truth.
+* **Upgrade:** just update. No crontab line to add: the existing `worker` line starts the index job each minute. Within a few
+  minutes the index holds today and yesterday; until then the Request log searches one day at a time and says so. **Once**, index
+  the older retained days: *System -> Health and tasks -> Request log search index -> Build for all retained days*, or over SSH,
+  as the user that owns the install, from the install directory:
+  ```bash
+  php scripts/logindex.php backfill
+  ```
+  Plan for the disk: about 190 MB per million logged requests (30 days at 240,000 a day: about 1.4 GB). The job and the panel need
+  `pdo_sqlite` or `sqlite3`. Without them nothing breaks: the Request log keeps its day pager, with a one-line notice.
+* **Load:** the job runs at the lowest priority, writes in batches of 1,000 lines and sleeps after each, at about half of one CPU
+  and at most 5,000 rows a second (30 days of 240,000 requests: about 22 minutes over SSH, 27 from the panel). On a server of its
+  own: `--throttle=100 --max-rows-per-second=0` on the command line, or `GV_LOGINDEX_THROTTLE` / `GV_LOGINDEX_MAX_RPS` on the
+  worker's crontab line. The button, the SSH command and the worker's run can be started together: one writes, the others skip or wait.
+* **Freshness:** the search finds rows up to the worker's last run (about a minute); the results header shows "Index up to
+  HH:MM:SS". The *Day view* shows the newest rows at once.
+* **Rollback:** *Turn the index off* on Health and tasks (or `php scripts/logindex.php off`) puts the Request log back on the day
+  pager at once. `GV_LOGINDEX=off` on the worker's crontab line stops the job. Delete `data/panel/logindex.sqlite*` to free the space.
+  Update page *Roll back* to 2026.12.17 also works; the older release ignores the file.
+
 ## The panel in the Metis admin template (2026.12.17)
 
 * **What changed:** the admin panel is drawn with the Metis admin template (Bootstrap 5.3, MIT). Its compiled stylesheet, an icon

@@ -83,7 +83,7 @@ function gp_post_section($route, array $post) {
 		case 'users': $d = $s('do'); return $d === 'create' ? 'users-create' : ($d === 'unlock' ? 'users-unlock' : ($d === 'delete' || $s('username') === '' ? 'users-list' : 'usr-' . gp_row_key($s('username'))));
 		case 'account': return 'account-password';
 		case 'update': $d = $s('do'); return in_array($d, array('upload', 'discard'), true) ? 'update-upload' : ($d === 'apply' ? 'update-apply' : ($d === 'verify' ? 'update-verify' : 'update-history'));
-		case 'jobs': return isset($post['cron_refresh']) ? 'jobs-cron' : (isset($post['perm_refresh']) ? 'jobs-perms' : (isset($post['seen']) ? 'jobs-detail' : 'jobs-start'));
+		case 'jobs': return isset($post['logindex']) ? 'jobs-logindex' : (isset($post['cron_refresh']) ? 'jobs-cron' : (isset($post['perm_refresh']) ? 'jobs-perms' : (isset($post['seen']) ? 'jobs-detail' : 'jobs-start')));
 	}
 	return '';
 }

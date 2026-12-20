@@ -12,6 +12,8 @@ ok() { if [ "$2" = 1 ]; then echo "PASS  $1"; PASS=$((PASS + 1)); else echo "FAI
 yes_if() { if "$@"; then echo 1; else echo 0; fi; }
 export GV_JOBSTATUS_DIR="$WORK/status" GV_JOBLOG_DIR="$WORK/logs" GV_LOCK_DIR="$WORK/locks"
 mkdir -p "$GV_JOBSTATUS_DIR" "$GV_JOBLOG_DIR" "$GV_LOCK_DIR"
+# Every worker run starts the Request log index job in the background; here only the test of that (below) lets it, with its own files.
+export GV_LOGINDEX=off
 # The fake python: "-c import ..." answers by FAKE_IMPORT, a script run behaves by FAKE_MODE.
 cat > "$WORK/fakepy" <<'PY'
 #!/usr/bin/env bash
@@ -304,6 +306,24 @@ bash "$CRON" feeds > "$WORK/f1" 2>&1; rc=$?
 ok "a feed that fails (here: refused by the SSRF guard) makes the run failed, exit 1, with the reason in the error text" "$(yes_if [ $rc -eq 1 ] && [ "$(status feeds status)" = failed ] && [ "$(status feeds last_error | grep -c ssrf)" = 1 ])"
 ok "...and the feed keeps its error and streak in lists/feeds.json (last good entries untouched)" "$(yes_if python3 -c 'import json,sys; f=json.load(open(sys.argv[1]))["feeds"][0]["st"]; sys.exit(0 if f["fail_streak"]==1 and "ssrf" in f["error"] else 1)' "$FD/lists/feeds.json")"
 unset GV_LISTS_DIR GV_OVERLAY GV_AUDIT
+
+echo "== the worker starts the Request log index job (2026.12.18): no crontab line of its own"
+LX="$WORK/lx"; mkdir -p "$LX/logs" "$LX/data"
+printf "<?php\nif (!defined('GV_BOOT')) { http_response_code(404); exit; }\n\$c = require '%s/scripts/config.dev.php';\n\$c['log_dir'] = '%s';\n\$c['panel_data_dir'] = '%s';\nreturn \$c;\n" "$ROOT" "$LX/logs" "$LX/data" > "$LX/config.php"
+TODAY="$(php -r 'echo date("Ymd");' 2>/dev/null || date +%Y%m%d)"
+for i in 1 2 3; do printf '{"v":5,"rid":"lx%012d","ts":%s.5,"ip":"203.0.113.%s","ua":"curl/8","m":"GET","p":"/x","act":"allow","rs":[]}\n' "$i" "$(date +%s)" "$i"; done > "$LX/logs/guard-$TODAY.jsonl"
+lxrun() { GV_LOGINDEX="$1" GV_CONFIG="$LX/config.php" GV_PANEL_DATA="$LX/data" GV_LOGINDEX_DB="$LX/data/logindex.sqlite" FAKE_MODE=ok bash "$CRON" "${2:-worker}" > "$WORK/lx.out" 2>&1; }
+lxwait() { for _ in $(seq 1 60); do [ -f "$GV_JOBSTATUS_DIR/.jobstatus-logindex.json" ] && [ -f "$LX/data/logindex.sqlite.status.json" ] && ! pgrep -f "$ROOT/scripts/logindex.php" >/dev/null 2>&1 && return 0; sleep 0.5; done; return 1; }
+lxrun off
+sleep 2
+ok "GV_LOGINDEX=off: the worker starts no index job" "$(yes_if [ ! -e "$GV_JOBSTATUS_DIR/.jobstatus-logindex.json" ] && [ ! -e "$LX/data/logindex.sqlite" ])"
+lxrun ""
+lxwait; rc=$?
+ok "a worker run starts the index job in the background: it runs (status ok, own job status 'logindex'), the worker does not wait for it" "$(yes_if [ $rc -eq 0 ] && [ "$(status logindex status)" = ok ] && [ "$(status worker status)" = ok ])"
+ok "...and the job built the index from the log (3 rows), the file 0600" "$(yes_if python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if d["rows"]==3 and d["ok"] else 1)' "$LX/data/logindex.sqlite.status.json" && [ "$(stat -c %a "$LX/data/logindex.sqlite")" = 600 ])"
+rm -f "$GV_JOBSTATUS_DIR/.jobstatus-logindex.json"
+lxrun off logindex; rc=$?
+ok "analyzer-cron.sh logindex runs the same job by hand (hands over to logindex-cron.sh)" "$(yes_if [ $rc -eq 0 ] && [ "$(status logindex status)" = ok ] && grep -q 'rows 3' "$WORK/lx.out")"
 
 echo "== crontab check started as root on an install that another user owns (2026.11.42): root's crontab is not read"
 if [ "$(id -u)" -eq 0 ]; then AS_ROOT=""; elif sudo -n true 2>/dev/null; then AS_ROOT="sudo -n"; else AS_ROOT="none"; fi

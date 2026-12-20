@@ -101,6 +101,91 @@ $cron_lines = isset($cron_lines) && is_array($cron_lines) ? $cron_lines : array(
 	</div>
 </div>
 
+<?php /* ---------------------------------------------------- the Request log's search index (2026.12.18) */ ?>
+<?php if (isset($lxc) && is_array($lxc)):
+	$lst = $lxc['state']; $ls = $lxc['status']; $lj = $lxc['job']; $lreq = $lxc['request'];
+	$lbf = is_array($ls['backfill'] ?? null) ? $ls['backfill'] : array('state' => 'none');
+	$lmode = $lst['mode'] === 'index' ? 'index' : (in_array($lst['why'], array('off', 'no_driver', 'old_sqlite', 'missing', 'building', 'broken'), true) ? $lst['why'] : 'missing');
+	$ladmin = gp_acl_allows($role ?? '', 'jobs', 'POST');
+	$lrun = ($lbf['state'] ?? '') === 'running';
+	$lpct = (int)($lbf['bytes_total'] ?? 0) > 0 ? min(100, (int)floor(100 * (int)($lbf['bytes_done'] ?? 0) / (int)$lbf['bytes_total'])) : 0;
+	$lrow = function ($k, $v, $attr = '') { return '<div class="gp-stat-row"' . $attr . '><span class="gp-stat-key">' . gp_e($k) . '</span><span class="gp-stat-val">' . $v . '</span></div>'; }; ?>
+<section class="gp-card card gp-lx-card" id="jobs-logindex" aria-labelledby="jobs-logindex-h" data-lx-card="<?= gp_e($lmode) ?>">
+	<div class="card-header"><h2 class="gp-card-title card-title" id="jobs-logindex-h"><?= gp_e(gp_t('lx_card_title')) ?></h2></div>
+	<div class="card-body">
+	<?= gp_msg('jobs-logindex') ?>
+	<p class="gp-help"><?= gp_e(gp_t('lx_card_help')) ?><?= gp_tip('lx_card') ?></p>
+	<?php if ($lxc['lag_warn'] && $lst['why'] !== 'off'): ?>
+	<div class="gp-note gp-note-strong alert alert-warning" role="alert" data-lx="card-lag"><?= gp_e(sprintf(gp_t('lx_card_lag'), gp_lxs_ago((int)$lst['lag']))) ?></div>
+	<?php endif; ?>
+	<?php if (is_array($ls) && empty($ls['ok']) && (string)($ls['error'] ?? '') !== ''): ?>
+	<div class="gp-note gp-note-strong alert alert-warning" role="alert" data-lx="card-error"><?= gp_e(gp_t('lx_card_error')) ?> <code class="gp-mono gp-ltr"><?= gp_e(substr((string)$ls['error'], 0, 300)) ?></code></div>
+	<?php endif; ?>
+	<?php if ($lmode === 'no_driver' || (is_array($ls) && ($ls['mode'] ?? '') === 'no_driver')): ?>
+	<div class="gp-note gp-note-strong alert alert-warning" role="status" data-lx="card-driver"><?= gp_e(gp_t('lx_card_no_driver')) ?></div>
+	<?php endif; ?>
+	<?= $lrow(gp_t('lx_card_mode'), '<span class="gp-badge ' . ($lmode === 'index' ? 'gp-badge-on' : ($lmode === 'off' ? 'gp-badge-off' : 'gp-badge-warn')) . ' badge" data-lx="card-mode">'
+		. gp_e(gp_t('lx_cm_' . $lmode)) . '</span>') ?>
+	<?= $lrow(gp_t('lx_card_rows'), '<span class="gp-mono" data-lx="card-rows">' . gp_e(gp_num((int)($ls['rows'] ?? 0))) . '</span>') ?>
+	<?= $lrow(gp_t('lx_card_size'), '<span class="gp-mono">' . gp_e(gp_bytes((int)$lxc['bytes'])) . '</span>') ?>
+	<?= $lrow(gp_t('lx_card_days'), '<span class="gp-mono" data-lx="card-days">' . gp_e(sprintf(gp_t('lx_card_days_v'), gp_num((int)($ls['files'] ?? 0)), gp_num((int)$lxc['days_disk']), gp_num((int)$lxc['keep'])))
+		. '</span>' . ((string)($ls['scope_from'] ?? '') !== '' ? ' <span class="gp-help">' . gp_e(sprintf(gp_t('lx_card_from'), gp_lxs_iso((string)$ls['scope_from']))) . '</span>' : '')) ?>
+	<?= $lrow(gp_t('lx_card_newest'), (int)($ls['newest_ts'] ?? 0) > 0 ? '<span class="gp-mono">' . gp_e(date('Y-m-d H:i:s', intdiv((int)$ls['newest_ts'], 1000))) . '</span>' : '—') ?>
+	<?= $lrow(gp_t('lx_card_last'), is_array($ls) && (int)($ls['last_run'] ?? 0) > 0 ? gp_e(gp_age((int)$ls['last_run'])) . ' ' . gp_e(gp_t('ago')) . ' <span class="gp-help">(' . gp_e(sprintf(gp_t('lx_card_run_ms'), gp_num((int)($ls['run_ms'] ?? 0)))) . ')</span>' : gp_e(gp_t('lx_card_never'))) ?>
+	<?= $lrow(gp_t('lx_card_lag_k'), $lst['lag'] !== null ? '<span class="gp-badge ' . ($lxc['lag_warn'] ? 'gp-badge-warn' : 'gp-badge-on') . ' badge" data-lx="card-lag-v">' . gp_e(gp_lxs_ago((int)$lst['lag'])) . '</span>' : '—') ?>
+	<?php if ((int)($ls['bad_lines'] ?? 0) > 0): ?><?= $lrow(gp_t('lx_card_bad'), '<span class="gp-mono">' . gp_e(gp_num((int)$ls['bad_lines'])) . '</span>') ?><?php endif; ?>
+	<?php
+	$lbtxt = gp_t('lx_bf_none');
+	if ($lrun) { $lbtxt = sprintf(gp_t('lx_bf_running'), gp_num((int)($lbf['days_done'] ?? 0)), gp_num((int)($lbf['days_total'] ?? 0)), gp_num($lpct)) . ((int)($lbf['eta_s'] ?? 0) > 0 ? ' ' . sprintf(gp_t('lx_bf_eta'), gp_lxs_ago((int)$lbf['eta_s'])) : ''); }
+	elseif (($lbf['state'] ?? '') === 'done') { $lbtxt = sprintf(gp_t('lx_bf_done'), gp_num((int)($lbf['days_done'] ?? 0)), (int)($lbf['finished'] ?? 0) > 0 ? gp_age((int)$lbf['finished']) . ' ' . gp_t('ago') : ''); }
+	elseif (($lbf['state'] ?? '') === 'cancelled') { $lbtxt = gp_t('lx_bf_cancelled'); }
+	if (!empty($lreq['backfill']) || !empty($lreq['rebuild']) || !empty($lreq['cancel'])) { $lbtxt .= ' ' . gp_t(!empty($lreq['cancel']) ? 'lx_bf_req_cancel' : (!empty($lreq['rebuild']) ? 'lx_bf_req_rebuild' : 'lx_bf_req_backfill')); }
+	?>
+	<?= $lrow(gp_t('lx_card_backfill'), '<span data-lx="card-backfill">' . gp_e($lbtxt) . '</span>' . ($lrun ? '<div class="progress mt-1" role="progressbar" aria-label="' . gp_e(gp_t('lx_card_backfill')) . '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' . (int)$lpct . '" data-lx="card-progress">'
+		. '<div class="progress-bar" style="width:' . (int)$lpct . '%"></div></div>' : '')) ?>
+	<?php if ((int)$lxc['missing_days'] > 0 && $lmode === 'index' && !$lrun): ?>
+	<p class="gp-note alert alert-secondary" data-lx="card-missing"><?= gp_e(sprintf(gp_t('lx_card_missing'), gp_num((int)$lxc['missing_days']))) ?></p>
+	<?php endif; ?>
+	<?= $lrow(gp_t('lx_card_web'), '<span class="gp-mono gp-ltr">PHP ' . gp_e($lxc['web']['php']) . ' · ' . gp_e($lxc['web']['driver'] !== '' ? $lxc['web']['driver'] : gp_t('lx_card_none')) . ($lxc['web']['sqlite'] !== '' ? ' · SQLite ' . gp_e($lxc['web']['sqlite']) : '') . '</span>') ?>
+	<?= $lrow(gp_t('lx_card_job'), is_array($ls) ? '<span class="gp-mono gp-ltr">PHP ' . gp_e((string)($ls['php'] ?? '')) . ' · ' . gp_e((string)($ls['driver'] ?? '') !== '' ? (string)$ls['driver'] : gp_t('lx_card_none')) . ((string)($ls['sqlite'] ?? '') !== '' ? ' · SQLite ' . gp_e((string)$ls['sqlite']) : '') . '</span>' : '—') ?>
+	<?php if (is_array($lj)): ?>
+	<?= $lrow(gp_t('lx_card_wrapper'), (int)($lj['last_end'] ?? 0) > 0 ? gp_e(gp_age((int)$lj['last_end'])) . ' ' . gp_e(gp_t('ago')) . ((int)($lj['last_exit'] ?? 0) !== 0 ? ' <span class="gp-badge gp-badge-bad badge">exit ' . gp_e((string)(int)$lj['last_exit']) . '</span>' : '') : '—') ?>
+	<?php endif; ?>
+	<?php if (is_array($ls) && isset($ls['max_rps'])): ?>
+	<?= $lrow(gp_t('lx_card_limits'), '<span data-lx="card-limits">' . gp_e((int)$ls['max_rps'] > 0 ? sprintf(gp_t('lx_card_limits_v'), gp_num((int)($ls['throttle'] ?? 0)), gp_num((int)$ls['max_rps']), gp_num((int)($ls['batch'] ?? 0)))
+		: sprintf(gp_t('lx_card_limits_nr'), gp_num((int)($ls['throttle'] ?? 0)), gp_num((int)($ls['batch'] ?? 0)))) . '</span>' . gp_tip('lx_card_limits')) ?>
+	<?php endif; ?>
+	<?= $lrow(gp_t('lx_card_file'), '<code class="gp-mono gp-ltr">' . gp_e($lst['path']) . '</code>') ?>
+	<p class="gp-help"><?= gp_e(gp_t('lx_card_runs')) ?> <code class="gp-mono gp-ltr">php scripts/logindex.php backfill</code></p>
+	<?php if ($ladmin): ?>
+	</div>
+	<div class="card-footer gp-lx-card-foot">
+	<div class="gp-row-head" data-lx="card-actions">
+	<form method="post" action="index.php?r=jobs" class="gp-row-head">
+		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
+		<?php if ($lmode !== 'off'): ?>
+		<?php if (!$lrun): ?><button class="gp-btn gp-btn-primary gp-btn-sm btn btn-primary btn-sm" type="submit" name="logindex" value="backfill" data-lx="card-backfill-btn"><?= gp_e(gp_t('lx_btn_backfill')) ?></button><?php endif; ?>
+		<?php if ($lrun || !empty($lreq['backfill'])): ?><button class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" type="submit" name="logindex" value="cancel" data-lx="card-cancel-btn"><?= gp_e(gp_t('lx_btn_cancel')) ?></button><?php endif; ?>
+		<button class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" type="submit" name="logindex" value="off" data-lx="card-off-btn"><?= gp_e(gp_t('lx_btn_off')) ?></button>
+		<?php else: ?>
+		<button class="gp-btn gp-btn-primary gp-btn-sm btn btn-primary btn-sm" type="submit" name="logindex" value="on" data-lx="card-on-btn"><?= gp_e(gp_t('lx_btn_on')) ?></button>
+		<?php endif; ?>
+	</form>
+	<?php if ($lmode !== 'off'): ?>
+	<form method="post" action="index.php?r=jobs" class="gp-row-head" data-confirm="<?= gp_e(gp_t('lx_rebuild_confirm')) ?>">
+		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
+		<button class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" type="submit" name="logindex" value="rebuild" data-lx="card-rebuild-btn"><?= gp_e(gp_t('lx_btn_rebuild')) ?></button>
+	</form>
+	<?php endif; ?>
+	</div>
+	<p class="gp-help mb-0"><?= gp_e(gp_t('lx_card_btn_help')) ?></p>
+	</div>
+	<?php else: ?>
+	</div>
+	<?php endif; ?>
+</section>
+<?php endif; ?>
+
 <?php /* ---------------------------------------------------- crontab check */ ?>
 <div class="gp-card card" id="cron-check">
 	<div class="card-header"><div class="gp-card-title card-title"><?= gp_e(gp_t('cron_check_title')) ?>

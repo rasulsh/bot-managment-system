@@ -99,6 +99,7 @@ function gp_audit_events() {
 		'rule_create', 'rule_update', 'rule_toggle', 'rule_delete', 'rule_duplicate', 'rule_reorder', 'rule_starter', 'rule_discard_invalid', 'iplist', 'label_set', 'label_remove',
 		'geo_upload', 'geo_delete', 'geo_rollback',
 		'job', 'job_error_seen', 'cron_check_refresh', 'perm_check_refresh',
+		'logindex_backfill', 'logindex_rebuild', 'logindex_cancel', 'logindex_off', 'logindex_on',
 		'login_ok', 'login_failed', 'login_locked', 'login_unlock', 'login_store_error', 'reauth_failed', 'logout', 'acl_denied',
 		'user_create', 'user_role', 'user_enable', 'user_disable', 'user_password_reset', 'user_password_change', 'user_delete', 'user_cli_admin',
 		'update_upload', 'update_refused', 'update_apply', 'update_failed', 'update_rollback', 'update_verified', 'update_verify_panel', 'update_pip_queue',
