@@ -102,7 +102,8 @@ same list as a table with the cost of each step: [README §2.2](../README.md#22-
    A refuted claim (`bad`) loses the pass and gets `+35` (`BOT_FAKE`); an unverified claim draws on
    the shared `limits.bot_unverified`; otherwise the request is allowed (`allow_bot`) after bumping
    its own bot counters. An enforced rule that does not skip verified crawlers replaces the pass.
-   **Link-preview fetchers** (`preview_bots`) pass inside one site-wide budget per name.
+   **Link-preview fetchers** (`preview_bots`) pass inside one site-wide budget per name. A name in both lists
+   (`facebookexternalhit`) whose network check refutes it is handed to this step, never `BOT_FAKE` (2026.12.15).
 6. **Honeypot.** The configured `honeypot_path` records an IP flag for 7 days, logs `404_hp` and
    serves a 404, regardless of the enforce toggles.
 7. **Offline verdicts and overrides.** An operator `allow` (device or IP) short-circuits everything

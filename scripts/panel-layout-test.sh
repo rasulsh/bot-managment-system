@@ -183,7 +183,7 @@ if [ -z "${UX_ONLY:-}" ]; then
 fi
 # 2026.11.42: the phone menu at 390 and 360 px, flags, monitoring exclusions, the Logs pager, the IP list editor (own file: scripts/panel-ux-test.js).
 node "$ROOT/scripts/panel-ux-test.js" "http://127.0.0.1:$PORT" /panel admin layout-pass-12345 "$SHOTS" layout-op op-layout-pass-12345 || rc=1
-# 2026.12.15: System -> Export: the download, masked and unmasked, the CSRF refusal, 403 for the operator, Change history, screenshots.
+# 2026.12.16: System -> Export: the download, masked and unmasked, the CSRF refusal, 403 for the operator, Change history, screenshots.
 node "$ROOT/scripts/panel-export-test.js" "http://127.0.0.1:$PORT" /panel admin layout-pass-12345 "$SHOTS" layout-op op-layout-pass-12345 || rc=1
 # 2026.11.50 (Round 8 P1): every page at 768, 1024 and 1280 px: no squeezed column, no clipped control, every form control labelled.
 if [ -z "${UX_ONLY:-}" ]; then

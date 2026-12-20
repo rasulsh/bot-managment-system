@@ -5174,7 +5174,7 @@ $expect = array(   // route => array(GET min role, POST min role)   (the decisio
 	'overrides' => array('operator', 'admin'), 'rules' => array('operator', 'admin'), 'geo' => array('operator', 'admin'), 'iplists' => array('operator', 'admin'), 'replay' => array('operator', 'admin'),
 	'models' => array('operator', 'admin'), 'settings' => array('operator', 'admin'), 'captcha_preview' => array('operator', 'admin'), 'jobs' => array('operator', 'admin'), 'audit' => array('operator', 'admin'), 'labels' => array('operator', 'admin'),
 	'config_file' => array('admin', 'admin'), 'update' => array('admin', 'admin'), 'users' => array('admin', 'admin'),
-	'export' => array('admin', 'admin'));   // 2026.12.15: System -> Export, the download and the page, administrators only
+	'export' => array('admin', 'admin'));   // 2026.12.16: System -> Export, the download and the page, administrators only
 $rank = array('' => 0, 'demo' => 1, 'operator' => 2, 'admin' => 3);
 t_ok('ACL: every route the router handles has an explicit entry in the permission map (a new route without one fails the build)', array_diff($routes, array_keys(gp_acl_map())) === array() && array_diff($routes, array_keys($expect)) === array());
 $bad = array();
@@ -6634,7 +6634,7 @@ t_section('PR O1: plain words, grouped menu, design tokens');
 		&& $mg[1] === array('Overview', 'Traffic', 'Protection', 'Learning', 'Settings', 'System', 'People')
 		&& $mk[1] === array('dashboard', 'live', 'logs', 'identity', 'rules', 'iplists', 'overrides', 'exempt', 'geo', 'models', 'replay', 'labels', 'settings', 'config_file', 'jobs', 'update', 'audit', 'export', 'users', 'account'));
 	preg_match_all('/<span class="gp-nav-icon" aria-hidden="true">([^<]+)<\/span>/', $side, $mi);
-	// 2026.12.15: twenty items with Export (System, after Change history).
+	// 2026.12.16: twenty items with Export (System, after Change history).
 	t_ok('menu: every item has its own icon (NAV-10)', count($mi[1]) === 20 && count(array_unique($mi[1])) === 20, implode(' ', $mi[1]));
 	t_ok('menu: Config file is indented under Settings', strpos($side, 'gp-nav-item gp-nav-sub" href="index.php?r=config_file"') !== false);
 	t_ok('menu: every group is a labelled group (role=group, aria-labelledby its heading), the current page is aria-current, routes are unchanged',
@@ -6643,7 +6643,7 @@ t_section('PR O1: plain words, grouped menu, design tokens');
 	t_ok('menu: "Never-check list" opens the Settings tab with the exemptions (index.php?r=settings#set-paths); "Your labels" is its own page (?r=labels)',
 		strpos($side, 'href="index.php?r=settings#set-paths" data-nav="exempt"') !== false && strpos($side, 'href="index.php?r=labels" data-nav="labels"') !== false);
 	// P5 (NAV-6, NAV-8): the sheet leaves out the four pages on the bar and Overview (all on the bar), My account first.
-	t_ok('menu: the phone "More" sheet holds the 16 pages that are not on the bar (Export since 2026.12.15), My account first, under six group headings (Overview is all on the bar)',
+	t_ok('menu: the phone "More" sheet holds the 16 pages that are not on the bar (Export since 2026.12.16), My account first, under six group headings (Overview is all on the bar)',
 		substr_count($ha, 'class="gp-more-heading"') === 6 && substr_count($ha, 'data-more-item=') === 16 && substr_count($ha, 'data-bar-item=') === 4
 		&& preg_match('/<div class="gp-more-sheet" id="gp-more-sheet">\s*(<p class="gp-more-here"[^>]*>.*?<\/p>\s*)?<a class="gp-more-link[^"]*" href="index.php\?r=account" data-more-item="account"/s', $ha) === 1
 		&& strpos($ha, 'data-more-item="dashboard"') === false && strpos($ha, 'data-more-item="logs"') === false);
@@ -7794,6 +7794,7 @@ $bd_cases = array(   // the same table as analyzer/selftest.py (traffic_kind): o
 	array(array('act' => 'challenge', 'sh' => 0, 'tok' => 'm', 'esc' => 45, 'rs' => array('SH_CAPT_SCORE')), 'bot'),
 	array(array('act' => 'allow', 'sh' => 0, 'tok' => 'v', 'hold' => 1, 'esc' => 45, 'rs' => array('SH_CAPT_SCORE')), 'bot'),
 	array(array('act' => 'allow_bot', 'sh' => 0, 'botv' => 'ok'), 'bot'),
+	array(array('act' => 'allow_preview', 'sh' => 0, 'tok' => 'm', 'bot' => 'facebookexternalhit'), 'bot'),   // a link-preview pass (2026.12.15)
 	array(array('act' => '404_hp', 'sh' => 0, 'hp' => 1), 'bot'),
 );
 t_section('2026.12.04: the ignored check in Settings, the reason codes and the Signal coverage card');
@@ -7818,6 +7819,13 @@ t_ok('reason codes: CHAL_IGNORED and its monitor-only form SH_CHAL_IGNORED are k
 $bd_bad = array();
 foreach ($bd_cases as $i => $c) { if (gp_traffic_kind($c[0], $bd_acts) !== $c[1] || gp_bot_signal($c[0], $bd_acts) !== ($c[1] === 'bot')) { $bd_bad[] = $i; } }
 t_ok('bot or not (PHP): every case of the shared table gives the same answer as analyzer/wouldact.py traffic_kind' . ($bd_bad ? ' (wrong: ' . implode(',', $bd_bad) . ')' : ''), !$bd_bad);
+t_ok('2026.12.15: a link-preview pass is a bot let through (allowed, not stopped); past its budget (only the browser check) it is unverified; the "From bots" '
+	. 'tooltip names link-preview fetchers and the BOT_FAKE text says a preview_bots name is not refuted by its network check',
+	gp_traffic_kind(array('act' => 'allow_preview', 'sh' => 0, 'tok' => 'm', 'bot' => 'facebookexternalhit', 'asn' => 197207), $bd_acts) === 'bot'
+	&& !gp_would_act(array('act' => 'allow_preview', 'sh' => 0, 'tok' => 'm', 'bot' => 'facebookexternalhit'), $bd_acts)
+	&& gp_traffic_kind(array('act' => 'challenge', 'sh' => 0, 'tok' => 'm', 'rs' => array()), $bd_acts) === 'unverified'
+	&& strpos(gp_t('tip_dash_bots'), 'link-preview fetcher') !== false && strpos(gp_t('tip_dash_bots'), 'facebookexternalhit') !== false
+	&& strpos(gp_t('rsn_BOT_FAKE_x'), 'preview_bots') !== false);
 t_ok('bot or not: a request without a token, outside the browser-check share, with no other signal is NOT a bot and NOT "would be stopped"',
 	!gp_bot_signal(array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'rs' => array('SH_CANARY')), $bd_acts) && !gp_would_act(array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'rs' => array('SH_CANARY')), $bd_acts)
 	&& gp_no_token(array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'rs' => array('SH_CANARY')), $bd_acts));

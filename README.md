@@ -1110,7 +1110,7 @@ Code: `panel/users.php` (the user store), `panel/acl.php` (the permission map), 
   Deny by default: a route that is not in the map, or a POST action that is not listed, needs `admin`. A denial is HTTP 403 plus an `acl_denied` audit line.
   Hiding a button is only courtesy (read-only roles get their forms disabled by a few lines of JavaScript); the server decides. A test reads every `case` of the
   router and fails when a route has no explicit entry.
-- **Decision table.** Operator: all GET pages except `config_file`, `update`, `users` and `export` (System -> Export, 2026.12.15: the file carries every setting and report); **no POST** except `logout`, its own password and its own saved filters (`account`, `do=filters`). The pure-read helpers stay
+- **Decision table.** Operator: all GET pages except `config_file`, `update`, `users` and `export` (System -> Export, 2026.12.16: the file carries every setting and report); **no POST** except `logout`, its own password and its own saved filters (`account`, `do=filters`). The pure-read helpers stay
   open to the operator because they are GETs (log CSV export and share links, the rule, GeoIP and IP-list lookup boxes, the IP-list export, the CAPTCHA sample
   image, job detail); everything that writes is a POST and is admin only (settings, rules, lists, GeoIP upload / compile / rollback, overrides, kill switch, jobs,
   mark seen, *Check again*, replay, quick block, Update). Demo: `dashboard` (the data-minimised view) and `account`. Full table: `docs/09-ADMIN-PANEL.md`.

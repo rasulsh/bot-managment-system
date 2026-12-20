@@ -1000,7 +1000,7 @@ switch ($gp_route) {
 		));
 
 	case 'export':
-		// System -> Export (2026.12.15): admin only (acl.php). The POST builds the file in this request, writes one Change history line and
+		// System -> Export (2026.12.16): admin only (acl.php). The POST builds the file in this request, writes one Change history line and
 		// sends it as a download (gp_export_send ends the request); nothing is kept on the server. A POST without a valid CSRF token never
 		// gets here as a POST: the check above turns it into a GET with the error flash, so the page is shown again and no file is made.
 		if ($gp_post) { gp_export_send($_POST, $gp_user, $gp_ip, $gp_role); }

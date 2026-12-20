@@ -255,7 +255,7 @@ sheet shows the same groups. Each entry is the page it always was, and every rou
 | Protection | Rules (`rules`) · IP lists (`iplists`) · Temporary decisions (`overrides`) · Never-check list (`settings#set-paths`, the Settings tab with the exemptions) · GeoIP (`geo`) |
 | Learning | Bot-detection models (`models`) · What-if test (`replay`) · Your labels (`labels`) |
 | Settings | Settings (`settings`) · Config file (`config_file`, admin, indented under Settings) |
-| System | Health and tasks (`jobs`) · Updates (`update`) · Change history (`audit`) · Export (`export`, administrators only; 2026.12.15, see [Export](#export-20261215)) |
+| System | Health and tasks (`jobs`) · Updates (`update`) · Change history (`audit`) · Export (`export`, administrators only; 2026.12.16, see [Export](#export-20261216)) |
 | People | Users (`users`) · My account (`account`) |
 
 Every entry has its own icon. On Settings the highlight follows the tab: on `#set-paths` the *Never-check list* entry is the
@@ -704,7 +704,7 @@ The page prints the exact SSH command as well. The crontab check runs and any mi
 **Web access.** `updates/` is denied like `guard/` (`updates/.htaccess`, listed in `scripts/exposure-check.sh`); the only web path into it is
 `panel/recover.php`, which needs a token. See [13-PANEL-WEB-ACCESS.md](13-PANEL-WEB-ACCESS.md).
 
-## Export (2026.12.15)
+## Export (2026.12.16)
 
 **System -> Export** (`?r=export`, administrators only: an operator or demo user gets HTTP 403 and no menu entry) writes one JSON
 file with every setting and the key reports, made to be given to an AI tool for analysis. Code: `panel/export.php` (builds the file),

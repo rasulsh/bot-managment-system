@@ -1,5 +1,5 @@
 <?php if (!defined('GP_BOOT')) { http_response_code(404); exit; }
-// System -> Export (2026.12.15): one JSON file with every setting and the key reports, for analysis with AI tools. Admin only (acl.php).
+// System -> Export (2026.12.16): one JSON file with every setting and the key reports, for analysis with AI tools. Admin only (acl.php).
 // The form POSTs to the same route; panel/export.php builds the file in that request and sends it as a download. The form has data-no-lock:
 // the answer is a download, not a new page, so the button must not stay locked after the file arrives.
 $windows = isset($windows) && is_array($windows) ? $windows : gp_export_windows();

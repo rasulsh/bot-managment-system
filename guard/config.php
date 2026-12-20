@@ -129,8 +129,10 @@ return array(
 	                                          // bot_suffixes entry (the pass is revoked for
 	                                          // an address that fails reverse-DNS verification)
 	                                          // or a bot_asns entry (the address must be in
-	                                          // one of its AS numbers). Meta's AI-training
-	                                          // crawler meta-externalagent is NOT listed
+	                                          // one of its AS numbers). A name also in
+	                                          // preview_bots is never a fake claim: outside
+	                                          // its network it is a link preview. Meta's
+	                                          // AI-training crawler meta-externalagent is NOT listed
 		'googlebot', 'adsbot-google', 'mediapartners-google', 'google-inspectiontool',
 		'storebot-google', 'googleother', 'bingbot', 'adidxbot', 'bingpreview',
 		'meta-webindexer', 'facebookexternalhit', 'facebookcatalog', 'meta-externalads',
@@ -140,8 +142,10 @@ return array(
 	                                          // name share limits.preview; over it they are
 	                                          // treated like any other client. A name also in
 	                                          // known_bots (facebookexternalhit) gets the crawler
-	                                          // pass when verified, this budget only while its
-	                                          // network cannot be checked (no ASN database)
+	                                          // pass when its network check passes (AS32934),
+	                                          // and this budget, never BOT_FAKE, from any other
+	                                          // network (the Instagram / Facebook apps prefetch
+	                                          // links on the phone) or with no ASN database
 		'telegrambot', 'whatsapp', 'facebookexternalhit', 'twitterbot', 'linkedinbot',
 	),
 	'cdn_ranges'       => array(),            // v4 CIDRs; XFF trusted only when

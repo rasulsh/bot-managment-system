@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// System -> Export in a real browser (Playwright, headless Chromium), 2026.12.15.
+// System -> Export in a real browser (Playwright, headless Chromium), 2026.12.16.
 //
 //   node scripts/panel-export-test.js <BASE_URL> <panel-path> <user> <password> [screenshot-dir] [operator-user operator-password]
 //

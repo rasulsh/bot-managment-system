@@ -198,6 +198,8 @@ def redis_block_status(php='php', config_path=None):
                            'panel_prefix': str(data.get('panel_prefix') or '') if isinstance(data, dict) else ''}
         _PANEL_CACHE[key] = dict(panel) if isinstance(panel, dict) else {}
         _SHARE_CACHE[key] = str(data.get('challenge_share_key') or '') if isinstance(data, dict) else ''
+        _PREVIEW_CACHE[key] = (list(data['preview_bots']) if isinstance(data, dict) and isinstance(data.get('preview_bots'), list)
+                               else None)
         if isinstance(block, dict):
             _REDIS_CACHE[key] = (dict(block), '')
         else:
@@ -208,6 +210,7 @@ def redis_block_status(php='php', config_path=None):
 
 _PANEL_CACHE = {}
 _SHARE_CACHE = {}
+_PREVIEW_CACHE = {}
 _TZ_CACHE = {}
 _MON_CACHE = {}
 
@@ -224,6 +227,14 @@ def share_key(php='php', config_path=None):
     is unavailable). Derived from the guard's secret by a one-way HMAC: it puts visitors in buckets and can do nothing else. Never printed."""
     redis_block_status(php, config_path)
     return _SHARE_CACHE.get((php, config_path or ''), '')
+
+
+def preview_bots(php='php', config_path=None):
+    """The guard's effective preview_bots (config.php and the panel overlay), read with the same dump as the Redis block, or None when the
+    dump is unavailable (2026.12.15: a refuted claim of one of these names is no bot label, labels.is_refuted_claim)."""
+    redis_block_status(php, config_path)
+    got = _PREVIEW_CACHE.get((php, config_path or ''))
+    return list(got) if got is not None else None
 
 
 def php_timezone(php='php', config_path=None):

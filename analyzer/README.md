@@ -202,8 +202,14 @@ positives.
 `analyzer/labels.py` produces `1` (bot), `0` (human) or `None` (excluded).
 
 **Positives**, all independent of the guard's own gating: a honeypot hit, a
-`botv == 'bad'` reverse-DNS refutation, or an identity in the operator ground
-truth. **Negatives** require positive evidence of a person: solved the
+`botv == 'bad'` refutation (reverse DNS, or the guard's network check of
+`bot_asns` / `bot_ranges`), or an identity in the operator ground truth. A
+refuted claim of a name in the guard's `preview_bots` (`facebookexternalhit`)
+is never a positive (2026.12.15): it is a phone prefetching a shared link, and
+the guard now treats it as a link preview. `config.load()` reads those names
+from the guard (`scripts/config-dump.php`) and hands them to
+`labels.configure_preview_bots`; without the dump the shipped five apply.
+**Negatives** require positive evidence of a person: solved the
 handshake, real median dwell, more than one session in the window, and no
 scripted user agent. **Everything else is excluded from training entirely.**
 

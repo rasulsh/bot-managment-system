@@ -2,14 +2,56 @@
 
 What changed in each release and what to do about it. Newest first.
 
-## System -> Export (2026.12.15)
+## System -> Export (2026.12.16)
 
 * **What changed:** a new page, **System -> Export** (administrators only), downloads one JSON file with every setting (and
   where it comes from), the rules and lists, the Dashboard reports, the models, the background jobs and the newest 100 Change
   history entries. Secrets are never in it; addresses and device ids are masked unless the box is cleared. Each export is one
-  Change history line (`export_downloaded`). See [09-ADMIN-PANEL.md](09-ADMIN-PANEL.md#export-20261215).
+  Change history line (`export_downloaded`). See [09-ADMIN-PANEL.md](09-ADMIN-PANEL.md#export-20261216).
 * **Unchanged:** the guard, the analyzer, config keys, log fields and every other route.
-* **Upgrade:** just update. **Rollback:** Update page *Roll back* to 2026.12.14.
+* **Upgrade:** just update. **Rollback:** Update page *Roll back* to 2026.12.15.
+
+## Link previews are never fake crawler claims (2026.12.15)
+
+* **What changed:** a `known_bots` name that is also in `preview_bots` (in the shipped config: `facebookexternalhit`) is
+  a crawler only when its in-band network check passes. When the check refutes it (`bot_asns`: the address is in another
+  AS; `bot_ranges`: the address is outside the published list), the request is handled exactly as a link preview, as
+  before 2026.12.07: `act` `allow_preview` on the site-wide `limits.preview` budget of its name, then like any other
+  client. It gets no verdict (`botv` stays empty), no `BOT_FAKE`, no +35 and no new reason code; the row's `bot` field is
+  the preview name when the preview pass is given. From AS32934 it is still a verified crawler (`allow_bot`, `botv` `ok`);
+  without the ASN database it is a link preview as since 2026.12.07 (`BOT_ASN_UNKNOWN` on the row). A known bot that is
+  **not** in `preview_bots` (`meta-webindexer`, `facebookcatalog`, `meta-externalads`, the AI crawlers) is refuted as
+  before (`botv` `bad`, `BOT_FAKE`).
+* **Dashboard:** a link-preview pass (`allow_preview`) is now a bot signal: it is counted as a bot **let through**
+  (summary, *From bots*, *People and bots per hour*, *Where requests come from*) and in *Biggest bots today* under its
+  preview name (`facebookexternalhit`, `TelegramBot`, `WhatsApp`, ...; from the row's `bot` field), not as a fake claim
+  and not under a name taken from its User-Agent ("Facebot"). Before, a link-preview pass counted as a person, so every
+  install sees its bot share go up by its link previews. A request past the preview budget that only gets the browser
+  check stays unverified, as before.
+* **Why:** after 2026.12.07, requests from more than 1,000 Iranian mobile and home addresses a day whose User-Agent
+  contains `facebookexternalhit` were logged as `BOT_FAKE` (+35) and got the browser check. They are the Instagram and
+  Facebook apps prefetching a shared link on the phone, from the visitor's own network, not Meta's crawler; before
+  2026.12.07 they were `allow_preview`.
+* **Unchanged:** the shipped `known_bots` keeps `facebookexternalhit` (safe there only with this fix), and the shipped
+  `preview_bots` keeps it too; both are needed. Google and Bing (reverse DNS) are unchanged: only the in-band
+  network checks (`bot_asns`, `bot_ranges`) hand a refuted preview name to the link-preview step.
+* **Upgrade:** an install that removed `facebookexternalhit` from `known_bots` as a workaround (production did) can add it
+  back after this update (Settings -> Bots and verification -> Known bots), so Meta's real link-preview crawler from AS32934 is a verified
+  crawler again instead of drawing on the preview budget. Keep it in *Link-preview services* as well.
+* **Bot model labels:** a refuted claim of a name in `preview_bots` is no longer a bot label. The nightly job's label
+  builder (`analyzer/labels.py`) skips a row with `botv` `bad` (`BOT_FAKE`) whose `bot` field (the `known_bots` name the
+  guard matched) is a link-preview name, whatever refuted it; the identity can still be labelled by its other rows
+  (honeypot, another refuted name, ground truth, or as a human). A refuted claim of any other known bot (`meta-webindexer`,
+  Googlebot by reverse DNS, ...) is a *refuted crawler claim* label as before. The analyzer reads the names from the guard's
+  effective configuration (`config.php` plus the panel's *Link-preview services*, through `scripts/config-dump.php`), or uses
+  the shipped five when it cannot read them. Rows logged before 2026.12.02 have no `bot` field and count as before.
+* **Data logged before the update:** rows written by 2026.12.07 to 2026.12.14 still carry `botv` `bad` and `BOT_FAKE` for
+  these requests. The dashboard shows them as stopped fake claims until they leave its window. The bot model's labels
+  ignore them from the first nightly run after the update: on production the *refuted crawler claim* source had jumped
+  from 78 to 665 identities in one day, nearly all of them these phones, and the Models page shows the corrected count
+  after that run. A bot-model candidate trained before the update (the weekly `train-clf` run) learned those phones as
+  bots: do not promote it. Train a new one after the update (Models -> *Train the bot model*, or wait for the next weekly
+  run), which uses the corrected labels.
 
 ## Longer crawler lists in Settings (2026.12.14)
 

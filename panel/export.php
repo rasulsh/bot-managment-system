@@ -1,7 +1,7 @@
 <?php
 if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 
-// System -> Export (2026.12.15): one JSON file with every setting and the key reports, for the operator to analyse with AI tools.
+// System -> Export (2026.12.16): one JSON file with every setting and the key reports, for the operator to analyse with AI tools.
 //
 // The file is built in the request that asks for it (a POST of the admin role, with the CSRF token) and sent as a download; nothing is
 // written on the server except the Change history line that says it was downloaded. It READS what the panel already reads: the effective
