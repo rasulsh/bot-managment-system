@@ -60,7 +60,7 @@
 				'exempt' => array('nav_exempt', '&#10003;', 'settings', 'index.php?r=settings#set-paths'), 'geo' => array('nav_geo', '&#9737;')),
 			'nav_g_learning'   => array('models' => array('nav_models', '&#9707;'), 'replay' => array('nav_replay', '&#8644;'), 'labels' => array('nav_labels', '&#9998;')),
 			'nav_g_settings'   => array('settings' => array('nav_settings', '&#9881;'), 'config_file' => array('nav_config_file', '&#123;&#125;', null, null, 'gp-nav-sub')),
-			'nav_g_system'     => array('jobs' => array('nav_jobs', '&#8635;'), 'update' => array('nav_update', '&#8679;'), 'audit' => array('nav_audit', '&#8801;')),
+			'nav_g_system'     => array('jobs' => array('nav_jobs', '&#8635;'), 'update' => array('nav_update', '&#8679;'), 'audit' => array('nav_audit', '&#8801;'), 'export' => array('nav_export', '&#8681;')),
 			'nav_g_people'     => array('users' => array('nav_users', '&#9786;'), 'account' => array('nav_account', '&#9787;')),
 		);
 		// The groups as this role sees them (an empty group is left out), and the flat list the bottom bar uses.

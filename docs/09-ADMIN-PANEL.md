@@ -255,7 +255,7 @@ sheet shows the same groups. Each entry is the page it always was, and every rou
 | Protection | Rules (`rules`) · IP lists (`iplists`) · Temporary decisions (`overrides`) · Never-check list (`settings#set-paths`, the Settings tab with the exemptions) · GeoIP (`geo`) |
 | Learning | Bot-detection models (`models`) · What-if test (`replay`) · Your labels (`labels`) |
 | Settings | Settings (`settings`) · Config file (`config_file`, admin, indented under Settings) |
-| System | Health and tasks (`jobs`) · Updates (`update`) · Change history (`audit`) |
+| System | Health and tasks (`jobs`) · Updates (`update`) · Change history (`audit`) · Export (`export`, administrators only; 2026.12.15, see [Export](#export-20261215)) |
 | People | Users (`users`) · My account (`account`) |
 
 Every entry has its own icon. On Settings the highlight follows the tab: on `#set-paths` the *Never-check list* entry is the
@@ -599,6 +599,7 @@ Read-only roles can use this form.
 | `config_file` | admin (raw overlay editor) | admin |
 | `update` | admin | admin |
 | `users` | admin | admin |
+| `export` | admin (the page; the file carries every setting and report) | admin (the download) |
 
 A test reads every route of the router and fails when one has no explicit entry in `gp_acl_map()`; another walks every route x GET / POST x role (and logged out).
 
@@ -703,10 +704,61 @@ The page prints the exact SSH command as well. The crontab check runs and any mi
 **Web access.** `updates/` is denied like `guard/` (`updates/.htaccess`, listed in `scripts/exposure-check.sh`); the only web path into it is
 `panel/recover.php`, which needs a token. See [13-PANEL-WEB-ACCESS.md](13-PANEL-WEB-ACCESS.md).
 
+## Export (2026.12.15)
+
+**System -> Export** (`?r=export`, administrators only: an operator or demo user gets HTTP 403 and no menu entry) writes one JSON
+file with every setting and the key reports, made to be given to an AI tool for analysis. Code: `panel/export.php` (builds the file),
+`panel/views/export.php` (the page).
+
+**The page.** Four lines say what the file holds, that secrets are never in it, that addresses and device ids are masked by default
+and that it shows the moment of export. Two options: **Report window**, *Last 24 hours* (default) or *Last 7 days*, and **Mask IP
+addresses and device ids** (on by default). **Export** is a POST with the CSRF token; the file is built in that request and downloaded as
+`bot-guard-export-YYYYMMDD-HHMM.json` (the panel's time zone). Nothing is written on the server except one Change history line,
+`export_downloaded` (key *Export downloaded*, new value: window, `masked` yes / no, the file name). A POST without a valid CSRF token
+shows the page again with *The request was not valid* and makes no file. A POST without the mask field is masked.
+
+**The file** (UTF-8, pretty-printed; a byte that is not UTF-8 in a log value becomes U+FFFD) has six top-level keys:
+
+| Key | What it holds |
+|---|---|
+| `meta` | `export_format_version` (1), `bot_guard_version`, `generated_at` (ISO 8601 with the offset), `panel_time_zone` (name, offset), `window`, `masked`, `exported_by`, and a few `about` lines that explain the file to its reader. |
+| `settings` | `values`: every setting by its dotted name (`enforce.block`, `limits.window`, `analyzer.purchase_routes` ...) with its effective `value`, its `source` (`default`, `config_file` = `guard/config.php`, `panel` = the overlay written by Settings and the Config file page), whether the panel can edit it and its type. Then `rules` (every rule with its hits 24 h / 7 d / last hit and, in Test mode, the rollout numbers), `ip_lists` (name, type, mode, status, entry count, hits 24 h / 7 d, last hit; the entries themselves only for a list of at most 200 entries), `auto_updated_lists` (URL, destination, schedule, last run, result, entries, `source` download / manual), `temporary_decisions` (from Redis, at most 1 000), `never_check` (`exempt_paths`, `exempt_params`, `exempt_params_paths`), `known_bots`, `preview_bots`, `bot_suffixes`, `bot_asns`, `bot_ranges`, `purchase_routes`. |
+| `reports` | What the Dashboard shows, from the analyzer snapshot (no log is read): the snapshot's age, `totals` and `per_hour` (people, unverified, bots stopped / let through and every action per hour), the `headline` (the summary sentence, the four cards, the KPI tiles against the previous window, the protection state), `biggest_bots`, `where_requests_come_from` (per network, the people / unverified / bots split with the network's name and kind), the browser-check and CAPTCHA `funnel`, the `top_lists` (addresses, devices, User-Agents, paths, countries, networks), `busiest_address`, `score_reasons`, `rules_by_hits`, `ready_to_switch_on`, `score_distribution`, `response_status`, `signal_coverage`, `holdout`, `unverified_addresses`, `monitoring_exclusions`. |
+| `models` | The Models card: labels per source (identities and sessions, bots and humans, per purchase route), the live and the candidate model of `ml` and `clf` (trained when, features, metrics, eligible or not and why) with every gate (`measured`, `needed`, `result` ok / fail), the next training and whether the candidate may be promoted. |
+| `system` | Every background job (state, last success / failure, next expected, runs, failures, the last error), the job queue, the crontab check, Redis (reachable, endpoint, database, prefix, password on / off, circuit breaker), the guard (last error, errors in the last hour, degraded requests), log storage, the GeoIP databases (valid, age in days), the auto-updated lists that fail or wait, the permission scan, PHP, and the open alerts in the Dashboard's words. |
+| `changes` | The newest 100 Change history entries, newest first, each with an ISO `time`. |
+
+**The window.** The snapshot keeps 7 days only for the per-hour series (and so the totals computed from it) and for the rule and list hits.
+With *Last 7 days*, `per_hour` has 168 hours and `totals` covers them; every other report keeps the analyzer's window (normally 24 h). Every
+section has its own `window` field, so the reader never has to guess.
+
+**Secrets.** Never in the file, not even in part. The settings `secret`, `holdout_salt`, `redis.password` and `challenge.test_key` are
+`"[redacted]"` by name (with `set`: true / false). Then every string of the finished document (values and keys) is checked against every
+secret value the install has: those four, the staff bypass key, the panel's session secret, password hash and password, every user's
+password hash, and this request's cookies (16 characters or more) and CSRF token; a password hash is matched on its hash part. A string
+that holds one of them, or any 12-character piece of one of 16 characters or more, becomes `"[redacted]"` as a whole. The value of a
+URL or text parameter whose name says key, token, secret, password, signature or session (`?api_key=...`, `token=...`), a `Bearer` /
+`Basic` value and a written-out key header (`X-Api-Key: ...`) are redacted in place. A user name and password in a URL are dropped.
+
+**Masking.** With the box on, after the secret check, every string and key is masked by value: an IPv4 address keeps three octets
+(`5.114.47.x`, also inside a path or a CIDR: `203.0.113.x/24`), an IPv6 address its first three groups (`2001:db8:5::x`), a device id
+its first 6 characters (`a1b2c3…`). The device ids in the top list, the temporary decisions and the Change history lines of overrides
+and labels are masked by place whatever their form. AS numbers and countries are kept. A User-Agent version written as four numbers
+reads like an address and is masked too (`Chrome/130.0.0.x`).
+
+**Tests.** `php scripts/export-selftest.php` builds a test install with known secrets placed where a careless export would copy them
+(the settings, a rule note, `guard-errors.log`, a job's error, the Change history, a feed URL) and checks: valid JSON with every top-level
+key; no secret value, and no 12-character piece of one, in the masked or the unmasked file; no full IPv4 / IPv6 address and no full device
+id in the masked file, all of them in the unmasked one; AS numbers and countries kept; the sections' contents and windows; the Change
+history line; admin only. `scripts/panel-export-test.js` (run by `scripts/panel-layout-test.sh`) clicks Export in Chromium and reads the
+downloaded file (masked 24 h, then unmasked 7 d), posts without a CSRF token and with a wrong one (refused, no file), checks the operator
+gets 403 for the page and for the POST, and finds both exports in Change history.
+
 ## Testing
 
 ```bash
 php scripts/panel-selftest.php     # exit 0 on success
+php scripts/export-selftest.php    # System -> Export (secrets, masking, sections)
 ```
 
 It covers overlay precedence and the never-fatal rules, that `secret` and

@@ -4,6 +4,38 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.15
+
+New page: **System -> Export** (administrators only). One click writes a JSON file with every setting and the key reports, to give to an AI tool for analysis. Nothing to do on an install ([docs/09-ADMIN-PANEL.md](docs/09-ADMIN-PANEL.md#export-20261215)).
+
+- **The page:** four lines on what the file holds, that secrets are never in it, that addresses and device ids are masked by default and that it shows the moment of export. Options: **Report window** (*Last 24 hours*, the default, or *Last 7 days*) and **Mask IP addresses and device ids** (on by default). **Export** is a POST with the CSRF token. The file is built in that request and downloaded as `bot-guard-export-YYYYMMDD-HHMM.json` (panel time zone). No file is kept on the server. Each export is one Change history line, `export_downloaded` (*Export downloaded*, the window, masked yes / no, the file name). An operator or demo user gets no menu entry and HTTP 403 for the page and the POST.
+- **The file** (UTF-8 JSON, pretty-printed), six top-level keys:
+  - `meta`: format version 1, Bot Guard version, `generated_at` (ISO 8601 with offset), panel time zone, window, masked, who exported, and a few lines that explain the file.
+  - `settings`: every setting by its dotted name with its effective value and its source (`default`, `config_file`, `panel`). Also the rules (with hits 24 h / 7 d / last hit, and the rollout numbers of a rule in Test mode), the IP lists (name, type, mode, status, entry count, hits, last hit; the entries only for a list of at most 200), the auto-updated lists (URL, destination, schedule, last run, result, entries, download / manual), the temporary decisions, the never-check lists, `known_bots`, `preview_bots`, `bot_suffixes`, `bot_asns`, `bot_ranges` and the purchase routes.
+  - `reports`: everything the Dashboard shows, from the analyzer snapshot. That is the headline and the four cards, totals and people / bots per hour, the biggest bots, where requests come from (per network), the browser check and CAPTCHA funnel, the six top lists, the busiest address, score reasons, rules by hits, ready to switch on, score distribution, response classes, signal coverage, the holdout, the unverified address count and the monitoring exclusions. Each section names its own `window`: with *Last 7 days* the per-hour series (168 hours), the totals and the rule / list hits cover 7 days, and the rest stays at the analyzer's window.
+  - `models`: labels per source (identities and sessions), the live and candidate model of `ml` and `clf` with every gate (measured, needed, ok / fail), the next training, and whether the candidate can be promoted.
+  - `system`: background jobs, queue, crontab check, Redis (reachable, password on / off, circuit breaker), the guard's last error, log storage, GeoIP database ages, auto-updated lists that fail or wait, the permission scan, and the open alerts.
+  - `changes`: the newest 100 Change history entries, each with an ISO time.
+- **Secrets, never even in part:** `secret`, `holdout_salt`, `redis.password` and `challenge.test_key` are `"[redacted]"` by name, with `set` true / false. Then every string of the document is checked against every secret value of the install: those four, the staff key, the panel's session secret, password hash and password, every user's password hash, and this request's cookies and CSRF token. A string that holds one, or any 12-character piece of one, becomes `"[redacted]"`. Key-like URL and text parameters (`api_key=`, `token=`, `password=` ...), `Bearer` / `Basic` values and written-out key headers are redacted in place.
+- **Masking** (the default): by value over the whole document, after the secret check. IPv4 keeps three octets (`5.114.47.x`, also inside a path or a CIDR), IPv6 three groups (`2001:db8:5::x`), a device id its first 6 characters (`a1b2c3…`). AS numbers and countries are kept. A four-number User-Agent version reads like an address and is masked too (`Chrome/130.0.0.x`).
+- **Files:** new `panel/export.php` and `panel/views/export.php`; `panel/index.php` (route), `panel/acl.php` (`export`: admin for GET and POST), `panel/views/layout.php` (menu entry), `panel/config_io.php` (audit event `export_downloaded`), `panel/lang.php`; docs/09, docs/10, README.
+- **Tests:**
+  - New `scripts/export-selftest.php` (in `scripts/test-all.sh` on every PHP version, and in the manual CI workflow). It runs on a test install whose secrets are planted in the settings, a rule note, `guard-errors.log`, a job's error, the Change history and a feed URL. It checks:
+    - the file is valid JSON with every top-level key;
+    - no secret, and no 12-character piece of one, is in the masked or the unmasked file;
+    - the masked file has no full IPv4 / IPv6 address and no full device id, and the unmasked file has them all;
+    - AS numbers and countries are kept;
+    - each section holds what it should, with its window;
+    - the Change history line is written, the route is admin only, the page is right, and no file is kept.
+  - New `scripts/panel-export-test.js` (run by `scripts/panel-layout-test.sh`) in Chromium:
+    - clicking Export downloads `bot-guard-export-YYYYMMDD-HHMM.json`: masked 24 h by default, then unmasked 7 d;
+    - the button is usable again after the download;
+    - a POST without the CSRF token, or with a wrong one, is refused with no file;
+    - the operator gets 403 for the page and for the POST, even with a valid token of their own;
+    - both exports are in Change history;
+    - the page has no sideways scroll at 375 and 1280 px, light and dark.
+  - The layout, UX and sweep browser tests include the new page. The operator's 403 list and the side menu order (System: Health and tasks, Updates, Change history, Export) are updated.
+
 ## 2026.12.14
 
 Settings -> Bots and verification refused to save `known_bots` with "Too many entries." The shipped list (13 names) plus the eight AI crawlers that the 2026.12.10 upgrade notes ask you to add is 21 names, and the limit was 20 ([docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md#longer-crawler-lists-in-settings-20261214)). Nothing to do on an install: if that save was refused, do it again.

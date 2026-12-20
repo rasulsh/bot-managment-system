@@ -103,6 +103,7 @@ function gp_audit_events() {
 		'user_create', 'user_role', 'user_enable', 'user_disable', 'user_password_reset', 'user_password_change', 'user_delete', 'user_cli_admin',
 		'update_upload', 'update_refused', 'update_apply', 'update_failed', 'update_rollback', 'update_verified', 'update_verify_panel', 'update_pip_queue',
 		'filter_save', 'filter_update', 'filter_rename', 'filter_delete',
+		'export_downloaded',
 	);
 }
 
