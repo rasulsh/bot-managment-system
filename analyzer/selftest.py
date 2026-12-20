@@ -5464,5 +5464,100 @@ ok('a link-preview pass is a bot let through (traffic_kind bot, outcome allowed)
    bd_wa.traffic_kind(lp_rows[0], {}) == 'bot' and bd_snap.outcome_class(lp_rows[0]) == 'a'
    and bd_wa.traffic_kind(dict(ua=lp_fb, act='challenge', sh=0, tok='m', rs=[], ip='5.112.8.4', asn=197207), {}) == 'unverified')
 
+# ---------------------------------------------------------------- 2026.12.15: a refuted claim of a link-preview name is no bot label
+# Production: the refuted_claim label source jumped from 78 to 665 identities in one day. Rows logged by 2026.12.07 - 2026.12.14 say BOT_FAKE
+# for facebookexternalhit from any network outside AS32934: real Instagram / Facebook users' phones prefetching a shared link.
+section('Labels: a refuted claim of a link-preview name (facebookexternalhit) is no bot label (2026.12.15)')
+import json as lb_json
+lb_fb = 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)'
+lb_wi = 'meta-webindexer/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler)'
+lb_fake_fb = {'botv': 'bad', 'bot': 'facebookexternalhit', 'rs': ['BOT_FAKE'], 'act': 'challenge', 'sc': 35, 'ua': lb_fb}
+lb_fake_wi = {'botv': 'bad', 'bot': 'meta-webindexer', 'rs': ['BOT_FAKE'], 'act': 'challenge', 'sc': 35, 'ua': lb_wi}
+lb_saved = labels_mod.configured_preview_bots()
+labels_mod.configure_preview_bots(None)
+ok('label source: a BOT_FAKE row of facebookexternalhit (a name in preview_bots) gives NO bot label',
+   labels_mod.bot_label_source({'dev': 'lb1'}, {}, [lb_fake_fb]) == (None, None) and labels_mod.bot_labels({'dev': 'lb1'}, {}, [lb_fake_fb, lb_fake_fb]) is None
+   and not labels_mod.is_refuted_claim(lb_fake_fb))
+ok('label source: a BOT_FAKE row of meta-webindexer (a known bot NOT in preview_bots) still gives the refuted-claim bot label',
+   labels_mod.bot_label_source({'dev': 'lb2'}, {}, [lb_fake_wi]) == (1, 'refuted_claim') and labels_mod.is_refuted_claim(lb_fake_wi))
+ok('...an identity with both rows is a bot by the meta-webindexer one; the name is compared in any case; a refuted row without its bot field (logged '
+   'before 2026.12.02) still counts; a facebookexternalhit row that was not refuted is nothing',
+   labels_mod.bot_label_source({'dev': 'lb3'}, {}, [lb_fake_fb, lb_fake_wi]) == (1, 'refuted_claim')
+   and labels_mod.bot_label_source({'dev': 'lb3'}, {}, [dict(lb_fake_fb, bot='FacebookExternalHit ')]) == (None, None)
+   and labels_mod.bot_label_source({'dev': 'lb3'}, {}, [{'botv': 'bad', 'rs': ['BOT_FAKE']}]) == (1, 'refuted_claim')
+   and labels_mod.bot_label_source({'dev': 'lb3'}, {}, [dict(lb_fake_fb, botv='', rs=[], act='allow_preview')]) == (None, None))
+ok('...the honeypot still wins over it, and it does not keep a person from the human or the purchase label',
+   labels_mod.bot_label_source({'dev': 'lb4'}, {'hp_any': 1}, [lb_fake_fb]) == (1, 'honeypot')
+   and labels_mod.bot_label_source({'dev': 'lb5', 'features': {'script_ratio': 0.0}}, {'solved_challenge': 1}, [lb_fake_fb], None, 3, 40.0) == (0, 'human')
+   and labels_mod.bot_label_source({'dev': 'lb6', 'features': {'script_ratio': 0.0}}, {}, [
+       lb_fake_fb, {'ts': 990.0, 'dev': 'lb6', 'p': '/index.php', 'q': 'route=checkout/checkout', 'act': 'allow', 'tok': 'v', 'nav': 1, 'rs': []},
+       {'ts': 995.0, 'dev': 'lb6', 'p': '/index.php', 'q': 'route=checkout/success', 'act': 'allow', 'tok': 'v', 'nav': 1, 'rs': []}], None, 1, 3.0) == (0, 'purchased'))
+ok('the names are the guard\'s preview_bots: an explicit empty list makes facebookexternalhit a refuted claim again, another list only its own names; '
+   'configure_preview_bots sets what bot_label_source uses by default; with no dump the shipped five apply',
+   labels_mod.bot_label_source({'dev': 'lb7'}, {}, [lb_fake_fb], preview_bots=[]) == (1, 'refuted_claim')
+   and labels_mod.bot_label_source({'dev': 'lb7'}, {}, [lb_fake_wi], preview_bots=['meta-webindexer']) == (None, None)
+   and labels_mod.configure_preview_bots(['telegrambot']) == frozenset(['telegrambot'])
+   and labels_mod.bot_label_source({'dev': 'lb7'}, {}, [lb_fake_fb]) == (1, 'refuted_claim')
+   and labels_mod.configure_preview_bots(None) == frozenset(labels_mod.DEFAULT_PREVIEW_BOTS)
+   and labels_mod.clean_preview_bots('facebookexternalhit') == frozenset() and labels_mod.clean_preview_bots([' X ', 3, '']) == frozenset(['x'])
+   and set(labels_mod.DEFAULT_PREVIEW_BOTS) == set(['telegrambot', 'whatsapp', 'facebookexternalhit', 'twitterbot', 'linkedinbot']))
+ok('config.load(): preview_bots is the guard\'s effective list read through the config dump (the shipped guard/config.php here), and it is what the labels use',
+   cfg.get('preview_bots') == sorted(labels_mod.DEFAULT_PREVIEW_BOTS) and labels_mod.configured_preview_bots() == frozenset(cfg['preview_bots']))
+lb_dir = tempfile.mkdtemp(prefix='gv-labels-preview-')
+try:
+    lb_guard = os.path.join(lb_dir, 'guard-cfg.php')
+    with open(lb_guard, 'w') as fh:
+        fh.write('<?php if (!defined("GV_BOOT")) { exit; } return array("log_dir" => ' + lb_json.dumps(os.path.join(lb_dir, 'logs'))
+                 + ', "preview_bots" => array("telegrambot", "FacebookExternalHit"));')
+    os.makedirs(os.path.join(lb_dir, 'logs'))
+    lb_an = os.path.join(lb_dir, 'an.json')
+    with open(lb_an, 'w') as fh:
+        lb_json.dump({'guard_config_path': lb_guard, 'log_dir': os.path.join(lb_dir, 'logs'), 'model_path': os.path.join(lb_dir, 'model.joblib')}, fh)
+    lb_cfg = config_mod.load(lb_an)
+    ok('config.load(): a guard config with its own preview_bots (as the panel overlay saves them) reaches the labels, lowercased',
+       lb_cfg['preview_bots'] == ['facebookexternalhit', 'telegrambot'] and labels_mod.configured_preview_bots() == frozenset(['facebookexternalhit', 'telegrambot'])
+       and "'preview_bots' =>" in open(os.path.join(REPO, 'scripts', 'config-dump.php')).read())
+    # A production-shaped window, written as the guard logged it and read the way the nightly job reads it (its own field projection, the
+    # spool, the buckets): 40 phones that prefetched a link from MCI (facebookexternalhit, BOT_FAKE) and 5 refuted meta-webindexer claims.
+    lb_day = datetime.date.fromtimestamp(time.time())
+    lb_t0 = time.mktime(lb_day.timetuple()) + 60
+    lb_rows = []
+    for i in range(40):
+        for k in range(2):
+            lb_rows.append({'ts': lb_t0 + i * 10 + k, 'rid': 'fb%03d%d' % (i, k), 'ip': '5.112.%d.%d' % (i // 200, i % 200 + 1), 'dev': '', 'uah': 'fbuah%07d' % i,
+                            'p': '/product/%d' % i, 'ua': lb_fb, 'act': 'challenge', 'sh': 0, 'hold': 0, 'tok': 'm', 'nav': 1, 'hp': 0, 'sc': 35, 'esc': 35,
+                            'rs': ['BOT_FAKE'], 'bot': 'facebookexternalhit', 'botv': 'bad', 'asn': 197207, 'cc': 'IR'})
+    for i in range(5):
+        lb_rows.append({'ts': lb_t0 + 900 + i, 'rid': 'wi%03d' % i, 'ip': '5.112.9.%d' % (i + 1), 'dev': '', 'uah': 'wiuah%07d' % i, 'p': '/', 'ua': lb_wi,
+                        'act': 'challenge', 'sh': 0, 'hold': 0, 'tok': 'm', 'nav': 1, 'hp': 0, 'sc': 35, 'esc': 35, 'rs': ['BOT_FAKE'],
+                        'bot': 'meta-webindexer', 'botv': 'bad', 'asn': 197207, 'cc': 'IR'})
+    with open(os.path.join(lb_dir, 'logs', 'guard-%s.jsonl' % lb_day.strftime('%Y%m%d')), 'w') as fh:
+        for r in lb_rows:
+            fh.write(lb_json.dumps(r, separators=(',', ':')) + '\n')
+    labels_mod.configure_preview_bots(None)
+    lb_c = dict(cfg, log_dir=os.path.join(lb_dir, 'logs'), window_days=2)
+    lb_c['model_path'] = os.path.join(lb_dir, 'model.joblib')
+    lb_dev = run_nightly_mod.build_device_view(logs_mod.sessionize(
+        logs_mod.read_lines(lb_c['log_dir'], 2, fields=logs_mod.NIGHTLY_FIELDS), lb_c['session_gap_s']), lb_c)
+    lb_prog = run_nightly_mod.label_progress(lb_dev, {}, 10)
+    ok('nightly label progress on that window: 5 refuted-claim identities (the meta-webindexer ones), none of the 40 facebookexternalhit phones',
+       len(lb_dev) == 45 and lb_prog['positive_identities'] == 5 and lb_prog['sources_ids'][labels_mod.SOURCE_REFUTED] == 5)
+    lb_count = [0]
+    lb_spool = run_nightly_mod.build_spool(lb_c, lb_count)
+    try:
+        lb_first = run_nightly_mod.first_pass(lb_spool, lb_c, {}, None, None, lambda e, v: None)
+    finally:
+        lb_spool.close()
+    ok('...the same through the nightly spool and its buckets; the projection the job reads keeps the bot field (SESSION_FIELDS, NIGHTLY_FIELDS)',
+       lb_count[0] == 85 and lb_first['progress']['sources_ids'][labels_mod.SOURCE_REFUTED] == 5 and lb_first['progress']['positive_identities'] == 5
+       and 'bot' in logs_mod.SESSION_FIELDS and 'bot' in logs_mod.NIGHTLY_FIELDS and 'bot' in logs_mod.REPLAY_FIELDS
+       and len(logs_mod.REPLAY_FIELDS) == len(set(logs_mod.REPLAY_FIELDS)))
+    ok('...and with the bot names of an install whose preview_bots is empty, all 45 are refuted claims (the rule follows the guard\'s list)',
+       run_nightly_mod.label_progress(lb_dev, {}, 10)['sources_ids'][labels_mod.SOURCE_REFUTED] == 5
+       and (labels_mod.configure_preview_bots([]) is not None) and run_nightly_mod.label_progress(lb_dev, {}, 10)['sources_ids'][labels_mod.SOURCE_REFUTED] == 45)
+finally:
+    labels_mod.configure_preview_bots(lb_saved)
+    shutil.rmtree(lb_dir, ignore_errors=True)
+
 print('PASS %d  FAIL %d  SKIP %d' % (PASS, FAIL, SKIP))
 sys.exit(0 if FAIL == 0 else 1)

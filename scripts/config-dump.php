@@ -92,6 +92,8 @@ if ($gv_creds) {
 		// from the secret by a one-way HMAC (gv_share_key): it names buckets and cannot sign or verify a token or a nonce. '' while the
 		// secret is unconfigured.
 		'challenge_share_key' => ($gv_cfg_all['secret'] !== 'CHANGE_ME') ? gv_share_key($gv_cfg_all['secret']) : '',
+		// The link-preview names (2026.12.15): the analyzer's labels ignore a refuted crawler claim of one of them (analyzer/labels.py).
+		'preview_bots' => array_values(array_filter((array)$gv_cfg_all['preview_bots'], 'is_string')),
 	);
 } else {
 	if (isset($gv_cfg['redis']) && is_array($gv_cfg['redis'])) {

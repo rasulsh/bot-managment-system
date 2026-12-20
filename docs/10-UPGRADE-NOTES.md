@@ -29,11 +29,20 @@ What changed in each release and what to do about it. Newest first.
 * **Upgrade:** an install that removed `facebookexternalhit` from `known_bots` as a workaround (production did) can add it
   back after this update (Settings -> Bots and verification -> Known bots), so Meta's real link-preview crawler from AS32934 is a verified
   crawler again instead of drawing on the preview budget. Keep it in *Link-preview services* as well.
-* **Data logged before the update:** rows written by 2026.12.07 to 2026.12.13 still carry `botv` `bad` and `BOT_FAKE` for
-  these requests. The dashboard shows them as stopped fake claims until they leave its window, and the bot model's labels
-  count a session with such a row as a bot (*refuted crawler claim*) until it leaves the nightly job's window
-  (`analyzer.window_days`, 7 days by default). Do not promote a classifier candidate trained before then without looking at
-  its *refuted crawler claim* label count.
+* **Bot model labels:** a refuted claim of a name in `preview_bots` is no longer a bot label. The nightly job's label
+  builder (`analyzer/labels.py`) skips a row with `botv` `bad` (`BOT_FAKE`) whose `bot` field (the `known_bots` name the
+  guard matched) is a link-preview name, whatever refuted it; the identity can still be labelled by its other rows
+  (honeypot, another refuted name, ground truth, or as a human). A refuted claim of any other known bot (`meta-webindexer`,
+  Googlebot by reverse DNS, ...) is a *refuted crawler claim* label as before. The analyzer reads the names from the guard's
+  effective configuration (`config.php` plus the panel's *Link-preview services*, through `scripts/config-dump.php`), or uses
+  the shipped five when it cannot read them. Rows logged before 2026.12.02 have no `bot` field and count as before.
+* **Data logged before the update:** rows written by 2026.12.07 to 2026.12.14 still carry `botv` `bad` and `BOT_FAKE` for
+  these requests. The dashboard shows them as stopped fake claims until they leave its window. The bot model's labels
+  ignore them from the first nightly run after the update: on production the *refuted crawler claim* source had jumped
+  from 78 to 665 identities in one day, nearly all of them these phones, and the Models page shows the corrected count
+  after that run. A bot-model candidate trained before the update (the weekly `train-clf` run) learned those phones as
+  bots: do not promote it. Train a new one after the update (Models -> *Train the bot model*, or wait for the next weekly
+  run), which uses the corrected labels.
 
 ## Longer crawler lists in Settings (2026.12.14)
 
