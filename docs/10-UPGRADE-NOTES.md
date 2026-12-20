@@ -7,6 +7,11 @@ What changed in each release and what to do about it. Newest first.
 * **What changed:** the admin panel is drawn with the Metis admin template (Bootstrap 5.3, MIT). Its compiled stylesheet, an icon
   subset and the Inter font are in `panel/assets/metis/`, served by the panel itself; nothing is fetched from another host. Every page,
   route, field, permission and number is the same. See [design-system.md](design-system.md#0-metis-and-bootstrap-how-a-view-is-marked-up).
+* **What you will see:** the Metis layout. A sidebar with the seven groups and an icon per page (from 992 px its menu button folds it
+  to icons; on a phone it slides in from the same button: the bottom bar and its "More" sheet are gone), a header with the
+  breadcrumb, the Light / Dark / Auto menu and a user menu (My account, Sign out). Pages open with a title, one sentence and the
+  actions on the right; the longer explanation is in a collapsed **About this page**. Tables stay tables on a phone and scroll
+  sideways inside their card. "Page not found" and "not allowed" are full error pages without the sidebar.
 * **Theme:** the Light / Dark / Auto choice saved in the browser carries over. Without JavaScript the panel is now light (it followed
   the system setting before).
 * **Web server:** `panel/.htaccess` and `panel/assets/.htaccess` now also serve `assets/metis/*.css` and `*.woff2` (and nothing else

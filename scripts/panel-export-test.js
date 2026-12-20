@@ -138,8 +138,8 @@ const download = async (page) => {
 			const o = await page.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth }));
 			check('the page at ' + v.w + ' px (' + scheme + '): no horizontal scroll', o.over <= 1, JSON.stringify(o));
 			if (SHOTS) {
-				// The whole page in one picture: the viewport is made as tall as the page, so the phone's fixed bottom bar sits at the end
-				// (where a phone shows it after scrolling down) instead of being painted over the middle of a full-page capture.
+				// The whole page in one picture: the viewport is made as tall as the page, so the sticky Save bar and anything fixed to the
+				// bottom of the screen sit at the end (where a phone shows them after scrolling down) instead of over the middle of the capture.
 				const full = await page.evaluate(() => document.documentElement.scrollHeight);
 				await page.setViewportSize({ width: v.w, height: Math.max(v.h, full) });
 				await page.screenshot({ path: SHOTS + '/export-' + v.w + '-' + scheme + '.png' });

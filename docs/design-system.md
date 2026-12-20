@@ -26,8 +26,10 @@ views for the Bootstrap Icons they use: a new `bi-*` icon in a view needs a rebu
 
 ## 0. Metis and Bootstrap: how a view is marked up
 
-Every element keeps its panel class (`gp-*`: what the scripts, the tests and `app.css` hook on) and carries the Bootstrap /
-Metis class of the component it is. The panel class comes first and the Bootstrap class is added after it:
+The views are written in the Metis markup (since the 2026.12.17 redo): the Metis shell, card headers and bodies, tables in a
+card, filter cards, form grids, the Metis stat cards, alerts, badges, pagination and the Metis sign-in and error pages. A panel
+class (`gp-*`) stays only where a script, a test or `app.css` hooks on it, and then the Bootstrap / Metis class of the
+component is added next to it:
 
 | Panel class | Bootstrap / Metis class | Notes |
 |---|---|---|
@@ -35,18 +37,45 @@ Metis class of the component it is. The panel class comes first and the Bootstra
 | `gp-input`, `gp-textarea` | `form-control` (`form-select` on a `<select>`) | |
 | `gp-label`, `gp-help`, `gp-error` | `form-label`, `form-text`, `invalid-feedback d-block` | from `gp_field()` |
 | `gp-card`, `gp-card-title` | `card card-body`, `card-title` | one card with its body padding |
-| `gp-table`, `gp-table-wrap` | `table`, `table-responsive` | header cells in sentence case (no capitals) |
+| `gp-table`, `gp-table-wrap` | `table table-hover align-middle`, `table-responsive` | the Metis table: in a card, uppercase muted header row, hover, numbers at the end (`gp-num`); a wide table scrolls sideways inside its card on a phone (no stacked cards) |
 | `gp-badge` | `badge` | the colour stays the panel's (`gp-badge-on` …) |
 | `gp-flash gp-flash-<kind>` | `alert alert-success` / `-warning` / `-danger` / `-info` | from `gp_alert()`, `gp_msg()`, `gp_alert_class()` |
 | `gp-note`, `gp-note-strong` | `alert alert-secondary`, `alert alert-warning` | |
 | `gp-tablist`, `gp-tab` | `nav nav-tabs` (`nav-pills` for side tabs), `nav-link` | the selected tab also gets `active` |
 | `gp-crumbs` | `breadcrumb`, `breadcrumb-item` | from `gp_breadcrumbs()` |
 
-The layout (`views/layout.php`) is the Metis shell: a fixed top bar `header.gp-topbar.admin-header` (brand, theme switch,
-user, sign-out), the sidebar `nav.gp-sidenav.admin-sidebar#gp-sidebar` (the seven groups in their order; from 992px beside
-the content, below it a slide-in panel behind the menu button `[data-gp-sidebar-toggle]`, closed by Escape, the backdrop or
-a link), `main.gp-main.admin-main#main`, the footer, and the phone bottom bar (below 992px). Menu icons are Bootstrap Icons
-(`<i class="bi bi-…">`), shipped as a subset with only the icons the views use.
+The layout (`views/layout.php`) is the Metis shell (`src-modern/index.html`):
+
+- a fixed header `header.gp-topbar.admin-header`: the brand, the menu button `[data-gp-sidebar-toggle]`, the breadcrumb
+  `ol.breadcrumb[data-header-crumb]` (the menu group, then the page; a sub-page's trail from `gp_page_header()` goes here,
+  with links to its parents and the current page `aria-current="page"`), the Light / Dark / Auto menu and the user menu
+  (name, role, My account, Sign out: a POST form with the CSRF token). Both menus are `<details class="dropdown"
+  data-gp-dropdown>`, so they open without the script;
+- the sidebar `aside.gp-sidenav.admin-sidebar#gp-sidebar > .sidebar-content > nav.sidebar-nav`: the seven groups in their
+  order, each with its section label (`.gp-nav-heading`) and a Bootstrap Icon per item, the current one `.active` with
+  `aria-current="page"`. From 992px it is beside the content and the menu button folds it to its icons (Metis
+  `.sidebar-collapsed`, remembered in `localStorage` `gp_sidebar`); below 992px it is off-canvas, opened by the same
+  button (a modal while open; Escape, the backdrop or a followed link closes it);
+- `main.gp-main.admin-main#main > .container-fluid.gp-content`, then the footer. There is no bottom bar and no "More" sheet
+  any more (removed in the redo).
+
+On a phone (below 576px) the header has no room for the breadcrumb: `gp_page_header()` then draws the same trail above the
+title (`nav.gp-crumbs.gp-crumbs-phone`, hidden from 576px), so exactly one trail shows at every width.
+
+Menu icons are Bootstrap Icons (`<i class="bi bi-…">`), shipped as a subset with only the icons the views use.
+
+**Page header:** title, one-line subtitle and the page's actions on the right (`header.gp-phead[data-page-header]`). A long
+explanation is not at the top of the page: a subtitle over 120 characters keeps its first sentence and the rest opens
+first in the collapsed **About this page** block (`details.gp-about[data-about]`, same text), together with the `about` /
+`about_html` text a view passes, so the content starts above the fold.
+
+**Filter card** (`gp_fbar_html()`): a Metis card, the header with the funnel icon, "Filters" and the number of active
+filters, the body a compact grid of fields (`.gp-filters`), Apply and Clear under it, the active filters as chips in the card
+footer. On a phone the body is a sheet opened by the Filters button.
+
+**Error pages:** "Page not found" (404) and "not allowed" (403) are the Metis error page (`views/error_page.php`: the code,
+the title, one sentence, a primary Dashboard button and links to a few pages the role may open), without the sidebar. The
+sign-in page is the Metis split sign-in page (`.auth-layout`).
 
 **Theme:** Light / Dark / Auto in the top bar (`views/theme_switch.php`). The choice is stored as before, in
 `localStorage` `gp_theme` (`light` or `dark`; no entry is Auto). A script in the `<head>` sets `data-bs-theme` on `<html>`
@@ -77,7 +106,7 @@ moved where needed to reach WCAG AA, and Bootstrap's own variables (`--bs-*`) fo
 | Gridlines | `grid` | Cell borders of the column tables (Live traffic, Request log; 2026.11.57): light, visible on `surface` in both themes; decorative (the columns are also told apart by the header and the layout). |
 | Radius | `radius-control` 6px, `radius-card` 8px (the Metis radii) | Buttons and fields; cards, dialogs and the save bar. |
 | Spacing | `space-1` 4px … `space-7` 32px (4, 8, 12, 16, 20, 24, 32) | Gaps and padding in hand-written rules. In markup a component class comes first; Bootstrap's spacing utilities (`gap-2` = 8px …) are there when a view needs one. |
-| Shadow | the Metis card shadow (cards, save bar), `--box-shadow-lg` (dialogs, the phone "More" sheet, tooltips, the sign-in card) | Nothing else casts a shadow. |
+| Shadow | the Metis card shadow (cards, save bar), `--box-shadow-lg` (dialogs, the header menus, the off-canvas sidebar, tooltips) | Nothing else casts a shadow. |
 
 ### Type scale
 
@@ -97,7 +126,7 @@ User-Agent is drawn in Vazirmatn and every Latin character still in Inter. Nothi
 
 ## 2. Page structure
 
-Every page is: the shell (top bar, side menu or bottom bar), then `main#main`, then the view. A view starts with
+Every page is: the shell (header, sidebar), then `main#main`, then the view. A view starts with
 **one** page header.
 
 ```php
@@ -124,8 +153,8 @@ Every page is: the shell (top bar, side menu or bottom bar), then `main#main`, t
 - The menu has seven fixed groups (decision D6): Overview, Traffic, Protection, Learning, Settings, System, People. Each
   item has its own icon. The current page is `aria-current="page"`; on Settings the highlight follows the tab (the
   Never-check list lights up on `#set-paths`, NAV-1).
-- A page that does not exist answers HTTP 404 with the `notfound` view inside the layout (NAV-11). A page the role may
-  not open stays 403.
+- A page that does not exist answers HTTP 404 with the `notfound` view, the Metis error page (NAV-11). A page the role may
+  not open stays 403 (`forbidden`, the same error page).
 - A hash that names an element inside a hidden tab opens that tab and scrolls the element into view (NAV-2).
 
 ## 3. Buttons
@@ -292,8 +321,8 @@ A role without POST on a page (`gp_acl_allows($role, $route, 'POST')`) sees no *
 
 ## 8. Responsive rules
 
-- Breakpoints: phone below 640px, tablet 640–991px (bottom bar, the side menu behind the menu button), desktop from 992px
-  (Bootstrap's `lg`: the side menu beside the content). Check every page at **320, 375, 768, 1024, 1280 and 1440px**, in
+- Breakpoints: phone below 640px, tablet 640–991px (the sidebar off-canvas, behind the header's menu button), desktop from
+  992px (Bootstrap's `lg`: the sidebar beside the content, foldable to icons). Check every page at **320, 375, 768, 1024, 1280 and 1440px**, in
   light and dark.
 - Prefer container queries (`container-type: inline-size`) for anything that sits next to the side menu.
 - No horizontal page scroll at any width; long values (`.gp-mono`, URLs) break with `overflow-wrap: anywhere` (`.gp-wrap-any`
@@ -308,8 +337,8 @@ A role without POST on a page (`gp_acl_allows($role, $route, 'POST')`) sees no *
   rgb(var(--gp-accent))` with an offset; the accent is 3:1 or better against `surface` and `page` in both themes.
 - **Tap targets:** at least 24×24px everywhere (WCAG 2.5.8), 44px for buttons and fields. A small icon button (the "?"
   help button) gets an invisible hit area (`::after` with a negative inset).
-- **Scroll padding:** `html` has `scroll-padding-top` for the fixed top bar and, below 992px,
-  `scroll-padding-bottom` for the bottom bar and the save bar, so a focused field is never hidden behind them (RA-6).
+- **Scroll padding:** `html` has `scroll-padding-top` for the fixed header and `scroll-padding-bottom` for the sticky save
+  bar, so a focused field is never hidden behind them (RA-6).
 - One `h1` per page, from `gp_page_header()` (the login page has its own); card and tab panel titles are `h2` (RA-14).
   Landmarks: `header`, `nav` (labelled), `main`; sub-pages add the breadcrumb `nav` (NAV-5).
 - Every table header cell has a name (the actions column is "Actions", visually hidden where it would only repeat the

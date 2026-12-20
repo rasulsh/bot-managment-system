@@ -384,10 +384,10 @@ function gp_empty_state($title, $text = '', $action_html = '', $icon = 'bi-inbox
 }
 
 // A breadcrumb trail above the h1 of a sub-page. $items: list of array(label, href); the last item is the current page (no link,
-// aria-current). Returns '' for fewer than two items.
-function gp_breadcrumbs(array $items) {
+// aria-current). Returns '' for fewer than two items. $cls: an extra class (gp-crumbs-phone: the copy shown only on a phone, below).
+function gp_breadcrumbs(array $items, $cls = '') {
 	if (count($items) < 2) { return ''; }
-	$h = '<nav class="gp-crumbs" aria-label="' . gp_e(gp_t('crumbs_label')) . '"><ol class="breadcrumb">';
+	$h = '<nav class="gp-crumbs' . ($cls !== '' ? ' ' . gp_e($cls) : '') . '" aria-label="' . gp_e(gp_t('crumbs_label')) . '"><ol class="breadcrumb">';
 	$last = count($items) - 1;
 	foreach (array_values($items) as $i => $it) {
 		$label = (string)($it[0] ?? '');
@@ -405,10 +405,13 @@ function gp_breadcrumbs(array $items) {
 //   row under the title, e.g. the message of a header action), about (plain text) / about_html (markup): the collapsed explanation,
 //   id, class
 function gp_page_header($title, array $opt = array()) {
-	// Inside the panel's layout the trail goes to the header's breadcrumb (layout.php); a page drawn alone keeps it above its title.
-	if (!empty($opt['crumbs']) && !empty($GLOBALS['gp_crumbs_in_header']) && count($opt['crumbs']) >= 2) { $GLOBALS['gp_page_crumbs'] = $opt['crumbs']; }
+	// Inside the panel's layout the trail goes to the header's breadcrumb (layout.php); a page drawn alone keeps it above its title. The
+	// header has no room for it on a phone (below 576 px), so there the same trail is drawn above the title instead (gp-crumbs-phone,
+	// hidden from 576 px; the header's copy is hidden below it): one trail at a time, on every width.
+	$in_header = !empty($opt['crumbs']) && !empty($GLOBALS['gp_crumbs_in_header']) && count($opt['crumbs']) >= 2;
+	if ($in_header) { $GLOBALS['gp_page_crumbs'] = $opt['crumbs']; }
 	$h = '<header class="gp-phead mb-4' . (!empty($opt['class']) ? ' ' . gp_e($opt['class']) : '') . '"' . (!empty($opt['id']) ? ' id="' . gp_e($opt['id']) . '"' : '') . ' data-page-header>'
-		. (!empty($opt['crumbs']) && empty($GLOBALS['gp_crumbs_in_header']) ? gp_breadcrumbs($opt['crumbs']) : '')
+		. (!empty($opt['crumbs']) ? gp_breadcrumbs($opt['crumbs'], $in_header ? 'gp-crumbs-phone' : '') : '')
 		. '<div class="gp-phead-row d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3">'
 		. '<div class="gp-phead-text"><h1 class="gp-page-title h3 mb-0">' . gp_e($title) . '</h1>';
 	// A long subtitle (over 120 characters, ui-audit "content above the fold", 2026.12.17): its first sentence stays under the title as

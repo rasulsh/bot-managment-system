@@ -4046,7 +4046,8 @@ t_ok('main chart: inline SVG with three Y ticks, the unit, a distinct-address li
 	&& stripos($dv_svg, '<script') === false && stripos($dv_svg, 'http') === false && strpos($dv_svg, 'href') === false);
 t_ok('main chart: the 7 d view labels days, an empty bucket list draws nothing, two charts on one page do not share an id', strpos(gp_dash_main_chart($dv_hours, true, 'x2'), 'id="dch-h-x2"') !== false && gp_dash_main_chart(array(), false, 'x3') === '' && strpos($dv_svg, 'dch-h-x2') === false);
 t_ok('main chart and legend: the six outcome colours are the shared chart tokens (light and dark values), the legend names every series including the address line', preg_match_all('/--gp-chart-(ok|warn|info|bad|accent|neutral)/', gp_dash_legend() . $dv_svg) >= 6 && strpos(gp_dash_legend(), 'Distinct addresses') !== false && strpos(gp_dash_legend(), 'Test mode') !== false
-	&& strpos(file_get_contents(__DIR__ . '/../panel/assets/app.src.css'), '--gp-chart-neutral: 148 163 184') !== false);
+	&& strpos(file_get_contents(__DIR__ . '/../panel/assets/app.src.css'), '--gp-chart-neutral: 113 113 122') !== false && strpos(file_get_contents(__DIR__ . '/../panel/assets/app.src.css'), '--gp-chart-neutral: 161 161 170') !== false
+	&& strpos(file_get_contents(__DIR__ . '/../panel/assets/app.src.css'), '--gp-chart-ok: 22 163 74') !== false);
 t_ok('sparkline: a polyline with a label, nothing for fewer than two points', strpos(gp_dash_spark(array(1, 3, 2), 'ok', 'Requests'), '<polyline') !== false && strpos(gp_dash_spark(array(1, 3, 2), 'ok', 'Requests'), 'aria-label="Requests: 1 - 2"') !== false && gp_dash_spark(array(5), 'ok', 'x') === '');
 t_ok('outcome mix bar: widths add up, the words are in the title, an empty row draws no segment', strpos(gp_dash_mixbar(array('k', 10, 5, 3, 1, 1, 0)), 'width:50.00%') !== false && strpos(gp_dash_mixbar(array('k', 10, 5, 3, 1, 1, 0)), 'Blocked 1') !== false && strpos(gp_dash_mixbar(array('k', 0, 0, 0, 0, 0, 0)), '<span style') === false);
 t_ok('ready-to-enforce hint: no hits, too few, many valid-token hits, ready',
@@ -7016,6 +7017,14 @@ t_ok('gp_page_header: breadcrumbs, one escaped h1, the purpose line, the actions
 	substr_count($p1h, '<h1') === 1 && strpos($p1h, '<h1 class="gp-page-title h3 mb-0">T&lt;</h1>') !== false && strpos($p1h, '<p class="gp-page-sub text-muted mb-0">S</p>') !== false
 	&& strpos($p1h, '<div class="gp-phead-act d-flex flex-wrap gap-2 flex-shrink-0"><b>A</b></div>') !== false && strpos($p1h, 'gp-crumbs') !== false && strpos($p1h, 'gp-crumbs') < strpos($p1h, '<h1')
 	&& substr($p1h, -strlen('</header><!--gp-after-header-->')) === '</header><!--gp-after-header-->');
+// 2026.12.17 (Metis): inside the layout the trail goes to the header; the page header keeps a copy for a phone only (gp-crumbs-phone).
+$GLOBALS['gp_crumbs_in_header'] = true; $GLOBALS['gp_page_crumbs'] = array();
+$p1hh = gp_page_header('T', array('crumbs' => array(array('A', 'a'), array('B', ''))));
+$p1hc = $GLOBALS['gp_page_crumbs'];
+$GLOBALS['gp_crumbs_in_header'] = false; $GLOBALS['gp_page_crumbs'] = array();
+t_ok('gp_page_header in the layout: the trail is handed to the header breadcrumb, and drawn above the title only as the phone copy (gp-crumbs-phone, hidden from 576 px)',
+	count($p1hc) === 2 && $p1hc[0][0] === 'A' && strpos($p1hh, '<nav class="gp-crumbs gp-crumbs-phone" aria-label="') !== false && substr_count($p1hh, 'gp-crumbs') === 2
+	&& strpos((string)file_get_contents(__DIR__ . '/../panel/assets/app.src.css'), '@media (min-width: 576px) { .gp-crumbs-phone { display: none; } }') !== false);
 // The layout puts the role banner right after the page header (ui-audit UX-14), and a page that is not there is a 404 inside the layout.
 $lay_view = function ($role, $route, $file) {
 	$view_file = $file; $user = 'tester'; $flash = array();

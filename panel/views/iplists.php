@@ -112,7 +112,7 @@ $visible = gp_sort_rows($visible, array(
 			<td class="gp-mono gp-num" data-label="<?= gp_e(gp_t('ipl_c_addr')) ?>"><?= $c ? gp_e(gp_num((int)$c['addresses'])) . ($c['v6'] ? ' + ' . gp_e(gp_num((int)$c['v6'])) . ' IPv6' : '') : '—' ?></td>
 			<td class="gp-mono gp-num" data-label="<?= gp_e(gp_t('rules_c_hits')) ?>"><?= $h ? gp_e(gp_num((int)($h['h24'] ?? 0)) . ' / ' . gp_num((int)($h['d7'] ?? 0))) : '—' ?></td>
 			<td class="gp-mono" data-label="<?= gp_e(gp_t('rules_c_last')) ?>"><?= !empty($h['last']) ? gp_e(gp_age((int)$h['last'])) . ' ' . gp_e(gp_t('ago')) : '—' ?></td>
-			<td class="gp-td-act">
+			<td class="gp-td-act gp-td-act-wrap">
 				<a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" href="index.php?r=iplists&amp;edit=<?= gp_u($r['id']) ?>#ipl-editor" aria-label="<?= gp_e(gp_t($can_edit ? 'rules_edit' : 'rules_view') . ': ' . $r['name']) ?>"><?= gp_e(gp_t($can_edit ? 'rules_edit' : 'rules_view')) ?></a>
 				<a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" href="index.php?r=iplists&amp;list=<?= gp_u($r['id']) ?>#ipl-entries" aria-label="<?= gp_e(gp_t('ipl_entries') . ': ' . $r['name']) ?>"><?= gp_e(gp_t('ipl_entries')) ?></a>
 				<a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" href="index.php?r=iplists&amp;export=<?= gp_u($r['id']) ?>" aria-label="<?= gp_e(gp_t('ipl_export') . ': ' . $r['name']) ?>"><?= gp_e(gp_t('ipl_export')) ?></a>

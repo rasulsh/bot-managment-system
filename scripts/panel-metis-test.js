@@ -5,9 +5,9 @@
 //
 // Every page of the menu, its sub-pages, the 404 page and the sign-in page, at 1440 and 390 px, in the light and the dark theme
 // (the stored choice) and once in Auto (following the system), are opened in Chromium. For each view:
-//   - the page answers 200 (the unknown route 404) and is drawn in the Metis layout: the fixed top bar (header.admin-header), the
-//     sidebar (nav.admin-sidebar#gp-sidebar, beside the content from 992 px, a slide-in panel opened by the menu button below),
-//     main.admin-main#main, and the two stylesheets in order (assets/metis/metis.css, then assets/app.css), both versioned (a page that
+//   - the page answers 200 and is drawn in the Metis layout: the fixed top bar (header.admin-header), the sidebar
+//     (aside.admin-sidebar#gp-sidebar, beside the content from 992 px, an off-canvas panel opened by the menu button below; no bottom
+//     bar), main.admin-main#main; the unknown route answers 404 with the Metis error page (.error-layout, no sidebar); the two stylesheets in order (assets/metis/metis.css, then assets/app.css), both versioned (a page that
 //     shows a country flag adds assets/flags.css after them);
 //   - html[data-bs-theme] is the chosen theme (Bootstrap's dark mode), and Auto follows the system setting;
 //   - Inter and, where an icon is drawn, the icon font are loaded from the panel; Vazirmatn is used for Arabic script only;
@@ -79,14 +79,14 @@ const layoutProbe = () => {
 	const q = (s) => document.querySelector(s);
 	const cs = (el) => el ? getComputedStyle(el) : null;
 	const links = Array.from(document.querySelectorAll('link[rel=stylesheet]:not([data-flags])')).map((l) => l.getAttribute('href'));   // a page with a country flag adds the flag sheet
-	const side = q('nav.admin-sidebar#gp-sidebar'), head = q('header.admin-header'), main = q('main#main'), menu = q('[data-gp-sidebar-toggle]');
+	const side = q('aside.admin-sidebar#gp-sidebar'), head = q('header.admin-header'), main = q('main#main'), menu = q('[data-gp-sidebar-toggle]');
 	return {
 		theme: document.documentElement.getAttribute('data-bs-theme'), links,
 		body: document.body.className, head: !!head, headFixed: head ? cs(head).position === 'fixed' : false,
 		side: !!side, sideShown: side ? cs(side).display !== 'none' && side.getBoundingClientRect().width > 0 && side.getBoundingClientRect().left >= 0 : false,
 		mainCls: main ? main.className : '', mainLeft: main ? Math.round(main.getBoundingClientRect().left) : -1,
 		sideW: side ? Math.round(side.getBoundingClientRect().width) : 0, menuShown: !!menu && !menu.hidden && cs(menu).display !== 'none',
-		bar: !!q('.gp-bottomnav') && cs(q('.gp-bottomnav')).display !== 'none',
+		bar: !!q('.gp-bottomnav, .gp-bottom, [data-bar-item], [data-more-item]'), err: !!q('.error-layout'),
 		icons: !!q('.bi'), font: cs(document.body).fontFamily, over: document.documentElement.scrollWidth - window.innerWidth,
 		csp: (window.__gpCsp || []).slice(0, 5),
 	};
@@ -124,8 +124,8 @@ const fontProbe = async () => {
 			const lr = await page.goto(ROOT + '?r=login');
 			const lp = await page.evaluate(layoutProbe);
 			const lhtml = await page.content();
-			check(tag + ' login: 200, the Metis sign-in card (.gp-login-card.card, auth-form), the two stylesheets in order and versioned, data-bs-theme=' + theme,
-				lr.status() === 200 && (await page.locator('.gp-login-card.card .auth-form input[name=username]').count()) === 1 && lp.theme === theme
+			check(tag + ' login: 200, the Metis sign-in page (.auth-layout, .auth-body.gp-login-card, auth-form), the two stylesheets in order and versioned, data-bs-theme=' + theme,
+				lr.status() === 200 && (await page.locator('.auth-layout .auth-body.gp-login-card .auth-form input[name=username]').count()) === 1 && lp.theme === theme
 				&& lp.links.length === 2 && /^assets\/metis\/metis\.css\?v=/.test(lp.links[0]) && /^assets\/app\.css\?v=/.test(lp.links[1]) && lp.over <= 1, JSON.stringify(lp));
 			check(tag + ' login: no outside resource in the page', outsideRefs(lhtml).length === 0, outsideRefs(lhtml).join(', '));
 			await login(page, USER, PASS);
@@ -137,9 +137,14 @@ const fontProbe = async () => {
 				const html = await page.content();
 				const want = p === 'no-such-page' ? 404 : 200;
 				const wide = v.w >= 992;
-				check(tag + ' ' + p + ': answers ' + want + ' in the Metis layout (fixed admin-header, admin-sidebar ' + (wide ? 'beside the content' : 'closed, opened by the menu button') + ', admin-main), data-bs-theme=' + theme,
-					resp.status() === want && /\badmin-layout\b/.test(lo.body) && /\bgp-signed-in\b/.test(lo.body) && lo.head && lo.headFixed && lo.side && /\badmin-main\b/.test(lo.mainCls) && lo.theme === theme
-					&& (wide ? lo.sideShown && lo.mainLeft >= lo.sideW - 1 && !lo.menuShown && !lo.bar : !lo.sideShown && lo.menuShown && lo.bar) && lo.over <= 1, JSON.stringify(lo));
+				if (want === 404) {
+					check(tag + ' ' + p + ': answers 404 with the Metis error page (.error-layout, main.error-body#main, no sidebar, no bottom bar), data-bs-theme=' + theme,
+						resp.status() === 404 && /\badmin-layout\b/.test(lo.body) && lo.err && !lo.side && !lo.head && !lo.bar && /\berror-body\b/.test(lo.mainCls) && lo.theme === theme && lo.over <= 1, JSON.stringify(lo));
+				} else {
+					check(tag + ' ' + p + ': answers 200 in the Metis layout (fixed admin-header with the menu button, admin-sidebar ' + (wide ? 'beside the content (the button folds it to icons)' : 'off-canvas, opened by the menu button') + ', admin-main, no bottom bar), data-bs-theme=' + theme,
+						resp.status() === want && /\badmin-layout\b/.test(lo.body) && /\bgp-signed-in\b/.test(lo.body) && lo.head && lo.headFixed && lo.side && !lo.err && /\badmin-main\b/.test(lo.mainCls) && lo.theme === theme
+						&& !lo.bar && lo.menuShown && (wide ? lo.sideShown && lo.mainLeft >= lo.sideW - 1 : !lo.sideShown) && lo.over <= 1, JSON.stringify(lo));
+				}
 				check(tag + ' ' + p + ': the Metis stylesheet then app.css, both versioned; Inter loaded' + (lo.icons ? ', the icon font loaded' : '') + '; Vazirmatn for Arabic script only',
 					lo.links.length === 2 && /^assets\/metis\/metis\.css\?v=[^"]+-[0-9a-f]{8}$/.test(lo.links[0]) && /^assets\/app\.css\?v=[^"]+-[0-9a-f]{8}$/.test(lo.links[1])
 					&& fo.inter && fo.icons && fo.vazAr && fo.vazLatin === 0 && /^"?Vazirmatn"?, "?Inter"?/.test(lo.font), JSON.stringify(fo) + ' ' + lo.font);
@@ -150,10 +155,12 @@ const fontProbe = async () => {
 			if (v.w < 992) {
 				await page.goto(ROOT + '?r=dashboard');
 				await page.click('[data-gp-sidebar-toggle]');
-				const open = await page.evaluate(() => { const s = document.getElementById('gp-sidebar'); return { shown: getComputedStyle(s).display !== 'none' && s.getBoundingClientRect().left >= 0, cls: s.className, exp: document.querySelector('[data-gp-sidebar-toggle]').getAttribute('aria-expanded') }; });
+				await page.waitForTimeout(400);   // the slide-in transition (.3 s)
+				const open = await page.evaluate(() => { const s = document.getElementById('gp-sidebar'); return { shown: s.classList.contains('show') && s.getBoundingClientRect().left >= 0, cls: s.className, exp: document.querySelector('[data-gp-sidebar-toggle]').getAttribute('aria-expanded') }; });
 				await page.keyboard.press('Escape');
-				const shut = await page.evaluate(() => getComputedStyle(document.getElementById('gp-sidebar')).display === 'none');
-				check(tag + ' phone menu: the menu button opens the sidebar (aria-expanded=true) and Escape closes it', open.shown && open.exp === 'true' && shut, JSON.stringify(open));
+				await page.waitForTimeout(400);
+				const shut = await page.evaluate(() => { const s = document.getElementById('gp-sidebar'); return !s.classList.contains('show') && s.getBoundingClientRect().right <= 0; });
+				check(tag + ' phone menu: the menu button opens the off-canvas sidebar (aria-expanded=true) and Escape closes it', open.shown && open.exp === 'true' && shut, JSON.stringify(open));
 			}
 			check(tag + ': every request went to the panel itself (no CDN, no Google Fonts, nothing third-party)', st.foreign.length === 0, st.foreign.slice(0, 5).join(' '));
 			check(tag + ': no failed request', st.failed.length === 0, st.failed.slice(0, 5).join(' '));
@@ -175,8 +182,25 @@ const fontProbe = async () => {
 		await page.waitForTimeout(100);
 		const a2 = await page.evaluate(() => document.documentElement.getAttribute('data-bs-theme'));
 		check('Auto: with no stored choice the page follows the system (dark, then light when the system changes), Auto is the pressed button', a1[0] === 'dark' && a1[1] === false && a1[2] === 'true' && a2 === 'light', JSON.stringify([a1, a2]));
+		// The desktop menu button folds the sidebar to its icons (Metis .sidebar-collapsed), remembered in this browser (gp_sidebar=mini)
+		// and applied again on the next page; a second press unfolds it.
+		await page.click('header [data-gp-sidebar-toggle]');
+		await page.waitForTimeout(400);
+		const f1 = await page.evaluate(() => ({ cls: document.getElementById('admin-wrapper').classList.contains('sidebar-collapsed'), w: Math.round(document.getElementById('gp-sidebar').getBoundingClientRect().width),
+			saved: localStorage.getItem('gp_sidebar'), exp: document.querySelector('[data-gp-sidebar-toggle]').getAttribute('aria-expanded'), labels: Array.from(document.querySelectorAll('#gp-sidebar .gp-nav-label')).filter((l) => l.getClientRects().length && getComputedStyle(l).display !== 'none').length }));
+		await page.goto(ROOT + '?r=rules');
+		const f2 = await page.evaluate(() => document.getElementById('admin-wrapper').classList.contains('sidebar-collapsed'));
+		await page.click('header [data-gp-sidebar-toggle]');
+		await page.waitForTimeout(400);
+		const f3 = await page.evaluate(() => ({ cls: document.getElementById('admin-wrapper').classList.contains('sidebar-collapsed'), w: Math.round(document.getElementById('gp-sidebar').getBoundingClientRect().width), saved: localStorage.getItem('gp_sidebar') }));
+		check('desktop menu button: folds the sidebar to icons (narrow, no labels, gp_sidebar=mini, aria-expanded=false), kept on the next page, unfolded by a second press',
+			f1.cls && f1.w <= 90 && f1.labels === 0 && f1.saved === 'mini' && f1.exp === 'false' && f2 && !f3.cls && f3.w >= 200 && f3.saved === null, JSON.stringify([f1, f2, f3]));
+		await page.goto(ROOT + '?r=dashboard');
+		// The switch is a menu in the header (Metis): open it, then pick.
+		await page.click('header details.gp-theme > summary');
 		await page.click('[data-theme-set=dark]');
 		const a3 = await page.evaluate(() => [document.documentElement.getAttribute('data-bs-theme'), localStorage.getItem('gp_theme')]);
+		await page.click('header details.gp-theme > summary');
 		await page.click('[data-theme-set=system]');
 		const a4 = await page.evaluate(() => [document.documentElement.getAttribute('data-bs-theme'), localStorage.getItem('gp_theme')]);
 		check('theme switch: Dark is stored as gp_theme=dark and applied at once; Auto removes the stored choice and follows the system again', a3[0] === 'dark' && a3[1] === 'dark' && a4[0] === 'light' && a4[1] === null, JSON.stringify([a3, a4]));
@@ -211,11 +235,11 @@ const fontProbe = async () => {
 				&& (await page.evaluate(() => document.body.getAttribute('data-readonly'))) === '1' && (await page.locator('[data-role-banner], [data-demo-banner]').count()) === 1, JSON.stringify(lo));
 		}
 		if (u === OP_USER) {
-			// A page this role may not open: 403, the "not allowed" page (views/forbidden.php) in the same layout, with its way back.
+			// A page this role may not open: 403, the "not allowed" page (views/forbidden.php), the Metis error page, with its way back.
 			const resp = await page.goto(ROOT + '?r=config_file');
 			const lo = await page.evaluate(layoutProbe);
 			const back = await page.locator('main a[href="index.php?r=dashboard"]').count();
-			check(u + ' config_file: 403, the "not allowed" page in the Metis layout with a link to the Dashboard', resp.status() === 403 && /\badmin-layout\b/.test(lo.body) && lo.sideShown && back >= 1, JSON.stringify(lo));
+			check(u + ' config_file: 403, the "not allowed" page as the Metis error page with a link to the Dashboard', resp.status() === 403 && /\badmin-layout\b/.test(lo.body) && lo.err && !lo.side && back >= 1, JSON.stringify(lo));
 		}
 		check(u + ': nothing fetched from outside, no failed request, no console error', !st.foreign.length && !st.failed.length && !st.errors.length, st.foreign.concat(st.failed, st.errors).slice(0, 5).join(' | '));
 		await ctx.close();
