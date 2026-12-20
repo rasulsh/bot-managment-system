@@ -1333,3 +1333,7 @@ main:focus { outline: none; }
 .gp-lx-error[hidden] { display: none; }
 .gp-lx > .gp-logs-nav { margin: 0; }
 .gp-lx > .gp-logs-nav:empty, .gp-lx > [data-lx="partial"]:empty { display: none; }
+/* Health and tasks, the index card: a value may be a long path or version line without a space; it wraps instead of widening the page. */
+.gp-lx-card .gp-stat-row { align-items: baseline; }
+.gp-lx-card .gp-stat-val { min-width: 0; text-align: end; overflow-wrap: anywhere; }
+.gp-lx-card code { overflow-wrap: anywhere; }

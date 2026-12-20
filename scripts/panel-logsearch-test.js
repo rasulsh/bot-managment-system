@@ -18,7 +18,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  [' + PHASE + '
 const shot = async (page, name) => { if (SHOTS) { await page.screenshot({ path: SHOTS + '/logsearch-' + name + '.png', fullPage: true }); } };
 
 const login = async (browser, who, opt) => {
-	const ctx = await browser.newContext(Object.assign({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1, acceptDownloads: true }, opt || {}));
+	const ctx = await browser.newContext(Object.assign({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: SHOTS ? 2 : 1, acceptDownloads: true }, opt || {}));
 	const page = await ctx.newPage();
 	page.on('pageerror', (e) => { failed++; console.log('FAIL  [' + PHASE + '] a script error on ' + page.url() + ': ' + e.message); });
 	await page.goto(ROOT + '?r=login');
@@ -40,6 +40,16 @@ const submitFilter = async (page, field, value) => {
 	await waitIdle(page);
 };
 
+// How far a page scrolls sideways at a phone width (0 = it fits). The viewport is put back after.
+const sideways = async (page, width, url) => {
+	const vp = page.viewportSize();
+	await page.setViewportSize({ width, height: 800 });
+	await page.goto(ROOT + url);
+	const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+	await page.setViewportSize(vp);
+	return over;
+};
+
 (async () => {
 	const browser = await chromium.launch();
 	try {
@@ -54,6 +64,8 @@ const submitFilter = async (page, field, value) => {
 			await page.goto(ROOT + '?r=jobs');
 			check('Health and tasks: the index card says "Not built yet"', await page.locator('#jobs-logindex[data-lx-card="missing"]').count() === 1);
 			await shot(page, 'fallback-jobs');
+			const ow = await sideways(page, 360, '?r=jobs');
+			check('Health and tasks at 360 px, card "Not built yet" (the long file path wraps): no sideways scroll', ow <= 1, ow);
 			await ctx.close();
 			const anon = await browser.newContext();
 			const u = await apiGet(anon);
@@ -82,6 +94,9 @@ const submitFilter = async (page, field, value) => {
 				&& /SQLite \d/.test(await page.locator('#jobs-logindex').textContent()));
 			check('...older retained days missing: said so', await page.locator('[data-lx="card-missing"]').count() === 1);
 			await shot(page, 'coverage-jobs');
+			const oc = await sideways(page, 360, '?r=jobs');
+			check('...at 360 px, in index mode with the missing days and the buttons: no sideways scroll', oc <= 1, oc);
+			await page.goto(ROOT + '?r=jobs');
 			await Promise.all([page.waitForNavigation(), page.click('[data-lx="card-backfill-btn"]')]);
 			check('the admin\'s "Build for all retained days": a message in the card, the request shown until the job takes it',
 				/Requested/.test(await page.locator('#jobs-logindex .gp-msg').textContent()) && /Requested/.test(await page.locator('[data-lx="card-backfill"]').textContent()));

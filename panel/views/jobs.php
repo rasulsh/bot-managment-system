@@ -106,7 +106,7 @@ $cron_lines = isset($cron_lines) && is_array($cron_lines) ? $cron_lines : array(
 	$lrun = ($lbf['state'] ?? '') === 'running';
 	$lpct = (int)($lbf['bytes_total'] ?? 0) > 0 ? min(100, (int)floor(100 * (int)($lbf['bytes_done'] ?? 0) / (int)$lbf['bytes_total'])) : 0;
 	$lrow = function ($k, $v, $attr = '') { return '<div class="gp-stat-row"' . $attr . '><span class="gp-stat-key">' . gp_e($k) . '</span><span class="gp-stat-val">' . $v . '</span></div>'; }; ?>
-<section class="gp-card" id="jobs-logindex" aria-labelledby="jobs-logindex-h" data-lx-card="<?= gp_e($lmode) ?>">
+<section class="gp-card gp-lx-card" id="jobs-logindex" aria-labelledby="jobs-logindex-h" data-lx-card="<?= gp_e($lmode) ?>">
 	<h2 class="gp-card-title" id="jobs-logindex-h"><?= gp_e(gp_t('lx_card_title')) ?></h2>
 	<?= gp_msg('jobs-logindex') ?>
 	<p class="gp-help"><?= gp_e(gp_t('lx_card_help')) ?><?= gp_tip('lx_card') ?></p>
