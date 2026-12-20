@@ -39,7 +39,11 @@ printf '# a copy inside the ZIP\nstale-in-zip,0\n' > "$GT"
 python3 "$ROOT/scripts/update-fixture.py" "$INST" "$WORK" 2026.02.02 2026.03.03
 rm -f "$GT"
 
-"$PHP_BIN" -S "127.0.0.1:$PORT" -t "$INST" >"$WORK/php.log" 2>&1 &
+# The upload limits of a host that can take any release ZIP the updater accepts (production: "Largest upload: 30.0 MB"), for this PHP
+# process only, as in update-prev-e2e.sh. The fixture ZIPs pack the whole tree, so they are as large as a release ZIP; over 2 MB is a soft
+# warning, never a failure (CLAUDE.md), and PHP's default upload_max_filesize (2M) would make this test about the test machine's php.ini
+# (the upload is dropped before the panel sees it), not about the updater. Since 2026.12.15: the fixture had reached 2,102,663 bytes.
+"$PHP_BIN" -d upload_max_filesize=32M -d post_max_size=32M -S "127.0.0.1:$PORT" -t "$INST" >"$WORK/php.log" 2>&1 &
 PID=$!
 for _ in $(seq 1 50); do curl -s -o /dev/null "http://127.0.0.1:$PORT/panel/index.php" 2>/dev/null && break; sleep 0.1; done
 URL="http://127.0.0.1:$PORT/panel/index.php"

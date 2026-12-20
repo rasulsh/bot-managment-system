@@ -170,6 +170,9 @@ if bash "$REPO/scripts/update-prev-e2e.sh" --print-prev >/dev/null 2>&1; then
 else
 	echo "SKIP  update-prev-e2e.sh with a 3 MB ZIP: no earlier release in the git history (git fetch --unshallow)"
 fi
+# update-e2e.sh uploads fixture ZIPs of the whole tree (as large as a release ZIP): its PHP server takes the same limits (2026.12.15).
+ok "update-e2e.sh: its PHP server is started with upload_max_filesize = post_max_size = 32M too (that process only)" \
+	"$(yes_if grep -q -- '-d upload_max_filesize=32M -d post_max_size=32M -S ' "$REPO/scripts/update-e2e.sh")"
 
 echo
 echo "PASS $PASS  FAIL $FAIL"
