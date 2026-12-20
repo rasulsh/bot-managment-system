@@ -1110,7 +1110,7 @@ Code: `panel/users.php` (the user store), `panel/acl.php` (the permission map), 
   Deny by default: a route that is not in the map, or a POST action that is not listed, needs `admin`. A denial is HTTP 403 plus an `acl_denied` audit line.
   Hiding a button is only courtesy (read-only roles get their forms disabled by a few lines of JavaScript); the server decides. A test reads every `case` of the
   router and fails when a route has no explicit entry.
-- **Decision table.** Operator: all GET pages except `config_file`, `update`, `users`; **no POST** except `logout`, its own password and its own saved filters (`account`, `do=filters`). The pure-read helpers stay
+- **Decision table.** Operator: all GET pages except `config_file`, `update`, `users` and `export` (System -> Export, 2026.12.16: the file carries every setting and report); **no POST** except `logout`, its own password and its own saved filters (`account`, `do=filters`). The pure-read helpers stay
   open to the operator because they are GETs (log CSV export and share links, the rule, GeoIP and IP-list lookup boxes, the IP-list export, the CAPTCHA sample
   image, job detail); everything that writes is a POST and is admin only (settings, rules, lists, GeoIP upload / compile / rollback, overrides, kill switch, jobs,
   mark seen, *Check again*, replay, quick block, Update). Demo: `dashboard` (the data-minimised view) and `account`. Full table: `docs/09-ADMIN-PANEL.md`.
@@ -1214,6 +1214,7 @@ overrides); `test-all.sh` ends by checking that `git status --porcelain` and the
 | `node scripts/browser-test.js chromium` (or `firefox`) | Node, Playwright, browsers | Real-browser challenge over http/https |
 | `bash scripts/panel-layout-test.sh` | Node, Playwright, Chromium | Panel layout at 1600 and 390 px, then `scripts/panel-ux-test.js` (the phone menu at 390 and 360 px, tap targets, flags, exclusions, the Logs pager, the IP list editor) |
 | `php scripts/logpage-selftest.php` | PHP | The Logs pager on a multi-megabyte day and a `.gz` day: Older / Newer chains with no gap or repeat, jump, First / Last, page sizes, filters, exclusions |
+| `php scripts/export-selftest.php` | PHP | System -> Export on a test install with planted secrets: valid JSON with every top-level key, no secret value whole or in part, masked file without the install's addresses or device ids (unmasked file with them), masking by field (a User-Agent such as Chrome/130.0.0.1 unchanged, the visitor's address and an address in a rule note masked), the 7-day window, the Change history line, admin-only route |
 | `bash scripts/panel-smoke.sh <url> <panel> <user> <password>` | `curl` (and Node + Playwright for the layout part) | Login, settings, overrides, kill switch, **every page per role (admin, operator, demo)**, session end on disable; throw-away install only |
 | `bash scripts/update-web-e2e.sh <url> <panel> <install-dir> <password>` | `curl`, Python 3, PHP; a **real** web server | The update flow through the real `.htaccess` rules (`recover.php` reachable, in-panel check, automatic rollback, shell check); run by the CI `webservers` job on Apache and OpenLiteSpeed |
 | `bash scripts/update-e2e.sh` | PHP, Python 3, `curl` | The in-panel updater over HTTP: upload, review, apply, health check, token, rollback, automatic rollback |

@@ -23,9 +23,9 @@ const ORIGIN = new URL(BASE).origin;
 const VIEWS = [{ name: 'phone390', width: 390, height: 844, phone: true }, { name: 'phone360', width: 360, height: 740, phone: true }, { name: 'desktop', width: 1600, height: 1000, phone: false }];
 // The menu in seven groups (2026.11.50, Round 8 P1, decision D6; fixed from now on). "exempt" is the Never-check list (a link to a
 // Settings section). GeoIP moved to Protection; Settings and People are groups of their own.
-const MENU = ['dashboard', 'live', 'logs', 'identity', 'rules', 'iplists', 'overrides', 'exempt', 'geo', 'models', 'replay', 'labels', 'settings', 'config_file', 'jobs', 'update', 'audit', 'users', 'account'];
+const MENU = ['dashboard', 'live', 'logs', 'identity', 'rules', 'iplists', 'overrides', 'exempt', 'geo', 'models', 'replay', 'labels', 'settings', 'config_file', 'jobs', 'update', 'audit', 'export', 'users', 'account'];
 const GROUPS = ['Overview', 'Traffic', 'Protection', 'Learning', 'Settings', 'System', 'People'];
-const PAGES = ['dashboard', 'logs', 'live&minutes=60', 'identity&id=203.0.113.5', 'overrides', 'rules', 'rules&new=1', 'geo', 'iplists', 'iplists&edit=hosting-ranges', 'iplists&list=hosting-ranges', 'replay', 'models', 'labels', 'settings', 'config_file', 'jobs', 'audit', 'update', 'users', 'account'];
+const PAGES = ['dashboard', 'logs', 'live&minutes=60', 'identity&id=203.0.113.5', 'overrides', 'rules', 'rules&new=1', 'geo', 'iplists', 'iplists&edit=hosting-ranges', 'iplists&list=hosting-ranges', 'replay', 'models', 'labels', 'settings', 'config_file', 'jobs', 'audit', 'export', 'update', 'users', 'account'];
 let failed = 0;
 // 2026.11.54 (ui-roadmap D5): a Request log row's Details panel is fetched when its button is pressed. This presses the first n buttons
 // and waits until every panel has its content (or the "missing" note); it returns how many were opened, -1 on a timeout.

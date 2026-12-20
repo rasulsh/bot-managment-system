@@ -35,6 +35,7 @@ if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 //   config_file  admin     admin   (raw overlay editor)
 //   update       admin     admin
 //   users        admin     admin
+//   export       admin     admin   (System -> Export: the page and the download, which carries every setting and the reports)
 //
 // Anything else: admin.
 
@@ -62,6 +63,7 @@ function gp_acl_map() {
 		'config_file' => array('GET' => 'admin',    'POST' => 'admin'),
 		'update'      => array('GET' => 'admin',    'POST' => 'admin'),
 		'users'       => array('GET' => 'admin',    'POST' => 'admin'),
+		'export'      => array('GET' => 'admin',    'POST' => 'admin'),
 	);
 }
 

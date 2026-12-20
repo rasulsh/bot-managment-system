@@ -92,6 +92,8 @@ jobs:
         run: php -d display_errors=1 -d error_reporting=-1 scripts/panel-selftest.php
       - name: Logs pager (byte-offset paging both ways, jump, First / Last, page sizes, filters, a compressed day)
         run: php -d display_errors=1 -d error_reporting=-1 scripts/logpage-selftest.php
+      - name: System -> Export (valid JSON, every top-level key, no secret of the install whole or in part, masked / unmasked addresses and device ids, admin only)
+        run: php -d display_errors=1 -d error_reporting=-1 scripts/export-selftest.php
       - name: reason-code docs are generated from the registry and up to date
         run: php scripts/gen-reason-docs.php --check
       - name: access rules end-to-end (block, challenge, log, monitor, precedence)
