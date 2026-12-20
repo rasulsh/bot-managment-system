@@ -29,22 +29,27 @@ $here = !empty($jump_on) ? array('t' => (string)$jump) : array('pos' => (int)($m
 		<?php endif; ?>
 		<span class="gp-sep">·</span> <?= gp_docs_link('14-REASON-CODES.md', '', 'logs_reason_docs') ?>
 <?php $logs_meta = ob_get_clean(); ?>
-<?= gp_page_header(gp_t('logs_title'), array('sub' => gp_t('logs_sub'), 'meta_html' => '<span class="gp-latin">' . $logs_meta . '</span>',
-	'after_html' => !empty($meta['gz']) ? '<p class="gp-note alert alert-secondary" data-logs="gz" role="status">' . gp_e(gp_t('logs_gz_note')) . '</p>' : '')) ?>
 <?php
 // 2026.12.18: which search this page is. The index search (panel/logsearch.php) is the Request log's default; this day view is what the page
-// falls back to when the index cannot be used (one line says why), and what an operator opens on purpose ("Day view").
+// falls back to when the index cannot be used, and what an operator opens on purpose ("Day view"). One compact line in the page header
+// says which and why (not a full alert box: the rows stay where the Metis layout puts them).
 $lxv = isset($lx) && is_array($lx) ? $lx : null;
-if ($lxv !== null):
-	$lx_all = gp_logs_qs(array_diff_key($f, array('date' => 1)));
-	if ($lxv['mode'] === 'index'): ?>
-<p class="gp-note alert alert-secondary" data-logs="lx-mode" data-lx-mode="day" role="status"><?= gp_e(gp_t('lx_day_note')) ?> <a class="gp-link" href="<?= gp_e($lx_all) ?>" data-logs="lx-all"><?= gp_e(gp_t('lx_day_back')) ?></a></p>
-	<?php else:
+$lx_line = '';
+if ($lxv !== null) {
+	if ($lxv['mode'] === 'index') {
+		$lx_all = gp_logs_qs(array_diff_key($f, array('date' => 1)));
+		$lx_line = '<p class="gp-lx-mode small mb-0" data-logs="lx-mode" data-lx-mode="day" role="status"><i class="bi bi-info-circle" aria-hidden="true"></i> '
+			. gp_e(gp_t('lx_day_note')) . ' <a class="gp-link" href="' . gp_e($lx_all) . '" data-logs="lx-all">' . gp_e(gp_t('lx_day_back')) . '</a></p>';
+	} else {
 		$lx_why = in_array($lxv['why'], array('off', 'no_driver', 'old_sqlite', 'missing', 'building', 'broken'), true) ? $lxv['why'] : 'missing';
-		$lx_msg = $lx_why === 'old_sqlite' ? sprintf(gp_t('lx_fb_old_sqlite'), GP_LX_MIN_SQLITE, (string)$lxv['sqlite']) : gp_t('lx_fb_' . $lx_why); ?>
-<p class="gp-note alert alert-secondary" data-logs="lx-mode" data-lx-mode="fallback" data-lx-why="<?= gp_e($lx_why) ?>" role="status"><?= gp_e($lx_msg) ?> <a class="gp-link" href="index.php?r=jobs#jobs-logindex"><?= gp_e(gp_t('lx_fb_where')) ?></a></p>
-	<?php endif;
-endif; ?>
+		$lx_msg = $lx_why === 'old_sqlite' ? sprintf(gp_t('lx_fb_old_sqlite'), GP_LX_MIN_SQLITE, (string)$lxv['sqlite']) : gp_t('lx_fb_' . $lx_why);
+		$lx_line = '<p class="gp-lx-mode small mb-0" data-logs="lx-mode" data-lx-mode="fallback" data-lx-why="' . gp_e($lx_why) . '" role="status"><i class="bi bi-info-circle" aria-hidden="true"></i> '
+			. gp_e($lx_msg) . ' <a class="gp-link" href="index.php?r=jobs#jobs-logindex">' . gp_e(gp_t('lx_fb_where')) . '</a></p>';
+	}
+}
+?>
+<?= gp_page_header(gp_t('logs_title'), array('sub' => gp_t('logs_sub'), 'meta_html' => '<span class="gp-latin">' . $logs_meta . '</span>',
+	'after_html' => $lx_line . (!empty($meta['gz']) ? '<p class="gp-note alert alert-secondary" data-logs="gz" role="status">' . gp_e(gp_t('logs_gz_note')) . '</p>' : ''))) ?>
 
 <?php
 // The filter bar (Round 8 P3): quick fields (time range, Action, Path, IP address, User-Agent, Query parameter), the rest under

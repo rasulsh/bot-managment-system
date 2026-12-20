@@ -1366,6 +1366,11 @@ main:focus { outline: none; }
  * The results are the day view's Metis table card (.gp-log-card): its header holds the status line (rows shown, the total, the time;
  * "Searching…" with Bootstrap's small spinner while a search runs, the rows below dimmed a little) and the line "Index up to HH:MM:SS",
  * its footer Load more. The rows span days, so the time cell carries the date on a line of its own and is a little wider. */
+/* The day view's one line that says why it is the day view (no index yet, switched off, no SQLite) or that it was opened on purpose:
+ * small text in the page header, not an alert box, so the rows start where they do without it. */
+.gp-lx-mode { margin-top: .5rem; color: var(--bs-secondary-color); }
+.gp-lx-mode > .bi { color: var(--bs-primary); }
+.gp-lx-mode + .gp-note { margin-top: .75rem; }
 .gp-log-date { display: block; white-space: nowrap; }
 .gp-log-list-ix .gp-log-line { grid-template-columns: 6.75rem 9.5rem minmax(0, 1.3fr) minmax(0, 1.2fr) 9rem 4.75rem 3.5rem 7rem; }
 .gp-log-list-ix .gp-log-sub:not(.gp-log-sub-detail) { padding-inline-start: 6.75rem; }
