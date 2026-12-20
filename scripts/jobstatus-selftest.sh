@@ -307,7 +307,7 @@ ok "a feed that fails (here: refused by the SSRF guard) makes the run failed, ex
 ok "...and the feed keeps its error and streak in lists/feeds.json (last good entries untouched)" "$(yes_if python3 -c 'import json,sys; f=json.load(open(sys.argv[1]))["feeds"][0]["st"]; sys.exit(0 if f["fail_streak"]==1 and "ssrf" in f["error"] else 1)' "$FD/lists/feeds.json")"
 unset GV_LISTS_DIR GV_OVERLAY GV_AUDIT
 
-echo "== the worker starts the Request log index job (2026.12.17): no crontab line of its own"
+echo "== the worker starts the Request log index job (2026.12.18): no crontab line of its own"
 LX="$WORK/lx"; mkdir -p "$LX/logs" "$LX/data"
 printf "<?php\nif (!defined('GV_BOOT')) { http_response_code(404); exit; }\n\$c = require '%s/scripts/config.dev.php';\n\$c['log_dir'] = '%s';\n\$c['panel_data_dir'] = '%s';\nreturn \$c;\n" "$ROOT" "$LX/logs" "$LX/data" > "$LX/config.php"
 TODAY="$(php -r 'echo date("Ymd");' 2>/dev/null || date +%Y%m%d)"

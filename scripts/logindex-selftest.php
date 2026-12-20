@@ -218,18 +218,20 @@ t_ok('rotation merge done (one multi-member archive): no row twice, the late row
 	&& (int)$db->val('SELECT count(*) FROM requests WHERE rid = ?', array($late[2]['rid'])) === 1);
 $ROWS = array_merge($ROWS, $late);
 
-// Backfill: the older (compressed) days, newest first, with progress; a small time budget makes it resumable.
+// Backfill: the older (compressed) days, newest first, with progress; a small time budget makes it resumable. The rows-per-second limit
+// makes the number of runs independent of the machine's speed: at 4 000 rows a second a batch is 800 lines, and the wait after the first
+// batch of a run (its rows are due 0.1 s later) reaches the end of the 0.05 s budget, so every run writes one batch (ten runs here).
 gp_lx_request_set('backfill', 'tester');
 $runs = 0; $prog = array();
 do {
-	$st = gp_lx_run(array('budget' => 0.05, 'throttle' => 100));
+	$st = gp_lx_run(array('budget' => 0.05, 'throttle' => 100, 'max_rps' => 4000));
 	$prog[] = $st['backfill'];
 	$runs++;
 } while (($st['backfill']['state'] ?? '') === 'running' && $runs < 200);
 $all_days = array($DAY0, $DAY1, $DAY2, $DAY3);
 $ref_all = ref_rows($all_days);
 t_ok('backfill (asked for on Health and tasks): every retained day is in the index, ' . $runs . ' runs of 0.05 s, resumed where each stopped', $st['backfill']['state'] === 'done'
-	&& $st['rows'] === count($ref_all) && (int)$db->val('SELECT count(*) FROM requests') === count($ref_all) && $runs > 2);
+	&& $st['rows'] === count($ref_all) && (int)$db->val('SELECT count(*) FROM requests') === count($ref_all) && $runs >= 5);
 t_ok('backfill: progress (days done of days total, rows, the user who asked) and scope_from at the oldest day', $prog[0]['days_total'] === 2 && $st['backfill']['days_done'] === 2
 	&& $st['backfill']['by'] === 'tester' && $st['backfill']['rows'] === 4500 && (string)gp_lx_meta($db, 'scope_from') === $DAY3);
 t_ok('backfill: the corrupt line of the older day is skipped and counted', (int)$db->val('SELECT bad FROM files WHERE day = ?', array($DAY2)) === 1);
@@ -513,11 +515,55 @@ t_ok('a corrupt database file: the Request log falls back (why broken) and the n
 $db->close();
 gp_lx_state(true);
 
-// The job's lock: a second writer at the same time does nothing.
+// The job's lock: a second writer at the same time does nothing (scripts/logindex-writer-test.sh runs real processes at the same time).
 $lk = fopen($DB . '.lock', 'c'); flock($lk, LOCK_EX);
+$m0 = filemtime($DB); $s0 = gp_lx_status();
+gp_lx_request_set('backfill', 'tester');
 $st = gp_lx_run(array('budget' => 0));
+clearstatcache();
 flock($lk, LOCK_UN); fclose($lk);
-t_ok('one writer: a run while another holds the lock skips', ($st['lock'] ?? '') === 'busy');
+t_ok('one writer: a run while another holds the lock skips without opening the database: file, status and the panel\'s request untouched',
+	($st['lock'] ?? '') === 'busy' && filemtime($DB) === $m0 && gp_lx_status() == $s0 && !empty(gp_lx_request_get()['backfill']));
+$st = gp_lx_run(array('budget' => 0));
+t_ok('...the next run takes the request (the file is gone) and does it', ($st['lock'] ?? '') === '' && gp_lx_request_get() === array() && $st['backfill']['state'] === 'done' && $st['backfill']['by'] === 'tester');
+t_ok('...a request is taken by renaming it: nothing is left behind', !glob(gp_lx_request_path() . '.taken*'));
+
+// --------------------------------------------------------------- load on a shared host (2026.12.18)
+echo "--- load\n";
+$db = gp_lx_open_reader();
+$rows_now = (int)$db->val('SELECT count(*) FROM requests');
+$ids_now = $db->val('SELECT sum(id % 1000003) FROM requests');
+$db->close();
+$t = microtime(true);
+$st = gp_lx_run(array('budget' => 0, 'throttle' => 100, 'rebuild' => true, 'max_rps' => 2000));
+$took = microtime(true) - $t;
+$db = gp_lx_open_reader();
+t_ok(sprintf('rows-per-second limit: a rebuild of %d rows at --max-rows-per-second=2000 took %.2f s (%d rows/s, at most 2000)', $rows_now, $took, (int)round($rows_now / max(0.001, $took))),
+	$st['ok'] && (int)$db->val('SELECT count(*) FROM requests') === $rows_now && $rows_now / $took <= 2000 * 1.03 && $took >= $rows_now / 2000 - 0.05);
+t_ok('...the same rows as before (ids included)', $db->val('SELECT sum(id % 1000003) FROM requests') === $ids_now);
+t_ok(sprintf('...in batches of 400 lines (a fifth of a second of rows), slept %.2f s between them, recorded in the status', (float)$st['paced_s']),
+	$st['batch'] === 400 && $st['max_rps'] === 2000 && $st['paced_s'] > 0.2 && $st['throttle'] === 100);
+$db->close();
+$t = microtime(true);
+$st = gp_lx_run(array('budget' => 0, 'throttle' => 100, 'rebuild' => true, 'max_rps' => 0));
+$took0 = microtime(true) - $t;
+t_ok(sprintf('...without the limit the same rebuild takes %.2f s, batches of 4000 lines, no sleep', $took0), $st['ok'] && $took0 < $took && $st['batch'] === 4000 && (float)$st['paced_s'] === 0.0);
+$t = microtime(true);
+$st = gp_lx_run(array('budget' => 0, 'throttle' => 25, 'rebuild' => true, 'max_rps' => 0));
+$took25 = microtime(true) - $t;
+t_ok(sprintf('...--throttle=25 rests three times as long as each batch took: %.2f s in all, %.2f s of it resting', $took25, (float)$st['rested_s']),
+	$st['ok'] && $st['rested_s'] > 0 && $took25 > $took0 && $st['throttle'] === 25);
+$cx = gp_lx_cx(null, array('max_rps' => 5000));
+t_ok('the default of the command line is 5000 rows a second (GP_LX_MAX_RPS), batches of 1000 lines then', GP_LX_MAX_RPS === 5000 && $cx['batch'] === 1000);
+$cx = gp_lx_cx(null, array('max_rps' => 100));
+$t = microtime(true); gp_lx_pace($cx, 50); $t1 = microtime(true) - $t;
+usleep(1500000);
+$t = microtime(true); gp_lx_pace($cx, 150); $t2 = microtime(true) - $t;
+t_ok(sprintf('the limit saves at most one second of rows: after 1.5 s idle, 150 rows at 100/s wait %.2f s (not 0)', $t2), $t1 >= 0.45 && $t2 >= 0.45 && $t2 < 0.6);
+$cli = (string)file_get_contents($ROOT . '/scripts/logindex.php');
+t_ok('the command line: --max-rows-per-second (GV_LOGINDEX_MAX_RPS, default GP_LX_MAX_RPS) on cron, backfill and rebuild, and nice 19 before it writes',
+	strpos($cli, "\$opt('max-rows-per-second'") !== false && strpos($cli, 'GV_LOGINDEX_MAX_RPS') !== false && strpos($cli, 'GP_LX_MAX_RPS') !== false
+	&& substr_count($cli, "'max_rps' => \$max_rps") === 2 && strpos($cli, 'proc_nice(19)') !== false);
 
 echo "\n$PASS passed, $FAIL failed\n";
 exit($FAIL > 0 ? 1 : 0);

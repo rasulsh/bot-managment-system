@@ -263,9 +263,10 @@ without `worker`, panel-triggered jobs sit queued forever.
 
 The expected interval of each job is editable in Settings > Analyzer; a job is **late** after twice that.
 
-**The Request log search index (2026.12.17) needs no crontab line.** The `worker` line starts `scripts/logindex-cron.sh` in the
-background every minute (PHP only, at most 50 seconds, idle priority, about half of one CPU; `GV_LOGINDEX=off` on the worker line
-stops it). It keeps `data/panel/logindex.sqlite` (mode 0600) up to date from the JSONL log, so the Request log can search every
+**The Request log search index (2026.12.18) needs no crontab line.** The `worker` line starts `scripts/logindex-cron.sh` in the
+background every minute (PHP only, at most 50 seconds, idle priority, about half of one CPU and at most 5,000 rows a second, in
+batches of 1,000 lines with a sleep after each, so it does not compete with the shop under CloudLinux LVE limits; `GV_LOGINDEX=off`
+on the worker line stops it). It keeps `data/panel/logindex.sqlite` (mode 0600) up to date from the JSONL log, so the Request log can search every
 retained day at once. It needs the PHP extension `pdo_sqlite` or `sqlite3` (SQLite 3.8.3 or newer) in the **command line** PHP that
 runs the jobs, and in the web server's PHP for the panel to read it; cPanel and CloudLinux PHP builds normally have both
 (`php -m | grep -i sqlite`). Without one, the Request log keeps searching one day at a time and says why. The first runs index today and
@@ -273,13 +274,16 @@ yesterday. To index the older retained days once, after the install or the updat
 
 * in the panel: *System -> Health and tasks*, card **Request log search index**, **Build for all retained days** (it runs in the
   background, 50 seconds each minute; the card shows the progress), or
-* over SSH, as the user that owns the install, from the install directory (faster; Ctrl-C is safe, the next run goes on):
+* over SSH, as the user that owns the install, from the install directory (not split into minutes, same limits; Ctrl-C is safe,
+  the next run goes on; `--max-rows-per-second=N` changes the limit, 0 lifts it; started while the worker's run holds the index it
+  waits for it):
   ```bash
   php scripts/logindex.php backfill
   ```
 
-At 240 000 requests a day and 30 days of logs the index is about 1.4 GB and the backfill takes roughly 15 to 20 minutes.
-Details, the schema and how to turn it off: [09-ADMIN-PANEL.md](09-ADMIN-PANEL.md#request-log-search-index-20261217).
+At 240 000 requests a day and 30 days of logs the index is about 1.4 GB and the backfill takes about 22 minutes over SSH (27
+from the panel) at the default limits.
+Details, the schema and how to turn it off: [09-ADMIN-PANEL.md](09-ADMIN-PANEL.md#request-log-search-index-20261218).
 
 ### Is it really running? Job status, error logs and the crontab check
 

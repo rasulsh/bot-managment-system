@@ -1,5 +1,5 @@
 <?php if (!defined('GP_BOOT')) { http_response_code(404); exit; }
-// The Details panel of one row of the index search (2026.12.17). It is built from the index row (no log file is read), and the full original
+// The Details panel of one row of the index search (2026.12.18). It is built from the index row (no log file is read), and the full original
 // line loads on demand: the link reads it by the row's day file and byte offset (?r=logs&ix=<id>&raw=1, gp_lx_raw) and the panel then shows
 // every field the guard wrote, with the line itself. The script loads it in place; without JavaScript the link opens it on a page of its own.
 //

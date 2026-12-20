@@ -472,7 +472,7 @@ $GLOBALS['gp_crumbs_in_header'] = false;
 	// Request log Details (2026.11.54, ui-roadmap D5): the panel is not in the page. The link (which opens the row on a page of its own
 	// without this script) becomes a button that fetches the panel once (frag=1, same origin, the session cookie), shows it in place and
 	// then only toggles it. A redirect (the session ended) or an error says so in the panel and is tried again on the next press.
-	// window.gpLogDetails(root) (2026.12.17): also for the rows the index search adds without a page load (Apply, Load more).
+	// window.gpLogDetails(root) (2026.12.18): also for the rows the index search adds without a page load (Apply, Load more).
 	var gpDetailFetch = function (src) {
 		return fetch(src, { credentials: 'same-origin', headers: { 'Accept': 'text/html' }, redirect: 'follow' }).then(function (r) {
 			return r.text().then(function (t) { return { ok: r.ok || r.status === 404, status: r.status, redirected: r.redirected, t: t }; });

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The Request log's index search in a real browser (2026.12.17), against a throw-away copy of the panel.
+# The Request log's index search in a real browser (2026.12.18), against a throw-away copy of the panel.
 #
 #   bash scripts/panel-logsearch-test.sh [screenshot-dir]
 #
@@ -12,6 +12,8 @@
 #   (job)      php scripts/logindex.php cron: the backfill the button asked for
 #   search     the AJAX search: loading state, abort, error + Retry, empty state, LIKE escaping, Load more, Details + original line, the
 #              address bar, quick links, export, without JavaScript, and Turn off / on
+#   fresh      "Index up to HH:MM:SS": a request logged after the last run is not found yet and the line's time is before it; the phase runs
+#              the job once, and Apply on the same page finds it, the line moved on (2026.12.18)
 #   nodriver   a second server whose PHP "has no SQLite extension" (GV_LOGINDEX_DRIVER=none): the day view and its notice
 # Needs: php (pdo_sqlite or sqlite3), node, playwright with Chromium, python3.
 set -uo pipefail
@@ -105,6 +107,8 @@ job cron
 run_phase coverage "$PORT"
 job cron --budget=60
 run_phase search "$PORT"
+# 2026.12.18: "Index up to HH:MM:SS": the phase logs a request after the last run, then runs the job itself (LX_PHP in LX_BG) once.
+LX_PHP="$PHP_BIN" LX_BG="$WORK/bg" run_phase fresh "$PORT"
 serve "$PORT2" GV_LOGINDEX_DRIVER=none; PID2=$LAST_PID
 run_phase nodriver "$PORT2"
 # The index the job wrote: 0600, outside the web root's served paths (data/panel is denied by the panel's .htaccess).

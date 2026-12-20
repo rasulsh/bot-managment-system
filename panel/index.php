@@ -245,7 +245,7 @@ if ($gp_route === 'logout') {
 // Everything below requires a session
 // --------------------------------------------------------------------------
 
-// The Request log's search endpoint (?r=logs&api=search, 2026.12.17) answers JSON, its refusals too: the page's script cannot follow a
+// The Request log's search endpoint (?r=logs&api=search, 2026.12.18) answers JSON, its refusals too: the page's script cannot follow a
 // redirect to the login page, so it is told what happened instead (401 no session, 403 the role may not read the Request log).
 $gp_logs_api = ($gp_route === 'logs' && isset($_GET['api']));
 if ($gp_user === null) {
@@ -359,7 +359,7 @@ switch ($gp_route) {
 			if ($drow[0] === null) { http_response_code(404); }
 			gp_render('logs_row', array('row' => $drow[0], 'day' => $dday));
 		}
-		// 2026.12.17: the search index (panel/logindex.php, written by the background job only; panel/logsearch.php). It answers the page and
+		// 2026.12.18: the search index (panel/logindex.php, written by the background job only; panel/logsearch.php). It answers the page and
 		// the JSON search unless it cannot be used (the day view then says why in one line) or the address asks for the day view (view=day, or
 		// a byte position of the day pager: pos, first, cursor). Everything here only reads: the connection is opened read-only.
 		$lx = gp_lx_state();
@@ -1072,7 +1072,7 @@ switch ($gp_route) {
 				gp_redirect('jobs');
 			}
 			if (isset($_POST['logindex']) && is_string($_POST['logindex'])) {
-				// The Request log's search index (2026.12.17): ask the background job to build it for every retained day, rebuild it, cancel
+				// The Request log's search index (2026.12.18): ask the background job to build it for every retained day, rebuild it, cancel
 				// the build, or turn the index off / on. The panel writes only the request file or the off switch; the job does the rest.
 				$lxev = array('backfill' => 'logindex_backfill', 'rebuild' => 'logindex_rebuild', 'cancel' => 'logindex_cancel', 'off' => 'logindex_off', 'on' => 'logindex_on');
 				$r = isset($lxev[$_POST['logindex']]) ? gp_lx_card_action($_POST['logindex'], $gp_user) : array(false, 'err_generic');

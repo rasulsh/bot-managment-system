@@ -94,6 +94,8 @@ jobs:
         run: php -d display_errors=1 -d error_reporting=-1 scripts/logpage-selftest.php
       - name: Request log index (SQLite ingest, rotation, gzip day, corrupt line, rebuild, every filter against a JSONL scan, keyset pages, LIKE escaping, fallback)
         run: php -d display_errors=1 -d error_reporting=-1 scripts/logindex-selftest.php
+      - name: Request log index, one writer (the panel button, the SSH backfill, the per-minute worker and the guard at the same time; the lock trace)
+        run: bash scripts/logindex-writer-test.sh
       - name: System -> Export (valid JSON, every top-level key, no secret of the install whole or in part, masked / unmasked addresses and device ids, admin only)
         run: php -d display_errors=1 -d error_reporting=-1 scripts/export-selftest.php
       - name: reason-code docs are generated from the registry and up to date

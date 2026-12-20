@@ -32,7 +32,7 @@ $here = !empty($jump_on) ? array('t' => (string)$jump) : array('pos' => (int)($m
 <?= gp_page_header(gp_t('logs_title'), array('sub' => gp_t('logs_sub'), 'meta_html' => '<span class="gp-latin">' . $logs_meta . '</span>',
 	'after_html' => !empty($meta['gz']) ? '<p class="gp-note alert alert-secondary" data-logs="gz" role="status">' . gp_e(gp_t('logs_gz_note')) . '</p>' : '')) ?>
 <?php
-// 2026.12.17: which search this page is. The index search (panel/logsearch.php) is the Request log's default; this day view is what the page
+// 2026.12.18: which search this page is. The index search (panel/logsearch.php) is the Request log's default; this day view is what the page
 // falls back to when the index cannot be used (one line says why), and what an operator opens on purpose ("Day view").
 $lxv = isset($lx) && is_array($lx) ? $lx : null;
 if ($lxv !== null):

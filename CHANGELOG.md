@@ -6,49 +6,62 @@ Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTE
 
 ## 2026.12.18
 
-The **Request log searches every retained day at once**, newest first, through a SQLite index of the JSONL log, and the search runs without reloading the page. No crontab line to add; the guard is unchanged. To index the older days once: *System -> Health and tasks*, card *Request log search index*, **Build for all retained days**, or `php scripts/logindex.php backfill` ([docs/09-ADMIN-PANEL.md](docs/09-ADMIN-PANEL.md#request-log-search-index-20261217)).
+The **Request log searches every retained day at once**, newest first, through a SQLite index of the JSONL log, and the search runs without reloading the page. No crontab line to add; the guard is unchanged. Built on 2026.12.17: the search, its rows and the new Health and tasks card use the Metis components. To index the older days once: *System -> Health and tasks*, card *Request log search index*, **Build for all retained days**, or `php scripts/logindex.php backfill` ([docs/09-ADMIN-PANEL.md](docs/09-ADMIN-PANEL.md#request-log-search-index-20261218)).
 
 - **The index** (`panel/logindex.php`): `data/panel/logindex.sqlite` (the panel's data directory, outside the web root; `GV_LOGINDEX_DB`), mode 0600, WAL, `busy_timeout`, incremental auto-vacuum. Tables:
   - `requests`: one row per decision line. The id is the time in ms × 1024 + n, so the primary key is the `(ts, id)` keyset. Each row has the day file and byte offset of its line, and the columns of every filter.
   - `ua`, `paths` and `ips` (each value once; `ipx` for CIDR ranges), `files` (how far each day was read), `pending` (decision rows waiting for their outcome line) and `meta`.
   - Indexes on address, device, User-Agent, path and action (not `allow`). Each ends with the id, so it is the `(column, ts)` index.
 - **Only the background job writes it.** The worker line every install already has starts `scripts/logindex-cron.sh` in the background each minute (`GV_LOGINDEX=off` stops that). Each run:
-  - reads the new lines of today and yesterday from the byte offset it reached, 4 000 lines per transaction;
+  - reads the new lines of today and yesterday from the byte offset it reached, in batches of 1 000 lines (one transaction each);
   - follows a day into its `.gz` archive at the rotation, finds late rows merged into an archive, and reads a replaced day again;
   - skips and counts a line that is not JSON;
   - once a day, deletes the days older than `log_retention_days` and runs `incremental_vacuum`;
-  - takes 50 s at most, at idle priority and about half a CPU (`GV_LOGINDEX_BUDGET`, `GV_LOGINDEX_THROTTLE`).
+  - takes 50 s at most (`GV_LOGINDEX_BUDGET`).
 
   The panel opens the file read only. `scripts/logindex.php` adds `backfill`, `rebuild`, `status`, `check`, `off` and `on`.
+- **One writer.** `gp_lx_run()` is the only code that writes the index, under an exclusive non-blocking `flock` on `logindex.sqlite.lock` (and the wrapper's own `flock` on `analyzer/.logindex.lock`). The worker's run skips when it is taken ("Another index run is in progress; skipped."); `php scripts/logindex.php backfill` / `rebuild` waits and tries again every 5 s. The Health and tasks buttons only leave a request file, which the run holding the lock claims by renaming it first, so a press is never lost. A backfill lives in the index, so the SSH command and the worker's runs take turns on the same one.
+- **Load on a shared host.** Every run is niced (`nice` / `ionice -c3` from the wrapper, `proc_nice(19)` in PHP, so the SSH command too), writes in batches of 1 000 lines and sleeps after each: about half of one CPU (`--throttle`, `GV_LOGINDEX_THROTTLE`, default 50) and at most **5 000 rows a second** (new `--max-rows-per-second=N`, `GV_LOGINDEX_MAX_RPS`, default 5 000, 0 = no limit; a token bucket with at most 1 s of credit; the batch is a fifth of a second's rows, 100 to 4 000 lines). The limits are in the status file, `logindex.php status` and the Health card (*Job limits*). The backfill's time left is estimated from the wall time, sleeps included.
+- **Freshness.** The results header shows "Index up to HH:MM:SS · newer requests appear within a minute" on every search (with a tip): rows the guard wrote after the last run are not found yet, and the *Day view* shows them at once. The time (`caught_up_at`) is now when the last complete read of the log started, so every row before it is indexed.
 - **The Request log** (`panel/logsearch.php`, `panel/views/logs_search.php`):
   - **Range and filters:** all retained days by default, with optional *From* / *To*. Same filters as before, and they mean the same: SQL where that is exact, then the old row check on each result. Values are bound parameters; LIKE wildcards are escaped.
   - **Pages:** 100 rows, keyset pagination (`before=<id>`, no OFFSET), **Load more**. Each page gets a 2-second budget and says how far back it got.
   - **Header:** rows shown, search time, and a total capped at 10 000 ("10,000+").
-  - **Running a search:** *Apply* fetches the JSON endpoint `?r=logs&api=search`, which has the same login and role checks (401 / 403 / 503 as JSON). A new search cancels the previous one. While it runs: a spinner, "Searching…" and *Apply* disabled. Errors show **Retry**, and there is an empty state.
+  - **Running a search:** *Apply* fetches the JSON endpoint `?r=logs&api=search`, which has the same login and role checks (401 / 403 / 503 as JSON). A new search cancels the previous one. While it runs: a Bootstrap spinner, "Searching…" and *Apply* disabled. Errors show **Retry**, and there is a Metis empty state.
+  - **Metis:** the results are the Request log's card (`card gp-log-card`, header, `table-responsive` body, footer with *Load more*); badges, buttons, alerts, form fields and the filter card's chips and count are the 2026.12.17 components, and the rows are drawn by the same code as the day view's.
   - **Links and no-JS:** the address bar follows the search, so *Share link* and reload work. Without JavaScript the form and *Load more* are plain links. *Day view* opens the old day pager. Every existing link into the Request log opens the search with its filter.
   - **Details** are built from the index row. **Load the full original line** reads it by file and byte offset.
 - **Fallback:** if neither `pdo_sqlite` nor `sqlite3` is loaded, SQLite is older than 3.8.3, or the index is missing, being built, switched off or unreadable, the Request log keeps its JSONL day pager and says why in one line. This is detected at run time and never fatal.
 - **Health and tasks:** new card **Request log search index**:
   - **Status:** mode (index or one day at a time, and why), rows, size, days indexed of the days kept, newest row, lag (a warning over 5 minutes), last run, skipped lines, backfill progress, days not indexed yet, and the PHP and SQLite versions of the web server and the job.
   - **Buttons** (administrators, each a Change history line): **Build for all retained days** / **Cancel the build**, **Rebuild from the logs**, **Turn the index off** / **on**.
-- **Size and speed** on 7.2 million rows (30 days at 240 000 a day, `scripts/logindex-bench.php`): about 190 MB per million rows (1.4 GB in all). First page with the total, p95: address 5 ms, User-Agent contains 25 ms, device 4 ms, action + date range 6 ms warm; 22 / 85 / 19 / 33 ms with a cold cache. Ingest: about 15 000 rows/s per CPU, so a backfill of 30 days takes about 15 to 20 minutes.
-- **Fix found by the benchmark, before release:** a User-Agent or path term that matched more than 200 values needed a TEMP table, and the read-only connection refused it. Now `query_only` is lifted for TEMP statements only; the file stays open read only.
+- **Size and speed** on 7.2 million rows (30 days at 240 000 a day, `scripts/logindex-bench.php`): about 190 MB per million rows (1.4 GB in all). First page with the total, p95: address 5 ms, User-Agent contains 25 ms, device 4 ms, action + date range 6 ms warm; 22 / 85 / 19 / 33 ms with a cold cache. Ingest: about 15 000 rows/s per CPU; at the default limits a backfill of 28 older days takes about 22 minutes over SSH and 27 from the panel.
+- **Fixes found before release:**
+  - a User-Agent or path term that matched more than 200 values needed a TEMP table, and the read-only connection refused it (found by the benchmark). Now `query_only` is lifted for TEMP statements only; the file stays open read only;
+  - `logindex.php rebuild` started while another run held the lock waited, then only went on with the index instead of rebuilding it;
+  - a button pressed on Health and tasks between the run reading the request file and deleting it was lost.
+- **Icons:** `panel/assets/metis/bootstrap-icons.woff2` and `metis.css` rebuilt by `scripts/build-panel-assets.sh`: the committed subset lacked 11 icons that the 2026.12.17 views use (`bi-check`, `bi-check-lg`, the chevrons, `bi-exclamation-circle`, `bi-person-plus`, `bi-plus-lg`, `bi-shield-lock`, `bi-unlock`), so they showed as empty squares; `--check` now matches.
 - **Files:**
   - new: `panel/logindex.php`, `panel/logsearch.php`, the views `logs_search.php`, `logs_rows.php` and `logs_ixdetail.php`, `scripts/logindex.php`, `scripts/logindex-cron.sh`;
-  - changed: `panel/index.php`, `panel/views/logs.php`, `logs_row.php`, `jobs.php` and `layout.php` (Details on appended rows, the original line), `panel/ui.php`, `panel/config_io.php` (5 audit events), `panel/savedfilters.php` (`from`, `to`, `view`), `panel/lang.php`, `panel/assets/app.src.css` / `app.css`, `scripts/analyzer-cron.sh` (mode `logindex`, started by `worker`);
+  - new test: `scripts/logindex-writer-test.sh`;
+  - changed: `panel/index.php`, `panel/views/logs.php`, `logs_row.php`, `jobs.php` and `layout.php` (Details on appended rows, the original line), `panel/ui.php`, `panel/config_io.php` (5 audit events), `panel/savedfilters.php` (`from`, `to`, `view`), `panel/lang.php`, `panel/assets/app.src.css` / `app.css`, `panel/assets/metis/` (the icon subset), `scripts/analyzer-cron.sh` (mode `logindex`, started by `worker`), `scripts/test-all.sh`, `.github/workflows/ci.yml`;
   - docs: docs/09, 03, 10, README.
 - **Tests:**
-  - New `scripts/logindex-selftest.php`, on every PHP version in `scripts/test-all.sh` and in the manual CI workflow:
+  - New `scripts/logindex-selftest.php` (70 checks), on every PHP version in `scripts/test-all.sh` and in the manual CI workflow:
     - ingest: fresh, incremental, a partial last line, rotation to `.gz`, late rows merged into an archive, a backfilled `.gz` day, a corrupt line skipped, a replaced day, a deleted day, retention, a resumable run with a tiny budget, a broken file rebuilt, rebuild, modes 0600;
     - search: every filter (is / is not / none) and combinations against a brute-force JSONL scan with `gp_log_match` (same rows, same order), keyset pages while new rows arrive, LIKE escaping, more than 200 matching values (TEMP table on the read-only reader, which still cannot write), the date range and hour links, the time budget, the total, the exclusions, and `EXPLAIN QUERY PLAN` (no full scan for address, device, User-Agent, path or action);
     - fallback: no SQLite extension (simulated with `GV_LOGINDEX_DRIVER=none`), switched off, missing, not built yet, and the `sqlite3` extension instead of `pdo_sqlite`;
-    - the JSON answer, the Health card and its actions.
-  - New `scripts/panel-logsearch-test.sh` / `.js` in Chromium (required suite):
+    - the JSON answer, the Health card and its actions;
+    - the lock: a run that finds it taken changes nothing (file, status, request) and the next run takes the request;
+    - load: the rows-a-second limit holds (within 3 %) with the same rows as without it, the batch follows the limit, the CPU share rests, the bucket saves at most 1 s.
+  - New `scripts/logindex-writer-test.sh` (suite "logs index: one writer (concurrent runs)", 13 checks): with the lock held, the worker's run skips, the button only writes its request and the SSH backfill waits, then finishes and takes the request; then the SSH backfill, a button press and worker firings every 0.3 s run together on a growing log: the trace shows no two runs inside the lock at once, every row is indexed exactly once, the file is intact and 0600.
+  - New `scripts/panel-logsearch-test.sh` / `.js` in Chromium (required suite, 62 checks):
     - the fallback day pager before the first run;
     - the coverage note, then the backfill;
     - a search across 4 days (one plain, three compressed), AJAX with spinner and replaceState, Load more without overlap, a new search cancelling the previous one, error and Retry, empty state, Share link and reload, the no-JS form, Details and the original line;
     - login and role checks of the endpoint;
     - the fallback without a SQLite driver;
+    - freshness: the "Index up to HH:MM:SS" line matches the status, a row appended after it is not found, and after the next run the same search finds it;
     - the file mode 0600 and no PHP warnings.
   - `scripts/jobstatus-selftest.sh` covers the worker starting the index job.
   - New `scripts/logindex-bench.php` (by hand) measures size, ingest and latency.

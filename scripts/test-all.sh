@@ -325,6 +325,8 @@ fi
 
 # ---- shell self-tests
 run_suite "job status self-test" yes bash scripts/jobstatus-selftest.sh
+# 2026.12.18: one writer for the Request log index: the panel button, the SSH backfill and the per-minute worker at the same time.
+run_suite "logs index: one writer (concurrent runs)" no bash scripts/logindex-writer-test.sh
 run_suite "logrotate self-test" yes bash scripts/logrotate-selftest.sh
 if have python3; then
 	run_suite "test harness self-test" yes bash scripts/harness-selftest.sh

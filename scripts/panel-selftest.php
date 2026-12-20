@@ -763,7 +763,7 @@ require_once __DIR__ . '/../panel/reasons.php';
 require_once __DIR__ . '/../panel/overrides.php';
 require_once __DIR__ . '/../panel/live.php';
 require_once __DIR__ . '/../panel/logpage.php';
-require_once __DIR__ . '/../panel/logindex.php';      // 2026.12.17: the Request log's search index (the views use its helpers)
+require_once __DIR__ . '/../panel/logindex.php';      // 2026.12.18: the Request log's search index (the views use its helpers)
 require_once __DIR__ . '/../panel/logsearch.php';
 require_once __DIR__ . '/../panel/flags.php';
 require_once __DIR__ . '/../panel/labels.php';
@@ -5632,7 +5632,7 @@ $rc_ms = gp_multi_input('x', 'reason', '', $rc_o);
 t_ok('pick list: the box offers the label with the code beside it and SUBMITS the code', strpos($rc_ms, 'value="UA_SCRIPT"') !== false && strpos($rc_ms, 'Script or library User-Agent') !== false && strpos($rc_ms, '<code class="gp-reason-code">UA_SCRIPT</code>') !== false);
 t_ok('pick list: a plain list of values still renders as before (value = label)', strpos(gp_multi_input('y', 'm', '', array('GET', 'POST')), 'value="GET"') !== false && !gp_is_labelled(array('GET', 'POST')) && gp_is_labelled(array('a' => 'A')) && !gp_is_labelled(array()));
 // 2026.11.53: the field list of the Request log and Live traffic moved to panel/filters.php (gp_log_filter_fields), shared by both pages.
-// 2026.12.17: the rows moved to panel/views/logs_rows.php (one markup for the day view and the index search).
+// 2026.12.18: the rows moved to panel/views/logs_rows.php (one markup for the day view and the index search).
 $rc_logs_view = (string)file_get_contents($rc_root . '/panel/views/logs.php') . (string)file_get_contents($rc_root . '/panel/views/logs_rows.php') . (string)file_get_contents($rc_root . '/panel/filters.php');
 t_ok('logs view: the Reason, Action, Token, Crawler, Monitor and Holdout filters use the registry; the list is no longer a hard-coded subset',
 	strpos($rc_logs_view, 'gp_reason_options()') !== false && strpos($rc_logs_view, "gp_field_options('act')") !== false && strpos($rc_logs_view, "'UA_EMPTY', 'UA_SCRIPT'") === false

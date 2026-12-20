@@ -1,5 +1,5 @@
 <?php if (!defined('GP_BOOT')) { http_response_code(404); exit; }
-// The Request log as a search of every retained day (2026.12.17): the index (panel/logindex.php, written by the background job only) answers,
+// The Request log as a search of every retained day (2026.12.18): the index (panel/logindex.php, written by the background job only) answers,
 // newest first, 100 rows a page. The filter form is the day view's own; the day is replaced by a range (From / To, both optional).
 //
 // Without JavaScript the page is a plain GET form, and Load more is a link to the next page (before=<id>). With it, Apply and Load more
@@ -122,7 +122,7 @@ $fresh_h = gp_lxs_fresh_html($lx);
 </section>
 
 <script>
-// The search without a page load (2026.12.17). Apply and Load more fetch ?api=search (JSON, the page's own session and role); the rows come
+// The search without a page load (2026.12.18). Apply and Load more fetch ?api=search (JSON, the page's own session and role); the rows come
 // rendered and escaped by the server, the same markup as the page. A new search aborts the one still running. Without this script the form
 // and the Load more link work as they are.
 (function () {

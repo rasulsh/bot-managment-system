@@ -1,7 +1,7 @@
 <?php
 if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 
-// The Request log index (2026.12.17): a SQLite copy of the JSONL request log, so that the Request log searches every retained day at once.
+// The Request log index (2026.12.18): a SQLite copy of the JSONL request log, so that the Request log searches every retained day at once.
 //
 //   * The JSONL files stay the source of truth. The guard writes them exactly as before and never reads or writes the index; the index can
 //     be deleted at any time and is rebuilt from the logs.
@@ -30,7 +30,8 @@ if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 
 define('GP_LX_SCHEMA', 1);
 define('GP_LX_MIN_SQLITE', '3.8.3');
-define('GP_LX_BATCH', 4000);                       // lines per write transaction
+define('GP_LX_BATCH', 4000);                       // lines per write transaction (fewer under a rows-per-second limit: gp_lx_cx)
+define('GP_LX_MAX_RPS', 5000);                     // default limit of the job: rows (requests) written per second (0 = none)
 define('GP_LX_ID_MUL', 1024);                      // id = ts_ms * GP_LX_ID_MUL + n
 define('GP_LX_LAG_WARN', 300);                     // seconds behind the log before Health and tasks warns
 define('GP_LX_PENDING_KEEP', 3600);                // seconds a decision row waits for its outcome line in the live day
@@ -231,6 +232,17 @@ function gp_lx_status() { return gp_lx_json_read(gp_lx_status_path()); }
 
 // What an admin asked for (Health and tasks): array('backfill' => bool, 'rebuild' => bool, 'by' => user, 'at' => time).
 function gp_lx_request_get() { $r = gp_lx_json_read(gp_lx_request_path()); return is_array($r) ? $r : array(); }
+// The job takes the request (under its lock) by renaming the file first: a button pressed while a run reads it writes a new file, which
+// the next run takes; no press is lost and none is done twice (2026.12.18).
+function gp_lx_request_take() {
+	$p = gp_lx_request_path();
+	$tmp = $p . '.taken' . getmypid();
+	clearstatcache(true, $p);
+	if (!is_file($p) || !@rename($p, $tmp)) { return array(); }
+	$r = gp_lx_json_read($tmp);
+	@unlink($tmp);
+	return is_array($r) ? $r : array();
+}
 function gp_lx_request_set($what, $actor) {
 	$r = gp_lx_request_get();
 	if ($what === 'rebuild') { $r['rebuild'] = true; $r['backfill'] = true; }
@@ -582,10 +594,15 @@ function gp_lx_insert(array &$cx, array $v, $file_id, $off) {
 // ------------------------------------------------------------------ ingest
 
 // A job context: the writer, caches, counters, the time limit and the throttle.
+// max_rps (2026.12.18): at most this many rows (requests) written per second, 0 = no limit; the batches get smaller with it (a fifth of a
+// second of rows, at least 100 lines), so the job works in short bursts with a short sleep after each, whatever the CPU throttle.
 function gp_lx_cx($db, array $opt = array()) {
+	$rps = max(0, (int)($opt['max_rps'] ?? 0));
 	return array('db' => $db, 'dict' => array('ua' => array(), 'p' => array(), 'ip' => array()), 'idnext' => array(),
 		'deadline' => isset($opt['budget']) && $opt['budget'] > 0 ? microtime(true) + (float)$opt['budget'] : 0.0,
 		'throttle' => max(5, min(100, (int)($opt['throttle'] ?? 100))), 'log' => $opt['log'] ?? null,
+		'max_rps' => $rps, 'batch' => $rps > 0 ? max(100, min(GP_LX_BATCH, intdiv($rps, 5))) : GP_LX_BATCH, 'rate_due' => microtime(true),
+		'rested' => 0.0, 'paced' => 0.0,
 		'rows' => 0, 'bad' => 0, 'outcomes' => 0, 'days' => array(), 'reindexed' => array(), 'deleted_days' => array(), 'busy' => 0.0,
 		'dir' => (string)($opt['log_dir'] ?? gp_log_dir()), 'today' => (string)($opt['today'] ?? date('Ymd')));
 }
@@ -599,7 +616,18 @@ function gp_lx_rest(array &$cx, $spent) {
 	if ($cx['throttle'] >= 100 || $spent <= 0) { return; }
 	$rest = $spent * (100 - $cx['throttle']) / $cx['throttle'];
 	if ($cx['deadline'] > 0) { $rest = min($rest, max(0, $cx['deadline'] - microtime(true))); }
-	if ($rest > 0.001) { usleep((int)($rest * 1e6)); }
+	if ($rest > 0.001) { usleep((int)($rest * 1e6)); $cx['rested'] += $rest; }
+}
+
+// The rows-per-second limit (2026.12.18), after each batch of $rows rows: a token bucket that never saves more than one second of rows, so a
+// pause (a retention pass, a slow disk) is not made up for by a burst. Sleeps until the rows written so far are due, or the time budget ends.
+function gp_lx_pace(array &$cx, $rows) {
+	if ($cx['max_rps'] <= 0 || $rows <= 0) { return; }
+	$now = microtime(true);
+	$cx['rate_due'] = max($cx['rate_due'], $now - 1.0) + $rows / $cx['max_rps'];
+	$wait = $cx['rate_due'] - $now;
+	if ($cx['deadline'] > 0) { $wait = min($wait, max(0, $cx['deadline'] - $now)); }
+	if ($wait > 0.001) { usleep((int)($wait * 1e6)); $cx['paced'] += $wait; }
 }
 
 // Delete the rows of a day (by id range, an hour at a time, so no transaction is long).
@@ -719,16 +747,19 @@ function gp_lx_ingest_day(array &$cx, $day) {
 				$cx['rows']++;
 			}
 		}
-		if (++$n >= GP_LX_BATCH) {
+		if (++$n >= $cx['batch']) {
 			$commit($upto, $buf, $outs, false);
+			$nrows = count($buf);
 			$buf = array(); $bufrid = array(); $outs = array(); $n = 0;
 			gp_lx_rest($cx, microtime(true) - $t0);
+			gp_lx_pace($cx, $nrows);
 			$t0 = microtime(true);
 			if (gp_lx_over($cx)) { $cx['days'][$day] = $upto; return 'more'; }
 		}
 	}
 	$commit($upto, $buf, $outs, $finished);
 	gp_lx_rest($cx, microtime(true) - $t0);
+	gp_lx_pace($cx, count($buf));
 	$cx['days'][$day] = $upto;
 	return 'done';
 }
@@ -814,7 +845,8 @@ function gp_lx_day_disk_bytes($dir, $day) {
 	return ($s['gz'] ? $s['gz']['size'] : 0) + ($s['pl_on'] ? $s['plain']['size'] : 0);
 }
 
-// One job run. $opt: budget (seconds, 0 = no limit), throttle (percent of a CPU, 100 = no rest), backfill (true: run the backfill now,
+// One job run. $opt: budget (seconds, 0 = no limit), throttle (percent of a CPU, 100 = no rest), max_rps (rows per second, 0 = no limit),
+// backfill (true: run the backfill now,
 // as `logindex.php backfill` does, whether or not it was asked for on Health and tasks), rebuild (true: start again from an empty file),
 // log (callable for progress lines), log_dir, today (tests). Returns the status that was written (gp_lx_status()).
 function gp_lx_run(array $opt = array()) {
@@ -826,7 +858,8 @@ function gp_lx_run(array $opt = array()) {
 		'last_run' => time(), 'run_ms' => 0, 'rows' => 0, 'bytes' => 0, 'files' => 0, 'days' => array(), 'scope_from' => '', 'oldest_day' => '',
 		'newest_ts' => 0, 'caught_up_at' => (int)($prev['caught_up_at'] ?? 0), 'ingested' => 0, 'bad_lines' => 0, 'reindexed' => array(),
 		'backfill' => is_array($prev['backfill'] ?? null) ? $prev['backfill'] : array('state' => 'none'), 'retention' => is_array($prev['retention'] ?? null) ? $prev['retention'] : array(),
-		'path' => $path, 'lock' => '');
+		'path' => $path, 'lock' => '', 'throttle' => max(5, min(100, (int)($opt['throttle'] ?? 100))), 'max_rps' => max(0, (int)($opt['max_rps'] ?? 0)),
+		'batch' => 0, 'rested_s' => 0.0, 'paced_s' => 0.0, 'pid' => getmypid());
 	if (gp_lx_is_off()) {
 		$status['mode'] = 'off';
 		gp_lx_json_write(gp_lx_status_path(), $status);
@@ -843,13 +876,18 @@ function gp_lx_run(array $opt = array()) {
 	$old = umask(0077);
 	$lock = @fopen($path . '.lock', 'c');
 	umask($old);
+	// The one writer (2026.12.18 note): every write to the index happens here, under an exclusive lock on <index>.lock that is never waited
+	// for. The per-minute run (scripts/logindex-cron.sh, which also holds analyzer/.logindex.lock), `logindex.php backfill` / `rebuild` over
+	// SSH and a test all come through this function; a second one finds the lock taken and returns at once without opening the database
+	// (lock = busy: the cron run skips this minute, the command-line backfill waits 5 s and tries again). The panel never comes here: its
+	// buttons leave a request file (gp_lx_request_set) that the run holding the lock takes.
 	if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) {
 		if ($lock) { fclose($lock); }
 		$prev['lock'] = 'busy';
 		return $prev + array('mode' => 'index', 'ok' => true, 'error' => '');
 	}
-	$req = gp_lx_request_get();
-	if ($req) { @unlink(gp_lx_request_path()); }
+	gp_lx_trace('in');
+	$req = gp_lx_request_take();
 	if (!empty($req['cancel']) && isset($status['backfill']['state']) && $status['backfill']['state'] === 'running') { $status['backfill']['state'] = 'cancelled'; }
 	$want_backfill = !empty($opt['backfill']) || !empty($req['backfill']) || (($status['backfill']['state'] ?? '') === 'running' && empty($req['cancel']));
 	$db = null;
@@ -902,7 +940,7 @@ function gp_lx_run(array $opt = array()) {
 				$bf = array('state' => 'running', 'started' => time(), 'by' => (string)($req['by'] ?? 'cli'), 'days_total' => count($todo), 'days_done' => 0,
 					'bytes_total' => $tb, 'bytes_done' => 0, 'rows' => 0, 'busy_s' => 0.0, 'eta_s' => null, 'day' => '');
 			}
-			$rows0 = $cx['rows']; $busy0 = $cx['busy'];
+			$rows0 = $cx['rows']; $busy0 = $cx['busy']; $wall0 = microtime(true);
 			while (!gp_lx_over($cx)) {
 				$todo = gp_lx_backfill_todo($cx, (string)gp_lx_meta($db, 'scope_from'));
 				if (!$todo) { $bf['state'] = 'done'; $bf['finished'] = time(); $bf['day'] = ''; break; }
@@ -921,9 +959,11 @@ function gp_lx_run(array $opt = array()) {
 			}
 			$bf['rows'] = (int)($bf['rows'] ?? 0) + ($cx['rows'] - $rows0);
 			$bf['busy_s'] = round((float)($bf['busy_s'] ?? 0) + ($cx['busy'] - $busy0), 1);
+			$bf['wall_s'] = round((float)($bf['wall_s'] ?? 0) + (microtime(true) - $wall0), 1);
 			$left = max(0, (int)$bf['bytes_total'] - (int)$bf['bytes_done']);
-			$rate = $bf['busy_s'] > 0 && $bf['bytes_done'] > 0 ? $bf['bytes_done'] / $bf['busy_s'] : 0;
-			$bf['eta_s'] = $bf['state'] === 'running' && $rate > 0 ? (int)round($left / $rate * (100 / max(1, $cx['throttle']))) : null;
+			// The time left at the speed the backfill really had (with its rests and the rows-per-second limit).
+			$rate = $bf['wall_s'] > 0 && $bf['bytes_done'] > 0 ? $bf['bytes_done'] / $bf['wall_s'] : 0;
+			$bf['eta_s'] = $bf['state'] === 'running' && $rate > 0 ? (int)round($left / $rate) : null;
 			$status['backfill'] = $bf;
 		}
 		$db->sql('PRAGMA wal_checkpoint(PASSIVE)');
@@ -936,6 +976,7 @@ function gp_lx_run(array $opt = array()) {
 			$status['days'][] = array('day' => (string)$r['day'], 'rows' => (int)$r['rows'], 'bad' => (int)$r['bad'], 'done' => (int)$r['done']);
 		}
 		$status['ingested'] = $cx['rows']; $status['bad_lines'] = $cx['bad']; $status['reindexed'] = $cx['reindexed'];
+		$status['batch'] = $cx['batch']; $status['rested_s'] = round($cx['rested'], 2); $status['paced_s'] = round($cx['paced'], 2);
 	} catch (\Throwable $e) {
 		$status['ok'] = false;
 		$status['error'] = substr(get_class($e) . ': ' . $e->getMessage(), 0, 500);
@@ -944,9 +985,18 @@ function gp_lx_run(array $opt = array()) {
 	$status['bytes'] = gp_lx_db_bytes($path);
 	$status['run_ms'] = (int)round((microtime(true) - $t_start) * 1000);
 	gp_lx_json_write(gp_lx_status_path(), $status);
+	gp_lx_trace('out');
 	flock($lock, LOCK_UN);
 	fclose($lock);
 	return $status;
+}
+
+// For scripts/logindex-writer-test.sh only: with GV_LOGINDEX_TRACE set, each run that holds the writer lock appends "<pid> in|out <time>"
+// to that file, so the test can show that no two runs ever held it at the same time. Unset in production: nothing is written.
+function gp_lx_trace($what) {
+	$f = getenv('GV_LOGINDEX_TRACE');
+	if (!is_string($f) || $f === '') { return; }
+	@file_put_contents($f, getmypid() . ' ' . $what . ' ' . sprintf('%.6f', microtime(true)) . "\n", FILE_APPEND | LOCK_EX);
 }
 
 // ------------------------------------------------------------------ reading a row back

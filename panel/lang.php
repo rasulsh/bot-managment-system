@@ -2836,7 +2836,7 @@ return array(
 	'exp_mask_help' => 'IPv4 keeps three parts (5.114.47.x), IPv6 three groups, a device id its first 6 characters. Clear it only when the file stays with you.',
 	'exp_button' => 'Export',
 	'exp_file_help' => 'Downloads %s (panel time). Each export is written to Change history.',
-	// 2026.12.17: the Request log searches every retained day through an index (panel/logindex.php, panel/logsearch.php).
+	// 2026.12.18: the Request log searches every retained day through an index (panel/logindex.php, panel/logsearch.php).
 	'lx_sub' => 'Every request the guard decided on, with the reason, newest first, across every day the log keeps.',
 	'lx_mode_index' => 'Search index',
 	'lx_range_all' => 'All retained days',
@@ -2897,7 +2897,7 @@ return array(
 	'lx_raw_title' => 'Original log line',
 	'lx_raw_at' => 'byte %s of the day',
 	'lx_raw_missing' => 'The original line could not be read: its day file was removed or no longer holds this request.',
-	// Health and tasks: the search index card (2026.12.17).
+	// Health and tasks: the search index card (2026.12.18).
 	'lx_card_title' => 'Request log search index',
 	'lx_card_help' => 'A SQLite index of the JSONL request log, so the Request log searches every retained day at once. The log stays the source of truth: the index can be dropped and built again from it at any time. Only the background job writes it (it runs with the worker, every minute: no extra cron line).',
 	'tip_lx_card' => 'What it does: the worker cron (analyzer-cron.sh worker) starts scripts/logindex-cron.sh in the background every minute; it reads the new lines of the log since its last run (file + byte offset), adds them in batches and deletes the days the log no longer keeps. The first build covers today and yesterday; older retained days are added by "Build for all retained days". Risk: none for the visitors: the guard never reads it.',
@@ -2938,6 +2938,10 @@ return array(
 	'lx_card_wrapper' => 'Job wrapper, last run',
 	'lx_card_file' => 'Index file',
 	'lx_card_none' => 'no SQLite extension',
+	'lx_card_limits' => 'Job limits',
+	'lx_card_limits_v' => 'about %s%% of one CPU, at most %s rows a second, batches of %s lines',
+	'lx_card_limits_nr' => 'about %s%% of one CPU, no limit of rows a second, batches of %s lines',
+	'tip_lx_card_limits' => 'What it shows: how gently the last run of the job wrote the index, so it cannot starve the shop\'s own PHP under the hosting account\'s limits (CloudLinux LVE). It rests after every batch (the CPU share), writes at most so many rows a second, and runs at the lowest CPU priority. Set with GV_LOGINDEX_THROTTLE and GV_LOGINDEX_MAX_RPS on the worker\'s crontab line, or --throttle and --max-rows-per-second on the command line. Safe value: the defaults, 50% and 5000.',
 	'lx_card_runs' => 'From the command line (as the site\'s user, in the project directory), with progress:',
 	'lx_btn_backfill' => 'Build for all retained days',
 	'lx_btn_cancel' => 'Cancel the build',

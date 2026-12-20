@@ -6,7 +6,8 @@
 # this script in the background every minute (GV_LOGINDEX=off in the crontab stops that). It can also be run by hand:
 #   bash scripts/analyzer-cron.sh logindex
 # The run takes at most GV_LOGINDEX_BUDGET seconds (default 50, so it ends before the next minute), runs at idle priority (nice / ionice)
-# and at about GV_LOGINDEX_THROTTLE percent of one CPU (default 50). It is recorded for the job-health page like every other job
+# at about GV_LOGINDEX_THROTTLE percent of one CPU (default 50) and writes at most GV_LOGINDEX_MAX_RPS rows a second (default 5000;
+# scripts/logindex.php reads both). It is recorded for the job-health page like every other job
 # (analyzer/.jobstatus-logindex.json, logs/jobs.log); its own numbers (rows, size, lag, backfill progress) are on Health and tasks.
 set -uo pipefail
 umask 022          # see analyzer-cron.sh; the index itself is created 0600 by the PHP side

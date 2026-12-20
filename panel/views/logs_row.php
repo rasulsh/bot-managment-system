@@ -1,7 +1,7 @@
 <?php if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 // One Request log row on a page of its own: where the Details link leads without JavaScript (2026.11.54, ui-roadmap D5). With the script
 // the same panel opens in place on the Request log. $row is null when the offset or the request id does not match a row of that day.
-// An index row (2026.12.17, $ix set: ?r=logs&ix=<id>[&raw=1]) goes back to the search; a day view row to its day.
+// An index row (2026.12.18, $ix set: ?r=logs&ix=<id>[&raw=1]) goes back to the search; a day view row to its day.
 $ix_row = isset($ix) && (string)$ix !== '';
 $back = $ix_row ? gp_logs_qs(array()) : gp_logs_qs(array('date' => (string)$day));
 echo gp_page_header(gp_t('logs_row_title'), array(

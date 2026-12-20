@@ -101,7 +101,7 @@ $cron_lines = isset($cron_lines) && is_array($cron_lines) ? $cron_lines : array(
 	</div>
 </div>
 
-<?php /* ---------------------------------------------------- the Request log's search index (2026.12.17) */ ?>
+<?php /* ---------------------------------------------------- the Request log's search index (2026.12.18) */ ?>
 <?php if (isset($lxc) && is_array($lxc)):
 	$lst = $lxc['state']; $ls = $lxc['status']; $lj = $lxc['job']; $lreq = $lxc['request'];
 	$lbf = is_array($ls['backfill'] ?? null) ? $ls['backfill'] : array('state' => 'none');
@@ -150,6 +150,10 @@ $cron_lines = isset($cron_lines) && is_array($cron_lines) ? $cron_lines : array(
 	<?= $lrow(gp_t('lx_card_job'), is_array($ls) ? '<span class="gp-mono gp-ltr">PHP ' . gp_e((string)($ls['php'] ?? '')) . ' · ' . gp_e((string)($ls['driver'] ?? '') !== '' ? (string)$ls['driver'] : gp_t('lx_card_none')) . ((string)($ls['sqlite'] ?? '') !== '' ? ' · SQLite ' . gp_e((string)$ls['sqlite']) : '') . '</span>' : '—') ?>
 	<?php if (is_array($lj)): ?>
 	<?= $lrow(gp_t('lx_card_wrapper'), (int)($lj['last_end'] ?? 0) > 0 ? gp_e(gp_age((int)$lj['last_end'])) . ' ' . gp_e(gp_t('ago')) . ((int)($lj['last_exit'] ?? 0) !== 0 ? ' <span class="gp-badge gp-badge-bad badge">exit ' . gp_e((string)(int)$lj['last_exit']) . '</span>' : '') : '—') ?>
+	<?php endif; ?>
+	<?php if (is_array($ls) && isset($ls['max_rps'])): ?>
+	<?= $lrow(gp_t('lx_card_limits'), '<span data-lx="card-limits">' . gp_e((int)$ls['max_rps'] > 0 ? sprintf(gp_t('lx_card_limits_v'), gp_num((int)($ls['throttle'] ?? 0)), gp_num((int)$ls['max_rps']), gp_num((int)($ls['batch'] ?? 0)))
+		: sprintf(gp_t('lx_card_limits_nr'), gp_num((int)($ls['throttle'] ?? 0)), gp_num((int)($ls['batch'] ?? 0)))) . '</span>' . gp_tip('lx_card_limits')) ?>
 	<?php endif; ?>
 	<?= $lrow(gp_t('lx_card_file'), '<code class="gp-mono gp-ltr">' . gp_e($lst['path']) . '</code>') ?>
 	<p class="gp-help"><?= gp_e(gp_t('lx_card_runs')) ?> <code class="gp-mono gp-ltr">php scripts/logindex.php backfill</code></p>

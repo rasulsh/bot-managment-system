@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// The Request log's index search in a real browser (Playwright, headless Chromium), 2026.12.17.
+// The Request log's index search in a real browser (Playwright, headless Chromium), 2026.12.18.
 //
 //   node scripts/panel-logsearch-test.js <phase> <BASE_URL> <expect.json> [screenshot-dir]
 //
 // Run by scripts/panel-logsearch-test.sh, which writes the sample log and runs the background job between the phases (see there):
-//   fallback, coverage, search, nodriver. Every check prints PASS / FAIL; the exit code is 1 when one failed.
+//   fallback, coverage, search, fresh, nodriver. Every check prints PASS / FAIL; the exit code is 1 when one failed.
 const fs = require('fs');
 const { chromium } = require('playwright');
 
@@ -285,6 +285,39 @@ const sideways = async (page, width, url) => {
 			const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 			check('at 390 px the search page does not scroll sideways', over <= 1, over);
 			await shot(page, 'search-390');
+			await ctx.close();
+		}
+
+		if (PHASE === 'fresh') {
+			// 2026.12.18: "Index up to HH:MM:SS". A request the guard logs after the job's last run is not in the results yet, and the line above
+			// them says up to when they go; after the job's next run the same page (Apply, no reload) finds it and the line moves on.
+			const { execFileSync } = require('child_process');
+			const { ctx, page } = await login(browser, 'admin');
+			const at = (sel) => page.getAttribute(sel, 'datetime').then((v) => Date.parse(v));
+			const d = new Date();
+			const logFile = process.env.LX_BG + '/logs/guard-' + d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + '.jsonl';
+			const tsNew = Date.now() / 1000;
+			fs.appendFileSync(logFile, JSON.stringify({ v: 5, rid: 'fresh00000001', ts: Math.round(tsNew * 1000) / 1000, ip: '203.0.113.251', ua: 'fresh-test', uah: 'f'.repeat(12), m: 'GET', p: '/fresh',
+				q: '', aj: 0, nav: 1, gate: 1, tok: 'v', dev: 'dev-fresh', sf: 'navigate', al: 1, hc: 9, sc: 0, esc: 0, rs: [], rd: 0, hp: 0, bot: '', ref: '', botv: '', rep: 0, ml: -1, clf: -1,
+				hold: 0, ovr: '', act: 'allow', sh: 0, ms: 1.5 }) + '\n');
+			await page.goto(ROOT + '?r=logs');
+			const line = (await page.locator('[data-lx="fresh-wrap"]').innerText()).replace(/\s+/g, ' ').trim();
+			const t1 = await at('[data-lx="fresh-at"]');
+			const api1 = await apiGet(ctx, '');
+			check('the results card says up to when the index goes: "' + line + '"', await page.locator('.gp-log-card .card-header [data-lx="fresh-wrap"]').isVisible()
+				&& /^Index up to \d\d:\d\d:\d\d ?· ?newer requests appear within a minute/.test(line), line);
+			check('...the time is the job\'s last complete read (the JSON answer\'s fresh_at), before the request just logged', t1 === api1.j.fresh_at * 1000 && t1 <= tsNew * 1000, [t1, api1.j.fresh_at, tsNew]);
+			await page.evaluate(() => { window.__noReload = 1; });
+			await submitFilter(page, 'ip', '203.0.113.251');
+			check('...and that request is not found yet (the empty state), the line still shown', await page.locator('[data-lx="empty"]').count() === 1 && await page.locator('[data-lx="fresh-wrap"]').isVisible());
+			await shot(page, 'fresh-before');
+			execFileSync(process.env.LX_PHP, ['scripts/logindex.php', 'cron'], { cwd: process.env.LX_BG, stdio: 'ignore' });
+			await page.click('#fbar-logs [data-fbar-apply]');
+			await waitIdle(page);
+			const t2 = await at('[data-lx="fresh-at"]');
+			check('after the job\'s next run, Apply on the same page (no reload) finds it, and the line moved on to a time after it', await rowCount(page) === 1
+				&& (await ips(page))[0] === '203.0.113.251' && t2 > t1 && t2 >= Math.floor(tsNew) * 1000 && await page.evaluate(() => window.__noReload === 1), [t1, t2, tsNew]);
+			await shot(page, 'fresh-after');
 			await ctx.close();
 		}
 
