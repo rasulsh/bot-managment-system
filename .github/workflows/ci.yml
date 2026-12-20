@@ -92,6 +92,8 @@ jobs:
         run: php -d display_errors=1 -d error_reporting=-1 scripts/panel-selftest.php
       - name: Logs pager (byte-offset paging both ways, jump, First / Last, page sizes, filters, a compressed day)
         run: php -d display_errors=1 -d error_reporting=-1 scripts/logpage-selftest.php
+      - name: Request log index (SQLite ingest, rotation, gzip day, corrupt line, rebuild, every filter against a JSONL scan, keyset pages, LIKE escaping, fallback)
+        run: php -d display_errors=1 -d error_reporting=-1 scripts/logindex-selftest.php
       - name: System -> Export (valid JSON, every top-level key, no secret of the install whole or in part, masked / unmasked addresses and device ids, admin only)
         run: php -d display_errors=1 -d error_reporting=-1 scripts/export-selftest.php
       - name: reason-code docs are generated from the registry and up to date
@@ -243,6 +245,10 @@ jobs:
         run: |
           export NODE_PATH="$RUNNER_TEMP/pw/node_modules"
           bash scripts/panel-layout-test.sh
+      - name: Request log search in a real browser (index across all days, AJAX, Load more, cancel, Details from the JSONL row, fallback, login and role checks)
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/pw/node_modules"
+          bash scripts/panel-logsearch-test.sh
       - name: in-panel updater end to end (upload, review, apply, health check, recovery token, automatic rollback)
         run: bash scripts/update-e2e.sh
 

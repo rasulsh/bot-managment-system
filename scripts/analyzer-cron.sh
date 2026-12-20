@@ -20,6 +20,8 @@
 #   scripts/analyzer-cron.sh worker     drain the panel's job queue (takes the write lock itself, only around a job that writes)
 #   scripts/analyzer-cron.sh geo        compile geo/*.mmdb / geoip.dat into country.bin / asn.bin
 #   scripts/analyzer-cron.sh feeds      fetch the IP range feeds that are due (panel: IP lists -> Feeds; PHP only, hands over to feeds-cron.sh)
+#   scripts/analyzer-cron.sh logindex   bring the Request log index up to date (PHP only, hands over to logindex-cron.sh). No crontab line
+#                                       needed: every worker run starts it in the background (GV_LOGINDEX=off in the crontab stops that).
 #
 # Each mode takes its own flock, so overlapping cron firings queue-and-skip
 # instead of writing partial verdicts on top of each other.
@@ -47,8 +49,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PYTHON=""
 MODE="${1:-}"
 
-# feeds is a PHP job (it needs no Python): hand over before anything Python-specific runs.
+# feeds and logindex are PHP jobs (they need no Python): hand over before anything Python-specific runs.
 if [ "$MODE" = feeds ]; then exec bash "$ROOT/scripts/feeds-cron.sh"; fi
+if [ "$MODE" = logindex ]; then exec bash "$ROOT/scripts/logindex-cron.sh"; fi
 
 case "$MODE" in
 	verify)    SCRIPT="analyzer/run_verify.py";  ARGS=() ;;
@@ -66,7 +69,7 @@ case "$MODE" in
 		fi
 		;;
 	*)
-		echo "Usage: $(basename "$0") {verify|nightly|train|train-clf|report|snapshot|worker|geo|feeds}"
+		echo "Usage: $(basename "$0") {verify|nightly|train|train-clf|report|snapshot|worker|geo|feeds|logindex}"
 		exit 1
 		;;
 esac
@@ -109,6 +112,13 @@ js_php_resolve
 [ -n "${GV_PHP:-}" ] && export GV_PHP
 js_php_check "${GV_PHP:-php}"
 [ "$MODE" = report ] && JS_PASS_STDOUT=1
+
+# The Request log index (panel/logindex.php) rides on the worker's minute: its job is started here in the background, detached, with its
+# own lock, idle priority and job status (scripts/logindex-cron.sh, mode logindex), so the operator adds no crontab line. It starts before
+# the Python preflight: a broken Python never stops the index. GV_LOGINDEX=off (in the crontab or the environment) turns this off.
+if [ "$MODE" = worker ] && [ "${GV_LOGINDEX:-}" != off ] && [ -f "$ROOT/scripts/logindex-cron.sh" ]; then
+	bash "$ROOT/scripts/logindex-cron.sh" </dev/null >/dev/null 2>&1 &
+fi
 
 # Preflight: a Python that cannot import the packages used to make every job "succeed" while storing
 # nothing. Now it is a recorded failure with the fix in the message.

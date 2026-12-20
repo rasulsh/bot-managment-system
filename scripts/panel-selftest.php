@@ -763,6 +763,8 @@ require_once __DIR__ . '/../panel/reasons.php';
 require_once __DIR__ . '/../panel/overrides.php';
 require_once __DIR__ . '/../panel/live.php';
 require_once __DIR__ . '/../panel/logpage.php';
+require_once __DIR__ . '/../panel/logindex.php';      // 2026.12.17: the Request log's search index (the views use its helpers)
+require_once __DIR__ . '/../panel/logsearch.php';
 require_once __DIR__ . '/../panel/flags.php';
 require_once __DIR__ . '/../panel/labels.php';
 require_once __DIR__ . '/../panel/uarule.php';
@@ -3842,7 +3844,7 @@ $cli = shell_exec($cli_env . ' ' . escapeshellarg(PHP_BINARY) . ' -q ' . escapes
 t_ok('scripts/feeds-sync.php --list shows the feeds (CLI only), a web request gets nothing', strpos((string)$cli, 's-daily') !== false && strpos((string)file_get_contents(__DIR__ . '/feeds-sync.php'), "PHP_SAPI === 'cli'") !== false);
 t_ok('the "feeds" job is defined (optional), has an interval setting and a documented crontab line', isset(gp_job_defs()['feeds']) && gp_job_defs()['feeds']['required'] === false && gp_job_intervals()['feeds'] === 86400 && gp_cron_defaults()['feeds'][2] === 'feeds');
 $fcron = (string)file_get_contents(__DIR__ . '/analyzer-cron.sh');
-t_ok('analyzer-cron.sh feeds hands over to feeds-cron.sh (PHP only, own job status), and feeds-cron.sh records the job like the others', strpos($fcron, '|feeds}') !== false && strpos($fcron, 'feeds-cron.sh') !== false
+t_ok('analyzer-cron.sh feeds hands over to feeds-cron.sh (PHP only, own job status), and feeds-cron.sh records the job like the others', strpos($fcron, '|feeds|logindex}') !== false && strpos($fcron, 'feeds-cron.sh') !== false
 	&& strpos((string)file_get_contents(__DIR__ . '/feeds-cron.sh'), 'js_begin feeds') !== false && strpos((string)file_get_contents(__DIR__ . '/feeds-cron.sh'), 'js_exec') !== false);
 // ACL: IP list POSTs (feeds included) are admin only
 t_ok('ACL: every feed action is a POST of the iplists route, admin only; the operator and demo get 403 (GET of the tab is a read)', gp_acl_required('iplists', 'POST', '') === 'admin' && !gp_acl_allows('operator', 'iplists', 'POST') && !gp_acl_allows('demo', 'iplists', 'GET') && gp_acl_allows('operator', 'iplists', 'GET'));
@@ -5584,7 +5586,8 @@ $rc_ms = gp_multi_input('x', 'reason', '', $rc_o);
 t_ok('pick list: the box offers the label with the code beside it and SUBMITS the code', strpos($rc_ms, 'value="UA_SCRIPT"') !== false && strpos($rc_ms, 'Script or library User-Agent') !== false && strpos($rc_ms, '<code class="gp-reason-code">UA_SCRIPT</code>') !== false);
 t_ok('pick list: a plain list of values still renders as before (value = label)', strpos(gp_multi_input('y', 'm', '', array('GET', 'POST')), 'value="GET"') !== false && !gp_is_labelled(array('GET', 'POST')) && gp_is_labelled(array('a' => 'A')) && !gp_is_labelled(array()));
 // 2026.11.53: the field list of the Request log and Live traffic moved to panel/filters.php (gp_log_filter_fields), shared by both pages.
-$rc_logs_view = (string)file_get_contents($rc_root . '/panel/views/logs.php') . (string)file_get_contents($rc_root . '/panel/filters.php');
+// 2026.12.17: the rows moved to panel/views/logs_rows.php (one markup for the day view and the index search).
+$rc_logs_view = (string)file_get_contents($rc_root . '/panel/views/logs.php') . (string)file_get_contents($rc_root . '/panel/views/logs_rows.php') . (string)file_get_contents($rc_root . '/panel/filters.php');
 t_ok('logs view: the Reason, Action, Token, Crawler, Monitor and Holdout filters use the registry; the list is no longer a hard-coded subset',
 	strpos($rc_logs_view, 'gp_reason_options()') !== false && strpos($rc_logs_view, "gp_field_options('act')") !== false && strpos($rc_logs_view, "'UA_EMPTY', 'UA_SCRIPT'") === false
 	&& strpos($rc_logs_view, 'gp_reason_badge($reason)') !== false && strpos($rc_logs_view, "gp_field_value('act'") !== false);
@@ -6240,7 +6243,7 @@ t_ok('flags: gp_flag_html = the flag (decorative) + the code as text, the countr
 			&& strpos($none, '&mdash;') !== false && strpos($zz, 'gp-flag-zz') === false && strpos($zz, '>ZZ<') !== false && strpos($bad, '<script>') === false && gp_country_name('us') === 'United States' && gp_country_name('1') === ''; })());
 t_ok('flags: one versioned stylesheet (flags.css?v=<version>-<hash>) that only a page with a flag loads; no emoji flag anywhere; the views call gp_flag_html',
 	preg_match('/^assets\/flags\.css\?v=[0-9][0-9A-Za-z._-]*-[0-9a-f]{8}$/', gp_flags_css_url()) === 1 && strpos(file_get_contents(__DIR__ . '/../panel/views/layout.php'), 'link rel="stylesheet" href="<?= gp_e(gp_flags_css_url()) ?>"') !== false
-	&& !preg_match('/\x{1F1E6}-\x{1F1FF}/u', file_get_contents(__DIR__ . '/../panel/flags.php')) && strpos(file_get_contents(__DIR__ . '/../panel/views/logs.php'), 'gp_flag_html') !== false
+	&& !preg_match('/\x{1F1E6}-\x{1F1FF}/u', file_get_contents(__DIR__ . '/../panel/flags.php')) && strpos(file_get_contents(__DIR__ . '/../panel/views/logs_rows.php'), 'gp_flag_html') !== false
 	&& strpos(file_get_contents(__DIR__ . '/../panel/views/dashboard.php'), 'gp_flag_html') !== false && strpos(file_get_contents(__DIR__ . '/../panel/views/geo.php'), 'gp_flag_html') !== false
 	&& strpos(file_get_contents(__DIR__ . '/../panel/views/identity.php'), 'gp_flag_html') !== false && strpos(file_get_contents(__DIR__ . '/../panel/views/live.php'), 'ccNode') !== false);
 t_ok('the updater accepts the files of this release: no extension outside gp_upd_exts() in panel/assets (the previous release judges the ZIP)',

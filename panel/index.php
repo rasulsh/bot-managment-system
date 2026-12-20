@@ -33,6 +33,8 @@ require_once __DIR__ . '/uarule.php';
 require_once __DIR__ . '/live.php';
 require_once __DIR__ . '/flags.php';
 require_once __DIR__ . '/logpage.php';
+require_once __DIR__ . '/logindex.php';
+require_once __DIR__ . '/logsearch.php';
 require_once __DIR__ . '/dash.php';
 require_once __DIR__ . '/health.php';
 require_once __DIR__ . '/geo.php';
@@ -243,7 +245,11 @@ if ($gp_route === 'logout') {
 // Everything below requires a session
 // --------------------------------------------------------------------------
 
+// The Request log's search endpoint (?r=logs&api=search, 2026.12.17) answers JSON, its refusals too: the page's script cannot follow a
+// redirect to the login page, so it is told what happened instead (401 no session, 403 the role may not read the Request log).
+$gp_logs_api = ($gp_route === 'logs' && isset($_GET['api']));
 if ($gp_user === null) {
+	if ($gp_logs_api) { gp_lxs_json(401, array('ok' => false, 'error' => 'login', 'message' => gp_t('lx_err_login'))); }
 	gp_redirect('login');
 }
 
@@ -260,6 +266,7 @@ if (!gp_acl_allows($gp_role, $gp_route, $gp_method, $gp_action)) {
 		http_response_code(404);
 		gp_render('notfound');
 	}
+	if ($gp_logs_api) { gp_lxs_json(403, array('ok' => false, 'error' => 'denied', 'message' => gp_t('lx_err_denied'))); }
 	http_response_code(403);
 	gp_render('forbidden');
 }
@@ -352,6 +359,51 @@ switch ($gp_route) {
 			if ($drow[0] === null) { http_response_code(404); }
 			gp_render('logs_row', array('row' => $drow[0], 'day' => $dday));
 		}
+		// 2026.12.17: the search index (panel/logindex.php, written by the background job only; panel/logsearch.php). It answers the page and
+		// the JSON search unless it cannot be used (the day view then says why in one line) or the address asks for the day view (view=day, or
+		// a byte position of the day pager: pos, first, cursor). Everything here only reads: the connection is opened read-only.
+		$lx = gp_lx_state();
+		if (isset($_GET['ix']) && is_string($_GET['ix'])) {
+			// One index row's Details (?r=logs&ix=<id>): built from the index row, no file is read. raw=1 reads its original JSONL line by its
+			// day file and byte offset (gp_lx_raw: the line must still carry the row's request id). frag=1 answers the bare panel for the script.
+			$ixid = preg_match('/^[1-9]\d{0,18}$/', $_GET['ix']) ? $_GET['ix'] : '';
+			$xraw = ($_GET['raw'] ?? '') === '1';
+			$xrow = null;
+			if ($ixid !== '' && $lx['mode'] === 'index') {
+				try { $xrow = $xraw ? gp_lx_raw($lx['db'], (int)$ixid)[0] : gp_lx_row_by_id($lx['db'], (int)$ixid); }
+				catch (\Throwable $e) { $xrow = null; }
+			}
+			if (($_GET['frag'] ?? '') === '1') {
+				gp_send_headers();
+				if ($xrow === null) { http_response_code(404); echo '<p class="gp-help" role="alert" data-logs="detail-missing">' . gp_e(gp_t($xraw ? 'lx_raw_missing' : 'logs_detail_missing')) . '</p>'; exit; }
+				$row = $xrow; $f = array(); $role = $gp_role; $ix = $ixid; $raw = $xraw;
+				require __DIR__ . '/views/logs_ixdetail.php';
+				exit;
+			}
+			if ($xrow === null) { http_response_code(404); }
+			gp_render('logs_row', array('row' => $xrow, 'day' => $xrow ? (string)($xrow['_day'] ?? '') : '', 'ix' => $ixid, 'raw' => $xraw));
+		}
+		$lx_day = (($_GET['view'] ?? '') === 'day') || isset($_GET['pos']) || isset($_GET['first']) || isset($_GET['cursor']);
+		if ($gp_logs_api) {
+			if ($lx['mode'] !== 'index') { gp_lxs_json(503, array('ok' => false, 'error' => 'index', 'why' => $lx['why'], 'message' => gp_t('lx_err_index'))); }
+			if ($_GET['api'] !== 'search') { gp_lxs_json(400, array('ok' => false, 'error' => 'api', 'message' => gp_t('lx_error'))); }
+			try { $lxm = gp_lxs_page($filter, $_GET, $lx); }
+			catch (\Throwable $e) {
+				$lxb = gp_lx_is_broken($e);
+				gp_lxs_json($lxb ? 503 : 500, array('ok' => false, 'error' => $lxb ? 'index' : 'search', 'message' => gp_t($lxb ? 'lx_err_index' : 'lx_error')));
+			}
+			gp_lxs_json(200, gp_lxs_answer($lxm));
+		}
+		if ($lx['mode'] === 'index' && !$lx_day) {
+			$lxm = null;
+			try { $lxm = gp_lxs_page($filter, $_GET, $lx); }
+			catch (\Throwable $e) { $lx = array('mode' => 'fallback', 'why' => 'broken', 'error' => $e->getMessage()) + $lx; }
+			if ($lxm !== null) {
+				// Export CSV: the rows of this page, each read back from its original line (one pass per day file) for every column.
+				if (($_GET['export'] ?? '') === 'csv') { gp_logs_export_csv(gp_lx_raw_many($lx['db'], $lxm['res']['rows'])); }
+				gp_render('logs_search', array('m' => $lxm, 'lx' => $lx, 'dates' => gp_logp_dates(400)));
+			}
+		}
 		// The day (YYYYMMDD or YYYY-MM-DD), the page size, the position (pos / dir: byte offsets, so a page can be shared) and a time to jump to.
 		$ldays = gp_logp_dates(400);
 		$lday = preg_replace('/\D/', '', (string)($filter['date'] ?? ''));
@@ -378,7 +430,7 @@ switch ($gp_route) {
 		gp_render('logs', array(
 			'filter' => $filter, 'rows' => $page[0], 'meta' => $page[1],
 			'dates' => $ldays, 'size' => $lsize, 'hide' => $lhide, 'jump' => $ljump, 'jump_on' => isset($lopts['jump']),
-			'pipeline' => $page[0] ? null : gp_pipeline_status(),
+			'pipeline' => $page[0] ? null : gp_pipeline_status(), 'lx' => $lx,
 		));
 
 	case 'live':
@@ -1019,6 +1071,17 @@ switch ($gp_route) {
 				gp_flash('ok', gp_t('perm_rescanned'));
 				gp_redirect('jobs');
 			}
+			if (isset($_POST['logindex']) && is_string($_POST['logindex'])) {
+				// The Request log's search index (2026.12.17): ask the background job to build it for every retained day, rebuild it, cancel
+				// the build, or turn the index off / on. The panel writes only the request file or the off switch; the job does the rest.
+				$lxev = array('backfill' => 'logindex_backfill', 'rebuild' => 'logindex_rebuild', 'cancel' => 'logindex_cancel', 'off' => 'logindex_off', 'on' => 'logindex_on');
+				$r = isset($lxev[$_POST['logindex']]) ? gp_lx_card_action($_POST['logindex'], $gp_user) : array(false, 'err_generic');
+				if ($r[0]) {
+					gp_audit_append(array('event' => $lxev[$_POST['logindex']], 'actor' => $gp_user, 'ip' => $gp_ip, 'key' => 'logindex', 'old' => null, 'new' => null));
+				}
+				gp_flash($r[0] ? 'ok' : 'error', gp_t($r[0] ? $r[1] : 'write_failed'));
+				gp_redirect('jobs');
+			}
 			if (isset($_POST['seen'])) {
 				$r = gp_jobs_mark_seen((string)$_POST['seen'], $gp_user, $gp_ip);
 				gp_flash($r[0] ? 'ok' : 'error', gp_t($r[1]));
@@ -1036,7 +1099,8 @@ switch ($gp_route) {
 		$jcron = gp_cron_check();
 		gp_render('jobs', array('jobs' => gp_job_list(), 'redis_up' => gp_redis_up(), 'health' => $jhealth, 'detail' => $jdetail,
 			'queue' => gp_queue_health(), 'cron' => $jcron, 'cron_lines' => gp_cron_setup_lines($jhealth, $jcron), 'perms' => gp_perm_scan(), 'php_env' => gp_php_env(),
-			'runs' => $jdetail !== '' ? gp_job_runs($jdetail) : array(), 'errors' => $jdetail !== '' ? gp_job_error_blocks($jdetail) : array()));
+			'runs' => $jdetail !== '' ? gp_job_runs($jdetail) : array(), 'errors' => $jdetail !== '' ? gp_job_error_blocks($jdetail) : array(),
+			'lxc' => gp_lx_card()));
 }
 
 // Unknown route: an honest 404, inside the layout (ui-audit NAV-11). Rendering the dashboard under a 404 status both masked the status

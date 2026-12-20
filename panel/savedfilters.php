@@ -23,7 +23,7 @@ function gp_sf_pages() { return array('logs', 'live'); }
 function gp_sf_keys($page) {
 	$keys = array('qs', 'qs_op', 'qpn', 'qp', 'qp_op', 'sc_min', 'sc_max', 'esc_min', 'esc_max', 'x');
 	foreach (array_keys(gp_log_filter_spec()) as $k) { $keys[] = $k; $keys[] = $k . '_op'; }
-	if ($page === 'logs') { $keys = array_merge($keys, array('date', 't', 'n')); }
+	if ($page === 'logs') { $keys = array_merge($keys, array('date', 't', 'n', 'from', 'to', 'view')); }     // from / to / view: the index search (2026.12.17)
 	if ($page === 'live') { $keys = array_merge($keys, array('mode', 'minutes', 'start', 'end', 'show')); }
 	return $keys;
 }

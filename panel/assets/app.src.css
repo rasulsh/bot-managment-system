@@ -1312,3 +1312,24 @@ main:focus { outline: none; }
 @media (max-width: 1023px) {
 	.gp-ttl-compact select.gp-input, .gp-ttl-compact input.gp-input { height: 40px; min-height: 40px; }
 }
+
+/* --- 2026.12.17: the Request log's index search. ----------------------------------------------------------------------------------
+ * The rows span days, so the time cell carries the date on a line of its own. The status line above the results shows "Searching…" with
+ * a spinner while a search runs (the rows below dim a little; the motion stops for prefers-reduced-motion). */
+.gp-log-date { display: block; white-space: nowrap; }
+@container (min-width: 58rem) {
+	.gp-log-list-ix .gp-log-line { grid-template-columns: 6.25rem 9.5rem minmax(0, 1.3fr) minmax(0, 1.2fr) 9rem 4.75rem 3.5rem 6.5rem; }
+}
+.gp-lx { display: flex; flex-direction: column; gap: var(--gp-space-2); }
+.gp-lx-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gp-space-1) var(--gp-space-3); min-height: 24px; font-size: 13px; color: rgb(var(--gp-muted)); }
+.gp-lx-bar [data-lx="summary"] { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--gp-space-1); }
+.gp-lx-busy { display: inline-flex; align-items: center; gap: var(--gp-space-2); font-weight: 700; color: rgb(var(--gp-ink)); }
+.gp-lx-busy[hidden] { display: none; }
+.gp-spinner { display: inline-block; width: 16px; height: 16px; border-radius: 9999px; border: 2px solid rgb(var(--gp-line)); border-top-color: rgb(var(--gp-accent)); animation: gp-spin .8s linear infinite; }
+@keyframes gp-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .gp-spinner { animation: none; border-top-color: rgb(var(--gp-accent)); } }
+.gp-lx-running [data-lx="list"] { opacity: .55; transition: opacity .15s; }
+.gp-lx-error { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gp-space-2); }
+.gp-lx-error[hidden] { display: none; }
+.gp-lx > .gp-logs-nav { margin: 0; }
+.gp-lx > .gp-logs-nav:empty, .gp-lx > [data-lx="partial"]:empty { display: none; }

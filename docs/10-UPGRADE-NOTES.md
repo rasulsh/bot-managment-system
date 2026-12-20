@@ -2,6 +2,28 @@
 
 What changed in each release and what to do about it. Newest first.
 
+## Request log search across every retained day (2026.12.17)
+
+* **What changed:** the Request log searches **every retained day at once**, newest first, through a SQLite index of the JSONL
+  log (`data/panel/logindex.sqlite`, mode 0600). The search runs without reloading the page: 100 rows, **Load more**, the total
+  up to 10,000 and the search time. *From* / *To* narrow the range; *Day view* opens the old day pager. Every existing link into the
+  Request log opens the search with its filter. Health and tasks has a new card, **Request log search index**. See
+  [09-ADMIN-PANEL.md](09-ADMIN-PANEL.md#request-log-search-index-20261217).
+* **Unchanged:** the guard (it writes the same JSONL and never reads the index), the log files, config keys, the crontab, and every
+  other route. The JSONL log stays the source of truth.
+* **Upgrade:** just update. No crontab line to add: the existing `worker` line starts the index job each minute. Within a few
+  minutes the index holds today and yesterday; until then the Request log searches one day at a time and says so. **Once**, index
+  the older retained days: *System -> Health and tasks -> Request log search index -> Build for all retained days*, or over SSH,
+  as the user that owns the install, from the install directory:
+  ```bash
+  php scripts/logindex.php backfill
+  ```
+  Plan for the disk: about 190 MB per million logged requests (30 days at 240,000 a day: about 1.4 GB). The job and the panel need
+  `pdo_sqlite` or `sqlite3`. Without them nothing breaks: the Request log keeps its day pager, with a one-line notice.
+* **Rollback:** *Turn the index off* on Health and tasks (or `php scripts/logindex.php off`) puts the Request log back on the day
+  pager at once. `GV_LOGINDEX=off` on the worker's crontab line stops the job. Delete `data/panel/logindex.sqlite*` to free the space.
+  Update page *Roll back* to 2026.12.16 also works; the older release ignores the file.
+
 ## System -> Export (2026.12.16)
 
 * **What changed:** a new page, **System -> Export** (administrators only), downloads one JSON file with every setting (and

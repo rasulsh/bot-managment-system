@@ -309,6 +309,7 @@ for i in "${!PHP_VERS[@]}"; do
 	run_suite "guard self-test (PHP $v)" yes php_selftest "$b" scripts/guard-selftest.php
 	run_suite "panel self-test (PHP $v)" yes php_selftest "$b" scripts/panel-selftest.php
 	run_suite "logs pager self-test (PHP $v)" yes php_selftest "$b" scripts/logpage-selftest.php
+	run_suite "logs index self-test (PHP $v)" yes php_selftest "$b" scripts/logindex-selftest.php
 	run_suite "export self-test (PHP $v)" yes php_selftest "$b" scripts/export-selftest.php
 	if have redis-server; then
 		run_suite "redis self-test (PHP $v)" yes php_selftest "$b" scripts/redis-selftest.php
@@ -464,6 +465,12 @@ if [ -n "$PW_NOTE" ]; then required_missing "$name" no "$PW_NOTE"
 elif ! selected "$name" no; then :
 elif ! browser_ok chromium; then required_missing "$name" no "Playwright Chromium is not installed or does not start"
 else run_suite "$name" no bash scripts/panel-layout-test.sh
+fi
+name="Request log search in Chromium (index, AJAX, fallback)"
+if [ -n "$PW_NOTE" ]; then required_missing "$name" no "$PW_NOTE"
+elif ! selected "$name" no; then :
+elif ! browser_ok chromium; then required_missing "$name" no "Playwright Chromium is not installed or does not start"
+else run_suite "$name" no bash scripts/panel-logsearch-test.sh
 fi
 
 # ---- real web servers: .github/ci/webserver-test.sh installs and reconfigures a system web server, so it runs here only
