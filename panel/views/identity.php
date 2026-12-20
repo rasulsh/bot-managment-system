@@ -27,32 +27,39 @@ $v = is_array($verdicts) ? $verdicts : array();
 <?php endif; ?>
 
 <div class="gp-grid-3">
-	<div class="gp-card card card-body">
-		<div class="gp-card-title card-title"><?= gp_e(gp_t('id_reputation')) ?></div>
+	<div class="gp-card card">
+		<div class="card-header"><div class="gp-card-title card-title"><?= gp_e(gp_t('id_reputation')) ?></div></div>
+		<div class="card-body">
 		<div class="gp-kpi-value">
 			<?= $v['rep'] === null ? gp_e(gp_t('none')) : gp_num((int)$v['rep']) ?>
 		</div>
 		<p class="gp-kpi-hint"><?= gp_e(gp_t('help_signals_reputation')) ?></p>
+		</div>
 	</div>
-	<div class="gp-card card card-body">
-		<div class="gp-card-title card-title"><?= gp_e(gp_t('id_ml')) ?></div>
+	<div class="gp-card card">
+		<div class="card-header"><div class="gp-card-title card-title"><?= gp_e(gp_t('id_ml')) ?></div></div>
+		<div class="card-body">
 		<div class="gp-kpi-value">
 			<?= $v['ml'] === null ? gp_e(gp_t('none')) : gp_num((int)$v['ml']) ?>
 		</div>
 		<p class="gp-kpi-hint"><?= gp_e(gp_t('help_signals_ml')) ?></p>
+		</div>
 	</div>
-	<div class="gp-card card card-body">
-		<div class="gp-card-title card-title"><?= gp_e(gp_t('id_clf')) ?></div>
+	<div class="gp-card card">
+		<div class="card-header"><div class="gp-card-title card-title"><?= gp_e(gp_t('id_clf')) ?></div></div>
+		<div class="card-body">
 		<div class="gp-kpi-value">
 			<?= $v['clf'] === null ? gp_e(gp_t('none')) : gp_num((int)$v['clf']) ?>
 		</div>
 		<p class="gp-kpi-hint"><?= gp_e(gp_t('help_signals_clf')) ?></p>
+		</div>
 	</div>
 </div>
 
 <div class="gp-grid-2">
-	<div class="gp-card card card-body">
-		<div class="gp-card-title card-title"><?= gp_e(gp_t('id_botv')) ?></div>
+	<div class="gp-card card">
+		<div class="card-header"><div class="gp-card-title card-title"><?= gp_e(gp_t('id_botv')) ?></div></div>
+		<div class="card-body">
 		<div class="gp-stat-row">
 			<span class="gp-stat-key">botok</span>
 			<span class="gp-badge <?= !empty($v['botok']) ? 'gp-badge-on' : 'gp-badge-off' ?> badge">
@@ -68,10 +75,12 @@ $v = is_array($verdicts) ? $verdicts : array();
 			<span class="gp-badge <?= !empty($v['honeypot']) ? 'gp-badge-bad' : 'gp-badge-off' ?> badge">
 				<?= gp_e(!empty($v['honeypot']) ? gp_t('yes') : gp_t('no')) ?></span>
 		</div>
+		</div>
 	</div>
 
-	<div class="gp-card card card-body">
-		<div class="gp-card-title card-title"><?= gp_e(gp_t('id_overrides')) ?></div>
+	<div class="gp-card card">
+		<div class="card-header"><div class="gp-card-title card-title"><?= gp_e(gp_t('id_overrides')) ?></div></div>
+		<div class="card-body">
 		<?php foreach (array('allow', 'deny', 'challenge', 'captcha') as $ok): ?>
 		<div class="gp-stat-row">
 			<span class="gp-stat-key"><?= gp_e(gp_t('ovr_k_' . $ok)) ?></span>
@@ -105,15 +114,18 @@ $v = is_array($verdicts) ? $verdicts : array();
 		<?= gp_msg('identity-override') ?>
 		<?= gp_quick_actions_html($identity, 'index.php?r=identity&id=' . rawurlencode($identity), $role ?? '') ?>
 		<p class="gp-note alert alert-secondary" style="margin-top:.5rem"><?= gp_e(gp_t('ovr_rule_allow')) ?></p>
+		</div>
 	</div>
 
-	<div class="gp-card card card-body" id="id-label" data-id="label">
-		<div class="gp-card-title card-title"><?= gp_e(gp_t('lbl_title')) ?><?= gp_tip('lbl_label') ?></div>
+	<div class="gp-card card" id="id-label" data-id="label">
+		<div class="card-header"><div class="gp-card-title card-title"><?= gp_e(gp_t('lbl_title')) ?><?= gp_tip('lbl_label') ?></div></div>
+		<div class="card-body">
 		<?php $lbl_cur = gp_gt_get($identity); $lbl_form = gp_label_actions_html($identity, 'index.php?r=identity&id=' . rawurlencode($identity), $role ?? ''); ?>
 		<?php if ($lbl_form !== ''): ?><?= $lbl_form ?>
 		<?php else: ?><p><span class="gp-badge <?= $lbl_cur === 1 ? 'gp-badge-bad' : ($lbl_cur === 0 ? 'gp-badge-on' : 'gp-badge-off') ?> badge"><?= gp_e(gp_t($lbl_cur === 1 ? 'lbl_is_bot' : ($lbl_cur === 0 ? 'lbl_is_human' : 'lbl_is_none'))) ?></span></p><?php endif; ?>
 		<?= gp_msg('identity-label') ?>
 		<p class="gp-help"><?= gp_e(gp_t('lbl_help')) ?></p>
+		</div>
 	</div>
 </div>
 
@@ -127,11 +139,12 @@ $id_logs = gp_logs_qs(array_intersect_key($filter, array('act' => 1, 'path' => 1
 	'path' => array('logs_path', 'has', array(), 'flt_path')), $filter, array('id' => $identity), array(),
 	array('tools' => '<a class="gp-btn gp-btn-ghost btn btn-outline-secondary" href="' . gp_e($id_logs) . '" data-id="open-logs">' . gp_e(gp_t('id_open_logs')) . '</a>')) ?>
 
-<div class="gp-card card card-body">
-	<div class="gp-card-title card-title">
+<div class="gp-card card">
+	<div class="card-header"><div class="gp-card-title card-title">
 		<?= gp_e(gp_t('id_recent')) ?>
 		<span class="gp-card-sub"><?= gp_num(count($rows)) ?> · <?= gp_e(gp_t('tbl_times_in')) ?> <?= gp_e(gp_tz_label()) ?></span>
-	</div>
+	</div></div>
+	<div class="card-body">
 	<?php
 	// Which days were searched and how far (today and yesterday, one time budget: gp_identity_search).
 	$id_day_txt = array();
@@ -180,4 +193,5 @@ $id_logs = gp_logs_qs(array_intersect_key($filter, array('act' => 1, 'path' => 1
 		<?php endforeach; ?>
 	</div>
 	<?php endif; ?>
+	</div>
 </div>

@@ -2442,6 +2442,7 @@ return array(
 	'nav_g_people' => 'People',
 	'skip_to_content' => 'Skip to content',
 	'crumbs_label' => 'You are here',
+	'about_page' => 'About this page',
 	'notfound_title' => 'Page not found',
 	'notfound_text' => 'This address is not a page of the panel. Check the link, or go back to the dashboard.',
 	'set_sub_protection' => 'Protection',

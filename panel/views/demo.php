@@ -73,12 +73,14 @@ $c = $demo['counts'];
 </section>
 <?php endif; ?>
 
-<section class="gp-card card card-body" aria-label="<?= gp_e(gp_t('demo_counts')) ?>">
-	<div class="gp-card-title card-title"><?= gp_e(gp_t('demo_counts')) ?></div>
+<section class="gp-card card" aria-label="<?= gp_e(gp_t('demo_counts')) ?>">
+	<div class="card-header"><div class="gp-card-title card-title"><?= gp_e(gp_t('demo_counts')) ?></div></div>
+	<div class="card-body">
 	<div class="gp-stat-row"><span class="gp-stat-key"><?= gp_e(gp_t('demo_rules')) ?></span><span class="gp-stat-val"><?= gp_num($c['rules_enabled']) ?> / <?= gp_num($c['rules_total']) ?></span></div>
 	<div class="gp-stat-row"><span class="gp-stat-key"><?= gp_e(gp_t('demo_lists')) ?></span><span class="gp-stat-val"><?= gp_num($c['lists_enabled']) ?> / <?= gp_num($c['lists_total']) ?></span></div>
 	<div class="gp-stat-row"><span class="gp-stat-key"><?= gp_e(gp_t('demo_jobs_ok')) ?></span><span class="gp-stat-val"><?= gp_num($c['jobs_healthy']) ?></span></div>
 	<div class="gp-stat-row"><span class="gp-stat-key"><?= gp_e(gp_t('demo_jobs_bad')) ?></span><span class="gp-stat-val <?= $c['jobs_unhealthy'] > 0 ? 'gp-text-bad' : '' ?>"><?= gp_num($c['jobs_unhealthy']) ?></span></div>
+	</div>
 </section>
 
 <?= gp_dash_chart_words() ?>

@@ -7,8 +7,9 @@ $fe_sv = is_array($feed_save ?? null) ? $feed_save : null;
 $fe_err = $fe_sv ? $fe_sv['errors'] : array();
 $fe_age = function ($t) { return $t > 0 ? gp_e(gp_age((int)$t)) . ' ' . gp_e(gp_t('ago')) : gp_e(gp_t('never')); };
 ?>
-<div class="gp-card gp-form card card-body">
-	<div class="gp-card-title card-title"><?= gp_e(gp_t('feed_title')) ?><?= gp_tip('feed_about') ?></div>
+<div class="gp-card gp-form card">
+	<div class="card-header"><div class="gp-card-title card-title"><?= gp_e(gp_t('feed_title')) ?><?= gp_tip('feed_about') ?></div></div>
+	<div class="card-body">
 	<p class="gp-help"><?= gp_e(gp_t('feed_help')) ?></p>
 	<div class="gp-note gp-note-strong alert alert-warning" role="alert"><strong><?= gp_e(gp_t('feed_cdn_warn_title')) ?></strong> <?= gp_e(gp_t('feed_cdn_warn')) ?></div>
 	<?php if ($fe_state['state'] === 'invalid'): ?><div class="gp-note gp-note-strong alert alert-warning" role="alert"><?= gp_e(gp_t('feed_file_invalid')) ?></div><?php endif; ?>
@@ -22,8 +23,8 @@ $fe_age = function ($t) { return $t > 0 ? gp_e(gp_age((int)$t)) . ' ' . gp_e(gp_
 	<?php if (!$fe_state['feeds']): ?>
 	<p class="gp-help"><?= gp_e(gp_t('feed_none')) ?></p>
 	<?php else: ?>
-	<div class="gp-table-wrap table-responsive"><table class="gp-table table">
-		<thead><tr><th><?= gp_e(gp_t('feed_f_name')) ?></th><th><?= gp_e(gp_t('feed_f_dest')) ?></th><th><?= gp_e(gp_t('feed_f_schedule')) ?></th><th><?= gp_e(gp_t('feed_c_last')) ?></th><th><?= gp_e(gp_t('feed_c_result')) ?></th><th><?= gp_e(gp_t('tbl_actions')) ?></th></tr></thead>
+	<div class="gp-table-wrap table-responsive"><table class="gp-table table table-hover align-middle">
+		<thead class="table-light"><tr><th><?= gp_e(gp_t('feed_f_name')) ?></th><th><?= gp_e(gp_t('feed_f_dest')) ?></th><th><?= gp_e(gp_t('feed_f_schedule')) ?></th><th><?= gp_e(gp_t('feed_c_last')) ?></th><th><?= gp_e(gp_t('feed_c_result')) ?></th><th><?= gp_e(gp_t('tbl_actions')) ?></th></tr></thead>
 		<tbody>
 		<?php foreach ($fe_state['feeds'] as $f): $s = $f['st']; $rk = gp_row_key($f['id']);
 			$post = function ($do, $label, $extra = '', $confirm = '', $cls = 'gp-btn-ghost btn-outline-secondary') use ($f) {
@@ -95,13 +96,15 @@ $fe_age = function ($t) { return $t > 0 ? gp_e(gp_age((int)$t)) . ' ' . gp_e(gp_
 		</tbody>
 	</table></div>
 	<?php endif; ?>
+	</div>
 </div>
 
 <?php if ($fe_form !== null): $new_f = ($fe_form['id'] === '' || empty($fe_form['created_at'])); ?>
-<form method="post" action="index.php?r=iplists" class="gp-card gp-form card card-body" id="ipl-feed-editor" data-gp-form>
+<form method="post" action="index.php?r=iplists" class="gp-card gp-form card" id="ipl-feed-editor" data-gp-form>
 	<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 	<input type="hidden" name="id" value="<?= gp_e($new_f ? '' : $fe_form['id']) ?>">
-	<h2 class="gp-card-title card-title"><?= gp_e($new_f ? gp_t('feed_new') : sprintf(gp_t('feed_edit_title'), (string)$fe_form['name'])) ?></h2>
+	<div class="card-header"><h2 class="gp-card-title card-title"><?= gp_e($new_f ? gp_t('feed_new') : sprintf(gp_t('feed_edit_title'), (string)$fe_form['name'])) ?></h2></div>
+	<div class="card-body">
 	<?php foreach (array('name', 'url', 'format', 'dest', 'mode', 'schedule', 'note') as $fk): if (isset($fe_err[$fk])): ?>
 	<div class="gp-flash gp-flash-error alert alert-danger" role="alert"><?= gp_e(gp_t('feed_f_' . $fk)) ?>: <?= gp_e(gp_t('feed_err_' . $fe_err[$fk]) !== 'feed_err_' . $fe_err[$fk] ? gp_t('feed_err_' . $fe_err[$fk]) : $fe_err[$fk]) ?></div>
 	<?php endif; endforeach; ?>
@@ -144,8 +147,8 @@ $fe_age = function ($t) { return $t > 0 ? gp_e(gp_age((int)$t)) . ' ' . gp_e(gp_
 			<span class="gp-help"><?= gp_e(gp_t('feed_schedule_help')) ?></span>
 		<?php $gp_ctl = ob_get_clean(); ?><?= gp_field($gp_fid, gp_t('feed_f_schedule'), $gp_ctl, array('tip' => 'feed_schedule')) ?>
 		<div class="gp-field">
-			<label class="gp-check"><input type="checkbox" name="enabled" value="1"<?= !empty($fe_form['enabled']) ? ' checked' : '' ?>><span><?= gp_e(gp_t('ipl_f_enabled')) ?></span><?= gp_tip('feed_enabled') ?></label>
-			<label class="gp-check"><input type="checkbox" name="force" value="1"<?= !empty($fe_form['force']) ? ' checked' : '' ?>><span><?= gp_e(gp_t('feed_f_force')) ?></span><?= gp_tip('feed_force') ?></label>
+			<label class="gp-check"><input class="form-check-input" type="checkbox" name="enabled" value="1"<?= !empty($fe_form['enabled']) ? ' checked' : '' ?>><span><?= gp_e(gp_t('ipl_f_enabled')) ?></span><?= gp_tip('feed_enabled') ?></label>
+			<label class="gp-check"><input class="form-check-input" type="checkbox" name="force" value="1"<?= !empty($fe_form['force']) ? ' checked' : '' ?>><span><?= gp_e(gp_t('feed_f_force')) ?></span><?= gp_tip('feed_force') ?></label>
 		</div>
 		<?php $gp_fid = gp_fid(); ob_start(); ?>
 			<input id="<?= gp_e($gp_fid) ?>" class="gp-input form-control" type="text" name="note" maxlength="200" dir="auto" value="<?= gp_e($fe_form['note']) ?>">
@@ -156,5 +159,6 @@ $fe_age = function ($t) { return $t > 0 ? gp_e(gp_age((int)$t)) . ' ' . gp_e(gp_
 		<a class="gp-btn gp-btn-ghost btn btn-outline-secondary" href="index.php?r=iplists#ipl-feeds"><?= gp_e(gp_t('cancel')) ?></a>
 	</div>
 	<?= gp_msg('feed-editor') ?>
+	</div>
 </form>
 <?php endif; ?>

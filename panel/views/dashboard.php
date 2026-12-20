@@ -81,19 +81,48 @@ $tzname = date_default_timezone_get() . ' (' . date('T P') . ')';
 <div class="gp-dash">
 
 <?php if (!empty($ip_open)): ?><div class="gp-note gp-dspan-12 alert alert-secondary"><?= gp_e(gp_t('dash_ip_open')) ?></div><?php endif; ?>
-<?php /* ------------------------------------------------------------ summary sentence */ ?>
-<section aria-label="<?= gp_e(gp_t('dash_sum_title')) ?>" class="gp-dcard gp-dspan-12 gp-dsummary<?= $att_worst !== '' ? ' gp-dsummary-' . $att_worst : '' ?>" id="dash-summary" data-worst="<?= gp_e($att_worst === '' ? 'none' : $att_worst) ?>">
+<?php /* ------------------------------------------------------------ four cards: the Metis stats row (icon tile, label, big number, a line under it) */ ?>
+<?php $chg = gp_kpi_change($ov['has'] ? $ov['requests'] : null, $ov['prev_requests']);
+	// The change against the previous 24 hours, as the Metis delta line: an arrow up or down, the number in the text.
+	$delta = function ($c, $text) { if ($c === '') { return '<small class="gp-stat-delta">' . gp_e($text) . '</small>'; }
+		$up = $c[0] === '+'; return '<small class="gp-stat-delta ' . ($up ? 'text-success-emphasis' : 'text-danger-emphasis') . '"><i class="bi ' . ($up ? 'bi-arrow-up' : 'bi-arrow-down') . '" aria-hidden="true"></i> ' . gp_e($text) . '</small>'; };
+	$stat = function ($key, $icon, $tone, $label_html, $value_html, $sub_html, $attrs = '') {
+		return '<div class="gp-dspan-3"><section class="gp-dcard4 card stats-card h-100" data-card="' . gp_e($key) . '"' . $attrs . '><div class="card-body"><div class="d-flex align-items-start">'
+			. '<div class="flex-shrink-0"><div class="stats-icon bg-' . $tone . ' bg-opacity-10 text-' . $tone . '" aria-hidden="true"><i class="bi ' . gp_e($icon) . '"></i></div></div>'
+			. '<div class="flex-grow-1 ms-3 min-w-0"><h2 class="gp-dcard4-label h6 mb-0 text-muted">' . $label_html . '</h2>'
+			. '<p class="gp-dcard4-value h3 mb-0">' . $value_html . '</p>' . $sub_html . '</div></div></div></section></div>'; }; ?>
+<?= $stat('all', 'bi-activity', 'primary', gp_e(gp_t('dash_c4_all')), $ov['has'] ? gp_e(gp_num($ov['requests'])) : '—',
+	$chg !== '' ? $delta($chg, sprintf(gp_t('dash_c4_vs'), $chg)) : $delta('', gp_t('dash_period_24h'))) ?>
+<?= $stat('bots', 'bi-robot', 'warning', gp_e(gp_t('dash_c4_bots')) . gp_tip('dash_bots'),
+	($ov['has'] ? gp_e(gp_num($ov['bots'])) : '—') . ($ov['has'] ? ' <span class="gp-dcard4-share">' . gp_e(sprintf(gp_t('dash_c4_share'), gp_num(100 * $ov['bot_share'], 0) . ' %')) . '</span>' : ''),
+	'<small class="gp-dcard4-sub">' . gp_e(sprintf(gp_t('dash_c4_would'), gp_num($ov['would']))) . '</small>'
+	. ($ov['has'] ? '<small class="gp-dcard4-sub" data-dash="unverified">' . gp_e(sprintf(gp_t('dash_c4_unv'), gp_num($ov['unverified']), gp_num(100 * $ov['unverified_share'], 0) . ' %')) . gp_tip('dash_unv') . '</small>' : '')) ?>
+<?= $stat('stopped', 'bi-shield-x', 'danger', gp_e(gp_t('dash_c4_stopped')), $ov['has'] ? gp_e(gp_num($ov['stopped'])) : '—',
+	'<small class="gp-dcard4-sub">' . gp_e(sprintf(gp_t('dash_c4_stop_parts'), gp_num($ov['blocked']), gp_num($ov['limited']), gp_num($ov['failed']))) . '</small>') ?>
+<?= $stat('checks', 'bi-patch-check', 'success', gp_e(gp_t('dash_c4_checks')), gp_e($chk[1]),
+	'<small class="gp-dcard4-sub">' . gp_e(gp_t('dash_chk_' . $chk[0] . '_sub'))
+	. (($chk[0] !== 'on' && gp_acl_allows($role_now, 'settings', 'GET')) ? ' <a href="index.php?r=settings#f-challenge-pct" data-dash="rollout-guide">' . gp_e(gp_t('dash_chk_guide')) . '</a>' : '') . '</small>',
+	' data-check="' . gp_e($chk[0]) . '"') ?>
+
+<?php /* ------------------------------------------------------------ summary sentence: a Metis alert in the colour of the worst open alert */ ?>
+<?php $sum_cls = $att_worst === 'critical' ? 'alert-danger' : ($att_worst === 'warning' ? 'alert-warning' : 'alert-success');
+	$sum_icon = $att_worst === 'critical' ? 'bi-exclamation-octagon' : ($att_worst === 'warning' ? 'bi-exclamation-triangle' : 'bi-check-circle'); ?>
+<section aria-label="<?= gp_e(gp_t('dash_sum_title')) ?>" class="gp-dspan-12 gp-dsummary alert <?= $sum_cls ?> d-flex align-items-start gap-3 mb-0<?= $att_worst !== '' ? ' gp-dsummary-' . $att_worst : '' ?>" id="dash-summary" data-worst="<?= gp_e($att_worst === '' ? 'none' : $att_worst) ?>">
+	<i class="bi <?= $sum_icon ?> gp-dsummary-icon" aria-hidden="true"></i>
+	<div class="flex-grow-1 min-w-0">
 	<?php if ($att_worst !== ''): ?><p class="gp-dsummary-levels" data-dash="summary-levels"><?php foreach (array('critical' => 'gp-badge-bad', 'warning' => 'gp-badge-warn') as $lv => $bc): if ($att_count[$lv]): ?>
 		<span class="gp-badge <?= $bc ?> badge"><?= gp_e(gp_num($att_count[$lv]) . ' ' . gp_t($lv === 'critical' ? 'al_critical' : 'al_warning')) ?></span>
 	<?php endif; endforeach; ?></p><?php endif; ?>
-	<p class="gp-dsummary-text" data-dash="summary"><?= gp_e($summary[0]) ?>
-		<a href="#dash-attention" class="gp-dsummary-att<?= $attention ? ' gp-dsummary-att-on' : '' ?>" data-dash="summary-att"><?= gp_e($summary[1]) ?></a></p>
+	<p class="gp-dsummary-text mb-0" data-dash="summary"><?= gp_e($summary[0]) ?>
+		<a href="#dash-attention" class="gp-dsummary-att alert-link<?= $attention ? ' gp-dsummary-att-on' : '' ?>" data-dash="summary-att"><?= gp_e($summary[1]) ?></a></p>
+	</div>
 </section>
 
 <?php ob_start(); ?>
 <?php /* ------------------------------------------------------------ needs your attention */ ?>
-<section class="gp-dcard gp-dspan-12 gp-attention" id="dash-attention" aria-label="<?= gp_e(gp_t('dash_att_title')) ?>">
-	<div class="gp-dcard-title"><?= gp_e(gp_t('dash_att_title')) ?> <?php if ($attention): ?><span class="gp-card-sub"><?= gp_num(count($attention)) ?></span><?php endif; ?></div>
+<section class="gp-dcard card gp-dspan-12 gp-attention" id="dash-attention" aria-label="<?= gp_e(gp_t('dash_att_title')) ?>">
+	<div class="card-header"><div class="gp-dcard-title card-title gp-card-title"><?= gp_e(gp_t('dash_att_title')) ?> <?php if ($attention): ?><span class="gp-card-sub"><?= gp_num(count($attention)) ?></span><?php endif; ?></div></div>
+	<div class="card-body">
 	<?php if (!$attention): ?>
 	<p class="gp-help" data-dash="attention-none"><?= gp_e(gp_t('dash_att_none')) ?></p>
 	<?php else: ?>
@@ -103,7 +132,8 @@ $tzname = date_default_timezone_get() . ' (' . date('T P') . ')';
 	foreach ($attention as $at0) { $at_n[(($at0[0]['level'] ?? '') === 'critical') ? 'critical' : 'warning']++; }
 	$at_sum = ($at_n['critical'] ? gp_num($at_n['critical']) . ' ' . gp_t('al_critical') : '') . ($at_n['critical'] && $at_n['warning'] ? ' · ' : '') . ($at_n['warning'] ? gp_num($at_n['warning']) . ' ' . gp_t('al_warning') : '');
 	$at_row = function ($at) { $al = $at[0]; $crit = (($al['level'] ?? '') === 'critical'); ob_start(); ?>
-		<li class="gp-alert gp-alert-<?= $crit ? 'critical' : 'warning' ?>" data-alert="<?= gp_e((string)$al['id']) ?>">
+		<li class="gp-alert gp-alert-<?= $crit ? 'critical' : 'warning' ?> list-group-item list-group-item-<?= $crit ? 'danger' : 'warning' ?>" data-alert="<?= gp_e((string)$al['id']) ?>">
+			<i class="bi <?= $crit ? 'bi-exclamation-octagon' : 'bi-exclamation-triangle' ?> gp-alert-icon" aria-hidden="true"></i>
 			<span class="gp-badge <?= $crit ? 'gp-badge-bad' : 'gp-badge-warn' ?> badge"><?= gp_e(gp_t($crit ? 'al_critical' : 'al_warning')) ?></span>
 			<span class="gp-alert-text"><?= gp_e($at[1]) ?></span>
 			<span class="gp-alert-btns"><?php foreach ($at[2] as $b): if ($b[0] === 'link'): ?>
@@ -118,23 +148,25 @@ $tzname = date_default_timezone_get() . ' (' . date('T P') . ')';
 		</li>
 	<?php return ob_get_clean(); }; ?>
 	<div id="dash-alerts">
-	<ul class="gp-alert-list" data-alerts-first="1"><?= $at_row($attention[$at_first]) ?></ul>
+	<ul class="gp-alert-list list-group" data-alerts-first="1"><?= $at_row($attention[$at_first]) ?></ul>
 	<?php if (count($attention) > 1): ?>
 	<details class="gp-alerts-more" data-open-wide="1">
 		<summary><span class="gp-alerts-sum"><?= gp_e($at_sum) ?></span> <span class="gp-alerts-show">— <?= gp_e(sprintf(gp_t('dash_alerts_show'), gp_num(count($attention) - 1))) ?></span><span class="gp-alerts-hide">— <?= gp_e(gp_t('dash_alerts_hide')) ?></span></summary>
-		<ul class="gp-alert-list"><?php foreach ($attention as $i => $at) { if ($i !== $at_first) { echo $at_row($at); } } ?></ul>
+		<ul class="gp-alert-list list-group"><?php foreach ($attention as $i => $at) { if ($i !== $at_first) { echo $at_row($at); } } ?></ul>
 	</details>
 	<?php endif; ?>
 	</div>
 	<?php endif; ?>
+	</div>
 </section>
 <?php $att_html = ob_get_clean(); ?>
 <?php if ($attention) { echo $att_html; }   // an open alert: the list comes straight after the summary ?>
 
 <?php /* the cron setup card (a required job never ran): under the summary, so the summary stays the first thing on the page */ ?>
 <?php if (!empty($cron_card)): ?>
-<div class="gp-dcard gp-dspan-12" id="cron-setup">
-	<div class="gp-dcard-title"><?= gp_e(gp_t('cron_title')) ?></div>
+<div class="gp-dcard card gp-dspan-12" id="cron-setup">
+	<div class="card-header"><div class="gp-dcard-title card-title gp-card-title"><?= gp_e(gp_t('cron_title')) ?></div></div>
+	<div class="card-body">
 	<p class="gp-help"><?= gp_e(gp_t('cron_help')) ?></p>
 	<?php if ($cron_lines): ?>
 	<p class="gp-help"><?= gp_e(gp_t('cron_open')) ?> <code class="gp-mono">crontab -e</code></p>
@@ -143,38 +175,15 @@ $tzname = date_default_timezone_get() . ' (' . date('T P') . ')';
 	<p class="gp-note alert alert-secondary" role="status"><?= gp_e(gp_t('cron_card_nolines')) ?></p>
 	<?php endif; ?>
 	<p class="gp-help"><?= gp_e(gp_t('cron_source_' . $cron['mode'])) ?><?php if (in_array($cron['mode'], array('file', 'cache'), true) && $cron['age'] !== null): ?> (<?= gp_e(gp_age(time() - (int)$cron['age'])) ?> <?= gp_e(gp_t('ago')) ?>)<?php endif; ?></p>
+	</div>
 </div>
 <?php endif; ?>
 
-<?php /* ------------------------------------------------------------ four cards */ ?>
-<?php $chg = gp_kpi_change($ov['has'] ? $ov['requests'] : null, $ov['prev_requests']); ?>
-<section class="gp-dcard gp-dspan-3 gp-dcard4" data-card="all">
-	<h2 class="gp-dcard4-label"><?= gp_e(gp_t('dash_c4_all')) ?></h2>
-	<p class="gp-dcard4-value"><?= $ov['has'] ? gp_e(gp_num($ov['requests'])) : '—' ?></p>
-	<p class="gp-dcard4-sub"><?= $chg !== '' ? gp_e(sprintf(gp_t('dash_c4_vs'), $chg)) : gp_e(gp_t('dash_period_24h')) ?></p>
-</section>
-<section class="gp-dcard gp-dspan-3 gp-dcard4" data-card="bots">
-	<h2 class="gp-dcard4-label"><?= gp_e(gp_t('dash_c4_bots')) ?><?= gp_tip('dash_bots') ?></h2>
-	<p class="gp-dcard4-value"><?= $ov['has'] ? gp_e(gp_num($ov['bots'])) : '—' ?> <?php if ($ov['has']): ?><span class="gp-dcard4-share"><?= gp_e(sprintf(gp_t('dash_c4_share'), gp_num(100 * $ov['bot_share'], 0) . ' %')) ?></span><?php endif; ?></p>
-	<p class="gp-dcard4-sub"><?= gp_e(sprintf(gp_t('dash_c4_would'), gp_num($ov['would']))) ?></p>
-	<?php if ($ov['has']): ?><p class="gp-dcard4-sub" data-dash="unverified"><?= gp_e(sprintf(gp_t('dash_c4_unv'), gp_num($ov['unverified']), gp_num(100 * $ov['unverified_share'], 0) . ' %')) ?><?= gp_tip('dash_unv') ?></p><?php endif; ?>
-</section>
-<section class="gp-dcard gp-dspan-3 gp-dcard4" data-card="stopped">
-	<h2 class="gp-dcard4-label"><?= gp_e(gp_t('dash_c4_stopped')) ?></h2>
-	<p class="gp-dcard4-value"><?= $ov['has'] ? gp_e(gp_num($ov['stopped'])) : '—' ?></p>
-	<p class="gp-dcard4-sub"><?= gp_e(sprintf(gp_t('dash_c4_stop_parts'), gp_num($ov['blocked']), gp_num($ov['limited']), gp_num($ov['failed']))) ?></p>
-</section>
-<section class="gp-dcard gp-dspan-3 gp-dcard4" data-card="checks" data-check="<?= gp_e($chk[0]) ?>">
-	<h2 class="gp-dcard4-label"><?= gp_e(gp_t('dash_c4_checks')) ?></h2>
-	<p class="gp-dcard4-value"><?= gp_e($chk[1]) ?></p>
-	<p class="gp-dcard4-sub"><?= gp_e(gp_t('dash_chk_' . $chk[0] . '_sub')) ?>
-		<?php if ($chk[0] !== 'on' && gp_acl_allows($role_now, 'settings', 'GET')): ?><a href="index.php?r=settings#f-challenge-pct" data-dash="rollout-guide"><?= gp_e(gp_t('dash_chk_guide')) ?></a><?php endif; ?></p>
-</section>
-
 <?php /* ------------------------------------------------------------ people and bots, per hour */ ?>
-<section class="gp-dcard gp-dspan-12" id="dash-main" aria-label="<?= gp_e(gp_t('dash_pc_title')) ?>">
-	<div class="gp-dcard-title"><?= gp_e(gp_t('dash_pc_title')) ?><?= $snapshot_stale ? $stale_badge : '' ?>
-		<span class="gp-card-sub"><?= gp_e(sprintf(gp_t('dash_pc_sub'), date('T P'))) ?></span></div>
+<section class="gp-dcard card gp-dspan-12" id="dash-main" aria-label="<?= gp_e(gp_t('dash_pc_title')) ?>">
+	<div class="card-header"><div class="gp-dcard-title card-title gp-card-title"><?= gp_e(gp_t('dash_pc_title')) ?><?= $snapshot_stale ? $stale_badge : '' ?>
+		<span class="gp-card-sub"><?= gp_e(sprintf(gp_t('dash_pc_sub'), date('T P'))) ?></span></div></div>
+	<div class="card-body">
 	<?php if (!$dash): ?>
 	<p class="gp-note alert alert-secondary"><?= gp_e(gp_t($generated > 0 ? 'dash_no_dash' : 'dash_no_snapshot')) ?> <a href="index.php?r=jobs"><?= gp_e(gp_t('dash_fix_jobs')) ?></a></p>
 	<?php else:
@@ -203,8 +212,8 @@ $tzname = date_default_timezone_get() . ' (' . date('T P') . ')';
 	<?php endif; ?>
 	<details class="gp-pc-numbers">
 		<summary><?= gp_e(gp_t('dash_pc_numbers')) ?></summary>
-		<div class="gp-table-wrap table-responsive"><table class="gp-table gp-dtable table" data-dash="hour-table">
-			<thead><tr><th><?= gp_e(gp_t('dash_pc_hour')) ?></th><th class="gp-num"><?= gp_e(gp_t('dash_pc_people')) ?></th><th class="gp-num"><?= gp_e(gp_t('dash_pc_unv')) ?></th><th class="gp-num"><?= gp_e(gp_t('dash_pc_pass')) ?></th><th class="gp-num"><?= gp_e(gp_t('dash_pc_stop')) ?></th><?php if ($lastweek): ?><th class="gp-num"><?= gp_e(gp_t('dash_pc_lastweek')) ?></th><?php endif; ?></tr></thead>
+		<div class="gp-table-wrap table-responsive"><table class="gp-table gp-dtable table table-hover align-middle" data-dash="hour-table">
+			<thead class="table-light"><tr><th><?= gp_e(gp_t('dash_pc_hour')) ?></th><th class="gp-num"><?= gp_e(gp_t('dash_pc_people')) ?></th><th class="gp-num"><?= gp_e(gp_t('dash_pc_unv')) ?></th><th class="gp-num"><?= gp_e(gp_t('dash_pc_pass')) ?></th><th class="gp-num"><?= gp_e(gp_t('dash_pc_stop')) ?></th><?php if ($lastweek): ?><th class="gp-num"><?= gp_e(gp_t('dash_pc_lastweek')) ?></th><?php endif; ?></tr></thead>
 			<tbody><?php foreach (array_reverse($hours, true) as $hi => $hb): $hsp = gp_dash_bucket_split($hb); ?>
 			<tr><td class="gp-mono"><?= $can_logs ? '<a href="' . gp_dash_hour_link((int)$hb['t']) . '">' . gp_e(date('H:00', (int)$hb['t'])) . '</a>' : gp_e(date('H:00', (int)$hb['t'])) ?></td>
 				<td class="gp-num"><?= gp_num($hsp[0]) ?></td><td class="gp-num"><?= gp_num($hsp[1]) ?></td><td class="gp-num"><?= gp_num($hsp[2]) ?></td>
@@ -213,13 +222,15 @@ $tzname = date_default_timezone_get() . ' (' . date('T P') . ')';
 			<?php endforeach; ?></tbody></table></div>
 	</details>
 	<?php endif; ?>
+	</div>
 </section>
 
 <?php /* ------------------------------------------------------------ biggest bots | where requests come from */ ?>
 <?php $fams = isset($dash['families']) && is_array($dash['families']) ? $dash['families'] : null;
 	$asn_names = gp_asn_names(); $asn_kinds = gp_asn_kinds(); ?>
-<section class="gp-dcard gp-dspan-7" id="dash-bots" aria-label="<?= gp_e(gp_t('dash_fam_title')) ?>">
-	<div class="gp-dcard-title"><?= gp_e(gp_t('dash_fam_title')) ?><?= $snapshot_stale ? $stale_badge : '' ?> <span class="gp-card-sub"><?= gp_e(gp_t('dash_fam_sub')) ?></span></div>
+<section class="gp-dcard card gp-dspan-7" id="dash-bots" aria-label="<?= gp_e(gp_t('dash_fam_title')) ?>">
+	<div class="card-header"><div class="gp-dcard-title card-title gp-card-title"><?= gp_e(gp_t('dash_fam_title')) ?><?= $snapshot_stale ? $stale_badge : '' ?> <span class="gp-card-sub"><?= gp_e(gp_t('dash_fam_sub')) ?></span></div></div>
+	<div class="card-body">
 	<?php if (!$dash): ?>
 	<p class="gp-note alert alert-secondary"><?= gp_e(gp_t($generated > 0 ? 'dash_no_dash' : 'dash_no_snapshot')) ?></p>
 	<?php elseif ($fams === null): ?>
@@ -227,8 +238,8 @@ $tzname = date_default_timezone_get() . ' (' . date('T P') . ')';
 	<?php elseif (!$fams): ?>
 	<p class="gp-note alert alert-secondary"><?= gp_e(gp_t('dash_fam_none')) ?></p>
 	<?php else: ?>
-	<div class="gp-table-wrap table-responsive"><table class="gp-table gp-dtable table" data-dash="families">
-		<thead><tr><th><?= gp_e(gp_t('dash_fam_bot')) ?></th><th><?= gp_e(gp_t('dash_fam_net')) ?></th><th class="gp-num"><?= gp_e(gp_t('dash_fam_req')) ?></th><th><?= gp_e(gp_t('dash_fam_status')) ?></th><?php if ($can_logs): ?><th><span class="gp-visually-hidden"><?= gp_e(gp_t('dash_fam_details')) ?></span></th><?php endif; ?></tr></thead>
+	<div class="gp-table-wrap table-responsive"><table class="gp-table gp-dtable table table-hover align-middle" data-dash="families">
+		<thead class="table-light"><tr><th><?= gp_e(gp_t('dash_fam_bot')) ?></th><th><?= gp_e(gp_t('dash_fam_net')) ?></th><th class="gp-num"><?= gp_e(gp_t('dash_fam_req')) ?></th><th><?= gp_e(gp_t('dash_fam_status')) ?></th><?php if ($can_logs): ?><th><span class="gp-visually-hidden"><?= gp_e(gp_t('dash_fam_details')) ?></span></th><?php endif; ?></tr></thead>
 		<tbody><?php foreach ($fams as $f): if (!is_array($f) || count($f) < 8) { continue; } $fst = gp_dash_family_status($f); $fa = (int)$f[6]; ?>
 		<tr data-family="<?= gp_e((string)$f[0]) ?>">
 			<td class="gp-dname"><span class="gp-dtrunc"><?= gp_e((string)$f[0]) ?></span></td>
@@ -240,11 +251,13 @@ $tzname = date_default_timezone_get() . ' (' . date('T P') . ')';
 		</tr>
 		<?php endforeach; ?></tbody></table></div>
 	<?php endif; ?>
+	</div>
 </section>
 
 <?php $asn_rows = isset($dash['top']['asns']) && is_array($dash['top']['asns']) ? $dash['top']['asns'] : array(); ?>
-<section class="gp-dcard gp-dspan-5" id="dash-networks" aria-label="<?= gp_e(gp_t('dash_net_title')) ?>">
-	<div class="gp-dcard-title"><?= gp_e(gp_t('dash_net_title')) ?><?= $snapshot_stale ? $stale_badge : '' ?> <span class="gp-card-sub"><?= gp_e(gp_t('dash_net_sub')) ?></span></div>
+<section class="gp-dcard card gp-dspan-5" id="dash-networks" aria-label="<?= gp_e(gp_t('dash_net_title')) ?>">
+	<div class="card-header"><div class="gp-dcard-title card-title gp-card-title"><?= gp_e(gp_t('dash_net_title')) ?><?= $snapshot_stale ? $stale_badge : '' ?> <span class="gp-card-sub"><?= gp_e(gp_t('dash_net_sub')) ?></span></div></div>
+	<div class="card-body">
 	<?php if (!$asn_rows): ?>
 	<p class="gp-note alert alert-secondary"><?= $dash ? gp_dash_geo_empty_html($geo, $cfg) : gp_e(gp_t($generated > 0 ? 'dash_no_dash' : 'dash_no_snapshot')) ?></p>
 	<?php else: ?>
@@ -262,6 +275,7 @@ $tzname = date_default_timezone_get() . ' (' . date('T P') . ')';
 	<?= gp_dash_net_legend() ?>
 	<p class="gp-help"><?= gp_e(gp_t('dash_net_help')) ?></p>
 	<?php endif; ?>
+	</div>
 </section>
 
 <?php if (!$attention) { echo $att_html; }   // nothing open: the calm line stays in its old place, under the charts ?>
@@ -272,7 +286,7 @@ $tzname = date_default_timezone_get() . ' (' . date('T P') . ')';
 <div class="gp-dash">
 
 <?php /* ------------------------------------------------------------ 1. status strip */ ?>
-<section class="gp-dstrip gp-dspan-12" aria-label="<?= gp_e(gp_t('dash_strip')) ?>" id="dash-strip">
+<section class="gp-dstrip-card card gp-dspan-12" aria-label="<?= gp_e(gp_t('dash_strip')) ?>"><div class="card-body gp-dstrip" id="dash-strip">
 	<div class="gp-dchip" data-chip="mode">
 		<span class="gp-dchip-k"><?= gp_e(gp_t('dash_protection')) ?></span>
 		<span class="gp-dchip-v"><span class="gp-badge <?= $pm['mode'] === 'enforcing' ? 'gp-badge-on' : ($pm['mode'] === 'partial' ? 'gp-badge-warn' : 'gp-badge-warn') ?> badge"><?= gp_e(gp_t('dash_mode_' . $pm['mode'])) ?></span></span>
@@ -303,7 +317,7 @@ $tzname = date_default_timezone_get() . ' (' . date('T P') . ')';
 		<span class="gp-dchip-v gp-mono"><?= gp_e($version === '' ? '-' : $version) ?></span>
 		<?php if (gp_acl_allows($role ?? 'admin', 'update', 'GET')): ?><span class="gp-dchip-s"><a href="index.php?r=update"><?= gp_e(gp_t('nav_update')) ?></a></span><?php endif; ?>
 	</div>
-</section>
+</div></section>
 
 <?php /* ------------------------------------------------------------ 2. KPI tiles */ ?>
 <?php
@@ -319,15 +333,17 @@ $tiles = array(
 );
 ?>
 <?php if (!$kcur): ?>
-<div class="gp-dcard gp-dspan-12" id="dash-kpis">
-	<div class="gp-dcard-title"><?= gp_e(gp_t('dash_24h')) ?></div>
+<div class="gp-dcard card gp-dspan-12" id="dash-kpis">
+	<div class="card-header"><div class="gp-dcard-title card-title gp-card-title"><?= gp_e(gp_t('dash_24h')) ?></div></div>
+	<div class="card-body">
 	<p class="gp-note alert alert-secondary"><?= gp_e(gp_t('dash_k_none')) ?> <a href="index.php?r=jobs"><?= gp_e(gp_t('dash_fix_jobs')) ?></a></p>
+	</div>
 </div>
 <?php else: foreach ($tiles as $k => $td): $cv = $kcur[$k] ?? null; $pv = $kprev[$k] ?? null;
 	$chg = gp_kpi_change($cv, $pv);
 	$bad = in_array($k, array('blocked', 'limited'), true) && $chg !== '' && $chg[0] === '+';
 	// 2026.12.01: every tile prints its number (P4 had replaced four of them with "Total in the cards above", which is not a number). ?>
-<a class="gp-dcard gp-dtile gp-dspan-2" href="<?= gp_dash_tile_link($k) ?>" data-tile="<?= gp_e($k) ?>">
+<a class="gp-dtile card gp-dspan-2" href="<?= gp_dash_tile_link($k) ?>" data-tile="<?= gp_e($k) ?>"><div class="card-body">
 	<span class="gp-dtile-label"><span class="gp-dtile-name"><?= gp_e(gp_t($td[0])) ?></span><?= $k === 'would_act' ? gp_tip('dash_would') : '' ?></span>
 	<span class="gp-dtile-value"><?= $cv === null ? '—' : gp_e(gp_num((int)$cv)) ?></span>
 	<span class="gp-dtile-delta <?= $bad ? 'gp-text-bad' : '' ?>"><?= $chg === '' ? '' : gp_e($chg) . ' ' . gp_e(gp_t('dash_vs_prev')) ?></span>
@@ -341,10 +357,10 @@ $tiles = array(
 	<span class="gp-dtile-extra"><?= gp_e(gp_t('dash_period_24h')) ?></span>
 	<?php endif; ?>
 	<?= gp_dash_spark($td[2], $td[1], gp_t($td[0])) ?>
-</a>
+</div></a>
 <?php endforeach; endif; ?>
 <?php $mon = isset($s['monitor']) && is_array($s['monitor']) ? $s['monitor'] : null; ?>
-<div class="gp-dcard gp-dspan-12 gp-dchipnote" id="dash-hidden" data-dash="hidden-chip" role="status">
+<div class="gp-dchipnote card gp-dspan-12" id="dash-hidden" data-dash="hidden-chip" role="status">
 	<?php if ($mon === null): ?>
 	<span><?= gp_e(gp_t('mon_dash_unknown')) ?></span>
 	<?php elseif (empty($mon['select'])): ?>
@@ -377,15 +393,16 @@ usort($rrows, function ($a, $b) { return $b['h']['d7'] <=> $a['h']['d7']; });
 $rr_hit = array_values(array_filter($rrows, function ($r) { return (int)$r['h']['d7'] > 0; }));
 $rr_quiet = array_values(array_filter($rrows, function ($r) { return (int)$r['h']['d7'] <= 0; }));
 ?>
-<section class="gp-dcard gp-dspan-7" id="dash-ready" aria-label="<?= gp_e(gp_t('dash_ready_title')) ?>">
-	<div class="gp-dcard-title"><?= gp_e(gp_t('dash_ready_title')) ?><?= gp_tip('dash_ready') ?><?= $snapshot_stale ? $stale_badge : '' ?>
-		<span class="gp-card-sub"><?= gp_e(gp_t('dash_ready_sub')) ?></span></div>
+<section class="gp-dcard card gp-dspan-7" id="dash-ready" aria-label="<?= gp_e(gp_t('dash_ready_title')) ?>">
+	<div class="card-header"><div class="gp-dcard-title card-title gp-card-title"><?= gp_e(gp_t('dash_ready_title')) ?><?= gp_tip('dash_ready') ?><?= $snapshot_stale ? $stale_badge : '' ?>
+		<span class="gp-card-sub"><?= gp_e(gp_t('dash_ready_sub')) ?></span></div></div>
+	<div class="card-body">
 	<?php if (!$rrows): ?>
 	<p class="gp-note alert alert-secondary"><?= gp_e(gp_t('dash_ready_none')) ?> <a href="index.php?r=rules"><?= gp_e(gp_t('nav_rules')) ?></a> · <a href="index.php?r=iplists"><?= gp_e(gp_t('nav_iplists')) ?></a></p>
 	<?php else: ?>
 	<?php if ($rr_hit): ?>
-	<div class="gp-table-wrap table-responsive"><table class="gp-table gp-dtable gp-dready table">
-		<thead>
+	<div class="gp-table-wrap table-responsive"><table class="gp-table gp-dtable gp-dready table table-hover align-middle">
+		<thead class="table-light">
 			<tr><th rowspan="2"><?= gp_e(gp_t('dash_rd_name')) ?></th><th colspan="2" class="gp-num gp-dgroup"><?= gp_e(gp_t('dash_rd_hits')) ?></th>
 				<th rowspan="2" class="gp-num"><?= gp_e(gp_t('dash_rd_addr')) ?></th><th rowspan="2" class="gp-num"><?= gp_e(gp_t('dash_rd_tok')) ?></th><th rowspan="2"><?= gp_e(gp_t('dash_rd_ready')) ?></th></tr>
 			<tr><th class="gp-num"><?= gp_e(gp_t('dash_rd_h24')) ?></th><th class="gp-num"><?= gp_e(gp_t('dash_rd_d7')) ?></th></tr>
@@ -413,13 +430,15 @@ $rr_quiet = array_values(array_filter($rrows, function ($r) { return (int)$r['h'
 	<?php endif; ?>
 	<p class="gp-help"><?= gp_e(gp_t('dash_ready_help')) ?></p>
 	<?php endif; ?>
+	</div>
 </section>
 
 <?php /* ------------------------------------------------------------ 4b. challenge and CAPTCHA funnel */ ?>
 <?php $fn = isset($dash['funnel']) && is_array($dash['funnel']) ? $dash['funnel'] : array(); ?>
-<section class="gp-dcard gp-dspan-5" id="dash-funnel" aria-label="<?= gp_e(gp_t('dash_funnel_title')) ?>">
-	<div class="gp-dcard-title"><?= gp_e(gp_t('dash_funnel_title')) ?><?= gp_tip('dash_funnel') ?><?= $snapshot_stale ? $stale_badge : '' ?>
-		<span class="gp-card-sub"><?= gp_e(gp_t('dash_period_24h')) ?></span></div>
+<section class="gp-dcard card gp-dspan-5" id="dash-funnel" aria-label="<?= gp_e(gp_t('dash_funnel_title')) ?>">
+	<div class="card-header"><div class="gp-dcard-title card-title gp-card-title"><?= gp_e(gp_t('dash_funnel_title')) ?><?= gp_tip('dash_funnel') ?><?= $snapshot_stale ? $stale_badge : '' ?>
+		<span class="gp-card-sub"><?= gp_e(gp_t('dash_period_24h')) ?></span></div></div>
+	<div class="card-body">
 	<p class="gp-help" data-dash="funnel-unit"><?= gp_e(gp_t('dash_funnel_unit')) ?></p>
 	<?php if (($pm['share'] ?? null) !== null): ?><p class="gp-help" data-dash="funnel-share"><?= gp_e(sprintf(gp_t('dash_funnel_share'), gp_num((int)$pm['share']))) ?></p><?php endif; ?>
 	<?php $any = false; foreach (array('js', 'captcha') as $lv) { if (!empty($fn[$lv]['served'])) { $any = true; } } ?>
@@ -442,6 +461,7 @@ $rr_quiet = array_values(array_filter($rrows, function ($r) { return (int)$r['h'
 			<span class="gp-funnel-v"><?= gp_num((int)($f['failed'] ?? 0)) ?></span></div>
 	</div>
 	<?php endforeach; endif; ?>
+	</div>
 </section>
 
 <?php /* ------------------------------------------------------------ 5. top lists in tabs */ ?>
@@ -452,8 +472,9 @@ $tl = isset($dash['top']) && is_array($dash['top']) ? $dash['top'] : array();
 $tl_tabs = array();
 foreach ($kinds as $k => $lab) { $tl_tabs[$k] = gp_t($lab); }
 ?>
-<section class="gp-dcard gp-dspan-12" id="dash-top" aria-label="<?= gp_e(gp_t('dash_top')) ?>">
-	<div class="gp-dcard-title"><?= gp_e(gp_t('dash_top')) ?><?= $snapshot_stale ? $stale_badge : '' ?> <span class="gp-card-sub"><?= gp_e(gp_t('dash_top_sub2')) ?></span></div>
+<section class="gp-dcard card gp-dspan-12" id="dash-top" aria-label="<?= gp_e(gp_t('dash_top')) ?>">
+	<div class="card-header"><div class="gp-dcard-title card-title gp-card-title"><?= gp_e(gp_t('dash_top')) ?><?= $snapshot_stale ? $stale_badge : '' ?> <span class="gp-card-sub"><?= gp_e(gp_t('dash_top_sub2')) ?></span></div></div>
+	<div class="card-body">
 	<?php if (!$dash): ?>
 	<p class="gp-note alert alert-secondary"><?= gp_e(gp_t($generated > 0 ? 'dash_no_dash' : 'dash_no_snapshot')) ?> <a href="index.php?r=jobs"><?= gp_e(gp_t('dash_fix_jobs')) ?></a></p>
 	<?php else: gp_tabs_begin('dtop', $tl_tabs);
@@ -478,8 +499,8 @@ foreach ($kinds as $k => $lab) { $tl_tabs[$k] = gp_t($lab); }
 			<div class="gp-help"><?= gp_e(gp_t('dash_ident_none_org')) ?></div>
 		</div>
 		<?php endif; ?>
-		<div class="gp-table-wrap table-responsive"><table class="gp-table gp-dtable table" data-top="<?= gp_e($k) ?>">
-			<thead><tr><th><?= gp_e(gp_t($lab)) ?></th><th class="gp-num"><?= gp_e(gp_t('dash_k_requests')) ?></th><th class="gp-num"><?= gp_e(gp_t('dash_share')) ?></th><th><?= gp_e(gp_t('dash_mix')) ?></th><th><?= gp_e(gp_t('dash_qa')) ?></th></tr></thead>
+		<div class="gp-table-wrap table-responsive"><table class="gp-table gp-dtable table table-hover align-middle" data-top="<?= gp_e($k) ?>">
+			<thead class="table-light"><tr><th><?= gp_e(gp_t($lab)) ?></th><th class="gp-num"><?= gp_e(gp_t('dash_k_requests')) ?></th><th class="gp-num"><?= gp_e(gp_t('dash_share')) ?></th><th><?= gp_e(gp_t('dash_mix')) ?></th><th><?= gp_e(gp_t('dash_qa')) ?></th></tr></thead>
 			<tbody>
 			<?php foreach ($rows as $r): $key = (string)$r[0]; ?>
 			<tr>
@@ -501,6 +522,7 @@ foreach ($kinds as $k => $lab) { $tl_tabs[$k] = gp_t($lab); }
 			</tbody></table></div>
 		<?php endif; ?>
 	<?php gp_tab_end(); endforeach; gp_tabs_end(); endif; ?>
+	</div>
 </section>
 
 <?php /* ------------------------------------------------------------ 6. system (compact) */ ?>
@@ -511,8 +533,9 @@ $perms = isset($perms) && is_array($perms) ? $perms : null;
 ?>
 <div class="gp-dsys-title gp-dspan-12"><?= gp_e(gp_t('dash_system')) ?></div>
 
-<section class="gp-dcard gp-dspan-4" id="dash-sys-jobs">
-	<div class="gp-dcard-title"><?= gp_e(gp_t('dash_jobs')) ?> <a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" href="index.php?r=jobs"><?= gp_e(gp_t('al_open')) ?></a></div>
+<section class="gp-dcard card gp-dspan-4" id="dash-sys-jobs">
+	<div class="card-header"><div class="gp-dcard-title card-title gp-card-title"><?= gp_e(gp_t('dash_jobs')) ?> <a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" href="index.php?r=jobs"><?= gp_e(gp_t('al_open')) ?></a></div></div>
+	<div class="card-body">
 	<?php foreach ($jobs as $jn => $h): ?>
 	<div class="gp-stat-row"><span class="gp-stat-key"><a href="index.php?r=jobs&amp;job=<?= gp_u($jn) ?>"><?= gp_job_name_html($jn) ?></a></span>
 		<?php $jst = gp_dash_job_state($jn, $h, $cron); ?>
@@ -520,10 +543,12 @@ $perms = isset($perms) && is_array($perms) ? $perms : null;
 			<span class="gp-mono"><?= $h['last_success'] > 0 ? gp_e(gp_age($h['last_success'])) : '—' ?></span></span></div>
 	<?php endforeach; ?>
 	<p class="gp-help"><?= gp_e(gp_t('job_queue')) ?>: <span class="gp-mono"><?= gp_num((int)$queue['length']) ?></span><?= $queue['oldest_age'] !== null ? ' · ' . gp_e(gp_t('job_oldest')) . ' ' . gp_e(gp_age(time() - (int)$queue['oldest_age'])) : '' ?></p>
+	</div>
 </section>
 
-<section class="gp-dcard gp-dspan-4" id="dash-sys-redis">
-	<div class="gp-dcard-title"><?= gp_e(gp_t('dash_status')) ?></div>
+<section class="gp-dcard card gp-dspan-4" id="dash-sys-redis">
+	<div class="card-header"><div class="gp-dcard-title card-title gp-card-title"><?= gp_e(gp_t('dash_status')) ?></div></div>
+	<div class="card-body">
 	<div class="gp-stat-row"><span class="gp-stat-key"><?= gp_e(gp_t('dash_redis')) ?></span>
 		<span class="gp-badge <?= $redis_up ? 'gp-badge-on' : 'gp-badge-bad' ?> badge"><?= gp_e($redis_up ? gp_t('dash_redis_up') : gp_t('dash_redis_down')) ?></span></div>
 	<div class="gp-stat-row"><span class="gp-stat-key"><?= gp_e(gp_t('dash_redis_endpoint')) ?></span><span class="gp-stat-val gp-mono" dir="ltr"><?= gp_e($rinfo['endpoint']) ?></span></div>
@@ -536,11 +561,13 @@ $perms = isset($perms) && is_array($perms) ? $perms : null;
 	<?php foreach (array('reputation', 'ml', 'clf') as $k): $on = !empty($cfg['signals'][$k]); ?>
 	<div class="gp-stat-row"><span class="gp-stat-key gp-mono">signals.<?= gp_e($k) ?></span><span class="gp-badge <?= $on ? 'gp-badge-on' : 'gp-badge-off' ?> badge"><?= gp_e($on ? gp_t('on') : gp_t('off')) ?></span></div>
 	<?php endforeach; ?>
+	</div>
 </section>
 
 <?php if (!empty($storage) && is_array($storage)): $sw = $storage['warnings']; ?>
-<section class="gp-dcard gp-dspan-4" id="dash-sys-storage">
-	<div class="gp-dcard-title"><?= gp_e(gp_t('ls_title')) ?> <span class="gp-badge <?= $sw ? 'gp-badge-warn' : 'gp-badge-on' ?> badge"><?= gp_e($sw ? gp_t('ls_attention') : gp_t('ls_ok')) ?></span></div>
+<section class="gp-dcard card gp-dspan-4" id="dash-sys-storage">
+	<div class="card-header"><div class="gp-dcard-title card-title gp-card-title"><?= gp_e(gp_t('ls_title')) ?> <span class="gp-badge <?= $sw ? 'gp-badge-warn' : 'gp-badge-on' ?> badge"><?= gp_e($sw ? gp_t('ls_attention') : gp_t('ls_ok')) ?></span></div></div>
+	<div class="card-body">
 	<?php foreach ($sw as $w): ?><p class="gp-note gp-note-strong alert alert-warning"><?= gp_e(gp_t('ls_w_' . $w)) ?></p><?php endforeach; ?>
 	<div class="gp-stat-row"><span class="gp-stat-key"><?= gp_e(gp_t('ls_total')) ?></span><span class="gp-stat-val"><?= gp_e(gp_bytes($storage['total'])) ?><?php if ($storage['max_mb'] > 0): ?> / <?= gp_e(gp_bytes($storage['max_mb'] * 1048576)) ?><?php endif; ?></span></div>
 	<div class="gp-stat-row"><span class="gp-stat-key"><?= gp_e(gp_t('ls_today')) ?></span><span class="gp-stat-val"><?= gp_e(gp_bytes($storage['today'])) ?></span></div>
@@ -558,11 +585,13 @@ $perms = isset($perms) && is_array($perms) ? $perms : null;
 	<div class="gp-stat-row"><span class="gp-stat-key"><?= gp_e(gp_t('ls_rotate')) ?></span><span class="gp-stat-val"><?= $storage['rotate'] === null ? gp_e(gp_t('never')) : gp_e(gp_age((int)$storage['rotate']['ts'])) . ' ' . gp_e(gp_t('ago')) ?></span></div>
 	<?php if (!empty($pipeline) && is_array($pipeline)): $pv = (string)$pipeline['verdict']; ?>
 	<div class="gp-stat-row"><span class="gp-stat-key"><?= gp_e(gp_t('pipe_title')) ?></span><span class="gp-badge <?= $pv === 'ok' ? 'gp-badge-on' : 'gp-badge-bad' ?> badge"><?= gp_e(gp_t('pipe_' . $pv)) ?></span></div><?php endif; ?>
+	</div>
 </section>
 <?php endif; ?>
 
-<section class="gp-dcard gp-dspan-4" id="clf-labels">
-	<div class="gp-dcard-title"><?= gp_e(gp_t('dash_models')) ?> <a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" href="index.php?r=models#clf-labels"><?= gp_e(gp_t('nav_models')) ?></a></div>
+<section class="gp-dcard card gp-dspan-4" id="clf-labels">
+	<div class="card-header"><div class="gp-dcard-title card-title gp-card-title"><?= gp_e(gp_t('dash_models')) ?> <a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" href="index.php?r=models#clf-labels"><?= gp_e(gp_t('nav_models')) ?></a></div></div>
+	<div class="card-body">
 	<div class="gp-card-title gp-dsub card-title"><?= gp_e(gp_t('mdl_labels_title')) ?><?= gp_tip('mdl_labels') ?></div>
 	<?= gp_clf_labels_html(isset($clf_labels) ? $clf_labels : null) ?>
 	<?php $mdl = isset($s['models']) && is_array($s['models']) ? $s['models'] : array();
@@ -591,10 +620,12 @@ $perms = isset($perms) && is_array($perms) ? $perms : null;
 		elseif ($cn[0] === 'none') { echo gp_e(gp_t('dash_clf_next_none')); }
 		else { echo gp_e(gp_t('dash_clf_next_unknown')); } ?></span></div>
 	<p class="gp-help" data-dash="clf-why"><?= gp_e(gp_t('dash_clf_why')) ?></p>
+	</div>
 </section>
 
-<section class="gp-dcard gp-dspan-4" id="dash-sys-geo">
-	<div class="gp-dcard-title"><?= gp_e(gp_t('dash_geo_feeds')) ?> <a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" href="index.php?r=geo"><?= gp_e(gp_t('nav_geo')) ?></a></div>
+<section class="gp-dcard card gp-dspan-4" id="dash-sys-geo">
+	<div class="card-header"><div class="gp-dcard-title card-title gp-card-title"><?= gp_e(gp_t('dash_geo_feeds')) ?> <a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" href="index.php?r=geo"><?= gp_e(gp_t('nav_geo')) ?></a></div></div>
+	<div class="card-body">
 	<?php foreach (array('country' => 'dash_geo_country', 'asn' => 'dash_geo_asn') as $gk => $gl): $gi = $geo[$gk] ?? null; ?>
 	<div class="gp-stat-row"><span class="gp-stat-key"><?= gp_e(gp_t($gl)) ?></span><span class="gp-stat-val"><?php if ($gi && !empty($gi['valid'])): ?>
 		<span class="gp-badge <?= ($gi['age_days'] ?? 0) > 45 ? 'gp-badge-warn' : 'gp-badge-on' ?> badge"><?= gp_e(sprintf(gp_t('dash_geo_age'), gp_num((int)($gi['age_days'] ?? 0)))) ?></span>
@@ -603,14 +634,17 @@ $perms = isset($perms) && is_array($perms) ? $perms : null;
 	<?php if (!empty($geo_warn)): ?><p class="gp-note gp-note-strong alert alert-warning"><?= gp_e(gp_t('dash_geo_fix')) ?></p><?php endif; ?>
 	<div class="gp-stat-row"><span class="gp-stat-key"><?= gp_e(gp_t('dash_feeds')) ?></span><span class="gp-stat-val"><?= gp_num((int)$feeds['scheduled']) ?> <?= gp_e(gp_t('dash_feeds_sched')) ?><?php if ($feeds['failing']): ?>
 		<span class="gp-badge gp-badge-bad badge"><?= gp_num(count($feeds['failing'])) ?> <?= gp_e(gp_t('dash_feeds_failing')) ?></span><?php endif; ?></span></div>
+	</div>
 </section>
 
-<section class="gp-dcard gp-dspan-4" id="dash-sys-perms">
-	<div class="gp-dcard-title"><?= gp_e(gp_t('dash_perms')) ?> <a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" href="index.php?r=jobs#perms"><?= gp_e(gp_t('al_open')) ?></a></div>
+<section class="gp-dcard card gp-dspan-4" id="dash-sys-perms">
+	<div class="card-header"><div class="gp-dcard-title card-title gp-card-title"><?= gp_e(gp_t('dash_perms')) ?> <a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" href="index.php?r=jobs#perms"><?= gp_e(gp_t('al_open')) ?></a></div></div>
+	<div class="card-body">
 	<?php if (!$perms): ?><p class="gp-help"><?= gp_e(gp_t('dash_perms_none')) ?></p><?php else: $pbad = count((array)$perms['unreadable']) + (int)$perms['writable_dirs'] + (int)$perms['writable_files'] + count((array)$perms['secret_readable']) + count((array)$perms['cron_not_exec']); ?>
 	<div class="gp-stat-row"><span class="gp-stat-key"><?= gp_e(gp_t('dash_perms_state')) ?></span><span class="gp-badge <?= $pbad ? 'gp-badge-warn' : 'gp-badge-on' ?> badge"><?= gp_e(gp_t($pbad ? 'dash_perms_attn' : 'dash_perms_ok')) ?></span></div>
 	<div class="gp-stat-row"><span class="gp-stat-key"><?= gp_e(gp_t('dash_perms_scanned')) ?></span><span class="gp-stat-val"><?= gp_num((int)$perms['scanned']) ?> · <?= gp_e(gp_age((int)$perms['time'])) ?> <?= gp_e(gp_t('ago')) ?></span></div>
 	<?php endif; ?>
+	</div>
 </section>
 
 <?php /* ------------------------------------------------------------ 7. more (collapsed) */ ?>
@@ -619,43 +653,55 @@ $perms = isset($perms) && is_array($perms) ? $perms : null;
 	<div class="gp-dmore">
 		<?php $bv = isset($s['bot_verify']) && is_array($s['bot_verify']) ? $s['bot_verify'] : array();
 		if (!empty($bv['unknown'])): ?>
-		<div class="gp-dcard gp-dspan-12"><span class="gp-badge gp-badge-warn badge"><?= gp_e(gp_t('dash_verify_unknown')) ?></span> <span class="gp-stat-val"><?= gp_num((int)$bv['unknown']) ?></span>
+		<div class="card card-body gp-dspan-12"><span class="gp-badge gp-badge-warn badge"><?= gp_e(gp_t('dash_verify_unknown')) ?></span> <span class="gp-stat-val"><?= gp_num((int)$bv['unknown']) ?></span>
 			<p class="gp-help"><?= gp_e(gp_t('dash_verify_unknown_help')) ?></p></div>
 		<?php endif; ?>
-		<div class="gp-dcard gp-dspan-6">
-			<div class="gp-dcard-title"><?= gp_e(gp_t('dash_holdout_gap')) ?></div>
+		<div class="gp-dcard card gp-dspan-6">
+			<div class="card-header"><div class="gp-dcard-title card-title gp-card-title"><?= gp_e(gp_t('dash_holdout_gap')) ?></div></div>
+			<div class="card-body">
 			<?php if (empty($holdout['enabled'])): ?><p class="gp-note alert alert-secondary"><?= gp_dash_holdout_empty_html($cfg) ?></p><?php else: ?>
 			<div class="gp-stat-row"><span class="gp-stat-key"><?= gp_e(gp_t('logs_holdout')) ?></span><span class="gp-stat-val"><?= gp_num((float)($holdout['holdout_challenge_rate'] ?? 0), 1) ?>%</span></div>
 			<div class="gp-stat-row"><span class="gp-stat-key"><?= gp_e(gp_t('dash_enforce')) ?></span><span class="gp-stat-val"><?= gp_num((float)($holdout['enforced_challenge_rate'] ?? 0), 1) ?>%</span></div>
 			<?php endif; ?>
+			</div>
 		</div>
-		<div class="gp-dcard gp-dspan-6">
-			<div class="gp-dcard-title"><?= gp_e(gp_t('dash_coverage')) ?></div>
+		<div class="gp-dcard card gp-dspan-6">
+			<div class="card-header"><div class="gp-dcard-title card-title gp-card-title"><?= gp_e(gp_t('dash_coverage')) ?></div></div>
+			<div class="card-body">
 			<p class="gp-help"><?= gp_e(gp_t('dash_coverage_sub')) ?></p>
 			<?php foreach (gp_dash_coverage_rows($coverage, is_array($cfg) ? $cfg : array()) as $cv): list($k, $pc, $sig_off) = $cv; ?>
 			<div class="gp-dcov" data-dash="cov-<?= gp_e($k) ?>"><div class="gp-row-head" style="justify-content:space-between"><span><span class="gp-mono"><?= gp_e($k) ?></span><?php if ($sig_off): ?> <span class="gp-stat-key" data-dash="cov-off"><?= gp_e(gp_t('dash_coverage_off')) ?></span><?php endif; ?></span><span class="gp-stat-val"><?= gp_num($pc, 1) ?>%</span></div>
 				<div class="gp-bar-track"><div class="gp-bar-fill<?= $pc < 20 ? ' gp-bar-fill-warn' : '' ?>" style="width:<?= number_format(max(0, min(100, $pc)), 1, '.', '') ?>%"></div></div></div>
 			<?php endforeach; ?>
+			</div>
 		</div>
-		<div class="gp-dcard gp-dspan-6">
-			<div class="gp-dcard-title"><?= gp_e(gp_t('dash_chart_score')) ?></div>
+		<div class="gp-dcard card gp-dspan-6">
+			<div class="card-header"><div class="gp-dcard-title card-title gp-card-title"><?= gp_e(gp_t('dash_chart_score')) ?></div></div>
+			<div class="card-body">
 			<?= gp_chart_histogram(isset($s['sc_hist']) && is_array($s['sc_hist']) ? $s['sc_hist'] : array(), isset($s['esc_hist']) && is_array($s['esc_hist']) ? $s['esc_hist'] : array(), gp_t('logs_sc'), gp_t('logs_esc')) ?>
+			</div>
 		</div>
-		<div class="gp-dcard gp-dspan-6">
-			<div class="gp-dcard-title"><?= gp_e(gp_t('dash_chart_status')) ?></div>
+		<div class="gp-dcard card gp-dspan-6">
+			<div class="card-header"><div class="gp-dcard-title card-title gp-card-title"><?= gp_e(gp_t('dash_chart_status')) ?></div></div>
+			<div class="card-body">
 			<?php $st_rows = isset($s['status']) && is_array($s['status']) ? $s['status'] : array();
 			if ($st_rows): ?><?= gp_chart_bars($st_rows, array('color' => gp_chart_color('info'))) ?><?php else: ?><p class="gp-note alert alert-secondary"><?= gp_dash_status_empty_html($cfg) ?></p><?php endif; ?>
+			</div>
 		</div>
-		<div class="gp-dcard gp-dspan-6">
-			<div class="gp-dcard-title"><?= gp_e(gp_t('dash_chart_reasons')) ?></div>
+		<div class="gp-dcard card gp-dspan-6">
+			<div class="card-header"><div class="gp-dcard-title card-title gp-card-title"><?= gp_e(gp_t('dash_chart_reasons')) ?></div></div>
+			<div class="card-body">
 			<?= gp_chart_bars(isset($s['reasons']) && is_array($s['reasons']) ? $s['reasons'] : array(), array('color' => gp_chart_color('accent'), 'reasons' => true)) ?>
+			</div>
 		</div>
-		<div class="gp-dcard gp-dspan-6">
-			<div class="gp-dcard-title"><?= gp_e(gp_t('dash_top_rules')) ?></div>
+		<div class="gp-dcard card gp-dspan-6">
+			<div class="card-header"><div class="gp-dcard-title card-title gp-card-title"><?= gp_e(gp_t('dash_top_rules')) ?></div></div>
+			<div class="card-body">
 			<?php $rl = isset($top_old['rules']) && is_array($top_old['rules']) ? $top_old['rules'] : array();
 			if (!$rl): ?><p class="gp-help"><?= gp_e(gp_t('dash_top_none')) ?></p><?php else: foreach ($rl as $r): ?>
 			<div class="gp-stat-row"><a class="gp-stat-key gp-mono gp-ltr gp-truncate" href="index.php?r=logs&amp;reason=<?= gp_u('RULE:' . $r[0] . ',SH_RULE:' . $r[0]) ?>"><?= gp_reason_badge('RULE:' . (string)$r[0], false) ?></a><span class="gp-stat-val"><?= gp_e(gp_num((int)$r[1])) ?></span></div>
 			<?php endforeach; endif; ?>
+			</div>
 		</div>
 		<?php if (!empty($traffic['degraded'])): ?>
 		<div class="gp-note gp-note-strong gp-dspan-12 alert alert-secondary"><?= gp_e(gp_t('dash_degraded')) ?>: <?= gp_num((int)$traffic['degraded']) ?> (<?= gp_pct((int)$traffic['degraded'], (int)($traffic['requests'] ?: 1)) ?>)</div>

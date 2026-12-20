@@ -241,8 +241,9 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 	<input type="hidden" name="action" value="reset">
 </form>
 
-<section class="gp-card card card-body" id="set-file-only">
-	<div class="gp-card-title card-title"><?= gp_e(gp_t('set_group_file_only')) ?></div>
+<section class="gp-card card" id="set-file-only">
+	<div class="card-header"><div class="gp-card-title card-title"><?= gp_e(gp_t('set_group_file_only')) ?></div></div>
+	<div class="card-body">
 	<p class="gp-help" style="margin-bottom:.5rem"><?= gp_e(gp_t('set_file_only_sub')) ?></p>
 	<?php
 	$secret_state = function ($v, $placeholder) {
@@ -268,11 +269,13 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 			<dd class="gp-prop-val"><span class="gp-prop-text"><?= gp_e($row[1]) ?></span></dd></div>
 		<?php endforeach; ?>
 	</dl>
+	</div>
 </section>
 
 <?php if ($overlay): ?>
-<section class="gp-card card card-body">
-	<div class="gp-card-title card-title"><?= gp_e(gp_t('set_overridden')) ?></div>
+<section class="gp-card card">
+	<div class="card-header"><div class="gp-card-title card-title"><?= gp_e(gp_t('set_overridden')) ?></div></div>
+	<div class="card-body">
 	<?= gp_msg('settings-reset') ?>
 	<div class="gp-rows">
 		<?php foreach ($overlay as $key => $value): ?>
@@ -289,6 +292,7 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 			</div>
 		</div>
 		<?php endforeach; ?>
+	</div>
 	</div>
 </section>
 <?php endif; ?>

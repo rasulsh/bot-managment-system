@@ -87,8 +87,9 @@ $install_dir = dirname(__DIR__, 2);
 </div>
 <?php endif; break; endforeach; ?>
 
-<section class="gp-card card card-body">
-	<h2 class="gp-card-title card-title"><?= gp_e(gp_t('upd_installed')) ?></h2>
+<section class="gp-card card">
+	<div class="card-header"><h2 class="gp-card-title card-title"><?= gp_e(gp_t('upd_installed')) ?></h2></div>
+	<div class="card-body">
 	<div class="gp-stat-row"><span class="gp-stat-key"><?= gp_e(gp_t('upd_version')) ?></span>
 		<span class="gp-stat-val gp-mono"><?= gp_e($version !== '' ? $version : gp_t('unknown')) ?></span></div>
 	<div class="gp-stat-row"><span class="gp-stat-key"><?= gp_e(gp_t('upd_reader')) ?><?= gp_tip('upd_reader') ?></span>
@@ -100,11 +101,13 @@ $install_dir = dirname(__DIR__, 2);
 	<div class="gp-stat-row"><span class="gp-stat-key"><?= gp_e(gp_t('upd_opcache')) ?></span>
 		<span class="gp-stat-val"><?= gp_e(gp_t($env['opcache'] ? 'yes' : 'no')) ?></span></div>
 	<?php if ($env['git']): ?><div class="gp-note gp-note-strong alert alert-warning"><?= gp_e(gp_t('upd_git_note')) ?></div><?php endif; ?>
+	</div>
 </section>
 
 <?php if ($plan): ?>
-<section class="gp-card card card-body" id="update-plan">
-	<h2 class="gp-card-title card-title"><?= gp_e(gp_t('upd_review')) ?></h2>
+<section class="gp-card card" id="update-plan">
+	<div class="card-header"><h2 class="gp-card-title card-title"><?= gp_e(gp_t('upd_review')) ?></h2></div>
+	<div class="card-body">
 	<p><span class="gp-mono"><?= gp_e($plan['from'] !== '' ? $plan['from'] : gp_t('unknown')) ?></span> &rarr; <strong class="gp-mono"><?= gp_e($plan['to']) ?></strong>
 		<span class="gp-help">(<?= gp_e($plan['zip_name']) ?>)</span></p>
 	<?php foreach ($warn_ids as $w): ?>
@@ -127,7 +130,7 @@ $install_dir = dirname(__DIR__, 2);
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 		<input type="hidden" name="plan" value="<?= gp_e($plan['id']) ?>">
 		<?php foreach ($need_confirm as $w): ?>
-		<label class="gp-check"><input type="checkbox" name="confirm[<?= gp_e($w) ?>]" value="1" required> <?= gp_e(gp_t('upd_confirm_' . $w)) ?></label>
+		<label class="gp-check"><input class="form-check-input" type="checkbox" name="confirm[<?= gp_e($w) ?>]" value="1" required> <?= gp_e(gp_t('upd_confirm_' . $w)) ?></label>
 		<?php endforeach; ?>
 		<?php $gp_fid = gp_fid(); ob_start(); ?>
 			<input id="<?= gp_e($gp_fid) ?>" class="gp-input form-control" type="password" name="password" autocomplete="current-password" required dir="ltr">
@@ -139,11 +142,13 @@ $install_dir = dirname(__DIR__, 2);
 		</div>
 	</form>
 	<?= gp_msg('update-apply') ?>
+	</div>
 </section>
 <?php endif; ?>
 
-<section class="gp-card card card-body" id="update-upload">
-	<h2 class="gp-card-title card-title"><?= gp_e(gp_t('upd_upload_title')) ?></h2>
+<section class="gp-card card" id="update-upload">
+	<div class="card-header"><h2 class="gp-card-title card-title"><?= gp_e(gp_t('upd_upload_title')) ?></h2></div>
+	<div class="card-body">
 	<form method="post" action="index.php?r=update" enctype="multipart/form-data" class="gp-form">
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 		<?php $gp_fid = gp_fid(); ob_start(); ?>
@@ -156,14 +161,16 @@ $install_dir = dirname(__DIR__, 2);
 		<button class="gp-btn gp-btn-primary btn btn-primary" type="submit" name="do" value="upload"><?= gp_e(gp_t('upd_upload_btn')) ?></button>
 	</form>
 	<?= gp_msg('update-upload') ?>
+	</div>
 </section>
 
-<section class="gp-card card card-body" id="update-history">
-	<h2 class="gp-card-title card-title"><?= gp_e(gp_t('upd_history')) ?></h2>
+<section class="gp-card card" id="update-history">
+	<div class="card-header"><h2 class="gp-card-title card-title"><?= gp_e(gp_t('upd_history')) ?></h2></div>
+	<div class="card-body">
 	<?= gp_msg('update-history') ?>
 	<?php if (!$history): ?><p class="gp-help"><?= gp_e(gp_t('upd_history_none')) ?></p><?php else: ?>
-	<div class="gp-table-wrap table-responsive"><table class="gp-table table">
-		<thead><tr><th><?= gp_e(gp_t('upd_h_when')) ?></th><th><?= gp_e(gp_t('upd_h_change')) ?></th><th><?= gp_e(gp_t('upd_h_status')) ?></th><th><?= gp_e(gp_t('upd_h_by')) ?></th><th><?= gp_e(gp_t('tbl_actions')) ?></th></tr></thead>
+	<div class="gp-table-wrap table-responsive"><table class="gp-table table table-hover align-middle">
+		<thead class="table-light"><tr><th><?= gp_e(gp_t('upd_h_when')) ?></th><th><?= gp_e(gp_t('upd_h_change')) ?></th><th><?= gp_e(gp_t('upd_h_status')) ?></th><th><?= gp_e(gp_t('upd_h_by')) ?></th><th><?= gp_e(gp_t('tbl_actions')) ?></th></tr></thead>
 		<tbody>
 		<?php foreach ($history as $h): ?>
 		<tr>
@@ -186,4 +193,5 @@ $install_dir = dirname(__DIR__, 2);
 	</table></div>
 	<p class="gp-help"><?= gp_e(gp_t('upd_rb_help')) ?> <code class="gp-mono">php <?= gp_e($install_dir) ?>/updates/rollback.php</code></p>
 	<?php endif; ?>
+	</div>
 </section>

@@ -18,8 +18,9 @@ $rules = gv_overlay_whitelist();
 <?php endif; ?>
 
 <?php if ($check !== null && !$check['ok'] && $check['errors']): ?>
-<div class="gp-card gp-card-danger card card-body" role="alert">
-	<div class="gp-card-title card-title"><?= gp_e(gp_t('cf_errors')) ?></div>
+<div class="gp-card gp-card-danger card" role="alert">
+	<div class="card-header"><div class="gp-card-title card-title"><?= gp_e(gp_t('cf_errors')) ?></div></div>
+	<div class="card-body">
 	<ul class="gp-errlist">
 		<?php foreach ($check['errors'] as $e): ?>
 		<li>
@@ -29,6 +30,7 @@ $rules = gv_overlay_whitelist();
 		</li>
 		<?php endforeach; ?>
 	</ul>
+	</div>
 </div>
 <?php endif; ?>
 
@@ -49,11 +51,12 @@ $rules = gv_overlay_whitelist();
 	<?= gp_msg('config-file') ?>
 </form>
 
-<details class="gp-card card card-body">
-	<summary class="gp-card-title card-title" style="cursor:pointer;margin:0"><?= gp_e(gp_t('cf_keys_help')) ?></summary>
+<details class="gp-card card">
+	<summary class="card-header gp-card-title card-title" style="cursor:pointer;margin:0"><?= gp_e(gp_t('cf_keys_help')) ?></summary>
+	<div class="card-body">
 	<div class="gp-table-wrap table-responsive" style="margin-top:.75rem">
-	<table class="gp-table table">
-		<thead><tr><th><?= gp_e(gp_t('aud_key')) ?></th><th><?= gp_e(gp_t('set_range')) ?></th></tr></thead>
+	<table class="gp-table table table-hover align-middle">
+		<thead class="table-light"><tr><th><?= gp_e(gp_t('aud_key')) ?></th><th><?= gp_e(gp_t('set_range')) ?></th></tr></thead>
 		<tbody>
 		<?php foreach ($rules as $key => $spec):
 			$desc = $spec[0];
@@ -66,10 +69,12 @@ $rules = gv_overlay_whitelist();
 		</tbody>
 	</table>
 	</div>
+	</div>
 </details>
 
-<section class="gp-card card card-body">
-	<div class="gp-card-title card-title"><?= gp_e(gp_t('cf_backups')) ?></div>
+<section class="gp-card card">
+	<div class="card-header"><div class="gp-card-title card-title"><?= gp_e(gp_t('cf_backups')) ?></div></div>
+	<div class="card-body">
 	<p class="gp-help" style="margin-bottom:.5rem"><?= gp_e(gp_t('cf_backups_sub')) ?></p>
 	<?php if (!$backups): ?>
 	<p class="gp-help"><?= gp_e(gp_t('cf_no_backups')) ?></p>
@@ -85,6 +90,7 @@ $rules = gv_overlay_whitelist();
 		<?php endforeach; ?>
 	</div>
 	<?php endif; ?>
+	</div>
 </section>
 
 <script>

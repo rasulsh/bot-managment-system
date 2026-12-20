@@ -16,8 +16,9 @@ $clf_gate = gp_clf_promotion($models);
 	$live = isset($info['live']) && is_array($info['live']) ? $info['live'] : null;
 	$cand = isset($info['candidate']) && is_array($info['candidate']) ? $info['candidate'] : null;
 ?>
-<section class="gp-card card card-body" id="model-<?= gp_e($kind) ?>" aria-labelledby="model-<?= gp_e($kind) ?>-h">
-	<h2 class="gp-card-title card-title" id="model-<?= gp_e($kind) ?>-h"><?= gp_e($names[$kind]) ?> <span class="gp-card-sub gp-mono" data-model-id><?= gp_e($kind) ?></span></h2>
+<section class="gp-card card" id="model-<?= gp_e($kind) ?>" aria-labelledby="model-<?= gp_e($kind) ?>-h">
+	<div class="card-header"><h2 class="gp-card-title card-title" id="model-<?= gp_e($kind) ?>-h"><?= gp_e($names[$kind]) ?> <span class="gp-card-sub gp-mono" data-model-id><?= gp_e($kind) ?></span></h2></div>
+	<div class="card-body">
 
 	<?php if ($live !== null && !empty($live['stale'])): ?>
 	<div class="gp-note gp-note-strong alert alert-warning" style="margin-bottom:.75rem">
@@ -114,5 +115,6 @@ $clf_gate = gp_clf_promotion($models);
 		</div>
 	</form>
 	<?= gp_msg('models-' . $kind) ?>
+	</div>
 </section>
 <?php endforeach; ?>

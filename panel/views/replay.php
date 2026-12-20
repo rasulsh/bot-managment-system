@@ -67,17 +67,18 @@ $r = is_array($result) ? $result : null;
 <div class="gp-note gp-note-strong alert alert-warning"><?= gp_e(gp_t('logs_capped')) ?></div>
 <?php endif; ?>
 
-<div class="gp-card card card-body">
-	<div class="gp-card-title card-title">
+<div class="gp-card card">
+	<div class="card-header"><div class="gp-card-title card-title">
 		<?= gp_e(gp_t('rep_baseline')) ?> / <?= gp_e(gp_t('rep_candidate')) ?>
 		<span class="gp-card-sub">
 			<?= gp_num((int)$r['considered']) ?> ·
 			<?= gp_e(gp_t('logs_scanned')) ?> <?= gp_num((int)$r['scanned_lines']) ?>
 		</span>
-	</div>
+	</div></div>
+	<div class="card-body">
 	<div class="gp-table-wrap table-responsive">
-	<table class="gp-table table">
-		<thead><tr>
+	<table class="gp-table table table-hover align-middle">
+		<thead class="table-light"><tr>
 			<th><?= gp_e(gp_t('logs_act')) ?></th>
 			<th><?= gp_e(gp_t('rep_baseline')) ?></th>
 			<th><?= gp_e(gp_t('rep_candidate')) ?></th>
@@ -108,15 +109,18 @@ $r = is_array($result) ? $result : null;
 		(int)($r['captcha_score_baseline'] ?? 0) > 0 ? (string)(int)$r['captcha_score_baseline'] : gp_t('rep_captcha_off'),
 		(int)($r['captcha_score_candidate'] ?? 0) > 0 ? (string)(int)$r['captcha_score_candidate'] : gp_t('rep_captcha_off'),
 		gp_num($cpb), gp_num($cpc))) ?></p>
+	</div>
 </div>
 
-<div class="gp-card card card-body">
-	<div class="gp-card-title card-title"><?= gp_e(gp_t('rep_movement')) ?></div>
+<div class="gp-card card">
+	<div class="card-header"><div class="gp-card-title card-title"><?= gp_e(gp_t('rep_movement')) ?></div></div>
+	<div class="card-body">
 	<?php if (empty($r['movement'])): ?>
 		<p class="gp-help"><?= gp_e(gp_t('rep_no_movement')) ?></p>
 	<?php else: ?>
 		<?php echo gp_chart_bars($r['movement'], array('color' => gp_chart_color('info'))); ?>
 	<?php endif; ?>
+	</div>
 </div>
 
 <div class="gp-grid-3">

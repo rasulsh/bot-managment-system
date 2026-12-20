@@ -52,8 +52,8 @@ ob_start(); ?>
 		<fieldset class="gp-field gp-fieldset" data-fbar-key="mode">
 			<legend class="gp-label form-label"><?= gp_e(gp_t('live_mode')) ?><?= gp_tip('live_mode') ?></legend>
 			<div class="gp-live-radios">
-			<label class="gp-check"><input type="radio" name="mode" value="live" <?= $mode === 'live' ? 'checked' : '' ?>> <?= gp_e(gp_t('live_mode_live')) ?></label>
-			<label class="gp-check"><input type="radio" name="mode" value="window" <?= $mode === 'window' ? 'checked' : '' ?>> <?= gp_e(gp_t('live_mode_window')) ?></label>
+			<label class="gp-check"><input class="form-check-input" type="radio" name="mode" value="live" <?= $mode === 'live' ? 'checked' : '' ?>> <?= gp_e(gp_t('live_mode_live')) ?></label>
+			<label class="gp-check"><input class="form-check-input" type="radio" name="mode" value="window" <?= $mode === 'window' ? 'checked' : '' ?>> <?= gp_e(gp_t('live_mode_window')) ?></label>
 			</div>
 		</fieldset>
 		<div class="gp-field" data-live-when="live">
@@ -123,7 +123,7 @@ $n_active = count(array_intersect(array_keys($f), array_merge(array_keys($flt), 
 					</div>
 					<?php if ($mctx_l['select']): ?>
 					<div class="gp-field" data-live="exclusions">
-						<label class="gp-check"><input type="checkbox" id="live-x-chk" <?= $hide_l ? 'checked' : '' ?>> <span><?= gp_e(gp_t('mon_live_hide')) ?></span></label>
+						<label class="gp-check"><input class="form-check-input" type="checkbox" id="live-x-chk" <?= $hide_l ? 'checked' : '' ?>> <span><?= gp_e(gp_t('mon_live_hide')) ?></span></label>
 						<span class="gp-help" data-live="hidden-chip" role="status"><span id="live-hidden-n">0</span> <?= gp_e(gp_t('mon_live_hidden')) ?> <a href="index.php?r=settings#set-monitor"><?= gp_e(gp_t('mon_settings')) ?></a></span>
 					</div>
 					<?php endif; ?>

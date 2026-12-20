@@ -74,10 +74,11 @@ if ($form !== null) {
 	$filter, array_merge($show !== 'all' ? array('show' => $show) : array(), gp_sort_hidden($rsort)), array('cc', 'asn', 'ua')) ?>
 
 <?php /* ------------------------------------------------------------ the rules, as cards */ ?>
-<section class="gp-card card card-body" id="rules-list" aria-label="<?= gp_e(gp_t('rules_list')) ?>">
-	<div class="gp-card-title card-title">
+<section class="gp-card card" id="rules-list" aria-label="<?= gp_e(gp_t('rules_list')) ?>">
+	<div class="card-header"><div class="gp-card-title card-title">
 		<span><?= gp_e(gp_t('rules_list')) ?> <span class="gp-card-sub"><?= gp_num(count($visible)) ?> / <?= gp_num(count($all)) ?></span></span>
-	</div>
+	</div></div>
+	<div class="card-body">
 	<nav class="gp-rchips" aria-label="<?= gp_e(gp_t('rules_chips')) ?>" data-rules="chips">
 		<?php foreach (array('all', 'active', 'test', 'quiet') as $ck): if ($ck === 'quiet' && !$has_hits) { continue; } ?>
 		<a class="gp-rchip<?= $show === $ck ? ' gp-rchip-on' : '' ?>" href="index.php?<?= gp_e(http_build_query(array_merge(array('r' => 'rules'), $qs_keep, $ck === 'all' ? array() : array('show' => $ck)))) ?>"<?= $show === $ck ? ' aria-current="page"' : '' ?> data-chip="<?= gp_e($ck) ?>"><?= gp_e(gp_t('rules_chip_' . $ck)) ?> <span class="gp-rchip-n"><?= gp_num($chips[$ck]) ?></span></a>
@@ -153,12 +154,14 @@ if ($form !== null) {
 			<button class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" type="submit" name="do" value="starter"><?= gp_e(gp_t('rules_starter')) ?></button>
 			<span class="gp-help"><?= gp_e(gp_t('rules_starter_help')) ?></span>
 		</form>
+	</div>
 </section>
 
 <?php /* ------------------------------------------------------------ test box */ ?>
-<form method="get" action="index.php#rules-test" class="gp-card gp-form card card-body" id="rules-test" aria-labelledby="rules-test-h">
+<form method="get" action="index.php#rules-test" class="gp-card gp-form card" id="rules-test" aria-labelledby="rules-test-h">
 	<input type="hidden" name="r" value="rules">
-	<h2 class="gp-card-title card-title" id="rules-test-h"><?= gp_e(gp_t('tester_name')) ?></h2>
+	<div class="card-header"><h2 class="gp-card-title card-title" id="rules-test-h"><?= gp_e(gp_t('tester_name')) ?></h2></div>
+	<div class="card-body">
 	<p class="gp-help"><?= gp_e(gp_t('rules_test_help')) ?></p>
 	<?= gp_tester_links('rules') ?>
 	<div class="gp-grid-2">
@@ -167,7 +170,7 @@ if ($form !== null) {
 		<?= gp_field($f2, gp_t('rules_test_path'), '<input id="' . gp_e($f2) . '" class="gp-input gp-ltr form-control" type="text" name="test_path" value="' . gp_e($test_in['path']) . '" placeholder="/">') ?>
 		<?= gp_field($f3, gp_t('rules_test_ip'), '<input id="' . gp_e($f3) . '" class="gp-input gp-ltr form-control" type="text" name="test_ip" value="' . gp_e($test_in['ip']) . '" placeholder="203.0.113.7">') ?>
 	</div>
-	<label class="gp-check"><input type="checkbox" name="test_verified" value="1"<?= $test_in['verified'] ? ' checked' : '' ?>>
+	<label class="gp-check"><input class="form-check-input" type="checkbox" name="test_verified" value="1"<?= $test_in['verified'] ? ' checked' : '' ?>>
 		<span><?= gp_e(gp_t('rules_test_verified')) ?></span></label>
 	<div class="gp-row-head"><?= gp_button(gp_t('rules_test_run'), 'secondary', array('name' => 'test', 'value' => '1')) ?></div>
 	<?php if ($test !== null): ?>
@@ -192,6 +195,7 @@ if ($form !== null) {
 		<?php endif; ?>
 	</div>
 	<?php endif; ?>
+	</div>
 </form>
 
 </div>
@@ -213,13 +217,14 @@ if ($form !== null) {
 	foreach ($conds as $c) { if (!empty($c['values'])) { $any_cond = true; } }
 ?>
 <aside class="gp-rules-side" id="rule-editor" aria-label="<?= gp_e($rtitle) ?>">
-<form method="post" action="index.php?r=rules<?= $is_new ? '' : '&amp;edit=' . gp_u($form['id']) ?>" class="gp-card gp-form gp-red card card-body" novalidate data-gp-form>
+<form method="post" action="index.php?r=rules<?= $is_new ? '' : '&amp;edit=' . gp_u($form['id']) ?>" class="gp-card gp-form gp-red card" novalidate data-gp-form>
 	<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 	<input type="hidden" name="do" value="save">
 	<input type="hidden" name="id" value="<?= gp_e($form['id']) ?>">
 	<?php if ($form['id'] !== ''): ?><input type="hidden" name="base_updated_at" value="<?= gp_e((string)(int)(array_key_exists('base_updated_at', $form) && $form['base_updated_at'] !== null ? $form['base_updated_at'] : ($form['updated_at'] ?? 0))) ?>"><?php endif; ?>
 	<?php if (!empty($ua_flow)): ?><input type="hidden" name="ua_token" value="1"><?php endif; ?>
-	<h2 class="gp-card-title card-title" data-rules="editor-title"><span><?= gp_e($rtitle) ?><?php if (!$is_new): ?> <span class="gp-tech"><?= gp_e($form['id']) ?></span><?php endif; ?></span></h2>
+	<div class="card-header"><h2 class="gp-card-title card-title" data-rules="editor-title"><span><?= gp_e($rtitle) ?><?php if (!$is_new): ?> <span class="gp-tech"><?= gp_e($form['id']) ?></span><?php endif; ?></span></h2></div>
+	<div class="card-body">
 	<?php if (!empty($ua_flow)): ?>
 	<div class="gp-note alert alert-secondary" role="status" data-ua="intro"><?= gp_e(gp_t(!empty($ua_none) ? 'ua_intro_none' : 'ua_intro')) ?></div>
 	<?php endif; ?>
@@ -233,7 +238,7 @@ if ($form !== null) {
 			<li><?= gp_e(gp_t('rwarn_' . $w[0])) ?><?= $w[1] !== '' ? ': ' . gp_e($w[1]) : '' ?></li>
 		<?php endforeach; ?>
 		</ul>
-		<label class="gp-check"><input type="checkbox" name="ack" value="1">
+		<label class="gp-check"><input class="form-check-input" type="checkbox" name="ack" value="1">
 			<span><?= gp_e(gp_t('rules_warn_ack')) ?></span></label>
 	</div>
 	<?php endif; ?>
@@ -328,12 +333,12 @@ if ($form !== null) {
 			<?= gp_field($f4, gp_t('rules_f_note'), '<input id="' . gp_e($f4) . '" class="gp-input form-control" type="text" name="note" maxlength="300" dir="auto" value="' . gp_e($form['note']) . '">',
 				array('tip' => 'rule_note', 'tech' => 'note')) ?>
 			<div class="gp-field">
-				<label class="gp-check"><input type="checkbox" name="skip_verified_bots" value="1"<?= $form['skip_verified_bots'] ? ' checked' : '' ?>>
+				<label class="gp-check"><input class="form-check-input" type="checkbox" name="skip_verified_bots" value="1"<?= $form['skip_verified_bots'] ? ' checked' : '' ?>>
 					<span><?= gp_e(gp_t('rules_f_skip')) ?></span><?= gp_tip('rule_skip', 'skip_verified_bots') ?></label>
 				<span class="gp-help"><?= gp_e(gp_t('rules_h_skip')) ?></span>
 			</div>
 			<div class="gp-field">
-				<label class="gp-check"><input type="checkbox" name="enabled" value="1"<?= $form['enabled'] ? ' checked' : '' ?>>
+				<label class="gp-check"><input class="form-check-input" type="checkbox" name="enabled" value="1"<?= $form['enabled'] ? ' checked' : '' ?>>
 					<span><?= gp_e(gp_t('rules_f_enabled')) ?></span><?= gp_tip('rule_enabled', 'enabled') ?></label>
 			</div>
 		</div>
@@ -431,6 +436,7 @@ if ($form !== null) {
 	<?php if (is_array($catch ?? null)): ?></details><?php endif; ?>
 	<?php endif; ?>
 	</section>
+	</div>
 </form>
 </aside>
 <script data-gp="rule-editor">

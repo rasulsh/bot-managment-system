@@ -78,8 +78,9 @@ $visible = gp_sort_rows($visible, array(
 	'mode' => array('ipl_f_mode', 'is', array('enforce' => gp_t('rules_mode_enforce'), 'monitor' => gp_t('rules_mode_monitor')), 'ipl_mode', 'select'),
 	'status' => array('ipl_f_status', 'is', array('enabled' => gp_t('on'), 'disabled' => gp_t('off')), 'ipl_enabled', 'select')),
 	$filter, gp_sort_hidden($ipl_sort), array(), array('tools' => $ipl_tools, 'id' => 'fbar-ipl-lists')) ?>
-<div class="gp-card card card-body">
-	<div class="gp-card-title card-title"><?= gp_e(gp_t('ipl_list')) ?> <span class="gp-card-sub"><?= gp_num(count($visible)) ?> / <?= gp_num(count($all)) ?></span></div>
+<div class="gp-card card">
+	<div class="card-header"><div class="gp-card-title card-title"><?= gp_e(gp_t('ipl_list')) ?> <span class="gp-card-sub"><?= gp_num(count($visible)) ?> / <?= gp_num(count($all)) ?></span></div></div>
+	<div class="card-body">
 	<?= gp_msg('ipl-lists') ?>
 	<?php if ($pending): ?><div class="gp-note alert alert-secondary"><?= gp_e(gp_t('ipl_pending')) ?></div><?php endif; ?>
 	<?php if (!$visible): ?>
@@ -87,8 +88,8 @@ $visible = gp_sort_rows($visible, array(
 	<?php else: ?>
 	<?php $so = function ($k, $label_key, $o = array()) use ($ipl_sort) { return gp_sort_th(gp_e(gp_t($label_key)), $k, 'iplists', $ipl_sort, array_merge(array('keep' => array('name', 'type', 'mode', 'status'), 'anchor' => '#ipl-lists'), $o)); }; ?>
 	<div class="gp-table-wrap table-responsive">
-	<table class="gp-table gp-table-cards table" data-ipl="lists-table">
-		<thead><tr data-sort-label="<?= gp_e(gp_t('rules_sort') . ':') ?>">
+	<table class="gp-table table table-hover align-middle" data-ipl="lists-table">
+		<thead class="table-light"><tr data-sort-label="<?= gp_e(gp_t('rules_sort') . ':') ?>">
 			<?= $so('name', 'ipl_f_name') ?><?= $so('type', 'ipl_f_type') ?><?= $so('mode', 'ipl_f_mode') ?>
 			<?= $so('status', 'ipl_f_status') ?><?= $so('entries', 'ipl_c_entries', array('class' => 'gp-num', 'first_desc' => true)) ?><?= $so('addresses', 'ipl_c_addr', array('class' => 'gp-num', 'first_desc' => true)) ?>
 			<?= $so('hits', 'rules_c_hits', array('class' => 'gp-num', 'first_desc' => true)) ?><?= $so('last', 'rules_c_last', array('first_desc' => true)) ?><th scope="col"><span class="sr-only"><?= gp_e(gp_t('tbl_actions')) ?></span></th>
@@ -126,6 +127,7 @@ $visible = gp_sort_rows($visible, array(
 	</table>
 	</div>
 	<?php endif; ?>
+	</div>
 </div>
 
 <?php gp_tab_end(); gp_tab_begin('ipl', 'editor', $it['editor']); ?>
@@ -136,28 +138,29 @@ $visible = gp_sort_rows($visible, array(
 	<?= gp_button(gp_t('ipl_new_allow'), 'secondary', array('href' => 'index.php?r=iplists&new=1&type=allow#ipl-editor')) ?>
 	<?php endif; ?></div>
 <?php else: ?>
-<form method="post" action="index.php?r=iplists" enctype="multipart/form-data" class="gp-card gp-form card card-body" data-gp-form>
+<form method="post" action="index.php?r=iplists" enctype="multipart/form-data" class="gp-card gp-form card" data-gp-form>
 	<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 	<input type="hidden" name="id" value="<?= gp_e((string)$form['id']) ?>">
 	<?php if ($form['id'] !== '' && !empty($form['base_version'])): ?><input type="hidden" name="base_version" value="<?= gp_e((string)$form['base_version']) ?>"><?php endif; ?>
 	<?php if ($sv && $sv['pending'] !== ''): ?><input type="hidden" name="pending" value="<?= gp_e($sv['pending']) ?>"><?php endif; ?>
-	<h2 class="gp-card-title card-title"><?= gp_e($ipl_obj) ?><?= $form['id'] !== '' ? ' <span class="gp-tech">' . gp_e((string)$form['id']) . '</span>' : '' ?></h2>
+	<div class="card-header"><h2 class="gp-card-title card-title"><?= gp_e($ipl_obj) ?><?= $form['id'] !== '' ? ' <span class="gp-tech">' . gp_e((string)$form['id']) . '</span>' : '' ?></h2></div>
+	<div class="card-body">
 	<?php if ($report && ($report['invalid_n'] || $report['refused_n'])): // only when a line was not accepted (a clean preview has nothing to skip) ?>
 	<div class="gp-note gp-note-strong alert alert-warning" role="alert" data-ipl="not-accepted">
 		<strong><?= gp_e(gp_t('ipl_confirm_title')) ?></strong>
 		<?php if ($report['invalid_n']): ?>
 		<p><?= gp_e(gp_t('ipl_bad_lines')) ?> (<?= gp_num($report['invalid_n']) ?>):</p>
-		<div class="gp-table-wrap table-responsive"><table class="gp-table table"><thead><tr><th><?= gp_e(gp_t('ipl_c_line')) ?></th><th><?= gp_e(gp_t('ipl_c_text')) ?></th></tr></thead><tbody>
+		<div class="gp-table-wrap table-responsive"><table class="gp-table table table-hover align-middle"><thead class="table-light"><tr><th><?= gp_e(gp_t('ipl_c_line')) ?></th><th><?= gp_e(gp_t('ipl_c_text')) ?></th></tr></thead><tbody>
 			<?php foreach ($report['invalid'] as $b): ?><tr><td class="gp-mono"><?= gp_e((string)$b[0]) ?></td><td class="gp-mono gp-ltr"><?= gp_e($b[1]) ?></td></tr><?php endforeach; ?>
 		</tbody></table></div>
 		<?php endif; ?>
 		<?php if ($report['refused_n']): ?>
 		<p><?= gp_e(gp_t('ipl_refused_lines')) ?> (<?= gp_num($report['refused_n']) ?>):</p>
-		<div class="gp-table-wrap table-responsive"><table class="gp-table table"><thead><tr><th><?= gp_e(gp_t('ipl_c_line')) ?></th><th><?= gp_e(gp_t('ipl_c_text')) ?></th><th><?= gp_e(gp_t('ipl_c_why')) ?></th></tr></thead><tbody>
+		<div class="gp-table-wrap table-responsive"><table class="gp-table table table-hover align-middle"><thead class="table-light"><tr><th><?= gp_e(gp_t('ipl_c_line')) ?></th><th><?= gp_e(gp_t('ipl_c_text')) ?></th><th><?= gp_e(gp_t('ipl_c_why')) ?></th></tr></thead><tbody>
 			<?php foreach ($report['refused'] as $b): ?><tr><td class="gp-mono"><?= gp_e((string)$b[0]) ?></td><td class="gp-mono gp-ltr"><?= gp_e($b[1]) ?></td><td><?= gp_e(gp_t('ipl_why_' . $b[2])) ?></td></tr><?php endforeach; ?>
 		</tbody></table></div>
 		<?php endif; ?>
-		<label class="gp-check"><input type="checkbox" name="accept" value="1"><span><?= gp_e(gp_t('ipl_accept')) ?></span><?= gp_tip('ipl_accept') ?></label>
+		<label class="gp-check"><input class="form-check-input" type="checkbox" name="accept" value="1"><span><?= gp_e(gp_t('ipl_accept')) ?></span><?= gp_tip('ipl_accept') ?></label>
 	</div>
 	<?php endif; ?>
 	<?php if ($sv && $sv['msg'] === 'ipl_preview' && is_array($sv['diff'] ?? null)): $df = $sv['diff']; ?>
@@ -206,7 +209,7 @@ $visible = gp_sort_rows($visible, array(
 				<span class="gp-help"><?= gp_e(gp_t('ipl_h_mode')) ?></span>
 			<?php $gp_ctl = ob_get_clean(); ?><?= gp_field($gp_fid, gp_t('ipl_f_mode'), $gp_ctl, array('tip' => 'ipl_mode')) ?>
 			<div class="gp-field">
-				<label class="gp-check"><input type="checkbox" name="enabled" value="1"<?= !empty($form['enabled']) ? ' checked' : '' ?>><span><?= gp_e(gp_t('ipl_f_enabled')) ?></span><?= gp_tip('ipl_enabled') ?></label>
+				<label class="gp-check"><input class="form-check-input" type="checkbox" name="enabled" value="1"<?= !empty($form['enabled']) ? ' checked' : '' ?>><span><?= gp_e(gp_t('ipl_f_enabled')) ?></span><?= gp_tip('ipl_enabled') ?></label>
 			</div>
 			<?php $gp_fid = gp_fid(); ob_start(); ?>
 				<input id="<?= gp_e($gp_fid) ?>" class="gp-input form-control" type="text" name="note" maxlength="200" dir="auto" value="<?= gp_e($form['note']) ?>">
@@ -225,7 +228,7 @@ $visible = gp_sort_rows($visible, array(
 		<fieldset class="gp-field gp-radios" data-ipl="modes">
 			<legend class="gp-label form-label"><?= gp_e(gp_t('ipl_edit_mode')) ?><?= gp_tip('ipl_edit_mode') ?></legend>
 			<?php foreach (array('add', 'replace', 'remove') as $mk): ?>
-			<label class="gp-check"><input type="radio" name="edit_mode" value="<?= gp_e($mk) ?>"<?= $em === $mk ? ' checked' : '' ?>><span><strong><?= gp_e(gp_t('ipl_mode_' . $mk)) ?></strong> — <?= gp_e(gp_t('ipl_mode_' . $mk . '_h')) ?></span></label>
+			<label class="gp-check"><input class="form-check-input" type="radio" name="edit_mode" value="<?= gp_e($mk) ?>"<?= $em === $mk ? ' checked' : '' ?>><span><strong><?= gp_e(gp_t('ipl_mode_' . $mk)) ?></strong> — <?= gp_e(gp_t('ipl_mode_' . $mk . '_h')) ?></span></label>
 			<?php endforeach; ?>
 		</fieldset>
 		<?php endif; ?>
@@ -241,7 +244,7 @@ $visible = gp_sort_rows($visible, array(
 			<?php if (isset($errors['file'])): ?><span class="gp-error invalid-feedback d-block" role="alert"><?= gp_e(gp_t('ipl_up_toobig')) ?></span><?php endif; ?>
 		<?php $gp_ctl = ob_get_clean(); ?><?= gp_field($gp_fid, gp_t('ipl_f_file'), $gp_ctl, array('tip' => 'ipl_file')) ?>
 		<div class="gp-field">
-			<label class="gp-check"><input type="checkbox" name="force" value="1"<?= !empty($form['force']) ? ' checked' : '' ?> data-ipl="force"><span><?= gp_e(gp_t('ipl_f_force')) ?></span><?= gp_tip('ipl_force') ?></label>
+			<label class="gp-check"><input class="form-check-input" type="checkbox" name="force" value="1"<?= !empty($form['force']) ? ' checked' : '' ?> data-ipl="force"><span><?= gp_e(gp_t('ipl_f_force')) ?></span><?= gp_tip('ipl_force') ?></label>
 			<span class="gp-help"><?= gp_e(gp_t('ipl_h_force')) ?></span>
 			<?php $gp_fid = gp_fid(); ?>
 			<?= gp_field($gp_fid, gp_t('ipl_force_confirm'), '<input id="' . gp_e($gp_fid) . '" class="gp-input form-control" type="text" name="force_confirm" value="" autocomplete="off" spellcheck="false" placeholder="' . gp_e(gp_t('ipl_f_name')) . '">',
@@ -263,6 +266,7 @@ $visible = gp_sort_rows($visible, array(
 	</div>
 	<?php endif; ?>
 	<?= gp_msg('ipl-editor') ?>
+	</div>
 </form>
 <?php endif; ?>
 
@@ -282,8 +286,9 @@ $visible = gp_sort_rows($visible, array(
 	'family' => array('ipl_c_family', 'is', array('v4' => 'IPv4', 'v6' => 'IPv6'), 'ipl_f_family', 'select')),
 	$efilter, array(), array(), array('keep' => $eid !== '' ? array('list' => $eid) : array(), 'anchor' => '#ipl-entries', 'id' => 'fbar-ipl-entries',
 		'quick_before' => $ent_list_h)) ?>
-<div class="gp-card gp-form card card-body">
-	<div class="gp-card-title card-title"><?= gp_e(gp_t('ipl_entries')) ?></div>
+<div class="gp-card gp-form card">
+	<div class="card-header"><div class="gp-card-title card-title"><?= gp_e(gp_t('ipl_entries')) ?></div></div>
+	<div class="card-body">
 	<?php if ($eid === ''): ?><p class="gp-help"><?= gp_e(gp_t('ipl_entries_pick')) ?></p>
 	<?php else: ?>
 	<p class="gp-help"><?= gp_num($entries[1]) ?> / <?= gp_num($entries[2]) ?> <?= gp_e(gp_t('ipl_c_entries')) ?><?= $entries[3] ? ', ' . gp_num($entries[3]) . ' ' . gp_e(gp_t('ipl_invalid_short')) : '' ?>
@@ -310,7 +315,7 @@ $visible = gp_sort_rows($visible, array(
 	</form>
 	<?php else: ?><p class="gp-help"><?= gp_e(gp_t('ipl_feed_owned')) ?></p><?php endif; ?>
 	<?php if ($entries[0]): ?>
-	<div class="gp-table-wrap table-responsive"><table class="gp-table table"><thead><tr><th><?= gp_e(gp_t('ipl_c_line')) ?></th><th><?= gp_e(gp_t('ipl_c_text')) ?></th><th><?= gp_e(gp_t('ipl_c_family')) ?></th><th><?= gp_th_time('ipl_c_expires', true) ?></th><th><span class="sr-only"><?= gp_e(gp_t('tbl_actions')) ?></span></th></tr></thead><tbody>
+	<div class="gp-table-wrap table-responsive"><table class="gp-table table table-hover align-middle"><thead class="table-light"><tr><th><?= gp_e(gp_t('ipl_c_line')) ?></th><th><?= gp_e(gp_t('ipl_c_text')) ?></th><th><?= gp_e(gp_t('ipl_c_family')) ?></th><th><?= gp_th_time('ipl_c_expires', true) ?></th><th><span class="sr-only"><?= gp_e(gp_t('tbl_actions')) ?></span></th></tr></thead><tbody>
 		<?php foreach ($entries[0] as $en): ?><tr><td class="gp-mono"><?= gp_e((string)$en['line']) ?></td><td class="gp-mono gp-ltr"><?= gp_e($en['text']) ?></td><td class="gp-mono">IPv<?= gp_e((string)$en['v']) ?></td>
 			<td class="gp-mono"><?php if (!empty($en['exp'])): ?><span class="gp-badge <?= (int)$en['exp'] <= time() ? 'gp-badge-warn' : 'gp-badge-off' ?> badge"><?= gp_e(gmdate('Y-m-d H:i', (int)$en['exp'])) ?> UTC<?= (int)$en['exp'] <= time() ? ' (' . gp_e(gp_t('ipl_expired_word')) . ')' : '' ?></span><?php else: ?>&mdash;<?php endif; ?></td>
 			<td><?php if (!$own): ?><form method="post" action="index.php?r=iplists" style="display:inline" data-confirm="<?= gp_e(gp_t('ipl_entry_remove_confirm')) ?>">
@@ -319,14 +324,16 @@ $visible = gp_sort_rows($visible, array(
 	</tbody></table></div>
 	<?php elseif ($efilter): ?><p class="gp-help" data-ipl="entries-empty"><?= gp_e(gp_t('ipl_entries_no_match')) ?></p>
 	<?php endif; endif; ?>
+	</div>
 </div>
 
 <?php gp_tab_end(); gp_tab_begin('ipl', 'feeds', $it['feeds']); require __DIR__ . '/iplists_feeds.php'; ?>
 
 <?php gp_tab_end(); gp_tab_begin('ipl', 'tester', $it['tester']); ?>
-<form method="get" action="index.php#ipl-tester" class="gp-card gp-form card card-body">
+<form method="get" action="index.php#ipl-tester" class="gp-card gp-form card">
 	<input type="hidden" name="r" value="iplists">
-	<h2 class="gp-card-title card-title"><?= gp_e(gp_t('ipl_tester')) ?></h2>
+	<div class="card-header"><h2 class="gp-card-title card-title"><?= gp_e(gp_t('ipl_tester')) ?></h2></div>
+	<div class="card-body">
 	<p class="gp-help"><?= gp_e(gp_t('ipl_tester_help')) ?></p>
 	<?= gp_tester_links('iplists') ?>
 	<?php $gp_fid = gp_fid(); ?>
@@ -341,20 +348,22 @@ $visible = gp_sort_rows($visible, array(
 		<div><?= gp_e(gp_t('ipl_live')) ?>: <span class="gp-badge <?= gp_e(gp_ipl_badge_class($t)) ?> badge"><?= gp_e(gp_t('ipl_type_' . $t)) ?></span> &rarr; <code class="gp-mono"><?= gp_e($l['id']) ?></code> (<?= gp_e(gp_t($l['monitor'] ? 'rules_mode_monitor' : 'rules_mode_enforce')) ?>)</div>
 		<?php endforeach; ?>
 		<?php if ($test['matches']): ?>
-		<div class="gp-table-wrap table-responsive"><table class="gp-table table"><thead><tr><th><?= gp_e(gp_t('ipl_f_name')) ?></th><th><?= gp_e(gp_t('ipl_f_type')) ?></th><th><?= gp_e(gp_t('ipl_f_status')) ?></th><th><?= gp_e(gp_t('ipl_c_entry')) ?></th></tr></thead><tbody>
+		<div class="gp-table-wrap table-responsive"><table class="gp-table table table-hover align-middle"><thead class="table-light"><tr><th><?= gp_e(gp_t('ipl_f_name')) ?></th><th><?= gp_e(gp_t('ipl_f_type')) ?></th><th><?= gp_e(gp_t('ipl_f_status')) ?></th><th><?= gp_e(gp_t('ipl_c_entry')) ?></th></tr></thead><tbody>
 			<?php foreach ($test['matches'] as $m): ?><tr><td><bdi><?= gp_e($m['name']) ?></bdi> (<code class="gp-mono"><?= gp_e($m['id']) ?></code>)</td><td><span class="gp-badge <?= gp_e(gp_ipl_badge_class($m['type'])) ?> badge"><?= gp_e(gp_t('ipl_type_' . $m['type'])) ?></span></td>
 				<td><?= gp_e(gp_t($m['enabled'] ? 'on' : 'off')) ?> · <?= gp_e(gp_t('rules_mode_' . $m['mode'])) ?></td><td class="gp-mono gp-ltr"><?= gp_e($m['entry']) ?> (<?= gp_e(gp_t('ipl_c_line')) ?> <?= gp_e((string)$m['line']) ?>)</td></tr><?php endforeach; ?>
 		</tbody></table></div>
 		<?php else: ?><div><?= gp_e(gp_t('ipl_no_match')) ?></div><?php endif; ?>
 	</div>
 	<?php endif; ?>
+	</div>
 </form>
 
 <?php gp_tab_end(); gp_tab_begin('ipl', 'compile', $it['compile']); ?>
-<div class="gp-card gp-form card card-body">
-	<div class="gp-card-title card-title"><?= gp_e(gp_t('ipl_compile_title')) ?></div>
+<div class="gp-card gp-form card">
+	<div class="card-header"><div class="gp-card-title card-title"><?= gp_e(gp_t('ipl_compile_title')) ?></div></div>
+	<div class="card-body">
 	<?= gp_msg('ipl-status') ?>
-	<div class="gp-table-wrap table-responsive"><table class="gp-table table"><thead><tr><th><?= gp_e(gp_t('ipl_f_type')) ?></th><th><?= gp_e(gp_t('geo_c_built')) ?></th><th><?= gp_e(gp_t('geo_c_v4')) ?></th><th><?= gp_e(gp_t('geo_c_v6')) ?></th><th><?= gp_e(gp_t('ipl_c_lists')) ?></th><th><?= gp_e(gp_t('tbl_actions')) ?></th></tr></thead><tbody>
+	<div class="gp-table-wrap table-responsive"><table class="gp-table table table-hover align-middle"><thead class="table-light"><tr><th><?= gp_e(gp_t('ipl_f_type')) ?></th><th><?= gp_e(gp_t('geo_c_built')) ?></th><th><?= gp_e(gp_t('geo_c_v4')) ?></th><th><?= gp_e(gp_t('geo_c_v6')) ?></th><th><?= gp_e(gp_t('ipl_c_lists')) ?></th><th><?= gp_e(gp_t('tbl_actions')) ?></th></tr></thead><tbody>
 		<?php foreach (array('allow', 'block') as $t): $ti = ($status && is_array($status['types'][$t] ?? null)) ? $status['types'][$t] : null; ?>
 		<tr><td><span class="gp-badge <?= gp_e(gp_ipl_badge_class($t)) ?> badge"><?= gp_e(gp_t('ipl_type_' . $t)) ?></span><br><code class="gp-mono"><?= gp_e($t) ?>.bin</code></td>
 			<?php if ($ti): ?><td class="gp-mono"><?= gp_e(gmdate('Y-m-d H:i', (int)$ti['built'])) ?> UTC</td><td class="gp-mono"><?= gp_e(gp_num((int)$ti['v4'])) ?></td><td class="gp-mono"><?= gp_e(gp_num((int)$ti['v6'])) ?></td>
@@ -380,7 +389,7 @@ $visible = gp_sort_rows($visible, array(
 	?>
 	<?php if (!$ipl_drop_rows): ?><p class="gp-help"><?= gp_e(gp_t('ipl_none_dropped')) ?></p>
 	<?php else: ?>
-	<div class="gp-table-wrap table-responsive"><table class="gp-table table"><thead><tr><th><?= gp_e(gp_t('ipl_f_name')) ?></th><th><?= gp_e(gp_t('ipl_c_dropped')) ?></th><th><?= gp_e(gp_t('ipl_invalid_short')) ?></th><th><?= gp_e(gp_t('ipl_c_text')) ?></th></tr></thead><tbody>
+	<div class="gp-table-wrap table-responsive"><table class="gp-table table table-hover align-middle"><thead class="table-light"><tr><th><?= gp_e(gp_t('ipl_f_name')) ?></th><th><?= gp_e(gp_t('ipl_c_dropped')) ?></th><th><?= gp_e(gp_t('ipl_invalid_short')) ?></th><th><?= gp_e(gp_t('ipl_c_text')) ?></th></tr></thead><tbody>
 		<?php foreach ($ipl_drop_rows as $dr): $r = $dr[0]; $c = $dr[1]; ?>
 		<tr><td><strong dir="auto"><?= gp_e($r['name']) ?></strong> <code class="gp-mono"><?= gp_e($r['id']) ?></code></td>
 			<td class="gp-mono"><?php foreach ((array)($c['dropped'] ?? array()) as $why => $n): if ((int)$n > 0): ?><span class="gp-badge gp-badge-warn badge"><?= gp_e(gp_t('ipl_why_' . $why)) ?>: <?= gp_e(gp_num((int)$n)) ?></span> <?php endif; endforeach; ?></td>
@@ -395,7 +404,7 @@ $visible = gp_sort_rows($visible, array(
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 		<div class="gp-row-head">
 			<?= gp_button(gp_t('ipl_compile_now'), $pending ? 'primary' : 'secondary', array('name' => 'do', 'value' => 'compile', 'attrs' => array('data-ipl' => 'compile-btn'))) ?><?= gp_tip('ipl_compile') ?>
-			<label class="gp-check"><input type="checkbox" name="job" value="1"><span><?= gp_e(gp_t('ipl_compile_job')) ?></span><?= gp_tip('ipl_compile_job') ?></label>
+			<label class="gp-check"><input class="form-check-input" type="checkbox" name="job" value="1"><span><?= gp_e(gp_t('ipl_compile_job')) ?></span><?= gp_tip('ipl_compile_job') ?></label>
 		</div>
 	</form>
 	<p class="gp-help"><?= gp_e(gp_t('ipl_compile_help')) ?></p>
@@ -404,5 +413,6 @@ $visible = gp_sort_rows($visible, array(
 		<?php foreach ($jobs as $j): ?><span class="gp-badge gp-badge-off gp-ltr badge"><?= gp_e((string)($j['status'] ?? '?')) ?></span> <span class="gp-mono"><?= gp_e(gp_age((float)($j['requested_at'] ?? 0))) ?> <?= gp_e(gp_t('ago')) ?></span> <?php endforeach; ?>
 		<a href="index.php?r=jobs"><?= gp_e(gp_t('nav_jobs')) ?></a></div>
 	<?php endif; ?>
+	</div>
 </div>
 <?php gp_tab_end(); gp_tabs_end(); ?>

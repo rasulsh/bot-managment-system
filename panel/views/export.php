@@ -6,8 +6,9 @@ $windows = isset($windows) && is_array($windows) ? $windows : gp_export_windows(
 ?>
 <?= gp_page_header(gp_t('exp_title'), array('sub' => gp_t('exp_sub'))) ?>
 
-<section class="gp-card card card-body" id="export-file" data-export="card">
-	<h2 class="gp-card-title card-title"><?= gp_e(gp_t('exp_card')) ?></h2>
+<section class="gp-card card" id="export-file" data-export="card">
+	<div class="card-header"><h2 class="gp-card-title card-title"><?= gp_e(gp_t('exp_card')) ?></h2></div>
+	<div class="card-body">
 	<ul class="gp-err-list" data-export="about">
 		<li><?= gp_e(gp_t('exp_about_what')) ?></li>
 		<li><?= gp_e(gp_t('exp_about_secrets')) ?></li>
@@ -25,11 +26,12 @@ $windows = isset($windows) && is_array($windows) ? $windows : gp_export_windows(
 		</fieldset>
 		<div class="gp-field">
 			<input type="hidden" name="mask" value="0">
-			<label class="gp-check"><input type="checkbox" name="mask" value="1" checked data-export="mask"><span><?= gp_e(gp_t('exp_mask')) ?></span></label>
+			<label class="gp-check"><input class="form-check-input" type="checkbox" name="mask" value="1" checked data-export="mask"><span><?= gp_e(gp_t('exp_mask')) ?></span></label>
 			<span class="gp-help"><?= gp_e(gp_t('exp_mask_help')) ?></span>
 		</div>
 		<?= gp_button(gp_t('exp_button'), 'primary', array('attrs' => array('data-export' => 'submit'))) ?>
 		<p class="gp-help" data-export="name"><?= gp_e(sprintf(gp_t('exp_file_help'), 'bot-guard-export-' . date('Ymd-Hi') . '.json')) ?></p>
 	</form>
 	<?= gp_msg('export-file') ?>
+	</div>
 </section>

@@ -15,8 +15,9 @@
 	<a href="index.php?r=iplists&amp;list=<?= gp_u($slist) ?>#ipl-entries"><?= gp_e(gp_t('ovr_shadow_link')) ?></a></div>
 <?php endforeach; ?>
 
-<section class="gp-card card card-body" id="override-add" aria-labelledby="override-add-h">
-	<h2 class="gp-card-title card-title" id="override-add-h"><?= gp_e(gp_t('ovr_add')) ?></h2>
+<section class="gp-card card" id="override-add" aria-labelledby="override-add-h">
+	<div class="card-header"><h2 class="gp-card-title card-title" id="override-add-h"><?= gp_e(gp_t('ovr_add')) ?></h2></div>
+	<div class="card-body">
 	<?php $new_identity = isset($new_identity) ? (string)$new_identity : ''; ?>
 	<?= $new_identity !== '' ? gp_override_shared_note($new_identity) : '' ?>
 	<form method="post" action="index.php?r=overrides" class="gp-form">
@@ -45,6 +46,7 @@
 			<dt><?= gp_e(gp_t('ovr_precedence_title')) ?></dt><dd><?= gp_e(gp_t('ovr_precedence')) ?></dd>
 		</dl>
 	</details>
+	</div>
 </section>
 
 <?php // Type is one plain select (Any, then the four kinds by name), like Action on the Request log and Type on IP lists; the values stay allow / deny / challenge / captcha. ?>
@@ -52,12 +54,13 @@
 	'kind' => array('ovr_kind', 'is', array_combine(gp_override_kinds(), array_map(function ($k) { return gp_t('ovr_k_' . $k); }, gp_override_kinds())), 'flt_kind', 'select'),
 	'identity' => array('ovr_identity', 'is', array(), 'flt_ip')), $filter) ?>
 
-<div class="gp-card card card-body">
-	<div class="gp-card-title card-title">
+<div class="gp-card card">
+	<div class="card-header"><div class="gp-card-title card-title">
 		<?= gp_e(gp_t('ovr_title')) ?>
 		<?php $lm = isset($list_meta) && is_array($list_meta) ? $list_meta : array('capped' => false); ?>
 		<span class="gp-card-sub" data-ovr="count"><?= gp_num(count($items)) ?><?= !empty($lm['capped']) ? '+ (' . gp_e(gp_t('ovr_capped')) . ')' : '' ?></span>
-	</div>
+	</div></div>
+	<div class="card-body">
 	<?= gp_msg('override-list') ?>
 	<?php if (!$items): ?>
 		<p class="gp-help" data-ovr="empty"><?= gp_e(gp_t($filter ? 'flt_no_match' : 'no_results')) ?></p>
@@ -102,4 +105,5 @@
 		<?php endforeach; ?>
 	</div>
 	<?php endif; ?>
+	</div>
 </div>

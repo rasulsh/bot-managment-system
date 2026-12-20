@@ -11,14 +11,17 @@ foreach ($entries as $e) { if ($e[1] === 1) { $bots++; } }
 
 <?= gp_msg('labels') ?>
 
-<div class="gp-card card card-body" id="labels-count">
-	<div class="gp-card-title card-title"><?= gp_e(gp_t('mdl_labels_title')) ?><?= gp_tip('mdl_labels') ?></div>
+<div class="gp-card card" id="labels-count">
+	<div class="card-header"><div class="gp-card-title card-title"><?= gp_e(gp_t('mdl_labels_title')) ?><?= gp_tip('mdl_labels') ?></div></div>
+	<div class="card-body">
 	<p data-labels-count><?= gp_e(sprintf(gp_t('labels_count'), gp_num(count($entries)), gp_num($bots), gp_num(count($entries) - $bots))) ?></p>
 	<?= gp_clf_labels_html($clf_labels ?? null) ?>
+	</div>
 </div>
 
-<div class="gp-card card card-body" id="labels-list">
-	<div class="gp-card-title card-title"><?= gp_e(gp_t('labels_list')) ?> <span class="gp-card-sub"><?= gp_num(count($entries)) ?></span></div>
+<div class="gp-card card" id="labels-list">
+	<div class="card-header"><div class="gp-card-title card-title"><?= gp_e(gp_t('labels_list')) ?> <span class="gp-card-sub"><?= gp_num(count($entries)) ?></span></div></div>
+	<div class="card-body">
 	<?php if (!$entries): ?>
 	<p class="gp-note alert alert-secondary"><?= gp_e(gp_t('labels_none')) ?></p>
 	<?php else: ?>
@@ -30,8 +33,8 @@ foreach ($entries as $e) { if ($e[1] === 1) { $bots++; } }
 	$lso = function ($k, $key) use ($lsort) { return gp_sort_th(gp_e(gp_t($key)), $k, 'labels', $lsort, array('anchor' => '#labels-list')); };
 	?>
 	<div class="gp-table-wrap table-responsive">
-	<table class="gp-table gp-table-cards table" data-labels-table>
-		<thead><tr data-sort-label="<?= gp_e(gp_t('rules_sort') . ':') ?>"><?= $lso('identity', 'ovr_identity') ?><?= $lso('label', 'labels_c_label') ?><?= $lso('when', 'labels_c_when') ?><?php if ($can_edit): ?><th scope="col"><span class="sr-only"><?= gp_e(gp_t('tbl_actions')) ?></span></th><?php endif; ?></tr></thead>
+	<table class="gp-table table table-hover align-middle" data-labels-table>
+		<thead class="table-light"><tr data-sort-label="<?= gp_e(gp_t('rules_sort') . ':') ?>"><?= $lso('identity', 'ovr_identity') ?><?= $lso('label', 'labels_c_label') ?><?= $lso('when', 'labels_c_when') ?><?php if ($can_edit): ?><th scope="col"><span class="sr-only"><?= gp_e(gp_t('tbl_actions')) ?></span></th><?php endif; ?></tr></thead>
 		<tbody>
 		<?php foreach ($entries as $e): ?>
 		<tr>
@@ -52,4 +55,5 @@ foreach ($entries as $e) { if ($e[1] === 1) { $bots++; } }
 	</div>
 	<?php endif; ?>
 	<p class="gp-help"><?= gp_e(gp_t('labels_how')) ?></p>
+	</div>
 </div>

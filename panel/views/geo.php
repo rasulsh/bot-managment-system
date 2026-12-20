@@ -20,12 +20,13 @@ $mb = function ($b) { return $b >= 1048576 ? sprintf('%.1f MiB', $b / 1048576) :
 <div class="gp-note alert alert-secondary"><?= gp_e(gp_t('geo_unknown_rule')) ?></div>
 
 <?php gp_tabs_begin('geo', $gt); gp_tab_begin('geo', 'db', $gt['db']); ?>
-<div class="gp-card card card-body">
-	<div class="gp-card-title card-title" id="geo-active-h"><?= gp_e(gp_t('geo_active')) ?><?= gp_tip('geo_active') ?></div>
+<div class="gp-card card">
+	<div class="card-header"><div class="gp-card-title card-title" id="geo-active-h"><?= gp_e(gp_t('geo_active')) ?><?= gp_tip('geo_active') ?></div></div>
+	<div class="card-body">
 	<?php /* A scrolling table with no control inside must take keyboard focus itself, so a keyboard user can scroll it (axe scrollable-region-focusable, P5). */ ?>
 	<div class="gp-table-wrap table-responsive" tabindex="0" role="region" aria-labelledby="geo-active-h" data-geo="db-table">
-	<table class="gp-table table">
-		<thead><tr>
+	<table class="gp-table table table-hover align-middle">
+		<thead class="table-light"><tr>
 			<th><?= gp_e(gp_t('geo_c_db')) ?></th><th><?= gp_e(gp_t('geo_c_source')) ?></th><th><?= gp_e(gp_t('geo_c_built')) ?></th>
 			<th><?= gp_e(gp_t('geo_c_age')) ?></th><th><?= gp_e(gp_t('geo_c_v4')) ?></th><th><?= gp_e(gp_t('geo_c_v6')) ?></th><th><?= gp_e(gp_t('tbl_actions')) ?></th>
 		</tr></thead>
@@ -67,11 +68,13 @@ $mb = function ($b) { return $b >= 1048576 ? sprintf('%.1f MiB', $b / 1048576) :
 	<?php if ($st['ignored_tags']): ?>
 	<p class="gp-help"><?= gp_e(gp_t('geo_ignored')) ?>: <span class="gp-mono gp-ltr"><?= gp_e(implode(', ', array_slice(array_keys($st['ignored_tags']), 0, 60))) ?></span></p>
 	<?php endif; ?>
+	</div>
 </div>
 
 <?php gp_tab_end(); gp_tab_begin('geo', 'sources', $gt['sources']); ?>
-<div class="gp-card gp-form card card-body">
-	<div class="gp-card-title card-title"><?= gp_e(gp_t('geo_sources')) ?><?= gp_tip('geo_sources') ?> <span class="gp-card-sub"><?= gp_num(count($st['sources'])) ?> / <?= gp_num((int)$st['sources_all']) ?></span></div>
+<div class="gp-card gp-form card">
+	<div class="card-header"><div class="gp-card-title card-title"><?= gp_e(gp_t('geo_sources')) ?><?= gp_tip('geo_sources') ?> <span class="gp-card-sub"><?= gp_num(count($st['sources'])) ?> / <?= gp_num((int)$st['sources_all']) ?></span></div></div>
+	<div class="card-body">
 	<?= gp_msg('geo-sources') ?>
 	<?php
 	$gflt = array('name' => array('geo_c_file', 'has'), 'use' => array('geo_c_use', 'is'));
@@ -101,8 +104,8 @@ $mb = function ($b) { return $b >= 1048576 ? sprintf('%.1f MiB', $b / 1048576) :
 	<?php if (!$st['dir_writable']): ?><div class="gp-note gp-note-strong alert alert-warning" role="alert"><?= gp_e(gp_t('geo_up_nowrite')) ?>: <?= gp_e($st['dir']) ?></div><?php endif; ?>
 	<?php if ($st['sources']): ?>
 	<div class="gp-table-wrap table-responsive">
-	<table class="gp-table table">
-		<thead><tr><th><?= gp_e(gp_t('geo_c_file')) ?></th><th><?= gp_e(gp_t('geo_c_size')) ?></th><th><?= gp_e(gp_t('geo_c_mtime')) ?></th><th><?= gp_e(gp_t('geo_c_use')) ?></th><th><?= gp_e(gp_t('tbl_actions')) ?></th></tr></thead>
+	<table class="gp-table table table-hover align-middle">
+		<thead class="table-light"><tr><th><?= gp_e(gp_t('geo_c_file')) ?></th><th><?= gp_e(gp_t('geo_c_size')) ?></th><th><?= gp_e(gp_t('geo_c_mtime')) ?></th><th><?= gp_e(gp_t('geo_c_use')) ?></th><th><?= gp_e(gp_t('tbl_actions')) ?></th></tr></thead>
 		<tbody>
 		<?php foreach ($st['sources'] as $s): ?>
 		<tr>
@@ -153,12 +156,14 @@ $mb = function ($b) { return $b >= 1048576 ? sprintf('%.1f MiB', $b / 1048576) :
 		<a href="index.php?r=jobs"><?= gp_e(gp_t('nav_jobs')) ?></a>
 	</div>
 	<?php endif; ?>
+	</div>
 </div>
 
 <?php gp_tab_end(); gp_tab_begin('geo', 'tester', $gt['tester']); ?>
-<form method="get" action="index.php#geo-tester" class="gp-card gp-form card card-body">
+<form method="get" action="index.php#geo-tester" class="gp-card gp-form card">
 	<input type="hidden" name="r" value="geo">
-	<h2 class="gp-card-title card-title"><?= gp_e(gp_t('geo_tester')) ?></h2>
+	<div class="card-header"><h2 class="gp-card-title card-title"><?= gp_e(gp_t('geo_tester')) ?></h2></div>
+	<div class="card-body">
 	<p class="gp-help"><?= gp_e(gp_t('geo_tester_help')) ?></p>
 	<?= gp_tester_links('geo') ?>
 	<div class="gp-grid-2">
@@ -167,7 +172,7 @@ $mb = function ($b) { return $b >= 1048576 ? sprintf('%.1f MiB', $b / 1048576) :
 		<?= gp_field($f2, gp_t('rules_test_ua'), '<input id="' . gp_e($f2) . '" class="gp-input gp-ltr form-control" type="text" name="ua" value="' . gp_e($test_in['ua']) . '" spellcheck="false">', array('tip' => 'geo_ua')) ?>
 		<?= gp_field($f3, gp_t('rules_test_path'), '<input id="' . gp_e($f3) . '" class="gp-input gp-ltr form-control" type="text" name="path" value="' . gp_e($test_in['path']) . '" placeholder="/">', array('tip' => 'geo_path')) ?>
 	</div>
-	<label class="gp-check"><input type="checkbox" name="verified" value="1"<?= $test_in['verified'] ? ' checked' : '' ?>>
+	<label class="gp-check"><input class="form-check-input" type="checkbox" name="verified" value="1"<?= $test_in['verified'] ? ' checked' : '' ?>>
 		<span><?= gp_e(gp_t('rules_test_verified')) ?></span><?= gp_tip('geo_verified') ?></label>
 	<div class="gp-row-head"><?= gp_button(gp_t('rules_test_run'), 'secondary', array('name' => 'test', 'value' => '1')) ?></div>
 	<?php if ($test_ran && $test === null): ?>
@@ -189,5 +194,6 @@ $mb = function ($b) { return $b >= 1048576 ? sprintf('%.1f MiB', $b / 1048576) :
 		<?php endif; ?>
 	</div>
 	<?php endif; ?>
+	</div>
 </form>
 <?php gp_tab_end(); gp_tabs_end(); ?>

@@ -25,12 +25,13 @@ foreach ($users as $u) { if ($u['role'] === 'admin' && $u['enabled']) { $admins+
 	'q' => array('usr_username', 'has', array(), 'flt_usr_q')), $filter, gp_sort_hidden($sort)) ?>
 <?php endif; ?>
 
-<section class="gp-card card card-body" id="users-list">
-	<h2 class="gp-card-title card-title"><?= gp_e(gp_t('usr_list')) ?> <span class="gp-card-sub"><?= gp_num(count($users)) ?> / <?= gp_num($all_count) ?></span></h2>
+<section class="gp-card card" id="users-list">
+	<div class="card-header"><h2 class="gp-card-title card-title"><?= gp_e(gp_t('usr_list')) ?> <span class="gp-card-sub"><?= gp_num(count($users)) ?> / <?= gp_num($all_count) ?></span></h2></div>
+	<div class="card-body">
 	<?= gp_msg('users-list') ?>
 	<?php if (!$users): ?><p class="gp-help"><?= gp_e(gp_t($filter ? 'flt_no_match' : 'no_results')) ?></p><?php else: ?>
-	<div class="gp-table-wrap table-responsive"><table class="gp-table gp-table-cards table" data-users="table">
-		<thead><tr data-sort-label="<?= gp_e(gp_t('rules_sort') . ':') ?>"><?= gp_sort_th(gp_e(gp_t('usr_username')), 'name', 'users', $sort, array('anchor' => '#users-list')) ?><?= gp_sort_th(gp_e(gp_t('usr_role')), 'role', 'users', $sort, array('anchor' => '#users-list')) ?><?= gp_sort_th(gp_e(gp_t('usr_enabled')), 'enabled', 'users', $sort, array('anchor' => '#users-list')) ?>
+	<div class="gp-table-wrap table-responsive"><table class="gp-table table table-hover align-middle" data-users="table">
+		<thead class="table-light"><tr data-sort-label="<?= gp_e(gp_t('rules_sort') . ':') ?>"><?= gp_sort_th(gp_e(gp_t('usr_username')), 'name', 'users', $sort, array('anchor' => '#users-list')) ?><?= gp_sort_th(gp_e(gp_t('usr_role')), 'role', 'users', $sort, array('anchor' => '#users-list')) ?><?= gp_sort_th(gp_e(gp_t('usr_enabled')), 'enabled', 'users', $sort, array('anchor' => '#users-list')) ?>
 			<?= gp_sort_th(gp_th_time('usr_created'), 'created', 'users', $sort, array('anchor' => '#users-list', 'first_desc' => true)) ?><?= gp_sort_th(gp_th_time('usr_last_login'), 'last', 'users', $sort, array('anchor' => '#users-list', 'first_desc' => true)) ?><th scope="col"><?= gp_e(gp_t('usr_actions')) ?><?= gp_tip('usr_actions') ?></th></tr></thead>
 		<tbody>
 		<?php foreach ($users as $u): $self = ($u['username'] === $me); ?>
@@ -83,10 +84,12 @@ foreach ($users as $u) { if ($u['role'] === 'admin' && $u['enabled']) { $admins+
 	</table></div>
 	<?php endif; ?>
 	<p class="gp-help"><?= gp_e(gp_t('usr_rules_help')) ?></p>
+	</div>
 </section>
 
-<section class="gp-card card card-body" id="users-create">
-	<h2 class="gp-card-title card-title"><?= gp_e(gp_t('usr_create')) ?></h2>
+<section class="gp-card card" id="users-create">
+	<div class="card-header"><h2 class="gp-card-title card-title"><?= gp_e(gp_t('usr_create')) ?></h2></div>
+	<div class="card-body">
 	<form method="post" action="index.php?r=users" class="gp-form" data-gp-form>
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 		<?php $gp_fid = gp_fid(); ob_start(); ?>
@@ -103,12 +106,14 @@ foreach ($users as $u) { if ($u['role'] === 'admin' && $u['enabled']) { $admins+
 		<button class="gp-btn gp-btn-primary btn btn-primary" type="submit" name="do" value="create"><?= gp_e(gp_t('usr_create_btn')) ?></button>
 	</form>
 	<?= gp_msg('users-create') ?>
+	</div>
 </section>
 
-<section class="gp-card card card-body" id="users-unlock">
-	<h2 class="gp-card-title card-title"><?= gp_e(gp_t('usr_unlock_title')) ?></h2>
+<section class="gp-card card" id="users-unlock">
+	<div class="card-header"><h2 class="gp-card-title card-title"><?= gp_e(gp_t('usr_unlock_title')) ?></h2></div>
+	<div class="card-body">
 	<?php $lk = isset($locks) && is_array($locks) ? $locks : null; if ($lk): $lg = $lk['global']; ?>
-	<div class="gp-table-wrap table-responsive"><table class="gp-table table"><caption class="gp-help"><?= gp_e(gp_t('usr_locks_title')) ?><?= gp_tip('usr_locks') ?></caption><tbody>
+	<div class="gp-table-wrap table-responsive"><table class="gp-table table table-hover align-middle"><caption class="gp-help"><?= gp_e(gp_t('usr_locks_title')) ?><?= gp_tip('usr_locks') ?></caption><tbody>
 		<tr><th scope="row"><?= gp_e(gp_t('usr_locks_global')) ?></th>
 			<td class="gp-mono"><?= gp_e(gp_num((int)$lg['n']) . ' / ' . gp_num((int)$lg['limit'])) ?>
 				<span class="gp-badge <?= $lg['locked'] ? 'gp-badge-bad' : 'gp-badge-on' ?> badge" data-lock-global="<?= $lg['locked'] ? '1' : '0' ?>"><?= gp_e($lg['locked'] ? sprintf(gp_t('usr_locks_global_on'), (string)(int)ceil((int)$lg['ttl'] / 60)) : gp_t('usr_locks_global_off')) ?></span></td></tr>
@@ -125,8 +130,9 @@ foreach ($users as $u) { if ($u['role'] === 'admin' && $u['enabled']) { $admins+
 		<?php $gp_fid = gp_fid(); ob_start(); ?>
 			<input id="<?= gp_e($gp_fid) ?>" class="gp-input form-control" type="text" name="unlock_ip" autocomplete="off" spellcheck="false" dir="ltr">
 		<?php $gp_ctl = ob_get_clean(); ?><?= gp_field($gp_fid, gp_t('usr_unlock_ip'), $gp_ctl, array('tip' => 'usr_unlock_ip')) ?>
-		<label class="gp-check"><input type="checkbox" name="unlock_all" value="1"> <?= gp_e(gp_t('usr_unlock_all')) ?></label>
+		<label class="gp-check"><input class="form-check-input" type="checkbox" name="unlock_all" value="1"> <?= gp_e(gp_t('usr_unlock_all')) ?></label>
 		<button class="gp-btn gp-btn-ghost btn btn-outline-secondary" type="submit" name="do" value="unlock"><?= gp_e(gp_t('usr_unlock_btn')) ?></button>
 	</form>
 	<?= gp_msg('users-unlock') ?>
+	</div>
 </section>

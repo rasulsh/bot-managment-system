@@ -11,8 +11,9 @@ $when = $me['last_login_at'] > 0 ? date('Y-m-d H:i', (int)$me['last_login_at']) 
 	<div class="gp-stat-row"><span class="gp-stat-key"><?= gp_e(gp_t('usr_last_login')) ?></span><span class="gp-stat-val gp-mono"><?= gp_e($when) ?></span></div>
 </section>
 
-<section class="gp-card card card-body" id="account-password">
-	<h2 class="gp-card-title card-title"><?= gp_e(gp_t('acc_password')) ?></h2>
+<section class="gp-card card" id="account-password">
+	<div class="card-header"><h2 class="gp-card-title card-title"><?= gp_e(gp_t('acc_password')) ?></h2></div>
+	<div class="card-body">
 	<form method="post" action="index.php?r=account" class="gp-form" data-allow>
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 		<?php $f1 = gp_fid(); $f2 = gp_fid(); $f3 = gp_fid(); ?>
@@ -23,4 +24,5 @@ $when = $me['last_login_at'] > 0 ? date('Y-m-d H:i', (int)$me['last_login_at']) 
 		<?= gp_button(gp_t('acc_change'), 'primary', array('name' => 'do', 'value' => 'password')) ?>
 	</form>
 	<?= gp_msg('account-password') ?>
+	</div>
 </section>
