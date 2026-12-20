@@ -8,7 +8,8 @@
 // page at 768 and 1024 px and checks, inside <main>:
 //   - no horizontal page scroll;
 //   - no column narrower than 30 px that holds text (a grid track or a table cell squeezed to nothing);
-//   - no control (button, link button, input, select, textarea) outside the box that clips it, or outside the screen;
+//   - no control (button, link button, input, select, textarea) outside the box that clips it, or outside the screen (unless it sits in
+//     a box that scrolls sideways and is itself on the screen: a wide table in its card, 2026.12.17);
 //   - every visible form control has an accessible name: a <label> that labels it (el.labels), aria-label or aria-labelledby (RA-5:
 //     a help button inside the <label> used to take the label for itself).
 // Exit code 1 when any check fails.
@@ -28,8 +29,8 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 const probe = () => {
 	const main = document.querySelector('main');
 	const vw = document.documentElement.clientWidth;
-	// Visually hidden (the screen-reader-only pattern: a 1 px box that clips, such as the Request log's column header row while the rows
-	// are stacked, 2026.11.54) is not a column anyone sees: what is inside it is not measured.
+	// Visually hidden (the screen-reader-only pattern: a 1 px box that clips; the Request log's column header row was one while its rows
+	// were stacked, 2026.11.54 to 2026.12.16) is not a column anyone sees: what is inside it is not measured.
 	const srOnly = (el) => { for (let a = el; a && a !== document.body; a = a.parentElement) { const s = getComputedStyle(a); if (s.position === 'absolute' && s.clip === 'rect(0px, 0px, 0px, 0px)') { return true; } if ((s.clip !== 'auto' && s.clip !== '') || s.clipPath === 'inset(50%)') { const r = a.getBoundingClientRect(); if (r.width <= 1 && r.height <= 1) { return true; } } } return false; };
 	const visible = (el) => { const r = el.getBoundingClientRect(); if (r.width === 0 && r.height === 0) { return false; } const s = getComputedStyle(el); return s.visibility !== 'hidden' && s.display !== 'none' && !el.closest('[hidden]') && !srOnly(el); };
 	const desc = (el) => { const t = (el.getAttribute('name') || el.getAttribute('data-nav') || el.id || el.className || el.tagName).toString(); return el.tagName.toLowerCase() + '[' + t.slice(0, 40) + ']'; };
@@ -52,12 +53,21 @@ const probe = () => {
 	main.querySelectorAll('button, a.gp-btn, input:not([type=hidden]), select, textarea').forEach((el) => {
 		if (!visible(el)) { return; }
 		const r = el.getBoundingClientRect();
-		if (r.right > vw + 1 || r.left < -1) { out.outside.push(desc(el) + ' off screen ' + Math.round(r.left) + '..' + Math.round(r.right)); return; }
+		// 2026.12.17 (Metis redo): a wide table scrolls sideways inside its card (table-responsive) instead of stacking into cards; a control
+		// past the screen edge in such a box is reached by scrolling it, as long as the box itself is inside the screen.
+		if (r.right > vw + 1 || r.left < -1) {
+			let box = null;
+			for (let a = el.parentElement; a && a !== main; a = a.parentElement) { const s = getComputedStyle(a); if (/auto|scroll/.test(s.overflowX) && a.scrollWidth > a.clientWidth + 1) { box = a; break; } }
+			const bb = box ? box.getBoundingClientRect() : null;
+			if (!bb || bb.right > vw + 1 || bb.left < -1) { out.outside.push(desc(el) + ' off screen ' + Math.round(r.left) + '..' + Math.round(r.right)); return; }
+		}
+		let rr = r;   // inside a box that scrolls sideways the control is reached by scrolling it: from there on, that box must not be clipped
 		for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
 			const s = getComputedStyle(a);
+			if (/auto|scroll/.test(s.overflowX) && a.scrollWidth > a.clientWidth + 1) { rr = a.getBoundingClientRect(); continue; }
 			if (/hidden|clip/.test(s.overflowX)) {
 				const b = a.getBoundingClientRect();
-				if (r.right > b.right + 1 || r.left < b.left - 1) { out.outside.push(desc(el) + ' clipped by ' + desc(a) + ' ' + Math.round(r.right) + '>' + Math.round(b.right)); }
+				if (rr.right > b.right + 1 || rr.left < b.left - 1) { out.outside.push(desc(el) + ' clipped by ' + desc(a) + ' ' + Math.round(r.right) + '>' + Math.round(b.right)); }
 				break;
 			}
 		}

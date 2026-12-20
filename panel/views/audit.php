@@ -19,10 +19,10 @@ foreach (array('from' => 'flt_from', 'to' => 'flt_to') as $rk => $rw) {
 	$rchips[] = array('key' => $rk, 'label' => gp_t('aud_range'), 'not' => false, 'kind' => 'range', 'text' => $range[$rk], 'href' => $aq(array(), array($rk)),
 		'op' => '', 'name' => '', 'opword' => gp_t($rw));
 }
-$rfield = '<div class="gp-field" data-fbar-key="range"><span class="gp-label"><label for="f-audit-from">' . gp_e(gp_t('aud_range')) . '</label>' . gp_tip('aud_range') . '</span>'
+$rfield = '<div class="gp-field" data-fbar-key="range"><span class="gp-label form-label"><label for="f-audit-from">' . gp_e(gp_t('aud_range')) . '</label>' . gp_tip('aud_range') . '</span>'
 	. '<div class="gp-fgroup gp-range-group">'
-	. '<input class="gp-input gp-ltr" type="date" id="f-audit-from" name="from" value="' . gp_e($range['from']) . '" aria-label="' . gp_e(gp_t('aud_range') . ' ' . gp_t('flt_from')) . '" data-aud="from">'
-	. '<input class="gp-input gp-ltr" type="date" id="f-audit-to" name="to" value="' . gp_e($range['to']) . '" aria-label="' . gp_e(gp_t('aud_range') . ' ' . gp_t('flt_to')) . '" data-aud="to">'
+	. '<input class="gp-input gp-ltr form-control" type="date" id="f-audit-from" name="from" value="' . gp_e($range['from']) . '" aria-label="' . gp_e(gp_t('aud_range') . ' ' . gp_t('flt_from')) . '" data-aud="from">'
+	. '<input class="gp-input gp-ltr form-control" type="date" id="f-audit-to" name="to" value="' . gp_e($range['to']) . '" aria-label="' . gp_e(gp_t('aud_range') . ' ' . gp_t('flt_to')) . '" data-aud="to">'
 	. '</div></div>';
 ?>
 <?= gp_filter_form_html('audit', array(
@@ -37,7 +37,7 @@ $rfield = '<div class="gp-field" data-fbar-key="range"><span class="gp-label"><l
 <p class="gp-help" data-aud="older-page"><?= gp_e(gp_t('aud_older_page')) ?> <a class="gp-link" href="<?= gp_e($aq()) ?>"><?= gp_e(gp_t('aud_newest')) ?></a></p>
 <?php endif; ?>
 
-<div class="gp-card">
+<div class="gp-card card card-body">
 	<?php if (!$entries): ?>
 		<p class="gp-help" data-aud="empty"><?= gp_e(gp_t($range['before'] !== null ? 'aud_no_older' : ($filter || $rq ? 'flt_no_match' : 'no_results'))) ?></p>
 	<?php else: ?>
@@ -51,7 +51,7 @@ $rfield = '<div class="gp-field" data-fbar-key="range"><span class="gp-label"><l
 			elseif ($event === 'killswitch') { $badge = 'gp-badge-warn'; } ?>
 		<div class="gp-row">
 			<div class="gp-row-head">
-				<span class="gp-badge <?= $badge ?>"><?= gp_e($event) ?></span>
+				<span class="gp-badge <?= $badge ?> badge"><?= gp_e($event) ?></span>
 				<span class="gp-mono"><?= gp_e($entry['actor'] ?? '') ?></span>
 				<span class="gp-mono gp-ltr"><?= gp_e($entry['ip'] ?? '') ?></span>
 				<span class="gp-mono" style="margin-inline-start:auto">
@@ -77,10 +77,10 @@ $rfield = '<div class="gp-field" data-fbar-key="range"><span class="gp-label"><l
 </div>
 <?php if ($range['before'] !== null || !empty($older)): ?>
 <nav class="gp-logs-nav" aria-label="<?= gp_e(gp_t('aud_pager')) ?>" data-aud="pager">
-	<?php if ($range['before'] !== null): ?><a class="gp-btn gp-btn-ghost gp-btn-sm" data-aud="newest" href="<?= gp_e($aq()) ?>"><?= gp_e(gp_t('aud_newest')) ?></a>
-	<?php else: ?><span class="gp-btn gp-btn-ghost gp-btn-sm gp-btn-off" aria-disabled="true"><?= gp_e(gp_t('aud_newest')) ?></span><?php endif; ?>
-	<?php if (!empty($older)): ?><a class="gp-btn gp-btn-ghost gp-btn-sm" data-aud="older" rel="next" href="<?= gp_e($aq(array('before' => (int)$older))) ?>"><?= gp_e(gp_t('logs_older')) ?></a>
-	<?php else: ?><span class="gp-btn gp-btn-ghost gp-btn-sm gp-btn-off" aria-disabled="true"><?= gp_e(gp_t('logs_older')) ?></span><?php endif; ?>
+	<?php if ($range['before'] !== null): ?><a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" data-aud="newest" href="<?= gp_e($aq()) ?>"><?= gp_e(gp_t('aud_newest')) ?></a>
+	<?php else: ?><span class="gp-btn gp-btn-ghost gp-btn-sm gp-btn-off btn btn-outline-secondary btn-sm" aria-disabled="true"><?= gp_e(gp_t('aud_newest')) ?></span><?php endif; ?>
+	<?php if (!empty($older)): ?><a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" data-aud="older" rel="next" href="<?= gp_e($aq(array('before' => (int)$older))) ?>"><?= gp_e(gp_t('logs_older')) ?></a>
+	<?php else: ?><span class="gp-btn gp-btn-ghost gp-btn-sm gp-btn-off btn btn-outline-secondary btn-sm" aria-disabled="true"><?= gp_e(gp_t('logs_older')) ?></span><?php endif; ?>
 </nav>
 <?php if (!empty($capped)): ?><p class="gp-help" data-aud="capped"><?= gp_e(gp_t('aud_capped')) ?></p><?php endif; ?>
 <?php endif; ?>

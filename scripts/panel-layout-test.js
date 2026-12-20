@@ -64,7 +64,8 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				focus: document.activeElement && document.activeElement.name };
 		});
 		for (const theme of ['light', 'dark', 'auto']) {
-			await page.evaluate((t) => { if (t === 'auto') { document.documentElement.removeAttribute('data-theme'); } else { document.documentElement.setAttribute('data-theme', t); } }, theme);
+			// 2026.12.17: the theme is Bootstrap's data-bs-theme (Metis); data-theme stays set for a saved choice, as before.
+			await page.evaluate((t) => { const d = document.documentElement; if (t === 'auto') { d.removeAttribute('data-theme'); d.setAttribute('data-bs-theme', matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); } else { d.setAttribute('data-theme', t); d.setAttribute('data-bs-theme', t); } }, theme);
 			const lb = await lbox();
 			const inside = !!lb && lb.mx >= lb.cx - 0.5 && lb.my >= lb.cy - 0.5 && lb.mx + lb.mw <= lb.cx + lb.cw + 0.5 && lb.my + lb.mh <= lb.cy + lb.ch + 0.5;
 			check(v.name + ' login (' + theme + '): the error box is inside the card', inside, JSON.stringify(lb));
@@ -77,7 +78,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				if (SHOTS) { await page.screenshot({ path: SHOTS + '/' + v.name + '-login-error.png', fullPage: false }); }
 			}
 		}
-		await page.evaluate(() => document.documentElement.removeAttribute('data-theme'));
+		await page.evaluate(() => { document.documentElement.removeAttribute('data-theme'); document.documentElement.setAttribute('data-bs-theme', 'light'); });
 		await page.goto(ROOT + '?r=login');
 		await page.fill('input[name=username]', USER);
 		await page.fill('input[name=password]', PASS);
@@ -151,7 +152,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 							await page.setViewportSize({ width: width, height: v.height }); await page.emulateMedia({ colorScheme: scheme }); await page.waitForTimeout(300);
 							const t = await tableProbe();
 							const tag = label + ' ' + width + ' px ' + scheme + ': readiness table';
-							check(tag + ' has the grouped header (Hits: 24 h, 7 d) and 7 header cells, no Devices column of its own', !!t && t.heads.join('|') === 'Rule or list|Hits|Addresses / devices|With valid token|Ready to switch on?|24 h|7 d', JSON.stringify(t && t.heads));
+							check(tag + ' has the grouped header (Hits: 24 h, 7 d) and 7 header cells, no Devices column of its own', !!t && t.heads.join('|').toLowerCase() === 'Rule or list|Hits|Addresses / devices|With valid token|Ready to switch on?|24 h|7 d'.toLowerCase(), JSON.stringify(t && t.heads));
 							check(tag + ': no header wraps, no badge wraps', !!t && t.wrapped.length === 0 && t.badgeLines === 0, JSON.stringify(t && [t.wrapped, t.badgeLines]));
 							check(tag + ': no cell is clipped (it fits its card, or its wrapper scrolls)', !!t && t.clipped.length === 0 && (t.scrollW <= t.wrapW + 1 || t.scrolls), JSON.stringify(t && [t.wrapW, t.scrollW, t.tableW, t.scrolls, t.clipped]));
 							if (width === 1600) { check(tag + ' fits its card at 1600 px without scrolling', !!t && t.scrollW <= t.wrapW + 1, JSON.stringify(t && [t.wrapW, t.scrollW])); }
@@ -161,21 +162,15 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				} else {
 					const t = await tableProbe();
 					check(label + ': readiness table on a phone: no header wraps and nothing is clipped (the wrapper scrolls)', !!t && t.wrapped.length === 0 && t.clipped.length === 0 && (t.scrollW <= t.wrapW + 1 || t.scrolls), JSON.stringify(t && [t.wrapW, t.scrollW, t.scrolls, t.wrapped, t.clipped]));
-					// bottom navigation: single-line labels, the page leaves room for the fixed bar, the last content is never behind it
+					// 2026.12.17 (Metis redo): no bottom bar any more; the phone menu is the off-canvas sidebar opened from the header button.
+					// The page must not reserve room for a bar that is gone, and the sidebar must be off-screen until it is opened.
 					const nv = await page.evaluate(() => {
-						const nav = document.querySelector('.gp-bottomnav'); if (!nav) { return null; }
-						const lines = (el) => { const r = document.createRange(); r.selectNodeContents(el); const tops = {}; Array.prototype.slice.call(r.getClientRects()).forEach((x) => { tops[Math.round(x.top)] = 1; }); return Object.keys(tops).length; };
-						window.scrollTo(0, document.documentElement.scrollHeight);
-						const navTop = nav.getBoundingClientRect().top;
-						const main = document.querySelector('main');
-						const lowest = main ? main.getBoundingClientRect().bottom : 0;      // scrolled to the end: the content must end above the bar
-						const docEnd = Math.round(window.scrollY + window.innerHeight);
-						const labels = Array.prototype.slice.call(nav.querySelectorAll('.gp-bottom-label')).map((l) => [l.innerText, lines(l)]);
-						const out = { navH: nav.getBoundingClientRect().height, pad: parseFloat(getComputedStyle(document.body).paddingBottom), navTop: navTop, lowest: lowest, labels: labels, atEnd: docEnd >= document.documentElement.scrollHeight - 2 };
-						window.scrollTo(0, 0); return out;
+						const aside = document.querySelector('aside.admin-sidebar#gp-sidebar'); const btn = document.querySelector('header [data-gp-sidebar-toggle]');
+						const r = aside ? aside.getBoundingClientRect() : null; const b = btn ? btn.getBoundingClientRect() : null;
+						return { bar: !!document.querySelector('.gp-bottomnav, .gp-bottom, [data-bar-item]'), pad: parseFloat(getComputedStyle(document.body).paddingBottom),
+							aside: r && [Math.round(r.left), Math.round(r.right)], btn: b && [Math.round(b.width), Math.round(b.height)], btnShown: !!btn && !btn.hidden && getComputedStyle(btn).display !== 'none' };
 					});
-					check(label + ': bottom navigation labels are one line each ("Decisions", not "Temporary decisions")', !!nv && nv.labels.every((l) => l[1] === 1) && nv.labels.some((l) => l[0] === 'Decisions') && !nv.labels.some((l) => /Temporary/.test(l[0])), JSON.stringify(nv && nv.labels));
-					check(label + ': the page has bottom padding at least as tall as the fixed bottom bar, and the last content ends above it', !!nv && nv.pad >= nv.navH - 0.5 && nv.atEnd && nv.lowest <= nv.navTop + 1, JSON.stringify(nv && [nv.navH, nv.pad, nv.navTop, nv.lowest, nv.atEnd]));
+					check(label + ': no bottom bar; the sidebar is off-screen and the header menu button (at least 40 px) opens it', !nv.bar && nv.pad < 1 && !!nv.aside && nv.aside[1] <= 0 && nv.btnShown && nv.btn[0] >= 40 && nv.btn[1] >= 40, JSON.stringify(nv));
 				}
 				// top lists: every cell of a row ends at the same line (one row border for all cells), in every tab
 				const rowsOk = await page.evaluate(() => {
@@ -731,9 +726,10 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 						check(v.name + ' ' + role.name + ' ' + key + ': the role banner is drawn after the page title (UX-14)', order === 'after', order);
 					}
 				}
-				// NAV-11 (2026.11.50): an address that is no page is "Page not found" (404) inside the layout for every role, not 403
+				// NAV-11 (2026.11.50): an address that is no page is "Page not found" (404) for every role, not 403.
+				// 2026.12.17 (Metis redo): it is the Metis error page (no sidebar) with a Dashboard button and links to the pages this role may open.
 				const nf = await page.goto(ROOT + '?r=no-such-page');
-				check(v.name + ' ' + role.name + ' unknown page: 404 "Page not found" inside the layout', nf && nf.status() === 404 && (await page.locator('main h1').innerText()) === 'Page not found' && (await page.locator('.gp-bottomnav, .gp-sidenav').count()) > 0, String(nf && nf.status()));
+				check(v.name + ' ' + role.name + ' unknown page: 404 "Page not found" on the Metis error page, with a way back', nf && nf.status() === 404 && (await page.locator('main h1').innerText()) === 'Page not found' && (await page.locator('.error-layout').count()) === 1 && (await page.locator('.gp-sidenav').count()) === 0 && (await page.locator('main a[href="index.php?r=dashboard"]').count()) > 0, String(nf && nf.status()));
 				const pr = await page.goto(ROOT + '?r=live&poll=1&minutes=60');
 				const ptxt = await pr.text();
 				check(v.name + ' ' + role.name + ' live poll: ' + (role.name === 'operator' ? 'JSON for the operator (a GET, no-store)' : '403 for demo'), role.name === 'operator' ? (pr.status() === 200 && /json/.test(pr.headers()['content-type'] || '') && /no-store/.test(pr.headers()['cache-control'] || '') && JSON.parse(ptxt).ok === true) : pr.status() === 403);

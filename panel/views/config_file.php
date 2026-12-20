@@ -9,17 +9,17 @@ $rules = gv_overlay_whitelist();
 ?>
 
 <?= gp_page_header(gp_t('cf_title'), array('crumbs' => array(array(gp_t('nav_settings'), 'index.php?r=settings'), array(gp_t('cf_title'), '')),
-	'sub' => gp_t('cf_sub'), 'meta_html' => '<code class="gp-mono gp-wrap-any" data-cf-path>' . gp_e($path) . '</code>')) ?>
+	'sub' => gp_t('cf_sub'), 'about' => gp_t('cf_intro'), 'meta_html' => '<code class="gp-mono gp-wrap-any" data-cf-path>' . gp_e($path) . '</code>')) ?>
 
-<p class="gp-note"><?= gp_e(gp_t('cf_intro')) ?></p>
 
 <?php if ($from_backup !== ''): ?>
-<div class="gp-flash gp-flash-warn" role="status"><?= gp_e(sprintf(gp_t('cf_from_backup'), $from_backup)) ?></div>
+<div class="gp-flash gp-flash-warn alert alert-warning" role="status"><?= gp_e(sprintf(gp_t('cf_from_backup'), $from_backup)) ?></div>
 <?php endif; ?>
 
 <?php if ($check !== null && !$check['ok'] && $check['errors']): ?>
-<div class="gp-card gp-card-danger" role="alert">
-	<div class="gp-card-title"><?= gp_e(gp_t('cf_errors')) ?></div>
+<div class="gp-card gp-card-danger card" role="alert">
+	<div class="card-header"><div class="gp-card-title card-title"><?= gp_e(gp_t('cf_errors')) ?></div></div>
+	<div class="card-body">
 	<ul class="gp-errlist">
 		<?php foreach ($check['errors'] as $e): ?>
 		<li>
@@ -29,10 +29,11 @@ $rules = gv_overlay_whitelist();
 		</li>
 		<?php endforeach; ?>
 	</ul>
+	</div>
 </div>
 <?php endif; ?>
 
-<form method="post" action="index.php?r=config_file" class="gp-card gp-form" data-gp-form data-confirm="<?= gp_e(gp_t('cf_confirm')) ?>">
+<form method="post" action="index.php?r=config_file" class="gp-card gp-form card card-body" data-gp-form data-confirm="<?= gp_e(gp_t('cf_confirm')) ?>">
 	<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 	<input type="hidden" name="action" value="save_file">
 	<input type="hidden" name="base_hash" value="<?= gp_e($base_hash) ?>">
@@ -43,17 +44,18 @@ $rules = gv_overlay_whitelist();
 	</div>
 	<p class="gp-help" data-editor-status aria-live="polite"></p>
 	<div class="gp-row-head">
-		<button class="gp-btn gp-btn-primary" type="submit"><?= gp_e(gp_t('cf_save')) ?></button>
-		<a class="gp-btn gp-btn-ghost" href="index.php?r=config_file"><?= gp_e(gp_t('cf_reload')) ?></a>
+		<button class="gp-btn gp-btn-primary btn btn-primary" type="submit"><?= gp_e(gp_t('cf_save')) ?></button>
+		<a class="gp-btn gp-btn-ghost btn btn-outline-secondary" href="index.php?r=config_file"><?= gp_e(gp_t('cf_reload')) ?></a>
 	</div>
 	<?= gp_msg('config-file') ?>
 </form>
 
-<details class="gp-card">
-	<summary class="gp-card-title" style="cursor:pointer;margin:0"><?= gp_e(gp_t('cf_keys_help')) ?></summary>
-	<div class="gp-table-wrap" style="margin-top:.75rem">
-	<table class="gp-table">
-		<thead><tr><th><?= gp_e(gp_t('aud_key')) ?></th><th><?= gp_e(gp_t('set_range')) ?></th></tr></thead>
+<details class="gp-card card">
+	<summary class="card-header gp-card-title card-title" style="cursor:pointer;margin:0"><?= gp_e(gp_t('cf_keys_help')) ?></summary>
+	<div class="card-body">
+	<div class="gp-table-wrap table-responsive" style="margin-top:.75rem">
+	<table class="gp-table table table-hover align-middle">
+		<thead class="table-light"><tr><th><?= gp_e(gp_t('aud_key')) ?></th><th><?= gp_e(gp_t('set_range')) ?></th></tr></thead>
 		<tbody>
 		<?php foreach ($rules as $key => $spec):
 			$desc = $spec[0];
@@ -66,10 +68,12 @@ $rules = gv_overlay_whitelist();
 		</tbody>
 	</table>
 	</div>
+	</div>
 </details>
 
-<section class="gp-card">
-	<div class="gp-card-title"><?= gp_e(gp_t('cf_backups')) ?></div>
+<section class="gp-card card">
+	<div class="card-header"><div class="gp-card-title card-title"><?= gp_e(gp_t('cf_backups')) ?></div></div>
+	<div class="card-body">
 	<p class="gp-help" style="margin-bottom:.5rem"><?= gp_e(gp_t('cf_backups_sub')) ?></p>
 	<?php if (!$backups): ?>
 	<p class="gp-help"><?= gp_e(gp_t('cf_no_backups')) ?></p>
@@ -79,12 +83,13 @@ $rules = gv_overlay_whitelist();
 		<div class="gp-row gp-row-head">
 			<span class="gp-mono"><?= gp_e(gp_datetime($b['time'])) ?></span>
 			<span class="gp-mono gp-help"><?= gp_e($b['name']) ?> · <?= gp_e(gp_num($b['size'])) ?> B</span>
-			<a class="gp-btn gp-btn-ghost gp-btn-sm" style="margin-inline-start:auto"
+			<a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" style="margin-inline-start:auto"
 				href="index.php?r=config_file&amp;backup=<?= gp_u($b['name']) ?>"><?= gp_e(gp_t('cf_open')) ?></a>
 		</div>
 		<?php endforeach; ?>
 	</div>
 	<?php endif; ?>
+	</div>
 </section>
 
 <script>
@@ -134,7 +139,7 @@ $rules = gv_overlay_whitelist();
 				msg += ' (' + lineText + ' ' + (before.split('\n').length) + ')';
 			}
 			status.textContent = badText + ': ' + msg;
-			status.className = 'gp-help gp-error';
+			status.className = 'gp-help gp-error invalid-feedback d-block';
 		}
 	};
 	var sync = function () { out.parentNode.scrollTop = input.scrollTop; out.parentNode.scrollLeft = input.scrollLeft; };
