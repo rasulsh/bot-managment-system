@@ -420,6 +420,22 @@ t_ok('ASN verdict: ok inside the AS, bad in another AS, and NEVER ok without the
 	&& gv_bot_asn_verdict('192.0.2.1', array(32934), true, $asn_of) === ''
 	&& gv_bot_asn_verdict('', array(32934), true, $asn_of) === ''
 	&& gv_bot_asn_verdict('57.141.0.9', array(), true, $asn_of) === '');
+// 2026.12.15: a known_bots name that is also in preview_bots is a link preview when its network check fails, never BOT_FAKE.
+$pv_ship = require __DIR__ . '/../guard/config.php';
+t_ok('gv_bot_is_preview: only a known_bots name that is itself in preview_bots (any case); a name that merely contains one does not count',
+	gv_bot_is_preview($pv_ship, 'facebookexternalhit') && gv_bot_is_preview(array('preview_bots' => array('FacebookExternalHit')), 'facebookexternalhit')
+	&& !gv_bot_is_preview($pv_ship, 'meta-webindexer') && !gv_bot_is_preview($pv_ship, 'facebookcatalog') && !gv_bot_is_preview($pv_ship, 'googlebot')
+	&& !gv_bot_is_preview($pv_ship, '') && !gv_bot_is_preview(array('preview_bots' => array('twitterbot')), 'twitterbot/1.0')
+	&& !gv_bot_is_preview(array(), 'facebookexternalhit') && !gv_bot_is_preview(array('preview_bots' => 'facebookexternalhit'), 'facebookexternalhit'));
+t_ok('the shipped config keeps facebookexternalhit in known_bots (crawler pass from AS32934) and in preview_bots (link preview from any other network)',
+	in_array('facebookexternalhit', $pv_ship['known_bots'], true) && in_array('facebookexternalhit', $pv_ship['preview_bots'], true)
+	&& $pv_ship['bot_asns']['facebookexternalhit'] === array(32934)
+	&& gv_match_bot('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_11_1) AppleWebKit/601.2.4 (KHTML, like Gecko) Version/9.0.1 Safari/601.2.4 facebookexternalhit/1.1 Facebot Twitterbot/1.0', $pv_ship['known_bots']) === 'facebookexternalhit');
+$pv_src = (string)file_get_contents(__DIR__ . '/../guard/guard.php');
+$pv_at = strpos($pv_src, "\$asn_verdict === 'bad' && gv_bot_is_preview(\$cfg, \$bot)");
+t_ok('gv_run hands a refuted preview name to the link-preview step before the bot pass can mark it BOT_FAKE',
+	$pv_at !== false && $pv_at < strpos($pv_src, "\$st['botv'] = 'bad';") && $pv_at > strpos($pv_src, "\$st['rs'][] = 'BOT_ASN_UNKNOWN';")
+	&& $pv_at < strpos($pv_src, "// 5b. Link-preview fetchers"));
 t_ok('the Google ad and inspection crawlers match a default known bot',
 	gv_match_bot('AdsBot-Google (+http://www.google.com/adsbot.html)',
 		(require __DIR__ . '/../guard/config.php')['known_bots']) === 'adsbot-google'

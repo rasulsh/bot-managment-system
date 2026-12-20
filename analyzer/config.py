@@ -295,6 +295,9 @@ def load(path=None):
     cfg['monitor_settings'] = mon.get('monitor') or {}
     cfg['server_addresses'] = mon.get('server_addresses') or []
     cfg['panel_prefix'] = mon.get('panel_prefix') or ''
+    # The guard's link-preview names (2026.12.15): their refuted claims are no bot label. The shipped list when the dump is unavailable.
+    cfg['preview_bots'] = sorted(labels.configure_preview_bots(
+        bridge.preview_bots(php=bridge.php_binary(cfg), config_path=cfg.get('guard_config_path') or None)))
     cfg['bot_suffixes'] = botverify.clean_suffixes(cfg.get('bot_suffixes'), warn=lambda text: print('WARN: ' + text, file=sys.stderr))
     return validate(cfg)
 

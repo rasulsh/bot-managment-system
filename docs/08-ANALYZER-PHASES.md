@@ -257,6 +257,10 @@ A positive must be independent of the guard's own decisions (see `analyzer/label
    (`hp`) whatever `enforce.*` says, and the nightly run reads it.
 2. **Refuted crawler claims.** A client that says it is Googlebot (or another entry of `known_bots`) and fails the reverse-DNS check. This needs the `verify` cron job
    (`*/10`, `analyzer-cron.sh verify`) and `known_bots` / `bot_suffixes` in the configuration (shipped for Google, Bing and AdsBot); verdict `bad` is written to the log row (`botv`) and counted.
+   The guard's own network checks (`bot_asns`, `bot_ranges`, since 2026.12.07) write the same verdict in the request path. A refuted claim of a name that is also in
+   `preview_bots` (`facebookexternalhit`) is **not** a label (2026.12.15): the guard treats such a request as a link preview, and the label builder skips the rows logged
+   before that with `botv` `bad` for it (the Instagram and Facebook apps prefetching a shared link on the phone). It reads the names from the guard's configuration
+   (`scripts/config-dump.php`), or uses the shipped list.
 3. **Operator ground truth.** A text file, `analyzer/ground-truth.txt` (the config key `ground_truth_path`, or `--ground-truth FILE` on `run_nightly.py`), one `identity,label` per line, `1` = bot and `0` = human, `#` comments
    allowed. The identity is a device id or an address. The usual way: run a scraper you control against a staging copy, then list its device ids / addresses as `1`. Ground truth wins over every inferred label.
 

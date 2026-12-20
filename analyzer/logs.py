@@ -280,9 +280,10 @@ def device_history(sessions):
 # The keys of a decision row each job actually reads (found by reading the code, kept by a test that runs the job on a fixture
 # with and without the projection). A job that passes `fields` to read_lines holds a dozen keys per row instead of fifty, which is
 # what lets a week of a busy site's rows fit in memory. `_out` (the outcome) is always attached.
-SESSION_FIELDS = ('ts', 'ip', 'dev', 'uah', 'p', 'sc', 'esc', 'nav', 'rs', 'hp', 'act', 'sh', 'hold', 'botv', 'clf', 'ml', 'rep', 'tok')
+# bot (the known_bots name the guard matched) is read by the labels since 2026.12.15: a refuted claim of a link-preview name is no bot label.
+SESSION_FIELDS = ('ts', 'ip', 'dev', 'uah', 'p', 'sc', 'esc', 'nav', 'rs', 'hp', 'act', 'sh', 'hold', 'botv', 'bot', 'clf', 'ml', 'rep', 'tok')
 # tl (the token level: 'c' = a CAPTCHA-level token) is read by the score CAPTCHA replay (captcha.score, 2026.12.11).
-REPLAY_FIELDS = SESSION_FIELDS + ('gate', 'ovr', 'ua', 'bot', 'm', 'tl')
+REPLAY_FIELDS = SESSION_FIELDS + ('gate', 'ovr', 'ua', 'm', 'tl')
 # The nightly job spools these: the session fields plus what a replayed decision reads (the classifier's promotion Replay, 2026.11.44).
 NIGHTLY_FIELDS = SESSION_FIELDS + ('gate', 'ovr', 'm')
 REPORT_FIELDS = REPLAY_FIELDS + ('ms', 'rd', 'q', 'cc', 'asn')

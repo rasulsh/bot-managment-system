@@ -7792,6 +7792,7 @@ $bd_cases = array(   // the same table as analyzer/selftest.py (traffic_kind): o
 	array(array('act' => 'challenge', 'sh' => 0, 'tok' => 'm', 'esc' => 45, 'rs' => array('SH_CAPT_SCORE')), 'bot'),
 	array(array('act' => 'allow', 'sh' => 0, 'tok' => 'v', 'hold' => 1, 'esc' => 45, 'rs' => array('SH_CAPT_SCORE')), 'bot'),
 	array(array('act' => 'allow_bot', 'sh' => 0, 'botv' => 'ok'), 'bot'),
+	array(array('act' => 'allow_preview', 'sh' => 0, 'tok' => 'm', 'bot' => 'facebookexternalhit'), 'bot'),   // a link-preview pass (2026.12.15)
 	array(array('act' => '404_hp', 'sh' => 0, 'hp' => 1), 'bot'),
 );
 t_section('2026.12.04: the ignored check in Settings, the reason codes and the Signal coverage card');
@@ -7816,6 +7817,13 @@ t_ok('reason codes: CHAL_IGNORED and its monitor-only form SH_CHAL_IGNORED are k
 $bd_bad = array();
 foreach ($bd_cases as $i => $c) { if (gp_traffic_kind($c[0], $bd_acts) !== $c[1] || gp_bot_signal($c[0], $bd_acts) !== ($c[1] === 'bot')) { $bd_bad[] = $i; } }
 t_ok('bot or not (PHP): every case of the shared table gives the same answer as analyzer/wouldact.py traffic_kind' . ($bd_bad ? ' (wrong: ' . implode(',', $bd_bad) . ')' : ''), !$bd_bad);
+t_ok('2026.12.15: a link-preview pass is a bot let through (allowed, not stopped); past its budget (only the browser check) it is unverified; the "From bots" '
+	. 'tooltip names link-preview fetchers and the BOT_FAKE text says a preview_bots name is not refuted by its network check',
+	gp_traffic_kind(array('act' => 'allow_preview', 'sh' => 0, 'tok' => 'm', 'bot' => 'facebookexternalhit', 'asn' => 197207), $bd_acts) === 'bot'
+	&& !gp_would_act(array('act' => 'allow_preview', 'sh' => 0, 'tok' => 'm', 'bot' => 'facebookexternalhit'), $bd_acts)
+	&& gp_traffic_kind(array('act' => 'challenge', 'sh' => 0, 'tok' => 'm', 'rs' => array()), $bd_acts) === 'unverified'
+	&& strpos(gp_t('tip_dash_bots'), 'link-preview fetcher') !== false && strpos(gp_t('tip_dash_bots'), 'facebookexternalhit') !== false
+	&& strpos(gp_t('rsn_BOT_FAKE_x'), 'preview_bots') !== false);
 t_ok('bot or not: a request without a token, outside the browser-check share, with no other signal is NOT a bot and NOT "would be stopped"',
 	!gp_bot_signal(array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'rs' => array('SH_CANARY')), $bd_acts) && !gp_would_act(array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'rs' => array('SH_CANARY')), $bd_acts)
 	&& gp_no_token(array('act' => 'challenge', 'sh' => 1, 'tok' => 'm', 'rs' => array('SH_CANARY')), $bd_acts));

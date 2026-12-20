@@ -16,7 +16,8 @@ fixed weight, and easy to reason about. It never becomes a label.
 
 The positives below are independent of the guard's gating decisions (a request that was served or blocked does not decide them), but not of every FEATURE: the honeypot request and the HP_HIST score it causes used to leak into score_mean and notfound_ratio, which features.clf_features() now removes for the classifier. A
 honeypot hit is a link no human can see, a botv=='bad' verdict comes from
-reverse DNS the guard never consults in band, and ground truth comes from the
+reverse DNS the guard never consults in band (or from the crawler's own network,
+bot_asns / bot_ranges; never counted for a link-preview name, 2026.12.15), and ground truth comes from the
 operator. The negatives require evidence of a person, not merely the absence of
 evidence of a bot.
 """
@@ -95,6 +96,49 @@ def load_ground_truth(path):
 SOURCE_GROUND_TRUTH = 'ground_truth'
 SOURCE_HONEYPOT = 'honeypot'
 SOURCE_REFUTED = 'refuted_claim'
+
+# Link-preview fetchers (the guard's preview_bots, 2026.12.15). A refuted claim (botv bad, BOT_FAKE) of a name that is ALSO one of these
+# is never a bot label. Versions 2026.12.07 to 2026.12.14 of the guard refuted facebookexternalhit from any network outside AS32934, and
+# most of those requests are the Instagram and Facebook apps prefetching a shared link on a real visitor's phone: on production the
+# refuted_claim source jumped from 78 to 665 identities in one day. Since 2026.12.15 the guard handles such a request as a link preview
+# (allow_preview), so only the rows logged before carry the verdict; this keeps them out of the labels. config.load() sets the names
+# from the guard's effective configuration (bridge.preview_bots); this default, the list guard/config.php ships, applies when the
+# config dump is unavailable.
+DEFAULT_PREVIEW_BOTS = ('telegrambot', 'whatsapp', 'facebookexternalhit', 'twitterbot', 'linkedinbot')
+
+
+def clean_preview_bots(names):
+    """The preview_bots names as a frozenset of lowercase strings; None means DEFAULT_PREVIEW_BOTS, an empty list means none. Pure."""
+    if names is None:
+        names = DEFAULT_PREVIEW_BOTS
+    if isinstance(names, str) or not isinstance(names, (list, tuple, set, frozenset)):
+        return frozenset()
+    return frozenset(str(n).strip().lower() for n in names if isinstance(n, str) and str(n).strip())
+
+
+_preview_bots = clean_preview_bots(None)
+
+
+def configure_preview_bots(names):
+    """Set the preview_bots names bot_label_source uses when it is given none (config.load() calls this with the guard's list)."""
+    global _preview_bots
+    _preview_bots = clean_preview_bots(names)
+    return _preview_bots
+
+
+def configured_preview_bots():
+    return _preview_bots
+
+
+def is_refuted_claim(row, preview_bots=None):
+    """Whether this decision row is independent evidence of a bot: a known-bot claim the guard refuted (botv bad, BOT_FAKE) for a name
+    that is not a link-preview fetcher (`bot`, the known_bots name the guard matched, is not in preview_bots). preview_bots None = the
+    configured names (configure_preview_bots). A row without its bot field (logged before 2026.12.02) counts as before. Pure given the
+    names."""
+    if str(row.get('botv') or '') != 'bad':
+        return False
+    names = _preview_bots if preview_bots is None else clean_preview_bots(preview_bots)
+    return str(row.get('bot') or '').strip().lower() not in names
 SOURCE_HUMAN = 'human'
 SOURCE_PURCHASED = 'purchased'
 
@@ -321,10 +365,11 @@ def purchased(session, rows, patterns=None):
 
 
 def bot_label_source(session, labels, rows, ground_truth=None, session_count=1,
-                     median_dwell=None, purchase_routes=None):
+                     median_dwell=None, purchase_routes=None, preview_bots=None):
     """(label, source): label is 1 (bot), 0 (human) or None (excluded from training); source says which rule decided it:
-    'ground_truth' (the operator), 'honeypot', 'refuted_claim' (reverse DNS refuted a known-bot claim), 'human', 'purchased'
-    (placed an order, 2026.12.09), or None.
+    'ground_truth' (the operator), 'honeypot', 'refuted_claim' (the guard refuted a known-bot claim: reverse DNS, or the network
+    check of bot_asns / bot_ranges; never for a name in preview_bots, 2026.12.15), 'human', 'purchased' (placed an order,
+    2026.12.09), or None.
 
     session: a session dict from logs.sessionize
     labels:  the outcome labels from features.session_labels
@@ -334,6 +379,7 @@ def bot_label_source(session, labels, rows, ground_truth=None, session_count=1,
     median_dwell: median dur_s across the identity's sessions
     purchase_routes: the purchase routes for rows that still carry their query (default DEFAULT_PURCHASE_ROUTES; the nightly job
                      marks its rows with the configured ones, mark_purchase)
+    preview_bots: the link-preview names whose refuted claims are no label (default: the configured ones, configure_preview_bots)
     """
     session = session or {}
     labels = labels or {}
@@ -350,10 +396,10 @@ def bot_label_source(session, labels, rows, ground_truth=None, session_count=1,
     if int(labels.get('hp_any') or 0) == 1:
         return 1, SOURCE_HONEYPOT
 
-    # Positive: reverse DNS refuted a known-bot claim. The guard never does
-    # this lookup in band, so the label owes nothing to its decisions.
+    # Positive: the guard refuted a known-bot claim (reverse DNS out of band, or the crawler's own network in band). A claim of a
+    # link-preview name (preview_bots: facebookexternalhit) is not one (2026.12.15): it is a phone that prefetched a shared link.
     for row in rows:
-        if str(row.get('botv') or '') == 'bad':
+        if is_refuted_claim(row, preview_bots):
             return 1, SOURCE_REFUTED
 
     # Negative: evidence of a person. Solved the handshake, browsed for a
@@ -415,9 +461,9 @@ def identity_features(session_features_list):
 
 
 def bot_labels(session, labels, rows, ground_truth=None, session_count=1,
-               median_dwell=None):
+               median_dwell=None, preview_bots=None):
     """Return 1 (bot), 0 (human) or None (excluded from training). See bot_label_source for the arguments."""
-    return bot_label_source(session, labels, rows, ground_truth, session_count, median_dwell)[0]
+    return bot_label_source(session, labels, rows, ground_truth, session_count, median_dwell, preview_bots=preview_bots)[0]
 
 
 def holdout_outcomes(sessions):
