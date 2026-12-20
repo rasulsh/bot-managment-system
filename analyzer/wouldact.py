@@ -147,7 +147,7 @@ def would_act(row, acts=None):
 # A request is a BOT when it carries a signal: an access rule (active or test mode) whose action applies to it, an IP block list (active or
 # test mode), a 403 (the score block, a block rule or list, an operator deny), the rate limit, a failed check (proof of work, nonce, CAPTCHA
 # answer, a refuted crawler claim), the headless escalation to a CAPTCHA, an ignored check (CHAL_IGNORED), the score CAPTCHA (CAPT_SCORE, SH_CAPT_SCORE), a CAPTCHA served
-# for any of these, the honeypot, a crawler that was verified as one, or a link-preview pass (allow_preview, 2026.12.14: an automated fetch
+# for any of these, the honeypot, a crawler that was verified as one, or a link-preview pass (allow_preview, 2026.12.15: an automated fetch
 # that the guard let through for its preview_bots name, counted under that name in the bot families). A missing token is NOT a signal: a
 # request whose only "reason" is the guard's own browser check (served, in test mode, or outside the browser-check share) is UNVERIFIED, a
 # separate and neutral number. Everything else is a person.

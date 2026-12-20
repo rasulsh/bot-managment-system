@@ -586,7 +586,7 @@ def top_mix(rows, n=10, geo=None):
 # ---------------------------------------------------------------------------- bot families (2026.11.46, "Biggest bots today")
 # A family is what a person would call the bot: a verified crawler's name (Googlebot, bingbot; 2026.12.02, even when the logged
 # User-Agent was cut before it: the log keeps 512 characters, rows logged before 2026.12.03 only 120), the preview name of a link-preview
-# pass (facebookexternalhit, TelegramBot; 2026.12.14), the rule value its User-Agent
+# pass (facebookexternalhit, TelegramBot; 2026.12.15), the rule value its User-Agent
 # matched (TilnoAgent), a known tool or crawler name (curl, Googlebot), the product name a non-browser User-Agent starts with
 # (ItechoPriceUpdater/2.1 -> ItechoPriceUpdater), and otherwise the browser, its major version and the system ("Chrome 120 on Windows").
 # Raw User-Agents are not grouped by their text.
@@ -636,7 +636,7 @@ PREVIEW_NAMES = {'telegrambot': 'TelegramBot', 'whatsapp': 'WhatsApp', 'facebook
 
 def preview_service(row):
     """The link-preview name of a row the guard let through as a link preview (act allow_preview, field 'bot' = the preview_bots name it
-    matched), or ''. 2026.12.14: facebookexternalhit from a visitor's own network (the Instagram / Facebook apps prefetch a link on the
+    matched), or ''. 2026.12.15: facebookexternalhit from a visitor's own network (the Instagram / Facebook apps prefetch a link on the
     phone) is a link preview again, counted under that name, not a refuted crawler claim. Pure."""
     if str(row.get('act') or '') != 'allow_preview':
         return ''
@@ -650,7 +650,7 @@ def preview_service(row):
 
 def bot_family(ua, rule_tokens=None, rule_hits=None, crawler=''):
     """(family name, log filter text) for one User-Agent. rule_tokens: {rule id: [values]}; rule_hits: the rule ids of the row
-    (their values are tried first). crawler (verified_crawler, or preview_service for a link-preview pass, 2026.12.14): a verified
+    (their values are tried first). crawler (verified_crawler, or preview_service for a link-preview pass, 2026.12.15): a verified
     crawler is named by its crawler name before anything else (2026.12.02), a link preview by its preview name; the filter text is
     the name when the logged User-Agent still holds it, else empty. Pure."""
     ua = str(ua or '').strip()

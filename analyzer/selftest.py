@@ -5326,7 +5326,7 @@ bd_cases = [   # (name, row, kind) -- the same table is in scripts/panel-selftes
     ('the score CAPTCHA in log mode, no token (the check page was served)', {'act': 'challenge', 'sh': 0, 'tok': 'm', 'esc': 45, 'rs': ['SH_CAPT_SCORE']}, 'bot'),
     ('the score CAPTCHA marked for the control group', {'act': 'allow', 'sh': 0, 'tok': 'v', 'hold': 1, 'esc': 45, 'rs': ['SH_CAPT_SCORE']}, 'bot'),
     ('a verified crawler', {'act': 'allow_bot', 'sh': 0, 'botv': 'ok'}, 'bot'),
-    ('a link-preview pass (allow_preview, 2026.12.14)', {'act': 'allow_preview', 'sh': 0, 'tok': 'm', 'bot': 'facebookexternalhit'}, 'bot'),
+    ('a link-preview pass (allow_preview, 2026.12.15)', {'act': 'allow_preview', 'sh': 0, 'tok': 'm', 'bot': 'facebookexternalhit'}, 'bot'),
     ('the honeypot', {'act': '404_hp', 'sh': 0, 'hp': 1}, 'bot'),
 ]
 for bd_name, bd_row, bd_want in bd_cases:
@@ -5421,10 +5421,10 @@ ok('where requests come from: 10 numbers per entry; Google LLC (all verified, al
 ok('...bots stopped per network add up to the hourly buckets\' "bs" (the same definition), let through to "bp"',
    sum(r[9] for r in bd_snap.top_mix(bd_rows)['asns']) == bd_sum['bs'] and sum(r[7] - r[9] for r in bd_snap.top_mix(bd_rows)['asns']) == bd_sum['bp'])
 
-# ---------------------------------------------------------------- 2026.12.14: link previews counted under their preview name, not as fake claims
+# ---------------------------------------------------------------- 2026.12.15: link previews counted under their preview name, not as fake claims
 # Production after 2026.12.07: facebookexternalhit from 1,000+ Iranian mobile and home addresses (the Instagram / Facebook apps prefetch a
 # shared link on the phone) was BOT_FAKE and the browser check. The guard now logs those as allow_preview (bot = the preview_bots name).
-section('Dashboard: link-preview passes counted under the preview service name (2026.12.14)')
+section('Dashboard: link-preview passes counted under the preview service name (2026.12.15)')
 lp_fb = 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)'
 lp_ig = ('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_11_1) AppleWebKit/601.2.4 (KHTML, like Gecko) Version/9.0.1 Safari/601.2.4 '
          'facebookexternalhit/1.1 Facebot Twitterbot/1.0')

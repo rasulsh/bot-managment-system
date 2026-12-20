@@ -1120,7 +1120,7 @@ t_ok('Redis down: the crawler pass stays open (documented)', $p['bytes'] === 0 &
 // bot_asns, so the shipped default applies, as on an install whose config.php predates it.
 require_once __DIR__ . '/geo-fixture.php';
 $asn_dir = $T_DIR . '/geo-asn'; @mkdir($asn_dir);
-// 2026.12.14: an Iranian mobile network (MCI, AS197207) and a home network (TCI, AS58224) too: the Instagram and Facebook apps prefetch a
+// 2026.12.15: an Iranian mobile network (MCI, AS197207) and a home network (TCI, AS58224) too: the Instagram and Facebook apps prefetch a
 // shared link on the phone with a facebookexternalhit User-Agent, from the visitor's own address.
 $a4 = array(gf_cidr4('2.176.0.0/12'), gf_cidr4('5.112.0.0/12'), gf_cidr4('57.141.0.0/16'), gf_cidr4('173.252.0.0/16'), gf_cidr4('198.51.100.0/24'));
 $a4[0][] = 58224; $a4[1][] = 197207; $a4[2][] = 32934; $a4[3][] = 32934; $a4[4][] = 64500;
@@ -1148,7 +1148,7 @@ t_ok('meta-webindexer from another AS is a fake claim (botv bad, BOT_FAKE) and i
 	&& $row['botv'] === 'bad' && $row['bot'] === 'meta-webindexer' && in_array('BOT_FAKE', $row['rs'], true) && $row['sc'] >= 35);
 $p = t_probe($cfgM, $meta($UA_FB, '173.252.1.3')); $row = t_lastrow($cfgM);
 t_ok('facebookexternalhit from AS32934 passes as a verified crawler', $row['act'] === 'allow_bot' && $row['botv'] === 'ok' && $row['bot'] === 'facebookexternalhit');
-// 2026.12.14: a name that is ALSO in preview_bots is never a fake claim because its network check failed: it is a link preview, exactly
+// 2026.12.15: a name that is ALSO in preview_bots is never a fake claim because its network check failed: it is a link preview, exactly
 // as before 2026.12.07 (allow_preview on the site-wide preview budget of its name, no verdict, no BOT_FAKE; past the budget like any client).
 $UA_IG = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_11_1) AppleWebKit/601.2.4 (KHTML, like Gecko) Version/9.0.1 Safari/601.2.4 facebookexternalhit/1.1 Facebot Twitterbot/1.0';
 $fb_link = function ($row, $p) {
@@ -1254,7 +1254,7 @@ $p = t_probe($cfgR, $meta($UA_GPT, '2001:db8::5')); $row = t_lastrow($cfgR);
 t_ok('GPTBot from IPv6 while the list holds no IPv6 range is a fake claim', $row['botv'] === 'bad' && in_array('BOT_FAKE', $row['rs'], true));
 $p = t_probe($cfgR, $meta($UA_GPT, '216.73.216.9')); $row = t_lastrow($cfgR);
 t_ok('the list of ANOTHER operator verifies nothing: GPTBot from Anthropic\'s range is a fake claim', $row['bot'] === 'gptbot' && $row['botv'] === 'bad');
-// 2026.12.14: the same rule as for bot_asns. A range-verified name that the operator ALSO lists in preview_bots (here ChatGPT-User, which
+// 2026.12.15: the same rule as for bot_asns. A range-verified name that the operator ALSO lists in preview_bots (here ChatGPT-User, which
 // fetches a page a user shared in a chat) is a link preview when its range check fails, never BOT_FAKE; GPTBot (not in preview_bots) still is.
 $CU_URL = 'https://openai.com/chatgpt-user.json';
 file_put_contents(gv_bot_range_file($CU_URL), "#gv-botrange v1 v6=0

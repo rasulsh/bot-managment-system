@@ -418,7 +418,11 @@ function gv_panel_data_cleanup($dir, $old, $ver, $migrated_by) {
 // --------------------------------------------------------------------------
 
 // Overlay whitelist: dotted key => (type, min, max). Anything not listed here
-// is discarded on read and refused on write.
+// is discarded on read and refused on write. A list type has (type, the most
+// entries); a map of lists (params, suffixes) has (type, the most names, the
+// most values of one name). The panel's "Too many entries (max N)." reads N
+// from here, and every shipped default stays at least 10 entries under it
+// (panel self-test), so an operator can add to a default list and save it.
 function gv_overlay_whitelist() {
 	return array(
 		'enforce.block'      => array('bool'),
@@ -447,10 +451,10 @@ function gv_overlay_whitelist() {
 		'challenge.pow_bits' => array('int', 0, 22),
 		'holdout_pct'        => array('int', 0, 5),
 		'capture_outcomes'   => array('bool'),
-		'exempt_paths'       => array('paths'),
-		'exempt_params'      => array('params'),
-		'known_bots'         => array('bots'),
-		'preview_bots'       => array('bots'),
+		'exempt_paths'       => array('paths', 50),
+		'exempt_params'      => array('params', 20, 50),
+		'known_bots'         => array('bots', 64),
+		'preview_bots'       => array('bots', 64),
 		'honeypot_path'      => array('hppath'),
 		'honeypot_ip_ttl'    => array('int', 60, 604800),
 		// Staff bypass: lifetime of the _gvs cookie (guard/integrations/opencart-staff.php). The secret is never an overlay key (guard/staff.key.php).
@@ -465,21 +469,21 @@ function gv_overlay_whitelist() {
 		// header, so it stays a deliberate edit of guard/config.php.
 		// Where exempt_params count, which proxies may name the client, and the
 		// reverse-DNS suffixes that verify each known bot (read by the analyzer).
-		'exempt_params_paths' => array('exactpaths'),
+		'exempt_params_paths' => array('exactpaths', 20),
 		// Log storage.
-		'log_skip_paths'     => array('paths'),
+		'log_skip_paths'     => array('paths', 50),
 		'log_skip_panel'     => array('bool'),
-		'log_skip_ips'       => array('ips'),
-		'log_skip_params'    => array('params'),
-		'log_redact_params'  => array('names'),
+		'log_skip_ips'       => array('ips', 200),
+		'log_skip_params'    => array('params', 20, 50),
+		'log_redact_params'  => array('names', 60),
 		// What the panel's Dashboard, Live and Logs leave out of what they show (panel Settings -> Monitoring). Nothing here changes a
 		// decision or a log row; the guard never reads it on a request (gv_monitor_cfg() is for the panel and the analyzer).
 		'monitor.hide_panel'    => array('bool'),
 		'monitor.hide_exempt'   => array('bool'),
 		'monitor.hide_allow'    => array('bool'),
-		'monitor.allow_lists'   => array('names'),
+		'monitor.allow_lists'   => array('names', 60),
 		'monitor.hide_server'   => array('bool'),
-		'monitor.server_ips'    => array('ips'),
+		'monitor.server_ips'    => array('ips', 200),
 		'monitor.hide_crawlers' => array('bool'),
 		'monitor.logs_default'  => array('bool'),
 		'log_sample.exempt'  => array('float', 0.0, 1.0),
@@ -489,9 +493,9 @@ function gv_overlay_whitelist() {
 		'log_min_free_mb'    => array('int', 0, 1000000),
 		'log_floor_delete'   => array('bool'),
 		'log_floor_keep_days' => array('int', 1, 3650),
-		'cdn_ranges'         => array('cidrs4'),
-		'cdn_ranges_feed'    => array('cidrs4'),
-		'bot_suffixes'       => array('suffixes'),
+		'cdn_ranges'         => array('cidrs4', 100),
+		'cdn_ranges_feed'    => array('cidrs4', 100),
+		'bot_suffixes'       => array('suffixes', 64, 20),
 		// GeoIP: put the country / ASN of every request into its log row.
 		'geo.log'            => array('bool'),
 		'geo.upload_max_mb'  => array('int', 1, 2048),
@@ -557,9 +561,9 @@ function gv_overlay_whitelist() {
 		'analyzer.clf_min_human_ids' => array('int', 1, 1000000),
 		'analyzer.clf_min_bot_ids'  => array('int', 1, 100000),
 		'analyzer.clf_max_identity_share' => array('float', 0.01, 1.0),
-		'analyzer.path_listing'     => array('regexes'),
-		'analyzer.path_detail'      => array('regexes'),
-		'analyzer.purchase_routes'  => array('routes'),          // 2026.12.12: routes that prove a placed order (analyzer label 'purchased')
+		'analyzer.path_listing'     => array('regexes', 20),
+		'analyzer.path_detail'      => array('regexes', 20),
+		'analyzer.purchase_routes'  => array('routes', 20),          // 2026.12.12: routes that prove a placed order (analyzer label 'purchased')
 		'analyzer.report_days'      => array('int', 1, 90),
 		'analyzer.report_top_n'     => array('int', 1, 200),
 		'analyzer.challenge_success_target' => array('float', 0.5, 1.0),
@@ -619,7 +623,7 @@ function gv_overlay_validate($key, $value) {
 	}
 	if ($type === 'paths') {
 		if (!is_array($value) || gv_is_assoc($value)) { return array(false, 'not_list'); }
-		if (count($value) > 50) { return array(false, 'too_many'); }
+		if (count($value) > $spec[1]) { return array(false, 'too_many'); }
 		$out = array();
 		foreach ($value as $entry) {
 			if (!is_string($entry) || $entry === '') { return array(false, 'not_string'); }
@@ -633,14 +637,14 @@ function gv_overlay_validate($key, $value) {
 	}
 	if ($type === 'params') {
 		if (!is_array($value)) { return array(false, 'not_map'); }
-		if (count($value) > 20) { return array(false, 'too_many'); }
+		if (count($value) > $spec[1]) { return array(false, 'too_many'); }
 		$out = array();
 		foreach ($value as $name => $values) {
 			if (!is_string($name) || $name === '' || strlen($name) > 100) {
 				return array(false, 'bad_param_name');
 			}
 			if (!is_array($values) || gv_is_assoc($values)) { return array(false, 'not_list'); }
-			if (count($values) > 50) { return array(false, 'too_many'); }
+			if (count($values) > $spec[2]) { return array(false, 'too_many_values'); }
 			$clean = array();
 			foreach ($values as $entry) {
 				if (!is_string($entry) || $entry === '') { return array(false, 'not_string'); }
@@ -653,7 +657,7 @@ function gv_overlay_validate($key, $value) {
 	}
 	if ($type === 'bots') {
 		if (!is_array($value) || gv_is_assoc($value)) { return array(false, 'not_list'); }
-		if (count($value) > 20) { return array(false, 'too_many'); }
+		if (count($value) > $spec[1]) { return array(false, 'too_many'); }
 		$out = array();
 		foreach ($value as $entry) {
 			if (!is_string($entry) || $entry === '') { return array(false, 'not_string'); }
@@ -677,7 +681,7 @@ function gv_overlay_validate($key, $value) {
 	if ($type === 'exactpaths') {
 		// Exact paths, so "/" is allowed here (unlike exempt_paths prefixes).
 		if (!is_array($value) || gv_is_assoc($value)) { return array(false, 'not_list'); }
-		if (count($value) > 20) { return array(false, 'too_many'); }
+		if (count($value) > $spec[1]) { return array(false, 'too_many'); }
 		foreach ($value as $entry) {
 			if (!is_string($entry) || $entry === '') { return array(false, 'not_string'); }
 			if (strlen($entry) > 200) { return array(false, 'too_long'); }
@@ -688,7 +692,7 @@ function gv_overlay_validate($key, $value) {
 	}
 	if ($type === 'names') {
 		if (!is_array($value) || gv_is_assoc($value)) { return array(false, 'not_list'); }
-		if (count($value) > 60) { return array(false, 'too_many'); }
+		if (count($value) > $spec[1]) { return array(false, 'too_many'); }
 		$out = array();
 		foreach ($value as $entry) {
 			$entry = is_string($entry) ? strtolower(trim($entry)) : '';
@@ -699,7 +703,7 @@ function gv_overlay_validate($key, $value) {
 	}
 	if ($type === 'ips') {
 		if (!is_array($value) || gv_is_assoc($value)) { return array(false, 'not_list'); }
-		if (count($value) > 200) { return array(false, 'too_many'); }
+		if (count($value) > $spec[1]) { return array(false, 'too_many'); }
 		$out = array();
 		foreach ($value as $entry) {
 			$en = is_string($entry) ? gv_ip_entry_parse(trim($entry)) : null;
@@ -711,7 +715,7 @@ function gv_overlay_validate($key, $value) {
 	}
 	if ($type === 'cidrs4') {
 		if (!is_array($value) || gv_is_assoc($value)) { return array(false, 'not_list'); }
-		if (count($value) > 100) { return array(false, 'too_many'); }
+		if (count($value) > $spec[1]) { return array(false, 'too_many'); }
 		foreach ($value as $entry) {
 			if (!is_string($entry) || !preg_match('/^(\d{1,3}(?:\.\d{1,3}){3})\/(\d{1,2})$/', $entry, $m)
 				|| ip2long($m[1]) === false || (int)$m[2] > 32) {
@@ -725,12 +729,12 @@ function gv_overlay_validate($key, $value) {
 	}
 	if ($type === 'suffixes') {
 		if (!is_array($value) || !gv_is_assoc($value)) { return array(false, 'not_map'); }
-		if (count($value) > 30) { return array(false, 'too_many'); }
+		if (count($value) > $spec[1]) { return array(false, 'too_many'); }
 		$out = array();
 		foreach ($value as $name => $list) {
 			if (!is_string($name) || !preg_match('/^[a-z0-9._-]{3,40}$/', $name)) { return array(false, 'bad_param_name'); }
 			if (!is_array($list) || gv_is_assoc($list) || !$list) { return array(false, 'not_list'); }
-			if (count($list) > 10) { return array(false, 'too_many'); }
+			if (count($list) > $spec[2]) { return array(false, 'too_many_values'); }
 			foreach ($list as $suffix) {
 				// A suffix starts with a dot so "evilgooglebot.com" cannot match ".googlebot.com",
 				// and has at least one more dot so it is never a bare top-level domain.
@@ -769,7 +773,7 @@ function gv_overlay_validate($key, $value) {
 		// segment, a '*' inside a segment, a pattern of '*' only (it would match every page of that depth), white space, a control
 		// character, a '%' left after decoding (so a stored value decodes to itself) and ? # & = (a query, not a route).
 		if (!is_array($value) || gv_is_assoc($value)) { return array(false, 'not_list'); }
-		if (count($value) > 20) { return array(false, 'too_many'); }
+		if (count($value) > $spec[1]) { return array(false, 'too_many'); }
 		$out = array();
 		foreach ($value as $route) {
 			$err = gv_overlay_text_ok($route, 200);
@@ -792,7 +796,7 @@ function gv_overlay_validate($key, $value) {
 		// compiling as PCRE, which rejects the usual typos; the analyzer
 		// additionally drops any pattern its own engine refuses.
 		if (!is_array($value) || gv_is_assoc($value)) { return array(false, 'not_list'); }
-		if (count($value) > 20) { return array(false, 'too_many'); }
+		if (count($value) > $spec[1]) { return array(false, 'too_many'); }
 		foreach ($value as $re) {
 			$err = gv_overlay_text_ok($re, 200);
 			if ($err !== '') { return array(false, $err); }
@@ -1307,7 +1311,7 @@ function gv_match_bot($ua, array $known_bots) {
 }
 
 // Whether a known_bots name is also a link-preview fetcher (config preview_bots, compared lowercase). Such a name (facebookexternalhit)
-// is a crawler only when its network check passes; when the check refutes it, it is a link preview, never BOT_FAKE (2026.12.14). Pure.
+// is a crawler only when its network check passes; when the check refutes it, it is a link preview, never BOT_FAKE (2026.12.15). Pure.
 function gv_bot_is_preview(array $cfg, $bot) {
 	$bot = strtolower((string)$bot);
 	if ($bot === '') { return false; }
@@ -2418,7 +2422,7 @@ function gv_run($t0) {
 		}
 	}
 	// A refuted network check of a name that is ALSO a link-preview fetcher (preview_bots: facebookexternalhit) is no fake claim
-	// (2026.12.14). The Instagram and Facebook apps prefetch a shared link ON THE PHONE with that User-Agent, from the visitor's mobile
+	// (2026.12.15). The Instagram and Facebook apps prefetch a shared link ON THE PHONE with that User-Agent, from the visitor's mobile
 	// or home network: on production 1,000+ Iranian addresses a day were BOT_FAKE (+35) and got the browser check. Such a request is
 	// handled exactly as a link preview (5b below), as before 2026.12.07: the preview budget of its name, then like any other client.
 	// No verdict, no BOT_FAKE, no reason, and the row's bot field is the preview name only when the preview pass is given. Only for the

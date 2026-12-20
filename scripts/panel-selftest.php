@@ -205,6 +205,9 @@ t_clear_overlay();
 // --------------------------------------------------------------------------
 t_section('Whitelist bounds');
 
+// Distinct valid crawler names (lowercase, 6+ characters, not a browser word), as many as asked.
+$wb_bots = function ($n) { $o = array(); for ($i = 0; $i < $n; $i++) { $o[] = sprintf('testcrawler%02d', $i); } return $o; };
+$wb_suf = function ($n, $per = 1) { $o = array(); for ($i = 0; $i < $n; $i++) { $l = array(); for ($j = 0; $j < $per; $j++) { $l[] = '.s' . $j . '.example.com'; } $o[sprintf('testcrawler%02d', $i)] = $l; } return $o; };
 $cases = array(
 	// key, value, expected_ok
 	array('hard_block_score', 10, true),
@@ -317,6 +320,16 @@ $cases = array(
 	array('known_bots', array('Googlebot'), false),
 	array('known_bots', array('bad bot'), false),
 	array('known_bots', array_fill(0, 21, 'x'), false),
+	// 2026.12.14: 64 crawlers (was 20), 64 preview fetchers, 64 bot_suffixes names of at most 20 suffixes each (was 30 / 10).
+	array('known_bots', $wb_bots(64), true),
+	array('known_bots', $wb_bots(65), false),
+	array('preview_bots', $wb_bots(64), true),
+	array('preview_bots', $wb_bots(65), false),
+	array('bot_suffixes', $wb_suf(64), true),
+	array('bot_suffixes', $wb_suf(65), false),
+	array('bot_suffixes', $wb_suf(1, 20), true),
+	array('bot_suffixes', $wb_suf(1, 21), false),
+	array('exempt_params', array('route' => array_fill(0, 50, 'x')), true),
 	array('exempt_params', array('route' => array('payment/', 'api/')), true),
 	array('exempt_params', array('route' => 'not-a-list'), false),
 	array('exempt_params', array('route' => array_fill(0, 51, 'x')), false),
@@ -333,6 +346,10 @@ t_ok('every whitelist bound behaves as documented (' . count($cases) . ' cases)'
 	. ($bad ? ' - failed: ' . implode(', ', array_slice($bad, 0, 4)) : ''), !$bad);
 t_ok('out-of-range values are rejected, never clamped',
 	gv_overlay_validate('hard_block_score', 500) === array(false, 'out_of_range'));
+t_ok('too many entries is too_many; too many values of one name (exempt_params, bot_suffixes) is too_many_values',
+	gv_overlay_validate('known_bots', $wb_bots(65)) === array(false, 'too_many') && gv_overlay_validate('bot_suffixes', $wb_suf(65)) === array(false, 'too_many')
+	&& gv_overlay_validate('bot_suffixes', $wb_suf(1, 21)) === array(false, 'too_many_values')
+	&& gv_overlay_validate('exempt_params', array('route' => array_fill(0, 51, 'x'))) === array(false, 'too_many_values'));
 
 // --------------------------------------------------------------------------
 t_section('Atomic write and audit trail');
@@ -1311,11 +1328,109 @@ t_ok('backups are capped at ' . GP_BACKUP_KEEP, count(gp_overlay_backups()) === 
 t_ok('the backup directory is denied to the web by guard/.htaccess (inherited) and git-ignored',
 	strpos(file_get_contents(__DIR__ . '/../.gitignore'), 'guard/config-backups/') !== false);
 
+// 2026.12.14: Settings -> Bots and verification refused known_bots with "Too many entries.": the shipped list plus the eight AI crawlers
+// of bot_ranges (the step the 2026.12.10 notes ask for) is 21 names, and the limit was 20. Each list limit is in its whitelist entry now
+// (64 for known_bots, preview_bots and bot_suffixes), the message names it, and every shipped default stays 10 entries under its own.
+t_clear_overlay();
+$ll_file = gp_file_config();
+$ll_ship = $ll_file['known_bots'];
+$ll_full = array_values(array_unique(array_merge($ll_ship, array_keys($ll_file['bot_ranges']))));
+$ll_names = function ($n, array $have) { for ($i = 0; count($have) < $n; $i++) { $have[] = sprintf('testcrawler%02d', $i); } return $have; };
+t_ok('known_bots: the full shipped default (' . count($ll_ship) . ' names) and the shipped default with the bot_ranges crawlers (' . count($ll_full)
+	. ', over the old limit of 20) are valid as they are',
+	count($ll_ship) > 0 && count($ll_full) > 20 && gv_overlay_validate('known_bots', $ll_ship) === array(true, $ll_ship)
+	&& gv_overlay_validate('known_bots', $ll_full) === array(true, $ll_full));
+$ll_p = $st_page(true);                                                      // the Settings page as a browser posts it (CRLF line ends)
+$ll_p['f']['known_bots'] = implode("\r\n", $ll_full);
+$ll_r = gp_settings_read_post($ll_p);
+$ll_s = gp_config_save($ll_r['values'], 'tester', '127.0.0.1');
+t_ok('Settings -> Bots and verification: known_bots = the shipped list + the ' . count($ll_file['bot_ranges']) . ' AI crawlers saves from the form, and the guard reads it back',
+	$ll_r['values'] === array('known_bots' => $ll_full) && $ll_s['ok'] === true && ($ll_s['applied']['known_bots'] ?? null) === $ll_full
+	&& (gp_overlay_current()['known_bots'] ?? null) === $ll_full && gv_cfg_load()['known_bots'] === $ll_full);
+$ll_p = $st_page(true);
+$ll_p['f']['known_bots'] = implode("\r\n", $ll_ship);
+$ll_r = gp_settings_read_post($ll_p);
+$ll_s = gp_config_save($ll_r['values'], 'tester', '127.0.0.1');
+t_ok('Settings: the full shipped default known_bots saves from the form too (it leaves the panel settings file; the guard reads the shipped list)',
+	$ll_r['values'] === array('known_bots' => $ll_ship) && $ll_s['ok'] === true && !array_key_exists('known_bots', gp_overlay_current())
+	&& gv_cfg_load()['known_bots'] === $ll_ship);
+$ll_64 = $ll_names(64, $ll_full);
+$ll_65 = $ll_names(65, $ll_full);
+$ll_p = $st_page(true);
+$ll_p['f']['known_bots'] = implode("\r\n", $ll_64);
+$ll_s = gp_config_save(gp_settings_read_post($ll_p)['values'], 'tester', '127.0.0.1');
+t_ok('known_bots: 64 entries save from the form and the guard reads all 64',
+	$ll_s['ok'] === true && count(gv_cfg_load()['known_bots']) === 64 && gv_cfg_load()['known_bots'] === $ll_64);
+$ll_p = $st_page(true);
+$ll_p['f']['known_bots'] = implode("\r\n", $ll_65);
+$ll_s = gp_config_save(gp_settings_read_post($ll_p)['values'], 'tester', '127.0.0.1');
+t_ok('known_bots: 65 entries are refused by name, nothing is written, and the message names the limit: "Too many entries (max 64)."',
+	$ll_s['ok'] === false && ($ll_s['errors']['known_bots'] ?? '') === 'too_many' && gp_overlay_msg($ll_s['errors']['known_bots'], 'known_bots') === 'Too many entries (max 64).'
+	&& gv_cfg_load()['known_bots'] === $ll_64);
+t_ok('preview_bots and bot_suffixes: 64 entries save, 65 are refused with "Too many entries (max 64)."; 21 suffixes of one crawler with "Too many values for one name (max 20)."',
+	gp_config_save(array('preview_bots' => $wb_bots(64), 'bot_suffixes' => $wb_suf(64, 20)), 'tester', '127.0.0.1')['ok'] === true
+	&& count(gv_cfg_load()['preview_bots']) === 64 && count(gv_cfg_load()['bot_suffixes']) === 64
+	&& gp_config_save(array('preview_bots' => $wb_bots(65)), 'tester', '127.0.0.1')['errors'] === array('preview_bots' => 'too_many')
+	&& gp_config_save(array('bot_suffixes' => $wb_suf(65)), 'tester', '127.0.0.1')['errors'] === array('bot_suffixes' => 'too_many')
+	&& gp_config_save(array('bot_suffixes' => $wb_suf(2, 21)), 'tester', '127.0.0.1')['errors'] === array('bot_suffixes' => 'too_many_values')
+	&& gp_overlay_msg('too_many', 'preview_bots') === 'Too many entries (max 64).' && gp_overlay_msg('too_many', 'bot_suffixes') === 'Too many entries (max 64).'
+	&& gp_overlay_msg('too_many_values', 'bot_suffixes') === 'Too many values for one name (max 20).' && count(gv_cfg_load()['preview_bots']) === 64);
+t_ok('every list setting\'s "too many" message names its own limit (exempt_paths 50, log_skip_ips 200, exempt_params 20 names of 50 values)',
+	gp_overlay_msg('too_many', 'exempt_paths') === 'Too many entries (max 50).' && gp_overlay_msg('too_many', 'log_skip_ips') === 'Too many entries (max 200).'
+	&& gp_overlay_msg('too_many', 'exempt_params') === 'Too many entries (max 20).' && gp_overlay_msg('too_many_values', 'exempt_params') === 'Too many values for one name (max 50).'
+	&& gp_overlay_msg('too_many') === 'Too many entries.' && gp_overlay_msg('too_many', 'hard_block_score') === 'Too many entries.');
+t_clear_overlay();
+// The default of every list setting, shipped (guard/config.php over the built-in defaults, with the analyzer and monitoring defaults the
+// panel adds) and built-in (a config.php that does not name it), against its own limit. Returns what is over the limit and what is less
+// than 10 entries under it (also the values of one name of a map; known_bots counted with the bot_ranges crawlers an install adds).
+$ll_check = function (array $configs) {
+	$over = array(); $tight = array(); $n = 0;
+	foreach (gv_overlay_whitelist() as $k => $sp) {
+		if (!in_array($sp[0], gp_overlay_list_types(), true)) { continue; }
+		list($max, $max_v) = gp_overlay_list_max($k);
+		$is_map = in_array($sp[0], array('params', 'suffixes'), true);
+		if ($max < 1 || ($is_map && $max_v < 1)) { $over[] = $k . ': no limit in the whitelist'; continue; }
+		foreach ($configs as $w => $c) {
+			$v = gp_effective_value($c, $k);
+			$n++;
+			if (!is_array($v)) { $over[] = $k . ' (' . $w . '): not a list'; continue; }
+			$inner = 0;
+			if ($is_map) { foreach ($v as $l) { $inner = max($inner, count((array)$l)); } }
+			$chk = gv_overlay_validate($k, $v);
+			if (count($v) > $max || $inner > $max_v || !$chk[0]) {
+				$over[] = $k . ' (' . $w . '): ' . count($v) . ' of ' . $max . ($is_map ? ', ' . $inner . ' of ' . $max_v . ' values' : '') . ($chk[0] ? '' : ', ' . $chk[1]);
+			}
+			$used = $k === 'known_bots' ? count(array_unique(array_merge($v, array_keys((array)($c['bot_ranges'] ?? array()))))) : count($v);
+			if ($max - $used < 10 || ($is_map && $max_v - $inner < 10)) {
+				$tight[] = $k . ' (' . $w . '): ' . $used . ' of ' . $max . ($is_map ? ', ' . $inner . ' of ' . $max_v . ' values' : '');
+			}
+		}
+	}
+	return array($over, $tight, $n);
+};
+$ll_builtin = gv_cfg_defaults(array());
+$ll_builtin['analyzer'] = gp_analyzer_defaults();
+$ll_builtin['monitor'] = gv_monitor_cfg($ll_builtin);
+list($ll_over, $ll_tight, $ll_n) = $ll_check(array('shipped' => $ll_file, 'built-in' => $ll_builtin));
+t_ok('no shipped default list is longer than its validator limit, and each validates (' . $ll_n . ' defaults of '
+	. count(array_filter(gv_overlay_whitelist(), function ($sp) { return in_array($sp[0], gp_overlay_list_types(), true); })) . ' list settings)'
+	. ($ll_over ? ': ' . implode('; ', $ll_over) : ''), $ll_n >= 34 && !$ll_over);
+t_ok('every shipped default list is at least 10 entries under its limit (known_bots with the AI crawlers added)' . ($ll_tight ? ': ' . implode('; ', $ll_tight) : ''), !$ll_tight);
+$ll_bad = $ll_file; $ll_bad['known_bots'] = $ll_names(65, $ll_ship); $ll_bad['bot_suffixes']['googlebot'] = array_fill(0, 21, '.googlebot.com');
+list($ll_bo, $ll_bt) = $ll_check(array('shipped' => $ll_bad));
+t_ok('...and that check does fail on a default longer than its limit (known_bots of 65, a crawler with 21 suffixes)',
+	count($ll_bo) === 2 && strpos($ll_bo[0], 'known_bots (shipped): 65 of 64') === 0 && strpos($ll_bo[1], 'bot_suffixes (shipped): 9 of 64, 21 of 20 values') === 0 && count($ll_bt) === 2);
+t_ok('the copies of a list limit outside the whitelist match it (GP_FEED_CDN_MAX = cdn_ranges_feed, analyzer MAX_PURCHASE_ROUTES = analyzer.purchase_routes)',
+	preg_match("/define\('GP_FEED_CDN_MAX', (\d+)\)/", (string)file_get_contents(__DIR__ . '/../panel/feeds.php'), $ll_m1) === 1
+	&& (int)$ll_m1[1] === gp_overlay_list_max('cdn_ranges_feed')[0]
+	&& preg_match('/^MAX_PURCHASE_ROUTES = (\d+)/m', (string)file_get_contents(__DIR__ . '/../analyzer/labels.py'), $ll_m2) === 1
+	&& (int)$ll_m2[1] === gp_overlay_list_max('analyzer.purchase_routes')[0]);
+
 // The settings and editor views render, escape hostile values and show errors.
 $cfg = gp_effective_config();
 $cfg['strings']['title'] = '"><script>alert(1)</script>';
 $overlay = array('token_ttl' => 9000);
-$errors = array('nonce_ttl' => 'out_of_range');
+$errors = array('nonce_ttl' => 'out_of_range', 'known_bots' => 'too_many');
 $posted = array('f' => array('nonce_ttl' => '5'), 'present' => array(), 'orig' => array(), 'all' => true);   // the save wrote nothing: the page shows what was typed
 $conflicts = array();
 $diff = array();
@@ -1330,6 +1445,10 @@ t_ok('settings view: a rejected value is shown as typed, with a message naming t
 	strpos($set_html, 'name="f[nonce_ttl]"') !== false && preg_match('/name="f\[nonce_ttl\]"[^>]*value="5"|value="5"[^>]*name="f\[nonce_ttl\]"/s', $set_html) === 1
 	&& strpos($set_html, 'Allowed: 30 to 900.') !== false);
 t_ok('settings view: number fields carry the whitelist range', strpos($set_html, 'min="10" max="200"') !== false);
+t_ok('settings view (2026.12.14): a list refused for its length says the limit, and each list field shows its limit beforehand',
+	strpos($set_html, '>Too many entries (max 64).</span>') !== false && strpos($set_html, 'One per line, at most 64.') !== false
+	&& strpos($set_html, 'One per line, at most 200.') !== false && strpos($set_html, 'name: value, value (at most 64 names, 20 values each)') !== false
+	&& strpos($set_html, 'name: value, value (at most 20 names, 50 values each)') !== false);
 t_ok('settings view: secrets are never printed, only their state', strpos($set_html, (string)gv_cfg_load()['secret']) === false || gv_cfg_load()['secret'] === 'CHANGE_ME');
 $text = "{\n  \"strings.title\": \"</textarea><script>alert(1)</script>\"\n}";
 $base_hash = 'x'; $check = gp_overlay_file_check($text); $from_backup = ''; $backups = gp_overlay_backups(); $path = gv_overlay_path();
@@ -1337,6 +1456,8 @@ ob_start(); require __DIR__ . '/../panel/views/config_file.php'; $cf_html = ob_g
 t_ok('editor view: file content cannot break out of the textarea', strpos($cf_html, '</textarea><script>alert(1)') === false
 	&& strpos($cf_html, '&lt;/textarea&gt;&lt;script&gt;') !== false);
 t_ok('editor view: lists the allowed keys and the backups', strpos($cf_html, 'analyzer.window_days') !== false && strpos($cf_html, 'Open in editor') !== false);
+t_ok('editor view: the key list shows the limit of each list (2026.12.14)', strpos($cf_html, 'bots, max 64') !== false
+	&& strpos($cf_html, 'suffixes, max 64 names, 20 values each') !== false && strpos($cf_html, 'routes, max 20') !== false);
 
 foreach ((array)glob(gp_backup_dir() . '/*') as $bk_f) { if (!in_array(basename($bk_f), $bk_before, true)) { @unlink($bk_f); } }
 if (!$bk_before) { @rmdir(gp_backup_dir()); }
@@ -3735,7 +3856,41 @@ t_ok('feed validation: https only, bounded name / note, unknown format / destina
 })());
 t_ok('presets: the four examples with their destinations (Google and UptimeRobot allow, ArvanCloud and Cloudflare cdn), then the six crawler range lists (bot), all HTTPS', array_map(function ($p) { return $p['dest']; }, gp_feed_presets()) === array('google' => 'allow', 'uptimerobot' => 'allow', 'arvancloud' => 'cdn', 'cloudflare' => 'cdn',
 		'ai-claude' => 'bot', 'ai-gptbot' => 'bot', 'ai-oai-searchbot' => 'bot', 'ai-chatgpt-user' => 'bot', 'ai-perplexitybot' => 'bot', 'ai-perplexity-user' => 'bot')
-	&& !array_filter(gp_feed_presets(), function ($p) { return gp_feed_url_check($p['url']) !== ''; }) && gp_feed_cdn_host('https://www.cloudflare.com/ips-v4') && !gp_feed_cdn_host('https://uptimerobot.com/inc/files/ips/IPv4.txt'));
+	&& !array_filter(gp_feed_presets(), function ($p) { return gp_feed_url_check($p['url']) !== ''; }) && gp_feed_cdn_host(GP_FEED_PRESET_URLS['cloudflare']) && !gp_feed_cdn_host(GP_FEED_PRESET_URLS['uptimerobot']));
+// 2026.12.14: Google moved its crawler list (the preset's URL answered 404); UptimeRobot publishes its list on cdn.uptimerobot.com. Every
+// preset URL now comes from one constant list, GP_FEED_PRESET_URLS in panel/feeds.php, checked against each operator's documentation.
+$pu_src = (string)file_get_contents(__DIR__ . '/../panel/feeds.php');
+$pu_fn = function ($name) use ($pu_src) {
+	$a = strpos($pu_src, 'function ' . $name . '(');
+	$b = $a === false ? false : strpos($pu_src, "\n}\n", $a);
+	return ($a === false || $b === false) ? '' : substr($pu_src, $a, $b - $a);
+};
+t_ok('presets (2026.12.14): every preset URL is https and comes from the one constant list GP_FEED_PRESET_URLS: one entry per preset, in order, each a different URL, none written into the presets themselves',
+	defined('GP_FEED_PRESET_URLS') && is_array(GP_FEED_PRESET_URLS) && count(GP_FEED_PRESET_URLS) === 10
+	&& array_map(function ($p) { return $p['url']; }, gp_feed_presets()) === GP_FEED_PRESET_URLS
+	&& count(array_unique(GP_FEED_PRESET_URLS)) === count(GP_FEED_PRESET_URLS)
+	&& !array_filter(GP_FEED_PRESET_URLS, function ($u) { return !is_string($u) || strncmp($u, 'https://', 8) !== 0 || parse_url($u, PHP_URL_SCHEME) !== 'https' || gp_feed_url_check($u) !== ''; })
+	&& $pu_fn('gp_feed_presets') !== '' && $pu_fn('gp_feed_bot_presets') !== '' && strpos($pu_fn('gp_feed_presets'), '://') === false && strpos($pu_fn('gp_feed_bot_presets'), '://') === false);
+t_ok('presets: the six crawler range URLs are exactly the guard\'s bot_ranges defaults (built-in and guard/config.php), so a preset writes the range file the guard reads',
+	array_values(array_map(function ($p) { return $p['url']; }, gp_feed_bot_presets())) === array_values(array_unique(gv_cfg_defaults(array())['bot_ranges']))
+	&& array_values(array_unique((require __DIR__ . '/../guard/config.php')['bot_ranges'])) === array_values(array_unique(gv_cfg_defaults(array())['bot_ranges'])));
+t_ok('presets: Google common crawlers is the list at its current place, /static/crawling/ipranges/ (the old /static/search/apis/ipranges/ answers 404), UptimeRobot the one on cdn.uptimerobot.com; neither old URL is left in guard/ or panel/',
+	GP_FEED_PRESET_URLS['google'] === 'https://developers.google.com/static/crawling/ipranges/common-crawlers.json'
+	&& GP_FEED_PRESET_URLS['uptimerobot'] === 'https://cdn.uptimerobot.com/api/IPv4.txt'
+	&& gp_feed_presets()['google']['format'] === 'google' && gp_feed_presets()['uptimerobot']['format'] === 'text'
+	&& (function () {
+		foreach (array_merge(glob(__DIR__ . '/../guard/*.php'), glob(__DIR__ . '/../panel/*.php'), glob(__DIR__ . '/../panel/views/*.php')) as $f) {
+			$t = (string)file_get_contents($f);
+			if (strpos($t, 'developers.google.com/static/search/apis/ipranges') !== false || strpos($t, 'uptimerobot.com/inc/files/ips') !== false) { return false; }
+		}
+		return true; })());
+t_ok('presets: no preset URL is written anywhere else in the panel (views, other files), and feeds.php has no URL literal outside GP_FEED_PRESET_URLS', (function () use ($pu_src) {
+	foreach (array_merge(glob(__DIR__ . '/../panel/*.php'), glob(__DIR__ . '/../panel/views/*.php')) as $f) {
+		if (basename($f) === 'feeds.php' && basename(dirname($f)) === 'panel') { continue; }
+		$t = (string)file_get_contents($f);
+		foreach (GP_FEED_PRESET_URLS as $u) { if (strpos($t, $u) !== false) { return false; } }
+	}
+	return preg_match_all("~'https?://[^']+'~", $pu_src) === count(GP_FEED_PRESET_URLS); })());
 unset($GLOBALS['gp_feed_resolver'], $GLOBALS['gp_feed_transport']);
 t_ok('the feeds tests left nothing in the repository (no lists/feeds.json, no config.local.json change)', !is_file(__DIR__ . '/../lists/feeds.json') && !is_file(__DIR__ . '/../lists/feed-monitor-x.txt'));
 putenv('GV_LISTS_DIR=' . $il_tmp . '/lists'); putenv('GV_OVERLAY'); putenv('GV_AUDIT=' . $il_tmp . '/audit.jsonl');
@@ -6387,7 +6542,7 @@ t_section('2026.11.44 (PR N): classifier gates refuse signals.clf; promotion is 
 		$s = gp_analyzer_defaults();
 		$set_src = file_get_contents(__DIR__ . '/../panel/views/settings.php');
 		t_ok('purchase routes: a panel setting on the Analyzer tab (default: the success pages and the gateway callback), a one-per-line box with its help text and tooltip',
-			$s['purchase_routes'] === array('checkout/success', 'newcheckout/success', 'payment/*/callback') && gv_overlay_whitelist()['analyzer.purchase_routes'] === array('routes')
+			$s['purchase_routes'] === array('checkout/success', 'newcheckout/success', 'payment/*/callback') && gv_overlay_whitelist()['analyzer.purchase_routes'] === array('routes', 20)
 			&& strpos($set_src, "'analyzer.clf_max_identity_share', 'analyzer.purchase_routes',") !== false
 			&& gp_t('help_analyzer_purchase_routes') === "Routes that prove a placed order. Add your checkout's success route if it differs."
 			&& gp_t('lbl_analyzer_purchase_routes') !== 'lbl_analyzer_purchase_routes' && stripos(gp_t('tip_set_analyzer_purchase_routes'), 'what it does') !== false
@@ -7637,7 +7792,7 @@ $bd_cases = array(   // the same table as analyzer/selftest.py (traffic_kind): o
 	array(array('act' => 'challenge', 'sh' => 0, 'tok' => 'm', 'esc' => 45, 'rs' => array('SH_CAPT_SCORE')), 'bot'),
 	array(array('act' => 'allow', 'sh' => 0, 'tok' => 'v', 'hold' => 1, 'esc' => 45, 'rs' => array('SH_CAPT_SCORE')), 'bot'),
 	array(array('act' => 'allow_bot', 'sh' => 0, 'botv' => 'ok'), 'bot'),
-	array(array('act' => 'allow_preview', 'sh' => 0, 'tok' => 'm', 'bot' => 'facebookexternalhit'), 'bot'),   // a link-preview pass (2026.12.14)
+	array(array('act' => 'allow_preview', 'sh' => 0, 'tok' => 'm', 'bot' => 'facebookexternalhit'), 'bot'),   // a link-preview pass (2026.12.15)
 	array(array('act' => '404_hp', 'sh' => 0, 'hp' => 1), 'bot'),
 );
 t_section('2026.12.04: the ignored check in Settings, the reason codes and the Signal coverage card');
@@ -7662,7 +7817,7 @@ t_ok('reason codes: CHAL_IGNORED and its monitor-only form SH_CHAL_IGNORED are k
 $bd_bad = array();
 foreach ($bd_cases as $i => $c) { if (gp_traffic_kind($c[0], $bd_acts) !== $c[1] || gp_bot_signal($c[0], $bd_acts) !== ($c[1] === 'bot')) { $bd_bad[] = $i; } }
 t_ok('bot or not (PHP): every case of the shared table gives the same answer as analyzer/wouldact.py traffic_kind' . ($bd_bad ? ' (wrong: ' . implode(',', $bd_bad) . ')' : ''), !$bd_bad);
-t_ok('2026.12.14: a link-preview pass is a bot let through (allowed, not stopped); past its budget (only the browser check) it is unverified; the "From bots" '
+t_ok('2026.12.15: a link-preview pass is a bot let through (allowed, not stopped); past its budget (only the browser check) it is unverified; the "From bots" '
 	. 'tooltip names link-preview fetchers and the BOT_FAKE text says a preview_bots name is not refuted by its network check',
 	gp_traffic_kind(array('act' => 'allow_preview', 'sh' => 0, 'tok' => 'm', 'bot' => 'facebookexternalhit', 'asn' => 197207), $bd_acts) === 'bot'
 	&& !gp_would_act(array('act' => 'allow_preview', 'sh' => 0, 'tok' => 'm', 'bot' => 'facebookexternalhit'), $bd_acts)

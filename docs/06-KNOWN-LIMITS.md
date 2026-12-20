@@ -241,7 +241,7 @@ connection, and then skips Redis for `breaker_ttl` (5 s).
   claim is refuted (`botv` bad, `BOT_FAKE`), and without `geo/asn.bin` they get no
   crawler pass at all (`BOT_ASN_UNKNOWN`). Meta's AI-training crawler `meta-externalagent`
   is not a known bot.
-- A name in both `known_bots` and `preview_bots` (`facebookexternalhit`, 2026.12.14) is a
+- A name in both `known_bots` and `preview_bots` (`facebookexternalhit`, 2026.12.15) is a
   crawler only when its network check passes. From any other network (the Instagram and
   Facebook apps prefetch a shared link on the visitor's phone with that User-Agent), or
   without `geo/asn.bin`, it is a link preview: the site-wide `limits.preview` budget of its
