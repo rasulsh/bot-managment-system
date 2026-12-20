@@ -1,39 +1,30 @@
-/* Bot Guard admin panel - Tailwind source.
+/* Bot Guard admin panel - the panel layer on Metis (Bootstrap 5.3).
  *
- * Build (once, on a machine with npm; the result is committed):
- *   npx tailwindcss@3 -c panel/assets/tailwind.config.js \
- *     -i panel/assets/app.src.css -o panel/assets/app.css --minify
+ * Two stylesheets, both committed and served as they are (the panel never needs Node, npm, a CDN or any network access):
+ *   metis/metis.css   the vendor layer: Bootstrap 5.3 with the Metis 3.6.0 design (variables, layout, components, light and dark
+ *                     themes) and the Bootstrap Icons the panel uses. Built by scripts/build-panel-assets.sh, never edited by hand.
+ *   app.css           this file, minified by the same script (bash scripts/build-panel-assets.sh --app after an edit here).
  *
- * The panel itself never needs npm, a CDN or any outbound network access at
- * runtime - it serves the committed app.css and the two self-hosted woff2
- * subsets, and nothing else.
+ * This file is plain CSS. It holds what Bootstrap has no component for: the panel's own widgets (the request log, Live traffic, the
+ * dashboard charts, the rules editor, the filter bar...), the glue between the Metis shell and the panel's hooks (gp-* classes, kept
+ * because the scripts and the tests use them), and a few WCAG AA corrections of the Metis defaults. Buttons, form controls, cards,
+ * tables, badges, alerts, tabs and breadcrumbs are Bootstrap's own (btn, form-control, card, table, badge, alert, nav-tabs,
+ * breadcrumb, written next to the gp-* hook in the markup); the rules below only adjust them where the panel needs it.
  *
- * Components are declared with @apply rather than sprayed across the markup:
- * the views stay readable, the logical properties live in one place, and
- * the built file stays small.
+ * The font declarations live in views/layout.php (their URLs need the asset version query string).
  */
-
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
-
-/* The font declarations live in views/layout.php (their URLs need the asset version query string). */
 
 /* ------------------------------------------------------------------------
  * Design tokens.
  *
- * Every colour in the panel comes from one of these variables, as an "R G B"
- * triplet so Tailwind can still apply an alpha (bg-surface/90). Nothing else in
- * this file or in the PHP views may contain a colour literal.
+ * Every colour of the panel layer comes from one of these variables, as an "R G B" triplet so a rule can still apply an alpha
+ * (rgb(var(--gp-line) / .5)). Nothing else in this file or in the PHP views may contain a colour literal. The values are the Metis
+ * palette (zinc greys, blue accent); the few that differ are darker or lighter steps that keep WCAG AA (4.5:1 for text, 3:1 for
+ * control borders and chart marks), checked by scripts/panel-selftest.php.
  *
- * Two themes:
- *   light   the :root defaults
- *   dark    chosen by the operator (data-theme="dark" on <html>) or, when the
- *           operator has not chosen ("system"), by prefers-color-scheme
- * The dark values are written twice, once for each selector, because plain CSS
- * has no way to share one block between a media query and an attribute selector.
- * scripts/panel-selftest.php fails if the two copies ever differ, and checks the
- * WCAG contrast of every text/background pair listed there.
+ * Two themes, the Metis way: data-bs-theme="light" or "dark" on <html> (Bootstrap's own colour-mode attribute). The script at the top of
+ * views/layout.php sets it before the first paint from the operator's choice (Light / Dark) or, for Auto, from prefers-color-scheme;
+ * without JavaScript the page stays light.
  *
  * Meaning of the names:
  *   page      the page background          surface   cards, inputs, the top bar
@@ -45,529 +36,563 @@
  *                                          status badges and messages
  *   chart-*   data colours, >= 3:1 on surface
  * ---------------------------------------------------------------------- */
-:root {
-	--gp-page: 245 246 248;
+:root, [data-bs-theme="light"] {
+	--gp-page: 250 250 250;
 	--gp-surface: 255 255 255;
-	--gp-sunken: 238 240 243;
-	--gp-line: 227 230 234;
-	--gp-grid: 212 217 224;          /* table gridlines (2026.11.57): light, but visible on white */
-	--gp-field: 122 132 151;
-	--gp-ink: 20 24 31;
-	--gp-muted: 91 100 114;
-	--gp-subtle: 91 100 114;
-	--gp-accent: 14 107 75;
-	--gp-brand: 14 107 75;
-	--gp-brand-hover: 10 85 59;
+	--gp-sunken: 244 244 245;
+	--gp-line: 228 228 231;
+	--gp-grid: 212 212 216;          /* table gridlines (2026.11.57): light, but visible on white */
+	--gp-field: 136 136 145;
+	--gp-ink: 24 24 27;
+	--gp-muted: 82 82 91;
+	--gp-subtle: 100 100 108;
+	--gp-accent: 29 78 216;
+	--gp-brand: 37 99 235;
+	--gp-brand-hover: 29 78 216;
 	--gp-on-brand: 255 255 255;
-	--gp-danger: 143 29 58;
-	--gp-danger-hover: 118 22 47;
+	--gp-danger: 220 38 38;
+	--gp-danger-hover: 185 28 28;
 	--gp-on-danger: 255 255 255;
-	--gp-allow: 14 107 75;           /* 2026.12.13: the Allow button (green = allowed, the dashboard legend's colour; Block is danger, red = stopped) */
-	--gp-allow-hover: 10 85 59;
+	--gp-allow: 21 128 61;           /* 2026.12.13: the Allow button (green = allowed, the dashboard legend's colour; Block is danger, red = stopped) */
+	--gp-allow-hover: 22 101 52;
 	--gp-on-allow: 255 255 255;
-	--gp-ok-bg: 231 243 238;
-	--gp-ok-fg: 14 107 75;
-	--gp-ok-line: 167 210 190;
-	--gp-warn-bg: 255 244 229;
-	--gp-warn-fg: 138 75 0;
-	--gp-warn-line: 235 196 140;
-	--gp-bad-bg: 253 232 236;
-	--gp-bad-fg: 143 29 58;
-	--gp-bad-line: 236 170 184;
-	--gp-info-bg: 226 238 251;
-	--gp-info-fg: 12 90 143;
-	--gp-info-line: 163 200 234;
-	--gp-info: 12 90 143;
-	--gp-info-hover: 9 70 112;
+	--gp-ok-bg: 240 253 244;
+	--gp-ok-fg: 21 128 61;
+	--gp-ok-line: 187 247 208;
+	--gp-warn-bg: 255 251 235;
+	--gp-warn-fg: 180 83 9;
+	--gp-warn-line: 253 230 138;
+	--gp-bad-bg: 254 242 242;
+	--gp-bad-fg: 185 28 28;
+	--gp-bad-line: 254 202 202;
+	--gp-info-bg: 236 254 255;
+	--gp-info-fg: 14 116 144;
+	--gp-info-line: 165 243 252;
+	--gp-info: 14 116 144;
+	--gp-info-hover: 21 94 117;
 	--gp-on-info: 255 255 255;
-	--gp-chart-ok: 11 138 100;
-	--gp-chart-info: 2 132 199;
-	--gp-chart-warn: 202 111 6;
-	--gp-chart-bad: 225 29 72;
+	/* the six outcome colours of the charts and legends: the Metis chart palette (src-modern/scripts/utils/chart-palette.js, STATUS and the
+	 * categorical violet; 600 shades, each at least 3:1 on the white card) */
+	--gp-chart-ok: 22 163 74;
+	--gp-chart-info: 8 145 178;
+	--gp-chart-warn: 217 119 6;
+	--gp-chart-bad: 220 38 38;
 	--gp-chart-accent: 124 58 237;
-	--gp-chart-neutral: 100 116 139;
+	--gp-chart-neutral: 113 113 122;
 	/* 2026.11.45 design tokens: the accent tint (active menu item, "Active" pill), the four chart colours of the dashboard (people, bots let
 	 * through, bots stopped, the dashed same-hour-last-week line), two radii and the spacing scale. */
-	--gp-accent-tint: 231 243 238;
-	--gp-chart-people: 59 111 216;
+	--gp-accent-tint: 239 246 255;
+	--gp-chart-people: 37 99 235;
 	--gp-chart-bot-pass: 242 153 74;
 	--gp-chart-bot-stop: 143 29 58;
 	--gp-chart-compare: 138 147 160;
-	--gp-radius-control: 8px;
-	--gp-radius-card: 12px;
+	--gp-radius-control: 6px;
+	--gp-radius-card: 8px;
 	--gp-space-1: 4px; --gp-space-2: 8px; --gp-space-3: 12px; --gp-space-4: 16px; --gp-space-5: 20px; --gp-space-6: 24px; --gp-space-7: 32px;
+	--gp-font-mono: "Vazirmatn", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+	/* WCAG AA on the Metis greys: its muted ink (Zinc 500) is 4.4:1 on the sunken grey and 3.7:1 on the dark panel; one step darker /
+	 * lighter keeps 4.5:1 everywhere Bootstrap uses it (--bs-tertiary-color). */
+	--ink-muted: rgb(var(--gp-subtle));
 	color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-	:root:not([data-theme="light"]) {
-		--gp-page: 14 18 24;
-		--gp-surface: 22 28 37;
-		--gp-sunken: 28 36 48;
-		--gp-line: 43 53 69;
-		--gp-grid: 58 70 89;
-		--gp-field: 122 132 151;
-		--gp-ink: 232 235 240;
-		--gp-muted: 167 177 192;
-		--gp-subtle: 146 156 171;
-		--gp-accent: 79 207 159;
-		--gp-brand: 11 122 90;
-		--gp-brand-hover: 9 105 78;
-		--gp-on-brand: 255 255 255;
-		--gp-danger: 200 64 47;
-		--gp-danger-hover: 171 52 39;
-		--gp-on-danger: 255 255 255;
-		--gp-allow: 11 122 90;
-		--gp-allow-hover: 9 105 78;
-		--gp-on-allow: 255 255 255;
-		--gp-ok-bg: 18 56 42;
-		--gp-ok-fg: 143 224 184;
-		--gp-ok-line: 37 98 74;
-		--gp-warn-bg: 59 45 16;
-		--gp-warn-fg: 241 201 113;
-		--gp-warn-line: 109 83 26;
-		--gp-bad-bg: 67 25 29;
-		--gp-bad-fg: 246 169 165;
-		--gp-bad-line: 122 46 51;
-		--gp-info-bg: 17 47 74;
-		--gp-info-fg: 140 198 242;
-		--gp-info-line: 37 85 125;
-		--gp-info: 29 111 176;
-		--gp-info-hover: 22 90 145;
-		--gp-on-info: 255 255 255;
-		--gp-chart-ok: 52 211 153;
-		--gp-chart-info: 56 189 248;
-		--gp-chart-warn: 251 191 36;
-		--gp-chart-bad: 251 113 133;
-		--gp-chart-accent: 167 139 250;
-		--gp-chart-neutral: 148 163 184;
-		--gp-accent-tint: 18 56 42;
-		--gp-chart-people: 111 155 240;
-		--gp-chart-bot-pass: 246 173 107;
-		--gp-chart-bot-stop: 232 108 140;
-		--gp-chart-compare: 148 156 168;
-		color-scheme: dark;
-	}
-}
-:root[data-theme="dark"] {
-	--gp-page: 14 18 24;
-	--gp-surface: 22 28 37;
-	--gp-sunken: 28 36 48;
-	--gp-line: 43 53 69;
-	--gp-grid: 58 70 89;
-	--gp-field: 122 132 151;
-	--gp-ink: 232 235 240;
-	--gp-muted: 167 177 192;
-	--gp-subtle: 146 156 171;
-	--gp-accent: 79 207 159;
-	--gp-brand: 11 122 90;
-	--gp-brand-hover: 9 105 78;
+[data-bs-theme="dark"] {
+	--gp-page: 9 9 11;
+	--gp-surface: 24 24 27;
+	--gp-sunken: 9 9 11;
+	--gp-line: 39 39 42;
+	--gp-grid: 63 63 70;
+	--gp-field: 113 113 122;
+	--gp-ink: 244 244 245;
+	--gp-muted: 161 161 170;
+	--gp-subtle: 148 148 157;
+	--gp-accent: 147 197 253;
+	--gp-brand: 37 99 235;
+	--gp-brand-hover: 29 78 216;
 	--gp-on-brand: 255 255 255;
-	--gp-danger: 200 64 47;
-	--gp-danger-hover: 171 52 39;
+	--gp-danger: 220 38 38;
+	--gp-danger-hover: 185 28 28;
 	--gp-on-danger: 255 255 255;
-	--gp-allow: 11 122 90;
-	--gp-allow-hover: 9 105 78;
+	--gp-allow: 21 128 61;
+	--gp-allow-hover: 22 101 52;
 	--gp-on-allow: 255 255 255;
-	--gp-ok-bg: 18 56 42;
-	--gp-ok-fg: 143 224 184;
-	--gp-ok-line: 37 98 74;
-	--gp-warn-bg: 59 45 16;
-	--gp-warn-fg: 241 201 113;
-	--gp-warn-line: 109 83 26;
-	--gp-bad-bg: 67 25 29;
-	--gp-bad-fg: 246 169 165;
-	--gp-bad-line: 122 46 51;
-	--gp-info-bg: 17 47 74;
-	--gp-info-fg: 140 198 242;
-	--gp-info-line: 37 85 125;
-	--gp-info: 29 111 176;
-	--gp-info-hover: 22 90 145;
+	--gp-ok-bg: 5 46 22;
+	--gp-ok-fg: 134 239 172;
+	--gp-ok-line: 22 101 52;
+	--gp-warn-bg: 69 26 3;
+	--gp-warn-fg: 252 211 77;
+	--gp-warn-line: 146 64 14;
+	--gp-bad-bg: 69 10 10;
+	--gp-bad-fg: 252 165 165;
+	--gp-bad-line: 153 27 27;
+	--gp-info-bg: 8 51 68;
+	--gp-info-fg: 103 232 249;
+	--gp-info-line: 21 94 117;
+	--gp-info: 14 116 144;
+	--gp-info-hover: 21 94 117;
 	--gp-on-info: 255 255 255;
-	--gp-chart-ok: 52 211 153;
-	--gp-chart-info: 56 189 248;
-	--gp-chart-warn: 251 191 36;
-	--gp-chart-bad: 251 113 133;
-	--gp-chart-accent: 167 139 250;
-	--gp-chart-neutral: 148 163 184;
-	--gp-accent-tint: 18 56 42;
-	--gp-chart-people: 111 155 240;
+	/* dark: the same hues one step lighter (500 shades, zinc 400 for neutral), as the Metis palette steps its categorical colours on dark */
+	--gp-chart-ok: 34 197 94;
+	--gp-chart-info: 6 182 212;
+	--gp-chart-warn: 245 158 11;
+	--gp-chart-bad: 239 68 68;
+	--gp-chart-accent: 139 92 246;
+	--gp-chart-neutral: 161 161 170;
+	--gp-accent-tint: 39 39 42;
+	--gp-chart-people: 96 165 250;
 	--gp-chart-bot-pass: 246 173 107;
 	--gp-chart-bot-stop: 232 108 140;
 	--gp-chart-compare: 148 156 168;
+	--ink-muted: rgb(var(--gp-subtle));
 	color-scheme: dark;
 }
 
-@layer base {
-	html {
-		/* English UI: the system font. Vazirmatn stays as the fallback for
-		 * Persian or Arabic text that arrives in log data (paths, referers). */
-		font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Vazirmatn', Tahoma, sans-serif;
-	}
-	body {
-		@apply bg-page text-ink antialiased;
-	}
-	::placeholder {
-		color: rgb(var(--gp-subtle));
-		opacity: 1;
-	}
-	::selection {
-		background: rgb(var(--gp-accent) / 0.3);
-	}
-	/* One visible keyboard focus ring for every control, in both themes. */
-	:focus-visible {
-		outline: 2px solid rgb(var(--gp-accent));
-		outline-offset: 2px;
-	}
-	/* Every animation in this panel is decorative; honour the preference. */
-	@media (prefers-reduced-motion: reduce) {
-		*, *::before, *::after {
-			animation-duration: 0.001ms !important;
-			animation-iteration-count: 1 !important;
-			transition-duration: 0.001ms !important;
-			scroll-behavior: auto !important;
-		}
-	}
-	/* ASCII digits in anything the operator submits back. */
-	input, textarea, select, code, pre, .gp-mono {
-		font-variant-numeric: tabular-nums;
-	}
+/* ------------------------------------------------------------------------
+ * Base.
+ *
+ * The panel's own blocks (notes, key/value rows, the request log) were written on a reset that zeroes the margins of text blocks and the
+ * bullets of lists; each component sets its own spacing. These rules keep that inside the content. The element rules use :is(), so they
+ * weigh one element, the same as Bootstrap's reboot: this file loads after metis.css and wins over the reboot, and any Bootstrap class
+ * (h3, mb-0, card-title ...) still wins over the reset. The Metis markup of the shell, the page headers, cards, tables and forms sets
+ * its spacing with Bootstrap's utilities, as in the template.
+ * ---------------------------------------------------------------------- */
+:where(.gp-body) :is(p, h1, h2, h3, h4, h5, h6, blockquote, dl, dd, figure, pre, hr) { margin: 0; }
+:where(.gp-body) :is(h1, h2, h3, h4, h5, h6) { font-size: inherit; font-weight: inherit; line-height: inherit; color: inherit; }
+:where(.gp-body) :is(ul, ol, menu) { margin: 0; padding: 0; list-style: none; }
+:where(.gp-body) :is(dt) { font-weight: inherit; }
+:where(.gp-body) :is(legend) { float: none; width: auto; margin: 0; padding: 0; font-size: inherit; line-height: inherit; }
+:where(.gp-body) :where(img, svg, video, canvas) { display: block; vertical-align: middle; }
+:where(.gp-body) :where(img, video) { max-width: 100%; height: auto; }
+:where(.gp-body) :is(code, kbd, samp, pre) { font-family: var(--gp-font-mono); font-size: 1em; color: inherit; }
+/* A plain <button> of the panel (a "?" tip, a cut value, a chip's x) starts unstyled; a Bootstrap .btn is styled by Bootstrap. */
+:where(.gp-body) :where(button:not(.btn, .nav-link, .hamburger-menu, .dropdown-item)) { background-color: transparent; background-image: none; border: 0 solid; padding: 0; color: inherit; font: inherit; }
+/* A link with a class is styled by its class (a menu entry, a tile, a chip); a plain link in a sentence is a Metis link. Both weigh
+ * one element, like the reboot's a { color; underline }, and win over it by coming later. */
+:where(.gp-body) a:where([class]) { color: inherit; text-decoration: inherit; }
+:where(.gp-body) a:where(:not([class])) { color: var(--bs-link-color); text-underline-offset: .15em; }
+:where(.gp-body) a:where(:not([class])):hover { color: var(--bs-link-hover-color); }
+:where(.gp-body) :where(table) { border-color: inherit; }
+/* One visible keyboard focus ring for every control, in both themes (Bootstrap's focus shadow stays as well). */
+:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: 2px; }
+/* Every animation in this panel is decorative; honour the preference. */
+@media (prefers-reduced-motion: reduce) {
+	*, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
 }
+/* ASCII digits in anything the operator submits back. */
+input, textarea, select, code, pre, .gp-mono { font-variant-numeric: tabular-nums; }
+/* Text for screen readers only (Bootstrap's .visually-hidden, under the panel's older name too). */
+.sr-only { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; margin: -1px !important; overflow: hidden !important; clip: rect(0, 0, 0, 0) !important; white-space: nowrap !important; border: 0 !important; }
+/* User data (a path, a referer, a User-Agent, a rule or list name) may be Persian or Arabic: each such value is its own bidi island,
+ * so a right-to-left value never reorders the line or the table around it. Names carry dir="auto" (or <bdi>) and take their direction
+ * from their own text; technical values (gp-ltr, gp-mono, paths) stay left-to-right inside and are isolated. Arabic script is drawn
+ * in Vazirmatn (the layout declares that font for this script only). */
+[dir="auto"], .gp-bidi, .gp-ltr, .gp-mono, .gp-log-path, .gp-live-path { unicode-bidi: isolate; }
 
-/* Component classes, deliberately OUTSIDE @layer components.
- *
- * Inside a layer they are purgeable, which means a class the panel builds at
- * runtime - gp-flash-<kind>, gp-bar-fill-<state> - survives only because the
- * build also scans this file and finds the selector here. That scan is what
- * used to make Tailwind emit ~180 standalone utility rules the markup never
- * references, because every argument of every @apply below reads to the
- * scanner as a used class. Twelve kilobytes of dead CSS to keep ten dynamic
- * class names alive.
- *
- * Outside a layer these are plain CSS: never purged, so the build no longer
- * has to scan this file, and nothing can silently disappear when someone adds
- * a class name the scanner cannot see. Every one of them is used - checked -
- * so purging them was never buying anything.
- */
+/* ------------------------------------------------------------------------
+ * Bootstrap and Metis components: the few corrections the panel needs. Everything else (buttons, cards, tables, badges, alerts, tabs,
+ * pagination, dropdowns, breadcrumbs, form labels) is the template's own style, unchanged.
+ * ---------------------------------------------------------------------- */
+/* WCAG 1.4.11: the border of a text field is what shows it is one, so it keeps 3:1 against the card (Metis' Zinc 300 is 1.5:1). */
+.form-control, .form-select { border-color: rgb(var(--gp-field)); }
+.form-control:disabled, .form-select:disabled { cursor: not-allowed; }
+textarea.form-control { font-family: var(--gp-font-mono); font-size: 0.8125rem; line-height: 1.5; }
+.btn:disabled, .btn[aria-disabled="true"] { cursor: not-allowed; pointer-events: auto; }
+/* The panel's "info" button (Look up a visitor: Allow / Block / Info) on the Metis info colour, darkened to AA. */
+/* The Allow button (Temporary decisions, a quick decision): Metis's success green is too light for white text (3.3:1), so it fills with
+   --gp-allow (5:1, AA in both themes). */
+/* the outline buttons are filled with the card surface (white on a white card, as in Metis), not see-through: on the grey page body and over
+ * a tinted row they keep the card colour, and the contrast checks measure them against a real colour */
+.btn-outline-secondary, .btn-outline-primary, .btn-outline-danger { --bs-btn-bg: rgb(var(--gp-surface)); }
+.btn-success { background-color: rgb(var(--gp-allow)); border-color: rgb(var(--gp-allow)); color: rgb(var(--gp-on-allow)) !important; }
+.btn-success:hover, .btn-success:focus, .btn-success:active { background-color: rgb(var(--gp-allow-hover)); border-color: rgb(var(--gp-allow-hover)); }
+.gp-btn-info { --bs-btn-color: #fff; --bs-btn-bg: rgb(var(--gp-info)); --bs-btn-border-color: rgb(var(--gp-info)); --bs-btn-hover-color: #fff; --bs-btn-hover-bg: rgb(var(--gp-info-hover)); --bs-btn-hover-border-color: rgb(var(--gp-info-hover)); --bs-btn-active-color: #fff; --bs-btn-active-bg: rgb(var(--gp-info-hover)); --bs-btn-active-border-color: rgb(var(--gp-info-hover)); }
+/* A quiet button inside a row or a card (Details, Copy): Metis' link button. */
+.gp-btn-quiet { --bs-btn-color: var(--bs-link-color); --bs-btn-hover-color: var(--bs-link-hover-color); --bs-btn-padding-x: .25rem; text-decoration: none; }
+/* Alerts follow the Metis spacing; inside the panel they stack with the content around them (no bottom margin of their own). */
+.alert { margin-bottom: 0; }
+.alert .alert-link, .alert a:not([class]) { color: inherit; font-weight: 600; }
+/* The kind of a message is also its gp-flash-<kind> class (set by scripts too), so the colours follow it. */
+.gp-flash-ok { --bs-alert-color: var(--bs-success-text-emphasis); --bs-alert-bg: var(--bs-success-bg-subtle); --bs-alert-border-color: var(--bs-success-border-subtle); }
+.gp-flash-warn { --bs-alert-color: var(--bs-warning-text-emphasis); --bs-alert-bg: var(--bs-warning-bg-subtle); --bs-alert-border-color: var(--bs-warning-border-subtle); }
+.gp-flash-error { --bs-alert-color: var(--bs-danger-text-emphasis); --bs-alert-bg: var(--bs-danger-bg-subtle); --bs-alert-border-color: var(--bs-danger-border-subtle); }
+.gp-flash-info { --bs-alert-color: var(--bs-info-text-emphasis); --bs-alert-bg: var(--bs-info-bg-subtle); --bs-alert-border-color: var(--bs-info-border-subtle); }
+/* A note: an alert in the template's quiet grey; a strong note is the warning colours (a script may switch it on and off). */
+/* a neutral note (no state: an empty chart, a hint): Metis' light alert, the sunken surface with the border line, body text */
+.gp-note.alert-secondary, .gp-note:not(.alert) { --bs-alert-color: var(--bs-body-color); --bs-alert-bg: var(--bs-tertiary-bg); --bs-alert-border-color: var(--bs-border-color); --bs-alert-link-color: var(--bs-link-color); }
+.gp-note-strong { --bs-alert-color: var(--bs-warning-text-emphasis); --bs-alert-bg: var(--bs-warning-bg-subtle); --bs-alert-border-color: var(--bs-warning-border-subtle); }
+/* Badges for a status or an action: the Metis subtle pairs (a tinted fill, its emphasis colour for the text). */
+.gp-badge { font-weight: 600; }
+.gp-badge:not([class*="bg-"]):not([class*="text-bg-"]) { background-color: var(--bs-secondary-bg-subtle); color: var(--bs-secondary-text-emphasis); }
+.gp-badge-on, .gp-badge-ok { background-color: var(--bs-success-bg-subtle) !important; color: var(--bs-success-text-emphasis) !important; }
+.gp-badge-warn { background-color: var(--bs-warning-bg-subtle) !important; color: var(--bs-warning-text-emphasis) !important; }
+.gp-badge-bad { background-color: var(--bs-danger-bg-subtle) !important; color: var(--bs-danger-text-emphasis) !important; }
+.gp-badge-info { background-color: var(--bs-info-bg-subtle) !important; color: var(--bs-info-text-emphasis) !important; }
+.gp-badge-off { background-color: var(--bs-secondary-bg-subtle) !important; color: var(--bs-secondary-text-emphasis) !important; }
+.gp-badge-accent { background-color: var(--bs-primary-bg-subtle) !important; color: var(--bs-primary-text-emphasis) !important; }
 
-/* --- shell --------------------------------------------------------- */
-.gp-body { @apply min-h-screen pb-20 lg:pb-0; }
-
-.gp-topbar { @apply sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur; }
-.gp-topbar-inner { @apply mx-auto flex max-w-[1680px] flex-wrap items-center justify-between gap-3 px-4 py-3; }
-.gp-brand { @apply flex items-center gap-2 no-underline; }
-.gp-brand-mark { @apply text-accent text-lg leading-none; }
-.gp-brand-text { @apply flex flex-col leading-tight; }
-.gp-brand-text strong { @apply text-sm font-bold text-ink; }
-.gp-brand-text small { @apply text-xs text-subtle; }
-.gp-topbar-actions { @apply flex flex-wrap items-center gap-2; }
-.gp-user { @apply hidden text-xs text-subtle sm:inline; }
-
-.gp-shell { @apply mx-auto flex w-full max-w-[1680px] gap-6 px-4 py-5 xl:px-6; }
-.gp-shell-bare { @apply justify-center; }
-.gp-main { @apply min-w-0 flex-1 space-y-5; }
-.gp-main-bare { @apply flex items-center justify-center; }
-
-.gp-sidenav { @apply hidden w-56 shrink-0 flex-col gap-4 lg:flex; }
-/* The menu in five groups (2026.11.45): a small heading over each group. */
-.gp-nav-group { display: flex; flex-direction: column; gap: 2px; }
-.gp-nav-heading { margin: 0 0 var(--gp-space-1); padding: 0 var(--gp-space-3); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: rgb(var(--gp-muted)); }
-.gp-nav-item { @apply flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm
-	text-muted no-underline transition-colors hover:bg-surface hover:text-ink; }
-.gp-nav-active { @apply font-bold shadow-none; background: rgb(var(--gp-accent-tint)); color: rgb(var(--gp-ok-fg)); }
-.gp-nav-icon { @apply text-base leading-none opacity-70; }
-
-.gp-bottomnav { @apply fixed inset-x-0 bottom-0 z-30 flex border-t border-line
-	bg-surface/95 backdrop-blur lg:hidden; }
-.gp-bottom-item { @apply flex min-h-[56px] flex-1 flex-col items-center justify-center
-	gap-0.5 py-2 text-[11px] text-muted no-underline; }
-.gp-bottom-item.gp-nav-active { @apply bg-transparent text-accent shadow-none; }
-.gp-bottom-label { @apply leading-none; }
-/* "More": a <details> in the bottom bar. The sheet opens above the bar, scrolls inside itself, and lists every page of the side menu. */
-.gp-bottom-more { @apply flex-1; }
-.gp-bottom-more > summary { @apply w-full cursor-pointer; list-style: none; }
-.gp-bottom-more > summary::-webkit-details-marker { display: none; }
-.gp-bottom-more[open] > summary { @apply text-accent; }
-.gp-more-sheet { @apply fixed inset-x-0 z-40 grid max-h-[70vh] grid-cols-2 gap-1 overflow-y-auto overscroll-contain border-t border-line bg-surface p-2 shadow-lg sm:grid-cols-3; bottom: 56px; }
-.gp-more-link { @apply flex min-h-[44px] items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted no-underline hover:bg-sunken hover:text-ink; }
-.gp-more-link.gp-nav-active { @apply font-bold shadow-none; background: rgb(var(--gp-accent-tint)); color: rgb(var(--gp-ok-fg)); }
-.gp-more-heading { grid-column: 1 / -1; margin: var(--gp-space-2) 0 0; padding: 0 var(--gp-space-3); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: rgb(var(--gp-muted)); }
-.gp-more-heading:first-child { margin-top: 0; }
+/* ------------------------------------------------------------------------
+ * The Metis shell (views/layout.php): the fixed header, the sidebar (fixed from 992 px, icons only when collapsed, a slide-in panel
+ * below 992 px), the content column and the footer are the template's (admin-header, admin-sidebar, admin-main, admin-footer). These
+ * rules add what the panel puts in them: its brand mark, the breadcrumb, the two header menus (plain <details>, no Bootstrap script)
+ * and the sidebar's group labels.
+ * ---------------------------------------------------------------------- */
+.gp-brand-mark { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 2rem; height: 2rem; border-radius: var(--border-radius, .5rem); background-color: var(--bs-primary); color: #fff; font-size: 1.0625rem; }
+.gp-brand-mark .bi::before { vertical-align: 0; }
+.admin-header .navbar { padding-top: 0; padding-bottom: 0; }
+.admin-header .navbar-brand { margin-right: 0; }
+/* The page's place in the menu, where Metis has its search box: the group, then the page. */
+.gp-hcrumb { min-width: 0; display: flex; align-items: center; }
+.gp-hcrumb .breadcrumb { flex-wrap: nowrap; white-space: nowrap; font-size: .875rem; }
+.gp-hcrumb .breadcrumb-item { overflow: hidden; text-overflow: ellipsis; }
+.gp-hcrumb .breadcrumb-item:not(.active) { color: var(--bs-secondary-color); }
+.gp-hcrumb .breadcrumb-item.active { color: var(--bs-emphasis-color); font-weight: 500; }
+/* From 992 px the brand block is as wide as the sidebar (the menu button sits at its end, as in Metis), so the breadcrumb starts where
+   the page's title does. */
+@media (min-width: 992px) { .admin-header .navbar-brand { min-width: calc(var(--sidebar-width) - .75rem); } .gp-hcrumb { margin-left: 1.5rem !important; } }
+@media (max-width: 575.98px) { .gp-hcrumb { visibility: hidden; margin-left: .25rem !important; margin-right: .25rem !important; } }
+/* A header menu is a <details>: its <summary> is the Metis header button, its list a Bootstrap dropdown menu shown while it is open. */
+details.dropdown > summary { list-style: none; cursor: pointer; }
+details.dropdown > summary::-webkit-details-marker { display: none; }
+details.dropdown[open] > .dropdown-menu { display: block; }
+details.dropdown > .dropdown-menu { position: absolute; top: 100%; margin-top: .375rem; z-index: 1050; }
+details.dropdown > .dropdown-menu-end { right: 0; left: auto; }
+.dropdown-menu .dropdown-item { display: flex; align-items: center; width: 100%; }
+.dropdown-menu form { margin: 0; }
+/* The theme button shows the icon of the stored choice; Auto when nothing is stored. */
+.gp-theme .gp-ti { display: none; }
+html[data-theme="light"] .gp-theme .gp-ti-light, html[data-theme]:not([data-theme="light"]) .gp-theme .gp-ti-dark, html:not([data-theme]) .gp-theme .gp-ti-system { display: inline-block; }
+.gp-theme-menu { min-width: 10rem; }
+.gp-theme-btn.active, .gp-theme-btn[aria-pressed="true"] { font-weight: 600; }
+.gp-theme-btn.active::after, .gp-theme-btn[aria-pressed="true"]::after { content: "\2713"; margin-left: auto; padding-left: 1rem; }
+/* The user button: an initial in a circle where Metis shows an avatar picture, the name from 768 px. */
+.gp-avatar { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; background-color: var(--bs-primary-bg-subtle); color: var(--bs-primary-text-emphasis); font-size: .75rem; font-weight: 700; line-height: 1; }
+.gp-user-name { max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gp-user-head { display: block; max-width: 16rem; color: var(--bs-body-color); white-space: normal; }
+.gp-user-head .gp-user-name { display: inline-block; vertical-align: bottom; font-weight: 600; color: var(--bs-emphasis-color); }
+.gp-user-role { color: var(--bs-secondary-color); font-weight: 400; }
+/* Phones: every header control is a 40 px touch target (the panel's rule, ui-audit RA-3). */
+@media (max-width: 991.98px) { .admin-header .navbar-nav > .dropdown > .btn { min-width: 40px; min-height: 40px; } }
+/* The sidebar: one labelled group per section, the label in the Metis section style (ADMIN), the first group without one. */
+/* The demo build of Metis 3.6.0 (dist-modern) lays the menu out with no padding around .sidebar-content; the SCSS partial in the
+   vendor build adds 1rem .75rem, which pushed every item 12 px to the right of the demo's. */
+.admin-sidebar .sidebar-content { padding: 0; }
+.sidebar-nav .gp-nav-group + .gp-nav-group { margin-top: .75rem; }
+.sidebar-nav .nav > .nav-item.gp-nav-label-item small { padding-top: .25rem; }
+.sidebar-nav .nav .nav-link.gp-nav-sub { padding-left: 2.25rem; font-size: .8125rem; }
+.sidebar-nav .nav .nav-link.gp-nav-sub i { width: 1rem; margin-right: .5rem; font-size: .875rem; }
+.admin-wrapper.sidebar-collapsed .sidebar-nav .gp-nav-group + .gp-nav-group { margin-top: .25rem; padding-top: .25rem; border-top: 1px solid var(--bs-border-color); }
+.admin-wrapper.sidebar-collapsed .sidebar-nav .nav .nav-link.gp-nav-sub { padding-left: .5rem; }
+@media (max-width: 991.98px) { .admin-wrapper.sidebar-collapsed .sidebar-nav .gp-nav-group + .gp-nav-group { border-top: 0; } }
+.gp-nav-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Below 992 px: the backdrop behind the open sidebar; the page does not scroll under it. */
+.sidebar-backdrop[hidden] { display: none !important; }
+@media (max-width: 991.98px) {
+	.gp-sidebar-backdrop:not([hidden]) { position: fixed; inset: var(--header-height) 0 0 0; z-index: 1040; background: rgb(0 0 0 / .45); }
+	html.gp-sidebar-open { overflow: hidden; }
+}
+@media (min-width: 992px) { .gp-sidebar-backdrop { display: none !important; } }
+/* Without the script (no menu button) a phone shows the sidebar as a list above the page, so every page stays reachable. */
+@media (max-width: 991.98px) {
+	html:not(.gp-js) .admin-sidebar { position: static; transform: none; width: auto; height: auto; margin-top: var(--header-height); border-right: 0; border-bottom: 1px solid var(--bs-border-color); }
+	html:not(.gp-js) .admin-main { margin-top: 0; }
+}
+/* The content column: the Metis rhythm, 1.5 rem between the blocks of a page (page header, rows of cards). */
+.gp-content > :not([hidden]):not(.gp-msg:empty):not(link):not(script):not(style):not(template):not(input) ~ :not([hidden]) { margin-top: 1.5rem; }
+.gp-content > .gp-phead + :not([hidden]) { margin-top: 0; }
+.admin-footer { font-size: .8125rem; }
+/* The skip link moves into view at once when it takes focus (Metis animates it in from above the page). */
+.gp-skip.skip-link { transition: none; }
+/* The sign-in page and the error pages: the theme menu opens below its small button. */
+.auth-topbar .gp-theme > .dropdown-menu, .error-topbar .gp-theme > .dropdown-menu { margin-top: .25rem; }
 /* The technical name next to a plain one (a job, a config key, a file): small grey monospace, so docs and logs still match. */
-.gp-tip-key { display: block; margin-top: var(--gp-space-1); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; opacity: .85; }
-.gp-tech { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; font-weight: 400; color: rgb(var(--gp-muted)); }
+.gp-tip-key { display: block; margin-top: var(--gp-space-1); font-family: var(--gp-font-mono); font-size: 11px; opacity: .85; }
+.gp-tech { font-family: var(--gp-font-mono); font-size: 11px; font-weight: 400; color: rgb(var(--gp-muted)); }
 /* Text for screen readers only (a column header over a column of buttons). */
 .gp-visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
-/* --- theme switcher ------------------------------------------------ */
-.gp-theme { @apply inline-flex overflow-hidden rounded-lg border border-field bg-surface; }
-.gp-theme-btn { @apply min-h-[36px] cursor-pointer border-0 bg-transparent px-3 text-xs
-	text-muted transition-colors hover:bg-sunken hover:text-ink; }
-.gp-theme-btn + .gp-theme-btn { @apply border-s border-line; }
-.gp-theme-btn[aria-pressed="true"] { @apply bg-brand font-bold text-on-brand hover:bg-brand-hover hover:text-on-brand; }
-.gp-theme-bare { @apply mb-4 flex justify-center; }
 
-/* --- surfaces ------------------------------------------------------ */
-.gp-card { @apply rounded-xl border border-line bg-surface p-4 shadow-sm; }
-.gp-card-danger { @apply border-2 border-danger; }
-.gp-card-title { @apply mb-3 flex items-center justify-between gap-2 text-sm
-	font-bold text-ink; }
-.gp-card-sub { @apply text-xs font-normal text-subtle; }
-.gp-grid { @apply grid gap-4; }
-.gp-grid-2 { @apply grid gap-4 sm:grid-cols-2; }
-.gp-grid-3 { @apply grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4; }
-.gp-grid-4 { @apply grid gap-4 grid-cols-2 lg:grid-cols-4; }
+/* --- page header (gp_page_header: the Metis page header) ------------------------------------------------------------------------- */
+.gp-phead .gp-crumbs { margin-bottom: .5rem; }
+@media (min-width: 576px) { .gp-crumbs-phone { display: none; } }
+.gp-page-title { overflow-wrap: anywhere; }
+.gp-page-sub { margin-top: .125rem; }
+.gp-page-meta { margin-top: .25rem; }
+.gp-phead-text { min-width: 0; max-width: 60rem; }
+.gp-phead-act > form { margin: 0; }
+/* "About this page": the page's longer explanation, collapsed under the subtitle. */
+.gp-about { margin-top: .375rem; font-size: .875rem; }
+.gp-about > summary { display: inline-flex; align-items: center; cursor: pointer; list-style: none; color: var(--bs-link-color); font-weight: 500; font-size: .8125rem; }
+.gp-about > summary::-webkit-details-marker { display: none; }
+.gp-about > summary:hover { color: var(--bs-link-hover-color); text-decoration: underline; text-underline-offset: .15em; }
+.gp-about-body { margin-top: .5rem; padding: .75rem 1rem; border: 1px solid var(--bs-border-color); border-radius: var(--border-radius, .5rem); background-color: var(--surface-panel, var(--bs-body-bg)); color: var(--bs-secondary-color); }
+.gp-about-body > * + * { margin-top: .5rem; }
 
-.gp-page-title { @apply text-lg font-bold text-ink; }
-.gp-page-sub { @apply mt-1 text-xs text-subtle; }
-.gp-section { @apply space-y-3; }
-
-/* --- stats --------------------------------------------------------- */
-.gp-kpi { @apply rounded-xl border border-line bg-surface p-4; }
-.gp-kpi-label { @apply text-xs text-subtle; }
-.gp-kpi-value { @apply mt-1 text-2xl font-bold text-ink; }
-.gp-kpi-hint { @apply mt-1 text-[11px] leading-relaxed text-subtle; }
-.gp-text-bad { @apply text-bad-fg; }
-
-.gp-stat-row { @apply flex items-center justify-between gap-3 border-b
-	border-line py-2 text-sm last:border-0; }
-.gp-stat-key { @apply text-muted; }
-.gp-stat-val { @apply font-bold text-ink; }
+/* --- cards (Metis: card, card-header with the card-title, card-body) -------------------------------------------------------------- */
+.gp-card-danger { border-color: var(--bs-danger); border-width: 2px; }
+/* The title row of a card: the title, then (on the right) a count, a link or a small button. */
+.gp-card-title { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .25rem .5rem; margin-bottom: .75rem; }
+.card-header > .gp-card-title { margin-bottom: 0; }
+.card-header:has(> .gp-card-title) { display: flex; align-items: center; min-height: 3.25rem; }
+.card-header > .gp-card-title { flex: 1 1 auto; min-width: 0; }
+summary.card-header { cursor: pointer; list-style: none; }
+summary.card-header::-webkit-details-marker { display: none; }
+summary.card-header::after { content: "\F282"; font-family: bootstrap-icons; font-size: .75rem; margin-left: auto; color: var(--bs-secondary-color); transition: transform .2s ease; }
+details[open] > summary.card-header::after { transform: rotate(180deg); }
+details:not([open]) > summary.card-header { border-bottom: 0; }
+.gp-card-sub { font-size: .8125rem; font-weight: 400; color: var(--bs-secondary-color); }
+.gp-grid { display: grid; gap: 1rem; }
+.gp-grid-2 { display: grid; gap: 1.5rem; }
+@media (min-width: 768px) { .gp-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.gp-grid-3 { display: grid; gap: 1.5rem; }
+@media (min-width: 640px) { .gp-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1200px) { .gp-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1600px) { .gp-grid-3 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.gp-grid-4 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+@media (min-width: 1200px) { .gp-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.gp-section > :not([hidden]) ~ :not([hidden]) { margin-top: .75rem; margin-bottom: 0; }
+/* The Metis stats card (stats-card: icon tile, label, big number, a small line under it). */
+.stats-card .stats-icon { flex: none; }
+.stats-card .gp-stat-delta { display: block; margin-top: .125rem; color: var(--bs-secondary-color); }
+.stats-card .gp-stat-delta.text-success-emphasis, .stats-card .gp-stat-delta.text-danger-emphasis, .stats-card .gp-stat-delta.text-warning-emphasis { color: inherit; }
+.stats-card .h3 .gp-tip { vertical-align: middle; }
+/* Older KPI tiles (kept for the pages that still draw one). */
+.gp-kpi-label { font-size: .75rem; color: var(--bs-secondary-color); }
+.gp-kpi-value { margin-top: .25rem; font-size: 1.5rem; font-weight: 600; color: var(--bs-emphasis-color); font-variant-numeric: tabular-nums; }
+.gp-kpi-hint { margin-top: .25rem; font-size: .75rem; color: var(--bs-secondary-color); }
+.gp-text-bad { color: var(--bs-danger-text-emphasis); }
+/* Key / value rows inside a card: a Metis list-group look (a line between rows). */
+.gp-stat-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .625rem 0; border-bottom: 1px solid var(--bs-border-color); font-size: .875rem; }
+.gp-stat-row:first-child { padding-top: 0; }
+.gp-stat-row:last-child { padding-bottom: 0; border-bottom: 0; }
+.gp-stat-key { color: var(--bs-secondary-color); }
+.gp-stat-val { font-weight: 600; color: var(--bs-emphasis-color); text-align: end; }
 
 /* --- badges -------------------------------------------------------- */
-.gp-badge { @apply inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px]
-	font-bold leading-none; }
-.gp-badge-on { @apply border-ok-line bg-ok-bg text-ok-fg; }
-.gp-badge-off { @apply border-line bg-sunken text-muted; }
-.gp-badge-warn { @apply border-warn-line bg-warn-bg text-warn-fg; }
-.gp-badge-bad { @apply border-bad-line bg-bad-bg text-bad-fg; }
-.gp-badge-info { @apply border-info-line bg-info-bg text-info-fg; }
 /* IP list type: allow = blue, block = red, everywhere a list type is shown (never colour alone: the word is always printed). */
-.gp-badge-ipl-allow { @apply border-info-line bg-info-bg text-info-fg; }
-.gp-badge-ipl-block { @apply border-bad-line bg-bad-bg text-bad-fg; }
+.gp-badge-ipl-allow { background-color: var(--bs-info-bg-subtle) !important; color: var(--bs-info-text-emphasis) !important; }
+.gp-badge-ipl-block { background-color: var(--bs-danger-bg-subtle) !important; color: var(--bs-danger-text-emphasis) !important; }
 /* reason badges: the full name, the logged code small beside it, a "monitor" marker for SH_ codes */
-.gp-reason { @apply max-w-full flex-wrap; }
-/* RA-9 (2026.11.54): 11 px at full colour; the 75 % opacity gave 3.2-4.4:1 in the light theme. */
-.gp-reason-code { @apply font-mono text-[11px] font-normal; overflow-wrap: anywhere; }
-.gp-reason-mon { @apply rounded border border-current px-1 text-[10px] font-bold uppercase tracking-wide; }
-.gp-reason-link { @apply underline; }
-.gp-reason-gone { @apply line-through; }
-.gp-quick { @apply flex flex-wrap items-center gap-2; }
-.gp-quick-who { @apply me-1 text-xs; }
-.gp-quick-list { @apply space-y-2; }
+.gp-reason { max-width: 100%; flex-wrap: wrap; display: inline-flex; align-items: center; gap: .25rem; white-space: normal; text-align: start; }
+.gp-reason-code { font-family: var(--gp-font-mono); font-size: .6875rem; font-weight: 400; overflow-wrap: anywhere; }
+.gp-reason-mon { border-radius: .25rem; border: 1px solid currentColor; padding: 0 .25rem; font-size: .625rem; font-weight: 700; text-transform: uppercase; letter-spacing: .025em; }
+.gp-reason-link { text-decoration-line: underline; }
+.gp-reason-gone { text-decoration-line: line-through; }
+.gp-quick { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.gp-quick-who { margin-inline-end: .25rem; font-size: .75rem; }
+.gp-quick-list > :not([hidden]) ~ :not([hidden]) { margin-top: .5rem; margin-bottom: 0; }
 .gp-col-name { min-width: 11rem; overflow-wrap: anywhere; }
-.gp-upload-msg { @apply rounded-lg border border-bad-line bg-bad-bg p-3 text-xs font-bold text-bad-fg; }
+.gp-upload-msg { border-radius: var(--border-radius, .5rem); border: 1px solid var(--bs-danger-border-subtle); background-color: var(--bs-danger-bg-subtle); padding: .75rem; font-size: .8125rem; font-weight: 600; color: var(--bs-danger-text-emphasis); }
 .gp-upload-msg[hidden] { display: none; }
 
-/* --- buttons ------------------------------------------------------- */
-.gp-btn { @apply inline-flex min-h-[44px] cursor-pointer items-center justify-center
-	gap-2 rounded-lg border border-transparent px-4 py-2 text-sm font-bold
-	no-underline transition-colors; }
-.gp-btn:disabled, .gp-btn[aria-disabled="true"] { @apply cursor-not-allowed opacity-50; }
-.gp-btn-primary { @apply bg-brand text-on-brand hover:bg-brand-hover active:bg-brand-hover; }
-.gp-btn-ghost { @apply border-field bg-surface text-ink hover:bg-sunken active:bg-sunken; }
-.gp-btn-danger { @apply bg-danger text-on-danger hover:bg-danger-hover active:bg-danger-hover; }
-/* Allow (a temporary decision that lets a visitor through, 2026.12.13): green, the "allowed" colour of the dashboard legend and of the
- * Allow badge; Block is gp-btn-danger (red, "stopped"). White text 6.5:1 (light) and 5.3:1 (dark), the fill 3:1 or more on a card. */
-.gp-btn-allow { background-color: rgb(var(--gp-allow)); color: rgb(var(--gp-on-allow)); }
-.gp-btn-allow:hover, .gp-btn-allow:active { background-color: rgb(var(--gp-allow-hover)); }
-.gp-btn-info { background-color: rgb(var(--gp-info)); color: rgb(var(--gp-on-info)); }
-.gp-btn-info:hover, .gp-btn-info:active { background-color: rgb(var(--gp-info-hover)); }
-.gp-btn-block { @apply w-full; }
-.gp-btn-sm { @apply min-h-[36px] px-3 py-1.5 text-xs; }
+/* --- forms (Metis: labels above, muted help, fields grouped in cards) --------------------------------------------------------------- */
+.gp-form > :not([hidden]) ~ :not([hidden]) { margin-top: 1rem; margin-bottom: 0; }
+/* A form of short fields (Create a user, Clear a lockout, Change your password): the fields side by side, as Metis lays its forms out
+   (row g-3 with col-md-*); checks, notes and the buttons take a whole row. */
+.gp-form.gp-form-grid { display: grid; gap: 1rem 1.5rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); align-items: start; }
+.gp-form.gp-form-grid > :not([hidden]) ~ :not([hidden]) { margin-top: 0; }
+.gp-form-grid > :not(.gp-field) { grid-column: 1 / -1; }
+.gp-form-grid > .gp-btn { justify-self: start; }
+.gp-field { display: block; }
+.gp-field > .gp-label { display: flex; align-items: center; gap: .375rem; margin-bottom: .375rem; }
+.gp-field > :not([hidden]) ~ :not([hidden]) { margin-top: .375rem; margin-bottom: 0; }
+.gp-field > .gp-label + :not([hidden]) { margin-top: 0; }
+.gp-label { display: block; }
+.gp-help { display: block; font-size: .8125rem; line-height: 1.5; color: var(--bs-secondary-color); }
+.gp-check { display: flex; align-items: center; gap: .5rem; min-height: 2.25rem; margin: 0; cursor: pointer; }
+.gp-check > .form-check-input { flex: none; margin: 0; float: none; width: 1.125rem; height: 1.125rem; }
+.gp-check > .form-check-input[type="radio"] { margin-top: .125rem; align-self: flex-start; }
+.gp-range { width: 100%; cursor: pointer; accent-color: var(--bs-primary); }
+.gp-filters { display: grid; gap: .75rem 1rem; }
+@media (min-width: 640px) { .gp-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1024px) { .gp-filters { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 1024px) { .gp-filters-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@media (min-width: 1024px) { .gp-filters-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1536px) { .gp-filters-3 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 1024px) { .gp-filters-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.gp-error { margin-top: .25rem; font-size: .8125rem; font-weight: 500; color: var(--bs-form-invalid-color, var(--bs-danger-text-emphasis)); }
+.gp-field-invalid .form-control, .gp-field-invalid .form-select { border-color: var(--bs-form-invalid-border-color, var(--bs-danger)); }
 
-/* --- forms --------------------------------------------------------- */
-.gp-form { @apply space-y-4; }
-.gp-field { @apply block space-y-1.5; }
-.gp-label { @apply block text-xs font-bold text-ink; }
-.gp-help { @apply block text-[11px] leading-relaxed text-subtle; }
-/* Inputs keep the one global focus ring (2 px accent, at least 3:1 on every background: ui-audit RA-8); the border turns accent too. */
-.gp-input { @apply block min-h-[44px] w-full rounded-lg border border-field
-	bg-surface px-3 py-2 text-sm text-ink transition
-	focus:border-accent; }
-.gp-textarea { @apply block w-full rounded-lg border border-field bg-surface px-3
-	py-2 font-mono text-xs text-ink focus:border-accent; }
-.gp-input:disabled, .gp-textarea:disabled { @apply cursor-not-allowed bg-sunken text-subtle; }
-.gp-check { @apply flex min-h-[44px] items-center gap-3 rounded-lg border
-	border-line px-3 py-2; }
-.gp-check input { @apply h-6 w-6 shrink-0 accent-brand; }
-.gp-range { @apply h-2 w-full cursor-pointer accent-brand; }
-.gp-filters { @apply grid gap-3 sm:grid-cols-2 lg:grid-cols-4; }
-/* the five always-visible log filters fit one row on wide screens */
-.gp-filters-5 { @apply lg:grid-cols-5; }
-.gp-filters-3 { @apply lg:grid-cols-3 2xl:grid-cols-4; }
-/* P5: a filter with two fields (GeoIP source files) uses two wide columns, not two of four narrow ones. */
-.gp-filters-2 { @apply lg:grid-cols-2; }
-.gp-error { @apply mt-1 block text-[11px] font-bold text-bad-fg; }
-
-/* --- tables that become cards -------------------------------------- */
-.gp-table { @apply w-full border-collapse text-sm; }
-.gp-table th { @apply border-b border-line py-2 text-start text-xs font-bold
-	text-muted; }
-.gp-table td { @apply border-b border-line py-2 align-top text-ink; }
-.gp-table-wrap { @apply -mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0; }
-/* The table helper (P4, 2026.11.54; ui-audit TB-6 to TB-11). */
+/* --- tables (Metis: the table edge to edge in its card, a tinted header row, hover, middle-aligned compact rows) -------------------- */
+/* A table directly in a card body runs to the card's edges, as in the template's card-body p-0; the first and last cells keep the
+ * card's padding. On a phone the table scrolls sideways inside its card (table-responsive) instead of folding into text. */
+.card-body > .gp-table-wrap, .card-body > .gp-section > .gp-table-wrap, .card-body > .gp-table-long { margin-left: calc(-1 * var(--bs-card-spacer-x)); margin-right: calc(-1 * var(--bs-card-spacer-x)); width: auto; }
+.card-body > .gp-table-wrap:first-child, .card-body > .gp-table-long:first-child { margin-top: calc(-1 * var(--bs-card-spacer-y)); }
+.card-body > .gp-table-wrap:last-child, .card-body > .gp-table-long:last-child { margin-bottom: calc(-1 * var(--bs-card-spacer-y)); }
+.card-body > .gp-table-wrap .table > :not(caption) > * > :first-child,
+.card-body > .gp-section > .gp-table-wrap .table > :not(caption) > * > :first-child,
+.card-body > .gp-table-long .table > :not(caption) > * > :first-child { padding-left: var(--bs-card-spacer-x); }
+.card-body > .gp-table-wrap .table > :not(caption) > * > :last-child,
+.card-body > .gp-section > .gp-table-wrap .table > :not(caption) > * > :last-child,
+.card-body > .gp-table-long .table > :not(caption) > * > :last-child { padding-right: var(--bs-card-spacer-x); }
+.gp-table { margin-bottom: 0; }
+.gp-table > tbody > tr:last-child > * { border-bottom: 0; }
+/* A header cell inside a row (a key / value table) reads as a label, not as a column header. */
+.table > tbody > tr > th { text-transform: none; letter-spacing: 0; font-size: inherit; font-weight: 500; color: var(--bs-secondary-color); }
+.gp-table td { overflow-wrap: anywhere; }
+.gp-table th { white-space: nowrap; }
 /* TB-6: numbers end-aligned with tabular digits, in every table (headers too). */
 .gp-num { text-align: end; font-variant-numeric: tabular-nums lining-nums; }
 .gp-table th.gp-num { text-align: end; }
-.gp-th-tz { @apply whitespace-nowrap font-normal text-subtle; }
-/* A long table scrolls inside its own box with the header kept on top (TB-6). */
+.gp-th-tz { white-space: nowrap; font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--bs-secondary-color); }
+/* A long table scrolls inside its own box with the header row kept on top (sticky). */
 .gp-table-long { max-height: min(70vh, 48rem); overflow: auto; }
-.gp-table-long thead th { position: sticky; top: 0; z-index: 1; background: rgb(var(--gp-surface)); }
+.gp-table-long thead th { position: sticky; top: 0; z-index: 1; }
 /* TB-8 / TB-9: a cut value; the full one is the title, the accessible name, and what a tap shows. */
-.gp-trunc { @apply cursor-pointer rounded-sm text-start font-[inherit] text-inherit; background: none; border: 0; padding: 0; overflow-wrap: anywhere; }
+.gp-trunc { cursor: pointer; border-radius: .125rem; text-align: start; font-family: inherit; color: inherit; background: none; border: 0; padding: 0; overflow-wrap: anywhere; }
 .gp-trunc:hover { text-decoration: underline dotted; }
 .gp-trunc[aria-expanded="true"] { white-space: normal; }
-/* TB-10: the actions column has a header for screen readers; its buttons are named per row (aria-label). */
 /* Row actions: each button keeps its label on one line; several buttons wrap onto a second line instead of widening the table. */
+.gp-td-act { white-space: nowrap; }
+/* a button in a table cell keeps its label on one line: a narrow column never breaks it letter by letter (the table scrolls in its card) */
+.table .btn { white-space: nowrap; overflow-wrap: normal; word-break: normal; }
 .gp-td-act .gp-btn { white-space: nowrap; }
-/* TB-7: under 640 px a table marked gp-table-cards becomes one card per row: each cell says its column (data-label), the first cell
-   (the name) and then the actions come first, so nothing is off screen to the right. */
-@media (max-width: 639px) {
-	/* The header row becomes one line of sort links ("Sort: Name ▲ Role Created"); a column that does not sort is not shown there
-	   (its name is on every card). A visually hidden head would leave focusable links nobody can see. */
-	.gp-table-cards thead { display: block; }
-	.gp-table-cards thead tr { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0 .75rem; padding: .25rem 0; border-bottom: 1px solid rgb(var(--gp-line)); }
-	.gp-table-cards thead tr[data-sort-label]::before { content: attr(data-sort-label); font-size: .75rem; font-weight: 700; color: rgb(var(--gp-muted)); }
-	.gp-table-cards thead th { display: none; border: 0; padding: 0; background: none; }
-	.gp-table-cards thead th:has(> .gp-sort) { display: block; }
-	.gp-table-cards thead .gp-sort { display: inline-flex; align-items: center; min-height: 2.5rem; }
-	.gp-table-cards thead .gp-th-tz { display: none; }
-	.gp-table-cards, .gp-table-cards tbody { display: block; }
-	.gp-table-cards tr { display: flex; flex-direction: column; gap: .25rem; padding: .75rem 0; border-bottom: 1px solid rgb(var(--gp-line)); }
-	.gp-table-cards td { display: block; border: 0; padding: 0; text-align: start; }
-	.gp-table-cards td.gp-num { text-align: start; }
-	.gp-table-cards td:first-child { order: -2; font-weight: 700; }
-	.gp-table-cards td.gp-td-act { order: -1; white-space: normal; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
-	.gp-table-cards td.gp-td-act > form { margin: 0; }
-	.gp-table-cards td[data-label]:not(:first-child):not(.gp-td-act)::before { content: attr(data-label) ": "; font-weight: 700; color: rgb(var(--gp-muted)); font-size: .75rem; }
-	.gp-table-cards td:empty { display: none; }
-}
-/* Sortable column headers (D7): the header is a link; aria-sort on the th says the order. */
-.gp-sort { @apply inline-flex items-center gap-1 text-muted no-underline hover:text-ink; }
-.gp-sort-ind { @apply text-[10px]; }
-th[aria-sort] .gp-sort { @apply text-ink; }
-.gp-rsort { @apply mb-3 flex flex-wrap items-center gap-2; }
+.gp-td-act > form { display: inline-block; margin: 0; }
+/* a row with many actions (IP lists: six) wraps them onto two lines instead of pushing the table past its card at 1440 px */
+.gp-td-act-wrap { white-space: normal; min-width: 15.5rem; }
+.gp-td-act-wrap > .btn, .gp-td-act-wrap > form { margin: .125rem 0; }
+/* Sortable column headers (Metis th.sortable): the header is a link, an arrow shows the order; aria-sort on the th says it. */
+th.sortable .gp-sort { display: inline-flex; align-items: center; gap: .375rem; color: inherit; text-decoration: none; }
+th.sortable .gp-sort:hover { color: var(--bs-primary); }
+th.sortable .gp-sort-ind i { margin: 0; font-size: .75rem; opacity: .45; }
+th[aria-sort] .gp-sort { color: var(--bs-emphasis-color); }
+th[aria-sort] .gp-sort-ind i { opacity: 1; }
+.gp-rsort { margin-bottom: .75rem; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 
-.gp-rows { @apply space-y-2; }
-.gp-row { @apply rounded-lg border border-line bg-surface p-3; }
-.gp-row-head { @apply flex flex-wrap items-center gap-2 text-xs; }
-.gp-row-main { @apply mt-1 break-all text-sm text-ink; }
-.gp-row-meta { @apply mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-subtle; }
-.gp-detail { @apply mt-2 rounded-lg bg-sunken p-3; }
+.gp-rows > :not([hidden]) ~ :not([hidden]) { margin-top: .5rem; margin-bottom: 0; }
+.gp-row { border: 1px solid var(--bs-border-color); border-radius: var(--border-radius, .5rem); background-color: var(--surface-panel, var(--bs-body-bg)); padding: .75rem 1rem; }
+/* a record list in a card (Change history, Temporary decisions, a visitor's requests, job runs): the Metis flush list, edge to edge,
+ * one line between rows and a hover tint, not a box per row */
+.card-body > .gp-rows { margin-left: calc(-1 * var(--bs-card-spacer-x)); margin-right: calc(-1 * var(--bs-card-spacer-x)); }
+.card-body > .gp-rows:last-child { margin-bottom: calc(-1 * var(--bs-card-spacer-y)); }
+.card-body > .gp-rows > :not([hidden]) ~ :not([hidden]) { margin-top: 0; }
+.card-body > .gp-rows > .gp-row { border: 0; border-top: 1px solid var(--bs-border-color); border-radius: 0; background-color: transparent; padding: .75rem var(--bs-card-spacer-x); }
+.card-body > .gp-rows > .gp-row:first-child { border-top: 0; }
+.card-body > .gp-rows > .gp-row:not(.gp-row-head):hover { background-color: var(--bs-tertiary-bg); }
+.gp-row-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; font-size: .8125rem; }
+.gp-row-main { margin-top: .25rem; word-break: break-all; font-size: .875rem; color: var(--bs-emphasis-color); }
+.gp-row-meta { margin-top: .25rem; display: flex; flex-wrap: wrap; column-gap: .75rem; row-gap: .25rem; font-size: .75rem; color: var(--bs-secondary-color); }
+.gp-detail { margin-top: .5rem; border-radius: var(--border-radius, .5rem); background-color: var(--bs-tertiary-bg); padding: .75rem 1rem; }
+/* The Metis empty state. */
+.gp-empty { padding: 2.5rem 1rem; }
+.gp-empty-icon { display: inline-flex; align-items: center; justify-content: center; width: 3rem; height: 3rem; margin-bottom: .75rem; border-radius: 50%; background-color: var(--bs-tertiary-bg); color: var(--bs-secondary-color); font-size: 1.25rem; }
+.gp-empty-title { font-weight: 600; color: var(--bs-emphasis-color); }
+.gp-empty-text { margin-top: .25rem; font-size: .875rem; color: var(--bs-secondary-color); }
+.gp-empty-act { margin-top: 1rem; }
 /* --- log explorer ---------------------------------------------------
  * One row per request: time, action, request, address, score, HTTP status.
  * Wide screens get a column grid with a header; narrow ones stack the same
  * cells. Numbers are Latin digits and tabular, so columns line up. */
 .gp-latin { font-variant-numeric: tabular-nums lining-nums; }
-.gp-sep { @apply px-1 text-subtle; }
-.gp-more { @apply mt-3 border-t border-line pt-3; }
-.gp-more > summary { @apply mb-3 cursor-pointer text-sm font-bold text-accent; user-select: none; }
-.gp-log-list { @apply overflow-hidden rounded-lg border border-line bg-surface; container-type: inline-size; }
-.gp-log { @apply border-t border-line px-3 py-2 first:border-t-0; }
-.gp-log-line { @apply grid grid-cols-1 items-center gap-x-3 gap-y-1 text-sm; }
-.gp-log-head { @apply border-b border-line bg-sunken px-3 py-2 text-xs font-bold text-muted; }
-/* Stacked rows: the header row stays for screen readers (TB-5) but is not drawn; each cell shows its own label instead. */
-.gp-log-list { position: relative; }
-.gp-log-head { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; border-width: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-/* The column grid needs about 58rem (40rem of fixed tracks, the gaps, room for the request). It switches on by the width of the list
-   itself, not of the screen: at 768 and 1024 px the side menu leaves too little, and the request column fell to 0 px (ui-audit RA-1). */
-@container (min-width: 58rem) {
-	.gp-log-line { grid-template-columns: 4.75rem 9.5rem minmax(0, 1.3fr) minmax(0, 1.2fr) 9rem 4.75rem 3.5rem 6.5rem; gap: 0; align-items: stretch; }
-	.gp-log-head { display: grid; position: static; width: auto; height: auto; margin: 0; padding: 0; border-bottom-width: 1px; overflow: visible; clip: auto; white-space: normal; }
-	.gp-log-actions { justify-content: center; }
-	/* 2026.11.57: a table with gridlines, the same as Live traffic: every cell has its own border and padding; headers are centred. */
-	.gp-log { padding: 0; }
-	.gp-log-line > *, .gp-log-head > span { padding: .4rem .5rem; border-inline-end: 1px solid rgb(var(--gp-grid)); min-width: 0; }
-	.gp-log-line > :last-child, .gp-log-head > span:last-child { border-inline-end: 0; }
-	.gp-log-head > span { text-align: center; align-self: center; }
-	.gp-log-head > span.gp-num { text-align: center; }
-	.gp-log-score, .gp-log-status { justify-content: flex-end; text-align: end; }
-	.gp-log-sub { border-top: 1px solid rgb(var(--gp-grid)); padding: .35rem .5rem; }
-	.gp-log-sub:has(> [role=cell] > .gp-log-detail[hidden]) { display: none; }
-	.gp-log-reasons { margin-top: 0; padding-inline-start: 0; }
-}
-.gp-log-time { @apply font-mono text-xs text-muted; }
-.gp-log-acts { @apply flex flex-wrap items-center gap-1; }
-.gp-log-req { @apply flex min-w-0 items-baseline gap-2 font-mono text-xs; }
+.gp-sep { padding-left: 0.25rem; padding-right: 0.25rem; color: rgb(var(--gp-subtle)); }
+.gp-more { margin-top: .75rem; border-top: 1px solid var(--bs-border-color); padding-top: .75rem; }
+.gp-more > summary { margin-bottom: .75rem; cursor: pointer; font-size: .875rem; font-weight: 600; color: var(--bs-link-color); user-select: none; }
+/* 2026.12.17: the list sits in a Metis table card (.gp-log-card): no border of its own; header row and rows as the Metis .table draws them
+   (body-bg cells, a light uppercase header, horizontal rules only, a hover tint). The columns stay columns at every width: below about
+   58rem (40rem of fixed tracks, the gaps, room for the request) the card scrolls sideways (.gp-log-scroll is a .table-responsive), like
+   every other table of the panel, instead of stacking each row into labelled lines (Metis redo; ui-audit RA-1: the request column never
+   falls to 0 px). */
+.gp-log-scroll { container-type: inline-size; }
+.gp-log-list { position: relative; min-width: 58rem; background-color: var(--bs-body-bg); }
+.gp-log-card-head, .gp-log-card-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.gp-log-card .gp-logs-nav { margin: 0; }
+.gp-log { border-top: 1px solid var(--bs-border-color); }
+.gp-log:hover { background-color: rgba(var(--bs-emphasis-color-rgb), .035); }
+.gp-log:first-child { border-top-width: 0px; border-top-style: solid; }
+.gp-log-line { display: grid; grid-template-columns: 5.75rem 9.5rem minmax(0, 1.3fr) minmax(0, 1.2fr) 9rem 4.75rem 3.5rem 7rem; gap: 0; align-items: center; font-size: 0.875rem; line-height: 1.25rem; }
+.gp-log-head { border-bottom: 1px solid var(--bs-border-color); font-size: .75rem; line-height: 1rem; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--bs-secondary-color); }
+.gp-log-line > *, .gp-log-head > span { padding: .625rem .5rem; min-width: 0; }
+.gp-log-line > :first-child, .gp-log-head > span:first-child { padding-inline-start: 1rem; }
+.gp-log-line > :last-child, .gp-log-head > span:last-child { padding-inline-end: 1rem; }
+.gp-log-head > span { text-align: start; align-self: center; }
+.gp-log-head > span.gp-num { text-align: end; }
+.gp-log-score, .gp-log-status { justify-content: flex-end; text-align: end; }
+.gp-log-sub { padding: 0 1rem .625rem 5.75rem; }
+.gp-log-sub:has(> [role=cell] > .gp-log-detail[hidden]) { display: none; }
+/* An open Details panel stays readable while the table is scrolled sideways: as wide as the card's visible box, pinned to its left edge. */
+.gp-log-sub-detail { position: sticky; left: 0; width: 100cqi; padding-inline-start: 1rem; }
+.gp-log-time { font-family: var(--gp-font-mono); font-size: 0.75rem; line-height: 1rem; color: rgb(var(--gp-muted)); }
+.gp-log-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
+.gp-log-req { display: flex; min-width: 0px; align-items: baseline; gap: 0.5rem; font-family: var(--gp-font-mono); font-size: 0.75rem; line-height: 1rem; }
 /* Route / query (2026.11.57): one line, cut with an ellipsis; the full value is the title, and a tap (the button) shows it whole. */
-.gp-log-rq { @apply min-w-0 font-mono text-xs; }
+.gp-log-rq { min-width: 0px; font-family: var(--gp-font-mono); font-size: 0.75rem; line-height: 1rem; }
 /* 2026.12.01: the column's content starts at the top of its cell (the label, then the value; a tap target keeps its height below the text). */
 .gp-log-rq { display: flex; align-items: flex-start; align-content: flex-start; gap: .25rem; }
-.gp-log-rq > .gp-log-lbl { flex: none; }
 .gp-log-rq > .gp-rq, .gp-log-rq > .gp-log-none { flex: 1 1 auto; min-width: 0; }
 .gp-rq { display: block; width: 100%; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none; border: 0; padding: 0;
-	font: inherit; color: inherit; text-align: start; cursor: pointer; @apply rounded-sm; }
+	font: inherit; color: inherit; text-align: start; cursor: pointer; border-radius: 0.125rem; }
 .gp-rq:hover { text-decoration: underline dotted; }
 .gp-rq[aria-expanded="true"] { white-space: normal; overflow-wrap: anywhere; }
-.gp-rq-main { @apply text-ink; }
-.gp-rq-rest { @apply text-subtle; }
-.gp-live-rq { @apply font-mono text-xs; }
-.gp-log-method { @apply shrink-0 font-bold text-muted; }
-.gp-log-path { @apply min-w-0 break-all text-ink; }
-.gp-log-ip { @apply font-mono text-xs text-ink; }
-.gp-log-score { @apply flex items-center gap-1 text-xs; }
-.gp-log-base { @apply text-subtle; }
-.gp-log-status, .gp-log-none { @apply text-xs text-subtle; }
-.gp-log-actions { @apply flex flex-wrap gap-1; }
-.gp-log-reasons { @apply mt-1 flex flex-wrap gap-1 md:ps-[5.75rem]; }
-/* The column label inside a cell: shown only while the cells are stacked (the header row is shown on wide lists instead; TB-3). */
-.gp-log-lbl { @apply me-1 text-[11px] font-bold text-muted; }
-@container (min-width: 58rem) { .gp-log-lbl { display: none; } }
+.gp-rq-main { color: rgb(var(--gp-ink)); }
+.gp-rq-rest { color: rgb(var(--gp-subtle)); }
+.gp-live-rq { font-family: var(--gp-font-mono); font-size: 0.75rem; line-height: 1rem; }
+.gp-log-method { flex-shrink: 0; font-weight: 700; color: rgb(var(--gp-muted)); }
+.gp-log-path { min-width: 0px; word-break: break-all; color: rgb(var(--gp-ink)); }
+.gp-log-ip { font-family: var(--gp-font-mono); font-size: 0.75rem; line-height: 1rem; color: rgb(var(--gp-ink)); }
+.gp-log-score { display: flex; align-items: center; gap: 0.25rem; font-size: 0.75rem; line-height: 1rem; }
+.gp-log-base { color: rgb(var(--gp-subtle)); }
+.gp-log-status, .gp-log-none { font-size: 0.75rem; line-height: 1rem; color: rgb(var(--gp-subtle)); }
+.gp-log-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.25rem; }
+.gp-log-reasons { margin-top: 0.25rem; display: flex; flex-wrap: wrap; gap: 0.25rem; padding-inline-start: 5.75rem; }
 .gp-log-detail-page { margin-top: 0; }
 /* Detail panel of one log entry: a property list per section. Each row is
  * "label (with the raw log key) | value"; the label column is fixed so values
  * line up and it is always clear which value belongs to which field. Values
  * wrap anywhere (URLs and user agents have no spaces) and keep the layout. */
-.gp-log-detail { @apply mt-2 grid gap-3 lg:grid-cols-2; }
+.gp-log-detail { margin-top: 0.5rem; display: grid; gap: 0.75rem; }
+@media (min-width: 1024px) { .gp-log-detail { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .gp-log-detail[hidden] { display: none; }
-.gp-log-sec { @apply min-w-0 rounded-lg border border-line bg-sunken px-3 py-2; }
-.gp-log-sec-wide { @apply lg:col-span-2; }
-.gp-log-sec-title { @apply border-b border-line pb-2 pt-1 text-[11px] font-bold uppercase tracking-wide text-muted; }
-.gp-props { @apply m-0; }
-.gp-prop { @apply grid grid-cols-1 gap-x-4 gap-y-1 border-b border-line py-2 last:border-b-0
-	sm:grid-cols-[minmax(9rem,14rem)_minmax(0,1fr)]; }
-.gp-prop-name { @apply flex flex-wrap items-baseline gap-x-2 text-xs font-bold text-muted; }
-.gp-prop-key { @apply rounded bg-surface px-1 font-mono text-[10px] font-normal text-subtle; }
-.gp-prop-val { @apply m-0 flex min-w-0 flex-wrap items-start gap-1 font-mono text-xs leading-relaxed text-ink; }
-.gp-prop-text { @apply min-w-0 whitespace-pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
-.gp-prop-empty { @apply text-subtle; }
-.gp-prop-more { @apply min-w-0; }
-.gp-prop-more > summary { @apply cursor-pointer; list-style: none; overflow-wrap: anywhere; }
+.gp-log-sec { min-width: 0px; border-radius: 0.5rem; border-width: 1px; border-color: rgb(var(--gp-line)); background-color: rgb(var(--gp-sunken)); padding-left: 0.75rem; padding-right: 0.75rem; padding-top: 0.5rem; padding-bottom: 0.5rem; border-style: solid; }
+@media (min-width: 1024px) { .gp-log-sec-wide { grid-column: span 2 / span 2; } }
+.gp-log-sec-title { border-bottom-width: 1px; border-color: rgb(var(--gp-line)); padding-bottom: 0.5rem; padding-top: 0.25rem; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.025em; color: rgb(var(--gp-muted)); border-bottom-style: solid; }
+.gp-props { margin: 0px; }
+.gp-prop { display: grid; grid-template-columns: repeat(1, minmax(0, 1fr)); -moz-column-gap: 1rem; column-gap: 1rem; row-gap: 0.25rem; border-bottom-width: 1px; border-color: rgb(var(--gp-line)); padding-top: 0.5rem; padding-bottom: 0.5rem; border-bottom-style: solid; }
+.gp-prop:last-child { border-bottom-width: 0px; border-bottom-style: solid; }
+@media (min-width: 640px) { .gp-prop { grid-template-columns: minmax(9rem,14rem) minmax(0,1fr); } }
+.gp-prop-name { display: flex; flex-wrap: wrap; align-items: baseline; -moz-column-gap: 0.5rem; column-gap: 0.5rem; font-size: 0.75rem; line-height: 1rem; font-weight: 700; color: rgb(var(--gp-muted)); }
+.gp-prop-key { border-radius: 0.25rem; background-color: rgb(var(--gp-surface)); padding-left: 0.25rem; padding-right: 0.25rem; font-family: var(--gp-font-mono); font-size: 10px; font-weight: 400; color: rgb(var(--gp-subtle)); }
+.gp-prop-val { margin: 0px; display: flex; min-width: 0px; flex-wrap: wrap; align-items: flex-start; gap: 0.25rem; font-family: var(--gp-font-mono); font-size: 0.75rem; line-height: 1rem; line-height: 1.625; color: rgb(var(--gp-ink)); }
+.gp-prop-text { min-width: 0px; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+.gp-prop-empty { color: rgb(var(--gp-subtle)); }
+.gp-prop-more { min-width: 0px; }
+.gp-prop-more > summary { cursor: pointer; list-style: none; overflow-wrap: anywhere; }
 .gp-prop-more > summary::-webkit-details-marker { display: none; }
 .gp-prop-more[open] .gp-prop-preview { display: none; }
-.gp-prop-toggle { @apply ms-2 whitespace-nowrap font-sans text-[11px] font-bold text-accent underline; }
-.gp-prop-more[open] > summary { @apply mb-1; }
-.gp-params { @apply mt-1 w-full border-collapse text-xs; }
-.gp-params th { @apply w-px whitespace-nowrap border-t border-line py-1 pe-3 text-start align-top font-bold text-muted; }
-.gp-params td { @apply min-w-0 border-t border-line py-1 align-top; overflow-wrap: anywhere; }
-.gp-dl { @apply grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[11px]; }
-.gp-dl dt { @apply text-subtle; }
-.gp-dl dd { @apply m-0 break-all font-mono text-ink; }
+.gp-prop-toggle { margin-inline-start: 0.5rem; white-space: nowrap; font-family: var(--bs-body-font-family); font-size: 11px; font-weight: 700; color: rgb(var(--gp-accent)); text-decoration-line: underline; }
+.gp-prop-more[open] > summary { margin-bottom: 0.25rem; }
+.gp-params { margin-top: 0.25rem; width: 100%; border-collapse: collapse; font-size: 0.75rem; line-height: 1rem; }
+.gp-params th { width: 1px; white-space: nowrap; border-top-width: 1px; border-color: rgb(var(--gp-line)); padding-top: 0.25rem; padding-bottom: 0.25rem; padding-inline-end: 0.75rem; text-align: start; vertical-align: top; font-weight: 700; color: rgb(var(--gp-muted)); border-top-style: solid; }
+.gp-params td { min-width: 0px; border-top-width: 1px; border-color: rgb(var(--gp-line)); padding-top: 0.25rem; padding-bottom: 0.25rem; vertical-align: top; border-top-style: solid; overflow-wrap: anywhere; }
+.gp-dl { display: grid; grid-template-columns: auto 1fr; -moz-column-gap: 0.75rem; column-gap: 0.75rem; row-gap: 0.25rem; font-size: 11px; }
+.gp-dl dt { color: rgb(var(--gp-subtle)); }
+.gp-dl dd { margin: 0px; word-break: break-all; font-family: var(--gp-font-mono); color: rgb(var(--gp-ink)); }
 
 /* --- settings ------------------------------------------------------ */
-.gp-toc { @apply flex flex-wrap gap-2 text-xs; }
-.gp-toc a { @apply rounded-md border border-line bg-surface px-2 py-1 text-muted no-underline hover:bg-sunken hover:text-ink; }
-.gp-link { @apply font-bold text-accent underline; }
-.gp-set-grid { @apply grid gap-x-4 gap-y-5 sm:grid-cols-2 lg:grid-cols-3; }
-.gp-set { @apply flex min-w-0 flex-col gap-1.5; }
-.gp-set-wide { @apply sm:col-span-2 lg:col-span-3; }
-.gp-set-label { @apply text-sm font-bold text-ink; }
-.gp-set-meta { @apply flex flex-wrap items-center gap-2 text-[11px] text-subtle; }
-.gp-set-invalid .gp-input, .gp-set-invalid .gp-textarea, .gp-set-invalid .gp-check { @apply border-bad-fg; }
-.gp-savebar { @apply sticky bottom-16 z-20 flex flex-wrap items-center gap-3 rounded-xl border border-line
-	bg-surface/95 p-3 shadow-sm backdrop-blur lg:bottom-3; }
+.gp-toc { display: flex; flex-wrap: wrap; gap: 0.5rem; font-size: 0.75rem; line-height: 1rem; }
+.gp-toc a { border-radius: 0.375rem; border-width: 1px; border-color: rgb(var(--gp-line)); background-color: rgb(var(--gp-surface)); padding-left: 0.5rem; padding-right: 0.5rem; padding-top: 0.25rem; padding-bottom: 0.25rem; color: rgb(var(--gp-muted)); text-decoration-line: none; border-style: solid; }
+.gp-toc a:hover { background-color: rgb(var(--gp-sunken)); color: rgb(var(--gp-ink)); }
+.gp-link { font-weight: 700; color: rgb(var(--gp-accent)); text-decoration-line: underline; }
+.gp-set-grid { display: grid; -moz-column-gap: 1rem; column-gap: 1rem; row-gap: 1.25rem; }
+@media (min-width: 640px) { .gp-set-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1024px) { .gp-set-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.gp-set { display: flex; min-width: 0px; flex-direction: column; gap: 0.375rem; }
+@media (min-width: 640px) { .gp-set-wide { grid-column: span 2 / span 2; } }
+@media (min-width: 1024px) { .gp-set-wide { grid-column: span 3 / span 3; } }
+.gp-set-label { font-size: 0.875rem; line-height: 1.25rem; font-weight: 600; color: var(--bs-emphasis-color); }
+.gp-set-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; font-size: .75rem; color: var(--bs-secondary-color); }
+.gp-set-invalid .gp-input, .gp-set-invalid .gp-textarea, .gp-set-invalid .gp-check { border-color: var(--bs-form-invalid-border-color); }
+/* The Save bar: a Metis card footer that stays at the bottom of the screen while the form is longer than the screen. */
+.gp-savebar { position: sticky; bottom: .75rem; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding: .75rem 1rem; border: 1px solid var(--bs-border-color); border-radius: var(--bs-border-radius-lg); background-color: var(--bs-card-bg, var(--bs-body-bg)); box-shadow: 0 -2px 12px rgba(0, 0, 0, .06), 0 1px 2px rgba(0, 0, 0, .04); }
 [id^="set-"] { scroll-margin-top: 5rem; }
 
 /* --- config file editor ---------------------------------------------
  * A transparent textarea over a highlighted <pre> with the same metrics.
  * Without JavaScript (.gp-editor-on missing) it is a plain textarea. */
-.gp-editor { @apply relative overflow-hidden rounded-lg border border-field bg-surface; }
-.gp-editor-hl, .gp-editor-input { @apply m-0 block w-full border-0 p-3 font-mono text-xs;
+.gp-editor { position: relative; overflow: hidden; border-radius: 0.5rem; border-width: 1px; border-color: rgb(var(--gp-field)); background-color: rgb(var(--gp-surface)); border-style: solid; }
+.gp-editor-hl, .gp-editor-input { margin: 0px; display: block; width: 100%; border-width: 0px; padding: 0.75rem; font-family: var(--gp-font-mono); font-size: 0.75rem; line-height: 1rem; border-style: solid;
 	line-height: 1.6; tab-size: 4; white-space: pre; overflow: auto; min-height: 24rem; }
-.gp-editor-hl { @apply pointer-events-none absolute inset-0 hidden text-ink; }
-.gp-editor-input { @apply relative bg-transparent text-ink outline-none; resize: vertical; }
+.gp-editor-hl { pointer-events: none; position: absolute; inset: 0px; display: none; color: rgb(var(--gp-ink)); }
+.gp-editor-input { position: relative; background-color: transparent; color: rgb(var(--gp-ink)); outline: 2px solid transparent; outline-offset: 2px; resize: vertical; }
 .gp-editor:focus-within { outline: 2px solid rgb(var(--gp-accent)); outline-offset: 2px; }
-.gp-editor-on .gp-editor-hl { @apply block; }
+.gp-editor-on .gp-editor-hl { display: block; }
 .gp-editor-on .gp-editor-input { color: transparent; caret-color: rgb(var(--gp-ink)); }
 .gp-editor-on .gp-editor-input::selection { color: transparent; background: rgb(var(--gp-accent) / 0.3); }
 .gp-j-key { color: rgb(var(--gp-info-fg)); }
@@ -576,57 +601,49 @@ th[aria-sort] .gp-sort { @apply text-ink; }
 .gp-j-lit { color: rgb(var(--gp-bad-fg)); font-weight: 700; }
 .gp-j-pun { color: rgb(var(--gp-muted)); }
 .gp-editor-ok { color: rgb(var(--gp-ok-fg)); }
-.gp-errlist { @apply m-0 space-y-2 p-0 text-sm; list-style: none; }
-.gp-errlist li { @apply flex flex-wrap items-baseline gap-2; }
-.gp-errlist a { @apply font-bold text-bad-fg underline; }
+.gp-errlist { margin: 0px; padding: 0px; font-size: 0.875rem; line-height: 1.25rem; list-style: none; }
+.gp-errlist > :not([hidden]) ~ :not([hidden]) { margin-top: 0.5rem; margin-bottom: 0; }
+.gp-errlist li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem; }
+.gp-errlist a { font-weight: 700; color: rgb(var(--gp-bad-fg)); text-decoration-line: underline; }
 
 /* --- flash --------------------------------------------------------- */
-.gp-flash { @apply rounded-lg border px-4 py-3 text-sm; }
-.gp-flash-ok { @apply border-ok-line bg-ok-bg text-ok-fg; }
-.gp-flash-error { @apply border-bad-line bg-bad-bg text-bad-fg; }
-.gp-flash-warn { @apply border-warn-line bg-warn-bg text-warn-fg; }
 
-.gp-note { @apply rounded-lg border border-line bg-sunken px-3 py-2
-	text-[11px] leading-relaxed text-muted; }
-.gp-note-strong { @apply border-warn-line bg-warn-bg text-warn-fg; }
 
 /* --- kill switch: the single most important control here ----------- */
-.gp-kill { @apply rounded-xl border-2 p-4; }
-.gp-kill-armed { @apply border-ok-line bg-ok-bg text-ok-fg; }
-.gp-kill-stopped { @apply border-danger bg-bad-bg text-bad-fg; }
-.gp-kill-title { @apply flex items-center gap-2 text-sm font-bold; }
+.gp-kill { border-radius: 0.75rem; border-width: 2px; padding: 1rem; border-style: solid; }
+.gp-kill-armed { border-color: rgb(var(--gp-ok-line)); background-color: rgb(var(--gp-ok-bg)); color: rgb(var(--gp-ok-fg)); }
+.gp-kill-stopped { border-color: rgb(var(--gp-danger)); background-color: rgb(var(--gp-bad-bg)); color: rgb(var(--gp-bad-fg)); }
+.gp-kill-title { display: flex; align-items: center; gap: 0.5rem; font-size: 0.875rem; line-height: 1.25rem; font-weight: 700; }
 /* Text inside the kill-switch box takes the box's own colour, which is the one
  * guaranteed to be readable on its background in both themes. */
 .gp-kill .gp-card-title, .gp-kill .gp-card-sub, .gp-kill .gp-help { color: inherit; }
-.gp-pulse { @apply inline-block h-2.5 w-2.5 rounded-full; }
-.gp-pulse-ok { @apply bg-chart-ok; animation: gp-pulse 2.4s ease-in-out infinite; }
-.gp-pulse-bad { @apply bg-chart-bad; animation: gp-pulse 1.2s ease-in-out infinite; }
+.gp-pulse { display: inline-block; height: 0.625rem; width: 0.625rem; border-radius: 9999px; }
+.gp-pulse-ok { background-color: rgb(var(--gp-chart-ok)); animation: gp-pulse 2.4s ease-in-out infinite; }
+.gp-pulse-bad { background-color: rgb(var(--gp-chart-bad)); animation: gp-pulse 1.2s ease-in-out infinite; }
 
 /* --- login --------------------------------------------------------- */
-.gp-login { @apply flex min-h-[70vh] w-full flex-col items-center justify-center; }
-.gp-login-card { @apply w-full max-w-sm rounded-2xl border border-line bg-surface
-	p-6 shadow-lg; }
-.gp-login-brand { @apply mb-6 flex flex-col items-center gap-1 text-center; }
-.gp-login-msg { @apply mb-4 w-full; }
-.gp-login-brand strong { @apply text-base font-bold text-ink; }
-.gp-login-brand small { @apply text-xs text-subtle; }
+/* The sign-in page and the error pages are the Metis auth-* and error-* pages; the brand mark is the panel's shield. */
+.auth-brand .gp-brand-mark { width: 1.75rem; height: 1.75rem; font-size: .9375rem; }
+.gp-login-msg { margin-bottom: 1rem; }
+.auth-form.gp-form > :not([hidden]) ~ :not([hidden]) { margin-top: 1rem; }
+.auth-points strong { font-weight: 600; color: var(--ink-primary, var(--bs-emphasis-color)); }
 
 /* --- charts (inline SVG generated in PHP) -------------------------- */
-.gp-chart { @apply w-full overflow-hidden; }
-.gp-chart svg { @apply block h-auto w-full; }
+.gp-chart { width: 100%; overflow: hidden; }
+.gp-chart svg { display: block; height: auto; width: 100%; }
 .gp-chart-axis { stroke: rgb(var(--gp-field)); stroke-width: 1; }
 .gp-chart-label { fill: rgb(var(--gp-subtle)); font-size: 9px; text-anchor: middle; }
-.gp-legend { @apply mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-subtle; }
-.gp-legend-dot { @apply inline-block h-2 w-2 rounded-sm align-middle; }
+.gp-legend { margin-top: 0.5rem; display: flex; flex-wrap: wrap; -moz-column-gap: 0.75rem; column-gap: 0.75rem; row-gap: 0.25rem; font-size: 11px; color: rgb(var(--gp-subtle)); }
+.gp-legend-dot { display: inline-block; height: 0.5rem; width: 0.5rem; border-radius: 0.125rem; vertical-align: middle; }
 
-.gp-bar-track { @apply h-2 w-full overflow-hidden rounded bg-sunken; }
-.gp-bar-fill { @apply h-full rounded bg-chart-ok transition-[width] duration-500; }
-.gp-bar-fill-warn { @apply bg-chart-warn; }
-.gp-bar-fill-bad { @apply bg-chart-bad; }
+.gp-bar-track { height: 0.5rem; width: 100%; overflow: hidden; border-radius: 0.25rem; background-color: rgb(var(--gp-sunken)); }
+.gp-bar-fill { height: 100%; border-radius: 0.25rem; background-color: rgb(var(--gp-chart-ok)); transition-property: width; transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1); transition-duration: 500ms; }
+.gp-bar-fill-warn { background-color: rgb(var(--gp-chart-warn)); }
+.gp-bar-fill-bad { background-color: rgb(var(--gp-chart-bad)); }
 
-.gp-mono { @apply font-mono text-xs; }
+.gp-mono { font-family: var(--gp-font-mono); font-size: 0.75rem; line-height: 1rem; }
 .gp-ltr { direction: ltr; text-align: start; }
-.gp-truncate { @apply block max-w-full truncate; }
+.gp-truncate { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 @keyframes gp-pulse {
 	0%, 100% { opacity: 1; transform: scale(1); }
@@ -636,111 +653,122 @@ th[aria-sort] .gp-sort { @apply text-ink; }
 /* --- wide layout: card grids ----------------------------------------
  * One column on a phone, two from 1024 px, three from 1500 px. .gp-span-all
  * keeps a card (an alert, a table, a form) on the full row. */
-.gp-cardgrid { @apply grid gap-5 lg:grid-cols-2; }
+.gp-cardgrid { display: grid; gap: 1.25rem; }
+@media (min-width: 1024px) { .gp-cardgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 1500px) { .gp-cardgrid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.gp-cardgrid > * { @apply min-w-0; }
+.gp-cardgrid > * { min-width: 0px; }
 .gp-span-all { grid-column: 1 / -1; }
 
 /* --- tabs ------------------------------------------------------------
  * Without JavaScript every panel is shown, stacked, and the tab strip is
  * hidden. The script adds .gp-tabs-on, builds the keyboard behaviour and hides
  * the inactive panels. */
-.gp-tablist { @apply hidden flex-wrap gap-1 border-b border-line; }
-.gp-tabs-on > .gp-tablist { @apply flex; }
-.gp-tab { @apply -mb-px inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-t-lg border
-	border-transparent bg-transparent px-4 py-2 text-sm text-muted transition-colors hover:text-ink; }
-.gp-tab[aria-selected="true"] { @apply border-line border-b-surface bg-surface font-bold text-ink; }
-.gp-tab-badge { @apply inline-flex min-w-[20px] items-center justify-center rounded-full bg-danger px-1.5 py-0.5
-	text-[11px] font-bold leading-none text-on-danger; }
-.gp-tabpanel { @apply space-y-4 pt-4; }
-.gp-tabs:not(.gp-tabs-on) > .gp-tabpanel + .gp-tabpanel { @apply mt-4 border-t border-line; }
-.gp-tabpanel-title { @apply text-sm font-bold text-ink; }
-.gp-tabs-on .gp-tabpanel-title { @apply sr-only; }
+.gp-tablist { display: none; flex-wrap: wrap; gap: 0.25rem; }
+.gp-tabs-on > .gp-tablist { display: flex; }
+.gp-tab { display: inline-flex; min-height: 2.5rem; cursor: pointer; align-items: center; gap: 0.5rem; font-size: 0.875rem; font-weight: 500; transition: none; }
+.gp-tab[aria-selected="true"] { font-weight: 600; }
+.gp-tab-badge { display: inline-flex; min-width: 20px; align-items: center; justify-content: center; border-radius: 9999px; background-color: rgb(var(--gp-danger)); padding-left: 0.375rem; padding-right: 0.375rem; padding-top: 0.125rem; padding-bottom: 0.125rem; font-size: 11px; font-weight: 700; line-height: 1; color: rgb(var(--gp-on-danger)); }
+.gp-tabpanel { padding-top: 1rem; }
+.gp-tabpanel > :not([hidden]) ~ :not([hidden]) { margin-top: 1rem; margin-bottom: 0; }
+.gp-tabs:not(.gp-tabs-on) > .gp-tabpanel + .gp-tabpanel { margin-top: 1rem; border-top-width: 1px; border-color: rgb(var(--gp-line)); border-top-style: solid; }
+.gp-tabpanel-title { font-size: 0.875rem; line-height: 1.25rem; font-weight: 700; color: rgb(var(--gp-ink)); }
+.gp-tabs-on .gp-tabpanel-title { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border-width: 0; border-style: solid; }
 
 /* --- help tooltips ---------------------------------------------------- */
-.gp-tip { @apply relative inline-flex align-middle; }
+.gp-tip { position: relative; display: inline-flex; vertical-align: middle; }
 /* The 20 px circle keeps its look; an invisible ring around it makes the target 24 px (WCAG 2.5.8, ui-audit RA-11), larger on a phone. */
 .gp-tip-btn { position: relative; }
 .gp-tip-btn::after { content: ''; position: absolute; inset: -3px; }
-.gp-tip-btn { @apply ms-1 inline-flex h-5 w-5 cursor-help items-center justify-center rounded-full border
-	border-field bg-sunken p-0 text-[11px] font-bold leading-none text-muted hover:text-ink; }
-.gp-tip-box { @apply fixed z-50 hidden w-72 max-w-[calc(100vw-16px)] rounded-lg
-	border border-field bg-surface p-3 text-left text-[12px] font-normal leading-relaxed text-ink shadow-lg; }
+.gp-tip-btn { margin-inline-start: 0.25rem; display: inline-flex; height: 1.25rem; width: 1.25rem; cursor: help; align-items: center; justify-content: center; border-radius: 9999px; border-width: 1px; border-color: rgb(var(--gp-field)); background-color: rgb(var(--gp-sunken)); padding: 0px; font-size: 11px; font-weight: 700; line-height: 1; color: rgb(var(--gp-muted)); border-style: solid; }
+.gp-tip-btn:hover { color: rgb(var(--gp-ink)); }
+.gp-tip-box { position: fixed; z-index: 50; display: none; width: 18rem; max-width: calc(100vw - 16px); border-radius: 0.5rem; border-width: 1px; border-color: rgb(var(--gp-field)); background-color: rgb(var(--gp-surface)); padding: 0.75rem; text-align: left; font-size: 12px; font-weight: 400; line-height: 1.625; color: rgb(var(--gp-ink)); box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1); border-style: solid; }
 html[dir="rtl"] .gp-tip-box { text-align: right; }
-.gp-tip:hover .gp-tip-box, .gp-tip:focus-within .gp-tip-box, .gp-tip.gp-open .gp-tip-box { @apply block; }
-.gp-tip.gp-esc .gp-tip-box { @apply hidden; }
-.gp-tip-box b { @apply block text-[11px] uppercase tracking-wide text-subtle; }
+.gp-tip:hover .gp-tip-box, .gp-tip:focus-within .gp-tip-box, .gp-tip.gp-open .gp-tip-box { display: block; }
+.gp-tip.gp-esc .gp-tip-box { display: none; }
+.gp-tip-box b { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 0.025em; color: rgb(var(--gp-subtle)); }
 
 /* --- include / exclude filters ----------------------------------------- */
-.gp-op { @apply h-11 min-h-[44px] w-full text-xs; }
-.gp-fgroup { @apply grid grid-cols-1 items-start gap-2 sm:grid-cols-[minmax(0,9.5rem)_minmax(0,1fr)]; }
-.gp-fgroup .gp-input { @apply h-11 box-border; }
-.gp-chips { @apply m-0 flex flex-wrap gap-2 p-0; list-style: none; }
-.gp-chip { @apply inline-flex max-w-full items-center gap-1.5 rounded-full border border-line bg-sunken py-1 ps-3 pe-1 text-xs; }
-.gp-chip-not { @apply border-warn-line bg-warn-bg text-warn-fg; }
-.gp-chip-k { @apply font-bold; }
-.gp-chip-op { @apply text-subtle; }
-.gp-chip-not .gp-chip-op { @apply font-bold text-warn-fg; }
-.gp-chip-v { @apply truncate; }
-.gp-chip-x { @apply inline-flex h-7 w-7 items-center justify-center rounded-full text-base leading-none text-muted no-underline hover:bg-surface hover:text-ink; }
+.gp-op { width: 100%; font-size: 0.75rem; line-height: 1.3125rem; }   /* the 21 px line of a 14 px field: as high as the value next to it */
+.gp-fgroup { display: grid; grid-template-columns: repeat(1, minmax(0, 1fr)); align-items: flex-start; gap: 0.5rem; }
+@media (min-width: 640px) { .gp-fgroup { grid-template-columns: minmax(0,9.5rem) minmax(0,1fr); } }
+.gp-fgroup .gp-input { box-sizing: border-box; }
+/* The Add entry box of an IP list (Entries tab): the address box takes the row and the button keeps its own width. In 2026.12.16
+ * the box sat in the 9.5rem first column of .gp-fgroup and the button stretched across the card, so an IPv6 network did not fit. */
+.gp-fgroup.gp-entry-add { display: flex; flex-wrap: wrap; align-items: center; }
+.gp-entry-add .gp-input { flex: 1 1 18rem; min-width: 0; }
+.gp-entry-add .gp-btn { flex: none; }
+.gp-chips { margin: 0px; display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0px; list-style: none; }
+.gp-chip { display: inline-flex; max-width: 100%; align-items: center; gap: 0.375rem; border-radius: var(--bs-border-radius-pill); border: 1px solid var(--bs-primary-border-subtle); background-color: var(--bs-primary-bg-subtle); color: var(--bs-primary-text-emphasis); padding: .125rem .125rem .125rem .625rem; font-size: 0.75rem; line-height: 1rem; }
+.gp-chip-not { border-color: rgb(var(--gp-warn-line)); background-color: rgb(var(--gp-warn-bg)); color: rgb(var(--gp-warn-fg)); }
+.gp-chip-k { font-weight: 700; }
+.gp-chip-op { color: var(--bs-secondary-color); }
+.gp-chip-not .gp-chip-op { font-weight: 700; color: rgb(var(--gp-warn-fg)); }
+.gp-chip-v { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gp-chip-x { display: inline-flex; height: 1.5rem; width: 1.5rem; align-items: center; justify-content: center; border-radius: 50%; font-size: 1rem; line-height: 1; color: inherit; text-decoration-line: none; }
+.gp-chip-x:hover { background-color: var(--bs-body-bg); color: var(--bs-body-color); }
 
 /* Long unbroken values (JSON in the audit trail, a UA, a path) wrap inside their row
  * instead of widening the page. */
-.gp-row, .gp-row-meta, .gp-row-head { @apply min-w-0; }
+.gp-row, .gp-row-meta, .gp-row-head { min-width: 0px; }
 .gp-row code, .gp-row .gp-mono { overflow-wrap: anywhere; max-width: 100%; }
 
 /* --- dashboard: alerts, KPI grid, details ------------------------------ */
-.gp-alert-list { @apply m-0 flex flex-col gap-2 p-0; list-style: none; }
-.gp-alert { @apply flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-sm; }
-.gp-alert-critical { @apply border-bad-line bg-bad-bg; }
-.gp-alert-warning { @apply border-warn-line bg-warn-bg; }
-.gp-alert-text { @apply min-w-0 flex-1 break-words; }
-.gp-grid-kpi { @apply grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 2xl:grid-cols-9; }
-.gp-pre { @apply overflow-x-auto whitespace-pre-wrap break-all rounded-lg bg-sunken p-3 text-xs; }
-.gp-details > summary { @apply text-base; }
+.gp-alert-list { margin: 0; padding: 0; }
+.gp-alert { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; font-size: .875rem; }
+.gp-alert-icon { flex: none; font-size: 1rem; }
+.gp-alert-text { min-width: 0; flex: 1 1 18rem; overflow-wrap: break-word; color: var(--bs-body-color); }
+.gp-grid-kpi { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+@media (min-width: 640px) { .gp-grid-kpi { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1024px) { .gp-grid-kpi { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@media (min-width: 1536px) { .gp-grid-kpi { grid-template-columns: repeat(9, minmax(0, 1fr)); } }
+.gp-pre { overflow-x: auto; white-space: pre-wrap; word-break: break-all; border-radius: 0.5rem; background-color: rgb(var(--gp-sunken)); padding: 0.75rem; font-size: 0.75rem; line-height: 1rem; }
+.gp-details > summary { font-size: 1rem; line-height: 1.5rem; }
 
 /* --- messages in context --- */
 .gp-msg { scroll-margin-top: 5rem; }
 .gp-msg:focus { outline: 2px solid rgb(var(--gp-brand)); outline-offset: 2px; }
-.gp-msg .gp-flash { @apply mt-3; }
+.gp-msg .gp-flash { margin-top: 0.75rem; }
 
 /* --- multi-select (replaces <datalist>; the text input stays and is what the form submits) --- */
-.gp-ms { @apply relative min-w-0; }
-.gp-ms-toggle { @apply absolute end-1.5 top-1.5 inline-flex h-8 w-8 items-center justify-center rounded-md border border-field bg-surface p-0 text-xs font-bold text-ink hover:bg-sunken; }
-.gp-ms-on > input[type=text] { padding-inline-end: 2.75rem; }
-.gp-ms-panel { @apply absolute start-0 top-full z-30 mt-1 max-h-64 w-full min-w-[12rem] overflow-auto rounded-lg border border-field bg-surface p-1 shadow-lg; }
+.gp-ms { position: relative; min-width: 0px; }
+/* the value picker's button sits inside the text box, at its end, like the caret of a Metis select (it grew out of the compact filter box) */
+.gp-ms-toggle { position: absolute; inset-inline-end: .25rem; top: 50%; transform: translateY(-50%); display: inline-flex; height: calc(100% - .375rem); width: 1.75rem; align-items: center; justify-content: center; border: 0; border-radius: var(--bs-border-radius-sm); background-color: transparent; padding: 0; font-size: .75rem; line-height: 1; font-weight: 700; color: var(--bs-secondary-color); }
+.gp-ms-toggle:hover { background-color: var(--bs-tertiary-bg); color: var(--bs-emphasis-color); }
+.gp-ms-on > input[type=text] { padding-inline-end: 2.25rem; }
+.gp-ms-panel { position: absolute; inset-inline-start: 0px; top: 100%; z-index: 30; margin-top: 0.25rem; max-height: 16rem; width: 100%; min-width: 12rem; overflow: auto; border-radius: 0.5rem; border-width: 1px; border-color: rgb(var(--gp-field)); background-color: rgb(var(--gp-surface)); padding: 0.25rem; box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1); border-style: solid; }
 .gp-ms-panel[hidden], .gp-ms-toggle[hidden] { display: none; }
-.gp-ms-opt { @apply flex min-h-[40px] cursor-pointer items-center gap-2 rounded-md px-2 text-sm text-ink hover:bg-sunken; }
-.gp-ms-opt input { @apply h-4 w-4; }
+.gp-ms-opt { display: flex; min-height: 40px; cursor: pointer; align-items: center; gap: 0.5rem; border-radius: 0.375rem; padding-left: 0.5rem; padding-right: 0.5rem; font-size: 0.875rem; line-height: 1.25rem; color: rgb(var(--gp-ink)); }
+.gp-ms-opt:hover { background-color: rgb(var(--gp-sunken)); }
+.gp-ms-opt input { height: 1rem; width: 1rem; }
 
 /* --- Live requests ------------------------------------------------------ */
-.gp-fieldset { border: 0; margin: 0; min-width: 0; @apply p-0; }
+.gp-fieldset { border: 0; margin: 0; min-width: 0; padding: 0px; }
 .gp-field[hidden], .gp-live-main [hidden] { display: none; }
-.gp-live-radios { @apply flex flex-wrap gap-2; }
-.gp-live-toggles { @apply flex flex-wrap gap-2; }
-.gp-live-toggle { @apply min-h-[40px] py-1; }
-.gp-live-dot { @apply inline-block h-3 w-3 shrink-0 rounded-full border border-line; }
+.gp-live-radios { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.gp-live-toggles { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.gp-live-toggle { min-height: 40px; padding-top: 0.25rem; padding-bottom: 0.25rem; }
+.gp-live-dot { display: inline-block; height: 0.75rem; width: 0.75rem; flex-shrink: 0; border-radius: 9999px; border-width: 1px; border-color: rgb(var(--gp-line)); border-style: solid; }
 .gp-lc-allowed { background: rgb(var(--gp-chart-ok)); }
 .gp-lc-challenged { background: rgb(var(--gp-chart-warn)); }
 .gp-lc-captcha { background: rgb(var(--gp-chart-info)); }
 .gp-lc-blocked { background: rgb(var(--gp-chart-bad)); }
 .gp-lc-ratelimited { background: rgb(var(--gp-chart-accent)); }
 .gp-lc-monitor { background: rgb(var(--gp-chart-neutral)); }
-.gp-lc-crawler { background: transparent; @apply border-ink; }
-.gp-live-watchbar { @apply flex flex-wrap items-center gap-2 text-xs; }
-.gp-chip-btn { @apply cursor-pointer; }
-.gp-live-strip { @apply grid gap-3 px-3 py-2; container-type: inline-size; }
-.gp-live-stats { @apply flex flex-wrap gap-x-4 gap-y-1; }
-.gp-live-stat { @apply min-w-[3.5rem]; }
-.gp-live-stat-v { @apply text-base font-bold leading-tight text-ink; }
+.gp-lc-crawler { background: transparent; border-color: rgb(var(--gp-ink)); }
+.gp-live-watchbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; font-size: 0.75rem; line-height: 1rem; }
+.gp-chip-btn { cursor: pointer; }
+.gp-live-strip { display: grid; gap: 0.75rem; padding-left: 0.75rem; padding-right: 0.75rem; padding-top: 0.5rem; padding-bottom: 0.5rem; container-type: inline-size; }
+.gp-live-stats { display: flex; flex-wrap: wrap; -moz-column-gap: 1rem; column-gap: 1rem; row-gap: 0.25rem; }
+.gp-live-stat { min-width: 3.5rem; }
+.gp-live-stat-v { font-size: 1rem; line-height: 1.5rem; font-weight: 700; line-height: 1.25; color: rgb(var(--gp-ink)); }
 /* 2026.11.57: the numbers beside the chart on a wide screen, so the table starts higher. */
 @media (min-width: 1100px) { .gp-live-strip { grid-template-columns: minmax(0, 38rem) minmax(0, 1fr); align-items: center; } }
-.gp-live-stat-k { @apply text-[11px] text-muted; }
+.gp-live-stat-k { font-size: 11px; color: rgb(var(--gp-muted)); }
 .gp-live-c-allowed .gp-live-stat-v { color: rgb(var(--gp-ok-fg)); }
 .gp-live-c-challenged .gp-live-stat-v { color: rgb(var(--gp-warn-fg)); }
 .gp-live-c-captcha .gp-live-stat-v { color: rgb(var(--gp-info-fg)); }
 .gp-live-c-blocked .gp-live-stat-v { color: rgb(var(--gp-bad-fg)); }
-.gp-live-chart { @apply min-w-0; }
+.gp-live-chart { min-width: 0px; }
 .gp-live-svg { display: block; max-width: 100%; height: auto; }
 .gp-lb-allowed { fill: rgb(var(--gp-chart-ok)); }
 .gp-lb-challenged { fill: rgb(var(--gp-chart-warn)); }
@@ -750,75 +778,62 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
 .gp-lb-monitor { fill: rgb(var(--gp-chart-neutral)); }
 .gp-lb-axis { stroke: rgb(var(--gp-line)); stroke-width: 1; }
 .gp-lb-txt { fill: rgb(var(--gp-muted)); font-size: 10px; }
-.gp-live-legend { @apply mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted; }
-.gp-live-legend-i { @apply inline-flex items-center gap-1; }
-.gp-live-main { @apply grid gap-4; grid-template-columns: minmax(0, 1fr); }
+.gp-live-legend { margin-top: 0.25rem; display: flex; flex-wrap: wrap; -moz-column-gap: 0.75rem; column-gap: 0.75rem; row-gap: 0.25rem; font-size: 11px; color: rgb(var(--gp-muted)); }
+.gp-live-legend-i { display: inline-flex; align-items: center; gap: 0.25rem; }
+.gp-live-main { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
 /* 2026.11.57: "Top right now" is a collapsed panel under the table at every width, so the table always has the full width. */
-.gp-live-top > summary { @apply flex cursor-pointer flex-wrap items-baseline justify-start gap-x-3 gap-y-1 text-start; list-style: none; }
+.gp-live-top > summary { display: flex; cursor: pointer; flex-wrap: wrap; align-items: baseline; justify-content: flex-start; -moz-column-gap: 0.75rem; column-gap: 0.75rem; row-gap: 0.25rem; text-align: start; list-style: none; }
 .gp-live-top > summary::-webkit-details-marker { display: none; }
-.gp-live-top > summary::before { content: "\25B8"; @apply text-muted; }
+.gp-live-top > summary::before { content: "\25B8"; color: rgb(var(--gp-muted)); }
 .gp-live-top[open] > summary::before { content: "\25BE"; }
-.gp-live-top > summary .gp-help { @apply font-normal; }
-.gp-live-top > summary .gp-card-title { @apply m-0 inline; }
-.gp-live-toplists { @apply mt-3 grid gap-x-6 gap-y-2; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
+.gp-live-top > summary .gp-help { font-weight: 400; }
+.gp-live-top > summary .gp-card-title { margin: 0px; display: inline; }
+.gp-live-toplists { margin-top: 0.75rem; display: grid; -moz-column-gap: 1.5rem; column-gap: 1.5rem; row-gap: 0.5rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
 /* The controls (2026.11.57): one slim bar (Filters (N), the active filters as chips, the state, Pause / Resume, View settings); the
    filter form and the saved filters open under it. */
-.gp-live-ctl { @apply px-3 py-2; }
-.gp-live-slim { @apply flex flex-wrap items-center gap-2; }
+.gp-live-ctl { padding-left: 0.75rem; padding-right: 0.75rem; padding-top: 0.5rem; padding-bottom: 0.5rem; }
+.gp-live-slim { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .gp-live-slim > .gp-chips { flex: 1 1 14rem; min-width: 0; margin: 0; }
-.gp-live-slim-end { @apply ms-auto flex flex-wrap items-center justify-end gap-2; }
-.gp-live-ftoggle { @apply inline-flex items-center gap-2; }
-.gp-live-ctl-panel { @apply mt-2 border-t border-line pt-3; }
+.gp-live-slim-end { margin-inline-start: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5rem; }
+.gp-live-ftoggle { display: inline-flex; align-items: center; gap: 0.5rem; }
+.gp-live-ctl-panel { margin-top: 0.5rem; border-top-width: 1px; border-color: rgb(var(--gp-line)); padding-top: 0.75rem; border-top-style: solid; }
 .gp-live-ctl-panel[hidden] { display: none; }
-.gp-live-ctl-panel > .gp-fbar { @apply border-0 p-0 shadow-none; background: none; }
-.gp-live-ctl-panel > * + * { @apply mt-3; }
+.gp-live-ctl-panel > * + * { margin-top: 0.75rem; }
 .gp-live-menu { position: relative; }
 .gp-live-menu > summary { list-style: none; }
 .gp-live-menu > summary::-webkit-details-marker { display: none; }
-.gp-live-menu > summary::after { content: "\25BE"; @apply ms-1 text-muted; }
-.gp-live-menu-panel { position: absolute; inset-inline-end: 0; top: calc(100% + .25rem); z-index: 40; width: min(24rem, calc(100vw - 1.5rem)); @apply grid gap-3 rounded-lg border border-line bg-surface p-3 text-sm shadow-lg; }
+.gp-live-menu > summary::after { content: "\25BE"; margin-inline-start: 0.25rem; color: rgb(var(--gp-muted)); }
+.gp-live-menu-panel { position: absolute; inset-inline-end: 0; top: calc(100% + .25rem); z-index: 40; width: min(24rem, calc(100vw - 1.5rem)); display: grid; gap: 0.75rem; border-radius: 0.5rem; border-width: 1px; border-color: rgb(var(--gp-line)); background-color: rgb(var(--gp-surface)); padding: 0.75rem; font-size: 0.875rem; line-height: 1.25rem; box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1); border-style: solid; }
 /* A phone: the menu opens under the whole bar (the button may sit at the start of a wrapped line), inside the screen. */
 @media (max-width: 639px) {
 	.gp-live-ctl { position: relative; }
 	.gp-live-menu { position: static; }
 	.gp-live-menu-panel { inset-inline: .5rem; width: auto; }
 }
-.gp-live-menu-acts { @apply flex flex-wrap items-center gap-2; }
-.gp-live-act-i { @apply inline-flex items-center gap-1; }
-.gp-live-table { @apply min-w-0 p-0; container-type: inline-size; }
-.gp-live-rows { max-height: 70vh; overflow: auto; }
-.gp-live-row { display: grid; gap: .25rem .75rem; align-items: start; padding: .5rem .75rem; border-bottom: 1px solid rgb(var(--gp-line)); border-inline-start: 4px solid transparent; font-size: .8125rem; overflow-wrap: anywhere; grid-template-columns: minmax(5.5rem, 1fr) minmax(0, auto) auto; grid-template-areas: "time act st" "req req open" "rq rq rq" "ip dev score" "rs rs rs"; }
-/* RA-3 (2026.11.54): the time never wraps and its column never falls under 5.5rem next to a long action badge. */
+.gp-live-menu-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.gp-live-act-i { display: inline-flex; align-items: center; gap: 0.25rem; }
+/* The Live table keeps its columns at every width (Metis redo, 2026.12.17): below 60rem (37.5rem of fixed tracks plus the request, route
+   and reasons columns; ui-audit RA-2: those fell to 0 px at 1280 px) the card scrolls sideways instead of stacking each row into a small
+   grid of lines. The rows still scroll up and down in their own box right under the header row (TB-8: the header is not sticky; it slid
+   under the top bar). */
+.gp-live-table { min-width: 0px; padding: 0px; overflow-x: auto; }
+.gp-live-table > .gp-live-head, .gp-live-table > .gp-live-rows { min-width: 60rem; }
+.gp-live-rows { max-height: 70vh; overflow-y: auto; overflow-x: hidden; }
+.gp-live-row { display: grid; grid-template-columns: 4.75rem 9.5rem minmax(0, 1.15fr) minmax(0, 1.3fr) 7.75rem 5rem minmax(0, 1.25fr) 3.25rem 3.25rem 5rem; gap: 0; align-items: stretch;
+	padding: 0; border-bottom: 1px solid rgb(var(--gp-line)); border-inline-start: 4px solid transparent; font-size: .8125rem; overflow-wrap: anywhere; }
+/* RA-3 (2026.11.54): the time never wraps. */
 .gp-live-time { white-space: nowrap; }
 .gp-live-row > * { min-width: 0; }
 .gp-live-rs { display: flex; flex-wrap: wrap; gap: .25rem; }
 .gp-live-rs .gp-badge, .gp-live-act .gp-badge { white-space: normal; max-width: 100%; overflow-wrap: anywhere; }
 .gp-live-act .gp-reason-code, .gp-log-acts .gp-reason-code { white-space: nowrap; }
-.gp-live-row > .gp-live-time { grid-area: time; }
-.gp-live-row > .gp-live-act { grid-area: act; }
-.gp-live-row > .gp-live-req { grid-area: req; }
-.gp-live-row > .gp-live-rq { grid-area: rq; }
-.gp-live-row > .gp-live-ip { grid-area: ip; }
-.gp-live-row > .gp-live-dev { grid-area: dev; }
-.gp-live-row > .gp-live-rs { grid-area: rs; }
-.gp-live-row > .gp-live-score { grid-area: score; }
-.gp-live-row > .gp-live-st { grid-area: st; }
-.gp-live-row > .gp-live-open { grid-area: open; justify-self: end; }
-.gp-live-head { display: none; @apply bg-sunken text-xs font-bold text-muted; }
-/* The column grid (37.5rem of fixed tracks plus the request and reasons) switches on by the table's own width (ui-audit RA-2: at 1280 px
-   the request and reasons columns fell to 0 px). */
-@container (min-width: 60rem) {
-	.gp-live-row { grid-template-columns: 4.75rem 9.5rem minmax(0, 1.15fr) minmax(0, 1.3fr) 7.75rem 5rem minmax(0, 1.25fr) 3.25rem 3.25rem 5rem; grid-template-areas: none;
-		gap: 0; padding: 0; align-items: stretch; }
-	.gp-live-row > * { grid-area: auto !important; }
-	.gp-live-head { display: grid; }    /* TB-8: not sticky; the rows scroll in their own box right under it (it slid under the top bar) */
-	/* 2026.11.57: a table with gridlines: every cell has its own border and padding, so a value always sits in its column. */
-	.gp-live-row > * { padding: .4rem .5rem; border-inline-end: 1px solid rgb(var(--gp-grid)); }
-	.gp-live-row > :last-child { border-inline-end: 0; }
-	.gp-live-row > .gp-live-open { justify-self: center; align-self: center; margin: .3rem; padding-inline: .5rem; }
-	.gp-live-row > .gp-live-score, .gp-live-row > .gp-live-st { text-align: end; }
-	.gp-live-head > span { text-align: center; align-self: center; }
-}
+.gp-live-head { background-color: var(--bs-tertiary-bg); font-size: .75rem; line-height: 1rem; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--bs-secondary-color); }
+/* 2026.11.57: a table with gridlines: every cell has its own border and padding, so a value always sits in its column. */
+.gp-live-row > * { padding: .4rem .5rem; border-inline-end: 1px solid rgb(var(--gp-grid)); }
+.gp-live-row > :last-child { border-inline-end: 0; }
+.gp-live-row > .gp-live-open { justify-self: center; align-self: center; margin: .3rem; padding-inline: .5rem; }
+.gp-live-row > .gp-live-score, .gp-live-row > .gp-live-st { text-align: end; }
+.gp-live-head > span { text-align: center; align-self: center; }
 .gp-live-row:not(.gp-live-head) { cursor: pointer; }
 /* RA-12: the row is not a button any more (a Details button in it is); a click on the row still opens it for the mouse. */
 .gp-live-row:not(.gp-live-head):hover, .gp-live-row:not(.gp-live-head):focus-within { background: rgb(var(--gp-sunken)); }
@@ -828,31 +843,35 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
 .gp-live-r-blocked { border-inline-start-color: rgb(var(--gp-chart-bad)); }
 .gp-live-r-ratelimited { border-inline-start-color: rgb(var(--gp-chart-accent)); }
 .gp-live-r-monitor { border-inline-start-color: rgb(var(--gp-chart-neutral)); border-inline-start-style: dashed; }
-.gp-live-b-allowed { @apply border-ok-line bg-ok-bg text-ok-fg; }
-.gp-live-b-challenged { @apply border-warn-line bg-warn-bg text-warn-fg; }
-.gp-live-b-captcha { @apply border-info-line bg-info-bg text-info-fg; }
-.gp-live-b-blocked { @apply border-bad-line bg-bad-bg text-bad-fg; }
-.gp-live-b-ratelimited { @apply border-warn-line bg-warn-bg text-warn-fg; border-style: dashed; }
-.gp-live-b-monitor { @apply border-line bg-sunken text-muted; border-style: dashed; }
+.gp-live-b-allowed { border-color: rgb(var(--gp-ok-line)); background-color: rgb(var(--gp-ok-bg)); color: rgb(var(--gp-ok-fg)); }
+.gp-live-b-challenged { border-color: rgb(var(--gp-warn-line)); background-color: rgb(var(--gp-warn-bg)); color: rgb(var(--gp-warn-fg)); }
+.gp-live-b-captcha { border-color: rgb(var(--gp-info-line)); background-color: rgb(var(--gp-info-bg)); color: rgb(var(--gp-info-fg)); }
+.gp-live-b-blocked { border-color: rgb(var(--gp-bad-line)); background-color: rgb(var(--gp-bad-bg)); color: rgb(var(--gp-bad-fg)); }
+.gp-live-b-ratelimited { border-color: rgb(var(--gp-warn-line)); background-color: rgb(var(--gp-warn-bg)); color: rgb(var(--gp-warn-fg)); border-style: dashed; }
+.gp-live-b-monitor { border-color: rgb(var(--gp-line)); background-color: rgb(var(--gp-sunken)); color: rgb(var(--gp-muted)); border-style: dashed; }
 .gp-live-watched { box-shadow: inset 0 0 0 2px rgb(var(--gp-info-line)); }
 .gp-live-new { animation: gp-live-flash 1.6s ease-out; }
 @keyframes gp-live-flash { from { background: rgb(var(--gp-info-bg)); } to { background: transparent; } }
 @media (prefers-reduced-motion: reduce) { .gp-live-new { animation: none; } }
-.gp-live-empty { @apply p-3; }
-.gp-live-top-sec { @apply mb-3; }
-.gp-live-top-i { @apply flex w-full min-h-[32px] items-center justify-between gap-2 rounded-md px-2 text-start text-xs hover:bg-sunken; }
-.gp-live-top-v { @apply min-w-0 truncate; }
-.gp-live-top-n { @apply shrink-0 font-bold text-muted; }
-.gp-drawer { position: fixed; inset-block: 0; inset-inline-end: 0; z-index: 60; width: min(32rem, 100vw); overflow: auto; @apply border-s border-line bg-surface p-4 shadow-2xl; }
+.gp-live-empty { padding: 0.75rem; }
+.gp-live-top-sec { margin-bottom: 0.75rem; }
+.gp-live-top-i { display: flex; min-height: 32px; width: 100%; align-items: center; justify-content: space-between; gap: 0.5rem; border-radius: 0.375rem; padding-left: 0.5rem; padding-right: 0.5rem; text-align: start; font-size: 0.75rem; line-height: 1rem; }
+.gp-live-top-i:hover { background-color: rgb(var(--gp-sunken)); }
+.gp-live-top-v { min-width: 0px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gp-live-top-n { flex-shrink: 0; font-weight: 700; color: rgb(var(--gp-muted)); }
+.gp-drawer { position: fixed; inset-block: 0; inset-inline-end: 0; z-index: 60; width: min(32rem, 100vw); overflow: auto; border-inline-start-width: 1px; border-color: rgb(var(--gp-line)); background-color: rgb(var(--gp-surface)); padding: 1rem; box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.25); border-inline-start-style: solid; }
 .gp-drawer[hidden] { display: none; }
-.gp-drawer-head { @apply mb-3 flex items-center justify-between gap-2; }
-.gp-live-d-head, .gp-live-d-rs, .gp-live-d-links { @apply mb-3 flex flex-wrap items-center gap-2; }
+.gp-drawer-head { margin-bottom: 0.75rem; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.gp-live-d-head, .gp-live-d-rs, .gp-live-d-links { margin-bottom: 0.75rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 
 /* --- dashboard v2 (spec: docs/15-DASHBOARD.md) ---------------------------------------------------------------------------------
- * One 12-column grid, one gap, equal-height cards per row. Spans per breakpoint (mobile < 768, tablet 768-1279, desktop >= 1280):
- *   span-2 (KPI tile) 6 / 4 / 2     span-4 (system card) 12 / 6 / 4     span-5, span-7 (readiness | funnel) 12 / 12 / 5 and 7
- *   span-6 (More cards) 12 / 12 / 6     span-12 12 / 12 / 12 */
+ * One 12-column grid with the Metis gutter (1.5 rem, g-4), equal-height cards per row. Spans per breakpoint (mobile < 768, tablet
+ * 768-1279, desktop >= 1280):
+ *   span-2 (KPI tile) 6 / 4 / 2   span-3 (stats card) 12 / 6 / 3   span-4 (system card) 12 / 6 / 4   span-5, span-7 12 / 12 / 5 and 7
+ *   span-6 (More cards) 12 / 12 / 6     span-12 12 / 12 / 12
+ * Every card is a Metis card (card, card-header with the title, card-body); the four numbers at the top are Metis stats cards. */
 .gp-dash { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 1rem; align-items: stretch; }
+@media (min-width: 992px) { .gp-dash { gap: 1.5rem; } }
 .gp-dash > * { min-width: 0; }
 .gp-dspan-2 { grid-column: span 6; } .gp-dspan-4 { grid-column: span 12; } .gp-dspan-5 { grid-column: span 12; }
 .gp-dspan-6 { grid-column: span 12; } .gp-dspan-7 { grid-column: span 12; } .gp-dspan-12 { grid-column: span 12; }
@@ -863,125 +882,155 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
 	.gp-dspan-2 { grid-column: span 2; } .gp-dspan-4 { grid-column: span 4; } .gp-dspan-5 { grid-column: span 5; }
 	.gp-dspan-6 { grid-column: span 6; } .gp-dspan-7 { grid-column: span 7; }
 }
-.gp-dcard { @apply flex min-w-0 flex-col gap-2 rounded-xl border border-line bg-surface p-4 shadow-sm; }
-.gp-dcard-flat { @apply shadow-none; }
-.gp-dcard-title { @apply mb-1 flex flex-wrap items-center justify-between gap-2 text-sm font-bold text-ink; }
-.gp-dcard > .gp-table-wrap, .gp-dcard > .gp-tabs { @apply min-w-0; }
-.gp-dsub { @apply mb-0 mt-1 text-xs text-muted; }
-.gp-dsys-title { @apply mt-2 text-xs font-bold uppercase tracking-wide text-subtle; }
-.gp-dmore { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 1rem; align-items: stretch; @apply pt-3; }
+.gp-dcard.card { min-width: 0; }
+.gp-dcard > .card-body { display: flex; flex-direction: column; gap: .75rem; min-width: 0; }
+.gp-dcard > .card-body > * { margin: 0; }
+.gp-dcard > .card-body > .gp-table-wrap, .gp-dcard > .card-body > .gp-tabs { min-width: 0; }
+.gp-dsub { margin-top: .25rem; font-size: .8125rem; color: var(--bs-secondary-color); }
+.gp-dsys-title { margin-top: .5rem; font-size: .6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--bs-secondary-color); }
+.gp-dmore { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 1.5rem; align-items: stretch; padding-top: 1rem; }
 .gp-dmore > * { min-width: 0; }
-.gp-dcov { @apply mb-2; }
+.gp-dcov { margin-bottom: .5rem; }
+/* The summary sentence: a Metis alert in the colour of the worst open alert (green when nothing is open). */
+.gp-dsummary-icon { flex: none; font-size: 1.25rem; line-height: 1.5; }
+.gp-dsummary-text { font-size: 1rem; line-height: 1.55; }
+.gp-dsummary-levels { margin: 0 0 .375rem; display: flex; flex-wrap: wrap; gap: .375rem; }
+.gp-dsummary-att { font-weight: 600; }
+/* The four stats cards. */
+.gp-dcard4 .card-body { padding: 1.125rem 1.25rem; }
+@media (min-width: 992px) { .gp-dcard4 .card-body { padding: 1.25rem 1.375rem; } }
+.gp-dcard4 .gp-dcard4-label { display: flex; align-items: center; gap: .25rem; font-size: .6875rem; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-muted, var(--bs-secondary-color)) !important; margin-bottom: .375rem !important; }
+.gp-dcard4 .gp-dcard4-label .gp-tip { text-transform: none; letter-spacing: 0; }
+.gp-dcard4 .gp-dcard4-value { font-size: 1.625rem; font-weight: 600; letter-spacing: -.02em; line-height: 1.15; font-variant-numeric: tabular-nums; color: var(--bs-emphasis-color); margin-bottom: .25rem !important; }
+.gp-dcard4-share { display: block; margin-top: .125rem; font-size: .75rem; font-weight: 500; letter-spacing: 0; line-height: 1.45; color: var(--bs-secondary-color); }   /* the Metis stat card's small line under the number */
+.gp-dcard4 small { display: block; font-size: .75rem; font-weight: 500; line-height: 1.45; }
+.gp-dcard4-sub { color: var(--bs-secondary-color); }
+.gp-dcard4[data-check="off"] .gp-dcard4-value { color: var(--bs-warning-text-emphasis); }
+.min-w-0 { min-width: 0; }
 
-/* status strip: 6 chips on desktop, 3 on tablet, 2 on mobile */
-.gp-dstrip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; @apply rounded-xl border border-line bg-surface p-3; }
+/* status strip: 6 chips on desktop, 3 on tablet, 2 on mobile (inside a Metis card) */
+.gp-dstrip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 @media (min-width: 768px) { .gp-dstrip { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (min-width: 1280px) { .gp-dstrip { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 .gp-dstrip > .gp-msg { grid-column: 1 / -1; }
-.gp-dchip { @apply flex min-w-0 flex-col gap-1 rounded-lg border border-line bg-sunken px-3 py-2; }
-.gp-dchip-k { @apply text-[11px] font-bold uppercase tracking-wide text-subtle; }
-.gp-dchip-v { @apply flex flex-wrap items-center gap-1.5 text-sm font-bold text-ink; }
-.gp-dchip-s { @apply mt-auto text-xs text-muted; }
-.gp-dchip-armed { @apply border-ok-line bg-ok-bg; } .gp-dchip-armed .gp-dchip-k, .gp-dchip-armed .gp-dchip-v { color: rgb(var(--gp-ok-fg)); }
-.gp-dchip-stopped { @apply border-danger bg-bad-bg; } .gp-dchip-stopped .gp-dchip-k, .gp-dchip-stopped .gp-dchip-v { color: rgb(var(--gp-bad-fg)); }
+.gp-dchip { display: flex; min-width: 0; flex-direction: column; gap: .25rem; padding: .75rem 1rem; border: 1px solid var(--bs-border-color); border-radius: var(--border-radius, .5rem); background-color: var(--bs-tertiary-bg); }
+.gp-dchip-k { font-size: .6875rem; font-weight: 500; text-transform: uppercase; letter-spacing: .06em; color: var(--bs-secondary-color); }
+.gp-dchip-v { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; font-size: .875rem; font-weight: 600; color: var(--bs-emphasis-color); }
+.gp-dchip-s { margin-top: auto; font-size: .75rem; color: var(--bs-secondary-color); }
+.gp-dchip-armed { border-color: var(--bs-success-border-subtle); background-color: var(--bs-success-bg-subtle); } .gp-dchip-armed .gp-dchip-k, .gp-dchip-armed .gp-dchip-v { color: var(--bs-success-text-emphasis); }
+.gp-dchip-stopped { border-color: var(--bs-danger); background-color: var(--bs-danger-bg-subtle); } .gp-dchip-stopped .gp-dchip-k, .gp-dchip-stopped .gp-dchip-v { color: var(--bs-danger-text-emphasis); }
 
-/* KPI tiles */
-.gp-dtile { @apply gap-1 no-underline hover:border-field; color: inherit; }
-.gp-dtile-value { @apply text-2xl font-bold leading-tight text-ink; }
-.gp-dtile-delta { @apply text-[11px] text-subtle; }
-.gp-dtile-extra { @apply text-[11px] text-subtle; }
+/* KPI tiles (Details): small Metis stats cards, the whole card a link. */
+.gp-dtile { text-decoration: none; color: inherit; transition: border-color .15s ease, background-color .15s ease; }
+.gp-dtile:hover { border-color: var(--bs-border-color-translucent); background-color: var(--surface-hover, var(--bs-tertiary-bg)); color: inherit; }
+.gp-dtile > .card-body { display: flex; flex-direction: column; gap: .25rem; padding: 1rem 1.125rem; }
+.gp-dtile-value { font-size: 1.375rem; font-weight: 600; letter-spacing: -.02em; line-height: 1.2; color: var(--bs-emphasis-color); font-variant-numeric: tabular-nums; }
+.gp-dtile-delta { font-size: .75rem; color: var(--bs-secondary-color); }
+.gp-dtile-extra { font-size: .75rem; color: var(--bs-secondary-color); }
 .gp-dspark { margin-top: auto; width: 100%; height: 28px; display: block; }
 .gp-dspark-line { fill: none; stroke-width: 1.75; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 
 /* the main chart */
 .gp-dchart-wrap { width: 100%; overflow: hidden; }
 .gp-dchart { display: block; width: 100%; height: auto; }
-.gp-dchart-grid { stroke: rgb(var(--gp-line)); stroke-width: 1; }
-.gp-dchart-tick { fill: rgb(var(--gp-subtle)); font-size: 11px; }
-.gp-dchart-unit { fill: rgb(var(--gp-subtle)); font-size: 11px; font-weight: 700; }
+/* the chart's frame as the Metis dashboard charts draw it: a light dashed grid, 12 px axis labels in the muted ink and the page font */
+.gp-dchart-grid { stroke: var(--bs-border-color); stroke-width: 1; stroke-dasharray: 4 4; }
+.gp-dchart-tick { fill: var(--bs-secondary-color); font-family: inherit; font-size: 12px; }
+.gp-dchart-unit { fill: var(--bs-secondary-color); font-family: inherit; font-size: 12px; font-weight: 600; }
 .gp-dchart-line { fill: none; stroke: rgb(var(--gp-ink)); stroke-width: 2; stroke-dasharray: 5 3; stroke-linejoin: round; }
-.gp-dlegend { list-style: none; @apply m-0 flex flex-wrap gap-x-4 gap-y-1 p-0 text-xs text-muted; }
-.gp-dlegend li { @apply inline-flex items-center gap-1.5; }
-.gp-dlegend-sw { @apply inline-block h-3 w-3 rounded-sm; }
+.gp-dlegend { list-style: none; margin: 0px; display: flex; flex-wrap: wrap; -moz-column-gap: 1rem; column-gap: 1rem; row-gap: 0.25rem; padding: 0px; font-size: 0.75rem; line-height: 1rem; color: rgb(var(--gp-muted)); }
+.gp-dlegend li { display: inline-flex; align-items: center; gap: 0.375rem; }
+.gp-dlegend-sw { display: inline-block; height: 0.75rem; width: 0.75rem; border-radius: 0.125rem; }
 .gp-dlegend-sw-hatch { background-image: repeating-linear-gradient(45deg, rgba(0,0,0,.45) 0 2px, transparent 2px 5px); }
 .gp-dlegend-line { display: inline-block; width: 1.25rem; border-top: 2px dashed rgb(var(--gp-ink)); }
 
-/* tables inside dashboard cards */
-.gp-dtable { @apply w-full text-sm; }
-.gp-dtable th { @apply whitespace-nowrap text-xs; }
-.gp-dtable th, .gp-dtable td { @apply px-3 py-2; }
-.gp-dtable th:first-child, .gp-dtable td:first-child { @apply ps-0; }
-.gp-dtable .gp-num { text-align: end; font-variant-numeric: tabular-nums; }
-.gp-dqa { @apply whitespace-nowrap; }
-.gp-qa { @apply relative inline-block; }
+/* tables inside dashboard cards: the Metis table (the general .gp-table rules) */
+.gp-dtable { width: 100%; }
+.gp-dqa { white-space: nowrap; }
+.gp-qa { position: relative; display: inline-block; }
 .gp-qa > summary { list-style: none; cursor: pointer; }
 .gp-qa > summary::-webkit-details-marker { display: none; }
-.gp-qa[open] > .gp-quick { @apply absolute z-20 mt-1 w-72 flex-wrap rounded-lg border border-line bg-surface p-3 shadow-lg; inset-inline-end: 0; white-space: normal; }
-.gp-mixbar { @apply flex h-2.5 w-full min-w-[6rem] overflow-hidden rounded-full bg-sunken; }
+.gp-qa[open] > .gp-quick { position: absolute; z-index: 20; margin-top: 0.25rem; width: 18rem; flex-wrap: wrap; border-radius: 0.5rem; border-width: 1px; border-color: rgb(var(--gp-line)); background-color: rgb(var(--gp-surface)); padding: 0.75rem; box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1); border-style: solid; inset-inline-end: 0; white-space: normal; }
+.gp-mixbar { display: flex; height: 0.625rem; width: 100%; min-width: 6rem; overflow: hidden; border-radius: 9999px; background-color: rgb(var(--gp-sunken)); }
 .gp-mixbar > span { display: block; height: 100%; }
 
 /* funnel */
-.gp-funnel { @apply mb-3; }
-.gp-funnel-h { @apply mb-1 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-ink; }
-.gp-funnel-row { @apply grid items-center gap-2 py-0.5 text-sm; grid-template-columns: 5.5rem minmax(0, 1fr) 6.5rem; }
-.gp-funnel-k { @apply text-muted; }
-.gp-funnel-bar { @apply block h-3 overflow-hidden rounded-full bg-sunken; }
+.gp-funnel { margin-bottom: 0.75rem; }
+.gp-funnel-h { margin-bottom: 0.25rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; font-size: 0.75rem; line-height: 1rem; font-weight: 700; color: rgb(var(--gp-ink)); }
+.gp-funnel-row { display: grid; align-items: center; gap: 0.5rem; padding-top: 0.125rem; padding-bottom: 0.125rem; font-size: 0.875rem; line-height: 1.25rem; grid-template-columns: 5.5rem minmax(0, 1fr) 6.5rem; }
+.gp-funnel-k { color: rgb(var(--gp-muted)); }
+.gp-funnel-bar { display: block; height: 0.75rem; overflow: hidden; border-radius: 9999px; background-color: rgb(var(--gp-sunken)); }
 .gp-funnel-bar > span { display: block; height: 100%; }
-.gp-funnel-v { font-variant-numeric: tabular-nums; @apply text-end; }
+.gp-funnel-v { font-variant-numeric: tabular-nums; text-align: end; }
 .gp-dtable .gp-badge { white-space: nowrap; }
 
 /* --- dashboard v2, review fixes --- */
-.gp-tab { transition: none; }
-.gp-dtile-label { align-items: flex-start; min-height: 2.5rem; @apply flex gap-1 text-xs font-bold text-muted; }
-.gp-dtile-name { min-width: 0; @apply leading-5; }
+.gp-tab { display: inline-flex; min-height: 2.5rem; cursor: pointer; align-items: center; gap: 0.5rem; font-size: 0.875rem; font-weight: 500; transition: none; }
+.gp-dtile-label { display: flex; align-items: flex-start; gap: .25rem; min-height: 2.5rem; font-size: .6875rem; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--bs-secondary-color); }
+.gp-dtile-label .gp-tip { text-transform: none; letter-spacing: 0; }
+.gp-dtile-name { min-width: 0; line-height: 1.25rem; }
 .gp-dtile-label .gp-tip { flex: none; }
 .gp-dtile-label .gp-tip-btn { margin: 0; width: 1.25rem; height: 1.25rem; }
 .gp-dtable { min-width: 0; }
 .gp-dtable th { vertical-align: bottom; }
+/* the dashboard's dense tables (readiness, top lists): the Metis uppercase header one step smaller, so the readiness table's five columns fit
+ * a half-width card at 1600 px without scrolling (the general Metis table header is .875rem) */
+.gp-dtable > thead th, .gp-dtable > thead td { font-size: .75rem; letter-spacing: .02em; }
+.gp-dtable > :not(caption) > * > *, .gp-dtable > :not(caption) > * > *:first-child, .gp-dtable > :not(caption) > * > *:last-child { padding-left: .625rem; padding-right: .625rem; }
 .gp-dname { min-width: 7rem; overflow-wrap: anywhere; }
 .gp-kill-confirm { display: flex; flex-direction: column; gap: .4rem; }
-.gp-kill-ask { @apply text-xs; }
+.gp-kill-ask { font-size: 0.75rem; line-height: 1rem; }
 .gp-kill-btns { display: flex; gap: .4rem; }
-.gp-alerts-more > summary { cursor: pointer; @apply py-2 text-sm font-bold text-ink; }
+.gp-alerts-more > summary { cursor: pointer; padding: .75rem 0 .5rem; font-size: .875rem; font-weight: 600; color: var(--bs-link-color); }
 .gp-alerts-more[open] .gp-alerts-show, .gp-alerts-more:not([open]) .gp-alerts-hide { display: none; }
-.gp-alerts-more > .gp-alert-list { @apply mt-1; }
-.gp-alerts > .gp-alert-list { @apply mb-1; }
+.gp-alerts-more > .gp-alert-list { margin-top: .25rem; }
+.gp-alerts > .gp-alert-list { margin-bottom: 0.25rem; }
 
 /* readiness table: headers never wrap; if the card is too narrow the table scrolls inside it, it is never clipped */
 .gp-dready { width: 100%; }
 .gp-dready th { white-space: nowrap; vertical-align: bottom; }
-.gp-dready .gp-dgroup { text-align: center; border-bottom: 1px solid rgb(var(--gp-line)); }
+.gp-dready .gp-dgroup { text-align: center; border-bottom: 1px solid var(--bs-border-color); }
 .gp-dready .gp-badge { white-space: nowrap; }
 .gp-dready .gp-dname .gp-badge { display: block; width: max-content; margin-top: .25rem; }
 #dash-ready .gp-table-wrap { overflow-x: auto; }
-.gp-bottom-label { white-space: nowrap; }
 
 /* dashboard polish */
 .gp-dtable td > a.gp-dtrunc { display: block; max-width: 24rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gp-dquiet { @apply mt-2 text-sm; }
-.gp-dquiet > summary { cursor: pointer; @apply py-1 font-bold text-muted; }
+.gp-dquiet { margin-top: 0.5rem; font-size: 0.875rem; line-height: 1.25rem; }
+.gp-dquiet > summary { cursor: pointer; padding: .25rem 0; font-weight: 600; color: var(--bs-link-color); }
 .gp-dquiet[open] .gp-dquiet-show, .gp-dquiet:not([open]) .gp-dquiet-hide { display: none; }
-.gp-dquiet-list { @apply m-0 mt-1 flex flex-col gap-1 p-0; list-style: none; }
-.gp-dquiet-list li { @apply flex flex-wrap items-center gap-2 border-b border-line py-1; }
+.gp-dquiet-list { margin: 0px; margin-top: 0.25rem; display: flex; flex-direction: column; gap: 0.25rem; padding: 0px; list-style: none; }
+.gp-dquiet-list li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .375rem 0; border-bottom: 1px solid var(--bs-border-color); }
 .gp-dlegend-sw-partial { background: rgb(var(--gp-chart-ok)); opacity: .45; }
 .gp-dchart-now { font-weight: 700; }
 .gp-dchart-partial { fill-opacity: .45; }          /* the hour in progress: lighter bar (the legend chip gp-dlegend-sw-partial carries the same signal) */
 
 /* The monitoring-exclusions chip under the KPI tiles: one quiet line. */
-.gp-dchipnote { @apply col-span-full text-sm text-muted; padding-block: .5rem; }
+.gp-dchipnote { grid-column: 1 / -1; font-size: .875rem; color: var(--bs-secondary-color); }
 /* P4: the note is one sentence with two links; the card's flex column put every piece on its own line. */
-.gp-dcard.gp-dchipnote { display: block; }
+.gp-dchipnote.card { display: block; padding: .75rem 1.25rem; }
 .gp-dchipnote > * + * { margin-inline-start: .25rem; }
 
 /* Country flags (panel/flags.php): a small round local SVG next to the code; the code stays as text. */
-.gp-cc { @apply inline-flex items-center gap-1 whitespace-nowrap; }
-.gp-cc-code { @apply font-mono; }
+.gp-cc { display: inline-flex; align-items: center; gap: 0.25rem; white-space: nowrap; }
+.gp-cc-code { font-family: var(--gp-font-mono); }
 /* The "who is this" hint of the dashboard's top addresses. */
-.gp-dident { @apply mb-3 space-y-1; }
-.gp-ident-ua { @apply inline-block max-w-full break-all; }
+.gp-dident { margin-bottom: 0.75rem; }
+.gp-dident > :not([hidden]) ~ :not([hidden]) { margin-top: 0.25rem; margin-bottom: 0; }
+.gp-ident-ua { display: inline-block; max-width: 100%; word-break: break-all; }
 /* Logs pager: First / Older / Newer / Last of the day, wrapped on a phone. */
-.gp-logs-nav { @apply my-3 flex flex-wrap items-center gap-2; }
-.gp-btn-off { @apply pointer-events-none opacity-50; }
+.gp-logs-nav { margin-top: 0.75rem; margin-bottom: 0.75rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.gp-logs-nav .pagination { flex-wrap: wrap; }
+.gp-logs-nav .page-link { display: inline-flex; align-items: center; }
+/* A phone: the four position links do not fit on one line; when they wrap, each is its own rounded button with a small gap (a joined
+   group broken over two lines looked like a fault). */
+@media (max-width: 575.98px) {
+	.gp-logs-nav .pagination { gap: .375rem; }
+	.gp-logs-nav .page-item .page-link { margin-left: 0; border-radius: var(--bs-pagination-border-radius); }
+}
+/* Metis draws a disabled page link on --bs-light in both themes: in the dark theme that is a light grey box. */
+[data-bs-theme=dark] .pagination .page-item.disabled .page-link { background-color: var(--bs-tertiary-bg); }
+.gp-btn-off { pointer-events: none; opacity: 0.5; }
 
 /* A phone or a tablet: every control is at least 40 px high (tap targets), so a thumb does not hit its neighbour. The "?" help icons keep their
    look and get a larger invisible hit area instead. */
@@ -1002,9 +1051,6 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
 .gp-dhead-act { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gp-space-2); }
 .gp-dhead > .gp-msg { flex-basis: 100%; }
 .gp-dpill { font-size: 13px; padding: var(--gp-space-1) var(--gp-space-3); white-space: normal; }
-.gp-btn-danger-ghost { display: inline-flex; align-items: center; min-height: 40px; padding: 0 var(--gp-space-4); border-radius: var(--gp-radius-control); border: 1px solid rgb(var(--gp-danger)); color: rgb(var(--gp-bad-fg)); background: rgb(var(--gp-surface)); font-size: 14px; font-weight: 700; text-decoration: none; }
-.gp-btn-danger-ghost:hover { background: rgb(var(--gp-bad-bg)); }
-.gp-btn-danger-ghost:focus-visible { outline: 2px solid rgb(var(--gp-accent)); outline-offset: 2px; }
 .gp-dsummary { background: rgb(var(--gp-accent-tint)); border-color: rgb(var(--gp-accent) / .25); }
 .gp-dsummary-text { margin: 0; font-size: 17px; line-height: 1.55; color: rgb(var(--gp-ink)); }
 .gp-dsummary-att { font-weight: 700; color: rgb(var(--gp-ink)); }
@@ -1017,19 +1063,13 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
 .gp-dspan-3 { grid-column: span 12; }
 @media (min-width: 560px) { .gp-dspan-3 { grid-column: span 6; } }
 @media (min-width: 1280px) { .gp-dspan-3 { grid-column: span 3; } }
-.gp-dcard4 { gap: var(--gp-space-1); }
-.gp-dcard4-label { display: flex; align-items: center; gap: var(--gp-space-1); margin: 0; font-size: 13px; font-weight: 700; color: rgb(var(--gp-muted)); }
-.gp-dcard4-value { margin: 0; font-size: 28px; font-weight: 700; line-height: 1.2; color: rgb(var(--gp-ink)); font-variant-numeric: tabular-nums; }
-.gp-dcard4-share { font-size: 14px; font-weight: 700; color: rgb(var(--gp-muted)); }
-.gp-dcard4-sub { margin: 0; font-size: 13px; color: rgb(var(--gp-muted)); }
-.gp-dcard4[data-check="off"] .gp-dcard4-value { color: rgb(var(--gp-warn-fg)); }
 
 /* People and bots, per hour */
 .gp-pchart-wrap { position: relative; overflow-x: auto; overflow-y: visible; }
 /* Below 768 px the chart keeps a readable size and scrolls sideways inside its box (the page itself never scrolls sideways). */
 @media (max-width: 767px) { .gp-pchart-wrap > .gp-pchart { min-width: 640px; } }
 /* A table box is the containing block of what is positioned inside it (the visually hidden header text), so nothing escapes its scroll. */
-.gp-table-wrap { position: relative; }
+.gp-table-wrap { position: relative; margin-left: -1rem; margin-right: -1rem; padding-left: 1rem; padding-right: 1rem; }
 .gp-pc-people { fill: rgb(var(--gp-chart-people)); }
 .gp-pc-pass { fill: rgb(var(--gp-chart-bot-pass)); }
 .gp-pc-stop { fill: rgb(var(--gp-chart-bot-stop)); }
@@ -1059,7 +1099,7 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
 .gp-pc-tip dl { display: grid; grid-template-columns: 1fr auto; gap: 2px var(--gp-space-3); margin: 0; }
 .gp-pc-tip dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; font-weight: 700; }
 .gp-pc-tip ul { margin: 0; padding-inline-start: 1rem; list-style: disc; }
-.gp-fgroup.gp-qp-group { @apply sm:grid-cols-[minmax(0,1fr)_minmax(0,7.5rem)_minmax(0,1fr)]; }      /* name, operator, value on one line */
+@media (min-width: 640px) { .gp-fgroup.gp-qp-group { grid-template-columns: minmax(0,1fr) minmax(0,7.5rem) minmax(0,1fr); } }      /* name, operator, value on one line */
 .gp-pc-tip a { display: inline-block; margin-top: var(--gp-space-2); font-weight: 700; pointer-events: auto; }
 .gp-pc-evlist { font-size: 13px; }
 .gp-pc-evlist ul { margin: var(--gp-space-1) 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; color: rgb(var(--gp-muted)); }
@@ -1086,10 +1126,14 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
 .gp-alert-btns form { display: inline; margin: 0; }
 
 /* details (collapsed) */
-.gp-ddetails { border: 1px solid rgb(var(--gp-line)); border-radius: var(--gp-radius-card); background: rgb(var(--gp-surface)); padding: var(--gp-space-3) var(--gp-space-4); }
-.gp-ddetails > summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--gp-space-2); }
-.gp-ddetails-h { font-size: 15px; font-weight: 700; color: rgb(var(--gp-ink)); }
-.gp-ddetails > .gp-dash { margin-top: var(--gp-space-4); }
+/* Details (collapsed): a Metis card header bar that opens the older cards below it. */
+.gp-ddetails > summary { padding: .875rem 1.25rem; border: 1px solid var(--bs-border-color); border-radius: var(--border-radius, .5rem); background-color: var(--surface-panel, var(--bs-body-bg)); list-style: none; }
+.gp-ddetails > summary::-webkit-details-marker { display: none; }
+.gp-ddetails > summary::after { content: "\F282"; font-family: bootstrap-icons; font-size: .75rem; margin-left: auto; color: var(--bs-secondary-color); }
+.gp-ddetails[open] > summary::after { transform: rotate(180deg); }
+.gp-ddetails > summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem; }
+.gp-ddetails-h { font-size: .9375rem; font-weight: 600; letter-spacing: -.01em; color: var(--bs-emphasis-color); }
+.gp-ddetails > .gp-dash { margin-top: 1.5rem; }
 
 /* Rules page: chips, cards, the When / Then editor (side panel from 1280 px, below the list on narrower screens) */
 .gp-rchips { display: flex; flex-wrap: wrap; gap: var(--gp-space-2); margin: var(--gp-space-2) 0 var(--gp-space-3); }
@@ -1109,6 +1153,9 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
 .gp-rcard-stats { margin: 0; font-size: 13px; color: rgb(var(--gp-muted)); }
 .gp-rcard-stats b { color: rgb(var(--gp-ink)); font-variant-numeric: tabular-nums; }
 .gp-rcard-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gp-space-2); }
+/* Buttons in a row of a table or a list (Edit, Details, Manage, the arrows of a rule): compact, as the Metis tables draw their row actions;
+   the page's own buttons keep the Metis size. Below 1024 px the touch-target rule gives them 40 px again. */
+.gp-td-act .btn, .gp-rcard-actions .btn, .gp-log-actions .btn, .gp-row-manage > summary.btn, .gp-dtable .btn { padding: .25rem .625rem; font-size: .8125rem; line-height: 1.5; }
 .gp-rcard-order { display: inline-flex; align-items: center; gap: var(--gp-space-1); margin-inline-start: auto; }
 .gp-inline-form { display: inline; margin: 0; }
 .gp-rules-layout { display: flex; flex-direction: column; gap: var(--gp-space-4); }
@@ -1151,55 +1198,53 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
 .gp-choices-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 /* --- 2026.11.50 (Round 8 P1): the foundation. docs/design-system.md describes every class below. ---------------------------------- */
-/* Keyboard focus never lands behind the sticky top bar, the phone's fixed bottom bar or the sticky Save bar (WCAG 2.4.11, ui-audit RA-6). */
+/* Keyboard focus never lands behind the fixed header or the sticky Save bar (WCAG 2.4.11, ui-audit RA-6). */
 html { scroll-padding-top: 5.5rem; }
-@media (max-width: 1023px) { html { scroll-padding-bottom: 5rem; } html:has(.gp-savebar) { scroll-padding-bottom: 10rem; } }
-@media (min-width: 1024px) { html:has(.gp-savebar) { scroll-padding-bottom: 6.5rem; } }
-/* Skip link: the first Tab stop on every page; visible only while focused (WCAG 2.4.1, RA-7). */
-.gp-skip { position: absolute; inset-inline-start: var(--gp-space-3); top: -10rem; z-index: 60; padding: var(--gp-space-2) var(--gp-space-4); border-radius: var(--gp-radius-control); background: rgb(var(--gp-brand)); color: rgb(var(--gp-on-brand)); font-weight: 700; text-decoration: none; }
-.gp-skip:focus { top: var(--gp-space-2); }
+@media (max-width: 991.98px) { html:has(.gp-savebar) { scroll-padding-bottom: 10rem; } }   /* no bottom bar since the Metis redo: only the save bar */
+@media (min-width: 992px) { html:has(.gp-savebar) { scroll-padding-bottom: 6.5rem; } }
 main:focus { outline: none; }
 /* Field helper: the label text is a real <label>, the help button sits next to it. */
 .gp-label > label { cursor: pointer; }
-.gp-field-invalid .gp-input, .gp-field-invalid .gp-textarea { border-color: rgb(var(--gp-bad-fg)); }
-/* Buttons: quiet = low emphasis inside rows and cards. */
-.gp-btn-quiet { border-color: transparent; background: transparent; color: rgb(var(--gp-accent)); }
-.gp-btn-quiet:hover { background: rgb(var(--gp-sunken)); }
-/* Page header helper. */
-.gp-phead { display: flex; flex-direction: column; gap: var(--gp-space-2); }
-.gp-phead-row { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--gp-space-3); }
-.gp-phead-text { min-width: 0; flex: 1 1 20rem; }
-.gp-phead-act { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gp-space-2); }
-.gp-page-meta { margin: var(--gp-space-1) 0 0; font-size: 11px; color: rgb(var(--gp-subtle)); }
-/* Breadcrumbs. */
-.gp-crumbs ol { display: flex; flex-wrap: wrap; gap: var(--gp-space-1); margin: 0; padding: 0; list-style: none; font-size: 12px; color: rgb(var(--gp-muted)); }
-.gp-crumbs li + li::before { content: '\203A'; margin-inline-end: var(--gp-space-1); color: rgb(var(--gp-subtle)); }
-.gp-crumbs a { color: rgb(var(--gp-accent)); }
-/* Empty state. */
-.gp-empty { padding: var(--gp-space-6) var(--gp-space-4); border: 1px dashed rgb(var(--gp-line)); border-radius: var(--gp-radius-card); text-align: center; }
-.gp-empty-title { margin: 0; font-size: 14px; font-weight: 700; color: rgb(var(--gp-ink)); }
-.gp-empty-text { margin: var(--gp-space-1) 0 0; font-size: 13px; color: rgb(var(--gp-muted)); }
-.gp-empty-act { margin-top: var(--gp-space-3); display: flex; justify-content: center; gap: var(--gp-space-2); }
-.gp-flash-info { border-color: rgb(var(--gp-info-line)); background: rgb(var(--gp-info-bg)); color: rgb(var(--gp-info-fg)); }
-/* Side menu of a tab group (Settings, ui-audit NAV-3): grouped and vertical from 1024 px, a <select> below. Without JavaScript neither
-   shows and every panel is stacked, as before. */
+/* Side menu of a tab group (Settings, ui-audit NAV-3): the Metis settings page (pages/_settings.scss: .settings-sidebar,
+   .settings-nav, .settings-section) from 1024 px: a grey side panel of full-width links, the open one solid primary; the panel beside it is
+   the settings section card, with its title and description. A <select> below 1024 px. Without JavaScript neither shows and every
+   panel is stacked, as before. */
 .gp-tabselect { display: none; }
-.gp-tabgroup-h { margin: var(--gp-space-3) 0 var(--gp-space-1); padding: 0 var(--gp-space-3); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: rgb(var(--gp-muted)); }
+.gp-tabgroup-h { margin: 1rem 0 .25rem; padding: 0 1.5rem; font-size: .6875rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--bs-secondary-color); }
 .gp-tabgroup-h:first-child { margin-top: 0; }
+.gp-tabs-side > .gp-tabpanel { padding: 1.5rem; border: 1px solid var(--bs-border-color); border-radius: var(--bs-border-radius-lg); background-color: var(--bs-card-bg, var(--bs-body-bg)); }
+.gp-tabs-side > .gp-tabpanel + .gp-tabpanel { margin-top: 1.5rem; }
+.gp-tabs-side.gp-tabs-on > .gp-tabpanel + .gp-tabpanel { margin-top: 0; }
+.gp-tabs-side.gp-tabs-on .gp-tabpanel-title { position: static; width: auto; height: auto; margin: 0 0 .25rem; overflow: visible; clip: auto; white-space: normal; font-size: 1.125rem; font-weight: 600; }
+.gp-tabs-side > .gp-tabpanel > .gp-set-section > .gp-help:first-child { display: block; margin-bottom: 1rem; font-size: .875rem; }
 @media (max-width: 1023px) {
-	.gp-tabs-side.gp-tabs-on > .gp-tabselect { display: block; }
+	.gp-tabs-side.gp-tabs-on > .gp-tabselect { display: block; margin-bottom: 1rem; }
 	.gp-tabs-side.gp-tabs-on > .gp-tablist { display: none; }
 }
 @media (min-width: 1024px) {
-	.gp-tabs-side.gp-tabs-on { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: 0 var(--gp-space-5); align-items: start; }
-	.gp-tabs-side.gp-tabs-on > .gp-tablist { grid-column: 1; grid-row: 1 / span 40; position: sticky; top: 5rem; flex-direction: column; flex-wrap: nowrap; gap: 2px; border-bottom: 0; padding-top: var(--gp-space-4); }
-	.gp-tabs-side.gp-tabs-on > [role=tabpanel] { grid-column: 2; }
-	.gp-tabs-side .gp-tab { margin: 0; justify-content: space-between; border-radius: var(--gp-radius-control); border-color: transparent; text-align: start; }
-	.gp-tabs-side .gp-tab[aria-selected="true"] { border-color: transparent; background: rgb(var(--gp-accent-tint)); color: rgb(var(--gp-ok-fg)); }
+	.gp-tabs-side.gp-tabs-on { display: grid; grid-template-columns: 17rem minmax(0, 1fr); gap: 0 1rem; align-items: start; }
+	.gp-tabs-side.gp-tabs-on > .gp-tablist { grid-column: 1; grid-row: 1 / span 40; position: sticky; top: calc(var(--header-height) + 1.5rem); flex-direction: column; flex-wrap: nowrap; gap: 0; padding: 1.5rem 0; border: 0; border-right: 1px solid var(--bs-border-color); border-radius: 0; background-color: var(--bs-secondary-bg); }
+	.gp-tabs-side.gp-tabs-on > [role=tabpanel] { grid-column: 2; padding: 2rem; }
+	.gp-tabs-side .gp-tab { display: flex; align-items: center; justify-content: space-between; width: 100%; margin: 0; padding: .75rem 1.5rem; border: 0; border-radius: 0; background: transparent; color: var(--bs-secondary-color); font-size: .9375rem; text-align: start; }
+	.gp-tabs-side .gp-tab:hover, .gp-tabs-side .gp-tab:focus-visible { background: var(--bs-secondary-bg-subtle); color: var(--bs-emphasis-color); }
+	.gp-tabs-side .gp-tab.active, .gp-tabs-side .gp-tab[aria-selected="true"] { background: var(--bs-primary); color: #fff; font-weight: 500; }
 }
+/* A setting (Metis .setting-item): the name, where the value comes from and the help on the left, the control on the right, a rule
+   between settings. A list of values (a text box of lines) keeps the whole width under its name. */
+.gp-set-grid { display: block; }
+.gp-set-grid > .gp-set { padding: 1.25rem 0; border-bottom: 1px solid var(--bs-border-color); }
+.gp-set-grid > .gp-set:first-child { padding-top: .25rem; }
+.gp-set-grid > .gp-set:last-child { border-bottom: 0; padding-bottom: 0; }
+@media (min-width: 768px) {
+	.gp-set-grid > .gp-set:not(.gp-set-wide) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(12rem, 20rem); column-gap: 2rem; row-gap: .375rem; align-items: start; }
+	.gp-set-grid > .gp-set:not(.gp-set-wide) > * { grid-column: 1; }
+	.gp-set-grid > .gp-set:not(.gp-set-wide) > .form-control, .gp-set-grid > .gp-set:not(.gp-set-wide) > .form-select { grid-column: 2; grid-row: 1 / span 4; }
+}
+.gp-set .gp-help { font-size: .8125rem; }
+.gp-set .gp-check.form-switch { padding-left: 0; min-height: 0; margin: 0; }
+.gp-set .gp-check.form-switch > .form-check-input { float: none; flex: none; width: 2.25em; height: 1.25em; margin: 0; border-radius: 2em; }
 /* Settings: where each value comes from, and Reset next to the field (2026.11.50). */
 .gp-set-src { display: inline-flex; align-items: center; gap: var(--gp-space-2); }
-.gp-nav-sub { padding-inline-start: var(--gp-space-7); }
 
 /* ---- 2026.11.51 (Round 8 P2): forms ---------------------------------------------------------------------------------------------- */
 /* A button whose form is on its way (the shared form script in layout.php): disabled, with a progress cursor and a moving ellipsis. */
@@ -1213,62 +1258,70 @@ main:focus { outline: none; }
 /* A page a role may only read (ui-audit UX-2): one line in place of the Save buttons. */
 .gp-readonly-note { display: flex; align-items: center; gap: var(--gp-space-2); padding: var(--gp-space-2) var(--gp-space-3); border: 1px dashed rgb(var(--gp-line)); border-radius: var(--gp-radius-control); background: rgb(var(--gp-sunken)); color: rgb(var(--gp-muted)); font-size: 13px; }
 
-/* ---- The filter bar (Round 8 P3, 2026.11.53): quick fields, "More filters", Apply / Clear, the page's tools, chips. On a phone the
-   layout script adds .gp-fbar-js: the fields move into a full-screen drawer opened by "Filters (N)", with Apply and Clear pinned to
-   its foot. Without JavaScript the fields stay in the page. */
-.gp-fbar { @apply flex flex-col gap-3; }
-.gp-fbar.gp-form > *, .gp-fbar.gp-form > :not([hidden]) ~ :not([hidden]) { margin-top: 0; margin-bottom: 0; }      /* the flex gap spaces the rows; .gp-form's space-y would double it */
+/* ---- The filter bar (Round 8 P3, 2026.11.53; a Metis filter card in 2026.12.17): a card whose header holds the title, the phone's
+   "Filters (N)" button and the page's tools; its body holds the compact grid of quick fields, "More filters" and Apply / Clear; its
+   footer the active filters as chips. On a phone the layout script adds .gp-fbar-js: the fields move into a full-screen drawer opened
+   by "Filters (N)", with Apply and Clear pinned to its foot. Without JavaScript the fields stay in the page. */
+.gp-fbar.gp-form > *, .gp-fbar.gp-form > :not([hidden]) ~ :not([hidden]) { margin-top: 0; margin-bottom: 0; }      /* the card's parts space themselves; .gp-form's space-y would double it */
+.gp-fbar-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; }
+.gp-fbar-title { display: inline-flex; align-items: center; }
+.gp-fbar-sheet { display: flex; flex-direction: column; gap: 1rem; }
 .gp-fbar-sheet-head, .gp-fbar-open { display: none; }
 .gp-fbar-open[hidden] { display: none !important; }
-.gp-fbar-more { @apply mt-0; }
-.gp-fbar-actions { @apply mt-3 flex flex-wrap items-center gap-2; }
-.gp-fbar-bar { @apply flex flex-wrap items-center gap-2; }
+.gp-fbar-body { display: flex; flex-direction: column; gap: .75rem; min-width: 0; }
+.gp-fbar-more { margin-top: 0; }
+.gp-fbar-more > .gp-filters { margin-top: .75rem; }
+.gp-fbar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.gp-fbar-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .gp-fbar-bar:empty { display: none; }
-.gp-chip-clear { @apply inline-flex items-center px-1 text-xs; }
-.gp-range-group { @apply grid grid-cols-2 gap-2; }
+.gp-fbar-plain > .gp-fbar-bar { margin-top: .75rem; }
+.gp-fbar-plain { border: 0; background: none; box-shadow: none; }
+.gp-fbar-plain > .gp-fbar-main { padding: 0; }
+.gp-fbar-foot { padding-top: .625rem; padding-bottom: .625rem; }
+/* The compact grid: small labels above small controls, as many columns as the card has room for (the Rules list is narrow while the
+   editor is open): never a squeezed value box. */
+.gp-fbar .gp-filters { gap: .75rem 1rem; }
+.gp-fbar .gp-field > .gp-label, .gp-fbar .gp-field > .form-label { margin-bottom: .25rem; font-size: .8125rem; font-weight: 500; color: var(--bs-secondary-color); }
+.gp-fbar .gp-fbar-body .form-control, .gp-fbar .gp-fbar-body .form-select { padding-top: .25rem; padding-bottom: .25rem; font-size: .875rem; border-radius: var(--bs-border-radius-sm); }
+.gp-fbar .gp-fbar-body .form-select { padding-inline-start: .5rem; }
+.gp-fbar .gp-fbar-body .form-control { padding-inline: .5rem; }
+.gp-chip-clear { display: inline-flex; align-items: center; padding-left: 0.25rem; padding-right: 0.25rem; font-size: 0.75rem; line-height: 1rem; }
+.gp-range-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
 @media (min-width: 640px) {
-	/* As many columns as the box has room for (the Rules list is narrow while the editor is open): never a squeezed value box. */
-	.gp-fbar .gp-filters { grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); }
-	.gp-fbar .gp-fgroup:not(.gp-qp-group):not(.gp-range-group) { grid-template-columns: minmax(0, 8.5rem) minmax(0, 1fr); }
+	.gp-fbar .gp-filters { grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); }
+	.gp-fbar .gp-fgroup:not(.gp-qp-group):not(.gp-range-group) { grid-template-columns: minmax(0, 8rem) minmax(0, 1fr); }
 }
-.gp-ms-search { @apply sticky top-0 z-10 mb-1 h-10 w-full; }
+.gp-ms-search { position: sticky; top: 0px; z-index: 10; margin-bottom: 0.25rem; height: 2.5rem; width: 100%; }
 .gp-ms-opt[hidden] { display: none; }
-@media (min-width: 640px) {
-	/* One line for Apply / Clear and the page's own buttons: the sheet steps aside and its parts flow in the form. */
-	.gp-fbar { flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: .5rem; }
-	.gp-fbar-sheet { display: contents; }
-	.gp-fbar-body, .gp-fbar > .gp-chips, .gp-fbar > [data-live], .gp-fbar > .gp-field, .gp-fbar > .gp-live-watchbar { flex: 1 1 100%; min-width: 0; }
-	.gp-fbar-actions { margin-top: 0; }
-	.gp-fbar-actions, .gp-fbar-bar { flex: 0 1 auto; }
-}
 @media (max-width: 639px) {
 	.gp-fbar-js .gp-fbar-open { display: inline-flex; align-items: center; gap: .5rem; }
+	.gp-fbar-js .gp-fbar-title { display: none; }      /* the "Filters (N)" button says it */
+	.gp-fbar-js > .gp-fbar-main { padding: 0; }
 	.gp-fbar-js .gp-fbar-sheet { display: none; }
-	.gp-fbar-js .gp-fbar-sheet.is-open { display: flex; flex-direction: column; position: fixed; inset: 0; z-index: 70; background: rgb(var(--gp-surface)); }
-	.gp-fbar-js .gp-fbar-sheet.is-open .gp-fbar-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .75rem 1rem; border-bottom: 1px solid rgb(var(--gp-line)); }
+	.gp-fbar-js .gp-fbar-sheet.is-open { display: flex; flex-direction: column; gap: 0; position: fixed; inset: 0; z-index: 1080; background: var(--bs-body-bg); }
+	.gp-fbar-js .gp-fbar-sheet.is-open .gp-fbar-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .75rem 1rem; border-bottom: 1px solid var(--bs-border-color); }
 	.gp-fbar-js .gp-fbar-sheet.is-open .gp-fbar-body { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: 1rem; }
-	.gp-fbar-js .gp-fbar-sheet.is-open .gp-fbar-actions { margin: 0; padding: .75rem 1rem calc(.75rem + env(safe-area-inset-bottom)); border-top: 1px solid rgb(var(--gp-line)); background: rgb(var(--gp-surface)); }
+	.gp-fbar-js .gp-fbar-sheet.is-open .gp-fbar-actions { margin: 0; padding: .75rem 1rem calc(.75rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--bs-border-color); background: var(--bs-body-bg); }
 	.gp-fbar-js .gp-fbar-sheet.is-open .gp-fbar-actions > .gp-btn { flex: 1 1 auto; justify-content: center; }
 	html.gp-fbar-locked, html.gp-fbar-locked body { overflow: hidden; }
 }
 
 /* ---- Saved filters */
-.gp-sf > summary.gp-sf-sum { @apply flex cursor-pointer items-center gap-2 text-sm font-bold; }
-.gp-sf[open] > summary.gp-sf-sum { @apply mb-3; }
-.gp-sf-list { @apply m-0 mb-3 flex flex-col gap-2 p-0; list-style: none; }
-.gp-sf-item { @apply flex flex-wrap items-center gap-2 border-b border-line pb-2; }
-.gp-sf-load { @apply min-w-[8rem] flex-1 font-bold text-accent underline; }
-.gp-sf-rename, .gp-sf-del { @apply m-0 flex items-center gap-2; }
-.gp-sf-rename .gp-input { @apply h-10 w-40; }
-.gp-sf-save-row { @apply flex flex-wrap items-center gap-2; }
-.gp-sf-save-row .gp-input { @apply max-w-xs flex-1; }
+.gp-sf > summary.gp-sf-sum { display: flex; cursor: pointer; align-items: center; gap: 0.5rem; font-size: 0.875rem; line-height: 1.25rem; font-weight: 700; }
+.gp-sf[open] > summary.gp-sf-sum { margin-bottom: 0.75rem; }
+.gp-sf-list { margin: 0px; margin-bottom: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem; padding: 0px; list-style: none; }
+.gp-sf-item { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; border-bottom-width: 1px; border-color: rgb(var(--gp-line)); padding-bottom: 0.5rem; border-bottom-style: solid; }
+.gp-sf-load { min-width: 8rem; flex: 1 1 0%; font-weight: 700; color: rgb(var(--gp-accent)); text-decoration-line: underline; }
+.gp-sf-rename, .gp-sf-del { margin: 0px; display: flex; align-items: center; gap: 0.5rem; }
+.gp-sf-rename .gp-input { height: 2.5rem; width: 10rem; }
+.gp-sf-save-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.gp-sf-save-row .gp-input { max-width: 20rem; flex: 1 1 0%; }
 
 /* P4 dashboard: a Details tile whose total is in the four cards at the top keeps the tile's height with a short reference line. */
 
 /* ---- Round 8 P5 (2026.11.55) */
 /* RA-4: a long path or value in a page header wraps instead of widening the page. */
 .gp-wrap-any, .gp-page-meta code, .gp-page-sub code { overflow-wrap: anywhere; word-break: break-word; }
-.gp-page-title { overflow-wrap: anywhere; }
 /* UX-8: the User-Agent actions of a row in one control. */
 .gp-ua-menu, .gp-row-manage { display: inline-block; max-width: 100%; }
 .gp-ua-menu > summary, .gp-row-manage > summary { list-style: none; cursor: pointer; }
@@ -1286,13 +1339,9 @@ main:focus { outline: none; }
 .gp-ovr-notes { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gp-space-1); margin: var(--gp-space-2) 0 0; }
 .gp-ovr-notes dt { font-weight: 700; margin-top: var(--gp-space-2); }
 .gp-ovr-notes dd { margin: 0; color: rgb(var(--gp-muted)); }
-.gp-login-title { margin: 0 0 var(--gp-space-3); font-size: 1.125rem; font-weight: 700; color: rgb(var(--gp-ink)); }
-/* NAV-8: the current page named at the top of the phone "More" sheet. */
-.gp-more-here { grid-column: 1 / -1; margin: 0 0 var(--gp-space-1); padding: var(--gp-space-2) var(--gp-space-3); border-radius: 8px; background: rgb(var(--gp-sunken)); font-size: 13px; color: rgb(var(--gp-muted)); }
-.gp-more-here strong { color: rgb(var(--gp-ink)); }
 
 /* P5: the saved-filters help is a line inside the panel (no tip button inside <summary>). */
-.gp-sf-help { @apply mt-2 mb-0; }
+.gp-sf-help { margin-top: 0.5rem; margin-bottom: 0px; }
 /* P5: the custom-minutes field is wide enough for its placeholder ("or minutes") on a phone. */
 .gp-fgroup input[name=ttl_minutes] { min-width: 8.5rem; }
 
@@ -1313,27 +1362,31 @@ main:focus { outline: none; }
 	.gp-ttl-compact select.gp-input, .gp-ttl-compact input.gp-input { height: 40px; min-height: 40px; }
 }
 
-/* --- 2026.12.17: the Request log's index search. ----------------------------------------------------------------------------------
- * The rows span days, so the time cell carries the date on a line of its own. The status line above the results shows "Searching…" with
- * a spinner while a search runs (the rows below dim a little; the motion stops for prefers-reduced-motion). */
+/* --- 2026.12.18: the Request log's index search. ----------------------------------------------------------------------------------
+ * The results are the day view's Metis table card (.gp-log-card): its header holds the status line (rows shown, the total, the time;
+ * "Searching…" with Bootstrap's small spinner while a search runs, the rows below dimmed a little) and the line "Index up to HH:MM:SS",
+ * its footer Load more. The rows span days, so the time cell carries the date on a line of its own and is a little wider. */
 .gp-log-date { display: block; white-space: nowrap; }
-@container (min-width: 58rem) {
-	.gp-log-list-ix .gp-log-line { grid-template-columns: 6.25rem 9.5rem minmax(0, 1.3fr) minmax(0, 1.2fr) 9rem 4.75rem 3.5rem 6.5rem; }
-}
-.gp-lx { display: flex; flex-direction: column; gap: var(--gp-space-2); }
-.gp-lx-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gp-space-1) var(--gp-space-3); min-height: 24px; font-size: 13px; color: rgb(var(--gp-muted)); }
-.gp-lx-bar [data-lx="summary"] { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--gp-space-1); }
-.gp-lx-busy { display: inline-flex; align-items: center; gap: var(--gp-space-2); font-weight: 700; color: rgb(var(--gp-ink)); }
+.gp-log-list-ix .gp-log-line { grid-template-columns: 6.75rem 9.5rem minmax(0, 1.3fr) minmax(0, 1.2fr) 9rem 4.75rem 3.5rem 7rem; }
+.gp-log-list-ix .gp-log-sub:not(.gp-log-sub-detail) { padding-inline-start: 6.75rem; }
+.gp-lx { display: flex; flex-direction: column; gap: .75rem; }
+.gp-lx > .gp-note, .gp-lx > .alert { margin-bottom: 0; }
+.gp-lx-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; min-height: 1.5rem; font-size: .8125rem; color: var(--bs-secondary-color); }
+.gp-lx-bar [data-lx="summary"] { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 .25rem; }
+.gp-lx-busy { display: inline-flex; align-items: center; gap: .5rem; font-weight: 600; color: var(--bs-emphasis-color); }
 .gp-lx-busy[hidden] { display: none; }
-.gp-spinner { display: inline-block; width: 16px; height: 16px; border-radius: 9999px; border: 2px solid rgb(var(--gp-line)); border-top-color: rgb(var(--gp-accent)); animation: gp-spin .8s linear infinite; }
-@keyframes gp-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .gp-spinner { animation: none; border-top-color: rgb(var(--gp-accent)); } }
+.gp-lx-fresh { font-size: .8125rem; color: var(--bs-secondary-color); }
 .gp-lx-running [data-lx="list"] { opacity: .55; transition: opacity .15s; }
-.gp-lx-error { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gp-space-2); }
+.gp-lx-error { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .gp-lx-error[hidden] { display: none; }
-.gp-lx > .gp-logs-nav { margin: 0; }
-.gp-lx > .gp-logs-nav:empty, .gp-lx > [data-lx="partial"]:empty { display: none; }
+.gp-lx-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.gp-lx-foot > [data-lx="partial"] > .gp-note { margin: 0; }
+.gp-lx-foot > :empty { display: none; }
+.gp-lx-foot:not(:has(> :not(:empty))) { display: none; }
+.gp-lx [data-lx="list"] > .gp-empty { padding: 2rem 1rem; }
 /* Health and tasks, the index card: a value may be a long path or version line without a space; it wraps instead of widening the page. */
 .gp-lx-card .gp-stat-row { align-items: baseline; }
 .gp-lx-card .gp-stat-val { min-width: 0; text-align: end; overflow-wrap: anywhere; }
 .gp-lx-card code { overflow-wrap: anywhere; }
+.gp-lx-card .progress { max-width: 20rem; margin-inline-start: auto; }
+.gp-lx-card-foot { display: grid; gap: .5rem; }

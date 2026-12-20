@@ -1,3 +1,4 @@
-<?php if (!defined('GP_BOOT')) { http_response_code(404); exit; } ?>
-<?= gp_page_header(gp_t('forbidden_title'), array('sub' => gp_t('forbidden_text'))) ?>
-<p><?= gp_button(gp_t('nav_dashboard'), 'secondary', array('href' => 'index.php?r=dashboard')) ?></p>
+<?php if (!defined('GP_BOOT')) { http_response_code(404); exit; }
+// A page or an action this role may not use: HTTP 403, as the Metis error page.
+$gp_err = array(403, gp_t('forbidden_title'), gp_t('forbidden_text'), 'bi-shield-lock');
+require __DIR__ . '/error_page.php';

@@ -183,7 +183,7 @@ function gp_filter_scalar_chips(array $filter, array $defs, callable $url) {
 function gp_filter_select($id, $name, $f, array $options, $none = false) {
 	$cur = gp_filter_text($f);
 	$labelled = gp_is_labelled($options);
-	$h = '<select class="gp-input" id="' . gp_e($id) . '" name="' . gp_e($name) . '"><option value="">' . gp_e(gp_t('flt_any')) . '</option>';
+	$h = '<select class="gp-input form-select" id="' . gp_e($id) . '" name="' . gp_e($name) . '"><option value="">' . gp_e(gp_t('flt_any')) . '</option>';
 	$seen = false;
 	foreach ($options as $k => $o) {
 		$v = $labelled ? (string)$k : (string)$o;
@@ -207,7 +207,7 @@ function gp_filter_op_select($key, $f, $kind) {
 	$not = is_array($f) && !empty($f['not']);
 	$yes = gp_t($kind === 'has' ? 'flt_contains' : 'flt_is');
 	$no = gp_t($kind === 'has' ? 'flt_not_contains' : 'flt_is_not');
-	return '<select class="gp-input gp-op" name="' . gp_e($key) . '_op" aria-label="' . gp_e(gp_t('flt_operator')) . '">'
+	return '<select class="gp-input gp-op form-select" name="' . gp_e($key) . '_op" aria-label="' . gp_e(gp_t('flt_operator')) . '">'
 		. '<option value="is">' . gp_e($yes) . '</option>'
 		. '<option value="not"' . ($not ? ' selected' : '') . '>' . gp_e($no) . '</option></select>';
 }
@@ -223,7 +223,7 @@ function gp_filter_op_word($op, $no_value = false) {
 // link without <key>_op means, and the page's script leaves it out of the URL.
 function gp_filter_op_select_ops($key, $f, array $ops) {
 	$cur = is_array($f) && isset($f['op']) ? (string)$f['op'] : $ops[0];
-	$h = '<select class="gp-input gp-op" name="' . gp_e($key) . '_op" aria-label="' . gp_e(gp_t('flt_operator')) . '">';
+	$h = '<select class="gp-input gp-op form-select" name="' . gp_e($key) . '_op" aria-label="' . gp_e(gp_t('flt_operator')) . '">';
 	foreach ($ops as $o) { $h .= '<option value="' . gp_e($o) . '"' . ($o === $cur ? ' selected' : '') . '>' . gp_e(gp_t(gp_filter_op_word($o))) . '</option>'; }
 	return $h . '</select>';
 }
@@ -261,13 +261,13 @@ function gp_is_labelled(array $options) { return $options && array_keys($options
 
 function gp_multi_input($id, $name, $value, array $options, $attr = '') {
 	$h = '<div class="gp-ms" data-gp-ms>'
-		. '<input class="gp-input gp-ltr" type="text" id="' . gp_e($id) . '" name="' . gp_e($name) . '" value="' . gp_e($value) . '" spellcheck="false" autocomplete="off"' . ($attr !== '' ? ' ' . $attr : '') . '>';
+		. '<input class="gp-input gp-ltr form-control" type="text" id="' . gp_e($id) . '" name="' . gp_e($name) . '" value="' . gp_e($value) . '" spellcheck="false" autocomplete="off"' . ($attr !== '' ? ' ' . $attr : '') . '>';
 	if ($options) {
 		$h .= '<button type="button" class="gp-ms-toggle" data-gp-ms-toggle hidden aria-haspopup="true" aria-expanded="false" aria-controls="' . gp_e($id) . '-ms" aria-label="' . gp_e(gp_t('flt_pick')) . '" title="' . gp_e(gp_t('flt_pick')) . '">&#9662;</button>'
 			. '<div class="gp-ms-panel" id="' . gp_e($id) . '-ms" role="group" aria-label="' . gp_e(gp_t('flt_pick')) . '" data-gp-ms-panel hidden>';
 		// A long list (the countries) gets a search box at the top: it hides the options that do not contain the text typed.
 		if (count($options) > 20) {
-			$h .= '<input class="gp-input gp-ms-search" type="search" data-gp-ms-search placeholder="' . gp_e(gp_t('flt_search')) . '" aria-label="' . gp_e(gp_t('flt_search')) . '" autocomplete="off" spellcheck="false">';
+			$h .= '<input class="gp-input gp-ms-search form-control" type="search" data-gp-ms-search placeholder="' . gp_e(gp_t('flt_search')) . '" aria-label="' . gp_e(gp_t('flt_search')) . '" autocomplete="off" spellcheck="false">';
 		}
 		// A list of values, or value => label: the box submits the VALUE; the label is what the operator reads (reason codes).
 		$labelled = gp_is_labelled($options);
@@ -299,30 +299,38 @@ function gp_fbar_html(array $a) {
 	$id = isset($a['id']) ? (string)$a['id'] : 'fbar-' . (string)$a['route'];
 	$n = (int)($a['n'] ?? count($a['chips'] ?? array()));
 	$clear = (string)($a['clear'] ?? ('index.php?r=' . $a['route']));
-	$h = '<form method="get" action="index.php' . gp_e($a['anchor'] ?? '') . '" class="gp-card gp-form gp-fbar" id="' . gp_e($id) . '" data-fbar' . (isset($a['form_attr']) ? ' ' . $a['form_attr'] : '') . '>'
+	// drawer => false (Live traffic, 2026.11.57): the page has its own Filters (N) toggle for the whole panel; no phone drawer here,
+	// and no card header either (the page's panel is the card).
+	$drawer = $a['drawer'] ?? true;
+	$open = $drawer ? '<button type="button" class="gp-btn gp-btn-ghost gp-fbar-open btn btn-outline-secondary btn-sm" data-fbar-open aria-expanded="false" aria-controls="' . gp_e($id) . '-sheet" hidden>'
+		. '<i class="bi bi-funnel" aria-hidden="true"></i> ' . gp_e(gp_t('fbar_filters')) . ' <span class="gp-badge ' . ($n > 0 ? 'gp-badge-info' : 'gp-badge-off') . ' badge" data-fbar="n">' . gp_e(gp_num($n)) . '</span></button>' : '';
+	$bar = '<div class="gp-fbar-bar">' . $open . ($a['tools'] ?? '') . '</div>';
+	$h = '<form method="get" action="index.php' . gp_e($a['anchor'] ?? '') . '" class="gp-form gp-fbar card' . ($drawer ? '' : ' gp-fbar-plain') . '" id="' . gp_e($id) . '" data-fbar' . (isset($a['form_attr']) ? ' ' . $a['form_attr'] : '') . '>'
 		. '<input type="hidden" name="r" value="' . gp_e($a['route']) . '">';
 	foreach (($a['hidden'] ?? array()) as $k => $v) { $h .= '<input type="hidden" name="' . gp_e($k) . '" value="' . gp_e($v) . '"' . (isset($a['hidden_ids'][$k]) ? ' id="' . gp_e($a['hidden_ids'][$k]) . '"' : '') . '>'; }
-	$h .= '<div class="gp-fbar-sheet" id="' . gp_e($id) . '-sheet" data-fbar-sheet role="group" aria-label="' . gp_e(gp_t('fbar_filters')) . '">'
-		. '<div class="gp-fbar-sheet-head"><h2 class="gp-card-title">' . gp_e(gp_t('fbar_filters')) . '</h2>'
-		. '<button type="button" class="gp-btn gp-btn-ghost gp-btn-sm" data-fbar-close>' . gp_e(gp_t('fbar_close')) . '</button></div>'
+	// The card header (Metis "orders" / "users" filters): the title with the number of active filters, and on the right the phone's
+	// "Filters (N)" button and the page's own tools (Export, Share link, ...), which stay on screen when the drawer is closed.
+	if ($drawer) {
+		$h .= '<div class="card-header gp-fbar-head"><h2 class="h5 card-title mb-0 gp-fbar-title"><i class="bi bi-funnel me-2 text-muted" aria-hidden="true"></i>' . gp_e(gp_t('fbar_filters'))
+			. ($n > 0 ? ' <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis ms-1">' . gp_e(gp_num($n)) . '</span>' : '') . '</h2>' . $bar . '</div>';
+	}
+	$h .= '<div class="card-body gp-fbar-main"><div class="gp-fbar-sheet" id="' . gp_e($id) . '-sheet" data-fbar-sheet role="group" aria-label="' . gp_e(gp_t('fbar_filters')) . '">'
+		. '<div class="gp-fbar-sheet-head"><span class="h5 mb-0">' . gp_e(gp_t('fbar_filters')) . '</span>'
+		. '<button type="button" class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" data-fbar-close>' . gp_e(gp_t('fbar_close')) . '</button></div>'
 		. '<div class="gp-fbar-body"><div class="gp-filters gp-filters-3 gp-fbar-quick" data-fbar="quick">' . $a['quick'] . '</div>';
 	if (($a['more'] ?? '') !== '') {
 		$mn = (int)($a['more_n'] ?? 0);
 		$h .= '<details class="gp-more gp-fbar-more" data-fbar="more"' . (!empty($a['more_open']) ? ' open' : '') . '><summary>' . gp_e(gp_t('logs_more_filters'))
-			. ($mn > 0 ? ' <span class="gp-badge gp-badge-info" data-fbar="more-n">' . gp_e(gp_num($mn)) . '</span>' : '') . '</summary>'
+			. ($mn > 0 ? ' <span class="gp-badge gp-badge-info badge" data-fbar="more-n">' . gp_e(gp_num($mn)) . '</span>' : '') . '</summary>'
 			. '<div class="gp-filters gp-filters-3">' . $a['more'] . '</div></details>';
 	}
 	$h .= '</div><div class="gp-fbar-actions" data-fbar="actions">'
-		. '<button class="gp-btn gp-btn-ghost" type="submit"' . (isset($a['apply_id']) ? ' id="' . gp_e($a['apply_id']) . '"' : '') . ' data-fbar-apply>' . gp_e($a['apply'] ?? gp_t('flt_apply')) . '</button>'
-		. '<a class="gp-btn gp-btn-ghost" href="' . gp_e($clear) . '" data-fbar-reset>' . gp_e(isset($a['clear_label']) ? (string)$a['clear_label'] : gp_t('flt_clear')) . '</a>'
+		. '<button class="gp-btn gp-btn-ghost btn btn-outline-secondary" type="submit"' . (isset($a['apply_id']) ? ' id="' . gp_e($a['apply_id']) . '"' : '') . ' data-fbar-apply><i class="bi bi-funnel me-1" aria-hidden="true"></i>' . gp_e($a['apply'] ?? gp_t('flt_apply')) . '</button>'
+		. '<a class="gp-btn gp-btn-ghost btn btn-outline-secondary" href="' . gp_e($clear) . '" data-fbar-reset>' . gp_e(isset($a['clear_label']) ? (string)$a['clear_label'] : gp_t('flt_clear')) . '</a>'
 		. ($a['actions'] ?? '') . '</div></div>'
-		. '<div class="gp-fbar-bar">'
-		// drawer => false (Live traffic, 2026.11.57): the page has its own Filters (N) toggle for the whole panel; no phone drawer here.
-		. (($a['drawer'] ?? true) ? '<button type="button" class="gp-btn gp-btn-ghost gp-fbar-open" data-fbar-open aria-expanded="false" aria-controls="' . gp_e($id) . '-sheet" hidden>'
-		. gp_e(gp_t('fbar_filters')) . ' <span class="gp-badge ' . ($n > 0 ? 'gp-badge-info' : 'gp-badge-off') . '" data-fbar="n">' . gp_e(gp_num($n)) . '</span></button>' : '')
-		. ($a['tools'] ?? '') . '</div>'
-		. (isset($a['chips_html']) ? $a['chips_html'] : gp_filter_chips_html($a['chips'] ?? array(), $clear))
-		. ($a['after'] ?? '') . '</form>';
+		. ($drawer ? '' : $bar);
+	$chips = isset($a['chips_html']) ? $a['chips_html'] : gp_filter_chips_html($a['chips'] ?? array(), $clear);
+	$h .= ($a['after'] ?? '') . '</div>' . ($chips !== '' ? '<div class="card-footer gp-fbar-foot">' . $chips . '</div>' : '') . '</form>';
 	return $h;
 }
 
@@ -349,7 +357,7 @@ function gp_filter_form_html($route, array $fields, array $filter, array $hidden
 		$ctl = ($d[4] ?? '') === 'select'
 			? gp_filter_select($fid, $key, $v, $d[2], !empty($d[5]))
 			: gp_multi_input($fid, $key, gp_filter_text($v), $d[2]);
-		$fh = '<div class="gp-field" data-fbar-key="' . gp_e($key) . '"><label class="gp-label" for="' . gp_e($fid) . '">' . gp_e(gp_t($d[0])) . (isset($d[3]) ? gp_tip($d[3]) : '') . '</label>'
+		$fh = '<div class="gp-field" data-fbar-key="' . gp_e($key) . '"><label class="gp-label form-label" for="' . gp_e($fid) . '">' . gp_e(gp_t($d[0])) . (isset($d[3]) ? gp_tip($d[3]) : '') . '</label>'
 			. '<div class="gp-fgroup">' . gp_filter_op_select($key, $v, $d[1]) . $ctl . '</div></div>';
 		if (in_array($key, $more, true)) { $more_h .= $fh; if ($v !== null) { $more_open = true; $more_n++; } } else { $quick .= $fh; }
 	}
@@ -368,17 +376,17 @@ function gp_qfilter_fields_html(array $f, $idp, $which = 'both') {
 	$qp = isset($f['qp']) ? $f['qp'] : null;
 	$h = '';
 	if ($which !== 'qp') {
-	$h .= '<div class="gp-field" data-qfilter="qs"><label class="gp-label" for="' . gp_e($idp) . '-qs">' . gp_e(gp_t('logs_qs')) . gp_tip('flt_qs') . '</label>'
+	$h .= '<div class="gp-field" data-qfilter="qs"><label class="gp-label form-label" for="' . gp_e($idp) . '-qs">' . gp_e(gp_t('logs_qs')) . gp_tip('flt_qs') . '</label>'
 		. '<div class="gp-fgroup">' . gp_filter_op_select_ops('qs', $qs, array('has', 'is', 'not', 're'))
-		. '<input class="gp-input gp-ltr" type="text" id="' . gp_e($idp) . '-qs" name="qs" value="' . gp_e(gp_filter_text($qs)) . '" spellcheck="false" autocomplete="off" placeholder="route=psprosms"></div>';
+		. '<input class="gp-input gp-ltr form-control" type="text" id="' . gp_e($idp) . '-qs" name="qs" value="' . gp_e(gp_filter_text($qs)) . '" spellcheck="false" autocomplete="off" placeholder="route=psprosms"></div>';
 	if (is_array($qs) && !empty($qs['bad'])) { $h .= '<p class="gp-help gp-text-bad" role="alert" data-qfilter="bad-regex">' . gp_e(gp_t('flt_regex_bad')) . '</p>'; }
 	$h .= '</div>';
 	}
 	if ($which === 'qs') { return $h; }
-	$h .= '<div class="gp-field" data-qfilter="qp"><label class="gp-label" for="' . gp_e($idp) . '-qpn">' . gp_e(gp_t('logs_qp')) . gp_tip('flt_qp') . '</label>'
-		. '<div class="gp-fgroup gp-qp-group"><input class="gp-input gp-ltr gp-qp-name" type="text" id="' . gp_e($idp) . '-qpn" name="qpn" value="' . gp_e(is_array($qp) ? (string)($qp['name'] ?? '') : '') . '" spellcheck="false" autocomplete="off" placeholder="' . gp_e(gp_t('flt_qp_name')) . '" aria-label="' . gp_e(gp_t('flt_qp_name')) . '">'
+	$h .= '<div class="gp-field" data-qfilter="qp"><label class="gp-label form-label" for="' . gp_e($idp) . '-qpn">' . gp_e(gp_t('logs_qp')) . gp_tip('flt_qp') . '</label>'
+		. '<div class="gp-fgroup gp-qp-group"><input class="gp-input gp-ltr gp-qp-name form-control" type="text" id="' . gp_e($idp) . '-qpn" name="qpn" value="' . gp_e(is_array($qp) ? (string)($qp['name'] ?? '') : '') . '" spellcheck="false" autocomplete="off" placeholder="' . gp_e(gp_t('flt_qp_name')) . '" aria-label="' . gp_e(gp_t('flt_qp_name')) . '">'
 		. gp_filter_op_select_ops('qp', $qp, array('has', 'is', 'not'))
-		. '<input class="gp-input gp-ltr" type="text" name="qp" value="' . gp_e(is_array($qp) ? gp_filter_text($qp) : '') . '" spellcheck="false" autocomplete="off" placeholder="' . gp_e(gp_t('flt_qp_value')) . '" aria-label="' . gp_e(gp_t('flt_qp_value')) . '"></div></div>';
+		. '<input class="gp-input gp-ltr form-control" type="text" name="qp" value="' . gp_e(is_array($qp) ? gp_filter_text($qp) : '') . '" spellcheck="false" autocomplete="off" placeholder="' . gp_e(gp_t('flt_qp_value')) . '" aria-label="' . gp_e(gp_t('flt_qp_value')) . '"></div></div>';
 	return $h;
 }
 
@@ -433,7 +441,7 @@ function gp_log_filter_field_html($key, array $f, $idp) {
 		if ($none && $d[2] === 'multi') { if (gp_is_labelled($dl)) { $dl[GP_FILTER_NONE] = gp_t('flt_none'); } else { $dl[] = GP_FILTER_NONE; } }
 		$ctl = gp_multi_input($id, $key, gp_filter_text($v), $dl, $d[2] === 'multi' && $d[1] === 'is' ? 'placeholder="' . gp_e(gp_t('flt_hint_list')) . '"' : '');
 	}
-	return '<div class="gp-field" data-fbar-key="' . gp_e($key) . '"><label class="gp-label" for="' . gp_e($id) . '">' . gp_e(gp_t($d[0])) . gp_tip('flt_' . $key) . '</label>'
+	return '<div class="gp-field" data-fbar-key="' . gp_e($key) . '"><label class="gp-label form-label" for="' . gp_e($id) . '">' . gp_e(gp_t($d[0])) . gp_tip('flt_' . $key) . '</label>'
 		. '<div class="gp-fgroup">' . gp_filter_op_select($key, $v, $d[1]) . $ctl . '</div></div>';
 }
 
@@ -446,10 +454,10 @@ function gp_log_range_defs() {
 function gp_log_range_fields_html(array $f, $idp) {
 	$h = '';
 	foreach (array('esc' => 'flt_esc', 'sc' => 'flt_score') as $p => $tip) {
-		$h .= '<div class="gp-field" data-fbar-key="' . $p . '"><span class="gp-label"><label for="' . gp_e($idp . '-' . $p . '-min') . '">' . gp_e(gp_t('logs_' . $p)) . '</label>' . gp_tip($tip) . '</span>'
+		$h .= '<div class="gp-field" data-fbar-key="' . $p . '"><span class="gp-label form-label"><label for="' . gp_e($idp . '-' . $p . '-min') . '">' . gp_e(gp_t('logs_' . $p)) . '</label>' . gp_tip($tip) . '</span>'
 			. '<div class="gp-fgroup gp-range-group">'
-			. '<input class="gp-input gp-ltr" type="number" inputmode="numeric" id="' . gp_e($idp . '-' . $p . '-min') . '" name="' . $p . '_min" value="' . gp_e((string)($f[$p . '_min'] ?? '')) . '" placeholder="' . gp_e(gp_t('flt_from')) . '" aria-label="' . gp_e(gp_t('logs_' . $p) . ' ' . gp_t('flt_from')) . '">'
-			. '<input class="gp-input gp-ltr" type="number" inputmode="numeric" name="' . $p . '_max" value="' . gp_e((string)($f[$p . '_max'] ?? '')) . '" placeholder="' . gp_e(gp_t('flt_to')) . '" aria-label="' . gp_e(gp_t('logs_' . $p) . ' ' . gp_t('flt_to')) . '">'
+			. '<input class="gp-input gp-ltr form-control" type="number" inputmode="numeric" id="' . gp_e($idp . '-' . $p . '-min') . '" name="' . $p . '_min" value="' . gp_e((string)($f[$p . '_min'] ?? '')) . '" placeholder="' . gp_e(gp_t('flt_from')) . '" aria-label="' . gp_e(gp_t('logs_' . $p) . ' ' . gp_t('flt_from')) . '">'
+			. '<input class="gp-input gp-ltr form-control" type="number" inputmode="numeric" name="' . $p . '_max" value="' . gp_e((string)($f[$p . '_max'] ?? '')) . '" placeholder="' . gp_e(gp_t('flt_to')) . '" aria-label="' . gp_e(gp_t('logs_' . $p) . ' ' . gp_t('flt_to')) . '">'
 			. '</div></div>';
 	}
 	return $h;

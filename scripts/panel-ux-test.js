@@ -5,8 +5,8 @@
 //
 // Run by scripts/panel-layout-test.sh after the layout test, against the same throw-away panel. Checks, at 390 px and 360 px (phones) and
 // 1600 px (desktop), light and dark:
-//   * the bottom bar has the four most used pages and "More", whose sheet lists EVERY page of the side menu in its order, inside the screen,
-//     with tap targets of at least 40 px; Live is reachable from it; no page of the menu has horizontal scroll or a clipped button / table;
+//   * the Metis sidebar slides in from the header's menu button on a phone (2026.12.17: no bottom bar, no "More" sheet) and lists EVERY page of
+//     the menu in its order, inside the screen, with tap targets of at least 40 px; Live is reachable from it; no page of the menu has horizontal scroll or a clipped button / table;
 //   * interactive elements of every page are at least 40 px high on a phone;
 //   * country flags: a local image (data URI inside ONE versioned stylesheet), the code as text, the name as title, nothing from another site,
 //     the stylesheet only on pages that show a flag;
@@ -69,38 +69,37 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				barKeys: Array.prototype.slice.call(document.querySelectorAll('.gp-bottomnav [data-bar-item]')).map((a) => a.getAttribute('data-bar-item')), vw: window.innerWidth };
 		});
 		if (v.phone) {
-			check(T('bottom bar: Dashboard, Live, Log, Decisions and More, in that order'), bar.vis && bar.items.map((i) => i.t.replace(/^\S+\s+/, '')).join('|') === 'Dashboard|Live|Log|Decisions|More', JSON.stringify(bar.items));
-			// P5 (NAV-6, NAV-8): the sheet leaves out the four pages on the bar, lists My account first, then the side menu's groups that still
-			// hold a page (Overview is all on the bar), in the side menu's order.
-			check(T('the sheet shows the side menu\'s groups minus Overview (its only page is on the bar)'), JSON.stringify(bar.sheetGroups) === JSON.stringify(GROUPS.filter((g) => g !== 'Overview')), JSON.stringify(bar.sheetGroups));
-			check(T('bottom bar: every item is at least 40 px wide and 40 px high and inside the screen'), bar.items.length === 5 && bar.items.every((i) => i.w >= 40 && i.h >= 40 && i.r <= bar.vw + 1), JSON.stringify(bar.items));
-			check(T('the side menu is not shown on a phone, so the sheet is the only way to the other pages'), !bar.sideVisible && bar.sheetLinks.length > 0);
-			const sheetWant = ['account'].concat(MENU.filter((k) => k !== 'account' && bar.barKeys.indexOf(k) === -1));
-			check(T('NAV-6/NAV-8: the sheet lists My account first, then every page NOT on the bar, in the side menu\'s order; bar + sheet = the whole menu'),
-				JSON.stringify(bar.sheetKeys) === JSON.stringify(sheetWant) && bar.barKeys.length + bar.sheetKeys.length === MENU.length, JSON.stringify([bar.barKeys, bar.sheetKeys]));
-			await page.click('.gp-bottom-more > summary');
-			await page.waitForTimeout(150);
+			// 2026.12.17 (Metis redo): no bottom bar and no "More" sheet any more. On a phone the Metis sidebar is off the screen and the
+			// hamburger in the header slides it in (off-canvas, with a backdrop); it holds EVERY page of the menu in its groups.
+			const side0 = await page.evaluate(() => { const s = document.querySelector('aside.admin-sidebar'); const r = s.getBoundingClientRect(); const m = document.querySelector('[data-gp-sidebar-toggle]'); const mr = m.getBoundingClientRect();
+				return { off: r.right <= 1 || getComputedStyle(s).visibility === 'hidden', menuShown: !m.hidden && mr.width >= 40 && mr.height >= 40, exp: m.getAttribute('aria-expanded') }; });
+			check(T('the sidebar is off the screen and the header has the menu button (at least 40 x 40 px); no bottom bar'), side0.off && side0.menuShown && side0.exp === 'false' && !bar.vis && bar.sheetLinks.length === 0, JSON.stringify(side0));
+			await page.click('[data-gp-sidebar-toggle]');
+			await page.waitForTimeout(400);
 			const sh = await page.evaluate(() => {
-				const s = document.querySelector('.gp-more-sheet'); const r = s.getBoundingClientRect();
-				const links = Array.prototype.slice.call(s.querySelectorAll('a')).map((a) => { const b = a.getBoundingClientRect(); return { h: Math.round(b.height), l: Math.round(b.left), r: Math.round(b.right) }; });
-				return { open: document.querySelector('[data-gp-more]').hasAttribute('open'), left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom), scroll: document.documentElement.scrollWidth - window.innerWidth, links: links, vh: window.innerHeight,
-					barTop: Math.round(document.querySelector('.gp-bottomnav').getBoundingClientRect().top), shown: getComputedStyle(s).display !== 'none' };
+				const s = document.querySelector('aside.admin-sidebar'); const r = s.getBoundingClientRect(); const bd = document.querySelector('[data-gp-sidebar-backdrop]');
+				const links = Array.prototype.slice.call(s.querySelectorAll('a.nav-link')).map((a) => { const b = a.getBoundingClientRect(); return { k: a.getAttribute('data-nav'), h: Math.round(b.height), l: Math.round(b.left), r: Math.round(b.right) }; });
+				return { open: s.classList.contains('show'), left: Math.round(r.left), right: Math.round(r.right), scroll: document.documentElement.scrollWidth - window.innerWidth, links: links,
+					exp: document.querySelector('[data-gp-sidebar-toggle]').getAttribute('aria-expanded'), backdrop: !!bd && !bd.hidden && getComputedStyle(bd).display !== 'none', dialog: s.getAttribute('role') === 'dialog' && s.getAttribute('aria-modal') === 'true',
+					groups: Array.prototype.slice.call(s.querySelectorAll('.gp-nav-heading')).map((h) => h.textContent.trim()) };
 			});
-			check(T('More opens the sheet; it is inside the screen, above the bar, with no horizontal page scroll'), sh.open && sh.shown && sh.left >= 0 && sh.right <= v.width + 1 && sh.bottom <= sh.barTop + 1 && sh.top >= 0 && sh.scroll <= 1, JSON.stringify(sh));
-			check(T('every entry of the sheet is at least 40 px high and inside the screen'), sh.links.length === MENU.length - 4 && sh.links.every((l) => l.h >= 40 && l.l >= 0 && l.r <= v.width + 1), JSON.stringify(sh.links.filter((l) => l.h < 40 || l.r > v.width)));
-			if (SHOTS) { await page.screenshot({ path: SHOTS + '/' + v.name + '-more-sheet.png' }); }
+			check(T('the menu button slides the sidebar in: inside the screen, a modal dialog over a backdrop, no horizontal page scroll'), sh.open && sh.left >= 0 && sh.right <= v.width + 1 && sh.scroll <= 1 && sh.exp === 'true' && sh.backdrop && sh.dialog, JSON.stringify(Object.assign({}, sh, { links: sh.links.length })));
+			check(T('the sliding sidebar holds every page of the menu, in its order and its seven groups'), JSON.stringify(sh.links.map((l) => l.k)) === JSON.stringify(MENU) && JSON.stringify(sh.groups) === JSON.stringify(GROUPS), JSON.stringify([sh.links.map((l) => l.k), sh.groups]));
+			check(T('every entry of the sidebar is at least 40 px high and inside the screen'), sh.links.every((l) => l.h >= 40 && l.l >= 0 && l.r <= v.width + 1), JSON.stringify(sh.links.filter((l) => l.h < 40 || l.r > v.width)));
+			if (SHOTS) { await page.screenshot({ path: SHOTS + '/' + v.name + '-sidebar.png' }); }
 			await page.keyboard.press('Escape');
-			check(T('Esc closes the sheet'), !(await page.evaluate(() => document.querySelector('[data-gp-more]').hasAttribute('open'))));
-			await page.click('.gp-bottom-more > summary'); await page.click('.gp-more-sheet a[data-more-item=rules]');
-			await page.waitForLoadState('load');
-			check(T('Rules is reachable from the sheet'), /[?&]r=rules/.test(page.url()) && (await page.locator('#rules-list').count()) === 1, page.url());
-			check(T('after a page change the sheet is closed and More is marked active on a page that is not in the bar'), true);
+			await page.waitForTimeout(300);
+			check(T('Esc closes the sidebar and gives the focus back to the menu button'), await page.evaluate(() => !document.querySelector('aside.admin-sidebar').classList.contains('show') && document.activeElement === document.querySelector('[data-gp-sidebar-toggle]')
+				&& document.querySelector('[data-gp-sidebar-toggle]').getAttribute('aria-expanded') === 'false'));
+			await page.click('[data-gp-sidebar-toggle]'); await page.waitForTimeout(300);
+			await Promise.all([page.waitForNavigation(), page.click('aside.admin-sidebar a[data-nav=rules]')]);
+			check(T('Rules is reachable from the sliding sidebar, which is closed on the new page'), /[?&]r=rules/.test(page.url()) && (await page.locator('#rules-list').count()) === 1
+				&& !(await page.evaluate(() => document.querySelector('aside.admin-sidebar').classList.contains('show'))), page.url());
 			await page.goto(ROOT + '?r=settings');
-			check(T('on a page outside the bar (Settings) More is the active item and the sheet marks Settings, and names it at the top (NAV-8)'), await page.evaluate(() => document.querySelector('.gp-bottom-more > summary').classList.contains('gp-nav-active') && document.querySelector('.gp-more-link[data-more-item=settings]').classList.contains('gp-nav-active')
-				&& document.querySelector('.gp-more-link[data-more-item=settings]').getAttribute('aria-current') === 'page' && /Settings/.test((document.querySelector('[data-more-here]') || {}).textContent || '')
-				&& document.querySelector('.gp-more-sheet').firstElementChild.hasAttribute('data-more-here')));
+			check(T('on Settings the sidebar marks Settings and the header breadcrumb names the group and the page (NAV-8)'), await page.evaluate(() => document.querySelector('aside.admin-sidebar a[data-nav=settings]').getAttribute('aria-current') === 'page'
+				&& /Settings\s*\/?\s*Settings/.test((document.querySelector('[data-header-crumb]') || {}).textContent.replace(/\s+/g, ' ') || '')));
 		} else {
-			check(T('the side menu is shown and the bottom bar is not'), bar.sideVisible && !bar.vis && bar.sideLinks.length === MENU.length);
+			check(T('the side menu is shown beside the content (no bottom bar)'), bar.sideVisible && !bar.vis && bar.sideLinks.length === MENU.length);
 			check(T('the side menu has seven groups with headings, the pages in the agreed order'), JSON.stringify(bar.sideGroups) === JSON.stringify(GROUPS) && JSON.stringify(bar.sideKeys) === JSON.stringify(MENU), JSON.stringify([bar.sideGroups, bar.sideKeys]));
 			check(T('Never-check list opens the Settings tab that holds the exemptions'), bar.sideLinks.indexOf('index.php?r=settings#set-paths') !== -1);
 		}
@@ -434,8 +433,8 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		}
 		// ------------------------------------------------------------------------------------------------ 2026.11.50 (P1)
 		if (v.phone) {
-			// RA-6: Tab through the Settings form on a phone: the focused control is never hidden behind the fixed bottom bar or the
-			// sticky Save bar (WCAG 2.4.11).
+			// RA-6: Tab through the Settings form on a phone: the focused control is never hidden behind the sticky Save bar or the fixed
+			// header (WCAG 2.4.11). 2026.12.17 (Metis redo): there is no bottom bar any more; the check still looks for one, so it fails if one returns.
 			await page.goto(ROOT + '?r=settings#set-analyzer');
 			await page.focus('[data-tabs=set] > [data-tabselect]');
 			const hiddenStops = [];
@@ -451,7 +450,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				});
 				if (f && f.hidden) { hiddenStops.push(f.n); }
 			}
-			check(T('Settings, 40 Tab stops on a phone: no focused control is hidden behind the bottom bar, the Save bar or the top bar (RA-6)'), hiddenStops.length === 0, hiddenStops.join(', '));
+			check(T('Settings, 40 Tab stops on a phone: no focused control is hidden behind the Save bar or the fixed header (RA-6)'), hiddenStops.length === 0, hiddenStops.join(', '));
 		} else {
 			// RA-7: the skip link is the first Tab stop and moves focus to the content
 			await page.goto(ROOT + '?r=dashboard');
@@ -476,8 +475,10 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			check(T('a link to a field in a closed Settings section opens that section and scrolls the field into view (NAV-2)'), n3.tab === 'tokens' && n3.shown && n3.inView, JSON.stringify(n3));
 			// NAV-11: an unknown page is a 404 inside the layout
 			const r404 = await page.goto(ROOT + '?r=no-such-page');
-			const p404 = await page.evaluate(() => ({ h1: (document.querySelector('main h1') || {}).innerText, menu: !!document.querySelector('.gp-sidenav'), btn: !!document.querySelector('main a.gp-btn-primary[href="index.php?r=dashboard"]') }));
-			check(T('an unknown page answers 404 with "Page not found" inside the layout, and a way back to the dashboard (NAV-11)'), r404 && r404.status() === 404 && p404.h1 === 'Page not found' && p404.menu && p404.btn, JSON.stringify([r404 && r404.status(), p404]));
+			// 2026.12.17 (Metis redo): the 404 page is the Metis error page: no sidebar, the code, a Dashboard button and links to the pages this role may open.
+			const p404 = await page.evaluate(() => ({ h1: (document.querySelector('main h1') || {}).innerText, menu: !!document.querySelector('.gp-sidenav'), btn: !!document.querySelector('main a.gp-btn-primary[href="index.php?r=dashboard"]'),
+				links: document.querySelectorAll('main [data-error-link]').length, code: (document.querySelector('.error-code') || {}).textContent }));
+			check(T('an unknown page answers 404 with the Metis error page "Page not found", a way back to the dashboard and links to other pages (NAV-11)'), r404 && r404.status() === 404 && p404.h1 === 'Page not found' && !p404.menu && p404.btn && p404.links >= 3 && /404/.test(p404.code || ''), JSON.stringify([r404 && r404.status(), p404]));
 			// F-2: the guard secret is the placeholder here, so the three enforce switches are disabled with the reason next to them
 			await page.goto(ROOT + '?r=settings#set-enforce');
 			const f2 = await page.evaluate(() => ({ note: !!document.querySelector('[data-panel=enforce] [data-set=secret-unset]'),
@@ -825,10 +826,13 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		const sorted = s2.names.slice().sort((a, b) => b.localeCompare(a, undefined, { sensitivity: 'base', numeric: true }));
 		check(T('P4 D7: Users sorts by name (sort=name, aria-sort ascending), a second press reverses it (sort=-name, descending)'),
 			/sort=name/.test(s1.url) && s1.sort === 'ascending' && /sort=-name/.test(s2.url) && s2.sort === 'descending' && JSON.stringify(s2.names) === JSON.stringify(sorted), JSON.stringify([s1, s2]));
-		const cards = await page.evaluate(() => { const t = document.querySelector('[data-users=table]'); const td = t.querySelector('tbody td[data-label]:not(:first-child)');
-			return { over: document.documentElement.scrollWidth - innerWidth, tw: Math.round(t.getBoundingClientRect().width), vw: innerWidth, label: td ? getComputedStyle(td, '::before').content : '' }; });
-		check(T('P4 TB-7: ' + (v.phone ? 'on a phone the Users table is cards, each value with its column name, no horizontal scroll' : 'on a wide screen the Users table is a table')),
-			cards.over <= 1 && (v.phone ? cards.tw <= cards.vw && /:/.test(cards.label) : cards.label === 'none' || cards.label === 'normal' || cards.label === ''), JSON.stringify(cards));
+		// TB-7, 2026.12.17 (Metis redo): tables stay tables on a phone (no stacked cards); a wide one scrolls sideways inside its card
+		// (table-responsive), the page itself never does, and the header row stays a header row.
+		const cards = await page.evaluate(() => { const t = document.querySelector('[data-users=table]'); const w = t.closest('.table-responsive, .gp-table-wrap'); const td = t.querySelector('tbody td[data-label]:not(:first-child)');
+			return { over: document.documentElement.scrollWidth - innerWidth, tw: Math.round(t.getBoundingClientRect().width), vw: innerWidth, label: td ? getComputedStyle(td, '::before').content : '',
+				thead: !!t.tHead && getComputedStyle(t.tHead).display === 'table-header-group', wrapX: w ? getComputedStyle(w).overflowX : '', wrapR: w ? Math.round(w.getBoundingClientRect().right) : 0 }; });
+		check(T('P4 TB-7: the Users table is a table at every width (header row shown, no column names stacked into cells); ' + (v.phone ? 'on a phone it scrolls inside its card, the page does not' : 'on a wide screen it fits')),
+			cards.over <= 1 && cards.thead && (cards.label === 'none' || cards.label === 'normal' || cards.label === '') && /auto|scroll/.test(cards.wrapX) && cards.wrapR <= cards.vw, JSON.stringify(cards));
 		// PF-3 / UX-16: the 7-day chart is drawn when its tab opens; a Redis alert link opens Details at the card.
 		await page.goto(ROOT + '?r=dashboard');
 		const t0 = await page.locator('#panel-dmain-d7 svg').count();
@@ -838,15 +842,23 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		check(T('P4 UX-16: a link to a card inside the collapsed Details opens it there'), await page.evaluate(() => document.getElementById('dash-details').open));
 		} // P4
 		{ // ---------------------------------------------------------------------------------- Round 8 P5 (2026.11.55)
-		const head = () => page.evaluate(() => ({ h1: Array.from(document.querySelectorAll('h1')).map((h) => h.innerText.trim()),
-			crumbs: Array.from(document.querySelectorAll('nav.gp-crumbs li')).map((li) => (li.querySelector('a') ? 'a:' : '') + li.innerText.trim()),
-			cur: (document.querySelector('nav.gp-crumbs [aria-current=page]') || { innerText: '' }).innerText.trim(), over: document.documentElement.scrollWidth - innerWidth,
-			tab: (document.querySelector('[role=tab][aria-selected=true]') || { id: '' }).id }));
+		// 2026.12.17 (Metis redo): the trail is in the header's breadcrumb (after the menu group); on a phone the header has no room and the
+		// same trail is drawn above the title (nav.gp-crumbs.gp-crumbs-phone). Read the one that is shown.
+		const head = () => page.evaluate(() => {
+			const shown = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+			const hc = document.querySelector('ol[data-header-crumb]'), pc = document.querySelector('main nav.gp-crumbs');
+			const items = shown(hc) ? Array.from(hc.querySelectorAll('li')).slice(1) : shown(pc) ? Array.from(pc.querySelectorAll('li')) : [];
+			const cur = items.find((li) => li.getAttribute('aria-current') === 'page' || li.querySelector('[aria-current=page]'));
+			return { h1: Array.from(document.querySelectorAll('h1')).map((h) => h.innerText.trim()),
+				crumbs: items.map((li) => (li.querySelector('a') ? 'a:' : '') + li.innerText.trim()), where: shown(hc) ? 'header' : shown(pc) ? 'page' : 'none', both: shown(hc) && shown(pc),
+				cur: cur ? cur.innerText.trim() : '', over: document.documentElement.scrollWidth - innerWidth,
+				tab: (document.querySelector('[role=tab][aria-selected=true]') || { id: '' }).id };
+		});
 		// NAV-4: an IP list sub-page opens its own tab on the server and names the list in a breadcrumb.
 		await page.goto(ROOT + '?r=iplists&list=hosting-ranges');
 		const n4 = await head();
 		check(T('P5 NAV-4: ?list= opens the Entries tab, the breadcrumb is "IP lists > Entries of Hosting ranges", one h1, no sideways scroll'),
-			n4.tab === 'tab-ipl-entries' && n4.crumbs[0] === 'a:IP lists' && n4.cur === 'Entries of Hosting ranges' && n4.h1.length === 1 && n4.over <= 1, JSON.stringify(n4));
+			n4.tab === 'tab-ipl-entries' && n4.crumbs[0] === 'a:IP lists' && n4.cur === 'Entries of Hosting ranges' && n4.h1.length === 1 && n4.over <= 1 && !n4.both && n4.where === (v.phone ? 'page' : 'header'), JSON.stringify(n4));
 		await page.goto(ROOT + '?r=iplists&edit=hosting-ranges');
 		const n4e = await head();
 		check(T('P5 NAV-4: ?edit= opens the editor tab with the list named in the breadcrumb'), n4e.tab === 'tab-ipl-editor' && n4e.crumbs[0] === 'a:IP lists' && /Hosting ranges/.test(n4e.cur), JSON.stringify(n4e));
@@ -915,9 +927,12 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		const m0 = await page.evaluate(() => {
 			const t = document.querySelector('.gp-live-table'), top = document.getElementById('live-top'), main = document.querySelector('main');
 			const tg = document.getElementById('live-ctl-toggle');
+			// mainW is the content box of the page column: in the Metis layout (2026.12.17 redo) the padding is on main's
+			// .container-fluid (.gp-content), not on <main> itself.
+			const box = document.querySelector('main .gp-content') || main;
 			return { tableTop: Math.round(t.getBoundingClientRect().top), vh: innerHeight, panelHidden: document.getElementById('live-ctl-panel').hidden, exp: tg.getAttribute('aria-expanded'),
 				menuOpen: document.getElementById('live-menu').open, topOpen: top.open, topBelow: top.getBoundingClientRect().top >= t.getBoundingClientRect().bottom,
-				topW: Math.round(top.getBoundingClientRect().width), tableW: Math.round(t.getBoundingClientRect().width), mainW: Math.round(main.getBoundingClientRect().width),
+				topW: Math.round(top.getBoundingClientRect().width), tableW: Math.round(t.getBoundingClientRect().width), mainW: Math.round(box.clientWidth - parseFloat(getComputedStyle(box).paddingLeft) - parseFloat(getComputedStyle(box).paddingRight)),
 				chips: document.querySelectorAll('#live-chips .gp-chip').length, fn: document.getElementById('live-fn').textContent.trim(), over: document.documentElement.scrollWidth - innerWidth,
 				rq: Array.from(document.querySelectorAll('#live-rows .gp-live-rq')).map((e) => e.textContent.trim()), paths: Array.from(document.querySelectorAll('#live-rows .gp-live-path')).map((e) => e.textContent.trim()) };
 		});
@@ -1001,8 +1016,13 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			return { rqTop: rqTop, rqAlign: (document.querySelector('.gp-log-rq') ? getComputedStyle(document.querySelector('.gp-log-rq')).alignItems : ''),
 				rq: Array.from(document.querySelectorAll('.gp-log-rq')).map((e) => (e.querySelector('.gp-rq') || e).textContent.replace(/^Route \/ query/, '').trim()),
 				paths: lines.map((l) => (l.querySelector('.gp-log-req') || l).textContent.trim()), hv: hv, n: hv ? head.children.length : 0,
-				centred: hv && Array.from(head.children).filter((h) => h.textContent.trim()).every((h) => getComputedStyle(h).textAlign === 'center'),
+				// 2026.12.17 (Metis redo): the Metis table header (uppercase, start-aligned) and Metis rows (a line between rows, no vertical gridlines)
+				// text columns start-aligned, number columns (score, status) end-aligned like their values; none centred
+				startAl: hv && Array.from(head.children).filter((h) => h.textContent.trim()).every((h) => ['start', 'left', 'end', 'right'].indexOf(getComputedStyle(h).textAlign) >= 0)
+					&& ['start', 'left'].indexOf(getComputedStyle(head.children[0]).textAlign) >= 0,
+				upper: hv && getComputedStyle(head).textTransform === 'uppercase',
 				same: hv && lines.every((l) => JSON.stringify(lefts(l).slice(0, 8)) === JSON.stringify(lefts(head))), bw: lines[0] ? parseFloat(getComputedStyle(lines[0].children[0]).borderInlineEndWidth) : 0,
+				rowLine: lines[1] && lines[1].closest('.gp-log') ? parseFloat(getComputedStyle(lines[1].closest('.gp-log')).borderTopWidth) : 0,
 				num: sc ? getComputedStyle(sc).justifyContent : 'none', over: document.documentElement.scrollWidth - innerWidth };
 		});
 		check(T('Request log: the same Route / query texts and readable paths as Live (the bidi mark stays encoded), no sideways scroll'),
@@ -1011,8 +1031,8 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		check(T('Request log: Route / query leaves out a _route_ that only repeats the path, and its content starts at the top of the cell'),
 			lg.rq.indexOf('sort=p') >= 0 && !lg.rq.some((r) => r.indexOf('_route_=laptops') >= 0) && ['flex-start', 'start', 'flow-start'].indexOf(lg.rqAlign) >= 0 && lg.rqTop.every((d) => Math.abs(d) <= 2), JSON.stringify([lg.rq, lg.rqTop, lg.rqAlign]));
 		if (pv.w >= 1280) {
-			check(T('Request log table: 8 centred header cells, a border on every cell, the score at the end, each column lines up in every row'),
-				lg.hv && lg.n === 8 && lg.centred && lg.same && lg.bw >= 1 && /end/.test(lg.num), JSON.stringify(lg).slice(0, 400));
+			check(T('Request log table (Metis): 8 uppercase header cells (text at the start, numbers at the end, none centred), a line between rows and no vertical gridlines, the score at the end, each column lines up in every row'),
+				lg.hv && lg.n === 8 && lg.startAl && lg.upper && lg.same && lg.bw === 0 && lg.rowLine >= 1 && /end/.test(lg.num), JSON.stringify(lg).slice(0, 400));
 		}
 		if (SHOTS) { await page.screenshot({ path: SHOTS + '/p7-logs-' + pv.w + '-' + pv.s + '.png' }); }
 		check(T('P7 pages: no console error'), problems.length === 0, problems.slice(0, 3).join(' | '));

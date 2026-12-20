@@ -35,11 +35,15 @@ check "the login page is never cached: Cache-Control no-store$([ "${GP_SERVER:-}
 css_href="$(grep -o 'href="assets/app\.css?v=[^"]*"' <<<"$page" | head -1 | sed 's/^href="//; s/"$//')"
 check "the stylesheet URL carries ?v=<VERSION>-<hash of the file> ($css_href)" "$(grep -Eq '^assets/app\.css\?v=[0-9][0-9A-Za-z._-]*-[0-9a-f]{8}$' <<<"$css_href" && echo 1 || echo 0)"
 font_url="$(sed -n "s/.*url('\(assets\/vazirmatn-regular\.woff2?v=[^']*\)').*/\1/p" <<<"$page" | head -1)"
-check "both font URLs are versioned too" "$([ "$(grep -o "woff2?v=" <<<"$page" | wc -l | tr -d ' ')" = 2 ] && [ -n "$font_url" ] && echo 1 || echo 0)"
-check "no unversioned asset reference is left in the page" "$(grep -Eq "assets/[A-Za-z0-9._-]+[\"')]" <<<"$page" && echo 0 || echo 1)"
+check "the four font URLs (Inter, Vazirmatn regular and bold, the icon font) are versioned too" "$([ "$(grep -o "woff2?v=" <<<"$page" | wc -l | tr -d ' ')" = 4 ] && [ -n "$font_url" ] && echo 1 || echo 0)"
+vendor_href="$(grep -o 'href="assets/metis/metis\.css?v=[^"]*"' <<<"$page" | head -1 | sed 's/^href="//; s/"$//')"
+check "the Metis vendor stylesheet URL is versioned ($vendor_href)" "$(grep -Eq '^assets/metis/metis\.css\?v=[0-9][0-9A-Za-z._-]*-[0-9a-f]{8}$' <<<"$vendor_href" && echo 1 || echo 0)"
+check "no unversioned asset reference is left in the page" "$(grep -Eq "assets/[A-Za-z0-9._/-]+[\"')]" <<<"$page" && echo 0 || echo 1)"
 if [ -n "$css_href" ]; then
 	ah="$(curl -sk -D - -o /dev/null "$BASE$PANEL/$css_href")"
 	check "the versioned stylesheet is served (200, text/css)" "$(head -1 <<<"$ah" | grep -q ' 200' && grep -qi '^content-type: text/css' <<<"$ah" && echo 1 || echo 0)"
+	vh="$(curl -sk -D - -o /dev/null "$BASE$PANEL/$vendor_href")"
+	check "...and so is the vendor stylesheet in assets/metis/ (200, text/css)" "$(head -1 <<<"$vh" | grep -q ' 200' && grep -qi '^content-type: text/css' <<<"$vh" && echo 1 || echo 0)"
 	if [ "${GP_EXPECT_ASSET_CACHE:-0}" = 1 ]; then
 		# Apache: the .htaccess header, exactly. OpenLiteSpeed answers static files itself with its own Expires setting (default 7 days) and ignores
 		# Header / Expires in .htaccess there: all that is asserted is that it IS cacheable (max-age >= 1 day, never no-store / no-cache); the
@@ -55,6 +59,9 @@ if [ -n "$css_href" ]; then
 		fi
 		fh="$(curl -sk -D - -o /dev/null "$BASE$PANEL/$font_url")"
 		check "a versioned font is cacheable too" "$(grep -Eqi "^cache-control: $year" <<<"$fh" && echo 1 || echo 0)"
+		check "the versioned vendor stylesheet (assets/metis/) is cacheable too" "$(grep -Eqi "^cache-control: $year" <<<"$vh" && echo 1 || echo 0)"
+		lc="$(curl -sk -o /dev/null -w '%{http_code}' "$BASE$PANEL/assets/metis/LICENSE")"
+		check "a licence file next to the vendor files is not served ($lc)" "$([ "$lc" = 403 ] || [ "$lc" = 404 ] && echo 1 || echo 0)"
 	fi
 fi
 
@@ -106,7 +113,7 @@ if grep -qi 'name="identity"' <<<"$ov"; then
 		check "a temporary challenge with a custom time answers 303" "$([ "$code" = 303 ] && echo 1 || echo 0)"
 		curl -sk -o /dev/null -c "$JAR" -b "$JAR" --data-urlencode "csrf=$tok" -d 'identity=203.0.113.252' -d 'quick=captcha:3600' -d 'from=quick' --data-urlencode 'back=index.php?r=logs' "$URL?r=overrides"
 		ov="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=overrides")"
-		check "the challenge and the quick-action CAPTCHA are listed with their kinds and an expiry" "$(grep -q '203.0.113.251' <<<"$ov" && grep -q '203.0.113.252' <<<"$ov" && grep -q 'gp-badge-warn">Browser check' <<<"$ov" && grep -q 'gp-badge-info">CAPTCHA' <<<"$ov" && grep -q ' UTC)' <<<"$ov" && echo 1 || echo 0)"
+		check "the challenge and the quick-action CAPTCHA are listed with their kinds and an expiry" "$(grep -q '203.0.113.251' <<<"$ov" && grep -q '203.0.113.252' <<<"$ov" && grep -q 'gp-badge-warn badge">Browser check' <<<"$ov" && grep -q 'gp-badge-info badge">CAPTCHA' <<<"$ov" && grep -q ' UTC)' <<<"$ov" && echo 1 || echo 0)"
 		code="$(curl -sk -o /dev/null -w '%{http_code}' -D - -c "$JAR" -b "$JAR" --data-urlencode "csrf=$tok" -d 'identity=203.0.113.252' -d 'quick=captcha:3600' -d 'from=quick' --data-urlencode 'back=https://evil.example/' "$URL?r=overrides" | tr -d '\r' | sed -n 's/^[Ll]ocation: //p')"
 		check "a quick action never redirects off site (a bad way back falls to the Overrides page)" "$(grep -q 'evil' <<<"$code" && echo 0 || echo 1)"
 		for ident in 203.0.113.251 203.0.113.252; do curl -sk -o /dev/null -c "$JAR" -b "$JAR" --data-urlencode "csrf=$tok" -d "identity=$ident" -d 'override=clear' "$URL?r=overrides"; done
@@ -249,7 +256,7 @@ check "delete removes the list" "$(grep -q 'Smoke list' <<<"$ip" && echo 0 || ec
 for r in dashboard logs live identity overrides rules geo iplists replay models settings config_file jobs audit update; do
 	page="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=$r")"
 	check "page $r has the viewport meta tag" "$(grep -q 'name="viewport"' <<<"$page" && echo 1 || echo 0)"
-	check "page $r is English and left-to-right" "$(grep -q '<html lang="en" dir="ltr">' <<<"$page" && echo 1 || echo 0)"
+	check "page $r is English and left-to-right" "$(grep -q '<html lang="en" dir="ltr"[ >]' <<<"$page" && echo 1 || echo 0)"
 	case "$r" in logs|live|identity|settings|config_file) continue ;; esac
 	check "page $r shows no Persian or Arabic script or digits" "$(LC_ALL=C.UTF-8 grep -qP '[\x{0600}-\x{06FF}]' <<<"$page" && echo 0 || echo 1)"
 done

@@ -870,14 +870,17 @@ function gp_lx_run(array $opt = array()) {
 		}
 		$status['sqlite'] = $db->version();
 		$cx = gp_lx_cx($db, $opt);
-		// 1. The days already kept up to date (today first).
+		// 1. The days already kept up to date (today first). caught_up_at is the time this read STARTED: every line written before it is
+		// in the index once the read ends ("Index up to HH:MM:SS" on the Request log); a line written during the read may be too, or waits
+		// for the next run.
 		$scope_from = (string)gp_lx_meta($db, 'scope_from');
 		$caught_up = true;
+		$t_read = time();
 		foreach (gp_lx_scope_days($cx, $scope_from) as $d) {
 			if (gp_lx_ingest_day($cx, $d) === 'more') { $caught_up = false; break; }
 		}
 		if ($caught_up) {
-			$status['caught_up_at'] = time();
+			$status['caught_up_at'] = $t_read;
 			if ((string)gp_lx_meta($db, 'ready') !== '1') { gp_lx_meta_set($db, 'ready', '1'); }
 		}
 		// The outcome of a live row arrives within seconds; one that waited an hour never will.
@@ -912,8 +915,9 @@ function gp_lx_run(array $opt = array()) {
 				$bf['days_done']++;
 				$bf['bytes_done'] += gp_lx_day_disk_bytes($cx['dir'], $d);
 				// Between two days the live day is brought up to date again (a long backfill from the command line keeps the index fresh).
-				foreach (gp_lx_scope_days($cx, $cx['today']) as $ld) { gp_lx_ingest_day($cx, $ld); }
-				$status['caught_up_at'] = time();
+				$t_read = time(); $live_done = true;
+				foreach (gp_lx_scope_days($cx, $cx['today']) as $ld) { if (gp_lx_ingest_day($cx, $ld) === 'more') { $live_done = false; break; } }
+				if ($live_done) { $status['caught_up_at'] = $t_read; }
 			}
 			$bf['rows'] = (int)($bf['rows'] ?? 0) + ($cx['rows'] - $rows0);
 			$bf['busy_s'] = round((float)($bf['busy_s'] ?? 0) + ($cx['busy'] - $busy0), 1);

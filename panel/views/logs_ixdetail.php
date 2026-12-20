@@ -10,7 +10,7 @@ $ix_url = 'index.php?r=logs&ix=' . (string)$ix . '&raw=1';
 <?php if (empty($raw)): ?>
 <section class="gp-log-sec gp-log-sec-wide" data-lx="ix-note">
 	<p class="gp-help"><?= gp_e(gp_t('lx_ix_note')) ?>
-		<a class="gp-btn gp-btn-ghost gp-btn-sm" href="<?= gp_e($ix_url) ?>" data-lx-raw="<?= gp_e($ix_url . '&frag=1') ?>"><?= gp_e(gp_t('lx_raw_load')) ?></a></p>
+		<a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" href="<?= gp_e($ix_url) ?>" data-lx-raw="<?= gp_e($ix_url . '&frag=1') ?>"><?= gp_e(gp_t('lx_raw_load')) ?></a></p>
 </section>
 <?php endif; ?>
 <?php require __DIR__ . '/logs_detail.php'; ?>

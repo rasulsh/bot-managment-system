@@ -12,10 +12,10 @@ $identity = (string)($row['dev'] ?? '') !== '' ? (string)$row['dev'] : (string)(
 	<h3 class="gp-log-sec-title"><?= gp_e(gp_t('logs_sec_links')) ?></h3>
 	<div class="gp-quick-list">
 		<?php if ($identity !== ''): ?>
-		<a class="gp-btn gp-btn-ghost gp-btn-sm" data-logs="lookup" href="index.php?r=identity&amp;id=<?= gp_u($identity) ?>"><?= gp_e(gp_t('id_title')) ?></a>
+		<a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" data-logs="lookup" href="index.php?r=identity&amp;id=<?= gp_u($identity) ?>"><?= gp_e(gp_t('id_title')) ?></a>
 		<?php endif; ?>
 		<?php if (isset($row['ua']) && gp_acl_allows($role ?? '', 'rules', 'POST')): // UX-2: not for a role that may only read ?>
-		<a class="gp-btn gp-btn-ghost gp-btn-sm" data-logs="quick-block" href="index.php?r=rules&amp;new=1&amp;qua=<?= gp_u($row['ua']) ?>"><?= gp_e(gp_t('rules_quick_block')) ?></a>
+		<a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" data-logs="quick-block" href="index.php?r=rules&amp;new=1&amp;qua=<?= gp_u($row['ua']) ?>"><?= gp_e(gp_t('rules_quick_block')) ?></a>
 		<?php endif; ?>
 	</div>
 </section>
@@ -89,7 +89,7 @@ $identity = (string)($row['dev'] ?? '') !== '' ? (string)$row['dev'] : (string)(
 				<dd class="gp-prop-val">
 				<?php switch ($def[1]):
 					case 'bool': ?>
-					<span class="gp-badge <?= ((int)$value) ? 'gp-badge-on' : 'gp-badge-off' ?>"><?= gp_e(((int)$value) ? gp_t('yes') : gp_t('no')) ?></span>
+					<span class="gp-badge <?= ((int)$value) ? 'gp-badge-on' : 'gp-badge-off' ?> badge"><?= gp_e(((int)$value) ? gp_t('yes') : gp_t('no')) ?></span>
 					<?php break;
 					case 'list':
 						$items = is_array($value) ? array_values(array_filter($value, 'is_string')) : array();

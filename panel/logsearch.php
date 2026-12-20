@@ -532,26 +532,45 @@ function gp_lxs_took_html(array $res) {
 	return gp_e(sprintf(gp_t('lx_took'), number_format(max(0, (int)$res['took_ms']) / 1000, 2, '.', ',')));
 }
 
+// "Index up to HH:MM:SS" (2026.12.18): every request logged before that time is in the index, so in these results. It is the job's last
+// complete read of the kept days (caught_up_at in its status file, taken when that read started); a request logged later is found after
+// the job's next run, within about a minute, and the Day view shows it now. The date is shown too when it is not today. '' before the
+// first complete run.
+function gp_lxs_fresh_at(array $lx) {
+	$s = is_array($lx['status'] ?? null) ? $lx['status'] : array();
+	return max(0, (int)($s['caught_up_at'] ?? 0));
+}
+function gp_lxs_fresh_html(array $lx) {
+	$t = gp_lxs_fresh_at($lx);
+	if ($t <= 0) { return ''; }
+	$at = date('Ymd', $t) === date('Ymd') ? date('H:i:s', $t) : date('Y-m-d H:i:s', $t);
+	return '<i class="bi bi-clock-history me-1" aria-hidden="true"></i>' . implode('<time class="gp-ltr" datetime="' . gp_e(gmdate('c', $t)) . '" data-lx="fresh-at">' . gp_e($at) . '</time>',
+		array_map('gp_e', explode('%s', gp_t('lx_fresh'), 2)));
+}
+
 // The notes of a page that depend on where the scan stopped: the time budget ended it before the page was full.
 function gp_lxs_partial_html(array $m) {
 	$res = $m['res'];
 	if (!$res['partial']) { return ''; }
-	return '<p class="gp-note" data-lx="partial-note" role="status">' . gp_e(sprintf(gp_t('lx_partial'), date('Y-m-d H:i', intdiv((int)$res['searched_to'], 1000)))) . '</p>';
+	return '<p class="gp-note alert alert-secondary" data-lx="partial-note" role="status">' . gp_e(sprintf(gp_t('lx_partial'), date('Y-m-d H:i', intdiv((int)$res['searched_to'], 1000)))) . '</p>';
 }
 
-// The results list or the empty state of the first page.
+// The results list or the empty state of the first page. Both go into the body of the results card (views/logs_search.php): the rows as
+// the day view draws them, the empty state as the Metis one (gp_empty_state(): an icon, a title, a line).
 function gp_lxs_list_html(array $m) {
 	$res = $m['res'];
 	if ($res['rows']) { return gp_lxs_rows_html($res['rows'], array('mode' => 'ix', 'wrap' => true, 'start' => $m['start'])); }
-	if ($res['partial']) {
-		return '<div class="gp-card" data-lx="empty"><p class="gp-help" role="status">' . gp_e(sprintf(gp_t('lx_empty_partial'), date('Y-m-d H:i', intdiv((int)$res['searched_to'], 1000)))) . '</p></div>';
-	}
+	$empty = function ($text, $icon, $extra = '') {
+		return '<div class="gp-empty text-center" data-lx="empty" role="status"><div class="gp-empty-icon" aria-hidden="true"><i class="bi ' . gp_e($icon) . '"></i></div>'
+			. '<p class="gp-empty-title">' . gp_e(gp_t('no_results')) . '</p><p class="gp-empty-text">' . gp_e($text) . $extra . '</p></div>';
+	};
+	if ($res['partial']) { return $empty(sprintf(gp_t('lx_empty_partial'), date('Y-m-d H:i', intdiv((int)$res['searched_to'], 1000))), 'bi-hourglass-split'); }
 	$skip = isset($m['filter']['ip']) ? gp_log_skip_hits($m['filter']['ip'], gp_log_skip_ips()) : array();
 	if ($skip) {
-		return '<div class="gp-card" data-lx="empty"><p class="gp-note gp-note-strong" role="status" data-logs="skip-hit">' . gp_e(sprintf(gp_t('logs_skip_hit'), implode(', ', $skip)))
+		return '<div class="gp-empty text-center" data-lx="empty"><p class="gp-note gp-note-strong alert alert-warning mb-0" role="status" data-logs="skip-hit">' . gp_e(sprintf(gp_t('logs_skip_hit'), implode(', ', $skip)))
 			. ' <a href="index.php?r=settings#set-logs">' . gp_e(gp_t('logs_skip_ips_where')) . '</a></p></div>';
 	}
-	return '<div class="gp-card" data-lx="empty"><p class="gp-help" role="status">' . gp_e(gp_t($m['before'] !== '' ? 'lx_empty_more' : 'lx_empty')) . '</p></div>';
+	return $empty(gp_t($m['before'] !== '' ? 'lx_empty_more' : 'lx_empty'), 'bi-inbox');
 }
 
 // The Load more link: the next page on a page of its own without JavaScript; the script fetches it and adds its rows below.
@@ -560,7 +579,7 @@ function gp_lxs_more_html(array $m) {
 	if ($m['more_url'] === '') {
 		return $res['rows'] || $m['before'] !== '' ? '<p class="gp-help" data-lx="end">' . gp_e(gp_t('lx_end')) . '</p>' : '';
 	}
-	return '<a class="gp-btn gp-btn-ghost" data-lx="more" rel="next" href="' . gp_e($m['more_url']) . '" data-next="' . gp_e((string)$res['next']) . '">'
+	return '<a class="gp-btn gp-btn-ghost btn btn-outline-secondary" data-lx="more" rel="next" href="' . gp_e($m['more_url']) . '" data-next="' . gp_e((string)$res['next']) . '">'
 		. gp_e(gp_t($res['partial'] ? 'lx_more_search' : 'lx_more')) . '</a>';
 }
 
@@ -578,7 +597,7 @@ function gp_lxs_hidden_html(array $m) {
 	if (!$mctx['select']) { return ''; }
 	$res = $m['res'];
 	$u = function ($x) use ($m) { return gp_logs_qs($m['filter'], array_merge($m['q'], array('x' => $x))); };
-	$h = '<p class="gp-note" data-logs="hidden-chip" role="status">';
+	$h = '<p class="gp-note alert alert-secondary" data-logs="hidden-chip" role="status">';
 	if ($m['hide']) {
 		$h .= gp_e(sprintf(gp_t('mon_hidden_logs'), gp_num((int)$res['hidden']))) . ' <a href="' . gp_e($u('0')) . '" data-logs="show-hidden">' . gp_e(gp_t('mon_show')) . '</a>';
 		if ($res['hidden_by']) {
@@ -601,6 +620,7 @@ function gp_lxs_answer(array $m) {
 		'partial' => (bool)$res['partial'], 'searched_to' => (int)$res['searched_to'],
 		'hidden' => (int)$res['hidden'], 'plan' => $res['plan']['drive'] ?? '',
 		'partial_html' => gp_lxs_partial_html($m), 'more_html' => gp_lxs_more_html($m),
+		'fresh_at' => gp_lxs_fresh_at(gp_lx_state()), 'fresh_html' => gp_lxs_fresh_html(gp_lx_state()),
 		'url' => $m['url']);
 	if ($first) {
 		$a['total'] = $res['total'];

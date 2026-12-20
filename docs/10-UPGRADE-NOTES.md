@@ -2,7 +2,7 @@
 
 What changed in each release and what to do about it. Newest first.
 
-## Request log search across every retained day (2026.12.17)
+## Request log search across every retained day (2026.12.18)
 
 * **What changed:** the Request log searches **every retained day at once**, newest first, through a SQLite index of the JSONL
   log (`data/panel/logindex.sqlite`, mode 0600). The search runs without reloading the page: 100 rows, **Load more**, the total
@@ -22,7 +22,26 @@ What changed in each release and what to do about it. Newest first.
   `pdo_sqlite` or `sqlite3`. Without them nothing breaks: the Request log keeps its day pager, with a one-line notice.
 * **Rollback:** *Turn the index off* on Health and tasks (or `php scripts/logindex.php off`) puts the Request log back on the day
   pager at once. `GV_LOGINDEX=off` on the worker's crontab line stops the job. Delete `data/panel/logindex.sqlite*` to free the space.
-  Update page *Roll back* to 2026.12.16 also works; the older release ignores the file.
+  Update page *Roll back* to 2026.12.17 also works; the older release ignores the file.
+
+## The panel in the Metis admin template (2026.12.17)
+
+* **What changed:** the admin panel is drawn with the Metis admin template (Bootstrap 5.3, MIT). Its compiled stylesheet, an icon
+  subset and the Inter font are in `panel/assets/metis/`, served by the panel itself; nothing is fetched from another host. Every page,
+  route, field, permission and number is the same. See [design-system.md](design-system.md#0-metis-and-bootstrap-how-a-view-is-marked-up).
+* **What you will see:** the Metis layout. A sidebar with the seven groups and an icon per page (from 992 px its menu button folds it
+  to icons; on a phone it slides in from the same button: the bottom bar and its "More" sheet are gone), a header with the
+  breadcrumb, the Light / Dark / Auto menu and a user menu (My account, Sign out). Pages open with a title, one sentence and the
+  actions on the right; the longer explanation is in a collapsed **About this page**. Tables stay tables on a phone and scroll
+  sideways inside their card. "Page not found" and "not allowed" are full error pages without the sidebar.
+* **Theme:** the Light / Dark / Auto choice saved in the browser carries over. Without JavaScript the panel is now light (it followed
+  the system setting before).
+* **Web server:** `panel/.htaccess` and `panel/assets/.htaccess` now also serve `assets/metis/*.css` and `*.woff2` (and nothing else
+  from that folder). On nginx the `assets/` location of README §2.6 is a prefix and already covers the new folder. After a manual
+  upload, the new folder needs the same permissions as `panel/assets/` (0755, files 0644; see
+  [13-PANEL-WEB-ACCESS.md](13-PANEL-WEB-ACCESS.md)).
+* **Unchanged:** the guard, the analyzer, config keys, log fields and the Content-Security-Policy.
+* **Upgrade:** just update. **Rollback:** Update page *Roll back* to 2026.12.16.
 
 ## System -> Export (2026.12.16)
 

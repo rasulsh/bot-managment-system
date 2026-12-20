@@ -10,11 +10,11 @@ echo gp_page_header(gp_t('logs_row_title'), array(
 ));
 ?>
 <?php if ($row === null): ?>
-<div class="gp-card"><p class="gp-help" role="alert" data-logs="detail-missing"><?= gp_e(gp_t($ix_row && !empty($raw) ? 'lx_raw_missing' : 'logs_detail_missing')) ?></p>
+<div class="gp-card card card-body"><p class="gp-help" role="alert" data-logs="detail-missing"><?= gp_e(gp_t($ix_row && !empty($raw) ? 'lx_raw_missing' : 'logs_detail_missing')) ?></p>
 	<p><a class="gp-link" href="<?= gp_e($back) ?>"><?= gp_e(gp_t('logs_title')) ?></a></p></div>
 <?php else:
 	$f = $ix_row ? array() : array('date' => (string)$day); ?>
-<div class="gp-card gp-log-detail gp-log-detail-page" data-logs="detail-page">
+<div class="gp-card gp-log-detail gp-log-detail-page card card-body" data-logs="detail-page">
 	<?php require __DIR__ . ($ix_row ? '/logs_ixdetail.php' : '/logs_detail.php'); ?>
 </div>
 <?php endif; ?>

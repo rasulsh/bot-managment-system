@@ -76,8 +76,8 @@ function gp_ua_actions_html($ua, $role) {
 	if (!gp_ua_actions_allowed($role) || trim($ua) === '') { return ''; }
 	$q = 'index.php?r=rules&amp;new=1&amp;uaft=' . gp_u(substr($ua, 0, 300)) . '&amp;uact=';
 	return '<span class="gp-ua-actions" data-ua-actions>'
-		. '<a class="gp-btn gp-btn-ghost gp-btn-sm" data-ua-action="block" href="' . $q . 'block">' . gp_e(gp_t('ua_block')) . '</a> '
-		. '<a class="gp-btn gp-btn-ghost gp-btn-sm" data-ua-action="challenge" href="' . $q . 'challenge">' . gp_e(gp_t('ua_challenge')) . '</a>'
+		. '<a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" data-ua-action="block" href="' . $q . 'block">' . gp_e(gp_t('ua_block')) . '</a> '
+		. '<a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" data-ua-action="challenge" href="' . $q . 'challenge">' . gp_e(gp_t('ua_challenge')) . '</a>'
 		. gp_tip('ua_actions') . '</span>';
 }
 

@@ -188,6 +188,9 @@ node "$ROOT/scripts/panel-export-test.js" "http://127.0.0.1:$PORT" /panel admin 
 # 2026.11.50 (Round 8 P1): every page at 768, 1024 and 1280 px: no squeezed column, no clipped control, every form control labelled.
 if [ -z "${UX_ONLY:-}" ]; then
 	node "$ROOT/scripts/panel-sweep-test.js" "http://127.0.0.1:$PORT" /panel admin layout-pass-12345 || rc=1
+	# 2026.12.17 (Metis / Bootstrap 5.3): every page in the Metis layout at 1440 and 390 px, light, dark and Auto; nothing fetched from
+	# outside the panel, no outside resource in any page or stylesheet, no CSP violation; a Persian path shown as its own bidi island.
+	LAYOUT_LOG_FILE="$WORK/bg/logs/guard-$(date +%Y%m%d).jsonl" node "$ROOT/scripts/panel-metis-test.js" "http://127.0.0.1:$PORT" /panel admin layout-pass-12345 layout-op op-layout-pass-12345 layout-demo demo-layout-pass-12345 || rc=1
 fi
 # A PHP warning, notice, deprecation or fatal error on any page is a failure too.
 if grep -E 'Warning|Notice|Deprecated|Fatal error|Parse error' "$WORK/php.log" >/dev/null 2>&1; then
