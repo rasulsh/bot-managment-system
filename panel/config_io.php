@@ -815,6 +815,12 @@ function gp_overlay_msg($code, $key = '') {
 	// A message for this key first (verr_<code>__<key>): an emptied box of a required setting says so (ui-audit F-16).
 	$own = $key !== '' ? gp_cio_t('verr_' . $code . '__' . str_replace('.', '_', $key)) : '';
 	if ($key !== '' && $own !== 'verr_' . $code . '__' . str_replace('.', '_', $key)) { return $own; }
+	if ($code === 'too_many' || $code === 'too_many_values') {
+		// The limit the validator applied, from the same whitelist entry: "Too many entries (max 64)."
+		list($max, $max_values) = gp_overlay_list_max($key);
+		$n = $code === 'too_many' ? $max : $max_values;
+		return $n > 0 ? sprintf(gp_cio_t('verr_' . $code), $n) : gp_cio_t('verr_too_many_nolimit');
+	}
 	$text = gp_cio_t('verr_' . $code);
 	if ($text === 'verr_' . $code) { $text = $code; }
 	if ($spec !== null && ($spec[0] === 'int' || $spec[0] === 'float') && in_array($code, array('out_of_range', 'not_int', 'not_number'), true)) {
@@ -829,6 +835,20 @@ function gp_overlay_msg($code, $key = '') {
 		if ($why) { $text .= ' ' . implode('; ', $why); }
 	}
 	return $text;
+}
+
+// The overlay types that hold a list (one entry per line in Settings), and those that hold a map of lists ("name: value, value").
+function gp_overlay_list_types() {
+	return array('paths', 'exactpaths', 'bots', 'cidrs4', 'routes', 'regexes', 'ips', 'names', 'params', 'suffixes');
+}
+
+// The limits gv_overlay_validate() applies to a list setting: array(the most entries, the most values of one name; 0 for a plain list).
+// array(0, 0) for a key that is not a list setting.
+function gp_overlay_list_max($key) {
+	$rules = gv_overlay_whitelist();
+	$spec = isset($rules[$key]) ? $rules[$key] : null;
+	if ($spec === null || !in_array($spec[0], gp_overlay_list_types(), true)) { return array(0, 0); }
+	return array((int)$spec[1], isset($spec[2]) ? (int)$spec[2] : 0);
 }
 
 // gp_t() lives in the front controller; this file is also used without it.

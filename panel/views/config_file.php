@@ -59,7 +59,8 @@ $rules = gv_overlay_whitelist();
 			$desc = $spec[0];
 			if ($spec[0] === 'int' || $spec[0] === 'float') { $desc .= ' ' . $spec[1] . '–' . $spec[2]; }
 			elseif ($spec[0] === 'enum') { $desc .= ': ' . implode(' | ', $spec[1]); }
-			elseif ($spec[0] === 'text') { $desc .= ', max ' . $spec[1]; } ?>
+			elseif ($spec[0] === 'text') { $desc .= ', max ' . $spec[1]; }
+			elseif (in_array($spec[0], gp_overlay_list_types(), true)) { $desc .= ', max ' . $spec[1] . (isset($spec[2]) ? ' names, ' . $spec[2] . ' values each' : ''); } ?>
 		<tr><td class="gp-mono"><?= gp_e($key) ?></td><td class="gp-mono"><?= gp_e($desc) ?></td></tr>
 		<?php endforeach; ?>
 		</tbody>
