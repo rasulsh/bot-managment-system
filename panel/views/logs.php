@@ -149,7 +149,7 @@ $detail_q = function ($row) use ($f) {
 ?>
 <section class="card gp-log-card" aria-label="<?= gp_e(gp_t('logs_title')) ?>">
 <div class="card-header gp-log-card-head"><?= $nav_html('top') ?></div>
-<div class="card-body p-0">
+<div class="card-body p-0 table-responsive gp-log-scroll">
 <span id="gp-logs-l10n" hidden data-loading="<?= gp_e(gp_t('logs_detail_loading')) ?>" data-error="<?= gp_e(gp_t('logs_detail_error')) ?>"></span>
 <div class="gp-log-list gp-latin" role="table" aria-label="<?= gp_e(gp_t('logs_title')) ?>" aria-rowcount="<?= count($rows) + 1 ?>" data-logs="table">
 	<div class="gp-log-line gp-log-head" role="row" aria-rowindex="1">
@@ -198,17 +198,15 @@ $detail_q = function ($row) use ($f) {
 				<?php $p_raw = (string)($row['p'] ?? ''); $p_show = gp_url_show($p_raw); ?>
 				<span class="gp-log-path"<?= $p_show !== $p_raw ? ' title="' . gp_e($p_raw) . '"' : '' ?>><?= gp_e($p_show) ?></span>
 			</div>
-			<div class="gp-log-rq gp-ltr" role="cell"><span class="gp-log-lbl" aria-hidden="true"><?= gp_e(gp_t('logs_rq')) ?></span> <?= gp_route_query_html((string)($row['p'] ?? ''), (string)($row['q'] ?? '')) ?></div>
-			<div class="gp-log-ip gp-ltr" role="cell"><span class="gp-log-lbl" aria-hidden="true"><?= gp_e(gp_t('logs_ip')) ?></span> <?= gp_e($row['ip'] ?? '') ?>
+			<div class="gp-log-rq gp-ltr" role="cell"><?= gp_route_query_html((string)($row['p'] ?? ''), (string)($row['q'] ?? '')) ?></div>
+			<div class="gp-log-ip gp-ltr" role="cell"><?= gp_e($row['ip'] ?? '') ?>
 				<?php if ((string)($row['cc'] ?? '') !== ''): ?><span class="gp-badge gp-badge-off badge" data-cc><?= gp_flag_html((string)$row['cc']) ?></span><?php endif; ?></div>
 			<div class="gp-log-score gp-ltr" role="cell"
 				title="<?= gp_e(gp_t('logs_sc')) ?> / <?= gp_e(gp_t('logs_esc')) ?>">
-				<span class="gp-log-lbl" aria-hidden="true"><?= gp_e(gp_t('logs_score')) ?></span>
 				<?php if ($sc !== $esc): ?><span class="gp-log-base"><?= gp_e(gp_latin($sc)) ?> →</span><?php endif; ?>
 				<span class="gp-badge <?= $score_cls ?> badge"><?= gp_e(gp_latin($esc)) ?></span>
 			</div>
 			<div class="gp-log-status gp-ltr" role="cell">
-				<span class="gp-log-lbl" aria-hidden="true">HTTP</span>
 				<?php if ($out !== null && isset($out['st'])): ?>
 					<span class="gp-badge <?= gp_log_status_badge($out['st']) ?> badge"><?= gp_e(gp_latin((int)$out['st'])) ?></span>
 				<?php else: ?><span class="gp-log-none"><?= $dash ?></span><?php endif; ?>
@@ -228,7 +226,7 @@ $detail_q = function ($row) use ($f) {
 		</div></div>
 		<?php endif; ?>
 		<?php if ($can_detail): ?>
-		<div class="gp-log-sub" role="row"><div role="cell" aria-colspan="8">
+		<div class="gp-log-sub gp-log-sub-detail" role="row"><div role="cell" aria-colspan="8">
 			<div class="gp-log-detail" id="<?= gp_e($detail_id) ?>" role="region" aria-label="<?= gp_e(gp_t('logs_detail')) ?>" hidden data-logs="detail"></div>
 		</div></div>
 		<?php endif; ?>

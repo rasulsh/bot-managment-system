@@ -986,8 +986,10 @@ names, file formats and the guard's request path are unchanged. Two read-only qu
   row is read again from the log at that byte offset (plain or `.gz`) and must carry that request id; anything else answers 404 "This
   row is no longer in the log". Same GET permission as the Request log (operator and up), same escaping; the panel adds *Look up a
   visitor* and, for a role that may change rules, *Quick block* (since 2026.11.55 *New rule from this User-Agent*).
-* **Request log rows** are a table for a screen reader (`role="table"` with a column header row and a row count) and stay a stacked list
-  on narrow screens; Score and HTTP show their column name on a phone. The two pagers have different names (top, bottom).
+* **Request log rows** are a table for a screen reader (`role="table"` with a column header row and a row count). Since 2026.12.17 (the
+  Metis redo) they keep their columns at every width: below about 58rem the card scrolls sideways, like every other table, instead of
+  stacking each row into labelled lines; an open *Details* panel stays as wide as the card's visible box. Live traffic does the same below
+  60rem. The two pagers have different names (top, bottom); on a phone their four links wrap as separate buttons.
 * **Live traffic**: every row has a *Details* button (it was a clickable row); on a phone the drawer is a modal dialog (the rest of the
   page is inert, Tab stays inside, Esc returns to the row's button). The time never wraps; a long device id is cut with the full id on
   hover. Reason codes are 11 px at full contrast.

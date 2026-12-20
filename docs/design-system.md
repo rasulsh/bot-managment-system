@@ -267,9 +267,9 @@ A role without POST on a page (`gp_acl_allows($role, $route, 'POST')`) sees no *
 
 ## 7. Tables, dialogs, filters, tabs
 
-- **Tables** sit in `.gp-table-wrap` (scrolls sideways inside its own box on a phone; the page never does). A wide table that is a list
-  of records becomes cards below its container breakpoint (Request log at 58rem, Live traffic at 60rem: container
-  queries, so the side menu's width is taken into account, RA-1 / RA-2). No column narrower than 30px.
+- **Tables** sit in `.gp-table-wrap` / `.table-responsive` (scrolls sideways inside its own box on a phone; the page never does). Since
+  the Metis redo (2026.12.17) no table becomes cards or stacked lines on a narrow screen: the Request log keeps its columns at 58rem and
+  Live traffic at 60rem and their cards scroll sideways below that (RA-1 / RA-2: no column falls to 0 px). No column narrower than 30px.
 - **The table helper** (2026.11.54, `panel/ui.php` and `app.src.css`):
   - **Numbers** (counts, scores, sizes) are right-aligned with tabular digits: `class="gp-num"` on the `th` and the `td` (TB-6).
   - **Times** name their zone in the column header: `gp_th_time('<label key>', $utc)` prints "Last sign-in (UTC)" or the server zone's
@@ -279,17 +279,17 @@ A role without POST on a page (`gp_acl_allows($role, $route, 'POST')`) sees no *
   - **Long tables** (`.gp-table-long`) keep their header row in view (sticky `thead`).
   - **Row actions** are buttons or links with a visible word, in a `td.gp-td-act`; each one's `aria-label` names the row ("Disable:
     alice"). The cell wraps between buttons, never inside one (TB-10).
-  - **On a phone** a list of records is `table.gp-table-cards`: below 640px each row is a card, every cell shows its column name from
-    `data-label`, and the row's actions come right after its first cell. A table that is not a list of records keeps
-    `.gp-table-wrap` and scrolls in its box (TB-7).
+  - **On a phone** every table keeps its header row and columns and scrolls sideways in its card (TB-7, 2026.12.17; the
+    `gp-table-cards` stacked cards of 2026.11.54 are gone). A button in a cell never breaks inside its label.
   - **Sorting** (`?sort=<key>` / `?sort=-<key>`, D7) only where the page has every row in memory (Rules, IP lists, Users, Your labels):
     `gp_sort_get(<keys>)`, `gp_sort_rows()` (stable; text without case in natural order, numbers as numbers, empty values last),
     `gp_sort_th()` for the header (a link, `aria-sort` on the current column, the direction in words for a screen reader; numbers and
     dates start with the largest) and `gp_sort_hidden()` so the filter form keeps the order. Option `keep` lists the page's filter
     keys when other keys in the address must not be carried along.
-  - **Log tables** (Live traffic and the Request log, 2026.11.57) share one look: header cells centred, every cell padded with a
-    `--gp-grid` border (none after the last), fixed tracks for time, action, IP, the numbers and Details, flexible tracks for
-    Request, Route / query and the reasons; numbers at the end; a long value wraps or is cut inside its own cell.
+  - **Log tables** (Live traffic and the Request log, 2026.11.57) share the column tracks: fixed tracks for time, action, IP, the
+    numbers and Details, flexible tracks for Request, Route / query and the reasons; numbers at the end; a long value wraps or is cut
+    inside its own cell. Live keeps its cell grid (centred header cells, a `--gp-grid` border on every cell but the last); the Request
+    log is a Metis table since 2026.12.17 (uppercase start-aligned header, horizontal rules only).
   - **Paths and queries** are shown with `gp_url_show()` (percent-encoded UTF-8 decoded; controls, bidi / invisible marks and
     broken bytes stay `%XX`), escaped as any text; the raw value stays in Details, the hover title, copy and export.
     `gp_route_query_html()` draws the *Route / query* cell.
