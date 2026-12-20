@@ -47,7 +47,7 @@ The admin panel **looks like the Metis admin template** (Bootstrap 5.3): its lay
     - no outside URL in any rendered page or in any stylesheet it loads (`url()` only to `data:` or the panel's own files, no `@import`);
     - the phone menu opens and closes (also with Escape), the desktop menu folds to icons and stays folded on the next page, Auto follows the system and switches live, and a Persian path in the Request log is isolated and drawn in Vazirmatn.
   - `scripts/panel-selftest.php`, `scripts/panel-layout-test.js`, `scripts/panel-ux-test.js`, `scripts/panel-sweep-test.js`, `scripts/panel-export-test.js` and `scripts/panel-smoke.sh` follow the new markup. Where the design itself changed, the check changed with it: tables scroll sideways on a phone (TB-7) instead of becoming cards, the breadcrumb is read from the header, the 404 page is the error page, the Request log header is the Metis one, and the sweep accepts a control that is off screen only inside a sideways-scrolling box that is itself on screen.
-- **Size:** the release ZIP grows by about ZIPDELTA (to ZIPSIZE; the updater takes up to 30 MB). It is over PHP's default 2 MB upload limit (it already was on 2026.12.16): a host on PHP's defaults must raise `upload_max_filesize` and `post_max_size` before it can update from the panel.
+- **Size:** the release ZIP grows by about 137 KB (2,213,993 to about 2,354,000 bytes, +6.3 %; the updater takes up to 30 MB). It is over PHP's default 2 MB upload limit (it already was on 2026.12.16): a host on PHP's defaults must raise `upload_max_filesize` and `post_max_size` before it can update from the panel.
 
 ## 2026.12.16
 
