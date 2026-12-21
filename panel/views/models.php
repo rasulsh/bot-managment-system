@@ -31,7 +31,9 @@ $clf_gate = gp_clf_promotion($models);
 		<?= gp_clf_labels_html(isset($clf_labels) ? $clf_labels : null) ?></div>
 	<?php endif; ?>
 
-	<div class="gp-grid-2">
+	<?php // 2026.12.20: gp-model-slots lets each column be narrower than its widest table (that table scrolls in its own box), so on a phone the
+	// two columns stay inside the screen instead of being cut off at its edge. ?>
+	<div class="gp-grid-2 gp-model-slots">
 		<?php foreach (array('live' => gp_t('mdl_live'), 'candidate' => gp_t('mdl_candidate'))
 			as $slot => $slot_label):
 			$m = $slot === 'live' ? $live : $cand; ?>

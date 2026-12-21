@@ -374,7 +374,8 @@ UI stack (Inter is not shipped; nothing is downloaded). Status pills: Test mode 
   that the guard searches without Redis (see [02-ARCHITECTURE.md](02-ARCHITECTURE.md#ip-allow--block-lists)). The single-address
   overrides on the Temporary blocks & allows page stay as they are. An entry may carry `# expires=2026-11-30` (end of that day, UTC) or `# expires=2026-11-30T14:30`: the compile (panel and `iplist.py`) ignores an expired entry and removes its line, the Entries tab shows the expiry, and the `worker` job (every minute) recompiles as soon as the earliest expiry stored in `lists/lists-status.json` (`next_expiry`) has passed, so an expired entry stops matching within about a minute (one small file read per run when nothing is pending); the nightly job is the safety net. Tabs: **Lists** (table with type, mode, enabled, entry and address counts,
   hits 24 h / 7 d and last hit from the snapshot; filters name / type / mode / status, each include or exclude, as chips; enable /
-  disable, switch monitor / enforce, edit, export, delete), **Editor** (name, type, mode, enabled, note; paste text or upload a
+  disable, switch monitor / enforce, edit, export, delete; since 2026.12.20 a row shows *Entries* and a "…" menu with the rest, see
+  *Row menus* under Layout), **Editor** (name, type, mode, enabled, note; paste text or upload a
   file; the size is checked against `upload_max_filesize` / `post_max_size` and a bigger file is to be copied to `lists/` over SFTP),
   **Entries** (the entries of one list, filter by text and family, include or exclude, the first 200), **Lookup tester** (an
   address -> which list holds it, the effective decision in the guard's order, and the matching source entry) and **Compile**
@@ -501,6 +502,17 @@ one place, with an argv array, to run `scripts/cron-check.sh`.
   focus and on tap; Esc or a tap elsewhere closes it. The bubble is `position: fixed` and placed from the button's rectangle, so a
   scrolling table or a card never clips it, and it stays inside the screen (`aria-describedby`, `role="tooltip"`). A filter's pick list is
   a button inside the value box; the operator and the box share one height. panel-selftest fails if a field has no text.
+* **Row menus (2026.12.20).** A table row with more than three actions shows one action as a button and the rest in a "…" menu
+  (`gp_row_menu()` in `panel/ui.php`). Today that is the **Lists** table of *IP lists*: *Entries* stays in the row; *Edit* (*View* for a
+  read-only role), *Export*, *Switch off* / *Switch on*, *To Active* / *To test mode* and *Delete* are in the menu, in three groups, with
+  *Delete* last and red. Each entry is the same link or POST form as before (same fields, CSRF token, route and the Delete confirmation),
+  so the server sees no difference. The menu is a `<details class="dropdown" data-gp-dropdown>` like the header menus: it opens without
+  JavaScript, and the layout script closes it on Esc (focus back to the "…" button), on a click elsewhere and when another opens. With
+  JavaScript the list is `position: fixed` and placed from the button's rectangle (like the tooltips), so the table's scrolling box never
+  clips it: below the button, or above it when there is no room, inside the screen; it closes when its row scrolls out of the table's
+  box or under the header. Keys: Enter or Space opens, ArrowDown / ArrowUp move (and open from the button), Home / End, Tab out closes.
+  The button is named "More actions: <list>" for a screen reader; below 1024 px it and its entries are 40 px tall. No other table has
+  more than three row buttons: *Auto-updated lists* has three (*Update now*, *Edit*, *Delete*), the rest one or two.
 * **Include / exclude filters.** Every list with filters (Logs, Rules, Overrides, Identity, Audit, GeoIP sources)
   has an operator next to each field: choice fields (action, token, status, reason, country, ASN, ...) are
   **is / is not** and take several values separated by commas (OR inside a field); text fields (path, User-Agent,
@@ -1053,6 +1065,11 @@ them to the analyzer in its `analyzer` block. Nothing under `guard/` changed.
 
 - **Labels** by identity and by session, per class (bot, human) and per source (honeypot, refuted crawler claim, operator ground truth; for humans: solved the check and came back, completed a purchase (2026.12.09), or operator ground truth). Since 2026.12.12 the purchase row is split by route, one row per entry of Settings -> Analyzer -> *Purchase routes* ("by route: `checkout/success`", identities and sessions, 0 for a route nobody reached); a buyer counts under every route it reached.
 - For the live and the candidate classifier: **Eligible** or not (`?` explains), the **gates** line by line (human identities, bot identities, the largest share of bot sessions held by one identity, bot label sources, test precision; the first three are Settings -> Analyzer; since 2026.12.19 also the time-forward, recall and what-if gates, see below), the **confusion matrix of the test identities**, the **human false-positive rate with its 95 % upper bound** (marked meaningless while the bound is above 5 %), the **behaviour-only** model next to the full one, the time-forward check. A classifier trained before 2026.11.44 shows one line: ungrouped split, retrain.
+- **Narrow screens (2026.12.20).** The metrics table (*Full model* / *Behaviour only*) and the gate table each sit in their own named scroll
+  region inside the card (`role="region"`, focusable, so the keyboard can scroll it). The row names keep one line (at least 8 rem), the
+  numbers keep one line, and the long last header (the false-positive rate) wraps; when the card is narrower than the table it scrolls
+  sideways inside the card instead of squeezing the first column to one letter per line. At 1440 px the metrics table needs about
+  650 px in a 555 px card, so it scrolls by about 100 px there too; the gate table fits at 1440 px and scrolls on a phone.
 - For the candidate: its **Replay of the last 7 days** (what it would have made stricter with `signals.clf` on). *Promote the candidate* opens a confirmation that shows it; only an eligible candidate with a Replay can be confirmed, and the worker refuses the job if the candidate was retrained in between.
 - **Settings refuses `signals.clf`** (and so does the config file editor and *Apply* on the Replay page) while the live classifier is not eligible, giving the failed gates. Switching it off always works. If it is on with a non-eligible live classifier, the dashboard warns (nightly writes no classifier verdicts then).
 

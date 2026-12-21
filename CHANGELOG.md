@@ -4,6 +4,65 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.20
+
+Two **panel layout fixes**, no change in behaviour: the **Bot model card's metrics table** keeps its row names on one line, and the
+**IP lists table** shows one action and a **"…" row menu** instead of six buttons per row. Panel only: nothing under `guard/` or
+`analyzer/` changed; every form field, CSRF token, route and confirmation is the same ([docs/09-ADMIN-PANEL.md](docs/09-ADMIN-PANEL.md#layout-tabs-tooltips-and-filters),
+"Row menus"; [docs/design-system.md](docs/design-system.md#7-tables-dialogs-filters-tabs)).
+
+- **Models page, Bot model card** (`gp_clf_eval_html()` in `panel/ui.php`, `panel/views/models.php`):
+  - The metrics table (*Full model* / *Behaviour only*) squeezed its first column to one letter per line at 1440 px: the nowrap headers
+    set the table's width and the row names broke anywhere. The row names (`td.gp-clf-metrics-name`) now keep one line at 8 rem at
+    least, the numbers keep one line, and the long last header (the false-positive rate) wraps at 12 rem at least.
+  - The metrics table and the gate table each sit in their own scroll region in the card (`.gp-table-wrap.table-responsive`,
+    `role="region"`, `tabindex="0"`, named "Full model and behaviour only, on the test identities" / "Promotion gates"; hooks
+    `data-clf-metrics-scroll`, `data-clf-gates-scroll`). A card narrower than the table scrolls the table sideways instead of
+    squeezing it. At 1440 px the metrics table needs about 650 px in a 555 px column, so it scrolls by about 100 px there too
+    (fitting it would wrap the false-positive sentence to about five lines); the gate table fits at 1440 px and scrolls on a phone.
+  - The gate table's names and values keep a readable width (9 / 8 / 7 rem): on a phone the candidate's gate table was cut off at
+    the card's edge, and in a box it would have squeezed "Human identities" to a few letters per line.
+  - The two columns (live, candidate; `.gp-model-slots`) may be narrower than their widest table (`min-width: 0`, one
+    `minmax(0, 1fr)` column below 768 px): before, the column grew to its widest table and pushed the card past the screen's edge.
+- **IP lists, Lists table** (`panel/views/iplists.php`): a row had up to six buttons (*Edit*, *Entries*, *Export*, *Switch off*,
+  *To Active*, *Delete*) on two lines. It now shows **Entries** and a **"…" menu** ("More actions: <list>") with *Edit* (*View* for a
+  read-only role) and *Export*, a line, *Switch off* / *Switch on* and *To Active* / *To test mode*, a line, and **Delete**, last and red.
+  Each entry is the same link or POST form as before (`csrf`, `id`, `enabled` / `mode`, `do`; Delete keeps its `data-confirm`
+  question). A row is 83 px high at 1440 px instead of 164 px.
+- **The row menu** (new `gp_row_menu()`, `gp_row_menu_link()`, `gp_row_menu_post()` in `panel/ui.php`; the script in
+  `panel/views/layout.php`; CSS `gp-rowacts`, `gp-rowmenu*`):
+  - a `<details class="dropdown" data-gp-dropdown data-row-menu>` whose `<summary>` is the "…" button (an inline SVG; the icon font
+    subset has no dots) and whose list is a Bootstrap dropdown menu. No Bootstrap JavaScript, no change to the CSP; it opens
+    without JavaScript;
+  - the existing header-menu script closes it on Esc (the focus returns to the "…" button), on a click outside and when another
+    menu opens;
+  - the new script places the open list `position: fixed` from the button's box at rest (the `<details>`, so the 1 px hover lift of
+    a Metis button does not move it), below the button or above it when there is no room, inside the window, its end edge under the
+    button's: the table's scroll box does not cut it off. It follows scrolling and resizing, and closes when its row scrolls out of the
+    table's box or under the header;
+  - keys: Enter or Space opens; ArrowDown / ArrowUp move through the entries and open the menu from the button at the first / last
+    one; Home / End; moving the focus out (Tab) closes it;
+  - *Delete* is `--bs-danger-text-emphasis`, with a `--bs-danger-bg-subtle` hover; the "…" button is as high as *Entries*; below
+    1024 px the button and every entry are at least 40 px high.
+- **Other tables with more than three row buttons:** none. *Auto-updated lists* has three (*Update now*, *Edit*, *Delete*); every
+  other table has one or two. The rule cards on Rules are not a table and keep their buttons.
+- **Removed:** the `.gp-td-act-wrap` cell rule, which only the IP lists table used. No `data-` hook was removed or renamed; new hooks:
+  `data-row-menu`, `data-ipl="row-actions"`, `data-clf-metrics-scroll`, `data-clf-gates-scroll`. New words in `panel/lang.php`:
+  `tbl_more_actions`, `mdl_metrics_region`, `mdl_gates_region`.
+- **Tests:**
+  - `scripts/panel-metis-test.js` (1440 and 390 px, light and dark): the Bot model card's row names on one line and at least 7 rem
+    wide, both tables in named scroll regions inside the card, scrolling below 992 px, the gate names at least 8.5 rem, the card inside
+    the screen. On IP lists: every row shows Entries and the menu, equally high; the menu's links and forms field by field; open, the
+    list is fixed, next to its button, inside the screen and not covered, Delete last and red, 40 px at 390 px; an outside click closes
+    it; the keys (light theme); Delete asks first and, dismissed, deletes nothing; a read-only operator gets *View*, *Export* and
+    disabled form buttons.
+  - `scripts/panel-layout-test.sh`: its fixture snapshot now has a live and a candidate bot model, so the browser tests draw the card.
+  - `scripts/panel-selftest.php`: the Lists table's rows (one Entries link and one menu, escaped names, the forms and their fields,
+    the confirmation, the danger class, the order), the helpers' markup and escaping, the script, the CSS (source and built) and the
+    Models page with a fixture snapshot.
+- **Upgrade:** just update. **Rollback:** install the 2026.12.19 release ZIP from *System -> Update* (or roll the update back there);
+  nothing is stored differently.
+
 ## 2026.12.19
 
 The **bot model (classifier) has stricter promotion gates**. A candidate is eligible only if it catches bots the current protection misses without making any labelled human stricter. Before, a candidate with test precision 1.000 but recall 0.102 (5 of 49 bot identities) showed "eligible: can be promoted". Its time-forward precision was 0.333 (4 of 888 human identities flagged), and its 7-day what-if test made 82 human-labelled decisions (2 identities) stricter and no bot-labelled one. That candidate is now **not eligible** on five gates. Analyzer and panel only: nothing under `guard/` changed ([docs/09-ADMIN-PANEL.md](docs/09-ADMIN-PANEL.md#the-bot-models-promotion-gates-20261219), analyzer/README.md, "Gates: eligible or not").

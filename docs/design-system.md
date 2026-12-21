@@ -279,6 +279,15 @@ A role without POST on a page (`gp_acl_allows($role, $route, 'POST')`) sees no *
   - **Long tables** (`.gp-table-long`) keep their header row in view (sticky `thead`).
   - **Row actions** are buttons or links with a visible word, in a `td.gp-td-act`; each one's `aria-label` names the row ("Disable:
     alice"). The cell wraps between buttons, never inside one (TB-10).
+  - **More than three row actions** (2026.12.20): keep one primary action as a button and put the rest in a "…" row menu,
+    `gp_row_menu($row_name, $items)` in `panel/ui.php`, inside a `div.gp-rowacts` (one line). `$items` are `gp_row_menu_link($label,
+    $href, $aria)`, `gp_row_menu_post($label, $action, $fields, array($name, $value), array('confirm' => …, 'danger' => true, 'aria' =>
+    …))` (a POST form with the CSRF token and the fields, the entry is its submit button; `confirm` becomes `data-confirm`) and
+    `'divider'`. Put a destructive entry last, after a divider, with `danger`: it is red (`--bs-danger-text-emphasis`, hover
+    `--bs-danger-bg-subtle`). It is a `<details class="dropdown" data-gp-dropdown data-row-menu>`: no Bootstrap JavaScript, no change
+    to the CSP; the layout script closes it (Esc, outside click, another menu opening), places the list `position: fixed` from the
+    button so a scrolling table does not clip it, and adds ArrowUp / ArrowDown / Home / End. The button is named "More actions:
+    <row>". Used by IP lists → Lists.
   - **On a phone** every table keeps its header row and columns and scrolls sideways in its card (TB-7, 2026.12.17; the
     `gp-table-cards` stacked cards of 2026.11.54 are gone). A button in a cell never breaks inside its label.
   - **Sorting** (`?sort=<key>` / `?sort=-<key>`, D7) only where the page has every row in memory (Rules, IP lists, Users, Your labels):

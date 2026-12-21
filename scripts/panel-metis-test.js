@@ -151,6 +151,91 @@ const fontProbe = async () => {
 				const refs = outsideRefs(html);
 				check(tag + ' ' + p + ': no CSP violation, and no outside resource in the page', !lo.csp.length && !refs.length, lo.csp.concat(refs).join(', '));
 			}
+			// 2026.12.20: the Bot model card. In the metrics table (Full model / Behaviour only) the row names keep one line and at least
+			// 7 rem; it and the gate table each sit in their own named, focusable box that scrolls sideways when the column is narrower than
+			// the table (they were squeezed to a letter per line, and on a phone cut off at the screen's edge); the card stays inside the screen.
+			await page.goto(ROOT + '?r=models');
+			const mc = await page.evaluate(() => {
+				const card = document.getElementById('model-clf'), rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+				const cr = card.getBoundingClientRect();
+				const box = (t, sel) => { const b = t.closest(sel); if (!b) { return null; } const r = b.getBoundingClientRect(); return { region: b.getAttribute('role') === 'region' && b.getAttribute('tabindex') === '0' && (b.getAttribute('aria-label') || '') !== '',
+					scrolls: /auto|scroll/.test(getComputedStyle(b).overflowX), wide: b.scrollWidth > b.clientWidth + 1, inCard: r.left >= cr.left - 1 && r.right <= cr.right + 1 }; };
+				const metrics = Array.from(card.querySelectorAll('[data-clf-confusion]')).map((t) => ({ box: box(t, '[data-clf-metrics-scroll]'),
+					names: Array.from(t.querySelectorAll('tbody td.gp-clf-metrics-name')).map((td) => { const rg = document.createRange(); rg.selectNodeContents(td); return { em: +(td.getBoundingClientRect().width / rem).toFixed(1), lines: rg.getClientRects().length }; }) }));
+				const gates = Array.from(card.querySelectorAll('[data-clf-gates]')).map((t) => ({ box: box(t, '[data-clf-gates-scroll]'), first: +(t.querySelector('tbody td').getBoundingClientRect().width / rem).toFixed(1) }));
+				return { metrics, gates, card: [Math.round(cr.left), Math.round(cr.right)], vw: document.documentElement.clientWidth };
+			});
+			check(tag + ' models: the Bot model card\'s metrics tables name their rows on one line, at least 7 rem wide, each table in a named scroll region inside the card'
+				+ (v.w < 992 ? ', scrolling sideways (not squeezed)' : '') + '; the gate tables in theirs; the card inside the screen',
+				mc.metrics.length === 2 && mc.metrics.every((m) => m.names.length === 2 && m.names.every((n) => n.em >= 7 && n.lines === 1) && m.box && m.box.region && m.box.scrolls && m.box.inCard && (v.w >= 992 || m.box.wide))
+				&& mc.gates.length === 2 && mc.gates.every((g) => g.box && g.box.region && g.box.scrolls && g.box.inCard && g.first >= 8.5) && mc.card[0] >= 0 && mc.card[1] <= mc.vw + 1, JSON.stringify(mc));
+			// 2026.12.20: the IP lists table's row actions. Each row shows one action (Entries) and the "…" menu (a <details> named for the
+			// list); the rest are entries of that menu, with the same forms. Open, the list is drawn above the table's scroll box (fixed,
+			// inside the screen, nothing on top of it), Delete last and red.
+			await page.goto(ROOT + '?r=iplists');
+			const rm = await page.evaluate(() => Array.from(document.querySelectorAll('[data-ipl="lists-table"] tbody tr')).map((tr) => {
+				const shown = Array.from(tr.querySelectorAll('button, a.btn, summary')).filter((e) => !e.classList.contains('gp-tip-btn') && !e.closest('details:not([open]) > :not(summary)'));
+				const d = tr.querySelector('details[data-row-menu][data-gp-dropdown]');
+				const hs = shown.map((e) => e.getBoundingClientRect().height);
+				return { shown: shown.map((e) => e.tagName === 'SUMMARY' ? 'menu' : e.textContent.trim()), even: hs.length > 0 && Math.max(...hs) - Math.min(...hs) <= 1, name: d ? d.querySelector('summary').getAttribute('aria-label') : '',
+					links: d ? Array.from(d.querySelectorAll('a.dropdown-item')).map((a) => a.textContent.trim()) : [],
+					forms: d ? Array.from(d.querySelectorAll('form[method=post]')).map((f) => Array.from(f.elements).map((e) => e.name + (e.type === 'submit' ? '=' + e.value : '')).join(',') + (f.hasAttribute('data-confirm') ? ' confirm' : '')) : [] };
+			}));
+			check(tag + ' iplists: every row of the Lists table shows Entries and the "…" menu ("More actions: <list>") only, equally high; the menu holds Edit, Export and the three forms (csrf, id, the field, do), Delete with its confirmation',
+				rm.length >= 2 && rm.some((r) => r.name === 'More actions: Hosting ranges') && rm.every((r) => JSON.stringify(r.shown) === '["Entries","menu"]' && r.even && /^More actions: /.test(r.name) && JSON.stringify(r.links) === '["Edit","Export"]'
+					&& JSON.stringify(r.forms) === '["csrf,id,enabled,do=set","csrf,id,mode,do=set","csrf,id,do=delete confirm"]'), JSON.stringify(rm));
+			const ms = 'summary[aria-label="More actions: Hosting ranges"]';
+			await page.click(ms);
+			await page.waitForTimeout(100);
+			const op1 = await page.evaluate((sel) => {
+				// s: the <details> box, which is the button's box at rest (the Metis button lifts 1 px on hover, a 0.2 s transition)
+				const d = document.querySelector(sel).parentElement, m = d.querySelector('.dropdown-menu'), r = m.getBoundingClientRect(), s = d.getBoundingClientRect();
+				const del = m.querySelector('.gp-rowmenu-danger'), ed = m.querySelector('a.dropdown-item'), dr = del.getBoundingClientRect();
+				const hit = document.elementFromPoint(dr.left + dr.width / 2, dr.top + dr.height / 2);
+				const rgb = (c) => (c.match(/\d+(\.\d+)?/g) || []).map(Number);
+				const dc = rgb(getComputedStyle(del).color), ec = getComputedStyle(ed).color;
+				const items = Array.from(m.querySelectorAll('.dropdown-item'));
+				return { open: d.open, fixed: getComputedStyle(m).position === 'fixed', inside: r.left >= 0 && r.right <= document.documentElement.clientWidth && r.top >= 0 && r.bottom <= window.innerHeight,
+					endAligned: Math.abs(r.right - s.right) <= 1 || r.right <= document.documentElement.clientWidth - 7, nextTo: Math.abs(r.top - s.bottom - 4) <= 1 || Math.abs(r.bottom - s.top + 4) <= 1,
+					onTop: hit === del, last: items[items.length - 1] === del, red: dc[0] > dc[1] + 40 && dc[0] > dc[2] + 40 && getComputedStyle(del).color !== ec,
+					tall: [Math.round(s.height), Math.min.apply(null, items.map((i) => Math.round(i.getBoundingClientRect().height)))] };
+			}, ms);
+			check(tag + ' iplists: the open row menu is placed next to its button, above the table\'s scroll box (fixed, inside the screen, nothing covering it), Delete last and red'
+				+ (v.w < 992 ? ', button and entries at least 40 px high' : ''),
+				op1.open && op1.fixed && op1.inside && op1.endAligned && op1.nextTo && op1.onTop && op1.last && op1.red && (v.w >= 992 || (op1.tall[0] >= 40 && op1.tall[1] >= 40)), JSON.stringify(op1));
+			await page.click('#panel-ipl-lists .card:has([data-ipl="lists-table"]) > .card-header', { position: { x: 4, y: 4 } });
+			const shut1 = await page.evaluate((sel) => document.querySelector(sel).parentElement.open, ms);
+			check(tag + ' iplists: a click outside closes the row menu', shut1 === false);
+			if (theme === 'light') {
+				// The keyboard: Enter opens, ArrowDown goes to the first entry, End to Delete, Escape closes and returns the focus to the
+				// button; ArrowDown on the closed button opens it at the first entry, and Shift+Tab out of the menu closes it.
+				await page.focus(ms);
+				await page.keyboard.press('Enter');
+				await page.keyboard.press('ArrowDown');
+				const k1 = await page.evaluate(() => (document.activeElement.textContent || '').trim());
+				await page.keyboard.press('End');
+				const k2 = await page.evaluate(() => (document.activeElement.textContent || '').trim());
+				await page.keyboard.press('ArrowDown');
+				const k3 = await page.evaluate(() => (document.activeElement.textContent || '').trim());
+				await page.keyboard.press('Escape');
+				const k4 = await page.evaluate((sel) => ({ open: document.querySelector(sel).parentElement.open, focus: document.activeElement === document.querySelector(sel) }), ms);
+				await page.keyboard.press('ArrowDown');
+				const k5 = await page.evaluate((sel) => ({ open: document.querySelector(sel).parentElement.open, focus: (document.activeElement.textContent || '').trim() }), ms);
+				await page.keyboard.press('Shift+Tab');
+				await page.keyboard.press('Shift+Tab');
+				const k6 = await page.evaluate((sel) => document.querySelector(sel).parentElement.open, ms);
+				check(tag + ' iplists: the row menu works from the keyboard (Enter opens, arrows / End move through the entries, Escape closes and the focus returns to "…", ArrowDown opens it, Tab out closes it)',
+					k1 === 'Edit' && k2 === 'Delete' && k3 === 'Edit' && !k4.open && k4.focus && k5.open && k5.focus === 'Edit' && k6 === false, JSON.stringify([k1, k2, k3, k4, k5, k6]));
+				// Delete keeps its confirmation: dismissed, nothing is deleted.
+				let asked = '';
+				const before = await page.evaluate(() => document.querySelectorAll('[data-ipl="lists-table"] tbody tr').length);
+				page.once('dialog', (dg) => { asked = dg.message(); dg.dismiss(); });
+				await page.click(ms);
+				await page.click('details[open] .gp-rowmenu-danger');
+				await page.waitForTimeout(300);
+				const kept = await page.evaluate(() => ({ url: location.search, rows: document.querySelectorAll('[data-ipl="lists-table"] tbody tr').length }));
+				check(tag + ' iplists: Delete in the row menu asks for confirmation first; dismissed, the list stays', asked !== '' && kept.url === '?r=iplists' && kept.rows === before, JSON.stringify([asked, before, kept]));
+			}
 			// The phone menu: the button opens the sidebar over the page and Escape closes it again.
 			if (v.w < 992) {
 				await page.goto(ROOT + '?r=dashboard');
@@ -240,6 +325,11 @@ const fontProbe = async () => {
 			const lo = await page.evaluate(layoutProbe);
 			const back = await page.locator('main a[href="index.php?r=dashboard"]').count();
 			check(u + ' config_file: 403, the "not allowed" page as the Metis error page with a link to the Dashboard', resp.status() === 403 && /\badmin-layout\b/.test(lo.body) && lo.err && !lo.side && back >= 1, JSON.stringify(lo));
+			// 2026.12.20: the IP lists row menu for a role that may only read: the entry says View, the POST entries are disabled.
+			await page.goto(ROOT + '?r=iplists');
+			const ro = await page.evaluate(() => { const d = document.querySelector('[data-ipl="lists-table"] details[data-row-menu]'); return d ? { links: Array.from(d.querySelectorAll('a.dropdown-item')).map((a) => a.textContent.trim()),
+				posts: Array.from(d.querySelectorAll('form[method=post] button')).map((b) => b.disabled), menu: !d.querySelector('summary').hasAttribute('disabled') } : null; });
+			check(u + ' iplists: the row menu opens for a read-only role, with View and Export, and its Switch / mode / Delete entries disabled', !!ro && ro.menu && JSON.stringify(ro.links) === '["View","Export"]' && ro.posts.length === 3 && ro.posts.every(Boolean), JSON.stringify(ro));
 		}
 		check(u + ': nothing fetched from outside, no failed request, no console error', !st.foreign.length && !st.failed.length && !st.errors.length, st.foreign.concat(st.failed, st.errors).slice(0, 5).join(' | '));
 		await ctx.close();

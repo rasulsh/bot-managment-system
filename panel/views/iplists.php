@@ -96,11 +96,12 @@ $visible = gp_sort_rows($visible, array(
 		<tbody>
 		<?php foreach ($visible as $r):
 			$c = $r['stat']; $h = $r['hit'];
-			// TB-10 (2026.11.54): every row button is named for its list ("Delete: Hosting ranges"), not only "Delete".
-			$post = function ($do, $label, $extra = '', $confirm = '', $cls = 'gp-btn-ghost btn-outline-secondary') use ($r) {
-				return '<form method="post" action="index.php?r=iplists" style="display:inline"' . ($confirm !== '' ? ' data-confirm="' . gp_e($confirm) . '"' : '') . '>'
-					. '<input type="hidden" name="csrf" value="' . gp_e(gp_csrf_token()) . '"><input type="hidden" name="id" value="' . gp_e($r['id']) . '">' . $extra
-					. '<button class="gp-btn ' . $cls . ' gp-btn-sm btn-sm btn" type="submit" name="do" value="' . gp_e($do) . '" aria-label="' . gp_e($label . ': ' . $r['name']) . '">' . gp_e($label) . '</button></form>';
+			// TB-10 (2026.11.54): every row action is named for its list ("Delete: Hosting ranges"), not only "Delete".
+			// 2026.12.20: the POST actions are entries of the row's "…" menu; each is still its own form with the same fields (csrf, id, the
+			// changed field) and the same submit (do=set / do=delete), and Delete keeps its confirmation.
+			$post = function ($do, $label, array $extra = array(), $confirm = '', $danger = false) use ($r) {
+				return gp_row_menu_post($label, 'index.php?r=iplists', array_merge(array('id' => $r['id']), $extra), array('do', $do),
+					array('confirm' => $confirm, 'danger' => $danger, 'aria' => $label . ': ' . $r['name']));
 			};
 		?>
 		<tr>
@@ -112,13 +113,21 @@ $visible = gp_sort_rows($visible, array(
 			<td class="gp-mono gp-num" data-label="<?= gp_e(gp_t('ipl_c_addr')) ?>"><?= $c ? gp_e(gp_num((int)$c['addresses'])) . ($c['v6'] ? ' + ' . gp_e(gp_num((int)$c['v6'])) . ' IPv6' : '') : '—' ?></td>
 			<td class="gp-mono gp-num" data-label="<?= gp_e(gp_t('rules_c_hits')) ?>"><?= $h ? gp_e(gp_num((int)($h['h24'] ?? 0)) . ' / ' . gp_num((int)($h['d7'] ?? 0))) : '—' ?></td>
 			<td class="gp-mono" data-label="<?= gp_e(gp_t('rules_c_last')) ?>"><?= !empty($h['last']) ? gp_e(gp_age((int)$h['last'])) . ' ' . gp_e(gp_t('ago')) : '—' ?></td>
-			<td class="gp-td-act gp-td-act-wrap">
-				<a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" href="index.php?r=iplists&amp;edit=<?= gp_u($r['id']) ?>#ipl-editor" aria-label="<?= gp_e(gp_t($can_edit ? 'rules_edit' : 'rules_view') . ': ' . $r['name']) ?>"><?= gp_e(gp_t($can_edit ? 'rules_edit' : 'rules_view')) ?></a>
+			<td class="gp-td-act">
+				<?php // 2026.12.20: one inline action, Entries; Edit (View for a role that may only read), Export, Switch on / off, the mode and
+				// Delete are in the row's "…" menu (gp_row_menu), Delete last, set apart and red. ?>
+				<div class="gp-rowacts" data-ipl="row-actions">
 				<a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" href="index.php?r=iplists&amp;list=<?= gp_u($r['id']) ?>#ipl-entries" aria-label="<?= gp_e(gp_t('ipl_entries') . ': ' . $r['name']) ?>"><?= gp_e(gp_t('ipl_entries')) ?></a>
-				<a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" href="index.php?r=iplists&amp;export=<?= gp_u($r['id']) ?>" aria-label="<?= gp_e(gp_t('ipl_export') . ': ' . $r['name']) ?>"><?= gp_e(gp_t('ipl_export')) ?></a>
-				<?= $post('set', gp_t($r['enabled'] ? 'rules_disable' : 'rules_enable'), '<input type="hidden" name="enabled" value="' . ($r['enabled'] ? '0' : '1') . '">') ?>
-				<?= $post('set', gp_t($r['mode'] === 'enforce' ? 'ipl_to_monitor' : 'ipl_to_enforce'), '<input type="hidden" name="mode" value="' . ($r['mode'] === 'enforce' ? 'monitor' : 'enforce') . '">') ?>
-				<?= $post('delete', gp_t('rules_delete'), '', gp_t('ipl_delete_confirm'), 'gp-btn-danger btn-danger') ?>
+				<?= gp_row_menu($r['name'], array(
+					gp_row_menu_link(gp_t($can_edit ? 'rules_edit' : 'rules_view'), 'index.php?r=iplists&edit=' . gp_u($r['id']) . '#ipl-editor', gp_t($can_edit ? 'rules_edit' : 'rules_view') . ': ' . $r['name']),
+					gp_row_menu_link(gp_t('ipl_export'), 'index.php?r=iplists&export=' . gp_u($r['id']), gp_t('ipl_export') . ': ' . $r['name']),
+					'divider',
+					$post('set', gp_t($r['enabled'] ? 'rules_disable' : 'rules_enable'), array('enabled' => $r['enabled'] ? '0' : '1')),
+					$post('set', gp_t($r['mode'] === 'enforce' ? 'ipl_to_monitor' : 'ipl_to_enforce'), array('mode' => $r['mode'] === 'enforce' ? 'monitor' : 'enforce')),
+					'divider',
+					$post('delete', gp_t('rules_delete'), array(), gp_t('ipl_delete_confirm'), true),
+				)) ?>
+				</div>
 			</td>
 		</tr>
 		<?php endforeach; ?>
