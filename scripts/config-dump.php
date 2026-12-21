@@ -58,6 +58,14 @@ if ($gv_config !== '') {
 require __DIR__ . '/../guard/guard.php';
 
 $gv_cfg = gv_cfg_load();
+// The analyzer settings the panel owns and the guard does not know (2026.12.19: the bot model's time-forward, recall and Replay gates,
+// panel/panel_keys.php): read from the same overlay with the panel's rules, so analyzer/config.py gets them in the analyzer block like
+// every other analyzer.* setting. gv_cfg_load() drops them, by design.
+if (is_file(__DIR__ . '/../panel/panel_keys.php')) {
+	if (!defined('GP_BOOT')) { define('GP_BOOT', 1); }
+	require_once __DIR__ . '/../panel/panel_keys.php';
+	$gv_cfg = gp_overlay_apply_panel_keys($gv_cfg);
+}
 
 // --get KEY: one top-level scalar, bare, for guard-logrotate.sh. Exit 3 when the
 // key is unknown, secret or not a scalar, so the caller falls back to its default.

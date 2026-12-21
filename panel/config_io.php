@@ -9,7 +9,10 @@ if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 //
 // Validation is not reimplemented here. gv_overlay_validate() in guard/guard.php
 // is the single definition, so what the panel accepts on write is exactly what
-// the guard accepts on read, permanently.
+// the guard accepts on read, permanently. The one exception (2026.12.19) is the
+// few analyzer settings the guard does not know, in panel/panel_keys.php: the
+// gp_overlay_whitelist() / gp_overlay_validate() / gp_overlay_read() used below
+// are the guard's, plus those.
 
 // The panel loads the guard as a LIBRARY: it needs gv_cfg_load() and the
 // overlay validators, and must never run a guard request cycle on itself.
@@ -19,11 +22,13 @@ if (!defined('GV_BOOT')) { define('GV_BOOT', 1); }
 if (!defined('GV_NO_AUTORUN')) { define('GV_NO_AUTORUN', 1); }
 
 require_once __DIR__ . '/../guard/guard.php';
+require_once __DIR__ . '/panel_keys.php';
 
 // PF-5 (Round 8 P5, 2026.11.55): the panel asks for the configuration many times in one request (23 times for the dashboard). gp_cfg()
 // is gv_cfg_load() remembered for the rest of the request, keyed on the paths AND the contents of the two files it reads (the PHP config
 // and the JSON overlay), so a save earlier in the same request, or a test that rewrites a file, is seen at once. The guard's own
-// gv_cfg_load() is not changed: the guard's request path stays as it is.
+// gv_cfg_load() is not changed: the guard's request path stays as it is. The panel's own analyzer keys (panel_keys.php) are applied on
+// top, so the settings form and the Models page show the value in force.
 function gp_cfg() {
 	static $memo = array();
 	$php = getenv('GV_CONFIG');
@@ -32,7 +37,7 @@ function gp_cfg() {
 	$key = $php . "\0" . md5((string)@file_get_contents($php)) . "\0" . $ovl . "\0" . (is_file($ovl) ? md5((string)@file_get_contents($ovl)) : '-');
 	if (!isset($memo[$key])) {
 		if (count($memo) >= 8) { $memo = array(); }                 // a long test run: keep it small
-		$memo[$key] = gv_cfg_load();
+		$memo[$key] = gp_overlay_apply_panel_keys(gv_cfg_load(), $ovl);
 	}
 	return $memo[$key];
 }
@@ -318,6 +323,9 @@ function gp_analyzer_defaults() {
 		'botv_ttl' => 86400, 'botbad_ttl' => 3600, 'dns_canary' => 'www.google.com', 'ml_min_train' => 200,
 		'contamination' => 0.05, 'clf_min_positive' => 50, 'clf_target_precision' => 0.98,
 		'clf_min_human_ids' => 300, 'clf_min_bot_ids' => 50, 'clf_max_identity_share' => 0.1,
+		// 2026.12.19: the bot model's time-forward, recall and Replay gates (panel_keys.php; the guard does not know them).
+		'clf_tf_min_bot_ids' => 20, 'clf_tf_min_human_ids' => 200, 'clf_tf_min_recall' => 0.3, 'clf_test_min_recall' => 0.3,
+		'clf_replay_max_human_ids' => 0, 'clf_replay_min_added' => 1,
 		'path_listing' => array(), 'path_detail' => array(), 'purchase_routes' => array('checkout/success', 'newcheckout/success', 'payment/*/callback'),
 		'report_days' => 7, 'report_top_n' => 20,
 		'challenge_success_target' => 0.95, 'snapshot_days' => 1, 'job_ttl' => 86400, 'worker_max_jobs' => 4,
@@ -350,7 +358,7 @@ function gp_file_config() {
 
 // Current effective overlay, as a flat validated array.
 function gp_overlay_current() {
-	return gv_overlay_read(gv_overlay_path());
+	return gp_overlay_read(gv_overlay_path());
 }
 
 // Compute the diff between the current overlay and a proposed set of changes.
@@ -406,7 +414,7 @@ function gp_config_save(array $proposed, $actor, $client_ip) {
 	foreach (gp_overlay_diff($proposed) as $change) { $changed_only[$change['key']] = $proposed[$change['key']]; }
 	$proposed = $changed_only;
 	foreach ($proposed as $key => $value) {
-		$check = gv_overlay_validate($key, $value);
+		$check = gp_overlay_validate($key, $value);
 		if ($check[0]) {
 			$clean[$key] = $check[1];
 		} else {
@@ -731,7 +739,7 @@ function gp_overlay_file_check($text) {
 	$values = array();
 	foreach ($data as $key => $value) {
 		$key = (string)$key;
-		$check = gv_overlay_validate($key, $value);
+		$check = gp_overlay_validate($key, $value);
 		if ($check[0]) { $values[$key] = $check[1]; continue; }
 		$errors[] = array('line' => isset($scan['keys'][$key]) ? $scan['keys'][$key] : 1, 'column' => 1,
 			'key' => $key, 'message' => gp_overlay_msg($check[1], $key));
@@ -812,7 +820,7 @@ function gp_overlay_msg($code, $key = '') {
 		$text = gp_cio_t('verr_' . $code);
 		return $text === 'verr_' . $code ? $code . ': ' . $detail : sprintf($text, $detail);
 	}
-	$rules = gv_overlay_whitelist();
+	$rules = gp_overlay_whitelist();
 	$spec = ($key !== '' && isset($rules[$key])) ? $rules[$key] : null;
 	// A message for this key first (verr_<code>__<key>): an emptied box of a required setting says so (ui-audit F-16).
 	$own = $key !== '' ? gp_cio_t('verr_' . $code . '__' . str_replace('.', '_', $key)) : '';
@@ -847,7 +855,7 @@ function gp_overlay_list_types() {
 // The limits gv_overlay_validate() applies to a list setting: array(the most entries, the most values of one name; 0 for a plain list).
 // array(0, 0) for a key that is not a list setting.
 function gp_overlay_list_max($key) {
-	$rules = gv_overlay_whitelist();
+	$rules = gp_overlay_whitelist();
 	$spec = isset($rules[$key]) ? $rules[$key] : null;
 	if ($spec === null || !in_array($spec[0], gp_overlay_list_types(), true)) { return array(0, 0); }
 	return array((int)$spec[1], isset($spec[2]) ? (int)$spec[2] : 0);
@@ -892,7 +900,7 @@ function gp_overlay_write_raw($text) {
 
 // The text a field shows for $value: '1' / '0' for a switch, one entry per line for a list, "name: value, value" lines for a map.
 function gp_settings_field_text($key, $value) {
-	$rules = gv_overlay_whitelist();
+	$rules = gp_overlay_whitelist();
 	$type = isset($rules[$key]) ? $rules[$key][0] : '';
 	if ($type === 'bool') { return !empty($value) ? '1' : '0'; }
 	if ($type === 'params' || $type === 'suffixes') {
@@ -949,7 +957,7 @@ function gp_settings_read_post(array $post, $cfg = null) {
 	$orig = isset($post['orig']) && is_array($post['orig']) ? $post['orig'] : array();
 	if (!is_array($cfg)) { $cfg = gp_effective_config(); }
 	$out = array('values' => array(), 'conflicts' => array(), 'bad_lines' => array(), 'emptied' => array());
-	foreach (gv_overlay_whitelist() as $key => $spec) {
+	foreach (gp_overlay_whitelist() as $key => $spec) {
 		$type = $spec[0];
 		if ($type === 'bool') {
 			if (!isset($present[$key])) { continue; }

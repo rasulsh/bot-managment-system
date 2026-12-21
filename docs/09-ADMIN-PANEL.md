@@ -724,7 +724,7 @@ shows the page again with *The request was not valid* and makes no file. A POST 
 | `meta` | `export_format_version` (1), `bot_guard_version`, `generated_at` (ISO 8601 with the offset), `panel_time_zone` (name, offset), `window`, `masked`, `exported_by`, and a few `about` lines that explain the file to its reader. |
 | `settings` | `values`: every setting by its dotted name (`enforce.block`, `limits.window`, `analyzer.purchase_routes` ...) with its effective `value`, its `source` (`default`, `config_file` = `guard/config.php`, `panel` = the overlay written by Settings and the Config file page), whether the panel can edit it and its type. Then `rules` (every rule with its hits 24 h / 7 d / last hit and, in Test mode, the rollout numbers), `ip_lists` (name, type, mode, status, entry count, hits 24 h / 7 d, last hit; the entries themselves only for a list of at most 200 entries), `auto_updated_lists` (URL, destination, schedule, last run, result, entries, `source` download / manual), `temporary_decisions` (from Redis, at most 1 000), `never_check` (`exempt_paths`, `exempt_params`, `exempt_params_paths`), `known_bots`, `preview_bots`, `bot_suffixes`, `bot_asns`, `bot_ranges`, `purchase_routes`. |
 | `reports` | What the Dashboard shows, from the analyzer snapshot (no log is read): the snapshot's age, `totals` and `per_hour` (people, unverified, bots stopped / let through and every action per hour), the `headline` (the summary sentence, the four cards, the KPI tiles against the previous window, the protection state), `biggest_bots`, `where_requests_come_from` (per network, the people / unverified / bots split with the network's name and kind), the browser-check and CAPTCHA `funnel`, the `top_lists` (addresses, devices, User-Agents, paths, countries, networks), `busiest_address`, `score_reasons`, `rules_by_hits`, `ready_to_switch_on`, `score_distribution`, `response_status`, `signal_coverage`, `holdout`, `unverified_addresses`, `monitoring_exclusions`. |
-| `models` | The Models card: labels per source (identities and sessions, bots and humans, per purchase route), the live and the candidate model of `ml` and `clf` (trained when, features, metrics, eligible or not and why) with every gate (`measured`, `needed`, `result` ok / fail), the next training and whether the candidate may be promoted. |
+| `models` | The Models card: labels per source (identities and sessions, bots and humans, per purchase route), the live and the candidate model of `ml` and `clf` (trained when, features, metrics, eligible or not and why) with every gate (`gate`, `label`, `measured`, `needed`, `result` ok / fail / not_enough_data, and since 2026.12.19 `detail`: what it was measured on), the next training and whether the candidate may be promoted. |
 | `system` | Every background job (state, last success / failure, next expected, runs, failures, the last error), the job queue, the crontab check, Redis (reachable, endpoint, database, prefix, password on / off, circuit breaker), the guard (last error, errors in the last hour, degraded requests), log storage, the GeoIP databases (valid, age in days), the auto-updated lists that fail or wait, the permission scan, PHP, and the open alerts in the Dashboard's words. |
 | `changes` | The newest 100 Change history entries, newest first, each with an ISO `time`. |
 
@@ -1020,10 +1020,39 @@ file editor nor an overlay backup holds it. The shop side, and the one manual ed
 - **Settings -> Enforcement -> Challenge share (%)** (`challenge.pct`, 0-100, default 100): the share of visitors the guard's own challenge (and the headless CAPTCHA escalation) is served to while `enforce.challenge` is on; the rest are logged `SH_CANARY` (unverified on the dashboard, not "would act"; 2026.12.01). Rules, IP lists and overrides are not affected.
 - **Dashboard:** Protection state shows "challenge N %" and "observe tokens on" (both link to the field); the Requests tile shows the share of requests with a real / observe / no token; the funnel notes that it counts the served share. Logs and Live show `tok` = *observe token* and the reason *Challenge share: outside*.
 
+## The bot model's promotion gates (2026.12.19)
+
+A candidate is **eligible** only if it catches bots the current protection misses without making any labelled human stricter (the
+`?` next to *Eligible* says so in that sentence). The gate table of the Bot model card (Models page, `#model-clf`) has five more rows
+after the 2026.11.44 ones, each with what was measured (and on what, in small print), what is needed and the result:
+
+| Row | Needed (default) | Setting (Settings -> Analyzer) |
+|---|---|---|
+| Precision on the later identities (time-forward) | >= `clf_target_precision` (0.98), on >= 20 bot and >= 200 human identities | *Bot model gate: later-period bot identities* (20), *Bot model gate: later-period human identities* (200) |
+| Recall on the later identities (time-forward) | >= 0.30 | *Bot model gate: later-period recall* |
+| Recall on the test identities | >= 0.30 | *Bot model gate: test recall* |
+| What-if test: human-labelled identities made stricter | <= 0 | *Bot model gate: humans made stricter in the what-if test* |
+| What-if test: catches what the current protection misses (bot-labelled decisions newly caught, or flagged identities nothing stops now) | >= 1 of either | *Bot model gate: new catches in the what-if test* |
+
+The result is **ok** (green), **fails** (red) or **not enough data** (amber). Not enough data is **not eligible** either: the
+time-forward check did not run or its later identities are fewer than the two minimums, the test identities hold no bot, or the
+candidate has no what-if test (the training run makes it right after training) or one from before 2026.12.19 (train again).
+"Flagged identities nothing stops now": identities the candidate flags, not labelled human, of which at least one decision of the last
+7 days was let through by every rule, IP list, rate limit, operator challenge and the score.
+
+When the candidate is not eligible, *Promote the candidate* stays disabled and the failing gates are named next to it
+("Not eligible, so it cannot be promoted. Failing gates: ..."); the server refuses a hand-made POST as well, and so do `ctl.py
+promote-model clf` and the worker. There is no override. The Export file has the new rows under `models.clf.candidate.gates`
+(`result` `not_enough_data` for a gate without enough data, and `detail`).
+
+The six settings are panel keys the guard does not know: `panel/panel_keys.php` adds them to the overlay's whitelist on the panel
+side, Settings and the Config file page validate them there, the guard's own reader drops them, and `scripts/config-dump.php` hands
+them to the analyzer in its `analyzer` block. Nothing under `guard/` changed.
+
 ## The classifier on the Models page (2026.11.44)
 
 - **Labels** by identity and by session, per class (bot, human) and per source (honeypot, refuted crawler claim, operator ground truth; for humans: solved the check and came back, completed a purchase (2026.12.09), or operator ground truth). Since 2026.12.12 the purchase row is split by route, one row per entry of Settings -> Analyzer -> *Purchase routes* ("by route: `checkout/success`", identities and sessions, 0 for a route nobody reached); a buyer counts under every route it reached.
-- For the live and the candidate classifier: **Eligible** or not (`?` explains), the **gates** line by line (human identities, bot identities, the largest share of bot sessions held by one identity, bot label sources, test precision; the first three are Settings -> Analyzer), the **confusion matrix of the test identities**, the **human false-positive rate with its 95 % upper bound** (marked meaningless while the bound is above 5 %), the **behaviour-only** model next to the full one, the time-forward check. A classifier trained before 2026.11.44 shows one line: ungrouped split, retrain.
+- For the live and the candidate classifier: **Eligible** or not (`?` explains), the **gates** line by line (human identities, bot identities, the largest share of bot sessions held by one identity, bot label sources, test precision; the first three are Settings -> Analyzer; since 2026.12.19 also the time-forward, recall and what-if gates, see below), the **confusion matrix of the test identities**, the **human false-positive rate with its 95 % upper bound** (marked meaningless while the bound is above 5 %), the **behaviour-only** model next to the full one, the time-forward check. A classifier trained before 2026.11.44 shows one line: ungrouped split, retrain.
 - For the candidate: its **Replay of the last 7 days** (what it would have made stricter with `signals.clf` on). *Promote the candidate* opens a confirmation that shows it; only an eligible candidate with a Replay can be confirmed, and the worker refuses the job if the candidate was retrained in between.
 - **Settings refuses `signals.clf`** (and so does the config file editor and *Apply* on the Replay page) while the live classifier is not eligible, giving the failed gates. Switching it off always works. If it is on with a non-eligible live classifier, the dashboard warns (nightly writes no classifier verdicts then).
 

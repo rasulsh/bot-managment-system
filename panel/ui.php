@@ -171,13 +171,19 @@ function gp_clf_eval_html(array $m) {
 	if ($gates) {
 		$h .= '<table class="gp-table table table-hover align-middle" data-clf-gates="1"><thead class="table-light"><tr><th>' . gp_e(gp_t('mdl_gate')) . '</th><th>' . gp_e(gp_t('mdl_gate_value'))
 			. '</th><th>' . gp_e(gp_t('mdl_gate_need')) . '</th><th></th></tr></thead><tbody>';
+		// Three results (2026.12.19): ok, fails, and "not enough data" for a gate that cannot be measured on this data (not eligible
+		// either). The analyzer's detail (what the number was measured on) goes under the value.
+		$badges = array('ok' => array('gp-badge-on', 'mdl_gate_ok'), 'fail' => array('gp-badge-bad', 'mdl_gate_fail'), 'no_data' => array('gp-badge-warn', 'mdl_gate_nodata'));
 		foreach ($gates as $g) {
 			if (!is_array($g)) { continue; }
 			$name = (string)($g['name'] ?? '');
 			$label = gp_t('mdl_gate_' . $name);
-			$h .= '<tr><td>' . gp_e($label === 'mdl_gate_' . $name ? $name : $label) . '</td><td class="gp-mono">' . gp_e(is_scalar($g['value'] ?? '') ? (string)$g['value'] : '')
-				. '</td><td class="gp-mono">' . gp_e((string)($g['need'] ?? '')) . '</td><td><span class="gp-badge ' . (!empty($g['ok']) ? 'gp-badge-on' : 'gp-badge-bad') . ' badge">'
-				. gp_e(!empty($g['ok']) ? gp_t('mdl_gate_ok') : gp_t('mdl_gate_fail')) . '</span></td></tr>';
+			$state = gp_clf_gate_state($g);
+			$detail = is_scalar($g['detail'] ?? null) ? (string)$g['detail'] : '';
+			$h .= '<tr data-clf-gate="' . gp_e($name) . '" data-gate-state="' . gp_e($state) . '"><td>' . gp_e($label === 'mdl_gate_' . $name ? $name : $label) . '</td><td><span class="gp-mono">'
+				. gp_e(is_scalar($g['value'] ?? '') ? (string)$g['value'] : '') . '</span>' . ($detail !== '' ? '<div class="gp-help">' . gp_e($detail) . '</div>' : '')
+				. '</td><td class="gp-mono">' . gp_e((string)($g['need'] ?? '')) . '</td><td><span class="gp-badge ' . $badges[$state][0] . ' badge">'
+				. gp_e(gp_t($badges[$state][1])) . '</span></td></tr>';
 		}
 		$h .= '</tbody></table>';
 	}
@@ -214,7 +220,10 @@ function gp_clf_replay_html($r) {
 		. '<li>' . gp_e(sprintf(gp_t('mdl_replay_ids'), gp_num((int)($r['ids_scored'] ?? 0)), gp_num((int)($r['ids_flagged'] ?? 0)))) . '</li>'
 		. '<li>' . gp_e(sprintf(gp_t('mdl_replay_stricter'), gp_num((int)($r['stricter'] ?? 0)), gp_num((int)($r['considered'] ?? 0)), gp_num((int)($r['ids_stricter'] ?? 0)))) . ($moves ? ' <span class="gp-mono gp-ltr">' . gp_e(implode(', ', $moves)) . '</span>' : '') . '</li>'
 		. '<li>' . gp_e(sprintf(gp_t('mdl_replay_humans'), gp_num((int)($r['human_newly_restricted'] ?? 0)), gp_num((int)($r['human_rows'] ?? 0)), gp_num((int)($r['human_ids_stricter'] ?? 0)))) . '</li>'
-		. '<li>' . gp_e(sprintf(gp_t('mdl_replay_bots'), gp_num((int)($r['bot_newly_caught'] ?? 0)), gp_num((int)($r['bot_rows'] ?? 0)))) . '</li></ul></div>';
+		. '<li>' . gp_e(sprintf(gp_t('mdl_replay_bots'), gp_num((int)($r['bot_newly_caught'] ?? 0)), gp_num((int)($r['bot_rows'] ?? 0)))) . '</li>'
+		// 2026.12.19: flagged identities (not labelled human) that no rule, IP list, rate limit or score stopped (a Replay before: absent).
+		. (array_key_exists('ids_flagged_unstopped', $r) ? '<li data-clf-replay-unstopped="1">' . gp_e(sprintf(gp_t('mdl_replay_unstopped'), gp_num((int)$r['ids_flagged_unstopped']))) . '</li>' : '')
+		. '</ul></div>';
 }
 
 // A background job by its plain name, with the technical name (the cron argument, the log field) in small grey monospace next to it, so

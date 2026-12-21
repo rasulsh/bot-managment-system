@@ -92,6 +92,17 @@ DEFAULTS = {
     'clf_min_human_ids': 300,
     'clf_min_bot_ids': 50,
     'clf_max_identity_share': 0.10,
+    # 2026.12.19 gates (classifier.gate_status), panel settings like the ones above. Time-forward precision must reach
+    # clf_target_precision on a later period of at least clf_tf_min_bot_ids bot and clf_tf_min_human_ids human identities (fewer is
+    # "not enough data": not eligible); time-forward and test recall at least clf_tf_min_recall / clf_test_min_recall; in the Replay of
+    # the last 7 days at most clf_replay_max_human_ids human-labelled identities stricter, and at least clf_replay_min_added bot-labelled
+    # decisions newly caught or flagged identities that nothing stops now.
+    'clf_tf_min_bot_ids': 20,
+    'clf_tf_min_human_ids': 200,
+    'clf_tf_min_recall': 0.30,
+    'clf_test_min_recall': 0.30,
+    'clf_replay_max_human_ids': 0,
+    'clf_replay_min_added': 1,
     # Optional operator label file: one `identity,0|1` per line.
     'ground_truth_path': os.path.join(REPO_ROOT, 'analyzer', 'ground-truth.txt'),
     # How the bridge reaches the guard's effective config. guard_config_path
@@ -219,6 +230,15 @@ def validate(cfg):
         raise ValueError('clf_min_human_ids and clf_min_bot_ids must be >= 1')
     if not 0.0 < float(cfg.get('clf_max_identity_share', 0)) <= 1.0:
         raise ValueError('clf_max_identity_share must be between 0 and 1')
+    if int(cfg.get('clf_tf_min_bot_ids', 0)) < 1 or int(cfg.get('clf_tf_min_human_ids', 0)) < 1:
+        raise ValueError('clf_tf_min_bot_ids and clf_tf_min_human_ids must be >= 1')
+    for key in ('clf_tf_min_recall', 'clf_test_min_recall'):
+        if not 0.0 < float(cfg.get(key, 0)) <= 1.0:
+            raise ValueError(key + ' must be between 0 and 1')
+    if int(cfg.get('clf_replay_max_human_ids', -1)) < 0:
+        raise ValueError('clf_replay_max_human_ids must be >= 0')
+    if int(cfg.get('clf_replay_min_added', 0)) < 1:
+        raise ValueError('clf_replay_min_added must be >= 1')
     return cfg
 
 
@@ -307,11 +327,15 @@ FILE_IGNORED = ('purchase_routes',)
 
 # Analyzer keys the admin panel may set (guard overlay analyzer.*). Paths,
 # php_bin and Redis stay file-only: they are installation, not operation.
+# The 2026.12.19 gate settings (clf_tf_*, clf_test_min_recall, clf_replay_*) are panel keys the guard does not know: the panel
+# validates them (panel/panel_keys.php) and scripts/config-dump.php adds them to the analyzer block, so guard/ is unchanged.
 PANEL_KEYS = {
     'window_days': int, 'session_gap_s': int, 'rep_ttl': int, 'ml_ttl': int,
     'botv_ttl': int, 'botbad_ttl': int, 'dns_canary': str, 'ml_min_train': int,
     'contamination': float, 'clf_min_positive': int, 'clf_target_precision': float,
     'clf_min_human_ids': int, 'clf_min_bot_ids': int, 'clf_max_identity_share': float,
+    'clf_tf_min_bot_ids': int, 'clf_tf_min_human_ids': int, 'clf_tf_min_recall': float, 'clf_test_min_recall': float,
+    'clf_replay_max_human_ids': int, 'clf_replay_min_added': int,
     'path_listing': list, 'path_detail': list, 'purchase_routes': list, 'report_days': int, 'report_top_n': int,
     'challenge_success_target': float, 'snapshot_days': int, 'job_ttl': int,
     'worker_max_jobs': int,

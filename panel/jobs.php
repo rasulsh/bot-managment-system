@@ -194,6 +194,33 @@ function gp_clf_labels(?array $snapshot = null) {
 		'purchase_routes' => $routes);
 }
 
+// The result of one gate line of the snapshot: 'ok', 'fail' or 'no_data' ("not enough data", 2026.12.19). ok decides: only an ok gate
+// passes, and a line without a state (a snapshot written before 2026.12.19) is ok or fail.
+function gp_clf_gate_state($g) {
+	if (!is_array($g)) { return 'fail'; }
+	if (!empty($g['ok'])) { return 'ok'; }
+	return (($g['state'] ?? '') === 'no_data') ? 'no_data' : 'fail';
+}
+
+// The gates a classifier entry of the snapshot does not pass, by their panel names ("Recall on the test identities", and "... (not
+// enough data)" for a gate that could not be measured), for the disabled promotion button. A bundle without gate lines (missing, stale,
+// not loadable) gives its error or "not eligible".
+function gp_clf_failing_gates($m) {
+	$out = array();
+	foreach ((is_array($m) && isset($m['gates']) && is_array($m['gates'])) ? $m['gates'] : array() as $g) {
+		$state = gp_clf_gate_state($g);
+		if ($state === 'ok') { continue; }
+		$name = (string)($g['name'] ?? '');
+		$label = gp_cio_t('mdl_gate_' . $name);
+		$label = $label === 'mdl_gate_' . $name ? $name : $label;
+		$out[] = $state === 'no_data' ? sprintf(gp_cio_t('mdl_gate_nodata_fmt'), $label) : $label;
+	}
+	if (!$out && is_array($m) && empty($m['eligible'])) {
+		$out[] = (string)($m['error'] ?? '') !== '' ? (string)$m['error'] : gp_cio_t('mdl_not_eligible');
+	}
+	return $out;
+}
+
 // Whether the classifier may be promoted / signals.clf switched on, read from the snapshot (the analyzer inspects the bundles; the
 // panel never unpickles one). array(ok, reason, replay_at, replay) for the CANDIDATE; gp_clf_live_eligible() for the live model.
 function gp_clf_promotion(array $models) {

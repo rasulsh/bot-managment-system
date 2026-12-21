@@ -300,15 +300,54 @@ classes, and every count was in sessions. Now:
 ### Gates: eligible or not
 
 A candidate is written whatever the data (so you can see where it stands), but it
-is **eligible** only when every gate holds:
+is **eligible** only when every gate holds. In one sentence: a candidate is
+eligible only if it catches bots the current protection misses without making
+any labelled human stricter.
 
-| gate | default | setting |
+| gate (name in the metrics and the export) | default | setting |
 |---|---|---|
-| distinct human identities | >= 300 | `clf_min_human_ids` |
-| distinct bot identities | >= 50 | `clf_min_bot_ids` |
-| largest share of the bot sessions held by one identity | <= 0.10 | `clf_max_identity_share` |
-| bot label sources (honeypot, refuted claim, ground truth) | >= 2 | fixed |
-| precision on the test identities | >= `clf_target_precision` | |
+| distinct human identities (`human_ids`) | >= 300 | `clf_min_human_ids` |
+| distinct bot identities (`bot_ids`) | >= 50 | `clf_min_bot_ids` |
+| largest share of the bot sessions held by one identity (`max_identity_share`) | <= 0.10 | `clf_max_identity_share` |
+| bot label sources: honeypot, refuted claim, ground truth (`label_sources`) | >= 2 | fixed |
+| precision on the test identities (`test_precision`) | >= `clf_target_precision` (0.98) | |
+| precision on the later identities, time-forward (`time_forward_precision`), measured only when the later identities hold at least 20 bot and 200 human identities | >= `clf_target_precision` (0.98) | `clf_tf_min_bot_ids` (20), `clf_tf_min_human_ids` (200) |
+| recall on the later identities, time-forward (`time_forward_recall`) | >= 0.30 | `clf_tf_min_recall` |
+| recall on the test identities (`test_recall`) | >= 0.30 | `clf_test_min_recall` |
+| what-if test of the last 7 days: human-labelled identities made stricter (`replay_human_ids_stricter`) | <= 0 | `clf_replay_max_human_ids` |
+| what-if test of the last 7 days: catches what the current protection misses (`replay_adds_value`): bot-labelled decisions newly made stricter, **or** flagged identities nothing stops now | >= 1 of either | `clf_replay_min_added` |
+
+The last five came in 2026.12.19, after a candidate with test precision 1.000 but
+recall 0.102 (5 of 49 bot identities), time-forward precision 0.333 (4 of 888
+human identities flagged) and a what-if test with no bot-labelled decision made
+stricter but 82 human-labelled ones (2 identities) was shown as eligible.
+
+Each gate has a result: **ok**, **fails**, or **not enough data**. Not enough data
+is not eligible either. It is the result when:
+
+- the time-forward check did not run (the labelled identities span less than two
+  days), or its later identities have fewer than `clf_tf_min_bot_ids` bot or
+  `clf_tf_min_human_ids` human identities: the time-forward precision gate says
+  how many there were (the recall gate is still measured on what there is);
+- the test identities hold no bot identity (`test_recall`);
+- there is no what-if test (`run_nightly.py` runs it right after training, in the
+  nightly run and in `--train-clf --candidate`, the panel's *Train the bot
+  model*; a candidate stays without one when that run stopped first), it failed,
+  or it was computed before 2026.12.19 and does not count what the new gates
+  need: train the candidate again.
+
+"Flagged identities nothing stops now" (`ids_flagged_unstopped` in `replay7`):
+identities of the last 7 days at or above the candidate's threshold, not labelled
+human, of which at least one decision was let through by the current protection:
+logged as allowed, no rule, IP list, rate limit, operator challenge or the score
+made it stricter, and not a holdout. They are what the candidate would add even
+where no bot label exists yet.
+
+The eligibility stored with the candidate is computed again right after its
+what-if test. The gates are also evaluated against the current settings each time
+the analyzer describes the model (the panel's snapshot, `ctl.py promote-model`,
+the worker's promotion), so changing a gate setting changes the verdict on the
+next snapshot without retraining.
 
 Not eligible: `ctl.py promote-model clf` and the panel refuse it, and the panel
 refuses to switch `signals.clf` on. Every classifier trained before 2026.11.44 is
@@ -362,6 +401,10 @@ they have no stable device id, so their data is sound in aggregate only.
 | `clf_test_size` | Held-out fraction for the metrics. |
 | `clf_target_precision` | Precision the operating threshold must reach (on validation; the test precision is a gate). |
 | `clf_min_human_ids`, `clf_min_bot_ids`, `clf_max_identity_share` | The identity gates (300, 50, 0.10). Below them a candidate is not eligible. |
+| `clf_tf_min_bot_ids`, `clf_tf_min_human_ids` | 2026.12.19. The time-forward precision gate is measured only on at least this many bot (20) and human (200) identities first seen after the cut; with fewer it is "not enough data" and the candidate is not eligible. |
+| `clf_tf_min_recall`, `clf_test_min_recall` | 2026.12.19. Lowest recall on the later (time-forward) identities and on the test identities (0.30 each). |
+| `clf_replay_max_human_ids` | 2026.12.19. Most human-labelled identities the 7-day what-if test may make stricter (0). |
+| `clf_replay_min_added` | 2026.12.19. The candidate must add at least this many (1) bot-labelled decisions newly made stricter or flagged identities nothing stops now, in the 7-day what-if test. |
 | `purchase_routes` | Routes that prove a placed order (human label source `purchased`; default `checkout/success`, `newcheckout/success`, `payment/*/callback`). A success route counts only after an earlier checkout step (`checkout/...`, `newcheckout/...`, `payment/...`); a gateway return under `payment/` counts alone. Panel only since 2026.12.12 (Settings -> Analyzer): this file's value is ignored with a warning. See docs/08, "Classifier labels". |
 | `ground_truth_path` | Optional operator label file. |
 | `php_bin`, `guard_config_path` | How the bridge reaches the guard's config. |

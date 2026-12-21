@@ -1269,10 +1269,11 @@ if (is_array($py_d)) {
 	foreach ($py_d as $k => $v) { if (!array_key_exists($k, $php_d) || $php_d[$k] != $v) { $diff_d[] = $k; } }
 	foreach ($php_d as $k => $v) { if (!array_key_exists($k, $py_d)) { $diff_d[] = $k; } }
 	t_ok('gp_analyzer_defaults() matches analyzer/config.py DEFAULTS for every panel key' . ($diff_d ? ' (' . implode(',', $diff_d) . ')' : ''), !$diff_d);
+	// The panel's analyzer.* keys: the guard's whitelist plus the panel's own (panel/panel_keys.php, 2026.12.19).
 	$wl_an = array();
-	foreach (array_keys(gv_overlay_whitelist()) as $k) { if (strpos($k, 'analyzer.') === 0) { $wl_an[] = substr($k, 9); } }
+	foreach (array_keys(gp_overlay_whitelist()) as $k) { if (strpos($k, 'analyzer.') === 0) { $wl_an[] = substr($k, 9); } }
 	sort($wl_an); $pk = array_keys($py_d); sort($pk);
-	t_ok('the analyzer.* whitelist and analyzer PANEL_KEYS list the same keys', $wl_an === $pk);
+	t_ok('the panel\'s analyzer.* keys (guard whitelist and panel_keys.php) and analyzer PANEL_KEYS list the same keys', $wl_an === $pk);
 } else {
 	t_skip('analyzer defaults parity', 'python3 not available');
 }
@@ -1441,7 +1442,7 @@ ob_start(); require __DIR__ . '/../panel/views/settings.php'; $set_html = ob_get
 $set_dom = t_dom_findings($set_html);
 t_dom_ok('settings view: a hostile config value is escaped', $set_dom['scripts'] === 0 && strpos($set_html, '&quot;&gt;&lt;script&gt;') !== false);
 t_ok('settings view: every whitelisted key has a field', (function () use ($set_html) {
-	foreach (array_keys(gv_overlay_whitelist()) as $k) { if (strpos($set_html, 'name="f[' . $k . ']"') === false) { return false; } }
+	foreach (array_keys(gp_overlay_whitelist()) as $k) { if (strpos($set_html, 'name="f[' . $k . ']"') === false) { return false; } }
 	return true; })());
 t_ok('settings view: a rejected value is shown as typed, with a message naming the range',
 	strpos($set_html, 'name="f[nonce_ttl]"') !== false && preg_match('/name="f\[nonce_ttl\]"[^>]*value="5"|value="5"[^>]*name="f\[nonce_ttl\]"/s', $set_html) === 1
@@ -6602,7 +6603,7 @@ t_section('2026.11.44 (PR N): classifier gates refuse signals.clf; promotion is 
 		$set_src = file_get_contents(__DIR__ . '/../panel/views/settings.php');
 		t_ok('purchase routes: a panel setting on the Analyzer tab (default: the success pages and the gateway callback), a one-per-line box with its help text and tooltip',
 			$s['purchase_routes'] === array('checkout/success', 'newcheckout/success', 'payment/*/callback') && gv_overlay_whitelist()['analyzer.purchase_routes'] === array('routes', 20)
-			&& strpos($set_src, "'analyzer.clf_max_identity_share', 'analyzer.purchase_routes',") !== false
+			&& strpos($set_src, "'analyzer.clf_replay_max_human_ids', 'analyzer.clf_replay_min_added', 'analyzer.purchase_routes',") !== false
 			&& gp_t('help_analyzer_purchase_routes') === "Routes that prove a placed order. Add your checkout's success route if it differs."
 			&& gp_t('lbl_analyzer_purchase_routes') !== 'lbl_analyzer_purchase_routes' && stripos(gp_t('tip_set_analyzer_purchase_routes'), 'what it does') !== false
 			&& stripos(gp_t('tip_set_analyzer_purchase_routes'), 'safe value') !== false && stripos(gp_t('tip_set_analyzer_purchase_routes'), 'risk') !== false
@@ -6627,6 +6628,176 @@ t_section('2026.11.44 (PR N): classifier gates refuse signals.clf; promotion is 
 			&& gv_overlay_validate('analyzer.clf_min_human_ids', 0)[0] === false && gv_overlay_validate('analyzer.clf_max_identity_share', 1.5)[0] === false
 			&& gp_t('tip_set_analyzer_clf_min_human_ids') !== 'tip_set_analyzer_clf_min_human_ids' && gp_t('tip_set_analyzer_clf_min_bot_ids') !== 'tip_set_analyzer_clf_min_bot_ids'
 			&& gp_t('tip_set_analyzer_clf_max_identity_share') !== 'tip_set_analyzer_clf_max_identity_share');
+	} finally {
+		if ($snap_backup === null) { @unlink($snap_path); } else { file_put_contents($snap_path, $snap_backup); }
+		if ($ov_backup === null) { @unlink(gv_overlay_path()); } else { gp_overlay_write_raw($ov_backup); }
+	}
+})();
+
+// --------------------------------------------------------------------------
+t_section('2026.12.19: the bot model\'s time-forward, recall and what-if gates (Models page, promotion, Settings, export)');
+(function () {
+	require_once __DIR__ . '/../panel/export.php';
+	$snap_path = gp_snapshot_path();
+	$snap_backup = is_file($snap_path) ? file_get_contents($snap_path) : null;
+	$ov_backup = is_file(gv_overlay_path()) ? file_get_contents(gv_overlay_path()) : null;
+	$new = array('time_forward_precision', 'time_forward_recall', 'test_recall', 'replay_human_ids_stricter', 'replay_adds_value');
+	// The production candidate of 2026-12-21 (test precision 1.000, recall 0.102 = 5 of 49; time-forward precision 0.333, recall 0.250, 4 of 888
+	// humans flagged; 7-day what-if: 0 bot-labelled decisions newly stricter, 82 human-labelled stricter from 2 identities) and a good one.
+	$good = array('eval_version' => 2, 'precision' => 1.0, 'recall' => 30 / 49, 'reached_target' => true, 'target_precision' => 0.98, 'threshold' => 0.71,
+		'gate_values' => array('human_ids' => 3550, 'bot_ids' => 196, 'max_identity_share' => 0.04, 'label_sources' => 2),
+		'labels' => array('bot' => array('ids' => 196, 'sessions' => 1900), 'human' => array('ids' => 3550, 'sessions' => 9000)),
+		'ids_train' => 1873, 'ids_val' => 936, 'ids_test' => 937,
+		'test' => array('precision' => 1.0, 'recall' => 30 / 49, 'reached_target' => true, 'bot_ids' => 49, 'human_ids' => 888,
+			'confusion' => array('tn' => 888, 'fp' => 0, 'fn' => 19, 'tp' => 30), 'human_fpr' => 0.0, 'human_fpr_upper' => 0.0034, 'fpr_meaningful' => true),
+		'behaviour_only' => array('precision' => 0.97, 'recall' => 0.45, 'confusion' => array('tn' => 887, 'fp' => 1, 'fn' => 27, 'tp' => 22), 'human_ids' => 888,
+			'human_fpr' => 0.0011, 'human_fpr_upper' => 0.0053, 'fpr_meaningful' => true),
+		'time_forward' => array('ok' => true, 'cut' => '2026-12-19', 'precision' => 1.0, 'recall' => 22 / 40, 'bot_ids' => 40, 'human_ids' => 900,
+			'confusion' => array('tn' => 900, 'fp' => 0, 'fn' => 18, 'tp' => 22)),
+		'replay7' => array('days' => 7, 'at' => '2026-12-21 03:10 UTC', 'considered' => 52000, 'stricter' => 37, 'human_rows' => 40000, 'human_newly_restricted' => 0,
+			'human_ids_stricter' => 0, 'bot_rows' => 1200, 'bot_newly_caught' => 37, 'ids_scored' => 4100, 'ids_flagged' => 31, 'ids_stricter' => 9,
+			'ids_flagged_unstopped' => 6, 'movement' => array('allow->challenge' => 37)));
+	$bad = $good;
+	$bad['recall'] = 5 / 49;
+	$bad['test']['recall'] = 5 / 49; $bad['test']['confusion'] = array('tn' => 888, 'fp' => 0, 'fn' => 44, 'tp' => 5);
+	$bad['time_forward'] = array('ok' => true, 'cut' => '2026-12-19', 'precision' => 2 / 6, 'recall' => 2 / 8, 'bot_ids' => 8, 'human_ids' => 888,
+		'confusion' => array('tn' => 884, 'fp' => 4, 'fn' => 6, 'tp' => 2));
+	$bad['replay7'] = array_merge($bad['replay7'], array('human_newly_restricted' => 82, 'human_ids_stricter' => 2, 'bot_newly_caught' => 0, 'stricter' => 82,
+		'ids_flagged' => 2, 'ids_stricter' => 2, 'ids_flagged_unstopped' => 0, 'movement' => array('allow->challenge' => 82)));
+	// The snapshot entries as the analyzer writes them (snapshot.describe_model): the gate lines come from analyzer/classifier.py itself.
+	$judge = function (array $metrics) {
+		$tmp = tempnam(sys_get_temp_dir(), 'gv-pg-');
+		file_put_contents($tmp, json_encode($metrics));
+		$out = @shell_exec('cd ' . escapeshellarg(dirname(__DIR__)) . ' && python3 -c ' . escapeshellarg('import json,sys; sys.path.insert(0,"."); from analyzer import classifier as c; '
+			. 'm=json.load(open(sys.argv[1])); ok,f=c.eligibility(m); print(json.dumps({"gates": c.gate_status(m), "eligible": ok, "not_eligible": f}))') . ' ' . escapeshellarg($tmp) . ' 2>/dev/null');
+		@unlink($tmp);
+		$j = is_string($out) ? json_decode(trim($out), true) : null;
+		if (!is_array($j)) { return null; }
+		return array('exists' => true, 'loadable' => true, 'stale' => false, 'error' => '', 'feature_count' => 17, 'metrics' => $metrics, 'mtime' => time() - 600,
+			'eligible' => $j['eligible'], 'not_eligible' => $j['not_eligible'], 'gates' => $j['gates']);
+	};
+	$e_bad = $judge($bad);
+	$e_good = $judge($good);
+	if ($e_bad === null || $e_good === null) { t_skip('2026.12.19 gates on the Models page', 'python3 not available'); return; }
+	$write = function ($cand) use ($snap_path, $e_good) {
+		file_put_contents($snap_path, json_encode(array('generated_at' => time(), 'models' => array('ml' => array('live' => null, 'candidate' => null),
+			'clf' => array('live' => $e_good, 'candidate' => $cand)))));
+	};
+	$render = function ($confirm = false) {
+		$models = gp_model_status(); $clf_labels = null; $confirm_clf = $confirm;
+		ob_start(); require __DIR__ . '/../panel/views/models.php'; return ob_get_clean();
+	};
+	$state_of = function ($html, $name) { return preg_match('#<tr data-clf-gate="' . $name . '" data-gate-state="([a-z_]+)">#', $html, $m) ? $m[1] : ''; };
+	try {
+		// The production candidate.
+		$write($e_bad);
+		$h = $render();
+		$cand_h = substr($h, strpos($h, 'id="model-clf"'));
+		$cand_h = substr($cand_h, strrpos(substr($cand_h, 0, strpos($cand_h, 'data-clf-replay="1"')), 'data-clf-eligible'));
+		t_ok('Models page, the production candidate: "not eligible", the five new gates in the table after the old ones, each with measured / needed / result',
+			strpos($cand_h, 'data-clf-eligible="0"') === 0 && substr_count($h, 'data-clf-gate="test_recall"') === 2
+			&& array_map(function ($n) use ($state_of, $cand_h) { return $state_of($cand_h, $n); }, $new) === array('no_data', 'fail', 'fail', 'fail', 'fail')
+			&& $state_of($cand_h, 'test_precision') === 'ok' && $state_of($cand_h, 'label_sources') === 'ok'
+			&& strpos($cand_h, '<td class="gp-mono">&gt;= 0.98, on &gt;= 20 bot and &gt;= 200 human identities</td>') !== false);
+		t_ok('...time-forward precision shows its value, what it was measured on and the result "not enough data" (a warning badge, not ok)',
+			preg_match('#data-clf-gate="time_forward_precision" data-gate-state="no_data"><td>Precision on the later identities \(time-forward\)</td><td><span class="gp-mono">0.3333</span>'
+				. '<div class="gp-help">only 8 bot / 888 human identities after 2026-12-19</div></td><td class="gp-mono">[^<]+</td><td><span class="gp-badge gp-badge-warn badge">not enough data</span>#', $cand_h) === 1);
+		t_ok('...test recall 0.102 (5 of 49), humans made stricter 2 (82 decisions), and the what-if value row names both measures, each "fails"',
+			preg_match('#data-clf-gate="test_recall" data-gate-state="fail"><td>Recall on the test identities</td><td><span class="gp-mono">0.102</span><div class="gp-help">5 of 49 bot identities caught</div>#', $cand_h) === 1
+			&& preg_match('#data-clf-gate="replay_human_ids_stricter" data-gate-state="fail">.*?<span class="gp-mono">2</span><div class="gp-help">82 of 40,?000 human-labelled decisions stricter</div>#', $cand_h) === 1
+			&& strpos($cand_h, '0 bot-labelled decisions newly caught; 0 flagged identities nothing stops now') !== false
+			&& strpos($cand_h, 'What-if test: catches what the current protection misses (bot-labelled decisions newly caught, or flagged identities nothing stops now)') !== false
+			&& substr_count($cand_h, '<span class="gp-badge gp-badge-bad badge">fails</span>') === 4);
+		t_ok('...the what-if block counts the flagged identities nothing stops now', strpos($cand_h, 'data-clf-replay-unstopped="1"') !== false
+			&& strpos($cand_h, '0 flagged identities (not labelled human) that nothing stops now') !== false);
+		$clf_card = substr($h, strpos($h, 'id="model-clf"'));
+		t_ok('...the promote button is disabled, and the failing gates are named next to it (no override, no enabled promote_clf button)',
+			strpos($clf_card, 'data-promote-blocked') !== false && strpos($clf_card, 'value="promote_clf"') === false
+			&& preg_match('#<button[^>]*disabled aria-describedby="promote-why-clf" data-promote-disabled data-promote-blocked>Promote the candidate</button>#', $clf_card) === 1
+			&& strpos($clf_card, '<span class="gp-help" id="promote-why-clf" data-promote-failing>Not eligible, so it cannot be promoted. Failing gates: Precision on the later identities (time-forward) (not enough data); '
+				. 'Recall on the later identities (time-forward); Recall on the test identities; What-if test: human-labelled identities made stricter; What-if test: catches what the current protection misses') !== false);
+		t_ok('...the anomaly model card keeps its own promote button (the gates are the bot model\'s)', strpos(substr($h, strpos($h, 'id="model-ml"'), strpos($h, 'id="model-clf"') - strpos($h, 'id="model-ml"')), 'data-promote-blocked') === false);
+		$g = gp_clf_promotion(gp_model_status());
+		t_ok('...and the server refuses it as well (a hand-made POST): the reason names the gates', $g['ok'] === false && strpos($g['reason'], 'test_recall 0.102') !== false
+			&& strpos($g['reason'], 'time_forward_precision: not enough data') !== false && strpos($g['reason'], 'replay_human_ids_stricter 2') !== false);
+		$hc = $render(true);
+		t_ok('...the confirmation step shows the refusal, not a confirm button', strpos($hc, 'data-clf-refused="1"') !== false && strpos($hc, 'name="confirm" value="1"') === false);
+		t_ok('the "Eligible" help says in one sentence that a candidate is eligible only if it catches bots the current protection misses without making any labelled human stricter',
+			strpos(gp_t('tip_mdl_eligible'), 'What it does: a candidate is eligible only if it catches bots the current protection misses without making any labelled human stricter.') === 0
+			&& strpos($h, 'a candidate is eligible only if it catches bots the current protection misses without making any labelled human stricter.') !== false);
+		t_ok('every new gate has a panel name, and "not enough data" has its badge text', !array_filter($new, function ($n) { return gp_t('mdl_gate_' . $n) === 'mdl_gate_' . $n; })
+			&& gp_t('mdl_gate_nodata') === 'not enough data' && gp_clf_failing_gates($e_good) === array());
+		// Export: the gate rows under models.clf.candidate.gates, with the result and what each was measured on.
+		$ex = gp_export_model($e_bad, 'clf');
+		$exg = array();
+		foreach ($ex['gates'] as $r) { $exg[$r['gate']] = $r; }
+		t_ok('export: models.clf.candidate.gates has the five new rows with measured / needed / result (not_enough_data, fail) and the detail',
+			array_slice(array_keys($exg), 5) === $new && $exg['time_forward_precision']['result'] === 'not_enough_data' && $exg['time_forward_precision']['measured'] === 0.3333
+			&& $exg['time_forward_precision']['detail'] === 'only 8 bot / 888 human identities after 2026-12-19' && $exg['test_recall']['result'] === 'fail'
+			&& $exg['test_recall']['measured'] === 0.102 && $exg['test_recall']['needed'] === '>= 0.30' && $exg['replay_human_ids_stricter']['measured'] === 2
+			&& $exg['replay_adds_value']['result'] === 'fail' && $exg['replay_adds_value']['label'] === gp_t('mdl_gate_replay_adds_value')
+			&& $ex['eligible'] === false && count($ex['not_eligible']) === 5);
+		// The good candidate.
+		$write($e_good);
+		$h = $render();
+		$clf_card = substr($h, strpos($h, 'id="model-clf"'));
+		t_ok('Models page, a good candidate: "eligible", all ten gates ok, and the promote button is enabled',
+			substr_count($clf_card, 'data-clf-eligible="1"') === 2 && substr_count($clf_card, 'data-gate-state="ok"') === 20 && strpos($clf_card, 'data-gate-state="fail"') === false
+			&& strpos($clf_card, 'data-gate-state="no_data"') === false && strpos($clf_card, 'value="promote_clf"') !== false && strpos($clf_card, 'data-promote-blocked') === false);
+		$g = gp_clf_promotion(gp_model_status());
+		t_ok('...and it can be promoted, confirmed on its what-if time', $g['ok'] === true && $g['replay_at'] === '2026-12-21 03:10 UTC');
+		$exg = gp_export_model($e_good, 'clf');
+		t_ok('export: a good candidate\'s ten rows are all ok', count($exg['gates']) === 10 && !array_filter($exg['gates'], function ($r) { return $r['result'] !== 'ok'; }));
+		// A snapshot written before 2026.12.19 (gate lines without state): ok or fails, never "not enough data".
+		t_ok('a gate line without a state (an older snapshot) is ok or fails', gp_clf_gate_state(array('ok' => true)) === 'ok' && gp_clf_gate_state(array('ok' => false)) === 'fail'
+			&& gp_clf_gate_state(array('ok' => false, 'state' => 'no_data')) === 'no_data' && gp_clf_gate_state(array('ok' => true, 'state' => 'no_data')) === 'ok');
+
+		// The settings: panel keys the guard does not know (guard/ is unchanged), Settings -> Analyzer, the analyzer gets them.
+		t_clear_overlay();
+		$keys = array('analyzer.clf_tf_min_bot_ids' => array(20, array('int', 1, 100000)), 'analyzer.clf_tf_min_human_ids' => array(200, array('int', 1, 1000000)),
+			'analyzer.clf_tf_min_recall' => array(0.3, array('float', 0.01, 1.0)), 'analyzer.clf_test_min_recall' => array(0.3, array('float', 0.01, 1.0)),
+			'analyzer.clf_replay_max_human_ids' => array(0, array('int', 0, 1000)), 'analyzer.clf_replay_min_added' => array(1, array('int', 1, 100000)));
+		$d = gp_analyzer_defaults();
+		$wl = gp_overlay_whitelist(); $gwl = gv_overlay_whitelist();
+		$cfg_now = gp_effective_config();
+		t_ok('settings: the six gate settings, with their defaults (20, 200, 0.30, 0.30, 0, 1) and ranges, are panel keys the guard\'s whitelist does not have',
+			!array_filter(array_keys($keys), function ($k) use ($keys, $d, $wl, $gwl, $cfg_now) { $s = substr($k, 9);
+				return !($d[$s] == $keys[$k][0] && $wl[$k] === $keys[$k][1] && !isset($gwl[$k]) && $cfg_now['analyzer'][$s] == $keys[$k][0]); }));
+		t_ok('settings: each has its label, help line and tooltip (what it does, safe value, risk)', !array_filter(array_keys($keys), function ($k) {
+			$u = str_replace('.', '_', $k); $tip = gp_t('tip_set_' . $u);
+			return gp_t('lbl_' . $u) === 'lbl_' . $u || gp_t('help_' . $u) === 'help_' . $u || stripos($tip, 'what it does') !== 0 || stripos($tip, 'safe value') === false || stripos($tip, 'risk') === false; }));
+		$sv = gp_config_save(array('analyzer.clf_tf_min_bot_ids' => 30, 'analyzer.clf_tf_min_recall' => 0.4, 'analyzer.window_days' => 7), 'tester', '203.0.113.9');
+		$ovr = json_decode((string)file_get_contents(gv_overlay_path()), true);
+		t_ok('settings: a save writes them to the panel settings file (only what changed), the guard\'s own reader drops them, the panel and the change history see them',
+			$sv['ok'] === true && $ovr === array('analyzer.clf_tf_min_bot_ids' => 30, 'analyzer.clf_tf_min_recall' => 0.4)
+			&& !isset(gv_overlay_read(gv_overlay_path())['analyzer.clf_tf_min_bot_ids']) && !isset(gv_cfg_load()['analyzer']['clf_tf_min_bot_ids'])
+			&& gp_overlay_current()['analyzer.clf_tf_min_bot_ids'] === 30 && gp_effective_config()['analyzer']['clf_tf_min_bot_ids'] === 30
+			&& gp_effective_config()['analyzer']['clf_tf_min_recall'] === 0.4 && strpos((string)file_get_contents(gp_audit_path()), '"key":"analyzer.clf_tf_min_bot_ids"') !== false);
+		$dump = @shell_exec('cd ' . escapeshellarg(dirname(__DIR__)) . ' && GV_OVERLAY=' . escapeshellarg(gv_overlay_path()) . ' ' . escapeshellarg(PHP_BINARY) . ' scripts/config-dump.php --redis-credentials 2>/dev/null');
+		$dj = is_string($dump) ? json_decode($dump, true) : null;
+		t_ok('settings: scripts/config-dump.php hands them to the analyzer in its analyzer block (the guard\'s config never has them)',
+			is_array($dj) && ($dj['analyzer']['clf_tf_min_bot_ids'] ?? null) === 30 && ($dj['analyzer']['clf_tf_min_recall'] ?? null) === 0.4);
+		t_ok('settings: saving another setting keeps them', gp_config_save(array('analyzer.report_days' => 9), 'tester', '203.0.113.9')['ok'] === true
+			&& gp_overlay_current()['analyzer.clf_tf_min_bot_ids'] === 30 && gp_overlay_current()['analyzer.report_days'] === 9);
+		$r1 = gp_config_save(array('analyzer.clf_replay_min_added' => 0), 'tester', '203.0.113.9');
+		$r2 = gp_config_save(array('analyzer.clf_test_min_recall' => 1.5), 'tester', '203.0.113.9');
+		$r3 = gp_config_save(array('analyzer.clf_tf_min_human_ids' => '200x'), 'tester', '203.0.113.9');
+		t_ok('settings: out of range or not a number is refused by name, with the allowed range, and nothing is written',
+			$r1['ok'] === false && $r1['errors']['analyzer.clf_replay_min_added'] === 'out_of_range' && $r2['errors']['analyzer.clf_test_min_recall'] === 'out_of_range'
+			&& $r3['errors']['analyzer.clf_tf_min_human_ids'] === 'not_int' && strpos(gp_overlay_msg('out_of_range', 'analyzer.clf_replay_min_added'), 'Allowed: 1 to 100000.') !== false
+			&& !isset(gp_overlay_current()['analyzer.clf_replay_min_added']));
+		t_ok('settings: reset removes one and the default is in force again', gp_config_reset('analyzer.clf_tf_min_bot_ids', 'tester', '203.0.113.9') === true
+			&& !isset(gp_overlay_current()['analyzer.clf_tf_min_bot_ids']) && gp_effective_config()['analyzer']['clf_tf_min_bot_ids'] === 20);
+		$fc = gp_overlay_file_check("{\n  \"analyzer.clf_replay_max_human_ids\": 1,\n  \"analyzer.clf_tf_min_recall\": 2\n}");
+		t_ok('the Config file page accepts them and refuses a bad value by line and key', $fc['ok'] === false && $fc['values'] === array('analyzer.clf_replay_max_human_ids' => 1)
+			&& count($fc['errors']) === 1 && $fc['errors'][0]['line'] === 3 && $fc['errors'][0]['key'] === 'analyzer.clf_tf_min_recall');
+		$errors = array(); $overlay = gp_overlay_current(); $cfg = gp_effective_config(); $posted = null; $conflicts = array(); $diff = array(); $route = 'settings';
+		ob_start(); require __DIR__ . '/../panel/views/settings.php'; $sh = ob_get_clean();
+		$at = strpos($sh, 'name="f[analyzer.clf_max_identity_share]"');
+		t_ok('Settings -> Analyzer: the six fields after the identity gates, with their ranges', $at !== false
+			&& !array_filter(array_keys($keys), function ($k) use ($sh, $at) { return strpos($sh, 'name="f[' . $k . ']"', $at) === false; })
+			&& strpos($sh, 'name="f[analyzer.clf_replay_min_added]"') < strpos($sh, 'name="f[analyzer.purchase_routes]"')
+			&& preg_match('#name="f\[analyzer\.clf_tf_min_human_ids\]"[^>]*min="1" max="1000000"|min="1" max="1000000"[^>]*name="f\[analyzer\.clf_tf_min_human_ids\]"#', $sh) === 1);
 	} finally {
 		if ($snap_backup === null) { @unlink($snap_path); } else { file_put_contents($snap_path, $snap_backup); }
 		if ($ov_backup === null) { @unlink(gv_overlay_path()); } else { gp_overlay_write_raw($ov_backup); }

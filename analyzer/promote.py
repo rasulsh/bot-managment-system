@@ -77,6 +77,8 @@ def check(kind, cfg):
                     'inspection': info}
         # 2026.11.44: the gates (identities, identity share, label sources, test precision on a grouped split) and the Replay of
         # the last 7 days that the operator must have been shown. A bundle trained before has no grouped evaluation at all.
+        # 2026.12.19: also time-forward precision (on enough later identities) and recall, test recall, no labelled human made
+        # stricter in the Replay, and the Replay must catch something the current protection misses (classifier.gate_status).
         if not info.get('eligible'):
             return {'ok': False,
                     'reason': 'the candidate is not eligible: %s' % '; '.join(info.get('not_eligible') or ['no gate data']),
@@ -141,8 +143,12 @@ def replay_text(summary):
              '  %d decisions would be stricter (%d identities): %s'
              % (summary.get('stricter', 0), summary.get('ids_stricter', 0),
                 ', '.join('%s %d' % kv for kv in sorted((summary.get('movement') or {}).items())) or 'none'),
-             '  human-labelled: %d of %d decisions stricter; bot-labelled: %d of %d'
-             % (summary.get('human_newly_restricted', 0), summary.get('human_rows', 0), summary.get('bot_newly_caught', 0), summary.get('bot_rows', 0))]
+             '  human-labelled: %d of %d decisions stricter (%d identities); bot-labelled: %d of %d'
+             % (summary.get('human_newly_restricted', 0), summary.get('human_rows', 0), summary.get('human_ids_stricter', 0),
+                summary.get('bot_newly_caught', 0), summary.get('bot_rows', 0))]
+    if 'ids_flagged_unstopped' in summary:
+        lines.append('  %d flagged identities (not labelled human) that nothing stops now: no rule, IP list, rate limit or score stopped '
+                     'at least one of their decisions' % summary.get('ids_flagged_unstopped', 0))
     return '\n'.join(lines)
 
 

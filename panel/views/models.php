@@ -103,10 +103,16 @@ $clf_gate = gp_clf_promotion($models);
 
 	<form method="post" action="index.php?r=models" style="margin-top:.75rem">
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
-		<?php $has_cand = $cand !== null && !empty($cand['exists']); $why = 'promote-why-' . $kind; ?>
+		<?php $has_cand = $cand !== null && !empty($cand['exists']); $why = 'promote-why-' . $kind;
+		// 2026.12.19: a bot model candidate that is not eligible cannot be promoted: the button stays disabled and names the gates it does
+		// not pass. No override: the panel (gp_clf_promotion) and the worker (analyzer/promote.py check) refuse it as well.
+		$blocked = $kind === 'clf' && $has_cand && empty($cand['eligible']) ? gp_clf_failing_gates($cand) : array(); ?>
 		<div class="gp-row-head">
 			<?= gp_button($train_label, 'primary', array('size' => 'sm', 'name' => 'job', 'value' => $jobs[$kind])) ?>
-			<?php if ($has_cand): ?>
+			<?php if ($has_cand && $blocked): ?>
+			<button class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" type="button" disabled aria-describedby="<?= gp_e($why) ?>" data-promote-disabled data-promote-blocked><?= gp_e(gp_t('mdl_promote')) ?></button>
+			<span class="gp-help" id="<?= gp_e($why) ?>" data-promote-failing><?= gp_e(sprintf(gp_t('mdl_promote_blocked'), implode('; ', $blocked))) ?></span>
+			<?php elseif ($has_cand): ?>
 			<?= gp_button(gp_t('mdl_promote'), 'secondary', array('size' => 'sm', 'name' => 'job', 'value' => $promote[$kind])) ?>
 			<?php else: ?>
 			<button class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" type="button" disabled aria-describedby="<?= gp_e($why) ?>" data-promote-disabled><?= gp_e(gp_t('mdl_promote')) ?></button>

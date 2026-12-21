@@ -90,8 +90,18 @@ MIN_IDS_PER_CLASS = 3         # one identity each for train, validation and test
 
 
 def default_gate_cfg():
+    # 2026.12.19: the time-forward, recall and Replay gates (gate_status). A model that is precise on its test identities but catches
+    # almost nothing, flags people in the later period, or makes a labelled human stricter in the 7-day Replay is not eligible.
     return {'clf_min_human_ids': 300, 'clf_min_bot_ids': 50, 'clf_max_identity_share': 0.10, 'clf_min_label_sources': 2,
-            'clf_target_precision': 0.98}
+            'clf_target_precision': 0.98,
+            'clf_tf_min_bot_ids': 20, 'clf_tf_min_human_ids': 200, 'clf_tf_min_recall': 0.30, 'clf_test_min_recall': 0.30,
+            'clf_replay_max_human_ids': 0, 'clf_replay_min_added': 1}
+
+
+# A gate's result: passes, fails, or cannot be measured on this data ("not enough data"). Only GATE_OK counts towards eligibility.
+GATE_OK = 'ok'
+GATE_FAIL = 'fail'
+GATE_NO_DATA = 'no_data'
 
 
 def gate_cfg_from(cfg):
@@ -265,35 +275,145 @@ def gate_values(y, groups, sources=None):
             'label_sources': len([s for s, v in counts['bot']['sources'].items() if v['ids'] > 0 and s != 'unknown'])}
 
 
+def _gate(name, passed, value, need, state=None, detail=''):
+    """One gate line: {name, ok, state, value, need[, detail]}. state is GATE_OK / GATE_FAIL, or GATE_NO_DATA when the gate cannot
+    be measured on this data; ok is True only for GATE_OK, so a gate without data blocks eligibility like a failed one."""
+    state = state or (GATE_OK if passed else GATE_FAIL)
+    row = {'name': name, 'ok': state == GATE_OK, 'state': state, 'value': value, 'need': need}
+    if detail:
+        row['detail'] = detail
+    return row
+
+
+def _tf_gates(tf, cfg):
+    """time_forward_precision and time_forward_recall, from the time-forward check (train on the identities seen first, test on the
+    later ones). Precision counts only on a later period of at least clf_tf_min_bot_ids bot and clf_tf_min_human_ids human
+    identities: on fewer it is "not enough data", which is not eligible either."""
+    tf = tf if isinstance(tf, dict) else {}
+    target = float(cfg['clf_target_precision'])
+    min_bot, min_human = int(cfg['clf_tf_min_bot_ids']), int(cfg['clf_tf_min_human_ids'])
+    min_recall = float(cfg['clf_tf_min_recall'])
+    need_p = '>= %.2f, on >= %d bot and >= %d human identities' % (target, min_bot, min_human)
+    need_r = '>= %.2f' % min_recall
+    if not tf.get('ok'):
+        why = 'the time-forward check did not run: %s' % (tf.get('reason') or 'no result')
+        return [_gate('time_forward_precision', False, 'not run', need_p, GATE_NO_DATA, why),
+                _gate('time_forward_recall', False, 'not run', need_r, GATE_NO_DATA, why)]
+    bots, humans = int(tf.get('bot_ids', 0)), int(tf.get('human_ids', 0))
+    c = tf.get('confusion') or {}
+    precision, recall = float(tf.get('precision', 0.0)), float(tf.get('recall', 0.0))
+    size = '%d bot / %d human identities after %s' % (bots, humans, tf.get('cut', '?'))
+    if bots < min_bot or humans < min_human:
+        p = _gate('time_forward_precision', False, round(precision, 4), need_p, GATE_NO_DATA, 'only ' + size)
+    else:
+        p = _gate('time_forward_precision', precision >= target, round(precision, 4), need_p,
+                  detail='%s; %d human identities flagged' % (size, int(c.get('fp', 0))))
+    r = _gate('time_forward_recall', recall >= min_recall, round(recall, 4), need_r,
+              detail='%d of %d bot identities caught' % (int(c.get('tp', 0)), bots))
+    return [p, r]
+
+
+def _replay_gates(r, cfg):
+    """replay_human_ids_stricter and replay_adds_value, from the Replay of the last 7 days (run_nightly.PromotionReplay, stored as
+    replay7 after training). A candidate is worth promoting only if it catches bots the current protection misses without making any
+    labelled human stricter: no human-labelled identity may get a stricter decision (clf_replay_max_human_ids, 0), and it must catch
+    at least clf_replay_min_added (1) of: bot-labelled decisions newly made stricter, or flagged identities (not labelled human) that
+    nothing stops now - at least one of their decisions in the window was let through by every rule, IP list, rate limit and the score
+    (run_nightly.PromotionReplay, ids_flagged_unstopped)."""
+    max_h = int(cfg['clf_replay_max_human_ids'])
+    min_add = int(cfg['clf_replay_min_added'])
+    need_h = '<= %d' % max_h
+    need_v = '>= %d of either' % min_add
+    if not isinstance(r, dict) or r.get('error'):
+        why = ('the Replay of the last 7 days failed: %s' % r['error']) if isinstance(r, dict) else \
+              'no Replay of the last 7 days yet: the nightly run computes it after training'
+        return [_gate('replay_human_ids_stricter', False, 'no Replay', need_h, GATE_NO_DATA, why),
+                _gate('replay_adds_value', False, 'no Replay', need_v, GATE_NO_DATA, why)]
+    out = []
+    if 'human_ids_stricter' not in r:
+        out.append(_gate('replay_human_ids_stricter', False, 'not counted', need_h, GATE_NO_DATA,
+                         'this Replay does not count identities: train the candidate again'))
+    else:
+        hid = int(r.get('human_ids_stricter') or 0)
+        out.append(_gate('replay_human_ids_stricter', hid <= max_h, hid, need_h,
+                         detail='%d of %d human-labelled decisions stricter' % (int(r.get('human_newly_restricted') or 0), int(r.get('human_rows') or 0))))
+    caught = int(r.get('bot_newly_caught') or 0)
+    detail = 'of %d bot-labelled decisions; %d identities flagged in all' % (int(r.get('bot_rows') or 0), int(r.get('ids_flagged') or 0))
+    if 'ids_flagged_unstopped' in r:
+        unstopped = int(r.get('ids_flagged_unstopped') or 0)
+        out.append(_gate('replay_adds_value', caught >= min_add or unstopped >= min_add,
+                         '%d bot-labelled decisions newly caught; %d flagged identities nothing stops now' % (caught, unstopped), need_v, detail=detail))
+    elif caught >= min_add:
+        out.append(_gate('replay_adds_value', True, '%d bot-labelled decisions newly caught; flagged identities not counted' % caught, need_v, detail=detail))
+    else:
+        out.append(_gate('replay_adds_value', False, '%d bot-labelled decisions newly caught; flagged identities not counted' % caught, need_v,
+                         GATE_NO_DATA, 'this Replay is from before 2026.12.19 and does not count the flagged identities nothing stops now: '
+                                       'train the candidate again'))
+    return out
+
+
 def gate_status(metrics, gate_cfg=None):
-    """The gates, line by line, for stored metrics against the current settings: list of {name, ok, value, need}. A bundle trained
-    before 2026.11.44 (no EVAL_VERSION) fails one line that says so, whatever its stored precision."""
+    """The gates, line by line, for stored metrics against the current settings: list of {name, ok, state, value, need[, detail]}.
+    A bundle trained before 2026.11.44 (no EVAL_VERSION) fails one line that says so, whatever its stored precision.
+
+    Identity gates (human_ids, bot_ids, max_identity_share, label_sources) and test_precision since 2026.11.44; since 2026.12.19 also
+    time_forward_precision, time_forward_recall, test_recall, replay_human_ids_stricter and replay_adds_value. A candidate is eligible
+    only when every line is ok: "not enough data" is not eligible either."""
     cfg = dict(default_gate_cfg())
     cfg.update({k: v for k, v in (gate_cfg or {}).items() if k in cfg and v is not None})
     metrics = metrics if isinstance(metrics, dict) else {}
     if int(metrics.get('eval_version') or 0) < EVAL_VERSION:
-        return [{'name': 'evaluation', 'ok': False, 'value': 'ungrouped split (before 2026.11.44)',
-                 'need': 'grouped train / validation / test split: retrain'}]
+        return [_gate('evaluation', False, 'ungrouped split (before 2026.11.44)', 'grouped train / validation / test split: retrain')]
     g = metrics.get('gate_values') or {}
     test = metrics.get('test') or {}
-    return [
-        {'name': 'human_ids', 'ok': int(g.get('human_ids', 0)) >= int(cfg['clf_min_human_ids']),
-         'value': int(g.get('human_ids', 0)), 'need': '>= %d' % int(cfg['clf_min_human_ids'])},
-        {'name': 'bot_ids', 'ok': int(g.get('bot_ids', 0)) >= int(cfg['clf_min_bot_ids']),
-         'value': int(g.get('bot_ids', 0)), 'need': '>= %d' % int(cfg['clf_min_bot_ids'])},
-        {'name': 'max_identity_share', 'ok': float(g.get('max_identity_share', 1.0)) <= float(cfg['clf_max_identity_share']),
-         'value': round(float(g.get('max_identity_share', 1.0)), 4), 'need': '<= %.2f' % float(cfg['clf_max_identity_share'])},
-        {'name': 'label_sources', 'ok': int(g.get('label_sources', 0)) >= int(cfg['clf_min_label_sources']),
-         'value': int(g.get('label_sources', 0)), 'need': '>= %d' % int(cfg['clf_min_label_sources'])},
-        {'name': 'test_precision', 'ok': bool(test.get('reached_target')) and float(test.get('precision', 0.0)) >= float(cfg['clf_target_precision']),
-         'value': round(float(test.get('precision', 0.0)), 4), 'need': '>= %.2f' % float(cfg['clf_target_precision'])},
+    tc = test.get('confusion') or {}
+    rows = [
+        _gate('human_ids', int(g.get('human_ids', 0)) >= int(cfg['clf_min_human_ids']),
+              int(g.get('human_ids', 0)), '>= %d' % int(cfg['clf_min_human_ids'])),
+        _gate('bot_ids', int(g.get('bot_ids', 0)) >= int(cfg['clf_min_bot_ids']),
+              int(g.get('bot_ids', 0)), '>= %d' % int(cfg['clf_min_bot_ids'])),
+        _gate('max_identity_share', float(g.get('max_identity_share', 1.0)) <= float(cfg['clf_max_identity_share']),
+              round(float(g.get('max_identity_share', 1.0)), 4), '<= %.2f' % float(cfg['clf_max_identity_share'])),
+        _gate('label_sources', int(g.get('label_sources', 0)) >= int(cfg['clf_min_label_sources']),
+              int(g.get('label_sources', 0)), '>= %d' % int(cfg['clf_min_label_sources'])),
+        _gate('test_precision', bool(test.get('reached_target')) and float(test.get('precision', 0.0)) >= float(cfg['clf_target_precision']),
+              round(float(test.get('precision', 0.0)), 4), '>= %.2f' % float(cfg['clf_target_precision'])),
     ]
+    rows.extend(_tf_gates(metrics.get('time_forward'), cfg))
+    need_tr = '>= %.2f' % float(cfg['clf_test_min_recall'])
+    if 'recall' not in test or int(test.get('bot_ids', 0)) < 1:
+        rows.append(_gate('test_recall', False, 'not measured', need_tr, GATE_NO_DATA, 'no bot identities in the test split'))
+    else:
+        rows.append(_gate('test_recall', float(test['recall']) >= float(cfg['clf_test_min_recall']), round(float(test['recall']), 4), need_tr,
+                          detail='%d of %d bot identities caught' % (int(tc.get('tp', 0)), int(test.get('bot_ids', 0)))))
+    rows.extend(_replay_gates(metrics.get('replay7'), cfg))
+    return rows
+
+
+def gate_line(g):
+    """A gate that is not ok, in words (the not_eligible list, promotion refusals, the nightly note)."""
+    if g.get('state') == GATE_NO_DATA:
+        return '%s: not enough data, %s (needs %s)' % (g['name'], g.get('detail') or g['value'], g['need'])
+    return '%s %s (needs %s)' % (g['name'], g['value'], g['need'])
 
 
 def eligibility(metrics, gate_cfg=None):
     """(eligible, [failed gate lines as text]). Not eligible means: it cannot be promoted, and signals.clf cannot be switched on."""
-    failed = ['%s %s (needs %s)' % (g['name'], g['value'], g['need']) for g in gate_status(metrics, gate_cfg) if not g['ok']]
+    failed = [gate_line(g) for g in gate_status(metrics, gate_cfg) if not g['ok']]
     return (not failed), failed
+
+
+def refresh_eligibility(model_path, gate_cfg=None):
+    """Store eligible / not_eligible again in a bundle's metrics, after the Replay of the last 7 days was added (the replay gates have
+    no data before it). Returns (eligible, failed) or None when the bundle cannot be read. inspect() always recomputes from the stored
+    metrics against the current settings; this only keeps the stored flags and the nightly note honest."""
+    from analyzer.model import load_bundle
+    bundle, problem = load_bundle(model_path)
+    if problem or not isinstance(bundle, dict):
+        return None
+    ok, failed = eligibility(bundle.get('metrics'), gate_cfg)
+    set_metrics(model_path, {'eligible': ok, 'not_eligible': failed})
+    return ok, failed
 
 
 def _time_forward(matrix, target, groups, times, target_precision, random_state):
@@ -340,9 +460,11 @@ def train_report(X, y, model_path, groups=None, sources=None, times=None, min_po
     * The split is by identity (device id, else address): no identity is in two of train, validation and test.
     * The operating threshold is chosen on the validation identities; every reported number is from the test identities.
     * Classes are weighted (balanced, per identity), so 5,352 sessions of 8 scrapers do not drown 18 human sessions.
-    * Gates (human / bot identities, the largest identity share, label sources, test precision) decide whether the model is
-      ELIGIBLE: training still writes a candidate below them, so the operator can see where it stands, but it cannot be promoted and
-      signals.clf cannot be switched on.
+    * Gates (human / bot identities, the largest identity share, label sources, test precision and recall, time-forward precision
+      and recall, and since 2026.12.19 the Replay of the last 7 days) decide whether the model is ELIGIBLE: training still writes a
+      candidate below them, so the operator can see where it stands, but it cannot be promoted and signals.clf cannot be switched on.
+      The Replay gates have no data until run_nightly adds the Replay after training (refresh_eligibility), so the eligibility stored
+      here is NOT ELIGIBLE until then.
     * A "behaviour only" model without BEHAVIOUR_DROP is trained on the same split and reported next to it.
     """
     _require_sklearn()
@@ -559,7 +681,9 @@ def format_metrics(metrics, gate_cfg=None):
     lines.append('  operating threshold %.3f (chosen on validation, target precision %.2f)'
                  % (metrics.get('threshold', 0.0), metrics.get('target_precision', 0.0)))
     for g in gate_status(metrics, gate_cfg):
-        lines.append('  gate %-20s %-6s %s (needs %s)' % (g['name'], 'ok' if g['ok'] else 'FAIL', g['value'], g['need']))
+        state = {GATE_OK: 'ok', GATE_NO_DATA: 'NO DATA'}.get(g.get('state'), 'FAIL')
+        lines.append('  gate %-26s %-7s %s (needs %s)%s' % (g['name'], state, g['value'], g['need'],
+                                                          (' - ' + g['detail']) if g.get('detail') else ''))
     ok, _failed = eligibility(metrics, gate_cfg)
     lines.append('  ELIGIBLE: it can be promoted.' if ok else '  NOT ELIGIBLE: it cannot be promoted and signals.clf cannot be switched on.')
     return '\n'.join(lines)

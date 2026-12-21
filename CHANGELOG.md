@@ -4,6 +4,41 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.19
+
+The **bot model (classifier) has stricter promotion gates**. A candidate is eligible only if it catches bots the current protection misses without making any labelled human stricter. Before, a candidate with test precision 1.000 but recall 0.102 (5 of 49 bot identities) showed "eligible: can be promoted". Its time-forward precision was 0.333 (4 of 888 human identities flagged), and its 7-day what-if test made 82 human-labelled decisions (2 identities) stricter and no bot-labelled one. That candidate is now **not eligible** on five gates. Analyzer and panel only: nothing under `guard/` changed ([docs/09-ADMIN-PANEL.md](docs/09-ADMIN-PANEL.md#the-bot-models-promotion-gates-20261219), analyzer/README.md, "Gates: eligible or not").
+
+- **Five new gates** (`analyzer/classifier.py`, `gate_status`). Each is a row in the gate table, after the 2026.11.44 rows, with measured / needed / result. The defaults are settings:
+  - `time_forward_precision` >= `clf_target_precision` (0.98). It counts only when the later identities of the time-forward check hold at least `clf_tf_min_bot_ids` (20) bot and `clf_tf_min_human_ids` (200) human identities. With fewer, the result is "not enough data", and the candidate is not eligible.
+  - `time_forward_recall` >= `clf_tf_min_recall` (0.30).
+  - `test_recall` >= `clf_test_min_recall` (0.30).
+  - `replay_human_ids_stricter` <= `clf_replay_max_human_ids` (0): the 7-day what-if test may make no human-labelled identity stricter.
+  - `replay_adds_value` >= `clf_replay_min_added` (1) of either measure: bot-labelled decisions newly made stricter, or flagged identities that nothing stops now. The second measure is new, `replay7.ids_flagged_unstopped`. It counts identities at or above the candidate's threshold that are not labelled human, with at least one decision in the window let through by every rule, IP list, rate limit, operator challenge and the score (not holdout).
+- **Three results per gate:** ok, fails, or **not enough data** (`state` `no_data` in the gate line). "Not enough data" is not eligible either. It is the result when:
+  - the time-forward check did not run, or ran on too few later identities;
+  - the test identities hold no bot identity;
+  - the candidate has no what-if test, or its what-if test failed;
+  - the what-if test is from before this release, so it does not count what a gate needs.
+
+  Each gate line can carry a `detail`, what it was measured on ("only 8 bot / 888 human identities after 2026-12-19", "5 of 49 bot identities caught").
+- **Eligibility after the what-if test.** `run_nightly.py` computes the stored eligibility again right after the candidate's what-if test (`classifier.refresh_eligibility`), so the run's note says "eligible" or "not eligible" with the final gates. `ctl.py promote-model clf` prints both measures and refuses a non-eligible candidate. The worker's promotion job refuses one too.
+- **Models page, Bot model card:**
+  - Each gate row has its value (and, in small print, what it was measured on), what it needs, and a badge: ok, fails, or not enough data (amber).
+  - When the candidate is not eligible, *Promote the candidate* stays disabled. The failing gates are named next to it: "Not eligible, so it cannot be promoted. Failing gates: ...". The server refuses a hand-made POST as well. There is no override.
+  - The what-if block also counts the flagged identities nothing stops now.
+  - The *Eligible* help starts with the sentence above.
+- **Settings -> Analyzer:** six new fields after the identity gates, each with its range, help line and tooltip: `analyzer.clf_tf_min_bot_ids` (20, 1 to 100000), `analyzer.clf_tf_min_human_ids` (200, 1 to 1000000), `analyzer.clf_tf_min_recall` (0.30, 0.01 to 1), `analyzer.clf_test_min_recall` (0.30, 0.01 to 1), `analyzer.clf_replay_max_human_ids` (0, 0 to 1000), `analyzer.clf_replay_min_added` (1, 1 to 100000). The guard's whitelist could not get them (guard/ is unchanged), so they are **panel keys**:
+  - `panel/panel_keys.php` adds them to the overlay's whitelist on the panel side (`gp_overlay_whitelist`, `gp_overlay_validate`, `gp_overlay_read`), and Settings, the Config file page, reset and the export use that whitelist;
+  - they are stored in `guard/config.local.json` like every setting, and the guard's own reader drops them;
+  - `scripts/config-dump.php` adds them to the `analyzer` block the analyzer reads (`analyzer/config.py`, `PANEL_KEYS`). The analyzer's own config file takes them too; the panel's value wins.
+- **Export:** `models.clf.candidate.gates` (and `.live.gates`) has the new rows, with `result` `ok` / `fail` / `not_enough_data` and a `detail` field.
+- **Tests:**
+  - `analyzer/selftest.py`, new section "2026.12.19: bot model gates": the production numbers above come out not eligible on exactly the five new gates, and a good model comes out eligible. Pass, fail and not-enough-data cases for each gate; the settings; promotion refused for a real bundle and by the worker; the snapshot states; and `PromotionReplay` counting `ids_flagged_unstopped` on ten devices.
+  - `scripts/panel-selftest.php`: the Models page with both fixtures (rows, states, badges, the disabled button and the failing names, the confirmation step), the settings plumbing (save, guard ignores them, `config-dump.php` hands them on, out of range refused with the range, reset, the Config file page, the Settings fields) and the export rows.
+  - `scripts/export-selftest.php`: the new gate rows in a real export.
+  - Earlier tests that trained a candidate without time stamps or a full what-if test now give them, so that their "eligible" still means eligible.
+- **Upgrade:** just update. A candidate that was eligible may not be any more, and so may the live model: with `signals.clf` on and a live model that is no longer eligible, nightly writes no classifier verdicts and the dashboard warns, as before. Train the candidate again to get the new what-if counts ([docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md#the-bot-models-promotion-gates-20261219)).
+
 ## 2026.12.18
 
 The **Request log searches every retained day at once**, newest first, through a SQLite index of the JSONL log, and the search runs without reloading the page. No crontab line to add; the guard is unchanged. Built on 2026.12.17: the search, its rows and the new Health and tasks card use the Metis components. To index the older days once: *System -> Health and tasks*, card *Request log search index*, **Build for all retained days**, or `php scripts/logindex.php backfill` ([docs/09-ADMIN-PANEL.md](docs/09-ADMIN-PANEL.md#request-log-search-index-20261218)).
