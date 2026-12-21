@@ -194,10 +194,13 @@ function gp_clf_eval_html(array $m) {
 	$parts = array('test' => gp_t('mdl_full_model'), 'behaviour_only' => gp_t('mdl_behaviour_only'));
 	// 2026.12.20: the table sits in its own box that scrolls sideways (a keyboard-focusable, named region, as on the GeoIP page) and the
 	// row names keep one line at a sensible width (gp-clf-metrics): in a column narrower than the table they were squeezed to one letter
-	// per line, and on a phone the table pushed the whole card past the screen.
+	// per line, and on a phone the table pushed the whole card past the screen. The human false-positive rate is no longer a column (its
+	// sentence made the table wider than the column at 1440 px): it is one line per row under the table, "Full model: 0 of 888 human
+	// identities, at most 0.3 %", named by the list (the old column header) and with the "?" help next to its first line.
 	$h .= '<div class="gp-table-wrap table-responsive gp-clf-metrics-wrap" tabindex="0" role="region" aria-label="' . gp_e(gp_t('mdl_metrics_region')) . '" data-clf-metrics-scroll>'
 		. '<table class="gp-table gp-clf-metrics table table-hover align-middle" data-clf-confusion="1"><thead class="table-light"><tr><th></th><th>' . gp_e(gp_t('mdl_precision')) . '</th><th>' . gp_e(gp_t('mdl_recall'))
-		. '</th><th>tn / fp / fn / tp</th><th>' . gp_e(gp_t('mdl_human_fpr')) . gp_tip('mdl_human_fpr') . '</th></tr></thead><tbody>';
+		. '</th><th>tn / fp / fn / tp</th></tr></thead><tbody>';
+	$fpr_lines = '';
 	foreach ($parts as $k => $label) {
 		$p = isset($metrics[$k]) && is_array($metrics[$k]) ? $metrics[$k] : array();
 		$c = isset($p['confusion']) && is_array($p['confusion']) ? $p['confusion'] : array();
@@ -205,10 +208,13 @@ function gp_clf_eval_html(array $m) {
 		$fpr = sprintf(gp_t('mdl_fpr_fmt'), (int)($c['fp'] ?? 0), $humans, gp_num(100 * (float)($p['human_fpr_upper'] ?? 1), 1));
 		if (empty($p['fpr_meaningful'])) { $fpr .= ' ' . gp_t('mdl_fpr_meaningless'); }
 		$h .= '<tr><td class="gp-clf-metrics-name">' . gp_e($label) . '</td><td>' . gp_e(gp_num((float)($p['precision'] ?? 0), 3)) . '</td><td>' . gp_e(gp_num((float)($p['recall'] ?? 0), 3))
-			. '</td><td class="gp-mono">' . gp_e((int)($c['tn'] ?? 0) . ' / ' . (int)($c['fp'] ?? 0) . ' / ' . (int)($c['fn'] ?? 0) . ' / ' . (int)($c['tp'] ?? 0))
-			. '</td><td' . (empty($p['fpr_meaningful']) ? ' data-fpr-meaningless="1"' : '') . '>' . gp_e($fpr) . '</td></tr>';
+			. '</td><td class="gp-mono">' . gp_e((int)($c['tn'] ?? 0) . ' / ' . (int)($c['fp'] ?? 0) . ' / ' . (int)($c['fn'] ?? 0) . ' / ' . (int)($c['tp'] ?? 0)) . '</td></tr>';
+		$first = $fpr_lines === '';
+		$fpr_lines .= '<li data-clf-fpr="' . gp_e($k) . '"' . (empty($p['fpr_meaningful']) ? ' data-fpr-meaningless="1"' : '') . '>'
+			. gp_e($label . ': ' . $fpr) . ($first ? ' ' . gp_tip('mdl_human_fpr') : '') . '</li>';
 	}
 	$h .= '</tbody></table></div>';
+	$h .= '<ul class="gp-clf-fpr" aria-label="' . gp_e(gp_t('mdl_human_fpr')) . '" data-clf-fpr-lines>' . $fpr_lines . '</ul>';
 	$h .= '<p class="gp-help">' . gp_e(sprintf(gp_t('mdl_split_fmt'), (int)($metrics['ids_train'] ?? 0), (int)($metrics['ids_val'] ?? 0), (int)($metrics['ids_test'] ?? 0)));
 	$tf = isset($metrics['time_forward']) && is_array($metrics['time_forward']) ? $metrics['time_forward'] : array();
 	$h .= ' ' . gp_e(!empty($tf['ok'])

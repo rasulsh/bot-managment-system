@@ -1065,11 +1065,12 @@ them to the analyzer in its `analyzer` block. Nothing under `guard/` changed.
 
 - **Labels** by identity and by session, per class (bot, human) and per source (honeypot, refuted crawler claim, operator ground truth; for humans: solved the check and came back, completed a purchase (2026.12.09), or operator ground truth). Since 2026.12.12 the purchase row is split by route, one row per entry of Settings -> Analyzer -> *Purchase routes* ("by route: `checkout/success`", identities and sessions, 0 for a route nobody reached); a buyer counts under every route it reached.
 - For the live and the candidate classifier: **Eligible** or not (`?` explains), the **gates** line by line (human identities, bot identities, the largest share of bot sessions held by one identity, bot label sources, test precision; the first three are Settings -> Analyzer; since 2026.12.19 also the time-forward, recall and what-if gates, see below), the **confusion matrix of the test identities**, the **human false-positive rate with its 95 % upper bound** (marked meaningless while the bound is above 5 %), the **behaviour-only** model next to the full one, the time-forward check. A classifier trained before 2026.11.44 shows one line: ungrouped split, retrain.
-- **Narrow screens (2026.12.20).** The metrics table (*Full model* / *Behaviour only*) and the gate table each sit in their own named scroll
-  region inside the card (`role="region"`, focusable, so the keyboard can scroll it). The row names keep one line (at least 8 rem), the
-  numbers keep one line, and the long last header (the false-positive rate) wraps; when the card is narrower than the table it scrolls
-  sideways inside the card instead of squeezing the first column to one letter per line. At 1440 px the metrics table needs about
-  650 px in a 555 px card, so it scrolls by about 100 px there too; the gate table fits at 1440 px and scrolls on a phone.
+- **Layout (2026.12.20).** The metrics table (*Full model* / *Behaviour only*: precision, recall, tn / fp / fn / tp) has four columns;
+  the human false-positive rate is one line per row under it ("Full model: 0 of 888 human identities, at most 0.3 %", the `?` next to
+  the first line). It and the gate table each sit in their own named scroll region inside the card (`role="region"`, focusable, so
+  the keyboard can scroll it); the row names and the numbers keep one line. The live and the candidate column stand side by side when
+  each is at least 33 rem wide (at 1440 px with the side menu open) and are stacked otherwise, so both tables fit from 576 px up; on a
+  narrower phone a table scrolls sideways inside the card instead of squeezing its first column to one letter per line.
 - For the candidate: its **Replay of the last 7 days** (what it would have made stricter with `signals.clf` on). *Promote the candidate* opens a confirmation that shows it; only an eligible candidate with a Replay can be confirmed, and the worker refuses the job if the candidate was retrained in between.
 - **Settings refuses `signals.clf`** (and so does the config file editor and *Apply* on the Replay page) while the live classifier is not eligible, giving the failed gates. Switching it off always works. If it is on with a non-eligible live classifier, the dashboard warns (nightly writes no classifier verdicts then).
 

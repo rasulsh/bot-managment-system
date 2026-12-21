@@ -467,18 +467,21 @@ details:not([open]) > summary.card-header { border-bottom: 0; }
 	.gp-rowmenu-btn { min-width: 40px; }
 	.gp-rowmenu-list .dropdown-item { min-height: 40px; }
 }
-/* The Models page's two columns (live, candidate; gp-model-slots, 2026.12.20) may be narrower than their widest table, which then
-   scrolls sideways in its own box. Below 768 px the grid has one column sized to the screen, not to its widest table: that pushed the
-   card past the screen's edge, where it was cut off. A table box in a column runs to the column's edges (no bleed into the gap). */
+/* The Models page's two columns (live, candidate; gp-model-slots, 2026.12.20) stand side by side only when each is at least 33 rem wide,
+   which the Bot model card's tables need (from about 1390 px with the side menu open, so at 1440 px); otherwise they are stacked, one
+   column as wide as the page. On a phone (below about 576 px) a table that is still wider than its column scrolls sideways in its own
+   box: a column is never sized to its widest table (min-width: 0), which pushed the card past the screen's edge, where it was cut off.
+   A table box in a column runs to the column's edges (no bleed into the gap). */
+.gp-model-slots { grid-template-columns: repeat(auto-fit, minmax(min(100%, 33rem), 1fr)); }
 .gp-model-slots > * { min-width: 0; }
-@media (max-width: 767.98px) { .gp-model-slots { grid-template-columns: minmax(0, 1fr); } }
 .gp-model-slots .gp-table-wrap { margin-inline: 0; padding-inline: 0; }
 /* The bot model's metrics table (Full model / Behaviour only, 2026.12.20): the row names and the numbers keep one line, the names at a
-   sensible width; they were squeezed to one letter per line. In a column narrower than the table it scrolls sideways in its box. */
+   sensible width; they were squeezed to one letter per line. Its human false-positive rates are short lines under it (gp-clf-fpr), so
+   it fits a column of about 29 rem (about 480 px wide screens); in a narrower one it scrolls sideways in its box. */
 .gp-clf-metrics > tbody > tr > td.gp-clf-metrics-name { min-width: 8rem; white-space: nowrap; overflow-wrap: normal; }
-.gp-clf-metrics > tbody > tr > td:not(:first-child):not(:last-child) { white-space: nowrap; overflow-wrap: normal; }
-/* Its long last header may wrap; its column keeps room for the sentence under it (two or three lines, not one word per line). */
-.gp-clf-metrics > thead > tr > th:last-child { min-width: 12rem; white-space: normal; }
+.gp-clf-metrics > tbody > tr > td:not(:first-child) { white-space: nowrap; overflow-wrap: normal; }
+.gp-clf-fpr { margin: .5rem 0 .75rem; padding: 0; list-style: none; font-size: .875rem; }
+.gp-clf-fpr > li + li { margin-top: .25rem; }
 /* Its gate table (gp-clf-gates) likewise: the gate names and the measured values keep a readable width (on a phone they were cut to a few
    letters per line) and the table scrolls in its box instead. From about 33 rem of column it fits without scrolling. */
 .gp-clf-gates > tbody > tr > td:first-child { min-width: 9rem; }

@@ -8447,7 +8447,8 @@ t_ok('row menu CSS (source and built): the actions on one line, the "…" button
 	&& strpos($rm_css, ".gp-rowmenu-btn { min-width: 40px; }\n\t.gp-rowmenu-list .dropdown-item { min-height: 40px; }") !== false
 	&& strpos($rm_min, '.gp-rowmenu-list .gp-rowmenu-danger{color:var(--bs-danger-text-emphasis)}') !== false && strpos($rm_min, '.gp-rowacts{') !== false && strpos($rm_min, 'gp-td-act-wrap') === false);
 // The Bot model card: the metrics table (Full model / Behaviour only) and the gate table each in a named, focusable box that scrolls sideways,
-// the row names of the metrics on one line (gp-clf-metrics-name), the two columns allowed to be narrower than their tables (gp-model-slots).
+// the row names of the metrics on one line (gp-clf-metrics-name), the human false-positive rates as lines under it, the two columns allowed
+// to be narrower than their tables (gp-model-slots).
 (function () {
 	$snap_path = gp_snapshot_path();
 	$snap_backup = is_file($snap_path) ? file_get_contents($snap_path) : null;
@@ -8470,20 +8471,34 @@ t_ok('row menu CSS (source and built): the actions on one line, the "…" button
 			!$errs && substr_count($h, $box) === 2 && substr_count($h, $gbox) === 2 && substr_count($h, '<td class="gp-clf-metrics-name">' . gp_e(gp_t('mdl_full_model')) . '</td>') === 2
 			&& substr_count($h, '<td class="gp-clf-metrics-name">' . gp_e(gp_t('mdl_behaviour_only')) . '</td>') === 2 && substr_count($h, '</tbody></table></div>') >= 4
 			&& strpos($h, '<div class="gp-grid-2 gp-model-slots">') !== false, implode(' | ', $errs));
+		// The human false-positive rate is no column of the metrics table any more: one line per row under it, "<row>: <n> of <m> human
+		// identities, at most <x> %" (with the "too few" note when it is meaningless), in a list named by the old column header, and the "?"
+		// help next to the first line only.
+		$fpr = sprintf(gp_t('mdl_fpr_fmt'), 0, 2, gp_num(77.6, 1)) . ' ' . gp_t('mdl_fpr_meaningless');
+		$fl1 = '<ul class="gp-clf-fpr" aria-label="' . gp_e(gp_t('mdl_human_fpr')) . '" data-clf-fpr-lines><li data-clf-fpr="test" data-fpr-meaningless="1">' . gp_e(gp_t('mdl_full_model') . ': ' . $fpr)
+			. ' <span class="gp-tip"><button type="button" class="gp-tip-btn"';
+		$fl2 = '<li data-clf-fpr="behaviour_only" data-fpr-meaningless="1">' . gp_e(gp_t('mdl_behaviour_only') . ': ' . $fpr) . '</li></ul>';
+		$thead = '<thead class="table-light"><tr><th></th><th>' . gp_e(gp_t('mdl_precision')) . '</th><th>' . gp_e(gp_t('mdl_recall')) . '</th><th>tn / fp / fn / tp</th></tr></thead>';
+		t_ok('Models page, Bot model card: the metrics table has four columns (no human false-positive column); under it one line per row, "Full model: 0 of 2 human identities, at most 77.6 % (too few …)", '
+			. 'in a list named "Human false positives (95 % upper bound)", the "?" help next to the first line only',
+			substr_count($h, $box . $thead) === 2 && substr_count($h, $fl1) === 2 && substr_count($h, $fl2) === 2 && substr_count($h, 'data-clf-fpr-lines') === 2
+			&& strpos($h, '<th>' . gp_e(gp_t('mdl_human_fpr'))) === false && substr_count($h, '</tbody></table></div>' . $fl1) === 2, $h === '' ? 'no page' : '');
 	} finally {
 		if ($snap_backup === null) { @unlink($snap_path); } else { file_put_contents($snap_path, $snap_backup); }
 	}
 })();
 $mc_css = (string)file_get_contents(__DIR__ . '/../panel/assets/app.src.css');
 $mc_min = (string)file_get_contents(__DIR__ . '/../panel/assets/app.css');
-t_ok('Models CSS (source and built): the row names of the metrics table keep one line at 8 rem at least, its numbers one line, its long last header may wrap; the gate table keeps readable columns; '
-	. 'the model columns may be narrower than their tables, one screen-wide column below 768 px',
+t_ok('Models CSS (source and built): the row names of the metrics table keep one line at 8 rem at least, its numbers one line, the false-positive lines under it; the gate table keeps readable columns; '
+	. 'the model columns side by side only when each is 33 rem wide (else stacked) and never sized to their widest table',
 	strpos($mc_css, '.gp-clf-metrics > tbody > tr > td.gp-clf-metrics-name { min-width: 8rem; white-space: nowrap; overflow-wrap: normal; }') !== false
-	&& strpos($mc_css, '.gp-clf-metrics > tbody > tr > td:not(:first-child):not(:last-child) { white-space: nowrap; overflow-wrap: normal; }') !== false
-	&& strpos($mc_css, '.gp-clf-metrics > thead > tr > th:last-child { min-width: 12rem; white-space: normal; }') !== false
+	&& strpos($mc_css, '.gp-clf-metrics > tbody > tr > td:not(:first-child) { white-space: nowrap; overflow-wrap: normal; }') !== false
+	&& strpos($mc_css, 'th:last-child { min-width: 12rem') === false
+	&& strpos($mc_css, '.gp-clf-fpr { margin: .5rem 0 .75rem; padding: 0; list-style: none; font-size: .875rem; }') !== false
 	&& strpos($mc_css, '.gp-clf-gates > tbody > tr > td:first-child { min-width: 9rem; }') !== false
-	&& strpos($mc_css, '.gp-model-slots > * { min-width: 0; }') !== false && strpos($mc_css, '@media (max-width: 767.98px) { .gp-model-slots { grid-template-columns: minmax(0, 1fr); } }') !== false
-	&& strpos($mc_min, '.gp-clf-metrics>tbody>tr>td.gp-clf-metrics-name{min-width:8rem;white-space:nowrap;overflow-wrap:normal}') !== false && strpos($mc_min, '.gp-model-slots>*{min-width:0}') !== false);
+	&& strpos($mc_css, '.gp-model-slots { grid-template-columns: repeat(auto-fit, minmax(min(100%, 33rem), 1fr)); }') !== false && strpos($mc_css, '.gp-model-slots > * { min-width: 0; }') !== false
+	&& strpos($mc_min, '.gp-clf-metrics>tbody>tr>td.gp-clf-metrics-name{min-width:8rem;white-space:nowrap;overflow-wrap:normal}') !== false && strpos($mc_min, '.gp-model-slots>*{min-width:0}') !== false
+	&& strpos($mc_min, '.gp-model-slots{grid-template-columns:repeat(auto-fit, minmax(min(100%, 33rem), 1fr))}') !== false && strpos($mc_min, '.gp-clf-fpr{') !== false);
 
 echo "PASS " . $GP_PASS . "  FAIL " . $GP_FAIL . "  SKIP " . $GP_SKIP . "\n";
 exit($GP_FAIL === 0 ? 0 : 1);

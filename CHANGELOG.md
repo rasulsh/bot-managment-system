@@ -6,24 +6,35 @@ Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTE
 
 ## 2026.12.20
 
-Two **panel layout fixes**, no change in behaviour: the **Bot model card's metrics table** keeps its row names on one line, and the
-**IP lists table** shows one action and a **"…" row menu** instead of six buttons per row. Panel only: nothing under `guard/` or
+Two **panel layout fixes**, no change in behaviour: the **Bot model card's metrics table** keeps its row names on one line and fits
+at 1440 px (the false-positive rates are lines under it), and the **IP lists table** shows one action and a **"…" row menu** instead
+of six buttons per row. Panel only: nothing under `guard/` or
 `analyzer/` changed; every form field, CSRF token, route and confirmation is the same ([docs/09-ADMIN-PANEL.md](docs/09-ADMIN-PANEL.md#layout-tabs-tooltips-and-filters),
 "Row menus"; [docs/design-system.md](docs/design-system.md#7-tables-dialogs-filters-tabs)).
 
 - **Models page, Bot model card** (`gp_clf_eval_html()` in `panel/ui.php`, `panel/views/models.php`):
   - The metrics table (*Full model* / *Behaviour only*) squeezed its first column to one letter per line at 1440 px: the nowrap headers
     set the table's width and the row names broke anywhere. The row names (`td.gp-clf-metrics-name`) now keep one line at 8 rem at
-    least, the numbers keep one line, and the long last header (the false-positive rate) wraps at 12 rem at least.
+    least, and the numbers keep one line.
+  - **The human false-positive rate is no longer a column** of that table (its long sentence made the table wider than the column).
+    It is one short line per row under the table: "Full model: 0 of 888 human identities, at most 0.3 %", "Behaviour only: …" (with
+    "(too few human identities: this rate means nothing yet)" where it applies), in a list named "Human false positives (95 % upper
+    bound)" for a screen reader (`ul.gp-clf-fpr`, hooks `data-clf-fpr-lines`, `data-clf-fpr="test"` / `"behaviour_only"`;
+    `data-fpr-meaningless` moved from the cell to the line). The "?" help is next to the first line. The table now has four columns
+    and fits at 1440 px.
   - The metrics table and the gate table each sit in their own scroll region in the card (`.gp-table-wrap.table-responsive`,
     `role="region"`, `tabindex="0"`, named "Full model and behaviour only, on the test identities" / "Promotion gates"; hooks
-    `data-clf-metrics-scroll`, `data-clf-gates-scroll`). A card narrower than the table scrolls the table sideways instead of
-    squeezing it. At 1440 px the metrics table needs about 650 px in a 555 px column, so it scrolls by about 100 px there too
-    (fitting it would wrap the false-positive sentence to about five lines); the gate table fits at 1440 px and scrolls on a phone.
+    `data-clf-metrics-scroll`, `data-clf-gates-scroll`). A column narrower than a table scrolls it sideways instead of squeezing it.
   - The gate table's names and values keep a readable width (9 / 8 / 7 rem): on a phone the candidate's gate table was cut off at
     the card's edge, and in a box it would have squeezed "Human identities" to a few letters per line.
-  - The two columns (live, candidate; `.gp-model-slots`) may be narrower than their widest table (`min-width: 0`, one
-    `minmax(0, 1fr)` column below 768 px): before, the column grew to its widest table and pushed the card past the screen's edge.
+  - **The two model columns** (live, candidate; `.gp-model-slots`) stand side by side only when each is at least 33 rem wide (from
+    about 1390 px with the side menu open, so at 1440 px), and are stacked otherwise; before, they were side by side from 768 px and
+    squeezed. A column is never sized to its widest table (`min-width: 0`): on a phone the column grew to its widest table and pushed
+    the card past the screen's edge. Measured on the test fixture: both tables fit their column at every width from 576 px up (1920,
+    1440, 1366, 1280, 1024, 900, 768, 640, 600, 576 px); below that the gate tables, and below about 480 px the metrics table, scroll
+    sideways inside the card.
+  - **Export:** unchanged. It reads the model data (`models.clf.*.metrics`), not this page, so `human_fpr_upper` and the confusion
+    counts are exported as before.
 - **IP lists, Lists table** (`panel/views/iplists.php`): a row had up to six buttons (*Edit*, *Entries*, *Export*, *Switch off*,
   *To Active*, *Delete*) on two lines. It now shows **Entries** and a **"…" menu** ("More actions: <list>") with *Edit* (*View* for a
   read-only role) and *Export*, a line, *Switch off* / *Switch on* and *To Active* / *To test mode*, a line, and **Delete**, last and red.
@@ -46,20 +57,22 @@ Two **panel layout fixes**, no change in behaviour: the **Bot model card's metri
     1024 px the button and every entry are at least 40 px high.
 - **Other tables with more than three row buttons:** none. *Auto-updated lists* has three (*Update now*, *Edit*, *Delete*); every
   other table has one or two. The rule cards on Rules are not a table and keep their buttons.
-- **Removed:** the `.gp-td-act-wrap` cell rule, which only the IP lists table used. No `data-` hook was removed or renamed; new hooks:
-  `data-row-menu`, `data-ipl="row-actions"`, `data-clf-metrics-scroll`, `data-clf-gates-scroll`. New words in `panel/lang.php`:
+- **Removed:** the `.gp-td-act-wrap` cell rule, which only the IP lists table used, and the metrics table's fifth column. No `data-`
+  hook was removed or renamed (`data-fpr-meaningless` moved from that column's cell to its line); new hooks: `data-row-menu`,
+  `data-ipl="row-actions"`, `data-clf-metrics-scroll`, `data-clf-gates-scroll`, `data-clf-fpr-lines`, `data-clf-fpr`. New words in `panel/lang.php`:
   `tbl_more_actions`, `mdl_metrics_region`, `mdl_gates_region`.
 - **Tests:**
   - `scripts/panel-metis-test.js` (1440 and 390 px, light and dark): the Bot model card's row names on one line and at least 7 rem
-    wide, both tables in named scroll regions inside the card, scrolling below 992 px, the gate names at least 8.5 rem, the card inside
-    the screen. On IP lists: every row shows Entries and the menu, equally high; the menu's links and forms field by field; open, the
+    wide, both tables in named scroll regions inside the card, fitting at 1440 px and the metrics table scrolling at 390 px, the gate
+    names at least 8.5 rem, the card inside the screen; the metrics table's four columns and the two false-positive lines under it
+    (their wording, the list's name, the "?" on the first line only, one line each at 1440 px). On IP lists: every row shows Entries and the menu, equally high; the menu's links and forms field by field; open, the
     list is fixed, next to its button, inside the screen and not covered, Delete last and red, 40 px at 390 px; an outside click closes
     it; the keys (light theme); Delete asks first and, dismissed, deletes nothing; a read-only operator gets *View*, *Export* and
     disabled form buttons.
   - `scripts/panel-layout-test.sh`: its fixture snapshot now has a live and a candidate bot model, so the browser tests draw the card.
   - `scripts/panel-selftest.php`: the Lists table's rows (one Entries link and one menu, escaped names, the forms and their fields,
     the confirmation, the danger class, the order), the helpers' markup and escaping, the script, the CSS (source and built) and the
-    Models page with a fixture snapshot.
+    Models page with a fixture snapshot (the scroll regions, the four columns, the false-positive lines and the one "?").
 - **Upgrade:** just update. **Rollback:** install the 2026.12.19 release ZIP from *System -> Update* (or roll the update back there);
   nothing is stored differently.
 

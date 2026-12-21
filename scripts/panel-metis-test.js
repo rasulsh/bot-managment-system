@@ -154,21 +154,42 @@ const fontProbe = async () => {
 			// 2026.12.20: the Bot model card. In the metrics table (Full model / Behaviour only) the row names keep one line and at least
 			// 7 rem; it and the gate table each sit in their own named, focusable box that scrolls sideways when the column is narrower than
 			// the table (they were squeezed to a letter per line, and on a phone cut off at the screen's edge); the card stays inside the screen.
+			// The human false-positive rate is not a column: the table has four, and at 1440 px both tables fit their columns (no sideways
+			// scroll; on a phone the metrics table scrolls). Under it one line per row, "Full model: <n> of <m> human identities, at most
+			// <x> %", in a list named for the rate, the "?" help next to the first line only; one line each at 1440 px.
 			await page.goto(ROOT + '?r=models');
 			const mc = await page.evaluate(() => {
 				const card = document.getElementById('model-clf'), rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
 				const cr = card.getBoundingClientRect();
 				const box = (t, sel) => { const b = t.closest(sel); if (!b) { return null; } const r = b.getBoundingClientRect(); return { region: b.getAttribute('role') === 'region' && b.getAttribute('tabindex') === '0' && (b.getAttribute('aria-label') || '') !== '',
 					scrolls: /auto|scroll/.test(getComputedStyle(b).overflowX), wide: b.scrollWidth > b.clientWidth + 1, inCard: r.left >= cr.left - 1 && r.right <= cr.right + 1 }; };
-				const metrics = Array.from(card.querySelectorAll('[data-clf-confusion]')).map((t) => ({ box: box(t, '[data-clf-metrics-scroll]'),
+				// lines of text (the "?" button's own box is not a line)
+				const lines = (el) => {
+					const tops = new Set(), w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+					for (let n = w.nextNode(); n; n = w.nextNode()) {
+						if (!n.textContent.trim() || n.parentElement.closest('.gp-tip')) { continue; }
+						const rg = document.createRange(); rg.selectNodeContents(n);
+						Array.from(rg.getClientRects()).filter((r) => r.width > 1).forEach((r) => tops.add(Math.round(r.top)));
+					}
+					return tops.size;
+				};
+				const metrics = Array.from(card.querySelectorAll('[data-clf-confusion]')).map((t) => ({ box: box(t, '[data-clf-metrics-scroll]'), cols: t.querySelectorAll('thead th').length,
 					names: Array.from(t.querySelectorAll('tbody td.gp-clf-metrics-name')).map((td) => { const rg = document.createRange(); rg.selectNodeContents(td); return { em: +(td.getBoundingClientRect().width / rem).toFixed(1), lines: rg.getClientRects().length }; }) }));
 				const gates = Array.from(card.querySelectorAll('[data-clf-gates]')).map((t) => ({ box: box(t, '[data-clf-gates-scroll]'), first: +(t.querySelector('tbody td').getBoundingClientRect().width / rem).toFixed(1) }));
-				return { metrics, gates, card: [Math.round(cr.left), Math.round(cr.right)], vw: document.documentElement.clientWidth };
+				const fpr = Array.from(card.querySelectorAll('ul[data-clf-fpr-lines]')).map((ul) => ({ name: ul.getAttribute('aria-label'), after: !!(ul.previousElementSibling && ul.previousElementSibling.matches('[data-clf-metrics-scroll]')),
+					rows: Array.from(ul.children).map((li) => { const c = li.cloneNode(true); c.querySelectorAll('.gp-tip').forEach((t) => t.remove());
+						return { text: c.textContent.trim(), tip: li.querySelectorAll('.gp-tip-btn').length, lines: lines(li) }; }) }));
+				return { metrics, gates, fpr, card: [Math.round(cr.left), Math.round(cr.right)], vw: document.documentElement.clientWidth };
 			});
 			check(tag + ' models: the Bot model card\'s metrics tables name their rows on one line, at least 7 rem wide, each table in a named scroll region inside the card'
-				+ (v.w < 992 ? ', scrolling sideways (not squeezed)' : '') + '; the gate tables in theirs; the card inside the screen',
-				mc.metrics.length === 2 && mc.metrics.every((m) => m.names.length === 2 && m.names.every((n) => n.em >= 7 && n.lines === 1) && m.box && m.box.region && m.box.scrolls && m.box.inCard && (v.w >= 992 || m.box.wide))
-				&& mc.gates.length === 2 && mc.gates.every((g) => g.box && g.box.region && g.box.scrolls && g.box.inCard && g.first >= 8.5) && mc.card[0] >= 0 && mc.card[1] <= mc.vw + 1, JSON.stringify(mc));
+				+ (v.w < 992 ? ', the metrics table scrolling sideways (not squeezed)' : ', both tables fitting their columns (no sideways scroll)') + '; the gate tables in theirs; the card inside the screen',
+				mc.metrics.length === 2 && mc.metrics.every((m) => m.names.length === 2 && m.names.every((n) => n.em >= 7 && n.lines === 1) && m.box && m.box.region && m.box.scrolls && m.box.inCard && (v.w >= 992 ? !m.box.wide : m.box.wide))
+				&& mc.gates.length === 2 && mc.gates.every((g) => g.box && g.box.region && g.box.scrolls && g.box.inCard && g.first >= 8.5 && (v.w < 992 || !g.box.wide)) && mc.card[0] >= 0 && mc.card[1] <= mc.vw + 1, JSON.stringify(mc));
+			check(tag + ' models: the metrics table has four columns (no false-positive column); under it "Full model: <n> of <m> human identities, at most <x> %" and "Behaviour only: …", '
+				+ 'in a list named "Human false positives (95 % upper bound)", the "?" help next to the first line only' + (v.w >= 992 ? ', each on one line' : ''),
+				mc.metrics.every((m) => m.cols === 4) && mc.fpr.length === 2 && mc.fpr.every((f) => f.name === 'Human false positives (95 % upper bound)' && f.after && f.rows.length === 2
+					&& /^Full model: \d+ of \d+ human identities, at most [\d.]+ %$/.test(f.rows[0].text) && /^Behaviour only: \d+ of \d+ human identities, at most [\d.]+ %$/.test(f.rows[1].text)
+					&& f.rows[0].tip === 1 && f.rows[1].tip === 0 && (v.w < 992 || f.rows.every((r) => r.lines === 1))), JSON.stringify(mc.fpr));
 			// 2026.12.20: the IP lists table's row actions. Each row shows one action (Entries) and the "…" menu (a <details> named for the
 			// list); the rest are entries of that menu, with the same forms. Open, the list is drawn above the table's scroll box (fixed,
 			// inside the screen, nothing on top of it), Delete last and red.
