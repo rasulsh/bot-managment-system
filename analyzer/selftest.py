@@ -2014,16 +2014,25 @@ else:
     # Identities: two sessions each; bots from two label sources. The gates are lowered to what this data has.
     clf_groups = ['h%d' % (i // 2) for i in range(300)] + ['b%d' % (i // 2) for i in range(120)]
     clf_sources = ['human'] * 300 + [('honeypot' if i % 4 < 2 else 'refuted_claim') for i in range(120)]
-    promo_cfg.update({'clf_min_human_ids': 100, 'clf_min_bot_ids': 40, 'clf_max_identity_share': 0.10})
+    # First seen over four days, so the time-forward check runs (2026.12.19 gates); its later period here holds about 38 human and
+    # 15 bot identities, so its minimums are lowered to that too.
+    clf_times = [1765000000.0 + (i // 2) * 2300 for i in range(300)] + [1765000000.0 + (i // 2) * 5750 for i in range(120)]
+    promo_cfg.update({'clf_min_human_ids': 100, 'clf_min_bot_ids': 40, 'clf_max_identity_share': 0.10,
+                      'clf_tf_min_bot_ids': 10, 'clf_tf_min_human_ids': 30})
     ok('a classifier candidate trains to the candidate path',
        clf_mod.train(clf_X, clf_y, promo_cfg['clf_candidate_path'], min_positive=50, groups=clf_groups, sources=clf_sources,
-                     gate_cfg=clf_mod.gate_cfg_from(promo_cfg)) is True)
+                     times=clf_times, gate_cfg=clf_mod.gate_cfg_from(promo_cfg)) is True)
     ok('classifier candidate training left the live classifier untouched',
        not os.path.isfile(promo_cfg['clf_path']))
     promo_nr = promote_mod.check('clf', promo_cfg)
-    ok('an eligible candidate without its 7-day Replay summary is refused (promotion is shown the Replay first)',
-       promo_nr['ok'] is False and 'Replay' in promo_nr['reason'] and promo_nr['inspection']['eligible'] is True)
-    clf_mod.set_metrics(promo_cfg['clf_candidate_path'], {'replay7': {'days': 7, 'at': '2026-12-09 03:00 UTC', 'considered': 10}})
+    promo_nr_bad = [g for g in promo_nr['inspection']['gates'] if not g['ok']]
+    ok('a candidate without its 7-day Replay summary is refused (promotion is shown the Replay first): every other gate passes, the two '
+       'Replay gates say "not enough data" (%s)' % '; '.join(promo_nr['inspection']['not_eligible']),
+       promo_nr['ok'] is False and 'Replay' in promo_nr['reason']
+       and [(g['name'], g['state']) for g in promo_nr_bad] == [('replay_human_ids_stricter', 'no_data'), ('replay_adds_value', 'no_data')])
+    clf_mod.set_metrics(promo_cfg['clf_candidate_path'], {'replay7': {
+        'days': 7, 'at': '2026-12-09 03:00 UTC', 'considered': 10, 'human_rows': 4, 'human_newly_restricted': 0, 'human_ids_stricter': 0,
+        'bot_rows': 6, 'bot_newly_caught': 3, 'ids_scored': 5, 'ids_flagged': 2, 'ids_stricter': 1, 'ids_flagged_unstopped': 1}})
     ok('a classifier candidate meeting its target and every gate, with its Replay, may be promoted',
        promote_mod.check('clf', promo_cfg)['ok'] is True)
     ok('the same candidate is refused when a gate is raised above it (gates are read from the current settings)',
@@ -5114,10 +5123,27 @@ if hn_clf.SKLEARN_AVAILABLE:
         for k in range(3):
             v = [hn_r2.gauss(3, 1) for _ in features_mod.FEATURE_ORDER]
             hn_X2.append(v); hn_y2.append(1); hn_g2.append('b%d' % i); hn_s2.append('honeypot' if i % 2 else 'refuted_claim'); hn_t2.append(hn_t0 + i * 4800 + k)
-    hn_rep2 = hn_clf.train_report(hn_X2, hn_y2, os.path.join(hn_dir, 'good'), groups=hn_g2, sources=hn_s2, times=hn_t2)
+    # Its time-forward check tests on about 15 bot and 80 human later identities: the 2026.12.19 minimums are lowered to that here (the
+    # default 20 / 200 is tested just below). A clean 7-day Replay, as the nightly run attaches it after training:
+    hn_gcfg2 = dict(hn_clf.default_gate_cfg(), clf_tf_min_bot_ids=10, clf_tf_min_human_ids=50)
+    hn_r7_good = lambda at: {'days': 7, 'at': at, 'considered': 900, 'human_rows': 600, 'human_newly_restricted': 0, 'human_ids_stricter': 0,
+                             'bot_rows': 200, 'bot_newly_caught': 40, 'ids_scored': 380, 'ids_flagged': 12, 'ids_stricter': 9, 'ids_flagged_unstopped': 5}
+    hn_rep2 = hn_clf.train_report(hn_X2, hn_y2, os.path.join(hn_dir, 'good'), groups=hn_g2, sources=hn_s2, times=hn_t2, gate_cfg=hn_gcfg2)
     hn_m2 = hn_rep2['metrics']
-    ok('a separable problem with 320 human and 60 bot identities from 2 sources is ELIGIBLE (%s)' % (hn_m2.get('not_eligible') or 'every gate ok'),
-       hn_m2['eligible'] is True and hn_m2['test']['fpr_meaningful'] is True)
+    ok('a separable problem with 320 human and 60 bot identities from 2 sources passes every gate at training except the two Replay gates, '
+       'which have no data until the nightly run adds the Replay (%s)' % (hn_m2.get('not_eligible') or 'every gate ok'),
+       hn_m2['eligible'] is False and hn_m2['test']['fpr_meaningful'] is True
+       and [(g['name'], g['state']) for g in hn_clf.gate_status(hn_m2, hn_gcfg2) if not g['ok']]
+       == [('replay_human_ids_stricter', 'no_data'), ('replay_adds_value', 'no_data')])
+    hn_clf.set_metrics(os.path.join(hn_dir, 'good'), {'replay7': hn_r7_good('2026-12-09 03:30 UTC')})
+    ok('...and with a clean Replay attached it is ELIGIBLE: refresh_eligibility stores that in the bundle, inspect() says the same',
+       hn_clf.refresh_eligibility(os.path.join(hn_dir, 'good'), hn_gcfg2) == (True, [])
+       and hn_clf.load(os.path.join(hn_dir, 'good'))['metrics']['eligible'] is True and hn_clf.inspect(os.path.join(hn_dir, 'good'), hn_gcfg2)['eligible'] is True)
+    hn_tfp = [g for g in hn_clf.gate_status(hn_clf.load(os.path.join(hn_dir, 'good'))['metrics']) if g['name'] == 'time_forward_precision'][0]
+    ok('...with the default later-period minimums (20 bot, 200 human identities) the same model\'s time-forward precision is "not enough data" '
+       '(%s), so it is not eligible' % hn_tfp.get('detail'),
+       hn_tfp['state'] == 'no_data' and hn_tfp['ok'] is False and hn_clf.inspect(os.path.join(hn_dir, 'good'))['eligible'] is False
+       and hn_m2['time_forward']['bot_ids'] < 20)
     ok('the reported numbers are the TEST identities\' (80 humans, 15 bots), the threshold the validation identities\'',
        hn_m2['test']['human_ids'] == 80 and hn_m2['test']['bot_ids'] == 15 and hn_m2['ids_val'] == 95 and hn_m2['ids_test'] == 95)
     ok('the behaviour-only model (no script / header / Accept-Language / score / coverage features) is trained and reported next to it',
@@ -5195,6 +5221,13 @@ if hn_clf.SKLEARN_AVAILABLE:
     ok('nightly: the candidate carries the Replay of the last 7 days (signals.clf on, this candidate\'s levels): %s decisions, %s identities scored'
        % (hn_r7.get('considered'), hn_r7.get('ids_scored')),
        hn_r7.get('days') == 7 and hn_r7.get('considered') == len([r for r in hn_rows if r['act'] != '404_hp']) and hn_r7.get('ids_scored') == 24 and 'Replay of the last 7 days' in hn_text)
+    hn_cm_failed = hn_cm.get('not_eligible') or []
+    ok('nightly (2026.12.19): the Replay counts the flagged identities nothing stops now (%s of %s flagged), and after it the stored eligibility and '
+       'the run\'s note are refreshed: the Replay gates are measured, not "no Replay yet"' % (hn_r7.get('ids_flagged_unstopped'), hn_r7.get('ids_flagged')),
+       isinstance(hn_r7.get('ids_flagged_unstopped'), int) and 0 <= hn_r7['ids_flagged_unstopped'] <= hn_r7.get('ids_flagged', 0)
+       and hn_cm.get('eligible') is False and hn_cm_failed and not any('no Replay' in x for x in hn_cm_failed)
+       and 'Classifier: trained on' in hn_text and 'no Replay of the last 7 days yet' not in hn_text.split('Classifier: trained on')[1]
+       and set(g['name'] for g in hn_ci['gates']) >= set(['replay_human_ids_stricter', 'replay_adds_value']))
     hn_prog = hn_nightly.label_progress(hn_nightly.build_device_view(logs_mod.sessionize(list(logs_mod.read_lines(hn_c['log_dir'], 7)), 1800), hn_c),
                                         labels_mod.load_ground_truth(hn_gt), 10)
     ok('label progress counts identities next to sessions, per class and source (the Models page table)',
@@ -5206,8 +5239,8 @@ if hn_clf.SKLEARN_AVAILABLE:
     # The worker refuses a promotion that was not confirmed on the summary it was shown.
     from analyzer import worker as hn_worker
     hn_wcfg = dict(config_mod.load(), clf_path=os.path.join(hn_dir, 'live2'), clf_candidate_path=os.path.join(hn_dir, 'good'),
-                   clf_min_human_ids=300, clf_min_bot_ids=50)
-    hn_clf.set_metrics(os.path.join(hn_dir, 'good'), {'replay7': {'days': 7, 'at': '2026-12-09 04:00 UTC'}})
+                   clf_min_human_ids=300, clf_min_bot_ids=50, clf_tf_min_bot_ids=10, clf_tf_min_human_ids=50)
+    hn_clf.set_metrics(os.path.join(hn_dir, 'good'), {'replay7': hn_r7_good('2026-12-09 04:00 UTC')})
     with hn_ctx.redirect_stdout(hn_io.StringIO()):
         hn_w1 = hn_worker.HANDLERS['promote_clf'](hn_wcfg, {})
         hn_w2 = hn_worker.HANDLERS['promote_clf'](hn_wcfg, {'replay_at': '2026-12-08 04:00 UTC'})
@@ -5217,6 +5250,271 @@ if hn_clf.SKLEARN_AVAILABLE:
     shutil.rmtree(hn_dir, ignore_errors=True)
 else:
     skip('PR N classifier tests', 'scikit-learn unavailable')
+
+section('2026.12.19: bot model gates - time-forward precision and recall, test recall, the 7-day Replay')
+from analyzer import classifier as pg_clf
+from analyzer import promote as pg_promote
+from analyzer import run_nightly as pg_nightly
+from analyzer import bridge as pg_bridge
+from analyzer import snapshot as pg_snap
+from analyzer import worker as pg_worker
+import contextlib as pg_ctx
+import copy as pg_copy
+import io as pg_io
+import tempfile as pg_tmp
+import time as pg_time
+
+PG_NEW = ['time_forward_precision', 'time_forward_recall', 'test_recall', 'replay_human_ids_stricter', 'replay_adds_value']
+
+
+def pg_good():
+    """A candidate worth promoting: precise and catching most bots on the test and on the later identities; in the 7-day Replay it makes
+    no labelled human stricter and catches bots the current protection lets through."""
+    return {
+        'eval_version': pg_clf.EVAL_VERSION, 'precision': 1.0, 'recall': 30 / 49.0, 'reached_target': True, 'target_precision': 0.98,
+        'threshold': 0.71,
+        'gate_values': {'human_ids': 3550, 'bot_ids': 196, 'max_identity_share': 0.04, 'label_sources': 2},
+        'test': {'precision': 1.0, 'recall': 30 / 49.0, 'reached_target': True, 'bot_ids': 49, 'human_ids': 888,
+                 'confusion': {'tn': 888, 'fp': 0, 'fn': 19, 'tp': 30}, 'human_fpr': 0.0, 'human_fpr_upper': 0.0034, 'fpr_meaningful': True},
+        'time_forward': {'ok': True, 'cut': '2026-12-19', 'precision': 1.0, 'recall': 22 / 40.0, 'bot_ids': 40, 'human_ids': 900,
+                         'confusion': {'tn': 900, 'fp': 0, 'fn': 18, 'tp': 22}},
+        'replay7': {'days': 7, 'at': '2026-12-21 03:10 UTC', 'considered': 52000, 'human_rows': 40000, 'human_newly_restricted': 0,
+                    'human_ids_stricter': 0, 'bot_rows': 1200, 'bot_newly_caught': 37, 'ids_scored': 4100, 'ids_flagged': 31,
+                    'ids_stricter': 9, 'ids_flagged_unstopped': 6, 'movement': {'allow->challenge': 37}},
+    }
+
+
+def pg_bad():
+    """The candidate of 2026-12-21 in production, number for number: test precision 1.000 but recall 0.102 (5 of 49 bot identities);
+    time-forward (trained before 2026-12-19, tested after) precision 0.333, recall 0.250, 4 of 888 human identities flagged; in the 7-day
+    Replay no bot-labelled decision newly stricter, and 82 human-labelled decisions stricter, from 2 identities."""
+    m = pg_good()
+    m['test'] = dict(m['test'], recall=5 / 49.0, confusion={'tn': 888, 'fp': 0, 'fn': 44, 'tp': 5})
+    m['recall'] = 5 / 49.0
+    m['time_forward'] = {'ok': True, 'cut': '2026-12-19', 'precision': 2 / 6.0, 'recall': 2 / 8.0, 'bot_ids': 8, 'human_ids': 888,
+                         'confusion': {'tn': 884, 'fp': 4, 'fn': 6, 'tp': 2}}
+    m['replay7'] = dict(m['replay7'], human_newly_restricted=82, human_ids_stricter=2, bot_newly_caught=0, ids_flagged=2, ids_stricter=2,
+                        ids_flagged_unstopped=0, movement={'allow->challenge': 82})
+    return m
+
+
+def pg_gate(m, name, **cfg):
+    rows = [g for g in pg_clf.gate_status(m, dict(pg_clf.default_gate_cfg(), **cfg)) if g['name'] == name]
+    return rows[0] if rows else None
+
+
+def pg_with(m, part, **values):
+    """m with metrics[part] updated (or replaced when values has _replace)."""
+    m = pg_copy.deepcopy(m)
+    if values.pop('_replace', False):
+        m[part] = values
+    else:
+        m[part] = dict(m.get(part) or {}, **values)
+    return m
+
+
+pg_b_rows = pg_clf.gate_status(pg_bad())
+pg_g_rows = pg_clf.gate_status(pg_good())
+ok('defaults: later-period minimums 20 bot / 200 human identities, time-forward and test recall 0.30, no labelled human stricter, at least 1 new catch',
+   all(pg_clf.default_gate_cfg()[k] == v for k, v in (('clf_tf_min_bot_ids', 20), ('clf_tf_min_human_ids', 200), ('clf_tf_min_recall', 0.30),
+                                                      ('clf_test_min_recall', 0.30), ('clf_replay_max_human_ids', 0), ('clf_replay_min_added', 1),
+                                                      ('clf_target_precision', 0.98))))
+ok('the production candidate of 2026-12-21 passes every gate there was before (identities, identity share, label sources, test precision 1.000): '
+   'that is how it showed "eligible: can be promoted"',
+   [g['name'] for g in pg_b_rows if g['name'] not in PG_NEW] == ['human_ids', 'bot_ids', 'max_identity_share', 'label_sources', 'test_precision']
+   and all(g['ok'] for g in pg_b_rows if g['name'] not in PG_NEW))
+ok('...and it is NOT eligible now: exactly the five new gates block it, in this order (%s)' % '; '.join(pg_clf.eligibility(pg_bad())[1]),
+   pg_clf.eligibility(pg_bad())[0] is False and [g['name'] for g in pg_b_rows if not g['ok']] == PG_NEW
+   and [g['state'] for g in pg_b_rows if not g['ok']] == ['no_data', 'fail', 'fail', 'fail', 'fail'])
+ok('the good candidate is ELIGIBLE: all ten gates ok, nothing in not_eligible',
+   pg_clf.eligibility(pg_good()) == (True, []) and len(pg_g_rows) == 10 and all(g['ok'] and g['state'] == 'ok' for g in pg_g_rows)
+   and [g['name'] for g in pg_g_rows][5:] == PG_NEW)
+ok('every gate line has its measured value, what it needs and its result (name, ok, state, value, need), a state of ok / fail / no_data',
+   all(set(['name', 'ok', 'state', 'value', 'need']) <= set(g) and g['state'] in ('ok', 'fail', 'no_data') and g['ok'] == (g['state'] == 'ok')
+       for g in pg_b_rows + pg_g_rows))
+
+# 1. time_forward_precision >= clf_target_precision, only on >= 20 bot and >= 200 human later identities.
+g = pg_gate(pg_good(), 'time_forward_precision')
+ok('gate time_forward_precision: passes at 1.000 on 40 bot / 900 human later identities, needs ">= 0.98, on >= 20 bot and >= 200 human identities"',
+   g['state'] == 'ok' and g['value'] == 1.0 and g['need'] == '>= 0.98, on >= 20 bot and >= 200 human identities' and '40 bot / 900 human' in g['detail'])
+g = pg_gate(pg_with(pg_good(), 'time_forward', precision=0.95, confusion={'tn': 899, 'fp': 1, 'fn': 21, 'tp': 19}), 'time_forward_precision')
+ok('gate time_forward_precision: fails at 0.950 with enough later identities (1 human flagged)', g['state'] == 'fail' and g['value'] == 0.95 and '1 human identities flagged' in g['detail'])
+g = pg_gate(pg_bad(), 'time_forward_precision')
+ok('gate time_forward_precision: the production numbers (0.333 on 8 bot / 888 human later identities) are "not enough data", not a measured pass or fail',
+   g['state'] == 'no_data' and g['ok'] is False and g['value'] == 0.3333 and g['detail'] == 'only 8 bot / 888 human identities after 2026-12-19')
+g = pg_gate(pg_with(pg_good(), 'time_forward', bot_ids=30, human_ids=150), 'time_forward_precision')
+ok('gate time_forward_precision: too few later HUMAN identities (150 < 200) is "not enough data" too, even at precision 1.000', g['state'] == 'no_data')
+g = pg_gate(pg_with(pg_good(), 'time_forward', bot_ids=20, human_ids=200), 'time_forward_precision')
+ok('gate time_forward_precision: exactly 20 bot and 200 human later identities is enough', g['state'] == 'ok')
+pg_tf_skip = pg_with(pg_good(), 'time_forward', _replace=True, ok=False, reason='the labelled identities span less than two days')
+ok('gates time_forward_precision and time_forward_recall: a time-forward check that did not run is "not enough data" for both, with its reason',
+   [(pg_gate(pg_tf_skip, n)['state'], pg_gate(pg_tf_skip, n)['value']) for n in ('time_forward_precision', 'time_forward_recall')] == [('no_data', 'not run')] * 2
+   and 'span less than two days' in pg_gate(pg_tf_skip, 'time_forward_precision')['detail'] and pg_clf.eligibility(pg_tf_skip)[0] is False)
+ok('gate time_forward_precision: the bar is clf_target_precision (0.95 passes at 0.90) and the minimums are settings (with 5 bot ids the '
+   'production 0.333 is measured, and fails)',
+   pg_gate(pg_with(pg_good(), 'time_forward', precision=0.95), 'time_forward_precision', clf_target_precision=0.90)['state'] == 'ok'
+   and pg_gate(pg_bad(), 'time_forward_precision', clf_tf_min_bot_ids=5)['state'] == 'fail')
+
+# 2. time_forward_recall >= 0.30.
+ok('gate time_forward_recall: passes at 0.550 (22 of 40), fails at the production 0.250 (2 of 8 bot identities caught), needs ">= 0.30"',
+   pg_gate(pg_good(), 'time_forward_recall')['state'] == 'ok' and pg_gate(pg_good(), 'time_forward_recall')['value'] == 0.55
+   and pg_gate(pg_bad(), 'time_forward_recall')['state'] == 'fail' and pg_gate(pg_bad(), 'time_forward_recall')['value'] == 0.25
+   and pg_gate(pg_bad(), 'time_forward_recall')['detail'] == '2 of 8 bot identities caught' and pg_gate(pg_bad(), 'time_forward_recall')['need'] == '>= 0.30')
+ok('gate time_forward_recall: exactly 0.30 passes; the bar is clf_tf_min_recall (0.20 lets the production 0.250 pass this gate)',
+   pg_gate(pg_with(pg_good(), 'time_forward', recall=0.30), 'time_forward_recall')['state'] == 'ok'
+   and pg_gate(pg_bad(), 'time_forward_recall', clf_tf_min_recall=0.20)['state'] == 'ok')
+
+# 3. test_recall >= 0.30.
+ok('gate test_recall: passes at 0.612 (30 of 49), fails at the production 0.102 (5 of 49 bot identities caught), needs ">= 0.30"',
+   pg_gate(pg_good(), 'test_recall')['state'] == 'ok' and pg_gate(pg_bad(), 'test_recall')['state'] == 'fail'
+   and pg_gate(pg_bad(), 'test_recall')['value'] == 0.102 and pg_gate(pg_bad(), 'test_recall')['detail'] == '5 of 49 bot identities caught')
+ok('gate test_recall: a test split without bot identities is "not enough data"; the bar is clf_test_min_recall (0.10 lets 0.102 pass)',
+   pg_gate(pg_with(pg_good(), 'test', bot_ids=0, recall=0.0), 'test_recall')['state'] == 'no_data'
+   and pg_gate(pg_bad(), 'test_recall', clf_test_min_recall=0.10)['state'] == 'ok')
+
+# 4. replay7.human_ids_stricter == 0.
+ok('gate replay_human_ids_stricter: 0 passes; the production 2 identities (82 human-labelled decisions stricter) fail, needs "<= 0"',
+   pg_gate(pg_good(), 'replay_human_ids_stricter')['state'] == 'ok' and pg_gate(pg_bad(), 'replay_human_ids_stricter')['state'] == 'fail'
+   and pg_gate(pg_bad(), 'replay_human_ids_stricter')['value'] == 2 and pg_gate(pg_bad(), 'replay_human_ids_stricter')['need'] == '<= 0'
+   and pg_gate(pg_bad(), 'replay_human_ids_stricter')['detail'] == '82 of 40000 human-labelled decisions stricter')
+pg_nr = pg_good(); pg_nr.pop('replay7')
+pg_err = pg_with(pg_good(), 'replay7', _replace=True, error='Redis timeout')
+pg_old = pg_with(pg_good(), 'replay7', _replace=True, days=7, at='2026-12-09 03:00 UTC', considered=10)
+ok('gate replay_human_ids_stricter: no Replay yet, a Replay that failed and a Replay that does not count identities are "not enough data"',
+   [pg_gate(m, 'replay_human_ids_stricter')['state'] for m in (pg_nr, pg_err, pg_old)] == ['no_data'] * 3
+   and 'Redis timeout' in pg_gate(pg_err, 'replay_human_ids_stricter')['detail'] and pg_clf.eligibility(pg_nr)[0] is False)
+ok('gate replay_human_ids_stricter: the bar is clf_replay_max_human_ids (2 lets the production candidate pass this gate, and only this one)',
+   pg_gate(pg_bad(), 'replay_human_ids_stricter', clf_replay_max_human_ids=2)['state'] == 'ok'
+   and pg_clf.eligibility(pg_bad(), dict(pg_clf.default_gate_cfg(), clf_replay_max_human_ids=2))[0] is False)
+
+# 5. The Replay must add value: bot-labelled decisions newly caught > 0 OR flagged identities nothing stops now > 0.
+g = pg_gate(pg_bad(), 'replay_adds_value')
+ok('gate replay_adds_value: the production candidate (0 bot-labelled decisions newly caught, 0 flagged identities nothing stops now) fails, '
+   'and the row names both measures',
+   g['state'] == 'fail' and g['value'] == '0 bot-labelled decisions newly caught; 0 flagged identities nothing stops now' and g['need'] == '>= 1 of either')
+ok('gate replay_adds_value: passes on bot-labelled decisions newly caught alone (3, 0), on flagged identities nothing stops now alone (0, 4), and on both (37, 6)',
+   pg_gate(pg_with(pg_bad(), 'replay7', bot_newly_caught=3), 'replay_adds_value')['state'] == 'ok'
+   and pg_gate(pg_with(pg_bad(), 'replay7', ids_flagged_unstopped=4), 'replay_adds_value')['state'] == 'ok'
+   and pg_gate(pg_good(), 'replay_adds_value')['state'] == 'ok')
+pg_old2 = pg_with(pg_good(), 'replay7', bot_newly_caught=0); pg_old2['replay7'].pop('ids_flagged_unstopped')
+pg_old3 = pg_with(pg_good(), 'replay7', bot_newly_caught=3); pg_old3['replay7'].pop('ids_flagged_unstopped')
+ok('gate replay_adds_value: no Replay, a failed Replay, and a Replay from before 2026.12.19 with no bot catches (it does not count the flagged '
+   'identities) are "not enough data"; the same older Replay with 3 bot catches passes',
+   [pg_gate(m, 'replay_adds_value')['state'] for m in (pg_nr, pg_err, pg_old2)] == ['no_data'] * 3 and pg_gate(pg_old3, 'replay_adds_value')['state'] == 'ok'
+   and 'train the candidate again' in pg_gate(pg_old2, 'replay_adds_value')['detail'])
+ok('gate replay_adds_value: the bar is clf_replay_min_added (at 5, 3 bot catches and 4 identities fail; 37 pass)',
+   pg_gate(pg_with(pg_bad(), 'replay7', bot_newly_caught=3, ids_flagged_unstopped=4), 'replay_adds_value', clf_replay_min_added=5)['state'] == 'fail'
+   and pg_gate(pg_good(), 'replay_adds_value', clf_replay_min_added=5)['state'] == 'ok')
+
+# The words: not_eligible, the operator text.
+pg_words = pg_clf.eligibility(pg_bad())[1]
+ok('not_eligible names every failing gate with what it measured and needs; a gate without data says "not enough data"',
+   len(pg_words) == 5 and pg_words[0].startswith('time_forward_precision: not enough data, only 8 bot / 888 human identities')
+   and pg_words[2] == 'test_recall 0.102 (needs >= 0.30)' and pg_words[3] == 'replay_human_ids_stricter 2 (needs <= 0)')
+pg_fm_b = pg_clf.format_metrics(pg_bad())
+ok('format_metrics prints the new gate lines with NO DATA / FAIL and their detail, and NOT ELIGIBLE; the good candidate ELIGIBLE',
+   'gate time_forward_precision     NO DATA' in pg_fm_b and 'gate test_recall                FAIL' in pg_fm_b and '5 of 49 bot identities caught' in pg_fm_b
+   and 'NOT ELIGIBLE' in pg_fm_b and 'ELIGIBLE: it can be promoted.' in pg_clf.format_metrics(pg_good()))
+
+# The settings: analyzer defaults, validation, panel keys, gate_cfg_from.
+pg_d = config_mod.DEFAULTS
+ok('settings: the six gate settings are analyzer defaults (20, 200, 0.30, 0.30, 0, 1) and panel keys, and gate_cfg_from picks them up',
+   (pg_d['clf_tf_min_bot_ids'], pg_d['clf_tf_min_human_ids'], pg_d['clf_tf_min_recall'], pg_d['clf_test_min_recall'],
+    pg_d['clf_replay_max_human_ids'], pg_d['clf_replay_min_added']) == (20, 200, 0.30, 0.30, 0, 1)
+   and all(k in config_mod.PANEL_KEYS for k in ('clf_tf_min_bot_ids', 'clf_tf_min_human_ids', 'clf_tf_min_recall', 'clf_test_min_recall',
+                                                'clf_replay_max_human_ids', 'clf_replay_min_added'))
+   and pg_clf.gate_cfg_from(dict(pg_d, clf_tf_min_bot_ids=30, clf_replay_min_added=2))['clf_tf_min_bot_ids'] == 30
+   and pg_clf.gate_cfg_from(dict(pg_d, clf_tf_min_bot_ids=30, clf_replay_min_added=2))['clf_replay_min_added'] == 2)
+pg_bad_cfg = []
+for pg_k, pg_v in (('clf_tf_min_bot_ids', 0), ('clf_tf_min_human_ids', 0), ('clf_tf_min_recall', 0.0), ('clf_test_min_recall', 1.5),
+                   ('clf_replay_max_human_ids', -1), ('clf_replay_min_added', 0)):
+    try:
+        config_mod.validate(dict(pg_d, **{pg_k: pg_v}))
+        pg_bad_cfg.append(pg_k)
+    except ValueError:
+        pass
+ok('settings: a value that would switch a gate off or cannot be met is refused by validate() (min bot / human 0, recall 0 or 1.5, '
+   'max humans -1, min catches 0)', not pg_bad_cfg)
+pg_ap = config_mod.apply_panel(dict(pg_d), {'clf_tf_min_bot_ids': 30, 'clf_tf_min_recall': 1, 'clf_replay_max_human_ids': True, 'clf_test_min_recall': '0.5'})
+ok('settings: the panel values are applied like every other analyzer.* key (an int recall becomes 1.0; a bool or a string is skipped)',
+   pg_ap['clf_tf_min_bot_ids'] == 30 and pg_ap['clf_tf_min_recall'] == 1.0 and isinstance(pg_ap['clf_tf_min_recall'], float)
+   and pg_ap['clf_replay_max_human_ids'] == 0 and pg_ap['clf_test_min_recall'] == 0.30)
+
+if pg_clf.SKLEARN_AVAILABLE:
+    # Promotion on real bundles: the production candidate is refused, the good one may be promoted.
+    pg_dir = pg_tmp.mkdtemp(prefix='gv-pg-')
+    pg_rr = random.Random(5)
+    pg_X = [[pg_rr.gauss(0, 1) for _ in features_mod.FEATURE_ORDER] for _ in range(80)] + [[pg_rr.gauss(3, 1) for _ in features_mod.FEATURE_ORDER] for _ in range(60)]
+    pg_y = [0] * 80 + [1] * 60
+    pg_g = ['h%d' % (i // 2) for i in range(80)] + ['b%d' % (i // 2) for i in range(60)]
+    pg_src = os.path.join(pg_dir, 'src')
+    pg_clf.train_report(pg_X, pg_y, pg_src, groups=pg_g, sources=['human'] * 80 + ['honeypot', 'refuted_claim'] * 30, min_positive=10)
+    from analyzer.model import _dump_atomic as pg_dump
+    pg_cfg = dict(config_mod.load(), clf_path=os.path.join(pg_dir, 'clf.live'), clf_candidate_path=os.path.join(pg_dir, 'clf.cand'))
+
+    def pg_put(metrics):
+        bundle = dict(pg_clf.load(pg_src))
+        bundle['metrics'] = metrics
+        pg_dump(bundle, pg_cfg['clf_candidate_path'])
+
+    pg_put(pg_bad())
+    pg_chk = pg_promote.check('clf', pg_cfg)
+    ok('promotion: the production candidate is refused, naming the five gates (precision 1.000 alone does not pass): %s' % pg_chk['reason'][:160],
+       pg_chk['ok'] is False and all(n in pg_chk['reason'] for n in PG_NEW) and pg_chk['inspection']['eligible'] is False)
+    pg_res = pg_promote.promote('clf', pg_cfg)
+    ok('promotion: promote() moves nothing for it (the candidate stays, no live model appears)',
+       pg_res['ok'] is False and os.path.isfile(pg_cfg['clf_candidate_path']) and not os.path.isfile(pg_cfg['clf_path']))
+    with pg_ctx.redirect_stdout(pg_io.StringIO()):
+        pg_w = pg_worker.HANDLERS['promote_clf'](pg_cfg, {'replay_at': pg_bad()['replay7']['at']})
+    ok('promotion: the worker refuses it too, even confirmed on its own Replay (no override)', pg_w == 1 and not os.path.isfile(pg_cfg['clf_path']))
+    ok('snapshot: the candidate entry carries the ten gate lines with their states, for the Models page and the export',
+       [(g['name'], g['state']) for g in pg_snap.describe_model(pg_clf, pg_cfg['clf_candidate_path'], pg_clf.gate_cfg_from(pg_cfg))['gates']][5:]
+       == list(zip(PG_NEW, ['no_data', 'fail', 'fail', 'fail', 'fail'])))
+    pg_put(pg_good())
+    ok('promotion: the good candidate passes every check and is promoted', pg_promote.check('clf', pg_cfg)['ok'] is True
+       and pg_promote.promote('clf', pg_cfg)['ok'] is True and os.path.isfile(pg_cfg['clf_path']))
+
+    # The Replay's new measure: flagged identities (not labelled human) that the current protection let through at least once.
+    pg_now = pg_time.time()
+    pg_row = lambda dev, **kw: dict({'ts': pg_now - 3600, 'dev': dev, 'ip': '10.0.0.1', 'uah': 'aaaaaaaaaaaa', 'p': '/x', 'sc': 0, 'rep': 0,
+                                     'gate': 1, 'nav': 1, 'tok': 'v', 'act': 'allow', 'hold': 0, 'm': 'GET'}, **kw)
+    pg_devs = {
+        'devA': [pg_row('devA')],                                                  # flagged, unlabelled, let through: counts
+        'devB': [pg_row('devB', act='403', rs=['RULE:r1'])],                       # flagged, a rule stops it
+        'devC': [pg_row('devC')],                                                  # flagged, but labelled human
+        'devD': [pg_row('devD', sc=70)],                                           # flagged bot, logged allow, the score blocks it now
+        'devE': [pg_row('devE')],                                                  # let through, but not flagged
+        'devF': [pg_row('devF', hold=1), pg_row('devF', act='challenge', tok='m')],  # flagged; only its holdout row was allowed
+        'devG': [pg_row('devG', ts=pg_now - 9 * 86400)],                           # flagged, let through 9 days ago (outside the 7 days)
+        'devH': [pg_row('devH')],                                                  # flagged, labelled bot, let through: counts
+        'devJ': [pg_row('devJ', act='allow_bot', bot='googlebot', botv='ok')],     # flagged, a verified crawler (no decision step)
+        'devK': [pg_row('devK', act='429', rs=['DEV_HOUR'])],                      # flagged, its rate limit stops it
+    }
+    pg_levels = dict((d, 90) for d in pg_devs)
+    pg_levels['devE'] = 10
+    pg_labels = {'devC': 0, 'devD': 1, 'devH': 1}
+    pg_view = dict((d, {'sessions': [{'key': d, 'rows': rows}]}) for d, rows in pg_devs.items())
+    pg_save = (pg_nightly.score_devices, pg_nightly._labelled)
+    try:
+        pg_nightly.score_devices = lambda devices, *a, **k: [devices[d].__setitem__('clf_cand', pg_levels[d]) for d in devices]
+        pg_nightly._labelled = lambda devices, gt, routes=None: ((devices[d], lab, 'test') for d, lab in pg_labels.items() if d in devices)
+        pg_pr = pg_nightly.PromotionReplay(pg_cfg, {'threshold': 0.5})
+        pg_pr.base = pg_bridge.decision_config(dict(pg_bridge.FALLBACK))
+        pg_pr.cand = pg_bridge.decision_config(dict(pg_bridge.FALLBACK), {'signals.clf': True})
+        pg_pr.add(pg_view, {})
+        pg_sum = pg_pr.result()
+    finally:
+        pg_nightly.score_devices, pg_nightly._labelled = pg_save
+    ok('Replay: of 9 flagged identities, 2 are flagged identities nothing stops now (an unlabelled and a bot-labelled one let through); a rule, '
+       'a rate limit, the score as configured now, a human label, the holdout, the window and a verified crawler each keep one out (%s)'
+       % pg_sum['ids_flagged_unstopped'],
+       pg_sum['ids_flagged'] == 9 and pg_sum['ids_scored'] == 10 and pg_sum['ids_flagged_unstopped'] == 2)
+    ok('Replay: the summary is what the gates read (replay_adds_value passes on it: 2 flagged identities nothing stops now)',
+       pg_gate(pg_with(pg_bad(), 'replay7', _replace=True, **pg_sum), 'replay_adds_value')['state'] == 'ok'
+       and '2 flagged identities (not labelled human) that nothing stops now' in pg_promote.replay_text(pg_sum))
+    shutil.rmtree(pg_dir, ignore_errors=True)
+else:
+    skip('2026.12.19 promotion and Replay tests on real bundles', 'scikit-learn unavailable')
 
 section('Dashboard 2026.11.46: bot families, the same hour last week, rule tokens')
 from analyzer import snapshot as bf_snap

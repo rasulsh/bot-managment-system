@@ -5,7 +5,7 @@
 // enhancement: without JavaScript it is a plain textarea and the server still
 // refuses anything invalid.
 $check = is_array($check ?? null) ? $check : null;
-$rules = gv_overlay_whitelist();
+$rules = gp_overlay_whitelist();
 ?>
 
 <?= gp_page_header(gp_t('cf_title'), array('crumbs' => array(array(gp_t('nav_settings'), 'index.php?r=settings'), array(gp_t('cf_title'), '')),

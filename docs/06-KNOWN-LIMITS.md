@@ -275,7 +275,11 @@ to enforce:
   promoted and `signals.clf` cannot be switched on in the panel. The gates do not
   fix biased labels: an eligible model can still learn "has a token" if its
   humans all solved the check, which is what the behaviour-only comparison on the
-  Models page is for. `guard/config.php` edited by hand can still switch
+  Models page is for. Since 2026.12.19 the gates also need the time-forward check
+  on at least 20 bot and 200 human later identities, recall of at least 0.30 and a
+  what-if test that makes no labelled human stricter and catches something the
+  current protection misses; they still judge against the labels, and a human the
+  labels call a bot is not seen by them. `guard/config.php` edited by hand can still switch
   `signals.clf` on; nightly then writes no verdicts from a non-eligible model.
 - Reputation and the anomaly score have no minimum amount of evidence: a visitor
   with one or a handful of requests can receive a strong verdict.

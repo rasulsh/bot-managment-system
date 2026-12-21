@@ -236,6 +236,11 @@ class PromotionReplay(object):
     device is scored with the CANDIDATE (its highest session level, as score_devices writes it), its rows of the last 7 days get that
     level, and replay.replay_rows compares the guard's decision as configured now with the decision under signals.clf = true.
     Holdout rows keep what they were logged with. Stored in the candidate's metrics as `replay7`; promotion requires it.
+
+    ids_flagged_unstopped (2026.12.19, the gate replay_adds_value): identities at or above the candidate's threshold, not labelled
+    human, with at least one decision in the window that the current protection let through - logged as allowed (no rule, IP list,
+    rate limit, temporary decision or score stopped it then) and allowed by the score as configured now, judged on the row as logged
+    (its own clf level, not the candidate's). Holdout rows and rows that never reached the decision step do not count.
     """
 
     def __init__(self, cfg, bundle, now=None):
@@ -248,7 +253,15 @@ class PromotionReplay(object):
         self.cand = bridge.decision_config(guard, {'signals.clf': True})
         self.sum = {'considered': 0, 'stricter': 0, 'movement': {}, 'human_rows': 0, 'human_newly_restricted': 0,
                     'bot_rows': 0, 'bot_newly_caught': 0, 'ids_scored': 0, 'ids_flagged': 0, 'ids_stricter': 0,
-                    'human_ids_stricter': 0}
+                    'human_ids_stricter': 0, 'ids_flagged_unstopped': 0}
+
+    def _let_through(self, row):
+        """True when the current protection let this decision through (see the class docstring)."""
+        if int(row.get('hold') or 0) == 1 or str(row.get('act') or '') != 'allow':
+            return False
+        if str(row.get('ovr') or '') in replay_mod.OPERATOR_CHALLENGE:
+            return False
+        return replay_mod.row_decision(row, self.base)[1] == 'allow'
 
     def add(self, devices, ground_truth):
         score_devices(devices, self.bundle, clf_mod.score_many, 'clf_cand', None, 0, True, None, clf=True)
@@ -257,18 +270,25 @@ class PromotionReplay(object):
             labels[entry['sessions'][0]['key']] = label
         for key, entry in devices.items():
             level = entry.get('clf_cand')
+            flagged = level is not None and level >= self.threshold
             if level is not None:
                 self.sum['ids_scored'] += 1
-                if level >= self.threshold:
+                if flagged:
                     self.sum['ids_flagged'] += 1
+            # A flagged identity that is not labelled human and that the current protection let through at least once.
+            unstopped = False
             rows = []
             for sess in entry['sessions']:
                 for row in sess.get('rows') or []:
                     if float(row.get('ts') or 0) < self.since:
                         continue
+                    if flagged and not unstopped and labels.get(key) != 0 and self._let_through(row):
+                        unstopped = True
                     if level is not None and int(row.get('hold') or 0) != 1:
                         row = dict(row, clf=level)
                     rows.append(row)
+            if unstopped:
+                self.sum['ids_flagged_unstopped'] += 1
             if not rows:
                 continue
             part = replay_mod.replay_rows(rows, self.base, self.cand, labels)
@@ -295,6 +315,11 @@ class PromotionReplay(object):
 
 def gate_cfg(cfg):
     return clf_mod.gate_cfg_from(cfg)
+
+
+def eligibility_words(eligible, failed):
+    """'ELIGIBLE' or 'NOT ELIGIBLE (the failed gates)', for the nightly note."""
+    return 'ELIGIBLE' if eligible else 'NOT ELIGIBLE (' + '; '.join(failed or []) + ')'
 
 
 def new_progress(needed, routes=None):
@@ -600,9 +625,9 @@ def run_window(args, cfg, spool, row_count, phases):
             if report['written']:
                 clf_candidate_written = True
                 m = report['metrics']
-                clf_note = 'trained on %d labelled sessions%s of %d identities (%d bot, %d human sessions) -> %s, %s' % (
-                    len(y), sampled, len(set(groups)), positives, len(y) - positives,
-                    os.path.basename(clf_train_path), 'ELIGIBLE' if m.get('eligible') else 'NOT ELIGIBLE (' + '; '.join(m.get('not_eligible') or []) + ')')
+                clf_trained_note = 'trained on %d labelled sessions%s of %d identities (%d bot, %d human sessions) -> %s' % (
+                    len(y), sampled, len(set(groups)), positives, len(y) - positives, os.path.basename(clf_train_path))
+                clf_note = clf_trained_note + ', ' + eligibility_words(m.get('eligible'), m.get('not_eligible'))
             else:
                 clf_note = 'skipped: ' + report['reason']
         except Exception as exc:
@@ -650,6 +675,12 @@ def run_window(args, cfg, spool, row_count, phases):
         summary = promotion.result()
         clf_mod.set_metrics(clf_train_path, {'replay7': summary})
         print(promote_mod.replay_text(summary))
+    if clf_candidate_written:
+        # 2026.12.19: the Replay gates had no data at training time; with the Replay attached (or its error) the candidate's stored
+        # eligibility and this run's note say what the Models page will say.
+        refreshed = clf_mod.refresh_eligibility(clf_train_path, gate_cfg(cfg))
+        if refreshed is not None:
+            clf_note = clf_trained_note + ', ' + eligibility_words(*refreshed)
     phases['scoring'] = round(time.time() - t_phase, 1)
     phases['peak_rss_mb'] = peak_rss_mb()
     sessions = range(session_count)

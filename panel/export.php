@@ -303,7 +303,7 @@ function gp_export_settings_values() {
 	$eff = gp_effective_config();
 	$overlay = gp_overlay_current();
 	$raw = gp_export_file_raw();
-	$wl = gv_overlay_whitelist();
+	$wl = gp_overlay_whitelist();
 	$keys = array();
 	foreach (array_keys($wl) as $k) { $keys[$k] = true; }
 	foreach ($eff as $top => $v) {
@@ -669,8 +669,10 @@ function gp_export_model(?array $m = null, $kind = '') {
 		if (!is_array($g)) { continue; }
 		$name = (string)($g['name'] ?? '');
 		$label = gp_t('mdl_gate_' . $name);
+		// result: ok, fail, or not_enough_data (2026.12.19: a gate that cannot be measured on this data, which is not eligible either).
 		$gates[] = array('gate' => $name, 'label' => $label === 'mdl_gate_' . $name ? $name : $label, 'measured' => is_scalar($g['value'] ?? null) ? $g['value'] : null,
-			'needed' => is_scalar($g['need'] ?? null) ? $g['need'] : null, 'result' => !empty($g['ok']) ? 'ok' : 'fail');
+			'needed' => is_scalar($g['need'] ?? null) ? $g['need'] : null, 'result' => array('ok' => 'ok', 'fail' => 'fail', 'no_data' => 'not_enough_data')[gp_clf_gate_state($g)],
+			'detail' => is_scalar($g['detail'] ?? null) ? (string)$g['detail'] : '');
 	}
 	$o['gates'] = $gates;
 	$o['metrics'] = isset($m['metrics']) && is_array($m['metrics']) ? $m['metrics'] : null;

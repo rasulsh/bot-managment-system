@@ -789,7 +789,7 @@ switch ($gp_route) {
 				// Nothing is written while a box could not be read; the other changed values are checked too, so every error shows at once.
 				$save = array('ok' => false, 'errors' => array(), 'applied' => array());
 				foreach (gp_overlay_diff(array_diff_key($form['values'], $set_conflicts)) as $chg) {
-					$chk = gv_overlay_validate($chg['key'], $chg['new']);
+					$chk = gp_overlay_validate($chg['key'], $chg['new']);
 					if (!$chk[0]) { $set_errors[$chg['key']] = $chk[1]; }
 				}
 			} else {
@@ -833,7 +833,7 @@ switch ($gp_route) {
 			$reset_key = is_string($_POST['key']) ? $_POST['key'] : '';
 			// Reset says what it did (ui-audit F-11): the field now follows the config file again.
 			if (!gp_config_reset($reset_key, $gp_user, $gp_ip)) { gp_flash('error', gp_t('write_failed')); }
-			elseif (isset(gv_overlay_whitelist()[$reset_key])) {
+			elseif (isset(gp_overlay_whitelist()[$reset_key])) {
 				$rlk = 'lbl_' . str_replace('.', '_', $reset_key);
 				gp_flash('ok', sprintf(gp_t('set_reset_done'), (gp_t($rlk) === $rlk ? $reset_key : gp_t($rlk)) . ' (' . $reset_key . ')'), 'settings-reset');
 			}

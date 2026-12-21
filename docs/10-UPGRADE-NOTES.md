@@ -2,6 +2,33 @@
 
 What changed in each release and what to do about it. Newest first.
 
+## The bot model's promotion gates (2026.12.19)
+
+* **What changed:** a bot model (classifier) candidate is eligible only if it catches bots the current protection misses without
+  making any labelled human stricter. Five gates were added to the 2026.11.44 ones: precision on the later identities of the
+  time-forward check >= `clf_target_precision` (0.98), measured only on at least 20 bot and 200 human identities, otherwise "not
+  enough data" and not eligible; recall on them >= 0.30; recall on the test identities >= 0.30; in the 7-day what-if test no
+  human-labelled identity made stricter; and at least one bot-labelled decision newly made stricter or one flagged identity that
+  nothing stops now. Every row shows measured / needed / result (ok, fails, not enough data). The Promote button stays disabled with
+  the failing gates named next to it; there is no override. New settings in Settings -> Analyzer (defaults 20, 200, 0.30, 0.30, 0, 1).
+  See [09-ADMIN-PANEL.md](09-ADMIN-PANEL.md#the-bot-models-promotion-gates-20261219) and analyzer/README.md, "Gates: eligible or not".
+* **What you will see:** a candidate that was eligible may now be **not eligible**: it was precise on its test identities but caught
+  few bots, or was measured on too few later identities, or its what-if test made a labelled human stricter or added nothing the
+  current protection does not already stop. A candidate trained before this release has no "flagged identities nothing stops now"
+  count: its what-if gate is "not enough data" unless it newly caught a bot-labelled decision. The live model is judged by the same
+  gates: if it is not eligible any more and `signals.clf` is on, nightly writes no classifier verdicts and the dashboard warns, as
+  before.
+* **Unchanged:** the guard (nothing under `guard/` changed), the request path, how and when models are trained, the 2026.11.44 gates
+  and their settings, the crontab.
+* **Upgrade:** just update. The next nightly run trains the candidate and its what-if test with the new counts. To judge the current
+  candidate at once, train it again: *Models -> Train the bot model* (the same run makes its what-if test), or
+  `python3 analyzer/run_nightly.py --train-clf --candidate` as the install's user. The analyzer reads the new settings through
+  `scripts/config-dump.php`; no Python packages changed.
+* **Rollback:** Update page *Roll back* to 2026.12.18. The new settings stay in `guard/config.local.json` and are harmless there: the
+  guard and the older panel's Settings drop them, but the older Config file page lists any you saved as unknown keys; remove them there
+  (or use *Reset* on each in Settings before rolling back) to silence that. The candidate's stored eligibility is computed again by the
+  older analyzer on its next snapshot.
+
 ## Request log search across every retained day (2026.12.18)
 
 * **What changed:** the Request log searches **every retained day at once**, newest first, through a SQLite index of the JSONL

@@ -149,7 +149,12 @@ $snap = array('generated_at' => $now - 120, 'tz' => array('name' => 'UTC', 'offs
 		'clf' => array('live' => array('exists' => true, 'loadable' => true, 'stale' => false, 'eligible' => true, 'not_eligible' => array(), 'feature_count' => 21, 'mtime' => $now - 86400 * 3,
 			'metrics' => array('auc' => 0.93), 'gates' => array(array('name' => 'auc', 'value' => 0.93, 'need' => 0.85, 'ok' => true))),
 			'candidate' => array('exists' => true, 'loadable' => true, 'stale' => false, 'eligible' => false, 'not_eligible' => array('too few purchased labels'), 'feature_count' => 21,
-				'mtime' => $now - 3600, 'metrics' => array('auc' => 0.81), 'gates' => array(array('name' => 'auc', 'value' => 0.81, 'need' => 0.85, 'ok' => false), array('name' => 'positives', 'value' => 150, 'need' => 100, 'ok' => true))))),
+				'mtime' => $now - 3600, 'metrics' => array('auc' => 0.81), 'gates' => array(array('name' => 'auc', 'value' => 0.81, 'need' => 0.85, 'ok' => false), array('name' => 'positives', 'value' => 150, 'need' => 100, 'ok' => true),
+					// 2026.12.19: gate lines with a state and what they were measured on (time-forward, test recall, what-if test).
+					array('name' => 'time_forward_precision', 'value' => 0.3333, 'need' => '>= 0.98, on >= 20 bot and >= 200 human identities', 'ok' => false, 'state' => 'no_data', 'detail' => 'only 8 bot / 888 human identities after 2026-12-19'),
+					array('name' => 'test_recall', 'value' => 0.102, 'need' => '>= 0.30', 'ok' => false, 'state' => 'fail', 'detail' => '5 of 49 bot identities caught'),
+					array('name' => 'replay_human_ids_stricter', 'value' => 2, 'need' => '<= 0', 'ok' => false, 'state' => 'fail', 'detail' => '82 of 40000 human-labelled decisions stricter'),
+					array('name' => 'replay_adds_value', 'value' => '0 bot-labelled decisions newly caught; 0 flagged identities nothing stops now', 'need' => '>= 1 of either', 'ok' => false, 'state' => 'fail', 'detail' => 'of 1200 bot-labelled decisions; 2 identities flagged in all'))))),
 	'clf_labels' => array('positives' => 150, 'needed' => 100, 'humans' => 900, 'sources' => array('honeypot' => 50, 'refuted_claim' => 20, 'ground_truth' => 80),
 		'positive_identities' => 60, 'human_identities' => 400, 'sources_ids' => array('honeypot' => 20, 'refuted_claim' => 10, 'ground_truth' => 30),
 		'human_sources' => array('human' => 700, 'purchased' => 150, 'ground_truth' => 50), 'human_sources_ids' => array('human' => 300, 'purchased' => 70, 'ground_truth' => 30)),
@@ -318,8 +323,18 @@ t_ok('reports: headline, biggest bots, networks, funnel, top lists, reasons, rul
 $md_ = $m['models'];
 t_ok('models: labels by source (identities, sessions), live and candidate per model with every gate, next training',
 	$md_['labels']['bot']['honeypot'] === array('identities' => 20, 'sessions' => 50) && $md_['labels']['human']['purchased']['sessions'] === 150
-	&& $md_['clf']['live']['exists'] === true && $md_['clf']['candidate']['gates'][0] === array('gate' => 'auc', 'label' => $md_['clf']['candidate']['gates'][0]['label'], 'measured' => 0.81, 'needed' => 0.85, 'result' => 'fail')
+	&& $md_['clf']['live']['exists'] === true && $md_['clf']['candidate']['gates'][0] === array('gate' => 'auc', 'label' => $md_['clf']['candidate']['gates'][0]['label'], 'measured' => 0.81, 'needed' => 0.85, 'result' => 'fail', 'detail' => '')
 	&& $md_['clf']['candidate']['gates'][1]['result'] === 'ok' && $md_['ml']['live'] === array('exists' => false) && isset($md_['clf']['next_training']['kind']));
+$cg_ = array();
+foreach ($md_['clf']['candidate']['gates'] as $r_) { $cg_[$r_['gate']] = $r_; }
+t_ok('models.clf.candidate.gates has the 2026.12.19 rows: measured, needed, result (not_enough_data or fail) and what each was measured on',
+	array_keys($cg_) === array('auc', 'positives', 'time_forward_precision', 'test_recall', 'replay_human_ids_stricter', 'replay_adds_value')
+	&& $cg_['time_forward_precision'] === array('gate' => 'time_forward_precision', 'label' => 'Precision on the later identities (time-forward)', 'measured' => 0.3333,
+		'needed' => '>= 0.98, on >= 20 bot and >= 200 human identities', 'result' => 'not_enough_data', 'detail' => 'only 8 bot / 888 human identities after 2026-12-19')
+	&& $cg_['test_recall']['result'] === 'fail' && $cg_['test_recall']['measured'] === 0.102 && $cg_['test_recall']['detail'] === '5 of 49 bot identities caught'
+	&& $cg_['replay_human_ids_stricter']['result'] === 'fail' && $cg_['replay_human_ids_stricter']['measured'] === 2
+	&& $cg_['replay_adds_value']['result'] === 'fail' && strpos($cg_['replay_adds_value']['label'], 'catches what the current protection misses') !== false
+	&& $cg_['replay_adds_value']['measured'] === '0 bot-labelled decisions newly caught; 0 flagged identities nothing stops now');
 $sy = $m['system'];
 t_ok('system: jobs, Redis reachable, the last guard error, log storage, GeoIP, permissions, alerts',
 	$sy['jobs']['verify']['state'] === 'failing' && $sy['redis']['reachable'] === false && $sy['redis']['auth'] === 'on' && array_key_exists('last_error', $sy['guard'])
