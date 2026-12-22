@@ -1,0 +1,251 @@
+<?php
+if (!defined('GP_BOOT')) { http_response_code(404); exit; }
+
+// What can be decided on a case (panel/insights.php: gp_cases), doing it, and undoing it (2026.12.22). Every step goes through the same
+// functions as the Rules, IP lists and Decisions pages, so it is validated and audit-logged like a change made there; the steps are
+// remembered in cases.json so that one Undo puts everything back.
+
+define('GP_CASE_ALLOW_TTL', 86400);      // "let them in for 24 hours"
+define('GP_CASE_ALLOW_MAX', 10);         // addresses one decision lets in
+
+// The choices of one case, the recommended one first: value => array(label, one line, the button's words). Empty: nothing to decide here.
+function gp_case_choices(array $case, $role) {
+	$out = array();
+	$d = (array)$case['data'];
+	if (!gp_acl_allows($role, 'dashboard', 'POST')) { return $out; }
+	$allow = gp_acl_allows($role, 'overrides', 'POST');
+	switch ($case['kind']) {
+		case 'wrong':
+			$by = (string)$d['by'];
+			if (strncmp($by, 'rule:', 5) === 0) { $out['let_test'] = array(gp_t('cc_let_test_rule'), gp_t('cc_let_test_x'), gp_t('cb_undo_block')); }
+			elseif (strncmp($by, 'list:', 5) === 0 && gp_case_list_editable(substr($by, 5))) { $out['let_test'] = array(gp_t('cc_let_test_list'), gp_t('cc_let_test_x'), gp_t('cb_undo_block')); }
+			if ($allow) { $out['allow'] = array(gp_t('cc_allow'), gp_t(isset($out['let_test']) ? 'cc_allow_x' : 'cc_allow_x_limit'), gp_t('cb_allow')); }
+			$out['keep'] = array(gp_t('cc_keep'), gp_t('cc_keep_x'), gp_t('cc_keep'));
+			break;
+		case 'group':
+			// A rule that names one exact browser on one network; without both, the Rules page is the place. It only ever starts in test
+			// mode (it counts, it stops nobody): switching it on is a second decision, on the Rules page or as a case of its own.
+			if ((int)$d['asn'] > 0 && (string)$d['ua'] !== '') {
+				$reach = sprintf(gp_t('cc_reach'), gp_num((int)$d['n']), gp_num((int)$d['ips']));
+				$out['captcha'] = array(gp_t('cc_captcha'), $reach, gp_t('cb_test'));
+				$out['block'] = array(gp_t('cc_block'), $reach, gp_t('cb_test_block'));
+			}
+			$out['watch'] = array(gp_t('cc_watch'), gp_t('cc_watch_x'), gp_t('cb_watch'));
+			break;
+		case 'ready':
+			if ($d['of'] === 'rules' || gp_case_list_editable((string)($d['item']['id'] ?? ''))) { $out['enforce'] = array(gp_t('cc_enforce'), gp_t('cc_enforce_x'), gp_t('cc_enforce')); }
+			$out['wait'] = array(gp_t('cc_wait'), gp_t('cc_wait_x'), gp_t('cc_wait'));
+			// A rule that names an app's browser may stop the app's visitors: keeping it in test is then the recommended choice.
+			if (gp_case_rule_inapp((array)($d['item'] ?? array())) !== '') { $out = array('wait' => $out['wait']) + $out; }
+			break;
+		case 'captcha':
+			$out['hide'] = array(gp_t('cc_bots_only'), gp_t('cc_hide7_x'), gp_t('cb_hide7'));
+			break;
+		case 'alert':
+			if (empty($d['crit'])) { $out['later'] = array(gp_t('cc_later'), gp_t('cc_later_x'), gp_t('cb_hide1')); }
+			break;
+	}
+	return $out;
+}
+
+// The app a rule's browser condition names ('' for none).
+function gp_case_rule_inapp(array $item) {
+	foreach ((array)($item['ua']['values'] ?? array()) as $v) { $app = gp_ua_inapp((string)$v); if ($app !== '') { return $app; } }
+	return '';
+}
+
+// What to know before acting on a group: it may be an app's visitors, shoppers or your own advertising.
+function gp_case_group_notes(array $g) {
+	$out = array();
+	$app = gp_ua_inapp((string)$g['ua']);
+	if ($app !== '') { $out[] = sprintf(gp_t('case_note_app'), $app); }
+	if (!empty($g['shoppers'])) { $out[] = sprintf(gp_t('case_note_shoppers'), gp_num((int)$g['shoppers'])); }
+	if (!empty($g['tok'])) { $out[] = sprintf(gp_t('case_note_cookie'), gp_num((int)$g['tok'])); }
+	if (!empty($g['tagged']) && !empty($g['shop']) && $g['tagged'] >= 0.1 * $g['shop']) { $out[] = sprintf(gp_t('case_note_ads'), (int)round(100 * $g['tagged'] / $g['shop'])); }
+	return $out;
+}
+
+// A list an online feed keeps is changed through its feed, not here.
+function gp_case_list_editable($id) {
+	return $id !== '' && !(function_exists('gp_feed_owner') && gp_feed_owner($id) !== null);
+}
+
+// Put one rule in a mode. Returns the mode it had, or null when it could not be changed.
+function gp_case_rule_mode($id, $mode, $actor, $ip) {
+	$prev = null;
+	$r = gp_rules_update(function ($rules) use ($id, $mode, &$prev) {
+		foreach ($rules as $i => $x) {
+			if ($x['id'] !== $id) { continue; }
+			$prev = $x['mode'];
+			$rules[$i]['mode'] = $mode;
+			$rules[$i]['updated_at'] = time();
+			return $rules;
+		}
+		return 'rule_not_found';
+	}, 'rule_update', $actor, $ip);
+	return $r[0] ? $prev : null;
+}
+
+function gp_case_list_mode($id, $mode, $actor, $ip) {
+	$st = gp_iplists_state();
+	$old = gp_ipl_find($st['lists'], $id);
+	if ($old === null) { return null; }
+	$r = gp_iplists_set(array('id' => $id, 'mode' => $mode), $actor, $ip);
+	return $r[0] ? $old['mode'] : null;
+}
+
+// Set a temporary decision and give back what undoes it: array(t => 'override', identity, kind, prev_kind, prev_ttl), or null.
+function gp_case_override($kind, $identity, $ttl, $actor, $ip) {
+	$identity = gp_identity_canon((string)$identity);
+	$prev = gp_override_peek($kind, $identity);
+	if ($prev === null || !gp_override_set($kind, $identity, $ttl)) { return null; }
+	gp_audit_append(array('event' => 'override_' . $kind, 'actor' => $actor, 'ip' => $ip, 'key' => $identity, 'old' => null, 'new' => array('ttl' => $ttl)));
+	return array('t' => 'override', 'identity' => $identity, 'kind' => $kind, 'prev_kind' => $prev[0], 'prev_ttl' => $prev[1]);
+}
+
+// Do what was chosen. Returns array(ok, message (words), warning (words or '')). On success the decision is remembered with its steps.
+function gp_case_decide(array $case, $choice, $role, $actor, $ip) {
+	$choices = gp_case_choices($case, $role);
+	if (!isset($choices[$choice])) { return array(false, gp_t('case_gone'), ''); }
+	$d = (array)$case['data'];
+	$steps = array(); $warn = array();
+	$now = time();
+	$hide = 0; $by_key = '';
+	$msg = '';
+	if ($case['kind'] === 'wrong') {
+		$by_key = (string)$d['by'];
+		$id = (string)substr($by_key, 5);
+		if ($choice === 'let_test') {
+			$list = strncmp($by_key, 'list:', 5) === 0;
+			$prev = $list ? gp_case_list_mode($id, 'monitor', $actor, $ip) : gp_case_rule_mode($id, 'monitor', $actor, $ip);
+			if ($prev === null) { return array(false, gp_t('write_failed'), ''); }
+			$steps[] = array('t' => $list ? 'list_mode' : 'rule_mode', 'id' => $id, 'prev' => $prev);
+		}
+		if ($choice === 'let_test' || $choice === 'allow') {
+			$n = 0;
+			foreach (array_slice((array)$d['ips'], 0, GP_CASE_ALLOW_MAX) as $who) {
+				$s = gp_case_override('allow', $who, GP_CASE_ALLOW_TTL, $actor, $ip);
+				if ($s !== null) { $steps[] = $s; $n++; }
+			}
+			if ($n === 0) {
+				if ($choice === 'allow') { return array(false, gp_t('ovr_err_redis'), ''); }
+				$warn[] = gp_t('case_no_allow');
+			}
+			$msg = sprintf(gp_t($choice === 'allow' ? 'case_done_allow' : 'case_done_test'), gp_plural($n, 'address'));
+		} else {
+			$hide = $now + 7 * 86400;
+			$msg = gp_t('case_done_keep');
+		}
+	} elseif ($case['kind'] === 'group') {
+		if ($choice === 'captcha' || $choice === 'block') {
+			$r = gp_case_group_rule($d, $choice, $actor, $ip);
+			if ($r === null) { return array(false, gp_t('case_rule_failed'), ''); }
+			$steps[] = array('t' => 'rule_delete', 'id' => $r['id']);
+			$msg = sprintf(gp_t('case_done_rule_test'), $r['name'], gp_num((int)$d['n']), gp_num((int)$d['ips']));
+			$hide = $now + 86400;
+		} else {
+			$hide = $now + 86400;
+			$msg = gp_t('case_done_watch');
+		}
+	} elseif ($case['kind'] === 'ready') {
+		if ($choice === 'enforce') {
+			$id = (string)$d['item']['id'];
+			$prev = $d['of'] === 'lists' ? gp_case_list_mode($id, 'enforce', $actor, $ip) : gp_case_rule_mode($id, 'enforce', $actor, $ip);
+			if ($prev === null) { return array(false, gp_t('write_failed'), ''); }
+			$steps[] = array('t' => $d['of'] === 'lists' ? 'list_mode' : 'rule_mode', 'id' => $id, 'prev' => $prev);
+			$msg = sprintf(gp_t('case_done_on'), (string)($d['item']['name'] ?? $id));
+		} else {
+			$hide = $now + 7 * 86400;
+			$msg = gp_t('case_done_later');
+		}
+	} else {
+		$hide = $now + ($case['kind'] === 'captcha' ? 7 : 1) * 86400;
+		$msg = gp_t('case_done_later');
+	}
+	$c = gp_cases_cache();
+	$done = gp_cases_done();
+	$done[$case['id']] = array('at' => $now, 'hide_until' => $hide, 'title' => $case['text'], 'label' => $choices[$choice][0], 'by' => $actor,
+		'by_key' => $by_key, 'steps' => $steps);
+	$c['done'] = array_slice($done, 0, 100, true);
+	if (!gp_cases_write($c)) { $warn[] = gp_t('case_not_remembered'); }
+	return array(true, $msg, implode(' ', $warn));
+}
+
+// The rule a group case makes: this exact browser on this network, in test mode. Returns the rule, or null.
+function gp_case_group_rule(array $g, $action, $actor, $ip) {
+	$st = gp_rules_state();
+	$now = time();
+	$rule = array('id' => gp_rule_new_id($st['rules']), 'name' => substr('Case: ' . gp_ua_short($g['ua']) . ', AS' . (int)$g['asn'], 0, 80), 'enabled' => true,
+		'skip_verified_bots' => true, 'mode' => 'monitor', 'action' => $action, 'priority' => 100,
+		'ua' => array('op' => 'include', 'type' => 'exact', 'values' => array((string)$g['ua'])), 'path' => null, 'country' => null,
+		'asn' => array('op' => 'include', 'type' => 'number', 'values' => array((string)(int)$g['asn'])),
+		'expires_at' => 0, 'pow_bits' => 0, 'note' => 'Made from a case on ' . date('Y-m-d', $now), 'created_by' => (string)$actor, 'created_at' => $now, 'updated_at' => $now);
+	$v = gv_rule_validate($rule, true);
+	if (!$v[0]) { return null; }
+	$rule = $v[1];
+	$r = gp_rules_update(function ($rules) use ($rule) { $rules[] = $rule; return $rules; }, 'rule_create', $actor, $ip);
+	return $r[0] ? $rule : null;
+}
+
+// Put back what a decision changed. Returns array(ok, message (words)).
+function gp_case_undo($case_id, $actor, $ip) {
+	$done = gp_cases_done();
+	if (!isset($done[$case_id])) { return array(false, gp_t('case_gone')); }
+	$ok = true;
+	foreach (array_reverse((array)($done[$case_id]['steps'] ?? array())) as $s) {
+		switch ($s['t'] ?? '') {
+			case 'rule_mode': $ok = gp_case_rule_mode((string)$s['id'], (string)$s['prev'], $actor, $ip) !== null && $ok; break;
+			case 'list_mode': $ok = gp_case_list_mode((string)$s['id'], (string)$s['prev'], $actor, $ip) !== null && $ok; break;
+			case 'rule_delete':
+				$id = (string)$s['id'];
+				$r = gp_rules_update(function ($rules) use ($id) { return array_values(array_filter($rules, function ($x) use ($id) { return $x['id'] !== $id; })); }, 'rule_delete', $actor, $ip);
+				$ok = $r[0] && $ok; break;
+			case 'override': $ok = gp_override_restore((string)$s['identity'], (string)$s['kind'], (string)$s['prev_kind'], (int)$s['prev_ttl'], $actor, $ip) && $ok; break;
+		}
+	}
+	// A step that could not be undone stays on record, so Undo can be tried again.
+	if ($ok) {
+		$c = gp_cases_cache();
+		unset($done[$case_id]);
+		$c['done'] = $done;
+		gp_cases_write($c);
+	}
+	return array($ok, gp_t($ok ? 'undo_done' : 'undo_failed'));
+}
+
+// What happened since a decision about a rule or list: how many requests it stopped, and would have stopped (test mode). Null when
+// there is nothing to count or no index.
+function gp_case_effect(array $rec, array $lx) {
+	$by = (string)($rec['by_key'] ?? '');
+	if ($by === '') {
+		foreach ((array)($rec['steps'] ?? array()) as $s) {
+			if (($s['t'] ?? '') === 'rule_delete' || ($s['t'] ?? '') === 'rule_mode') { $by = 'rule:' . $s['id']; }
+			elseif (($s['t'] ?? '') === 'list_mode') { $by = 'list:' . $s['id']; }
+		}
+	}
+	if (($lx['mode'] ?? '') !== 'index' || (strncmp($by, 'rule:', 5) !== 0 && strncmp($by, 'list:', 5) !== 0)) { return null; }
+	$code = (strncmp($by, 'rule:', 5) === 0 ? 'RULE:' : 'IPL_BLOCK:') . substr($by, 5);
+	$like = str_replace(array('\\', '%', '_'), array('\\\\', '\\%', '\\_'), $code);
+	try {
+		$r = $lx['db']->one("SELECT SUM(CASE WHEN rs LIKE ? ESCAPE '\\' AND act IN ('403','429','challenge') THEN 1 ELSE 0 END) AS stopped,
+				SUM(CASE WHEN rs LIKE ? ESCAPE '\\' THEN 1 ELSE 0 END) AS would FROM requests WHERE id >= ?",
+			array("%\x1f" . $like . "\x1f%", "%\x1fSH_" . $like . "\x1f%", (int)$rec['at'] * 1000 * GP_LX_ID_MUL));
+	} catch (\Throwable $e) { return null; }
+	return array('stopped' => (int)($r['stopped'] ?? 0), 'would' => (int)($r['would'] ?? 0));
+}
+
+// The newest requests of a group, for its case: list of array(id, ts, ip, p, q, act).
+function gp_case_group_rows(array $lx, array $g, $limit = 5) {
+	if (($lx['mode'] ?? '') !== 'index') { return array(); }
+	try {
+		$u = $lx['db']->one('SELECT ua_id FROM ua WHERE ua = ?', array((string)$g['ua']));
+		if (!$u) { return array(); }
+		$out = array();
+		foreach ($lx['db']->all('SELECT r.id AS id, r.ts AS ts, i.ip AS ip, p.p AS p, r.q AS q, r.act AS act FROM requests r
+				LEFT JOIN paths p ON p.path_id = r.path_id LEFT JOIN ips i ON i.ip_id = r.ip_id
+				WHERE r.ua_id = ? AND COALESCE(r.asn, 0) = ? ORDER BY r.id DESC LIMIT ' . (int)$limit, array((int)$u['ua_id'], (int)$g['asn'])) as $r) {
+			$out[] = array('id' => (string)$r['id'], 'ts' => intdiv((int)$r['ts'], 1000), 'ip' => (string)$r['ip'], 'p' => (string)$r['p'], 'q' => (string)$r['q'], 'act' => (string)$r['act']);
+		}
+		return $out;
+	} catch (\Throwable $e) { return array(); }
+}

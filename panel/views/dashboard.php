@@ -56,23 +56,23 @@ $tzname = date_default_timezone_get() . ' (' . date('T P') . ')';
 		<?php if ($kill): ?>
 		<span class="gp-badge gp-badge-bad gp-dpill badge" data-dash="paused"><span class="gp-pulse gp-pulse-bad"></span> <?= gp_e(gp_t('dash_kill_on')) ?></span>
 		<?php if ($can_kill): ?>
-		<form method="post" action="index.php?r=dashboard">
+		<form method="post" action="index.php?r=dashboard&amp;view=details">
 			<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 			<input type="hidden" name="killswitch" value="start">
 			<button type="submit" class="gp-btn gp-btn-primary btn btn-primary"><?= gp_e(gp_t('dash_kill_start')) ?></button>
 		</form>
 		<?php endif; ?>
 		<?php elseif (!empty($kill_confirm) && $can_kill): /* the confirmation step: a plain page state (GET), no browser dialog */ ?>
-		<form method="post" action="index.php?r=dashboard" class="gp-kill-confirm" role="alertdialog" aria-label="<?= gp_e(gp_t('dash_kill_ask')) ?>">
+		<form method="post" action="index.php?r=dashboard&amp;view=details" class="gp-kill-confirm" role="alertdialog" aria-label="<?= gp_e(gp_t('dash_kill_ask')) ?>">
 			<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 			<input type="hidden" name="killswitch" value="stop">
 			<input type="hidden" name="confirm" value="1">
 			<span class="gp-kill-ask"><b><?= gp_e(gp_t('dash_kill_ask')) ?></b> <?= gp_e(gp_t('dash_kill_ask_sub')) ?></span>
 			<span class="gp-kill-btns"><button type="submit" class="gp-btn gp-btn-sm gp-btn-danger btn btn-sm btn-danger"><?= gp_e(gp_t('dash_kill_do')) ?></button>
-				<a class="gp-btn gp-btn-sm gp-btn-ghost btn btn-sm btn-outline-secondary" href="index.php?r=dashboard#dash-kill"><?= gp_e(gp_t('cancel')) ?></a></span>
+				<a class="gp-btn gp-btn-sm gp-btn-ghost btn btn-sm btn-outline-secondary" href="index.php?r=dashboard&amp;view=details#dash-kill"><?= gp_e(gp_t('cancel')) ?></a></span>
 		</form>
 		<?php elseif ($can_kill): ?>
-		<a class="gp-btn gp-btn-danger-ghost btn btn-outline-danger" href="index.php?r=dashboard&amp;kill_confirm=1#dash-kill" data-dash="pause"><?= gp_e(gp_t('dash_kill_stop')) ?></a>
+		<a class="gp-btn gp-btn-danger-ghost btn btn-outline-danger" href="index.php?r=dashboard&amp;view=details&amp;kill_confirm=1#dash-kill" data-dash="pause"><?= gp_e(gp_t('dash_kill_stop')) ?></a>
 		<?php endif; ?>
 	</div>
 <?php $dash_act = ob_get_clean(); ?>
@@ -511,7 +511,7 @@ foreach ($kinds as $k => $lab) { $tl_tabs[$k] = gp_t($lab); }
 				<td class="gp-dqa">
 					<?php if (in_array($k, array('ips', 'devices'), true)): ?>
 						<a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" href="index.php?r=identity&amp;id=<?= gp_u($key) ?>"><?= gp_e(gp_t('dash_qa_identity')) ?></a>
-						<?php if ($can_act): ?><details class="gp-qa"><summary class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm"><?= gp_e(gp_t('dash_qa_actions')) ?></summary><?= gp_quick_actions_html($key, 'index.php?r=dashboard', $role ?? 'admin') ?></details><?php endif; ?>
+						<?php if ($can_act): ?><details class="gp-qa"><summary class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm"><?= gp_e(gp_t('dash_qa_actions')) ?></summary><?= gp_quick_actions_html($key, 'index.php?r=dashboard&view=details', $role ?? 'admin') ?></details><?php endif; ?>
 					<?php else: ?>
 						<a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" href="<?= gp_dash_top_link($k, $key) ?>"><?= gp_e(gp_t('nav_logs')) ?></a>
 						<a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" href="<?= str_replace('r=logs', 'r=live', gp_dash_top_link($k, $key)) ?>&amp;minutes=60"><?= gp_e(gp_t('nav_live')) ?></a>

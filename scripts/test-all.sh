@@ -311,6 +311,12 @@ for i in "${!PHP_VERS[@]}"; do
 	run_suite "logs pager self-test (PHP $v)" yes php_selftest "$b" scripts/logpage-selftest.php
 	run_suite "logs index self-test (PHP $v)" yes php_selftest "$b" scripts/logindex-selftest.php
 	run_suite "export self-test (PHP $v)" yes php_selftest "$b" scripts/export-selftest.php
+	# 2026.12.22: cases, product-page detection, rule states and Undo; needs redis-server, like the redis self-test.
+	if have redis-server; then
+		run_suite "insights self-test (PHP $v)" yes php_selftest "$b" scripts/insights-selftest.php
+	else
+		required_missing "insights self-test (PHP $v)" yes "redis-server not installed"
+	fi
 	if have redis-server; then
 		run_suite "redis self-test (PHP $v)" yes php_selftest "$b" scripts/redis-selftest.php
 	else

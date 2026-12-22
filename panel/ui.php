@@ -88,6 +88,14 @@ function gp_post_section($route, array $post) {
 	return '';
 }
 
+// The Undo button of a message ('' when it offers none): a form of its own, so it works without JavaScript.
+function gp_undo_html(array $m) {
+	if (empty($m['undo']) || !function_exists('gp_csrf_token')) { return ''; }
+	$h = '<form method="post" action="index.php?r=' . gp_e($m['undo']['r']) . '" class="gp-undo" data-undo><input type="hidden" name="csrf" value="' . gp_e(gp_csrf_token()) . '">';
+	foreach ($m['undo']['f'] as $k => $v) { $h .= '<input type="hidden" name="' . gp_e($k) . '" value="' . gp_e($v) . '">'; }
+	return $h . '<button type="submit" class="g-btn g-s btn btn-sm btn-outline-secondary">' . gp_e(gp_t('undo')) . '</button></form>';
+}
+
 // A short stable key of one row (an identity, a user, a list id), for sections that exist once per row: msg-<prefix>-<key>.
 function gp_row_key($value) { return substr(md5((string)$value), 0, 8); }
 
@@ -101,7 +109,7 @@ function gp_msg($id) {
 	$h = '';
 	foreach ($gp_flash as $m) {
 		if (($m['section'] ?? '') !== $id) { continue; }
-		$h .= '<div class="gp-flash gp-flash-' . gp_e($m['kind']) . ' alert ' . gp_alert_class($m['kind']) . '" role="' . ($m['kind'] === 'error' ? 'alert' : 'status') . '">' . gp_e($m['message']) . '</div>';
+		$h .= '<div class="gp-flash gp-flash-' . gp_e($m['kind']) . ' alert ' . gp_alert_class($m['kind']) . '" role="' . ($m['kind'] === 'error' ? 'alert' : 'status') . '">' . gp_e($m['message']) . gp_undo_html($m) . '</div>';
 	}
 	if ($h === '') { return ''; }
 	$GLOBALS['gp_msg_drawn'][$id] = true;

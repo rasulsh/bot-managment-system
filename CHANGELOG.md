@@ -4,6 +4,41 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.22
+
+**Panel redesign: the new shell, Overview, Traffic, Cases, the visitor view and Rules.** Panel only: nothing under `guard/` or `analyzer/`
+changed; no existing route, parameter, POST field, config key, file format or cron name changed (new ones are listed in
+`docs/redesign/IMPLEMENTATION.md`). The other pages sit in the new shell and look as before until they are converted.
+
+- **New look** (direction: `docs/redesign/DIRECTION.md`): Tailwind CSS compiled in development (`panel/assets/panel.css`, served like any
+  stylesheet, no Node on the server), the Outfit font and Lucide icons self-hosted, light and dark. Licences are next to the files.
+- **Menu:** ten entries (Overview, Cases, Traffic, Rules, IP lists, Decisions, Learning, Health and jobs, Settings, Users), folding to icons;
+  on a phone a bottom bar. A search in the top bar finds an address, device, page, browser, rule or IP list (not yet a setting).
+- **Overview:** four numbers of the last 24 hours, the traffic chart (24 hours / 7 days), what needs a decision, the fastest growing groups and
+  the share that reached the shop. The previous dashboard is at *Health, funnel and jobs* (`?r=dashboard&view=details`).
+- **Traffic:** every request, past and live, in one list with the result in one word (Let in, Checked, Stopped, Good bot); a request opens beside
+  the list with what speaks for and against it and a decision for its address. **Groups** shows one browser on one network. The Request log's
+  filters, saved filters, export, share link and day view are here; the old Live page stays as *Live statistics and watch list*.
+- **Cases:** what needs a decision, one case per rule, list or limit that stops likely customers (at least 3 stopped requests of visitors who
+  opened the basket or checkout and have a low score), suspicious scraper groups, rules ready to switch on, CAPTCHAs nobody solves and health
+  problems. Each shows why, offers a few choices, names its button after the chosen one and can be undone.
+- **Scraper groups** must walk the catalogue (most of their requests are pages they have not opened before), so visitors of a campaign who
+  open the same few pages are not taken for a scraper. A rule made from such a case **starts in test mode**, and the case says what speaks for
+  real people (an in-app browser, baskets, cookies, ad tags).
+- **In-app browsers** have short names, such as "Instagram, iPhone".
+- **Rules:** a compact table with **On / Test / Off** in each row; the editor opens in a drawer. A rule that would also stop visitors who passed
+  the browser check is not switched on from the table. Escape does not close the editor over typed changes.
+- **Undo** in the confirmation of a decision taken in a case, the request panel, the visitor view or the Rules table.
+- **Product pages** are recognised from the first part of the path (`/product/...`, `/category/...`, any script); when they are not, the panel
+  says so instead of showing no scraper.
+- **Traffic > Groups** shows every number on a phone, and the Overview chart stops at the last full hour.
+- **Visitor view** (*Look up a visitor*) opens under Traffic with the new look. It reads the search index first. A compressed day file over
+  256 MB uncompressed is never called searched whole, and a day merged from several compressed parts is read to its end. It starts with what
+  speaks for what and what stopped the visitor (with a link to that rule or list), and has the request panel's action block.
+- Operators see a *Read only* mark in the top bar on the new pages.
+- Fixed on the way: on *Settings* the label column shrank to a few pixels at 1024 px; on *Live* the control bar grew under the pointer below
+  1280 px and moved the rows, so a click could miss.
+
 ## 2026.12.21
 
 Six **bug fixes in the panel**, found by the audit for the panel redesign (its finding numbers are in brackets). No new feature and no

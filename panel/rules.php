@@ -439,6 +439,35 @@ function gp_rules_impact(array $rule) {
 }
 
 // Handle one POST action. Returns array(ok, message_key, errors, details, draft).
+// On / Test / Off from the Rules table (2026.12.22). On = switched on and enforcing, Test = switched on and only counting, Off = switched off
+// (the mode is kept; $mode restores it on Undo). Switching a rule on is where it starts to stop people: a rule whose impact preview says it
+// would also stop visitors who passed the browser check is not switched on from the table ($ack = the Undo of a change, which only restores).
+// Returns array(ok, lang key ('' = nothing changed), the state before, the mode before, the rule's name).
+function gp_rules_set_state($id, $to, $mode, $ack, $actor, $client_ip) {
+	if (!in_array($to, array('on', 'test', 'off'), true)) { return array(false, 'err_generic', '', '', ''); }
+	$rule = null;
+	foreach (gp_rules_state()['rules'] as $r) { if ($r['id'] === $id) { $rule = $r; } }
+	if ($rule === null) { return array(false, 'rule_not_found', '', '', ''); }
+	$name = $rule['name'] !== '' ? (string)$rule['name'] : (string)$rule['id'];
+	$from = empty($rule['enabled']) ? 'off' : ($rule['mode'] === 'enforce' ? 'on' : 'test');
+	if ($from === $to) { return array(true, '', $from, (string)$rule['mode'], $name); }
+	if ($to === 'on' && !$ack && $rule['action'] !== 'log' && gp_rules_impact($rule)['danger']) {
+		return array(false, 'rule_state_danger', $from, (string)$rule['mode'], $name);
+	}
+	$r = gp_rules_update(function ($rules) use ($id, $to, $mode) {
+		foreach ($rules as $i => $x) {
+			if ($x['id'] !== $id) { continue; }
+			$rules[$i]['enabled'] = $to !== 'off';
+			if ($to !== 'off') { $rules[$i]['mode'] = $to === 'on' ? 'enforce' : 'monitor'; }
+			elseif ($mode === 'enforce' || $mode === 'monitor') { $rules[$i]['mode'] = $mode; }
+			$rules[$i]['updated_at'] = time();
+			return $rules;
+		}
+		return 'rule_not_found';
+	}, 'rule_update', $actor, $client_ip);
+	return array($r[0], $r[0] ? 'rule_state_' . $to : $r[1], $from, (string)$rule['mode'], $name);
+}
+
 function gp_rules_action($action, array $p, $actor, $client_ip, array $cfg) {
 	$res = array('ok' => false, 'msg' => 'err_generic', 'errors' => array(), 'details' => array(), 'draft' => null, 'warnings' => array(), 'impact' => null);
 	$now = time();
@@ -635,6 +664,25 @@ function gp_rule_cond_phrase($field, $cond) {
 		}));
 	}
 	return '';
+}
+
+// The conditions alone, as the line under a rule's name in the table: "When browser name contains A or B and page starts with C". HTML. Pure.
+function gp_rule_when(array $rule) {
+	$out = array();
+	foreach (array('ua', 'path', 'country', 'asn') as $f) {
+		$c = $rule[$f] ?? null;
+		if (!is_array($c) || empty($c['values'])) { continue; }
+		$neg = (($c['op'] ?? 'include') === 'exclude') ? '_not' : '';
+		$key = $f === 'ua' ? 'ua_' . (in_array($c['type'] ?? '', gv_rule_ua_types(), true) ? $c['type'] : 'contains') : $f;
+		$map = null;
+		if ($f === 'asn') {
+			$names = function_exists('gp_asn_names') ? gp_asn_names() : array();
+			$kinds = function_exists('gp_asn_kinds') ? gp_asn_kinds() : array();
+			$map = function ($v) use ($names, $kinds) { $i = function_exists('gp_asn_info') ? gp_asn_info((int)$v, $names, $kinds) : array('AS' . (int)$v); return $i[0]; };
+		}
+		$out[] = sprintf(gp_rule_words('rules_w_' . $key . $neg), gp_rule_values_html($c['values'], $map));
+	}
+	return $out ? gp_e(gp_t('rules_w_when')) . ' ' . implode(' ' . gp_e(gp_t('rules_s_and')) . ' ', $out) : gp_e(gp_t('rules_w_all'));
 }
 
 // The whole rule as one sentence: "Block visitors whose browser name contains A, B, C and 11 more." HTML. Pure.

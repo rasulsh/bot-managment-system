@@ -356,7 +356,9 @@ t_ok('the route is admin only: GET and POST need admin; operator and demo are re
 $idx = (string)file_get_contents($ROOT . '/panel/index.php');
 t_ok('index.php: the POST is handled only after the global CSRF check and the ACL check (both come before the route switch)',
 	strpos($idx, "case 'export':") !== false && strpos($idx, 'gp_export_send($_POST') > strpos($idx, "gp_t('err_csrf')") && strpos($idx, 'gp_export_send($_POST') > strpos($idx, 'gp_acl_allows($gp_role, $gp_route'));
-t_ok('the sidebar has Export under SYSTEM, after Change history', preg_match("~'nav_g_system'\s*=> array\(.*'audit' => array\('nav_audit', [^)]*\), 'export' => array\('nav_export'~", (string)file_get_contents($ROOT . '/panel/views/layout.php')) === 1
+require_once $ROOT . '/panel/shell.php';     // 2026.12.22: the menu model
+$nm = array_keys(gp_nav_model()['health'][3]);
+t_ok('the menu has Export under Health, after Change history', in_array('audit', $nm, true) && array_search('export', $nm, true) === array_search('audit', $nm, true) + 1
 	&& gp_t('nav_export') === 'Export');
 ob_start();
 $windows = gp_export_windows();

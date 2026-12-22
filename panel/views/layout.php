@@ -20,146 +20,148 @@
 })();
 </script>
 <title><?= gp_e(gp_t('app_name')) ?> — <?= gp_e(gp_t('app_sub')) ?></title>
+<?php
+// What this page is: the view's file name. A page of the redesign (2026.12.22) is drawn with panel.css alone; the others still carry the
+// Metis stylesheets inside the new shell until they are converted.
+$gp_view = isset($view_file) ? basename((string)$view_file, '.php') : '';
+$gp_new = in_array($gp_view, array('overview', 'traffic', 'cases', 'identity', 'rules'), true);
+?>
+<?php if (!$gp_new): ?>
 <link rel="stylesheet" href="<?= gp_e(gp_asset_url('metis/metis.css')) ?>">
 <link rel="stylesheet" href="<?= gp_e(gp_asset_url('app.css')) ?>">
+<?php endif; ?>
+<link rel="stylesheet" href="<?= gp_e(gp_asset_url('panel.css')) ?>">
 <style>
 /* The fonts are declared here, not in the stylesheets: their URLs carry the same version query string as the stylesheets.
- * Inter (Metis' Latin font, variable weight) for Latin; Vazirmatn only for Arabic script (unicode-range), so Persian text in paths, product
- * names and User-Agents renders in it inside any table; Bootstrap Icons: the subset of the icons the panel uses. */
-@font-face { font-family: 'Inter'; src: url('<?= gp_e(gp_asset_url('metis/inter-latin.woff2')) ?>') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+ * Outfit for Latin; Vazirmatn only for Arabic script (unicode-range), so Persian text in paths, product names and User-Agents renders in it
+ * inside any table. Inter and the Bootstrap Icons subset: the pages not converted yet. */
+@font-face { font-family: 'Outfit'; src: url('<?= gp_e(gp_asset_url('outfit-latin.woff2')) ?>') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Outfit'; src: url('<?= gp_e(gp_asset_url('outfit-latin-ext.woff2')) ?>') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
 @font-face { font-family: 'Vazirmatn'; src: url('<?= gp_e(gp_asset_url('vazirmatn-regular.woff2')) ?>') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200F, U+FB50-FDFF, U+FE70-FEFE; }
-@font-face { font-family: 'Vazirmatn'; src: url('<?= gp_e(gp_asset_url('vazirmatn-bold.woff2')) ?>') format('woff2'); font-weight: 600 900; font-style: normal; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200F, U+FB50-FDFF, U+FE70-FEFE; }
+@font-face { font-family: 'Vazirmatn'; src: url('<?= gp_e(gp_asset_url('vazirmatn-bold.woff2')) ?>') format('woff2'); font-weight: 500 900; font-style: normal; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200F, U+FB50-FDFF, U+FE70-FEFE; }
+<?php if (!$gp_new): ?>
+@font-face { font-family: 'Inter'; src: url('<?= gp_e(gp_asset_url('metis/inter-latin.woff2')) ?>') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 @font-face { font-family: 'bootstrap-icons'; src: url('<?= gp_e(gp_asset_url('metis/bootstrap-icons.woff2')) ?>') format('woff2'); font-display: block; }
+<?php endif; ?>
 </style>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>&#128737;</text></svg>">
 </head>
-<body class="gp-body admin-layout<?= !empty($user) ? ' gp-signed-in' : '' ?>"<?= (!empty($user) && ($role ?? '') !== 'admin') ? ' data-readonly="1"' : '' ?>>
-<a class="gp-skip skip-link" href="#main"><?= gp_e(gp_t('skip_to_content')) ?></a>
+<body class="<?= $gp_new ? 'g-new' : 'gp-body admin-layout' ?><?= !empty($user) ? ' gp-signed-in' : '' ?>"<?= (!empty($user) && ($role ?? '') !== 'admin') ? ' data-readonly="1"' : '' ?>>
+<a class="g-skip gp-skip skip-link" href="#main"><?= gp_e(gp_t('skip_to_content')) ?></a>
 
 <?php
-// What this page is: the view's file name (notfound, forbidden and login are drawn without the sidebar, as the Metis auth and error pages).
-$gp_view = isset($view_file) ? basename((string)$view_file, '.php') : '';
+// notfound, forbidden and login are drawn without the shell.
 $gp_bare = empty($user) || in_array($gp_view, array('notfound', 'forbidden'), true);
-// The menu in seven groups (2026.11.50, Round 8 P1: ui-audit.md NAV-7, decision D6; it stays fixed after this). Each item:
-// route => array(label key, Bootstrap Icons name, ACL route, href, extra class). The routes (?r=...) and hashes are unchanged. "Never-check
-// list" is a shortcut to the Settings section that holds the exemptions (same page, same permission). Every item has its own icon
-// (NAV-10; 2026.12.17: Bootstrap Icons, the Metis icon set).
-$gp_groups = array(
-	'nav_g_overview'   => array('dashboard' => array('nav_dashboard', 'bi-speedometer2')),
-	'nav_g_traffic'    => array('live' => array('nav_live', 'bi-broadcast'), 'logs' => array('nav_logs', 'bi-list-ul'), 'identity' => array('id_title', 'bi-person-bounding-box')),
-	'nav_g_protection' => array('rules' => array('nav_rules', 'bi-funnel'), 'iplists' => array('nav_iplists', 'bi-card-list'), 'overrides' => array('nav_overrides', 'bi-hourglass-split'),
-		'exempt' => array('nav_exempt', 'bi-check2-circle', 'settings', 'index.php?r=settings#set-paths'), 'geo' => array('nav_geo', 'bi-globe2')),
-	'nav_g_learning'   => array('models' => array('nav_models', 'bi-cpu'), 'replay' => array('nav_replay', 'bi-shuffle'), 'labels' => array('nav_labels', 'bi-tags')),
-	'nav_g_settings'   => array('settings' => array('nav_settings', 'bi-gear'), 'config_file' => array('nav_config_file', 'bi-file-earmark-code', null, null, 'gp-nav-sub')),
-	'nav_g_system'     => array('jobs' => array('nav_jobs', 'bi-heart-pulse'), 'update' => array('nav_update', 'bi-arrow-up-circle'), 'audit' => array('nav_audit', 'bi-clock-history'), 'export' => array('nav_export', 'bi-download')),
-	'nav_g_people'     => array('users' => array('nav_users', 'bi-people'), 'account' => array('nav_account', 'bi-person-circle')),
-);
-// The groups as this role sees them (an empty group is left out), the flat list (the error pages link to a few of them) and the group of
-// the current page (the header's breadcrumb).
-$gp_menu = array();
-$gp_nav = array();
+// The menu (2026.12.22, direction: ten entries; the routes and hashes are unchanged, shell.php maps them).
+// The Cases view is served by the dashboard route and a visitor is a view under Traffic; the menu marks the entry they belong to.
+$gp_at = array('cases' => 'cases', 'identity' => 'logs');
+$gp_menu = !empty($user) ? gp_nav_for($role ?? '', $gp_at[isset($view_file) ? basename((string)$view_file, '.php') : ''] ?? ($route ?? '')) : array();
 $gp_here = null;
-if (!empty($user)) {
-	foreach ($gp_groups as $gp_g => $gp_items) {
-		foreach ($gp_items as $gp_key => $gp_item) {
-			$gp_acl = !empty($gp_item[2]) ? $gp_item[2] : $gp_key;
-			if (!gp_acl_allows($role ?? '', $gp_acl, 'GET')) { continue; }
-			$gp_item[3] = !empty($gp_item[3]) ? $gp_item[3] : 'index.php?r=' . $gp_key;
-			$gp_menu[$gp_g][$gp_key] = $gp_item;
-			$gp_nav[$gp_key] = $gp_item;
-			if ($gp_key === ($route ?? '')) { $gp_here = array($gp_g, $gp_item[0]); }
-		}
-	}
-}
-$gp_icon = function ($name) { return '<i class="bi ' . gp_e($name) . ' gp-nav-icon" aria-hidden="true"></i>'; };
-// The view first, before the shell (2026.12.17): it draws the messages of its own sections (gp_msg), and a page under another one (a rule,
-// a list, a job) hands its breadcrumbs to the header, which shows the whole trail (gp_page_header with 'crumbs'): one breadcrumb, as in Metis.
-$GLOBALS['gp_crumbs_in_header'] = !$gp_bare && $gp_here !== null;
+foreach ($gp_menu as $gp_id => $gp_e_) { if ($gp_e_['on']) { $gp_here = $gp_id; } }
+// The view first, before the shell: it draws the messages of its own sections (gp_msg), and a page under another one hands its
+// breadcrumbs over (gp_page_header with 'crumbs').
+$GLOBALS['gp_crumbs_in_header'] = false;
 $GLOBALS['gp_page_crumbs'] = array();
 ob_start();
 require $view_file;
 $gp_view_html = ob_get_clean();
-$GLOBALS['gp_crumbs_in_header'] = false;
 ?>
-<?php if (!$gp_bare): ?>
-<div class="admin-wrapper gp-shell" id="admin-wrapper">
+<?php if (!$gp_bare):
+	$gp_cases_n = gp_cases_count($role ?? '');
+	$gp_can_logs = gp_acl_allows($role ?? '', 'logs', 'GET');
+	$gp_ver = function_exists('gp_upd_version') ? gp_upd_version() : '';
+	$gp_paused = gp_killswitch_on();
+	$gp_testing = array(0, 0);
+	foreach (gp_rules_state()['rules'] as $gp_r) { if (!empty($gp_r['enabled']) && ($gp_r['mode'] ?? '') !== 'enforce') { $gp_testing[0]++; } }
+	foreach (gp_iplists_state()['lists'] as $gp_r) { if (!empty($gp_r['enabled']) && ($gp_r['mode'] ?? '') !== 'enforce') { $gp_testing[1]++; } }
+?>
+<div class="g-shell gp-shell" id="gp-shell">
 <script>
-// The desktop sidebar's state (icons only, or full), remembered in this browser (localStorage gp_sidebar), applied before the first paint.
-(function () { try { if (window.localStorage.getItem('gp_sidebar') === 'mini' && window.matchMedia('(min-width: 992px)').matches) { document.getElementById('admin-wrapper').classList.add('sidebar-collapsed'); } } catch (e) {} })();
+// The sidebar's state (icons only, or full), remembered in this browser (localStorage gp_sidebar), applied before the first paint.
+(function () { try { if (window.localStorage.getItem('gp_sidebar') === 'mini' && window.matchMedia('(min-width: 1024px)').matches) { document.getElementById('gp-shell').classList.add('g-mini'); } } catch (e) {} })();
 </script>
-	<?php // The Metis header: brand, the sidebar button, where you are, the theme menu and the user menu. ?>
-	<header class="admin-header gp-topbar">
-		<div class="navbar navbar-expand-lg navbar-light bg-white border-bottom gp-navbar">
-			<div class="container-fluid gp-topbar-inner">
-				<a class="navbar-brand d-flex align-items-center gp-brand" href="index.php?r=dashboard">
-					<span class="gp-brand-mark me-2" aria-hidden="true"><i class="bi bi-shield-check"></i></span>
-					<span class="h4 mb-0 fw-bold text-primary-emphasis gp-brand-text"><?= gp_e(gp_t('app_name')) ?></span>
-				</a>
-				<?php // Below 992 px it opens the sidebar as a panel; from 992 px it switches the sidebar between full and icons only. It needs the script, so it starts hidden. ?>
-				<button class="hamburger-menu" type="button" data-gp-sidebar-toggle aria-controls="gp-sidebar" aria-expanded="false" aria-label="<?= gp_e(gp_t('nav_menu')) ?>" hidden>
-					<i class="bi bi-list" aria-hidden="true"></i>
-				</button>
-				<div class="gp-hcrumb flex-grow-1 mx-4">
-					<?php if ($gp_here !== null): ?>
-					<nav aria-label="<?= gp_e(gp_t('crumbs_label')) ?>"><ol class="breadcrumb mb-0" data-header-crumb>
-						<li class="breadcrumb-item"><?= gp_e(gp_t($gp_here[0])) ?></li>
-						<?php if (!empty($GLOBALS['gp_page_crumbs'])): $gp_cl = count($GLOBALS['gp_page_crumbs']) - 1; foreach (array_values($GLOBALS['gp_page_crumbs']) as $gp_ci => $gp_c): ?>
-						<li class="breadcrumb-item<?= $gp_ci === $gp_cl ? ' active' : '' ?>"<?= $gp_ci === $gp_cl ? ' aria-current="page"' : '' ?>><?php if ($gp_ci !== $gp_cl && !empty($gp_c[1])): ?><a href="<?= gp_e((string)$gp_c[1]) ?>"><?= gp_e((string)$gp_c[0]) ?></a><?php else: ?><?= gp_e((string)$gp_c[0]) ?><?php endif; ?></li>
-						<?php endforeach; else: ?>
-						<li class="breadcrumb-item active"><?= gp_e(gp_t($gp_here[1])) ?></li>
-						<?php endif; ?>
-					</ol></nav>
-					<?php endif; ?>
-				</div>
-				<div class="navbar-nav flex-row gp-topbar-actions">
-					<?php require __DIR__ . '/theme_switch.php'; ?>
-					<details class="dropdown gp-usermenu" data-gp-dropdown>
-						<summary class="btn btn-outline-secondary d-flex align-items-center gp-user" aria-label="<?= gp_e($user . ' (' . gp_users_role_label($role ?? '') . ')') ?>">
-							<span class="gp-avatar rounded-circle me-md-2" aria-hidden="true"><?= gp_e(strtoupper(substr((string)$user, 0, 1))) ?></span>
-							<span class="d-none d-md-inline gp-user-name"><?= gp_e($user) ?></span>
-							<i class="bi bi-chevron-down ms-1" aria-hidden="true"></i>
-						</summary>
-						<ul class="dropdown-menu dropdown-menu-end">
-							<li><h6 class="dropdown-header gp-user-head"><span class="gp-user-name"><?= gp_e($user) ?></span> <span class="gp-user-role">(<?= gp_e(gp_users_role_label($role ?? '')) ?>)</span></h6></li>
-							<?php if (isset($gp_nav['account'])): ?>
-							<li><a class="dropdown-item" href="index.php?r=account"><i class="bi bi-person-circle me-2" aria-hidden="true"></i><?= gp_e(gp_t('nav_account')) ?></a></li>
-							<?php endif; ?>
-							<li><hr class="dropdown-divider"></li>
-							<li><form method="post" action="index.php?r=logout" class="gp-logout-form">
-								<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
-								<button type="submit" class="dropdown-item gp-logout"><i class="bi bi-box-arrow-right me-2" aria-hidden="true"></i><span class="gp-logout-label"><?= gp_e(gp_t('logout')) ?></span></button>
-							</form></li>
-						</ul>
-					</details>
-				</div>
+	<aside class="g-side" id="gp-sidebar">
+		<a class="g-logo" href="index.php?r=dashboard"><span class="g-mark"><?= gp_icon('shield-check') ?></span><span><?= gp_e(gp_t('app_name')) ?></span></a>
+		<nav aria-label="<?= gp_e(gp_t('app_sub')) ?>">
+		<?php foreach (array('protect' => 'nav_g_protect', 'manage' => 'nav_g_manage') as $gp_s => $gp_sl):
+			$gp_in = array_filter($gp_menu, function ($e) use ($gp_s) { return $e['section'] === $gp_s; });
+			if (!$gp_in) { continue; } ?>
+			<div role="group" aria-labelledby="gp-ng-<?= $gp_s ?>" data-nav-group="<?= $gp_s ?>">
+				<h6 class="g-h6" id="gp-ng-<?= $gp_s ?>"><?= gp_e(gp_t($gp_sl)) ?></h6>
+				<ul>
+				<?php foreach ($gp_in as $gp_id => $gp_en): ?>
+					<li><a class="g-nav" href="<?= gp_e($gp_en['href']) ?>" data-nav="<?= gp_e($gp_id) ?>"<?= $gp_en['on'] ? ' aria-current="page"' : '' ?>><?= gp_icon($gp_en['icon']) ?><span><?= gp_e($gp_en['label']) ?></span><?php if ($gp_id === 'cases' && $gp_cases_n > 0): ?><em><?= gp_e(gp_num($gp_cases_n)) ?></em><?php endif; ?></a></li>
+				<?php endforeach; ?>
+				</ul>
 			</div>
+		<?php endforeach; ?>
+		</nav>
+		<?php if (($role ?? '') !== 'demo'): ?>
+		<div class="g-prot" data-shell="protection">
+			<div><i class="g-pulse<?= $gp_paused ? ' g-off' : '' ?>" aria-hidden="true"></i><?= gp_e(gp_t($gp_paused ? 'prot_paused' : 'prot_on')) ?></div>
+			<p><?= gp_e($gp_testing[0] + $gp_testing[1] > 0 ? sprintf(gp_t('prot_testing'), gp_plural($gp_testing[0], 'rule'), gp_plural($gp_testing[1], 'list')) : gp_t('prot_all_on')) ?></p>
+			<?php if (gp_acl_allows($role ?? '', 'dashboard', 'POST')): ?>
+			<form method="post" action="index.php?r=dashboard" data-allow>
+				<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
+				<button type="submit" class="g-btn g-s g-w" name="killswitch" value="<?= $gp_paused ? 'start' : 'stop' ?>"><?= gp_icon($gp_paused ? 'play' : 'pause') ?><?= gp_e(gp_t($gp_paused ? 'prot_resume' : 'prot_pause')) ?></button>
+			</form>
+			<?php endif; ?>
 		</div>
-	</header>
-
-	<?php // The Metis sidebar: the seven groups, each under its section label, an icon per page, the current page marked. ?>
-	<aside class="admin-sidebar gp-sidenav" id="gp-sidebar">
-		<div class="sidebar-content">
-			<nav class="sidebar-nav" aria-label="<?= gp_e(gp_t('app_sub')) ?>">
-			<?php foreach ($gp_menu as $gp_g => $gp_items): $gp_gid = substr($gp_g, 6); ?>
-				<div class="gp-nav-group" role="group" aria-labelledby="gp-ng-<?= gp_e($gp_gid) ?>" data-nav-group="<?= gp_e($gp_gid) ?>">
-					<ul class="nav flex-column">
-						<li class="nav-item gp-nav-label-item<?= $gp_gid === 'overview' ? ' visually-hidden' : '' ?>"><small class="gp-nav-heading text-uppercase fw-bold" id="gp-ng-<?= gp_e($gp_gid) ?>"><?= gp_e(gp_t($gp_g)) ?></small></li>
-					<?php foreach ($gp_items as $gp_key => $gp_item):
-						$gp_on = (($route ?? '') === $gp_key); ?>
-						<li class="nav-item"><a class="nav-link gp-nav-item<?= $gp_on ? ' active gp-nav-active' : '' ?><?= !empty($gp_item[4]) ? ' ' . gp_e($gp_item[4]) : '' ?>" href="<?= gp_e($gp_item[3]) ?>" data-nav="<?= gp_e($gp_key) ?>"<?= $gp_on ? ' aria-current="page"' : '' ?>>
-							<?= $gp_icon($gp_item[1]) ?><span class="gp-nav-label"><?= gp_e(gp_t($gp_item[0])) ?></span>
-						</a></li>
-					<?php endforeach; ?>
-					</ul>
-				</div>
-			<?php endforeach; ?>
-			</nav>
-		</div>
+		<?php endif; ?>
 	</aside>
-	<div class="sidebar-backdrop gp-sidebar-backdrop" data-gp-sidebar-backdrop hidden></div>
+	<div class="g-scrim" data-gp-sidebar-backdrop hidden></div>
 
-	<main class="gp-main admin-main" id="main" tabindex="-1">
-		<div class="container-fluid p-4 p-lg-4 gp-content">
+	<div class="g-col">
+		<header class="g-top">
+			<button class="g-ib" type="button" data-gp-sidebar-toggle aria-controls="gp-sidebar" aria-expanded="false" aria-label="<?= gp_e(gp_t('nav_menu')) ?>" hidden><?= gp_icon('menu') ?></button>
+			<?php if ($gp_can_logs): ?>
+			<form class="g-srch" method="get" action="index.php" role="search">
+				<input type="hidden" name="r" value="logs">
+				<?= gp_icon('search') ?>
+				<input class="g-inp" type="search" name="find" maxlength="200" placeholder="<?= gp_e(gp_t('find_ph')) ?>" aria-label="<?= gp_e(gp_t('find_ph')) ?>" autocomplete="off" data-shell="find" value="<?= gp_e(is_string($_GET['find'] ?? null) ? substr($_GET['find'], 0, 200) : '') ?>">
+				<kbd aria-hidden="true">Ctrl K</kbd>
+			</form>
+			<?php endif; ?>
+			<div class="g-top-end">
+				<?php if ($gp_new && ($role ?? '') === 'operator'): ?>
+				<span class="g-bd g-warn" role="status" title="<?= gp_e(gp_t('operator_banner')) ?>" data-role-banner><?= gp_e(gp_t('read_only')) ?><span class="sr-only">: <?= gp_e(gp_t('operator_banner')) ?></span></span>
+				<?php endif; ?>
+				<details class="g-drop gp-theme" data-gp-dropdown>
+					<summary class="g-ib" title="<?= gp_e(gp_t('theme_label')) ?>" aria-label="<?= gp_e(gp_t('theme_label')) ?>"><?= gp_icon('sun', 'g-ti-l') ?><?= gp_icon('moon', 'g-ti-d') ?></summary>
+					<div class="g-menu" role="group" aria-label="<?= gp_e(gp_t('theme_label')) ?>">
+						<?php foreach (array('light' => array('theme_light', 'sun'), 'dark' => array('theme_dark', 'moon'), 'system' => array('theme_system', 'monitor')) as $gp_tv => $gp_td): ?>
+						<button type="button" data-theme-set="<?= $gp_tv ?>" aria-pressed="false"><?= gp_icon($gp_td[1]) ?><?= gp_e(gp_t($gp_td[0])) ?></button>
+						<?php endforeach; ?>
+					</div>
+				</details>
+				<?php if (gp_acl_allows($role ?? '', 'jobs', 'GET')): ?>
+				<a class="g-ib g-hp" href="index.php?r=dashboard&amp;view=cases" aria-label="<?= gp_e(sprintf(gp_t('bell_label'), gp_num($gp_cases_n))) ?>" title="<?= gp_e(gp_t('nav_cases')) ?>"><?= gp_icon('bell') ?><?php if ($gp_cases_n > 0): ?><u></u><?php endif; ?></a>
+				<?php endif; ?>
+				<details class="g-drop gp-usermenu" data-gp-dropdown>
+					<summary class="g-usr gp-user" aria-label="<?= gp_e($user . ' (' . gp_users_role_label($role ?? '') . ')') ?>"><span class="g-av" aria-hidden="true"><?= gp_e(strtoupper(substr((string)$user, 0, 1))) ?></span><span class="g-uname gp-user-name"><?= gp_e($user) ?></span></summary>
+					<div class="g-menu">
+						<div class="g-menu-head"><b class="gp-user-name"><?= gp_e($user) ?></b><span class="gp-user-role"><?= gp_e(gp_users_role_label($role ?? '')) ?></span></div>
+						<?php if (gp_acl_allows($role ?? '', 'account', 'GET')): ?>
+						<a href="index.php?r=account"><?= gp_icon('user') ?><?= gp_e(gp_t('nav_account')) ?></a>
+						<?php endif; ?>
+						<form method="post" action="index.php?r=logout" class="gp-logout-form" data-allow>
+							<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
+							<button type="submit" class="gp-logout"><?= gp_icon('log-out') ?><span class="gp-logout-label"><?= gp_e(gp_t('logout')) ?></span></button>
+						</form>
+					</div>
+				</details>
+			</div>
+		</header>
+		<?php if (!$gp_new && $gp_here !== null && count($gp_menu[$gp_here]['pages']) > 1): ?>
+		<nav class="g-subtabs" aria-label="<?= gp_e($gp_menu[$gp_here]['label']) ?>" data-shell="subtabs">
+			<?php foreach ($gp_menu[$gp_here]['pages'] as $gp_r_ => $gp_p): ?>
+			<a href="<?= gp_e($gp_p['href']) ?>" data-nav="<?= gp_e($gp_r_) ?>"<?= $gp_p['on'] ? ' aria-current="page"' : '' ?>><?= gp_e($gp_p['label']) ?></a>
+			<?php endforeach; ?>
+		</nav>
+		<?php endif; ?>
+
+		<main class="g-main gp-main" id="main" tabindex="-1">
+			<div class="gp-content<?= $gp_new ? '' : ' container-fluid p-0' ?>">
 <?php else: ?>
 <div class="gp-shell gp-shell-bare">
 <?php endif; ?>
@@ -169,9 +171,13 @@ $GLOBALS['gp_crumbs_in_header'] = false;
 		// helper gets it after its first header block (the element that holds the h1), or at the top when there is no h1.
 		$gp_banner = '';
 		if (!empty($user) && !$gp_bare && ($role ?? '') === 'demo') {
-			$gp_banner = '<div class="gp-note gp-note-strong alert alert-warning" role="status" data-demo-banner><i class="bi bi-eye me-2" aria-hidden="true"></i>' . gp_e(gp_t('demo_banner')) . '</div>';
+			// A redesigned page has neither the Metis alert styles nor its icon font: its own note and icon.
+			$gp_banner = $gp_new ? '<div class="g-note g-warn" role="status" data-demo-banner>' . gp_icon('info') . gp_e(gp_t('demo_banner')) . '</div>'
+				: '<div class="gp-note gp-note-strong alert alert-warning" role="status" data-demo-banner><i class="bi bi-eye me-2" aria-hidden="true"></i>' . gp_e(gp_t('demo_banner')) . '</div>';
 		} elseif (!empty($user) && !$gp_bare && ($role ?? '') === 'operator') {
-			$gp_banner = '<div class="gp-note alert alert-secondary" role="status" data-role-banner><i class="bi bi-info-circle me-2" aria-hidden="true"></i>' . gp_e(gp_t('operator_banner')) . '</div>';
+			// On a redesigned page the notice is a short word in the top bar (it would push the list down); the sentence is its tooltip and text.
+			$gp_banner = $gp_new ? ''
+				: '<div class="gp-note alert alert-secondary" role="status" data-role-banner><i class="bi bi-info-circle me-2" aria-hidden="true"></i>' . gp_e(gp_t('operator_banner')) . '</div>';
 		}
 		?>
 
@@ -182,7 +188,8 @@ $GLOBALS['gp_crumbs_in_header'] = false;
 		$gp_top = '';
 		foreach (($flash ?? array()) as $gp_m) {
 			if (!empty($gp_m['section']) && !empty($GLOBALS['gp_msg_drawn'][$gp_m['section']])) { continue; }
-			$gp_top .= '<div class="gp-flash gp-flash-' . gp_e($gp_m['kind']) . ' alert ' . gp_e(gp_alert_class($gp_m['kind'])) . '" role="' . ($gp_m['kind'] === 'error' ? 'alert' : 'status') . '">' . gp_e($gp_m['message']) . '</div>';
+			$gp_cls = $gp_new ? 'g-note g-' . ($gp_m['kind'] === 'error' ? 'bad' : ($gp_m['kind'] === 'warn' ? 'warn' : 'ok')) : 'alert ' . gp_alert_class($gp_m['kind']);
+			$gp_top .= '<div class="gp-flash gp-flash-' . gp_e($gp_m['kind']) . ' ' . gp_e($gp_cls) . '" role="' . ($gp_m['kind'] === 'error' ? 'alert' : 'status') . '">' . gp_e($gp_m['message']) . gp_undo_html($gp_m) . '</div>';
 		}
 		$gp_top = $gp_top !== '' ? '<div class="gp-msg" id="msg-top" tabindex="-1" data-gp-msg>' . $gp_top . '</div>' : '';
 		if (strpos($gp_view_html, '<!--gp-msg-top-->') !== false) { $gp_view_html = str_replace('<!--gp-msg-top-->', $gp_top, $gp_view_html); }
@@ -205,12 +212,18 @@ $GLOBALS['gp_crumbs_in_header'] = false;
 		echo $gp_view_html;
 		?>
 
-<?php if (!$gp_bare): $gp_ver = function_exists('gp_upd_version') ? gp_upd_version() : ''; ?>
-		</div>
-	</main>
-	<footer class="admin-footer gp-footer">
-		<div class="container-fluid"><p class="gp-help mb-0 text-muted"><?= gp_e(gp_t('footer_version')) ?>: <span class="gp-mono"><?= gp_e($gp_ver !== '' ? $gp_ver : gp_t('unknown')) ?></span></p></div>
-	</footer>
+<?php if (!$gp_bare): ?>
+			</div>
+		</main>
+		<footer class="g-foot gp-footer"><p class="gp-help"><?= gp_e(gp_t('footer_version')) ?>: <span class="gp-mono"><?= gp_e($gp_ver !== '' ? $gp_ver : gp_t('unknown')) ?></span></p></footer>
+	</div>
+	<?php $gp_bn = array_intersect_key($gp_menu, array_flip(array('overview', 'cases', 'traffic', 'rules'))); if (count($gp_bn) > 1): ?>
+	<nav class="g-bnav" aria-label="<?= gp_e(gp_t('app_sub')) ?>" data-shell="bottom">
+		<?php foreach ($gp_bn as $gp_id => $gp_en): ?>
+		<a href="<?= gp_e($gp_en['href']) ?>"<?= $gp_en['on'] ? ' aria-current="page"' : '' ?>><?= gp_icon($gp_en['icon']) ?><?= gp_e($gp_en['label']) ?><?php if ($gp_id === 'cases' && $gp_cases_n > 0): ?><em><?= gp_e(gp_num($gp_cases_n)) ?></em><?php endif; ?></a>
+		<?php endforeach; ?>
+	</nav>
+	<?php endif; ?>
 </div>
 <?php else: ?>
 </div>
@@ -264,27 +277,25 @@ $GLOBALS['gp_crumbs_in_header'] = false;
 			});
 		});
 	})();
-	// The sidebar button (Metis). Below 992 px the sidebar is a panel that slides in from the start edge: a modal while open (the focus
-	// moves into it; Esc, the backdrop or a followed link closes it; the focus returns to the button). From 992 px the button switches the
-	// sidebar between full and icons only (Metis .sidebar-collapsed), remembered in this browser (localStorage gp_sidebar). Without this
-	// script the button stays hidden and the sidebar is drawn above the page on a phone (CSS: html:not(.gp-js)).
+	// The menu button. Below 1024 px the sidebar is a panel that slides in: a modal while open (the focus moves into it; Esc, the backdrop
+	// or a followed link closes it; the focus returns to the button). From 1024 px it switches between full and icons only, remembered in
+	// this browser (localStorage gp_sidebar). Without this script the button stays hidden and the menu is part of the page on a phone.
 	(function () {
 		var btn = document.querySelector('[data-gp-sidebar-toggle]'), side = document.getElementById('gp-sidebar'), back = document.querySelector('[data-gp-sidebar-backdrop]');
-		var wrap = document.getElementById('admin-wrapper');
+		var wrap = document.getElementById('gp-shell');
 		if (!btn || !side || !back || !wrap) { return; }
 		btn.hidden = false;
-		var mq = window.matchMedia ? window.matchMedia('(max-width: 991.98px)') : null;
+		var mq = window.matchMedia ? window.matchMedia('(max-width: 1023.98px)') : null;
 		var phone = function () { return !!(mq && mq.matches); };
 		var isOpen = function () { return side.classList.contains('show'); };
-		// Icons only: each link keeps its name as a tooltip (the label is hidden).
 		var titles = function (mini) {
-			side.querySelectorAll('.nav-link').forEach(function (a) {
-				var l = a.querySelector('.gp-nav-label');
+			side.querySelectorAll('.g-nav').forEach(function (a) {
+				var l = a.querySelector('span');
 				if (mini && l) { a.setAttribute('title', l.textContent); } else { a.removeAttribute('title'); }
 			});
 		};
 		var mini = function (on, save) {
-			wrap.classList.toggle('sidebar-collapsed', on);
+			wrap.classList.toggle('g-mini', on);
 			btn.setAttribute('aria-expanded', on ? 'false' : 'true');
 			titles(on);
 			if (save) { try { if (on) { window.localStorage.setItem('gp_sidebar', 'mini'); } else { window.localStorage.removeItem('gp_sidebar'); } } catch (e) {} }
@@ -295,19 +306,19 @@ $GLOBALS['gp_crumbs_in_header'] = false;
 			back.hidden = !on;
 			btn.setAttribute('aria-expanded', on ? 'true' : 'false');
 			document.documentElement.classList.toggle('gp-sidebar-open', on);
-			if (on) { side.setAttribute('role', 'dialog'); side.setAttribute('aria-modal', 'true'); var f = side.querySelector('a[aria-current], a'); if (f) { f.focus(); } }
+			if (on) { side.setAttribute('role', 'dialog'); side.setAttribute('aria-modal', 'true'); var f = side.querySelector('a[aria-current], a.g-nav'); if (f) { f.focus(); } }
 			else { side.removeAttribute('role'); side.removeAttribute('aria-modal'); if (refocus) { btn.focus(); } }
 		};
-		if (phone()) { btn.setAttribute('aria-expanded', 'false'); } else { mini(wrap.classList.contains('sidebar-collapsed'), false); }
+		if (phone()) { btn.setAttribute('aria-expanded', 'false'); } else { mini(wrap.classList.contains('g-mini'), false); }
 		btn.addEventListener('click', function () {
-			if (phone()) { set(!isOpen(), false); } else { mini(!wrap.classList.contains('sidebar-collapsed'), true); }
+			if (phone()) { set(!isOpen(), false); } else { mini(!wrap.classList.contains('g-mini'), true); }
 		});
 		back.addEventListener('click', function () { set(false, true); });
 		document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && isOpen()) { e.preventDefault(); set(false, true); } });
 		side.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('a') && isOpen()) { set(false, false); } });
 		if (mq && mq.addEventListener) {
 			mq.addEventListener('change', function (e) {
-				if (e.matches) { wrap.classList.remove('sidebar-collapsed'); titles(false); btn.setAttribute('aria-expanded', 'false'); }
+				if (e.matches) { wrap.classList.remove('g-mini'); titles(false); btn.setAttribute('aria-expanded', 'false'); }
 				else {
 					if (isOpen()) { set(false, false); }
 					var m = false; try { m = window.localStorage.getItem('gp_sidebar') === 'mini'; } catch (x) {}
@@ -316,6 +327,21 @@ $GLOBALS['gp_crumbs_in_header'] = false;
 			});
 		}
 	})();
+	// A table row of the redesigned pages with no panel of its own opens its link (the link stays the control for keyboard and reader).
+	document.addEventListener('click', function (e) {
+		if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || !e.target.closest) { return; }
+		var tr = e.target.closest('.g-t tr[data-row]:not([data-src])');
+		if (!tr || e.target.closest('a, button, input, select, label, summary') || (window.getSelection && String(window.getSelection()))) { return; }
+		var a = tr.querySelector('a.g-rb');
+		if (a) { window.location.href = a.href; }
+	});
+	// Ctrl K (Cmd K) goes to the search in the top bar.
+	document.addEventListener('keydown', function (e) {
+		if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === 'k' || e.key === 'K')) {
+			var f = document.querySelector('[data-shell="find"]');
+			if (f) { e.preventDefault(); f.focus(); f.select(); }
+		}
+	});
 	// The header menus (theme, user) are <details>: they open and close without this. The script closes an open one on a click outside
 	// it, on Esc (the focus goes back to its button) and when another opens.
 	(function () {
@@ -340,7 +366,7 @@ $GLOBALS['gp_crumbs_in_header'] = false;
 	(function () {
 		var menus = Array.prototype.slice.call(document.querySelectorAll('[data-row-menu]'));
 		if (!menus.length) { return; }
-		var head = document.querySelector('header.admin-header');
+		var head = document.querySelector('header.g-top');
 		var parts = function (d) { return { s: d.querySelector(':scope > summary'), m: d.querySelector(':scope > .dropdown-menu') }; };
 		var place = function (d) {
 			var p = parts(d);
@@ -531,73 +557,6 @@ $GLOBALS['gp_crumbs_in_header'] = false;
 			button.setAttribute('aria-expanded', hidden ? 'true' : 'false');
 		});
 	});
-	// Request log Details (2026.11.54, ui-roadmap D5): the panel is not in the page. The link (which opens the row on a page of its own
-	// without this script) becomes a button that fetches the panel once (frag=1, same origin, the session cookie), shows it in place and
-	// then only toggles it. A redirect (the session ended) or an error says so in the panel and is tried again on the next press.
-	// window.gpLogDetails(root) (2026.12.18): also for the rows the index search adds without a page load (Apply, Load more).
-	var gpDetailFetch = function (src) {
-		return fetch(src, { credentials: 'same-origin', headers: { 'Accept': 'text/html' }, redirect: 'follow' }).then(function (r) {
-			return r.text().then(function (t) { return { ok: r.ok || r.status === 404, status: r.status, redirected: r.redirected, t: t }; });
-		});
-	};
-	window.gpLogDetails = function (root) { (root || document).querySelectorAll('a[data-log-detail]').forEach(function (a) {
-		var panel = document.getElementById(a.getAttribute('data-log-detail'));
-		if (!panel) { return; }
-		var b = document.createElement('button');
-		b.type = 'button';
-		b.className = a.className;
-		b.innerHTML = a.innerHTML;
-		b.setAttribute('aria-expanded', 'false');
-		b.setAttribute('aria-controls', panel.id);
-		b.setAttribute('data-log-detail', panel.id);
-		var src = a.getAttribute('data-src'), loaded = false, busy = false;
-		var L = document.getElementById('gp-logs-l10n');
-		var say = function (k) { var t = L ? L.getAttribute('data-' + k) : ''; panel.innerHTML = ''; var p = document.createElement('p'); p.className = 'gp-help'; p.setAttribute('role', k === 'error' ? 'alert' : 'status'); p.textContent = t || ''; panel.appendChild(p); };
-		b.addEventListener('click', function () {
-			var open = panel.hasAttribute('hidden');
-			if (open) { panel.removeAttribute('hidden'); } else { panel.setAttribute('hidden', ''); }
-			b.setAttribute('aria-expanded', open ? 'true' : 'false');
-			if (!open || loaded || busy) { return; }
-			busy = true;
-			panel.setAttribute('aria-busy', 'true');
-			say('loading');
-			gpDetailFetch(src).then(function (r) {
-				busy = false; panel.removeAttribute('aria-busy');
-				if (!r.ok || r.redirected) { say('error'); return; }
-				panel.innerHTML = r.t;               // the panel's own markup, rendered (and escaped) by the server like the page
-				loaded = true;
-				if (window.gpTips) { window.gpTips(panel); }
-			}).catch(function () { busy = false; panel.removeAttribute('aria-busy'); say('error'); });
-		});
-		a.parentNode.replaceChild(b, a);
-	}); };
-	window.gpLogDetails(document);
-	// The index search's Details panel is built from the index; "Load the full original line" (data-lx-raw) replaces it in place with the
-	// panel of the original JSONL line. Without this script the link opens that panel on a page of its own.
-	document.addEventListener('click', function (e) {
-		var a = e.target.closest ? e.target.closest('a[data-lx-raw]') : null;
-		var panel = a ? a.closest('[data-logs="detail"]') : null;
-		if (!a || !panel || a.getAttribute('aria-disabled') === 'true') { return; }
-		e.preventDefault();
-		a.setAttribute('aria-disabled', 'true');
-		panel.setAttribute('aria-busy', 'true');
-		var L = document.getElementById('gp-logs-l10n');
-		var fail = function () {
-			panel.removeAttribute('aria-busy'); a.removeAttribute('aria-disabled');
-			var p = document.createElement('p'); p.className = 'gp-help'; p.setAttribute('role', 'alert'); p.textContent = L ? L.getAttribute('data-error') : '';
-			a.parentNode.appendChild(p);
-		};
-		gpDetailFetch(a.getAttribute('data-lx-raw')).then(function (r) {
-			if (!r.ok || r.redirected) { fail(); return; }
-			panel.removeAttribute('aria-busy');
-			// The line is gone (its day was removed or changed): the server's message goes under the link, the index panel stays.
-			if (r.status === 404) { var w = document.createElement('div'); w.innerHTML = r.t; a.parentNode.appendChild(w); a.remove(); return; }
-			panel.innerHTML = r.t;                     // rendered and escaped by the server, like the panel it replaces
-			if (window.gpTips) { window.gpTips(panel); }
-			var h = panel.querySelector('[data-lx="raw"] h3');
-			if (h) { h.setAttribute('tabindex', '-1'); try { h.focus({ preventScroll: true }); } catch (x) { h.focus(); } }
-		}).catch(fail);
-	});
 	// A cut value in a table (gp_trunc): a tap or Enter shows the full value, a second one cuts it again. aria-label always has it whole.
 	document.addEventListener('click', function (e) {
 		var t = e.target.closest ? e.target.closest('[data-gp-trunc]') : null;
@@ -684,17 +643,15 @@ $GLOBALS['gp_crumbs_in_header'] = false;
 		window.addEventListener('hashchange', function () { var id = fromHash(); if (id) { select(id, false, false); reveal(); } });
 	});
 	// "Never-check list" is a shortcut to Settings > Never-check list and honeypot (#set-paths): while that section is open it is the
-	// highlighted menu item, not Settings (ui-audit NAV-1). The route stays settings.
+	// highlighted tab under Settings, not Settings itself (ui-audit NAV-1). The route stays settings.
 	(function () {
 		var items = function (key) {
-			return Array.prototype.filter.call(document.querySelectorAll('.gp-nav-item'), function (a) { return a.getAttribute('data-nav') === key; });
+			return Array.prototype.filter.call(document.querySelectorAll('[data-shell="subtabs"] a'), function (a) { return a.getAttribute('data-nav') === key; });
 		};
 		var ex = items('exempt'), st = items('settings');
 		if (!ex.length || !document.querySelector('[data-tabs=set]')) { return; }
 		var mark = function (list, on) {
 			list.forEach(function (a) {
-				a.classList.toggle('gp-nav-active', on);
-				if (a.classList.contains('nav-link')) { a.classList.toggle('active', on); }
 				if (on) { a.setAttribute('aria-current', 'page'); } else { a.removeAttribute('aria-current'); }
 			});
 		};
@@ -773,10 +730,12 @@ $GLOBALS['gp_crumbs_in_header'] = false;
 	// A message in context: bring the first one into view and move focus to it (also when the page was not reached through the
 	// #msg-... fragment, e.g. a form re-drawn with its errors after a refused save). Without JS the fragment still scrolls.
 	(function () {
-		var m = document.querySelector('[data-gp-msg]');
+		// The first one that is drawn (Traffic has a row's message in the table and again in the phone list; one of the two is hidden).
+		var m = Array.prototype.filter.call(document.querySelectorAll('[data-gp-msg]'), function (e) { return e.getClientRects().length > 0; })[0] || document.querySelector('[data-gp-msg]');
 		if (!m) { return; }
 		var r = m.getBoundingClientRect();
-		if (r.top < 0 || r.bottom > (window.innerHeight || document.documentElement.clientHeight)) { m.scrollIntoView({ block: 'center' }); }
+		var head = document.querySelector('.g-top'), under = head ? head.getBoundingClientRect().bottom : 0;   // behind the sticky header is not in view
+		if (r.top < under || r.bottom > (window.innerHeight || document.documentElement.clientHeight)) { m.scrollIntoView({ block: 'center' }); }
 		try { m.focus({ preventScroll: true }); } catch (e) { m.focus(); }
 	})();
 	// Multi-select pick lists (data-gp-ms): the text input stays the source of truth (it is what the form submits and what works

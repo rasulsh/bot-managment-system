@@ -687,39 +687,55 @@ function gp_overrides_filter(array $items, array $f) {
 	return $out;
 }
 
-// The rows of one identity (device id or address), newest first, from TODAY and YESTERDAY (2026.12.06): two day files, read by the Request
-// log's pager (gp_logp_page) with one shared time budget, so a busy day (15 MB and more) is streamed through instead of stopping after its
-// newest 4 MB. Returns array(rows, days): days = one entry per day, newest first, array(date, state, ts_to) with state
-//   all      the whole file was searched         full     enough rows were found (the newest $limit are shown)
+// The rows of one identity (device id or address), newest first, from TODAY and YESTERDAY (2026.12.06). 2026.12.22: the search index
+// answers a day it holds (gp_identity_day_index, logsearch.php), with the lines it has not read yet taken from the file; otherwise the day
+// file is read by the Request log's pager (gp_logp_page) with one shared time budget, so a busy day (15 MB and more) is streamed through
+// instead of stopping after its newest 4 MB. Returns array(rows, days): days = one entry per day, newest first, array(date, state, ts_to,
+// source 'index' | 'file') with state
+//   all      the whole day was searched       full     enough rows were found (the newest $limit are shown)
 //   partial  the time ran out (ts_to: the oldest row reached)
-//   skipped  no time was left for this day       missing  no log file for this day
+//   cut      the newest part of the day could not be read (ts_to: the newest time that was read; 0 = not known)
+//   skipped  no time was left for this day    missing  no log file for this day
 //   unneeded the rows found on newer days already filled the list
 // $days and $budget are for the self-test; by default today and yesterday by the server's clock, GP_LOGP_FILTER_BUDGET seconds.
 function gp_identity_search($identity, $limit = 60, array $extra = array(), ?array $days = null, $budget = null) {
 	$days = $days ?? array(date('Ymd'), date('Ymd', strtotime('-1 day')));
 	$deadline = microtime(true) + ($budget === null ? GP_LOGP_FILTER_BUDGET : (float)$budget);
 	$is_ip = filter_var($identity, FILTER_VALIDATE_IP) !== false;
+	$lx = function_exists('gp_lx_state') ? gp_lx_state() : array('mode' => 'fallback');
 	$rows = array();
 	$info = array();
 	foreach ($days as $date) {
 		$date = (string)$date;
 		$left = $deadline - microtime(true);
-		if (!gp_logp_find($date)) { $info[] = array('date' => $date, 'state' => 'missing', 'ts_to' => 0.0); continue; }
-		if (count($rows) >= $limit) { $info[] = array('date' => $date, 'state' => 'unneeded', 'ts_to' => 0.0); continue; }
-		if ($left <= 0) { $info[] = array('date' => $date, 'state' => 'skipped', 'ts_to' => 0.0); continue; }
+		if (!gp_logp_find($date)) { $info[] = array('date' => $date, 'state' => 'missing', 'ts_to' => 0.0, 'source' => 'file'); continue; }
+		if (count($rows) >= $limit) { $info[] = array('date' => $date, 'state' => 'unneeded', 'ts_to' => 0.0, 'source' => 'file'); continue; }
+		if ($left <= 0) { $info[] = array('date' => $date, 'state' => 'skipped', 'ts_to' => 0.0, 'source' => 'file'); continue; }
 		$filter = array_merge($extra, array('date' => $date));
 		$filter[$is_ip ? 'ip' : 'dev'] = $identity;
+		if ($lx['mode'] === 'index') {
+			$hit = null;
+			try { $hit = gp_identity_day_index($lx, $identity, $is_ip, $filter, $date, $limit - count($rows), $deadline); }
+			catch (\Throwable $e) { $hit = null; }            // a broken or busy index: the file answers
+			if ($hit !== null) {
+				$rows = array_merge($rows, $hit[0]);
+				$info[] = array('date' => $date, 'state' => $hit[1], 'ts_to' => $hit[2], 'source' => 'index');
+				continue;
+			}
+		}
 		// One page of a compressed day reads GP_MAX_SCAN_LINES lines at most: go on from where it stopped until the day is searched, the
 		// list is full or the time is up. A plain day is bounded by the time alone, so it is one page.
 		$opt = array('budget' => $left);
+		$cut = false; $read_to = 0.0;
 		do {
 			list($found, $m) = gp_logp_page($filter, $date, $limit - count($rows), $opt);
 			$rows = array_merge($rows, $found);
+			if (!empty($m['unread_newer'])) { $cut = true; $read_to = max($read_to, (float)$m['read_to']); }
 			$left = $deadline - microtime(true);
 			$opt = array('pos' => (int)$m['older_pos'], 'dir' => 'back', 'budget' => $left);
 		} while (!empty($m['capped']) && $m['older_pos'] !== null && $left > 0 && count($rows) < $limit);
-		$state = !empty($m['capped']) ? 'partial' : (count($rows) >= $limit && $m['older_pos'] !== null ? 'full' : 'all');
-		$info[] = array('date' => $date, 'state' => $state, 'ts_to' => (float)$m['ts_to']);
+		$state = $cut ? 'cut' : (!empty($m['capped']) ? 'partial' : (count($rows) >= $limit && $m['older_pos'] !== null ? 'full' : 'all'));
+		$info[] = array('date' => $date, 'state' => $state, 'ts_to' => $cut ? $read_to : (float)$m['ts_to'], 'source' => 'file');
 	}
 	return array(array_slice($rows, 0, $limit), $info);
 }
@@ -1230,6 +1246,37 @@ function gp_override_set($kind, $identity, $ttl) {
 	if (!$conn) { return false; }
 	$kv = gp_override_key($kind, $identity);
 	return gv_r_setex($conn, $kv[0], $ttl, $kv[1]) === 'OK';
+}
+
+// What one key family holds for an identity now: array(kind ('' when none), seconds left), or null without Redis.
+function gp_override_peek($kind, $identity) {
+	$conn = gp_redis();
+	if (!$conn || $identity === '') { return null; }
+	$kv = gp_override_key($kind, $identity);
+	$v = gv_r_get($conn, $kv[0]);
+	if ($v === null || $v === false) { return array('', 0); }
+	$ttl = (int)gv_redis_cmd($conn, array('TTL', $kv[0]));
+	$prev = $kind === 'challenge' || $kind === 'captcha' ? ($v === 'c' ? 'captcha' : 'challenge') : $kind;
+	return array($prev, max(0, $ttl));
+}
+
+// Undo of a decision: put back what the key family of $kind held before ($prev_kind '' = nothing, the key is removed). Audit-logged.
+function gp_override_restore($identity, $kind, $prev_kind, $prev_ttl, $actor, $ip) {
+	$identity = gp_identity_canon(is_string($identity) ? $identity : '');
+	$kinds = array('allow', 'deny', 'challenge', 'captcha');
+	$conn = gp_redis();
+	if (!$conn || !in_array($kind, $kinds, true) || $identity === '' || !preg_match('/^[A-Za-z0-9._:-]+$/', $identity)) { return false; }
+	$family = function ($k) { return $k === 'captcha' ? 'challenge' : $k; };
+	if ($prev_kind === '' || $prev_ttl < 1) {
+		$kv = gp_override_key($kind, $identity);
+		if (!is_int(gv_redis_cmd($conn, array('DEL', $kv[0])))) { return false; }
+	} else {
+		if (!in_array($prev_kind, $kinds, true) || $family($prev_kind) !== $family($kind)) { return false; }
+		$kv = gp_override_key($prev_kind, $identity);
+		if (gv_r_setex($conn, $kv[0], min((int)$prev_ttl, GP_OVERRIDE_MAX_TTL), $kv[1]) !== 'OK') { return false; }
+	}
+	gp_audit_append(array('event' => 'override_undo', 'actor' => $actor, 'ip' => $ip, 'key' => $identity, 'old' => array('kind' => $kind), 'new' => array('kind' => $prev_kind)));
+	return true;
 }
 
 // Change the time left of an override that exists (extend or shorten). Returns true when the key was there and was changed.

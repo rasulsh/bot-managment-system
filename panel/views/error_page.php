@@ -2,9 +2,10 @@
 // The Metis error page (error-*), shared by "Page not found" (404) and "Access denied" (403): the brand and the theme menu at the top, the
 // code, the title, one sentence, the way back to the Dashboard and a few pages of the menu this role may open.
 //   $gp_err: array(code, title, text, icon)
-$gp_err_links = array();
-foreach (array('dashboard', 'logs', 'rules', 'settings', 'jobs', 'account') as $gp_ek) {
-	if (isset($gp_nav[$gp_ek])) { $gp_err_links[$gp_ek] = $gp_nav[$gp_ek]; }
+$gp_err_links = array();   // route => array(label key, icon)
+foreach (array('dashboard' => array('nav_dashboard', 'bi-speedometer2'), 'logs' => array('nav_logs', 'bi-list-ul'), 'rules' => array('nav_rules', 'bi-funnel'),
+	'settings' => array('nav_settings', 'bi-gear'), 'jobs' => array('nav_jobs', 'bi-heart-pulse'), 'account' => array('nav_account', 'bi-person-circle')) as $gp_ek => $gp_ei) {
+	if (!empty($user) && gp_acl_allows($role ?? '', $gp_ek, 'GET')) { $gp_err_links[$gp_ek] = $gp_ei; }
 }
 ?>
 <div class="error-layout gp-error-page" data-error="<?= (int)$gp_err[0] ?>">
@@ -27,7 +28,7 @@ foreach (array('dashboard', 'logs', 'rules', 'settings', 'jobs', 'account') as $
 				<h2 id="gp-err-more"><?= gp_e(gp_t('nav_more_all')) ?></h2>
 				<ul>
 					<?php foreach ($gp_err_links as $gp_ek => $gp_ei): ?>
-					<li><a href="<?= gp_e($gp_ei[3]) ?>" data-error-link="<?= gp_e($gp_ek) ?>"><i class="bi <?= gp_e($gp_ei[1]) ?>" aria-hidden="true"></i><?= gp_e(gp_t($gp_ei[0])) ?></a></li>
+					<li><a href="index.php?r=<?= gp_e($gp_ek) ?>" data-error-link="<?= gp_e($gp_ek) ?>"><i class="bi <?= gp_e($gp_ei[1]) ?>" aria-hidden="true"></i><?= gp_e(gp_t($gp_ei[0])) ?></a></li>
 					<?php endforeach; ?>
 				</ul>
 			</nav>

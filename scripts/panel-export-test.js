@@ -66,17 +66,19 @@ const download = async (page) => {
 		const resp = await page.goto(ROOT + '?r=export');
 		check('admin: the Export page answers 200', resp.status() === 200, String(resp.status()));
 		const pg = await page.evaluate(() => {
-			const link = document.querySelector('.gp-nav-group a[data-nav=export]');
-			const grp = link ? link.closest('.gp-nav-group') : null;
+			// 2026.12.22: the menu is ten entries; Export is a tab of "Health", after Change history.
+			const link = document.querySelector('nav[data-shell=subtabs] a[data-nav=export]');
+			const grp = link ? link.closest('nav') : null;
+			const entry = document.querySelector('.g-side a[data-nav=health]');
 			return { h1: (document.querySelector('h1') || {}).textContent, about: document.querySelectorAll('[data-export=about] li').length,
 				w24: (document.querySelector('input[name=window][value="24h"]') || {}).checked, w7: !!document.querySelector('input[name=window][value="7d"]'),
 				mask: (document.querySelector('input[type=checkbox][name=mask]') || {}).checked, buttons: document.querySelectorAll('main form[data-export=form] button, main form[data-export=form] input[type=submit]').length,
-				link: !!link, current: link ? link.getAttribute('aria-current') : null, group: grp ? grp.getAttribute('data-nav-group') + ': ' + grp.textContent.replace(/\s+/g, ' ').trim() : '',
+				link: !!link, current: link ? link.getAttribute('aria-current') : null, group: grp ? grp.textContent.replace(/\s+/g, ' ').trim() : '', entry: entry ? entry.getAttribute('aria-current') : null,
 				over: document.documentElement.scrollWidth - innerWidth };
 		});
 		check('admin: the page has its heading, 4 lines of description, 24 h checked, the mask box checked, one Export button',
 			/Export/.test(pg.h1) && pg.about === 4 && pg.w24 === true && pg.w7 && pg.mask === true && pg.buttons === 1, JSON.stringify(pg));
-		check('admin: Export is in the side menu\'s System group after Change history, marked as the current page', pg.link && pg.current === 'page' && /^system: .*Change history.*Export/i.test(pg.group), JSON.stringify(pg));
+		check('admin: Export is under Health in the side menu (marked as current), a tab after Change history, marked as the current page', pg.link && pg.current === 'page' && pg.entry === 'page' && /Change history.*Export/i.test(pg.group), JSON.stringify(pg));
 
 		const a = await download(page);
 		check('Export downloads bot-guard-export-YYYYMMDD-HHMM.json', /^bot-guard-export-\d{8}-\d{4}\.json$/.test(a.name), a.name);

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Build the panel's stylesheets, icon font and Latin font from the Metis admin template (2026.12.17).
 #
-#   bash scripts/build-panel-assets.sh            # vendor layer (panel/assets/metis/) and the panel layer (panel/assets/app.css)
+#   bash scripts/build-panel-assets.sh            # everything below
+#   bash scripts/build-panel-assets.sh --ui       # only the redesigned pages' assets: panel.css, Outfit, icons.php (Node and Python only)
 #   bash scripts/build-panel-assets.sh --app      # only the panel layer: app.src.css -> app.css (after an edit to app.src.css)
 #   bash scripts/build-panel-assets.sh --check    # build into a temp directory and fail when a committed file differs
 #
@@ -30,8 +31,9 @@ MODE=all
 case "${1:-}" in
 	--app) MODE=app ;;
 	--check) MODE=check ;;
+	--ui) MODE=ui ;;
 	"") ;;
-	*) echo "Usage: $0 [--app|--check]" >&2; exit 2 ;;
+	*) echo "Usage: $0 [--app|--check|--ui]" >&2; exit 2 ;;
 esac
 
 WORK="$(mktemp -d)"
@@ -41,6 +43,19 @@ if [ "$MODE" = check ]; then OUT="$WORK/out"; mkdir -p "$OUT/metis"; fi
 
 need() { command -v "$1" >/dev/null 2>&1 || { echo "ERROR: '$1' is required." >&2; exit 2; }; }
 need git; need node; need npm; need python3
+
+# ------------------------------------------------------------------ 0. the redesigned pages (2026.12.22): Tailwind, TailAdmin theme,
+# Outfit, Lucide. The versions are pinned by scripts/panel-assets/package-lock.json.
+UI_ICONS="$ROOT/panel/icons.php"
+if [ "$MODE" = check ]; then UI_ICONS="$WORK/icons.php"; fi
+if [ "$MODE" != app ]; then
+	mkdir -p "$WORK/ui"
+	cp "$ROOT/scripts/panel-assets/package.json" "$ROOT/scripts/panel-assets/package-lock.json" "$WORK/ui/"
+	(cd "$WORK/ui" && npm ci --ignore-scripts --no-audit --no-fund >/dev/null)
+	python3 -I "$ROOT/scripts/panel-assets/build-ui.py" "$ROOT" "$WORK/ui" "$OUT" "$UI_ICONS"
+fi
+if [ "$MODE" = ui ]; then ls -l "$OUT/panel.css" "$OUT"/outfit-*; exit 0; fi
+
 python3 -c 'import fontTools.subset, brotli' 2>/dev/null || { echo "ERROR: Python needs fontTools and brotli (pip install fonttools brotli)." >&2; exit 2; }
 
 # ------------------------------------------------------------------ 1. the template at its pinned commit
@@ -204,7 +219,8 @@ strip_banners "$OUT/app.css" "Bot Guard panel layer on Metis / Bootstrap. Source
 
 if [ "$MODE" = check ]; then
 	rc=0
-	for f in app.css metis/metis.css metis/bootstrap-icons.woff2 metis/inter-latin.woff2 metis/LICENSE metis/bootstrap-LICENSE.txt metis/bootstrap-icons-LICENSE.txt metis/inter-OFL.txt; do
+	cmp -s "$UI_ICONS" "$ROOT/panel/icons.php" || { echo "DIFFERS: panel/icons.php"; rc=1; }
+	for f in panel.css outfit-latin.woff2 outfit-latin-ext.woff2 outfit-OFL.txt lucide-LICENSE.txt app.css metis/metis.css metis/bootstrap-icons.woff2 metis/inter-latin.woff2 metis/LICENSE metis/bootstrap-LICENSE.txt metis/bootstrap-icons-LICENSE.txt metis/inter-OFL.txt; do
 		cmp -s "$OUT/$f" "$ROOT/panel/assets/$f" || { echo "DIFFERS: panel/assets/$f"; rc=1; }
 	done
 	[ "$rc" = 0 ] && echo "OK: the committed panel assets match a fresh build."

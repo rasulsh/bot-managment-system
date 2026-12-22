@@ -400,14 +400,14 @@ $pg = gp_lxs_page(fq(array('act' => '403')), array('act' => '403', 'x' => '0'), 
 $an = gp_lxs_answer($pg);
 $want403 = array_values(array_filter($ref_all, function ($r) { return ($r['act'] ?? '') === '403'; }));
 t_ok('the JSON answer of a first page: ok, 100 rows rendered (index ids, the date in the time cell), the exact total, the cursor, the address without a cursor',
-	$an['ok'] === true && $an['first'] === true && $an['shown'] === 100 && substr_count($an['list_html'], 'data-log-detail="gp-dx-') === 100 && strpos($an['list_html'], 'gp-log-list-ix') !== false
-	&& substr_count($an['list_html'], 'class="gp-log-date"') === 100 && $an['total'] === count($want403) && !$an['total_approx'] && is_string($an['next']) && ctype_digit($an['next'])
+	$an['ok'] === true && $an['first'] === true && $an['shown'] === 100 && preg_match_all('~<tr data-row data-src="index\.php\?r=logs&amp;ix=\d+&amp;frag=1~', $an['list_html']) === 100 && strpos($an['list_html'], '<table class="g-t" data-logs="table">') !== false
+	&& preg_match_all('~<time class="g-ltr" datetime="[^"]+" title="\d{4}-\d\d-\d\d \d\d:\d\d:\d\d">~', $an['list_html']) === 100 && $an['total'] === count($want403) && !$an['total_approx'] && is_string($an['next']) && ctype_digit($an['next'])
 	&& strpos($an['url'], 'act=403') !== false && strpos($an['url'], 'before=') === false && strpos($an['more_html'], 'before=' . $an['next']) !== false && isset($an['chips_html'], $an['export_url']));
 $pg2 = gp_lxs_page(fq(array('act' => '403')), array('act' => '403', 'x' => '0', 'before' => $an['next'], 'k' => '100'), $lxs);
 $an2 = gp_lxs_answer($pg2);
-t_ok('...Load more: the next 100 rows as row groups only (no list, no total), numbered after the first page, nothing of the first page again',
-	$an2['first'] === false && !isset($an2['list_html']) && !isset($an2['total']) && substr_count($an2['rows_html'], 'data-log-detail="gp-dx-') === min(100, count($want403) - 100)
-	&& strpos($an2['rows_html'], 'aria-rowindex="102"') !== false && !array_intersect(rids($pg['res']['rows']), rids($pg2['res']['rows']))
+t_ok('...Load more: the next 100 rows for the table and for the phone list only (no table head, no list, no total), nothing of the first page again',
+	$an2['first'] === false && !isset($an2['list_html']) && !isset($an2['total']) && substr_count($an2['rows_html'], '<tr data-row ') === min(100, count($want403) - 100)
+	&& substr_count($an2['cards_html'], '<a class="g-prow"') === min(100, count($want403) - 100) && strpos($an2['rows_html'], '<table') === false && strpos($an2['rows_html'], '<thead') === false && !array_intersect(rids($pg['res']['rows']), rids($pg2['res']['rows']))
 	&& rids(array_merge($pg['res']['rows'], $pg2['res']['rows'])) === array_slice(rids($want403), 0, count($pg['res']['rows']) + count($pg2['res']['rows'])));
 $bad = gp_lxs_page(fq(array()), array('before' => '12abc', 'k' => '-3', 'from' => 'yesterday', 'x' => '0'), $lxs);
 t_ok('...a cursor, a row number or a range that is not a number is ignored (the first page)', $bad['before'] === '' && $bad['start'] === 0 && $bad['from'] === '' && $bad['res']['total'] !== null);
@@ -564,6 +564,52 @@ $cli = (string)file_get_contents($ROOT . '/scripts/logindex.php');
 t_ok('the command line: --max-rows-per-second (GV_LOGINDEX_MAX_RPS, default GP_LX_MAX_RPS) on cron, backfill and rebuild, and nice 19 before it writes',
 	strpos($cli, "\$opt('max-rows-per-second'") !== false && strpos($cli, 'GV_LOGINDEX_MAX_RPS') !== false && strpos($cli, 'GP_LX_MAX_RPS') !== false
 	&& substr_count($cli, "'max_rps' => \$max_rps") === 2 && strpos($cli, 'proc_nice(19)') !== false);
+
+// --------------------------------------------------------------- one visitor on one day (the visitor page, 2026.12.22)
+echo "--- visitor lookup from the index\n";
+gp_lx_run(array('budget' => 0));
+gp_lx_state(true);
+$VIP = '203.0.113.5';
+$want = function ($day, $ip) { return array_slice(rids(array_values(array_filter(ref_rows(array($day)), function ($r) use ($ip) { return $r['ip'] === $ip; }))), 0, 60); };
+list($ir, $id) = gp_identity_search($VIP, 60, array(), array($DAY1), 30);
+t_ok('a day the index holds is answered from it: the same newest 60 rows as the file, outcomes joined, state full', rids($ir) === $want($DAY1, $VIP)
+	&& $id[0]['source'] === 'index' && $id[0]['state'] === 'full' && count(array_filter($ir, function ($r) { return isset($r['_out']['st']); })) > 0);
+// Lines written after the last run are not in the index yet: they are read from the file, newest first.
+$late = fx_row(time(), $pick); $late['ip'] = $VIP; $late['rid'] = 'ffffffffffff';
+file_put_contents($L . $DAY0 . '.jsonl', json_encode($late, JSON_UNESCAPED_SLASHES) . "\n" . json_encode(array('o' => 1, 'rid' => 'ffffffffffff', 'st' => 418)) . "\n", FILE_APPEND);
+gp_lx_state(true);
+list($ir, $id) = gp_identity_search($VIP, 60, array(), array($DAY0), 30);
+t_ok('...a request the job has not read yet is there too, first, with its outcome', ($ir[0]['rid'] ?? '') === 'ffffffffffff' && (int)($ir[0]['_out']['st'] ?? 0) === 418
+	&& $id[0]['source'] === 'index' && count(array_unique(rids($ir))) === count($ir));
+list($ir, $id) = gp_identity_search('198.51.100.250', 60, array(), array($DAY0, $DAY1), 30);
+t_ok('...an address seen nowhere: both days searched whole, from the index', $ir === array() && $id[0]['state'] === 'all' && $id[1]['state'] === 'all' && $id[0]['source'] === 'index' && $id[1]['source'] === 'index');
+list($ir, $id) = gp_identity_search($VIP, 60, array('act' => array('v' => array('403'), 'not' => false)), array($DAY1), 30);
+t_ok('...the page\'s action filter applies to index rows', $ir !== array() && count(array_filter($ir, function ($r) { return $r['act'] !== '403'; })) === 0);
+$dv = 'devA';
+list($ir, $id) = gp_identity_search($dv, 60, array(), array($DAY1), 30);
+t_ok('...a device id too', $ir !== array() && count(array_filter($ir, function ($r) use ($dv) { return $r['dev'] !== $dv; })) === 0 && $id[0]['source'] === 'index');
+// The day is compressed and bigger than what the file reader may stream: the index still holds all of it.
+if (is_file($L . $DAY1 . '.jsonl')) {                     // (an earlier section may have rotated it already)
+	file_put_contents($L . $DAY1 . '.jsonl.gz', gzencode((string)file_get_contents($L . $DAY1 . '.jsonl'), 6));
+	unlink($L . $DAY1 . '.jsonl');
+}
+gp_lx_run(array('budget' => 0));
+gp_lx_state(true);
+$GLOBALS['gp_logp_gz_max'] = 65536;
+list($ir, $id) = gp_identity_search($VIP, 60, array(), array($DAY1), 30);
+t_ok('...a compressed day past the file reader\'s byte cap: the index answers, newest rows and all', rids($ir) === $want($DAY1, $VIP) && $id[0]['source'] === 'index' && $id[0]['state'] === 'full');
+// The archive changed and the job has not read it again: the file answers, and says the day is cut.
+touch($L . $DAY1 . '.jsonl.gz', time() - 5);
+gp_lx_state(true);
+list($ir, $id) = gp_identity_search($VIP, 60, array(), array($DAY1), 30);
+t_ok('...an archive that changed since it was indexed is read from the file; past the cap it is "cut", never whole', $id[0]['source'] === 'file' && $id[0]['state'] === 'cut');
+unset($GLOBALS['gp_logp_gz_max']);
+gp_lx_set_off(true);
+gp_lx_state(true);
+list($ir, $id) = gp_identity_search($VIP, 60, array(), array($DAY1), 30);
+t_ok('...with the index switched off the file answers', $id[0]['source'] === 'file' && rids($ir) === $want($DAY1, $VIP));
+gp_lx_set_off(false);
+gp_lx_state(true);
 
 echo "\n$PASS passed, $FAIL failed\n";
 exit($FAIL > 0 ? 1 : 0);

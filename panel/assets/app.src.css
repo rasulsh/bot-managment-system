@@ -834,6 +834,15 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
 .gp-live-slim > .gp-chips { flex: 1 1 14rem; min-width: 0; margin: 0; }
 .gp-live-slim-end { margin-inline-start: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5rem; }
 .gp-live-ftoggle { display: inline-flex; align-items: center; gap: 0.5rem; }
+/* The state words grow while the pointer is over the table ("paused while ..."). Beside a narrow page column they took a new line then,
+   which moved the rows away from under the pointer: there the state and the buttons have their own line from the start. */
+@media (max-width: 1279.98px) {
+	.gp-live-slim-end { flex: 1 1 100%; }
+}
+/* A phone: the state words also have a line of their own, so longer words cannot push a button to a new line either. */
+@media (max-width: 639.98px) {
+	.gp-live-slim-end > #live-state { flex: 1 1 100%; text-align: end; white-space: normal; }
+}
 .gp-live-ctl-panel { margin-top: 0.5rem; border-top-width: 1px; border-color: rgb(var(--gp-line)); padding-top: 0.75rem; border-top-style: solid; }
 .gp-live-ctl-panel[hidden] { display: none; }
 .gp-live-ctl-panel > * + * { margin-top: 0.75rem; }
@@ -1276,7 +1285,7 @@ main:focus { outline: none; }
 .gp-set-grid > .gp-set:first-child { padding-top: .25rem; }
 .gp-set-grid > .gp-set:last-child { border-bottom: 0; padding-bottom: 0; }
 @media (min-width: 768px) {
-	.gp-set-grid > .gp-set:not(.gp-set-wide) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(12rem, 20rem); column-gap: 2rem; row-gap: .375rem; align-items: start; }
+	.gp-set-grid > .gp-set:not(.gp-set-wide) { display: grid; grid-template-columns: minmax(8rem, 1fr) minmax(12rem, 20rem); column-gap: 2rem; row-gap: .375rem; align-items: start; }
 	.gp-set-grid > .gp-set:not(.gp-set-wide) > * { grid-column: 1; }
 	.gp-set-grid > .gp-set:not(.gp-set-wide) > .form-control, .gp-set-grid > .gp-set:not(.gp-set-wide) > .form-select { grid-column: 2; grid-row: 1 / span 4; }
 }

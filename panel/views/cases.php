@@ -1,0 +1,208 @@
+<?php if (!defined('GP_BOOT')) { http_response_code(404); exit; }
+// Cases (2026.12.22): the queue of what needs a decision, one case with its evidence and a prepared decision, and what was decided.
+// ?r=dashboard&view=cases, &case=<id> (one case), &tab=decided.
+//
+// In: $cases (gp_cases), $sel (the asked-for case id), $tab ('open' | 'decided'), $done (gp_cases_done), $lx, $role.
+// Browser and network names, paths, addresses and rule names come from requests or people: every value goes through gp_e().
+$tab = ($tab ?? '') === 'decided' ? 'decided' : 'open';
+$picked = null;
+foreach ($cases as $c) { if ($c['id'] === ($sel ?? '')) { $picked = $c; } }
+$asked = $picked !== null;                       // a case was opened (on a phone it replaces the list)
+if ($picked === null && $cases && ($sel ?? '') === '') { $picked = $cases[0]; }
+
+$row_url = function ($id) { return 'index.php?r=logs&ix=' . rawurlencode((string)$id); };
+$page = function (array $r) { return gp_url_show($r['p'] . ($r['q'] !== '' ? '?' . $r['q'] : '')); };
+$box = function ($tone, $icon, $title, array $lines) { ?>
+	<div class="g-ev g-<?= $tone ?>"><h3><?= gp_icon($icon) ?><?= gp_e($title) ?></h3>
+		<ul><?php foreach (array_filter($lines, 'strlen') as $l): ?><li><?= gp_e($l) ?></li><?php endforeach; ?></ul></div>
+<?php };
+$rows_table = function (array $rows) use ($row_url, $page) {
+	if (!$rows) { return; } ?>
+	<div class="g-tw g-case-rows"><table class="g-t" data-case-rows>
+		<thead><tr><th scope="col"><?= gp_e(gp_t('logs_time')) ?></th><th scope="col"><?= gp_e(gp_t('tr_result')) ?></th><th scope="col" class="g-cv"><?= gp_e(gp_t('case_visitor')) ?></th><th scope="col" class="g-cp"><?= gp_e(gp_t('tr_page')) ?></th></tr></thead>
+		<tbody>
+		<?php foreach ($rows as $r): $res = gp_result($r['act'] ?? '403'); ?>
+			<tr><td><a class="g-lnk" href="<?= gp_e($row_url($r['id'])) ?>"><time datetime="<?= gp_e(date('c', $r['ts'])) ?>"><?= gp_e(date('H:i:s', $r['ts'])) ?></time></a></td>
+				<td><span class="g-bd <?= gp_e($res[2]) ?>"><?= gp_e($res[1]) ?></span></td>
+				<td class="g-cv"><bdi class="g-ltr"><?= gp_e($r['ip']) ?></bdi></td>
+				<td class="g-cp"><span class="g-el g-ltr" title="<?= gp_e($page($r)) ?>"><?= gp_e($page($r)) ?></span></td></tr>
+		<?php endforeach; ?>
+		</tbody>
+	</table></div>
+<?php };
+
+// Groups that grew and are not a case: said under the list, so that nothing is hidden by the threshold of a case.
+$grown = 0;
+if (isset($lx) && is_array($lx)) {
+	$gl = gp_groups($lx);
+	foreach (is_array($gl) ? $gl['groups'] : array() as $g) { if (!$g['sus'] && $g['n'] >= 50 && $g['growth'] !== null && $g['growth'] >= 0.5) { $grown++; } }
+}
+?>
+<h1 class="sr-only"><?= gp_e(gp_t('nav_cases')) ?></h1>
+<div class="g-cg<?= $asked || $tab === 'decided' ? ' g-one' : '' ?>" data-cases="<?= gp_e($tab) ?>">
+
+<section class="g-card g-cl" aria-label="<?= gp_e(gp_t('nav_cases')) ?>">
+	<div class="g-ch g-pad"><h2><?= gp_e(gp_t('nav_cases')) ?></h2>
+		<div class="g-r"><div class="g-seg" role="group" aria-label="<?= gp_e(gp_t('case_which')) ?>">
+			<a href="index.php?r=dashboard&amp;view=cases"<?= $tab === 'open' ? ' aria-current="page"' : '' ?>><?= gp_e(sprintf(gp_t('case_tab_open'), gp_num(count($cases)))) ?></a>
+			<a href="index.php?r=dashboard&amp;view=cases&amp;tab=decided"<?= $tab === 'decided' ? ' aria-current="page"' : '' ?>><?= gp_e(gp_t('case_tab_done')) ?></a>
+		</div></div>
+	</div>
+	<?php if ($tab === 'open'): ?>
+		<?php if (!$cases): ?>
+		<div class="g-emp"><span class="g-ic g-ok"><?= gp_icon('check') ?></span><p><?= gp_e(gp_t('ov_nocases')) ?></p></div>
+		<?php endif; ?>
+		<?php foreach ($cases as $c): $on = $picked !== null && $picked['id'] === $c['id']; ?>
+		<a class="g-cs<?= $on ? ' g-on' : '' ?>" href="index.php?r=dashboard&amp;view=cases&amp;case=<?= gp_u($c['id']) ?>" data-case="<?= gp_e($c['id']) ?>"<?= $on ? ' aria-current="true"' : '' ?>>
+			<span class="g-ic g-<?= gp_e($c['tone']) ?>"><?= gp_icon($c['icon']) ?></span>
+			<span><b><?= gp_e($c['title']) ?></b><small title="<?= gp_e($c['text']) ?>"><?= gp_e($c['text']) ?></small></span>
+			<small class="g-when"><?= gp_e($c['when']) ?></small></a>
+		<?php endforeach; ?>
+		<?php if ($grown > 0): ?>
+		<p class="g-card-foot"><?= gp_icon('layers') ?><span><?= gp_e(sprintf(gp_t($grown === 1 ? 'case_grown_one' : 'case_grown'), gp_num($grown))) ?> <a class="g-lnk" href="index.php?r=logs&amp;view=groups"><?= gp_e(gp_t('case_look')) ?></a></span></p>
+		<?php endif; ?>
+	<?php endif; ?>
+</section>
+
+<?php if ($tab === 'decided'): ?>
+<section class="g-card g-cd" data-cases-done>
+	<?php if (!$done): ?>
+	<div class="g-emp"><?= gp_icon('inbox') ?><p><?= gp_e(gp_t('case_none_done')) ?></p></div>
+	<?php else: foreach ($done as $id => $d): $eff = isset($lx) && is_array($lx) ? gp_case_effect($d, $lx) : null; ?>
+	<div class="g-done" data-done="<?= gp_e($id) ?>">
+		<div>
+			<b><?= gp_e($d['label'] ?? '') ?></b>
+			<p><?= gp_e($d['title'] ?? '') ?></p>
+			<p class="g-mut"><?= gp_e(sprintf(gp_t('case_done_by'), (string)($d['by'] ?? ''), date('Y-m-d H:i', (int)($d['at'] ?? 0)))) ?></p>
+			<?php if ($eff !== null): ?><p class="g-mut" data-effect><?= gp_e(sprintf(gp_t('case_effect'), gp_plural($eff['stopped'], 'request'), gp_plural($eff['would'], 'request'))) ?></p><?php endif; ?>
+		</div>
+		<?php if (gp_acl_allows($role ?? '', 'dashboard', 'POST')): ?>
+		<form method="post" action="index.php?r=dashboard" data-allow><input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
+			<button type="submit" class="g-btn g-s" name="case_undo" value="<?= gp_e($id) ?>"><?= gp_e(gp_t('undo')) ?></button></form>
+		<?php endif; ?>
+	</div>
+	<?php endforeach; endif; ?>
+</section>
+
+<?php else: ?>
+<section class="g-card g-cd" data-case-detail="<?= gp_e($picked['id'] ?? '') ?>">
+<?php if ($picked === null): ?>
+	<div class="g-emp"><span class="g-ic g-ok"><?= gp_icon('check') ?></span><p><?= gp_e(gp_t(($sel ?? '') !== '' ? 'case_gone' : 'ov_nocases')) ?></p>
+		<?php if (($sel ?? '') !== ''): ?><p><a class="g-lnk" href="index.php?r=dashboard&amp;view=cases"><?= gp_e(gp_t('case_all')) ?></a></p><?php endif; ?></div>
+<?php else:
+	$d = $picked['data'];
+	$head = $picked['title']; $sub = $picked['text']; ?>
+	<div class="g-pad">
+		<a class="g-btn g-s g-bk" href="index.php?r=dashboard&amp;view=cases"><?= gp_icon('chevron-left') ?><?= gp_e(gp_t('case_all')) ?></a>
+		<div class="g-ch"><span class="g-bd g-<?= gp_e($picked['tone']) ?>"><?= gp_icon($picked['icon']) ?><?= gp_e($picked['title']) ?></span><span class="g-r g-mut"><?= gp_e($picked['when']) ?></span></div>
+	<?php
+	switch ($picked['kind']):
+	case 'wrong':
+		$names = array('rules' => gp_rules_state()['rules'], 'lists' => gp_iplists_state()['lists']);
+		$bn = gp_blocker_name($d['by'], $names['rules'], $names['lists']); ?>
+		<h2 class="g-h"><?= gp_e(sprintf(gp_t($d['visitors'] === 1 ? 'case_h_wrong_one' : 'case_h_wrong'), $bn)) ?></h2>
+		<p class="g-mut"><bdi class="g-ltr"><?= gp_e(implode(', ', array_slice($d['ips'], 0, 3))) ?></bdi><?= count($d['ips']) > 3 ? ' …' : '' ?></p>
+		<div class="g-evs">
+			<?php $box('ok', 'user-check', gp_t('case_ev_customer'), array(
+				$d['checkout'] ? sprintf(gp_t('case_ev_checkout'), gp_plural($d['checkout'], 'time')) : '',
+				$d['basket'] ? sprintf(gp_t('case_ev_basket'), gp_plural($d['basket'], 'time')) : '',
+				$d['cookie'] ? gp_t('case_ev_cookie') : '',
+				$d['score'] === null ? gp_t('case_ev_unscored') : sprintf(gp_t((int)$d['score'] === 0 ? 'case_ev_score0' : 'case_ev_score'), (int)$d['score'])));
+			$box('warn', 'triangle-alert', gp_t('case_ev_stopped'), array(
+				$bn,
+				$d['visitors'] === 1 && $d['total'] === $d['n'] ? sprintf(gp_t('case_ev_total_one'), gp_plural($d['total'], 'request')) : sprintf(gp_t('case_ev_total'), gp_plural($d['total'], 'request'), gp_num($d['n'])),
+				is_array($d['item'] ?? null) && (string)($d['item']['note'] ?? '') !== '' ? sprintf(gp_t('case_ev_note'), (string)$d['item']['note']) : '')); ?>
+		</div>
+	</div>
+	<?php $rows_table(array_slice($d['rows'], 0, 2));
+		break;
+	case 'group': ?>
+		<h2 class="g-h"><?= gp_e(sprintf(gp_t('case_h_group'), gp_num($d['ips']))) ?></h2>
+		<p class="g-mut"><?= gp_e(gp_ua_short($d['ua']) . ' · ' . gp_net_name($d['asn'])) ?></p>
+		<div class="g-evs">
+			<?php $box('bad', 'bot', gp_t('case_ev_auto'), array(
+				sprintf(gp_t('case_ev_pages'), (int)round(($d['product'] + $d['category']) * 100)),
+				sprintf(gp_t('case_ev_addresses'), gp_num($d['ips'])),
+				sprintf(gp_t('case_ev_walk'), gp_num((int)($d['pages'] ?? 0)), gp_num((int)($d['shop'] ?? 0))),
+				$d['days'] === null ? '' : ($d['growth'] === null ? gp_t('case_ev_new') : ($d['growth'] > 0 ? sprintf(gp_t('case_ev_up'), gp_num((int)round($d['growth'] * 100))) : '')),
+				gp_t('case_ev_noverify')));
+			$box('warn', 'shield-check', gp_t('case_ev_today'), array(
+				sprintf(gp_t('case_ev_in'), gp_num($d['in']), gp_num($d['n'])),
+				sprintf(gp_t('case_ev_checked'), gp_num($d['checked'])),
+				sprintf(gp_t('case_ev_blocked'), gp_num($d['stopped'])))); ?>
+		</div>
+		<?php if ($notes = gp_case_group_notes($d)): ?>
+		<div class="g-ev g-warn g-ev-note" data-case-notes><h3><?= gp_icon('info') ?><?= gp_e(gp_t('case_note_h')) ?></h3>
+			<ul><?php foreach ($notes as $l): ?><li><?= gp_e($l) ?></li><?php endforeach; ?></ul></div>
+		<?php endif; ?>
+	</div>
+	<?php $rows_table(isset($lx) && is_array($lx) ? gp_case_group_rows($lx, $d, 2) : array());
+		break;
+	case 'ready':
+		$name = (string)($d['item']['name'] ?? ($d['item']['id'] ?? '')); ?>
+		<h2 class="g-h"><?= gp_e(sprintf(gp_t($d['of'] === 'lists' ? 'case_h_ready_list' : 'case_h_ready_rule'), $name)) ?></h2>
+		<div class="g-evs">
+			<?php $box('ok', 'check', gp_t('case_ev_safe'), array(
+				sprintf(gp_t('case_ev_would'), gp_num((int)($d['hits']['d7'] ?? 0))),
+				(float)($d['hits']['tok'] ?? 0) <= 0 ? gp_t('case_ev_nocookie') : sprintf(gp_t('case_ev_somecookie'), gp_num((float)$d['hits']['tok'], 1))));
+			$app = $d['of'] === 'rules' ? gp_case_rule_inapp((array)$d['item']) : '';
+			$box('warn', 'triangle-alert', gp_t('case_ev_changes'), array($app !== '' ? sprintf(gp_t('case_note_app'), $app) : '', gp_t('case_ev_atonce'), gp_t('case_ev_undo'))); ?>
+		</div>
+	</div>
+	<?php break;
+	case 'captcha': ?>
+		<h2 class="g-h"><?= gp_e(gp_t('case_h_captcha')) ?></h2>
+		<p class="g-mut"><?= gp_e(sprintf(gp_t('case_h_captcha_sub'), gp_num((int)($d['served'] ?? 0)), gp_num((int)($d['failed'] ?? 0)))) ?></p>
+		<div class="g-evs">
+			<?php $box('ok', 'bot', gp_t('case_ev_good'), array(gp_t('case_ev_captcha_good')));
+			$box('warn', 'triangle-alert', gp_t('case_ev_bad'), array(gp_t('case_ev_captcha_bad'))); ?>
+		</div>
+		<p><a class="g-lnk" href="<?= gp_e($picked['href']) ?>"><?= gp_e(gp_t('case_captcha_more')) ?></a></p>
+	</div>
+	<?php break;
+	case 'pages': ?>
+		<h2 class="g-h"><?= gp_e(gp_t('pages_unknown_t')) ?></h2>
+		<?php $seen = $d['seen']; require __DIR__ . '/pages_note.php'; ?>
+	</div>
+	<?php break;
+	default: ?>
+		<h2 class="g-h"><?= gp_e($picked['title']) ?></h2>
+		<div class="g-evs g-evs-1">
+			<?php $box('warn', 'triangle-alert', gp_t('case_ev_problem'), array((string)($d['full'] ?? $sub))); ?>
+		</div>
+		<div class="g-factions"><?php foreach ((array)($d['buttons'] ?? array()) as $b): if ($b[0] === 'link'): ?>
+			<a class="g-btn g-p" href="<?= gp_e($b[2]) ?>"><?= gp_e($b[1]) ?></a>
+		<?php else: ?>
+			<form method="post" action="index.php?r=<?= gp_e($b[2]) ?>"><input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
+				<?php foreach ((array)$b[3] as $k => $v): ?><input type="hidden" name="<?= gp_e($k) ?>" value="<?= gp_e($v) ?>"><?php endforeach; ?>
+				<button type="submit" class="g-btn"><?= gp_e($b[1]) ?></button></form>
+		<?php endif; endforeach; ?></div>
+	</div>
+	<?php endswitch; ?>
+
+	<?php $choices = gp_case_choices($picked, $role ?? '');
+	if ($choices): $first = true; ?>
+	<form class="g-decide" method="post" action="index.php?r=dashboard" data-allow>
+		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
+		<input type="hidden" name="case" value="<?= gp_e($picked['id']) ?>">
+		<input type="hidden" name="case_decide" value="1">
+		<fieldset><legend><?= gp_e(gp_t('case_question')) ?></legend>
+			<?php foreach ($choices as $value => $ch): ?>
+			<label class="g-opt"><input type="radio" name="choice" value="<?= gp_e($value) ?>"<?= $first ? ' checked' : '' ?>><span><b><?= gp_e($ch[0]) ?></b><small><?= gp_e($ch[1]) ?></small></span></label>
+			<?php $first = false; endforeach; ?>
+		</fieldset>
+		<?php // One button per choice, named after it; the stylesheet shows the one of the ticked choice (no script). A browser without :has()
+		// shows the general one instead. ?>
+		<div class="g-decide-foot"><button type="submit" class="g-btn g-p g-go-any"><?= gp_e(gp_t('case_apply')) ?></button>
+			<?php foreach (array_values($choices) as $i => $ch): ?><button type="submit" class="g-btn g-p g-go g-go-<?= $i + 1 ?>"><?= gp_e($ch[2]) ?></button><?php endforeach; ?>
+			<a class="g-btn" href="index.php?r=dashboard&amp;view=cases"><?= gp_e(gp_t('cc_later')) ?></a>
+			<?php if ($picked['kind'] !== 'alert' && $picked['href'] !== ''): ?><a class="g-lnk g-decide-more" href="<?= gp_e($picked['href']) ?>"><?= gp_e(gp_t($picked['kind'] === 'ready' ? 'case_open_rules' : 'case_open_traffic')) ?></a><?php endif; ?>
+		</div>
+	</form>
+	<?php elseif ($picked['kind'] !== 'alert' && $picked['kind'] !== 'pages'): ?>
+	<p class="g-card-foot"><?= gp_icon('info') ?><span><?= gp_e(gp_t('case_admin_only')) ?> <a class="g-lnk" href="<?= gp_e($picked['href']) ?>"><?= gp_e(gp_t('case_open_traffic')) ?></a></span></p>
+	<?php endif; ?>
+<?php endif; ?>
+</section>
+<?php endif; ?>
+</div>
