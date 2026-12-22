@@ -234,7 +234,6 @@ $gp_view_html = ob_get_clean();
 			buttons.forEach(function (b) {
 				var on = b.getAttribute('data-theme-set') === value;
 				b.setAttribute('aria-pressed', on ? 'true' : 'false');
-				b.classList.toggle('active', on);
 			});
 		};
 		show(current());
@@ -356,7 +355,7 @@ $gp_view_html = ob_get_clean();
 			var b = d.getBoundingClientRect();
 			var vw = document.documentElement.clientWidth, vh = window.innerHeight || document.documentElement.clientHeight;
 			var top0 = head ? Math.max(0, head.getBoundingClientRect().bottom) : 0;
-			var box = d.closest('.table-responsive, .gp-table-wrap'), bb = box ? box.getBoundingClientRect() : null;
+			var box = d.closest('.gp-table-wrap'), bb = box ? box.getBoundingClientRect() : null;
 			if (b.bottom <= top0 || b.top >= vh || (bb && (b.right <= bb.left || b.left >= bb.right))) { d.removeAttribute('open'); return; }
 			p.m.style.position = 'fixed'; p.m.style.margin = '0'; p.m.style.right = 'auto';
 			var w = p.m.offsetWidth, h = p.m.offsetHeight;
@@ -618,7 +617,6 @@ $gp_view_html = ob_get_clean();
 				var on = t.getAttribute('data-tab') === id;
 				t.setAttribute('aria-selected', on ? 'true' : 'false');
 				t.setAttribute('tabindex', on ? '0' : '-1');
-				t.classList.toggle('active', on);
 				if (on && focus) { t.focus(); }
 			});
 			panels.forEach(function (p) {

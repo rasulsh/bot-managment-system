@@ -300,8 +300,8 @@ function gp_tabs_begin($group, array $tabs, array $errors = array(), array $side
 		}
 		echo '</select>';
 	}
-	// Bootstrap's nav: tabs on a page, pills for the side menu of Settings. The script sets .active next to aria-selected.
-	echo '<div class="gp-tablist nav ' . ($side ? 'nav-pills' : 'nav-tabs') . '" role="tablist" aria-label="' . gp_e(gp_t('tabs_label')) . '"' . ($side ? ' aria-orientation="vertical"' : '') . '>';
+	// Tabs on a page, or the vertical list of sections on Settings. The script keeps aria-selected on the open one.
+	echo '<div class="gp-tablist" role="tablist" aria-label="' . gp_e(gp_t('tabs_label')) . '"' . ($side ? ' aria-orientation="vertical"' : '') . '>';
 	if ($side) {
 		foreach ($side as $gkey => $ids) {
 			$order[] = array('h', gp_t($gkey));
@@ -400,8 +400,8 @@ function gp_button($label, $kind = 'secondary', array $opt = array()) {
 	return '<button class="' . $c . '" type="' . $type . '"' . $a . '>' . gp_e($label) . '</button>';
 }
 
-// A table row's "…" menu (2026.12.20). A row keeps one main action as a button; its other actions sit in this menu, the Metis row
-// dropdown built on <details> / <summary> (no Bootstrap script, so the Content-Security-Policy is unchanged). It opens and closes without
+// A table row's "…" menu (2026.12.20). A row keeps one main action as a button; its other actions sit in this menu, a
+// <details> / <summary> list (no library, so the Content-Security-Policy is unchanged). It opens and closes without
 // any script. The layout script closes it on Esc (the focus goes back to its button), on a click outside it and when another menu opens
 // (data-gp-dropdown, as the header menus), and (data-row-menu) places the list next to its button above the table's scroll box, moves
 // through the entries with the arrow keys and closes the menu when the focus leaves it.
@@ -410,7 +410,7 @@ function gp_button($label, $kind = 'secondary', array $opt = array()) {
 function gp_row_menu($name, array $items) {
 	$h = '<details class="gp-rowmenu" data-gp-dropdown data-row-menu>'
 		. '<summary class="gp-btn gp-btn-ghost gp-btn-sm gp-rowmenu-btn" aria-label="' . gp_e(gp_t('tbl_more_actions') . ': ' . $name) . '" title="' . gp_e(gp_t('tbl_more_actions')) . '">'
-		// three dots drawn inline (the shape of Bootstrap Icons' three-dots): no glyph to add to the panel's icon subset
+		// three dots drawn inline
 		. '<svg class="gp-rowmenu-dots" viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true" focusable="false"><circle cx="3" cy="8" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="13" cy="8" r="1.5"/></svg></summary>'
 		. '<ul class="gp-rowmenu-list">';
 	foreach ($items as $it) { $h .= $it === 'divider' ? '<li><hr></li>' : '<li>' . $it . '</li>'; }

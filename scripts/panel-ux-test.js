@@ -1001,8 +1001,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		const m0 = await page.evaluate(() => {
 			const t = document.querySelector('.gp-live-table'), top = document.getElementById('live-top'), main = document.querySelector('main');
 			const tg = document.getElementById('live-ctl-toggle');
-			// mainW is the content box of the page column: in the Metis layout (2026.12.17 redo) the padding is on main's
-			// .container-fluid (.gp-content), not on <main> itself.
+			// mainW is the content box of the page column (.gp-content where the page has one, else <main>).
 			const box = document.querySelector('main .gp-content') || main;
 			return { tableTop: Math.round(t.getBoundingClientRect().top), vh: innerHeight, panelHidden: document.getElementById('live-ctl-panel').hidden, exp: tg.getAttribute('aria-expanded'),
 				menuOpen: document.getElementById('live-menu').open, topOpen: top.open, topAbove: top.getBoundingClientRect().bottom <= t.getBoundingClientRect().top,

@@ -2,8 +2,8 @@
  * The theme tokens below are TailAdmin's free template (TailAdmin/tailadmin-free-tailwind-dashboard-template, commit edc46adc, MIT:
  * tailadmin-LICENSE.txt); the approved look and docs/design-system.md decide the rest.
  *
- * Class names start with g- so that a page not converted yet (Metis / Bootstrap stylesheets) never collides with them. A converted page
- * carries <body class="g-new"> and loads only this file. */
+ * The panel's own classes start with g-; gp-* are the hooks the shared helpers and scripts use. Every page carries <body class="g-new">
+ * and loads only the built panel.css. */
 
 @theme {
   --font-*: initial;
@@ -53,7 +53,7 @@
   color-scheme: dark;
 }
 
-/* ------------------------------------------------------------------ base of a converted page (no Bootstrap under it) */
+/* ------------------------------------------------------------------ base of a page */
 :where(body.g-new), :where(body.g-new *, body.g-new *::before, body.g-new *::after) { box-sizing: border-box; margin: 0; padding: 0; }
 body.g-new { font: 400 14px/1.43 var(--font-sans); color: var(--ui-t2); background: var(--ui-bg); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
 :where(.g-new) :where(a) { color: inherit; text-decoration: none; }
@@ -790,8 +790,6 @@ html.g-dw-open { overflow: hidden; }
   .g-new .g-va .g-btn, .g-new .g-va .g-inp { min-height: 40px; }
   .g-new .g-va .g-act-custom > summary { min-height: 40px; line-height: 40px; padding-block: 0; }
 }
-/* The shared helpers (filter bar, tooltips) still name Bootstrap icons; the redesigned pages carry no icon font, so the empty glyphs take no room. */
-.g-new i.bi { display: none; }
 /* Radios and selects look the same in both themes (the browser's own dark radio is a grey disc; its arrow sits at the edge). */
 .g-new .g-opt input[type="radio"], .g-new .g-redit .gp-choice input[type="radio"] { appearance: none; border: 2px solid var(--ui-ghost); border-radius: 50%; background: transparent; }
 .g-new .g-opt input[type="radio"]:checked, .g-new .g-redit .gp-choice input[type="radio"]:checked { border: 5px solid var(--color-brand-500); background: #fff; }
@@ -812,9 +810,8 @@ html.g-dw-open { overflow: hidden; }
 :root[data-mode="dark"] { --ui-ctl: #7e889b; }
 .g-new .g-va .gp-quick .gp-btn { border-color: var(--ui-ctl); }
 
-/* ------------------------------------------------------------------ the shared helpers on a converted page (2026.12.23)
-   The forms, tables, badges and row menus of the older helpers (ui.php, filters.php) in the look of this design: their gp-* hooks stay,
-   the Bootstrap classes they also carry mean nothing here. */
+/* ------------------------------------------------------------------ the shared helpers (ui.php, filters.php)
+   Forms, tables, badges and row menus of the helpers, styled through their gp-* hooks. */
 .g-new .gp-btn-primary { background: var(--color-brand-500); border-color: var(--color-brand-500); color: #fff; }
 .g-new .gp-btn-primary:hover { background: var(--color-brand-600); }
 .g-new .gp-btn-quiet { border-color: transparent; background: transparent; box-shadow: none; color: var(--ui-brand-t); }

@@ -53,7 +53,7 @@ const probe = () => {
 	main.querySelectorAll('button, a.gp-btn, input:not([type=hidden]), select, textarea').forEach((el) => {
 		if (!visible(el)) { return; }
 		const r = el.getBoundingClientRect();
-		// 2026.12.17 (Metis redo): a wide table scrolls sideways inside its card (table-responsive) instead of stacking into cards; a control
+		// A wide table scrolls sideways inside its own box; a control
 		// past the screen edge in such a box is reached by scrolling it, as long as the box itself is inside the screen.
 		if (r.right > vw + 1 || r.left < -1) {
 			let box = null;

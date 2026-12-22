@@ -181,7 +181,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				} else {
 					const t = await tableProbe();
 					check(label + ': readiness table on a phone: no header wraps and nothing is clipped (the wrapper scrolls)', !!t && t.wrapped.length === 0 && t.clipped.length === 0 && (t.scrollW <= t.wrapW + 1 || t.scrolls), JSON.stringify(t && [t.wrapW, t.scrollW, t.scrolls, t.wrapped, t.clipped]));
-					// 2026.12.17 (Metis redo): no bottom bar any more; the phone menu is the off-canvas sidebar opened from the header button.
+					// The phone menu is the off-canvas sidebar opened from the header button.
 					// The page must not reserve room for a bar that is gone, and the sidebar must be off-screen until it is opened.
 					const nv = await page.evaluate(() => {
 						const aside = document.querySelector('aside.g-side#gp-sidebar'); const btn = document.querySelector('header [data-gp-sidebar-toggle]');

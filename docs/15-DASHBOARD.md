@@ -99,7 +99,7 @@ that row (grid `align-items: stretch`, card body is a flex column); no card sets
 - **Colours** (the outcome colours Live and Logs use, colour-blind-safe pairing, always with a text label, never colour alone):
   allowed = `--gp-chart-ok` (teal green), challenged = `--gp-chart-warn` (amber), CAPTCHA = `--gp-chart-info` (blue), blocked = `--gp-chart-bad`
   (red-rose), rate limited = `--gp-chart-accent` (violet), monitor-only (would act: a rule, list, limit or score; NOT the check page) = `--gp-chart-neutral` (slate, hatched in the stacked chart).
-  All six tokens have a light and a dark value in `app.src.css`.
+  All six tokens have a light and a dark value in `panel.src.css`.
 
 ## 15.4 New snapshot data (`dash`, written by `analyzer/snapshot.py`)
 

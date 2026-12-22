@@ -4214,8 +4214,8 @@ list($rv_r, $rv_re) = $jh_render('dashboard', array('snapshot' => $dv_snap), arr
 t_ok('readiness table: the chips "Rule", "IP list · block" and "IP list · allow" under the name, a grouped "Hits" header with "24 h" and "7 d", one "Addresses / devices" column ("12 / 11"), the full "Ready to enforce" badge, nowrap headers', !$rv_re && strpos($rv_r, 'colspan="2" class="gp-num gp-dgroup">Hits<') !== false && strpos($rv_r, '>Addresses / devices<') !== false && strpos($rv_r, '12 / 11') !== false && strpos($rv_r, '>Type<') === false && strpos($rv_r, 'data-type="rule">Rule<') !== false && strpos($rv_r, 'data-type="list-block">IP list · block<') !== false && strpos($rv_r, 'data-type="list-allow">IP list · allow<') !== false
 	&& strpos(file_get_contents(__DIR__ . '/../panel/assets/panel.src.css'), '.gp-dready th { white-space: nowrap;') !== false);
 
-// 2026.12.17 (Metis redo): the phone bottom bar is gone (the Metis sidebar opens off-canvas instead), so no short label is drawn any more.
-t_ok('navigation: "Temporary decisions" keeps its full name in the menu (the phone bottom bar and its short labels are gone with the Metis shell)', strpos(file_get_contents(__DIR__ . '/../panel/views/layout.php'), "'_short'") === false && strpos(file_get_contents(__DIR__ . '/../panel/views/layout.php'), 'gp-bottom') === false && gp_t('nav_overrides') === 'Temporary decisions');
+// The phone menu is the sidebar, which slides in, so no short label is drawn.
+t_ok('navigation: "Temporary decisions" keeps its full name in the menu (no short labels)', strpos(file_get_contents(__DIR__ . '/../panel/views/layout.php'), "'_short'") === false && strpos(file_get_contents(__DIR__ . '/../panel/views/layout.php'), 'gp-bottom') === false && gp_t('nav_overrides') === 'Temporary decisions');
 
 // ---- Dashboard polish: allow lists, quiet rows, the hour in progress, border, empty states, job state, geo sentence
 t_section('Dashboard polish');
@@ -4333,7 +4333,7 @@ foreach (array_merge(glob(__DIR__ . '/../panel/*.php'), glob(__DIR__ . '/../pane
 	if (stripos($tr_src, 'dir="rtl"') !== false || stripos($tr_src, 'lang="fa"') !== false) { $tr_dir_bad[] = basename($tr_f); }
 }
 t_ok('no page is declared Persian or right-to-left' . ($tr_dir_bad ? ' (' . implode(',', $tr_dir_bad) . ')' : ''), !$tr_dir_bad);
-t_ok('the layout declares lang="en" dir="ltr" (and the Bootstrap theme attribute the head script sets)', strpos(file_get_contents(__DIR__ . '/../panel/views/layout.php'), '<html lang="en" dir="ltr" data-mode="light">') !== false);
+t_ok('the layout declares lang="en" dir="ltr" (and the theme attribute the head script sets)', strpos(file_get_contents(__DIR__ . '/../panel/views/layout.php'), '<html lang="en" dir="ltr" data-mode="light">') !== false);
 t_ok('settings: number fields take their range from the whitelist (no empty "global $rules")',
 	strpos(file_get_contents(__DIR__ . '/../panel/views/settings.php'), 'global $rules') === false);
 $tr_keys = array();
@@ -7405,7 +7405,7 @@ t_ok('Country: a pick list of every country with a search box (the long list), s
 	&& strpos(gp_multi_input('y', 'm', '', array('GET', 'POST')), 'data-gp-ms-search') === false);
 // The bar itself.
 $p3bar = gp_fbar_html(array('route' => 'logs', 'quick' => '<i>Q</i>', 'more' => '<i>M</i>', 'more_open' => true, 'more_n' => 2, 'chips' => $p3c, 'n' => 5, 'tools' => '<a data-t>T</a>'));
-// 2026.12.17 (Metis redo): the bar is a Metis filter card. Its header holds the title, the phone's "Filters (N)" button and the page's tools
+// The filter bar is one card: the quick fields, the rest under "More filters", Apply and Clear, the chips in the foot.
 // (outside the drawer); its body the sheet (quick fields, "More filters", Apply and Clear); its footer the chips.
 t_ok('filter bar: one card; the quick fields, an open "More filters" with its count, Apply and Clear after them; the chips in the foot',
 	strpos($p3bar, 'class="gp-form gp-fbar g-card g-sec" id="fbar-logs" data-fbar>') !== false && strpos($p3bar, '<details class="gp-more gp-fbar-more" data-fbar="more" open>') !== false && strpos($p3bar, 'data-fbar="more-n">2<') !== false
@@ -8074,7 +8074,7 @@ t_ok('Live script: the panel is closed by default and remembered per browser (gp
 	&& preg_match('/function clearScreen\(\) \{(?:(?!\n\t\}).)*\n\t\}/s', $p7ls, $p7cs) === 1 && strpos($p7cs[0], 'st.cursor') === false && strpos($p7cs[0], 'st.rows = []') !== false
 	&& strpos($p7ls, "e.key === 'Escape' && menu.open") !== false && strpos($p7ls, 'if (menu.open && !menu.contains(e.target)) { menu.open = false; }') !== false);
 $p7css = (string)file_get_contents(__DIR__ . '/../panel/assets/panel.src.css');
-// 2026.12.17 (Metis redo): the Request log is a Metis table (horizontal rules only, the header row left-aligned like .table th); Live keeps
+// Panel tables draw horizontal rules only.
 // its cell grid in --gp-grid.
 $p7new = (string)file_get_contents(__DIR__ . '/../panel/assets/panel.src.css');
 t_ok('table CSS: the panel tables draw horizontal rules only',
