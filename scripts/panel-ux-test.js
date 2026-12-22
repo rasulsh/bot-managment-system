@@ -5,8 +5,9 @@
 //
 // Run by scripts/panel-layout-test.sh after the layout test, against the same throw-away panel. Checks, at 390 px and 360 px (phones) and
 // 1600 px (desktop), light and dark:
-//   * the Metis sidebar slides in from the header's menu button on a phone (2026.12.17: no bottom bar, no "More" sheet) and lists EVERY page of
-//     the menu in its order, inside the screen, with tap targets of at least 40 px; Live is reachable from it; no page of the menu has horizontal scroll or a clipped button / table;
+//   * the menu (2026.12.22): a sidebar with ten entries (slides in from the header's menu button on a phone, where a bottom bar has the four
+//     daily ones), every page of the old menu still reachable from it (tabs under the header, the Traffic filter panel), tap targets of at
+//     least 40 px, inside the screen; no page of the menu has horizontal scroll or a clipped button / table;
 //   * interactive elements of every page are at least 40 px high on a phone;
 //   * country flags: a local image (data URI inside ONE versioned stylesheet), the code as text, the name as title, nothing from another site,
 //     the stylesheet only on pages that show a flag;
@@ -21,24 +22,41 @@ if (!BASE || !USER || !PASS) { console.error('Usage: node panel-ux-test.js BASE_
 const ROOT = BASE.replace(/\/$/, '') + '/' + (PANEL || '/panel').replace(/^\/|\/$/g, '') + '/index.php';
 const ORIGIN = new URL(BASE).origin;
 const VIEWS = [{ name: 'phone390', width: 390, height: 844, phone: true }, { name: 'phone360', width: 360, height: 740, phone: true }, { name: 'desktop', width: 1600, height: 1000, phone: false }];
-// The menu in seven groups (2026.11.50, Round 8 P1, decision D6; fixed from now on). "exempt" is the Never-check list (a link to a
-// Settings section). GeoIP moved to Protection; Settings and People are groups of their own.
-const MENU = ['dashboard', 'live', 'logs', 'identity', 'rules', 'iplists', 'overrides', 'exempt', 'geo', 'models', 'replay', 'labels', 'settings', 'config_file', 'jobs', 'update', 'audit', 'export', 'users', 'account'];
-const GROUPS = ['Overview', 'Traffic', 'Protection', 'Learning', 'Settings', 'System', 'People'];
+// The menu (2026.12.22, the redesign): ten entries in two groups. A page with more than one tab under it shows the tabs below the header;
+// Live and Look up a visitor are links of the Traffic filter panel. Every page of the 2026.11.50 menu must stay reachable.
+const MENU = ['overview', 'cases', 'traffic', 'rules', 'iplists', 'decisions', 'learning', 'health', 'settings', 'users'];
+const GROUPS = ['Protect', 'Manage'];
+const ALL_PAGES = ['dashboard', 'live', 'logs', 'identity', 'rules', 'iplists', 'overrides', 'exempt', 'geo', 'models', 'replay', 'labels', 'settings', 'config_file', 'jobs', 'update', 'audit', 'export', 'users', 'account'];
+const BOTTOM = ['index.php?r=dashboard', 'index.php?r=dashboard#cases', 'index.php?r=logs', 'index.php?r=rules'];
 const PAGES = ['dashboard', 'logs', 'live&minutes=60', 'identity&id=203.0.113.5', 'overrides', 'rules', 'rules&new=1', 'geo', 'iplists', 'iplists&edit=hosting-ranges', 'iplists&list=hosting-ranges', 'replay', 'models', 'labels', 'settings', 'config_file', 'jobs', 'audit', 'export', 'update', 'users', 'account'];
 let failed = 0;
-// 2026.11.54 (ui-roadmap D5): a Request log row's Details panel is fetched when its button is pressed. This presses the first n buttons
-// and waits until every panel has its content (or the "missing" note); it returns how many were opened, -1 on a timeout.
-const openLogDetails = (page, n) => page.evaluate(async (n) => {
-	const bs = Array.from(document.querySelectorAll('button[data-log-detail][aria-expanded=false]')).slice(0, n);
-	bs.forEach((b) => b.click());
-	const t0 = Date.now();
-	while (Date.now() - t0 < 15000) {
-		if (bs.every((b) => { const r = document.getElementById(b.getAttribute('aria-controls')); return r && !r.hasAttribute('aria-busy') && r.querySelector('.gp-log-sec, [data-logs=detail-missing]'); })) { return bs.length; }
-		await new Promise((res) => setTimeout(res, 100));
+// The rows of Traffic (the request table; a message row after an action is not a request).
+const ROWS = '[data-logs=rows] > tr:not(.g-msgrow)';
+// Press the request row with this data-key (the table on a wide screen, the two-line list on a phone) and wait for the panel beside it.
+const openRow = async (page, key) => {
+	await page.locator('[data-key="' + key + '"] a[data-open]:visible, a.g-prow[data-key="' + key + '"]:visible').first().click();
+	await page.waitForFunction(() => { const d = document.getElementById('g-dw'); return d && !d.hidden && !!d.querySelector('.g-dw-body, [data-logs=detail-missing]'); }, null, { timeout: 8000 }).catch(() => {});
+	await page.locator('#g-dw').evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)));      // the panel slides in
+};
+// What every row's panel holds (each one fetched from the address the row carries), without opening a hundred panels in turn.
+const rowPanels = (page) => page.evaluate(async () => {
+	const out = { rows: 0, labels: 0, labelIp: 0, labelDev: 0, ua: 0, uaBlock: 0, uaChal: 0, curl: '', devKey: '' };
+	for (const tr of document.querySelectorAll('[data-logs=rows] > tr[data-row]')) {
+		const doc = new DOMParser().parseFromString(await (await fetch(tr.getAttribute('data-src'), { credentials: 'same-origin' })).text(), 'text/html');
+		out.rows++;
+		const forms = Array.from(doc.querySelectorAll('[data-label-form]'));
+		out.labels += forms.length;
+		const dev = forms.filter((f) => !/^[0-9a-f.:]+$/i.test(f.getAttribute('data-label-form')) || !/[.:]/.test(f.getAttribute('data-label-form'))).length;
+		out.labelDev += dev; out.labelIp += forms.length - dev;
+		if (dev && forms.length > 1 && !out.devKey) { out.devKey = tr.getAttribute('data-key'); }
+		out.ua += doc.querySelectorAll('[data-logs=ua-actions]').length;
+		out.uaBlock += doc.querySelectorAll('a[data-ua-action=block]').length;
+		out.uaChal += doc.querySelectorAll('a[data-ua-action=challenge]').length;
+		const c = doc.querySelector('a[data-ua-action=block][href*="curl"]');
+		if (c && !out.curl) { out.curl = c.getAttribute('href'); }
 	}
-	return -1;
-}, n);
+	return out;
+});
 const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } else { failed++; console.log('FAIL  ' + name + (extra ? ' (' + extra + ')' : '')); } };
 
 (async () => {
@@ -59,49 +77,59 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		// ------------------------------------------------------------------------------------------------ the menu
 		await page.goto(ROOT + '?r=dashboard');
 		const bar = await page.evaluate(() => {
-			const nav = document.querySelector('.gp-bottomnav');
-			const vis = nav && getComputedStyle(nav).display !== 'none';
-			const items = vis ? Array.prototype.slice.call(nav.querySelectorAll(':scope > .gp-bottom-item, :scope > .gp-bottom-more > summary')).map((a) => { const r = a.getBoundingClientRect(); return { t: a.innerText.trim(), w: Math.round(r.width), h: Math.round(r.height), r: Math.round(r.right) }; }) : [];
-			const side = document.querySelector('.gp-sidenav');
-			return { vis: !!vis, items: items, sideVisible: !!side && getComputedStyle(side).display !== 'none', sideLinks: Array.prototype.slice.call(document.querySelectorAll('.gp-sidenav a')).map((a) => a.getAttribute('href')), sideKeys: Array.prototype.slice.call(document.querySelectorAll('.gp-sidenav a')).map((a) => a.getAttribute('data-nav')),
-				sideGroups: Array.prototype.slice.call(document.querySelectorAll('.gp-sidenav .gp-nav-heading')).map((h) => h.textContent.trim()), sheetGroups: Array.prototype.slice.call(document.querySelectorAll('.gp-more-sheet .gp-more-heading')).map((h) => h.textContent.trim()),
-				sheetLinks: Array.prototype.slice.call(document.querySelectorAll('.gp-more-sheet a')).map((a) => a.getAttribute('href')), sheetKeys: Array.prototype.slice.call(document.querySelectorAll('.gp-more-sheet a')).map((a) => a.getAttribute('data-more-item')),
-				barKeys: Array.prototype.slice.call(document.querySelectorAll('.gp-bottomnav [data-bar-item]')).map((a) => a.getAttribute('data-bar-item')), vw: window.innerWidth };
+			const nav = document.querySelector('.g-bnav');
+			const vis = !!nav && getComputedStyle(nav).display !== 'none';
+			const items = vis ? Array.from(nav.querySelectorAll('a')).map((a) => { const r = a.getBoundingClientRect(); return { href: a.getAttribute('href'), w: Math.round(r.width), h: Math.round(r.height), r: Math.round(r.right), b: Math.round(r.bottom) }; }) : [];
+			const side = document.getElementById('gp-sidebar');
+			return { vis: vis, items: items, sideVisible: !!side && getComputedStyle(side).display !== 'none' && side.getBoundingClientRect().right > 1,
+				sideKeys: Array.from(side.querySelectorAll('a.g-nav')).map((a) => a.getAttribute('data-nav')), sideLinks: Array.from(side.querySelectorAll('a.g-nav')).map((a) => a.getAttribute('href')),
+				sideGroups: Array.from(side.querySelectorAll('.g-h6')).map((h) => h.textContent.trim()), vw: window.innerWidth, vh: window.innerHeight };
 		});
 		if (v.phone) {
-			// 2026.12.17 (Metis redo): no bottom bar and no "More" sheet any more. On a phone the Metis sidebar is off the screen and the
-			// hamburger in the header slides it in (off-canvas, with a backdrop); it holds EVERY page of the menu in its groups.
-			const side0 = await page.evaluate(() => { const s = document.querySelector('aside.admin-sidebar'); const r = s.getBoundingClientRect(); const m = document.querySelector('[data-gp-sidebar-toggle]'); const mr = m.getBoundingClientRect();
+			// On a phone the sidebar is off the screen and the hamburger in the header slides it in (with a backdrop); it holds every entry of
+			// the menu. The four daily entries are also in a bar at the bottom of the screen (2026.12.22).
+			const side0 = await page.evaluate(() => { const s = document.getElementById('gp-sidebar'); const r = s.getBoundingClientRect(); const m = document.querySelector('[data-gp-sidebar-toggle]'); const mr = m.getBoundingClientRect();
 				return { off: r.right <= 1 || getComputedStyle(s).visibility === 'hidden', menuShown: !m.hidden && mr.width >= 40 && mr.height >= 40, exp: m.getAttribute('aria-expanded') }; });
-			check(T('the sidebar is off the screen and the header has the menu button (at least 40 x 40 px); no bottom bar'), side0.off && side0.menuShown && side0.exp === 'false' && !bar.vis && bar.sheetLinks.length === 0, JSON.stringify(side0));
+			check(T('the sidebar is off the screen and the header has the menu button (at least 40 x 40 px)'), side0.off && side0.menuShown && side0.exp === 'false', JSON.stringify(side0));
+			check(T('the bottom bar has Overview, Cases, Traffic and Rules, each at least 40 x 40 px, inside the screen'),
+				bar.vis && JSON.stringify(bar.items.map((i) => i.href)) === JSON.stringify(BOTTOM) && bar.items.every((i) => i.h >= 40 && i.w >= 40 && i.r <= v.width + 1 && i.b <= v.height + 1), JSON.stringify(bar.items));
 			await page.click('[data-gp-sidebar-toggle]');
 			await page.waitForTimeout(400);
 			const sh = await page.evaluate(() => {
-				const s = document.querySelector('aside.admin-sidebar'); const r = s.getBoundingClientRect(); const bd = document.querySelector('[data-gp-sidebar-backdrop]');
-				const links = Array.prototype.slice.call(s.querySelectorAll('a.nav-link')).map((a) => { const b = a.getBoundingClientRect(); return { k: a.getAttribute('data-nav'), h: Math.round(b.height), l: Math.round(b.left), r: Math.round(b.right) }; });
+				const s = document.getElementById('gp-sidebar'); const r = s.getBoundingClientRect(); const bd = document.querySelector('[data-gp-sidebar-backdrop]');
+				const links = Array.from(s.querySelectorAll('a.g-nav')).map((a) => { const b = a.getBoundingClientRect(); return { k: a.getAttribute('data-nav'), h: Math.round(b.height), l: Math.round(b.left), r: Math.round(b.right) }; });
 				return { open: s.classList.contains('show'), left: Math.round(r.left), right: Math.round(r.right), scroll: document.documentElement.scrollWidth - window.innerWidth, links: links,
 					exp: document.querySelector('[data-gp-sidebar-toggle]').getAttribute('aria-expanded'), backdrop: !!bd && !bd.hidden && getComputedStyle(bd).display !== 'none', dialog: s.getAttribute('role') === 'dialog' && s.getAttribute('aria-modal') === 'true',
-					groups: Array.prototype.slice.call(s.querySelectorAll('.gp-nav-heading')).map((h) => h.textContent.trim()) };
+					groups: Array.from(s.querySelectorAll('.g-h6')).map((h) => h.textContent.trim()) };
 			});
 			check(T('the menu button slides the sidebar in: inside the screen, a modal dialog over a backdrop, no horizontal page scroll'), sh.open && sh.left >= 0 && sh.right <= v.width + 1 && sh.scroll <= 1 && sh.exp === 'true' && sh.backdrop && sh.dialog, JSON.stringify(Object.assign({}, sh, { links: sh.links.length })));
-			check(T('the sliding sidebar holds every page of the menu, in its order and its seven groups'), JSON.stringify(sh.links.map((l) => l.k)) === JSON.stringify(MENU) && JSON.stringify(sh.groups) === JSON.stringify(GROUPS), JSON.stringify([sh.links.map((l) => l.k), sh.groups]));
+			check(T('the sliding sidebar holds every entry of the menu, in its order and its two groups'), JSON.stringify(sh.links.map((l) => l.k)) === JSON.stringify(MENU) && JSON.stringify(sh.groups) === JSON.stringify(GROUPS), JSON.stringify([sh.links.map((l) => l.k), sh.groups]));
 			check(T('every entry of the sidebar is at least 40 px high and inside the screen'), sh.links.every((l) => l.h >= 40 && l.l >= 0 && l.r <= v.width + 1), JSON.stringify(sh.links.filter((l) => l.h < 40 || l.r > v.width)));
 			if (SHOTS) { await page.screenshot({ path: SHOTS + '/' + v.name + '-sidebar.png' }); }
 			await page.keyboard.press('Escape');
 			await page.waitForTimeout(300);
-			check(T('Esc closes the sidebar and gives the focus back to the menu button'), await page.evaluate(() => !document.querySelector('aside.admin-sidebar').classList.contains('show') && document.activeElement === document.querySelector('[data-gp-sidebar-toggle]')
+			check(T('Esc closes the sidebar and gives the focus back to the menu button'), await page.evaluate(() => !document.getElementById('gp-sidebar').classList.contains('show') && document.activeElement === document.querySelector('[data-gp-sidebar-toggle]')
 				&& document.querySelector('[data-gp-sidebar-toggle]').getAttribute('aria-expanded') === 'false'));
 			await page.click('[data-gp-sidebar-toggle]'); await page.waitForTimeout(300);
-			await Promise.all([page.waitForNavigation(), page.click('aside.admin-sidebar a[data-nav=rules]')]);
+			await Promise.all([page.waitForNavigation(), page.click('#gp-sidebar a[data-nav=rules]')]);
 			check(T('Rules is reachable from the sliding sidebar, which is closed on the new page'), /[?&]r=rules/.test(page.url()) && (await page.locator('#rules-list').count()) === 1
-				&& !(await page.evaluate(() => document.querySelector('aside.admin-sidebar').classList.contains('show'))), page.url());
+				&& !(await page.evaluate(() => document.getElementById('gp-sidebar').classList.contains('show'))), page.url());
 			await page.goto(ROOT + '?r=settings');
-			check(T('on Settings the sidebar marks Settings and the header breadcrumb names the group and the page (NAV-8)'), await page.evaluate(() => document.querySelector('aside.admin-sidebar a[data-nav=settings]').getAttribute('aria-current') === 'page'
-				&& /Settings\s*\/?\s*Settings/.test((document.querySelector('[data-header-crumb]') || {}).textContent.replace(/\s+/g, ' ') || '')));
+			check(T('on Settings the sidebar marks Settings and the tabs under the header mark the page (NAV-8)'), await page.evaluate(() => document.querySelector('#gp-sidebar a[data-nav=settings]').getAttribute('aria-current') === 'page'
+				&& document.querySelector('[data-shell=subtabs] a[data-nav=settings]').getAttribute('aria-current') === 'page'));
 		} else {
-			check(T('the side menu is shown beside the content (no bottom bar)'), bar.sideVisible && !bar.vis && bar.sideLinks.length === MENU.length);
-			check(T('the side menu has seven groups with headings, the pages in the agreed order'), JSON.stringify(bar.sideGroups) === JSON.stringify(GROUPS) && JSON.stringify(bar.sideKeys) === JSON.stringify(MENU), JSON.stringify([bar.sideGroups, bar.sideKeys]));
-			check(T('Never-check list opens the Settings tab that holds the exemptions'), bar.sideLinks.indexOf('index.php?r=settings#set-paths') !== -1);
+			check(T('the side menu is shown beside the content (no bottom bar)'), bar.sideVisible && !bar.vis && bar.sideKeys.length === MENU.length);
+			check(T('the side menu has two groups with headings, the ten entries in the agreed order'), JSON.stringify(bar.sideGroups) === JSON.stringify(GROUPS) && JSON.stringify(bar.sideKeys) === JSON.stringify(MENU), JSON.stringify([bar.sideGroups, bar.sideKeys]));
+			// every page of the old menu: an entry of the sidebar, a tab under an entry, or a link of the Traffic filter panel
+			const reach = new Set(), hrefs = [];
+			for (const l of bar.sideLinks) {
+				await page.goto(new URL(l, ROOT).toString());
+				const found = await page.evaluate(() => ({ r: new URLSearchParams(location.search).get('r'), tabs: Array.from(document.querySelectorAll('[data-shell=subtabs] a, #tr-filters a[data-nav]')).map((a) => [a.getAttribute('data-nav'), a.getAttribute('href')]) }));
+				reach.add(found.r);
+				found.tabs.forEach((t) => { reach.add(t[0]); hrefs.push(t[1]); });
+			}
+			check(T('every page of the menu before the redesign is still reachable from it'), ALL_PAGES.every((k) => reach.has(k)), JSON.stringify(ALL_PAGES.filter((k) => !reach.has(k))));
+			check(T('Never-check list opens the Settings tab that holds the exemptions'), hrefs.indexOf('index.php?r=settings#set-paths') !== -1);
 		}
 
 		// ------------------------------------------------------------------------------------------------ every page: no scroll, tap targets
@@ -112,14 +140,14 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				const m = await page.evaluate(() => {
 					const vis = (e) => { const r = e.getBoundingClientRect(); const st = getComputedStyle(e); return r.width > 0 && r.height > 0 && st.visibility !== 'hidden' && st.display !== 'none' && !e.closest('[hidden]') && !e.closest('details:not([open]) > :not(summary)') && !e.disabled; };
 					const small = [];
-					Array.prototype.slice.call(document.querySelectorAll('main button, main a.gp-btn, main select, main input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]), main summary, main .gp-tab, main [role=tab], .gp-bottomnav a, .gp-bottomnav summary, .gp-topbar button, .gp-topbar a.gp-btn')).forEach((e) => {
+					Array.prototype.slice.call(document.querySelectorAll('main button, main a.gp-btn, main a.g-btn, main .g-seg > a, main select, main input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]), main summary, main .gp-tab, main [role=tab], .g-bnav a, .g-top button, .g-top a.g-ib, .g-top summary, .g-subtabs a')).forEach((e) => {
 						if (!vis(e) || e.classList.contains('gp-tip-btn')) { return; }
 						const r = e.getBoundingClientRect();
 						if (r.height < 39.5) { small.push((e.className || e.tagName).toString().slice(0, 40) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height) + ' "' + (e.innerText || e.value || '').trim().slice(0, 20) + '"'); }
 					});
 					// a button or a table cell that is cut off: its content wider than its box, with no scrolling wrapper
 					const clipped = [];
-					Array.prototype.slice.call(document.querySelectorAll('main .gp-btn, main .gp-badge')).forEach((e) => { if (vis(e) && e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).overflow !== 'visible') { clipped.push((e.innerText || '').trim().slice(0, 20)); } });
+					Array.prototype.slice.call(document.querySelectorAll('main .gp-btn, main .gp-badge, main .g-btn, main .g-bd')).forEach((e) => { if (vis(e) && e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).overflow !== 'visible') { clipped.push((e.innerText || '').trim().slice(0, 20)); } });
 					const tables = [];
 					Array.prototype.slice.call(document.querySelectorAll('main table')).forEach((t) => {
 						if (!vis(t)) { return; }
@@ -145,7 +173,8 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			return { link: link ? link.getAttribute('href') : '', n: document.querySelectorAll('.gp-flag').length, title: cc ? cc.getAttribute('title') : '', code: cc ? cc.innerText.trim() : '',
 				bg: st ? st.backgroundImage.slice(0, 40) : '', w: f ? Math.round(f.getBoundingClientRect().width) : 0, hidden: f ? f.getAttribute('aria-hidden') : '' };
 		});
-		check(T('logs: the flag is a local image: 16 px, a data-URI SVG, decorative, the code stays as text and the name is its title'), fl.n > 0 && fl.w === 16 && /^url\("data:image\/svg\+xml/.test(fl.bg) && fl.hidden === 'true' && fl.code === 'IR' && fl.title === 'Iran', JSON.stringify(fl));
+		// (the table with the network column is not shown on a phone: there the country is in the row's panel, so only the width is not measured)
+		check(T('logs: the flag is a local image: 16 px, a data-URI SVG, decorative, the code stays as text and the name is its title'), fl.n > 0 && fl.w === (v.phone ? 0 : 16) && /^url\("data:image\/svg\+xml/.test(fl.bg) && fl.hidden === 'true' && fl.code === 'IR' && fl.title === 'Iran', JSON.stringify(fl));
 		check(T('logs: the flag stylesheet is ONE versioned asset (flags.css?v=<version>-<hash>)'), /^assets\/flags\.css\?v=[0-9][0-9A-Za-z._-]*-[0-9a-f]{8}$/.test(fl.link), fl.link);
 		await page.goto(ROOT + '?r=users');
 		check(T('a page without a country has no flag stylesheet'), (await page.locator('link[data-flags]').count()) === 0);
@@ -153,16 +182,17 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		await page.waitForSelector('#live-rows > *', { timeout: 8000 }).catch(() => {});
 		const lv = await page.evaluate(() => ({ link: !!document.querySelector('link[data-flags]'), flags: document.querySelectorAll('#live-rows .gp-flag').length, code: (document.querySelector('#live-rows .gp-cc-code') || {}).innerText || '', title: (document.querySelector('#live-rows .gp-cc') || { title: '' }).title }));
 		check(T('live: country flags in the rows, same local stylesheet'), lv.link && lv.flags > 0 && /^[A-Z]{2}$/.test(lv.code) && lv.title.length > 2, JSON.stringify(lv));
-		await page.goto(ROOT + '?r=dashboard');
+		await page.goto(ROOT + '?r=dashboard&view=details');
 		await page.click('[role=tab][data-tab=countries]').catch(() => {});
 		check(T('dashboard: the countries tab shows flags'), (await page.locator('#dash-top .gp-flag').count()) > 0);
 		check(T('flags: nothing was requested from another site and the console is clean'), problems.length === 0, problems.slice(0, 3).join(' | '));
 
 		// ------------------------------------------------------------------------------------------------ exclusions
 		await page.goto(ROOT + '?r=logs&n=200&x=1');
-		const lg1 = await page.evaluate(() => ({ rows: document.querySelectorAll('.gp-log-line:not(.gp-log-head)').length, chip: (document.querySelector('[data-logs=hidden-chip]') || { innerText: '' }).innerText, panelRows: Array.prototype.filter.call(document.querySelectorAll('.gp-log-line'), (e) => /\/panel\/index\.php|\/cron/.test(e.innerText)).length }));
+		const exRows = () => page.evaluate((sel) => ({ rows: document.querySelectorAll(sel).length, chip: (document.querySelector('[data-logs=hidden-chip]') || { innerText: '' }).innerText.replace(/\s+/g, ' '), panelRows: Array.from(document.querySelectorAll(sel)).filter((e) => /\/panel\/index\.php|\/cron/.test(e.textContent)).length }), ROWS);
+		const lg1 = await exRows();
 		await page.goto(ROOT + '?r=logs&n=200&x=0');
-		const lg0 = await page.evaluate(() => ({ rows: document.querySelectorAll('.gp-log-line:not(.gp-log-head)').length, chip: (document.querySelector('[data-logs=hidden-chip]') || { innerText: '' }).innerText, panelRows: Array.prototype.filter.call(document.querySelectorAll('.gp-log-line'), (e) => /\/panel\/index\.php|\/cron/.test(e.innerText)).length }));
+		const lg0 = await exRows();
 		check(T('logs: with the exclusions the panel, allow-list and server requests are hidden and a chip says how many ("N requests hidden ... show")'), lg1.rows > 0 && lg1.panelRows === 0 && /([1-9][0-9]*) requests hidden/.test(lg1.chip) && /show/.test(lg1.chip), JSON.stringify(lg1));
 		check(T('logs: "show" (x=0) lists those requests too, and the chip says the exclusions are off (which is also how Logs opens by default)'), lg0.rows === lg1.rows + 6 && lg0.panelRows >= 4 && /are off for this view/.test(lg0.chip), JSON.stringify([lg0.rows, lg1.rows, lg0.chip]));
 		await page.goto(ROOT + '?r=live&minutes=60');
@@ -173,7 +203,8 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		await page.waitForFunction((n) => document.querySelectorAll('#live-rows > *').length > n, lv1.rows, { timeout: 8000 }).catch(() => {});
 		const lv0 = await page.evaluate(() => ({ rows: document.querySelectorAll('#live-rows > *').length, hidden: parseInt((document.getElementById('live-hidden-n') || { textContent: '-1' }).textContent, 10) }));
 		check(T('live: the exclusions hide 6 requests and say so; unticking the box shows them'), lv1.hidden === 6 && lv0.rows === lv1.rows + 6 && lv0.hidden === 0, JSON.stringify([lv1, lv0]));
-		await page.goto(ROOT + '?r=dashboard');
+		// The full dashboard (health, funnel, jobs ...) is the details view of the Overview since 2026.12.22.
+		await page.goto(ROOT + '?r=dashboard&view=details');
 		await page.evaluate(() => { const d = document.getElementById('dash-details'); if (d) { d.open = true; } });   // 2026.11.46: the old cards are under Details
 		const dh = await page.evaluate(() => ({ t: (document.querySelector('[data-dash=hidden-chip]') || { innerText: '' }).innerText, link: (document.querySelector('[data-dash=show-hidden]') || { getAttribute: () => '' }).getAttribute('href') }));
 		check(T('dashboard: "412 requests hidden by the monitoring exclusions", where they went, a "show" link, and the tiles say they exclude them'), /412 requests hidden/.test(dh.t) && /do NOT include them/.test(dh.t) && /x=0/.test(dh.link), JSON.stringify(dh));
@@ -181,7 +212,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		check(T('dashboard: the Identify hint for the busiest address (address, requests, country, AS, first / last seen, User-Agents, paths)'), /203\.0\.113\.5/.test(id) && /User-Agents/.test(id) && /Top paths/.test(id) && /AS\d+/.test(id), id.slice(0, 200));
 
 		// ------------------------------------------------------------------------------------------------ the 2026.11.46 dashboard
-		await page.goto(ROOT + '?r=dashboard');
+		await page.goto(ROOT + '?r=dashboard&view=details');
 		const d2 = await page.evaluate(() => {
 			const r = (el) => { const b = el.getBoundingClientRect(); return { x: Math.round(b.left), y: Math.round(b.top + window.scrollY), w: Math.round(b.width), h: Math.round(b.height) }; };
 			const cards = Array.prototype.map.call(document.querySelectorAll('[data-card]'), r);
@@ -208,52 +239,55 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		await page.keyboard.press('Escape');
 		await Promise.all([page.waitForNavigation(), lastBar.click({ force: true })]);
 		check(T('chart: clicking an hour opens the Request log at that hour'), /r=logs/.test(page.url()) && /[?&]date=\d{8}/.test(page.url()) && /[?&]t=\d\d(%3A|:)00/.test(page.url()), page.url() + ' ' + barHref);
-		await page.goto(ROOT + '?r=dashboard');
+		await page.goto(ROOT + '?r=dashboard&view=details');
 		await page.click('[data-dash=summary-att]');
 		check(T('summary: the attention part jumps to Needs your attention'), /#dash-attention$/.test(page.url()));
 
 		// ------------------------------------------------------------------------------------------------ the Logs pager
 		// the number of requests of the day (other tests of the same run may have appended some)
 		await page.goto(ROOT + '?r=logs&x=0&n=500');
-		const total = await page.locator('.gp-log-line:not(.gp-log-head)').count();
+		const total = await page.locator(ROWS).count();
 		await page.goto(ROOT + '?r=logs&x=0&n=50');
-		const p1 = await page.evaluate(() => ({ rows: document.querySelectorAll('.gp-log-line:not(.gp-log-head)').length, older: !!document.querySelector('[data-logs=older]'), newer: !!document.querySelector('[data-logs=newer]'), range: (document.querySelector('[data-logs=range]') || { innerText: '' }).innerText,
+		const p1 = await page.evaluate(() => ({ rows: document.querySelectorAll('[data-logs=rows] > tr:not(.g-msgrow)').length, older: !!document.querySelector('[data-logs=older]'), newer: !!document.querySelector('[data-logs=newer]'), range: (document.querySelector('[data-logs=range]') || { innerText: '' }).innerText,
 			first: !!document.querySelector('[data-logs=first]'), last: !!document.querySelector('[data-logs=last]'), size: document.querySelector('[data-logs=size]').value, olderHref: (document.querySelector('[data-logs=older]') || { getAttribute: () => '' }).getAttribute('href') }));
 		check(T('logs pager: 50 rows, First / Last always, Older but no Newer on the newest page, "rows X-Y of ~N in this day"'), p1.rows === 50 && p1.first && p1.last && p1.older && !p1.newer && /rows 1-50 of ~\d+ in this day/.test(p1.range) && p1.size === '50', JSON.stringify(p1));
 		check(T('logs pager: the position is in the link (pos and dir), so the page can be shared'), /[?&]pos=\d+/.test(p1.olderHref) && /dir=back/.test(p1.olderHref), p1.olderHref);
 		await page.click('[data-logs=older]');
 		await page.waitForLoadState('load');
-		const p2 = await page.evaluate(() => ({ rows: document.querySelectorAll('.gp-log-line:not(.gp-log-head)').length, newer: !!document.querySelector('[data-logs=newer]'), url: location.search }));
+		const p2 = await page.evaluate(() => ({ rows: document.querySelectorAll('[data-logs=rows] > tr:not(.g-msgrow)').length, newer: !!document.querySelector('[data-logs=newer]'), url: location.search }));
 		check(T('logs pager: Older shows the rest of the day (' + (total - 50) + ' rows) and a Newer link; the URL keeps the position'), p2.rows === total - 50 && p2.newer && /pos=\d+/.test(p2.url), JSON.stringify(p2));
 		await page.click('[data-logs=newer]');
 		await page.waitForLoadState('load');
-		const p3 = await page.evaluate(() => ({ rows: document.querySelectorAll('.gp-log-line:not(.gp-log-head)').length, newer: !!document.querySelector('[data-logs=newer]') }));
+		const p3 = await page.evaluate(() => ({ rows: document.querySelectorAll('[data-logs=rows] > tr:not(.g-msgrow)').length, newer: !!document.querySelector('[data-logs=newer]') }));
 		check(T('logs pager: Newer returns to the newest rows (no Newer left)'), p3.rows > 0 && !p3.newer, JSON.stringify(p3));
 		await page.goto(ROOT + '?r=logs&x=0&n=50&first=1');
-		const pf = await page.evaluate(() => ({ rows: document.querySelectorAll('.gp-log-line:not(.gp-log-head)').length, older: !!document.querySelector('[data-logs=older]'), newer: !!document.querySelector('[data-logs=newer]') }));
+		const pf = await page.evaluate(() => ({ rows: document.querySelectorAll('[data-logs=rows] > tr:not(.g-msgrow)').length, older: !!document.querySelector('[data-logs=older]'), newer: !!document.querySelector('[data-logs=newer]') }));
 		check(T('logs pager: First of the day has no Older and a Newer link'), pf.rows === 50 && !pf.older && pf.newer, JSON.stringify(pf));
 		await page.goto(ROOT + '?r=logs&x=0&n=100');
-		check(T('logs pager: 100 rows per page shows ' + Math.min(100, total) + ' rows (' + total + ' requests in the day)'), total >= 66 && (await page.locator('.gp-log-line:not(.gp-log-head)').count()) === Math.min(100, total));
+		check(T('logs pager: 100 rows per page shows ' + Math.min(100, total) + ' rows (' + total + ' requests in the day)'), total >= 66 && (await page.locator(ROWS).count()) === Math.min(100, total));
 		const hhmm = await page.evaluate(() => { const d = new Date(Date.now() - 20 * 60 * 1000); const z = (n) => String(n).padStart(2, '0'); return z(d.getHours()) + ':' + z(d.getMinutes()); });
 		await page.goto(ROOT + '?r=logs&x=0&n=50&t=' + encodeURIComponent(hhmm));
-		const pj = await page.evaluate(() => ({ rows: document.querySelectorAll('.gp-log-line:not(.gp-log-head)').length, older: !!document.querySelector('[data-logs=older]'), val: document.querySelector('[data-logs=jump]').value }));
+		const pj = await page.evaluate(() => ({ rows: document.querySelectorAll('[data-logs=rows] > tr:not(.g-msgrow)').length, older: !!document.querySelector('[data-logs=older]'), val: document.querySelector('[data-logs=jump]').value }));
 		check(T('logs pager: jump to a time (' + hhmm + ') opens the page that starts there, with Older and Newer'), pj.rows > 0 && pj.rows <= 50 && pj.older && pj.val === hhmm, JSON.stringify(pj));
 		const ymd = await page.evaluate(() => { const d = new Date(Date.now() - 86400000); const z = (n) => String(n).padStart(2, '0'); return d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()); });
 		await page.goto(ROOT + '?r=logs&x=0&n=50&date=' + ymd);
-		const gz = await page.evaluate(() => ({ rows: document.querySelectorAll('.gp-log-line:not(.gp-log-head)').length, note: !!document.querySelector('[data-logs=gz]'), older: !!document.querySelector('[data-logs=older]'), file: (document.querySelector('.gp-page-meta .gp-mono') || { innerText: '' }).innerText }));
+		const gz = await page.evaluate(() => ({ rows: document.querySelectorAll('[data-logs=rows] > tr:not(.g-msgrow)').length, note: !!document.querySelector('[data-logs=gz]'), older: !!document.querySelector('[data-logs=older]'), file: (document.querySelector('.g-status-day bdi') || { textContent: '' }).textContent }));
 		check(T('logs pager: a compressed day is readable (50 newest rows, a note that jumping is slower, Older)'), gz.rows === 50 && gz.note && gz.older && /\.jsonl\.gz$/.test(gz.file), JSON.stringify(gz));
 
 		// ------------------------------------------------------------------------------------------------ operator labelling and User-Agent rules (administrator)
 		await page.goto(ROOT + '?r=logs&x=0&n=100');
-		await openLogDetails(page, 100);
-		const adm = await page.evaluate(() => ({ labels: document.querySelectorAll('[data-label-form]').length, ua: document.querySelectorAll('[data-ua-actions]').length, uaBlock: document.querySelectorAll('a[data-ua-action=block]').length, uaChal: document.querySelectorAll('a[data-ua-action=challenge]').length }));
-		check(T('logs: the request details of the administrator have "Label as bot / human" for the address and the device and "Block / Challenge this User-Agent"'), adm.labels > 0 && adm.ua > 0 && adm.uaBlock > 0 && adm.uaChal > 0, JSON.stringify(adm));
+		const adm = await rowPanels(page);
+		check(T('logs: the request details of the administrator have "Label as bot / human" for the address and the device and "Block / Challenge this User-Agent"'), adm.rows > 0 && adm.labelIp > 0 && adm.labelDev > 0 && adm.ua > 0 && adm.uaBlock > 0 && adm.uaChal > 0, JSON.stringify(adm));
+		await openRow(page, adm.devKey);
+		const one = await page.evaluate(() => { const d = document.getElementById('g-dw'); return { labels: d.querySelectorAll('[data-label-form] button[name=label]').length, block: d.querySelectorAll('a[data-ua-action=block]').length, chal: d.querySelectorAll('a[data-ua-action=challenge]').length, over: document.documentElement.scrollWidth - innerWidth }; });
+		check(T('logs: ...and the panel opened from a row shows them (label buttons for both identities, the two User-Agent actions)'), one.labels >= 4 && one.block === 1 && one.chal === 1 && one.over <= 1, JSON.stringify(one));
 		await page.goto(ROOT + '?r=live&minutes=60');
 		await page.waitForSelector('#live-rows > *', { timeout: 8000 }).catch(() => {});
-		await page.locator('#live-rows > *').first().click().catch(() => {});
+		let lvErr = '';
+		await page.locator('#live-rows > *').first().click({ timeout: 10000 }).catch((e) => { lvErr = e.message.split('\n').slice(0, 14).join(' / '); });
 		await page.waitForTimeout(300);
 		const lvd = await page.evaluate(() => ({ labels: document.querySelectorAll('#live-drawer [data-label-form], [data-label-form]').length, ua: document.querySelectorAll('[data-ua-action=block]').length + document.querySelectorAll('[data-ua-action=challenge]').length }));
-		check(T('live: the details drawer has the label buttons and the User-Agent actions'), lvd.labels > 0 && lvd.ua === 2, JSON.stringify(lvd));
+		check(T('live: the details drawer has the label buttons and the User-Agent actions'), lvd.labels > 0 && lvd.ua === 2, JSON.stringify(lvd) + ' ' + lvErr);
 		// Identity: label, see it, remove it
 		await page.goto(ROOT + '?r=identity&id=203.0.113.5');
 		check(T('identity: no label yet, "Label as bot" and "Label as human" offered'), (await page.locator('#id-label').innerText()).includes('no label') && (await page.locator('#id-label button[value=bot]').count()) === 1 && (await page.locator('#id-label button[value=human]').count()) === 1);
@@ -267,8 +301,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		check(T('identity: "Remove label" takes it out again'), /no label/.test(await page.locator('#id-label').innerText()));
 		// a User-Agent rule: prefilled form, preview, refusals
 		await page.goto(ROOT + '?r=logs&x=0&n=100');
-		await openLogDetails(page, 100);
-		const curlHref = await page.locator('a[data-ua-action=block][href*="curl"]').first().getAttribute('href');
+		const curlHref = (await rowPanels(page)).curl;
 		await page.goto(BASE.replace(/\/$/, '') + '/' + (PANEL || '/panel').replace(/^\/|\/$/g, '') + '/' + curlHref.replace(/&amp;/g, '&'));
 		const uf = await page.evaluate(() => ({ token: document.querySelector('textarea[name=ua_values]').value.trim(), mode: (document.querySelector('input[name=mode]:checked') || { value: '' }).value, action: (document.querySelector('input[name=action]:checked') || { value: '' }).value, type: document.querySelector('[name=ua_type]') ? document.querySelector('[name=ua_type]').value : '', flag: !!document.querySelector('input[name=ua_token]') }));
 		check(T('UA rule: the form opens with the token "curl" from the User-Agent, "contains", action Block, mode Monitor'), uf.token === 'curl' && uf.mode === 'monitor' && uf.action === 'block' && uf.flag && (uf.type === '' || uf.type === 'contains'), JSON.stringify(uf));
@@ -307,7 +340,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		if (SHOTS) { await page.screenshot({ path: SHOTS + '/' + v.name + '-iplists.png', fullPage: false }); }
 		for (const scheme of ['light', 'dark']) {
 			await page.emulateMedia({ colorScheme: scheme });
-			for (const p of ['logs&x=0', 'iplists&edit=hosting-ranges', 'dashboard']) {
+			for (const p of ['logs&x=0', 'iplists&edit=hosting-ranges', 'dashboard', 'dashboard&view=details']) {
 				await page.goto(ROOT + '?r=' + p);
 				const o = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 				check(T(p.split('&')[0] + ' (' + scheme + '): no horizontal scroll'), o <= 1, 'overflow ' + o);
@@ -402,8 +435,8 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			check(T('IP lists: a new list refused for an empty name keeps the pasted entries in the box (F-4)'), /not saved|check the fields/i.test(f4.main) && /198\.18\.0\.0\/24/.test(f4.box) && /198\.18\.1\.5/.test(f4.box), JSON.stringify(f4.box));
 			if (SHOTS) { await page.screenshot({ path: SHOTS + '/p0-iplists-kept.png' }); }
 			// FL-1 / FL-2: Export CSV and Share link reproduce the page on screen (size, position, jump, exclusions).
-			// 2026.11.57: the table shows a readable path; the raw one (as logged and exported) is its title when the two differ.
-			const pathsOnPage = () => page.evaluate(() => Array.prototype.map.call(document.querySelectorAll('.gp-log-line:not(.gp-log-head) .gp-log-path'), (e) => e.title || e.textContent).sort());
+			// The Page column shows a readable path; the raw request (as logged and exported) is the cell's title: method, then path and query.
+			const pathsOnPage = () => page.evaluate((sel) => Array.from(document.querySelectorAll(sel)).map((tr) => { const t = tr.children[5].getAttribute('title'); return t.slice(t.indexOf(' ') + 1).split('?')[0]; }).sort(), ROWS);
 			const csvPaths = async (href) => {
 				const res = await page.request.get(new URL(href, ROOT).toString());
 				const lines = (await res.text()).replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l !== '');
@@ -412,7 +445,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			};
 			const cases = ['logs&x=0&n=100', 'logs&x=0&first=1', 'logs&x=0&n=50'];
 			await page.goto(ROOT + '?r=logs&x=0&n=50');
-			const tJump = ((await page.locator('.gp-log-line:not(.gp-log-head) .gp-log-time').nth(20).innerText()) || '').trim().slice(0, 5);
+			const tJump = ((await page.locator(ROWS + ' time').nth(20).textContent()) || '').trim().slice(0, 5);
 			if (/^\d\d:\d\d$/.test(tJump)) { cases.push('logs&x=0&t=' + tJump); }
 			for (const c of cases) {
 				await page.goto(ROOT + '?r=' + c);
@@ -434,7 +467,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		// ------------------------------------------------------------------------------------------------ 2026.11.50 (P1)
 		if (v.phone) {
 			// RA-6: Tab through the Settings form on a phone: the focused control is never hidden behind the sticky Save bar or the fixed
-			// header (WCAG 2.4.11). 2026.12.17 (Metis redo): there is no bottom bar any more; the check still looks for one, so it fails if one returns.
+			// header (WCAG 2.4.11). 2026.12.22: a phone has a bottom bar again; a focused control must not be behind it either.
 			await page.goto(ROOT + '?r=settings#set-analyzer');
 			await page.focus('[data-tabs=set] > [data-tabselect]');
 			const hiddenStops = [];
@@ -442,10 +475,10 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				await page.keyboard.press('Tab');
 				const f = await page.evaluate(() => {
 					const e = document.activeElement; if (!e || e === document.body || !e.closest('main')) { return null; }
-					const r = e.getBoundingClientRect(), nav = document.querySelector('.gp-bottomnav'), bar = document.querySelector('.gp-savebar');
-					const navTop = nav ? nav.getBoundingClientRect().top : window.innerHeight;
+					const r = e.getBoundingClientRect(), nav = document.querySelector('.g-bnav'), bar = document.querySelector('.gp-savebar');
+					const navTop = nav && getComputedStyle(nav).display !== 'none' ? nav.getBoundingClientRect().top : window.innerHeight;
 					const inBar = bar && bar.contains(e); const barTop = bar && !inBar ? bar.getBoundingClientRect().top : navTop;
-					const topbar = document.querySelector('.gp-topbar'); const tb = topbar ? topbar.getBoundingClientRect().bottom : 0;
+					const topbar = document.querySelector('.g-top'); const tb = topbar ? topbar.getBoundingClientRect().bottom : 0;
 					return { n: e.name || e.id || e.tagName, hidden: r.top >= Math.min(navTop, barTop) - 1 || r.bottom <= tb + 1 };
 				});
 				if (f && f.hidden) { hiddenStops.push(f.n); }
@@ -459,14 +492,14 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			await page.keyboard.press('Enter');
 			const afterSkip = await page.evaluate(() => (document.activeElement || {}).id || '');
 			check(T('the first Tab stop is "Skip to content", visible while focused, and it moves focus to the main content (RA-7)'), /gp-skip/.test(skip.cls) && skip.href === '#main' && skip.visible && afterSkip === 'main', JSON.stringify([skip, afterSkip]));
-			// NAV-1: the Never-check list item is the highlighted one while its Settings section is open
+			// NAV-1: the Never-check list tab is the highlighted one while its Settings section is open
 			await page.goto(ROOT + '?r=settings#set-paths');
-			const nav1 = async () => page.evaluate(() => ({ ex: document.querySelector('[data-nav=exempt]').classList.contains('gp-nav-active'), st: document.querySelector('[data-nav=settings]').classList.contains('gp-nav-active'),
-				cur: (document.querySelector('.gp-sidenav [aria-current=page]') || {}).getAttribute ? document.querySelector('.gp-sidenav [aria-current=page]').getAttribute('data-nav') : '' }));
+			const nav1 = async () => page.evaluate(() => { const a = (k) => document.querySelector('[data-shell=subtabs] a[data-nav=' + k + ']').getAttribute('aria-current') === 'page';
+				return { ex: a('exempt'), st: a('settings'), cur: Array.from(document.querySelectorAll('[data-shell=subtabs] [aria-current=page]')).map((x) => x.getAttribute('data-nav')).join(','), side: (document.querySelector('#gp-sidebar [aria-current=page]') || { getAttribute: () => '' }).getAttribute('data-nav') }; });
 			const n1 = await nav1();
 			await page.click('[data-tabs=set] [role=tab][data-tab=enforce]');
 			const n2 = await nav1();
-			check(T('Never-check list is the highlighted menu item on #set-paths, Settings on any other section (NAV-1)'), n1.ex && !n1.st && n1.cur === 'exempt' && !n2.ex && n2.st && n2.cur === 'settings', JSON.stringify([n1, n2]));
+			check(T('Never-check list is the highlighted tab under Settings on #set-paths, Settings on any other section (NAV-1)'), n1.ex && !n1.st && n1.cur === 'exempt' && !n2.ex && n2.st && n2.cur === 'settings' && n1.side === 'settings' && n2.side === 'settings', JSON.stringify([n1, n2]));
 			// NAV-2: a link to a field inside a closed section opens that section and shows the field
 			await page.goto(ROOT + '?r=settings&nav2=1#f-challenge-observe_tokens');
 			await page.waitForTimeout(200);
@@ -476,7 +509,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			// NAV-11: an unknown page is a 404 inside the layout
 			const r404 = await page.goto(ROOT + '?r=no-such-page');
 			// 2026.12.17 (Metis redo): the 404 page is the Metis error page: no sidebar, the code, a Dashboard button and links to the pages this role may open.
-			const p404 = await page.evaluate(() => ({ h1: (document.querySelector('main h1') || {}).innerText, menu: !!document.querySelector('.gp-sidenav'), btn: !!document.querySelector('main a.gp-btn-primary[href="index.php?r=dashboard"]'),
+			const p404 = await page.evaluate(() => ({ h1: (document.querySelector('main h1') || {}).innerText, menu: !!document.querySelector('.g-side'), btn: !!document.querySelector('main a.gp-btn-primary[href="index.php?r=dashboard"]'),
 				links: document.querySelectorAll('main [data-error-link]').length, code: (document.querySelector('.error-code') || {}).textContent }));
 			check(T('an unknown page answers 404 with the Metis error page "Page not found", a way back to the dashboard and links to other pages (NAV-11)'), r404 && r404.status() === 404 && p404.h1 === 'Page not found' && !p404.menu && p404.btn && p404.links >= 3 && /404/.test(p404.code || ''), JSON.stringify([r404 && r404.status(), p404]));
 			// F-2: the guard secret is the placeholder here, so the three enforce switches are disabled with the reason next to them
@@ -654,54 +687,55 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 
 		// ------------------------------------------------------------------------------------------------ P3: the filter bar
 		{ // its own block: the names below do not clash with the checks above
+		// 2026.12.22: the filters are a panel inside the list, opened by the toolbar's Filters button (a <details> without JavaScript).
 		await page.goto(ROOT + '?r=logs');
 		const fb = await page.evaluate(() => {
-			const f = document.querySelector('form[data-fbar]');
-			const vis = (e) => !!e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().height > 0;
-			const list = document.querySelector('.gp-log-list, [data-logs="nav-top"]');
-			return { h: Math.round(f.getBoundingClientRect().height), openVis: vis(f.querySelector('[data-fbar-open]')), quickVis: vis(f.querySelector('[data-fbar="quick"]')),
-				moreOpen: f.querySelector('details[data-fbar="more"]').open, listTop: list ? Math.round(list.getBoundingClientRect().top + window.scrollY) : -1,
-				tools: vis(f.querySelector('[data-logs="share"]')) && vis(f.querySelector('[data-logs="export"]')) };
+			const vis = (e) => !!e && e.checkVisibility() && e.getClientRects().length > 0;
+			const row = Array.from(document.querySelectorAll('[data-logs=rows] > tr, a.g-prow')).find(vis);
+			return { bar: Math.round(document.querySelector('.g-tools').getBoundingClientRect().height), open: document.getElementById('tr-filters').open,
+				button: vis(document.querySelector('[data-tr="filters-open"]')), fields: vis(document.getElementById('flt-act')), exp: vis(document.querySelector('[data-logs="export"]')),
+				rowTop: row ? Math.round(row.getBoundingClientRect().top + window.scrollY) : -1 };
 		});
+		check(T('P3 TB-3 / UX-11: the filters are folded behind one "Filters" button, Export stays on the page, the toolbar is short and the rows start high (the form was 1,711 px tall on a phone; the first row at y≈860 on a desktop)'),
+			fb.button && !fb.open && !fb.fields && fb.exp && fb.bar < 260 && fb.rowTop > 0 && fb.rowTop < (v.phone ? v.height : 760), JSON.stringify(fb));
+		await page.click('[data-tr="filters-open"]');
+		const inView = () => page.evaluate(() => { const nav = document.querySelector('.g-bnav'); const bottom = nav && getComputedStyle(nav).display !== 'none' ? nav.getBoundingClientRect().top : window.innerHeight;
+			const one = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= bottom + 1; };
+			return { apply: one('#tr-filters [data-fbar-apply]'), clear: one('#tr-filters [data-fbar-clear]') }; });
+		const dr = await page.evaluate(() => ({ open: document.getElementById('tr-filters').open, exp: document.querySelector('[data-tr="filters-open"]').getAttribute('aria-expanded'),
+			share: document.querySelector('#tr-filters [data-logs="share"]').getClientRects().length > 0, over: document.documentElement.scrollWidth - innerWidth }));
 		if (v.phone) {
-			check(T('P3 TB-3: on a phone the Request log filters fold into one "Filters (N)" button; Export and Share stay on the page (the form was 1,711 px tall)'),
-				fb.openVis && !fb.quickVis && fb.tools && fb.h < 260, JSON.stringify(fb));
-			await page.click('[data-fbar-open]');
-			const dr = await page.evaluate(() => {
-				const s = document.querySelector('[data-fbar-sheet]'), a = document.querySelector('[data-fbar-apply]').getBoundingClientRect(), c = document.querySelector('[data-fbar-reset]').getBoundingClientRect();
-				return { open: s.classList.contains('is-open'), role: s.getAttribute('role'), applyIn: a.top >= 0 && a.bottom <= window.innerHeight, clearIn: c.top >= 0 && c.bottom <= window.innerHeight,
-					focus: document.activeElement && document.activeElement.hasAttribute('data-fbar-close'), locked: document.documentElement.classList.contains('gp-fbar-locked') };
-			});
-			await page.evaluate(() => { const d = document.querySelector('details[data-fbar="more"]'); d.open = true; const b = document.querySelector('.gp-fbar-body'); b.scrollTop = b.scrollHeight; });
-			const dr2 = await page.evaluate(() => { const a = document.querySelector('[data-fbar-apply]').getBoundingClientRect(); return a.top >= 0 && a.bottom <= window.innerHeight; });
-			check(T('P3 TB-3 / UX-11: the drawer opens as a dialog (focus on Close), and Apply and Clear stay on screen with More filters open and scrolled to the end'),
-				dr.open && dr.role === 'dialog' && dr.applyIn && dr.clearIn && dr.focus && dr.locked && dr2, JSON.stringify([dr, dr2]));
-			if (SHOTS) { await page.screenshot({ path: SHOTS + '/p3-logs-drawer-' + v.name + '.png' }); }
-			await page.keyboard.press('Escape');
-			const esc = await page.evaluate(() => ({ open: document.querySelector('[data-fbar-sheet]').classList.contains('is-open'), focus: document.activeElement && document.activeElement.hasAttribute('data-fbar-open') }));
-			check(T('P3: Esc closes the drawer and gives the focus back to "Filters"'), !esc.open && esc.focus, JSON.stringify(esc));
-			await page.click('[data-fbar-open]');
-			await page.selectOption('#flt-act', 'challenge');
-			await Promise.all([page.waitForNavigation(), page.click('[data-fbar-apply]')]);
-			const ap = await page.evaluate(() => ({ url: location.search, chip: !!document.querySelector('.gp-chip[data-chip="act"]'), n: (document.querySelector('[data-fbar="n"]') || {}).textContent, open: document.querySelector('[data-fbar-sheet]').classList.contains('is-open') }));
-			check(T('P3: Apply in the drawer filters (act=challenge in the URL), the chip shows, the button counts 1, the drawer is closed'), /act=challenge/.test(ap.url) && ap.chip && ap.n === '1' && !ap.open, JSON.stringify(ap));
-		} else {
-			check(T('P3 UX-11: on the desktop the quick fields and the tools show, More filters is closed, and the rows start much higher (first row was at y≈860)'),
-				!fb.openVis && fb.quickVis && !fb.moreOpen && fb.tools && fb.listTop > 0 && fb.listTop < 760, JSON.stringify(fb));
+			// scrolled to the first field and to the middle of the long form: Apply and Clear stay on screen
+			await page.locator('#flt-act').scrollIntoViewIfNeeded();
+			const a1 = await inView();
+			await page.evaluate(() => { const f = document.getElementById('fbar-logs'); window.scrollTo(0, f.getBoundingClientRect().top + window.scrollY + f.offsetHeight / 3); });
+			const a2 = await inView();
+			check(T('P3 TB-3 / UX-11: Apply and Clear stay on screen in the long phone form'), a1.apply && a1.clear && a2.apply && a2.clear, JSON.stringify([a1, a2]));
 		}
+		check(T('P3: the Filters button opens the panel (aria-expanded), with the Share link, without sideways scroll'), dr.open && dr.exp === 'true' && dr.share && dr.over <= 1, JSON.stringify(dr));
+		if (SHOTS) { await page.screenshot({ path: SHOTS + '/p3-logs-filters-' + v.name + '.png' }); }
+		await page.focus('#flt-act');
+		await page.keyboard.press('Escape');
+		const esc = await page.evaluate(() => ({ open: document.getElementById('tr-filters').open, focus: document.activeElement && document.activeElement.matches('[data-tr="filters-open"]') }));
+		check(T('P3: Esc closes the panel and gives the focus back to "Filters"'), !esc.open && esc.focus, JSON.stringify(esc));
+		await page.click('[data-tr="filters-open"]');
+		await page.selectOption('#flt-act', 'challenge');
+		await Promise.all([page.waitForNavigation(), page.click('#tr-filters [data-fbar-apply]')]);
+		const ap = await page.evaluate(() => ({ url: location.search, chip: !!document.querySelector('.gp-chip[data-chip="act"]'), n: (document.querySelector('[data-fbar="n"]') || {}).textContent, open: document.getElementById('tr-filters').open }));
+		check(T('P3: Apply in the panel filters (act=challenge in the URL), the chip shows, the button counts 1, the panel is closed'), /act=challenge/.test(ap.url) && ap.chip && ap.n === '1' && !ap.open, JSON.stringify(ap));
 		await page.goto(ROOT + '?r=logs&act=ALLOW&esc_min=10&sc_max=90');
 		const ch = await page.evaluate(() => ({ chips: Array.prototype.map.call(document.querySelectorAll('.gp-chip'), (c) => c.getAttribute('data-chip') + ':' + c.textContent.replace(/\s+/g, ' ').trim()),
 			clear: (document.querySelector('[data-fbar-clear]') || {}).getAttribute ? document.querySelector('[data-fbar-clear]').getAttribute('href') : null,
-			moreOpen: document.querySelector('details[data-fbar="more"]').open, esc: (document.querySelector('input[name=esc_min]') || {}).value }));
-		check(T('P3 FL-3 / FL-11: chips for act (in small letters: ALLOW reads allow), the effective score ≥ 10 and the base score ≤ 90, and Clear all; More filters opens for the ranges'),
-			ch.chips.length === 3 && /^act:Action is allow/.test(ch.chips[0]) && /esc_min:.*≥ 10/.test(ch.chips[1]) && /sc_max:.*≤ 90/.test(ch.chips[2]) && ch.clear === 'index.php?r=logs' && ch.moreOpen && ch.esc === '10', JSON.stringify(ch));
+			esc: (document.querySelector('#tr-filters input[name=esc_min]') || {}).value, sc: (document.querySelector('#tr-filters input[name=sc_max]') || {}).value }));
+		check(T('P3 FL-3 / FL-11: chips for act (in small letters: ALLOW reads allow), the effective score ≥ 10 and the base score ≤ 90, and Clear all; the panel holds the ranges'),
+			ch.chips.length === 3 && /^act:Action is allow/.test(ch.chips[0]) && /esc_min:.*≥ 10/.test(ch.chips[1]) && /sc_max:.*≤ 90/.test(ch.chips[2]) && ch.clear === 'index.php?r=logs' && ch.esc === '10' && ch.sc === '90', JSON.stringify(ch));
 		await Promise.all([page.waitForNavigation(), page.click('.gp-chip[data-chip="esc_min"] .gp-chip-x')]);
 		const rm = await page.evaluate(() => location.search);
 		check(T('P3: removing one chip keeps the others'), !/esc_min/.test(rm) && /act=allow/.test(rm) && /sc_max=90/.test(rm), rm);
 		if (!v.phone) {
 			// The country pick list has a search box.
 			await page.goto(ROOT + '?r=logs');
-			await page.evaluate(() => { document.querySelector('details[data-fbar="more"]').open = true; });
+			await page.click('[data-tr="filters-open"]');
 			await page.click('[data-fbar-key="cc"] [data-gp-ms-toggle]');
 			await page.fill('[data-fbar-key="cc"] [data-gp-ms-search]', 'germ');
 			const cs = await page.evaluate(() => Array.prototype.filter.call(document.querySelectorAll('[data-fbar-key="cc"] .gp-ms-opt'), (o) => !o.hidden).map((o) => o.textContent.trim()));
@@ -748,7 +782,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				await fp.goto(ROOT + '?r=login'); await fp.fill('input[name=username]', OPUSER); await fp.fill('input[name=password]', OPPASS);
 				await Promise.all([fp.waitForNavigation(), fp.click('form button[type=submit]')]);
 				await fp.goto(ROOT + '?r=logs&act=403&path=%2Fwp');
-				await fp.evaluate(() => { document.getElementById('sf-logs').open = true; });
+				await fp.evaluate(() => { document.getElementById('tr-filters').open = true; document.getElementById('sf-logs').open = true; });
 				await fp.fill('#sf-name-logs', 'P3 blocked wp');
 				await Promise.all([fp.waitForNavigation(), fp.click('#sf-logs .gp-sf-save button[type=submit]')]);
 				const s1 = await fp.evaluate(() => ({ url: location.search, items: Array.prototype.map.call(document.querySelectorAll('#sf-logs [data-sf-load]'), (a) => [a.textContent, a.getAttribute('href')]), msg: (document.querySelector('[data-gp-msg]') || {}).textContent || '' }));
@@ -756,15 +790,15 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				check(T('P3 saved filters (operator): Save keeps the page and its filter, says so, and lists a link with the same filter'),
 					/act=403/.test(s1.url) && !!it && /r=logs&act=403&path=%2Fwp/.test(it[1]) && /Saved filter/.test(s1.msg), JSON.stringify(s1));
 				await fp.goto(ROOT + '?r=logs');
-				await fp.evaluate(() => { document.getElementById('sf-logs').open = true; });
+				await fp.evaluate(() => { document.getElementById('tr-filters').open = true; document.getElementById('sf-logs').open = true; });
 				await Promise.all([fp.waitForNavigation(), fp.click('#sf-logs [data-sf-load]:text("P3 blocked wp")')]);
 				const s2 = await fp.evaluate(() => location.search);
-				await fp.evaluate(() => { document.getElementById('sf-logs').open = true; });
+				await fp.evaluate(() => { document.getElementById('tr-filters').open = true; document.getElementById('sf-logs').open = true; });
 				const row = '#sf-logs .gp-sf-item:has([data-sf-load]:text("P3 blocked wp"))';
 				await fp.fill(row + ' .gp-sf-rename input[name=name]', 'P3 renamed');
 				await Promise.all([fp.waitForNavigation(), fp.click(row + ' .gp-sf-rename button[type=submit]')]);
 				const s3 = await fp.evaluate(() => Array.prototype.map.call(document.querySelectorAll('#sf-logs [data-sf-load]'), (a) => a.textContent));
-				await fp.evaluate(() => { document.getElementById('sf-logs').open = true; });
+				await fp.evaluate(() => { document.getElementById('tr-filters').open = true; document.getElementById('sf-logs').open = true; });
 				await Promise.all([fp.waitForNavigation(), fp.click('#sf-logs .gp-sf-item:has([data-sf-load]:text("P3 renamed")) .gp-sf-del button[type=submit]')]);
 				const s4 = await fp.evaluate(() => Array.prototype.map.call(document.querySelectorAll('#sf-logs [data-sf-load]'), (a) => a.textContent));
 				check(T('P3 saved filters (operator): load opens the filter, Rename and Delete work'), /act=403/.test(s2) && /path=%2Fwp/.test(s2) && s3.indexOf('P3 renamed') >= 0 && s3.indexOf('P3 blocked wp') < 0 && s4.indexOf('P3 renamed') < 0, JSON.stringify([s2, s3, s4]));
@@ -776,31 +810,38 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		}
 		} // P3
 		{ // ------------------------------------------------------------------------------------------------ P4 (2026.11.54): tables and dashboard
-		// D5 / PF-2 / TB-4: the Request log sends no detail panel; the one Details button per row fetches it once, then only toggles.
+		// D5 / PF-2 / TB-4: the Request log sends no detail panel; a row's link fetches its own once and opens it beside the list.
 		const frags = [];
 		const onReq = (r) => { if (/[?&]frag=1/.test(r.url())) { frags.push(r.url()); } };
 		page.on('request', onReq);
 		await page.goto(ROOT + '?r=logs&x=0&n=50');
-		const d0 = await page.evaluate(() => ({ secs: document.querySelectorAll('.gp-log-sec').length, btns: document.querySelectorAll('button[data-log-detail]').length,
-			rows: document.querySelectorAll('.gp-log[role=rowgroup]').length, links: document.querySelectorAll('a[data-log-detail]').length, table: !!document.querySelector('[role=table][aria-rowcount]') }));
-		check(T('P4 D5 / TB-4 / TB-5: the Request log page has no detail panel in it, one Details button per row (the links became buttons) and table roles'),
-			d0.secs === 0 && d0.btns === d0.rows && d0.rows > 0 && d0.links === 0 && d0.table, JSON.stringify(d0));
-		const b1 = page.locator('button[data-log-detail]').first();
-		await b1.click();
-		const pid = await b1.getAttribute('aria-controls');
-		await page.waitForFunction((id) => { const r = document.getElementById(id); return r && !r.hasAttribute('aria-busy') && r.querySelector('.gp-log-sec'); }, pid, { timeout: 8000 }).catch(() => {});
-		const d1 = await page.evaluate((id) => { const r = document.getElementById(id); return { open: !r.hidden, exp: document.querySelector('[aria-controls="' + id + '"]').getAttribute('aria-expanded'),
-			secs: r.querySelectorAll('.gp-log-sec').length, lookup: !!r.querySelector('[data-logs=lookup]'), over: document.documentElement.scrollWidth - innerWidth }; }, pid);
-		check(T('P4 D5: Details loads the panel in place (sections, Look up a visitor), aria-expanded true, no horizontal scroll'), d1.open && d1.exp === 'true' && d1.secs >= 4 && d1.lookup && d1.over <= 1, JSON.stringify(d1));
-		await b1.click(); await b1.click();
-		const d2 = await page.evaluate((id) => !document.getElementById(id).hidden, pid);
+		const d0 = await page.evaluate(() => ({ secs: document.querySelectorAll('[data-logs=all-fields], .g-dw-body').length, empty: document.getElementById('g-dw').innerHTML.trim() === '', hidden: document.getElementById('g-dw').hidden,
+			rows: document.querySelectorAll('[data-logs=rows] > tr[data-row]').length, links: document.querySelectorAll('[data-logs=rows] > tr[data-row] a[data-open]').length,
+			table: document.querySelectorAll('table[data-logs=table] > thead th[scope=col]').length }));
+		check(T('P4 D5 / TB-4 / TB-5: the Request log page has no detail panel in it, one link per row that opens it, and a real table with column headers'),
+			d0.secs === 0 && d0.empty && d0.hidden && d0.links === d0.rows && d0.rows > 0 && d0.table >= 6, JSON.stringify(d0));
+		const key = await page.getAttribute('[data-logs=rows] > tr[data-row]', 'data-key');
+		await openRow(page, key);
+		const d1 = await page.evaluate(() => { const r = document.getElementById('g-dw'); return { open: !r.hidden, role: r.getAttribute('role'), modal: r.getAttribute('aria-modal'), focusIn: r.contains(document.activeElement),
+			secs: r.querySelectorAll('.g-dw-body h3').length, all: !!r.querySelector('[data-logs=all-fields]'), lookup: !!r.querySelector('[data-logs=lookup]'), over: document.documentElement.scrollWidth - innerWidth }; });
+		check(T('P4 D5: the row opens the panel in place (a dialog with the focus in it: sections, all fields, Look up a visitor), no horizontal scroll'), d1.open && d1.role === 'dialog' && d1.modal === 'true' && d1.focusIn && d1.secs >= 2 && d1.all && d1.lookup && d1.over <= 1, JSON.stringify(d1));
+		// F-18 for this panel: nothing (the top bar, the bottom bar) lies over its Close button
+		const cbt = await page.evaluate(() => { const b = document.querySelector('#g-dw [data-close]'), r = b.getBoundingClientRect(); const pts = [[r.left + 3, r.top + 3], [r.right - 3, r.top + 3], [(r.left + r.right) / 2, (r.top + r.bottom) / 2], [r.left + 3, r.bottom - 3]];
+			return pts.map((p) => { const e = document.elementFromPoint(p[0], p[1]); return e && (e === b || b.contains(e)) ? 'ok' : (e ? e.tagName + '.' + e.getAttribute('class') : 'none'); }); });
+		check(T('F-18 Request log: the panel\'s Close button is not covered'), cbt.every((x) => x === 'ok'), JSON.stringify(cbt));
+		await page.keyboard.press('Escape');
+		const d3 = await page.evaluate((k) => ({ closed: document.getElementById('g-dw').hidden, back: !!(document.activeElement && document.activeElement.closest('[data-key="' + k + '"]')) }), key);
+		check(T('P4: Esc closes the panel and the focus returns to the row\'s link'), d3.closed && d3.back, JSON.stringify(d3));
+		await openRow(page, key);
+		const d2 = await page.evaluate(() => !document.getElementById('g-dw').hidden && !!document.querySelector('#g-dw .g-dw-body'));
 		check(T('P4 D5: closing and opening again does not fetch it again (one request for the row)'), d2 && frags.length === 1, JSON.stringify(frags));
+		await page.click('#g-dw [data-close]');
 		page.off('request', onReq);
 		const nojs = await page.request.get(ROOT + '?r=logs&x=0&n=50');
-		const href = (/href="([^"]*rid=[^"]*)" data-log-detail/.exec(await nojs.text()) || [])[1] || '';
+		const href = (/href="([^"]*rid=[^"]*)" data-open/.exec(await nojs.text()) || [])[1] || '';
 		const rp = await page.request.get(ROOT.replace(/index\.php$/, '') + href.replace(/&amp;/g, '&'));
 		const rph = await rp.text();
-		check(T('P4 D5: without JavaScript the same link opens the row on a page of its own (breadcrumb back to the Request log)'), rp.status() === 200 && /data-logs="detail-page"/.test(rph) && /gp-log-sec/.test(rph), href);
+		check(T('P4 D5: without JavaScript the same link opens the row on a page of its own (with a way back to the Request log)'), rp.status() === 200 && /data-logs="detail-page"/.test(rph) && /g-dw-body/.test(rph) && /href="[^"]*r=logs[^"]*" data-close/.test(rph), href);
 		const bad = await page.request.get(ROOT + '?r=logs&row=1&rid=nope&frag=1');
 		check(T('P4 D5: a row that is not there answers 404 with a short note'), bad.status() === 404 && /detail-missing/.test(await bad.text()));
 		// RA-12 / RA-13: Live rows have a Details button; on a phone the drawer is a modal.
@@ -862,16 +903,15 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		check(T('P4 TB-7: the Users table is a table at every width (header row shown, no column names stacked into cells); ' + (v.phone ? 'on a phone it scrolls inside its card, the page does not' : 'on a wide screen it fits')),
 			cards.over <= 1 && cards.thead && (cards.label === 'none' || cards.label === 'normal' || cards.label === '') && /auto|scroll/.test(cards.wrapX) && cards.wrapR <= cards.vw, JSON.stringify(cards));
 		// PF-3 / UX-16: the 7-day chart is drawn when its tab opens; a Redis alert link opens Details at the card.
-		await page.goto(ROOT + '?r=dashboard');
+		await page.goto(ROOT + '?r=dashboard&view=details');
 		const t0 = await page.locator('#panel-dmain-d7 svg').count();
 		await page.click('#tab-dmain-d7'); await page.waitForTimeout(150);
 		check(T('P4 PF-3: the 7-day chart is not in the page until its tab opens, then it is drawn and shown'), t0 === 0 && (await page.locator('#panel-dmain-d7 svg').isVisible()));
-		await page.goto(ROOT + '?r=dashboard#dash-sys-redis'); await page.waitForTimeout(200);
+		await page.goto(ROOT + '?r=dashboard&view=details#dash-sys-redis'); await page.waitForTimeout(200);
 		check(T('P4 UX-16: a link to a card inside the collapsed Details opens it there'), await page.evaluate(() => document.getElementById('dash-details').open));
 		} // P4
 		{ // ---------------------------------------------------------------------------------- Round 8 P5 (2026.11.55)
-		// 2026.12.17 (Metis redo): the trail is in the header's breadcrumb (after the menu group); on a phone the header has no room and the
-		// same trail is drawn above the title (nav.gp-crumbs.gp-crumbs-phone). Read the one that is shown.
+		// 2026.12.22: the header has no breadcrumb any more; the trail is drawn above the title on every width (nav.gp-crumbs).
 		const head = () => page.evaluate(() => {
 			const shown = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
 			const hc = document.querySelector('ol[data-header-crumb]'), pc = document.querySelector('main nav.gp-crumbs');
@@ -886,7 +926,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		await page.goto(ROOT + '?r=iplists&list=hosting-ranges');
 		const n4 = await head();
 		check(T('P5 NAV-4: ?list= opens the Entries tab, the breadcrumb is "IP lists > Entries of Hosting ranges", one h1, no sideways scroll'),
-			n4.tab === 'tab-ipl-entries' && n4.crumbs[0] === 'a:IP lists' && n4.cur === 'Entries of Hosting ranges' && n4.h1.length === 1 && n4.over <= 1 && !n4.both && n4.where === (v.phone ? 'page' : 'header'), JSON.stringify(n4));
+			n4.tab === 'tab-ipl-entries' && n4.crumbs[0] === 'a:IP lists' && n4.cur === 'Entries of Hosting ranges' && n4.h1.length === 1 && n4.over <= 1 && !n4.both && n4.where === 'page', JSON.stringify(n4));
 		await page.goto(ROOT + '?r=iplists&edit=hosting-ranges');
 		const n4e = await head();
 		check(T('P5 NAV-4: ?edit= opens the editor tab with the list named in the breadcrumb'), n4e.tab === 'tab-ipl-editor' && n4e.crumbs[0] === 'a:IP lists' && /Hosting ranges/.test(n4e.cur), JSON.stringify(n4e));
@@ -1043,35 +1083,27 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			check(T('Live script: urlShow() decodes the self-test vectors exactly as gp_url_show() does in PHP'), js.length === 0, js.join(' | '));
 		}
 		if (SHOTS) { await page.screenshot({ path: SHOTS + '/p7-live-' + pv.w + '-' + pv.s + '.png' }); }
-		// the Request log: the same column, the same readable text, the same grid
+		// the Request log: the Page column holds the route and the query as readable text (2026.12.22: there is no column of its own), a table
 		await page.goto(ROOT + '?r=logs&ip=198.51.100.23');
 		const lg = await page.evaluate(() => {
-			const head = document.querySelector('.gp-log-head'), lines = Array.from(document.querySelectorAll('.gp-log-line:not(.gp-log-head)'));
-			const lefts = (el) => Array.from(el.children).filter((c) => !c.classList.contains('gp-log-sub') && getComputedStyle(c).display !== 'none').map((c) => Math.round(c.getBoundingClientRect().left));
-			const hv = head && getComputedStyle(head).display !== 'none';
-			const sc = lines[0] && lines[0].querySelector('.gp-log-score');
-			// 2026.12.01: the Route / query content starts at the top of its cell (the text of the button, not centred in a taller row)
-			const rqTop = Array.from(document.querySelectorAll('.gp-log-rq')).map((c) => { const b = c.querySelector('.gp-rq, .gp-log-none'); return b ? Math.round(b.getBoundingClientRect().top - c.getBoundingClientRect().top - parseFloat(getComputedStyle(c).paddingTop)) : 0; });
-			return { rqTop: rqTop, rqAlign: (document.querySelector('.gp-log-rq') ? getComputedStyle(document.querySelector('.gp-log-rq')).alignItems : ''),
-				rq: Array.from(document.querySelectorAll('.gp-log-rq')).map((e) => (e.querySelector('.gp-rq') || e).textContent.replace(/^Route \/ query/, '').trim()),
-				paths: lines.map((l) => (l.querySelector('.gp-log-req') || l).textContent.trim()), hv: hv, n: hv ? head.children.length : 0,
-				// 2026.12.17 (Metis redo): the Metis table header (uppercase, start-aligned) and Metis rows (a line between rows, no vertical gridlines)
-				// text columns start-aligned, number columns (score, status) end-aligned like their values; none centred
-				startAl: hv && Array.from(head.children).filter((h) => h.textContent.trim()).every((h) => ['start', 'left', 'end', 'right'].indexOf(getComputedStyle(h).textAlign) >= 0)
-					&& ['start', 'left'].indexOf(getComputedStyle(head.children[0]).textAlign) >= 0,
-				upper: hv && getComputedStyle(head).textTransform === 'uppercase',
-				same: hv && lines.every((l) => JSON.stringify(lefts(l).slice(0, 8)) === JSON.stringify(lefts(head))), bw: lines[0] ? parseFloat(getComputedStyle(lines[0].children[0]).borderInlineEndWidth) : 0,
-				rowLine: lines[1] && lines[1].closest('.gp-log') ? parseFloat(getComputedStyle(lines[1].closest('.gp-log')).borderTopWidth) : 0,
-				num: sc ? getComputedStyle(sc).justifyContent : 'none', over: document.documentElement.scrollWidth - innerWidth };
+			const vis = (e) => getComputedStyle(e).display !== 'none';
+			const table = document.querySelector('table[data-logs=table]'), head = Array.from(table.tHead.rows[0].cells).filter(vis), lines = Array.from(table.querySelectorAll('tbody > tr:not(.g-msgrow)'));
+			const shown = table.getClientRects().length > 0;
+			const lefts = (cells) => cells.map((c) => Math.round(c.getBoundingClientRect().left));
+			const cs = lines[0] ? getComputedStyle(lines[0].cells[0]) : null;
+			return { pages: lines.map((l) => l.cells[5].querySelector('span').textContent.trim()), shown: shown, n: head.length,
+				startAl: head.every((h) => ['start', 'left'].indexOf(getComputedStyle(h).textAlign) >= 0),
+				same: shown && lines.every((l) => JSON.stringify(lefts(Array.from(l.cells).filter(vis))) === JSON.stringify(lefts(head))),
+				bw: cs ? parseFloat(cs.borderInlineEndWidth) : -1, rowLine: cs ? parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth) : 0,
+				over: document.documentElement.scrollWidth - innerWidth };
 		});
-		check(T('Request log: the same Route / query texts and readable paths as Live (the bidi mark stays encoded), no sideways scroll'),
-			lg.rq.indexOf('newcheckout/payment/confirm order_id=12&lang=fa') >= 0 && lg.rq.indexOf('محصولات/کفش') >= 0 && lg.rq.indexOf('q=سلام&page=2') >= 0
-			&& lg.paths.some((p) => /\/جستجو/.test(p)) && lg.paths.some((p) => /\/a%E2%80%AEtxt\.exe/.test(p)) && lg.over <= 1, JSON.stringify([lg.rq, lg.paths]));
-		check(T('Request log: Route / query leaves out a _route_ that only repeats the path, and its content starts at the top of the cell'),
-			lg.rq.indexOf('sort=p') >= 0 && !lg.rq.some((r) => r.indexOf('_route_=laptops') >= 0) && ['flex-start', 'start', 'flow-start'].indexOf(lg.rqAlign) >= 0 && lg.rqTop.every((d) => Math.abs(d) <= 2), JSON.stringify([lg.rq, lg.rqTop, lg.rqAlign]));
+		const has = (t) => lg.pages.some((p) => p.indexOf(t) >= 0);
+		check(T('Request log: the route and the query are shown as readable text, like Live (the bidi mark stays encoded), no sideways scroll'),
+			has('newcheckout/payment/confirm&order_id=12&lang=fa') && has('محصولات/کفش') && has('q=سلام&page=2') && has('/جستجو') && has('/a%E2%80%AEtxt.exe') && !has('\u202E') && lg.over <= 1, JSON.stringify(lg.pages));
+		check(T('Request log: the Page column leaves out a _route_ that only repeats the path'), has('sort=p') && !has('_route_=laptops'), JSON.stringify(lg.pages));
 		if (pv.w >= 1280) {
-			check(T('Request log table (Metis): 8 uppercase header cells (text at the start, numbers at the end, none centred), a line between rows and no vertical gridlines, the score at the end, each column lines up in every row'),
-				lg.hv && lg.n === 8 && lg.startAl && lg.upper && lg.same && lg.bw === 0 && lg.rowLine >= 1 && /end/.test(lg.num), JSON.stringify(lg).slice(0, 400));
+			check(T('Request log table: header cells start-aligned (' + (pv.w > 1280 ? 7 : 6) + ' columns), a line between rows and no vertical gridlines, each column lines up in every row'),
+				lg.shown && lg.n === (pv.w > 1280 ? 7 : 6) && lg.startAl && lg.same && lg.bw === 0 && lg.rowLine >= 1, JSON.stringify(lg).slice(0, 400));
 		}
 		if (SHOTS) { await page.screenshot({ path: SHOTS + '/p7-logs-' + pv.w + '-' + pv.s + '.png' }); }
 		check(T('P7 pages: no console error'), problems.length === 0, problems.slice(0, 3).join(' | '));

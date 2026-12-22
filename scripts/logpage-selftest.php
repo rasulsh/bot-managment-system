@@ -202,7 +202,7 @@ list($ir, $id) = gp_identity_search('198.18.31.35', 5, array(), array($lday), 60
 t_ok('...also when the rows of the readable part fill the list: they are not the newest of the day', count($ir) === 5 && $id[0]['state'] === 'cut');
 list($rows, $m) = gp_logp_page(array('date' => $lday), $lday, 50);
 t_ok('...an unfiltered Day view of such a day says it too', !empty($m['unread_newer']) && count($rows) === 50);
-$lsrc = (string)file_get_contents($ROOT . '/panel/views/logs.php');
+$lsrc = (string)file_get_contents($ROOT . '/panel/views/traffic.php');     // 2026.12.22: the Request log is the Traffic page
 $isrc = (string)file_get_contents($ROOT . '/panel/views/identity.php');
 $lang = require $ROOT . '/panel/lang.php';
 t_ok('...and both pages show a text for it', strpos($lsrc, "gp_t('logs_gz_cut')") !== false && isset($lang['logs_gz_cut'], $lang['id_day_cut']) && preg_match("/'partial', 'skipped', 'cut'/", $isrc) === 1);
@@ -230,7 +230,7 @@ list($ir, $id) = gp_identity_search('198.18.31.40', 60, array(), array($mday), 6
 t_ok('...Look up a visitor finds a request of the first member, and only then calls the day searched whole', array_column($ir, 'rid') === array('m0007') && $id[0]['state'] === 'all');
 
 // The page shows it: "Searched HH:MM back to HH:MM (N of ~M rows). Continue older" with the resume link.
-$vsrc = (string)file_get_contents($ROOT . '/panel/views/logs.php');
+$vsrc = (string)file_get_contents($ROOT . '/panel/views/traffic.php');
 $lang = require $ROOT . '/panel/lang.php';
 $msg = sprintf($lang['logs_searched_back'], date('H:i', (int)$m['ts_from']), date('H:i', (int)$m['ts_to']), gp_num($m['decisions']), gp_num($m['total']));
 t_ok('the Request log says how far a stopped search got ("' . $msg . ' ' . $lang['logs_continue_older'] . '") with a link to its older_pos', preg_match('/^Searched \d\d:\d\d back to \d\d:\d\d \([\d,]+ of ~[\d,]+ rows\)\.$/', $msg) === 1

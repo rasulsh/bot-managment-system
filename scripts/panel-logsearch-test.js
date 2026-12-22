@@ -27,14 +27,33 @@ const login = async (browser, who, opt) => {
 	await Promise.all([page.waitForNavigation(), page.click('form button[type=submit]')]);
 	return { ctx, page };
 };
-const rowCount = (page) => page.locator('[data-lx="list"] [data-logs="table"] > .gp-log').count();
-const rowIds = (page) => page.$$eval('[data-lx="list"] [data-logs="detail"]', (els) => els.map((e) => e.id));
-const rowTimes = (page) => page.$$eval('[data-lx="list"] time.gp-log-time', (els) => els.map((e) => Date.parse(e.getAttribute('datetime'))));
-const ips = (page) => page.$$eval('[data-lx="list"] .gp-log-ip', (els) => els.map((e) => e.textContent.replace(/IP address/i, '').trim().split(/\s+/)[0]));
+// The rows of the table (2026.12.22, Traffic): one <tr data-key> each; the address is the text of its link (the rest of the link is for a
+// screen reader).
+const ROWS = '[data-logs="rows"] > tr[data-key]';
+const rowCount = (page) => page.locator('[data-lx="list"] ' + ROWS).count();
+const rowIds = (page) => page.$$eval('[data-lx="list"] ' + ROWS, (els) => els.map((e) => e.getAttribute('data-key')));
+const rowTimes = (page) => page.$$eval('[data-lx="list"] ' + ROWS + ' time', (els) => els.map((e) => Date.parse(e.getAttribute('datetime'))));
+const ips = (page) => page.$$eval('[data-lx="list"] ' + ROWS + ' a[data-open]', (els) => els.map((e) => e.firstChild.textContent.trim()));
+// The filters are a panel that the toolbar's button opens (a <details> with its own summary without JavaScript).
+const openFilters = async (page) => {
+	if (!(await page.locator('#tr-filters').evaluate((d) => d.open))) {
+		const btn = page.locator('[data-tr="filters-open"]');
+		await (await btn.isVisible() ? btn : page.locator('#tr-filters > summary')).click();
+	}
+};
+// The request panel of the n-th row (its link), loaded.
+const openRow = async (page, n) => {
+	const link = page.locator('[data-lx="list"] ' + ROWS + ' a[data-open], [data-tr="list-body"] ' + ROWS + ' a[data-open]').nth(n);
+	const key = await link.evaluate((a) => a.closest('tr').getAttribute('data-key'));
+	await link.click();
+	await page.waitForSelector('#g-dw .g-dw-body');
+	return key;
+};
 const waitIdle = (page) => page.waitForFunction(() => { const b = document.querySelector('[data-lx="results"]'); return b && b.getAttribute('aria-busy') === 'false'; }, null, { timeout: 15000 });
 const apiGet = async (ctx, qs) => { const r = await ctx.request.get(ROOT + '?r=logs&api=search' + (qs || ''), { maxRedirects: 0 }); let j = null; try { j = await r.json(); } catch (e) { j = null; } return { status: r.status(), j, type: r.headers()['content-type'] || '' }; };
 const clearFilters = async (page) => { await page.goto(ROOT + '?r=logs'); };
 const submitFilter = async (page, field, value) => {
+	await openFilters(page);
 	await page.fill('#fbar-logs [name="' + field + '"]', value);
 	await page.click('#fbar-logs [data-fbar-apply]');
 	await waitIdle(page);
@@ -57,8 +76,8 @@ const sideways = async (page, width, url) => {
 			const { ctx, page } = await login(browser, 'admin');
 			await page.goto(ROOT + '?r=logs');
 			check('no index yet: the Request log is the day view, with a one-line notice that says why (not built yet)',
-				await page.locator('[data-logs="lx-mode"][data-lx-mode="fallback"][data-lx-why="missing"]').count() === 1 && await page.locator('[data-logs="table"] .gp-log').count() > 0);
-			check('...and the day view still pages by position (Older / Newer)', await page.locator('[data-logs="nav-top"]').count() === 1);
+				await page.locator('[data-logs="lx-mode"][data-lx-mode="fallback"][data-lx-why="missing"]').count() === 1 && await page.locator('[data-logs="rows"] > tr[data-key]').count() > 0);
+			check('...and the day view still pages by position (Older / Newer)', await page.locator('[data-logs="nav-bottom"]').count() === 1);
 			const a = await apiGet(ctx);
 			check('the JSON search answers 503 {ok:false, error:"index"} while there is no index', a.status === 503 && a.j && a.j.ok === false && a.j.error === 'index' && /json/.test(a.type), a.status);
 			await page.goto(ROOT + '?r=jobs');
@@ -122,7 +141,12 @@ const sideways = async (page, width, url) => {
 				&& (await page.locator('[data-lx="total"]').textContent()).includes(EX.total.toLocaleString('en-US')) && /Search time: \d/.test(await page.locator('[data-lx="took"]').textContent()),
 				await page.locator('[data-lx="total"]').textContent());
 			const t0 = await rowTimes(page);
-			check('...the rows carry the date (they span days) and are newest first', t0.every((t, i) => i === 0 || t <= t0[i - 1]) && await page.locator('[data-lx="list"] .gp-log-date').count() === 100);
+			// Every row has its full date on hover; a row of an earlier day shows it too (today's rows show the time alone).
+			const dated = await page.$$eval('[data-lx="list"] ' + ROWS + ' time', (els) => els.map((e) => ({ text: e.textContent.trim(), title: e.getAttribute('title') })));
+			const newestDay = dated.length ? dated[0].title.slice(0, 10) : '';
+			check('...the rows carry the date (they span days; today\'s the time alone) and are newest first', t0.every((t, i) => i === 0 || t <= t0[i - 1]) && dated.length === 100
+				&& dated.every((d) => /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(d.title)
+					&& (d.text === d.title.slice(11) ? d.title.slice(0, 10) === newestDay : d.text === d.title.slice(5, 10) + ' ' + d.title.slice(11))), JSON.stringify(dated.slice(0, 3)));
 			if (SHOTS) { await page.screenshot({ path: SHOTS + '/logsearch-search-all.png' }); }
 
 			// 1. AJAX: no page load, the loading state while the answer is on its way, the address bar follows.
@@ -130,11 +154,12 @@ const sideways = async (page, width, url) => {
 			let release;
 			const gate = new Promise((res) => { release = res; });
 			await page.route(/api=search/, async (route) => { await gate; await route.continue(); });
+			await openFilters(page);
 			await page.fill('#fbar-logs [name="ip"]', '203.0.113.7');
 			await page.click('#fbar-logs [data-fbar-apply]');
 			await page.waitForSelector('[data-lx="busy"]:not([hidden])');
 			check('Apply fetches the search: a spinner with "Searching…", Apply disabled, the results marked busy',
-				/Searching/.test(await page.locator('[data-lx="busy"]').textContent()) && await page.locator('[data-lx="busy"] .gp-spinner').count() === 1
+				/Searching/.test(await page.locator('[data-lx="busy"]').textContent()) && await page.locator('[data-lx="busy"] .g-spin').count() === 1
 				&& await page.locator('#fbar-logs [data-fbar-apply]').isDisabled() && await page.getAttribute('[data-lx="results"]', 'aria-busy') === 'true');
 			await shot(page, 'search-busy');
 			release();
@@ -146,7 +171,7 @@ const sideways = async (page, width, url) => {
 				&& await page.locator('[data-lx="busy"]').isHidden());
 			check('...the address bar has the filter (history.replaceState), so a reload and Share link reproduce it', /[?&]ip=203\.0\.113\.7/.test(page.url())
 				&& /ip=203\.0\.113\.7/.test(await page.getAttribute('[data-logs="share"]', 'href')) && /ip=203\.0\.113\.7.*export=csv|export=csv.*ip=203\.0\.113\.7/.test(await page.getAttribute('[data-logs="export"]', 'href')));
-			check('...the filter is a chip of the bar', await page.locator('#fbar-logs .gp-chips [data-chip="ip"]').count() === 1);
+			check('...the filter is a chip of the bar', await page.locator('[data-tr="chips"] [data-chip="ip"]').count() === 1);
 			check('...the total is exact: ' + EX.ip7, (await page.locator('[data-lx="total"]').textContent()).trim() === 'Matches: ' + EX.ip7);
 			await page.reload();
 			check('a reload of that address: the same search, rendered by the server', (await ips(page)).length === EX.ip7 && await page.inputValue('#fbar-logs [name="ip"]') === '203.0.113.7');
@@ -156,6 +181,7 @@ const sideways = async (page, width, url) => {
 			page.on('requestfailed', (rq) => { if (/api=search/.test(rq.url())) { aborted.push(rq.url()); } });
 			let slow = true;
 			await page.route(/api=search/, async (route) => { if (slow) { slow = false; await new Promise((r) => setTimeout(r, 1500)); } await route.continue().catch(() => {}); });
+			await openFilters(page);
 			await page.fill('#fbar-logs [name="ip"]', '203.0.113.21');
 			await page.click('#fbar-logs [data-fbar-apply]');
 			await page.waitForSelector('[data-lx="busy"]:not([hidden])');
@@ -190,6 +216,7 @@ const sideways = async (page, width, url) => {
 
 			// 6. Load more: keyset pages of 100, appended, nothing twice, newest first, to the end.
 			await clearFilters(page);
+			await openFilters(page);
 			await page.selectOption('#fbar-logs [name="act"]', 'allow').catch(async () => { await page.fill('#fbar-logs [name="act"]', 'allow'); });
 			await page.click('#fbar-logs [data-fbar-apply]');
 			await waitIdle(page);
@@ -198,35 +225,40 @@ const sideways = async (page, width, url) => {
 			while (await page.locator('[data-lx="more"]').count() === 1 && guard++ < 20) {
 				const before = await rowCount(page);
 				await page.click('[data-lx="more"]');
-				await page.waitForFunction((n) => document.querySelectorAll('[data-lx="list"] [data-logs="table"] > .gp-log').length > n || !document.querySelector('[data-lx="more"]'), before, { timeout: 15000 });
+				await page.waitForFunction((n) => document.querySelectorAll('[data-lx="list"] [data-logs="rows"] > tr[data-key]').length > n || !document.querySelector('[data-lx="more"]'), before, { timeout: 15000 });
 				await waitIdle(page);
 			}
 			const all = await rowIds(page), times = await rowTimes(page);
 			check('Load more appends the next pages until the end: every allow row once (' + EX.allow + '), newest first, "No more matching requests"',
 				all.length === EX.allow && new Set(all).size === all.length && times.every((t, i) => i === 0 || t <= times[i - 1]) && await page.locator('[data-lx="end"]').count() === 1, all.length);
-			check('...the shown count follows (' + EX.allow + ') and the table\'s row count for assistive technology', (await page.locator('[data-lx="shown"]').textContent()).replace(/,/g, '') === String(EX.allow)
-				&& await page.getAttribute('[data-lx="list"] [data-logs="table"]', 'aria-rowcount') === String(EX.allow + 1));
+			check('...the shown count follows (' + EX.allow + '), every row in one table (a real one, so assistive technology counts them), and the phone list has them too',
+				(await page.locator('[data-lx="shown"]').textContent()).replace(/,/g, '') === String(EX.allow) && await page.locator('[data-lx="list"] table[data-logs="table"]').count() === 1
+				&& await page.locator('[data-lx="list"] [data-logs="cards"] a[data-key]').count() === EX.allow);
 			check('...the address bar stays the search, not a page of it (no before=)', !/before=/.test(page.url()) && /act=allow/.test(page.url()));
 
-			// 7. Details from the index, then the original line on demand (on a row added by Load more).
-			const lastBtn = page.locator('[data-lx="list"] button[data-log-detail]').last();
-			await lastBtn.click();
-			const panelId = await lastBtn.getAttribute('aria-controls');
-			await page.waitForSelector('#' + panelId + ' [data-lx="ix-note"]');
-			check('Details of a row added by Load more opens in place, built from the index, with "Load the full original line"',
-				await page.locator('#' + panelId + ' a[data-lx-raw]').count() === 1 && /Built from the search index/.test(await page.locator('#' + panelId).textContent()));
-			await page.click('#' + panelId + ' a[data-lx-raw]');
-			await page.waitForSelector('#' + panelId + ' [data-lx="raw"]');
-			const rawText = await page.locator('#' + panelId + ' [data-lx="raw-line"]').textContent();
-			const outText = await page.locator('#' + panelId + ' [data-lx="raw-out"]').textContent().catch(() => '');
+			// 7. The request panel from the index, then the original line on demand (on a row added by Load more).
+			await openRow(page, (await rowCount(page)) - 1);
+			await page.click('#g-dw [data-logs="all-fields"] > summary');
+			await page.waitForSelector('#g-dw [data-lx="ix-note"]');
+			check('A row added by Load more opens the request panel beside the list, built from the index (said so), with "Load the full original line"',
+				await page.locator('#g-dw a[data-lx-raw]').count() === 1 && await page.locator('#g-dw').getAttribute('role') === 'dialog'
+				&& /Built from the search index/.test(await page.locator('#g-dw [data-lx="ix-note"]').innerText()));
+			await page.click('#g-dw a[data-lx-raw]');
+			await page.waitForSelector('#g-dw [data-lx="raw"]');
+			const rawText = await page.locator('#g-dw [data-lx="raw-line"]').textContent();
+			const outText = await page.locator('#g-dw [data-lx="raw-out"]').textContent().catch(() => '');
 			check('...the original line loads by file and offset: every field the guard wrote (referer, counters), and its outcome', /"ref": "https:\/\/example\.test\/r\d+"/.test(rawText) && /"cdh": 2/.test(rawText)
 				&& (() => { const m = /"rid": "[a-z0-9]{2}(\d{6})"/.exec(rawText); return m && (Number(m[1]) % 3 === 2 ? outText === '' : /"st":\s*200/.test(outText)); })()
-				&& /"rid": "(td|yd|d3|d6)\d{6}"/.test(rawText) && /guard-\d{8}\.jsonl/.test(await page.locator('#' + panelId + ' [data-lx="raw"]').textContent()));
-			if (SHOTS) { await page.locator('#' + panelId).screenshot({ path: SHOTS + '/logsearch-search-details.png' }); }
+				&& /"rid": "(td|yd|d3|d6)\d{6}"/.test(rawText) && /guard-\d{8}\.jsonl/.test(await page.locator('#g-dw [data-lx="raw"]').textContent()));
+			if (SHOTS) { await page.locator('#g-dw').screenshot({ path: SHOTS + '/logsearch-search-details.png' }); }
+			await page.keyboard.press('Escape');
+			check('...Escape closes the panel', await page.locator('#g-dw').isHidden());
 
 			// 8. Older days found after the backfill; the hour link of the dashboard chart; the quick links of Look up.
 			await page.goto(ROOT + '?r=logs&ip=198.51.100.66');
 			check('after the backfill a request of a 6-day-old (compressed) day is found: ' + EX.ip66, (await ips(page)).length === EX.ip66);
+			const old = (await page.locator('[data-lx="list"] ' + ROWS + ' time').first().textContent()).trim();
+			check('...and its row shows the day, not only the time', /^\d\d-\d\d \d\d:\d\d:\d\d$/.test(old), old);
 			const hours = Object.keys(EX.ip7_hour).sort();
 			const yday = EX.days[1];
 			if (hours.length) {
@@ -242,43 +274,50 @@ const sideways = async (page, width, url) => {
 			check('Look up a visitor: its link into the Request log opens the index search with the filter applied', hasLink && await page.locator('[data-logs="lx-mode"][data-lx-mode="index"]').count() === 1
 				&& (await ips(page)).length === EX.ip7);
 			await page.goto(ROOT + '?r=logs&act=403');
-			check('a Dashboard top-list style link (r=logs&act=403): the index search with the filter applied', await page.locator('#fbar-logs .gp-chips [data-chip="act"]').count() === 1 && await rowCount(page) === 100);
+			check('a Dashboard top-list style link (r=logs&act=403): the index search with the filter applied', await page.locator('[data-tr="chips"] [data-chip="act"]').count() === 1 && await rowCount(page) === 100);
 
-			// 8b. F-22 (2026.12.21): an action from a row's Details comes back to the same search, the same page of it and the row, with the
+			// 8b. F-22 (2026.12.21): an action from a row's panel comes back to the same search, the same page of it and the row, with the
 			// message at the row. (Without a Redis the message is the refusal; the way back is the same.)
-			const block = async () => {
-				const btn = page.locator('button[data-log-detail]').nth(60);
-				const id = await btn.getAttribute('aria-controls');
-				await btn.click();
-				await page.waitForSelector('#' + id + ' form.gp-quick button[value="deny:900"]');
-				await Promise.all([page.waitForNavigation(), page.locator('#' + id + ' form.gp-quick button[value="deny:900"]').first().click()]);
+			const apply = async () => {
+				const quick = '#g-dw form[data-logs="quick"]';
+				await page.click(quick + ' label:has(input[name="override"][value="deny"])');
+				await page.selectOption(quick + ' select[name="ttl"]', '900');
+				await Promise.all([page.waitForNavigation(), page.click(quick + ' button[type="submit"]')]);
 				await page.waitForTimeout(300);
-				return page.evaluate((id) => {
-					const d = document.getElementById(id), g = d ? d.closest('.gp-log') : null, m = document.querySelector('[data-gp-msg]'), r = m ? m.getBoundingClientRect() : null;
-					return { url: location.search, row: !!g, inRow: !!(g && m && g.contains(m)), seen: !!r && r.top >= 0 && r.bottom <= innerHeight };
-				}, id);
+			};
+			// Where the message landed: the row right above it, and whether it is on screen (not behind the sticky header).
+			const landed = () => page.evaluate(() => {
+				const m = Array.from(document.querySelectorAll('[data-gp-msg]')).find((x) => x.getClientRects().length > 0), tr = m ? m.closest('tr.g-msgrow') : null;
+				const above = tr ? tr.previousElementSibling : null, r = m ? m.getBoundingClientRect() : null;
+				const head = document.querySelector('.g-top'), under = head ? head.getBoundingClientRect().bottom : 0;
+				return { url: location.search, key: above ? above.getAttribute('data-key') : null, seen: !!r && r.top >= under && r.bottom <= innerHeight };
+			});
+			const block = async (n) => {
+				const key = await openRow(page, n);
+				await apply();
+				const l = await landed();
+				return Object.assign(l, { inRow: l.key === key });
 			};
 			await page.goto(ROOT + '?r=logs&act=allow&x=0');
-			let bk = await block();
-			check('F-22 a block from a row of a filtered search returns to that search, with the message at the row, on screen', /[?&]r=logs/.test(bk.url) && /act=allow/.test(bk.url) && /x=0/.test(bk.url) && bk.row && bk.inRow && bk.seen, JSON.stringify(bk));
+			let bk = await block(60);
+			check('F-22 a block from a row of a filtered search returns to that search, with the message at the row, on screen', /[?&]r=logs/.test(bk.url) && /act=allow/.test(bk.url) && /x=0/.test(bk.url) && bk.inRow && bk.seen, JSON.stringify(bk));
 			await page.goto(ROOT + '?r=logs&act=allow&x=0');
 			await page.click('[data-lx="more"]'); await waitIdle(page);
-			await page.waitForFunction(() => document.querySelectorAll('button[data-log-detail]').length > 160);
-			const deep = page.locator('button[data-log-detail]').nth(150), deepId = await deep.getAttribute('aria-controls');
-			await deep.click();
-			await page.waitForSelector('#' + deepId + ' form.gp-quick button[value="deny:900"]');
-			await page.click('#' + deepId + ' a[data-lx-raw]');
-			await page.waitForSelector('#' + deepId + ' [data-lx="raw"]');
-			await Promise.all([page.waitForNavigation(), page.locator('#' + deepId + ' form.gp-quick button[value="deny:900"]').first().click()]);
-			check('F-22 ...from a row that Load more added (and from its original line): the page of the search that has the row', /act=allow/.test(page.url()) && /before=\d+/.test(page.url())
-				&& await page.locator('.gp-log:has(#' + deepId + ') [data-gp-msg]').count() === 1, page.url());
+			await page.waitForFunction(() => document.querySelectorAll('[data-lx="list"] [data-logs="rows"] > tr[data-key]').length > 160);
+			const deepKey = await openRow(page, 150);
+			await page.click('#g-dw [data-logs="all-fields"] > summary');
+			await page.click('#g-dw a[data-lx-raw]');
+			await page.waitForSelector('#g-dw [data-lx="raw"]');
+			await apply();
+			const deep = await landed();
+			check('F-22 ...from a row that Load more added (and from its original line): the page of the search that has the row', /act=allow/.test(deep.url) && /before=\d+/.test(deep.url) && deep.key === deepKey, JSON.stringify([deep, deepKey]));
 			await page.goto(ROOT + '?r=logs&view=day&act=allow&x=0&n=100');
 			const older = page.locator('[data-logs="older"]').first();
 			if (await older.count()) { await Promise.all([page.waitForNavigation(), older.click()]); }
-			const dayFirst = await page.locator('.gp-log time').first().getAttribute('datetime');
-			bk = await block();
+			const dayFirst = await page.locator('[data-logs="rows"] time').first().getAttribute('datetime');
+			bk = await block(60);
 			check('F-22 ...and in the Day view: the same filter, page size and position in the day', /act=allow/.test(bk.url) && /n=100/.test(bk.url) && /pos=\d+/.test(bk.url) && bk.inRow && bk.seen
-				&& await page.locator('.gp-log time').first().getAttribute('datetime') === dayFirst, JSON.stringify(bk));
+				&& await page.locator('[data-logs="rows"] time').first().getAttribute('datetime') === dayFirst, JSON.stringify(bk));
 			await page.goto(ROOT + '?r=logs&act=403');
 
 			// 9. Export CSV of the page: the rows read back from their original lines.
@@ -296,6 +335,7 @@ const sideways = async (page, width, url) => {
 			const second = await rowIds(np);
 			check('without JavaScript: Load more is a link to the next page (before=<id>): 100 older rows, none of the first page, a way back',
 				/before=\d+/.test(np.url()) && second.length === 100 && second.every((id) => !firstPage.includes(id)) && await np.locator('[data-lx="newest"]').count() === 1);
+			await openFilters(np);
 			await np.selectOption('#fbar-logs [name="act"]', '').catch(async () => { await np.fill('#fbar-logs [name="act"]', ''); });
 			await np.fill('#fbar-logs [name="ip"]', '203.0.113.7');
 			await Promise.all([np.waitForNavigation(), np.click('#fbar-logs [data-fbar-apply]')]);
@@ -307,7 +347,7 @@ const sideways = async (page, width, url) => {
 			await Promise.all([page.waitForNavigation(), page.click('[data-lx="card-off-btn"]')]);
 			check('Turn the index off: the card says so', await page.locator('#jobs-logindex[data-lx-card="off"]').count() === 1 && await page.locator('[data-lx="card-on-btn"]').count() === 1);
 			await page.goto(ROOT + '?r=logs');
-			check('...the Request log is the day view with the notice (turned off)', await page.locator('[data-logs="lx-mode"][data-lx-why="off"]').count() === 1 && await page.locator('[data-logs="nav-top"]').count() === 1);
+			check('...the Request log is the day view with the notice (turned off)', await page.locator('[data-logs="lx-mode"][data-lx-why="off"]').count() === 1 && await page.locator('[data-logs="nav-bottom"]').count() === 1);
 			const off = await apiGet(ctx);
 			check('...the JSON search answers 503 error "index"', off.status === 503 && off.j && off.j.error === 'index');
 			await page.goto(ROOT + '?r=jobs');
@@ -316,7 +356,7 @@ const sideways = async (page, width, url) => {
 			check('Turn it on again: the search is back', await page.locator('[data-logs="lx-mode"][data-lx-mode="index"]').count() === 1);
 			await page.goto(ROOT + '?r=logs&view=day');
 			check('the Day view link: the day pager on purpose, with a link back to the search', await page.locator('[data-logs="lx-mode"][data-lx-mode="day"] a[data-logs="lx-all"]').count() === 1
-				&& await page.locator('[data-logs="nav-top"]').count() === 1);
+				&& await page.locator('[data-logs="nav-bottom"]').count() === 1);
 			await page.setViewportSize({ width: 390, height: 844 });
 			await page.goto(ROOT + '?r=logs');
 			const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -338,10 +378,10 @@ const sideways = async (page, width, url) => {
 				q: '', aj: 0, nav: 1, gate: 1, tok: 'v', dev: 'dev-fresh', sf: 'navigate', al: 1, hc: 9, sc: 0, esc: 0, rs: [], rd: 0, hp: 0, bot: '', ref: '', botv: '', rep: 0, ml: -1, clf: -1,
 				hold: 0, ovr: '', act: 'allow', sh: 0, ms: 1.5 }) + '\n');
 			await page.goto(ROOT + '?r=logs');
-			const line = (await page.locator('[data-lx="fresh-wrap"]').innerText()).replace(/\s+/g, ' ').trim();
+			const line = (await page.locator('[data-lx="fresh-wrap"]').innerText()).replace(/\s+/g, ' ').replace(/^\s*·\s*/, '').trim();
 			const t1 = await at('[data-lx="fresh-at"]');
 			const api1 = await apiGet(ctx, '');
-			check('the results card says up to when the index goes: "' + line + '"', await page.locator('.gp-log-card .card-header [data-lx="fresh-wrap"]').isVisible()
+			check('the results card says up to when the index goes: "' + line + '"', await page.locator('[data-lx="bar"] [data-lx="fresh-wrap"]').isVisible()
 				&& /^Index up to \d\d:\d\d:\d\d ?· ?newer requests appear within a minute/.test(line), line);
 			check('...the time is the job\'s last complete read (the JSON answer\'s fresh_at), before the request just logged', t1 === api1.j.fresh_at * 1000 && t1 <= tsNew * 1000, [t1, api1.j.fresh_at, tsNew]);
 			await page.evaluate(() => { window.__noReload = 1; });
@@ -349,6 +389,7 @@ const sideways = async (page, width, url) => {
 			check('...and that request is not found yet (the empty state), the line still shown', await page.locator('[data-lx="empty"]').count() === 1 && await page.locator('[data-lx="fresh-wrap"]').isVisible());
 			await shot(page, 'fresh-before');
 			execFileSync(process.env.LX_PHP, ['scripts/logindex.php', 'cron'], { cwd: process.env.LX_BG, stdio: 'ignore' });
+			await openFilters(page);
 			await page.click('#fbar-logs [data-fbar-apply]');
 			await waitIdle(page);
 			const t2 = await at('[data-lx="fresh-at"]');
@@ -362,7 +403,7 @@ const sideways = async (page, width, url) => {
 			const { ctx, page } = await login(browser, 'admin');
 			await page.goto(ROOT + '?r=logs');
 			check('a PHP without pdo_sqlite and sqlite3 (simulated): the Request log is the day view with its notice, nothing fatal',
-				await page.locator('[data-logs="lx-mode"][data-lx-why="no_driver"]').count() === 1 && await page.locator('[data-logs="table"] .gp-log').count() > 0);
+				await page.locator('[data-logs="lx-mode"][data-lx-why="no_driver"]').count() === 1 && await page.locator('[data-logs="rows"] > tr[data-key]').count() > 0);
 			const a = await apiGet(ctx);
 			check('...the JSON search answers 503 error "index"', a.status === 503 && a.j && a.j.error === 'index');
 			await page.goto(ROOT + '?r=jobs');

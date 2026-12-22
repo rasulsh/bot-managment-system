@@ -18,21 +18,25 @@ if (!BASE || !USER || !PASS) { console.error('Usage: node panel-layout-test.js B
 const ROOT = BASE.replace(/\/$/, '') + '/' + (PANEL || '/panel').replace(/^\/|\/$/g, '') + '/index.php';
 const ORIGIN = new URL(BASE).origin;
 const VIEWS = [{ name: 'desktop', width: 1600, height: 1000 }, { name: 'mobile', width: 390, height: 844 }];
-const PAGES = ['dashboard', 'logs', 'logs&act=403,429&act_op=not&ua=curl&ua_op=not&cc=ir', 'identity&id=203.0.113.5', 'overrides', 'overrides&new=100.64.0.5', 'live&minutes=60', 'rules', 'rules&new=1', 'rules&edit=ZZ',
+const PAGES = ['dashboard', 'dashboard&view=details', 'logs', 'logs&act=403,429&act_op=not&ua=curl&ua_op=not&cc=ir', 'identity&id=203.0.113.5', 'overrides', 'overrides&new=100.64.0.5', 'live&minutes=60', 'rules', 'rules&new=1', 'rules&edit=ZZ',
 	'geo', 'geo&test=1&ip=203.0.113.7', 'iplists', 'iplists&new=1&type=block', 'iplists&test=1&ip=203.0.113.7', 'iplists&new_feed=1&preset=cloudflare#ipl-feeds', 'replay', 'models', 'settings', 'config_file', 'jobs', 'jobs&job=verify', 'audit&event=config&event_op=not', 'export', 'update', 'users', 'users&role=admin&role_op=not&q=lay', 'account'];
 let failed = 0;
-// 2026.11.54 (ui-roadmap D5): a Request log row's Details panel is fetched when its button is pressed. This presses the first n buttons
-// and waits until every panel has its content (or the "missing" note); it returns how many were opened, -1 on a timeout.
-const openLogDetails = (page, n) => page.evaluate(async (n) => {
-	const bs = Array.from(document.querySelectorAll('button[data-log-detail][aria-expanded=false]')).slice(0, n);
-	bs.forEach((b) => b.click());
-	const t0 = Date.now();
-	while (Date.now() - t0 < 15000) {
-		if (bs.every((b) => { const r = document.getElementById(b.getAttribute('aria-controls')); return r && !r.hasAttribute('aria-busy') && r.querySelector('.gp-log-sec, [data-logs=detail-missing]'); })) { return bs.length; }
-		await new Promise((res) => setTimeout(res, 100));
+// 2026.12.22 (Traffic): a row's request panel is fetched when the row's link is pressed (D5). This opens the first n rows one after
+// another, waits until each panel has its content (or the "missing" note) and closes it again; it returns how many were opened, -1 on a
+// timeout. window.__labelMarks counts the panels that held label or User-Agent buttons.
+const ROW_LINK = '[data-logs=rows] > tr[data-key] a[data-open], a.g-prow[data-open]';
+const openLogDetails = async (page, n) => {
+	const links = page.locator(ROW_LINK).filter({ visible: true });
+	const count = Math.min(n, await links.count());
+	await page.evaluate(() => { window.__labelMarks = 0; });
+	for (let i = 0; i < count; i++) {
+		await links.nth(i).click();
+		try { await page.waitForSelector('#g-dw .g-dw-body, #g-dw [data-logs=detail-missing]', { timeout: 15000 }); } catch (e) { return -1; }
+		await page.evaluate(() => { window.__labelMarks += document.querySelectorAll('#g-dw [data-label-form], #g-dw [data-ua-actions]').length; });
+		if (i + 1 < count) { await page.keyboard.press('Escape'); }
 	}
-	return -1;
-}, n);
+	return count;
+};
 const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } else { failed++; console.log('FAIL  ' + name + (extra ? ' (' + extra + ')' : '')); } };
 
 (async () => {
@@ -87,6 +91,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		for (const p of PAGES) {
 			const resp = await page.goto(ROOT + '?r=' + p);
 			const label = v.name + ' ' + p.split('&')[0] + (p.indexOf('&') > 0 ? ' (' + p.split('&').slice(1, 3).join('&') + ')' : '');
+			const full = p === 'dashboard&view=details';      // 2026.12.22: the full dashboard; 'dashboard' alone is the Overview
 			const m = await page.evaluate(() => ({
 				over: document.documentElement.scrollWidth - window.innerWidth,
 				shell: (document.querySelector('.gp-shell') || { getBoundingClientRect: () => ({ width: 0 }) }).getBoundingClientRect().width,
@@ -94,11 +99,26 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				meta: !!document.querySelector('meta[name=viewport]'),
 			}));
 			// 2026.11.46: the cards of the old dashboard sit in the collapsed "Details" section; open it to measure them
-			if (p === 'dashboard') { await page.evaluate(() => { const d = document.getElementById('dash-details'); if (d) { d.open = true; } }); }
+			if (full) { await page.evaluate(() => { const d = document.getElementById('dash-details'); if (d) { d.open = true; } }); }
 			check(label + ': HTTP 200', resp && resp.status() === 200, resp && String(resp.status()));
 			check(label + ': no horizontal page scroll', m.over <= 1, 'overflow ' + m.over + ' px');
-			if (v.name === 'desktop' && p === 'dashboard') { check('desktop: the wide layout uses the screen (shell >= 1500 px at 1600)', m.shell >= 1500, 'shell ' + m.shell); }
+			if (v.name === 'desktop' && p.split('&')[0] === 'dashboard') { check('desktop: the wide layout uses the screen (shell >= 1500 px at 1600)', m.shell >= 1500, 'shell ' + m.shell); }
 			if (p === 'dashboard') {
+				// The Overview (2026.12.22): four numbers (four in a row, two on a phone), the chart filling its card, the cases and the share.
+				const o = await page.evaluate(() => {
+					const box = (e) => { const r = e.getBoundingClientRect(); return { y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }; };
+					const chart = document.querySelector('[data-ov=chart] [data-chart]:not([hidden]) svg'), sec = document.querySelector('[data-ov=chart]');
+					return { nums: Array.from(document.querySelectorAll('[data-ov=numbers] > a')).map(box), cases: !!document.querySelector('[data-ov=cases]'), share: !!document.querySelector('[data-ov=share]'),
+						chart: chart ? [Math.round(chart.getBoundingClientRect().width), Math.round(sec.getBoundingClientRect().width)] : null };
+				});
+				const byRow = {}; o.nums.forEach((b) => { (byRow[b.y] = byRow[b.y] || []).push(b); });
+				const want = v.name === 'desktop' ? 4 : 2;
+				check(label + ': the Overview has four numbers, ' + want + ' in a row, equal in size; the cases and the share', o.nums.length === 4 && o.cases && o.share
+					&& Object.values(byRow).every((r) => r.length === want && r.every((b) => Math.abs(b.w - r[0].w) <= 1 && Math.abs(b.h - r[0].h) <= 1)), JSON.stringify(o.nums));
+				check(label + ': the Overview chart fills its card', !!o.chart && o.chart[0] > o.chart[1] * 0.75, JSON.stringify(o.chart));
+				if (SHOTS) { await page.screenshot({ path: SHOTS + '/' + v.name + '-overview.png', fullPage: true }); }
+			}
+			if (full) {
 				// Dashboard v2 grid (docs/15-DASHBOARD.md): tiles, readiness | funnel, system cards.
 				const g = await page.evaluate(() => {
 					const box = (el) => { const r = el.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top + window.scrollY), w: Math.round(r.width), h: Math.round(r.height) }; };
@@ -118,7 +138,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				check(label + ': system cards equal height per row', rows(g.sys).every((r) => r.every((b) => b.h === r[0].h)), JSON.stringify(g.sys.map((b) => [b.y, b.h])));
 				check(label + ': main chart fills its card (' + Math.round(g.svgW) + ' px)', g.svgW > (v.name === 'desktop' ? 1000 : 300), String(g.svgW));
 			}
-			if (p === 'dashboard') {
+			if (full) {
 				// review fixes: tiles aligned, readiness table not run together, alerts on a phone, active tab readable in both themes
 				const r = await page.evaluate(() => {
 					const rect = (el) => { const b = el.getBoundingClientRect(); return { x: b.left, y: Math.round(b.top + window.scrollY), w: b.width, h: b.height, r: b.right }; };
@@ -165,7 +185,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 					// 2026.12.17 (Metis redo): no bottom bar any more; the phone menu is the off-canvas sidebar opened from the header button.
 					// The page must not reserve room for a bar that is gone, and the sidebar must be off-screen until it is opened.
 					const nv = await page.evaluate(() => {
-						const aside = document.querySelector('aside.admin-sidebar#gp-sidebar'); const btn = document.querySelector('header [data-gp-sidebar-toggle]');
+						const aside = document.querySelector('aside.g-side#gp-sidebar'); const btn = document.querySelector('header [data-gp-sidebar-toggle]');
 						const r = aside ? aside.getBoundingClientRect() : null; const b = btn ? btn.getBoundingClientRect() : null;
 						return { bar: !!document.querySelector('.gp-bottomnav, .gp-bottom, [data-bar-item]'), pad: parseFloat(getComputedStyle(document.body).paddingBottom),
 							aside: r && [Math.round(r.left), Math.round(r.right)], btn: b && [Math.round(b.width), Math.round(b.height)], btnShown: !!btn && !btn.hidden && getComputedStyle(btn).display !== 'none' };
@@ -328,13 +348,18 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			/Temporary decisions/.test(await page.locator('h1').innerText()) && (await page.locator('#override-add button[name=override]').count()) === 4 && (await page.locator('#override-add select[name=ttl] option').count()) === 8
 			&& /immediately, also in test mode/.test(await page.locator('[data-ovr-immediate]').innerText()) && (await page.locator('#override-add input[name=ttl_minutes]').count()) === 1 && (await page.locator('#override-add input[name=identity]').inputValue()) === '100.64.0.5' && (await page.locator('[data-shared-ip=cgnat]').count()) === 1);
 		await page.goto(ROOT + '?r=logs');
-		check(v.name + ' logs: the first row\'s Details button loads its panel (D5: fetched on demand)', (await openLogDetails(page, 1)) === 1);
-		const qa = page.locator('.gp-log').first().locator('[data-logs=detail] .gp-quick');
-		check(v.name + ' logs: a row opens quick actions for the address (and the device when there is one): Block 15 min, Browser check 1 h, CAPTCHA 1 h, Allow 1 h, Custom...',
-			(await qa.count()) >= 1 && (await qa.first().locator('button[name=quick]').count()) === 4 && /Custom/.test(await qa.first().innerText()) && (await qa.first().locator('input[name=csrf]').count()) === 1);
-		const qaBox = await qa.first().boundingBox();
+		check(v.name + ' logs: the first row\'s link loads its request panel (D5: fetched on demand)', (await openLogDetails(page, 1)) === 1);
+		const qa = page.locator('#g-dw form[data-logs=quick]');
+		await page.locator('#g-dw').evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)));      // the panel slides in
+		const qaInfo = await qa.evaluate((f) => ({ kinds: Array.from(f.querySelectorAll('input[name=override]')).map((e) => e.value).join(), ttl: f.querySelectorAll('select[name=ttl] option').length,
+			csrf: f.querySelectorAll('input[name=csrf]').length, ids: f.querySelectorAll('[name=identity]').length })).catch(() => null);
+		check(v.name + ' logs: the request panel has the decision for the address (and the device when there is one): Block, Browser check, CAPTCHA, Allow, a time, CSRF; Custom... in the panel',
+			!!qaInfo && qaInfo.kinds === 'deny,captcha,challenge,allow' && qaInfo.ttl === 8 && qaInfo.csrf === 1 && qaInfo.ids >= 1 && (await page.locator('#g-dw [data-logs=custom]').count()) >= 1, JSON.stringify(qaInfo));
+		const qaBox = await qa.boundingBox();
 		check(v.name + ' logs: the quick actions fit the screen width', !!qaBox && qaBox.x >= 0 && qaBox.x + qaBox.width <= v.width + 1, JSON.stringify(qaBox));
-		await Promise.all([page.waitForNavigation(), qa.first().locator('button[value="challenge:3600"]').click()]);
+		await qa.locator('label:has(input[name=override][value=challenge])').click();
+		await qa.locator('select[name=ttl]').selectOption('3600');
+		await Promise.all([page.waitForNavigation(), qa.locator('button[type=submit]').click()]);
 		check(v.name + ' logs: pressing a quick action returns to the Logs page (not the Overrides page) with a message', /r=logs/.test(page.url()) && (await page.locator('.gp-flash, [role=status], [role=alert]').count()) >= 1, page.url());
 		// 2026.11.53 (P3): the Live refresh and the Blocked / Challenged toggles are under "More filters", and on a phone every field is in
 		// the "Filters" drawer. These open them (as a person would) before a field is changed; Apply (a submit) closes the drawer.
@@ -351,6 +376,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			const b = document.querySelector('[data-fbar-open]'), sh = document.querySelector('[data-fbar-sheet]');
 			if (b && !b.hidden && getComputedStyle(b).display !== 'none' && !sh.classList.contains('is-open')) { b.click(); }
 			const d = document.querySelector('details[data-fbar="more"]'); if (d) { d.open = true; }
+			const tf = document.getElementById('tr-filters'); if (tf) { tf.open = true; }      // Traffic: the filters panel
 		}, what || ''); };
 		const liveClose = () => page.evaluate(() => { const m = document.getElementById('live-menu'); if (m) { m.open = false; } const sh = document.querySelector('[data-fbar-sheet]'); if (sh && sh.classList.contains('is-open')) { document.querySelector('[data-fbar-close]').click(); } });
 		// ---- Live requests (PR H): follows the log, half lines wait, hover and hidden tab pause the polling, text is never markup, drawer with quick actions
@@ -510,6 +536,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		await njp.fill('input[name=password]', PASS);
 		await Promise.all([njp.waitForNavigation(), njp.click('form button[type=submit]')]);
 		await njp.goto(ROOT + '?r=logs&reason=BOT_FAKE');
+		await njp.click('#tr-filters > summary');
 		check(v.name + ' multi-select without JavaScript: only the text input shows (the pick button stays hidden), the filter bar is a plain form (no drawer) and it submits',
 			!(await njp.locator('[data-gp-ms-toggle]').first().isVisible()) && (await njp.locator('input[name=reason]').isVisible()) && (await njp.locator('select[name=act]').isVisible()));
 		await njp.fill('input[name=reason]', 'DEV_HOUR');
@@ -657,7 +684,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			await page.setViewportSize({ width: v.width, height: v.height });
 			await page.emulateMedia({ reducedMotion: null });
 		}
-		await page.goto(ROOT + '?r=dashboard');
+		await page.goto(ROOT + '?r=dashboard&view=details');
 		let dialogs = 0; const onDialog = () => { dialogs++; }; page.on('dialog', onDialog);
 		await Promise.all([page.waitForNavigation(), page.click('#dash-kill a[href*="kill_confirm=1"]')]);
 		const ask = await page.locator('#dash-kill .gp-kill-confirm').innerText();
@@ -671,6 +698,23 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		await ctxCheck('kill switch stop', 'msg-killswitch', 'div');
 		await Promise.all([page.waitForNavigation(), page.click('#dash-kill form button[type=submit]')]);
 		await ctxCheck('kill switch start', 'msg-killswitch', 'div');
+		// The sidebar's button (2026.12.22): one press only asks (on the Overview), Cancel keeps protection on, the confirmed press pauses it
+		// and the button becomes Resume.
+		const side = '[data-shell=protection] button[name=killswitch]';
+		const openSide = async () => { if (v.name === 'mobile') { await page.click('header [data-gp-sidebar-toggle]'); await page.waitForTimeout(300); } };
+		await page.goto(ROOT + '?r=logs');
+		await openSide();
+		await Promise.all([page.waitForNavigation(), page.click(side + '[value=stop]')]);
+		check(v.name + ' sidebar pause: one press only asks, on the Overview, nothing paused yet', /kill_confirm=1/.test(page.url()) && (await page.locator('[data-ov=kill-confirm]').count()) === 1 && (await page.locator('[data-ov=paused]').count()) === 0, page.url());
+		await Promise.all([page.waitForNavigation(), page.click('[data-ov=kill-confirm] a')]);
+		check(v.name + ' sidebar pause: Cancel leaves protection on', (await page.locator('[data-ov=kill-confirm]').count()) === 0 && (await page.locator(side + '[value=stop]').count()) === 1);
+		await openSide();
+		await Promise.all([page.waitForNavigation(), page.click(side + '[value=stop]')]);
+		await Promise.all([page.waitForNavigation(), page.click('[data-ov=kill-confirm] button[type=submit]')]);
+		check(v.name + ' sidebar pause: the confirmed press pauses protection, says so, and offers Resume', (await page.locator('[data-ov=paused]').count()) === 1 && (await page.locator(side + '[value=start]').count()) === 1 && dialogs === 0);
+		await openSide();
+		await Promise.all([page.waitForNavigation(), page.click(side + '[value=start]')]);
+		check(v.name + ' sidebar resume: one press turns protection on again', (await page.locator('[data-ov=paused]').count()) === 0 && (await page.locator(side + '[value=stop]').count()) === 1);
 		page.off('dialog', onDialog);
 		// ---- IP feeds tab: presets, create, a refused fetch (SSRF guard, no network needed), messages in context, delete
 		await page.goto(ROOT + '?r=iplists&new_feed=1&preset=uptimerobot#ipl-feeds');
@@ -699,7 +743,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 	// ---- one sign-in per role: every page the role may see answers 200 without horizontal scroll, every other page 403;
 	// the Demo dashboard carries the banner and none of the sample traffic (addresses, User-Agents, paths, device ids, rule names).
 	if (OP_USER && DM_USER) {
-		const ALL = ['dashboard', 'logs', 'live', 'identity&id=203.0.113.5', 'overrides', 'rules', 'geo', 'iplists', 'replay', 'models', 'settings', 'config_file', 'jobs', 'audit', 'export', 'update', 'users', 'account'];
+		const ALL = ['dashboard', 'dashboard&view=details', 'logs', 'live', 'identity&id=203.0.113.5', 'overrides', 'rules', 'geo', 'iplists', 'replay', 'models', 'settings', 'config_file', 'jobs', 'audit', 'export', 'update', 'users', 'account'];
 		const OP_DENIED = ['config_file', 'update', 'users', 'export'];
 		const DM_ALLOWED = ['dashboard', 'account'];
 		const SENSITIVE = ['203.0.113.', '198.51.100.', 'curl/8.4.0', 'Mozilla/5.0', '/shop/item-', 'dev3', 'st-curl', 'UA_SCRIPT', 'python-requests', 'r=logs', 'r=identity'];
@@ -721,15 +765,18 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 					check(v.name + ' ' + role.name + ' ' + key + ': no horizontal page scroll', over <= 1, 'overflow ' + over + ' px');
 					if (allowed) {
 						// UX-14 (2026.11.50): the role banner comes after the page title, not above it
+						// On a redesigned page (2026.12.22) the operator's notice is a short word in the top bar: it never pushes the page down.
 						const order = await page.evaluate(() => { const b = document.querySelector('[data-role-banner], [data-demo-banner]'), h = document.querySelector('main h1');
-							return !b || !h ? 'missing' : (h.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? 'after' : 'before'); });
+							if (!b || !h) { return 'missing'; }
+							if (document.body.classList.contains('g-new') && b.closest('header.g-top')) { return 'after'; }
+							return h.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? 'after' : 'before'; });
 						check(v.name + ' ' + role.name + ' ' + key + ': the role banner is drawn after the page title (UX-14)', order === 'after', order);
 					}
 				}
 				// NAV-11 (2026.11.50): an address that is no page is "Page not found" (404) for every role, not 403.
 				// 2026.12.17 (Metis redo): it is the Metis error page (no sidebar) with a Dashboard button and links to the pages this role may open.
 				const nf = await page.goto(ROOT + '?r=no-such-page');
-				check(v.name + ' ' + role.name + ' unknown page: 404 "Page not found" on the Metis error page, with a way back', nf && nf.status() === 404 && (await page.locator('main h1').innerText()) === 'Page not found' && (await page.locator('.error-layout').count()) === 1 && (await page.locator('.gp-sidenav').count()) === 0 && (await page.locator('main a[href="index.php?r=dashboard"]').count()) > 0, String(nf && nf.status()));
+				check(v.name + ' ' + role.name + ' unknown page: 404 "Page not found" on the Metis error page, with a way back', nf && nf.status() === 404 && (await page.locator('main h1').innerText()) === 'Page not found' && (await page.locator('.error-layout').count()) === 1 && (await page.locator('.g-side').count()) === 0 && (await page.locator('main a[href="index.php?r=dashboard"]').count()) > 0, String(nf && nf.status()));
 				const pr = await page.goto(ROOT + '?r=live&poll=1&minutes=60');
 				const ptxt = await pr.text();
 				check(v.name + ' ' + role.name + ' live poll: ' + (role.name === 'operator' ? 'JSON for the operator (a GET, no-store)' : '403 for demo'), role.name === 'operator' ? (pr.status() === 200 && /json/.test(pr.headers()['content-type'] || '') && /no-store/.test(pr.headers()['cache-control'] || '') && JSON.parse(ptxt).ok === true) : pr.status() === 403);
@@ -740,7 +787,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 					await page.goto(ROOT + '?r=logs&x=0&n=100');
 					const opn = await openLogDetails(page, 20);
 					check(v.name + ' operator logs: the request details open for the operator (' + opn + ' rows)', opn > 0);
-					check(v.name + ' operator logs: no label buttons and no User-Agent actions in the request details', (await page.locator('[data-label-form], [data-ua-actions]').count()) === 0);
+					check(v.name + ' operator logs: no label buttons and no User-Agent actions in the request details', (await page.evaluate(() => window.__labelMarks)) === 0 && (await page.locator('[data-label-form], [data-ua-actions]').count()) === 0);
 				}
 				if (role.name === 'demo') {
 					await page.goto(ROOT + '?r=dashboard');

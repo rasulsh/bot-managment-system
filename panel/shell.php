@@ -1,0 +1,159 @@
+<?php
+if (!defined('GP_BOOT')) { http_response_code(404); exit; }
+
+// The redesigned panel's shared parts (2026.12.22): icons, the menu, and the short words a request is shown in. Read only.
+// Everything a request carries was written by the client being judged: callers print every value through gp_e().
+
+// A Lucide icon as inline SVG (panel/icons.php, generated). Decorative: a control that shows only an icon names itself.
+function gp_icon($name, $class = '') {
+	static $icons = null;
+	if ($icons === null) { $icons = require __DIR__ . '/icons.php'; }
+	if (!isset($icons[$name])) { return ''; }
+	return '<svg class="g-i' . ($class !== '' ? ' ' . gp_e($class) : '') . '" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' . $icons[$name] . '</svg>';
+}
+
+// The ten menu entries. Each: id => array(label key, icon, section, pages) with pages = route => array(label key, href or null, ACL route).
+// A page that is not allowed for the role is left out; an entry with no page left is left out; the entry links to its first page.
+function gp_nav_model() {
+	return array(
+		'overview'  => array('nav_overview', 'layout-dashboard', 'protect', array('dashboard' => array('nav_overview'))),
+		'cases'     => array('nav_cases', 'inbox', 'protect', array('cases' => array('nav_cases', 'index.php?r=dashboard#cases', 'jobs'))),
+		'traffic'   => array('nav_traffic', 'activity', 'protect', array('logs' => array('nav_requests'), 'live' => array('nav_live'), 'identity' => array('id_title'))),
+		'rules'     => array('nav_rules', 'shield-check', 'protect', array('rules' => array('nav_rules'))),
+		'iplists'   => array('nav_iplists', 'list-filter', 'protect', array('iplists' => array('nav_iplists'))),
+		'decisions' => array('nav_decisions', 'timer', 'protect', array('overrides' => array('nav_overrides'))),
+		'learning'  => array('nav_learning', 'brain', 'manage', array('models' => array('nav_models'), 'replay' => array('nav_replay'), 'labels' => array('nav_labels'))),
+		'health'    => array('nav_health', 'heart-pulse', 'manage', array('jobs' => array('nav_jobs'), 'geo' => array('nav_geo'), 'update' => array('nav_update'),
+			'audit' => array('nav_audit'), 'export' => array('nav_export'))),
+		'settings'  => array('nav_settings', 'settings', 'manage', array('settings' => array('nav_settings'), 'config_file' => array('nav_config_file'),
+			'exempt' => array('nav_exempt', 'index.php?r=settings#set-paths', 'settings'))),
+		'users'     => array('nav_users', 'users', 'manage', array('users' => array('nav_users'), 'account' => array('nav_account'))),
+	);
+}
+
+// The menu as one role sees it: id => array(label, icon, section, href, on, pages: route => array(label, href, on)).
+// Labels are translated. $route: the current route ('' = none).
+function gp_nav_for($role, $route) {
+	$out = array();
+	foreach (gp_nav_model() as $id => $e) {
+		$pages = array();
+		foreach ($e[3] as $r => $p) {
+			$acl = isset($p[2]) ? $p[2] : $r;
+			if (!gp_acl_allows((string)$role, $acl, 'GET')) { continue; }
+			$pages[$r] = array('label' => gp_t($p[0]), 'href' => isset($p[1]) ? $p[1] : 'index.php?r=' . $r, 'on' => $r === (string)$route);
+		}
+		if (!$pages) { continue; }
+		$on = false;
+		foreach ($pages as $p) { $on = $on || $p['on']; }
+		$first = reset($pages);
+		// A role that may not manage users only has its own account under this entry.
+		$label = ($id === 'users' && !isset($pages['users'])) ? gp_t('nav_account') : gp_t($e[0]);
+		$out[$id] = array('label' => $label, 'icon' => $e[1], 'section' => $e[2], 'href' => $first['href'], 'on' => $on, 'pages' => $pages);
+	}
+	return $out;
+}
+
+// ------------------------------------------------------------------ one request in short words
+
+// The result of a request: array(key: in | checked | stopped | good | other, word, badge class).
+function gp_result($act) {
+	$act = (string)$act;
+	if ($act === 'allow_bot') { return array('good', gp_t('res_good'), 'g-blu'); }
+	if (in_array($act, array('allow', 'allow_preview', 'allow_override', 'exempt', 'token_issued'), true)) { return array('in', gp_t('res_in'), 'g-ok'); }
+	if ($act === 'challenge' || $act === 'mint_limited') { return array('checked', gp_t('res_checked'), 'g-warn'); }
+	if (in_array($act, array('403', '404_hp', '429', 'nonce_bad', 'nonce_replay', 'pow_bad'), true)) { return array('stopped', gp_t('res_stopped'), 'g-bad'); }
+	return array('other', $act === '' ? gp_t('unknown') : $act, '');
+}
+
+// The result seg of Traffic as an Action filter value (a comma list: any of them matches).
+function gp_result_acts($key) {
+	$map = array('in' => 'allow,allow_bot,allow_preview,allow_override,exempt,token_issued', 'checked' => 'challenge,mint_limited',
+		'stopped' => '403,404_hp,429,nonce_bad,nonce_replay,pow_bad');
+	return isset($map[$key]) ? $map[$key] : '';
+}
+
+// Why a request got its result, in a few words: array(text, is a test). A rule, list or decision first; then what is only being
+// tested; the weak signals only when the request was not simply let in.
+function gp_why(array $row) {
+	$res = gp_result($row['act'] ?? '');
+	$rs = array_values(array_filter((array)($row['rs'] ?? array()), 'is_string'));
+	$strong = ''; $test = ''; $weak = '';
+	foreach ($rs as $code) {
+		$i = gp_reason_info($code);
+		if ($i['monitor']) {
+			if ($test === '' && ($i['category'] === 'rule' || $i['category'] === 'iplist' || $i['category'] === 'captcha')) { $test = $code; }
+			continue;
+		}
+		if ($i['category'] === 'signal' || $i['category'] === 'token') { if ($weak === '') { $weak = $code; } continue; }
+		if ($strong === '') { $strong = $code; }
+	}
+	$name = function ($code, $bare = false) {
+		$i = gp_reason_info($code);
+		if ($i['ref'][0] !== '') {
+			$t = gp_reason_target($i['ref'][0], $i['ref'][1]);
+			$n = $t[0] !== null && $t[0] !== '' ? $t[0] : '#' . $i['ref'][1];
+			return $bare ? $n : sprintf(gp_t($i['ref'][0] === 'rule' ? 'why_rule' : 'why_list'), $n);
+		}
+		return $i['name'];
+	};
+	$ovr = (string)($row['ovr'] ?? '');
+	if ($ovr !== '') { return array(sprintf(gp_t('why_decision'), gp_field_value('ovr', $ovr)), false); }
+	if ($res[0] === 'good' && (string)($row['botv'] ?? '') === 'ok') { return array(gp_t('why_verified'), false); }
+	if ($strong !== '') { return array($name($strong), false); }
+	if ($test !== '') { return array(sprintf(gp_t('why_test'), $name($test, true)), true); }
+	if ($res[0] !== 'in' && $weak !== '') { return array($name($weak), false); }
+	return array('', false);
+}
+
+// A browser (or program) from its User-Agent, short enough for a table: "Chrome 143, Android", "curl 8.9.1", "Googlebot".
+function gp_ua_short($ua) {
+	$ua = (string)$ua;
+	if (trim($ua) === '') { return gp_t('ua_none'); }
+	if (preg_match('/(Googlebot|bingbot|YandexBot|DuckDuckBot|Applebot|AhrefsBot|SemrushBot|GPTBot|ClaudeBot|Amazonbot|Bytespider|facebookexternalhit|Twitterbot|TelegramBot|PetalBot|MJ12bot|DotBot|SeznamBot|Baiduspider)/i', $ua, $m)) { return $m[1]; }
+	if (preg_match('/^(curl|Wget|python-requests|python-urllib|Python-urllib|Go-http-client|okhttp|Java|libwww-perl|Scrapy|axios|node-fetch|GuzzleHttp|PostmanRuntime)\/?\s?([\d.]*)/i', $ua, $m)) {
+		return trim($m[1] . ' ' . substr($m[2], 0, 10));
+	}
+	$os = '';
+	if (strpos($ua, 'Android') !== false) { $os = 'Android'; }
+	elseif (strpos($ua, 'iPhone') !== false) { $os = 'iPhone'; }
+	elseif (strpos($ua, 'iPad') !== false) { $os = 'iPad'; }
+	elseif (strpos($ua, 'Windows') !== false) { $os = 'Windows'; }
+	elseif (strpos($ua, 'Macintosh') !== false) { $os = 'Mac'; }
+	elseif (strpos($ua, 'Linux') !== false) { $os = 'Linux'; }
+	foreach (array('HeadlessChrome' => 'Headless Chrome', 'Edg' => 'Edge', 'EdgA' => 'Edge', 'SamsungBrowser' => 'Samsung Internet', 'OPR' => 'Opera',
+		'FxiOS' => 'Firefox', 'Firefox' => 'Firefox', 'CriOS' => 'Chrome', 'Chrome' => 'Chrome', 'Version' => 'Safari') as $token => $name) {
+		if (preg_match('#\b' . $token . '/(\d+)#', $ua, $m)) {
+			if ($token === 'Version' && strpos($ua, 'Safari') === false) { continue; }
+			return $name . ' ' . $m[1] . ($os !== '' ? ', ' . $os : '');
+		}
+	}
+	return gp_cut($ua, 40);
+}
+
+// The network of an address number: its name from the networks list, "AS<n>" without one, "Unknown network" for none.
+function gp_net_name($asn) {
+	$asn = (int)$asn;
+	if ($asn <= 0) { return gp_t('net_unknown'); }
+	if (!function_exists('gp_asn_info')) { return 'AS' . $asn; }      // the GeoIP helpers are not loaded (the background job, a test)
+	$i = gp_asn_info($asn);
+	return $i[0];
+}
+
+// The top bar's search (?r=logs&find=): what the text means, as array(route, query) of the page that shows it, or null for empty text.
+// An address or network, a device id and a path filter Traffic; the id or name of a rule or an IP list opens that page; anything else
+// is a browser (User-Agent) text. The text is only ever used as a filter value.
+function gp_find_target($t) {
+	$t = trim((string)$t);
+	if ($t === '') { return null; }
+	$ip = strpos($t, '/') !== false && preg_match('~^([0-9A-Fa-f:.]+)/(\d{1,3})$~', $t, $m) ? $m[1] : $t;
+	if (filter_var($ip, FILTER_VALIDATE_IP) !== false) { return array('logs', array('ip' => $t)); }
+	if (preg_match('/^[0-9a-fA-F]{24}$/', $t)) { return array('logs', array('dev' => strtolower($t))); }
+	if ($t[0] === '/') { return array('logs', array('path' => $t)); }
+	foreach (array('rules' => array('gp_rules_state', 'rules'), 'iplists' => array('gp_iplists_state', 'lists')) as $route => $src) {
+		if (!function_exists($src[0])) { continue; }
+		foreach ((array)$src[0]()[$src[1]] as $it) {
+			if (strcasecmp((string)($it['id'] ?? ''), $t) === 0 || strcasecmp((string)($it['name'] ?? ''), $t) === 0) { return array($route, array()); }
+		}
+	}
+	return array('logs', array('ua' => $t));
+}

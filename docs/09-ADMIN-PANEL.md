@@ -1330,3 +1330,24 @@ events and the routes (`?r=rules`, `&edit=`, `&new=1`, `&impact=1`) are unchange
     most matched User-Agents (each flagged *browser-like* when it is). A verified crawler the rule skips is not counted. The 2-day impact
     details of earlier versions are folded under it.
 
+## Redesign: the shell, Overview and Traffic (2026.12.22)
+
+The first converted pages; the look and its parts are in [design-system.md](design-system.md), the page map in
+[redesign/IMPLEMENTATION.md](redesign/IMPLEMENTATION.md). Where the sections above describe the sidebar, the header, the dashboard or the
+Request log, this section replaces them.
+
+* **Menu:** Overview, Cases, Traffic, Rules, IP lists, Decisions, then Learning, Health and jobs, Settings, Users. The menu button folds it to
+  icons on a wide screen and slides it in on a narrow one; a phone also has a bottom bar (Overview, Cases, Traffic, Rules). The card at the
+  foot of the menu says whether protection is on, how many rules and lists are only testing, and (administrators) pauses or resumes it.
+* **Search** (top bar, Ctrl K): an address, network, device id or path filters Traffic; the name of a rule or IP list opens that page; any
+  other text is a browser (User-Agent) filter. Settings are not searched yet.
+* **Overview** (`?r=dashboard`): four numbers, the chart, *Needs your decision*, the fastest growing groups and the share that reached the
+  shop. Cases are worked out on the page from the health alerts, the search index and the test-mode rules and lists; nothing is stored but the
+  count. *Health, funnel and jobs* (`&view=details`) is the previous dashboard.
+* **Groups** (`?r=logs&view=groups`): requests of the last 24 hours with the same browser and network, compared with the six days before. A
+  group of 50 or more addresses whose requests are at least 90 % product pages is marked *Suspicious* (product pages: the path starts with
+  `product`, or `route=product/...`; `panel.product_section` in the config changes the word). Needs the search index; cached for 10 minutes.
+* **Traffic** (`?r=logs`): the Request log as described above, in one table. A row opens the request beside the list: the signs for and against,
+  the group it belongs to, every logged field, labels, and a decision for the address (Block, CAPTCHA, Check, Allow, for a chosen time).
+  *Live* shows today's newest requests and reads them again every 5 seconds. Without JavaScript every row is a link to its own page.
+

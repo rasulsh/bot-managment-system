@@ -35,7 +35,7 @@ check "the login page is never cached: Cache-Control no-store$([ "${GP_SERVER:-}
 css_href="$(grep -o 'href="assets/app\.css?v=[^"]*"' <<<"$page" | head -1 | sed 's/^href="//; s/"$//')"
 check "the stylesheet URL carries ?v=<VERSION>-<hash of the file> ($css_href)" "$(grep -Eq '^assets/app\.css\?v=[0-9][0-9A-Za-z._-]*-[0-9a-f]{8}$' <<<"$css_href" && echo 1 || echo 0)"
 font_url="$(sed -n "s/.*url('\(assets\/vazirmatn-regular\.woff2?v=[^']*\)').*/\1/p" <<<"$page" | head -1)"
-check "the four font URLs (Inter, Vazirmatn regular and bold, the icon font) are versioned too" "$([ "$(grep -o "woff2?v=" <<<"$page" | wc -l | tr -d ' ')" = 4 ] && [ -n "$font_url" ] && echo 1 || echo 0)"
+check "the six font URLs (Outfit twice, Vazirmatn regular and bold, Inter, the icon font) are versioned too" "$([ "$(grep -o "woff2?v=" <<<"$page" | wc -l | tr -d ' ')" = 6 ] && [ -n "$font_url" ] && echo 1 || echo 0)"
 vendor_href="$(grep -o 'href="assets/metis/metis\.css?v=[^"]*"' <<<"$page" | head -1 | sed 's/^href="//; s/"$//')"
 check "the Metis vendor stylesheet URL is versioned ($vendor_href)" "$(grep -Eq '^assets/metis/metis\.css\?v=[0-9][0-9A-Za-z._-]*-[0-9a-f]{8}$' <<<"$vendor_href" && echo 1 || echo 0)"
 check "no unversioned asset reference is left in the page" "$(grep -Eq "assets/[A-Za-z0-9._/-]+[\"')]" <<<"$page" && echo 0 || echo 1)"
@@ -86,7 +86,7 @@ sh_="$(curl -sk -D - -o /dev/null -c "$CJ" -b "$CJ" --data-urlencode "csrf=$(log
 check "the session cookie is HttpOnly and SameSite=Lax (never None)" "$(grep -i '^set-cookie: gp_sess=' <<<"$sh_" | grep -qi 'httponly' && grep -i '^set-cookie: gp_sess=' <<<"$sh_" | grep -qi 'samesite=lax' && ! grep -i '^set-cookie: gp_' <<<"$sh_$lh" | grep -qi 'samesite=none' && echo 1 || echo 0)"
 case "$BASE" in https://*) check "...and Secure over https" "$(grep -i '^set-cookie: gp_sess=' <<<"$sh_" | grep -qi '; secure' && echo 1 || echo 0)";; esac
 dash="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=dashboard")"
-check "dashboard is shown after login (session cookie works on this path)" "$(grep -q 'data-chip="mode"' <<<"$dash" && echo 1 || echo 0)"
+check "dashboard is shown after login (session cookie works on this path)" "$(grep -q 'data-ov="numbers"' <<<"$dash" && echo 1 || echo 0)"
 cpath="$(awk '$6 ~ /^gp_/ {print $3; exit}' "$JAR")"
 check "the session cookie path is the panel path ($cpath)" "$([ "$cpath" = "$PANEL/" ] && echo 1 || echo 0)"
 
@@ -147,7 +147,7 @@ check "the Preview button shows the impact and saves nothing" "$(grep -q 'Impact
 tok="$(printf '%s' "$rp" | csrf)"
 curl -sk -o /dev/null -c "$JAR" -b "$JAR" --data-urlencode "csrf=$tok" -d 'do=toggle' -d "id=$rid" "$URL?r=rules"
 rp="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=rules")"
-check "toggle disables the rule" "$(grep -q 'Smoke rule' <<<"$rp" && grep -q '>Enable<' <<<"$rp" && echo 1 || echo 0)"
+check "toggle disables the rule" "$(grep -q 'Smoke rule' <<<"$rp" && grep -q '>Switch on<' <<<"$rp" && echo 1 || echo 0)"
 tok="$(printf '%s' "$rp" | csrf)"
 curl -sk -o /dev/null -c "$JAR" -b "$JAR" --data-urlencode "csrf=$tok" -d 'do=delete' -d "id=$rid" "$URL?r=rules"
 rp="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=rules")"
@@ -174,8 +174,8 @@ check "the preview needs a login (no session: not an image)" "$([ "$code" != 200
 qp="$(curl -sk -c "$JAR" -b "$JAR" -G --data-urlencode 'new=1' "$URL?r=rules")"
 check "the rule form offers the action Image CAPTCHA" "$(grep -q 'value="captcha"' <<<"$qp" && grep -q 'Image CAPTCHA' <<<"$qp" && echo 1 || echo 0)"
 
-# Dashboard (alerts, protection state, 24 h KPIs area, top lists) and the Jobs page (job health, crontab check).
-dash="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=dashboard")"
+# Dashboard (alerts, protection state, 24 h KPIs area, top lists; the details view of the Overview since 2026.12.22) and the Jobs page.
+dash="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=dashboard&view=details")"
 check "the dashboard shows the protection state and the details section" "$(grep -q 'Protection state' <<<"$dash" && grep -q 'gp-details' <<<"$dash" && echo 1 || echo 0)"
 check "the dashboard raises an alert for a fresh install with no snapshot or job status" "$(grep -q 'gp-alerts' <<<"$dash" && echo 1 || echo 0)"
 jp="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=jobs")"
@@ -188,7 +188,7 @@ check "an unknown job name shows no detail (no path is ever read from it)" "$(gr
 
 # GeoIP page: upload a fake source, see it, tester, country rule form, delete it again.
 gp="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=geo")"
-check "the GeoIP page renders with an upload form" "$(grep -q 'enctype="multipart/form-data"' <<<"$gp" && grep -q 'Lookup tester' <<<"$gp" && echo 1 || echo 0)"
+check "the GeoIP page renders with an upload form" "$(grep -q 'enctype="multipart/form-data"' <<<"$gp" && grep -q 'Test a request' <<<"$gp" && echo 1 || echo 0)"
 tok="$(printf '%s' "$gp" | csrf)"
 smoke_mmdb="$(mktemp)"; printf 'smoke\xab\xcd\xefMaxMind.com' > "$smoke_mmdb"
 code="$(curl -sk -o /dev/null -w '%{http_code}' -c "$JAR" -b "$JAR" -F "csrf=$tok" -F 'do=upload' -F "source=@$smoke_mmdb;filename=smoke-test-upload.mmdb" "$URL?r=geo")"
@@ -241,7 +241,7 @@ check "export returns the source as a text attachment" "$(grep -qi 'content-disp
 tok="$(printf '%s' "$ip" | csrf)"
 curl -sk -o /dev/null -c "$JAR" -b "$JAR" --data-urlencode "csrf=$tok" -d 'do=set' -d 'id=smoke-list' -d 'enabled=0' "$URL?r=iplists"
 ip="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=iplists")"
-check "toggle disables the list" "$(grep -q '>Enable<' <<<"$ip" && echo 1 || echo 0)"
+check "toggle disables the list" "$(grep -q '>Switch on<' <<<"$ip" && echo 1 || echo 0)"
 tok="$(printf '%s' "$ip" | csrf)"
 code="$(curl -sk -o /dev/null -w '%{http_code}' -c "$JAR" -b "$JAR" -d 'do=delete' -d 'id=smoke-list' "$URL?r=iplists")"
 check "a POST without the CSRF token deletes nothing" "$([ "$code" != 303 ] && echo 1 || echo 0)"
@@ -273,15 +273,15 @@ check "config editor left the file unchanged" "$([ "$(grep -o 'name="base_hash" 
 
 dash="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=dashboard")"; tok="$(printf '%s' "$dash" | csrf)"
 curl -sk -o /dev/null -c "$JAR" -b "$JAR" --data-urlencode "csrf=$tok" -d 'killswitch=stop' -d 'confirm=1' "$URL?r=dashboard"
-dash="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=dashboard")"
+dash="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=dashboard&view=details")"
 check "kill switch can be engaged" "$(grep -q 'value="start"' <<<"$dash" && echo 1 || echo 0)"
 tok="$(printf '%s' "$dash" | csrf)"
 curl -sk -o /dev/null -c "$JAR" -b "$JAR" --data-urlencode "csrf=$tok" -d 'killswitch=start' "$URL?r=dashboard"
-dash="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=dashboard")"
+dash="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=dashboard&view=details")"
 check "kill switch can be released (the strip offers Stop again, as a link to the confirmation)" "$(grep -q 'kill_confirm=1' <<<"$dash" && echo 1 || echo 0)"
 tok="$(printf '%s' "$dash" | csrf)"
 nc="$(curl -sk -o /dev/null -D - -c "$JAR" -b "$JAR" --data-urlencode "csrf=$tok" -d 'killswitch=stop' "$URL?r=dashboard")"
-dash="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=dashboard")"
+dash="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=dashboard&view=details")"
 check "a Stop POST without the confirmation step redirects to it and stops nothing" "$(grep -qi 'location: .*kill_confirm=1' <<<"$nc" && grep -q 'kill_confirm=1' <<<"$dash" && ! grep -q 'value="start"' <<<"$dash" && echo 1 || echo 0)"
 
 # Roles. The admin creates a Monitoring operator and a Demo user through the Users page, then each of them signs in once and

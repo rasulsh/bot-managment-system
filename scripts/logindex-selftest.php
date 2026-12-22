@@ -400,14 +400,14 @@ $pg = gp_lxs_page(fq(array('act' => '403')), array('act' => '403', 'x' => '0'), 
 $an = gp_lxs_answer($pg);
 $want403 = array_values(array_filter($ref_all, function ($r) { return ($r['act'] ?? '') === '403'; }));
 t_ok('the JSON answer of a first page: ok, 100 rows rendered (index ids, the date in the time cell), the exact total, the cursor, the address without a cursor',
-	$an['ok'] === true && $an['first'] === true && $an['shown'] === 100 && substr_count($an['list_html'], 'data-log-detail="gp-dx-') === 100 && strpos($an['list_html'], 'gp-log-list-ix') !== false
-	&& substr_count($an['list_html'], 'class="gp-log-date"') === 100 && $an['total'] === count($want403) && !$an['total_approx'] && is_string($an['next']) && ctype_digit($an['next'])
+	$an['ok'] === true && $an['first'] === true && $an['shown'] === 100 && preg_match_all('~<tr data-row data-src="index\.php\?r=logs&amp;ix=\d+&amp;frag=1~', $an['list_html']) === 100 && strpos($an['list_html'], '<table class="g-t" data-logs="table">') !== false
+	&& preg_match_all('~<time class="g-ltr" datetime="[^"]+" title="\d{4}-\d\d-\d\d \d\d:\d\d:\d\d">~', $an['list_html']) === 100 && $an['total'] === count($want403) && !$an['total_approx'] && is_string($an['next']) && ctype_digit($an['next'])
 	&& strpos($an['url'], 'act=403') !== false && strpos($an['url'], 'before=') === false && strpos($an['more_html'], 'before=' . $an['next']) !== false && isset($an['chips_html'], $an['export_url']));
 $pg2 = gp_lxs_page(fq(array('act' => '403')), array('act' => '403', 'x' => '0', 'before' => $an['next'], 'k' => '100'), $lxs);
 $an2 = gp_lxs_answer($pg2);
-t_ok('...Load more: the next 100 rows as row groups only (no list, no total), numbered after the first page, nothing of the first page again',
-	$an2['first'] === false && !isset($an2['list_html']) && !isset($an2['total']) && substr_count($an2['rows_html'], 'data-log-detail="gp-dx-') === min(100, count($want403) - 100)
-	&& strpos($an2['rows_html'], 'aria-rowindex="102"') !== false && !array_intersect(rids($pg['res']['rows']), rids($pg2['res']['rows']))
+t_ok('...Load more: the next 100 rows for the table and for the phone list only (no table head, no list, no total), nothing of the first page again',
+	$an2['first'] === false && !isset($an2['list_html']) && !isset($an2['total']) && substr_count($an2['rows_html'], '<tr data-row ') === min(100, count($want403) - 100)
+	&& substr_count($an2['cards_html'], '<a class="g-prow"') === min(100, count($want403) - 100) && strpos($an2['rows_html'], '<table') === false && strpos($an2['rows_html'], '<thead') === false && !array_intersect(rids($pg['res']['rows']), rids($pg2['res']['rows']))
 	&& rids(array_merge($pg['res']['rows'], $pg2['res']['rows'])) === array_slice(rids($want403), 0, count($pg['res']['rows']) + count($pg2['res']['rows'])));
 $bad = gp_lxs_page(fq(array()), array('before' => '12abc', 'k' => '-3', 'from' => 'yesterday', 'x' => '0'), $lxs);
 t_ok('...a cursor, a row number or a range that is not a number is ignored (the first page)', $bad['before'] === '' && $bad['start'] === 0 && $bad['from'] === '' && $bad['res']['total'] !== null);

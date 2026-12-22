@@ -1,8 +1,89 @@
 # Panel design system
 
-This page describes how the admin panel looks and behaves, so every page is built the same way. It extends the tokens
-already in `panel/assets/app.src.css`; it does not replace them. Round 8 P1 (2026.11.50) introduced it; the
-findings it answers are in [`ui-audit.md`](ui-audit.md) and the plan in [`ui-roadmap.md`](ui-roadmap.md).
+How the panel looks and behaves since the redesign (2026.12.22): the direction is [`redesign/DIRECTION.md`](redesign/DIRECTION.md), the plan
+[`redesign/IMPLEMENTATION.md`](redesign/IMPLEMENTATION.md). The shell, Overview and Traffic are built this way. Pages not converted yet keep
+the previous rules, in the appendix at the end, and are converted one by one.
+
+## Stylesheet and assets
+
+One stylesheet, `panel/assets/panel.css`: Tailwind CSS v4 (utilities only as used) with the colour and shadow scale of the free, MIT
+TailAdmin template (`tailadmin-LICENSE.txt`), then the panel's own classes from `panel/assets/panel.src.css` (prefix `g-`). Built in
+development and committed; the server never needs Node:
+
+```bash
+bash scripts/build-panel-assets.sh --ui      # panel.css, the Outfit fonts, panel/icons.php and their licences
+bash scripts/build-panel-assets.sh --check   # build everything into a temp folder and compare with what is committed
+```
+
+No JavaScript library, no outside request. A converted page has `<body class="g-new">` and loads only `panel.css`.
+
+## Tokens
+
+Variables `--ui-*`, one set for light and one for dark (`data-bs-theme` on `<html>`, set before first paint). Views never write a hex colour.
+
+| | Light | Use |
+|---|---|---|
+| `bg`, `card`, `soft`, `press`, `hover` | page #f9fafb, cards white | surfaces |
+| `line`, `line2`, `ghost` | #e5e7eb | borders, row lines, the dashed comparison line |
+| `t1`, `t2`, `t3` | #1d2939 … #5b6473 | text; `t3` is the lightest text allowed |
+| `brand`, `brand-s`, `brand-t` | #465fff | the one accent: actions, links, the selected entry |
+| `ok`, `warn`, `bad`, `pur` with `-s` | green, amber, red, purple | **state only**, as a soft tint badge, always with a word |
+
+**Type:** Outfit (variable, self-hosted, OFL), Vazirmatn for Arabic script, tabular numbers; monospace only for config and code. Page title
+17–22 px semibold, body 14 px, help and meta 12.5–13.5 px, big numbers 25 px.
+
+**Shape:** cards 16 px radius and 1 px border, no shadow; controls 10 px radius, 40 px high (34 px small); shadows only on controls, menus
+and drawers. Transitions under 0.2 s, none with `prefers-reduced-motion`.
+
+**Icons:** Lucide (ISC), inline SVG, 20 px, from `gp_icon($name)`; add a name in `scripts/panel-assets/build-ui.py` and rebuild. A control
+that shows only an icon has an `aria-label`.
+
+## Density
+
+| | |
+|---|---|
+| Traffic rows | 41 px (16 rows at 1440×900, 12 at 1366×768); phone: two lines per request |
+| Rules rows | 59 px |
+| Card padding | 22 px, 16 px on a phone |
+
+## Components
+
+| Component | Classes | Rules |
+|---|---|---|
+| Card | `.g-card`, `.g-ch` head, `.g-pad` | one job per card |
+| Segmented control | `.g-seg` with `a` or `button`, `aria-current` / `aria-pressed` | two to four short words |
+| Button | `.g-btn`, `.g-p` primary, `.g-s` small, `.g-danger` | one primary per screen |
+| Badge | `.g-bd` + `.g-ok` `.g-warn` `.g-bad` `.g-pur` `.g-blu` | a word, never colour alone |
+| Table | `.g-t` in `.g-tw`; `tr[data-row]` opens | the row has one real link (`a.g-rb`); `.g-hm` hides below 1280 px, `.g-dt` on a phone; long values `.g-el` with `title` |
+| Drawer | `.g-dw` (440 px, full width on a phone) | focus moves in and back, Esc closes, Tab stays inside; without JavaScript the same content is a page |
+| Note | `.g-note` (`.g-warn` `.g-bad` `.g-ok`) | one line; says what to do |
+| Empty state | `.g-emp` with an icon and one sentence | never an empty table |
+
+The result of a request is one of four words everywhere (`gp_result()`): **Let in**, **Checked**, **Stopped**, **Good bot**. Codes and scores
+appear in the request panel, never in a row.
+
+## Words
+
+Short everyday words from `panel/lang.php`. At most one line of help on a screen. No explanation above a page.
+
+## Small screens
+
+- From 1024 px the menu is beside the content and folds to icons (`localStorage` `gp_sidebar`); below, it slides in from the menu button.
+- Up to 700 px: a bottom bar (Overview, Cases, Traffic, Rules), number cards two by two, cases before the chart, tables as two-line rows.
+- No horizontal page scroll at any width.
+
+## Behaviour that does not change
+
+Every core action works without JavaScript: rows and cases are links, decisions are POST forms with the CSRF token. Every value from a
+request is printed with `gp_e()`, also in anything a script renders (the panel's scripts insert only server-rendered markup or use
+`textContent`). The skip link, one `h1` per page, labelled landmarks and controls, visible focus and 24 px minimum targets apply.
+
+---
+
+# Appendix: pages not converted yet
+
+Deleted when the last page is converted. Since the redesign these pages sit inside the new shell; where this appendix describes the Metis
+header, sidebar, breadcrumb or the Request log, the new shell and Traffic above replace it.
 
 Since 2026.12.17 the panel is drawn with the **Metis** admin template (Bootstrap 5.3, MIT, Colorlib; version 3.6.0) — its
 design only: the SCSS, the layout and the components, no demo page, data or image (section 0). Two stylesheets are served,

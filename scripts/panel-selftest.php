@@ -768,6 +768,10 @@ require_once __DIR__ . '/../panel/logsearch.php';
 require_once __DIR__ . '/../panel/flags.php';
 require_once __DIR__ . '/../panel/labels.php';
 require_once __DIR__ . '/../panel/uarule.php';
+require_once __DIR__ . '/../panel/shell.php';         // 2026.12.22: the redesigned shell, Overview and Traffic use its helpers
+require_once __DIR__ . '/../panel/insights.php';
+require_once __DIR__ . '/../panel/rules.php';          // the shell's protection card counts the rules and lists in test mode
+require_once __DIR__ . '/../panel/iplists.php';
 if (!function_exists('gp_csrf_token_stub')) {
 	// gp_csrf_token() needs an installed panel; the view only echoes it.
 	function gp_csrf_token_stub() { return str_repeat('a', 64); }
@@ -777,7 +781,7 @@ if (!function_exists('gp_csrf_token')) {
 }
 
 $xss_row = array(
-	'v' => 4, 'rid' => 'abcdef012345', 'ts' => time(), 'ip' => '203.0.113.5',
+	'v' => 4, '_s' => 128, 'rid' => 'abcdef012345', 'ts' => time(), 'ip' => '203.0.113.5',
 	'ua' => $XSS, 'uah' => 'aaaaaaaaaaaa', 'm' => 'GET', 'p' => '/' . $XSS,
 	'q' => 'q=' . $XSS, 'aj' => 0, 'nav' => 1, 'tok' => 'm', 'dev' => $XSS,
 	'sf' => '', 'al' => 1, 'hc' => 4, 'sc' => 30, 'esc' => 30,
@@ -798,23 +802,54 @@ $dates = array(date('Ymd'));
 $route = 'logs';
 $user = 'tester';
 
-ob_start();
-require __DIR__ . '/../panel/views/logs.php';
-$rendered = ob_get_clean();
-// 2026.11.54 (D5): the Details panel of a row is no longer in the page; the server sends it on demand (?r=logs&row=&rid=&frag=1) from
-// views/logs_detail.php. The checks below run over the page plus the fragment of every row, so both stay covered.
-function t_log_detail_html(array $rows, $role = 'admin') {
+// 2026.12.22: the Request log is the Traffic page. One helper renders its day view (panel/views/traffic.php), one the request panel of
+// rows (panel/views/traffic_drawer.php: ?r=logs&row=&rid=&frag=1), which holds every field. The checks run over both.
+function t_traffic_html(array $v) {
+	$v += array('filter' => array('date' => date('Ymd')), 'rows' => array(), 'size' => 50, 'hide' => true, 'jump' => '', 'jump_on' => false, 'live' => false,
+		'pipeline' => null, 'lx' => null, 'dates' => array(date('Ymd')), 'user' => 'tester', 'role' => 'admin');
+	$v['meta'] = (isset($v['meta']) ? $v['meta'] : array()) + array('file' => 'guard-' . date('Ymd') . '.jsonl', 'scanned_lines' => count($v['rows']), 'scanned_bytes' => 1,
+		'capped' => false, 'exists' => true, 'gz' => false, 'older_pos' => null, 'newer_pos' => null, 'hidden' => 0, 'hidden_by' => array(),
+		'from' => 1, 'to' => count($v['rows']), 'total' => count($v['rows']), 'filtered_total' => count($v['rows']));
+	extract($v);
+	ob_start();
+	require __DIR__ . '/../panel/views/traffic.php';
+	return ob_get_clean();
+}
+function t_log_detail_html(array $rows, $role = 'admin', array $extra = array()) {
 	$html = '';
 	foreach ($rows as $row) {
-		$f = array('date' => date('Ymd'));
+		$f = array('date' => date('Ymd')); $list_url = ''; $lx = null; $ix = ''; $raw = false;
+		extract($extra);
 		ob_start();
-		require __DIR__ . '/../panel/views/logs_detail.php';
-		$html .= '<div class="gp-log-detail" data-logs="detail">' . ob_get_clean() . '</div>';
+		require __DIR__ . '/../panel/views/traffic_drawer.php';
+		$html .= '<div data-logs="detail">' . ob_get_clean() . '</div>';
 	}
 	return $html;
 }
-$rendered_page = $rendered;
-$rendered .= t_log_detail_html($rows);
+// The shell (panel/views/layout.php) around a stand-in view, as one role sees it on one route.
+function t_shell($role, $route, $user = 'tester') {
+	$view_file = tempnam(sys_get_temp_dir(), 'gpv'); file_put_contents($view_file, '<p>view</p>');
+	$flash = array();
+	ob_start(); require __DIR__ . '/../panel/views/layout.php'; $h = ob_get_clean();
+	@unlink($view_file);
+	return $h;
+}
+// Every page of the menu one role can reach: the sidebar plus the sub-tabs, over one route of each of its sections.
+function t_shell_all($role, $user = 'tester') {
+	$h = '';
+	foreach (gp_nav_for($role, '') as $e) { $h .= t_shell($role, (string)key($e['pages']), $user); }
+	return $h;
+}
+// The panel's own inline script of the Traffic page is constant: the same bytes whatever the rows hold (checked below), so it is taken
+// out before the checks that look for a script made from the data.
+function t_traffic_script($html) { return preg_match_all('#<script>.*?</script>#s', $html, $m) ? implode('', $m[0]) : ''; }
+function t_no_script($html) { return preg_replace('#<script>\n// Traffic:.*?</script>#s', '', $html); }
+
+$rendered_raw = t_traffic_html(array('filter' => $filter, 'rows' => $rows, 'meta' => $meta, 'dates' => $dates, 'user' => $user));
+t_ok('the Traffic page\'s own script holds nothing from the data: identical for poisoned rows and for no rows', t_traffic_script($rendered_raw) !== ''
+	&& t_traffic_script($rendered_raw) === t_traffic_script(t_traffic_html(array())));
+$rendered_page = t_no_script($rendered_raw);
+$rendered = $rendered_page . t_log_detail_html($rows);
 
 // Parse the output the way a browser would, rather than pattern-matching the
 // source. A naive regex cannot tell an escaped payload sitting inside an
@@ -855,7 +890,8 @@ $dom = t_dom_findings($rendered);
 t_ok('the log explorer rendered output', strlen($rendered) > 500);
 t_ok('the log explorer shows no Persian or Arabic-Indic digit anywhere (Latin digits only)',
 	preg_match('/[\x{06F0}-\x{06F9}\x{0660}-\x{0669}]/u', $rendered) === 0);
-t_ok('the log explorer uses the grouped row layout', strpos($rendered_page, 'gp-log-line') !== false && strpos($rendered, 'gp-log-sec') !== false);
+t_ok('Traffic: a table of rows and two-line rows for a phone, and the request panel with every field', strpos($rendered_page, '<tbody data-logs="rows">') !== false
+	&& strpos($rendered_page, '<tr data-row data-src="') !== false && strpos($rendered_page, '<a class="g-prow"') !== false && strpos($rendered, 'data-logs="all-fields"') !== false);
 t_ok('gp_latin formats with Latin digits, no grouping', gp_latin(1234567) === '1234567' && gp_latin(1.5, 2) === '1.50' && gp_latin(2.0, 2, true) === '2' && gp_latin(1.50, 2, true) === '1.5' && gp_latin(-0.0) === '0');
 t_ok('gp_latin never emits a Persian digit', preg_match('/[\x{06F0}-\x{06F9}]/u', gp_latin(9876543210)) === 0);
 t_ok('gp_num uses Latin digits with thousands grouping', gp_num(1234567) === '1,234,567' && gp_num(0.5, 1) === '0.5' && gp_num(-0.0) === '0');
@@ -866,31 +902,26 @@ t_ok('gp_datetime is Latin', preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/
 t_ok('gp_plural picks singular and plural', gp_plural(1, 'hour') === '1 hour' && gp_plural(6, 'hour') === '6 hours' && gp_plural(1000, 'day') === '1,000 days');
 t_ok('gp_age is English with Latin digits', gp_age(time() - 180) === '3 minutes' && gp_age(time() - 1) === '1 second');
 
-// Log detail redesign: every value sits under a label that names it, with the
-// raw log key next to the label, and long values collapse instead of flooding.
-t_ok('log detail: every field is a label/value pair with its log key',
-	substr_count($rendered, 'class="gp-prop"') >= 20 && strpos($rendered, '<code class="gp-prop-key" title="Log field">ua</code>') !== false);
-t_ok('log detail: section titles are English', strpos($rendered, '>Request</h3>') !== false && strpos($rendered, '>Visitor</h3>') !== false
-	&& strpos($rendered, '>Counters and internals</h3>') !== false);
-t_ok('log detail: booleans are Yes/No badges', preg_match('/gp-badge-(on|off) badge">(Yes|No)</', $rendered) === 1);
+// Log detail: every value sits under a label that names it, with the raw log key next to the label (the "All fields" part of the panel).
+t_ok('log detail: every field is a label/value pair with its log key', preg_match_all('#<dt>[^<]+ <code>[a-z]+</code></dt>#', $rendered) >= 20
+	&& strpos($rendered, ' <code>ua</code></dt>') !== false);
+t_ok('log detail: section titles are English', strpos($rendered, '<h3>' . gp_e(gp_t('dw_signs')) . '</h3>') !== false && strpos($rendered, '<h3>' . gp_e(gp_t('dw_facts')) . '</h3>') !== false
+	&& strpos($rendered, '<h3>' . gp_e(gp_t('dw_more')) . '</h3>') !== false && preg_match('/^[\x20-\x7e]+$/', gp_t('dw_signs') . gp_t('dw_facts') . gp_t('dw_more') . gp_t('dw_all_fields')) === 1);
+t_ok('log detail: booleans are Yes/No', preg_match('#<code>nav</code></dt>\s*<dd class="g-ltr">Yes</dd>#', $rendered) === 1 && preg_match('#<code>rd</code></dt>\s*<dd class="g-ltr">No</dd>#', $rendered) === 1);
 $lg_long = $xss_row;
 $lg_long['ua'] = str_repeat('Mozilla/5.0 (X11; Linux x86_64) ', 20);
 $lg_long['q'] = 'route=product%2Fproduct&product_id=42&search=a+b&' . rawurlencode('<b>') . '=' . rawurlencode('"><script>x</script>');
-$rows = array($lg_long);
-ob_start();
-require __DIR__ . '/../panel/views/logs.php';
-$lg_html = ob_get_clean() . t_log_detail_html($rows);
-t_ok('log detail: a long value is collapsed with a "Show full value" toggle and keeps the full text',
-	strpos($lg_html, 'gp-prop-more') !== false && strpos($lg_html, 'Show full value (' . strlen($lg_long['ua']) . ' characters)') !== false
-	&& strpos($lg_html, gp_e($lg_long['ua'])) !== false);
+$lg_html = t_no_script(t_traffic_html(array('filter' => $filter, 'rows' => array($lg_long), 'meta' => $meta))) . t_log_detail_html(array($lg_long));
+$lg_css = file_get_contents(__DIR__ . '/../panel/assets/panel.src.css');
+t_ok('log detail: a long value sits in the folded "All fields" part, wraps, and keeps the full text',
+	strpos($lg_html, '<details class="g-more" data-logs="all-fields">') !== false && strpos($lg_html, '<dd class="g-ltr">' . gp_e($lg_long['ua']) . '</dd>') !== false
+	&& preg_match('/\.g-kv dd \{[^}]*(overflow-wrap: anywhere|word-break: break)/', $lg_css) === 1);
 t_ok('log detail: the query string is split into decoded parameters',
-	strpos($lg_html, '<th scope="row">route</th>') !== false && strpos($lg_html, 'product/product') !== false
-	&& strpos($lg_html, '<th scope="row">search</th>') !== false && strpos($lg_html, '>a b<') !== false);
+	strpos($lg_html, '<span class="g-mut">route</span> = product/product') !== false && strpos($lg_html, '<span class="g-mut">search</span> = a b') !== false);
 t_ok('log detail: a decoded parameter name or value is still escaped',
-	strpos($lg_html, '<th scope="row">&lt;b&gt;</th>') !== false && strpos($lg_html, '<script>x') === false);
-// The panel's own <b>Address</b> / <b>Device</b> of the quick actions (now drawn: the fragment is rendered for a role) is taken out
-// first; a <b> made from the decoded parameter name would still be found.
-$lg_dom = t_dom_findings(preg_replace('#<span class="gp-quick-who gp-ltr"><b>(Address|Device)</b>#', '<span>', $lg_html));
+	strpos($lg_html, '<span class="g-mut">&lt;b&gt;</span>') !== false && strpos($lg_html, '<script>x') === false);
+// The panel's own <b class="g-ltr"> of the rows is taken out first; a <b> made from the decoded parameter name would still be found.
+$lg_dom = t_dom_findings(preg_replace('#<b class="g-ltr[^"]*">#', '<span>', $lg_html));
 t_dom_ok('log detail: the browser sees no script element from decoded parameters', $lg_dom['scripts'] === 0 && !isset($lg_dom['tags']['b']));
 $rows = array($xss_row);
 t_dom_ok('the browser sees no script element from log data', $dom['scripts'] === 0);
@@ -2186,7 +2217,8 @@ t_ok('the GeoIP page posts a CSRF token on every POST form and escapes everythin
 	&& preg_match('/<\?= \$[a-z_]+\s*\?>/', $gx_view) === 0 && strpos($gx_view, 'enctype="multipart/form-data"') !== false);
 t_ok('the GeoIP page loads nothing from outside (no http:// or https:// URL)', preg_match('#https?://#', $gx_view) === 0);
 t_ok('Settings has a GeoIP group with the geo.log switch, labelled', strpos(file_get_contents(__DIR__ . '/../panel/views/settings.php'), "'geo.log'") !== false);
-t_ok('the panel routes /geo and links it in the navigation', strpos($gx_index, "case 'geo':") !== false && strpos(file_get_contents(__DIR__ . '/../panel/views/layout.php'), "'geo'") !== false);
+t_ok('the panel routes /geo and links it in the navigation', strpos($gx_index, "case 'geo':") !== false && (gp_nav_for('admin', 'geo')['health']['pages']['geo']['href'] ?? '') === 'index.php?r=geo'
+	&& strpos(t_shell('admin', 'geo'), 'href="index.php?r=geo" data-nav="geo" aria-current="page"') !== false);
 
 foreach ((array)glob($gx_tmp . '/{geo,logs}/{,.}*', GLOB_BRACE) as $f) { if (is_file($f)) { @unlink($f); } }
 foreach (array('/geo', '/logs', '/nodb') as $d) { @rmdir($gx_tmp . $d); }
@@ -2403,7 +2435,7 @@ t_ok('the chip of a (none) filter shows the token and its remove link keeps the 
 	$c = gp_filter_chips($f, array('cc' => 'Country', 'act' => 'Action'), array(), function ($q) { return 'index.php?' . http_build_query($q); });
 	return $c[0]['text'] === '(none)' && strpos($c[0]['href'], 'act=403') !== false && strpos($c[0]['href'], 'cc=') === false;
 })());
-$nv = (file_get_contents(__DIR__ . '/../panel/views/logs.php') . file_get_contents(__DIR__ . '/../panel/views/logs_detail.php')) . file_get_contents(__DIR__ . '/../panel/views/rules.php');
+$nv = (file_get_contents(__DIR__ . '/../panel/views/traffic.php') . file_get_contents(__DIR__ . '/../panel/views/traffic_drawer.php')) . file_get_contents(__DIR__ . '/../panel/views/rules.php');
 t_ok('the filter forms offer (none) in the datalist of optional fields and the logs form has the botv filter', strpos($nv, 'GP_FILTER_NONE') !== false && strpos($nv, "'botv'") !== false);
 
 // Other lists.
@@ -2551,7 +2583,7 @@ t_ok('every tooltip is more than the label repeated', (function () use ($tip_lan
 	return true;
 })());
 $tip_used = array();
-foreach (array('settings', 'rules', 'geo', 'logs', 'audit', 'overrides', 'identity') as $vn) {
+foreach (array('settings', 'rules', 'geo', 'traffic', 'traffic_rows', 'traffic_drawer', 'audit', 'overrides', 'identity') as $vn) {
 	preg_match_all("/gp_tip\\('([a-z_]+)'\\)/", file_get_contents(__DIR__ . '/../panel/views/' . $vn . '.php'), $mm);
 	foreach ($mm[1] as $k) { if (!isset($tip_lang['tip_' . $k])) { $tip_used[] = $vn . ':' . $k; } }
 }
@@ -2561,9 +2593,10 @@ t_ok('every literal gp_tip() key in the views has a text' . ($tip_used ? ' (miss
 $css_src = file_get_contents(__DIR__ . '/../panel/assets/app.src.css');
 $css_out = file_get_contents(__DIR__ . '/../panel/assets/app.css');
 // The Metis layout: a fixed sidebar and a fluid content column (container-fluid in the top bar), no 7xl (1280 px) cap.
-t_ok('layout: the top bar and the content column are fluid (Metis container-fluid), not capped at 7xl', strpos($css_src, 'max-w-7xl') === false && strpos($css_out, 'max-width:80rem') === false
-	&& strpos((string)file_get_contents(__DIR__ . '/../panel/views/layout.php'), '<div class="container-fluid gp-topbar-inner">') !== false
-	&& strpos((string)file_get_contents(__DIR__ . '/../panel/views/layout.php'), '<main class="gp-main admin-main" id="main" tabindex="-1">') !== false);
+// 2026.12.22: the redesigned shell. An unconverted page keeps its fluid container; nothing is capped at 7xl (1280 px).
+t_ok('layout: the content column is fluid, not capped at 7xl', strpos($css_src, 'max-w-7xl') === false && strpos($css_out, 'max-width:80rem') === false
+	&& strpos((string)file_get_contents(__DIR__ . '/../panel/assets/panel.src.css'), 'max-width: 80rem') === false
+	&& strpos(t_shell('admin', 'rules'), '<main class="g-main gp-main" id="main" tabindex="-1">') !== false && strpos(t_shell('admin', 'rules'), '<div class="gp-content container-fluid p-0">') !== false);
 t_ok('the compiled css has every new component', (function () use ($css_out) {
 	foreach (array('.gp-tablist', '.gp-tab-badge', '.gp-tabpanel', '.gp-tip-box', '.gp-tip-btn', '.gp-chip', '.gp-chip-not', '.gp-cardgrid', '.gp-fgroup', '.gp-op') as $c) { if (strpos($css_out, $c) === false) { return false; } }
 	return true;
@@ -3605,7 +3638,7 @@ $_POST = $gp_post_bak;
 
 // ---- wiring: route, nav, lang, tips
 $idx_src = file_get_contents(__DIR__ . '/../panel/index.php');
-t_ok('wiring: the route, the nav entry and the dashboard hooks exist', strpos($idx_src, "case 'iplists':") !== false && strpos(file_get_contents(__DIR__ . '/../panel/views/layout.php'), "'iplists'") !== false
+t_ok('wiring: the route, the nav entry and the dashboard hooks exist', strpos($idx_src, "case 'iplists':") !== false && (gp_nav_for('admin', '')['iplists']['href'] ?? '') === 'index.php?r=iplists'
 	&& strpos($idx_src, "gp_iplists_summary") !== false && strpos(file_get_contents(__DIR__ . '/../panel/health.php'), 'gp_iplists_health') !== false);
 $il_lang = require __DIR__ . '/../panel/lang.php';
 $il_tip_miss = array(); $il_tip_short = array();
@@ -4177,7 +4210,7 @@ t_ok('kill switch, armed: the strip has a Stop link that only opens the confirma
 t_ok('kill switch, confirmation: "Pause all protection? Everyone gets through unchecked until you resume it." with a Pause button (POST, CSRF, confirm=1) and a Cancel link', !$rv_ke1 && strpos($rv_k1, 'Pause all protection?') !== false && strpos($rv_k1, 'Everyone gets through unchecked until you resume it.') !== false
 	&& strpos($rv_k1, 'name="killswitch" value="stop"') !== false && strpos($rv_k1, 'name="confirm" value="1"') !== false && strpos($rv_k1, 'name="csrf"') !== false && strpos($rv_k1, '>Cancel<') !== false && strpos($rv_k1, 'data-confirm') === false);
 t_ok('kill switch, stopped: one click starts the guard again (no confirmation needed to restore protection)', !$rv_ke2 && strpos($rv_k2, 'name="killswitch" value="start"') !== false && strpos($rv_k2, 'name="confirm"') === false);
-t_ok('kill switch: the server refuses a stop POST without confirm=1 (it redirects to the confirmation) and audits the real stop as before', strpos($rv_ix, "(\$_POST['confirm'] ?? '') !== '1'") !== false && strpos($rv_ix, "gp_redirect('dashboard', array('kill_confirm' => 1))") !== false
+t_ok('kill switch: the server refuses a stop POST without confirm=1 (it redirects to the confirmation) and audits the real stop as before', strpos($rv_ix, "(\$_POST['confirm'] ?? '') !== '1'") !== false && strpos($rv_ix, "gp_redirect('dashboard', \$dv + array('kill_confirm' => 1))") !== false
 	&& strpos($rv_ix, "'event' => 'killswitch'") !== false && strpos($rv_ix, "'kill_confirm' => (") !== false);
 // alerts on a phone: the first critical one is always shown, the rest is a collapsible list that opens by itself on wide screens
 list($rv_a, $rv_ea) = $jh_render('dashboard', array('snapshot' => null, 'redis_up' => false, 'jobs' => $jh_bad, 'exposed' => array('/x/logs'), 'storage' => array('warnings' => array('disk_low')), 'queue' => array('stuck' => true, 'oldest_age' => 900, 'length' => 3),
@@ -4848,7 +4881,9 @@ t_ok('the update route is POST-only for every action, behind the session and the
 	strpos($ut_case, 'if ($gp_post)') !== false && strpos($ut_case, "gp_reauth(") !== false && strpos($ut_src, "if (\$gp_post && !gp_csrf_check(") !== false && strpos($ut_src, "case 'update':") > strpos($ut_src, 'if ($gp_user === null)'));
 t_ok('apply, upload, refuse, verify and rollback are all audit-logged', strpos($ut_src, "'update_apply'") !== false && strpos($ut_src, "'update_rollback'") !== false && strpos($ut_src, "'update_failed'") !== false
 	&& strpos(file_get_contents(__DIR__ . '/../panel/update.php'), "'update_upload'") !== false && strpos(file_get_contents(__DIR__ . '/../panel/update.php'), "'update_verified'") !== false);
-t_ok('the layout links the Update page and shows the installed version', strpos(file_get_contents(__DIR__ . '/../panel/views/layout.php'), "'update'") !== false && strpos(file_get_contents(__DIR__ . '/../panel/views/layout.php'), 'footer_version') !== false);
+$up_shell = t_shell('admin', 'jobs');
+t_ok('the layout links the Update page and shows the installed version', strpos($up_shell, 'href="index.php?r=update" data-nav="update"') !== false
+	&& strpos($up_shell, gp_e(gp_t('footer_version')) . ': <span class="gp-mono">' . gp_e(gp_upd_version() !== '' ? gp_upd_version() : gp_t('unknown')) . '</span>') !== false);
 // the page renders (plan + history + result)
 $gp_upd_root = $root_w;
 $view_plan = gp_upd_stage(ut_make_zip($root_w, '2026.11.11', array('docs/V.md' => "v\n", 'CHANGELOG.md' => $ut_changelog)), 'v.zip', 'a')['plan'];
@@ -5329,12 +5364,11 @@ t_ok('demo: the page shows the banner, the numbers, and no other nav entry than 
 t_ok('demo: the view model is a plain array of numbers and fixed words (no string from the data survives json_encode)', (function () use ($model, $seed) { $j = json_encode($model); foreach (array_merge($seed['ips'], array($seed['ua'], $seed['path'], $seed['dev'], $seed['pattern'], $seed['err'])) as $n) { if (strpos($j, $n) !== false) { return false; } } return true; })());
 $dcase = substr($ui_src, strpos($ui_src, "case 'dashboard':"), 900);
 t_ok('demo: the dashboard handler answers a demo user with the demo model BEFORE it reads any health, log or config data', strpos($dcase, "gp_role === 'demo'") !== false && strpos($dcase, "gp_render('demo'") !== false && strpos($dcase, "gp_role === 'demo'") < strpos($ui_src, 'gp_health_inputs()', strpos($ui_src, "case 'dashboard':")));
-// A page inside the shell: since 2026.12.17 the 403 page is a Metis error page without the menu, so a stand-in view is used.
-$sh_view = function () { $f = sys_get_temp_dir() . '/gp-st-view-' . getmypid() . '.php'; file_put_contents($f, '<p>view</p>'); return $f; };
-$op_html = (function () use ($model, $sh_view) { ob_start(); $user = 'olivia'; $role = 'operator'; $route = 'logs'; $flash = array(); $view_file = $sh_view(); require __DIR__ . '/../panel/views/layout.php'; @unlink($view_file); return ob_get_clean(); })();
+// The shell around a stand-in view, over every section of the menu (2026.12.22: a section's other pages are its sub-tabs).
+$op_html = t_shell_all('operator', 'olivia');
 t_ok('operator: the navigation has every page except Config, Update and Users, shows the read-only note and the role in the top bar', strpos($op_html, 'r=audit') !== false && strpos($op_html, 'r=jobs') !== false && strpos($op_html, 'r=config_file') === false
-	&& strpos($op_html, 'r=update') === false && strpos($op_html, 'r=users') === false && strpos($op_html, 'Monitoring operator') !== false && strpos($op_html, '<body class="gp-body admin-layout gp-signed-in" data-readonly="1">') !== false);
-$ad_html = (function () use ($sh_view) { ob_start(); $user = 'legacyadmin'; $role = 'admin'; $route = 'users'; $flash = array(); $view_file = $sh_view(); require __DIR__ . '/../panel/views/layout.php'; @unlink($view_file); return ob_get_clean(); })();
+	&& strpos($op_html, 'r=update') === false && strpos($op_html, 'r=users') === false && strpos($op_html, 'Monitoring operator') !== false && strpos($op_html, '<body class="gp-body admin-layout gp-signed-in" data-readonly="1">') !== false && strpos($op_html, 'data-role-banner') !== false);
+$ad_html = t_shell_all('admin', 'legacyadmin');
 t_ok('admin: the navigation has Update and Users, and the top bar names user and role', strpos($ad_html, 'r=update') !== false && strpos($ad_html, 'r=users') !== false && strpos($ad_html, 'r=config_file') !== false && strpos($ad_html, 'legacyadmin') !== false && strpos($ad_html, 'Administrator') !== false && strpos($ad_html, '<body class="gp-body admin-layout gp-signed-in">') !== false);
 
 // ---- operator never sees secrets
@@ -5661,11 +5695,13 @@ $rc_ms = gp_multi_input('x', 'reason', '', $rc_o);
 t_ok('pick list: the box offers the label with the code beside it and SUBMITS the code', strpos($rc_ms, 'value="UA_SCRIPT"') !== false && strpos($rc_ms, 'Script or library User-Agent') !== false && strpos($rc_ms, '<code class="gp-reason-code">UA_SCRIPT</code>') !== false);
 t_ok('pick list: a plain list of values still renders as before (value = label)', strpos(gp_multi_input('y', 'm', '', array('GET', 'POST')), 'value="GET"') !== false && !gp_is_labelled(array('GET', 'POST')) && gp_is_labelled(array('a' => 'A')) && !gp_is_labelled(array()));
 // 2026.11.53: the field list of the Request log and Live traffic moved to panel/filters.php (gp_log_filter_fields), shared by both pages.
-// 2026.12.18: the rows moved to panel/views/logs_rows.php (one markup for the day view and the index search).
-$rc_logs_view = (string)file_get_contents($rc_root . '/panel/views/logs.php') . (string)file_get_contents($rc_root . '/panel/views/logs_rows.php') . (string)file_get_contents($rc_root . '/panel/filters.php');
+// 2026.12.22: the page is views/traffic.php, its rows traffic_rows.php, one request traffic_drawer.php (rows show words, not codes).
+$rc_drawer = (string)file_get_contents($rc_root . '/panel/views/traffic_drawer.php');
+$rc_logs_view = (string)file_get_contents($rc_root . '/panel/views/traffic.php') . (string)file_get_contents($rc_root . '/panel/views/traffic_rows.php') . $rc_drawer . (string)file_get_contents($rc_root . '/panel/filters.php');
 t_ok('logs view: the Reason, Action, Token, Crawler, Monitor and Holdout filters use the registry; the list is no longer a hard-coded subset',
 	strpos($rc_logs_view, 'gp_reason_options()') !== false && strpos($rc_logs_view, "gp_field_options('act')") !== false && strpos($rc_logs_view, "'UA_EMPTY', 'UA_SCRIPT'") === false
-	&& strpos($rc_logs_view, 'gp_reason_badge($reason)') !== false && strpos($rc_logs_view, "gp_field_value('act'") !== false);
+	&& strpos($rc_drawer, 'gp_reason_info($code)') !== false && strpos($rc_drawer, 'gp_reason_label($code)') !== false && strpos($rc_drawer, "'act' => array(gp_field_name('act'), 'fld')") !== false
+	&& strpos($rc_drawer, 'gp_field_value_full($key, $v)') !== false);
 // 5. Short fields.
 t_ok('fields: full header and value labels (tok, ovr, botv, sh, hold, act); an unknown value is shown as it is',
 	gp_field_name('tok') === 'Token state' && gp_field_value('tok', 'v') === 'valid token' && gp_field_value('ovr', 'deny') === 'deny temporary decision' && gp_field_value('botv', 'bad') === 'claim refuted'
@@ -5748,8 +5784,16 @@ t_ok('quick: the POST goes to the admin-only Overrides route; its message lands 
 $tb_src = file_get_contents($tb_root . '/panel/index.php');
 t_ok('quick: the handler maps a button to a kind and a time from a fixed table (never from the request), audits it, and returns to the page', strpos($tb_src, "\$specs = gp_quick_specs();") !== false && strpos($tb_src, "'via' => \$via") !== false && strpos($tb_src, 'gp_quick_back($_POST') !== false
 	&& gp_quick_specs()['deny:900'] === array('deny', 900, 'ovr_q_block15') && gp_quick_specs()['challenge:3600'][0] === 'challenge');
-t_ok('views: the Logs detail and the Identity page draw quick actions for the address and the device; the Temporary blocks page prefills from ?new= and shows the shared-address note',
-	strpos((file_get_contents($tb_root . '/panel/views/logs.php') . file_get_contents($tb_root . '/panel/views/logs_detail.php')), 'gp_quick_actions_html((string)($row[\'ip\']') !== false && strpos((file_get_contents($tb_root . '/panel/views/logs.php') . file_get_contents($tb_root . '/panel/views/logs_detail.php')), 'gp_quick_actions_html((string)($row[\'dev\']') !== false
+$tb_row = array('_s' => 7, 'rid' => 'r7', 'ts' => time(), 'ip' => '203.0.113.9', 'dev' => 'devabc99', 'act' => 'allow', 'ua' => 'x/1', 'p' => '/');
+$tb_dw = t_log_detail_html(array($tb_row), 'admin', array('list_url' => 'index.php?r=logs&act=403'));
+$tb_dw_op = t_log_detail_html(array($tb_row), 'operator');
+t_ok('views: the request panel and the Identity page draw quick actions for the address and the device (from=quick, a time, the way back to the row; admin only); the Temporary blocks page prefills from ?new= and shows the shared-address note',
+	strpos($tb_dw, 'method="post" action="index.php?r=overrides" data-logs="quick"') !== false && strpos($tb_dw, 'name="identity" value="203.0.113.9" checked') !== false
+	&& strpos($tb_dw, 'name="identity" value="devabc99"') !== false && strpos($tb_dw, 'name="from" value="quick"') !== false && strpos($tb_dw, 'name="csrf"') !== false
+	&& strpos($tb_dw, 'name="back" value="index.php?r=logs&amp;act=403#msg-log-7"') !== false && preg_match_all('/name="override" value="(deny|captcha|challenge|allow)"/', $tb_dw) === 4
+	&& strpos($tb_dw, '<option value="900">') !== false && strpos($tb_dw, 'new=203.0.113.9#override-add') !== false && strpos($tb_dw, 'new=devabc99#override-add') !== false
+	&& strpos($tb_dw_op, 'name="override"') === false && strpos($tb_dw_op, 'data-logs="custom"') === false
+	&& strpos(t_log_detail_html(array(array('ip' => '100.64.1.1') + $tb_row), 'admin'), 'data-shared-ip="cgnat"') !== false
 	&& strpos(file_get_contents($tb_root . '/panel/views/identity.php'), 'gp_quick_actions_html($identity') !== false && strpos(file_get_contents($tb_root . '/panel/views/overrides.php'), 'gp_override_shared_note($new_identity)') !== false);
 t_ok('menu and page: renamed "Temporary decisions" (route unchanged), with an intro that says it expires by itself and suits dynamic mobile addresses, the precedence and the challenge rule',
 	$tb_lang['nav_overrides'] === 'Temporary decisions' && $tb_lang['ovr_title'] === 'Temporary decisions' && strpos($tb_lang['ovr_intro'], 'expires by itself') !== false && strpos($tb_lang['ovr_intro'], 'mobile') !== false
@@ -5996,8 +6040,9 @@ t_ok('view: the controls the spec asks for exist (window, interval 2/5/10/30/pau
 	&& substr_count($lv_view, 'data-live-show') >= 1 && strpos($lv_view, 'gp_live_classes()') !== false && strpos($lv_view, 'visibilitychange') !== false && strpos($lv_view, 'mouseenter') !== false);
 t_ok('view: the quick actions of PR G are drawn for admins in the drawer (address and device), posting to the Overrides route with from=quick and a way back to Live',
 	strpos($lv_view, "'from', 'quick'") !== false && strpos($lv_view, "'index.php?r=overrides'") !== false && strpos($lv_view, 'cfg.canQuick') !== false && gp_quick_back('index.php?r=live&mode=live&act=403')[0] === 'live');
-$lv_lay = file_get_contents($lv_root . '/panel/views/layout.php');
-t_ok('nav: Live is in the side menu (hidden from demo by the same ACL check)', strpos($lv_lay, "'live' => array('nav_live'") !== false && !empty($tb_lang) && $tb_lang['nav_live'] === 'Live traffic');
+t_ok('nav: Live is in the menu under Traffic (hidden from demo by the same ACL check)', isset(gp_nav_for('operator', 'logs')['traffic']['pages']['live']) && !isset(gp_nav_for('demo', 'dashboard')['traffic'])
+	&& strpos(t_shell('admin', 'live'), 'href="index.php?r=live" data-nav="live" aria-current="page"') !== false && strpos(t_traffic_html(array()), 'href="index.php?r=live" data-nav="live"') !== false
+	&& !empty($tb_lang) && $tb_lang['nav_live'] === 'Live traffic');
 $lv_tips = array(); foreach (array('live_mode', 'live_interval', 'live_keep', 'live_show', 'live_window', 'live_watch', 'live_export', 'live_last') as $k) { if (empty($tb_lang['tip_' . $k])) { $lv_tips[] = $k; } }
 t_ok('every new field has a ? tooltip text' . ($lv_tips ? ' (missing: ' . implode(',', $lv_tips) . ')' : ''), !$lv_tips);
 putenv($lv_prev === false ? 'GV_CONFIG' : 'GV_CONFIG=' . $lv_prev);
@@ -6044,9 +6089,9 @@ t_ok('every file in panel/assets/ and panel/assets/metis/ that the panel serves 
 	return strpos($ab_lay, "gp_asset_url('app.css')") !== false && count(glob($ab_root . '/panel/assets/metis/*.{css,woff2}', GLOB_BRACE)) === 3; })());
 // A rendered page: the head carries the versioned URLs (the real layout over the login view).
 $ab_html = (function () use ($model) { ob_start(); $user = ''; $role = ''; $route = 'login'; $flash = array(); $view_file = __DIR__ . '/../panel/views/login.php'; $error = ''; $locked = false; require __DIR__ . '/../panel/views/layout.php'; return ob_get_clean(); })();
-t_ok('rendered head: both stylesheet links (the Metis vendor file, then app.css) and the four @font-face urls (Inter, Vazirmatn regular and bold, the icon font) are the versioned ones',
+t_ok('rendered head: both stylesheet links (the Metis vendor file, then app.css) plus panel.css, and the six @font-face urls (Outfit twice, Vazirmatn regular and bold, Inter, the icon font) are the versioned ones',
 	strpos($ab_html, 'href="' . gp_e(gp_asset_url('app.css')) . '"') !== false && ($ab_m1 = strpos($ab_html, 'href="' . gp_e(gp_asset_url('metis/metis.css')) . '"')) !== false && $ab_m1 < strpos($ab_html, 'href="' . gp_e(gp_asset_url('app.css')) . '"')
-	&& substr_count($ab_html, 'woff2?v=') === 4 && substr_count($ab_html, "url('assets/metis/") === 2 && !preg_match('/(?:href|src)="assets\/[^"?]*"/', $ab_html) && !preg_match("/url\('assets\/[^?']*'\)/", $ab_html));
+	&& strpos($ab_html, 'href="' . gp_e(gp_asset_url('panel.css')) . '"') !== false && substr_count($ab_html, 'woff2?v=') === 6 && substr_count($ab_html, "url('assets/metis/") === 2 && !preg_match('/(?:href|src)="assets\/[^"?]*"/', $ab_html) && !preg_match("/url\('assets\/[^?']*'\)/", $ab_html));
 // The guard's own pages load no static asset (there is nothing to version).
 $ab_guard_bad = array();
 foreach (array('challenge.php', 'captcha.php') as $gf) { $gs = (string)file_get_contents($ab_root . '/guard/' . $gf); if (preg_match('/<link\b|<script[^>]+\bsrc\s*=|@import|url\(\s*[\'"]?(?!data:)[^)\'"]/i', $gs)) { $ab_guard_bad[] = $gf; } }
@@ -6333,7 +6378,7 @@ t_ok('flags: gp_flag_html = the flag (decorative) + the code as text, the countr
 			&& strpos($none, '&mdash;') !== false && strpos($zz, 'gp-flag-zz') === false && strpos($zz, '>ZZ<') !== false && strpos($bad, '<script>') === false && gp_country_name('us') === 'United States' && gp_country_name('1') === ''; })());
 t_ok('flags: one versioned stylesheet (flags.css?v=<version>-<hash>) that only a page with a flag loads; no emoji flag anywhere; the views call gp_flag_html',
 	preg_match('/^assets\/flags\.css\?v=[0-9][0-9A-Za-z._-]*-[0-9a-f]{8}$/', gp_flags_css_url()) === 1 && strpos(file_get_contents(__DIR__ . '/../panel/views/layout.php'), 'link rel="stylesheet" href="<?= gp_e(gp_flags_css_url()) ?>"') !== false
-	&& !preg_match('/\x{1F1E6}-\x{1F1FF}/u', file_get_contents(__DIR__ . '/../panel/flags.php')) && strpos(file_get_contents(__DIR__ . '/../panel/views/logs_rows.php'), 'gp_flag_html') !== false
+	&& !preg_match('/\x{1F1E6}-\x{1F1FF}/u', file_get_contents(__DIR__ . '/../panel/flags.php')) && strpos(file_get_contents(__DIR__ . '/../panel/views/traffic_rows.php'), 'gp_flag_html') !== false
 	&& strpos(file_get_contents(__DIR__ . '/../panel/views/dashboard.php'), 'gp_flag_html') !== false && strpos(file_get_contents(__DIR__ . '/../panel/views/geo.php'), 'gp_flag_html') !== false
 	&& strpos(file_get_contents(__DIR__ . '/../panel/views/identity.php'), 'gp_flag_html') !== false && strpos(file_get_contents(__DIR__ . '/../panel/views/live.php'), 'ccNode') !== false);
 t_ok('the updater accepts the files of this release: no extension outside gp_upd_exts() in panel/assets (the previous release judges the ZIP)',
@@ -6437,9 +6482,12 @@ t_ok('log storage: the card names how many closed days wait for compression, the
 	$adm2 = gp_label_actions_html('203.0.113.77', 'index.php?r=logs', 'admin');
 	t_ok('labelling: with a label the current one is shown, the other button and "Remove label" are offered, the button for the same label is not', strpos($adm2, 'labelled: bot') !== false && strpos($adm2, '>Label as human<') !== false && strpos($adm2, '>Label as bot<') === false && strpos($adm2, 'value="clear"') !== false);
 	t_ok('labelling: Live (the poll carries the labels of the identities it lists, the drawer has the buttons for the address and the device), Logs (the request details) and Identity use it',
-		(function () { $l = file_get_contents(__DIR__ . '/../panel/views/live.php'); $g = (file_get_contents(__DIR__ . '/../panel/views/logs.php') . file_get_contents(__DIR__ . '/../panel/views/logs_detail.php')); $i = file_get_contents(__DIR__ . '/../panel/views/identity.php'); $lv = file_get_contents(__DIR__ . '/../panel/live.php');
+		(function () { $l = file_get_contents(__DIR__ . '/../panel/views/live.php'); $row = array('_s' => 3, 'rid' => 'r3', 'ts' => time(), 'ip' => '203.0.113.88', 'dev' => 'devlbl8888', 'act' => 'allow', 'ua' => 'x', 'p' => '/');
+			$g = t_log_detail_html(array($row), 'admin'); $go = t_log_detail_html(array($row), 'operator'); $i = file_get_contents(__DIR__ . '/../panel/views/identity.php'); $lv = file_get_contents(__DIR__ . '/../panel/live.php');
 			return strpos($l, 'labelForm(r.ip') !== false && strpos($l, 'labelForm(r.dev') !== false && strpos($l, "canLabel' => gp_acl_allows") !== false && strpos($lv, "'labels' => \$labels") !== false
-				&& substr_count($g, 'gp_label_actions_html') >= 2 && strpos($i, 'gp_label_actions_html($identity') !== false; })());
+				&& strpos($g, 'data-label-form="203.0.113.88"') !== false && strpos($g, 'data-label-form="devlbl8888"') !== false && substr_count($g, 'action="index.php?r=identity"') === 2
+				&& substr_count($g, 'name="label" value="bot"') === 2 && substr_count($g, 'name="label" value="human"') === 2 && strpos($go, 'data-label-form') === false
+				&& strpos($i, 'gp_label_actions_html($identity') !== false; })());
 	t_ok('labelling: the file is the one the analyzer reads (config ground_truth_path default analyzer/ground-truth.txt), there is no second store', (function () { putenv('GV_GROUND_TRUTH'); $p = gp_gt_path(); return substr($p, -strlen('/analyzer/ground-truth.txt')) === '/analyzer/ground-truth.txt'; })());
 	putenv('GV_GROUND_TRUTH=' . $gt);
 	// the cap
@@ -6507,8 +6555,10 @@ t_ok('log_skip_params is in Settings -> Log storage with label, help and tooltip
 				&& gp_ua_actions_html('x/1', 'operator') === '' && gp_ua_actions_html('x/1', 'demo') === '' && gp_ua_actions_html('x/1', '') === '' && gp_ua_actions_html('', 'admin') === '' && gp_ua_actions_html('  ', 'admin') === ''
 				&& gp_acl_required('rules', 'POST') === 'admin' && gp_acl_required('rules', 'GET') === 'operator'; })());
 	t_ok('UA actions: Live (the drawer), Logs (the request details) and Identity draw them, and the rules form carries ua_token and the preview',
-		(function () { $l = file_get_contents(__DIR__ . '/../panel/views/live.php'); $g = (file_get_contents(__DIR__ . '/../panel/views/logs.php') . file_get_contents(__DIR__ . '/../panel/views/logs_detail.php')); $i = file_get_contents(__DIR__ . '/../panel/views/identity.php'); $r = file_get_contents(__DIR__ . '/../panel/views/rules.php'); $x = file_get_contents(__DIR__ . '/../panel/index.php');
-			return strpos($l, "cfg.canUa && r.ua") !== false && strpos($l, "uaft=") !== false && strpos($g, 'gp_ua_actions_html') !== false && strpos($i, 'gp_ua_actions_html') !== false && strpos($r, 'name="ua_token"') !== false && strpos($r, 'data-ua="preview"') !== false
+		(function () { $l = file_get_contents(__DIR__ . '/../panel/views/live.php'); $row = array('_s' => 4, 'rid' => 'r4', 'ts' => time(), 'ip' => '203.0.113.4', 'act' => 'allow', 'ua' => 'ItechoPriceUpdater/1.0', 'p' => '/');
+			$g = t_log_detail_html(array($row), 'admin'); $i = file_get_contents(__DIR__ . '/../panel/views/identity.php'); $r = file_get_contents(__DIR__ . '/../panel/views/rules.php'); $x = file_get_contents(__DIR__ . '/../panel/index.php');
+			return strpos($l, "cfg.canUa && r.ua") !== false && strpos($l, "uaft=") !== false && strpos($g, 'data-ua-actions') !== false && strpos($g, 'data-ua-action="block" href="index.php?r=rules&amp;new=1&amp;uaft=ItechoPriceUpdater%2F1.0&amp;uact=block"') !== false
+				&& strpos($g, 'data-ua-action="challenge"') !== false && strpos(t_log_detail_html(array($row), 'operator'), 'data-ua-action') === false && strpos($i, 'gp_ua_actions_html') !== false && strpos($r, 'name="ua_token"') !== false && strpos($r, 'data-ua="preview"') !== false
 				&& strpos($x, "gp_rule_from_ua_token(") !== false && strpos($x, 'gp_ua_preview(') !== false; })());
 
 	// the preview: 24 h and 7 d, the five most frequent distinct User-Agents, from a real directory of day files (plain and compressed)
@@ -6880,56 +6930,56 @@ t_section('PR O1: plain words, grouped menu, design tokens');
 	t_ok('jobs: a known job shows its plain name and the technical name in grey (verify -> Crawler check), an unknown one its technical name only',
 		gp_job_name_html('verify') === 'Crawler check <span class="gp-tech">verify</span>' && gp_job_name_html('train-clf') === 'Weekly bot-model training <span class="gp-tech">train-clf</span>'
 		&& gp_job_name_html('<x>') === '<span class="gp-mono">&lt;x&gt;</span>');
-	// The menu: five groups, each page under its group, only what the role may open, the routes unchanged.
+	// The menu (2026.12.22): ten entries in two groups; an entry's other pages are sub-tabs on its pages. Only what the role may open; the
+	// routes are unchanged.
 	$lay = function ($role, $route) {
-		$view_file = tempnam(sys_get_temp_dir(), 'gpv'); file_put_contents($view_file, '<p>view</p>');
-		$user = 'tester'; $flash = array();
 		$errs = array(); set_error_handler(function ($no, $str) use (&$errs) { $errs[] = $str; return true; });
-		ob_start(); require __DIR__ . '/../panel/views/layout.php'; $h = ob_get_clean();
-		restore_error_handler(); @unlink($view_file);
+		$h = t_shell($role, $route);
+		restore_error_handler();
 		return array($h, $errs);
 	};
+	$side_of = function ($h) { $a = strpos($h, '<aside class="g-side" id="gp-sidebar">'); return $a === false ? '' : substr($h, $a, strpos($h, '</aside>') - $a); };
+	$tabs_of = function ($h) { return preg_match('~<nav class="g-subtabs" aria-label="[^"]*" data-shell="subtabs">.*?</nav>~s', $h, $m) ? $m[0] : ''; };
 	list($ha, $ea) = $lay('admin', 'dashboard');
-	// 2026.12.17 (Metis redo): the sidebar is the template's own structure, aside.admin-sidebar > .sidebar-content > nav.sidebar-nav > ul.nav.
-	$side = substr($ha, strpos($ha, '<aside class="admin-sidebar gp-sidenav"'), strpos($ha, '</aside>') - strpos($ha, '<aside class="admin-sidebar gp-sidenav"'));
-	t_ok('menu: the side menu is the Metis sidebar (aside.admin-sidebar#gp-sidebar > .sidebar-content > nav.sidebar-nav, Bootstrap nav links)', strpos($ha, '<aside class="admin-sidebar gp-sidenav" id="gp-sidebar">') !== false
-		&& strpos($side, '<div class="sidebar-content">') !== false && strpos($side, '<nav class="sidebar-nav" aria-label="') !== false
-		&& substr_count($side, '<li class="nav-item"><a class="nav-link gp-nav-item') === 20 && substr_count($side, ' active gp-nav-active"') === 1);
-	preg_match_all('/data-nav="([a-z_]+)"/', $side, $mk); preg_match_all('/class="gp-nav-heading[^"]*"[^>]*>([^<]+)</', $side, $mg);
-	// 2026.11.50 (Round 8 P1, ui-audit NAV-7, decision D6): seven groups; GeoIP under Protection, Settings and People of their own.
-	t_ok('menu (admin): seven groups in order (Overview, Traffic, Protection, Learning, Settings, System, People) with the pages in the agreed order, no warning', !$ea
-		&& $mg[1] === array('Overview', 'Traffic', 'Protection', 'Learning', 'Settings', 'System', 'People')
-		&& $mk[1] === array('dashboard', 'live', 'logs', 'identity', 'rules', 'iplists', 'overrides', 'exempt', 'geo', 'models', 'replay', 'labels', 'settings', 'config_file', 'jobs', 'update', 'audit', 'export', 'users', 'account'));
-	preg_match_all('/<i class="bi (bi-[a-z0-9-]+) gp-nav-icon" aria-hidden="true"><\/i>/', $side, $mi);
-	// 2026.12.16: twenty items with Export (System, after Change history).
-	t_ok('menu: every item has its own icon (NAV-10)', count($mi[1]) === 20 && count(array_unique($mi[1])) === 20, implode(' ', $mi[1]));
-	t_ok('menu: Config file is indented under Settings', strpos($side, 'nav-link gp-nav-item gp-nav-sub" href="index.php?r=config_file"') !== false);
+	$side = $side_of($ha);
+	t_ok('menu: the side menu is aside#gp-sidebar > nav > grouped lists of links', $side !== '' && strpos($side, '<nav aria-label="') !== false
+		&& substr_count($side, '<li><a class="g-nav"') === 10 && substr_count($side, ' aria-current="page"') === 1);
+	preg_match_all('/data-nav="([a-z_]+)"/', $side, $mk); preg_match_all('/<h6 class="g-h6"[^>]*>([^<]+)</', $side, $mg);
+	$pages = array(); foreach (gp_nav_for('admin', '') as $e) { $pages = array_merge($pages, array_keys($e['pages'])); }
+	t_ok('menu (admin): two groups in order with the ten entries in the agreed order, and every page of the panel reachable under one of them, no warning', !$ea
+		&& $mg[1] === array(gp_t('nav_g_protect'), gp_t('nav_g_manage'))
+		&& $mk[1] === array('overview', 'cases', 'traffic', 'rules', 'iplists', 'decisions', 'learning', 'health', 'settings', 'users')
+		&& $pages === array('dashboard', 'cases', 'logs', 'live', 'identity', 'rules', 'iplists', 'overrides', 'models', 'replay', 'labels', 'jobs', 'geo', 'update', 'audit', 'export', 'settings', 'config_file', 'exempt', 'users', 'account'));
+	preg_match_all('~<li><a class="g-nav"[^>]*>(<svg class="g-i[^"]*"[^>]*>.*?</svg>)~s', $side, $mi);
+	t_ok('menu: every item has its own icon (NAV-10)', count($mi[1]) === 10 && count(array_unique($mi[1])) === 10);
+	list($hs, $es) = $lay('admin', 'config_file');
+	t_ok('menu: Config file is a sub-tab of Settings', strpos($tabs_of($hs), 'href="index.php?r=settings" data-nav="settings"') !== false && strpos($tabs_of($hs), 'href="index.php?r=config_file" data-nav="config_file" aria-current="page"') !== false
+		&& strpos($side, 'r=config_file') === false);
 	t_ok('menu: every group is a labelled group (role=group, aria-labelledby its heading), the current page is aria-current, routes are unchanged',
-		substr_count($side, 'role="group" aria-labelledby="gp-ng-') === 7 && strpos($side, 'href="index.php?r=dashboard" data-nav="dashboard" aria-current="page"') !== false
-		&& strpos($side, 'href="index.php?r=overrides"') !== false && strpos($side, 'href="index.php?r=replay"') !== false && strpos($side, 'href="index.php?r=audit"') !== false);
+		substr_count($side, 'role="group" aria-labelledby="gp-ng-') === 2 && strpos($side, 'href="index.php?r=dashboard" data-nav="overview" aria-current="page"') !== false
+		&& strpos($side, 'href="index.php?r=overrides"') !== false && strpos($tabs_of($lay('admin', 'models')[0]), 'href="index.php?r=replay"') !== false && strpos($tabs_of($lay('admin', 'jobs')[0]), 'href="index.php?r=audit"') !== false);
 	t_ok('menu: "Never-check list" opens the Settings tab with the exemptions (index.php?r=settings#set-paths); "Your labels" is its own page (?r=labels)',
-		strpos($side, 'href="index.php?r=settings#set-paths" data-nav="exempt"') !== false && strpos($side, 'href="index.php?r=labels" data-nav="labels"') !== false);
-	// 2026.12.17 (Metis redo): the Metis header replaces the old top bar and the phone bottom bar with its "More" sheet. On a phone the same
-	// sidebar opens off-canvas from the hamburger; the user menu holds My account and Sign out.
-	t_ok('header (Metis): the hamburger toggles the sidebar, the breadcrumb names the group and the page, the theme menu, the user menu with My account and Sign out (a POST with the CSRF token); no phone bottom bar and no "More" sheet',
-		strpos($ha, '<button class="hamburger-menu" type="button" data-gp-sidebar-toggle aria-controls="gp-sidebar" aria-expanded="false"') !== false
-		&& preg_match('~<ol class="breadcrumb mb-0" data-header-crumb>\s*<li class="breadcrumb-item">Overview</li>\s*<li class="breadcrumb-item active">Dashboard</li>\s*</ol>~', $ha) === 1
-		&& strpos($ha, '<details class="dropdown gp-theme" data-gp-dropdown>') !== false && substr_count($ha, 'data-theme-set=') === 3
-		&& strpos($ha, '<details class="dropdown gp-usermenu" data-gp-dropdown>') !== false && strpos($ha, 'class="dropdown-item" href="index.php?r=account"') !== false
-		&& preg_match('~<form method="post" action="index.php\?r=logout" class="gp-logout-form">\s*<input type="hidden" name="csrf" value="[^"]*">\s*<button type="submit" class="dropdown-item gp-logout">~', $ha) === 1
-		&& strpos($ha, 'gp-bottom') === false && strpos($ha, 'gp-more-sheet') === false && strpos($ha, 'data-bar-item') === false && strpos($ha, 'data-more-item') === false);
+		strpos($tabs_of($hs), 'href="index.php?r=settings#set-paths" data-nav="exempt"') !== false && strpos($tabs_of($lay('admin', 'models')[0]), 'href="index.php?r=labels" data-nav="labels"') !== false);
+	t_ok('header: the menu button names the sidebar it toggles, the theme menu (three choices), the user menu with My account and Sign out (a POST with the CSRF token), a bottom bar of four entries for a phone',
+		strpos($ha, '<button class="g-ib" type="button" data-gp-sidebar-toggle aria-controls="gp-sidebar" aria-expanded="false"') !== false
+		&& strpos($ha, '<details class="g-drop gp-theme" data-gp-dropdown>') !== false && substr_count($ha, 'data-theme-set=') === 3
+		&& strpos($ha, '<details class="g-drop gp-usermenu" data-gp-dropdown>') !== false && preg_match('~<a href="index.php\?r=account">~', $ha) === 1
+		&& preg_match('~<form method="post" action="index.php\?r=logout" class="gp-logout-form" data-allow>\s*<input type="hidden" name="csrf" value="[^"]*">\s*<button type="submit" class="gp-logout">~', $ha) === 1
+		&& preg_match('~<nav class="g-bnav"[^>]*data-shell="bottom">(.*?)</nav>~s', $ha, $mb) === 1 && substr_count($mb[1], '<a href=') === 4);
 	t_ok('layout: the first focusable element is the "Skip to content" link to <main id="main" tabindex="-1"> (RA-7)',
-		preg_match('/<body[^>]*>\s*<a class="gp-skip skip-link" href="#main">Skip to content<\/a>/', $ha) === 1 && strpos($ha, '<main class="gp-main admin-main" id="main" tabindex="-1">') !== false);
+		preg_match('/<body[^>]*>\s*<a class="g-skip gp-skip skip-link" href="#main">Skip to content<\/a>/', $ha) === 1 && strpos($ha, '<main class="g-main gp-main" id="main" tabindex="-1">') !== false);
 	list($ho, $eo) = $lay('operator', 'labels');
-	t_ok('menu (Monitoring operator): the same groups, without Updates, Users, Config file and Export; Your labels and the Never-check list are there', !$eo && strpos($ho, 'data-nav="update"') === false && strpos($ho, 'data-nav="users"') === false && strpos($ho, 'data-nav="export"') === false
-		&& strpos($ho, 'data-nav="config_file"') === false && strpos($ho, 'data-nav="labels" aria-current="page"') !== false && strpos($ho, 'data-nav="exempt"') !== false && substr_count($ho, 'class="gp-nav-heading ') === 7);
+	$ho_all = t_shell_all('operator');
+	t_ok('menu (Monitoring operator): the same groups, without Updates, Users, Config file and Export; Your labels and the Never-check list are there', !$eo && strpos($ho_all, 'data-nav="update"') === false
+		&& strpos($ho_all, 'data-nav="export"') === false && strpos($ho_all, 'data-nav="config_file"') === false && strpos($ho_all, 'r=users') === false && strpos($tabs_of($ho), 'data-nav="labels" aria-current="page"') !== false
+		&& strpos($ho_all, 'data-nav="exempt"') !== false && substr_count($side_of($ho), '<h6 class="g-h6"') === 2);
 	list($hd, $ed) = $lay('demo', 'dashboard');
 	preg_match_all('/data-nav="([a-z_]+)"/', $hd, $md);
-	t_ok('menu (Demo): only Dashboard and My account, under Overview and People (an empty group is left out)', !$ed && $md[1] === array('dashboard', 'account') && substr_count($hd, 'class="gp-nav-heading ') === 2);
-	list($hs, $es) = $lay('admin', 'config_file');
-	t_ok('NAV-8 (Metis): on a page under another one (Config file) the header breadcrumb names its group and the page, and the menu marks it',
-		!$es && preg_match('~<ol class="breadcrumb mb-0" data-header-crumb>\s*<li class="breadcrumb-item">Settings</li>\s*<li class="breadcrumb-item active">Config file</li>~', $hs) === 1
-		&& strpos($hs, 'href="index.php?r=config_file" data-nav="config_file" aria-current="page"') !== false);
+	t_ok('menu (Demo): only the Overview and My account (an entry or page it may not open is left out)', !$ed && $md[1] === array('overview', 'users') && substr_count($hd, '<h6 class="g-h6"') === 2
+		&& strpos($hd, '<span>' . gp_e(gp_t('nav_account')) . '</span>') !== false && strpos($hd, 'data-shell="protection"') === false);
+	t_ok('NAV-8: on a page under another one (Config file) the sidebar marks its entry and the sub-tabs mark the page',
+		!$es && strpos($side_of($hs), 'href="index.php?r=settings" data-nav="settings" aria-current="page"') !== false
+		&& strpos($tabs_of($hs), 'href="index.php?r=config_file" data-nav="config_file" aria-current="page"') !== false);
 	// Your labels: the list, newest first, with who / when the panel wrote it; Remove only for the administrator.
 	$gt = sys_get_temp_dir() . '/gp-gt-o1-' . getmypid() . '.txt';
 	file_put_contents($gt, "# hand-written\n203.0.113.7,1\n# panel: 2026-12-01 10:00 UTC admin\ndevABCDEF12,0\n# panel: 2026-12-02 11:00 UTC admin\n198.51.100.4,1\nbad line\n");
@@ -7156,7 +7206,7 @@ t_ok('query filter fields: an operator select (contains / is / does not contain 
 	&& strpos(gp_qfilter_fields_html(array(), 'x'), '<option value="re">matches regex</option>') !== false && strpos(gp_qfilter_fields_html($o3_qf, 'x'), 'name="qpn" value="route"') !== false
 	&& strpos(gp_qfilter_fields_html($o3_f(array('qs' => 'a(', 'qs_op' => 're')), 'x'), 'data-qfilter="bad-regex"') !== false);
 $o3_lv = (string)file_get_contents(__DIR__ . '/../panel/views/live.php');
-$o3_gv = (string)file_get_contents(__DIR__ . '/../panel/views/logs.php');
+$o3_gv = (string)file_get_contents(__DIR__ . '/../panel/views/traffic.php');
 t_ok('Live traffic and the Request log both have the two fields; Live draws removable chips, a "Query strings" top list that adds a filter, and sends an operator only with a value',
 	strpos($o3_gv, 'gp_qfilter_fields_html($f') !== false && strpos($o3_lv, 'gp_qfilter_fields_html($f') !== false && strpos($o3_lv, "['qs', 'live_top_qs', 'q']") !== false
 	&& strpos($o3_lv, 'id="live-chips"') !== false && strpos($o3_lv, '!opNeeded(k, v)') !== false);
@@ -7405,15 +7455,16 @@ $p3meta = array('file' => 'guard-20261209.jsonl', 'scanned_lines' => 0, 'pos' =>
 	'from' => 0, 'to' => 0, 'total' => 0, 'filtered_total' => 0, 'hidden' => 0, 'hidden_by' => array());
 $p3lv = array('filter' => array('date' => '20261209', 'act' => array('v' => array('403'), 'not' => false), 'esc_min' => 30), 'rows' => array(), 'meta' => $p3meta, 'dates' => array('20261210', '20261209'),
 	'size' => 50, 'hide' => false, 'jump' => '', 'jump_on' => false, 'pipeline' => null, 'route' => 'logs', 'user' => 'admin');
-list($p3la, $p3lae) = $p2v('logs', $p3lv + array('role' => 'admin'));
-list($p3lo, $p3loe) = $p2v('logs', $p3lv + array('role' => 'operator'));
-list($p3ld, $p3lde) = $p2v('logs', $p3lv + array('role' => 'demo'));
-t_ok('Request log: the bar with a chip for Action, the effective score and the older day, More filters open (a key in use there), page size under More',
+list($p3la, $p3lae) = $p2v('traffic', $p3lv + array('role' => 'admin'));
+list($p3lo, $p3loe) = $p2v('traffic', $p3lv + array('role' => 'operator'));
+list($p3ld, $p3lde) = $p2v('traffic', $p3lv + array('role' => 'demo'));
+t_ok('Traffic: the filter panel (a button with the count of active filters), a chip for Action, the effective score and the older day, page size in the panel',
 	!$p3lae && strpos($p3la, 'id="fbar-logs"') !== false && strpos($p3la, 'data-chip="act"') !== false && strpos($p3la, 'data-chip="esc_min"') !== false && strpos($p3la, 'data-chip="date"') !== false
-	&& strpos($p3la, 'data-fbar="more" open') !== false && strpos($p3la, 'data-logs="size"') > strpos($p3la, 'data-fbar="more"'));
+	&& strpos($p3la, 'data-fbar="n">3<') !== false && strpos($p3la, '<details class="g-filters" id="tr-filters" data-tr="filters">') !== false
+	&& strpos($p3la, 'data-logs="size"') > strpos($p3la, 'id="fbar-logs"') && strpos($p3la, 'data-logs="size"') < strpos($p3la, 'data-fbar-apply'));
 t_ok('Request log: Share link and Export CSV still reproduce exactly this page (filter, size, exclusions, byte position)',
 	strpos($p3la, 'href="index.php?r=logs&amp;date=20261209&amp;act=403&amp;esc_min=30&amp;n=50&amp;x=0&amp;pos=1234&amp;dir=back" data-logs="share"') !== false
-	&& strpos($p3la, 'act=403&amp;esc_min=30&amp;n=50&amp;x=0&amp;pos=1234&amp;dir=back&amp;export=csv') !== false && strpos($p3la, 'data-logs="nav-top"') !== false);
+	&& strpos($p3la, 'act=403&amp;esc_min=30&amp;n=50&amp;x=0&amp;pos=1234&amp;dir=back&amp;export=csv') !== false && strpos($p3la, 'data-logs="nav-bottom"') !== false);
 $p3sel = gp_filter_select('t-act', 'act', null, array('403' => 'Blocked (403)', 'allow' => 'Allowed'), false);
 t_ok('Filter pick list: a label that already shows its value is not followed by it twice ("Blocked (403)", "Allowed (allow)")',
 	strpos($p3sel, '>Blocked (403)</option>') !== false && strpos($p3sel, '>Allowed (allow)</option>') !== false && strpos($p3sel, '(403) (403)') === false);
@@ -7563,39 +7614,37 @@ $p4case = substr($p4idx, (int)strpos($p4idx, "case 'logs':"), 2200);
 t_ok('D5 route: ?r=logs&row=&rid= is read only, inside the Request log route (its GET permission), digits-only offset; frag=1 sends the bare panel or a 404 note; without frag a page of its own',
 	strpos($p4case, "isset(\$_GET['row'], \$_GET['rid'])") !== false && strpos($p4case, "ctype_digit(\$_GET['row'])") !== false
 	&& strpos($p4case, "(\$_GET['frag'] ?? '') === '1'") !== false && strpos($p4case, 'http_response_code(404)') !== false
-	&& strpos($p4case, "require __DIR__ . '/views/logs_detail.php'") !== false && strpos($p4case, "gp_render('logs_row'") !== false
+	&& strpos($p4case, "require __DIR__ . '/views/traffic_drawer.php'") !== false && strpos($p4case, "gp_render('traffic', array('one' => true") !== false
 	&& strpos($p4case, '$_POST') === false && gp_acl_required('logs', 'GET') === 'operator');
-// The list: no detail panel in the page, one Details link per row, table roles, two pager names.
-list($p4lh, $p4le) = $p2v('logs', array('filter' => array('date' => '20200102'), 'rows' => array(
+// The list (2026.12.22, Traffic): no request panel in the page (one empty dialog for all rows), one link per row, a real table, a named pager.
+$p4lh = t_traffic_html(array('filter' => array('date' => '20200102'), 'rows' => array(
 		array('ts' => 1577934000, 'rid' => 'r-one', '_s' => 0, 'ip' => '203.0.113.7', 'm' => 'GET', 'p' => '/a', 'esc' => 12, 'ua' => 'UA', '_out' => array('o' => 1, 'st' => 403)),
 		array('ts' => 1577934001, 'rid' => 'r-two', '_s' => 99, 'ip' => '203.0.113.8', 'm' => 'POST', 'p' => '/b', 'esc' => 0, '_out' => null)),
-	'meta' => array('file' => 'guard-20200102.jsonl', 'scanned_lines' => 3, 'scanned_bytes' => 9, 'capped' => false, 'exists' => true, 'gz' => false,
-		'older_pos' => null, 'newer_pos' => null, 'hidden' => 0, 'hidden_by' => array(), 'from' => 1, 'to' => 2, 'total' => 2, 'filtered_total' => 2),
-	'size' => 50, 'hide' => true, 'jump' => '', 'dates' => array('20200102'), 'route' => 'logs', 'user' => 'tester', 'role' => 'operator'));
-t_ok('PF-2 Request log page: no Details panel is sent with the list (no section, no field), each row has an empty hidden region to fill',
-	!$p4le && strpos($p4lh, 'gp-log-sec') === false && strpos($p4lh, 'gp-prop-key') === false && substr_count($p4lh, 'data-logs="detail"') === 2
-	&& substr_count($p4lh, 'hidden data-logs="detail"></div>') === 2);
-t_ok('TB-4 Request log: one Details control per row (a link that works without JavaScript; data-src asks for frag=1 of that row), with the time, method and path for a screen reader',
-	substr_count($p4lh, 'data-log-detail=') === 2 && strpos($p4lh, 'row=0&amp;rid=r-one') !== false && strpos($p4lh, 'row=99&amp;rid=r-two&amp;frag=1') !== false
-	&& strpos($p4lh, '<span class="sr-only"> ' . date('H:i:s', 1577934000) . ' GET /a</span>') !== false && strpos($p4lh, 'data-toggle') === false);
-t_ok('TB-5 Request log: table semantics (role=table with a row count, a header row of column headers, rows and cells)',
-	strpos($p4lh, 'role="table"') !== false && strpos($p4lh, 'aria-rowcount=') !== false && substr_count($p4lh, 'role="columnheader"') >= 7
-	&& substr_count($p4lh, 'role="row"') >= 3 && strpos($p4lh, 'role="cell"') !== false);
-t_ok('RA-15 Request log: the two pagers have different names (top, bottom); TB-11 the time column names its zone',
-	strpos($p4lh, 'aria-label="' . gp_t('logs_pager_top') . '"') !== false && strpos($p4lh, 'aria-label="' . gp_t('logs_pager_bottom') . '"') !== false
-	&& gp_t('logs_pager_top') !== gp_t('logs_pager_bottom') && strpos($p4lh, '<span class="gp-th-tz">(' . gp_tz_label() . ')</span>') !== false);
+	'dates' => array('20200102'), 'role' => 'operator'));
+t_ok('PF-2 Traffic: no request panel is sent with the list (no section, no field): one empty, hidden dialog the script fills',
+	strpos($p4lh, 'data-logs="all-fields"') === false && strpos($p4lh, 'class="g-kv"') === false && substr_count($p4lh, 'data-logs="detail"') === 1
+	&& preg_match('~<aside class="g-dw" id="g-dw" role="dialog" aria-modal="true" aria-labelledby="g-dw-title" data-logs="detail"[^>]* hidden></aside>~', $p4lh) === 1);
+t_ok('TB-4 Traffic: each table row has one link that works without JavaScript (data-src of the row asks for frag=1), with the time, method and path for a screen reader',
+	substr_count($p4lh, '<tr data-row data-src=') === 2 && substr_count($p4lh, '<a class="g-rb g-ltr"') === 2 && strpos($p4lh, 'row=0&amp;rid=r-one') !== false && strpos($p4lh, 'row=99&amp;rid=r-two&amp;frag=1') !== false
+	&& strpos($p4lh, '<span class="sr-only">, ' . date('H:i:s', 1577934000) . ' GET /a</span>') !== false && strpos($p4lh, 'data-toggle') === false);
+t_ok('TB-5 Traffic: table semantics (a real table with a header row of column headers)',
+	strpos($p4lh, '<table class="g-t" data-logs="table">') !== false && substr_count($p4lh, '<th scope="col"') >= 7 && strpos($p4lh, '<thead><tr>') !== false);
+t_ok('RA-15 Traffic: the pager is a named nav; TB-11 the time column names its zone',
+	preg_match('~<nav class="g-card-foot g-pager" aria-label="' . preg_quote(gp_t('logs_pager_bottom'), '~') . '" data-logs="nav-bottom">~', $p4lh) === 1
+	&& strpos($p4lh, '<span class="gp-th-tz">(' . gp_tz_label() . ')</span>') !== false);
 $p4row = array('ts' => 1577934000, 'rid' => 'r-one', '_s' => 0, 'ip' => '203.0.113.7', 'dev' => '', 'm' => 'GET', 'p' => '/a', 'ua' => 'UA one', '_out' => null);
-list($p4dh, $p4de) = $p2v('logs_detail', array('row' => $p4row, 'f' => array('date' => '20200102'), 'role' => 'operator'));
-list($p4dd) = $p2v('logs_detail', array('row' => $p4row, 'f' => array('date' => '20200102'), 'role' => 'demo'));
+$p4dh = t_log_detail_html(array($p4row), 'operator', array('f' => array('date' => '20200102')));
+$p4dd = t_log_detail_html(array($p4row), 'demo', array('f' => array('date' => '20200102')));
 t_ok('D5 the fragment: the full panel (sections, Look up a visitor); Quick block only for a role that may change rules, never for demo',
-	!$p4de && strpos($p4dh, 'data-logs="detail-links"') !== false && strpos($p4dh, 'data-logs="lookup"') !== false && strpos($p4dh, 'gp-log-sec-title') !== false
+	strpos($p4dh, 'data-logs="detail-links"') !== false && strpos($p4dh, 'data-logs="lookup"') !== false && strpos($p4dh, '<h3>') !== false && strpos($p4dh, 'data-logs="all-fields"') !== false
 	&& (strpos($p4dh, 'data-logs="quick-block"') !== false) === gp_acl_allows('operator', 'rules', 'POST') && strpos($p4dd, 'data-logs="quick-block"') === false);
-list($p4mh) = $p2v('logs_row', array('row' => null, 'day' => '20200102'));
+list($p4mh) = $p2v('traffic', array('one' => true, 'row' => null, 'day' => '20200102', 'role' => 'operator'));
 t_ok('D5 without JavaScript: a missing row says so on its own page with a way back to the Request log', strpos($p4mh, 'data-logs="detail-missing"') !== false && strpos($p4mh, 'index.php?r=logs&amp;date=20200102') !== false);
-$p4lay = (string)file_get_contents(__DIR__ . '/../panel/views/layout.php');
-t_ok('D5 the script: the link becomes a button (aria-expanded, aria-controls), fetches its fragment once, same origin, a redirect or an error shows the error text, later presses only toggle',
-	strpos($p4lay, "a[data-log-detail]") !== false && strpos($p4lay, "credentials: 'same-origin'") !== false && strpos($p4lay, 'r.redirected') !== false
-	&& strpos($p4lay, "setAttribute('aria-expanded'") !== false);
+$p4trv = (string)file_get_contents(__DIR__ . '/../panel/views/traffic.php');
+t_ok('D5 the script: a press on a row or its link opens the dialog with its fragment, same origin, a redirect or an error shows the error text; Esc closes it and the focus goes back',
+	strpos($p4trv, "closest('[data-open], tr[data-row]')") !== false && strpos($p4trv, "credentials: 'same-origin'") !== false && strpos($p4trv, 'r.redirected') !== false
+	&& strpos($p4trv, "say('error')") !== false && strpos($p4trv, "e.key === 'Escape'") !== false && strpos($p4trv, 'a.focus()') !== false);
+$p4lay = (string)file_get_contents(__DIR__ . '/../panel/views/layout.php');     // the shared scripts (truncated values, links into Details, lazy tabs)
 // D7: sort=.
 $p4get = $_GET;
 $_GET = array('r' => 'users', 'sort' => '-created', 'q' => 'al', 'x[]' => 'no', 'Bad-Key' => '1');
@@ -7655,11 +7704,11 @@ t_ok('RA-13 Live: a full-width drawer is a modal (aria-modal=true, the rest of t
 // Dashboard.
 $p4h = (string)file_get_contents(__DIR__ . '/../panel/health.php');
 t_ok('UX-16: every dashboard alert has a link to the page that fixes it (no alert is added with an empty link)', preg_match('/\$add\([^;]*,\s*\'\'\);/', $p4h) === 0
-	&& strpos($p4h, "'al_redis_down', '', 'dashboard#dash-sys-redis'") !== false && strpos($p4h, "'jobs&job=snapshot#job-detail'") !== false);
-$p4att = gp_dash_attention(array(array('id' => 'redis_down', 'key' => 'al_redis_down', 'detail' => '', 'link' => 'dashboard#dash-sys-redis'),
+	&& strpos($p4h, "'al_redis_down', '', 'dashboard&view=details#dash-sys-redis'") !== false && strpos($p4h, "'jobs&job=snapshot#job-detail'") !== false);
+$p4att = gp_dash_attention(array(array('id' => 'redis_down', 'key' => 'al_redis_down', 'detail' => '', 'link' => 'dashboard&view=details#dash-sys-redis'),
 	array('id' => 'snapshot_stale', 'key' => 'al_snapshot_stale', 'detail' => '1 h', 'link' => 'jobs&job=snapshot#job-detail')), 'operator');
 t_ok('UX-16: the Open button goes to that place for a role that may open it (the permission check uses the route before & or #)',
-	$p4att[0][2] === array(array('link', gp_t('al_open'), 'index.php?r=dashboard#dash-sys-redis'))
+	$p4att[0][2] === array(array('link', gp_t('al_open'), 'index.php?r=dashboard&view=details#dash-sys-redis'))
 	&& ($p4att[1][2] !== array()) === gp_acl_allows('operator', 'jobs', 'GET'));
 t_ok('UX-16: a link into the collapsed Details opens it (every closed <details> around the target) and scrolls to it', strpos($p4lay, "d.tagName === 'DETAILS' && !d.open") !== false);
 $p4dv = (string)file_get_contents(__DIR__ . '/../panel/views/dashboard.php');
@@ -7678,15 +7727,19 @@ t_section('Round 8 P5: every page on the shell');
 $p5views = array();
 foreach (glob(__DIR__ . '/../panel/views/*.php') as $p5f) { $p5views[basename($p5f, '.php')] = (string)file_get_contents($p5f); }
 $p5raw = array();
-foreach ($p5views as $p5n => $p5s) { if (preg_match('/<h1\b/', $p5s) && $p5n !== 'login' && $p5n !== 'layout' && $p5n !== 'error_page') { $p5raw[] = $p5n; } }
+// 2026.12.22: the redesigned pages (overview, traffic) draw their own title in the card head; checked below, one h1 per rendered page.
+foreach ($p5views as $p5n => $p5s) { if (preg_match('/<h1\b/', $p5s) && !in_array($p5n, array('login', 'layout', 'error_page', 'overview', 'traffic'), true)) { $p5raw[] = $p5n; } }
 t_ok('shell: no view writes its own <h1> any more: every page title comes from gp_page_header() (the login page and the Metis error page of 404 / 403 have their own h1, RA-14)' . ($p5raw ? ' (' . implode(', ', $p5raw) . ')' : ''),
 	!$p5raw && strpos($p5views['login'], '<h1 class="gp-login-title">') !== false && strpos($p5views['error_page'], '<h1 class="error-title gp-page-title">') !== false);
 $p5nohead = array();
-foreach (array('account', 'audit', 'config_file', 'geo', 'identity', 'iplists', 'jobs', 'labels', 'live', 'logs', 'models', 'overrides', 'replay', 'rules', 'update', 'users') as $p5n) {
+foreach (array('account', 'audit', 'config_file', 'geo', 'identity', 'iplists', 'jobs', 'labels', 'live', 'models', 'overrides', 'replay', 'rules', 'update', 'users') as $p5n) {
 	if (strpos($p5views[$p5n], 'gp_page_header(') === false) { $p5nohead[] = $p5n; }
 }
-t_ok('shell: the 16 remaining pages call gp_page_header(); 404 and 403 draw the Metis error page (error_page.php)' . ($p5nohead ? ' (missing: ' . implode(', ', $p5nohead) . ')' : ''),
+t_ok('shell: the 15 unconverted pages call gp_page_header(); 404 and 403 draw the Metis error page (error_page.php)' . ($p5nohead ? ' (missing: ' . implode(', ', $p5nohead) . ')' : ''),
 	!$p5nohead && strpos($p5views['forbidden'], "require __DIR__ . '/error_page.php';") !== false && strpos($p5views['notfound'], "require __DIR__ . '/error_page.php';") !== false);
+list($p5one) = $p2v('traffic', array('one' => true, 'row' => null, 'day' => '20200102', 'role' => 'operator'));
+t_ok('shell: Traffic (the list, one request on its own page) and Overview have exactly one h1', substr_count(t_traffic_html(array()), '<h1') === 1 && substr_count($p5one, '<h1') === 1
+	&& substr_count($p5views['overview'], '<h1') === 1);
 $p5emptyth = array();
 foreach ($p5views as $p5n => $p5s) { if (preg_match('/<th(\s[^>]*)?>\s*<\/th>/', $p5s)) { $p5emptyth[] = $p5n; } }
 t_ok('RA-16: no table has an empty header cell (the actions column is named "Actions")' . ($p5emptyth ? ' (' . implode(', ', $p5emptyth) . ')' : ''), !$p5emptyth);
@@ -8011,26 +8064,20 @@ t_ok('Route / query cell: a button (title, accessible name, aria-expanded) with 
 $p7lay = (string)file_get_contents(__DIR__ . '/../panel/views/layout.php');
 t_ok('Route / query cell: a tap or Enter shows the whole value (the layout script toggles aria-expanded; the click does not reach the Live row behind it)',
 	strpos($p7lay, "closest('[data-gp-wrap]')") !== false && strpos($p7lay, 'e.stopPropagation()') !== false);
-// The Request log: the new column after Request, the decoded path in the table, the raw values in Details.
-list($p7lh, $p7le) = $p2v('logs', array('filter' => array('date' => '20200102'), 'rows' => array(
+// Traffic: the page of a request is shown decoded in the list (path and query together), the raw values in the request panel.
+$p7lh = t_traffic_html(array('filter' => array('date' => '20200102'), 'rows' => array(
 		array('ts' => 1577934000, 'rid' => 'r-p7', '_s' => 0, 'ip' => '203.0.113.7', 'm' => 'GET', 'p' => '/%D8%AC%D8%B3%D8%AA', 'q' => 'q=%D8%B3&page=2', 'esc' => 12, 'ua' => 'UA', '_out' => null),
 		array('ts' => 1577934001, 'rid' => 'r-p7b', '_s' => 99, 'ip' => '203.0.113.8', 'm' => 'GET', 'p' => '/index.php', 'q' => 'route=a%2Fb&x=%3Cs%3E', 'esc' => 0, '_out' => null),
 		array('ts' => 1577934002, 'rid' => 'r-p7c', '_s' => 199, 'ip' => '203.0.113.9', 'm' => 'GET', 'p' => '/x%E2%80%AE<b>', 'q' => '', 'esc' => 0, '_out' => null)),
-	'meta' => array('file' => 'guard-20200102.jsonl', 'scanned_lines' => 3, 'scanned_bytes' => 9, 'capped' => false, 'exists' => true, 'gz' => false,
-		'older_pos' => null, 'newer_pos' => null, 'hidden' => 0, 'hidden_by' => array(), 'from' => 1, 'to' => 3, 'total' => 3, 'filtered_total' => 3),
-	'size' => 50, 'hide' => true, 'jump' => '', 'dates' => array('20200102'), 'route' => 'logs', 'user' => 'tester', 'role' => 'operator'));
-$p7hd = strpos($p7lh, '>' . gp_t('logs_rq') . '</span>');
-t_ok('Request log: a "Route / query" column header right after Request, 8 columns (aria-colspan), and a labelled cell in every row',
-	!$p7le && $p7hd !== false && $p7hd > strpos($p7lh, '>' . gp_t('logs_request') . '</span>') && $p7hd < strpos($p7lh, '>' . gp_t('logs_ip') . '</span>')
-	&& substr_count($p7lh, 'class="gp-log-rq gp-ltr" role="cell"') === 3 && strpos($p7lh, 'aria-colspan="7"') === false && strpos($p7lh, 'aria-colspan="8"') !== false);
-t_ok('Request log: the path is shown decoded ("/جست"), the route and query decoded and escaped, a bidi mark and markup in a path stay inert ("%E2%80%AE&lt;b&gt;")',
-	strpos($p7lh, '/جست') !== false && strpos($p7lh, '<span class="gp-rq-main">q=س&amp;page=2</span>') !== false
-	&& strpos($p7lh, '<span class="gp-rq-main">a/b</span> <span class="gp-rq-rest">x=&lt;s&gt;</span>') !== false
+	'dates' => array('20200102'), 'role' => 'operator'));
+t_ok('Traffic: the page column shows the path and the query decoded ("/جست"), escaped; a bidi mark and markup in a path stay inert ("%E2%80%AE&lt;b&gt;")',
+	substr_count($p7lh, '<td class="g-el" title="') === 3 && strpos($p7lh, '<span class="g-ltr">/جست?q=س&amp;page=2</span>') !== false
+	&& strpos($p7lh, '<span class="g-ltr">/index.php?route=a/b&amp;x=&lt;s&gt;</span>') !== false
 	&& strpos($p7lh, '/x%E2%80%AE&lt;b&gt;') !== false && strpos($p7lh, "\u{202E}") === false && strpos($p7lh, '<s>') === false);
 $p7row = array('ts' => 1577934000, 'rid' => 'r-p7', '_s' => 0, 'ip' => '203.0.113.7', 'dev' => '', 'm' => 'GET', 'p' => '/%D8%AC%D8%B3%D8%AA', 'q' => 'q=%D8%B3', 'ua' => 'UA', '_out' => null);
-list($p7dh, $p7de) = $p2v('logs_detail', array('row' => $p7row, 'f' => array('date' => '20200102'), 'role' => 'operator'));
-t_ok('Request log Details: the raw path and query as the log holds them (copy and export use the raw value)',
-	!$p7de && strpos($p7dh, '/%D8%AC%D8%B3%D8%AA') !== false && strpos($p7dh, 'q=%D8%B3') !== false);
+$p7dh = t_log_detail_html(array($p7row), 'operator', array('f' => array('date' => '20200102')));
+t_ok('Traffic request panel: the raw path and query as the log holds them (copy and export use the raw value)',
+	strpos($p7dh, '/%D8%AC%D8%B3%D8%AA') !== false && strpos($p7dh, 'q=%D8%B3') !== false);
 // Live: the slim bar, the menu, the panel, the two Clear buttons, Top right now below the table.
 list($p7lv, $p7lve) = $p2v('live', array('req' => array('filter' => array('act' => array('v' => array('403'), 'not' => false)), 'mode' => 'live', 'minutes' => 5, 'show' => array(), 'hide' => true),
 	'dates' => array(), 'pipeline' => null, 'role' => 'operator', 'route' => 'live', 'user' => 'layout-op'));
@@ -8063,9 +8110,10 @@ t_ok('Live script: the panel is closed by default and remembered per browser (gp
 $p7css = (string)file_get_contents(__DIR__ . '/../panel/assets/app.src.css');
 // 2026.12.17 (Metis redo): the Request log is a Metis table (horizontal rules only, the header row left-aligned like .table th); Live keeps
 // its cell grid in --gp-grid.
-t_ok('table CSS: a --gp-grid line colour in the light and the dark block, used for the cell grid of Live; the Request log draws Metis table rules (no vertical gridlines)',
+$p7new = (string)file_get_contents(__DIR__ . '/../panel/assets/panel.src.css');
+t_ok('table CSS: a --gp-grid line colour in the light and the dark block, used for the cell grid of Live; the Traffic table draws horizontal rules only',
 	substr_count($p7css, '--gp-grid:') === 2 && substr_count($p7css, 'rgb(var(--gp-grid))') >= 1 && strpos((string)file_get_contents(__DIR__ . '/../panel/assets/app.css'), '--gp-grid') !== false
-	&& strpos($p7css, '.gp-log { border-top: 1px solid var(--bs-border-color);') !== false && strpos($p7css, '.gp-log-line > *, .gp-log-head > span { padding: .625rem .5rem; min-width: 0; }') !== false);
+	&& preg_match('/\.g-t (th|td)[^{]*\{[^}]*border-(top|bottom):/', $p7new) === 1 && preg_match('/\.g-t[^{]*\{[^}]*border-(left|right|inline)/', $p7new) === 0);
 
 // ======================================================================================================================================
 // 2026.12.01: one definition of a bot on the dashboard (Dec 12 review), solve rate in visitors, Details tiles, the bot model's next training

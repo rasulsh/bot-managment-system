@@ -43,6 +43,8 @@ require_once __DIR__ . '/iplists.php';
 require_once __DIR__ . '/feeds.php';
 require_once __DIR__ . '/staff.php';
 require_once __DIR__ . '/export.php';
+require_once __DIR__ . '/shell.php';
+require_once __DIR__ . '/insights.php';
 
 $GP_LANG = require __DIR__ . '/lang.php';
 
@@ -292,7 +294,8 @@ switch ($gp_route) {
 		if ($gp_post && isset($_POST['killswitch'])) {
 			$stop = $_POST['killswitch'] === 'stop';
 			// Stopping all protection takes a confirmation step: the form that carries confirm=1 is only drawn by the confirmation state.
-			if ($stop && (($_POST['confirm'] ?? '') !== '1')) { gp_redirect('dashboard', array('kill_confirm' => 1)); }
+			$dv = (($_GET['view'] ?? '') === 'details') ? array('view' => 'details') : array();     // pressed on the full dashboard: back to it
+			if ($stop && (($_POST['confirm'] ?? '') !== '1')) { gp_redirect('dashboard', $dv + array('kill_confirm' => 1)); }
 			if (gp_killswitch_set($stop)) {
 				gp_audit_append(array('event' => 'killswitch', 'actor' => $gp_user,
 					'ip' => $gp_ip, 'key' => 'guard.off',
@@ -303,13 +306,28 @@ switch ($gp_route) {
 				// writable by PHP). Saying so is the whole point of the button.
 				gp_flash('error', gp_t('write_failed'));
 			}
-			gp_redirect('dashboard');
+			gp_redirect('dashboard', $dv);
 		}
 		$hin = gp_health_inputs();
 		$hjobs = $hin['jobs'];
 		$hcfg = gp_cfg();
 		$hrules = gp_rules_state();
 		$hlists = gp_iplists_state()['lists'];
+		$alerts = gp_health_alerts($hin);
+		// 2026.12.22: the Overview (views/overview.php). The full dashboard (health, funnel, jobs, storage, ...) is ?view=details.
+		if (($_GET['view'] ?? '') !== 'details') {
+			$lx = gp_lx_state();
+			$gl = gp_groups($lx);
+			$groups = is_array($gl) ? $gl['groups'] : null;
+			$cases = gp_cases(array('snapshot' => $hin['snapshot'], 'alerts' => $alerts, 'groups' => $groups, 'wrong' => gp_cases_wrong_block($lx),
+				'rules' => $hrules['rules'], 'lists' => $hlists, 'role' => $gp_role));
+			gp_cases_remember($gp_role, count($cases));
+			gp_render('overview', array(
+				'snapshot' => $hin['snapshot'], 'cases' => $cases, 'groups' => $groups,
+				'kill' => gp_killswitch_on(), 'kill_confirm' => (($_GET['kill_confirm'] ?? '') === '1'),
+				'pipeline' => gp_pipeline_status(), 'span' => (($_GET['span'] ?? '') === '7d') ? '7d' : '24h',
+			));
+		}
 		gp_render('dashboard', array(
 			'snapshot' => $hin['snapshot'], 'clf_labels' => gp_clf_labels(),
 			'cfg'      => $hcfg,
@@ -323,7 +341,7 @@ switch ($gp_route) {
 			'storage'  => $hin['storage'],
 			'ip_open'  => empty($gp_cfg['ip_allowlist']),
 			'geo_warn' => $hin['geo_warn'],
-			'alerts'   => gp_health_alerts($hin),
+			'alerts'   => $alerts,
 			'jobs'     => $hjobs,
 			'queue'    => $hin['queue'],
 			'cron'     => $hin['cron'],
@@ -356,11 +374,12 @@ switch ($gp_route) {
 				gp_send_headers();
 				if ($drow[0] === null) { http_response_code(404); echo '<p class="gp-help" role="alert" data-logs="detail-missing">' . gp_e(gp_t('logs_detail_missing')) . '</p>'; exit; }
 				$row = $drow[0]; $f = array('date' => $dday); $role = $gp_role;
-				require __DIR__ . '/views/logs_detail.php';
+				$lx = gp_lx_state();
+				require __DIR__ . '/views/traffic_drawer.php';
 				exit;
 			}
 			if ($drow[0] === null) { http_response_code(404); }
-			gp_render('logs_row', array('row' => $drow[0], 'day' => $dday, 'list_url' => $list_url));
+			gp_render('traffic', array('one' => true, 'row' => $drow[0], 'day' => $dday, 'list_url' => $list_url, 'lx' => gp_lx_state()));
 		}
 		// 2026.12.18: the search index (panel/logindex.php, written by the background job only; panel/logsearch.php). It answers the page and
 		// the JSON search unless it cannot be used (the day view then says why in one line) or the address asks for the day view (view=day, or
@@ -380,13 +399,26 @@ switch ($gp_route) {
 				gp_send_headers();
 				if ($xrow === null) { http_response_code(404); echo '<p class="gp-help" role="alert" data-logs="detail-missing">' . gp_e(gp_t($xraw ? 'lx_raw_missing' : 'logs_detail_missing')) . '</p>'; exit; }
 				$row = $xrow; $f = array(); $role = $gp_role; $ix = $ixid; $raw = $xraw;
-				require __DIR__ . '/views/logs_ixdetail.php';
+				require __DIR__ . '/views/traffic_drawer.php';
 				exit;
 			}
 			if ($xrow === null) { http_response_code(404); }
-			gp_render('logs_row', array('row' => $xrow, 'day' => $xrow ? (string)($xrow['_day'] ?? '') : '', 'ix' => $ixid, 'raw' => $xraw, 'list_url' => $list_url));
+			gp_render('traffic', array('one' => true, 'row' => $xrow, 'day' => $xrow ? (string)($xrow['_day'] ?? '') : '', 'ix' => $ixid, 'raw' => $xraw, 'list_url' => $list_url, 'lx' => $lx));
 		}
-		$lx_day = (($_GET['view'] ?? '') === 'day') || isset($_GET['pos']) || isset($_GET['first']) || isset($_GET['cursor']);
+		// 2026.12.22: the top bar's search (?find=) becomes the filter it means; Groups (?view=groups); Live (?live=1: today's newest page,
+		// read again by the page's script, ?frag=list).
+		if (isset($_GET['find']) && is_string($_GET['find']) && !$gp_logs_api) {
+			$t = gp_find_target(trim(substr($_GET['find'], 0, 200)));
+			if ($t !== null) { gp_redirect($t[0], $t[1], $t[2] ?? ''); }
+			gp_redirect('logs');
+		}
+		if (($_GET['view'] ?? '') === 'groups') {
+			$gl = gp_groups($lx);
+			gp_render('traffic', array('groups' => array('list' => is_array($gl) ? gp_groups_fastest($gl['groups'], GP_GROUPS_MAX) : null), 'lx' => $lx));
+		}
+		$llive = ($_GET['live'] ?? '') === '1';
+		if ($llive) { $filter['date'] = date('Ymd'); unset($_GET['pos'], $_GET['first'], $_GET['cursor'], $_GET['t']); }
+		$lx_day = $llive || (($_GET['view'] ?? '') === 'day') || isset($_GET['pos']) || isset($_GET['first']) || isset($_GET['cursor']);
 		if ($gp_logs_api) {
 			if ($lx['mode'] !== 'index') { gp_lxs_json(503, array('ok' => false, 'error' => 'index', 'why' => $lx['why'], 'message' => gp_t('lx_err_index'))); }
 			if ($_GET['api'] !== 'search') { gp_lxs_json(400, array('ok' => false, 'error' => 'api', 'message' => gp_t('lx_error'))); }
@@ -404,7 +436,7 @@ switch ($gp_route) {
 			if ($lxm !== null) {
 				// Export CSV: the rows of this page, each read back from its original line (one pass per day file) for every column.
 				if (($_GET['export'] ?? '') === 'csv') { gp_logs_export_csv(gp_lx_raw_many($lx['db'], $lxm['res']['rows'])); }
-				gp_render('logs_search', array('m' => $lxm, 'lx' => $lx, 'dates' => gp_logp_dates(400)));
+				gp_render('traffic', array('m' => $lxm, 'lx' => $lx, 'dates' => gp_logp_dates(400)));
 			}
 		}
 		// The day (YYYYMMDD or YYYY-MM-DD), the page size, the position (pos / dir: byte offsets, so a page can be shared) and a time to jump to.
@@ -432,7 +464,15 @@ switch ($gp_route) {
 		if (($_GET['export'] ?? '') === 'csv') {
 			gp_logs_export_csv($page[0]);
 		}
-		gp_render('logs', array(
+		if ($llive && ($_GET['frag'] ?? '') === 'list') {
+			gp_send_headers();
+			echo $page[0] ? gp_lxs_rows_html($page[0], array('mode' => 'day', 'wrap' => true, 'f' => $filter,
+				'back' => gp_logs_qs($filter, array('live' => '1', 'n' => (int)$lsize, 'x' => $lhide ? '1' : '0'))))
+				: '<div class="g-emp" role="status">' . gp_icon('inbox') . '<p>' . gp_e(gp_t('no_results')) . '</p></div>';
+			exit;
+		}
+		gp_render('traffic', array(
+			'live' => $llive,
 			'filter' => $filter, 'rows' => $page[0], 'meta' => $page[1],
 			'dates' => $ldays, 'size' => $lsize, 'hide' => $lhide, 'jump' => $ljump, 'jump_on' => isset($lopts['jump']),
 			'pipeline' => $page[0] ? null : gp_pipeline_status(), 'lx' => $lx,
@@ -1173,7 +1213,8 @@ function gp_handle_override_post($user, $ip) {
 	$ttl = gp_override_ttl_from_post($_POST);
 	// A quick action (a log row, the identity page): one button = one kind and one time.
 	$quick = isset($_POST['quick']) && is_string($_POST['quick']) ? $_POST['quick'] : '';
-	$sec = ($quick === '' && ($_POST['from'] ?? '') !== 'list') ? 'override-add' : null;
+	// A quick action (from=quick: a log row's panel or a quick button) leaves the section to the caller: the row it was pressed on (F-22).
+	$sec = ($quick === '' && !in_array($_POST['from'] ?? '', array('list', 'quick'), true)) ? 'override-add' : null;
 	$keep = ($quick === '' && $action !== 'clear' && $action !== 'retime') ? substr($identity, 0, 128) : null;
 	if ($identity === '') { gp_flash('error', gp_t('ovr_err_empty'), $sec); return $keep; }
 	if ($quick !== '') {
