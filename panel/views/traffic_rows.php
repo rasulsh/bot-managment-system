@@ -38,7 +38,7 @@ foreach ($rows as $row) {
 <table class="g-t" data-logs="table">
 	<thead><tr>
 		<th scope="col"><?= gp_th_time('logs_time') ?></th><th scope="col"><?= gp_e(gp_t('tr_result')) ?></th><th scope="col"><?= gp_e(gp_t('tr_visitor')) ?></th>
-		<th scope="col" class="g-hm"><?= gp_e(gp_t('tr_network')) ?></th><th scope="col" class="g-hn"><?= gp_e(gp_t('tr_browser')) ?></th><th scope="col" style="width:23%"><?= gp_e(gp_t('tr_page')) ?></th><th scope="col" style="width:21%"><?= gp_e(gp_t('tr_why')) ?></th>
+		<th scope="col" class="g-hm"><?= gp_e(gp_t('tr_network')) ?></th><th scope="col" class="g-hn"><?= gp_e(gp_t('tr_browser')) ?></th><th scope="col" class="g-cp"><?= gp_e(gp_t('tr_page')) ?></th><th scope="col" class="g-cw"><?= gp_e(gp_t('tr_why')) ?></th>
 	</tr></thead>
 <?php endif; ?>
 <?php if (empty($ro['part']) || $ro['part'] === 'table'): ?>

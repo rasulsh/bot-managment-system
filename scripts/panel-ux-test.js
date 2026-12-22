@@ -823,7 +823,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		const key = await page.getAttribute('[data-logs=rows] > tr[data-row]', 'data-key');
 		await openRow(page, key);
 		const d1 = await page.evaluate(() => { const r = document.getElementById('g-dw'); return { open: !r.hidden, role: r.getAttribute('role'), modal: r.getAttribute('aria-modal'), focusIn: r.contains(document.activeElement),
-			secs: r.querySelectorAll('.g-dw-body h3').length, all: !!r.querySelector('[data-logs=all-fields]'), lookup: !!r.querySelector('[data-logs=lookup]'), over: document.documentElement.scrollWidth - innerWidth }; });
+			secs: r.querySelectorAll('.g-dw-body h3, .g-dw-body summary').length, all: !!r.querySelector('[data-logs=all-fields]'), lookup: !!r.querySelector('[data-logs=lookup]'), over: document.documentElement.scrollWidth - innerWidth }; });
 		check(T('P4 D5: the row opens the panel in place (a dialog with the focus in it: sections, all fields, Look up a visitor), no horizontal scroll'), d1.open && d1.role === 'dialog' && d1.modal === 'true' && d1.focusIn && d1.secs >= 2 && d1.all && d1.lookup && d1.over <= 1, JSON.stringify(d1));
 		// F-18 for this panel: nothing (the top bar, the bottom bar) lies over its Close button
 		const cbt = await page.evaluate(() => { const b = document.querySelector('#g-dw [data-close]'), r = b.getBoundingClientRect(); const pts = [[r.left + 3, r.top + 3], [r.right - 3, r.top + 3], [(r.left + r.right) / 2, (r.top + r.bottom) / 2], [r.left + 3, r.bottom - 3]];

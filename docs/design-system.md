@@ -54,7 +54,7 @@ that shows only an icon has an `aria-label`.
 | Segmented control | `.g-seg` with `a` or `button`, `aria-current` / `aria-pressed` | two to four short words |
 | Button | `.g-btn`, `.g-p` primary, `.g-s` small, `.g-danger` | one primary per screen |
 | Badge | `.g-bd` + `.g-ok` `.g-warn` `.g-bad` `.g-pur` `.g-blu` | a word, never colour alone |
-| Table | `.g-t` in `.g-tw`; `tr[data-row]` opens | the row has one real link (`a.g-rb`); `.g-hm` hides below 1280 px, `.g-dt` on a phone; long values `.g-el` with `title` |
+| Table | `.g-t` in `.g-tw`; `tr[data-row]` opens | the row has one real link (`a.g-rb`); below 1400 px `.g-hm` (network) hides, below 1180 px `.g-hn` (browser), `.g-dt` on a phone; long values `.g-el` with `title` |
 | Drawer | `.g-dw` (440 px, full width on a phone) | focus moves in and back, Esc closes, Tab stays inside; without JavaScript the same content is a page |
 | Note | `.g-note` (`.g-warn` `.g-bad` `.g-ok`) | one line; says what to do |
 | Empty state | `.g-emp` with an icon and one sentence | never an empty table |

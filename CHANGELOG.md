@@ -22,6 +22,8 @@ they are converted.
 - **Visitor view** (*Look up a visitor*): it reads the search index first. A compressed day file over 256 MB uncompressed is never called
   searched whole, and a day merged from several compressed parts is read to its end.
 - Operators see a *Read only* mark in the top bar on the new pages.
+- Fixed on the way: on *Settings* the label column shrank to a few pixels at 1024 px; on *Live* the control bar grew under the pointer below
+  1280 px and moved the rows, so a click could miss.
 
 ## 2026.12.21
 

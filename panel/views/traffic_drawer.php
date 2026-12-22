@@ -40,7 +40,7 @@ if ((string)($row['tok'] ?? '') === 'v') { $signs[] = array('g-ok', gp_t('sign_p
 if ((string)($row['cap'] ?? '') === 'ok') { $signs[] = array('g-ok', gp_t('sign_person'), gp_t('sign_captcha'), '', ''); }
 
 $facts = array(
-	array(gp_t('logs_time'), date('Y-m-d H:i:s', $ts)),
+	array(gp_t('logs_time'), date('Y-m-d H:i:s', $ts) . ' ' . gp_tz_label()),
 	array(gp_t('tr_page'), trim((string)($row['m'] ?? '') . ' ' . gp_url_show($p . ($q !== '' ? '?' . $q : '')))),
 	array(gp_t('geo_cc'), (string)($row['cc'] ?? '')),
 	array(gp_t('logs_device'), $dev !== '' ? $dev : gp_t('dev_none')),
@@ -168,9 +168,9 @@ $fields = array('ts' => array(gp_t('logs_time'), 'time'), 'm' => array(gp_t('log
 	<input type="hidden" name="from" value="quick">
 	<input type="hidden" name="back" value="<?= gp_e($act_back) ?>">
 	<?php if (count($whos) > 1): ?>
-	<div class="g-ab g-ab-who" role="radiogroup" aria-label="<?= gp_e(gp_t('dw_who')) ?>">
+	<div class="g-seg g-seg-who" role="radiogroup" aria-label="<?= gp_e(gp_t('dw_who')) ?>">
 		<?php $first = true; foreach ($whos as $who_k => $who): ?>
-		<label><input type="radio" name="identity" value="<?= gp_e($who) ?>"<?= $first ? ' checked' : '' ?>><span class="g-btn g-s g-w" title="<?= gp_e($who) ?>"><?= gp_e(gp_t($who_k)) ?></span></label>
+		<label><input type="radio" data-who="<?= gp_e($who_k) ?>" name="identity" value="<?= gp_e($who) ?>"<?= $first ? ' checked' : '' ?>><span title="<?= gp_e($who) ?>"><?= gp_e(gp_t($who_k)) ?></span></label>
 		<?php $first = false; endforeach; ?>
 	</div>
 	<?php else: ?>
@@ -185,7 +185,7 @@ $fields = array('ts' => array(gp_t('logs_time'), 'time'), 'm' => array(gp_t('log
 		<select class="g-inp" name="ttl" aria-label="<?= gp_e(gp_t('id_ttl')) ?>">
 			<?php foreach (gp_override_presets() as $pr): ?><option value="<?= (int)$pr ?>"<?= (int)$pr === 3600 ? ' selected' : '' ?>><?= gp_e(gp_override_ttl_label($pr)) ?></option><?php endforeach; ?>
 		</select>
-		<button class="g-btn g-p" type="submit"><?= gp_e(gp_t(count($whos) > 1 ? 'dw_apply_who' : 'dw_apply')) ?></button>
+		<button class="g-btn g-p" type="submit"><?php foreach (array_keys($whos) as $who_k): ?><span class="g-for g-for-<?= gp_e($who_k) ?>"><?= gp_e(gp_t($who_k === 'ovr_q_dev' ? 'dw_apply_dev' : 'dw_apply')) ?></span><?php endforeach; ?></button>
 	</div>
 	<?php $shared = gp_override_shared_ip($ip); if ($shared !== null): ?>
 	<p class="g-mut" style="margin-top:8px" data-shared-ip="<?= gp_e($shared[0]) ?>"><?= gp_e(str_replace('%s', $shared[1], gp_t('ovr_shared_' . $shared[0])) . ' ' . gp_t('ovr_shared_advice')) ?></p>

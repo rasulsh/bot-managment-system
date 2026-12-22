@@ -906,7 +906,7 @@ t_ok('gp_age is English with Latin digits', gp_age(time() - 180) === '3 minutes'
 t_ok('log detail: every field is a label/value pair with its log key', preg_match_all('#<dt>[^<]+ <code>[a-z]+</code></dt>#', $rendered) >= 20
 	&& strpos($rendered, ' <code>ua</code></dt>') !== false);
 t_ok('log detail: section titles are English', strpos($rendered, '<h3>' . gp_e(gp_t('dw_signs')) . '</h3>') !== false && strpos($rendered, '<h3>' . gp_e(gp_t('dw_facts')) . '</h3>') !== false
-	&& strpos($rendered, '<h3>' . gp_e(gp_t('dw_more')) . '</h3>') !== false && preg_match('/^[\x20-\x7e]+$/', gp_t('dw_signs') . gp_t('dw_facts') . gp_t('dw_more') . gp_t('dw_all_fields')) === 1);
+	&& strpos($rendered, '<summary>' . gp_e(gp_t('dw_more')) . '</summary>') !== false && preg_match('/^[\x20-\x7e]+$/', gp_t('dw_signs') . gp_t('dw_facts') . gp_t('dw_more') . gp_t('dw_all_fields')) === 1);
 t_ok('log detail: booleans are Yes/No', preg_match('#<code>nav</code></dt>\s*<dd class="g-ltr">Yes</dd>#', $rendered) === 1 && preg_match('#<code>rd</code></dt>\s*<dd class="g-ltr">No</dd>#', $rendered) === 1);
 $lg_long = $xss_row;
 $lg_long['ua'] = str_repeat('Mozilla/5.0 (X11; Linux x86_64) ', 20);

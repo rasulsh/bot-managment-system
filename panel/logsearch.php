@@ -674,16 +674,16 @@ function gp_lxs_hidden_html(array $m) {
 	if (!$mctx['select']) { return ''; }
 	$res = $m['res'];
 	$u = function ($x) use ($m) { return gp_logs_qs($m['filter'], array_merge($m['q'], array('x' => $x))); };
-	$h = '<p class="g-note" data-logs="hidden-chip" role="status">';
+	$h = '<p class="g-note' . ($m['hide'] ? '' : ' g-x-off') . '" data-logs="hidden-chip" role="status">';
 	if ($m['hide']) {
 		$h .= gp_e(sprintf(gp_t('mon_hidden_logs'), gp_num((int)$res['hidden']))) . ' <a href="' . gp_e($u('0')) . '" data-logs="show-hidden">' . gp_e(gp_t('mon_show')) . '</a>';
 		if ($res['hidden_by']) {
 			$h .= ' <span class="g-mut">(' . gp_e(implode(', ', array_map(function ($k, $n) { return gp_t('mon_cat_' . $k) . ' ' . gp_num($n); }, array_keys($res['hidden_by']), $res['hidden_by']))) . ')</span>';
 		}
 	} else {
-		$h .= gp_e(gp_t('tr_x_all')) . ' <a href="' . gp_e($u('1')) . '" data-logs="hide-hidden">' . gp_e(gp_t('tr_x_hide')) . '</a>';
+		$h .= gp_e(gp_t('mon_shown_logs')) . ' <a href="' . gp_e($u('1')) . '" data-logs="hide-hidden">' . gp_e(gp_t('mon_hide')) . '</a>';
 	}
-	return $h . ' <a href="index.php?r=settings#set-monitor" title="' . gp_e(gp_t('mon_settings')) . '">' . gp_e(gp_t('tr_x_change')) . '</a></p>';
+	return $h . ' <a href="index.php?r=settings#set-monitor">' . gp_e(gp_t('mon_settings')) . '</a></p>';
 }
 
 // The search's answer for the page's script. A first page (no before) carries the list, the total and the address; a page of Load more

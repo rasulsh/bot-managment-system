@@ -52,6 +52,23 @@ dashboard (DSH-57..59) stays one page, in the new look.
 - "Product pages" means the path starts with `product` (config `panel.product_section`); there is no control for it yet (with Settings).
 - A decision taken in the request panel has no Undo button yet: it is removed under Decisions.
 
+## What moved, or takes one step more, on the converted pages
+
+Nothing was removed; these are no longer where they were, for the owner to judge:
+
+| Before | Now |
+|---|---|
+| Method, score, HTTP status, reason badges and the shadow / control-group / decision marks in every row | In the request panel; a row has one result word and one reason |
+| "Route / query" column, pager above and below | One Page column; pager below |
+| One-click quick buttons (Block 15 min, ...) | Choose the action and the time, then Apply (address or device) |
+| Labels, quick rule and custom decision links | Under *More actions* in the request panel |
+| "Load full original line" | Under *All logged fields* |
+| Live statistics, Look up a visitor, Share link, the "exclusions are off" note | Inside *Filters* |
+| Country, network and reason on a phone row | In the request panel |
+| Header breadcrumbs | The menu marks the page |
+
+The last point of the Overview chart is the hour in progress, so it dips early in an hour.
+
 ## Files
 
 - **New:** `panel/shell.php`, `panel/insights.php`, `panel/icons.php` (generated), `panel/views/{overview,overview_case,traffic,traffic_rows,traffic_drawer,traffic_groups}.php`,

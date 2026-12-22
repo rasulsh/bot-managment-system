@@ -105,7 +105,7 @@ $n_filters = count($chips);
 		</div>
 		<form class="g-find" method="get" action="index.php" role="search">
 			<input type="hidden" name="r" value="logs"><?= gp_icon('search') ?>
-			<input class="g-inp" type="search" name="find" value="<?= gp_e($find_value) ?>" maxlength="200" placeholder="<?= gp_e(gp_t('tr_find_short')) ?>" aria-label="<?= gp_e(gp_t('tr_find_ph')) ?>" autocomplete="off">
+			<input class="g-inp" type="search" name="find" value="<?= gp_e($find_value) ?>" maxlength="200" placeholder="<?= gp_e(gp_t('tr_find_long')) ?>" data-short="<?= gp_e(gp_t('tr_find_short')) ?>" aria-label="<?= gp_e(gp_t('tr_find_ph')) ?>" autocomplete="off">
 		</form>
 		<div class="g-tools-end">
 			<a class="g-btn g-live" href="<?= gp_e($live_url) ?>" role="button" aria-pressed="<?= $live ? 'true' : 'false' ?>" data-tr="live"><i aria-hidden="true"></i><?= gp_e(gp_t('tr_live')) ?></a>
@@ -163,6 +163,9 @@ $n_filters = count($chips);
 					<?php if ($tr_mode === 'search'): ?><a class="g-lnk" href="<?= gp_e($day_link) ?>" data-logs="lx-day" title="<?= gp_e(gp_t('lx_day_hint')) ?>"><?= gp_e(gp_t('lx_day_view')) ?></a><?php endif; ?>
 					<?php if (gp_acl_allows($role ?? '', 'live', 'GET')): ?><a class="g-lnk" href="index.php?r=live" data-nav="live"><?= gp_e(gp_t('tr_live_stats')) ?></a><?php endif; ?>
 					<?php if (gp_acl_allows($role ?? '', 'identity', 'GET')): ?><a class="g-lnk" href="index.php?r=identity" data-nav="identity"><?= gp_e(gp_t('id_title')) ?></a><?php endif; ?>
+					<?php if (gp_monitor_ctx()['select'] && !($tr_mode === 'search' ? $m['hide'] : !empty($hide))): ?>
+					<a class="g-lnk" data-tr="x-hide" href="<?= gp_e($tr_mode === 'search' ? gp_logs_qs($m['filter'], array_merge($m['q'], array('x' => '1'))) : $lq(array('x' => '1'))) ?>"><?= gp_e(gp_t('tr_x_hide')) ?></a>
+					<?php endif; ?>
 					<?= gp_docs_link('14-REASON-CODES.md', '', 'logs_reason_docs') ?>
 				</span>
 			</div>
@@ -203,14 +206,14 @@ $n_filters = count($chips);
 		if (!empty($meta['gz'])): ?><p class="g-note" data-logs="gz" role="status"><?= gp_e(gp_t('logs_gz_note')) ?></p><?php endif;
 		$mctx_v = gp_monitor_ctx();
 		if ($mctx_v['select']): ?>
-		<p class="g-note" data-logs="hidden-chip" role="status">
+		<p class="g-note<?= empty($hide) ? ' g-x-off' : '' ?>" data-logs="hidden-chip" role="status">
 			<?php if (!empty($hide)): ?>
 				<?= gp_e(sprintf(gp_t('mon_hidden_logs'), gp_num((int)$meta['hidden']))) ?> <a href="<?= gp_e($lq(array('x' => '0'))) ?>" data-logs="show-hidden"><?= gp_e(gp_t('mon_show')) ?></a>
 				<?php if (!empty($meta['hidden_by'])): ?><span class="g-mut">(<?= gp_e(implode(', ', array_map(function ($k, $n) { return gp_t('mon_cat_' . $k) . ' ' . gp_num($n); }, array_keys($meta['hidden_by']), $meta['hidden_by']))) ?>)</span><?php endif; ?>
 			<?php else: ?>
-				<?= gp_e(gp_t('tr_x_all')) ?> <a href="<?= gp_e($lq(array('x' => '1'))) ?>" data-logs="hide-hidden"><?= gp_e(gp_t('tr_x_hide')) ?></a>
+				<?= gp_e(gp_t('mon_shown_logs')) ?> <a href="<?= gp_e($lq(array('x' => '1'))) ?>" data-logs="hide-hidden"><?= gp_e(gp_t('mon_hide')) ?></a>
 			<?php endif; ?>
-			<a href="index.php?r=settings#set-monitor" title="<?= gp_e(gp_t('mon_settings')) ?>"><?= gp_e(gp_t('tr_x_change')) ?></a></p>
+			<a href="index.php?r=settings#set-monitor" ><?= gp_e(gp_t('mon_settings')) ?></a></p>
 		<?php endif;
 		if (!empty($meta['budget_stop'])):
 			$bs_back = ($meta['dir'] ?? 'back') !== 'fwd';
@@ -285,6 +288,8 @@ $n_filters = count($chips);
 // Without this script a row is a link to the request's own page, the filters are a plain GET form and Load more is a link.
 (function () {
 	var list = document.querySelector('[data-tr="list"]'), dw = document.getElementById('g-dw'), scrim = document.querySelector('[data-tr="scrim"]');
+	var find = document.querySelector('.g-find input[data-short]');
+	if (find && window.matchMedia('(max-width: 700px)').matches) { find.setAttribute('placeholder', find.getAttribute('data-short')); }
 	if (!list || !dw || !scrim || !window.fetch) { return; }
 	var opener = null, current = '', seen = {};
 	var say = function (k) { dw.innerHTML = ''; var p = document.createElement('p'); p.className = 'g-emp'; p.setAttribute('role', k === 'error' ? 'alert' : 'status'); p.textContent = dw.getAttribute('data-l-' + k); dw.appendChild(p); };
@@ -432,6 +437,8 @@ $n_filters = count($chips);
 			var chips = list.querySelector('[data-tr="chips"]'); if (chips) { chips.innerHTML = j.chips_html || ''; }
 			var share = list.querySelector('[data-logs="share"]'), exp = list.querySelector('[data-logs="export"]');
 			if (share && j.url) { share.setAttribute('href', j.url); }
+			var xl = list.querySelector('[data-tr="x-hide"]');
+			if (xl && j.url) { var xu = new URL(j.url, window.location.href); xu.searchParams.set('x', '1'); xl.setAttribute('href', 'index.php' + xu.search); }
 			if (exp && j.export_url) { exp.setAttribute('href', j.export_url); }
 			if (j.url && window.history && history.replaceState) { history.replaceState(null, '', j.url); }
 		} else {

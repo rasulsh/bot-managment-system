@@ -227,7 +227,9 @@ svg.g-i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColo
 .g-new a.g-k:hover { border-color: var(--color-brand-300); }
 .g-k p { color: var(--ui-t3); font-size: 13.5px; }
 .g-k b { font-size: 25px; line-height: 32px; display: block; }
-.g-k .g-bd { margin-left: auto; align-self: flex-end; margin-bottom: 3px; }
+.g-new .g-k { position: relative; }
+.g-k p { white-space: nowrap; }
+.g-k .g-bd { position: absolute; right: 16px; bottom: 20px; }
 .g-o2 { grid-template-columns: minmax(0, 1.95fr) minmax(330px, 1fr); margin-top: 20px; align-items: stretch; }
 .g-new .g-cs { display: flex; gap: 13px; padding: 12px 22px; width: 100%; text-align: left; align-items: center; border-top: 1px solid var(--ui-line2); }
 .g-new a.g-cs:hover { background: var(--ui-hover); }
@@ -270,6 +272,9 @@ svg.g-i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColo
 .g-t td b, .g-new .g-t td a.g-rb { font-weight: 500; color: var(--ui-t1); }
 .g-t tbody:last-child tr:last-child td { border-bottom: 0; }
 .g-t td.g-el { max-width: 0; }
+.g-t td.g-hn { max-width: 195px; overflow: hidden; text-overflow: ellipsis; }
+.g-t th.g-cp { width: 30%; }
+.g-t th.g-cw { width: 25%; }
 .g-up { color: var(--ui-bad); font-weight: 600; }
 .g-bar { height: 7px; border-radius: 9px; background: var(--ui-soft); overflow: hidden; display: inline-block; width: 70px; vertical-align: middle; margin-right: 8px; }
 .g-bar i { display: block; height: 100%; border-radius: 9px; background: var(--ui-c-in); }
@@ -310,11 +315,24 @@ svg.g-i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColo
 .g-ab { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
 .g-new .g-ab label { position: relative; }
 .g-ab input { position: absolute; opacity: 0; pointer-events: none; }
+.g-new .g-seg-who { display: flex; margin-bottom: 10px; }
+.g-new .g-seg-who > label { flex: 1; padding: 0; position: relative; }
+.g-seg-who input { position: absolute; opacity: 0; pointer-events: none; }
+.g-seg-who span { display: block; width: 100%; text-align: center; padding: 6px 13px; border-radius: 8px; cursor: pointer; }
+.g-seg-who input:checked + span { background: var(--ui-press); color: var(--ui-t1); box-shadow: 0 1px 3px rgba(16, 24, 40, 0.12); }
+.g-seg-who input:focus-visible + span { outline: 2px solid var(--color-brand-500); outline-offset: -2px; }
+/* Both labels are in the button; the one for the chosen target shows (no script needed). */
+.g-dw-foot:has(input[data-who="ovr_q_ip"]) .g-for-ovr_q_dev, .g-dw-foot:has(input[data-who="ovr_q_dev"]:checked) .g-for-ovr_q_ip { display: none; }
+.g-dw-foot:has(input[data-who="ovr_q_dev"]:checked) .g-for-ovr_q_dev { display: inline; }
 .g-new .g-ab label > span { width: 100%; padding: 0 6px; }
 .g-new .g-ab input:checked + span { border-color: var(--color-brand-500); color: var(--ui-brand-t); box-shadow: 0 0 0 1px var(--color-brand-500); }
 .g-new .g-ab input:focus-visible + span { outline: 2px solid var(--color-brand-500); outline-offset: 2px; }
 .g-apply { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 10px; }
-.g-new .g-more > summary { cursor: pointer; color: var(--ui-brand-t); font-weight: 500; margin-top: 20px; }
+.g-new .g-more > summary { cursor: pointer; display: flex; justify-content: space-between; align-items: center; min-height: 44px; list-style: none; border-top: 1px solid var(--ui-line2); font-weight: 500; }
+.g-new .g-more:first-of-type > summary { margin-top: 18px; }
+.g-more > summary::-webkit-details-marker { display: none; }
+.g-more > summary::after { content: ''; width: 7px; height: 7px; border: solid var(--ui-t3); border-width: 0 2px 2px 0; transform: rotate(-45deg); margin-right: 4px; }
+.g-more[open] > summary::after { transform: rotate(45deg); }
 .g-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 10px; }
 .g-fields .g-wide { grid-column: 1 / -1; }
 .g-new .g-field > label { display: block; font-size: 12.5px; color: var(--ui-t3); margin-bottom: 4px; }
@@ -324,9 +342,9 @@ svg.g-i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColo
 .g-toast svg { color: #47cd89; }
 
 /* ------------------------------------------------------------------ responsive */
-@media (max-width: 1280px) { .g-t .g-hm { display: none; } }
+@media (max-width: 1400px) { .g-t .g-hm { display: none; } }
 /* Narrower still, the browser column gives its room to the page and the reason (it is in the request panel). */
-@media (max-width: 1180px) { .g-t .g-hn { display: none; } }
+@media (max-width: 1180px) { .g-t .g-hn { display: none; } .g-t th.g-cp { width: 40%; } .g-t th.g-cw { width: 22%; } }
 @media (max-width: 1180px) {
   .g-kp { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .g-o2 { grid-template-columns: minmax(0, 1fr); }
@@ -340,6 +358,7 @@ svg.g-i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColo
   .g-k b { font-size: 21px; line-height: 27px; }
   .g-pad { padding: 16px; }
   .g-new .g-cs { padding: 11px 16px; }
+  .g-cs small { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .g-tools { padding: 14px 16px; }
   .g-ch > .g-r { margin-left: 0; width: 100%; }
   .g-ch > a.g-lnk.g-r { margin-left: auto; width: auto; }
@@ -409,6 +428,7 @@ svg.g-i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColo
 .g-filters .g-fields { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
 .g-factions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 16px; }
 .g-factions-end { margin-left: auto; display: flex; gap: 16px; flex-wrap: wrap; align-items: center; font-size: 13.5px; }
+.g-status .g-note.g-x-off, .g-notes .g-note.g-x-off { display: none; }
 .g-notes { padding: 0 22px; }
 .g-notes:empty, .g-notes > div:empty { display: none; }
 .g-notes .g-note { margin-bottom: 12px; font-size: 13px; flex-wrap: wrap; }
@@ -475,16 +495,13 @@ html.g-dw-open { overflow: hidden; }
   .g-axis { display: none; }
   .g-area { margin-left: 0; }
   /* The title shares its line with Requests | Groups; search, Live, Filters and Export share one, the last two as icons. */
-  .g-find { order: 3; max-width: none; min-width: 0; flex: 1 1 0; }
+  .g-find { order: 3; max-width: none; min-width: 0; flex: 1 1 120px; }
   .g-tools-end { order: 4; margin-left: 0; gap: 6px; flex-wrap: nowrap; }
   .g-shell .g-tools-end > .g-btn { padding-inline: 11px; min-width: 40px; justify-content: center; gap: 6px; }
   .g-tools-end .g-btn-t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .g-tools > h1 + .g-seg { margin-left: auto; }
-  .g-tools .g-seg[data-tr="result"] { width: 100%; }
   .g-tools > .g-find { margin-right: 0; }
   .g-status [data-lx="fresh-wrap"] .g-dot { display: none; }
   .g-status [data-lx="fresh-wrap"]:not([hidden]) { display: inline-block; width: 100%; }
-  .g-new .g-tools .g-seg[data-tr="result"] > a { flex: 1; text-align: center; }
   .g-new .g-seg > :is(a, button, label) { min-height: 40px; display: inline-flex; align-items: center; justify-content: center; }
   .g-seg { padding: 1px; }
   .g-tools { row-gap: 8px; }
