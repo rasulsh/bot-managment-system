@@ -80,10 +80,59 @@ temporary decision taken in the request panel or on the visitor view).
 
 The numbers are constants in `panel/insights.php` (`GP_WRONG_MIN`, `GP_WRONG_MAX_SCORE`).
 
-**Looks like a scraper**: a group (one browser on one network) of at least 50 addresses whose requests are at least 90% product and category
-pages, not a verified crawler, with requests let in. At most 4 cases. **Ready to switch on**: a rule or block list in test mode that matched at
-least 20 times in 7 days with under 5% of those holding a valid cookie. **CAPTCHA never solved**: at least 20 shown in 24 hours and
-none solved. Plus the health alerts.
+**Looks like a scraper**: see the next section. **Ready to switch on**: a rule or block list in test mode that matched at least 20 times in
+7 days with under 5% of those holding a valid cookie. When what it matched is mostly an in-app browser, *Keep testing* is the first choice.
+**CAPTCHA never solved**: at least 20 shown in 24 hours and none solved. Plus the health alerts.
+
+## The scraper rule
+
+A **group** is one browser (the exact User-Agent) on one network in the last 24 hours. It opens a case (and is marked *Suspicious* in
+Traffic > Groups) when all of these hold:
+
+1. at least **50 addresses**;
+2. at least **90%** of its requests are product or category pages;
+3. it is **not a verified crawler**;
+4. it **walks the catalogue**: distinct shop pages are at least **80%** of its shop requests (`GP_GROUPS_SUS_NEW`), so it nearly always opens
+   a page it has not opened before. Two addresses that differ only in tracking parameters (`fbclid`, `utm_*`, ...) are one page.
+
+At most 4 cases, and only while requests are still let in. A group that already has a rule of its own opens none.
+
+Rule 4 is what separates a scraper from a campaign: many phones on one mobile network, one in-app browser, one product page each and no
+cookie pass rules 1 to 3, but they open the same few pages. The User-Agent exempts nobody, because a scraper can copy it.
+
+**Signals tested** (on synthetic traffic, so the figures show the shape and are not measurements of a shop):
+
+| Group | Distinct / shop requests |
+|---|---|
+| Campaign: 70 to 300 people, 3 to 30 products | 0.04 to 0.10 |
+| Organic search: 150 to 800 people, 300 to 2,000 products | 0.38 to 0.59 |
+| Scraper walking a large catalogue | 0.97 to 1.00 |
+| Dynamic ads: every visitor another product of 2,000 | 0.97 |
+| Scraper of a 300-product shop, random order | 0.58 |
+| Scraper reading 200 products twice | 0.50 |
+| Price monitor reading 20 products every hour | 0.04 |
+
+The share of the five most opened pages would also catch a scraper that reads everything twice, but organic search of a small shop comes
+close to it, so it was not used. Requests per address does not separate the groups. Valid cookies do not either: a scraper can solve the
+browser check.
+
+**Limits.** The rule misses a scraper that reads the same pages again and again (a price monitor, a second full pass) or that walks a small
+catalogue in random order; the request limits and the group list are what remain for those. It can be wrong the other way about ads that send
+every visitor to a different product. That is why a case only proposes:
+
+* a rule made from a group case **starts in test mode** and stops nobody; the choice says how many requests and addresses of the last 24 hours
+  it would have matched. Switching it on is a second decision, on the *Rules* page or in its *Ready to switch on* case;
+* *Before you act* lists what speaks for real people: an in-app browser ("may be visitors from the app"), addresses that opened the basket or
+  checkout, requests with a valid cookie, addresses that arrived with an ad or campaign tag (from 10% of the addresses). The search index
+  holds no referrer, so where visitors came from is not known beyond such tags.
+
+## Visitor
+
+*What speaks for what* and *What stopped them* stand above everything else, over the requests listed: the signs of the request panel counted,
+with the basket and checkout as signs of a person; and each rule, list, limit, temporary decision or check that stopped or checked the
+visitor, with a link to it for a role that may open the page. The actions are the request panel's own block (`panel/views/act_form.php`),
+with *Custom duration* and, when a decision is active, *Remove the decision*. In-app browsers have short names everywhere ("Instagram,
+iPhone").
 
 ## Product pages and category pages
 
@@ -117,6 +166,7 @@ Nothing was removed; these are no longer where they were, for the owner to judge
 | Header breadcrumbs | The menu marks the page |
 | Visitor view: the large search form and empty score cards | A small box when no visitor is chosen; scores shown only when there are some |
 | Visitor view: filter form above the list | Folded under *Filter* |
+| Visitor view: quick buttons, *Custom...* and the longer form | One action block as in the request panel, with a custom number of minutes |
 | Rules: one card per rule with its buttons | A table row; Move up / down, Duplicate and Delete are in the editor drawer |
 | Rules: test box, precedence, starter rules, sort and filters | Folded below the table and under *More filters* |
 
@@ -124,7 +174,7 @@ The Overview chart stops at the last full hour, the line of the day before too.
 
 ## Files
 
-- **New:** `panel/shell.php`, `panel/insights.php`, `panel/icons.php` (generated), `panel/cases.php`, `panel/views/{overview,overview_case,traffic,traffic_rows,traffic_drawer,traffic_groups,cases,pages_note}.php`,
+- **New:** `panel/shell.php`, `panel/insights.php`, `panel/icons.php` (generated), `panel/cases.php`, `panel/views/{overview,overview_case,traffic,traffic_rows,traffic_drawer,traffic_groups,cases,pages_note,act_form}.php`,
   `scripts/insights-selftest.php`,
   `panel/assets/{panel.src.css,panel.css,outfit-*.woff2,outfit-OFL.txt,lucide-LICENSE.txt,tailadmin-LICENSE.txt}`, `scripts/panel-assets/`.
 - **Changed:** `panel/index.php`, `panel/views/layout.php` (shell), `panel/logsearch.php`, `panel/lang.php`, `scripts/build-panel-assets.sh`.

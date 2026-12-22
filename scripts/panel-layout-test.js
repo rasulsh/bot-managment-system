@@ -635,20 +635,28 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				check(v.name + ' 2026.12.13 Temporary decisions at ' + w + ' px: the decision row (Look up a visitor, duration, minutes, Set time left, help, Remove) has no two controls on top of each other and none outside the row; no button label breaks and its buttons are equally high; no sideways scroll',
 					g.found && g.n === 6 && !g.overlap.length && !g.out.length && !g.broken.length && g.even && g.hscroll <= 1, JSON.stringify(g));
 				await page.goto(ROOT + '?r=identity&id=203.0.113.9');
-				const gi = await geo('form.gp-quick:not(.gp-label-form)', '.gp-quick .gp-btn, .gp-ovr-btns .gp-btn');
-				check(v.name + ' 2026.12.13 Look up a visitor at ' + w + ' px: the quick buttons do not overlap or leave the card and are equally high, and no decision button label breaks',
-					gi.found && gi.n >= 5 && !gi.overlap.length && !gi.out.length && !gi.broken.length && gi.even && gi.hscroll <= 1, JSON.stringify(gi));
+				const vi = await page.evaluate(() => {
+					const card = document.querySelector('.g-v-act'), why = document.querySelector('[data-id=why]'), box = card.getBoundingClientRect();
+					const els = Array.from(card.querySelectorAll('.g-ab .g-btn, .g-apply select, .g-apply button')).filter((e) => e.offsetWidth > 0);
+					const rs = els.map((e) => e.getBoundingClientRect());
+					const overlap = rs.some((a, i) => rs.some((b, j) => j > i && a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5));
+					const hs = Array.from(card.querySelectorAll('.g-ab .g-btn')).map((e) => Math.round(e.getBoundingClientRect().height));
+					return { n: els.length, overlap, out: rs.filter((r) => r.left < box.left - 0.5 || r.right > box.right + 0.5).length,
+						broken: els.filter((e) => e.scrollWidth > e.clientWidth + 1).length, even: hs.length === 4 && Math.max(...hs) - Math.min(...hs) <= 1,
+						old: document.querySelectorAll('.g-v-act .gp-btn-danger, .g-v-act .gp-btn-allow, .g-v-act a[href*="#override-add"]').length,
+						first: !!why && why.getBoundingClientRect().bottom <= box.top + 0.5, hscroll: document.documentElement.scrollWidth - window.innerWidth };
+				});
+				check(v.name + ' 2026.12.22 Look up a visitor at ' + w + ' px: the evidence comes before the actions; one action block (four choices, time, Apply) with nothing overlapping or leaving the card, no red / green buttons or second Custom link, no sideways scroll',
+					vi.first && vi.n === 6 && !vi.overlap && !vi.out && !vi.broken && vi.even && vi.old === 0 && vi.hscroll <= 1, JSON.stringify(vi));
 			}
 			await page.setViewportSize({ width: 1280, height: 900 });
 			await page.goto(ROOT + '?r=overrides');
 			check(v.name + ' 2026.12.13 Temporary decisions: the Type filter is one select (Any + the four kinds), with no text box or pick-list button',
 				(await page.locator('#fbar-overrides select[name=kind] option').count()) === 5 && (await page.locator('#fbar-overrides select[name=kind]').isVisible())
 				&& (await page.locator('#fbar-overrides [data-fbar-key=kind] [data-gp-ms], #fbar-overrides input[name=kind]').count()) === 0);
-			// names: the CSS values of the red, the green and the surface on this page (Look up a visitor is a redesigned page with its own tokens).
-			const colours = (sel, names) => page.evaluate(([sel, names]) => {
+			const colours = (sel) => page.evaluate((sel) => {
 				const rgb = (s) => (String(s).match(/\d+(\.\d+)?/g) || []).slice(0, 3).map(Number);
-				const tok = (n) => { if (!names) { return getComputedStyle(document.documentElement).getPropertyValue('--gp-' + n).trim().split(/\s+/).map(Number); }
-					const p = document.body.appendChild(document.createElement('span')); p.style.backgroundColor = names[n]; const c = rgb(getComputedStyle(p).backgroundColor); p.remove(); return c; };
+				const tok = (n) => getComputedStyle(document.documentElement).getPropertyValue('--gp-' + n).trim().split(/\s+/).map(Number);
 				const lum = (c) => { const f = (x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
 				const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 				const same = (x, y) => x.length === 3 && y.length === 3 && x.every((c, i) => Math.abs(c - y[i]) <= 1);
@@ -667,7 +675,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 					if (b) { res.text[k] = Math.round(ratio(b.fg, b.bg) * 100) / 100; res.fill[k] = Math.round(ratio(res.kinds[k] === 'neutral' ? b.line : b.bg, sf) * 100) / 100; }
 				}
 				return res;
-			}, [sel, names || null]);
+			}, sel);
 			const prevTheme = await page.evaluate(() => localStorage.getItem('gp_theme'));
 			for (const theme of ['light', 'dark']) {
 				await page.evaluate((t) => localStorage.setItem('gp_theme', t), theme);
@@ -678,14 +686,6 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				const aa = Object.values(c.text).every((r) => r >= 4.5) && Object.values(c.fill).every((r) => r >= 3);
 				check(v.name + ' 2026.12.13 Temporary decisions (' + theme + '): Block red, Browser check and CAPTCHA neutral, Allow green, Remove keeps its red; text 4.5:1 and fill / outline 3:1 (WCAG 2.2 AA)',
 					c.theme === theme && c.kinds.block === 'red' && c.kinds.chal === 'neutral' && c.kinds.cap === 'neutral' && c.kinds.allow === 'green' && c.kinds.remove === 'red' && aa, JSON.stringify(c));
-				await page.goto(ROOT + '?r=identity&id=203.0.113.9');
-				await page.mouse.move(1, 1);
-				const q = await colours({ block: '.gp-quick button[value="deny:900"]', chal: '.gp-quick button[value="challenge:3600"]', cap: '.gp-quick button[value="captcha:3600"]', allow: '.gp-quick button[value="allow:3600"]',
-					custom: '.gp-quick a[href*="#override-add"]', fblock: '.gp-ovr-btns button[value=deny]', fallow: '.gp-ovr-btns button[value=allow]' },
-					{ danger: 'var(--ui-deny)', allow: 'var(--ui-allow)', surface: 'var(--ui-card)' });
-				const qaa = Object.values(q.text).every((r) => r >= 4.5) && Object.values(q.fill).every((r) => r >= 3);
-				check(v.name + ' 2026.12.13 Look up a visitor (' + theme + '): Block 15 min red, Browser check 1 h / CAPTCHA 1 h / Custom... neutral, Allow 1 h green, the form\'s Block red and Allow green; WCAG 2.2 AA contrast',
-					q.theme === theme && q.kinds.block === 'red' && q.kinds.chal === 'neutral' && q.kinds.cap === 'neutral' && q.kinds.custom === 'neutral' && q.kinds.allow === 'green' && q.kinds.fblock === 'red' && q.kinds.fallow === 'green' && qaa, JSON.stringify(q));
 			}
 			await page.evaluate((t) => { if (t === null) { localStorage.removeItem('gp_theme'); } else { localStorage.setItem('gp_theme', t); } }, prevTheme);
 			await page.setViewportSize({ width: v.width, height: v.height });

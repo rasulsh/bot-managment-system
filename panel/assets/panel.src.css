@@ -502,8 +502,15 @@ svg.g-i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColo
 .g-vlist span { font-size: 12.5px; color: var(--ui-t3); }
 .g-va .g-note { margin: 10px 0 0; display: block; font-size: 13px; }
 .g-va .g-more > summary { margin-top: 14px; }
-.g-vform { display: grid; gap: 10px; padding-top: 6px; }
-.g-va .gp-ovr-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+/* The evidence above the actions: what speaks for what, and what stopped the visitor. */
+.g-vwhy { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin-bottom: 20px; }
+.g-vwhy h2 { font-size: 15px; font-weight: 600; color: var(--ui-t1); margin-bottom: 6px; }
+.g-vwhy .g-sig > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+/* The request panel's action block inside a card. */
+.g-dw-foot.g-act { border: 0; padding: 0; background: none; margin-top: 12px; }
+.g-act-custom .g-inp { width: 100%; margin: 8px 0 6px; }
+.g-act-custom p { font-size: 12.5px; }
+.g-vremove { margin-top: 12px; }
 .g-new .g-va .gp-quick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
 .g-new .g-va .gp-quick .gp-quick-who { grid-column: 1 / -1; font-size: 12.5px; color: var(--ui-t3); overflow-wrap: anywhere; }
 .g-new .g-va .gp-quick [data-label-state] { grid-column: 1 / -1; justify-self: start; }
@@ -511,9 +518,6 @@ svg.g-i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColo
 .g-new .gp-btn:hover { background: var(--ui-hover); }
 .g-new .gp-btn-danger { color: var(--ui-bad); }
 .g-new .gp-btn-allow { color: var(--ui-ok); }
-.g-new .g-va .gp-ttl { display: flex; flex-wrap: wrap; gap: 8px; }
-.g-new .g-va .gp-ttl select, .g-new .g-va .gp-ttl input { width: 100%; }
-.g-new .g-va .gp-ttl > * { flex: 1; min-width: 120px; }
 .g-vua { border-top: 1px solid var(--ui-line2); padding: 10px 0; }
 .g-vua:first-of-type { border-top: 0; padding-top: 0; }
 .g-vua-full { font-size: 12px; overflow-wrap: anywhere; margin-bottom: 6px; }
@@ -533,7 +537,7 @@ svg.g-i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColo
 .g-new .g-vfind input.g-inp { flex: 1; min-width: 180px; width: auto; }
 @media (max-width: 1023.98px) {
   .g-vg { grid-template-columns: minmax(0, 1fr); gap: 16px; }
-  /* One column: what can be done first, then what the visitor did, then the rest. */
+  /* One column: under the evidence, what can be done, then what the visitor did, then the rest. */
   .g-va { display: contents; }
   .g-v-act { order: 1; }
   .g-vmain { grid-column: auto; grid-row: auto; order: 2; }
@@ -542,6 +546,7 @@ svg.g-i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColo
   .g-v-ua { order: 5; }
 }
 @media (max-width: 700px) {
+  .g-vwhy { grid-template-columns: minmax(0, 1fr); gap: 16px; margin-bottom: 16px; }
   .g-vfilter, .g-vdays { padding-left: 16px; padding-right: 16px; }
   .g-vfilter .g-filters { margin: 0 -16px; }
   .g-vrows .g-cw { display: none; }
@@ -776,6 +781,8 @@ html.g-dw-open { overflow: hidden; }
 @media (max-width: 1023.98px) {
   .g-new .g-state button { min-height: 40px; min-width: 40px; padding: 5px 8px; }
   .g-new .g-va .gp-btn, .g-new .g-redit .gp-btn { min-height: 40px; }
+  .g-new .g-va .g-btn, .g-new .g-va .g-inp { min-height: 40px; }
+  .g-new .g-va .g-act-custom > summary { min-height: 40px; line-height: 40px; padding-block: 0; }
 }
 /* The shared helpers (filter bar, tooltips) still name Bootstrap icons; the redesigned pages carry no icon font, so the empty glyphs take no room. */
 .g-new i.bi { display: none; }
@@ -794,10 +801,7 @@ html.g-dw-open { overflow: hidden; }
 @media (max-width: 1023.98px) { .g-redit .g-hmore > summary { min-height: 40px; line-height: 40px; padding: 0; } }
 @media (max-width: 700px) { .g-rtable .g-rwhen { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; } .g-rtable .g-rwhen * { white-space: normal; } }
 
-/* Look up a visitor: the decision buttons keep the panel's colour legend, Block filled red and Allow filled green (text 4.5:1). */
-:root { --ui-deny: #d92d20; --ui-allow: #087f4f; --ui-on-deny: #fff; --ui-ctl: #868c98; }
+/* The label buttons of the visitor view keep a visible outline (3:1). */
+:root { --ui-ctl: #868c98; }
 :root[data-bs-theme="dark"] { --ui-ctl: #7e889b; }
-/* The other buttons of the card keep a visible outline (3:1). */
-.g-new .g-va .gp-quick .gp-btn, .g-new .g-va .gp-ovr-btns .gp-btn { border-color: var(--ui-ctl); }
-.g-new .g-va .gp-btn-danger, .g-new .g-va .gp-btn-danger:hover { background: var(--ui-deny); border-color: var(--ui-deny); color: var(--ui-on-deny); }
-.g-new .g-va .gp-btn-allow, .g-new .g-va .gp-btn-allow:hover { background: var(--ui-allow); border-color: var(--ui-allow); color: var(--ui-on-deny); }
+.g-new .g-va .gp-quick .gp-btn { border-color: var(--ui-ctl); }

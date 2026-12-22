@@ -26,18 +26,7 @@ $act_back = $back . '#msg-log-' . (int)($row['_id'] ?? ($ix !== '' ? $ix : ($row
 // Both identities of the request can be acted on: its address and, when there is one, its device id.
 $whos = array_filter(array('ovr_q_ip' => $ip, 'ovr_q_dev' => $dev), 'strlen');
 
-// What speaks for what: each reason the guard wrote, and the signs of a person.
-$signs = array();
-foreach (array_values(array_filter((array)($row['rs'] ?? array()), 'is_string')) as $code) {
-	$i = gp_reason_info($code);
-	$text = $i['ref'][0] !== '' ? gp_reason_label($code) : $i['name'];
-	if ($i['monitor']) { $signs[] = array('g-pur', gp_t('sign_test'), $text, $i['explain'], $code); }
-	elseif ($i['base'] === 'IPL_ALLOW' || $i['base'] === 'STAFF') { $signs[] = array('g-ok', gp_t('sign_allowed'), $text, $i['explain'], $code); }
-	else { $signs[] = array('g-bad', gp_t('sign_bot'), $text, $i['explain'], $code); }
-}
-if ((string)($row['botv'] ?? '') === 'ok') { $signs[] = array('g-blu', gp_t('sign_crawler'), gp_t('why_verified'), '', ''); }
-if ((string)($row['tok'] ?? '') === 'v') { $signs[] = array('g-ok', gp_t('sign_person'), gp_t('sign_cookie'), '', ''); }
-if ((string)($row['cap'] ?? '') === 'ok') { $signs[] = array('g-ok', gp_t('sign_person'), gp_t('sign_captcha'), '', ''); }
+$signs = gp_row_signs($row);              // what speaks for what
 
 $facts = array(
 	array(gp_t('logs_time'), date('Y-m-d H:i:s', $ts) . ' ' . gp_tz_label()),
@@ -162,33 +151,4 @@ $fields = array('ts' => array(gp_t('logs_time'), 'time'), 'm' => array(gp_t('log
 		<?php endif; ?>
 	</details>
 </div>
-<?php if ($whos && gp_acl_allows($role ?? '', 'overrides', 'POST')): ?>
-<form class="g-dw-foot" method="post" action="index.php?r=overrides" data-logs="quick" data-allow>
-	<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
-	<input type="hidden" name="from" value="quick">
-	<input type="hidden" name="back" value="<?= gp_e($act_back) ?>">
-	<?php if (count($whos) > 1): ?>
-	<div class="g-seg g-seg-who" role="radiogroup" aria-label="<?= gp_e(gp_t('dw_who')) ?>">
-		<?php $first = true; foreach ($whos as $who_k => $who): ?>
-		<label><input type="radio" data-who="<?= gp_e($who_k) ?>" name="identity" value="<?= gp_e($who) ?>"<?= $first ? ' checked' : '' ?>><span title="<?= gp_e($who) ?>"><?= gp_e(gp_t($who_k)) ?></span></label>
-		<?php $first = false; endforeach; ?>
-	</div>
-	<?php else: ?>
-	<input type="hidden" name="identity" value="<?= gp_e(reset($whos)) ?>">
-	<?php endif; ?>
-	<div class="g-ab" role="radiogroup" aria-label="<?= gp_e(gp_t('dw_action')) ?>">
-		<?php foreach (array('deny' => 'id_deny', 'captcha' => 'id_captcha', 'challenge' => 'dw_check', 'allow' => 'id_allow') as $kind => $label): ?>
-		<label><input type="radio" name="override" value="<?= $kind ?>"<?= $kind === 'captcha' ? ' checked' : '' ?>><span class="g-btn g-s g-w"><?= gp_e(gp_t($label)) ?></span></label>
-		<?php endforeach; ?>
-	</div>
-	<div class="g-apply">
-		<select class="g-inp" name="ttl" aria-label="<?= gp_e(gp_t('id_ttl')) ?>">
-			<?php foreach (gp_override_presets() as $pr): ?><option value="<?= (int)$pr ?>"<?= (int)$pr === 3600 ? ' selected' : '' ?>><?= gp_e(gp_override_ttl_label($pr)) ?></option><?php endforeach; ?>
-		</select>
-		<button class="g-btn g-p" type="submit"><?php foreach (array_keys($whos) as $who_k): ?><span class="g-for g-for-<?= gp_e($who_k) ?>"><?= gp_e(gp_t($who_k === 'ovr_q_dev' ? 'dw_apply_dev' : 'dw_apply')) ?></span><?php endforeach; ?></button>
-	</div>
-	<?php $shared = gp_override_shared_ip($ip); if ($shared !== null): ?>
-	<p class="g-mut" style="margin-top:8px" data-shared-ip="<?= gp_e($shared[0]) ?>"><?= gp_e(str_replace('%s', $shared[1], gp_t('ovr_shared_' . $shared[0])) . ' ' . gp_t('ovr_shared_advice')) ?></p>
-	<?php endif; ?>
-</form>
-<?php endif; ?>
+<?php $af_class = 'g-dw-foot'; $af_shared = true; $af_custom = false; require __DIR__ . '/act_form.php'; ?>

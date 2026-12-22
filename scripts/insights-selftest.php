@@ -239,5 +239,20 @@ t_ok('the Undo survives the message cookie', isset($flash[0]['undo']) && $flash[
 t_ok('an Undo to another page or with a CSRF field of its own is refused', gp_undo_valid(gp_undo('users', array('do' => 'delete'))) === null
 	&& gp_undo_valid(gp_undo('rules', array('csrf' => 'x'))) === null);
 
+// ------------------------------------------------------------------ one visitor: what speaks for what, what stopped them
+$vr = function ($act, $rs, $more = array()) use ($NOW) { return $more + array('ts' => $NOW, 'act' => $act, 'rs' => $rs, 'p' => '/product/1', 'q' => ''); };
+$vrows = array($vr('403', array('RULE:r-scr'), array('tok' => 'v')), $vr('403', array('RULE:r-scr'), array('tok' => 'v', 'p' => '/checkout/pay')), $vr('allow', array(), array('cap' => 'ok')));
+$st = gp_stoppers($vrows, 'admin');
+t_ok('a visitor: what stopped them is the rule, with its name, a link to it and the count', count($st) === 1 && $st[0]['stopped'] === 2 && strpos($st[0]['name'], 'Rule r-scr') !== false && $st[0]['href'] === 'index.php?r=rules&edit=r-scr');
+t_ok('a visitor: a role that may not open the rule gets its name without a link', gp_stoppers($vrows, 'demo')[0]['href'] === '');
+$sg = gp_visitor_signs($vrows);
+$sg_text = implode(' | ', array_map(function ($x) { return $x[2] . ' ' . $x[4]; }, $sg));
+t_ok('a visitor: the valid cookie, the solved CAPTCHA and the checkout speak for a person; the rule that stopped them is not repeated as a sign',
+	count($sg) === 3 && count(array_filter($sg, function ($x) { return $x[0] === 'g-ok'; })) === 3 && strpos($sg_text, gp_t('sign_cookie') . ' 2') !== false && strpos($sg_text, 'r-scr') === false);
+$others = gp_stoppers(array($vr('429', array()), $vr('429', array('DEV_DAY')), $vr('challenge', array()), $vr('403', array('IPL_BLOCK:gone')), $vr('403', array('OVR_DENY'))), 'admin');
+$keys = array_column($others, 'key'); sort($keys);
+t_ok('a visitor: limits, the browser check, a deleted list (no link) and a temporary decision are each named', $keys === array('check', 'decision', 'limit:day', 'limit:minute', 'list:gone')
+	&& $others[array_search('list:gone', array_column($others, 'key'), true)]['href'] === '');
+
 echo "PASS " . $PASS . "  FAIL " . $FAIL . "\n";
 exit($FAIL === 0 ? 0 : 1);

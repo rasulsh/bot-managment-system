@@ -115,6 +115,23 @@ function gp_ua_inapp($ua) {
 	return '';
 }
 
+// What speaks for what, in one request: list of array(badge class, word, text, explanation, code). The request panel and the visitor view
+// show the same signs.
+function gp_row_signs(array $row) {
+	$signs = array();
+	foreach (array_values(array_filter((array)($row['rs'] ?? array()), 'is_string')) as $code) {
+		$i = gp_reason_info($code);
+		$text = $i['ref'][0] !== '' ? gp_reason_label($code) : $i['name'];
+		if ($i['monitor']) { $signs[] = array('g-pur', gp_t('sign_test'), $text, $i['explain'], $code); }
+		elseif ($i['base'] === 'IPL_ALLOW' || $i['base'] === 'STAFF') { $signs[] = array('g-ok', gp_t('sign_allowed'), $text, $i['explain'], $code); }
+		else { $signs[] = array('g-bad', gp_t('sign_bot'), $text, $i['explain'], $code); }
+	}
+	if ((string)($row['botv'] ?? '') === 'ok') { $signs[] = array('g-blu', gp_t('sign_crawler'), gp_t('why_verified'), '', ''); }
+	if ((string)($row['tok'] ?? '') === 'v') { $signs[] = array('g-ok', gp_t('sign_person'), gp_t('sign_cookie'), '', ''); }
+	if ((string)($row['cap'] ?? '') === 'ok') { $signs[] = array('g-ok', gp_t('sign_person'), gp_t('sign_captcha'), '', ''); }
+	return $signs;
+}
+
 // A browser (or program) from its User-Agent, short enough for a table: "Chrome 143, Android", "Instagram, iPhone", "curl 8.9.1", "Googlebot".
 function gp_ua_short($ua) {
 	$ua = (string)$ua;

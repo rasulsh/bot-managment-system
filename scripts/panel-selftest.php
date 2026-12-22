@@ -5700,7 +5700,8 @@ $rc_drawer = (string)file_get_contents($rc_root . '/panel/views/traffic_drawer.p
 $rc_logs_view = (string)file_get_contents($rc_root . '/panel/views/traffic.php') . (string)file_get_contents($rc_root . '/panel/views/traffic_rows.php') . $rc_drawer . (string)file_get_contents($rc_root . '/panel/filters.php');
 t_ok('logs view: the Reason, Action, Token, Crawler, Monitor and Holdout filters use the registry; the list is no longer a hard-coded subset',
 	strpos($rc_logs_view, 'gp_reason_options()') !== false && strpos($rc_logs_view, "gp_field_options('act')") !== false && strpos($rc_logs_view, "'UA_EMPTY', 'UA_SCRIPT'") === false
-	&& strpos($rc_drawer, 'gp_reason_info($code)') !== false && strpos($rc_drawer, 'gp_reason_label($code)') !== false && strpos($rc_drawer, "'act' => array(gp_field_name('act'), 'fld')") !== false
+	&& strpos($rc_drawer, 'gp_row_signs($row)') !== false && preg_match('~function gp_row_signs\(.*?gp_reason_info\(\$code\).*?gp_reason_label\(\$code\)~s', (string)file_get_contents($rc_root . '/panel/shell.php')) === 1
+	&& strpos($rc_drawer, "'act' => array(gp_field_name('act'), 'fld')") !== false
 	&& strpos($rc_drawer, 'gp_field_value_full($key, $v)') !== false);
 // 5. Short fields.
 t_ok('fields: full header and value labels (tok, ovr, botv, sh, hold, act); an unknown value is shown as it is',
@@ -5795,7 +5796,7 @@ t_ok('views: the request panel and the Identity page draw quick actions for the 
 	&& strpos($tb_dw, '<option value="900">') !== false && strpos($tb_dw, 'new=203.0.113.9#override-add') !== false && strpos($tb_dw, 'new=devabc99#override-add') !== false
 	&& strpos($tb_dw_op, 'name="override"') === false && strpos($tb_dw_op, 'data-logs="custom"') === false
 	&& strpos(t_log_detail_html(array(array('ip' => '100.64.1.1') + $tb_row), 'admin'), 'data-shared-ip="cgnat"') !== false
-	&& strpos(file_get_contents($tb_root . '/panel/views/identity.php'), 'gp_quick_actions_html($identity') !== false && strpos(file_get_contents($tb_root . '/panel/views/overrides.php'), 'gp_override_shared_note($new_identity)') !== false);
+	&& strpos(file_get_contents($tb_root . '/panel/views/identity.php'), "require __DIR__ . '/act_form.php'") !== false && strpos(file_get_contents($tb_root . '/panel/views/traffic_drawer.php'), "require __DIR__ . '/act_form.php'") !== false && strpos(file_get_contents($tb_root . '/panel/views/overrides.php'), 'gp_override_shared_note($new_identity)') !== false);
 t_ok('menu and page: renamed "Temporary decisions" (route unchanged), with an intro that says it expires by itself and suits dynamic mobile addresses, the precedence and the challenge rule',
 	$tb_lang['nav_overrides'] === 'Temporary decisions' && $tb_lang['ovr_title'] === 'Temporary decisions' && strpos($tb_lang['ovr_intro'], 'expires by itself') !== false && strpos($tb_lang['ovr_intro'], 'mobile') !== false
 	&& strpos($tb_lang['ovr_precedence'], 'Allow beats everything') !== false && strpos($tb_lang['ovr_rule_chal'], 'browser check') !== false);
@@ -8478,8 +8479,10 @@ t_ok('decision row: Remove keeps the destructive style (gp-btn-danger) and its c
 	&& preg_match('~class="gp-btn gp-btn-danger gp-btn-sm btn btn-danger btn-sm" type="submit"\s+name="override" value="clear"~', $od_h) === 1
 	&& strpos($od_h, '<div class="gp-row-head gp-ovr-btns"><button class="gp-btn gp-btn-danger btn btn-danger" type="submit" name="override" value="deny">Block</button>') !== false
 	&& strpos($od_h, '<button class="gp-btn gp-btn-allow btn btn-success" type="submit" name="override" value="allow">Allow</button>') !== false);
-t_ok('Look up a visitor: the decision form\'s buttons sit in a gp-ovr-btns row (labels on one line) and take the same colours',
-	strpos((string)file_get_contents(__DIR__ . '/../panel/views/identity.php'), "<div class=\"gp-row-head gp-ovr-btns\">\n\t\t\t\t<?= gp_override_buttons(true) ?>") !== false);
+$od_visitor = (string)file_get_contents(__DIR__ . '/../panel/views/identity.php');
+t_ok('Look up a visitor: one action block, the request panel\'s (no red and green buttons, no second "Custom..."), with the evidence before it',
+	strpos($od_visitor, "require __DIR__ . '/act_form.php'") !== false && strpos($od_visitor, 'gp_quick_actions_html') === false && strpos($od_visitor, 'gp_override_buttons') === false
+	&& strpos($od_visitor, 'data-id="why"') !== false && strpos($od_visitor, 'data-id="why"') < strpos($od_visitor, 'class="g-card g-pad g-v-act"'));
 $od_css = (string)file_get_contents(__DIR__ . '/../panel/assets/app.src.css');
 $od_min = (string)file_get_contents(__DIR__ . '/../panel/assets/app.css');
 t_ok('CSS: the 6rem minutes column under "Set time left" is gone; the row wraps whole controls; override buttons keep their label on one line; the compact boxes are 8.5rem and as high as the small buttons (36 px, 40 px below 1024 px)',

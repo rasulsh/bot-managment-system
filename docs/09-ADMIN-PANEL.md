@@ -1345,18 +1345,23 @@ Request log, *Look up a visitor* or the Rules page, this section replaces them.
   shop. Cases are worked out on the page from the health alerts, the search index and the test-mode rules and lists; nothing is stored but the
   count. *Health, funnel and jobs* (`&view=details`) is the previous dashboard.
 * **Groups** (`?r=logs&view=groups`): requests of the last 24 hours with the same browser and network, compared with the six days before. A
-  group of 50 or more addresses whose requests are at least 90 % product and category pages is marked *Suspicious* (the path starts with
-  `product` or `category`, or `route=product/...`; `panel.product_section` and `panel.category_section` in the config change the words).
+  group of 50 or more addresses whose requests are at least 90 % product and category pages **and that keeps opening pages it has not opened
+  before** (at least 80 % of those requests are different pages) is marked *Suspicious*. Many visitors on the same few pages, such as a
+  campaign, are not. Product and category pages are those whose path starts with `product` or `category`, or `route=product/...`
+  (`panel.product_section` and `panel.category_section` in the config change the words).
   When product pages cannot be recognised the page says so. Needs the search index; cached for 10 minutes.
 * **Traffic** (`?r=logs`): the Request log as described above, in one table. A row opens the request beside the list: the signs for and against,
   the group it belongs to, every logged field, labels, and a decision for the address (Block, CAPTCHA, Check, Allow, for a chosen time).
   *Live* shows today's newest requests and reads them again every 5 seconds. Without JavaScript every row is a link to its own page.
 * **Cases** (`?r=dashboard&view=cases`): what needs a decision, one case per thing: a rule, list or limit that stops likely customers, a
   suspicious group, a rule or list ready to switch on, a CAPTCHA nobody solves, a health problem. Each case shows its signs and offers a few
-  choices. *Decided* lists the decisions of the last 30 days with **Undo**. The thresholds are in
+  choices; the button names the chosen one. A rule made for a group **starts in test mode**: it stops nobody until you switch it on. For a
+  group, *Before you act* lists what speaks for real people (an in-app browser, baskets, cookies, ad tags).
+  *Decided* lists the decisions of the last 30 days with **Undo**. The thresholds and their limits are in
   [redesign/IMPLEMENTATION.md](redesign/IMPLEMENTATION.md#cases).
-* **Visitor** (`?r=identity&id=...`, opened from Traffic): recent requests, *Act now* (the temporary decisions), what is known about the
-  address or device, the operator label and the browsers seen. The filter is folded under *Filter*.
+* **Visitor** (`?r=identity&id=...`, opened from Traffic): first *What speaks for what* and *What stopped them* (the rule, list, limit or
+  decision, with a link); then recent requests and *Act now* (Block, CAPTCHA, Check or Allow for a chosen time, as in the request panel), what
+  is known about the address or device, the operator label and the browsers seen. The filter is folded under *Filter*.
 * **Rules** (`?r=rules`): one row per rule with **On / Test / Off**, what it does, and its matches in 24 hours and 7 days. A rule that would
   also stop visitors who passed the browser check is not switched on from the table: the editor opens with the impact preview. The editor is a
   drawer at the right, with Move up / down, Duplicate and Delete. *Test a request*, the precedence note and the starter rules are below the

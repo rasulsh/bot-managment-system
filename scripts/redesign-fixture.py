@@ -29,6 +29,8 @@ CHROME = ['Mozilla/5.0 (Linux; Android 14; SM-A546E) AppleWebKit/537.36 (KHTML, 
 DESK = ['Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/%d.0.0.0 Safari/537.36' % v for v in (141, 142, 143)] + [
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:145.0) Gecko/20100101 Firefox/145.0']
 IPHONE = ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1']
+INSTAGRAM = ('Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 390.0.0.28.85 '
+             '(iPhone15,2; iOS 18_5; en_US)')
 SCRAPER_UA = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36'
 GOOGLE = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'
 FA = '/%D9%85%D8%AD%D8%B5%D9%88%D9%84/%DA%A9%D9%81%D8%B4-%D9%88%D8%B1%D8%B2%D8%B4%DB%8C'
@@ -69,7 +71,7 @@ class World:
         self.ring = [('198.18.%d.%d' % (rnd.randint(0, 40), rnd.randint(1, 254)), 64496, SCRAPER_UA, h(rnd, 16)) for _ in range(180)]
         self.scripts = [('203.0.113.%d' % i, 64499, 'python-requests/2.32.3' if i % 2 else 'curl/8.9.1') for i in range(10, 34)]
         self.cloud = [('198.51.100.%d' % i, 64500, 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/140.0.0.0 Safari/537.36') for i in range(5, 25)]
-        self.victim = ('198.18.7.77', 64497, IPHONE[0], 'a1b2c3d4e5f60718')     # a customer stopped by a rule at the checkout
+        self.victim = ('198.18.7.77', 64497, INSTAGRAM, 'a1b2c3d4e5f60718')     # a customer from the Instagram browser stopped by a rule at the checkout
 
 
 def rows_at(w, rnd, ts, n_ring):

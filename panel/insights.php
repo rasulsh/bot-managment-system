@@ -367,6 +367,83 @@ function gp_group_rule_of(array $g, array $rules) {
 	return null;
 }
 
+// ------------------------------------------------------------------ one visitor's evidence
+
+// The basket or the checkout page (the same addresses as gp_shop_sql): 'basket', 'checkout' or ''.
+function gp_shop_page($p, $q) {
+	$p = (string)$p; $q = (string)$q;
+	if (preg_match('~^/(cart|basket)(/|$)~i', $p) || stripos($q, 'route=checkout/cart') !== false) { return 'basket'; }
+	return (preg_match('~^/checkout(/|$)~i', $p) || preg_match('~route=(checkout|newcheckout|quickcheckout|payment)/~i', $q)) ? 'checkout' : '';
+}
+
+// What speaks for what over a visitor's requests: gp_row_signs counted (list of array(badge class, word, text, explanation, n)), with
+// the basket and checkout as signs of a person. A rule, list, limit or decision that acted is not a sign: gp_stoppers names it.
+function gp_visitor_signs(array $rows) {
+	$out = array(); $shop = array('checkout' => 0, 'basket' => 0);
+	foreach ($rows as $row) {
+		foreach (gp_row_signs($row) as $s) {
+			if ($s[4] !== '') {
+				$i = gp_reason_info($s[4]);
+				if (!$i['monitor'] && ($i['base'] === 'IPL_BLOCK' || in_array($i['category'], array('rule', 'override', 'ratelimit'), true))) { continue; }
+			}
+			$k = $s[0] . '|' . $s[2];
+			if (!isset($out[$k])) { $out[$k] = array($s[0], $s[1], $s[2], $s[3], 0); }
+			$out[$k][4]++;
+		}
+		$page = gp_shop_page($row['p'] ?? '', $row['q'] ?? '');
+		if ($page !== '') { $shop[$page]++; }
+	}
+	foreach ($shop as $page => $n) {
+		if ($n > 0) { $out[$page] = array('g-ok', gp_t('sign_person'), sprintf(gp_t($page === 'checkout' ? 'case_ev_checkout' : 'case_ev_basket'), gp_plural($n, 'time')), '', 0); }
+	}
+	// Signs of a person first: they are what decides whether a block was a mistake.
+	uasort($out, function ($a, $b) { return ($a[0] === 'g-ok' ? 0 : 1) - ($b[0] === 'g-ok' ? 0 : 1); });
+	return array_values($out);
+}
+
+// What stopped or checked a visitor, over its requests: list of array(name, href ('' when there is no page for it or the role may not
+// open it), stopped, checked (requests), last (unix time)), the most requests first. Test mode stops nobody and is not listed.
+function gp_stoppers(array $rows, $role) {
+	$out = array();
+	foreach ($rows as $row) {
+		$res = gp_result($row['act'] ?? '')[0];
+		if ($res !== 'stopped' && $res !== 'checked') { continue; }
+		$codes = array_values(array_filter((array)($row['rs'] ?? array()), 'is_string'));
+		$act = (string)($row['act'] ?? '');
+		if ((string)($row['ovr'] ?? '') !== '' || preg_grep('/^OVR_/', $codes)) { $key = 'decision'; }
+		else {
+			// A block or a limit is named as the cases name it (gp_blocker); a check by the list or rule that asked for it.
+			$key = gp_blocker($act, $codes);
+			if ($key === '' || $key === 'score') {
+				foreach ($codes as $c) {
+					if (strncmp($c, 'IPL_BLOCK:', 10) === 0) { $key = 'list:' . substr($c, 10); break; }
+					if (strncmp($c, 'RULE:', 5) === 0) { $key = 'rule:' . substr($c, 5); }
+				}
+			}
+			if ($key === '') { $key = $act === '404_hp' ? 'honeypot' : 'check'; }
+		}
+		if (!isset($out[$key])) { $out[$key] = array('key' => $key, 'stopped' => 0, 'checked' => 0, 'last' => 0); }
+		$out[$key][$res]++;
+		$out[$key]['last'] = max($out[$key]['last'], (int)($row['ts'] ?? 0));
+	}
+	foreach ($out as $key => $o) {
+		$p = explode(':', $key, 2);
+		$route = array('rule' => 'rules', 'list' => 'iplists', 'limit' => 'settings', 'score' => 'settings', 'decision' => 'overrides')[$p[0]] ?? '';
+		if ($p[0] === 'rule' || $p[0] === 'list') {
+			$t = gp_reason_target($p[0], $p[1]);
+			$o['name'] = sprintf(gp_t($p[0] === 'rule' ? 'case_by_rule' : 'case_by_list'), $t[0] !== null && $t[0] !== '' ? $t[0] : '#' . $p[1]);
+			$o['href'] = $t[0] !== null ? $t[1] : '';          // deleted since: nothing to open
+		} else {
+			$o['name'] = $p[0] === 'limit' || $p[0] === 'score' ? gp_blocker_name($key, array(), array()) : gp_t('vis_by_' . $p[0]);
+			$o['href'] = $route !== '' ? 'index.php?r=' . $route : '';
+		}
+		if ($o['href'] !== '' && !gp_acl_allows($role, $route, 'GET')) { $o['href'] = ''; }
+		$out[$key] = $o;
+	}
+	usort($out, function ($a, $b) { return ($b['stopped'] + $b['checked']) - ($a['stopped'] + $a['checked']); });
+	return $out;
+}
+
 function gp_case_id($kind, $key) { return $kind . '_' . substr(md5((string)$key), 0, 8); }
 
 // The cases that need a decision, most urgent first: list of array(id, kind, icon, tone (bad | warn | pur), title, text, when, href (where

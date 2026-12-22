@@ -54,6 +54,30 @@ $label = gp_gt_get($identity);
 <p class="g-note g-vnote" role="alert"><?= gp_e(gp_t('err_redis')) ?></p>
 <?php endif; ?>
 
+<?php // The evidence first: what speaks for what, and what stopped this visitor, over the requests listed below.
+$signs = gp_visitor_signs($rows);
+$stoppers = gp_stoppers($rows, $role ?? '');
+if ($rows): ?>
+<section class="g-card g-pad g-vwhy" data-id="why">
+	<div data-id="signs">
+		<h2><?= gp_e(gp_t('dw_signs')) ?></h2>
+		<?php foreach ($signs as $sg): ?>
+		<div class="g-sig"><span class="g-bd <?= gp_e($sg[0]) ?>"><?= gp_e($sg[1]) ?></span><span title="<?= gp_e($sg[3]) ?>"><?= gp_e($sg[2]) ?><?php if ($sg[4] > 1): ?> <span class="g-mut">× <?= gp_e(gp_num($sg[4])) ?></span><?php endif; ?></span></div>
+		<?php endforeach; ?>
+		<?php if (!$signs): ?><p class="g-mut"><?= gp_e(gp_t('vis_no_signs')) ?></p><?php endif; ?>
+	</div>
+	<div data-id="stoppers">
+		<h2><?= gp_e(gp_t('vis_stopped_by')) ?></h2>
+		<?php foreach ($stoppers as $st): ?>
+		<div class="g-sig"><span class="g-bd <?= $st['stopped'] ? 'g-bad' : 'g-warn' ?>"><?= gp_e(gp_t($st['stopped'] ? 'res_stopped' : 'res_checked')) ?></span>
+			<span><?php if ($st['href'] !== ''): ?><a class="g-lnk" href="<?= gp_e($st['href']) ?>"><?= gp_e($st['name']) ?></a><?php else: ?><?= gp_e($st['name']) ?><?php endif; ?>
+			<span class="g-mut"><?= gp_e(sprintf(gp_t('vis_stopped_n'), gp_plural($st['stopped'] + $st['checked'], 'request'), (date('Ymd', $st['last']) !== date('Ymd') ? date('m-d ', $st['last']) : '') . date('H:i', $st['last']))) ?></span></span></div>
+		<?php endforeach; ?>
+		<?php if (!$stoppers): ?><p class="g-mut"><?= gp_e(gp_t('vis_not_stopped')) ?></p><?php endif; ?>
+	</div>
+</section>
+<?php endif; ?>
+
 <div class="g-vg">
 <aside class="g-va">
 	<section class="g-card g-pad g-v-act">
@@ -74,21 +98,17 @@ $label = gp_gt_get($identity);
 		<p class="g-mut"><?= gp_e(gp_t('ovr_shadow_none')) ?></p>
 		<?php endif; ?>
 		<?= gp_msg('identity-override') ?>
-		<?= gp_quick_actions_html($identity, $self, $role ?? '') ?>
-		<?php if (gp_acl_allows($role ?? '', 'identity', 'POST')): ?>
-		<details class="g-more">
-			<summary><?= gp_e(gp_t($active ? 'vis_longer_remove' : 'vis_longer')) ?></summary>
-			<form method="post" action="<?= gp_e($self) ?>" class="g-vform">
-				<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
-				<input type="hidden" name="identity" value="<?= gp_e($identity) ?>">
-				<div class="gp-field"><?= gp_override_ttl_fields(3600) ?></div>
-				<div class="gp-row-head gp-ovr-btns">
-				<?= gp_override_buttons(true) ?>
-					<button class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" type="submit" name="override" value="clear"><?= gp_e(gp_t('ovr_clear')) ?></button>
-				</div>
-				<p class="gp-help"><?= gp_e(gp_t('ovr_rule_allow')) ?></p>
-			</form>
-		</details>
+		<?php
+		$whos = array($id_is_ip ? 'ovr_q_ip' : 'ovr_q_dev' => $identity);
+		$act_back = $self . '#msg-identity-override'; $ip = $id_is_ip ? $identity : '';
+		$af_class = 'g-dw-foot g-act'; $af_shared = false; $af_custom = true;
+		require __DIR__ . '/act_form.php'; ?>
+		<?php if ($active && gp_acl_allows($role ?? '', 'identity', 'POST')): ?>
+		<form method="post" action="<?= gp_e($self) ?>" class="g-vremove">
+			<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
+			<input type="hidden" name="identity" value="<?= gp_e($identity) ?>">
+			<button class="g-btn g-s" type="submit" name="override" value="clear"><?= gp_e(gp_t('vis_remove')) ?></button>
+		</form>
 		<?php endif; ?>
 	</section>
 
@@ -104,7 +124,7 @@ $label = gp_gt_get($identity);
 			<dd class="g-ltr"><?php foreach (array_slice(array_keys($others), 0, 4) as $o): ?><a class="g-lnk" href="index.php?r=identity&amp;id=<?= gp_u((string)$o) ?>"><?= gp_e((string)$o) ?></a> <?php endforeach; ?><?= count($others) > 4 ? '…' : '' ?></dd>
 			<?php endif; ?>
 			<dt><?= gp_e(gp_t('vis_requests')) ?></dt><dd><?= gp_e(gp_num(count($rows))) ?></dd>
-			<?php if (($v['rep'] ?? null) === null && ($v['ml'] ?? null) === null && ($v['clf'] ?? null) === null): ?><dt><?= gp_e(gp_t('logs_score')) ?></dt><dd class="g-mut"><?= gp_e(gp_t('vis_no_score')) ?></dd><?php endif; ?>
+			<?php if ($rows): ?><dt><?= gp_e(gp_t('logs_score')) ?></dt><dd data-score="sc"><?= gp_e(sprintf(gp_t('score_of'), max(array_map(function ($r) { return (int)($r['esc'] ?? ($r['sc'] ?? 0)); }, $rows)))) ?></dd><?php endif; ?>
 		</dl>
 	</section>
 
