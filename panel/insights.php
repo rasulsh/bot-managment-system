@@ -8,7 +8,8 @@ if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 define('GP_GROUPS_TTL', 600);
 define('GP_GROUPS_MIN', 20);            // a group with fewer requests in 24 h is not listed
 define('GP_GROUPS_SUS_ADDRESSES', 50);  // suspicious: at least this many addresses ...
-define('GP_GROUPS_SUS_SHARE', 0.9);     // ... and this share of its requests on product and category pages, and not a verified crawler
+define('GP_GROUPS_SUS_SHARE', 0.9);     // ... and this share of its requests on product and category pages, and not a verified crawler ...
+define('GP_GROUPS_SUS_NEW', 0.8);       // ... and it walks the catalogue: this share of those requests opened a page the group had not opened yet
 define('GP_GROUPS_MAX', 100);
 define('GP_PAGES_MIN_N', 100);          // under this many requests in 24 h nothing is said about whether product pages are recognised
 define('GP_PAGES_MIN_SHARE', 0.01);     // fewer product pages than this share of all requests: they are not recognised
@@ -54,9 +55,49 @@ function gp_top_sections(array $rows, $limit) {
 	return array_slice(array_keys($n), 0, $limit);
 }
 
+// Which page a shop request asked for, without what a link adds on the way (fbclid, utm_..., sort): the path, decoded, with a page number
+// or an id when the query has one; for OpenCart's route= the product, or the route with its category, brand, search and page.
+function gp_page_key($p, $q) {
+	$have = array();
+	foreach (explode('&', (string)$q) as $kv) {
+		$x = explode('=', $kv, 2);
+		if (isset($x[1]) && $x[1] !== '') { $have[$x[0]] = rawurldecode($x[1]); }
+	}
+	if (isset($have['route'])) {
+		if (isset($have['product_id'])) { return 'product_id=' . $have['product_id']; }
+		$key = $have['route'];
+		foreach (array('path', 'manufacturer_id', 'search', 'page') as $k) { if (isset($have[$k])) { $key .= '&' . $k . '=' . $have[$k]; } }
+		return $key;
+	}
+	$key = rtrim(rawurldecode((string)$p), '/');
+	foreach (array('product_id', 'id', 'page') as $k) { if (isset($have[$k]) && !($k === 'page' && $have[$k] === '1')) { $key .= '&' . $k . '=' . $have[$k]; } }
+	return $key;
+}
+
+// What one group (a browser on a network) asked for since $from: array(shop (product and category requests), pages (different ones),
+// tagged (requests that carry an advertising or sharing tag), shoppers (addresses that opened the basket or the checkout)).
+function gp_group_walk($db, $ua_id, $asn, $from) {
+	list($p, $pa) = gp_section_sql(gp_product_section());
+	list($c, $ca) = gp_section_sql(gp_category_section());
+	$where = 'r.ua_id = ? AND COALESCE(r.asn, 0) = ? AND r.id >= ?';
+	$keys = array(); $shop = 0; $tagged = 0;
+	foreach ($db->all("SELECT p.p AS p, r.q AS q, COUNT(*) AS n FROM requests r JOIN paths p ON p.path_id = r.path_id WHERE $where AND ($p OR $c)"
+		. ' GROUP BY r.path_id, r.q LIMIT 20000', array_merge(array((int)$ua_id, (int)$asn, $from), $pa, $ca)) as $x) {
+		$n = (int)$x['n'];
+		$shop += $n;
+		$keys[gp_page_key($x['p'], $x['q'])] = true;
+		if (preg_match('/(^|&)(fbclid|gclid|igshid|igsh|yclid|ttclid|msclkid|utm_[a-z]+)=/', (string)$x['q'])) { $tagged += $n; }
+	}
+	list($basket, $checkout) = gp_shop_sql();
+	$s = $db->one("SELECT COUNT(DISTINCT r.ip_id) AS n FROM requests r LEFT JOIN paths p ON p.path_id = r.path_id WHERE $where AND ($basket OR $checkout)",
+		array((int)$ua_id, (int)$asn, $from));
+	return array('shop' => $shop, 'pages' => count($keys), 'tagged' => $tagged, 'shoppers' => (int)($s['n'] ?? 0));
+}
+
 // The groups of the last 24 hours from the search index: array('at', 'seen' => array(n, product, category, top), 'groups' => list of
 // array(ua, asn, n, ips, product and category (shares 0..1), in, checked, stopped, good, days (the average per day of the 6 days before,
-// null when the index holds none), growth (a ratio, null: new), sus)) or null without an index. 'seen' counts all requests of the 24 h;
+// null when the index holds none), growth (a ratio, null: new), tok (requests with a valid cookie), sus; for a suspicious candidate also
+// gp_group_walk's shop, pages, tagged and shoppers)) or null without an index. 'seen' counts all requests of the 24 h;
 // its 'top' (the busiest first parts of the addresses) is filled only when product pages are not recognised. $now is for tests.
 function gp_groups_compute(array $lx, $now = null) {
 	if (($lx['mode'] ?? '') !== 'index') { return null; }
@@ -77,7 +118,7 @@ function gp_groups_compute(array $lx, $now = null) {
 	}
 	$rows = $db->all("SELECT r.ua_id AS ua_id, COALESCE(r.asn, 0) AS asn, COUNT(*) AS n, COUNT(DISTINCT r.ip_id) AS ips, $pages,
 			SUM(r.act IN ($in)) AS let_in, SUM(r.act IN ($ck)) AS checked, SUM(r.act IN ($st)) AS stopped,
-			SUM(r.act = 'allow_bot' OR r.botv = 'ok') AS good
+			SUM(r.act = 'allow_bot' OR r.botv = 'ok') AS good, SUM(r.tok = 'v') AS tok
 		FROM requests r LEFT JOIN paths p ON p.path_id = r.path_id
 		WHERE r.id >= ?
 		GROUP BY r.ua_id, COALESCE(r.asn, 0) HAVING COUNT(*) >= " . GP_GROUPS_MIN . " ORDER BY COUNT(*) DESC LIMIT " . GP_GROUPS_MAX,
@@ -101,9 +142,13 @@ function gp_groups_compute(array $lx, $now = null) {
 		$avg = $days >= 1 ? ($before[(int)$r['ua_id'] . ':' . (int)$r['asn']] ?? 0) / $days : null;
 		$g = array('ua' => $names[(int)$r['ua_id']] ?? '', 'asn' => (int)$r['asn'], 'n' => $n, 'ips' => (int)$r['ips'],
 			'product' => (int)$r['product'] / $n, 'category' => (int)$r['category'] / $n, 'in' => (int)$r['let_in'], 'checked' => (int)$r['checked'], 'stopped' => (int)$r['stopped'],
-			'good' => (int)$r['good'], 'days' => $avg, 'growth' => ($avg !== null && $avg > 0) ? $n / $avg - 1 : null);
-		// Catalogue crawlers walk the category lists as well as the product pages: both count.
-		$g['sus'] = $g['good'] === 0 && $g['ips'] >= GP_GROUPS_SUS_ADDRESSES && $g['product'] + $g['category'] >= GP_GROUPS_SUS_SHARE;
+			'good' => (int)$r['good'], 'days' => $avg, 'growth' => ($avg !== null && $avg > 0) ? $n / $avg - 1 : null, 'tok' => (int)$r['tok'], 'sus' => false);
+		// Catalogue crawlers walk the category lists as well as the product pages: both count. Many addresses on shop pages is not enough
+		// (visitors of one campaign look like that too): the group must also keep opening pages it has not opened yet.
+		if ($g['good'] === 0 && $g['ips'] >= GP_GROUPS_SUS_ADDRESSES && $g['product'] + $g['category'] >= GP_GROUPS_SUS_SHARE) {
+			$g += gp_group_walk($db, $r['ua_id'], $r['asn'], $d1);
+			$g['sus'] = $g['shop'] > 0 && $g['pages'] >= GP_GROUPS_SUS_NEW * $g['shop'];
+		}
 		$out[] = $g;
 	}
 	return array('at' => $now, 'seen' => $seen, 'groups' => $out);
@@ -114,7 +159,7 @@ function gp_groups(array $lx) {
 	if (($lx['mode'] ?? '') !== 'index') { return null; }
 	$path = gv_panel_data_path('groups.json');
 	$since = gp_cases_since();
-	$key = '2|' . gp_product_section() . '|' . gp_category_section() . '|' . (string)$lx['path'] . '|' . md5(json_encode($since));
+	$key = '3|' . gp_product_section() . '|' . gp_category_section() . '|' . (string)$lx['path'] . '|' . md5(json_encode($since));
 	$c = is_file($path) ? json_decode((string)@file_get_contents($path), true) : null;
 	if (is_array($c) && ($c['key'] ?? '') === $key && time() - (int)($c['at'] ?? 0) < GP_GROUPS_TTL && is_array($c['groups'] ?? null)) { return $c; }
 	try { $g = gp_groups_compute($lx); if ($g !== null) { $g['wrong'] = gp_wrong_compute($lx, $since); } }
@@ -313,6 +358,15 @@ function gp_blocker_item($by, array $rules, array $lists) {
 	return null;
 }
 
+// The rule that already names exactly this browser on this network (switched on, in either mode), or null.
+function gp_group_rule_of(array $g, array $rules) {
+	foreach ($rules as $r) {
+		if (!empty($r['enabled']) && is_array($r['ua'] ?? null) && is_array($r['asn'] ?? null) && $r['ua']['op'] === 'include' && $r['ua']['type'] === 'exact'
+			&& $r['asn']['op'] === 'include' && in_array((string)$g['ua'], (array)$r['ua']['values'], true) && in_array((int)$g['asn'], array_map('intval', (array)$r['asn']['values']), true)) { return $r; }
+	}
+	return null;
+}
+
 function gp_case_id($kind, $key) { return $kind . '_' . substr(md5((string)$key), 0, 8); }
 
 // The cases that need a decision, most urgent first: list of array(id, kind, icon, tone (bad | warn | pur), title, text, when, href (where
@@ -336,7 +390,7 @@ function gp_cases(array $in) {
 	}
 	$n_groups = 0;
 	foreach ((array)($in['groups'] ?? array()) as $g) {
-		if (!$g['sus'] || $g['in'] === 0 || $n_groups >= 4) { continue; }
+		if (!$g['sus'] || $g['in'] === 0 || $n_groups >= 4 || gp_group_rule_of($g, $rules) !== null) { continue; }
 		$n_groups++;
 		$out[] = array('id' => gp_case_id('group', $g['ua'] . '|' . $g['asn']), 'kind' => 'group', 'icon' => 'bot', 'tone' => 'bad', 'title' => gp_t('case_scraper_t'),
 			'text' => sprintf(gp_t('case_scraper_x'), gp_num($g['ips']), gp_ua_short($g['ua']), gp_net_name($g['asn'])), 'when' => gp_t('case_24h'),

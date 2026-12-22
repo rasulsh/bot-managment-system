@@ -123,6 +123,7 @@ if (isset($lx) && is_array($lx)) {
 			<?php $box('bad', 'bot', gp_t('case_ev_auto'), array(
 				sprintf(gp_t('case_ev_pages'), (int)round(($d['product'] + $d['category']) * 100)),
 				sprintf(gp_t('case_ev_addresses'), gp_num($d['ips'])),
+				sprintf(gp_t('case_ev_walk'), gp_num((int)($d['pages'] ?? 0)), gp_num((int)($d['shop'] ?? 0))),
 				$d['days'] === null ? '' : ($d['growth'] === null ? gp_t('case_ev_new') : ($d['growth'] > 0 ? sprintf(gp_t('case_ev_up'), gp_num((int)round($d['growth'] * 100))) : '')),
 				gp_t('case_ev_noverify')));
 			$box('warn', 'shield-check', gp_t('case_ev_today'), array(
@@ -130,6 +131,10 @@ if (isset($lx) && is_array($lx)) {
 				sprintf(gp_t('case_ev_checked'), gp_num($d['checked'])),
 				sprintf(gp_t('case_ev_blocked'), gp_num($d['stopped'])))); ?>
 		</div>
+		<?php if ($notes = gp_case_group_notes($d)): ?>
+		<div class="g-ev g-warn g-ev-note" data-case-notes><h3><?= gp_icon('info') ?><?= gp_e(gp_t('case_note_h')) ?></h3>
+			<ul><?php foreach ($notes as $l): ?><li><?= gp_e($l) ?></li><?php endforeach; ?></ul></div>
+		<?php endif; ?>
 	</div>
 	<?php $rows_table(isset($lx) && is_array($lx) ? gp_case_group_rows($lx, $d, 2) : array());
 		break;
@@ -140,7 +145,8 @@ if (isset($lx) && is_array($lx)) {
 			<?php $box('ok', 'check', gp_t('case_ev_safe'), array(
 				sprintf(gp_t('case_ev_would'), gp_num((int)($d['hits']['d7'] ?? 0))),
 				(float)($d['hits']['tok'] ?? 0) <= 0 ? gp_t('case_ev_nocookie') : sprintf(gp_t('case_ev_somecookie'), gp_num((float)$d['hits']['tok'], 1))));
-			$box('warn', 'triangle-alert', gp_t('case_ev_changes'), array(gp_t('case_ev_atonce'), gp_t('case_ev_undo'))); ?>
+			$app = $d['of'] === 'rules' ? gp_case_rule_inapp((array)$d['item']) : '';
+			$box('warn', 'triangle-alert', gp_t('case_ev_changes'), array($app !== '' ? sprintf(gp_t('case_note_app'), $app) : '', gp_t('case_ev_atonce'), gp_t('case_ev_undo'))); ?>
 		</div>
 	</div>
 	<?php break;
@@ -185,7 +191,10 @@ if (isset($lx) && is_array($lx)) {
 			<label class="g-opt"><input type="radio" name="choice" value="<?= gp_e($value) ?>"<?= $first ? ' checked' : '' ?>><span><b><?= gp_e($ch[0]) ?></b><small><?= gp_e($ch[1]) ?></small></span></label>
 			<?php $first = false; endforeach; ?>
 		</fieldset>
-		<div class="g-decide-foot"><button type="submit" class="g-btn g-p"><?= gp_e(gp_t('case_apply')) ?></button>
+		<?php // One button per choice, named after it; the stylesheet shows the one of the ticked choice (no script). A browser without :has()
+		// shows the general one instead. ?>
+		<div class="g-decide-foot"><button type="submit" class="g-btn g-p g-go-any"><?= gp_e(gp_t('case_apply')) ?></button>
+			<?php foreach (array_values($choices) as $i => $ch): ?><button type="submit" class="g-btn g-p g-go g-go-<?= $i + 1 ?>"><?= gp_e($ch[2]) ?></button><?php endforeach; ?>
 			<a class="g-btn" href="index.php?r=dashboard&amp;view=cases"><?= gp_e(gp_t('cc_later')) ?></a>
 			<?php if ($picked['kind'] !== 'alert' && $picked['href'] !== ''): ?><a class="g-lnk g-decide-more" href="<?= gp_e($picked['href']) ?>"><?= gp_e(gp_t($picked['kind'] === 'ready' ? 'case_open_rules' : 'case_open_traffic')) ?></a><?php endif; ?>
 		</div>

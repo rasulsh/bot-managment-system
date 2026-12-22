@@ -105,7 +105,17 @@ function gp_why(array $row) {
 	return array('', false);
 }
 
-// A browser (or program) from its User-Agent, short enough for a table: "Chrome 143, Android", "curl 8.9.1", "Googlebot".
+// The app whose built-in browser this is ('Instagram', 'Facebook', ...), or ''. A script can copy the text: it names, it proves nothing.
+function gp_ua_inapp($ua) {
+	foreach (array('Instagram' => '/\bInstagram[ \/]\d/', 'Threads' => '/\bBarcelona[ \/]\d/', 'Messenger' => '/FBAN\/Messenger|FB_IAB\/(Orca|Messenger)/i',
+		'Facebook' => '/FBAN\/|FBAV\/|FB_IAB\//', 'TikTok' => '/musical_ly|BytedanceWebview|\bTikTok\b/i', 'Snapchat' => '/\bSnapchat\//',
+		'LinkedIn' => '/LinkedInApp/', 'Line' => '/\bLine\/\d/', 'Telegram' => '/\bTelegram(-Android)?\//i', 'Google app' => '/\bGSA\/\d/') as $name => $re) {
+		if (preg_match($re, (string)$ua)) { return $name; }
+	}
+	return '';
+}
+
+// A browser (or program) from its User-Agent, short enough for a table: "Chrome 143, Android", "Instagram, iPhone", "curl 8.9.1", "Googlebot".
 function gp_ua_short($ua) {
 	$ua = (string)$ua;
 	if (trim($ua) === '') { return gp_t('ua_none'); }
@@ -120,6 +130,8 @@ function gp_ua_short($ua) {
 	elseif (strpos($ua, 'Windows') !== false) { $os = 'Windows'; }
 	elseif (strpos($ua, 'Macintosh') !== false) { $os = 'Mac'; }
 	elseif (strpos($ua, 'Linux') !== false) { $os = 'Linux'; }
+	$app = gp_ua_inapp($ua);
+	if ($app !== '') { return $app . ($os !== '' ? ', ' . $os : ''); }
 	foreach (array('HeadlessChrome' => 'Headless Chrome', 'Edg' => 'Edge', 'EdgA' => 'Edge', 'SamsungBrowser' => 'Samsung Internet', 'OPR' => 'Opera',
 		'FxiOS' => 'Firefox', 'Firefox' => 'Firefox', 'CriOS' => 'Chrome', 'Chrome' => 'Chrome', 'Version' => 'Safari') as $token => $name) {
 		if (preg_match('#\b' . $token . '/(\d+)#', $ua, $m)) {

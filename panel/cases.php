@@ -8,7 +8,7 @@ if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 define('GP_CASE_ALLOW_TTL', 86400);      // "let them in for 24 hours"
 define('GP_CASE_ALLOW_MAX', 10);         // addresses one decision lets in
 
-// The choices of one case, the recommended one first: value => array(label, one line). Empty: nothing to decide here.
+// The choices of one case, the recommended one first: value => array(label, one line, the button's words). Empty: nothing to decide here.
 function gp_case_choices(array $case, $role) {
 	$out = array();
 	$d = (array)$case['data'];
@@ -17,30 +17,51 @@ function gp_case_choices(array $case, $role) {
 	switch ($case['kind']) {
 		case 'wrong':
 			$by = (string)$d['by'];
-			if (strncmp($by, 'rule:', 5) === 0) { $out['let_test'] = array(gp_t('cc_let_test_rule'), gp_t('cc_let_test_x')); }
-			elseif (strncmp($by, 'list:', 5) === 0 && gp_case_list_editable(substr($by, 5))) { $out['let_test'] = array(gp_t('cc_let_test_list'), gp_t('cc_let_test_x')); }
-			if ($allow) { $out['allow'] = array(gp_t('cc_allow'), gp_t(isset($out['let_test']) ? 'cc_allow_x' : 'cc_allow_x_limit')); }
-			$out['keep'] = array(gp_t('cc_keep'), gp_t('cc_keep_x'));
+			if (strncmp($by, 'rule:', 5) === 0) { $out['let_test'] = array(gp_t('cc_let_test_rule'), gp_t('cc_let_test_x'), gp_t('cb_undo_block')); }
+			elseif (strncmp($by, 'list:', 5) === 0 && gp_case_list_editable(substr($by, 5))) { $out['let_test'] = array(gp_t('cc_let_test_list'), gp_t('cc_let_test_x'), gp_t('cb_undo_block')); }
+			if ($allow) { $out['allow'] = array(gp_t('cc_allow'), gp_t(isset($out['let_test']) ? 'cc_allow_x' : 'cc_allow_x_limit'), gp_t('cb_allow')); }
+			$out['keep'] = array(gp_t('cc_keep'), gp_t('cc_keep_x'), gp_t('cc_keep'));
 			break;
 		case 'group':
-			// A rule that names one exact browser on one network; without both, the Rules page is the place.
+			// A rule that names one exact browser on one network; without both, the Rules page is the place. It only ever starts in test
+			// mode (it counts, it stops nobody): switching it on is a second decision, on the Rules page or as a case of its own.
 			if ((int)$d['asn'] > 0 && (string)$d['ua'] !== '') {
-				$out['captcha'] = array(gp_t('cc_captcha'), gp_t('cc_captcha_x'));
-				$out['block'] = array(gp_t('cc_block'), sprintf(gp_t('cc_block_x'), gp_num((int)$d['n'])));
+				$reach = sprintf(gp_t('cc_reach'), gp_num((int)$d['n']), gp_num((int)$d['ips']));
+				$out['captcha'] = array(gp_t('cc_captcha'), $reach, gp_t('cb_test'));
+				$out['block'] = array(gp_t('cc_block'), $reach, gp_t('cb_test_block'));
 			}
-			$out['watch'] = array(gp_t('cc_watch'), gp_t('cc_watch_x'));
+			$out['watch'] = array(gp_t('cc_watch'), gp_t('cc_watch_x'), gp_t('cb_watch'));
 			break;
 		case 'ready':
-			if ($d['of'] === 'rules' || gp_case_list_editable((string)($d['item']['id'] ?? ''))) { $out['enforce'] = array(gp_t('cc_enforce'), gp_t('cc_enforce_x')); }
-			$out['wait'] = array(gp_t('cc_wait'), gp_t('cc_wait_x'));
+			if ($d['of'] === 'rules' || gp_case_list_editable((string)($d['item']['id'] ?? ''))) { $out['enforce'] = array(gp_t('cc_enforce'), gp_t('cc_enforce_x'), gp_t('cc_enforce')); }
+			$out['wait'] = array(gp_t('cc_wait'), gp_t('cc_wait_x'), gp_t('cc_wait'));
+			// A rule that names an app's browser may stop the app's visitors: keeping it in test is then the recommended choice.
+			if (gp_case_rule_inapp((array)($d['item'] ?? array())) !== '') { $out = array('wait' => $out['wait']) + $out; }
 			break;
 		case 'captcha':
-			$out['hide'] = array(gp_t('cc_bots_only'), gp_t('cc_hide7_x'));
+			$out['hide'] = array(gp_t('cc_bots_only'), gp_t('cc_hide7_x'), gp_t('cb_hide7'));
 			break;
 		case 'alert':
-			if (empty($d['crit'])) { $out['later'] = array(gp_t('cc_later'), gp_t('cc_later_x')); }
+			if (empty($d['crit'])) { $out['later'] = array(gp_t('cc_later'), gp_t('cc_later_x'), gp_t('cb_hide1')); }
 			break;
 	}
+	return $out;
+}
+
+// The app a rule's browser condition names ('' for none).
+function gp_case_rule_inapp(array $item) {
+	foreach ((array)($item['ua']['values'] ?? array()) as $v) { $app = gp_ua_inapp((string)$v); if ($app !== '') { return $app; } }
+	return '';
+}
+
+// What to know before acting on a group: it may be an app's visitors, shoppers or your own advertising.
+function gp_case_group_notes(array $g) {
+	$out = array();
+	$app = gp_ua_inapp((string)$g['ua']);
+	if ($app !== '') { $out[] = sprintf(gp_t('case_note_app'), $app); }
+	if (!empty($g['shoppers'])) { $out[] = sprintf(gp_t('case_note_shoppers'), gp_num((int)$g['shoppers'])); }
+	if (!empty($g['tok'])) { $out[] = sprintf(gp_t('case_note_cookie'), gp_num((int)$g['tok'])); }
+	if (!empty($g['tagged']) && !empty($g['shop']) && $g['tagged'] >= 0.1 * $g['shop']) { $out[] = sprintf(gp_t('case_note_ads'), (int)round(100 * $g['tagged'] / $g['shop'])); }
 	return $out;
 }
 
@@ -120,8 +141,7 @@ function gp_case_decide(array $case, $choice, $role, $actor, $ip) {
 			$r = gp_case_group_rule($d, $choice, $actor, $ip);
 			if ($r === null) { return array(false, gp_t('case_rule_failed'), ''); }
 			$steps[] = array('t' => 'rule_delete', 'id' => $r['id']);
-			$msg = sprintf(gp_t($r['mode'] === 'enforce' ? 'case_done_rule' : 'case_done_rule_test'), $r['name']);
-			if ($r['mode'] !== 'enforce') { $warn[] = gp_t('case_rule_danger'); }
+			$msg = sprintf(gp_t('case_done_rule_test'), $r['name'], gp_num((int)$d['n']), gp_num((int)$d['ips']));
 			$hide = $now + 86400;
 		} else {
 			$hide = $now + 86400;
@@ -151,21 +171,18 @@ function gp_case_decide(array $case, $choice, $role, $actor, $ip) {
 	return array(true, $msg, implode(' ', $warn));
 }
 
-// The rule a group case makes: this exact browser on this network. It acts at once, unless the impact test says it would also stop
-// visitors who passed the browser check: then it starts in test mode. Returns the rule, or null.
+// The rule a group case makes: this exact browser on this network, in test mode. Returns the rule, or null.
 function gp_case_group_rule(array $g, $action, $actor, $ip) {
 	$st = gp_rules_state();
 	$now = time();
 	$rule = array('id' => gp_rule_new_id($st['rules']), 'name' => substr('Case: ' . gp_ua_short($g['ua']) . ', AS' . (int)$g['asn'], 0, 80), 'enabled' => true,
-		'skip_verified_bots' => true, 'mode' => 'enforce', 'action' => $action, 'priority' => 100,
+		'skip_verified_bots' => true, 'mode' => 'monitor', 'action' => $action, 'priority' => 100,
 		'ua' => array('op' => 'include', 'type' => 'exact', 'values' => array((string)$g['ua'])), 'path' => null, 'country' => null,
 		'asn' => array('op' => 'include', 'type' => 'number', 'values' => array((string)(int)$g['asn'])),
 		'expires_at' => 0, 'pow_bits' => 0, 'note' => 'Made from a case on ' . date('Y-m-d', $now), 'created_by' => (string)$actor, 'created_at' => $now, 'updated_at' => $now);
 	$v = gv_rule_validate($rule, true);
 	if (!$v[0]) { return null; }
 	$rule = $v[1];
-	$impact = gp_rules_impact($rule);
-	if (!empty($impact['danger'])) { $rule['mode'] = 'monitor'; }
 	$r = gp_rules_update(function ($rules) use ($rule) { $rules[] = $rule; return $rules; }, 'rule_create', $actor, $ip);
 	return $r[0] ? $rule : null;
 }

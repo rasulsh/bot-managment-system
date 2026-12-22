@@ -76,10 +76,20 @@ function write_days($logs, array $rows) {
 $PRODUCT = '/product/sample-game-ps5-%DA%A9%D8%A7%D8%B1%DA%A9%D8%B1%D8%AF%D9%87';
 $CATEGORY = '/category/%D9%85%D8%A7%D9%86%DB%8C%D8%AA%D9%88%D8%B1-%D8%A7%D8%AE%D8%AA%D8%B5%D8%A7%D8%B5%DB%8C';
 $rows = array();
-// A catalogue crawler: 60 addresses, one browser, one network, product and category pages only.
+// A catalogue crawler: 60 addresses, one browser, one network, product and category pages only, a new one each time.
 for ($i = 0; $i < 60; $i++) {
-	$rows[] = row(7000, array('ip' => '198.51.100.' . ($i + 1), 'ua' => 'Scraper/1.0', 'asn' => 64501, 'p' => $PRODUCT));
-	$rows[] = row(6900, array('ip' => '198.51.100.' . ($i + 1), 'ua' => 'Scraper/1.0', 'asn' => 64501, 'p' => $CATEGORY));
+	$rows[] = row(7000, array('ip' => '198.51.100.' . ($i + 1), 'ua' => 'Scraper/1.0', 'asn' => 64501, 'p' => $PRODUCT . '-' . $i));
+	$rows[] = row(6900, array('ip' => '198.51.100.' . ($i + 1), 'ua' => 'Scraper/1.0', 'asn' => 64501, 'p' => $CATEGORY, 'q' => 'page=' . ($i + 1)));
+}
+// A campaign: 70 phones on one mobile network, the same in-app browser, one of 3 product pages each, no cookie, a click tag per visitor.
+// The same visitors with one popular Chrome. And a scraper that copies the in-app browser but walks the catalogue.
+$INSTA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 390.0.0.28.85 (iPhone15,2; iOS 18_5; en_US)';
+$CHROME = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36';
+for ($i = 0; $i < 70; $i++) {
+	foreach (array(array($INSTA, 64510, '10.1.'), array($CHROME, 64511, '10.2.')) as $who) {
+		$rows[] = row(6000, array('ip' => $who[2] . ($i + 1) . '.7', 'ua' => $who[0], 'asn' => $who[1], 'tok' => 'n', 'p' => $PRODUCT . '-ad' . ($i % 3), 'q' => 'fbclid=click' . $i));
+	}
+	$rows[] = row(6000, array('ip' => '10.3.' . ($i + 1) . '.7', 'ua' => $INSTA, 'asn' => 64512, 'tok' => 'n', 'p' => $PRODUCT . '-walk' . $i));
 }
 // A: in the basket, then stopped three times by a rule: a case.
 $rows[] = row(5000, array('ip' => '203.0.113.10', 'p' => '/cart'));
@@ -125,6 +135,45 @@ t_ok('product pages not recognised: the note names the setting and the address s
 $cs = gp_cases(array('seen' => $gk['seen'], 'groups' => $gk['groups'], 'role' => 'admin'));
 t_ok('product pages not recognised: there is a case for it', in_array('pages_unknown', array_column($cs, 'id'), true));
 t_ok('too little traffic says nothing about product pages', gp_pages_recognised(array('n' => GP_PAGES_MIN_N - 1, 'product' => 0)) === null);
+
+// ------------------------------------------------------------------ a scraper walks the catalogue; visitors of a campaign do not
+$by_asn = array();
+foreach ($g['groups'] as $x) { $by_asn[$x['asn']] = $x; }
+$cases = gp_cases(array('groups' => $g['groups'], 'role' => 'admin'));
+$case_asns = array();
+foreach ($cases as $c) { if ($c['kind'] === 'group') { $case_asns[$c['data']['asn']] = $c; } }
+t_ok('70 campaign visitors in the Instagram browser on 3 product pages: no scraper, no case', isset($by_asn[64510]) && !$by_asn[64510]['sus'] && $by_asn[64510]['pages'] === 3 && !isset($case_asns[64510]));
+t_ok('the same visitors with one popular Chrome: no case either', isset($by_asn[64511]) && !$by_asn[64511]['sus'] && !isset($case_asns[64511]));
+t_ok('a scraper that walks the catalogue opens a case', isset($case_asns[64501]) && $by_asn[64501]['pages'] === 120 && $by_asn[64501]['shop'] === 120);
+t_ok('a scraper that copies the Instagram browser and walks the catalogue opens one too', isset($case_asns[64512]));
+t_ok('its case says these may be visitors from the app', isset($case_asns[64512]) && in_array(sprintf(gp_t('case_note_app'), 'Instagram'), gp_case_group_notes($case_asns[64512]['data']), true)
+	&& isset($case_asns[64501]) && !preg_grep('/Instagram/', gp_case_group_notes($case_asns[64501]['data'])));
+t_ok('one page is one page, whatever a link adds to it', gp_page_key('/product/a', 'fbclid=1&utm_source=x') === gp_page_key('/product/a/', 'igshid=2')
+	&& gp_page_key('/index.php', 'route=product/product&product_id=5&fbclid=1') === gp_page_key('/index.php', 'route=product%2Fproduct&path=2&product_id=5')
+	&& gp_page_key('/index.php', 'route=product/product&product_id=5') !== gp_page_key('/index.php', 'route=product/product&product_id=6')
+	&& gp_page_key('/category/x', 'page=2') !== gp_page_key('/category/x', 'page=3') && gp_page_key('/category/x', 'page=1') === gp_page_key('/category/x', ''));
+t_ok('in-app browsers have a short name', gp_ua_short($INSTA) === 'Instagram, iPhone' && gp_ua_short('Mozilla/5.0 (Linux; Android 14; wv) Chrome/141 Mobile [FB_IAB/FB4A;FBAV/500.0;]') === 'Facebook, Android'
+	&& gp_ua_short('Mozilla/5.0 (iPhone) Mobile/15E148 [FBAN/FBIOS;FBAV/500.0]') === 'Facebook, iPhone' && gp_ua_short($CHROME) === 'Chrome 143, Android');
+
+// A rule made from a group case only counts, even with no cookie and no device in the group.
+$sc = $case_asns[64512];
+$ch = gp_case_choices($sc, 'admin');
+t_ok('the choices of a group case are test rules or watching; the first says what it would have matched', array_keys($ch) === array('captcha', 'block', 'watch')
+	&& $ch['captcha'][2] === gp_t('cb_test') && strpos($ch['captcha'][1], '70 requests from 70 addresses') !== false);
+$r = gp_case_decide($sc, 'captcha', 'admin', 'admin', '127.0.0.1');
+$made = gp_rules_state()['rules'];
+t_ok('the rule starts in test mode, and the message says what it would have matched', $r[0] && count($made) === 1 && $made[0]['mode'] === 'monitor' && $made[0]['enabled']
+	&& strpos($r[1], 'test mode') !== false && strpos($r[1], '70 requests') !== false);
+t_ok('a group that has its rule is not asked about again', gp_group_rule_of($by_asn[64512], $made) !== null && !in_array($sc['id'], array_column(gp_cases(array('groups' => $g['groups'], 'rules' => $made, 'role' => 'admin')), 'id'), true));
+t_ok('Undo removes the rule', gp_case_undo($sc['id'], 'admin', '127.0.0.1')[0] && !gp_rules_state()['rules']);
+$inapp = array('id' => 'x', 'kind' => 'ready', 'data' => array('of' => 'rules', 'item' => $made[0], 'hits' => array()));
+t_ok('switching on a rule that names an app browser is not the recommended choice', array_keys(gp_case_choices($inapp, 'admin')) === array('wait', 'enforce'));
+
+// The case page: one button per choice, named after it (the stylesheet shows the ticked one, without a script).
+$sel = $sc['id']; $tab = 'open'; $done = array(); $role = 'admin';
+ob_start(); require $ROOT . '/panel/views/cases.php'; $page = ob_get_clean();
+t_ok('the case page names its buttons after the choices', strpos($page, 'g-go-1">' . gp_t('cb_test') . '<') !== false && strpos($page, 'g-go-3">' . gp_t('cb_watch') . '<') !== false
+	&& strpos((string)file_get_contents($ROOT . '/panel/assets/panel.css'), '.g-go-1') !== false);
 
 // ------------------------------------------------------------------ real people stopped
 $w = gp_wrong_compute($lx);

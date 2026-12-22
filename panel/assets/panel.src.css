@@ -453,6 +453,15 @@ svg.g-i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColo
 .g-opt b { display: block; font-weight: 500; }
 .g-opt small { display: block; font-size: 12.5px; color: var(--ui-t3); }
 .g-decide-foot { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; padding: 14px 18px; border-top: 1px solid var(--ui-line); }
+/* The decide button names the ticked choice (cases.php). Without :has() the general one is shown. */
+.g-decide-foot .g-go { display: none; }
+@supports selector(:has(*)) {
+  .g-decide-foot .g-go-any { display: none; }
+  .g-decide:has(fieldset label:nth-of-type(1) input:checked) .g-go-1,
+  .g-decide:has(fieldset label:nth-of-type(2) input:checked) .g-go-2,
+  .g-decide:has(fieldset label:nth-of-type(3) input:checked) .g-go-3 { display: inline-flex; }
+}
+.g-ev-note { margin-top: 12px; }
 .g-decide-more { margin-left: auto; font-size: 13.5px; }
 .g-done { display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 14px 22px; border-top: 1px solid var(--ui-line2); }
 .g-done:first-child { border-top: 0; }
