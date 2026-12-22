@@ -1403,3 +1403,14 @@ html.g-dw-open { overflow: hidden; }
 .g-new .g-t td.g-act { vertical-align: top; padding-top: 4px; padding-bottom: 4px; }
 .g-new .g-kv.g-kv-w { grid-template-columns: minmax(130px, max-content) minmax(0, 1fr); }
 @media (max-width: 700px) { .g-new .g-kv.g-kv-w { grid-template-columns: minmax(0, 1fr); gap: 2px; } .g-new .g-kv.g-kv-w dd { margin-bottom: 8px; } }
+
+/* The pages without the shell: sign-in and the error pages. */
+.g-new .g-auth { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 72px 16px 32px; }
+.g-new .g-auth-top { position: absolute; top: 16px; right: 16px; }
+.g-new .g-auth-card { width: 100%; max-width: 400px; padding: 28px 28px 30px; }
+.g-new .g-auth-brand { display: flex; align-items: center; gap: 11px; font-size: 20px; font-weight: 600; margin-bottom: 22px; }
+.g-new .g-auth-card h1 { margin: 0 0 18px; font-size: 22px; font-weight: 600; }
+.g-new .g-auth-card .gp-form > * + * { margin-top: 14px; }
+.g-new .g-auth-card .gp-form > input[type="hidden"] + * { margin-top: 0; }
+.g-new .g-auth-card .g-btn { margin-top: 20px; height: 44px; }
+.g-new .g-auth-card .g-note > svg { flex: none; width: 18px; height: 18px; }

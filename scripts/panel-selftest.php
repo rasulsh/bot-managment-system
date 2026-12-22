@@ -4380,13 +4380,12 @@ $lg_render = function ($msg, $user) {
 };
 $lg_ok = $lg_render('', '');
 $lg_bad = $lg_render(gp_t('login_failed'), 'open"cart<x>');
-// 2026.12.17 (Metis auth page): the brand sits in the top bar of the form column; the form column's body (.auth-body) holds the heading, the
-// message and the form.
-$lg_card = (preg_match('~<div class="auth-body gp-login-card">(.*?)</form>~s', $lg_bad, $lg_m) === 1) ? $lg_m[1] : '';
+// One card holds the brand, the heading, the message and the form.
+$lg_card = (preg_match('~<div class="g-card g-auth-card gp-login-card">(.*?)</form>~s', $lg_bad, $lg_m) === 1) ? $lg_m[1] : '';
 t_ok('login: a clean page has no message box', strpos($lg_ok, 'role="alert"') === false && strpos($lg_ok, 'gp-flash') === false);
-t_ok('login: the message sits in the form column, between the heading and the form, under the brand',
+t_ok('login: the message sits in the sign-in card, between the heading and the form, under the brand',
 	$lg_card !== '' && ($a = strpos($lg_card, 'gp-login-title')) !== false && ($b = strpos($lg_card, 'role="alert"')) !== false && ($c = strpos($lg_card, '<form')) !== false && $a < $b && $b < $c
-	&& strpos($lg_bad, 'gp-login-brand') < strpos($lg_bad, 'auth-body gp-login-card'));
+	&& strpos($lg_card, 'gp-login-brand') < strpos($lg_card, 'gp-login-title'));
 t_ok('login: the message box is an alert carrying the text', strpos($lg_bad, 'role="alert"') !== false && strpos($lg_bad, gp_t('login_failed')) !== false);
 t_ok('login: the typed username is kept and escaped', strpos($lg_bad, 'value="open&quot;cart&lt;x&gt;"') !== false && strpos($lg_bad, 'cart<x>') === false);
 t_ok('login: the password field never has a value', preg_match('~type="password"[^>]*\svalue=~', $lg_bad) !== 1);
@@ -6105,9 +6104,9 @@ t_ok('every file in panel/assets/ and panel/assets/metis/ that the panel serves 
 	return strpos($ab_lay, "gp_asset_url('app.css')") !== false && count(glob($ab_root . '/panel/assets/metis/*.{css,woff2}', GLOB_BRACE)) === 3; })());
 // A rendered page: the head carries the versioned URLs (the real layout over the login view).
 $ab_html = (function () use ($model) { ob_start(); $user = ''; $role = ''; $route = 'login'; $flash = array(); $view_file = __DIR__ . '/../panel/views/login.php'; $error = ''; $locked = false; require __DIR__ . '/../panel/views/layout.php'; return ob_get_clean(); })();
-t_ok('rendered head: both stylesheet links (the Metis vendor file, then app.css) plus panel.css, and the six @font-face urls (Outfit twice, Vazirmatn regular and bold, Inter, the icon font) are the versioned ones',
-	strpos($ab_html, 'href="' . gp_e(gp_asset_url('app.css')) . '"') !== false && ($ab_m1 = strpos($ab_html, 'href="' . gp_e(gp_asset_url('metis/metis.css')) . '"')) !== false && $ab_m1 < strpos($ab_html, 'href="' . gp_e(gp_asset_url('app.css')) . '"')
-	&& strpos($ab_html, 'href="' . gp_e(gp_asset_url('panel.css')) . '"') !== false && substr_count($ab_html, 'woff2?v=') === 6 && substr_count($ab_html, "url('assets/metis/") === 2 && !preg_match('/(?:href|src)="assets\/[^"?]*"/', $ab_html) && !preg_match("/url\('assets\/[^?']*'\)/", $ab_html));
+t_ok('rendered head: the one stylesheet (panel.css) and the four @font-face urls (Outfit twice, Vazirmatn regular and bold) are the versioned ones',
+	substr_count($ab_html, '<link rel="stylesheet"') - substr_count($ab_html, ' data-flags>') === 1 && strpos($ab_html, 'href="' . gp_e(gp_asset_url('panel.css')) . '"') !== false && substr_count($ab_html, 'woff2?v=') === 4
+	&& strpos($ab_html, 'metis') === false && !preg_match('/(?:href|src)="assets\/[^"?]*"/', $ab_html) && !preg_match("/url\('assets\/[^?']*'\)/", $ab_html));
 // The guard's own pages load no static asset (there is nothing to version).
 $ab_guard_bad = array();
 foreach (array('challenge.php', 'captcha.php') as $gf) { $gs = (string)file_get_contents($ab_root . '/guard/' . $gf); if (preg_match('/<link\b|<script[^>]+\bsrc\s*=|@import|url\(\s*[\'"]?(?!data:)[^)\'"]/i', $gs)) { $ab_guard_bad[] = $gf; } }

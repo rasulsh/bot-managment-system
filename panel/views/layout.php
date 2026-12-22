@@ -24,7 +24,7 @@
 // What this page is: the view's file name. A page of the redesign (2026.12.22) is drawn with panel.css alone; the others still carry the
 // Metis stylesheets inside the new shell until they are converted.
 $gp_view = isset($view_file) ? basename((string)$view_file, '.php') : '';
-$gp_new = in_array($gp_view, array('overview', 'traffic', 'live', 'cases', 'identity', 'rules', 'iplists', 'overrides', 'jobs', 'geo', 'update', 'audit', 'export', 'settings', 'config_file', 'users', 'account'), true);
+$gp_new = in_array($gp_view, array('overview', 'traffic', 'live', 'cases', 'identity', 'rules', 'iplists', 'overrides', 'jobs', 'geo', 'update', 'audit', 'export', 'settings', 'config_file', 'users', 'account', 'login'), true);
 ?>
 <?php if (!$gp_new): ?>
 <link rel="stylesheet" href="<?= gp_e(gp_asset_url('metis/metis.css')) ?>">
@@ -126,14 +126,7 @@ $gp_view_html = ob_get_clean();
 				<?php if ($gp_new && ($role ?? '') === 'operator'): ?>
 				<span class="g-bd g-warn" role="status" title="<?= gp_e(gp_t('operator_banner')) ?>" data-role-banner><?= gp_e(gp_t('read_only')) ?><span class="sr-only">: <?= gp_e(gp_t('operator_banner')) ?></span></span>
 				<?php endif; ?>
-				<details class="g-drop gp-theme" data-gp-dropdown>
-					<summary class="g-ib" title="<?= gp_e(gp_t('theme_label')) ?>" aria-label="<?= gp_e(gp_t('theme_label')) ?>"><?= gp_icon('sun', 'g-ti-l') ?><?= gp_icon('moon', 'g-ti-d') ?></summary>
-					<div class="g-menu" role="group" aria-label="<?= gp_e(gp_t('theme_label')) ?>">
-						<?php foreach (array('light' => array('theme_light', 'sun'), 'dark' => array('theme_dark', 'moon'), 'system' => array('theme_system', 'monitor')) as $gp_tv => $gp_td): ?>
-						<button type="button" data-theme-set="<?= $gp_tv ?>" aria-pressed="false"><?= gp_icon($gp_td[1]) ?><?= gp_e(gp_t($gp_td[0])) ?></button>
-						<?php endforeach; ?>
-					</div>
-				</details>
+				<?php require __DIR__ . '/theme_switch.php'; ?>
 				<?php if (gp_acl_allows($role ?? '', 'jobs', 'GET')): ?>
 				<a class="g-ib g-hp" href="index.php?r=dashboard&amp;view=cases" aria-label="<?= gp_e(sprintf(gp_t('bell_label'), gp_num($gp_cases_n))) ?>" title="<?= gp_e(gp_t('nav_cases')) ?>"><?= gp_icon('bell') ?><?php if ($gp_cases_n > 0): ?><u></u><?php endif; ?></a>
 				<?php endif; ?>
