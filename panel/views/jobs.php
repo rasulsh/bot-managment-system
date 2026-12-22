@@ -9,98 +9,107 @@ $detail = isset($detail) ? (string)$detail : '';
 $cron = isset($cron) && is_array($cron) ? $cron : array('mode' => 'none', 'report' => null, 'age' => null);
 $queue = isset($queue) && is_array($queue) ? $queue : array('length' => 0, 'oldest_age' => null, 'stuck' => false, 'redis' => false);
 $cron_lines = isset($cron_lines) && is_array($cron_lines) ? $cron_lines : array();
+// The state of everything, first: one line per thing with its problem, each a link to its section.
+$jobs = isset($jobs) && is_array($jobs) ? $jobs : array();
+$states = array();
+foreach ($health as $jn => $h) { $states[$jn] = gp_dash_job_state($jn, $h, $cron); }
+$n_bad = count(array_intersect($states, array('late', 'failing')));
+$n_warn = count(array_intersect($states, array('warning', 'skipped')));
+$n_ok = count(array_intersect($states, array('ok')));
+$tiles = array();
+$tiles[] = array('#job-health', gp_t('job_tile_jobs'), $n_bad ? sprintf(gp_t('job_tile_bad'), gp_num($n_bad)) : ($n_warn ? sprintf(gp_t('job_tile_warn'), gp_num($n_warn)) : gp_t($n_ok ? 'job_tile_ok' : 'job_tile_none')), $n_bad ? 'g-bad-t' : ($n_warn ? 'g-warn-t' : ($n_ok ? 'g-ok-t' : '')));
+$tiles[] = array('#job-recent', gp_t('job_queue'), !empty($queue['stuck']) ? gp_t('job_tile_stuck') : sprintf(gp_t('job_tile_queue'), gp_num((int)$queue['length'])), !empty($queue['stuck']) ? 'g-bad-t' : '');
+if (isset($lxc) && is_array($lxc)) {
+	$tm = $lxc['state']['mode'] === 'index' ? 'index' : (in_array($lxc['state']['why'], array('off', 'no_driver', 'old_sqlite', 'missing', 'building', 'broken'), true) ? $lxc['state']['why'] : 'missing');
+	$tiles[] = array('#jobs-logindex', gp_t('lx_card_title'), !empty($lxc['lag_warn']) && $tm === 'index' ? sprintf(gp_t('job_tile_behind'), gp_lxs_ago((int)$lxc['state']['lag'])) : gp_t('lx_cm_' . $tm), $tm === 'index' ? (!empty($lxc['lag_warn']) ? 'g-warn-t' : 'g-ok-t') : ($tm === 'off' ? '' : 'g-warn-t'));
+}
+$cron_bad = 0;
+if (is_array($cron['report'])) { foreach ((array)$cron['report']['jobs'] as $cj) { if (in_array($cj['severity'] ?? 'ok', array('warning', 'critical'), true)) { $cron_bad++; } } }
+$tiles[] = array('#cron-check', gp_t('cron_check_title'), !is_array($cron['report']) ? gp_t('job_tile_unread') : ($cron_bad ? sprintf(gp_t('job_tile_bad'), gp_num($cron_bad)) : gp_t('job_tile_ok_cron')), !is_array($cron['report']) || $cron_bad ? 'g-warn-t' : 'g-ok-t');
+$perm_bad = isset($perms) && is_array($perms) && (gp_perm_has_issues($perms) || !empty($perms['unreadable']) || !empty($perms['truncated']));   // a partial scan is never "all good"
+if (isset($perms) && is_array($perms)) {
+	$tiles[] = array('#perms', gp_t('perm_title'), $perm_bad ? gp_t('job_tile_look') : ((int)($perms['time'] ?? 0) > 0 ? gp_t('perm_ok') : gp_t('perm_not_scanned')), $perm_bad ? 'g-warn-t' : '');
+}
+$php_warn = isset($php_env) && is_array($php_env) ? gp_php_env_warnings($php_env) : array();
+if (isset($php_env) && is_array($php_env)) { $tiles[] = array('#web-php', gp_t('wphp_title'), 'PHP ' . $php_env['version'], $php_warn ? 'g-warn-t' : ''); }
 ?>
-<?php if ($detail !== '' && isset($health[$detail])): ?>
-<?= gp_page_header(gp_job_name($detail), array('crumbs' => array(array(gp_t('job_title'), 'index.php?r=jobs'), array(gp_job_name($detail), '')),
-	'sub' => gp_t('job_detail_sub'), 'meta_html' => '<span class="gp-tech">' . gp_e($detail) . '</span>',
-	'actions_html' => gp_button(gp_t('job_back'), 'secondary', array('href' => 'index.php?r=jobs', 'size' => 'sm')))) ?>
-<?php else: ?>
-<?= gp_page_header(gp_t('job_title'), array('sub' => gp_t('job_sub'), 'meta_html' => gp_e(gp_t('job_needs_worker')))) ?>
-<?php endif; ?>
+<div class="g-stack">
+<?php if (!$redis_up): ?><div class="g-note g-warn" role="alert"><?= gp_icon('triangle-alert') ?><span><?= gp_e(gp_t('job_needs_redis')) ?></span></div><?php endif; ?>
+<?php if (!empty($queue['stuck'])): ?><div class="g-note g-warn" role="alert"><?= gp_icon('triangle-alert') ?><span><?= gp_e(gp_t('al_queue_stuck')) ?>: <?= gp_e((string)(int)floor($queue['oldest_age'] / 60)) ?> min</span></div><?php endif; ?>
 
-<?php if (!$redis_up): ?>
-<div class="gp-note gp-note-strong alert alert-warning"><?= gp_e(gp_t('job_needs_redis')) ?></div>
-<?php endif; ?>
-<?php if (!empty($queue['stuck'])): ?>
-<div class="gp-note gp-note-strong alert alert-warning" role="alert"><?= gp_e(gp_t('al_queue_stuck')) ?>: <?= gp_e((string)(int)floor($queue['oldest_age'] / 60)) ?> min</div>
-<?php endif; ?>
-
-<?php /* ---------------------------------------------------- detail of one job */ ?>
-<?php if ($detail !== '' && isset($health[$detail])): $h = $health[$detail]; ?>
-<section class="gp-card card" id="job-detail" aria-labelledby="job-detail-h">
-	<div class="card-header"><h2 class="gp-card-title card-title" id="job-detail-h"><span><?= gp_job_name_html($detail) ?></span>
-		<?php $jst = gp_dash_job_state($detail, $h, $cron); ?><span class="gp-badge <?= gp_job_badge($jst) ?> badge"><?= gp_e(gp_t('job_s_' . $jst)) ?></span></h2></div>
-	<div class="card-body">
-	<dl class="gp-props">
-		<div class="gp-prop"><dt class="gp-prop-name"><?= gp_e(gp_t('job_c_success')) ?></dt><dd class="gp-prop-val"><?= $h['last_success'] > 0 ? gp_e(gmdate('Y-m-d H:i:s', $h['last_success'])) . ' UTC (' . gp_e(gp_age($h['last_success'])) . ' ' . gp_e(gp_t('ago')) . ')' : '—' ?></dd></div>
-		<div class="gp-prop"><dt class="gp-prop-name"><?= gp_e(gp_t('job_c_failure')) ?></dt><dd class="gp-prop-val"><?= $h['last_failure'] > 0 ? gp_e(gmdate('Y-m-d H:i:s', $h['last_failure'])) . ' UTC (' . gp_e(gp_age($h['last_failure'])) . ' ' . gp_e(gp_t('ago')) . ')' : '—' ?></dd></div>
-		<div class="gp-prop"><dt class="gp-prop-name"><?= gp_e(gp_t('job_c_next')) ?></dt><dd class="gp-prop-val"><?= $h['next_expected'] > 0 ? gp_e(gmdate('Y-m-d H:i', $h['next_expected'])) . ' UTC' : '—' ?></dd></div>
-		<div class="gp-prop"><dt class="gp-prop-name"><?= gp_e(gp_t('job_c_runs')) ?></dt><dd class="gp-prop-val"><?= gp_e(gp_num($h['runs'])) ?> · <?= gp_e(gp_t('job_c_failures')) ?> <?= gp_e(gp_num($h['failures'])) ?> · <?= gp_e(gp_t('job_c_skipped')) ?> <?= gp_e(gp_num($h['skipped'])) ?> · <?= gp_e(gp_t('job_c_duration')) ?> <?= gp_e(gp_num($h['duration'])) ?> s · exit <?= gp_e((string)$h['last_exit']) ?></dd></div>
-		<?php if ($h['skew']): ?><div class="gp-prop"><dt class="gp-prop-name"><?= gp_e(gp_t('job_skew')) ?></dt><dd class="gp-prop-val"><?= gp_e(gp_t('job_skew_text')) ?></dd></div><?php endif; ?>
-	</dl>
-	<?php foreach ($h['warnings'] as $w): ?><p class="gp-note gp-note-strong alert alert-warning"><?= gp_e(gp_t('job_s_warning')) ?>: <?= gp_e($w) ?></p><?php endforeach; ?>
-	<?php foreach ($h['notes'] as $w): ?><p class="gp-note alert alert-secondary" role="status"><?= gp_e(gp_t('job_notes')) ?>: <?= gp_e($w) ?></p><?php endforeach; ?>
-	<?php if (is_array($h['result'])): ?>
-	<div class="gp-card-title card-title" style="margin-top:.75rem"><?= gp_e(gp_t('job_result')) ?></div>
-	<dl class="gp-props"><?php foreach ($h['result'] as $rk => $rv): ?>
-		<div class="gp-prop"><dt class="gp-prop-name gp-mono"><?= gp_e((string)$rk) ?></dt><dd class="gp-prop-val"><?= gp_e(is_scalar($rv) ? (string)$rv : json_encode($rv)) ?></dd></div>
-	<?php endforeach; ?></dl>
-	<?php endif; ?>
-	<?php if ($h['last_error'] !== ''): ?>
-	<div class="gp-card-title card-title" style="margin-top:.75rem"><?= gp_e(gp_t('job_last_error')) ?></div>
-	<pre class="gp-mono gp-ltr gp-pre"><?= gp_e($h['last_error']) ?></pre>
-	<?php endif; ?>
-	<?php foreach ($errors as $eb): ?>
-	<div class="gp-card-title card-title" style="margin-top:.75rem"><?= gp_e(gp_t('job_captured')) ?></div>
-	<pre class="gp-mono gp-ltr gp-pre"><?= gp_e($eb) ?></pre>
-	<?php endforeach; ?>
-	<?php if ($h['state'] === 'failing'): ?>
-	<form method="post" action="index.php?r=jobs">
-		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
-		<button class="gp-btn gp-btn-ghost btn btn-outline-secondary" type="submit" name="seen" value="<?= gp_e($detail) ?>"<?= $h['seen'] ? ' disabled' : '' ?>><?= gp_e(gp_t($h['seen'] ? 'job_seen_already' : 'job_mark_seen')) ?></button>
-		<span class="gp-help"><?= gp_e(gp_t('job_seen_help')) ?></span>
-	</form>
-	<?php endif; ?>
-	<?= gp_msg('jobs-detail') ?>
-	<?php if ($runs): ?>
-	<div class="gp-card-title card-title" style="margin-top:.75rem"><?= gp_e(gp_t('job_recent_runs')) ?></div>
-	<div class="gp-table-wrap table-responsive"><table class="gp-table table table-hover align-middle">
-		<thead class="table-light"><tr><th><?= gp_th_time('job_c_when', true) ?></th><th><?= gp_e(gp_t('job_c_state')) ?></th><th>exit</th><th><?= gp_e(gp_t('job_c_duration')) ?></th><th><?= gp_e(gp_t('job_c_error')) ?></th></tr></thead>
-		<tbody><?php foreach ($runs as $r): ?>
-		<tr><td class="gp-mono"><?= gp_e(gmdate('m-d H:i:s', (int)($r['end'] ?? 0))) ?></td><td><?= gp_e((string)($r['status'] ?? '')) ?></td><td class="gp-mono"><?= gp_e((string)($r['exit'] ?? '')) ?></td>
-			<td class="gp-mono"><?= gp_e((string)($r['duration'] ?? '')) ?> s</td><td class="gp-mono gp-ltr"><?= gp_e((string)($r['error'] ?? '')) ?></td></tr>
-		<?php endforeach; ?></tbody></table></div>
-	<?php endif; ?>
-	<p><a href="index.php?r=jobs" data-job-back>&larr; <?= gp_e(gp_t('job_back')) ?></a></p>
-	</div>
+<section class="g-card g-sec" aria-labelledby="job-h">
+	<div class="g-ch"><h1 id="job-h"><?= gp_e(gp_t('job_title')) ?></h1><span class="g-mut"><?= gp_e(gp_t('job_needs_worker')) ?></span></div>
+	<div class="g-body"><div class="g-facts" data-jobs="tiles">
+		<?php $tile_ic = array('#job-health' => 'heart-pulse', '#job-recent' => 'layers', '#jobs-logindex' => 'database', '#cron-check' => 'clock', '#perms' => 'shield-check', '#web-php' => 'server');
+		$tile_tone = array('g-bad-t' => 'g-bad', 'g-warn-t' => 'g-warn');
+		foreach ($tiles as $t): ?><a class="g-fact" href="<?= gp_e($t[0]) ?>"><span class="g-ic <?= $tile_tone[$t[3]] ?? '' ?>"><?= gp_icon($tile_ic[$t[0]] ?? 'activity') ?></span><span class="g-k-l"><?= gp_e($t[1]) ?></span><span class="g-k-v <?= gp_e($t[3]) ?>"><?= gp_e($t[2]) ?></span></a><?php endforeach; ?>
+	</div></div>
 </section>
-<?php endif; ?>
 
-<?php /* ---------------------------------------------------- health table */ ?>
-<div class="gp-card card">
-	<div class="card-header"><div class="gp-card-title card-title"><?= gp_e(gp_t('job_health')) ?></div></div>
-	<div class="card-body">
-	<div class="gp-table-wrap table-responsive"><table class="gp-table table table-hover align-middle">
-		<thead class="table-light"><tr><th><?= gp_e(gp_t('job_c_job')) ?></th><th><?= gp_e(gp_t('job_c_state')) ?></th><th><?= gp_e(gp_t('job_c_success')) ?></th>
-			<th><?= gp_e(gp_t('job_c_failure')) ?></th><th><?= gp_th_time('job_c_next', true) ?></th><th><?= gp_e(gp_t('job_c_error')) ?></th></tr></thead>
+<section class="g-card g-sec" id="job-health" aria-labelledby="job-health-h">
+	<div class="g-ch"><h2 id="job-health-h"><?= gp_e(gp_t('job_health')) ?></h2><?= gp_tip('job_health') ?></div>
+	<div class="g-tw"><table class="g-t g-stackt">
+		<thead><tr><th><?= gp_e(gp_t('job_c_job')) ?></th><th><?= gp_e(gp_t('job_c_state')) ?></th><th><?= gp_e(gp_t('job_c_success')) ?></th>
+			<th class="g-hm"><?= gp_e(gp_t('job_c_failure')) ?></th><th class="g-hm"><?= gp_th_time('job_c_next', true) ?></th><th><?= gp_e(gp_t('job_c_error')) ?></th></tr></thead>
 		<tbody>
-		<?php foreach ($health as $jn => $h): ?>
-		<tr>
-			<td><a href="index.php?r=jobs&amp;job=<?= gp_u($jn) ?>#job-detail"><?= gp_job_name_html($jn) ?></a><br>
-				<span class="gp-help"><?= gp_e(gp_t($h['required'] ? 'job_required' : 'job_recommended')) ?> · <?= gp_e(gp_t('job_every')) ?> <?= gp_e(gp_num((int)($h['interval'] / 60))) ?> min</span></td>
-			<td><?php $jst = gp_dash_job_state($jn, $h, $cron); ?><span class="gp-badge <?= gp_job_badge($jst) ?> badge"><?= gp_e(gp_t('job_s_' . $jst)) ?></span><?= $h['seen'] ? ' <span class="gp-help">' . gp_e(gp_t('job_seen')) . '</span>' : '' ?></td>
-			<td class="gp-mono"><?= $h['last_success'] > 0 ? gp_e(gp_age($h['last_success'])) . ' ' . gp_e(gp_t('ago')) : '—' ?></td>
-			<td class="gp-mono"><?= $h['last_failure'] > 0 ? gp_e(gp_age($h['last_failure'])) . ' ' . gp_e(gp_t('ago')) : '—' ?></td>
-			<td class="gp-mono"><?= $h['next_expected'] > 0 ? gp_e(gmdate('m-d H:i', $h['next_expected'])) . ' UTC' : '—' ?></td>
-			<td class="gp-mono gp-ltr"><?= gp_e(substr($h['first_line'], 0, 120)) ?></td>
+		<?php foreach ($health as $jn => $h): $jst = $states[$jn]; ?>
+		<tr data-row class="<?= $detail === $jn ? 'g-on' : '' ?>">
+			<td class="g-main-cell"><a class="g-rb" href="index.php?r=jobs&amp;job=<?= gp_u($jn) ?>#job-detail"><?= gp_job_name_html($jn) ?></a>
+				<span class="g-sub"><?= gp_e(gp_t($h['required'] ? 'job_required' : 'job_recommended')) ?> · <?= gp_e(gp_t('job_every')) ?> <?= gp_e(gp_num((int)($h['interval'] / 60))) ?> min</span></td>
+			<td><span class="gp-badge <?= gp_job_badge($jst) ?> badge"><?= gp_e(gp_t('job_s_' . $jst)) ?></span><?= $h['seen'] ? ' <span class="g-mut">' . gp_e(gp_t('job_seen')) . '</span>' : '' ?></td>
+			<td data-l="<?= gp_e(gp_t('job_c_success')) ?>"><?= $h['last_success'] > 0 ? gp_e(gp_age($h['last_success'])) . ' ' . gp_e(gp_t('ago')) : '—' ?></td>
+			<td class="g-hm" data-l="<?= gp_e(gp_t('job_c_failure')) ?>"><?= $h['last_failure'] > 0 ? gp_e(gp_age($h['last_failure'])) . ' ' . gp_e(gp_t('ago')) : '—' ?></td>
+			<td class="g-hm" data-l="<?= gp_e(gp_t('job_c_next')) ?>"><?= $h['next_expected'] > 0 ? gp_e(gmdate('m-d H:i', $h['next_expected'])) . ' UTC' : '—' ?></td>
+			<?php // The line that says what went wrong: a traceback ends with it, it does not start with it.
+			$jerr = preg_split('~\R~', trim((string)$h['last_error'])); $jerr = (string)($h['first_line'] !== '' && strncmp($h['first_line'], 'Traceback', 9) === 0 ? end($jerr) : $h['first_line']); ?>
+			<td class="g-wrap g-wide gp-ltr gp-mono"><?= gp_e(substr(trim($jerr), 0, 160)) ?></td>
 		</tr>
 		<?php endforeach; ?>
 		</tbody>
 	</table></div>
-	<p class="gp-help"><?= gp_e(gp_t('job_health_help')) ?></p>
-	</div>
-</div>
+</section>
 
+<section class="g-card g-sec" id="job-start" aria-labelledby="job-start-h">
+	<div class="g-ch"><h2 id="job-start-h"><?= gp_e(gp_t('job_start_title')) ?></h2><span class="g-mut"><?= gp_e(gp_t('job_start_help')) ?></span></div>
+	<div class="g-body">
+		<form method="post" action="index.php?r=jobs">
+			<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
+			<div class="g-inline">
+				<?php foreach (array('verify', 'nightly', 'snapshot', 'geo_compile') as $type): ?>
+				<button class="gp-btn gp-btn-ghost btn btn-outline-secondary" type="submit"
+					name="job" value="<?= gp_e($type) ?>" data-job-start><?= gp_job_name_html($type) ?></button>
+				<?php endforeach; ?>
+			</div>
+		</form>
+		<?= gp_msg('jobs-start') ?>
+	</div>
+</section>
+
+<section class="g-card g-sec" id="job-recent" aria-labelledby="job-recent-h">
+	<div class="g-ch"><h2 id="job-recent-h"><?= gp_e(gp_t('job_recent')) ?></h2><span class="g-count"><?= gp_num(count($jobs)) ?></span>
+		<span class="g-mut g-r"><?= gp_e(gp_t('job_queue_len')) ?>: <?= gp_num((int)$queue['length']) ?><?= $queue['oldest_age'] !== null ? ' · ' . gp_e(gp_t('job_oldest')) . ': ' . gp_e(gp_age(time() - (int)$queue['oldest_age'])) : '' ?></span></div>
+	<?php if (!$jobs): ?>
+		<p class="g-emp"><?= gp_e(gp_t('no_results')) ?></p>
+	<?php else: ?>
+	<ul class="g-decs">
+		<?php foreach ($jobs as $job):
+			$status = (string)($job['status'] ?? 'queued');
+			$badge = $status === 'done' ? 'g-ok' : ($status === 'failed' ? 'g-bad' : ($status === 'running' ? 'g-warn' : ''));
+			$label = 'job_' . ($status === 'done' ? 'done' : $status); ?>
+		<li class="g-dec">
+			<div class="g-dec-h">
+				<span class="g-bd <?= $badge ?>"><?= gp_e(gp_t($label)) ?></span>
+				<span class="g-dec-who"><b><?= gp_job_name_html((string)($job['type'] ?? '')) ?></b>
+					<span class="g-sub"><?= gp_e(gp_num_raw(date('m-d H:i:s', (int)($job['requested_at'] ?? 0)))) ?> · <?= gp_e(gp_t('job_requested')) ?>: <bdi><?= gp_e($job['requested_by'] ?? '') ?></bdi><?= isset($job['duration']) ? ' · ' . gp_e(gp_t('job_duration')) . ': ' . gp_num((float)$job['duration'], 1) . 's' : '' ?> · <span class="gp-ltr gp-mono"><?= gp_e($job['id'] ?? '') ?></span></span></span>
+			</div>
+			<?php if (!empty($job['output'])): ?><details class="g-out"><summary><?= gp_e(gp_t('job_result')) ?></summary><pre class="gp-mono gp-ltr gp-pre"><?= gp_e($job['output']) ?></pre></details><?php endif; ?>
+		</li>
+		<?php endforeach; ?>
+	</ul>
+	<?php endif; ?>
+</section>
+
+<section class="g-card g-sec" data-jobs="server">
 <?php /* ---------------------------------------------------- the Request log's search index (2026.12.18) */ ?>
 <?php if (isset($lxc) && is_array($lxc)):
 	$lst = $lxc['state']; $ls = $lxc['status']; $lj = $lxc['job']; $lreq = $lxc['request'];
@@ -110,9 +119,11 @@ $cron_lines = isset($cron_lines) && is_array($cron_lines) ? $cron_lines : array(
 	$lrun = ($lbf['state'] ?? '') === 'running';
 	$lpct = (int)($lbf['bytes_total'] ?? 0) > 0 ? min(100, (int)floor(100 * (int)($lbf['bytes_done'] ?? 0) / (int)$lbf['bytes_total'])) : 0;
 	$lrow = function ($k, $v, $attr = '') { return '<div class="gp-stat-row"' . $attr . '><span class="gp-stat-key">' . gp_e($k) . '</span><span class="gp-stat-val">' . $v . '</span></div>'; }; ?>
-<section class="gp-card card gp-lx-card" id="jobs-logindex" aria-labelledby="jobs-logindex-h" data-lx-card="<?= gp_e($lmode) ?>">
-	<div class="card-header"><h2 class="gp-card-title card-title" id="jobs-logindex-h"><?= gp_e(gp_t('lx_card_title')) ?></h2></div>
-	<div class="card-body">
+<section class="gp-lx-card" id="jobs-logindex" aria-labelledby="jobs-logindex-h" data-lx-card="<?= gp_e($lmode) ?>">
+<?php // Folded only while all is well: index in use, every day in it, nothing running or failed. ?>
+<details class="g-fold"<?= $lmode !== 'index' || gp_has_msg('jobs-logindex') || $lxc['lag_warn'] || $lrun || (int)($lxc['missing_days'] ?? 0) > 0 || (is_array($ls) && empty($ls['ok']) && (string)($ls['error'] ?? '') !== '') ? ' open' : '' ?>>
+	<summary><h2 id="jobs-logindex-h"><?= gp_e(gp_t('lx_card_title')) ?></h2> <span class="g-bd <?= $lmode === 'index' ? 'g-ok' : ($lmode === 'off' ? '' : 'g-warn') ?>"><?= gp_e(gp_t('lx_cm_' . $lmode)) ?></span></summary>
+	<div class="g-fold-b">
 	<?= gp_msg('jobs-logindex') ?>
 	<p class="gp-help"><?= gp_e(gp_t('lx_card_help')) ?><?= gp_tip('lx_card') ?></p>
 	<?php if ($lxc['lag_warn'] && $lst['why'] !== 'off'): ?>
@@ -141,8 +152,8 @@ $cron_lines = isset($cron_lines) && is_array($cron_lines) ? $cron_lines : array(
 	elseif (($lbf['state'] ?? '') === 'cancelled') { $lbtxt = gp_t('lx_bf_cancelled'); }
 	if (!empty($lreq['backfill']) || !empty($lreq['rebuild']) || !empty($lreq['cancel'])) { $lbtxt .= ' ' . gp_t(!empty($lreq['cancel']) ? 'lx_bf_req_cancel' : (!empty($lreq['rebuild']) ? 'lx_bf_req_rebuild' : 'lx_bf_req_backfill')); }
 	?>
-	<?= $lrow(gp_t('lx_card_backfill'), '<span data-lx="card-backfill">' . gp_e($lbtxt) . '</span>' . ($lrun ? '<div class="progress mt-1" role="progressbar" aria-label="' . gp_e(gp_t('lx_card_backfill')) . '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' . (int)$lpct . '" data-lx="card-progress">'
-		. '<div class="progress-bar" style="width:' . (int)$lpct . '%"></div></div>' : '')) ?>
+	<?= $lrow(gp_t('lx_card_backfill'), '<span data-lx="card-backfill">' . gp_e($lbtxt) . '</span>' . ($lrun ? '<div class="g-progress" role="progressbar" aria-label="' . gp_e(gp_t('lx_card_backfill')) . '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' . (int)$lpct . '" data-lx="card-progress">'
+		. '<i style="width:' . (int)$lpct . '%"></i></div>' : '')) ?>
 	<?php if ((int)$lxc['missing_days'] > 0 && $lmode === 'index' && !$lrun): ?>
 	<p class="gp-note alert alert-secondary" data-lx="card-missing"><?= gp_e(sprintf(gp_t('lx_card_missing'), gp_num((int)$lxc['missing_days']))) ?></p>
 	<?php endif; ?>
@@ -158,8 +169,6 @@ $cron_lines = isset($cron_lines) && is_array($cron_lines) ? $cron_lines : array(
 	<?= $lrow(gp_t('lx_card_file'), '<code class="gp-mono gp-ltr">' . gp_e($lst['path']) . '</code>') ?>
 	<p class="gp-help"><?= gp_e(gp_t('lx_card_runs')) ?> <code class="gp-mono gp-ltr">php scripts/logindex.php backfill</code></p>
 	<?php if ($ladmin): ?>
-	</div>
-	<div class="card-footer gp-lx-card-foot">
 	<div class="gp-row-head" data-lx="card-actions">
 	<form method="post" action="index.php?r=jobs" class="gp-row-head">
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
@@ -178,33 +187,33 @@ $cron_lines = isset($cron_lines) && is_array($cron_lines) ? $cron_lines : array(
 	</form>
 	<?php endif; ?>
 	</div>
-	<p class="gp-help mb-0"><?= gp_e(gp_t('lx_card_btn_help')) ?></p>
-	</div>
-	<?php else: ?>
-	</div>
+	<p class="gp-help"><?= gp_e(gp_t('lx_card_btn_help')) ?></p>
 	<?php endif; ?>
+	</div>
+</details>
 </section>
 <?php endif; ?>
 
-<?php /* ---------------------------------------------------- crontab check */ ?>
-<div class="gp-card card" id="cron-check">
-	<div class="card-header"><div class="gp-card-title card-title"><?= gp_e(gp_t('cron_check_title')) ?>
-		<form method="post" action="index.php?r=jobs#cron-check" style="display:inline">
+
+	<section id="cron-check" aria-labelledby="cron-check-h">
+	<details class="g-fold"<?= !is_array($cron['report']) || $cron_bad || gp_has_msg('jobs-cron') ? ' open' : '' ?>>
+		<summary><h2 id="cron-check-h"><?= gp_e(gp_t('cron_check_title')) ?></h2></summary>
+		<div class="g-fold-b">
+		<form method="post" action="index.php?r=jobs#cron-check">
 			<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 			<button class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" type="submit" name="cron_refresh" value="1"><?= gp_e(gp_t('cron_refresh_btn')) ?></button>
-		</form></div></div>
-	<div class="card-body">
+		</form>
 	<?= gp_msg('jobs-cron') ?>
 	<?php if (!is_array($cron['report'])): ?>
 	<p class="gp-note gp-note-strong alert alert-warning"><?= gp_e(gp_t('cron_unreadable')) ?> <code class="gp-mono">scripts/cron-check.sh</code></p>
 	<?php else: ?>
 	<p class="gp-help"><?= gp_e(gp_t('cron_source_' . $cron['mode'])) ?><?= (in_array($cron['mode'], array('file', 'cache'), true) && $cron['age'] !== null) ? ' (' . gp_e(gp_age(time() - (int)$cron['age'])) . ' ' . gp_e(gp_t('ago')) . ')' : '' ?></p>
-	<div class="gp-table-wrap table-responsive"><table class="gp-table table table-hover align-middle">
-		<thead class="table-light"><tr><th><?= gp_e(gp_t('job_c_job')) ?></th><th><?= gp_e(gp_t('job_c_state')) ?></th><th><?= gp_e(gp_t('cron_c_schedule')) ?></th><th><?= gp_e(gp_t('cron_c_message')) ?></th></tr></thead>
+	<div class="g-tw"><table class="g-t g-stackt">
+		<thead><tr><th><?= gp_e(gp_t('job_c_job')) ?></th><th><?= gp_e(gp_t('job_c_state')) ?></th><th><?= gp_e(gp_t('cron_c_schedule')) ?></th><th><?= gp_e(gp_t('cron_c_message')) ?></th></tr></thead>
 		<tbody><?php foreach ($cron['report']['jobs'] as $cj): ?>
-		<tr><td><?= gp_job_name_html($cj['job']) ?></td>
+		<tr><td class="g-main-cell"><?= gp_job_name_html($cj['job']) ?></td>
 			<td><span class="gp-badge <?= ($cj['severity'] ?? 'ok') === 'ok' ? 'gp-badge-on' : (($cj['severity'] ?? '') === 'critical' ? 'gp-badge-bad' : (($cj['severity'] ?? '') === 'warning' ? 'gp-badge-warn' : 'gp-badge-off')) ?> badge"><?= gp_e(gp_t('cron_s_' . $cj['state'])) ?></span></td>
-			<td class="gp-mono gp-ltr"><?= gp_e((string)($cj['schedule'] ?? '')) ?></td><td class="gp-help"><?= gp_e((string)($cj['message'] ?? '')) ?></td></tr>
+			<td class="gp-mono gp-ltr"><?= gp_e((string)($cj['schedule'] ?? '')) ?></td><td class="g-wrap g-wide g-mut"><?= gp_e((string)($cj['message'] ?? '')) ?></td></tr>
 		<?php endforeach; ?></tbody></table></div>
 	<?php $gph = $cron['report']['php'] ?? null; if (is_array($gph)): ?>
 	<p class="gp-help"><?= gp_e(gp_t('cron_php_title')) ?>: <code class="gp-mono"><?= gp_e((string)$gph['binary']) ?></code>
@@ -217,17 +226,17 @@ $cron_lines = isset($cron_lines) && is_array($cron_lines) ? $cron_lines : array(
 	<p class="gp-help"><?= gp_e(gp_t('cron_add_lines')) ?> <code class="gp-mono">crontab -e</code></p>
 	<pre class="gp-mono gp-ltr gp-pre"><?= gp_e(implode("\n", $cron_lines)) ?></pre>
 	<?php endif; ?>
-	</div>
-</div>
+			</div>
+	</details>
+	</section>
 
-<?php /* ------------------------------------------------------------ the web server's PHP (OPcache) */ ?>
-<?php if (isset($php_env) && is_array($php_env)): $php_warn = gp_php_env_warnings($php_env);
-	$yn = function ($v) { return gp_e(gp_t($v ? 'yes' : 'no')); }; ?>
-<div class="gp-card card" id="web-php">
-	<div class="card-header"><div class="gp-card-title card-title"><?= gp_e(gp_t('wphp_title')) ?></div></div>
-	<div class="card-body">
-	<p class="gp-help"><?= gp_e(gp_t('wphp_help')) ?><?= gp_tip('web_php') ?></p>
-	<div class="gp-stat-row"><span class="gp-stat-key">PHP</span><span class="gp-stat-val gp-mono"><?= gp_e($php_env['version']) ?> (<?= gp_e($php_env['sapi']) ?>)</span></div>
+	<?php if (isset($php_env) && is_array($php_env)): $yn = function ($v) { return gp_e(gp_t($v ? 'yes' : 'no')); }; ?>
+	<section id="web-php" aria-labelledby="web-php-h">
+	<details class="g-fold"<?= $php_warn ? ' open' : '' ?>>
+		<summary><h2 id="web-php-h"><?= gp_e(gp_t('wphp_title')) ?></h2></summary>
+		<div class="g-fold-b">
+		<p class="gp-help"><?= gp_e(gp_t('wphp_help')) ?><?= gp_tip('web_php') ?></p>
+		<div class="gp-stat-row"><span class="gp-stat-key">PHP</span><span class="gp-stat-val gp-mono"><?= gp_e($php_env['version']) ?> (<?= gp_e($php_env['sapi']) ?>)</span></div>
 	<div class="gp-stat-row"><span class="gp-stat-key">opcache.enable</span><span class="gp-stat-val gp-mono"><?= gp_e($php_env['opcache_enable'] === null ? gp_t('wphp_not_loaded') : $php_env['opcache_enable']) ?></span></div>
 	<div class="gp-stat-row"><span class="gp-stat-key">opcache.validate_timestamps</span><span class="gp-stat-val gp-mono"><?= gp_e($php_env['validate_timestamps'] === null ? gp_t('wphp_not_loaded') : $php_env['validate_timestamps']) ?></span></div>
 	<div class="gp-stat-row"><span class="gp-stat-key">opcache.revalidate_freq</span><span class="gp-stat-val gp-mono"><?= gp_e($php_env['revalidate_freq'] === null ? gp_t('wphp_not_loaded') : $php_env['revalidate_freq']) ?></span></div>
@@ -235,19 +244,20 @@ $cron_lines = isset($cron_lines) && is_array($cron_lines) ? $cron_lines : array(
 	<div class="gp-stat-row"><span class="gp-stat-key">ZipArchive</span><span class="gp-stat-val"><?= $yn($php_env['zip']) ?></span></div>
 	<div class="gp-stat-row"><span class="gp-stat-key">zlib</span><span class="gp-stat-val"><?= $yn($php_env['zlib']) ?></span></div>
 	<?php if ($php_warn): ?><div class="gp-note gp-note-strong alert alert-warning" role="alert"><?= gp_e(gp_t('al_opcache_no_validate')) ?></div><?php endif; ?>
-	</div>
-</div>
-<?php endif; ?>
+		</div>
+	</details>
+	</section>
+	<?php endif; ?>
 
-<?php /* ------------------------------------------------------------ file permissions */ ?>
-<?php if (isset($perms) && is_array($perms)): $perm_bad = gp_perm_has_issues($perms); ?>
-<div class="gp-card card" id="perms">
-	<div class="card-header"><div class="gp-card-title card-title"><?= gp_e(gp_t('perm_title')) ?>
-		<form method="post" action="index.php?r=jobs#perms" style="display:inline">
+	<?php if (isset($perms) && is_array($perms)): ?>
+	<section id="perms" aria-labelledby="perms-h">
+	<details class="g-fold"<?= $perm_bad || gp_has_msg('jobs-perms') ? ' open' : '' ?>>
+		<summary><h2 id="perms-h"><?= gp_e(gp_t('perm_title')) ?></h2></summary>
+		<div class="g-fold-b">
+		<form method="post" action="index.php?r=jobs#perms">
 			<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 			<button class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" type="submit" name="perm_refresh" value="1"><?= gp_e(gp_t('perm_rescan')) ?></button>
-		</form></div></div>
-	<div class="card-body">
+		</form>
 	<?= gp_msg('jobs-perms') ?>
 	<p class="gp-help"><?= gp_e(gp_t('perm_help')) ?><?= gp_tip('perm_check') ?></p>
 	<p class="gp-help"><?= gp_e(gp_t('perm_scanned')) ?>: <span class="gp-mono"><?= gp_num((int)$perms['scanned']) ?></span>
@@ -268,73 +278,56 @@ $cron_lines = isset($cron_lines) && is_array($cron_lines) ? $cron_lines : array(
 	<p class="gp-help"><?= gp_e(gp_t('perm_fix')) ?></p>
 	<pre class="gp-mono gp-ltr gp-pre"><?= gp_e(implode("\n", gp_perm_fix_commands($perms))) ?></pre>
 	<?php endif; ?>
-	</div>
-</div>
-<?php endif; ?>
-
-<div class="gp-card card">
-	<div class="card-header"><div class="gp-card-title card-title"><?= gp_e(gp_t('job_queue')) ?></div></div>
-	<div class="card-body">
-	<p class="gp-help"><?= gp_e(gp_t('job_queue_len')) ?>: <span class="gp-mono"><?= gp_num((int)$queue['length']) ?></span><?= $queue['oldest_age'] !== null ? ' · ' . gp_e(gp_t('job_oldest')) . ': ' . gp_e(gp_age(time() - (int)$queue['oldest_age'])) : '' ?></p>
-	</div>
+		</div>
+	</details>
+	</section>
+	<?php endif; ?>
+</section>
 </div>
 
-<section class="gp-card card" id="job-start" aria-labelledby="job-start-h">
-	<div class="card-header"><h2 class="gp-card-title card-title" id="job-start-h"><?= gp_e(gp_t('job_start_title')) ?></h2></div>
-	<div class="card-body">
-	<p class="gp-help"><?= gp_e(gp_t('job_start_help')) ?></p>
+<?php /* ---------------------------------------------------- one job, in a panel at the side */ ?>
+<?php if ($detail !== '' && isset($health[$detail])): $h = $health[$detail]; $jst = $states[$detail]; ?>
+<?= gp_drawer_begin('job-detail', gp_job_name($detail), 'index.php?r=jobs', '<span class="gp-badge ' . gp_job_badge($jst) . ' badge">' . gp_e(gp_t('job_s_' . $jst)) . '</span> <span class="gp-tech">' . gp_e($detail) . '</span>') ?>
+	<dl class="gp-props">
+		<div class="gp-prop"><dt class="gp-prop-name"><?= gp_e(gp_t('job_c_success')) ?></dt><dd class="gp-prop-val"><?= $h['last_success'] > 0 ? gp_e(gmdate('Y-m-d H:i:s', $h['last_success'])) . ' UTC (' . gp_e(gp_age($h['last_success'])) . ' ' . gp_e(gp_t('ago')) . ')' : '—' ?></dd></div>
+		<div class="gp-prop"><dt class="gp-prop-name"><?= gp_e(gp_t('job_c_failure')) ?></dt><dd class="gp-prop-val"><?= $h['last_failure'] > 0 ? gp_e(gmdate('Y-m-d H:i:s', $h['last_failure'])) . ' UTC (' . gp_e(gp_age($h['last_failure'])) . ' ' . gp_e(gp_t('ago')) . ')' : '—' ?></dd></div>
+		<div class="gp-prop"><dt class="gp-prop-name"><?= gp_e(gp_t('job_c_next')) ?></dt><dd class="gp-prop-val"><?= $h['next_expected'] > 0 ? gp_e(gmdate('Y-m-d H:i', $h['next_expected'])) . ' UTC' : '—' ?></dd></div>
+		<div class="gp-prop"><dt class="gp-prop-name"><?= gp_e(gp_t('job_c_runs')) ?></dt><dd class="gp-prop-val"><?= gp_e(gp_num($h['runs'])) ?> · <?= gp_e(gp_t('job_c_failures')) ?> <?= gp_e(gp_num($h['failures'])) ?> · <?= gp_e(gp_t('job_c_skipped')) ?> <?= gp_e(gp_num($h['skipped'])) ?> · <?= gp_e(gp_t('job_c_duration')) ?> <?= gp_e(gp_num($h['duration'])) ?> s · exit <?= gp_e((string)$h['last_exit']) ?></dd></div>
+		<?php if ($h['skew']): ?><div class="gp-prop"><dt class="gp-prop-name"><?= gp_e(gp_t('job_skew')) ?></dt><dd class="gp-prop-val"><?= gp_e(gp_t('job_skew_text')) ?></dd></div><?php endif; ?>
+	</dl>
+	<?php foreach ($h['warnings'] as $w): ?><p class="gp-note gp-note-strong alert alert-warning"><?= gp_e(gp_t('job_s_warning')) ?>: <?= gp_e($w) ?></p><?php endforeach; ?>
+	<?php foreach ($h['notes'] as $w): ?><p class="gp-note alert alert-secondary" role="status"><?= gp_e(gp_t('job_notes')) ?>: <?= gp_e($w) ?></p><?php endforeach; ?>
+	<?php if (is_array($h['result'])): ?>
+	<h3 class="g-h3"><?= gp_e(gp_t('job_result')) ?></h3>
+	<dl class="gp-props"><?php foreach ($h['result'] as $rk => $rv): ?>
+		<div class="gp-prop"><dt class="gp-prop-name gp-mono"><?= gp_e((string)$rk) ?></dt><dd class="gp-prop-val"><?= gp_e(is_scalar($rv) ? (string)$rv : json_encode($rv)) ?></dd></div>
+	<?php endforeach; ?></dl>
+	<?php endif; ?>
+	<?php if ($h['last_error'] !== ''): ?>
+	<h3 class="g-h3"><?= gp_e(gp_t('job_last_error')) ?></h3>
+	<pre class="gp-mono gp-ltr gp-pre"><?= gp_e($h['last_error']) ?></pre>
+	<?php endif; ?>
+	<?php foreach ($errors as $eb): ?>
+	<h3 class="g-h3"><?= gp_e(gp_t('job_captured')) ?></h3>
+	<pre class="gp-mono gp-ltr gp-pre"><?= gp_e($eb) ?></pre>
+	<?php endforeach; ?>
+	<?php if ($h['state'] === 'failing'): ?>
 	<form method="post" action="index.php?r=jobs">
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
-		<div class="gp-row-head">
-			<?php foreach (array('verify', 'nightly', 'snapshot', 'geo_compile') as $type): ?>
-			<button class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" type="submit"
-				name="job" value="<?= gp_e($type) ?>" data-job-start><?= gp_job_name_html($type) ?></button>
-			<?php endforeach; ?>
-		</div>
+		<button class="gp-btn gp-btn-ghost btn btn-outline-secondary" type="submit" name="seen" value="<?= gp_e($detail) ?>"<?= $h['seen'] ? ' disabled' : '' ?>><?= gp_e(gp_t($h['seen'] ? 'job_seen_already' : 'job_mark_seen')) ?></button>
+		<span class="gp-help"><?= gp_e(gp_t('job_seen_help')) ?></span>
 	</form>
-	<?= gp_msg('jobs-start') ?>
-	</div>
-</section>
-
-<section class="gp-card card" id="job-recent" aria-labelledby="job-recent-h">
-	<div class="card-header"><h2 class="gp-card-title card-title" id="job-recent-h">
-		<?= gp_e(gp_t('job_recent')) ?>
-		<span class="gp-card-sub"><?= gp_num(count($jobs)) ?></span>
-	</h2></div>
-	<div class="card-body">
-	<?php if (!$jobs): ?>
-		<p class="gp-help"><?= gp_e(gp_t('no_results')) ?></p>
-	<?php else: ?>
-	<div class="gp-rows">
-		<?php foreach ($jobs as $job):
-			$status = (string)($job['status'] ?? 'queued');
-			$badge = 'gp-badge-off';
-			if ($status === 'done') { $badge = 'gp-badge-on'; }
-			elseif ($status === 'failed') { $badge = 'gp-badge-bad'; }
-			elseif ($status === 'running') { $badge = 'gp-badge-warn'; }
-			$label = 'job_' . ($status === 'done' ? 'done' : $status); ?>
-		<div class="gp-row">
-			<div class="gp-row-head">
-				<span class="gp-badge <?= $badge ?> badge"><?= gp_e(gp_t($label)) ?></span>
-				<span><?= gp_job_name_html((string)($job['type'] ?? '')) ?></span>
-				<span class="gp-mono gp-ltr"><?= gp_e($job['id'] ?? '') ?></span>
-				<span class="gp-mono" style="margin-inline-start:auto">
-					<?= gp_e(gp_num_raw(date('m-d H:i:s', (int)($job['requested_at'] ?? 0)))) ?></span>
-			</div>
-			<div class="gp-row-meta">
-				<span><?= gp_e(gp_t('job_requested')) ?>: <?= gp_e($job['requested_by'] ?? '') ?></span>
-				<?php if (isset($job['duration'])): ?>
-				<span><?= gp_e(gp_t('job_duration')) ?>: <?= gp_num((float)$job['duration'], 1) ?>s</span>
-				<?php endif; ?>
-			</div>
-			<?php if (!empty($job['output'])): ?>
-			<div class="gp-detail">
-				<pre class="gp-mono gp-ltr" style="white-space:pre-wrap;margin:0"><?= gp_e($job['output']) ?></pre>
-			</div>
-			<?php endif; ?>
-		</div>
-		<?php endforeach; ?>
-	</div>
 	<?php endif; ?>
-	</div>
-</section>
+	<?= gp_msg('jobs-detail') ?>
+	<?php if ($runs): ?>
+	<h3 class="g-h3"><?= gp_e(gp_t('job_recent_runs')) ?></h3>
+	<div class="g-tw"><table class="g-t">
+		<thead><tr><th><?= gp_th_time('job_c_when', true) ?></th><th><?= gp_e(gp_t('job_c_state')) ?></th><th>exit</th><th><?= gp_e(gp_t('job_c_duration')) ?></th><th><?= gp_e(gp_t('job_c_error')) ?></th></tr></thead>
+		<tbody><?php foreach ($runs as $r): ?>
+		<tr><td class="gp-mono"><?= gp_e(gmdate('m-d H:i:s', (int)($r['end'] ?? 0))) ?></td><td><?= gp_e((string)($r['status'] ?? '')) ?></td><td class="gp-mono"><?= gp_e((string)($r['exit'] ?? '')) ?></td>
+			<td class="gp-mono"><?= gp_e((string)($r['duration'] ?? '')) ?> s</td><td class="gp-mono gp-ltr"><?= gp_e((string)($r['error'] ?? '')) ?></td></tr>
+		<?php endforeach; ?></tbody></table></div>
+	<?php endif; ?>
+	<p><a class="g-lnk" href="index.php?r=jobs" data-job-back>&larr; <?= gp_e(gp_t('job_back')) ?></a></p>
+	<?= gp_drawer_end() ?>
+<?php endif; ?>

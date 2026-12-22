@@ -81,10 +81,10 @@ const sideways = async (page, width, url) => {
 			const a = await apiGet(ctx);
 			check('the JSON search answers 503 {ok:false, error:"index"} while there is no index', a.status === 503 && a.j && a.j.ok === false && a.j.error === 'index' && /json/.test(a.type), a.status);
 			await page.goto(ROOT + '?r=jobs');
-			check('Health and tasks: the index card says "Not built yet"', await page.locator('#jobs-logindex[data-lx-card="missing"]').count() === 1);
+			check('Health and jobs: the index card says "Not built yet"', await page.locator('#jobs-logindex[data-lx-card="missing"]').count() === 1);
 			await shot(page, 'fallback-jobs');
 			const ow = await sideways(page, 360, '?r=jobs');
-			check('Health and tasks at 360 px, card "Not built yet" (the long file path wraps): no sideways scroll', ow <= 1, ow);
+			check('Health and jobs at 360 px, card "Not built yet" (the long file path wraps): no sideways scroll', ow <= 1, ow);
 			await ctx.close();
 			const anon = await browser.newContext();
 			const u = await apiGet(anon);
@@ -108,7 +108,7 @@ const sideways = async (page, width, url) => {
 			await submitFilter(page, 'ip', '198.51.100.66');
 			check('...a request of a day not indexed yet is not found by the search (empty state)', await page.locator('[data-lx="empty"]').count() === 1);
 			await page.goto(ROOT + '?r=jobs');
-			check('Health and tasks: the card shows index mode, the rows, the days and the PHP / SQLite of the web server',
+			check('Health and jobs: the card shows index mode, the rows, the days and the PHP / SQLite of the web server',
 				await page.locator('#jobs-logindex[data-lx-card="index"]').count() === 1 && /\d/.test(await page.locator('[data-lx="card-rows"]').textContent())
 				&& /SQLite \d/.test(await page.locator('#jobs-logindex').textContent()));
 			check('...older retained days missing: said so', await page.locator('[data-lx="card-missing"]').count() === 1);
@@ -342,8 +342,9 @@ const sideways = async (page, width, url) => {
 			check('...and Apply submits the form as a page: the filter in the address, its rows', /ip=203\.0\.113\.7/.test(np.url()) && (await ips(np)).length === EX.ip7);
 			await nojs.close();
 
-			// 11. Turn the index off (Health and tasks): the day view and its notice; on again: the search.
+			// 11. Turn the index off (Health and jobs): the day view and its notice; on again: the search.
 			await page.goto(ROOT + '?r=jobs');
+			await page.locator('#jobs-logindex details').evaluate((d) => { if (!d.open) { d.querySelector('summary').click(); } });      // folded while all is well
 			await Promise.all([page.waitForNavigation(), page.click('[data-lx="card-off-btn"]')]);
 			check('Turn the index off: the card says so', await page.locator('#jobs-logindex[data-lx-card="off"]').count() === 1 && await page.locator('[data-lx="card-on-btn"]').count() === 1);
 			await page.goto(ROOT + '?r=logs');
@@ -407,7 +408,7 @@ const sideways = async (page, width, url) => {
 			const a = await apiGet(ctx);
 			check('...the JSON search answers 503 error "index"', a.status === 503 && a.j && a.j.error === 'index');
 			await page.goto(ROOT + '?r=jobs');
-			check('...Health and tasks says the extension is missing', await page.locator('#jobs-logindex[data-lx-card="no_driver"]').count() === 1 && await page.locator('[data-lx="card-driver"]').count() === 1);
+			check('...Health and jobs says the extension is missing', await page.locator('#jobs-logindex[data-lx-card="no_driver"]').count() === 1 && await page.locator('[data-lx="card-driver"]').count() === 1);
 			await shot(page, 'nodriver-jobs');
 			await ctx.close();
 		}

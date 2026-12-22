@@ -5,7 +5,7 @@
 //
 // Three modes, set by the route (panel/index.php):
 //   search  $m (gp_lxs_page), $lx, $dates: the index answers, newest first, 100 rows a page;
-//   day     $filter, $rows, $meta, $dates, $size, $hide, $jump, $jump_on, $pipeline, $lx: one log file (the fallback, "Day view", Live);
+//   day     $filter, $rows, $meta, $dates, $size, $hide, $jump, $jump_on, $pipeline, $lx: one log file (the fallback, "Day view"). Live is views/live.php (r=live);
 //   one     $one, $row, $day, $ix, $raw, $list_url, $lx: one request on a page of its own (the link of a row, without JavaScript).
 //   groups  $groups (gp_groups), $lx.
 //
@@ -31,7 +31,6 @@ endif; ?>
 $f = $tr_mode === 'search' ? $m['filter'] : (is_array($filter ?? null) ? $filter : array());
 $groups = $groups ?? null;
 $view_is = $tr_mode === 'groups' ? 'groups' : 'requests';
-$live = $tr_mode === 'day' && !empty($live);
 $lxv = isset($lx) && is_array($lx) ? $lx : null;
 $f_noact = array_diff_key($f, array('act' => 1));
 
@@ -42,7 +41,7 @@ if (isset($f['act']) && empty($f['act']['not'])) {
 	foreach (array('in', 'checked', 'stopped') as $k) { $want = explode(',', gp_result_acts($k)); sort($want); if ($have === $want) { $actsel = $k; } }
 }
 $q_extra = $tr_mode === 'search' ? $m['q'] : array();
-if ($tr_mode === 'day') { $q_extra = array('n' => (int)$size, 'x' => !empty($hide) ? '1' : '0') + ($live ? array('live' => '1') : array()); }
+if ($tr_mode === 'day') { $q_extra = array('n' => (int)$size, 'x' => !empty($hide) ? '1' : '0'); }
 $seg_url = function ($key) use ($f_noact, $q_extra) {
 	return gp_logs_qs($f_noact, $q_extra + ($key === '' ? array() : array('act' => gp_result_acts($key))));
 };
@@ -82,21 +81,19 @@ if ($tr_mode === 'search') {
 	$list_back = gp_lxs_here($m);
 } else {
 	$here = !empty($jump_on) ? array('t' => (string)$jump) : array('pos' => (int)($meta['pos'] ?? 0), 'dir' => (($meta['dir'] ?? '') === 'fwd') ? 'fwd' : 'back');
-	if ($live) { $here = array(); }
 	$lq = function (array $extra) use ($f, $size, $hide) { return gp_logs_qs($f, array_merge(array('n' => (int)$size, 'x' => !empty($hide) ? '1' : '0'), $extra)); };
 	$chips = gp_log_filter_chips($f, 'logs', array(), ($dates && (string)($f['date'] ?? '') !== (string)$dates[0]) ? array('date' => array(gp_t('logs_date'), '=')) : array());
 	$export_url = $lq($here + array('export' => 'csv'));
-	$share_url = $lq($here + ($live ? array('live' => '1') : array()));
-	$list_back = gp_logs_qs($f, array('n' => (int)$size, 'x' => !empty($hide) ? '1' : '0') + ($live ? array('live' => '1') : array('pos' => (int)($meta['pos'] ?? 0), 'dir' => ($meta['dir'] ?? '') === 'fwd' ? 'fwd' : 'back')));
+	$share_url = $lq($here);
+	$list_back = gp_logs_qs($f, array('n' => (int)$size, 'x' => !empty($hide) ? '1' : '0', 'pos' => (int)($meta['pos'] ?? 0), 'dir' => ($meta['dir'] ?? '') === 'fwd' ? 'fwd' : 'back'));
 }
-// The Live button: on goes to today's newest page with the same filters; off back to the search with them.
-$live_url = $live ? gp_logs_qs(array_diff_key($f, array('date' => 1)))
-	: gp_logs_qs(array_diff_key($f, array('date' => 1)), array('live' => '1'));
-$live_src = $live ? $lq(array('live' => '1', 'frag' => 'list')) : '';
+// The Live button opens the Live view (r=live) with the same filters (a day or a time range is not a filter there).
+$live_q = gp_filter_qs(array_diff_key($f, array('date' => 1)));
+$live_url = 'index.php?' . http_build_query(array('r' => 'live') + $live_q);
 $find_value = is_string($_GET['find'] ?? null) ? substr($_GET['find'], 0, 200) : '';
 $n_filters = count($chips);
 ?>
-<section class="g-card g-list" data-tr="list"<?= $live ? ' data-live="1" data-live-src="' . gp_e($live_src) . '"' : '' ?>>
+<section class="g-card g-list" data-tr="list">
 	<div class="g-tools">
 		<?php $tr_head(); ?>
 		<div class="g-seg" role="group" aria-label="<?= gp_e(gp_t('tr_result')) ?>" data-tr="result">
@@ -109,7 +106,7 @@ $n_filters = count($chips);
 			<input class="g-inp" type="search" name="find" value="<?= gp_e($find_value) ?>" maxlength="200" placeholder="<?= gp_e(gp_t('tr_find_long')) ?>" data-short="<?= gp_e(gp_t('tr_find_short')) ?>" aria-label="<?= gp_e(gp_t('tr_find_ph')) ?>" autocomplete="off">
 		</form>
 		<div class="g-tools-end">
-			<a class="g-btn g-live" href="<?= gp_e($live_url) ?>" role="button" aria-pressed="<?= $live ? 'true' : 'false' ?>" data-tr="live"><i aria-hidden="true"></i><?= gp_e(gp_t('tr_live')) ?></a>
+			<?php if (gp_acl_allows($role ?? '', 'live', 'GET')): ?><a class="g-btn g-live" href="<?= gp_e($live_url) ?>" data-nav="live" data-tr="live"><i aria-hidden="true"></i><?= gp_e(gp_t('tr_live')) ?></a><?php endif; ?>
 			<button class="g-btn" type="button" data-tr="filters-open" aria-controls="tr-filters" aria-expanded="false" hidden><?= gp_icon('sliders-horizontal') ?><span class="g-btn-t"><?= gp_e(gp_t('tr_filters')) ?></span><?php if ($n_filters): ?> <span class="g-bd g-blu" data-fbar="n"><?= gp_e(gp_num($n_filters)) ?></span><?php endif; ?></button>
 			<a class="g-btn" href="<?= gp_e($export_url) ?>" data-logs="export" title="<?= gp_e(gp_t($tr_mode === 'search' ? 'lx_export_hint' : 'logs_export_hint')) ?>"><?= gp_icon('download') ?><span class="g-btn-t"><?= gp_e(gp_t('tr_export')) ?></span></a>
 		</div>
@@ -120,7 +117,6 @@ $n_filters = count($chips);
 		<form method="get" action="index.php" id="fbar-logs" autocomplete="off">
 			<input type="hidden" name="r" value="logs">
 			<input type="hidden" name="x" value="<?= ($tr_mode === 'search' ? $m['hide'] : !empty($hide)) ? '1' : '0' ?>">
-			<?php if ($live): ?><input type="hidden" name="live" value="1"><?php endif; ?>
 			<div class="g-fields">
 			<?php if ($tr_mode === 'search'):
 				$dmin = $dates ? gp_lxs_iso((string)$dates[count($dates) - 1]) . 'T00:00' : '';
@@ -162,7 +158,6 @@ $n_filters = count($chips);
 				<span class="g-factions-end">
 					<a class="g-lnk" href="<?= gp_e($share_url) ?>" data-logs="share" data-copy-link><?= gp_e(gp_t('logs_share')) ?></a>
 					<?php if ($tr_mode === 'search'): ?><a class="g-lnk" href="<?= gp_e($day_link) ?>" data-logs="lx-day" title="<?= gp_e(gp_t('lx_day_hint')) ?>"><?= gp_e(gp_t('lx_day_view')) ?></a><?php endif; ?>
-					<?php if (gp_acl_allows($role ?? '', 'live', 'GET')): ?><a class="g-lnk" href="index.php?r=live" data-nav="live"><?= gp_e(gp_t('tr_live_stats')) ?></a><?php endif; ?>
 					<?php if (gp_acl_allows($role ?? '', 'identity', 'GET')): ?><a class="g-lnk" href="index.php?r=identity" data-nav="identity"><?= gp_e(gp_t('id_title')) ?></a><?php endif; ?>
 					<?php if (gp_monitor_ctx()['select'] && !($tr_mode === 'search' ? $m['hide'] : !empty($hide))): ?>
 					<a class="g-lnk" data-tr="x-hide" href="<?= gp_e($tr_mode === 'search' ? gp_logs_qs($m['filter'], array_merge($m['q'], array('x' => '1'))) : $lq(array('x' => '1'))) ?>"><?= gp_e(gp_t('tr_x_hide')) ?></a>
@@ -196,7 +191,7 @@ $n_filters = count($chips);
 		<?php if (!$first_page): ?><p class="g-note" data-lx="older" role="status"><?= gp_e(gp_t('lx_page_older')) ?> <a href="<?= gp_e($m['url']) ?>" data-lx="newest"><?= gp_e(gp_t('lx_newest')) ?></a></p><?php endif; ?>
 		<div class="g-note g-bad" data-lx="error" role="alert" hidden><span data-lx="error-text"></span> <button type="button" class="g-btn g-s" data-lx="retry"><?= gp_e(gp_t('lx_retry')) ?></button></div>
 	<?php else:
-		if ($lxv !== null && !$live):
+		if ($lxv !== null):
 			if ($lxv['mode'] === 'index'): ?>
 		<p class="g-note" data-logs="lx-mode" data-lx-mode="day" role="status"><?= gp_e(gp_t('lx_day_note')) ?> <a href="<?= gp_e(gp_logs_qs(array_diff_key($f, array('date' => 1)))) ?>" data-logs="lx-all"><?= gp_e(gp_t('lx_day_back')) ?></a></p>
 			<?php else:
@@ -245,7 +240,6 @@ $n_filters = count($chips);
 	</div>
 	<div class="g-card-foot"><div data-lx="partial"><?= gp_lxs_partial_html($m) ?></div><div data-lx="more-wrap"><?= gp_lxs_more_html($m) ?></div></div>
 <?php else: ?>
-	<?php if ($live): ?><p class="sr-only" data-tr="live-note" role="status"><?= gp_e(gp_t('tr_live_note')) ?></p><?php else: ?>
 	<div class="g-status g-status-day">
 		<bdi class="g-ltr"><?= gp_e($meta['file']) ?></bdi> ·
 		<span><?= gp_e(gp_t('logs_scanned')) ?>: <?= gp_e(gp_latin((int)$meta['scanned_lines'])) ?></span> ·
@@ -254,7 +248,6 @@ $n_filters = count($chips);
 		· <span data-logs="range"><?= gp_e(sprintf(gp_t('logs_range'), gp_num((int)$meta['from']), gp_num((int)$meta['to']), gp_num($filtered ? $meta['filtered_total'] : $meta['total']))) ?></span>
 		<?php endif; ?>
 	</div>
-	<?php endif; ?>
 	<?php if (!$rows):
 		$skip_hits = isset($f['ip']) ? gp_log_skip_hits($f['ip'], $skip_ips) : array(); ?>
 	<div data-tr="list-body">
@@ -262,13 +255,12 @@ $n_filters = count($chips);
 		<div class="g-emp" data-logs="skip-hit"><p class="g-note g-warn" role="status"><?= gp_e(sprintf(gp_t('logs_skip_hit'), implode(', ', $skip_hits))) ?> <a href="index.php?r=settings#set-logs"><?= gp_e(gp_t('logs_skip_ips_where')) ?></a></p></div>
 		<?php else: ?>
 		<div class="g-emp" role="status"><?= gp_icon('inbox') ?><p><?= gp_e(gp_t('no_results')) ?></p>
-			<?php if (!empty($pipeline) && is_array($pipeline) && $pipeline['verdict'] !== 'ok'): ?><p><span class="g-bd g-bad"><?= gp_e(gp_t('pipe_' . $pipeline['verdict'])) ?></span></p><?php endif; ?></div>
+			<?php if (!empty($pipeline) && is_array($pipeline) && $pipeline['verdict'] !== 'ok'): ?><p class="g-note g-warn" role="alert"><?= gp_icon('triangle-alert') ?><span><?= gp_e(gp_t('pipe_' . $pipeline['verdict'])) ?></span></p><?php endif; ?></div>
 		<?php endif; ?>
 	</div>
 	<?php else: ?>
 	<div data-tr="list-body"><?= gp_lxs_rows_html($rows, array('mode' => 'day', 'wrap' => true, 'f' => $f, 'back' => $list_back)) ?></div>
 	<?php endif; ?>
-	<?php if (!$live): ?>
 	<nav class="g-card-foot g-pager" aria-label="<?= gp_e(gp_t('logs_pager_bottom')) ?>" data-logs="nav-bottom">
 		<a class="g-btn g-s" data-logs="first" href="<?= gp_e($lq(array('first' => 1))) ?>"><?= gp_e(gp_t('logs_first')) ?></a>
 		<?php if ($meta['older_pos'] !== null): ?><a class="g-btn g-s" data-logs="older" rel="next" href="<?= gp_e($lq(array('pos' => (int)$meta['older_pos'], 'dir' => 'back'))) ?>"><?= gp_icon('chevron-left') ?><?= gp_e(gp_t('logs_older')) ?></a>
@@ -277,7 +269,6 @@ $n_filters = count($chips);
 		<?php else: ?><span class="g-btn g-s g-off" aria-disabled="true"><?= gp_e(gp_t('logs_newer')) ?><?= gp_icon('chevron-right') ?></span><?php endif; ?>
 		<a class="g-btn g-s" data-logs="last" href="<?= gp_e($lq(array())) ?>"><?= gp_e(gp_t('logs_last')) ?></a>
 	</nav>
-	<?php endif; ?>
 <?php endif; ?>
 </section>
 
@@ -285,7 +276,7 @@ $n_filters = count($chips);
 <aside class="g-dw" id="g-dw" role="dialog" aria-modal="true" aria-labelledby="g-dw-title" data-logs="detail" data-l-loading="<?= gp_e(gp_t('logs_detail_loading')) ?>" data-l-error="<?= gp_e(gp_t('logs_detail_error')) ?>" hidden></aside>
 
 <script>
-// Traffic: the request panel beside the list, the filters button, Live, and (on the index) Apply / Load more without a page load.
+// Traffic: the request panel beside the list, the filters button, and (on the index) Apply / Load more without a page load.
 // Without this script a row is a link to the request's own page, the filters are a plain GET form and Load more is a link.
 (function () {
 	var list = document.querySelector('[data-tr="list"]'), dw = document.getElementById('g-dw'), scrim = document.querySelector('[data-tr="scrim"]');
@@ -377,19 +368,6 @@ $n_filters = count($chips);
 			if (e.key !== 'Escape' || e.defaultPrevented || !filters.open) { return; }
 			e.preventDefault(); filters.open = false; fbtn.focus();
 		});
-	}
-
-	// Live: the newest page of today, read again every few seconds. It waits while the tab is hidden, a request panel is open or text is
-	// selected, and stops with a note when the session ended.
-	if (list.getAttribute('data-live') === '1') {
-		var busy = false, opened = Date.now();
-		window.setInterval(function () {
-			var body = list.querySelector('[data-tr="list-body"]');
-			if (body && body.querySelector('.g-msgrow') && Date.now() - opened < 30000) { return; }      // an action's message stays readable
-			if (busy || !body || document.hidden || !dw.hidden || (window.getSelection && String(window.getSelection())) || body.matches(':hover')) { return; }
-			busy = true;
-			get(list.getAttribute('data-live-src')).then(function (r) { busy = false; if (r.ok && !dw.hidden) { return; } if (r.ok) { body.innerHTML = r.t; } }).catch(function () { busy = false; });
-		}, 5000);
 	}
 
 	// The index search without a page load (2026.12.18): Apply and Load more fetch ?api=search (JSON); the rows come rendered and escaped by

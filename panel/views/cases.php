@@ -131,7 +131,7 @@ if (isset($lx) && is_array($lx)) {
 				sprintf(gp_t('case_ev_checked'), gp_num($d['checked'])),
 				sprintf(gp_t('case_ev_blocked'), gp_num($d['stopped'])))); ?>
 		</div>
-		<?php if ($notes = gp_case_group_notes($d)): ?>
+		<?php if ($notes = gp_case_group_notes($d, isset($lx) && is_array($lx) ? gp_case_group_refs($lx, $d) : null)): ?>
 		<div class="g-ev g-warn g-ev-note" data-case-notes><h3><?= gp_icon('info') ?><?= gp_e(gp_t('case_note_h')) ?></h3>
 			<ul><?php foreach ($notes as $l): ?><li><?= gp_e($l) ?></li><?php endforeach; ?></ul></div>
 		<?php endif; ?>
@@ -139,15 +139,27 @@ if (isset($lx) && is_array($lx)) {
 	<?php $rows_table(isset($lx) && is_array($lx) ? gp_case_group_rows($lx, $d, 2) : array());
 		break;
 	case 'ready':
-		$name = (string)($d['item']['name'] ?? ($d['item']['id'] ?? '')); ?>
-		<h2 class="g-h"><?= gp_e(sprintf(gp_t($d['of'] === 'lists' ? 'case_h_ready_list' : 'case_h_ready_rule'), $name)) ?></h2>
-		<div class="g-evs">
-			<?php $box('ok', 'check', gp_t('case_ev_safe'), array(
-				sprintf(gp_t('case_ev_would'), gp_num((int)($d['hits']['d7'] ?? 0))),
-				(float)($d['hits']['tok'] ?? 0) <= 0 ? gp_t('case_ev_nocookie') : sprintf(gp_t('case_ev_somecookie'), gp_num((float)$d['hits']['tok'], 1))));
-			$app = $d['of'] === 'rules' ? gp_case_rule_inapp((array)$d['item']) : '';
-			$box('warn', 'triangle-alert', gp_t('case_ev_changes'), array($app !== '' ? sprintf(gp_t('case_note_app'), $app) : '', gp_t('case_ev_atonce'), gp_t('case_ev_undo'))); ?>
+		$name = (string)($d['item']['name'] ?? ($d['item']['id'] ?? ''));
+		$state = (string)($d['state'] ?? 'unknown');
+		$of = $d['of'] === 'lists' ? 'list' : 'rule';
+		$lines = $d['lines']; ?>
+		<h2 class="g-h"><?= gp_e(sprintf(gp_t('case_h_' . ($state === 'unknown' ? 'unsure' : $state) . '_' . $of), $name)) ?></h2>
+		<div class="g-evs" data-case-state="<?= gp_e($state) ?>">
+			<?php $box($state === 'ready' ? 'bad' : '', 'bot', gp_t('case_ev_bot'), $lines['bot'] ?: array(gp_t('case_ev_nobot')));
+			$box($lines['people'] ? 'ok' : '', 'user-check', gp_t('case_ev_people'), $lines['people'] ?: array(gp_t('case_ev_nopeople'))); ?>
 		</div>
+		<?php if ($state !== 'ready' && $lines['unknown']): ?>
+		<div class="g-ev g-warn g-ev-note" data-case-unknown><h3><?= gp_icon('info') ?><?= gp_e(gp_t('case_ev_unknown')) ?></h3>
+			<ul><?php foreach ($lines['unknown'] as $l): ?><li><?= gp_e($l) ?></li><?php endforeach; ?></ul>
+			<p><?= gp_e(gp_t('ready_learn')) ?></p></div>
+		<?php endif; ?>
+		<?php if ($lines['facts']): ?>
+		<div class="g-ev g-ev-note" data-case-facts><h3><?= gp_icon('activity') ?><?= gp_e(gp_t('case_ev_seen')) ?></h3>
+			<ul><?php foreach ($lines['facts'] as $l): ?><li><?= gp_e($l) ?></li><?php endforeach; ?></ul></div>
+		<?php endif; ?>
+		<?php $app = $d['of'] === 'rules' ? gp_case_rule_inapp((array)$d['item']) : ''; ?>
+		<div class="g-ev g-ev-note"><h3><?= gp_icon('triangle-alert') ?><?= gp_e(gp_t('case_ev_changes')) ?></h3>
+			<ul><?php foreach (array_filter(array($app !== '' ? sprintf(gp_t('case_note_app'), $app) : '', gp_t('case_ev_atonce'), gp_t('case_ev_undo')), 'strlen') as $l): ?><li><?= gp_e($l) ?></li><?php endforeach; ?></ul></div>
 	</div>
 	<?php break;
 	case 'captcha': ?>

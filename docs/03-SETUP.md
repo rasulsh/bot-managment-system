@@ -272,7 +272,7 @@ runs the jobs, and in the web server's PHP for the panel to read it; cPanel and 
 (`php -m | grep -i sqlite`). Without one, the Request log keeps searching one day at a time and says why. The first runs index today and
 yesterday. To index the older retained days once, after the install or the update:
 
-* in the panel: *System -> Health and tasks*, card **Request log search index**, **Build for all retained days** (it runs in the
+* in the panel: *System -> Health and jobs*, card **Request log search index**, **Build for all retained days** (it runs in the
   background, 50 seconds each minute; the card shows the progress), or
 * over SSH, as the user that owns the install, from the install directory (not split into minutes, same limits; Ctrl-C is safe,
   the next run goes on; `--max-rows-per-second=N` changes the limit, 0 lifts it; started while the worker's run holds the index it

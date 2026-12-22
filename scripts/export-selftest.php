@@ -73,7 +73,7 @@ file_put_contents($dir . '/data/users.json', json_encode(array('v' => 1, 'users'
 	'op' => array('username' => 'op', 'role' => 'operator', 'password_hash' => $OP_HASH, 'enabled' => true, 'created_at' => $now - 86400, 'created_by' => 'admin')))));
 
 foreach (array('config_io', 'auth', 'acl', 'demo', 'data', 'jobs', 'update', 'replay', 'filters', 'savedfilters', 'ui', 'reasons', 'overrides', 'labels', 'uarule', 'live', 'flags',
-	'logpage', 'dash', 'health', 'geo', 'rules', 'iplists', 'feeds', 'staff', 'export') as $f) { require_once $ROOT . '/panel/' . $f . '.php'; }
+	'logpage', 'logindex', 'logsearch', 'dash', 'health', 'geo', 'rules', 'iplists', 'feeds', 'staff', 'export') as $f) { require_once $ROOT . '/panel/' . $f . '.php'; }
 $GP_LANG = require $ROOT . '/panel/lang.php';
 function gp_t($key) { global $GP_LANG; return isset($GP_LANG[$key]) ? $GP_LANG[$key] : $key; }
 
@@ -317,7 +317,8 @@ t_ok('reports: headline, biggest bots, networks, funnel, top lists, reasons, rul
 	$r['headline']['kpi']['requests']['value'] === 2400 && $r['headline']['kpi']['requests']['change'] === '+20 %' && $r['biggest_bots']['bots'][0]['bot'] === 'curl'
 	&& $r['where_requests_come_from']['networks'][0]['people'] > 0 && $r['funnel']['browser_check']['solve_rate_pct'] === 75.0
 	&& count($r['top_lists']['user_agents']) === 3 && $r['score_reasons']['reasons'][0]['code'] === 'UA_SCRIPT' && $r['rules_by_hits']['rules'][0]['name'] === 'Scripts'
-	&& $r['ready_to_switch_on']['items'][0]['id'] === 'r1exp01' && $r['ready_to_switch_on']['items'][0]['verdict'] === 'ready'
+	&& $r['ready_to_switch_on']['items'][0]['id'] === 'r1exp01' && $r['ready_to_switch_on']['items'][0]['verdict'] === 'unknown'
+	&& $r['ready_to_switch_on']['items'][0]['not_known'] === array(gp_t('ready_u_index'))
 	&& $r['score_distribution']['score']['60+'] === 80 && $r['signal_coverage']['signals']['rep']['pct'] === 40.0
 	&& $r['unverified_addresses']['count'] === 3 && $r['monitoring_exclusions']['hidden_requests'] === 40);
 $md_ = $m['models'];

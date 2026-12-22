@@ -3,10 +3,10 @@
 Source of truth: [`DIRECTION.md`](DIRECTION.md), then [`BRIEF.md`](BRIEF.md) and [`AUDIT.md`](AUDIT.md). The look and its parts are described in
 [`../design-system.md`](../design-system.md).
 
-## State (2026.12.22, Phase 2)
+## State (2026.12.23, Phase 3 part 1)
 
-Built: the new shell, Overview, Traffic (requests past and live, Groups, one request beside the list), Cases, Visitor and Rules. The look was
-approved after the first checkpoint (shell, Overview, Traffic). Not started: the other pages (Phase 3).
+Built: the new shell, Overview, Traffic (requests past and live, Groups, one request beside the list), Cases, Visitor, Rules, IP lists,
+Decisions and the Health and jobs pages. Not started (Phase 3 part 2): Learning, Settings, Users, sign-in and the demo view.
 
 ## Page map
 
@@ -16,16 +16,16 @@ No route, query parameter, POST field or action, config key, file format or cron
 |---|---|---|
 | Overview | `dashboard` | new |
 | Cases | `dashboard&view=cases` | new |
-| Traffic | `logs`, `live`, `identity` | `logs` and `identity` (the visitor view, under Traffic) new; `live` not converted |
+| Traffic | `logs`, `live`, `identity` | new: `live` is the Live view of Traffic (statistics, watch list, fixed window) |
 | Rules | `rules` | new: a compact table with On / Test / Off, the editor in a drawer |
-| IP lists, Decisions | `iplists`, `overrides` | not converted |
+| IP lists, Decisions | `iplists`, `overrides` | new: one page each; editors and entries open in a drawer |
 | Learning | `models`, `replay`, `labels` | not converted |
-| Health and jobs | `jobs`, `geo`, `update`, `audit`, `export` | not converted |
+| Health and jobs | `jobs`, `geo`, `update`, `audit`, `export` | new: tabs under the top bar; a job opens in a drawer |
 | Settings | `settings`, `config_file` | not converted |
 | Users | `users`, `account` | not converted |
 
 New read-only GET parameters (to be listed in the pull request): `r=dashboard&view=details` (the previous dashboard), `r=dashboard&span=7d`,
-`r=logs&view=groups`, `r=logs&live=1`, `r=logs&live=1&frag=list` (the rows alone, for the page's script), `r=logs&find=` (the top bar's search),
+`r=logs&view=groups`, `r=logs&find=` (the top bar's search),
 `r=dashboard&view=cases` (with `case=<id>` and `tab=decided`), `r=rules&show=off`.
 
 New POST actions (all with the CSRF token, roles as `panel/acl.php` already sets them for the route; nothing existing changed):
@@ -36,6 +36,10 @@ New POST actions (all with the CSRF token, roles as `panel/acl.php` already sets
 | `dashboard` | `case_undo=<id>` | puts back what that decision changed |
 | `overrides` | `override=undo`, `identity`, `kind`, `prev_kind`, `prev_ttl` | the Undo of a temporary decision (administrator, as every decision) |
 | `rules` | `do=state`, `id`, `state=on\|test\|off`, `mode`, `ack` | On / Test / Off from the table; `mode` and `ack=1` are its Undo |
+
+Phase 3 part 1 adds no route and no query parameter. `r=logs&live=1` now redirects to `r=live` with the same filters, and the
+`frag=list` fragment added in Phase 2 is gone. New POST field: the never-check form on IP lists posts to `r=settings` with `save_never=1` and
+`from=iplists` (administrator, as every settings save); it saves those two settings only and returns to IP lists.
 
 New audit event: `override_undo`. A case decision writes the same events as the same change made on the Rules, IP lists or Decisions page.
 
@@ -49,10 +53,11 @@ New audit event: `override_undo`. A case decision writes the same events as the 
 | DSH-37 (ready to switch on) | a case on Overview; the table at `view=details` | Cases and Rules |
 | **DSH-06, 08..19, 23, 25..29, 31..36, 38, 43..55 have no place in the direction's menu** | `view=details` | proposal below |
 | FLT, LOG (filters, Request log) | Traffic | Traffic |
-| LIV (Live traffic) | the Live button in Traffic; `r=live` for statistics, watch list, fixed window, per-second chart | Traffic (merge after approval) |
+| LIV (Live traffic) | the Live view of Traffic (`r=live`) | same |
 | VIS (visitor) | visitor view under Traffic | same |
 | RUL | Rules | same |
-| IPL, DEC, GEO, LRN, SET, CFG, SYS, USR | not converted | the entry of the same name |
+| IPL, DEC, GEO, SYS | IP lists, Decisions, Health and jobs | same |
+| LRN, SET, CFG, USR | not converted | the entry of the same name |
 
 **Homes of the items without a place in the direction's menu** (agreed by the owner): funnel, signal coverage, score and status charts and the
 control group to *Learning*; **"rules by hits" to *Rules*** (the table's 24 h and 7 days columns are that list, sorted by matches under *More
@@ -80,9 +85,7 @@ temporary decision taken in the request panel or on the visitor view).
 
 The numbers are constants in `panel/insights.php` (`GP_WRONG_MIN`, `GP_WRONG_MAX_SCORE`).
 
-**Looks like a scraper**: see the next section. **Ready to switch on**: a rule or block list in test mode that matched at least 20 times in
-7 days with under 5% of those holding a valid cookie. When what it matched is mostly an in-app browser, *Keep testing* is the first choice.
-**CAPTCHA never solved**: at least 20 shown in 24 hours and none solved. Plus the health alerts.
+**Looks like a scraper**: see the next section. **Ready to switch on**: see below. **CAPTCHA never solved**: at least 20 shown in 24 hours and none solved. Plus the health alerts.
 
 ## The scraper rule
 
@@ -126,6 +129,27 @@ every visitor to a different product. That is why a case only proposes:
   checkout, requests with a valid cookie, addresses that arrived with an ad or campaign tag (from 10% of the addresses). The search index
   holds no referrer, so where visitors came from is not known beyond such tags.
 
+## Ready to switch on (2026.12.23)
+
+A rule or block list in test mode is judged on the 7 days of the search index (`panel/ready.php`), and the case, Rules, `view=details` and
+the export show the same answer.
+
+| Answer | When | Offered first |
+|---|---|---|
+| Ready | at least 20 matches; automation is shown; nothing speaks for people | Switch it on |
+| May stop people | 5 % or more of the matches had passed the check, or a visitor with a score under 30 opened the basket or checkout | Keep testing |
+| Not known | no sign either way, or no search index | Keep testing |
+| Too few | under 20 matches | Keep testing |
+
+**Automation is shown** when the browser check was shown to at least 10 of the visitors it matched, they are at least 80% of them and under
+5% passed; or when at least 80% of its scored requests are at 30 or more. A visitor without a cookie who was never asked for one (the check
+off or in test mode) counts for nothing: that is true of every real visitor too.
+
+**Search visitors.** Sixty people from a search engine with one product page each look like a scraper to the group rule: many addresses, one
+browser, pages not opened before. No signal in the data separates them for certain (the referrer and every header are written by the
+sender), so the case says that and shows how many of the newest requests claim a search engine; its rule starts in test mode, and nothing
+above calls it ready without evidence.
+
 ## Visitor
 
 *What speaks for what* and *What stopped them* stand above everything else, over the requests listed: the signs of the request panel counted,
@@ -148,7 +172,7 @@ When the last 24 hours hold at least 100 requests and under 1% of them are produ
 - The top bar's search finds an address, network, device, path, browser, rule and IP list. **It does not find a setting yet** (with Settings).
 - The sidebar's case count is the one Overview or Cases last worked out (at most an hour old; other pages never pay for it).
 - The product and category first parts have no control in the panel yet (with Settings).
-- *Live statistics and watch list* (`r=live`) and the pages of Phase 3 keep the old look inside the new shell.
+- Learning, Settings, Users and sign-in keep the old look inside the new shell until Phase 3 part 2; `panel/assets/metis/` stays until then.
 
 ## What moved, or takes one step more, on the converted pages
 
@@ -169,6 +193,21 @@ Nothing was removed; these are no longer where they were, for the owner to judge
 | Visitor view: quick buttons, *Custom...* and the longer form | One action block as in the request panel, with a custom number of minutes |
 | Rules: one card per rule with its buttons | A table row; Move up / down, Duplicate and Delete are in the editor drawer |
 | Rules: test box, precedence, starter rules, sort and filters | Folded below the table and under *More filters* |
+| IP lists: six tabs | One page with three tabs (lists, feeds, never-check list); without JavaScript all three are on the page. "Which list wins?" and the compile status folded |
+| IP lists: Entries button, mode and enable buttons in the row menu | The entry count opens the entries; On / Test / Off in the row |
+| Never-check list on Settings only | Also on IP lists |
+| Decisions: the time controls in every row | Under *Change time* |
+| Decisions: *Look up a visitor* and *Remove* buttons | The row opens the visitor; both are also in the row's menu |
+| Decisions: filters under the list | *Search and filter*, above the list |
+| Change history: event codes, old and new values in the row | Words in the row; code, address and exact values behind it |
+| Live: a *Details* button in every row; a scrolling box; *Top right now* below it | The row opens the request (its time is the keyboard control); the page scrolls; *Top right now* above |
+| Jobs: the internal job name in every row and button | In the job's panel |
+| GeoIP: three tabs, long help texts | One page; help folded |
+| Job details, cron lines, web server PHP, permissions | A drawer for a job; folded sections, opened when something is wrong |
+| Change history: filter bar | Folded under *More filters*, open while a filter is set |
+| Live: several reasons and their codes in a row | One reason and "+N"; codes in the drawer |
+| Live: the watch list in the View settings menu | A bar on the page |
+| Traffic: the 5-second *Live* mode of the request list | The Live button opens the Live view |
 
 The Overview chart stops at the last full hour, the line of the day before too.
 

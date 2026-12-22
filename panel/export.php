@@ -354,6 +354,18 @@ function gp_export_ready_numbers(array $h) {
 		'devices_7d' => (int)($h['devs'] ?? 0), 'valid_token_pct' => (float)($h['tok'] ?? 0));
 }
 
+// Whether it is safe to switch a test-mode rule or list on, as the panel's cases judge it (panel/ready.php), with what that rests on.
+function gp_export_verdict(array $h, $list_type, $ev) {
+	$l = gp_ready_lines($h, $list_type, $ev);
+	$out = array('verdict' => $l['code'], 'verdict_text' => $l['label'], 'speaks_for_bot' => $l['bot'], 'speaks_for_people' => $l['people'], 'not_known' => $l['unknown']);
+	if ($ev !== null && $l['code'] !== 'allow') {
+		$out['matched_7d'] = array('requests' => $ev['n'], 'visitors' => $ev['visitors'], 'addresses' => $ev['ips'], 'browser_check' => $ev['check'],
+			'visitors_shown_the_check' => $ev['asked'], 'visitors_with_a_passed_check' => $ev['passed'], 'visitors_at_basket_or_checkout' => $ev['shoppers'],
+			'highest_score' => $ev['score'], 'requests_scored_30_or_more' => $ev['hi'], 'requests_scored' => $ev['scored']);
+	}
+	return $out;
+}
+
 // The IP lists: name, type, mode, status, entry count, hits, last hit; the entries themselves for a list of at most 200.
 function gp_export_iplists(array $snap) {
 	$st = gp_iplists_state();
@@ -619,17 +631,16 @@ function gp_export_reports(array $snap, $window, $now, array $cfg, array $rules,
 	// Ready to switch on: the rules and IP lists in Test mode, with what says whether enforcing them is safe.
 	$rd = isset($dash['readiness']) && is_array($dash['readiness']) ? $dash['readiness'] : array('rules' => array(), 'lists' => array());
 	$ready = array();
+	$ev_all = gp_ready_evidence(gp_lx_state());
 	foreach ($rules as $r) {
 		if (empty($r['enabled']) || ($r['mode'] ?? '') !== 'monitor') { continue; }
 		$h = isset($rd['rules'][$r['id']]) && is_array($rd['rules'][$r['id']]) ? $rd['rules'][$r['id']] : array();
-		$hint = gp_dash_ready_hint($h);
-		$ready[] = array('kind' => 'rule', 'id' => $r['id'], 'name' => $r['name'] !== '' ? $r['name'] : $r['id']) + gp_export_ready_numbers($h) + array('verdict' => $hint[0], 'verdict_text' => gp_t($hint[1]));
+		$ready[] = array('kind' => 'rule', 'id' => $r['id'], 'name' => $r['name'] !== '' ? $r['name'] : $r['id']) + gp_export_ready_numbers($h) + gp_export_verdict($h, '', gp_ready_of($ev_all, 'rules', $r));
 	}
 	foreach ($lists as $l) {
 		if (empty($l['enabled']) || ($l['mode'] ?? '') !== 'monitor') { continue; }
 		$h = isset($rd['lists'][$l['type'] . ':' . $l['id']]) && is_array($rd['lists'][$l['type'] . ':' . $l['id']]) ? $rd['lists'][$l['type'] . ':' . $l['id']] : array();
-		$hint = gp_dash_ready_hint($h, $l['type']);
-		$ready[] = array('kind' => $l['type'] . ' list', 'id' => $l['id'], 'name' => $l['name'] !== '' ? $l['name'] : $l['id']) + gp_export_ready_numbers($h) + array('verdict' => $hint[0], 'verdict_text' => gp_t($hint[1]));
+		$ready[] = array('kind' => $l['type'] . ' list', 'id' => $l['id'], 'name' => $l['name'] !== '' ? $l['name'] : $l['id']) + gp_export_ready_numbers($h) + gp_export_verdict($h, $l['type'], gp_ready_of($ev_all, 'lists', $l));
 	}
 	usort($ready, function ($a, $b) { return $b['hits_7d'] <=> $a['hits_7d']; });
 	$out['ready_to_switch_on'] = array('window' => '7d', 'items' => $ready);

@@ -254,5 +254,104 @@ $keys = array_column($others, 'key'); sort($keys);
 t_ok('a visitor: limits, the browser check, a deleted list (no link) and a temporary decision are each named', $keys === array('check', 'decision', 'limit:day', 'limit:minute', 'list:gone')
 	&& $others[array_search('list:gone', array_column($others, 'key'), true)]['href'] === '');
 
+// ------------------------------------------------------------------ "Ready to switch on" needs evidence (2026.12.23)
+// The reported case: 60 visitors from Google search, Chrome on one mobile network, one product page each, no cookie. The scraper case is
+// opened, the default (a CAPTCHA rule in test mode) is taken, and 40 more such visitors arrive. $mode: what the browser check did to
+// those 40: 'off' (not shown: test mode), 'pass' (shown, and they passed), 'fail' (shown, nobody passed).
+function search_scenario($name, $mode, array $extra = array()) {
+	global $dir, $REDIS_PORT, $ROOT, $CHROME, $PRODUCT, $NOW;
+	@mkdir($dir . '/logs-' . $name);
+	cfg_write($dir . '/cfg-' . $name . '.php', $dir . '/logs-' . $name, $dir . '/data', $REDIS_PORT, $ROOT);
+	putenv('GV_CONFIG=' . $dir . '/cfg-' . $name . '.php');
+	putenv('GV_LOGINDEX_DB=' . $dir . '/data/logindex-' . $name . '.sqlite');
+	putenv('GV_RULES=' . $dir . '/data/rules-' . $name . '.json');
+	$visit = function ($i, $ago, array $f = array()) use ($CHROME, $PRODUCT) {
+		return row($ago, $f + array('ip' => '5.' . (100 + intdiv($i, 200)) . '.' . ($i % 200) . '.9', 'ua' => $CHROME, 'asn' => 197207, 'sc' => 0, 'esc' => 0,
+			'p' => $PRODUCT . '-s' . $i, 'ref' => 'www.google.com'));
+	};
+	$rows = array();
+	for ($i = 0; $i < 60; $i++) { $rows[] = $visit($i, 7000 - $i); }
+	write_days($dir . '/logs-' . $name, $rows);
+	gp_lx_run(array('budget' => 0));
+	$lx = gp_lx_state(true);
+	$g = gp_groups_compute($lx);
+	$cases = gp_cases(array('groups' => $g['groups'], 'role' => 'admin'));
+	$group = null;
+	foreach ($cases as $c) { if ($c['kind'] === 'group') { $group = $c; } }
+	if ($group === null) { return null; }
+	$default = array_keys(gp_case_choices($group, 'admin'))[0];
+	gp_case_decide($group, $default, 'admin', 'admin', '127.0.0.1');
+	$rule = gp_rules_state()['rules'][0];
+	$sh = array('SH_RULE:' . $rule['id']);
+	for ($i = 60; $i < 100; $i++) {
+		if ($mode === 'off') { $rows[] = $visit($i, 3000 - $i, array('act' => 'challenge', 'sh' => 1, 'rs' => $sh)); continue; }
+		$rows[] = $visit($i, 3000 - $i, array('act' => 'challenge', 'sh' => 0, 'rs' => $sh));
+		if ($mode === 'pass') { $rows[] = $visit($i, 2990 - $i, array('act' => 'allow', 'tok' => 'v', 'dev' => 'd' . $i, 'rs' => $sh)); }
+	}
+	foreach ($extra as $f) { $rows[] = row(2000, $f + array('rs' => $sh, 'ua' => $CHROME, 'asn' => 197207, 'act' => 'allow', 'sh' => 1)); }
+	write_days($dir . '/logs-' . $name, $rows);
+	gp_lx_run(array('budget' => 0));
+	$lx = gp_lx_state(true);
+	// The numbers of the snapshot (analyzer/snapshot.py: readiness): matches, and the share that had passed the check.
+	$d7 = 0; $tok = 0;
+	foreach ($rows as $r) { if (in_array($sh[0], $r['rs'], true)) { $d7++; $tok += $r['tok'] === 'v' ? 1 : 0; } }
+	$hits = array('h24' => $d7, 'd7' => $d7, 'ips' => 40, 'devs' => 0, 'tok' => round(100 * $tok / $d7, 1));
+	$ev = gp_ready_compute($lx);
+	$cs = gp_cases(array('snapshot' => array('dash' => array('readiness' => array('rules' => array($rule['id'] => $hits), 'lists' => array()))),
+		'ready' => $ev, 'rules' => array($rule), 'role' => 'admin'));
+	$case = null;
+	foreach ($cs as $c) { if ($c['kind'] === 'ready') { $case = $c; } }
+	return array('lx' => $lx, 'rule' => $rule, 'hits' => $hits, 'ev' => gp_ready_of($ev, 'rules', $rule), 'case' => $case, 'group' => $group, 'default' => $default);
+}
+function first_choice($case) { return $case === null ? '' : array_keys(gp_case_choices($case, 'admin'))[0]; }
+function said(array $lines, $part) { return (bool)preg_grep('/' . preg_quote($part, '/') . '/', $lines); }
+
+$off = search_scenario('off', 'off');
+t_ok('search visitors with one page each still open the scraper case (no reliable signal tells them apart)', $off !== null && $off['default'] === 'captcha');
+$notes = gp_case_group_notes($off['group']['data'], array('n' => 50, 'search' => 50));
+t_ok('... and the case says so, with how many name a search engine', in_array(gp_t('case_note_search'), $notes, true) && said($notes, '50 of the newest 50'));
+putenv('GV_CONFIG=' . $dir . '/cfg-off.php'); putenv('GV_LOGINDEX_DB=' . $dir . '/data/logindex-off.sqlite'); $lx_off = gp_lx_state(true);
+$refs = gp_case_group_refs($lx_off, $off['group']['data']);
+t_ok('the search referrers are read from the original log lines', $refs !== null && $refs['n'] === 50 && $refs['search'] === 50);
+t_ok('a search engine host, and only that', gp_case_search_host('www.google.com') && gp_case_search_host('google.de') && gp_case_search_host('search.yahoo.com')
+	&& !gp_case_search_host('google.example.com') && !gp_case_search_host('notgoogle.com') && !gp_case_search_host(''));
+
+t_ok('browser check off: 40 matches without a cookie are NOT "ready to switch on"', $off['hits']['tok'] == 0 && gp_dash_ready_hint($off['hits'], '', $off['ev'])[0] === 'unknown');
+t_ok('... the case is "not known", says the check was never shown, and "Keep testing" is the default', $off['case'] !== null && $off['case']['data']['state'] === 'unknown'
+	&& $off['case']['title'] === gp_t('case_unsure_t') && first_choice($off['case']) === 'wait' && in_array(gp_t('ready_u_nocheck'), $off['case']['data']['lines']['unknown'], true));
+$f = $off['case']['data']['lines']['facts'];
+t_ok('... and shows the four things to know: requests per address, the check, basket and checkout, scores', count($f) === 4 && said($f, '1.0 per address')
+	&& said($f, 'not shown') && said($f, gp_t('ready_f_shop_none')) && said($f, 'up to 0 of 100'));
+t_ok('without the search index nothing is called ready', gp_dash_ready_hint($off['hits'], '', null)[0] === 'unknown' && gp_ready_of(null, 'rules', $off['rule']) === null);
+$sel = $off['case']['id']; $tab = 'open'; $done = array(); $role = 'admin'; $cases = array($off['case']); $lx = null;
+ob_start(); require $ROOT . '/panel/views/cases.php'; $page = ob_get_clean();
+t_ok('the case page: "not known", the evidence for and against, "Keep testing" ticked', strpos($page, 'data-case-state="unknown"') !== false && strpos($page, 'data-case-unknown') !== false
+	&& strpos($page, 'data-case-facts') !== false && strpos($page, 'name="choice" value="wait" checked') !== false && strpos($page, gp_t('case_h_ready_rule')) === false);
+
+$pass = search_scenario('pass', 'pass');
+t_ok('browser check on, the visitors pass it: "review", never ready', $pass !== null && gp_dash_ready_hint($pass['hits'], '', $pass['ev'])[0] === 'review' && $pass['ev']['check'] !== 'no' && $pass['ev']['passed'] === 40);
+t_ok('... a rule made from a group case still gets its follow-up: a warning, "Keep testing" first', $pass['case'] !== null && $pass['case']['data']['state'] === 'review' && first_choice($pass['case']) === 'wait');
+
+$fail = search_scenario('fail', 'fail');
+t_ok('browser check on and shown to them, nobody passes: ready, "Switch it on" first', $fail !== null && $fail['ev']['check'] === 'yes' && $fail['ev']['asked'] === 40 && $fail['ev']['passed'] === 0
+	&& $fail['case'] !== null && $fail['case']['data']['state'] === 'ready' && first_choice($fail['case']) === 'enforce' && said($fail['case']['data']['lines']['bot'], 'none passed'));
+
+$shop = search_scenario('shop', 'fail', array(array('ip' => '5.200.1.1', 'p' => '/cart', 'sc' => 0)));
+t_ok('one matched visitor at the basket with a low score: "review", whatever the check says', $shop !== null && $shop['ev']['shoppers'] === 1
+	&& gp_dash_ready_hint($shop['hits'], '', $shop['ev'])[0] === 'review' && said($shop['case']['data']['lines']['people'], 'basket or checkout'));
+
+$ev = array('n' => 40, 'visitors' => 40, 'ips' => 40, 'asked' => 0, 'passed' => 0, 'checked' => 0, 'check' => 'no', 'shoppers' => 0, 'scored' => 40, 'hi' => 36, 'score' => 45);
+$h = array('d7' => 40, 'tok' => 0);
+t_ok('requests that lack what a real browser sends are evidence on their own', gp_dash_ready_hint($h, '', $ev)[0] === 'ready'
+	&& gp_dash_ready_hint($h, '', array('hi' => 31) + $ev)[0] === 'unknown');
+$ask = array('asked' => 40, 'checked' => 40, 'check' => 'yes', 'hi' => 0) + $ev;
+t_ok('the check counts only when it was shown to enough of them', gp_dash_ready_hint($h, '', $ask)[0] === 'ready'
+	&& gp_dash_ready_hint($h, '', array('asked' => GP_READY_MIN_ASKED - 1) + $ask)[0] === 'unknown'
+	&& gp_dash_ready_hint($h, '', array('check' => 'part', 'asked' => 12, 'checked' => 12) + $ask)[0] === 'unknown'
+	&& gp_dash_ready_hint($h, '', array('passed' => 2) + $ask)[0] === 'unknown');
+
+// Back to the first fixture for anything that follows.
+putenv('GV_CONFIG=' . $dir . '/cfg.php'); putenv('GV_LOGINDEX_DB=' . $dir . '/data/logindex.sqlite'); putenv('GV_RULES=' . $dir . '/data/rules.json');
+
 echo "PASS " . $PASS . "  FAIL " . $FAIL . "\n";
 exit($FAIL === 0 ? 0 : 1);

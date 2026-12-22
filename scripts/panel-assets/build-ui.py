@@ -14,10 +14,12 @@ ROOT, NPM, OUT, ICONS = sys.argv[1:5]
 # Every icon a page asks for by name. An unknown name stops the build.
 NAMES = """activity arrow-up-right ban bell bot brain check chevron-down chevron-left chevron-right circle-alert clock download
 ellipsis fingerprint globe heart-pulse inbox info layers layout-dashboard list-filter log-out menu monitor moon pause play
-puzzle search settings shield shield-check sliders-horizontal sun timer toggle-right triangle-alert user user-check users x""".split()
+puzzle search settings shield shield-check sliders-horizontal sun timer toggle-right triangle-alert user user-check users x
+database history plus refresh-cw rss server trash-2 upload""".split()
 
 # The pages (and the parts they use) whose class names Tailwind reads.
-SOURCES = ['panel/views/layout.php', 'panel/views/overview.php', 'panel/views/traffic.php', 'panel/views/traffic_drawer.php', 'panel/views/cases.php', 'panel/views/pages_note.php', 'panel/views/identity.php', 'panel/views/rules.php', 'panel/shell.php']
+SOURCES = ['panel/views/layout.php', 'panel/views/overview.php', 'panel/views/traffic.php', 'panel/views/traffic_drawer.php', 'panel/views/cases.php', 'panel/views/pages_note.php', 'panel/views/identity.php', 'panel/views/rules.php', 'panel/views/iplists.php', 'panel/views/iplists_feeds.php', 'panel/views/iplists_feed_edit.php', 'panel/views/iplists_never.php', 'panel/views/overrides.php',
+           'panel/views/jobs.php', 'panel/views/geo.php', 'panel/views/update.php', 'panel/views/audit.php', 'panel/views/export.php', 'panel/shell.php']
 
 
 def strip_banner(css, notice):

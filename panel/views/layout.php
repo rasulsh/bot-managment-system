@@ -24,7 +24,7 @@
 // What this page is: the view's file name. A page of the redesign (2026.12.22) is drawn with panel.css alone; the others still carry the
 // Metis stylesheets inside the new shell until they are converted.
 $gp_view = isset($view_file) ? basename((string)$view_file, '.php') : '';
-$gp_new = in_array($gp_view, array('overview', 'traffic', 'cases', 'identity', 'rules'), true);
+$gp_new = in_array($gp_view, array('overview', 'traffic', 'live', 'cases', 'identity', 'rules', 'iplists', 'overrides', 'jobs', 'geo', 'update', 'audit', 'export'), true);
 ?>
 <?php if (!$gp_new): ?>
 <link rel="stylesheet" href="<?= gp_e(gp_asset_url('metis/metis.css')) ?>">
@@ -46,7 +46,7 @@ $gp_new = in_array($gp_view, array('overview', 'traffic', 'cases', 'identity', '
 </style>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>&#128737;</text></svg>">
 </head>
-<body class="<?= $gp_new ? 'g-new' : 'gp-body admin-layout' ?><?= !empty($user) ? ' gp-signed-in' : '' ?>"<?= (!empty($user) && ($role ?? '') !== 'admin') ? ' data-readonly="1"' : '' ?>>
+<body class="<?= $gp_new ? 'g-new' : 'gp-body admin-layout' ?><?= !empty($user) ? ' gp-signed-in' : '' ?>"<?= (!empty($user) && ($role ?? '') !== 'admin') ? ' data-readonly="1"' : '' ?><?= ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' ? ' data-posted' : '' ?>>
 <a class="g-skip gp-skip skip-link" href="#main"><?= gp_e(gp_t('skip_to_content')) ?></a>
 
 <?php
@@ -152,7 +152,8 @@ $gp_view_html = ob_get_clean();
 				</details>
 			</div>
 		</header>
-		<?php if (!$gp_new && $gp_here !== null && count($gp_menu[$gp_here]['pages']) > 1): ?>
+		<?php // The pages under one menu entry: a strip under the top bar. Health and jobs is converted; its pages keep the strip.
+		if ((!$gp_new || $gp_here === 'health') && $gp_here !== null && count($gp_menu[$gp_here]['pages']) > 1): ?>
 		<nav class="g-subtabs" aria-label="<?= gp_e($gp_menu[$gp_here]['label']) ?>" data-shell="subtabs">
 			<?php foreach ($gp_menu[$gp_here]['pages'] as $gp_r_ => $gp_p): ?>
 			<a href="<?= gp_e($gp_p['href']) ?>" data-nav="<?= gp_e($gp_r_) ?>"<?= $gp_p['on'] ? ' aria-current="page"' : '' ?>><?= gp_e($gp_p['label']) ?></a>
@@ -331,7 +332,7 @@ $gp_view_html = ob_get_clean();
 	document.addEventListener('click', function (e) {
 		if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || !e.target.closest) { return; }
 		var tr = e.target.closest('.g-t tr[data-row]:not([data-src])');
-		if (!tr || e.target.closest('a, button, input, select, label, summary') || (window.getSelection && String(window.getSelection()))) { return; }
+		if (!tr || e.target.closest('a, button, input, select, textarea, label, summary, details, .dropdown-menu') || (window.getSelection && String(window.getSelection()))) { return; }
 		var a = tr.querySelector('a.g-rb');
 		if (a) { window.location.href = a.href; }
 	});
@@ -573,6 +574,22 @@ $gp_view_html = ob_get_clean();
 		e.stopPropagation();
 		t.setAttribute('aria-expanded', t.getAttribute('aria-expanded') === 'true' ? 'false' : 'true');
 	}, true);
+	// The side panel of a converted page (gp_drawer_begin): the page behind it does not scroll; Escape closes it (the same link as the
+	// close button), but never over typed work: not while a tooltip or a list is open, not once a field was changed, not on a page that
+	// shows a form that was sent and not saved.
+	(function () {
+		var ed = document.querySelector('[data-drawer]'); if (!ed) { return; }
+		var dirty = document.body.hasAttribute('data-posted');
+		var mark = function () { dirty = true; };
+		ed.addEventListener('input', mark); ed.addEventListener('change', mark);
+		document.addEventListener('keydown', function (e) {          // capture: before the tooltip's own handler closes it
+			if (e.key !== 'Escape' || dirty || document.querySelector('.gp-tip.gp-open') || (e.target.closest && e.target.closest('.gp-tip, select, [data-gp-ms], [data-gp-dropdown]'))) { return; }
+			var c = ed.querySelector('[data-close]'); if (c) { location.href = c.getAttribute('href'); }
+		}, true);
+		document.documentElement.classList.add('g-dw-open');
+		var f = ed.querySelector('[data-close]');
+		if (f && !ed.querySelector('[data-gp-msg], [data-error-summary]')) { f.focus({ preventScroll: true }); }
+	})();
 	// Collapsible lists that start open on wide screens and closed on a phone (the dashboard's alert list).
 	document.querySelectorAll('details[data-open-wide]').forEach(function (d) {
 		if (window.matchMedia && window.matchMedia('(min-width: 768px)').matches) { d.setAttribute('open', ''); }

@@ -4,17 +4,10 @@
 // the answer is a download, not a new page, so the button must not stay locked after the file arrives.
 $windows = isset($windows) && is_array($windows) ? $windows : gp_export_windows();
 ?>
-<?= gp_page_header(gp_t('exp_title'), array('sub' => gp_t('exp_sub'))) ?>
-
-<section class="gp-card card" id="export-file" data-export="card">
-	<div class="card-header"><h2 class="gp-card-title card-title"><?= gp_e(gp_t('exp_card')) ?></h2></div>
-	<div class="card-body">
-	<ul class="gp-err-list" data-export="about">
-		<li><?= gp_e(gp_t('exp_about_what')) ?></li>
-		<li><?= gp_e(gp_t('exp_about_secrets')) ?></li>
-		<li><?= gp_e(gp_t('exp_about_mask')) ?></li>
-		<li><?= gp_e(gp_t('exp_about_moment')) ?></li>
-	</ul>
+<div class="g-stack">
+<section class="g-card g-sec g-narrow" id="export-file" data-export="card">
+	<div class="g-ch"><h1><?= gp_e(gp_t('exp_title')) ?></h1><span class="g-mut"><?= gp_e(gp_t('exp_sub')) ?></span></div>
+	<div class="g-body">
 	<form method="post" action="index.php?r=export" class="gp-form" data-no-lock data-export="form">
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 		<fieldset class="gp-choices gp-choices-2" data-export="window">
@@ -33,5 +26,14 @@ $windows = isset($windows) && is_array($windows) ? $windows : gp_export_windows(
 		<p class="gp-help" data-export="name"><?= gp_e(sprintf(gp_t('exp_file_help'), 'bot-guard-export-' . date('Ymd-Hi') . '.json')) ?></p>
 	</form>
 	<?= gp_msg('export-file') ?>
+	<details class="g-more"><summary><?= gp_e(gp_t('exp_what')) ?></summary>
+	<ul class="g-bul" data-export="about">
+		<li><?= gp_e(gp_t('exp_about_what')) ?></li>
+		<li><?= gp_e(gp_t('exp_about_secrets')) ?></li>
+		<li><?= gp_e(gp_t('exp_about_mask')) ?></li>
+		<li><?= gp_e(gp_t('exp_about_moment')) ?></li>
+	</ul>
+	</details>
 	</div>
 </section>
+</div>

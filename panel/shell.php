@@ -53,6 +53,19 @@ function gp_nav_for($role, $route) {
 	return $out;
 }
 
+// ------------------------------------------------------------------ parts of a converted page
+
+// A side panel (an editor, the entries of a list, one job): part of the page as it loads, so it works without JavaScript; the close
+// button and the shade are links back to the page under it. The layout's script adds Escape (never over typed work).
+// $sub_html: markup the caller built (already escaped). The returned string is followed by the body, then gp_drawer_end().
+function gp_drawer_begin($id, $title, $close_href, $sub_html = '') {
+	return '<a class="g-rshade" href="' . gp_e($close_href) . '" tabindex="-1" aria-hidden="true"></a>'
+		. '<aside class="g-dw g-redit" id="' . gp_e($id) . '" role="dialog" aria-labelledby="' . gp_e($id) . '-h" data-drawer>'
+		. '<header class="g-dw-head"><div><h2 id="' . gp_e($id) . '-h"><bdi>' . gp_e($title) . '</bdi></h2>' . ($sub_html !== '' ? '<p>' . $sub_html . '</p>' : '') . '</div>'
+		. '<a class="g-ib" href="' . gp_e($close_href) . '" data-close aria-label="' . gp_e(gp_t('close')) . '">' . gp_icon('x') . '</a></header><div class="g-dw-body">';
+}
+function gp_drawer_end() { return '</div></aside>'; }
+
 // ------------------------------------------------------------------ one request in short words
 
 // The result of a request: array(key: in | checked | stopped | good | other, word, badge class).

@@ -42,7 +42,7 @@ login() {
 	check "signed in; the Update page opens (version $CUR)" "$(has "$CUR" "$(page update)")"
 	CSS_BEFORE="$(css_of "$(page update)")"
 }
-css_of() { grep -o 'assets/app\.css?v=[^"]*' <<<"$1" | head -1; }
+css_of() { grep -o 'assets/\(app\|panel\)\.css?v=[^"]*' <<<"$1" | head -1; }
 upload() {   # <zip> -> plan id
 	local tok h
 	tok="$(page update | csrf)"
