@@ -103,14 +103,15 @@ function gp_quick_specs() {
 }
 
 // A same-site place to return to after a quick action: only the Logs, Identity, Live and Dashboard pages, a short query of plain characters.
-// Returns array(route, params) or null.
+// It may name the section its message goes to (#msg-<section>: the log row the action was pressed on).
+// Returns array(route, params, section or '') or null.
 function gp_quick_back($back) {
-	if (!is_string($back) || strlen($back) > 600 || !preg_match('/^index\.php\?r=(logs|identity|live|dashboard)(?:&[A-Za-z0-9_\[\]=%.,:+~-]*)*$/', $back, $m)) { return null; }
+	if (!is_string($back) || strlen($back) > 2000 || !preg_match('/^index\.php\?r=(logs|identity|live|dashboard)(?:&[A-Za-z0-9_\[\]=%.,:+~-]*)*(?:#msg-([a-z0-9-]{1,40}))?$/D', $back, $m)) { return null; }
 	$q = array();
-	parse_str((string)substr($back, strlen('index.php?')), $q);
+	parse_str((string)strtok(substr($back, strlen('index.php?')), '#'), $q);
 	unset($q['r']);
 	foreach ($q as $k => $v) { if (!is_string($v)) { unset($q[$k]); } }
-	return array($m[1], $q);
+	return array($m[1], $q, isset($m[2]) ? $m[2] : '');
 }
 
 // The quick actions of one identity (an address or a device id) as a small form. $back is the page to return to. Admin only: the

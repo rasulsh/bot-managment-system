@@ -3,9 +3,10 @@
 // line loads on demand: the link reads it by the row's day file and byte offset (?r=logs&ix=<id>&raw=1, gp_lx_raw) and the panel then shows
 // every field the guard wrote, with the line itself. The script loads it in place; without JavaScript the link opens it on a page of its own.
 //
-// In: $row (the index row or the original line, with _out), $f, $role, $ix (the row's id), $raw (true: $row is the original line).
+// In: $row (the index row or the original line, with _out), $f, $role, $ix (the row's id), $raw (true: $row is the original line),
+// $list_url (the list the row was on, or '').
 // Everything below was written by the clients this system is fighting: every value goes through gp_e().
-$ix_url = 'index.php?r=logs&ix=' . (string)$ix . '&raw=1';
+$ix_url = 'index.php?r=logs&ix=' . (string)$ix . '&raw=1' . (($list_url ?? '') !== '' ? '&back=' . rawurlencode($list_url) : '');
 ?>
 <?php if (empty($raw)): ?>
 <section class="gp-log-sec gp-log-sec-wide" data-lx="ix-note">

@@ -4,7 +4,8 @@
 // In: $rows (log rows with _out), $ro: mode 'day' (rows of one day file: _s is the byte offset, the Details link carries the day) or 'ix'
 // (index rows: _id is the row's id, the Details panel is built from the index and the original line loads on demand), wrap (true: the list
 // with its header row; false: the row groups alone, added below an earlier page by Load more), start (rows above this page), f (the day
-// view's filter, for its Details link), card (wrap only: array(head, foot) HTML; the list is drawn in the Metis table card .gp-log-card,
+// view's filter, for its Details link), back (the address of this list: filter, range and position; an action in a row's Details returns
+// there), card (wrap only: array(head, foot) HTML; the list is drawn in the Metis table card .gp-log-card,
 // its header and footer holding head and foot, as the day view shows its Older / Newer links; without it the list alone, which the index
 // search puts in a card of its own, views/logs_search.php).
 //
@@ -17,9 +18,10 @@ $ro_ix = ($ro['mode'] ?? 'day') === 'ix';
 $ro_start = max(0, (int)($ro['start'] ?? 0));
 $ro_f = isset($ro['f']) && is_array($ro['f']) ? $ro['f'] : array();
 $dash = '—';
-$detail_q = function ($row) use ($ro_ix, $ro_f) {
-	if ($ro_ix) { return 'index.php?r=logs&ix=' . (string)(int)$row['_id']; }
-	return gp_logs_qs(array('date' => (string)($ro_f['date'] ?? '')), array('row' => (int)($row['_s'] ?? 0), 'rid' => (string)($row['rid'] ?? '')));
+$ro_back = isset($ro['back']) && (string)$ro['back'] !== '' ? '&back=' . rawurlencode((string)$ro['back']) : '';
+$detail_q = function ($row, $frag = '') use ($ro_ix, $ro_f, $ro_back) {
+	if ($ro_ix) { return 'index.php?r=logs&ix=' . (string)(int)$row['_id'] . $frag . $ro_back; }
+	return gp_logs_qs(array('date' => (string)($ro_f['date'] ?? '')), array('row' => (int)($row['_s'] ?? 0), 'rid' => (string)($row['rid'] ?? ''))) . $frag . $ro_back;
 };
 ?>
 <?php $ro_card = !empty($ro['wrap']) && isset($ro['card']) && is_array($ro['card']); ?>
@@ -95,7 +97,7 @@ $detail_q = function ($row) use ($ro_ix, $ro_f) {
 			<div class="gp-log-actions" role="cell">
 				<?php if ($can_detail): ?>
 				<a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" href="<?= gp_e($detail_q($row)) ?>" data-log-detail="<?= gp_e($detail_id) ?>"
-					data-src="<?= gp_e($detail_q($row) . '&frag=1') ?>"><?= gp_e(gp_t('logs_detail')) ?><span class="sr-only"> <?= gp_e(date($ro_ix ? 'Y-m-d H:i:s' : 'H:i:s', $ts) . ' ' . (string)($row['m'] ?? '') . ' ' . gp_cut(gp_url_show((string)($row['p'] ?? '')), 60)) ?></span></a>
+					data-src="<?= gp_e($detail_q($row, '&frag=1')) ?>"><?= gp_e(gp_t('logs_detail')) ?><span class="sr-only"> <?= gp_e(date($ro_ix ? 'Y-m-d H:i:s' : 'H:i:s', $ts) . ' ' . (string)($row['m'] ?? '') . ' ' . gp_cut(gp_url_show((string)($row['p'] ?? '')), 60)) ?></span></a>
 				<?php endif; ?>
 			</div>
 		</div>
@@ -105,6 +107,9 @@ $detail_q = function ($row) use ($ro_ix, $ro_f) {
 				<?= gp_reason_badge($reason) ?>
 			<?php endforeach; ?>
 		</div></div>
+		<?php endif; ?>
+		<?php $row_msg = gp_msg('log-' . (string)(int)($row[$ro_ix ? '_id' : '_s'] ?? 0)); if ($row_msg !== ''): // an action in this row's Details came back ?>
+		<div class="gp-log-sub" role="row"><div role="cell" aria-colspan="8"><?= $row_msg ?></div></div>
 		<?php endif; ?>
 		<?php if ($can_detail): ?>
 		<div class="gp-log-sub gp-log-sub-detail" role="row"><div role="cell" aria-colspan="8">

@@ -377,7 +377,8 @@ UI stack (Inter is not shipped; nothing is downloaded). Status pills: Test mode 
   disable, switch monitor / enforce, edit, export, delete; since 2026.12.20 a row shows *Entries* and a "…" menu with the rest, see
   *Row menus* under Layout), **Editor** (name, type, mode, enabled, note; paste text or upload a
   file; the size is checked against `upload_max_filesize` / `post_max_size` and a bigger file is to be copied to `lists/` over SFTP),
-  **Entries** (the entries of one list, filter by text and family, include or exclude, the first 200), **Lookup tester** (an
+  **Entries** (the entries of one list, filter by text and family, include or exclude, the first 200; since 2026.12.21 a whole address
+  or CIDR also finds the ranges that hold it: `203.0.113.22` finds `203.0.113.0/27`), **Lookup tester** (an
   address -> which list holds it, the effective decision in the guard's order, and the matching source entry) and **Compile**
   (the compiled files with build time and range counts, rollback to `.prev`, *Compile now*, *use the worker job*, the last compile
   result and its errors). Accepted text: plain text, one IPv4 / IPv6 address or CIDR per line, `#` comments, blank lines, CRLF, an

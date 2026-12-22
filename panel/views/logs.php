@@ -160,5 +160,6 @@ $skip_hits = isset($f['ip']) ? gp_log_skip_hits($f['ip'], $skip_ips) : array();
 
 <?php // The rows (panel/views/logs_rows.php: one markup for this day view and the index search), in the Metis table card with the Older /
 // Newer links in its header and footer. ?>
-<?= gp_lxs_rows_html($rows, array('mode' => 'day', 'wrap' => true, 'start' => 0, 'f' => $f, 'card' => array('head' => $nav_html('top'), 'foot' => $nav_html('bottom')))) ?>
+<?= gp_lxs_rows_html($rows, array('mode' => 'day', 'wrap' => true, 'start' => 0, 'f' => $f,
+	'back' => gp_logs_qs($f, array('n' => (int)$size, 'x' => !empty($hide) ? '1' : '0', 'pos' => (int)($meta['pos'] ?? 0), 'dir' => ($meta['dir'] ?? '') === 'fwd' ? 'fwd' : 'back')), 'card' => array('head' => $nav_html('top'), 'foot' => $nav_html('bottom')))) ?>
 <?php endif; ?>

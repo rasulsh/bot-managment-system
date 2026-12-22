@@ -190,7 +190,8 @@ connection, and then skips Redis for `breaker_ttl` (5 s).
   up to 3 seconds (`GP_LOGP_FILTER_BUDGET`, 2026.12.06) instead of stopping after 4 MB; when that time runs out before
   the page is full it says how far it got ("Searched 23:59 back to 14:10 (N of ~M rows)") with a *Continue older* link
   that resumes exactly there. A compressed day keeps the byte / line caps and the "scan limit reached" notice. The
-  Identity page searches today and yesterday with one 3-second budget and names the days (and how far) it searched.
+  Identity page searches today and yesterday with one 3-second budget and names the days (and how far) it searched. Since
+  2026.12.21 this holds for a compressed day of more than 40,000 lines too, and an empty list says "nothing is recorded" only when every day was searched to its end.
 - On fields whose empty value means *unknown* (country, ASN, outcome status, bot verdict) a row without the value matches
   neither "is" nor "is not", as in the rule engine; use `(none)` to list those rows. So "country is not IR" does not
   count rows that were never looked up, and "is IR" + "is not IR" do not add up to all rows. Fields whose empty value is a

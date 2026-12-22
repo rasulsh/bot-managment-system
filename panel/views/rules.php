@@ -229,19 +229,6 @@ if ($form !== null) {
 	<?php endif; ?>
 
 	<?php if (isset($errors['_rule'])): ?><div class="gp-flash gp-flash-error alert alert-danger"><?= gp_e($err_text('_rule')) ?></div><?php endif; ?>
-	<?php if (!empty($warnings)): ?>
-	<div class="gp-note gp-note-strong alert alert-warning" role="alert">
-		<strong><?= gp_e(gp_t('rules_warn_title')) ?></strong>
-		<ul>
-		<?php foreach ($warnings as $w): ?>
-			<li><?= gp_e(gp_t('rwarn_' . $w[0])) ?><?= $w[1] !== '' ? ': ' . gp_e($w[1]) : '' ?></li>
-		<?php endforeach; ?>
-		</ul>
-		<label class="gp-check"><input class="form-check-input" type="checkbox" name="ack" value="1">
-			<span><?= gp_e(gp_t('rules_warn_ack')) ?></span></label>
-	</div>
-	<?php endif; ?>
-
 	<?php $fid = gp_fid(); ?>
 	<?= gp_field($fid, gp_t('rules_f_name'), '<input id="' . gp_e($fid) . '" class="gp-input form-control" type="text" name="name" maxlength="80" dir="auto" value="' . gp_e($form['name']) . '">',
 		array('tip' => 'rule_name', 'tech' => 'name', 'help' => gp_t('rules_h_name'), 'error' => $err_text('name'))) ?>
@@ -343,6 +330,21 @@ if ($form !== null) {
 		</div>
 	</details>
 
+	<?php /* The warnings and the box that must be ticked stand right above Save, below the message that asks for them (the page scrolls to
+	         that message). At the top of the form they were off screen, and "Save anyway" was refused again and again. */ ?>
+	<?php if (!empty($warnings)): ?>
+	<?= gp_msg('rule-editor') ?>
+	<div class="gp-note gp-note-strong alert alert-warning" role="alert" data-rules="warnings">
+		<strong><?= gp_e(gp_t('rules_warn_title')) ?></strong>
+		<ul>
+		<?php foreach ($warnings as $w): ?>
+			<li><?= gp_e(gp_t('rwarn_' . $w[0])) ?><?= $w[1] !== '' ? ': ' . gp_e($w[1]) : '' ?></li>
+		<?php endforeach; ?>
+		</ul>
+		<label class="gp-check"><input class="form-check-input" type="checkbox" name="ack" value="1">
+			<span><?= gp_e(gp_t('rules_warn_ack')) ?></span></label>
+	</div>
+	<?php endif; ?>
 
 	<?php if (!$can_edit): ?>
 	<div class="gp-row-head"><p class="gp-readonly-note" data-readonly-note><?= gp_e(gp_t('readonly_note')) ?></p>

@@ -148,15 +148,17 @@ $id_logs = gp_logs_qs(array_intersect_key($filter, array('act' => 1, 'path' => 1
 	<?php
 	// Which days were searched and how far (today and yesterday, one time budget: gp_identity_search).
 	$id_day_txt = array();
+	$id_part = false;                        // a day was not searched to its end: "nothing found" is then not "nothing recorded"
 	foreach ((isset($id_days) && is_array($id_days)) ? $id_days : array() as $dd) {
 		$dl = substr($dd['date'], 0, 4) . '-' . substr($dd['date'], 4, 2) . '-' . substr($dd['date'], 6, 2);
+		if (in_array($dd['state'], array('partial', 'skipped'), true)) { $id_part = true; }
 		$id_day_txt[] = sprintf(gp_t('id_day_' . $dd['state']), $dl, $dd['ts_to'] > 0 ? date('H:i', (int)$dd['ts_to']) : '—');
 	}
 	if ($id_day_txt): ?>
 		<p class="gp-help gp-latin" data-id="days"><?= gp_e(sprintf(gp_t('id_searched'), implode(', ', $id_day_txt))) ?></p>
 	<?php endif; ?>
 	<?php if (!$rows): ?>
-		<p class="gp-help" data-id="empty"><?= gp_e(gp_t($filter ? 'flt_no_match' : 'id_not_found')) ?> <a href="<?= gp_e($id_logs) ?>"><?= gp_e(gp_t('id_open_logs')) ?></a></p>
+		<p class="gp-help" data-id="empty"><?= gp_e($id_part ? gp_t('id_not_found_part') : gp_t($filter ? 'flt_no_match' : 'id_not_found')) ?> <a href="<?= gp_e($id_logs) ?>"><?= gp_e(gp_t('id_open_logs')) ?></a></p>
 	<?php else: ?>
 	<div class="gp-rows">
 		<?php foreach ($rows as $row):

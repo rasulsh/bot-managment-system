@@ -3328,6 +3328,13 @@ t_ok('entries: every entry with its line, family and the totals', $en[1] === 3 &
 $en2 = gp_iplists_entries('scrapers', gp_filter_parse(array('entry' => '203.0', 'entry_op' => 'not'), array('entry' => 'text')));
 t_ok('entries: the text filter "does not contain" and the family filter "is" / "is not"', $en2[1] === 2 && array_column($en2[0], 'text') === array('198.51.100.0/25', '2001:db8::/48')
 	&& gp_iplists_entries('scrapers', gp_filter_parse(array('family' => 'v6'), array('family' => 'choice')))[1] === 1 && gp_iplists_entries('scrapers', gp_filter_parse(array('family' => 'v6', 'family_op' => 'not'), array('family' => 'choice')))[1] === 2);
+// F-23 (2026.12.21): a whole address or CIDR in the entry filter finds the ranges that hold it, not only entries with that text.
+$enf = function ($v, $op = '') { $q = array('entry' => $v) + ($op !== '' ? array('entry_op' => $op) : array()); return array_column(gp_iplists_entries('scrapers', gp_filter_parse($q, array('entry' => 'text')))[0], 'text'); };
+t_ok('entries: an address finds the range that holds it (IPv4, IPv6), a CIDR finds a wider range; "does not contain" leaves that range out',
+	$enf('203.0.113.22') === array('203.0.113.0/24') && $enf('198.51.100.127') === array('198.51.100.0/25') && $enf('2001:db8::1') === array('2001:db8::/48') && $enf('203.0.113.64/27') === array('203.0.113.0/24')
+	&& $enf('203.0.113.22', 'not') === array('198.51.100.0/25', '2001:db8::/48'));
+t_ok('entries: ...an address outside every range, or a CIDR wider than the entries, finds nothing; a part of an address is still a text search',
+	$enf('198.51.100.128') === array() && $enf('203.0.0.0/16') === array() && $enf('203.0') === array('203.0.113.0/24') && $enf('/25') === array('198.51.100.0/25'));
 t_ok('entries: an unknown list is empty', gp_iplists_entries('nope', array()) === array(array(), 0, 0, 0));
 // The tester.
 gv_geo_state(true);
@@ -5730,6 +5737,12 @@ t_ok('quick: the identity is escaped and labelled address / device', strpos(gp_q
 t_ok('quick: the way back is only Logs, Identity or Live on this site, plain query characters (no open redirect)',
 	gp_quick_back('index.php?r=logs&act=403&act_op=not')[0] === 'logs' && gp_quick_back('index.php?r=identity&id=203.0.113.9')[1] === array('id' => '203.0.113.9') && gp_quick_back('index.php?r=live')[0] === 'live'
 	&& gp_quick_back('https://evil.example/') === null && gp_quick_back('//evil.example') === null && gp_quick_back('index.php?r=settings') === null && gp_quick_back('index.php?r=logs&x=<script>') === null && gp_quick_back("index.php?r=logs\r\nSet-Cookie: a=b") === null && gp_quick_back(array()) === null);
+// F-22 (2026.12.21): the way back keeps a long filter and may name the log row the message goes to.
+$tb_long = 'index.php?r=logs&ua=' . str_repeat('Mozilla%2F5.0+', 60) . '&before=1234567890123456789&x=0';
+$tb_lb = gp_quick_back($tb_long . '#msg-log-42');
+t_ok('quick: the way back carries the filter, the position and the row of the message (#msg-<section>), also with a filter over 600 characters; any other fragment is refused',
+	strlen($tb_long) > 600 && $tb_lb !== null && $tb_lb[1]['before'] === '1234567890123456789' && $tb_lb[1]['x'] === '0' && $tb_lb[2] === 'log-42' && gp_quick_back('index.php?r=logs&act=403')[2] === ''
+	&& gp_quick_back('index.php?r=logs#evil') === null && gp_quick_back('index.php?r=logs#msg-a"b') === null && gp_quick_back("index.php?r=logs#msg-a\n") === null && gp_quick_back('index.php?r=logs&a=' . str_repeat('x', 2000)) === null);
 t_ok('quick: the POST goes to the admin-only Overrides route; its message lands at the top of the page it was pressed on (no section)',
 	gp_acl_required('overrides', 'POST') === 'admin' && gp_post_section('overrides', array('from' => 'quick', 'quick' => 'deny:900')) === '' && gp_post_section('overrides', array('override' => 'clear')) === 'override-list');
 $tb_src = file_get_contents($tb_root . '/panel/index.php');
@@ -7482,6 +7495,16 @@ t_ok('FL-9 Rules: the filter form carries show=test in a hidden field and comes 
 	&& strpos($p3rh, 'gp-rmore') === false);
 // FL-10: Look up a visitor.
 $p3idv = file_get_contents(__DIR__ . '/../panel/views/identity.php');
+// F-01 (2026.12.21): "nothing is recorded" is said only when every day was searched to its end.
+$p3id = function ($state, array $filter = array()) use ($p2v) {
+	return $p2v('identity', array('identity' => '203.0.113.9', 'verdicts' => array('rep' => null, 'ml' => null, 'clf' => null, 'allow_ttl' => null, 'deny_ttl' => null, 'challenge_ttl' => null, 'captcha_ttl' => null),
+		'filter' => $filter, 'rows' => array(), 'id_days' => array(array('date' => '20261220', 'state' => 'all', 'ts_to' => 0.0), array('date' => '20261219', 'state' => $state, 'ts_to' => 1.0)),
+		'shadow' => array(), 'shadow_ran' => false, 'redis_up' => true, 'role' => 'admin'))[0];
+};
+$p3idf = array('act' => array('v' => array('403'), 'not' => false));
+t_ok('Look up a visitor: with a day not searched to its end the empty list says so, filtered or not; with every day searched it says nothing is recorded',
+	strpos($p3id('partial'), gp_e(gp_t('id_not_found_part'))) !== false && strpos($p3id('skipped'), gp_e(gp_t('id_not_found_part'))) !== false && strpos($p3id('partial', $p3idf), gp_e(gp_t('id_not_found_part'))) !== false
+	&& strpos($p3id('partial'), gp_e(gp_t('id_not_found'))) === false && strpos($p3id('all'), gp_e(gp_t('id_not_found'))) !== false && strpos($p3id('all'), gp_e(gp_t('id_not_found_part'))) === false);
 t_ok('FL-10 Look up a visitor: an empty list under a filter says "No rows match the filters"; a link opens the Request log with the visitor (ip= or dev=) and the same filters',
 	strpos($p3idv, "gp_t(\$filter ? 'flt_no_match' : 'id_not_found')") !== false && strpos($p3idv, "\$id_is_ip ? 'ip' : 'dev'") !== false && strpos($p3idv, 'data-id="open-logs"') !== false);
 // FL-12: IP lists.

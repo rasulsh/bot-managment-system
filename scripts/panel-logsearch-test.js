@@ -244,6 +244,43 @@ const sideways = async (page, width, url) => {
 			await page.goto(ROOT + '?r=logs&act=403');
 			check('a Dashboard top-list style link (r=logs&act=403): the index search with the filter applied', await page.locator('#fbar-logs .gp-chips [data-chip="act"]').count() === 1 && await rowCount(page) === 100);
 
+			// 8b. F-22 (2026.12.21): an action from a row's Details comes back to the same search, the same page of it and the row, with the
+			// message at the row. (Without a Redis the message is the refusal; the way back is the same.)
+			const block = async () => {
+				const btn = page.locator('button[data-log-detail]').nth(60);
+				const id = await btn.getAttribute('aria-controls');
+				await btn.click();
+				await page.waitForSelector('#' + id + ' form.gp-quick button[value="deny:900"]');
+				await Promise.all([page.waitForNavigation(), page.locator('#' + id + ' form.gp-quick button[value="deny:900"]').first().click()]);
+				await page.waitForTimeout(300);
+				return page.evaluate((id) => {
+					const d = document.getElementById(id), g = d ? d.closest('.gp-log') : null, m = document.querySelector('[data-gp-msg]'), r = m ? m.getBoundingClientRect() : null;
+					return { url: location.search, row: !!g, inRow: !!(g && m && g.contains(m)), seen: !!r && r.top >= 0 && r.bottom <= innerHeight };
+				}, id);
+			};
+			await page.goto(ROOT + '?r=logs&act=allow&x=0');
+			let bk = await block();
+			check('F-22 a block from a row of a filtered search returns to that search, with the message at the row, on screen', /[?&]r=logs/.test(bk.url) && /act=allow/.test(bk.url) && /x=0/.test(bk.url) && bk.row && bk.inRow && bk.seen, JSON.stringify(bk));
+			await page.goto(ROOT + '?r=logs&act=allow&x=0');
+			await page.click('[data-lx="more"]'); await waitIdle(page);
+			await page.waitForFunction(() => document.querySelectorAll('button[data-log-detail]').length > 160);
+			const deep = page.locator('button[data-log-detail]').nth(150), deepId = await deep.getAttribute('aria-controls');
+			await deep.click();
+			await page.waitForSelector('#' + deepId + ' form.gp-quick button[value="deny:900"]');
+			await page.click('#' + deepId + ' a[data-lx-raw]');
+			await page.waitForSelector('#' + deepId + ' [data-lx="raw"]');
+			await Promise.all([page.waitForNavigation(), page.locator('#' + deepId + ' form.gp-quick button[value="deny:900"]').first().click()]);
+			check('F-22 ...from a row that Load more added (and from its original line): the page of the search that has the row', /act=allow/.test(page.url()) && /before=\d+/.test(page.url())
+				&& await page.locator('.gp-log:has(#' + deepId + ') [data-gp-msg]').count() === 1, page.url());
+			await page.goto(ROOT + '?r=logs&view=day&act=allow&x=0&n=100');
+			const older = page.locator('[data-logs="older"]').first();
+			if (await older.count()) { await Promise.all([page.waitForNavigation(), older.click()]); }
+			const dayFirst = await page.locator('.gp-log time').first().getAttribute('datetime');
+			bk = await block();
+			check('F-22 ...and in the Day view: the same filter, page size and position in the day', /act=allow/.test(bk.url) && /n=100/.test(bk.url) && /pos=\d+/.test(bk.url) && bk.inRow && bk.seen
+				&& await page.locator('.gp-log time').first().getAttribute('datetime') === dayFirst, JSON.stringify(bk));
+			await page.goto(ROOT + '?r=logs&act=403');
+
 			// 9. Export CSV of the page: the rows read back from their original lines.
 			const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-logs="export"]')]);
 			const csv = fs.readFileSync(await dl.path(), 'utf8').trim().split('\n');

@@ -205,16 +205,18 @@ function gp_logp_page(array $filter, $date, $limit, array $opts = array(), ?arra
 
 	// The line source. A .gz day cannot be read backwards: it is streamed up to $pos and the last rows before it are kept.
 	$ahead = array();                                     // lines after the page (outcome look-ahead)
+	$ring_cut = false;                                    // a .gz day has more lines in this direction than one page reads
 	if ($file['gz']) {
-		$ring = array();
+		$ring = new SplDoublyLinkedList();            // the newest GP_MAX_SCAN_LINES lines before $pos (a shift from an array moves every line)
 		$after = array();
 		foreach (gp_logp_gen_gz($file['path'], 0) as $l) {
 			if ($dir === 'back' && $l[0] >= $pos) { $after[] = $l; if (count($after) >= GP_LOGP_LOOKAHEAD) { break; } continue; }
 			if ($dir === 'fwd' && $l[0] < $pos) { continue; }
-			if ($dir === 'back') { $ring[] = $l; if (count($ring) > GP_MAX_SCAN_LINES) { array_shift($ring); } }
-			else { $ring[] = $l; if (count($ring) >= GP_MAX_SCAN_LINES + GP_LOGP_LOOKAHEAD) { break; } }
+			if ($dir === 'back') { $ring->push($l); if (count($ring) > GP_MAX_SCAN_LINES) { $ring->shift(); $ring_cut = true; } }
+			else { if (count($ring) >= GP_MAX_SCAN_LINES + GP_LOGP_LOOKAHEAD) { $ring_cut = true; break; } $ring->push($l); }
 		}
-		$lines = $dir === 'back' ? new ArrayIterator(array_reverse($ring)) : new ArrayIterator($ring);
+		if ($dir === 'back') { $ring->setIteratorMode(SplDoublyLinkedList::IT_MODE_LIFO); }
+		$lines = $ring;
 		$ahead = $after;
 	} elseif ($dir === 'back') {
 		$lines = gp_logp_gen_back($file['path'], $pos, $size);
@@ -290,6 +292,9 @@ function gp_logp_page(array $filter, $date, $limit, array $opts = array(), ?arra
 	}
 	if ($dir === 'fwd' && !$stop) { $flush(true); }
 	elseif ($dir === 'fwd' && $buffer) { $buffer = array(); }
+	// Every line that was kept of a .gz day has been read and the page is not full, but the day goes on: that is the scan limit too, not
+	// the end of the day (the Older / Newer link continues there).
+	if ($ring_cut && !$stop && count($rows) < $limit) { $meta['capped'] = true; }
 	$meta['decisions'] = $decisions;
 
 	// Rows newest first, with the offsets that make the links.

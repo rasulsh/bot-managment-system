@@ -164,6 +164,32 @@ t_ok('...resuming from that link (the full budget) finds the next matches: older
 list($rows3, $m3) = gp_logp_page($PF, $bday, 500, array('budget' => 0.005, 'pos' => 0, 'dir' => 'fwd'));
 t_ok('...forwards too: Searched 00:00 forward, with a Newer link that resumes', $m3['budget_stop'] && $m3['ts_from'] < $m3['ts_to'] && $m3['newer_pos'] > 0);
 
+// F-01 (2026.12.21): a compressed day with more lines than one page reads (GP_MAX_SCAN_LINES = 40,000). The page used to say nothing
+// about the lines it left out, so Look up a visitor said "whole day" and "Nothing is recorded" for a visitor of the morning.
+$lday = '20261103';
+$lt0 = strtotime('2026-11-03 00:00:00 UTC');
+$LN = 100000;
+$lh = gzopen($dir . '/logs/guard-' . $lday . '.jsonl.gz', 'wb1');
+for ($i = 0; $i < $LN; $i++) {
+	$lip = ($i >= 100 && $i < 115) ? '198.18.31.35' : (($i === 45000 || $i === 99990) ? '198.18.31.36' : '203.0.113.' . ($i % 200 + 1));
+	gzwrite($lh, json_encode(array('v' => 4, 'rid' => sprintf('l%07d', $i), 'ts' => $lt0 + $i * 0.8, 'ip' => $lip, 'p' => '/p' . $i, 'act' => 'allow')) . "\n");
+}
+gzclose($lh);
+$LF = gp_filter_parse(array('ip' => '198.18.31.35'), array('ip' => 'ident')) + array('date' => $lday);
+list($rows, $m) = gp_logp_page($LF, $lday, 50);
+t_ok('a compressed day of 100,000 lines: a filtered page that read only the newest 40,000 says so (capped) and has an Older link', $rows === array() && $m['gz'] && $m['capped'] && $m['older_pos'] > 0 && $m['scanned_lines'] === GP_MAX_SCAN_LINES);
+$hops = 0; $got = array();
+while ($m['older_pos'] !== null && $hops++ < 10) { list($rows, $m) = gp_logp_page($LF, $lday, 50, array('pos' => $m['older_pos'], 'dir' => 'back')); $got = array_merge($got, array_column($rows, 'rid')); }
+t_ok('...following it reaches the start of the day: all 15 rows, once, and then not capped', $hops === 2 && count($got) === 15 && count(array_unique($got)) === 15 && !$m['capped']);
+list($rows, $m) = gp_logp_page(gp_filter_parse(array('ip' => '198.18.31.36'), array('ip' => 'ident')) + array('date' => $lday), $lday, 50, array('pos' => 0, 'dir' => 'fwd'));
+t_ok('...the same forwards: capped, with a Newer link', $m['capped'] && $m['newer_pos'] > 0 && count($rows) < 2);
+list($ir, $id) = gp_identity_search('198.18.31.35', 60, array(), array($lday), 60);
+t_ok('Look up a visitor: requests of the morning of such a day are found (15), newest first, and the day is searched whole', count($ir) === 15 && $ir[0]['rid'] === 'l0000114' && $ir[14]['rid'] === 'l0000100' && $id[0]['state'] === 'all');
+list($ir, $id) = gp_identity_search('198.18.31.36', 60, array(), array($lday), 60);
+t_ok('...rows in different parts of the day come in one list, none twice', array_column($ir, 'rid') === array('l0099990', 'l0045000') && $id[0]['state'] === 'all');
+list($ir, $id) = gp_identity_search('198.18.31.35', 60, array(), array($lday), 0.0001);
+t_ok('...when the time runs out first the day is "partial" with the time reached, never "whole day"', $ir === array() && $id[0]['state'] === 'partial' && $id[0]['ts_to'] > $lt0);
+
 // The page shows it: "Searched HH:MM back to HH:MM (N of ~M rows). Continue older" with the resume link.
 $vsrc = (string)file_get_contents($ROOT . '/panel/views/logs.php');
 $lang = require $ROOT . '/panel/lang.php';
