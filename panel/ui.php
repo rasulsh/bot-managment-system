@@ -169,7 +169,10 @@ function gp_clf_eval_html(array $m) {
 		. (!empty($m['eligible']) ? 'gp-badge-on' : 'gp-badge-bad') . ' badge" data-clf-eligible="' . (!empty($m['eligible']) ? '1' : '0') . '">'
 		. gp_e(!empty($m['eligible']) ? gp_t('mdl_eligible_yes') : gp_t('mdl_eligible_no')) . '</span></div>';
 	if ($gates) {
-		$h .= '<table class="gp-table table table-hover align-middle" data-clf-gates="1"><thead class="table-light"><tr><th>' . gp_e(gp_t('mdl_gate')) . '</th><th>' . gp_e(gp_t('mdl_gate_value'))
+		// 2026.12.20: in its own box that scrolls sideways (a focusable, named region), like the metrics table below: on a phone the
+		// candidate's gate table is wider than the column and was cut off at the screen's edge.
+		$h .= '<div class="gp-table-wrap table-responsive" tabindex="0" role="region" aria-label="' . gp_e(gp_t('mdl_gates_region')) . '" data-clf-gates-scroll>'
+			. '<table class="gp-table gp-clf-gates table table-hover align-middle" data-clf-gates="1"><thead class="table-light"><tr><th>' . gp_e(gp_t('mdl_gate')) . '</th><th>' . gp_e(gp_t('mdl_gate_value'))
 			. '</th><th>' . gp_e(gp_t('mdl_gate_need')) . '</th><th></th></tr></thead><tbody>';
 		// Three results (2026.12.19): ok, fails, and "not enough data" for a gate that cannot be measured on this data (not eligible
 		// either). The analyzer's detail (what the number was measured on) goes under the value.
@@ -185,23 +188,33 @@ function gp_clf_eval_html(array $m) {
 				. '</td><td class="gp-mono">' . gp_e((string)($g['need'] ?? '')) . '</td><td><span class="gp-badge ' . $badges[$state][0] . ' badge">'
 				. gp_e(gp_t($badges[$state][1])) . '</span></td></tr>';
 		}
-		$h .= '</tbody></table>';
+		$h .= '</tbody></table></div>';
 	}
 	if ((int)($metrics['eval_version'] ?? 0) < 2) { return $h; }
 	$parts = array('test' => gp_t('mdl_full_model'), 'behaviour_only' => gp_t('mdl_behaviour_only'));
-	$h .= '<table class="gp-table table table-hover align-middle" data-clf-confusion="1"><thead class="table-light"><tr><th></th><th>' . gp_e(gp_t('mdl_precision')) . '</th><th>' . gp_e(gp_t('mdl_recall'))
-		. '</th><th>tn / fp / fn / tp</th><th>' . gp_e(gp_t('mdl_human_fpr')) . gp_tip('mdl_human_fpr') . '</th></tr></thead><tbody>';
+	// 2026.12.20: the table sits in its own box that scrolls sideways (a keyboard-focusable, named region, as on the GeoIP page) and the
+	// row names keep one line at a sensible width (gp-clf-metrics): in a column narrower than the table they were squeezed to one letter
+	// per line, and on a phone the table pushed the whole card past the screen. The human false-positive rate is no longer a column (its
+	// sentence made the table wider than the column at 1440 px): it is one line per row under the table, "Full model: 0 of 888 human
+	// identities, at most 0.3 %", named by the list (the old column header) and with the "?" help next to its first line.
+	$h .= '<div class="gp-table-wrap table-responsive gp-clf-metrics-wrap" tabindex="0" role="region" aria-label="' . gp_e(gp_t('mdl_metrics_region')) . '" data-clf-metrics-scroll>'
+		. '<table class="gp-table gp-clf-metrics table table-hover align-middle" data-clf-confusion="1"><thead class="table-light"><tr><th></th><th>' . gp_e(gp_t('mdl_precision')) . '</th><th>' . gp_e(gp_t('mdl_recall'))
+		. '</th><th>tn / fp / fn / tp</th></tr></thead><tbody>';
+	$fpr_lines = '';
 	foreach ($parts as $k => $label) {
 		$p = isset($metrics[$k]) && is_array($metrics[$k]) ? $metrics[$k] : array();
 		$c = isset($p['confusion']) && is_array($p['confusion']) ? $p['confusion'] : array();
 		$humans = (int)($p['human_ids'] ?? 0);
 		$fpr = sprintf(gp_t('mdl_fpr_fmt'), (int)($c['fp'] ?? 0), $humans, gp_num(100 * (float)($p['human_fpr_upper'] ?? 1), 1));
 		if (empty($p['fpr_meaningful'])) { $fpr .= ' ' . gp_t('mdl_fpr_meaningless'); }
-		$h .= '<tr><td>' . gp_e($label) . '</td><td>' . gp_e(gp_num((float)($p['precision'] ?? 0), 3)) . '</td><td>' . gp_e(gp_num((float)($p['recall'] ?? 0), 3))
-			. '</td><td class="gp-mono">' . gp_e((int)($c['tn'] ?? 0) . ' / ' . (int)($c['fp'] ?? 0) . ' / ' . (int)($c['fn'] ?? 0) . ' / ' . (int)($c['tp'] ?? 0))
-			. '</td><td' . (empty($p['fpr_meaningful']) ? ' data-fpr-meaningless="1"' : '') . '>' . gp_e($fpr) . '</td></tr>';
+		$h .= '<tr><td class="gp-clf-metrics-name">' . gp_e($label) . '</td><td>' . gp_e(gp_num((float)($p['precision'] ?? 0), 3)) . '</td><td>' . gp_e(gp_num((float)($p['recall'] ?? 0), 3))
+			. '</td><td class="gp-mono">' . gp_e((int)($c['tn'] ?? 0) . ' / ' . (int)($c['fp'] ?? 0) . ' / ' . (int)($c['fn'] ?? 0) . ' / ' . (int)($c['tp'] ?? 0)) . '</td></tr>';
+		$first = $fpr_lines === '';
+		$fpr_lines .= '<li data-clf-fpr="' . gp_e($k) . '"' . (empty($p['fpr_meaningful']) ? ' data-fpr-meaningless="1"' : '') . '>'
+			. gp_e($label . ': ' . $fpr) . ($first ? ' ' . gp_tip('mdl_human_fpr') : '') . '</li>';
 	}
-	$h .= '</tbody></table>';
+	$h .= '</tbody></table></div>';
+	$h .= '<ul class="gp-clf-fpr" aria-label="' . gp_e(gp_t('mdl_human_fpr')) . '" data-clf-fpr-lines>' . $fpr_lines . '</ul>';
 	$h .= '<p class="gp-help">' . gp_e(sprintf(gp_t('mdl_split_fmt'), (int)($metrics['ids_train'] ?? 0), (int)($metrics['ids_val'] ?? 0), (int)($metrics['ids_test'] ?? 0)));
 	$tf = isset($metrics['time_forward']) && is_array($metrics['time_forward']) ? $metrics['time_forward'] : array();
 	$h .= ' ' . gp_e(!empty($tf['ok'])
@@ -375,6 +388,39 @@ function gp_button($label, $kind = 'secondary', array $opt = array()) {
 	if (isset($opt['href'])) { return '<a class="' . $c . '" href="' . gp_e((string)$opt['href']) . '"' . $a . '>' . $ic . gp_e($label) . '</a>'; }
 	$type = (isset($opt['type']) && $opt['type'] === 'button') ? 'button' : 'submit';
 	return '<button class="' . $c . '" type="' . $type . '"' . $a . '>' . $ic . gp_e($label) . '</button>';
+}
+
+// A table row's "…" menu (2026.12.20). A row keeps one main action as a button; its other actions sit in this menu, the Metis row
+// dropdown built on <details> / <summary> (no Bootstrap script, so the Content-Security-Policy is unchanged). It opens and closes without
+// any script. The layout script closes it on Esc (the focus goes back to its button), on a click outside it and when another menu opens
+// (data-gp-dropdown, as the header menus), and (data-row-menu) places the list next to its button above the table's scroll box, moves
+// through the entries with the arrow keys and closes the menu when the focus leaves it.
+// $name: what the row is; the button is named "More actions: <name>". $items: entries from gp_row_menu_link() / gp_row_menu_post(), or
+// the string 'divider' for a line between groups.
+function gp_row_menu($name, array $items) {
+	$h = '<details class="dropdown gp-rowmenu" data-gp-dropdown data-row-menu>'
+		. '<summary class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm gp-rowmenu-btn" aria-label="' . gp_e(gp_t('tbl_more_actions') . ': ' . $name) . '" title="' . gp_e(gp_t('tbl_more_actions')) . '">'
+		// three dots drawn inline (the shape of Bootstrap Icons' three-dots): no glyph to add to the panel's icon subset
+		. '<svg class="gp-rowmenu-dots" viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true" focusable="false"><circle cx="3" cy="8" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="13" cy="8" r="1.5"/></svg></summary>'
+		. '<ul class="dropdown-menu dropdown-menu-end gp-rowmenu-list">';
+	foreach ($items as $it) { $h .= $it === 'divider' ? '<li><hr class="dropdown-divider"></li>' : '<li>' . $it . '</li>'; }
+	return $h . '</ul></details>';
+}
+
+// An entry of gp_row_menu() that is a link. $href is escaped here; $aria: the accessible name when the label alone is not enough.
+function gp_row_menu_link($label, $href, $aria = '') {
+	return '<a class="dropdown-item" href="' . gp_e((string)$href) . '"' . ($aria !== '' ? ' aria-label="' . gp_e($aria) . '"' : '') . '>' . gp_e($label) . '</a>';
+}
+
+// An entry of gp_row_menu() that is a POST form of its own: the CSRF token, then $fields (name => value, hidden), and the entry is the
+// form's submit button, $submit = array(name, value). $o: confirm (the form's data-confirm question, asked by the layout script before it
+// is sent), danger (drawn as a destructive entry: red, set apart), aria (the button's accessible name).
+function gp_row_menu_post($label, $action, array $fields, array $submit, array $o = array()) {
+	$h = '<form method="post" action="' . gp_e((string)$action) . '"' . (!empty($o['confirm']) ? ' data-confirm="' . gp_e((string)$o['confirm']) . '"' : '') . '>'
+		. '<input type="hidden" name="csrf" value="' . gp_e(gp_csrf_token()) . '">';
+	foreach ($fields as $k => $v) { $h .= '<input type="hidden" name="' . gp_e((string)$k) . '" value="' . gp_e((string)$v) . '">'; }
+	return $h . '<button class="dropdown-item' . (!empty($o['danger']) ? ' gp-rowmenu-danger' : '') . '" type="submit" name="' . gp_e((string)$submit[0]) . '" value="' . gp_e((string)$submit[1]) . '"'
+		. (!empty($o['aria']) ? ' aria-label="' . gp_e((string)$o['aria']) . '"' : '') . '>' . gp_e($label) . '</button></form>';
 }
 
 // A message box. $kind: ok | warn | error | info. Errors are role=alert (read out at once), the others role=status.

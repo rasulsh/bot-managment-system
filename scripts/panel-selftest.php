@@ -3550,6 +3550,27 @@ $gp_post_bak = $_POST;
 list($h1, $e1) = $il_render(array('filter' => gp_filter_parse(array('type' => 'block', 'type_op' => 'not', 'name' => 'ev'), gp_iplists_filter_spec())));
 t_ok('page, with lists: names and notes are escaped, nothing breaks out', !$e1 && strpos($h1, '<script>alert') === false && strpos($h1, '<img src=x>') === false && strpos($h1, 'Evil &lt;script&gt;') !== false);
 t_ok('page: the lists table sits in a gp-table-wrap and shows enabled / mode / counts', strpos($h1, 'gp-table-wrap') !== false && strpos($h1, 'gp-badge-ipl-block') !== false);
+// 2026.12.20: the row actions of the Lists table. One inline action (Entries) and the row's "…" menu (gp_row_menu); the menu holds Edit,
+// Export and the three POST forms with the fields, CSRF token, submit names and confirmation they had as buttons, every entry named for its list.
+$rmt = (string)substr($h1, (int)strpos($h1, 'data-ipl="lists-table"'));
+$rmt = (string)substr($rmt, 0, (int)strpos($rmt, '</table>'));
+$rmn = substr_count($rmt, '<tr>');
+$rme = 'Evil &lt;script&gt;alert(1)&lt;/script&gt;';
+t_ok('2026.12.20 IP lists rows: one inline action (Entries) and one "…" menu per row, named for the list and escaped; no six-button cell (gp-td-act-wrap) left',
+	$rmn >= 1 && substr_count($rmt, 'data-row-menu') === $rmn && substr_count($rmt, '<a class="gp-btn') === $rmn && substr_count($rmt, '#ipl-entries" aria-label="Entries: ') === $rmn
+	&& strpos($rmt, '<details class="dropdown gp-rowmenu" data-gp-dropdown data-row-menu><summary class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm gp-rowmenu-btn" aria-label="More actions: ' . $rme . '"') !== false
+	&& strpos($rmt, '<script>') === false && strpos($rmt, 'gp-td-act-wrap') === false && strpos((string)file_get_contents(__DIR__ . '/../panel/assets/app.src.css'), 'gp-td-act-wrap') === false);
+t_ok('2026.12.20 IP lists rows: the menu has Edit and Export as links (same URLs), then Switch on / off and the mode as forms (csrf, id, enabled | mode, do=set), then Delete last: '
+	. 'its own form (csrf, id, do=delete) with the same confirmation, red (gp-rowmenu-danger), every entry named "<action>: <list>"',
+	substr_count($rmt, '<a class="dropdown-item" href="index.php?r=iplists&amp;edit=') === $rmn && substr_count($rmt, '#ipl-editor" aria-label="Edit: ') === $rmn
+	&& substr_count($rmt, '<a class="dropdown-item" href="index.php?r=iplists&amp;export=') === $rmn
+	&& substr_count($rmt, '<form method="post" action="index.php?r=iplists"><input type="hidden" name="csrf" value="' . gp_e(gp_csrf_token()) . '"><input type="hidden" name="id" value="') === 2 * $rmn
+	&& preg_match_all('~<input type="hidden" name="enabled" value="[01]"><button class="dropdown-item" type="submit" name="do" value="set" aria-label="Switch (?:on|off): ~', $rmt) === $rmn
+	&& preg_match_all('~<input type="hidden" name="mode" value="(?:monitor|enforce)"><button class="dropdown-item" type="submit" name="do" value="set" aria-label="To (?:test mode|Active): ~', $rmt) === $rmn
+	&& substr_count($rmt, '<form method="post" action="index.php?r=iplists" data-confirm="' . gp_e(gp_t('ipl_delete_confirm')) . '"><input type="hidden" name="csrf" value="' . gp_e(gp_csrf_token()) . '">') === $rmn
+	&& substr_count($rmt, '<button class="dropdown-item gp-rowmenu-danger" type="submit" name="do" value="delete" aria-label="Delete: ') === $rmn
+	&& strpos($rmt, 'aria-label="Delete: ' . $rme . '"') !== false
+	&& preg_match_all('~value="delete"[^>]*>Delete</button></form></li></ul></details>~', $rmt) === $rmn && substr_count($rmt, '<hr class="dropdown-divider">') === 2 * $rmn);
 t_ok('page: active filters are chips and "is not" is visibly marked', strpos($h1, 'gp-chip-not') !== false && strpos($h1, 'flt_is_not') === false);
 list($h2, $e2) = $il_render(array('edit' => array('id' => '', 'name' => 'N', 'type' => 'block', 'mode' => 'monitor', 'enabled' => true, 'force' => false, 'note' => '', 'text' => ''),
 	'save' => array('ok' => false, 'msg' => 'ipl_confirm', 'detail' => '', 'errors' => array('name' => 'bad_name'), 'pending' => 'abcdef0123456789', 'draft' => null,
@@ -8394,6 +8415,90 @@ t_ok('CSS: the Allow button (gp-btn-allow btn-success) fills with --gp-allow (li
 	strpos($od_css, '.btn-success { background-color: rgb(var(--gp-allow)); border-color: rgb(var(--gp-allow)); color: rgb(var(--gp-on-allow)) !important; }') !== false && substr_count($od_css, '--gp-allow:') === 2 && substr_count($od_css, '--gp-on-allow:') === 2
 	&& strpos($od_min, '.btn-success{background-color:rgb(var(--gp-allow));border-color:rgb(var(--gp-allow));color:rgb(var(--gp-on-allow)) !important}') !== false && strpos($od_min, '.gp-ovr-acts .gp-btn,') !== false
 	&& strpos($od_min, '.gp-fgroup.gp-ttl-compact{display:flex;flex-wrap:wrap') !== false && substr_count($od_min, '--gp-allow:') === 2 && strpos($od_min, '8rem_6rem') === false);
+
+// --------------------------------------------------------------------------
+t_section('2026.12.20: the row "…" menu (gp_row_menu) and the Bot model card\'s tables');
+$rm_h = gp_row_menu('A&B "x"', array(gp_row_menu_link('Open', 'index.php?r=x&id=1#y', 'Open: A&B'), 'divider',
+	gp_row_menu_post('Remove <it>', 'index.php?r=x', array('id' => '"q<', 'n' => 3), array('do', 'delete'), array('confirm' => 'Sure? <b>', 'danger' => true, 'aria' => 'Remove: A&B')),
+	gp_row_menu_post('Plain', 'index.php?r=x', array(), array('do', 'set'))));
+t_ok('gp_row_menu: a Metis dropdown on <details> (data-gp-dropdown closes it, data-row-menu places it), the "…" button named "More actions: <row>" with a title, its three dots an inline SVG hidden from screen readers; '
+	. 'the list end-aligned, entries in <li>, a divider; every value escaped',
+	strpos($rm_h, '<details class="dropdown gp-rowmenu" data-gp-dropdown data-row-menu><summary class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm gp-rowmenu-btn" aria-label="More actions: A&amp;B &quot;x&quot;" title="More actions">') === 0
+	&& strpos($rm_h, '<svg class="gp-rowmenu-dots" viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true" focusable="false">') !== false && strpos($rm_h, 'xmlns') === false
+	&& strpos($rm_h, '</summary><ul class="dropdown-menu dropdown-menu-end gp-rowmenu-list"><li><a class="dropdown-item" href="index.php?r=x&amp;id=1#y" aria-label="Open: A&amp;B">Open</a></li><li><hr class="dropdown-divider"></li>') !== false
+	&& substr($rm_h, -15) === '</ul></details>');
+t_ok('gp_row_menu_post: its own POST form, CSRF token first, then the fields, the entry its submit button (name / value); confirm becomes the form\'s data-confirm, danger the red class; all escaped, no inline style',
+	strpos($rm_h, '<li><form method="post" action="index.php?r=x" data-confirm="Sure? &lt;b&gt;"><input type="hidden" name="csrf" value="' . gp_e(gp_csrf_token()) . '"><input type="hidden" name="id" value="&quot;q&lt;"><input type="hidden" name="n" value="3">'
+		. '<button class="dropdown-item gp-rowmenu-danger" type="submit" name="do" value="delete" aria-label="Remove: A&amp;B">Remove &lt;it&gt;</button></form></li>') !== false
+	&& strpos($rm_h, '<li><form method="post" action="index.php?r=x"><input type="hidden" name="csrf" value="' . gp_e(gp_csrf_token()) . '"><button class="dropdown-item" type="submit" name="do" value="set">Plain</button></form></li>') !== false
+	&& strpos($rm_h, 'style=') === false && strpos($rm_h, '<it>') === false);
+$rm_lay = (string)file_get_contents(__DIR__ . '/../panel/views/layout.php');
+$rm_css = (string)file_get_contents(__DIR__ . '/../panel/assets/app.src.css');
+$rm_min = (string)file_get_contents(__DIR__ . '/../panel/assets/app.css');
+t_ok('row menu script (layout.php): every [data-row-menu] is placed position:fixed from its button\'s box at rest (the <details>, which the 1 px hover lift does not move; flipped above, kept in the window), follows scrolling, closes when the button is out of sight or the focus leaves it, '
+	. 'and the arrow keys / Home / End move through its entries; Esc and the outside click stay with the data-gp-dropdown script',
+	strpos($rm_lay, "document.querySelectorAll('[data-row-menu]')") !== false && strpos($rm_lay, "p.m.style.position = 'fixed';") !== false && strpos($rm_lay, 'var b = d.getBoundingClientRect();') !== false && strpos($rm_lay, "window.addEventListener('scroll', again, true);") !== false
+	&& strpos($rm_lay, "['ArrowDown', 'ArrowUp', 'Home', 'End']") !== false && strpos($rm_lay, "d.addEventListener('focusout'") !== false && strpos($rm_lay, "document.querySelectorAll('[data-gp-dropdown]')") !== false);
+t_ok('row menu CSS (source and built): the actions on one line, the "…" button as high as a word button (its dots one text line high), Delete in the danger colour with its own hover, 40 px button and entries below 1024 px; the old six-button cell rule is gone',
+	strpos($rm_css, '.gp-rowacts { display: flex; flex-wrap: nowrap; align-items: center; gap: .375rem; }') !== false
+	&& strpos($rm_css, '.gp-rowmenu-dots { display: block; width: 1rem; height: calc(var(--bs-btn-line-height, 1.5) * 1em); }') !== false
+	&& strpos($rm_min, '.gp-rowmenu-dots{display:block;width:1rem;height:calc(var(--bs-btn-line-height, 1.5)*1em)}') !== false
+	&& strpos($rm_css, '.gp-rowmenu-list .gp-rowmenu-danger { color: var(--bs-danger-text-emphasis); }') !== false
+	&& strpos($rm_css, ".gp-rowmenu-btn { min-width: 40px; }\n\t.gp-rowmenu-list .dropdown-item { min-height: 40px; }") !== false
+	&& strpos($rm_min, '.gp-rowmenu-list .gp-rowmenu-danger{color:var(--bs-danger-text-emphasis)}') !== false && strpos($rm_min, '.gp-rowacts{') !== false && strpos($rm_min, 'gp-td-act-wrap') === false);
+// The Bot model card: the metrics table (Full model / Behaviour only) and the gate table each in a named, focusable box that scrolls sideways,
+// the row names of the metrics on one line (gp-clf-metrics-name), the human false-positive rates as lines under it, the two columns allowed
+// to be narrower than their tables (gp-model-slots).
+(function () {
+	$snap_path = gp_snapshot_path();
+	$snap_backup = is_file($snap_path) ? file_get_contents($snap_path) : null;
+	$m = array('eval_version' => 2, 'precision' => 1.0, 'recall' => 0.5, 'ids_train' => 9, 'ids_val' => 4, 'ids_test' => 4, 'time_forward' => array('ok' => false, 'reason' => 'no timestamps'),
+		'test' => array('precision' => 1.0, 'recall' => 0.5, 'confusion' => array('tn' => 2, 'fp' => 0, 'fn' => 1, 'tp' => 1), 'human_ids' => 2, 'human_fpr_upper' => 0.776, 'fpr_meaningful' => false),
+		'behaviour_only' => array('precision' => 1.0, 'recall' => 1.0, 'confusion' => array('tn' => 2, 'fp' => 0, 'fn' => 0, 'tp' => 2), 'human_ids' => 2, 'human_fpr_upper' => 0.776, 'fpr_meaningful' => false));
+	$e = array('exists' => true, 'loadable' => true, 'stale' => false, 'error' => '', 'feature_count' => 17, 'metrics' => $m, 'mtime' => time() - 60, 'eligible' => false, 'not_eligible' => array('human_ids 9 (needs >= 300)'),
+		'gates' => array(array('name' => 'human_ids', 'ok' => false, 'value' => 9, 'need' => '>= 300'), array('name' => 'bot_ids', 'ok' => true, 'value' => 60, 'need' => '>= 50')));
+	try {
+		file_put_contents($snap_path, json_encode(array('generated_at' => time(), 'models' => array('ml' => array('live' => null, 'candidate' => null), 'clf' => array('live' => $e, 'candidate' => $e)))));
+		$errs = array();
+		set_error_handler(function ($no, $str) use (&$errs) { $errs[] = $str; return true; });
+		$models = gp_model_status(); $clf_labels = null; $confirm_clf = false;
+		ob_start(); require __DIR__ . '/../panel/views/models.php'; $h = ob_get_clean();
+		restore_error_handler();
+		$box = '<div class="gp-table-wrap table-responsive gp-clf-metrics-wrap" tabindex="0" role="region" aria-label="' . gp_e(gp_t('mdl_metrics_region')) . '" data-clf-metrics-scroll><table class="gp-table gp-clf-metrics table table-hover align-middle" data-clf-confusion="1">';
+		$gbox = '<div class="gp-table-wrap table-responsive" tabindex="0" role="region" aria-label="' . gp_e(gp_t('mdl_gates_region')) . '" data-clf-gates-scroll><table class="gp-table gp-clf-gates table table-hover align-middle" data-clf-gates="1">';
+		t_ok('Models page, Bot model card: the metrics table and the gate table each sit in a named, focusable scroll region (both models), the metrics rows are named by gp-clf-metrics-name cells, '
+			. 'the two columns are gp-model-slots; no PHP warning',
+			!$errs && substr_count($h, $box) === 2 && substr_count($h, $gbox) === 2 && substr_count($h, '<td class="gp-clf-metrics-name">' . gp_e(gp_t('mdl_full_model')) . '</td>') === 2
+			&& substr_count($h, '<td class="gp-clf-metrics-name">' . gp_e(gp_t('mdl_behaviour_only')) . '</td>') === 2 && substr_count($h, '</tbody></table></div>') >= 4
+			&& strpos($h, '<div class="gp-grid-2 gp-model-slots">') !== false, implode(' | ', $errs));
+		// The human false-positive rate is no column of the metrics table any more: one line per row under it, "<row>: <n> of <m> human
+		// identities, at most <x> %" (with the "too few" note when it is meaningless), in a list named by the old column header, and the "?"
+		// help next to the first line only.
+		$fpr = sprintf(gp_t('mdl_fpr_fmt'), 0, 2, gp_num(77.6, 1)) . ' ' . gp_t('mdl_fpr_meaningless');
+		$fl1 = '<ul class="gp-clf-fpr" aria-label="' . gp_e(gp_t('mdl_human_fpr')) . '" data-clf-fpr-lines><li data-clf-fpr="test" data-fpr-meaningless="1">' . gp_e(gp_t('mdl_full_model') . ': ' . $fpr)
+			. ' <span class="gp-tip"><button type="button" class="gp-tip-btn"';
+		$fl2 = '<li data-clf-fpr="behaviour_only" data-fpr-meaningless="1">' . gp_e(gp_t('mdl_behaviour_only') . ': ' . $fpr) . '</li></ul>';
+		$thead = '<thead class="table-light"><tr><th></th><th>' . gp_e(gp_t('mdl_precision')) . '</th><th>' . gp_e(gp_t('mdl_recall')) . '</th><th>tn / fp / fn / tp</th></tr></thead>';
+		t_ok('Models page, Bot model card: the metrics table has four columns (no human false-positive column); under it one line per row, "Full model: 0 of 2 human identities, at most 77.6 % (too few …)", '
+			. 'in a list named "Human false positives (95 % upper bound)", the "?" help next to the first line only',
+			substr_count($h, $box . $thead) === 2 && substr_count($h, $fl1) === 2 && substr_count($h, $fl2) === 2 && substr_count($h, 'data-clf-fpr-lines') === 2
+			&& strpos($h, '<th>' . gp_e(gp_t('mdl_human_fpr'))) === false && substr_count($h, '</tbody></table></div>' . $fl1) === 2, $h === '' ? 'no page' : '');
+	} finally {
+		if ($snap_backup === null) { @unlink($snap_path); } else { file_put_contents($snap_path, $snap_backup); }
+	}
+})();
+$mc_css = (string)file_get_contents(__DIR__ . '/../panel/assets/app.src.css');
+$mc_min = (string)file_get_contents(__DIR__ . '/../panel/assets/app.css');
+t_ok('Models CSS (source and built): the row names of the metrics table keep one line at 8 rem at least, its numbers one line, the false-positive lines under it; the gate table keeps readable columns; '
+	. 'the model columns side by side only when each is 33 rem wide (else stacked) and never sized to their widest table',
+	strpos($mc_css, '.gp-clf-metrics > tbody > tr > td.gp-clf-metrics-name { min-width: 8rem; white-space: nowrap; overflow-wrap: normal; }') !== false
+	&& strpos($mc_css, '.gp-clf-metrics > tbody > tr > td:not(:first-child) { white-space: nowrap; overflow-wrap: normal; }') !== false
+	&& strpos($mc_css, 'th:last-child { min-width: 12rem') === false
+	&& strpos($mc_css, '.gp-clf-fpr { margin: .5rem 0 .75rem; padding: 0; list-style: none; font-size: .875rem; }') !== false
+	&& strpos($mc_css, '.gp-clf-gates > tbody > tr > td:first-child { min-width: 9rem; }') !== false
+	&& strpos($mc_css, '.gp-model-slots { grid-template-columns: repeat(auto-fit, minmax(min(100%, 33rem), 1fr)); }') !== false && strpos($mc_css, '.gp-model-slots > * { min-width: 0; }') !== false
+	&& strpos($mc_min, '.gp-clf-metrics>tbody>tr>td.gp-clf-metrics-name{min-width:8rem;white-space:nowrap;overflow-wrap:normal}') !== false && strpos($mc_min, '.gp-model-slots>*{min-width:0}') !== false
+	&& strpos($mc_min, '.gp-model-slots{grid-template-columns:repeat(auto-fit, minmax(min(100%, 33rem), 1fr))}') !== false && strpos($mc_min, '.gp-clf-fpr{') !== false);
 
 echo "PASS " . $GP_PASS . "  FAIL " . $GP_FAIL . "  SKIP " . $GP_SKIP . "\n";
 exit($GP_FAIL === 0 ? 0 : 1);

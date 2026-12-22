@@ -446,9 +446,47 @@ details:not([open]) > summary.card-header { border-bottom: 0; }
 .table .btn { white-space: nowrap; overflow-wrap: normal; word-break: normal; }
 .gp-td-act .gp-btn { white-space: nowrap; }
 .gp-td-act > form { display: inline-block; margin: 0; }
-/* a row with many actions (IP lists: six) wraps them onto two lines instead of pushing the table past its card at 1440 px */
-.gp-td-act-wrap { white-space: normal; min-width: 15.5rem; }
-.gp-td-act-wrap > .btn, .gp-td-act-wrap > form { margin: .125rem 0; }
+/* A row's "…" menu (2026.12.20, gp_row_menu() in ui.php): a row keeps one main action as a button and the others are entries of a Metis
+   row dropdown, a <details> whose <summary> is the "…" button and whose list is a Bootstrap dropdown menu (no Bootstrap script). The
+   layout script places the open list with position: fixed next to its button, so the table's scroll box does not cut it off; without the
+   script it opens under the button inside that box. Delete comes last, after a line, in the danger colour. (It replaced the IP lists
+   table's six buttons, which wrapped onto two lines.) */
+.gp-rowacts { display: flex; flex-wrap: nowrap; align-items: center; gap: .375rem; }
+.gp-rowmenu { display: inline-block; }
+.gp-td-act .gp-rowmenu-btn { padding-inline: .5rem; }
+.gp-rowacts > .btn, .gp-rowmenu-btn { display: inline-flex; align-items: center; justify-content: center; }
+/* The dots are one text line high, so the "…" button is exactly as high as the word button next to it (Entries). */
+.gp-rowmenu-dots { display: block; width: 1rem; height: calc(var(--bs-btn-line-height, 1.5) * 1em); }
+.gp-rowmenu[open] > .gp-rowmenu-btn { color: var(--bs-btn-active-color); background-color: var(--bs-btn-active-bg); border-color: var(--bs-btn-active-border-color); }
+.gp-rowmenu-list { min-width: 11rem; }
+.gp-rowmenu-list .dropdown-item { white-space: nowrap; }
+.gp-rowmenu-list .gp-rowmenu-danger { color: var(--bs-danger-text-emphasis); }
+.gp-rowmenu-list .gp-rowmenu-danger:hover, .gp-rowmenu-list .gp-rowmenu-danger:focus { color: var(--bs-danger-text-emphasis); background-color: var(--bs-danger-bg-subtle); }
+.gp-rowmenu-list .gp-rowmenu-danger:disabled { color: var(--bs-dropdown-link-disabled-color); background-color: transparent; }
+@media (max-width: 1023px) {
+	.gp-rowmenu-btn { min-width: 40px; }
+	.gp-rowmenu-list .dropdown-item { min-height: 40px; }
+}
+/* The Models page's two columns (live, candidate; gp-model-slots, 2026.12.20) stand side by side only when each is at least 33 rem wide,
+   which the Bot model card's tables need (from about 1390 px with the side menu open, so at 1440 px); otherwise they are stacked, one
+   column as wide as the page. On a phone (below about 576 px) a table that is still wider than its column scrolls sideways in its own
+   box: a column is never sized to its widest table (min-width: 0), which pushed the card past the screen's edge, where it was cut off.
+   A table box in a column runs to the column's edges (no bleed into the gap). */
+.gp-model-slots { grid-template-columns: repeat(auto-fit, minmax(min(100%, 33rem), 1fr)); }
+.gp-model-slots > * { min-width: 0; }
+.gp-model-slots .gp-table-wrap { margin-inline: 0; padding-inline: 0; }
+/* The bot model's metrics table (Full model / Behaviour only, 2026.12.20): the row names and the numbers keep one line, the names at a
+   sensible width; they were squeezed to one letter per line. Its human false-positive rates are short lines under it (gp-clf-fpr), so
+   it fits a column of about 29 rem (about 480 px wide screens); in a narrower one it scrolls sideways in its box. */
+.gp-clf-metrics > tbody > tr > td.gp-clf-metrics-name { min-width: 8rem; white-space: nowrap; overflow-wrap: normal; }
+.gp-clf-metrics > tbody > tr > td:not(:first-child) { white-space: nowrap; overflow-wrap: normal; }
+.gp-clf-fpr { margin: .5rem 0 .75rem; padding: 0; list-style: none; font-size: .875rem; }
+.gp-clf-fpr > li + li { margin-top: .25rem; }
+/* Its gate table (gp-clf-gates) likewise: the gate names and the measured values keep a readable width (on a phone they were cut to a few
+   letters per line) and the table scrolls in its box instead. From about 33 rem of column it fits without scrolling. */
+.gp-clf-gates > tbody > tr > td:first-child { min-width: 9rem; }
+.gp-clf-gates > tbody > tr > td:nth-child(2) { min-width: 8rem; }
+.gp-clf-gates > tbody > tr > td:nth-child(3) { min-width: 7rem; }
 /* Sortable column headers (Metis th.sortable): the header is a link, an arrow shows the order; aria-sort on the th says it. */
 th.sortable .gp-sort { display: inline-flex; align-items: center; gap: .375rem; color: inherit; text-decoration: none; }
 th.sortable .gp-sort:hover { color: var(--bs-primary); }

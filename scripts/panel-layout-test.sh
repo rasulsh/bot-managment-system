@@ -152,7 +152,33 @@ for h in range(192, -1, -1):          # 8 days: the dashboard draws the same hou
                     'p': '/shop/item-%d' % rnd.randint(1, 9), 'cc': rnd.choice(['IR', 'US', 'DE', 'IR']), 'asn': rnd.choice([12880, 15169, 24940]), 'tok': 'v' if r > 0.5 else 'm',
                     'cap': ''})
 dash = snap_mod.build_dash([x for x in syn if x['ts'] >= now - 86400], syn, now)
-json.dump({'generated_at': now - 300, 'dash': dash, 'tz': {'name': 'UTC', 'offset': 0}, 'traffic': {'requests': 1840, 'devices': 310, 'addresses': 280, 'degraded': 0},
+# The bot model card (2026.12.20): a live model and a candidate with the grouped evaluation, so the Models page draws its gate and metrics
+# tables (the production candidate of 2026.12.19: not eligible). The gate lines are written the way the analyzer's snapshot writes them.
+def clf_entry(recall_test, tp, fn, gates, eligible):
+    m = {'eval_version': 2, 'precision': 1.0, 'recall': recall_test, 'ids_train': 1873, 'ids_val': 936, 'ids_test': 937,
+         'test': {'precision': 1.0, 'recall': recall_test, 'confusion': {'tn': 888, 'fp': 0, 'fn': fn, 'tp': tp}, 'human_ids': 888, 'human_fpr_upper': 0.0034, 'fpr_meaningful': True},
+         'behaviour_only': {'precision': 0.97, 'recall': 0.45, 'confusion': {'tn': 887, 'fp': 1, 'fn': 27, 'tp': 22}, 'human_ids': 888, 'human_fpr_upper': 0.0053, 'fpr_meaningful': True},
+         'time_forward': {'ok': True, 'cut': '2026-12-19', 'precision': 1.0, 'recall': 0.55, 'confusion': {'fp': 0}, 'human_ids': 900},
+         'replay7': {'days': 7, 'at': '2026-12-21 03:10 UTC', 'considered': 52000, 'stricter': 82, 'human_rows': 40000, 'human_newly_restricted': 82, 'human_ids_stricter': 2,
+                     'bot_rows': 1200, 'bot_newly_caught': 0, 'ids_scored': 4100, 'ids_flagged': 2, 'ids_stricter': 2, 'ids_flagged_unstopped': 0, 'movement': {'allow->challenge': 82}}}
+    return {'exists': True, 'loadable': True, 'stale': False, 'error': '', 'feature_count': 17, 'metrics': m, 'mtime': now - 600, 'eligible': eligible,
+            'not_eligible': [] if eligible else ['test_recall 0.102 (needs >= 0.30)'], 'gates': gates}
+def gate(name, ok, value, need, detail='', state=''):
+    g = {'name': name, 'ok': ok, 'value': value, 'need': need, 'detail': detail}
+    if state: g['state'] = state
+    return g
+common = [gate('human_ids', True, 3550, '>= 300'), gate('bot_ids', True, 196, '>= 50'), gate('max_identity_share', True, 0.04, '<= 0.10'), gate('label_sources', True, 2, '>= 2'),
+          gate('test_precision', True, 1, '>= 0.98')]
+live_gates = common + [gate('time_forward_precision', True, 1, '>= 0.98, on >= 20 bot and >= 200 human identities', '40 bot / 900 human identities after 2026-12-19; 0 human identities flagged'),
+                       gate('time_forward_recall', True, 0.55, '>= 0.30', '22 of 40 bot identities caught'), gate('test_recall', True, 0.6122, '>= 0.30', '30 of 49 bot identities caught'),
+                       gate('replay_human_ids_stricter', True, 0, '<= 0', '0 of 40000 human-labelled decisions stricter'),
+                       gate('replay_adds_value', True, '37 bot-labelled decisions newly caught; 6 flagged identities nothing stops now', '>= 1 of either', 'of 1200 bot-labelled decisions; 31 identities flagged in all')]
+cand_gates = common + [gate('time_forward_precision', False, 0.3333, '>= 0.98, on >= 20 bot and >= 200 human identities', 'only 8 bot / 888 human identities after 2026-12-19', 'no_data'),
+                       gate('time_forward_recall', False, 0.25, '>= 0.30', '2 of 8 bot identities caught'), gate('test_recall', False, 0.102, '>= 0.30', '5 of 49 bot identities caught'),
+                       gate('replay_human_ids_stricter', False, 2, '<= 0', '82 of 40000 human-labelled decisions stricter'),
+                       gate('replay_adds_value', False, '0 bot-labelled decisions newly caught; 0 flagged identities nothing stops now', '>= 1 of either', 'of 1200 bot-labelled decisions; 2 identities flagged in all')]
+models = {'ml': {'live': None, 'candidate': None}, 'clf': {'live': clf_entry(30 / 49, 30, 19, live_gates, True), 'candidate': clf_entry(5 / 49, 5, 44, cand_gates, False)}}
+json.dump({'generated_at': now - 300, 'dash': dash, 'models': models, 'tz': {'name': 'UTC', 'offset': 0}, 'traffic': {'requests': 1840, 'devices': 310, 'addresses': 280, 'degraded': 0},
            'decisions': {'allow': 1500, '403': 210, 'challenge': 96, '429': 12}, 'kpi': {'cur': cur, 'prev': prev, 'window_h': 24},
            'monitor': {'v': 1, 'hidden': 412, 'by': {'panel': 12, 'server': 300, 'allow': 100}, 'select': ['panel', 'allow', 'server'], 'window_h': 24},
            'identify': snap_mod.identify([x for x in syn if x['ts'] >= now - 86400], '203.0.113.5') or {'ip': '203.0.113.5', 'n': 80, 'first': now - 7200, 'last': now - 60, 'cc': 'IR', 'asn': 12880, 'uas': [['curl/8.4.0', 70]], 'paths': [['/shop/item-1', 40]]},

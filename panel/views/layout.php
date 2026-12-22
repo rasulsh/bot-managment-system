@@ -329,6 +329,68 @@ $GLOBALS['gp_crumbs_in_header'] = false;
 			menus.forEach(function (m) { if (m.open) { m.removeAttribute('open'); var s = m.querySelector('summary'); if (s) { s.focus(); } } });
 		});
 	})();
+	// Row menus (2026.12.20): the "…" menu of a table row (gp_row_menu() in ui.php, <details data-gp-dropdown data-row-menu>). The script
+	// above closes it like the header menus (Esc, a click outside, another menu opening). While one is open, this one:
+	//  - places its list with position: fixed next to its button (its end edge under the button's, below it or above it when there is no
+	//    room, kept inside the window): a table scrolls sideways in its own box, which would cut off a list placed inside it. The list
+	//    follows the button when the page or the table scrolls, and the menu closes once the button is out of sight;
+	//  - ArrowDown / ArrowUp move through the entries (on the button they open the menu at the first / last one), Home / End go to the
+	//    first / last entry, and moving the focus out of the menu (Tab) closes it.
+	// Without the script the list opens under its button, inside the table's box.
+	(function () {
+		var menus = Array.prototype.slice.call(document.querySelectorAll('[data-row-menu]'));
+		if (!menus.length) { return; }
+		var head = document.querySelector('header.admin-header');
+		var parts = function (d) { return { s: d.querySelector(':scope > summary'), m: d.querySelector(':scope > .dropdown-menu') }; };
+		var place = function (d) {
+			var p = parts(d);
+			if (!p.s || !p.m) { return; }
+			if (!d.open) { ['position', 'top', 'left', 'right', 'margin'].forEach(function (k) { p.m.style.removeProperty(k); }); return; }
+			// The <details> box, not the button: it is the button's box at rest. A Metis button lifts 1 px on hover (a transform with a
+			// 0.2 s transition), so the button's own rectangle moves while the menu opens under the pointer.
+			var b = d.getBoundingClientRect();
+			var vw = document.documentElement.clientWidth, vh = window.innerHeight || document.documentElement.clientHeight;
+			var top0 = head ? Math.max(0, head.getBoundingClientRect().bottom) : 0;
+			var box = d.closest('.table-responsive, .gp-table-wrap'), bb = box ? box.getBoundingClientRect() : null;
+			if (b.bottom <= top0 || b.top >= vh || (bb && (b.right <= bb.left || b.left >= bb.right))) { d.removeAttribute('open'); return; }
+			p.m.style.position = 'fixed'; p.m.style.margin = '0'; p.m.style.right = 'auto';
+			var w = p.m.offsetWidth, h = p.m.offsetHeight;
+			var left = getComputedStyle(d).direction === 'rtl' ? b.left : b.right - w;
+			left = Math.min(Math.max(8, left), Math.max(8, vw - w - 8));
+			var top = b.bottom + 4;
+			if (top + h > vh - 8 && b.top - 4 - h >= top0 + 8) { top = b.top - 4 - h; }
+			p.m.style.left = Math.round(left) + 'px';
+			p.m.style.top = Math.round(top) + 'px';
+		};
+		var entries = function (d) {
+			return Array.prototype.filter.call(d.querySelectorAll(':scope > .dropdown-menu .dropdown-item'), function (e) { return !e.disabled && e.getClientRects().length > 0; });
+		};
+		menus.forEach(function (d) {
+			d.addEventListener('toggle', function () { place(d); });
+			d.addEventListener('keydown', function (e) {
+				if (['ArrowDown', 'ArrowUp', 'Home', 'End'].indexOf(e.key) < 0 || e.altKey || e.ctrlKey || e.metaKey) { return; }
+				var onBtn = e.target === parts(d).s;
+				if (!d.open) {
+					if (!onBtn || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) { return; }
+					d.setAttribute('open', '');
+					place(d);
+				}
+				var list = entries(d);
+				if (!list.length) { return; }
+				e.preventDefault();
+				var i = list.indexOf(document.activeElement), n;
+				if (e.key === 'Home') { n = 0; } else if (e.key === 'End') { n = list.length - 1; }
+				else if (e.key === 'ArrowDown') { n = i < 0 ? 0 : (i + 1) % list.length; }
+				else { n = i < 0 ? list.length - 1 : (i - 1 + list.length) % list.length; }
+				list[n].focus();
+			});
+			// The focus went to something outside the menu (Tab, Shift+Tab): close it. A click on the page is the outside click above.
+			d.addEventListener('focusout', function (e) { if (d.open && e.relatedTarget && !d.contains(e.relatedTarget)) { d.removeAttribute('open'); } });
+		});
+		var again = function () { menus.forEach(function (d) { if (d.open) { place(d); } }); };
+		window.addEventListener('scroll', again, true);
+		window.addEventListener('resize', again);
+	})();
 	// Read-only roles: a form that the server would answer with 403 gets its buttons disabled. This is only courtesy:
 	// the permission map in panel/acl.php is what protects, and it is checked on the server for every request.
 	if (document.body.hasAttribute('data-readonly')) {
