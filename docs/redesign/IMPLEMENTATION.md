@@ -3,10 +3,10 @@
 Source of truth: [`DIRECTION.md`](DIRECTION.md), then [`BRIEF.md`](BRIEF.md) and [`AUDIT.md`](AUDIT.md). The look and its parts are described in
 [`../design-system.md`](../design-system.md).
 
-## State (2026.12.22, first checkpoint of Phase 2)
+## State (2026.12.22, Phase 2)
 
-Built: the new shell, Overview, Traffic (requests past and live, Groups, one request beside the list). **Waiting for the owner's approval of
-the look.** Not started: Cases, Visitor, Rules, then the other pages (Phase 3).
+Built: the new shell, Overview, Traffic (requests past and live, Groups, one request beside the list), Cases, Visitor and Rules. The look was
+approved after the first checkpoint (shell, Overview, Traffic). Not started: the other pages (Phase 3).
 
 ## Page map
 
@@ -15,16 +15,29 @@ No route, query parameter, POST field or action, config key, file format or cron
 | Menu entry | Routes | Drawn as |
 |---|---|---|
 | Overview | `dashboard` | new |
-| Cases | `dashboard#cases` | new list on Overview; a page of its own later |
-| Traffic | `logs`, `live`, `identity` | `logs` new; `live` and `identity` not converted |
-| Rules, IP lists, Decisions | `rules`, `iplists`, `overrides` | not converted |
+| Cases | `dashboard&view=cases` | new |
+| Traffic | `logs`, `live`, `identity` | `logs` and `identity` (the visitor view, under Traffic) new; `live` not converted |
+| Rules | `rules` | new: a compact table with On / Test / Off, the editor in a drawer |
+| IP lists, Decisions | `iplists`, `overrides` | not converted |
 | Learning | `models`, `replay`, `labels` | not converted |
 | Health and jobs | `jobs`, `geo`, `update`, `audit`, `export` | not converted |
 | Settings | `settings`, `config_file` | not converted |
 | Users | `users`, `account` | not converted |
 
 New read-only GET parameters (to be listed in the pull request): `r=dashboard&view=details` (the previous dashboard), `r=dashboard&span=7d`,
-`r=logs&view=groups`, `r=logs&live=1`, `r=logs&live=1&frag=list` (the rows alone, for the page's script), `r=logs&find=` (the top bar's search).
+`r=logs&view=groups`, `r=logs&live=1`, `r=logs&live=1&frag=list` (the rows alone, for the page's script), `r=logs&find=` (the top bar's search),
+`r=dashboard&view=cases` (with `case=<id>` and `tab=decided`), `r=rules&show=off`.
+
+New POST actions (all with the CSRF token, roles as `panel/acl.php` already sets them for the route; nothing existing changed):
+
+| Route | Fields | Does |
+|---|---|---|
+| `dashboard` | `case_decide=1`, `case=<id>`, `choice=<name>` | does what was chosen on a case; only a case that still exists, only a choice the role may make |
+| `dashboard` | `case_undo=<id>` | puts back what that decision changed |
+| `overrides` | `override=undo`, `identity`, `kind`, `prev_kind`, `prev_ttl` | the Undo of a temporary decision (administrator, as every decision) |
+| `rules` | `do=state`, `id`, `state=on\|test\|off`, `mode`, `ack` | On / Test / Off from the table; `mode` and `ack=1` are its Undo |
+
+New audit event: `override_undo`. A case decision writes the same events as the same change made on the Rules, IP lists or Decisions page.
 
 ## Where the inventory goes (AUDIT.md appendix A)
 
@@ -37,20 +50,56 @@ New read-only GET parameters (to be listed in the pull request): `r=dashboard&vi
 | **DSH-06, 08..19, 23, 25..29, 31..36, 38, 43..55 have no place in the direction's menu** | `view=details` | proposal below |
 | FLT, LOG (filters, Request log) | Traffic | Traffic |
 | LIV (Live traffic) | the Live button in Traffic; `r=live` for statistics, watch list, fixed window, per-second chart | Traffic (merge after approval) |
-| VIS (visitor) | `r=identity`, not converted | visitor view under Traffic |
-| RUL, IPL, DEC, GEO, LRN, SET, CFG, SYS, USR | not converted | the entry of the same name |
+| VIS (visitor) | visitor view under Traffic | same |
+| RUL | Rules | same |
+| IPL, DEC, GEO, LRN, SET, CFG, SYS, USR | not converted | the entry of the same name |
 
-**Proposal for the items without a home** (needs the owner's answer): funnel, signal coverage, score and status charts, rules by hits and
-control group to *Learning*; system status, log storage, permissions, cron setup, job states and GeoIP age to *Health and jobs*; networks
-("where requests come from") to *Traffic > Groups*; change markers, last-week line and "show the numbers" to the Overview chart; the demo
-dashboard (DSH-57..59) stays one page, in the new look.
+**Homes of the items without a place in the direction's menu** (agreed by the owner): funnel, signal coverage, score and status charts and the
+control group to *Learning*; **"rules by hits" to *Rules*** (the table's 24 h and 7 days columns are that list, sorted by matches under *More
+filters*); system status, log storage, permissions, cron setup, job states and GeoIP age to *Health and jobs*; networks ("where requests come
+from") to *Traffic > Groups*; change markers, last-week line and "show the numbers" to the Overview chart; the demo dashboard (DSH-57..59)
+stays one page, in the new look. Until Phase 3 moves them they stay at `view=details`.
 
-## Known gaps at this checkpoint
+## Cases
+
+A case is something that needs a decision. At most one case per rule, list or limit, and per suspicious group. Deciding offers a few choices,
+the recommended one first; every decision is shown under *Decided* with **Undo**, and the confirmation message has an Undo too (as does a
+temporary decision taken in the request panel or on the visitor view).
+
+**Real people may be blocked** (one case per thing that did the blocking: a rule, a block list, a rate limit, or the score):
+
+- A *visitor* is an address with its browser. It looks like a **customer** only when in the last 24 hours it opened the basket or the checkout
+  (`/cart`, `/basket`, `/checkout` or OpenCart's `route=checkout/...`) **and** its suspicion score stayed under 30 (at most one weak header
+  sign). A valid cookie is not enough, because a scraper that solved the browser check holds one too. Requests stopped by an IP list are not
+  scored, so the list's own score is not counted.
+- A case opens only when **at least 3 requests** of likely customers were stopped by that one thing in 24 hours. A person's own temporary
+  decision (a block set by hand) is not a mistake of a rule and never opens one. A rule or list that is already off or in test mode opens none.
+- The case shows the signs: how often the basket and checkout were opened, the cookie, the highest score, what else was stopped, and the
+  newest requests.
+- After a decision only requests made after it count. *Keep the block* hides the case for 7 days.
+
+The numbers are constants in `panel/insights.php` (`GP_WRONG_MIN`, `GP_WRONG_MAX_SCORE`).
+
+**Looks like a scraper**: a group (one browser on one network) of at least 50 addresses whose requests are at least 90% product and category
+pages, not a verified crawler, with requests let in. At most 4 cases. **Ready to switch on**: a rule or block list in test mode that matched at
+least 20 times in 7 days with under 5% of those holding a valid cookie. **CAPTCHA never solved**: at least 20 shown in 24 hours and
+none solved. Plus the health alerts.
+
+## Product pages and category pages
+
+"Product pages" are the requests whose path starts with `/product/` (or OpenCart's `route=product/`), "category pages" those that start with
+`/category/`; only the first part counts, so a slug in any script works, percent-encoded or not. A shop whose addresses start differently sets
+`panel.product_section` / `panel.category_section` in `guard/config.php` (a control comes with Settings, Phase 3).
+
+When the last 24 hours hold at least 100 requests and under 1% of them are product pages, the panel says **product pages are not recognised**
+(Overview, Cases, Traffic > Groups) with the first parts the shop's addresses do use, instead of silently showing no scraper.
+
+## Known gaps
 
 - The top bar's search finds an address, network, device, path, browser, rule and IP list. **It does not find a setting yet** (with Settings).
-- The sidebar's case count is the one Overview last worked out (at most an hour old; other pages never pay for it).
-- "Product pages" means the path starts with `product` (config `panel.product_section`); there is no control for it yet (with Settings).
-- A decision taken in the request panel has no Undo button yet: it is removed under Decisions.
+- The sidebar's case count is the one Overview or Cases last worked out (at most an hour old; other pages never pay for it).
+- The product and category first parts have no control in the panel yet (with Settings).
+- *Live statistics and watch list* (`r=live`) and the pages of Phase 3 keep the old look inside the new shell.
 
 ## What moved, or takes one step more, on the converted pages
 
@@ -60,18 +109,23 @@ Nothing was removed; these are no longer where they were, for the owner to judge
 |---|---|
 | Method, score, HTTP status, reason badges and the shadow / control-group / decision marks in every row | In the request panel; a row has one result word and one reason |
 | "Route / query" column, pager above and below | One Page column; pager below |
-| One-click quick buttons (Block 15 min, ...) | Choose the action and the time, then Apply (address or device) |
+| One-click quick buttons (Block 15 min, ...) in the request list | Choose the action and the time, then Apply (address or device) |
 | Labels, quick rule and custom decision links | Under *More actions* in the request panel |
 | "Load full original line" | Under *All logged fields* |
 | Live statistics, Look up a visitor, Share link, the "exclusions are off" note | Inside *Filters* |
 | Country, network and reason on a phone row | In the request panel |
 | Header breadcrumbs | The menu marks the page |
+| Visitor view: the large search form and empty score cards | A small box when no visitor is chosen; scores shown only when there are some |
+| Visitor view: filter form above the list | Folded under *Filter* |
+| Rules: one card per rule with its buttons | A table row; Move up / down, Duplicate and Delete are in the editor drawer |
+| Rules: test box, precedence, starter rules, sort and filters | Folded below the table and under *More filters* |
 
-The last point of the Overview chart is the hour in progress, so it dips early in an hour.
+The Overview chart stops at the last full hour, the line of the day before too.
 
 ## Files
 
-- **New:** `panel/shell.php`, `panel/insights.php`, `panel/icons.php` (generated), `panel/views/{overview,overview_case,traffic,traffic_rows,traffic_drawer,traffic_groups}.php`,
+- **New:** `panel/shell.php`, `panel/insights.php`, `panel/icons.php` (generated), `panel/cases.php`, `panel/views/{overview,overview_case,traffic,traffic_rows,traffic_drawer,traffic_groups,cases,pages_note}.php`,
+  `scripts/insights-selftest.php`,
   `panel/assets/{panel.src.css,panel.css,outfit-*.woff2,outfit-OFL.txt,lucide-LICENSE.txt,tailadmin-LICENSE.txt}`, `scripts/panel-assets/`.
 - **Changed:** `panel/index.php`, `panel/views/layout.php` (shell), `panel/logsearch.php`, `panel/lang.php`, `scripts/build-panel-assets.sh`.
 - **Deleted:** `panel/views/{logs,logs_search,logs_rows,logs_row,logs_detail,logs_ixdetail}.php`.
@@ -79,5 +133,6 @@ The last point of the Overview chart is the hour in progress, so it dips early i
 
 ## Data the redesign adds
 
-Two small files in the panel's own data folder, both caches that can be deleted at any time: `groups.json` (the groups of the last 24 hours,
-10 minutes) and `cases.json` (the case count per role). Read-only queries on the search index; the panel writes nothing to it.
+Two small files in the panel's own data folder: `groups.json` (the groups of the last 24 hours, a 10-minute cache) and `cases.json` (the case
+count per role and the decisions of the last 30 days with what undoes them; deleting it forgets the *Decided* list, not the changes). Read-only
+queries on the search index; the panel writes nothing to it.

@@ -2,7 +2,7 @@
 // Overview (2026.12.22): the four numbers of the last 24 hours, the traffic chart, what needs a decision, the fastest growing groups and
 // the share that reached the shop. The full dashboard (health, funnel, jobs, storage, ...) stays at ?r=dashboard&view=details.
 //
-// In: $snapshot (the analyzer's, or null), $cases (gp_cases), $groups (gp_groups' list, or null without the index), $kill, $kill_confirm,
+// In: $snapshot (the analyzer's, or null), $cases (gp_cases), $groups (gp_groups' list, or null without the index), $seen (gp_groups'), $kill, $kill_confirm,
 // $pipeline, $span ('24h' | '7d'). Every name below was written by the client being judged: every value goes through gp_e().
 $snap = is_array($snapshot ?? null) ? $snapshot : array();
 $o = gp_dash_overview($snap);
@@ -21,7 +21,8 @@ $delta = function ($now, $before, $bad_up = false) {
 
 $stopped_now = (int)($cur['blocked'] ?? 0) + (int)($cur['limited'] ?? 0);
 $stopped_prev = isset($prev['blocked']) ? (int)$prev['blocked'] + (int)($prev['limited'] ?? 0) : null;
-$susp = $groups === null ? null : gp_groups_suspected($groups);
+// No number where the product pages are not recognised: 0 would read as "no scraper".
+$susp = $groups === null || gp_pages_recognised($seen ?? null) === false ? null : gp_groups_suspected($groups);
 $numbers = array(
 	array('activity', 'g-blu', gp_t('ov_requests'), $o['has'] ? gp_num($o['requests']) : '—', $o['has'] ? $delta($o['requests'], $o['prev_requests']) : '', 'index.php?r=logs'),
 	array('ban', 'g-bad', gp_t('ov_stopped'), $o['has'] ? gp_num($stopped_now) : '—', $o['has'] ? $delta($stopped_now, $stopped_prev) : '', 'index.php?r=logs&act=' . rawurlencode(gp_result_acts('stopped'))),
@@ -133,6 +134,7 @@ $share = $all_n > 0 ? $in_n / $all_n : null;
 	<section class="g-card" data-ov="groups">
 		<div class="g-ch g-pad"><div><h2><?= gp_e(gp_t('ov_groups')) ?></h2><p><?= gp_e(gp_t('grp_sub')) ?></p></div>
 			<a class="g-btn g-s g-r" href="index.php?r=logs&amp;view=groups"><?= gp_e(gp_t('see_all')) ?></a></div>
+		<div class="g-notes"><?php require __DIR__ . '/pages_note.php'; ?></div>
 		<?php if ($groups === null): ?>
 		<div class="g-emp"><?= gp_icon('inbox') ?><p><?= gp_e(gp_t('grp_noindex')) ?></p></div>
 		<?php elseif (!$groups): ?>

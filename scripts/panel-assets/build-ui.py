@@ -13,11 +13,11 @@ ROOT, NPM, OUT, ICONS = sys.argv[1:5]
 
 # Every icon a page asks for by name. An unknown name stops the build.
 NAMES = """activity arrow-up-right ban bell bot brain check chevron-down chevron-left chevron-right circle-alert clock download
-ellipsis fingerprint globe heart-pulse inbox info layout-dashboard list-filter log-out menu monitor moon pause play
+ellipsis fingerprint globe heart-pulse inbox info layers layout-dashboard list-filter log-out menu monitor moon pause play
 puzzle search settings shield shield-check sliders-horizontal sun timer toggle-right triangle-alert user user-check users x""".split()
 
 # The pages (and the parts they use) whose class names Tailwind reads.
-SOURCES = ['panel/views/layout.php', 'panel/views/overview.php', 'panel/views/traffic.php', 'panel/views/traffic_drawer.php', 'panel/shell.php']
+SOURCES = ['panel/views/layout.php', 'panel/views/overview.php', 'panel/views/traffic.php', 'panel/views/traffic_drawer.php', 'panel/views/cases.php', 'panel/views/pages_note.php', 'panel/views/identity.php', 'panel/views/rules.php', 'panel/shell.php']
 
 
 def strip_banner(css, notice):

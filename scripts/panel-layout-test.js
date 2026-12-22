@@ -274,9 +274,13 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		check(v.name + ' rules editor: When and Then blocks, Block / Browser check / CAPTCHA and Test mode / Active as choices, "+ Add another condition"',
 			(await page.locator('[data-rules=when]').count()) === 1 && (await page.locator('[data-rules=then] input[name=action]').count()) === 3 && (await page.locator('[data-rules=then] input[name=mode]').count()) === 2
 			&& (await page.locator('.gp-cond-add').count()) === 1);
-		const edPos = await page.evaluate(() => { const l = document.getElementById('rules-list'), e = document.getElementById('rule-editor'); if (!l || !e) { return null; } const a = l.getBoundingClientRect(), b = e.getBoundingClientRect(); return { side: b.left >= a.right - 1, below: b.top >= a.bottom - 1 }; });
-		check(v.name + ' rules editor: ' + (v.name === 'desktop' ? 'a side panel next to the list' : 'below the list'), !!edPos && (v.name === 'desktop' ? edPos.side : edPos.below), JSON.stringify(edPos));
+		const edPos = await page.evaluate(() => { const e = document.getElementById('rule-editor'); if (!e) { return null; } const b = e.getBoundingClientRect(); return { fixed: getComputedStyle(e).position, left: b.left, right: b.right, w: innerWidth }; });
+		check(v.name + ' rules editor: a drawer over the page at the right edge, ' + (v.name === 'desktop' ? 'the list still seen beside it' : 'the width of the screen'), !!edPos && edPos.fixed === 'fixed'
+			&& Math.abs(edPos.right - edPos.w) <= 1 && (v.name === 'desktop' ? edPos.left >= edPos.w / 2 : edPos.left <= 1), JSON.stringify(edPos));
 		await page.fill('input[name=name]', 'layout test');
+		await page.keyboard.press('Escape');
+		await page.waitForTimeout(300);
+		check(v.name + ' rules editor: Escape does not throw away a typed field', /new=1/.test(page.url()) && (await page.inputValue('input[name=name]')) === 'layout test', page.url());
 		await page.evaluate(() => { const c = document.querySelector('[data-cond=country]'); if (c) { c.hidden = false; } });
 		await page.fill('textarea[name=country_values]', 'IRAN');
 		await Promise.all([page.waitForNavigation(), page.click('form[action^="index.php?r=rules"] button[type=submit]:not([name])')]);
@@ -299,9 +303,9 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		const r1 = await box.boundingBox();
 		check(v.name + ' tooltip: a tap opens it and it stays inside the screen', !!r1 && r1.x >= 0 && r1.x + r1.width <= v.width + 1, JSON.stringify(r1));
 		await page.keyboard.press('Escape');
-		check(v.name + ' tooltip: Escape closes it', (await box.evaluate((e) => getComputedStyle(e).display)) === 'none');
+		check(v.name + ' tooltip: Escape closes it, and only it: the editor stays open', (await box.evaluate((e) => getComputedStyle(e).display)) === 'none' && /new=1/.test(page.url()));
 		await tip.click();
-		await page.locator('h1.gp-page-title').click();
+		await page.locator('#rule-editor [data-rules=editor-title]').click();   // inside the drawer: a tap beside it closes the drawer
 		check(v.name + ' tooltip: a tap elsewhere closes it', (await box.evaluate((e) => getComputedStyle(e).display)) === 'none');
 		const describedby = await tip.getAttribute('aria-describedby');
 		check(v.name + ' tooltip: aria-describedby points at the text', !!describedby && (await page.locator('#' + describedby).getAttribute('role')) === 'tooltip');
@@ -616,7 +620,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 						if (rs[i].left < rs[j].right - 0.5 && rs[j].left < rs[i].right - 0.5 && rs[i].top < rs[j].bottom - 0.5 && rs[j].top < rs[i].bottom - 0.5) { overlap.push(name(ctl[i]) + '/' + name(ctl[j])); }
 					}
 				}
-				const box = (row.closest('.gp-row') || row.closest('.gp-card')).getBoundingClientRect();
+				const box = (row.closest('.gp-row') || row.closest('.gp-card') || row.closest('.g-card') || row).getBoundingClientRect();
 				const out = ctl.filter((e, i) => rs[i].left < box.left - 0.5 || rs[i].right > box.right + 0.5).map(name);
 				const lines = (el) => { const rg = document.createRange(); rg.selectNodeContents(el); return new Set(Array.from(rg.getClientRects()).filter((r) => r.width > 1).map((r) => Math.round(r.top))).size; };
 				const broken = Array.from(document.querySelectorAll(btnSel)).filter((b) => b.offsetWidth > 0 && (lines(b) > 1 || b.scrollWidth > b.clientWidth + 1)).map((b) => b.textContent.trim());
@@ -640,9 +644,11 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			check(v.name + ' 2026.12.13 Temporary decisions: the Type filter is one select (Any + the four kinds), with no text box or pick-list button',
 				(await page.locator('#fbar-overrides select[name=kind] option').count()) === 5 && (await page.locator('#fbar-overrides select[name=kind]').isVisible())
 				&& (await page.locator('#fbar-overrides [data-fbar-key=kind] [data-gp-ms], #fbar-overrides input[name=kind]').count()) === 0);
-			const colours = (sel) => page.evaluate((sel) => {
+			// names: the CSS values of the red, the green and the surface on this page (Look up a visitor is a redesigned page with its own tokens).
+			const colours = (sel, names) => page.evaluate(([sel, names]) => {
 				const rgb = (s) => (String(s).match(/\d+(\.\d+)?/g) || []).slice(0, 3).map(Number);
-				const tok = (n) => getComputedStyle(document.documentElement).getPropertyValue('--gp-' + n).trim().split(/\s+/).map(Number);
+				const tok = (n) => { if (!names) { return getComputedStyle(document.documentElement).getPropertyValue('--gp-' + n).trim().split(/\s+/).map(Number); }
+					const p = document.body.appendChild(document.createElement('span')); p.style.backgroundColor = names[n]; const c = rgb(getComputedStyle(p).backgroundColor); p.remove(); return c; };
 				const lum = (c) => { const f = (x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
 				const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 				const same = (x, y) => x.length === 3 && y.length === 3 && x.every((c, i) => Math.abs(c - y[i]) <= 1);
@@ -661,7 +667,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 					if (b) { res.text[k] = Math.round(ratio(b.fg, b.bg) * 100) / 100; res.fill[k] = Math.round(ratio(res.kinds[k] === 'neutral' ? b.line : b.bg, sf) * 100) / 100; }
 				}
 				return res;
-			}, sel);
+			}, [sel, names || null]);
 			const prevTheme = await page.evaluate(() => localStorage.getItem('gp_theme'));
 			for (const theme of ['light', 'dark']) {
 				await page.evaluate((t) => localStorage.setItem('gp_theme', t), theme);
@@ -675,7 +681,8 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				await page.goto(ROOT + '?r=identity&id=203.0.113.9');
 				await page.mouse.move(1, 1);
 				const q = await colours({ block: '.gp-quick button[value="deny:900"]', chal: '.gp-quick button[value="challenge:3600"]', cap: '.gp-quick button[value="captcha:3600"]', allow: '.gp-quick button[value="allow:3600"]',
-					custom: '.gp-quick a[href*="#override-add"]', fblock: '.gp-ovr-btns button[value=deny]', fallow: '.gp-ovr-btns button[value=allow]' });
+					custom: '.gp-quick a[href*="#override-add"]', fblock: '.gp-ovr-btns button[value=deny]', fallow: '.gp-ovr-btns button[value=allow]' },
+					{ danger: 'var(--ui-deny)', allow: 'var(--ui-allow)', surface: 'var(--ui-card)' });
 				const qaa = Object.values(q.text).every((r) => r >= 4.5) && Object.values(q.fill).every((r) => r >= 3);
 				check(v.name + ' 2026.12.13 Look up a visitor (' + theme + '): Block 15 min red, Browser check 1 h / CAPTCHA 1 h / Custom... neutral, Allow 1 h green, the form\'s Block red and Allow green; WCAG 2.2 AA contrast',
 					q.theme === theme && q.kinds.block === 'red' && q.kinds.chal === 'neutral' && q.kinds.cap === 'neutral' && q.kinds.custom === 'neutral' && q.kinds.allow === 'green' && q.kinds.fblock === 'red' && q.kinds.fallow === 'green' && qaa, JSON.stringify(q));

@@ -5713,7 +5713,8 @@ $rc_ix = file_get_contents($rc_root . '/panel/index.php');
 t_ok('csv: the export keeps the short columns and adds a last column with the reasons spelled out', strpos($rc_ix, "array('rs_names')") !== false && strpos($rc_ix, "'gp_reason_label'") !== false);
 t_ok('dashboard: the rules list and the reasons chart draw badges, not bare codes', strpos(file_get_contents($rc_root . '/panel/views/dashboard.php'), "gp_reason_badge('RULE:' . (string)\$r[0], false)") !== false
 	&& strpos(file_get_contents($rc_root . '/panel/views/dashboard.php'), "'reasons' => true") !== false && strpos(gp_chart_bars(array('UA_SCRIPT' => 3), array('reasons' => true)), 'Script or library User-Agent') !== false);
-t_ok('identity view: reasons are badges', strpos(file_get_contents($rc_root . '/panel/views/identity.php'), 'gp_reason_badge($reason)') !== false);
+t_ok('identity view: the Why column says the reason in words, every reason in its tooltip', strpos(file_get_contents($rc_root . '/panel/views/identity.php'), 'gp_why($row)') !== false
+	&& strpos(file_get_contents($rc_root . '/panel/views/identity.php'), "array_map('gp_reason_label'") !== false);
 // 7. The generated docs are in step with the registry.
 $rc_gen = shell_exec('php ' . escapeshellarg($rc_root . '/scripts/gen-reason-docs.php') . ' --check 2>&1');
 t_ok('docs: docs/14-REASON-CODES.md is exactly what scripts/gen-reason-docs.php produces from the registry', is_string($rc_gen) && strpos($rc_gen, 'up to date') !== false);
@@ -7002,9 +7003,12 @@ t_section('PR O1: plain words, grouped menu, design tokens');
 		gp_acl_allows('operator', 'labels', 'GET') && !gp_acl_allows('operator', 'labels', 'POST') && gp_acl_allows('admin', 'labels', 'POST') && !gp_acl_allows('demo', 'labels', 'GET')
 		&& strpos(file_get_contents(__DIR__ . '/../panel/index.php'), "gp_gt_handle_post(array('label' => 'clear'") !== false);
 	putenv($gt_prev === false ? 'GV_GROUND_TRUTH' : 'GV_GROUND_TRUTH=' . $gt_prev); gp_gt_read(true); @unlink($gt);
-	// Mode pills: Test mode amber, Active green (rules, IP lists, the dashboard strip).
-	$rv = file_get_contents(__DIR__ . '/../panel/views/rules.php') . file_get_contents(__DIR__ . '/../panel/views/iplists.php');
-	t_ok('pills: Test mode is amber (warn) and Active green (on) on the Rules and IP lists pages', substr_count($rv, "\$r['mode'] === 'enforce' ? 'gp-badge-on' : 'gp-badge-warn'") === 2);
+	// Mode pills: on the IP lists page Test mode amber and Active green; the Rules table has the On / Test / Off switch, green / purple (2026.12.22).
+	$rv = file_get_contents(__DIR__ . '/../panel/views/iplists.php');
+	$rvc = file_get_contents(__DIR__ . '/../panel/assets/panel.src.css');
+	t_ok('pills: IP lists show Test mode amber and Active green; the Rules switch shows On green and Test purple', substr_count($rv, "\$r['mode'] === 'enforce' ? 'gp-badge-on' : 'gp-badge-warn'") === 1
+		&& strpos($rvc, '.g-new .g-state .g-st-on[aria-pressed="true"] { background: #067647; color: #fff; }') !== false
+		&& strpos($rvc, '.g-new .g-state .g-st-test[aria-pressed="true"] { background: #6938ef; color: #fff; }') !== false);
 	// Design tokens: the agreed values (light: the Metis zinc / blue palette, kept AA), the new tokens in the dark copy, no web font from outside.
 	$css = (string)file_get_contents(__DIR__ . '/../panel/assets/app.src.css');
 	$lpos = strpos($css, ':root, [data-bs-theme="light"] {');
@@ -7541,9 +7545,9 @@ t_ok('FL-8: Change history offers the registry as the Event pick list and the ac
 $_GET['show'] = 'test';
 list($p3rh, $p3re) = $p2v('rules', array_merge($p2rs, array('role' => 'admin')));
 unset($_GET['show']);
-t_ok('FL-9 Rules: the filter form carries show=test in a hidden field and comes before the rule cards; the list of the chip is no longer a <details> below them',
-	!$p3re && strpos($p3rh, '<input type="hidden" name="show" value="test">') !== false && strpos($p3rh, 'id="fbar-rules"') < strpos($p3rh, 'id="rules-list"')
-	&& strpos($p3rh, 'gp-rmore') === false);
+t_ok('FL-9 Rules: the filter form carries show=test in a hidden field and sits inside the rules card, open when a filter is set',
+	!$p3re && strpos($p3rh, '<input type="hidden" name="show" value="test">') !== false && strpos($p3rh, 'id="fbar-rules"') > strpos($p3rh, 'id="rules-list"')
+	&& strpos($p3rh, 'data-rules="filters"') < strpos($p3rh, 'id="fbar-rules"'));
 // FL-10: Look up a visitor.
 $p3idv = file_get_contents(__DIR__ . '/../panel/views/identity.php');
 // F-01 (2026.12.21): "nothing is recorded" is said only when every day was searched to its end.
@@ -7727,15 +7731,15 @@ t_section('Round 8 P5: every page on the shell');
 $p5views = array();
 foreach (glob(__DIR__ . '/../panel/views/*.php') as $p5f) { $p5views[basename($p5f, '.php')] = (string)file_get_contents($p5f); }
 $p5raw = array();
-// 2026.12.22: the redesigned pages (overview, traffic) draw their own title in the card head; checked below, one h1 per rendered page.
-foreach ($p5views as $p5n => $p5s) { if (preg_match('/<h1\b/', $p5s) && !in_array($p5n, array('login', 'layout', 'error_page', 'overview', 'traffic'), true)) { $p5raw[] = $p5n; } }
+// 2026.12.22: the redesigned pages draw their own title in the card head; checked below, one h1 per rendered page.
+foreach ($p5views as $p5n => $p5s) { if (preg_match('/<h1\b/', $p5s) && !in_array($p5n, array('login', 'layout', 'error_page', 'overview', 'traffic', 'cases', 'identity', 'rules'), true)) { $p5raw[] = $p5n; } }
 t_ok('shell: no view writes its own <h1> any more: every page title comes from gp_page_header() (the login page and the Metis error page of 404 / 403 have their own h1, RA-14)' . ($p5raw ? ' (' . implode(', ', $p5raw) . ')' : ''),
 	!$p5raw && strpos($p5views['login'], '<h1 class="gp-login-title">') !== false && strpos($p5views['error_page'], '<h1 class="error-title gp-page-title">') !== false);
 $p5nohead = array();
-foreach (array('account', 'audit', 'config_file', 'geo', 'identity', 'iplists', 'jobs', 'labels', 'live', 'models', 'overrides', 'replay', 'rules', 'update', 'users') as $p5n) {
+foreach (array('account', 'audit', 'config_file', 'geo', 'iplists', 'jobs', 'labels', 'live', 'models', 'overrides', 'replay', 'update', 'users') as $p5n) {
 	if (strpos($p5views[$p5n], 'gp_page_header(') === false) { $p5nohead[] = $p5n; }
 }
-t_ok('shell: the 15 unconverted pages call gp_page_header(); 404 and 403 draw the Metis error page (error_page.php)' . ($p5nohead ? ' (missing: ' . implode(', ', $p5nohead) . ')' : ''),
+t_ok('shell: the 13 unconverted pages call gp_page_header(); 404 and 403 draw the Metis error page (error_page.php)' . ($p5nohead ? ' (missing: ' . implode(', ', $p5nohead) . ')' : ''),
 	!$p5nohead && strpos($p5views['forbidden'], "require __DIR__ . '/error_page.php';") !== false && strpos($p5views['notfound'], "require __DIR__ . '/error_page.php';") !== false);
 list($p5one) = $p2v('traffic', array('one' => true, 'row' => null, 'day' => '20200102', 'role' => 'operator'));
 t_ok('shell: Traffic (the list, one request on its own page) and Overview have exactly one h1', substr_count(t_traffic_html(array()), '<h1') === 1 && substr_count($p5one, '<h1') === 1
@@ -7851,19 +7855,19 @@ $o2_rvx = function ($draft) {
 };
 $p5rd = array_merge(gp_rule_blank(), array('id' => 'old-scanner', 'name' => 'Old <scanner>', 'updated_at' => 1));
 list($p5r, $p5re) = $o2_rvx($p5rd);
-t_ok('UX-10 / NAV-5 Rules editor: breadcrumb Rules > Edit rule: <name>, the h1 names the rule (escaped), its id in grey; ONE Preview button, ONE Cancel, the switch pair "Switch on / off"',
-	!$p5re && strpos($p5r, '<h1 class="gp-page-title h3 mb-0">Edit rule: Old &lt;scanner&gt;</h1>') !== false && strpos($p5r, '<span aria-current="page">Edit rule: Old &lt;scanner&gt;</span>') !== false
-	&& strpos($p5r, '<span class="gp-tech" data-rule-id>old-scanner</span>') !== false && substr_count($p5r, 'name="do" value="preview"') === 1 && substr_count($p5r, '>Cancel</a>') === 1
-	&& gp_t('rules_enable') === 'Switch on' && gp_t('rules_disable') === 'Switch off' && gp_t('rules_f_enabled') === 'Switched on');
+t_ok('UX-10 / NAV-5 Rules editor: a panel at the side whose title names the rule (escaped), its id in grey; one h1 (the page), ONE Preview button, ONE Cancel',
+	!$p5re && strpos($p5r, 'id="rule-editor" role="dialog" aria-labelledby="g-re-title"') !== false && strpos($p5r, '<h2 id="g-re-title" data-rules="editor-title"><bdi>Edit rule: Old &lt;scanner&gt;</bdi></h2>') !== false
+	&& substr_count($p5r, '<h1') === 1 && strpos($p5r, '<span class="gp-tech" data-rule-id>old-scanner</span>') !== false && substr_count($p5r, 'name="do" value="preview"') === 1 && substr_count($p5r, '>Cancel</a>') === 1
+	&& gp_t('rules_f_enabled') === 'Switched on');
 t_ok('UX-10: Save comes before the preview button in the form, so Enter in a field still saves (the first submit button is the default one)',
 	strpos($p5r, '>Save</button>') !== false && strpos($p5r, '>Save</button>') < strpos($p5r, 'name="do" value="preview"'));
 t_ok('UX-4 Rules: while the editor is open, "New rule" in the header is secondary; Save is the one primary', substr_count($p5r, 'gp-btn-primary') === 1
-	&& strpos($p5r, '<a class="gp-btn gp-btn-ghost btn btn-outline-secondary" href="index.php?r=rules&amp;new=1#rule-editor" data-rules="new"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New rule</a>') !== false);
+	&& strpos($p5r, '<a class="g-btn g-s" href="index.php?r=rules&amp;new=1#rule-editor" data-rules="new">+ New rule</a>') !== false && strpos($p5r, 'class="g-btn g-p"') === false);
 
 // Look up a visitor (UX-8, NAV-5).
 t_ok('UX-8: the User-Agent actions of a row are one control ("User-Agent actions"), and "Quick block" is now "New rule from this User-Agent"',
 	strpos($p5views['identity'], '<details class="gp-ua-menu" data-ua-menu>') !== false && gp_t('rules_quick_block') === 'New rule from this User-Agent' && gp_t('ua_menu') === 'User-Agent actions'
-	&& strpos($p5views['identity'], "gp_t('id_title_for')") !== false && strpos($p5views['identity'], "array(gp_t('id_title'), 'index.php?r=identity')") !== false);
+	&& strpos($p5views['identity'], "gp_t('id_title_for')") !== false && strpos($p5views['identity'], 'href="index.php?r=logs"') !== false);
 t_ok('NAV-4 IP lists: the server opens the tab of the sub-page (?edit= / ?new= editor, ?list= entries, ?edit_feed= / ?new_feed= feeds) and names the object in a breadcrumb',
 	strpos($p5views['iplists'], "if (!\$ipl_errs && \$ipl_open !== '') { \$ipl_errs = array(\$ipl_open => -1); }") !== false && strpos($p5views['iplists'], "\$ipl_open = 'entries';") !== false
 	&& strpos($p5views['iplists'], "\$ipl_open = 'feeds';") !== false && strpos($p5views['iplists'], "\$ipl_open = 'editor';") !== false);
@@ -7901,8 +7905,9 @@ t_ok('P5 axe (GeoIP): the compiled-files table, which has no control inside, tak
 	strpos((string)file_get_contents(__DIR__ . '/../panel/views/geo.php'), '<div class="gp-table-wrap table-responsive" tabindex="0" role="region" aria-labelledby="geo-active-h" data-geo="db-table">') !== false
 	&& strpos((string)file_get_contents(__DIR__ . '/../panel/views/geo.php'), '<div class="gp-filters gp-filters-2">') !== false
 	&& strpos((string)file_get_contents(__DIR__ . '/../panel/assets/app.src.css'), '@media (min-width: 1024px) { .gp-filters-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }') !== false);
-t_ok('P5 UX-3 Rules list: every row button is named for its rule ("Delete: <name>", "Priority ↑: <name>")',
-	strpos($p5views['rules'], "aria-label=\"' . gp_e((\$aria !== '' ? \$aria : \$label) . ': ' . (\$r['name'] !== '' ? \$r['name'] : \$r['id'])) . '\"") !== false);
+t_ok('P5 UX-3 Rules: every switch in the table and every button of the editor\'s actions is named for its rule ("On: <name>", "Delete: <name>")',
+	strpos($p5views['rules'], "aria-label=\"<?= gp_e(gp_t('rules_tab_' . \$c) . ': ' . \$name) ?>\"") !== false
+	&& strpos($p5views['rules'], "aria-label=\"' . gp_e(\$label . ': ' . \$name) . '\"") !== false);
 
 // ---- FL-8 (2026.11.56): Change history date range (from, to) and Older pager (before) ------------------------------------------
 $a8_tz = date_default_timezone_get(); date_default_timezone_set('Europe/Berlin');   // a zone with an offset: the days are the panel's days

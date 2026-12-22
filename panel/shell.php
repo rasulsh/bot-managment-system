@@ -17,7 +17,7 @@ function gp_icon($name, $class = '') {
 function gp_nav_model() {
 	return array(
 		'overview'  => array('nav_overview', 'layout-dashboard', 'protect', array('dashboard' => array('nav_overview'))),
-		'cases'     => array('nav_cases', 'inbox', 'protect', array('cases' => array('nav_cases', 'index.php?r=dashboard#cases', 'jobs'))),
+		'cases'     => array('nav_cases', 'inbox', 'protect', array('cases' => array('nav_cases', 'index.php?r=dashboard&view=cases', 'jobs'))),
 		'traffic'   => array('nav_traffic', 'activity', 'protect', array('logs' => array('nav_requests'), 'live' => array('nav_live'), 'identity' => array('id_title'))),
 		'rules'     => array('nav_rules', 'shield-check', 'protect', array('rules' => array('nav_rules'))),
 		'iplists'   => array('nav_iplists', 'list-filter', 'protect', array('iplists' => array('nav_iplists'))),

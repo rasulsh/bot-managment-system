@@ -1,7 +1,7 @@
 # Panel design system
 
 How the panel looks and behaves since the redesign (2026.12.22): the direction is [`redesign/DIRECTION.md`](redesign/DIRECTION.md), the plan
-[`redesign/IMPLEMENTATION.md`](redesign/IMPLEMENTATION.md). The shell, Overview and Traffic are built this way. Pages not converted yet keep
+[`redesign/IMPLEMENTATION.md`](redesign/IMPLEMENTATION.md). The shell, Overview, Traffic, Cases, Visitor and Rules are built this way. Pages not converted yet keep
 the previous rules, in the appendix at the end, and are converted one by one.
 
 ## Stylesheet and assets

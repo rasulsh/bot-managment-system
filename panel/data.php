@@ -1248,6 +1248,37 @@ function gp_override_set($kind, $identity, $ttl) {
 	return gv_r_setex($conn, $kv[0], $ttl, $kv[1]) === 'OK';
 }
 
+// What one key family holds for an identity now: array(kind ('' when none), seconds left), or null without Redis.
+function gp_override_peek($kind, $identity) {
+	$conn = gp_redis();
+	if (!$conn || $identity === '') { return null; }
+	$kv = gp_override_key($kind, $identity);
+	$v = gv_r_get($conn, $kv[0]);
+	if ($v === null || $v === false) { return array('', 0); }
+	$ttl = (int)gv_redis_cmd($conn, array('TTL', $kv[0]));
+	$prev = $kind === 'challenge' || $kind === 'captcha' ? ($v === 'c' ? 'captcha' : 'challenge') : $kind;
+	return array($prev, max(0, $ttl));
+}
+
+// Undo of a decision: put back what the key family of $kind held before ($prev_kind '' = nothing, the key is removed). Audit-logged.
+function gp_override_restore($identity, $kind, $prev_kind, $prev_ttl, $actor, $ip) {
+	$identity = gp_identity_canon(is_string($identity) ? $identity : '');
+	$kinds = array('allow', 'deny', 'challenge', 'captcha');
+	$conn = gp_redis();
+	if (!$conn || !in_array($kind, $kinds, true) || $identity === '' || !preg_match('/^[A-Za-z0-9._:-]+$/', $identity)) { return false; }
+	$family = function ($k) { return $k === 'captcha' ? 'challenge' : $k; };
+	if ($prev_kind === '' || $prev_ttl < 1) {
+		$kv = gp_override_key($kind, $identity);
+		if (!is_int(gv_redis_cmd($conn, array('DEL', $kv[0])))) { return false; }
+	} else {
+		if (!in_array($prev_kind, $kinds, true) || $family($prev_kind) !== $family($kind)) { return false; }
+		$kv = gp_override_key($prev_kind, $identity);
+		if (gv_r_setex($conn, $kv[0], min((int)$prev_ttl, GP_OVERRIDE_MAX_TTL), $kv[1]) !== 'OK') { return false; }
+	}
+	gp_audit_append(array('event' => 'override_undo', 'actor' => $actor, 'ip' => $ip, 'key' => $identity, 'old' => array('kind' => $kind), 'new' => array('kind' => $prev_kind)));
+	return true;
+}
+
 // Change the time left of an override that exists (extend or shorten). Returns true when the key was there and was changed.
 function gp_override_retime($kind, $identity, $ttl) {
 	if (!in_array($kind, array('allow', 'deny', 'challenge', 'captcha'), true)) { return false; }

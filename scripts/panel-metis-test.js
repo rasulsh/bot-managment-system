@@ -8,7 +8,7 @@
 //   - the page answers 200 and is drawn in the shell: the sticky top bar (header.g-top), the sidebar (aside.g-side#gp-sidebar, beside
 //     the content from 1024 px, an off-canvas panel opened by the menu button below), main.g-main#main, and below 1024 px the bottom bar
 //     (nav.g-bnav); the unknown route answers 404 with the Metis error page (.error-layout, no sidebar);
-//   - a redesigned page (Overview, Traffic) loads assets/panel.css alone; a page not converted yet (and the sign-in and error pages)
+//   - a redesigned page (Overview, Cases, Traffic, Visitor, Rules) loads assets/panel.css alone; a page not converted yet (and the sign-in and error pages)
 //     assets/metis/metis.css, assets/app.css, then assets/panel.css; all versioned (a page that shows a country flag adds
 //     assets/flags.css after them);
 //   - html[data-bs-theme] is the chosen theme, and Auto follows the system setting;
@@ -30,12 +30,12 @@ if (!BASE || !USER || !PASS) { console.error('Usage: node panel-metis-test.js BA
 const ROOT = BASE.replace(/\/$/, '') + '/' + (PANEL || '/panel').replace(/^\/|\/$/g, '') + '/index.php';
 const ORIGIN = new URL(BASE).origin;
 // Every page of the menu, the sub-pages and the filtered views the other browser tests open, and an unknown route (404).
-const PAGES = ['dashboard', 'dashboard&view=details', 'live&minutes=60', 'logs', 'logs&act=403,429&act_op=not&ua=curl&ua_op=not&cc=ir', 'identity&id=203.0.113.5', 'overrides',
+const PAGES = ['dashboard', 'dashboard&view=details', 'dashboard&view=cases', 'live&minutes=60', 'logs', 'logs&act=403,429&act_op=not&ua=curl&ua_op=not&cc=ir', 'identity&id=203.0.113.5', 'overrides',
 	'rules', 'rules&new=1', 'iplists', 'iplists&new=1&type=block', 'iplists&test=1&ip=203.0.113.7', 'iplists&new_feed=1&preset=cloudflare', 'geo',
 	'models', 'replay', 'labels', 'jobs', 'jobs&job=verify', 'update', 'settings', 'config_file', 'users', 'audit', 'export', 'account', 'no-such-page'];
 const VIEWS = [{ w: 1440, h: 900 }, { w: 390, h: 844 }];
 // The pages of the redesign (panel.css alone); every other page keeps the Metis stylesheets inside the new shell until it is converted.
-const REDESIGNED = (p) => p === 'dashboard' || /^logs(&|$)/.test(p);
+const REDESIGNED = (p) => p === 'dashboard' || p === 'dashboard&view=cases' || /^(logs|identity|rules)(&|$)/.test(p);
 const METIS_SET = [/^assets\/metis\/metis\.css\?v=[^"]+-[0-9a-f]{8}$/, /^assets\/app\.css\?v=[^"]+-[0-9a-f]{8}$/, /^assets\/panel\.css\?v=[^"]+-[0-9a-f]{8}$/];
 const sheetsOk = (links, redesigned) => redesigned ? links.length === 1 && METIS_SET[2].test(links[0]) : links.length === 3 && METIS_SET.every((rx, i) => rx.test(links[i]));
 const THEMES = ['light', 'dark'];

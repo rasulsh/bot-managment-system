@@ -60,6 +60,7 @@ $tr_head = function () use ($view_is) { ?>
 <section class="g-card" data-tr="groups" aria-label="<?= gp_e(gp_t('tr_groups')) ?>">
 	<div class="g-tools"><?php $tr_head(); ?></div>
 	<p class="g-status"><?= gp_e(gp_t('grp_sub')) ?></p>
+	<div class="g-notes"><?php $seen = $groups['seen']; require __DIR__ . '/pages_note.php'; ?></div>
 	<?php if ($groups['list'] === null): ?>
 	<div class="g-emp"><?= gp_icon('inbox') ?><p><?= gp_e(gp_t('grp_noindex')) ?></p><p><a class="g-lnk" href="index.php?r=jobs#jobs-logindex"><?= gp_e(gp_t('lx_fb_where')) ?></a></p></div>
 	<?php elseif (!$groups['list']): ?>

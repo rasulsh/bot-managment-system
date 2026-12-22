@@ -48,7 +48,7 @@ foreach ($rows as $row) {
 			<td class="g-mut"><time class="g-ltr" datetime="<?= gp_e($it['iso']) ?>" title="<?= gp_e($it['full_time']) ?>"><?= $it['day'] !== '' ? gp_e($it['day']) . ' ' : '' ?><?= gp_e($it['time']) ?></time></td>
 			<td><span class="g-bd <?= gp_e($it['res'][2]) ?>"><?= gp_e($it['res'][1]) ?></span></td>
 			<td><?php if ($it['href'] !== ''): ?><a class="g-rb g-ltr" href="<?= gp_e($it['href']) ?>" data-open><?= gp_e($it['ip']) ?><span class="sr-only">, <?= gp_e($it['time'] . ' ' . $it['m'] . ' ' . gp_cut($it['page'], 60)) ?></span></a><?php else: ?><b class="g-ltr"><?= gp_e($it['ip']) ?></b><?php endif; ?></td>
-			<td class="g-mut g-hm"><?= $it['cc'] !== '' ? gp_flag_html($it['cc']) . ' ' : '' ?><?= gp_e($it['net'] !== '' ? $it['net'] : '—') ?></td>
+			<td class="g-mut g-hm" title="<?= gp_e($it['net']) ?>"><?= $it['cc'] !== '' ? gp_flag_html($it['cc']) . ' ' : '' ?><?= gp_e($it['net'] !== '' ? $it['net'] : '—') ?></td>
 			<td class="g-hn" title="<?= gp_e($it['ua_full']) ?>"><?= gp_e($it['ua']) ?></td>
 			<td class="g-el" title="<?= gp_e($it['m'] . ' ' . $it['full']) ?>"><span class="g-ltr"><?= gp_e($it['page']) ?></span></td>
 			<td class="g-el <?= $it['why'][1] ? 'g-why-test' : 'g-mut' ?>" title="<?= gp_e($it['why'][0]) ?>"><?= gp_e($it['why'][0]) ?></td>

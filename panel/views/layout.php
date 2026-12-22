@@ -24,7 +24,7 @@
 // What this page is: the view's file name. A page of the redesign (2026.12.22) is drawn with panel.css alone; the others still carry the
 // Metis stylesheets inside the new shell until they are converted.
 $gp_view = isset($view_file) ? basename((string)$view_file, '.php') : '';
-$gp_new = in_array($gp_view, array('overview', 'traffic'), true);
+$gp_new = in_array($gp_view, array('overview', 'traffic', 'cases', 'identity', 'rules'), true);
 ?>
 <?php if (!$gp_new): ?>
 <link rel="stylesheet" href="<?= gp_e(gp_asset_url('metis/metis.css')) ?>">
@@ -53,7 +53,9 @@ $gp_new = in_array($gp_view, array('overview', 'traffic'), true);
 // notfound, forbidden and login are drawn without the shell.
 $gp_bare = empty($user) || in_array($gp_view, array('notfound', 'forbidden'), true);
 // The menu (2026.12.22, direction: ten entries; the routes and hashes are unchanged, shell.php maps them).
-$gp_menu = !empty($user) ? gp_nav_for($role ?? '', $route ?? '') : array();
+// The Cases view is served by the dashboard route and a visitor is a view under Traffic; the menu marks the entry they belong to.
+$gp_at = array('cases' => 'cases', 'identity' => 'logs');
+$gp_menu = !empty($user) ? gp_nav_for($role ?? '', $gp_at[isset($view_file) ? basename((string)$view_file, '.php') : ''] ?? ($route ?? '')) : array();
 $gp_here = null;
 foreach ($gp_menu as $gp_id => $gp_e_) { if ($gp_e_['on']) { $gp_here = $gp_id; } }
 // The view first, before the shell: it draws the messages of its own sections (gp_msg), and a page under another one hands its
@@ -133,7 +135,7 @@ $gp_view_html = ob_get_clean();
 					</div>
 				</details>
 				<?php if (gp_acl_allows($role ?? '', 'jobs', 'GET')): ?>
-				<a class="g-ib g-hp" href="index.php?r=dashboard#cases" aria-label="<?= gp_e(sprintf(gp_t('bell_label'), gp_num($gp_cases_n))) ?>" title="<?= gp_e(gp_t('nav_cases')) ?>"><?= gp_icon('bell') ?><?php if ($gp_cases_n > 0): ?><u></u><?php endif; ?></a>
+				<a class="g-ib g-hp" href="index.php?r=dashboard&amp;view=cases" aria-label="<?= gp_e(sprintf(gp_t('bell_label'), gp_num($gp_cases_n))) ?>" title="<?= gp_e(gp_t('nav_cases')) ?>"><?= gp_icon('bell') ?><?php if ($gp_cases_n > 0): ?><u></u><?php endif; ?></a>
 				<?php endif; ?>
 				<details class="g-drop gp-usermenu" data-gp-dropdown>
 					<summary class="g-usr gp-user" aria-label="<?= gp_e($user . ' (' . gp_users_role_label($role ?? '') . ')') ?>"><span class="g-av" aria-hidden="true"><?= gp_e(strtoupper(substr((string)$user, 0, 1))) ?></span><span class="g-uname gp-user-name"><?= gp_e($user) ?></span></summary>
@@ -187,7 +189,7 @@ $gp_view_html = ob_get_clean();
 		foreach (($flash ?? array()) as $gp_m) {
 			if (!empty($gp_m['section']) && !empty($GLOBALS['gp_msg_drawn'][$gp_m['section']])) { continue; }
 			$gp_cls = $gp_new ? 'g-note g-' . ($gp_m['kind'] === 'error' ? 'bad' : ($gp_m['kind'] === 'warn' ? 'warn' : 'ok')) : 'alert ' . gp_alert_class($gp_m['kind']);
-			$gp_top .= '<div class="gp-flash gp-flash-' . gp_e($gp_m['kind']) . ' ' . gp_e($gp_cls) . '" role="' . ($gp_m['kind'] === 'error' ? 'alert' : 'status') . '">' . gp_e($gp_m['message']) . '</div>';
+			$gp_top .= '<div class="gp-flash gp-flash-' . gp_e($gp_m['kind']) . ' ' . gp_e($gp_cls) . '" role="' . ($gp_m['kind'] === 'error' ? 'alert' : 'status') . '">' . gp_e($gp_m['message']) . gp_undo_html($gp_m) . '</div>';
 		}
 		$gp_top = $gp_top !== '' ? '<div class="gp-msg" id="msg-top" tabindex="-1" data-gp-msg>' . $gp_top . '</div>' : '';
 		if (strpos($gp_view_html, '<!--gp-msg-top-->') !== false) { $gp_view_html = str_replace('<!--gp-msg-top-->', $gp_top, $gp_view_html); }

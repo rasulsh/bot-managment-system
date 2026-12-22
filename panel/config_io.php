@@ -100,7 +100,7 @@ function gp_audit_match(array $row, array $f) {
 function gp_audit_events() {
 	return array(
 		'config', 'config_reset', 'config_file', 'killswitch', 'staff_key_created', 'staff_key_rotated',
-		'override_allow', 'override_deny', 'override_challenge', 'override_captcha', 'override_clear', 'override_retime',
+		'override_allow', 'override_deny', 'override_challenge', 'override_captcha', 'override_clear', 'override_retime', 'override_undo',
 		'rule_create', 'rule_update', 'rule_toggle', 'rule_delete', 'rule_duplicate', 'rule_reorder', 'rule_starter', 'rule_discard_invalid', 'iplist', 'label_set', 'label_remove',
 		'geo_upload', 'geo_delete', 'geo_rollback',
 		'job', 'job_error_seen', 'cron_check_refresh', 'perm_check_refresh',

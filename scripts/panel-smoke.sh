@@ -147,7 +147,7 @@ check "the Preview button shows the impact and saves nothing" "$(grep -q 'Impact
 tok="$(printf '%s' "$rp" | csrf)"
 curl -sk -o /dev/null -c "$JAR" -b "$JAR" --data-urlencode "csrf=$tok" -d 'do=toggle' -d "id=$rid" "$URL?r=rules"
 rp="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=rules")"
-check "toggle disables the rule" "$(grep -q 'Smoke rule' <<<"$rp" && grep -q '>Switch on<' <<<"$rp" && echo 1 || echo 0)"
+check "toggle disables the rule" "$(grep -q "data-rule=\"$rid\" data-chip=\"off\"" <<<"$rp" && echo 1 || echo 0)"
 tok="$(printf '%s' "$rp" | csrf)"
 curl -sk -o /dev/null -c "$JAR" -b "$JAR" --data-urlencode "csrf=$tok" -d 'do=delete' -d "id=$rid" "$URL?r=rules"
 rp="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=rules")"

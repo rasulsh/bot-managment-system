@@ -70,6 +70,12 @@ function gp_gt_get($identity) {
 	return array_key_exists($id, $all) ? $all[$id] : null;
 }
 
+// gp_gt_get() read again from the file, after a change in this request.
+function gp_gt_get_fresh($identity) {
+	gp_gt_read(true);
+	return gp_gt_get($identity);
+}
+
 // Set ($label 1 or 0) or remove ($label null) the label of one identity. Returns array(ok, lang key, detail). Audit-logged: every change.
 function gp_gt_set($identity, $label, $actor, $client_ip) {
 	$id = gp_gt_identity($identity);

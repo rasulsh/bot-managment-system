@@ -82,7 +82,7 @@ $fields = array('ts' => array(gp_t('logs_time'), 'time'), 'm' => array(gp_t('log
 	<div class="g-pt">
 		<div><b><?= gp_e(gp_num($group['ips'])) ?></b><span><?= gp_e(gp_t('dw_addresses')) ?></span></div>
 		<div><b><?= gp_e(gp_num($group['n'])) ?></b><span><?= gp_e(gp_t('dw_requests')) ?></span></div>
-		<div><b><?= (int)round($group['product'] * 100) ?>%</b><span><?= gp_e(gp_t('dw_product')) ?></span></div>
+		<div><b><?= (int)round(($group['product'] + $group['category']) * 100) ?>%</b><span><?= gp_e(gp_t('dw_product')) ?></span></div>
 	</div>
 	<?php endif; ?>
 

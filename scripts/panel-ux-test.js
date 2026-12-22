@@ -27,7 +27,7 @@ const VIEWS = [{ name: 'phone390', width: 390, height: 844, phone: true }, { nam
 const MENU = ['overview', 'cases', 'traffic', 'rules', 'iplists', 'decisions', 'learning', 'health', 'settings', 'users'];
 const GROUPS = ['Protect', 'Manage'];
 const ALL_PAGES = ['dashboard', 'live', 'logs', 'identity', 'rules', 'iplists', 'overrides', 'exempt', 'geo', 'models', 'replay', 'labels', 'settings', 'config_file', 'jobs', 'update', 'audit', 'export', 'users', 'account'];
-const BOTTOM = ['index.php?r=dashboard', 'index.php?r=dashboard#cases', 'index.php?r=logs', 'index.php?r=rules'];
+const BOTTOM = ['index.php?r=dashboard', 'index.php?r=dashboard&view=cases', 'index.php?r=logs', 'index.php?r=rules'];
 const PAGES = ['dashboard', 'logs', 'live&minutes=60', 'identity&id=203.0.113.5', 'overrides', 'rules', 'rules&new=1', 'geo', 'iplists', 'iplists&edit=hosting-ranges', 'iplists&list=hosting-ranges', 'replay', 'models', 'labels', 'settings', 'config_file', 'jobs', 'audit', 'export', 'update', 'users', 'account'];
 let failed = 0;
 // The rows of Traffic (the request table; a message row after an action is not a request).
@@ -742,13 +742,14 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			await page.check('[data-fbar-key="cc"] .gp-ms-opt input[value="DE"]');
 			const cv = await page.inputValue('#flt-cc');
 			check(T('P3: the Country pick list searches ("germ" leaves Germany) and a tick writes the code into the field'), cs.length === 1 && /Germany/.test(cs[0]) && cv === 'DE', JSON.stringify([cs, cv]));
-			// FL-9: the Rules filter keeps the chip row and sits above the cards.
+			// FL-9: the Rules filter keeps the tab (show) and sits in the rules card, folded under "More filters" (2026.12.22).
 			await page.goto(ROOT + '?r=rules&show=test');
+			await page.evaluate(() => { document.querySelector('[data-rules=filters]').open = true; });
 			await page.fill('#f-rules-q', 'zz-no-such-rule');
 			await Promise.all([page.waitForNavigation(), page.click('#fbar-rules [data-fbar-apply]')]);
-			const rf = await page.evaluate(() => ({ url: location.search, above: document.querySelector('#fbar-rules').getBoundingClientRect().top < document.querySelector('#rules-list').getBoundingClientRect().top,
+			const rf = await page.evaluate(() => ({ url: location.search, inside: !!document.querySelector('#rules-list [data-rules=filters] #fbar-rules'),
 				empty: (document.querySelector('[data-rules="empty"]') || {}).textContent }));
-			check(T('P3 FL-9: the Rules filter keeps show=test, sits above the cards, and an empty result says no rule matches'), /show=test/.test(rf.url) && /q=zz-no-such-rule/.test(rf.url) && rf.above && /No rows match/.test(rf.empty || ''), JSON.stringify(rf));
+			check(T('P3 FL-9: the Rules filter keeps show=test, sits in the rules card, and an empty result says no rule matches'), /show=test/.test(rf.url) && /q=zz-no-such-rule/.test(rf.url) && rf.inside && /No rows match/.test(rf.empty || ''), JSON.stringify(rf));
 			// Live: chips from the form, the settings kept in this browser.
 			await page.goto(ROOT + '?r=live&act=403&esc_min=5');
 			await page.waitForTimeout(600);
@@ -930,11 +931,12 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		await page.goto(ROOT + '?r=iplists&edit=hosting-ranges');
 		const n4e = await head();
 		check(T('P5 NAV-4: ?edit= opens the editor tab with the list named in the breadcrumb'), n4e.tab === 'tab-ipl-editor' && n4e.crumbs[0] === 'a:IP lists' && /Hosting ranges/.test(n4e.cur), JSON.stringify(n4e));
-		// NAV-5: the rules editor and a task's detail are sub-pages with a breadcrumb back and an h1 that names the object.
+		// NAV-5: the rules editor is a drawer that names the rule; a task's detail is a sub-page with a breadcrumb back and an h1 that names it.
 		await page.goto(ROOT + '?r=rules&edit=r1a2b3c');
-		const n5 = await head();
-		check(T('P5 NAV-5: the rules editor reads "Rules > Edit rule: Scripted clients" and its h1 names the rule'),
-			n5.crumbs[0] === 'a:Rules' && n5.cur === 'Edit rule: Scripted clients' && JSON.stringify(n5.h1) === JSON.stringify(['Edit rule: Scripted clients']) && n5.over <= 1, JSON.stringify(n5));
+		const n5 = await page.evaluate(() => ({ title: (document.querySelector('#rule-editor [data-rules=editor-title]') || {}).textContent, h1: document.querySelectorAll('h1').length,
+			back: document.querySelectorAll('#rule-editor a[href="index.php?r=rules"]').length, over: document.documentElement.scrollWidth - innerWidth }));
+		check(T('P5 NAV-5: the rules editor is a panel titled "Edit rule: Scripted clients", with a way back to Rules, one h1, no sideways scroll'),
+			(n5.title || '').trim() === 'Edit rule: Scripted clients' && n5.h1 === 1 && n5.back >= 1 && n5.over <= 1, JSON.stringify(n5));
 		await page.goto(ROOT + '?r=jobs&job=verify');
 		const n5j = await head();
 		check(T('P5 NAV-5 / UX-7: a task\'s page reads "Health and tasks > Crawler check", h1 "Crawler check", with a link back'),
@@ -950,10 +952,10 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		});
 		check(T('F-12 Rules: "Not saved yet: read the warnings below" stands above the box to tick, which is right above "Save anyway"; all three are on screen'),
 			!!ak.msg && !!ak.ack && !!ak.save && ak.n === 1 && ak.msg.top >= 0 && ak.msg.bottom <= ak.ack.top && ak.ack.bottom <= ak.save.top && ak.save.top - ak.ack.bottom < 80 && ak.save.bottom <= ak.h, JSON.stringify(ak));
-		// UX-3: every rule row button is named for its rule.
-		await page.goto(ROOT + '?r=rules');
-		const rb = await page.evaluate(() => Array.from(document.querySelectorAll('article.gp-rcard[data-rule="r1a2b3c"] form button[name=do]')).map((b) => b.getAttribute('aria-label')));
-		check(T('P5 UX-3: the buttons of a rule are named for it ("Delete: Scripted clients")'), rb.length >= 4 && rb.every((l) => /: Scripted clients$/.test(l || '')) && rb.includes('Delete: Scripted clients'), JSON.stringify(rb));
+		// UX-3: every button of a rule, in the table and in its editor, is named for it.
+		await page.goto(ROOT + '?r=rules&edit=r1a2b3c');
+		const rb = await page.evaluate(() => Array.from(document.querySelectorAll('tr[data-rule="r1a2b3c"] button[name=state], #rule-editor .g-ractions button')).map((b) => b.getAttribute('aria-label')));
+		check(T('P5 UX-3: the buttons of a rule are named for it ("On: Scripted clients", "Delete: Scripted clients")'), rb.length >= 6 && rb.every((l) => /: Scripted clients$/.test(l || '')) && rb.includes('On: Scripted clients') && rb.includes('Delete: Scripted clients'), JSON.stringify(rb));
 		// UX-12: a user's actions are behind one "Manage" control per row; it opens with the keyboard.
 		await page.goto(ROOT + '?r=users');
 		const mg = page.locator('details[data-users=manage]:has(summary[aria-label="Manage: layout-op"])');
