@@ -982,9 +982,11 @@ $gp_view_html = ob_get_clean();
 				if (fx) {
 					fx.hidden = !diff;
 					if (diff) {
-						// The risk sentence of the setting's help: what can go wrong with the new value.
 						var tip = r.querySelector('.gp-tip-box'), help = tip && tip.firstChild ? tip.firstChild.textContent : '', risk = help.indexOf('Risk:');
-						fx.textContent = words.change.replace('%1$s', shown(r, o.value)).replace('%2$s', shown(r, v)) + (risk >= 0 ? ' ' + help.slice(risk).trim() : '');
+						// The risk is written for the value being set; a switch turned off says what stops instead.
+						var off = r.querySelector('input[role=switch]') && v === '0';
+						var more = off ? (r.getAttribute('data-off') || '') : (risk >= 0 ? help.slice(risk).trim() : '');
+						fx.textContent = words.change.replace('%1$s', shown(r, o.value)).replace('%2$s', shown(r, v)) + (more ? ' ' + more : '');
 					}
 				}
 				if (diff) { list.push([r.querySelector('.gp-set-label').textContent, shown(r, o.value), shown(r, v)]); }

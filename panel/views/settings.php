@@ -130,7 +130,7 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 	if (strlen($help) > 110 && preg_match('/^(.{30,}?[.!?])\s+(?=[A-Z0-9"\'(])/s', $help, $m)) { $first = $m[1]; $rest = substr($help, strlen($m[0])); }
 	$is_list = in_array($type, array('paths', 'exactpaths', 'bots', 'cidrs4', 'routes', 'regexes', 'ips', 'names'), true);
 	?>
-	<div class="gp-set<?= $wide ? ' gp-set-wide' : '' ?><?= $err !== '' ? ' gp-set-invalid' : '' ?><?= isset($changed[$key]) ? ' g-set-changed' : '' ?>" data-set-row data-q="<?= gp_e($hay($key)) ?>"<?= isset($changed[$key]) ? ' data-changed' : '' ?><?= $shown($key) ? '' : ' hidden' ?>>
+	<div class="gp-set<?= $wide ? ' gp-set-wide' : '' ?><?= $err !== '' ? ' gp-set-invalid' : '' ?><?= isset($changed[$key]) ? ' g-set-changed' : '' ?>" data-set-row data-q="<?= gp_e($hay($key)) ?>"<?= isset($changed[$key]) ? ' data-changed' : '' ?><?= gp_t('set_off_' . $u) !== 'set_off_' . $u ? ' data-off="' . gp_e(gp_t('set_off_' . $u)) . '"' : '' ?><?= $shown($key) ? '' : ' hidden' ?>>
 		<input type="hidden" name="orig[<?= gp_e($key) ?>]" value="<?= gp_e($orig_of($key)) ?>">
 		<div class="g-set-l">
 			<div class="g-set-name">
