@@ -242,6 +242,7 @@ return array(
 	'logs_export_hint'  => 'The CSV export contains this page only, not every filtered result.',
 	'logs_next'         => 'Next page',
 	'logs_capped'       => 'The scan limit was reached. Narrow the filters to see more results.',
+	'logs_gz_cut'       => 'This compressed day is too large to read to its end: its requests after %s are not on this page. The search index holds the whole day.',
 	// A filtered page stopped by its time budget (2026.12.06): the times of the first and last rows scanned, rows scanned, rows in the day.
 	'logs_searched_back' => 'Searched %1$s back to %2$s (%3$s of ~%4$s rows).',
 	'logs_searched_fwd'  => 'Searched %1$s forward to %2$s (%3$s of ~%4$s rows).',
@@ -316,6 +317,7 @@ return array(
 	'id_day_all'        => '%s (whole day)',
 	'id_day_full'       => '%s (newest rows; the list is full)',
 	'id_day_partial'    => '%s (back to %s; time limit reached)',
+	'id_day_cut'      => '%1$s: read up to %2$s only; the newest requests of this day are not included',
 	'id_day_skipped'    => '%s (not searched; time limit reached)',
 	'id_day_unneeded'   => '%s (not needed; the list is full)',
 	'id_day_missing'    => '%s (no log file)',

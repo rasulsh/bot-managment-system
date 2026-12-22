@@ -190,6 +190,45 @@ t_ok('...rows in different parts of the day come in one list, none twice', array
 list($ir, $id) = gp_identity_search('198.18.31.35', 60, array(), array($lday), 0.0001);
 t_ok('...when the time runs out first the day is "partial" with the time reached, never "whole day"', $ir === array() && $id[0]['state'] === 'partial' && $id[0]['ts_to'] > $lt0);
 
+// 2026.12.22: a compressed day larger than the byte cap (GP_LOGP_GZ_MAX_BYTES, 256 MB; lowered here). Only its first part can be
+// streamed, so its NEWEST requests are not read: the day must never be called searched whole, on a visitor's page or on the Day view.
+$GLOBALS['gp_logp_gz_max'] = 2 * 1048576;                          // the fixture day is about 9 MB of text
+$late = gp_filter_parse(array('ip' => '198.18.31.36'), array('ip' => 'ident')) + array('date' => $lday);   // rows 45000 and 99990: both past the cap
+list($rows, $m) = gp_logp_page($late, $lday, 50);
+t_ok('a .gz day larger than the byte cap: the page says its newest requests were not read, with the time read up to', !empty($m['unread_newer']) && $m['read_to'] > $lt0 && $m['read_to'] < $lt0 + 45000 * 0.8);
+list($ir, $id) = gp_identity_search('198.18.31.36', 60, array(), array($lday), 60);
+t_ok('...Look up a visitor: the day is "cut", never "whole day" or "the list is full", with the time read up to', $ir === array() && $id[0]['state'] === 'cut' && $id[0]['ts_to'] > $lt0);
+list($ir, $id) = gp_identity_search('198.18.31.35', 5, array(), array($lday), 60);
+t_ok('...also when the rows of the readable part fill the list: they are not the newest of the day', count($ir) === 5 && $id[0]['state'] === 'cut');
+list($rows, $m) = gp_logp_page(array('date' => $lday), $lday, 50);
+t_ok('...an unfiltered Day view of such a day says it too', !empty($m['unread_newer']) && count($rows) === 50);
+$lsrc = (string)file_get_contents($ROOT . '/panel/views/logs.php');
+$isrc = (string)file_get_contents($ROOT . '/panel/views/identity.php');
+$lang = require $ROOT . '/panel/lang.php';
+t_ok('...and both pages show a text for it', strpos($lsrc, "gp_t('logs_gz_cut')") !== false && isset($lang['logs_gz_cut'], $lang['id_day_cut']) && preg_match("/'partial', 'skipped', 'cut'/", $isrc) === 1);
+unset($GLOBALS['gp_logp_gz_max']);
+list($rows, $m) = gp_logp_page($late, $lday, 50);
+t_ok('...under the cap the same day is read to its end again (the newest row of the address is found)', empty($m['unread_newer']) && ($rows[0]['rid'] ?? '') === 'l0099990');
+
+// 2026.12.22: a day the rotation has merged (scripts/guard-logrotate.sh: archive + gzip of the late rows) is a .gz with several
+// members. Its trailer gives the size of the LAST one only, and the pager took that for the day: it read a few rows of the whole day
+// and Look up a visitor called it "whole day".
+$mday = '20260915';
+$mt0 = strtotime('2026-09-15 00:00:00 UTC');
+$mline = function ($i, $ip) use ($mt0) { return json_encode(array('v' => 4, 'rid' => sprintf('m%04d', $i), 'ts' => $mt0 + $i, 'ip' => $ip, 'p' => '/', 'act' => 'allow')) . "\n"; };
+$first = '';
+for ($i = 0; $i < 300; $i++) { $first .= $mline($i, $i === 7 ? '198.18.31.40' : '203.0.113.9'); }
+$late_line = $mline(300, '203.0.113.9');
+file_put_contents($dir . '/logs/guard-' . $mday . '.jsonl.gz', gzencode($first, 6) . gzencode($late_line, 6));
+list($rows, $m) = gp_logp_page(array('date' => $mday), $mday, 50);
+t_ok('a .gz day of several members: the newest page is read from all of them, and its size and position are the whole day\'s', count($rows) === 50 && $rows[0]['rid'] === 'm0300' && $rows[49]['rid'] === 'm0251' && $m['size'] === strlen($first . $late_line) && $m['pos'] === $m['size'] && $m['newer_pos'] === null && $m['older_pos'] > 0 && !$m['capped']);
+list($rows2, $m2) = gp_logp_page(array('date' => $mday), $mday, 50, array('pos' => $m['older_pos'], 'dir' => 'back'));
+t_ok('...the Older link continues, and that page has a Newer link', $rows2 && $rows2[0]['rid'] === 'm0250' && $m2['newer_pos'] === $m['older_pos']);
+list($one, $err) = gp_logp_row($mday, $rows[0]['_s'], 'm0300');
+t_ok('...a row past the last member\'s size opens its details', $err === '' && ($one['rid'] ?? '') === 'm0300');
+list($ir, $id) = gp_identity_search('198.18.31.40', 60, array(), array($mday), 60);
+t_ok('...Look up a visitor finds a request of the first member, and only then calls the day searched whole', array_column($ir, 'rid') === array('m0007') && $id[0]['state'] === 'all');
+
 // The page shows it: "Searched HH:MM back to HH:MM (N of ~M rows). Continue older" with the resume link.
 $vsrc = (string)file_get_contents($ROOT . '/panel/views/logs.php');
 $lang = require $ROOT . '/panel/lang.php';

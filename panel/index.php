@@ -417,7 +417,9 @@ switch ($gp_route) {
 		if (isset($_GET['first'])) { $lopts = array('pos' => 0, 'dir' => 'fwd'); }
 		elseif (isset($_GET['pos']) && is_string($_GET['pos']) && ctype_digit($_GET['pos']) && strlen($_GET['pos']) <= 12) { $lopts = array('pos' => (int)$_GET['pos'], 'dir' => (($_GET['dir'] ?? '') === 'fwd') ? 'fwd' : 'back'); }
 		elseif (isset($_GET['cursor']) && is_string($_GET['cursor']) && ctype_digit($_GET['cursor']) && (int)$_GET['cursor'] > 0) {       // the old link: bytes from the end
-			$lf = gp_logp_find($lday); $lopts = array('pos' => max(0, ($lf ? $lf['size'] : 0) - (int)$_GET['cursor']), 'dir' => 'back');
+			$lf = gp_logp_find($lday);
+			$lend = !$lf ? 0 : ($lf['gz'] ? gp_lx_gz_usize($lf['path']) : $lf['size']);      // a .gz day is counted: see gp_logp_find
+			$lopts = array('pos' => max(0, $lend - (int)$_GET['cursor']), 'dir' => 'back');
 		}
 		$ljump = is_string($_GET['t'] ?? null) ? trim($_GET['t']) : '';
 		if (preg_match('/^([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/', $ljump, $jm)) {

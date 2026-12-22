@@ -145,6 +145,8 @@ $skip_hits = isset($f['ip']) ? gp_log_skip_hits($f['ip'], $skip_ips) : array();
 <div class="gp-note gp-note-strong alert alert-warning" data-logs="budget" role="status"><span class="gp-latin"><?= gp_e(sprintf(gp_t($bs_back ? 'logs_searched_back' : 'logs_searched_fwd'),
 	$bs_t($meta['ts_from']), $bs_t($meta['ts_to']), gp_num((int)$meta['decisions']), gp_num(max((int)$meta['total'], (int)$meta['decisions'])))) ?></span>
 	<?php if ($bs_pos !== null): ?><a class="gp-link" data-logs="continue" href="<?= $lq(array('pos' => (int)$bs_pos, 'dir' => $bs_back ? 'back' : 'fwd')) ?>"><?= gp_e(gp_t($bs_back ? 'logs_continue_older' : 'logs_continue_newer')) ?></a><?php endif; ?></div>
+<?php elseif (!empty($meta['unread_newer'])): ?>
+<div class="gp-note gp-note-strong alert alert-warning" data-logs="cut" role="status"><?= gp_e(sprintf(gp_t('logs_gz_cut'), $meta['read_to'] > 0 ? date('H:i', (int)$meta['read_to']) : '—')) ?></div>
 <?php elseif (!empty($meta['capped'])): ?>
 <div class="gp-note gp-note-strong alert alert-warning"><?= gp_e(gp_t('logs_capped')) ?></div>
 <?php endif; ?>

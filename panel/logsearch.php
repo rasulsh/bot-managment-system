@@ -421,6 +421,69 @@ function gp_lx_row_by_id($db, $id) {
 	return gp_lxs_row($r, $cache, array((int)$r['file_id'] => $day));
 }
 
+// ------------------------------------------------------------------ one visitor on one day (the visitor page, 2026.12.22)
+
+// The rows of one identity on one day: from the index, plus the lines of the day file the job has not read yet (at most a minute or so of
+// traffic while it runs). Returns null when the index does not hold the day (not indexed yet, or the archive changed since it was read):
+// the caller then reads the file. Else array(rows newest first, state, ts_to) with state all | full | partial | cut (see gp_identity_search).
+function gp_identity_day_index(array $lx, $identity, $is_ip, array $filter, $date, $limit, $deadline) {
+	$db = $lx['db'];
+	if ((string)$lx['scope_from'] === '' || (string)$date < (string)$lx['scope_from']) { return null; }
+	$f = $db->one('SELECT * FROM files WHERE day = ?', array((string)$date));
+	if (!$f) { return null; }
+	$src = gp_lx_day_files(gp_log_dir(), (string)$date);
+	$base = 0;                                                     // bytes of the day's text that are in the archive
+	if ($src['gz'] !== null) {
+		if ($f['gz_usize'] === null || (int)$f['gz_size'] !== $src['gz']['size'] || (int)$f['gz_mtime'] !== $src['gz']['mtime']) { return null; }
+		$base = (int)$f['gz_usize'];
+	}
+	$off = (int)$f['off'];
+	if ($off < $base || ($src['pl_on'] && $off - $base > $src['plain']['size'])) { return null; }
+	if ((string)$f['head'] !== '' && gp_lx_head($src) !== (string)$f['head']) { return null; }
+
+	// 1. The lines not indexed yet: the newest requests of the day.
+	$fresh = array(); $outs = array(); $state = 'all'; $read_to = 0.0; $n = 0;
+	if ($src['pl_on'] && $src['plain']['size'] > $off - $base) {
+		foreach (gp_lx_plain_lines($src['plain']['path'], $off - $base, $src['plain']['size']) as $l) {
+			if ((++$n % 256) === 0 && microtime(true) >= $deadline) { $state = 'cut'; break; }
+			$r = json_decode($l[1], true);
+			if (!is_array($r)) { continue; }
+			if (isset($r['o']) && $r['o'] === 1) { if (isset($r['rid']) && is_scalar($r['rid'])) { $outs[(string)$r['rid']] = $r; } continue; }
+			$read_to = (float)($r['ts'] ?? $read_to);
+			if (!gp_log_match($r, $filter)) { continue; }
+			$r['_out'] = null; $r['_s'] = $l[0];                 // the offset in the plain file, as the pager gives it
+			$fresh[] = $r;
+			if (count($fresh) > $limit) { array_shift($fresh); if ($state === 'all') { $state = 'full'; } }
+		}
+	}
+	$rows = array_reverse($fresh);
+
+	// 2. The indexed part, newest first, through the identity's own index.
+	$key = null;
+	if ($is_ip) { $key = $db->val('SELECT ip_id FROM ips WHERE ip = ?', array((string)$identity)); }
+	else { $key = (string)$identity; }
+	$ts_to = 0.0;
+	if ($key !== null) {
+		$sql = 'SELECT * FROM requests INDEXED BY ' . ($is_ip ? 'ix_r_ip WHERE ip_id = ?' : 'ix_r_dev WHERE dev IS NOT NULL AND dev = ?') . ' AND file_id = ? ORDER BY id DESC';
+		$cache = array('ip' => array(), 'ua' => array(), 'p' => array());
+		$days = array((int)$f['file_id'] => (string)$date);
+		$n = 0;
+		foreach ($db->each($sql, array($is_ip ? (int)$key : $key, (int)$f['file_id'])) as $r) {
+			if (count($rows) >= $limit) { if ($state === 'all') { $state = 'full'; } break; }
+			if ((++$n % 256) === 0 && microtime(true) >= $deadline) { if ($state === 'all') { $state = 'partial'; } break; }
+			gp_lxs_texts($db, array($r), $cache);
+			$row = gp_lxs_row($r, $cache, $days);
+			$ts_to = (float)$row['ts'];
+			if (!gp_log_match($row, $filter)) { continue; }
+			$rows[] = $row;
+		}
+	}
+	foreach ($rows as $i => $row) {                                 // an outcome line that arrived after the row was indexed
+		if (($row['_out'] ?? null) === null && ($row['rid'] ?? '') !== '' && isset($outs[$row['rid']])) { $rows[$i]['_out'] = $outs[$row['rid']]; }
+	}
+	return array(array_slice($rows, 0, $limit), $state, $state === 'cut' ? $read_to : $ts_to);
+}
+
 // ------------------------------------------------------------------ the request
 
 // The range of a search from the query string: from / to as YYYY-MM-DD or YYYY-MM-DDTHH:MM[:SS] (the panel's time zone); the old links'

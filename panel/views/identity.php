@@ -151,7 +151,7 @@ $id_logs = gp_logs_qs(array_intersect_key($filter, array('act' => 1, 'path' => 1
 	$id_part = false;                        // a day was not searched to its end: "nothing found" is then not "nothing recorded"
 	foreach ((isset($id_days) && is_array($id_days)) ? $id_days : array() as $dd) {
 		$dl = substr($dd['date'], 0, 4) . '-' . substr($dd['date'], 4, 2) . '-' . substr($dd['date'], 6, 2);
-		if (in_array($dd['state'], array('partial', 'skipped'), true)) { $id_part = true; }
+		if (in_array($dd['state'], array('partial', 'skipped', 'cut'), true)) { $id_part = true; }
 		$id_day_txt[] = sprintf(gp_t('id_day_' . $dd['state']), $dl, $dd['ts_to'] > 0 ? date('H:i', (int)$dd['ts_to']) : '—');
 	}
 	if ($id_day_txt): ?>
