@@ -4,6 +4,41 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.23
+
+**"Ready to switch on" no longer recommends blocking real customers, and the rest of the daily pages have the new look.** Panel only:
+nothing under `guard/` or `analyzer/` changed; no config key, reason code, log field, file format or cron name changed.
+
+**Fix.** A test rule that had matched visitors who never passed the browser check was called safe to switch on, with *Switch it on* as the
+choice offered first, even when nobody had been asked to pass the check. Sixty visitors from a search engine, one product page each, were
+enough.
+
+- A missing cookie now counts only when the visitor was actually shown the check in that period. Otherwise it is *unknown*.
+- A rule or block list is called ready only when something shows automation (they were shown the check and did not pass it, or their
+  requests lack what a real browser sends) and nothing speaks for people (a passed check, or a visitor with a low score who opened the
+  basket or checkout). Otherwise the case says what is not known or what speaks for people, and *Keep testing* is offered first.
+- The case, the Rules page, *Health, funnel and jobs* and the export use the same answer. The case shows the evidence: visitors, requests per
+  address, scores, baskets and checkouts, and whether the check was shown.
+- **Limit:** a scraper case can still appear for search visitors who open one page each. No signal that cannot be faked tells them apart,
+  so the case says so and shows how many requests say they came from a search engine.
+
+**New look** for IP lists, Decisions, Health and jobs (tasks, cron setup, search index, GeoIP, updates, change history, export) and Live.
+
+- **IP lists:** one page with three tabs (lists with an address check, automatic feeds, never-check list); a list's editor and entries,
+  and a feed, open in a panel at the side. On / Test / Off is in each row, and the whole row opens the list.
+- **Decisions:** one short form, then what is in force, with its time left. The row opens the visitor; *Change time* is in the row,
+  *Remove* is in the row's menu and names what it removes. Search and filter are above the list.
+- **Change history** says what happened in words (*Signed in*, *Setting changed*); the event code and the exact old and new values are
+  behind each row.
+- The panel calls scheduled work *jobs* everywhere (the page was *Health and tasks*).
+- **Health and jobs:** six states at the top (scheduled jobs, queue, search index, crontab, file permissions, the web server's PHP), then
+  the jobs; a job opens in a panel. Long help is folded.
+- **Live** is the Live view of *Traffic*, with the statistics, the watch list and the fixed time window. `?r=live` still works, and
+  `?r=logs&live=1` now goes there. The separate 5-second mode of the request list is gone. The whole row opens a request (no *Details*
+  button), the page scrolls instead of a box inside it, and *Top right now* is above the table.
+- Learning, Settings, Users and sign-in keep the old look inside the new shell for now.
+- Fixed on the way: on *Traffic* with nothing logged yet, the notice pushed the page far wider than the screen.
+
 ## 2026.12.22
 
 **Panel redesign: the new shell, Overview, Traffic, Cases, the visitor view and Rules.** Panel only: nothing under `guard/` or `analyzer/`

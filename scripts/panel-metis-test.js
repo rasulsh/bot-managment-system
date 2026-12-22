@@ -8,7 +8,7 @@
 //   - the page answers 200 and is drawn in the shell: the sticky top bar (header.g-top), the sidebar (aside.g-side#gp-sidebar, beside
 //     the content from 1024 px, an off-canvas panel opened by the menu button below), main.g-main#main, and below 1024 px the bottom bar
 //     (nav.g-bnav); the unknown route answers 404 with the Metis error page (.error-layout, no sidebar);
-//   - a redesigned page (Overview, Cases, Traffic, Visitor, Rules) loads assets/panel.css alone; a page not converted yet (and the sign-in and error pages)
+//   - a redesigned page (Overview, Cases, Traffic with Live, Visitor, Rules, IP lists, Decisions, the Health and jobs pages) loads assets/panel.css alone; a page not converted yet (and the sign-in and error pages)
 //     assets/metis/metis.css, assets/app.css, then assets/panel.css; all versioned (a page that shows a country flag adds
 //     assets/flags.css after them);
 //   - html[data-bs-theme] is the chosen theme, and Auto follows the system setting;
@@ -35,7 +35,7 @@ const PAGES = ['dashboard', 'dashboard&view=details', 'dashboard&view=cases', 'l
 	'models', 'replay', 'labels', 'jobs', 'jobs&job=verify', 'update', 'settings', 'config_file', 'users', 'audit', 'export', 'account', 'no-such-page'];
 const VIEWS = [{ w: 1440, h: 900 }, { w: 390, h: 844 }];
 // The pages of the redesign (panel.css alone); every other page keeps the Metis stylesheets inside the new shell until it is converted.
-const REDESIGNED = (p) => p === 'dashboard' || p === 'dashboard&view=cases' || /^(logs|identity|rules)(&|$)/.test(p);
+const REDESIGNED = (p) => p === 'dashboard' || p === 'dashboard&view=cases' || /^(logs|live|identity|rules|iplists|overrides|jobs|geo|update|audit|export)(&|$)/.test(p);
 const METIS_SET = [/^assets\/metis\/metis\.css\?v=[^"]+-[0-9a-f]{8}$/, /^assets\/app\.css\?v=[^"]+-[0-9a-f]{8}$/, /^assets\/panel\.css\?v=[^"]+-[0-9a-f]{8}$/];
 const sheetsOk = (links, redesigned) => redesigned ? links.length === 1 && METIS_SET[2].test(links[0]) : links.length === 3 && METIS_SET.every((rx, i) => rx.test(links[i]));
 const THEMES = ['light', 'dark'];
@@ -202,21 +202,23 @@ const fontProbe = async () => {
 				mc.metrics.every((m) => m.cols === 4) && mc.fpr.length === 2 && mc.fpr.every((f) => f.name === 'Human false positives (95 % upper bound)' && f.after && f.rows.length === 2
 					&& /^Full model: \d+ of \d+ human identities, at most [\d.]+ %$/.test(f.rows[0].text) && /^Behaviour only: \d+ of \d+ human identities, at most [\d.]+ %$/.test(f.rows[1].text)
 					&& f.rows[0].tip === 1 && f.rows[1].tip === 0 && (v.w < 992 || f.rows.every((r) => r.lines === 1))), JSON.stringify(mc.fpr));
-			// 2026.12.20: the IP lists table's row actions. Each row shows one action (Entries) and the "…" menu (a <details> named for the
-			// list); the rest are entries of that menu, with the same forms. Open, the list is drawn above the table's scroll box (fixed,
-			// inside the screen, nothing on top of it), Delete last and red.
+			// 2026.12.20: the IP lists table's row actions. Each row shows its state control (On / Test / Off) and the "…" menu (a <details>
+			// named for the list); Edit, Entries, Export and Delete are entries of that menu. Open, the list is drawn above the table's
+			// scroll box (fixed, inside the screen, nothing on top of it), Delete last and red.
 			await page.goto(ROOT + '?r=iplists');
 			const rm = await page.evaluate(() => Array.from(document.querySelectorAll('[data-ipl="lists-table"] tbody tr')).map((tr) => {
 				const shown = Array.from(tr.querySelectorAll('button, a.btn, summary')).filter((e) => !e.classList.contains('gp-tip-btn') && !e.closest('details:not([open]) > :not(summary)'));
 				const d = tr.querySelector('details[data-row-menu][data-gp-dropdown]');
-				const hs = shown.map((e) => e.getBoundingClientRect().height);
-				return { shown: shown.map((e) => e.tagName === 'SUMMARY' ? 'menu' : e.textContent.trim()), even: hs.length > 0 && Math.max(...hs) - Math.min(...hs) <= 1, name: d ? d.querySelector('summary').getAttribute('aria-label') : '',
+				const hs = shown.filter((e) => e.tagName !== 'SUMMARY').map((e) => e.getBoundingClientRect().height);
+				return { shown: shown.map((e) => e.tagName === 'SUMMARY' ? 'menu' : e.textContent.trim()), even: hs.length === 3 && Math.max(...hs) - Math.min(...hs) <= 1, name: d ? d.querySelector('summary').getAttribute('aria-label') : '',
 					links: d ? Array.from(d.querySelectorAll('a.dropdown-item')).map((a) => a.textContent.trim()) : [],
 					forms: d ? Array.from(d.querySelectorAll('form[method=post]')).map((f) => Array.from(f.elements).map((e) => e.name + (e.type === 'submit' ? '=' + e.value : '')).join(',') + (f.hasAttribute('data-confirm') ? ' confirm' : '')) : [] };
 			}));
-			check(tag + ' iplists: every row of the Lists table shows Entries and the "…" menu ("More actions: <list>") only, equally high; the menu holds Edit, Export and the three forms (csrf, id, the field, do), Delete with its confirmation',
-				rm.length >= 2 && rm.some((r) => r.name === 'More actions: Hosting ranges') && rm.every((r) => JSON.stringify(r.shown) === '["Entries","menu"]' && r.even && /^More actions: /.test(r.name) && JSON.stringify(r.links) === '["Edit","Export"]'
-					&& JSON.stringify(r.forms) === '["csrf,id,enabled,do=set","csrf,id,mode,do=set","csrf,id,do=delete confirm"]'), JSON.stringify(rm));
+			const stateForms = await page.evaluate(() => Array.from(document.querySelectorAll('[data-ipl="lists-table"] form[data-state]')).map((f) => Array.from(f.elements).map((e) => e.name + '=' + (e.name === 'csrf' || e.name === 'id' ? '' : e.value)).join(',')));
+			check(tag + ' iplists: every row of the Lists table shows On / Test / Off (equally high) and the "…" menu ("More actions: <list>") only; the menu holds Edit, Entries, Export and Delete (csrf, id, do) with its confirmation; the state control posts mode or enabled with do=set',
+				rm.length >= 2 && rm.some((r) => r.name === 'More actions: Hosting ranges') && rm.every((r) => ((JSON.stringify(r.shown) === '["On","Test","Off","menu"]' && r.even) || JSON.stringify(r.shown) === '["menu"]' /* kept by a feed */) && /^More actions: /.test(r.name) && JSON.stringify(r.links) === '["Edit","Entries","Export"]'
+					&& JSON.stringify(r.forms) === '["csrf,id,do=delete confirm"]')
+				&& stateForms.length === rm.filter((r) => r.shown.length === 4).length && stateForms.every((f) => f === 'csrf=,do=set,id=,enabled=1,mode=enforce,mode=monitor,enabled=0'), JSON.stringify([rm, stateForms]));
 			const ms = 'summary[aria-label="More actions: Hosting ranges"]';
 			await page.click(ms);
 			await page.waitForTimeout(100);
@@ -236,7 +238,7 @@ const fontProbe = async () => {
 			check(tag + ' iplists: the open row menu is placed next to its button, above the table\'s scroll box (fixed, inside the screen, nothing covering it), Delete last and red'
 				+ (v.w < 992 ? ', button and entries at least 40 px high' : ''),
 				op1.open && op1.fixed && op1.inside && op1.endAligned && op1.nextTo && op1.onTop && op1.last && op1.red && (v.w >= 992 || (op1.tall[0] >= 40 && op1.tall[1] >= 40)), JSON.stringify(op1));
-			await page.click('#panel-ipl-lists .card:has([data-ipl="lists-table"]) > .card-header', { position: { x: 4, y: 4 } });
+			await page.click('#ipl-lists > .g-ch', { position: { x: 4, y: 4 } });
 			const shut1 = await page.evaluate((sel) => document.querySelector(sel).parentElement.open, ms);
 			check(tag + ' iplists: a click outside closes the row menu', shut1 === false);
 			if (theme === 'light') {
@@ -363,7 +365,8 @@ const fontProbe = async () => {
 			await page.goto(ROOT + '?r=iplists');
 			const ro = await page.evaluate(() => { const d = document.querySelector('[data-ipl="lists-table"] details[data-row-menu]'); return d ? { links: Array.from(d.querySelectorAll('a.dropdown-item')).map((a) => a.textContent.trim()),
 				posts: Array.from(d.querySelectorAll('form[method=post] button')).map((b) => b.disabled), menu: !d.querySelector('summary').hasAttribute('disabled') } : null; });
-			check(u + ' iplists: the row menu opens for a read-only role, with View and Export, and its Switch / mode / Delete entries disabled', !!ro && ro.menu && JSON.stringify(ro.links) === '["View","Export"]' && ro.posts.length === 3 && ro.posts.every(Boolean), JSON.stringify(ro));
+			check(u + ' iplists: the row menu opens for a read-only role, with View, Entries and Export, its Delete disabled, and no state control', !!ro && ro.menu && JSON.stringify(ro.links) === '["View","Entries","Export"]' && ro.posts.length === 1 && ro.posts.every(Boolean)
+				&& (await page.locator('[data-ipl="lists-table"] form[data-state]').count()) === 0, JSON.stringify(ro));
 		}
 		check(u + ': nothing fetched from outside, no failed request, no console error', !st.foreign.length && !st.failed.length && !st.errors.length, st.foreign.concat(st.failed, st.errors).slice(0, 5).join(' | '));
 		await ctx.close();

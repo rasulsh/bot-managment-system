@@ -255,7 +255,7 @@ sheet shows the same groups. Each entry is the page it always was, and every rou
 | Protection | Rules (`rules`) · IP lists (`iplists`) · Temporary decisions (`overrides`) · Never-check list (`settings#set-paths`, the Settings tab with the exemptions) · GeoIP (`geo`) |
 | Learning | Bot-detection models (`models`) · What-if test (`replay`) · Your labels (`labels`) |
 | Settings | Settings (`settings`) · Config file (`config_file`, admin, indented under Settings) |
-| System | Health and tasks (`jobs`) · Updates (`update`) · Change history (`audit`) · Export (`export`, administrators only; 2026.12.16, see [Export](#export-20261216)) |
+| System | Health and jobs (`jobs`) · Updates (`update`) · Change history (`audit`) · Export (`export`, administrators only; 2026.12.16, see [Export](#export-20261216)) |
 | People | Users (`users`) · My account (`account`) |
 
 Every entry has its own icon. On Settings the highlight follows the tab: on `#set-paths` the *Never-check list* entry is the
@@ -782,7 +782,7 @@ wrong one (refused, no file), checks the operator gets 403 for the page and for 
 
 The Request log searches **every retained day at once**, newest first, through a SQLite index of the JSONL log. Before, it searched one
 day at a time and the operator clicked *Older* / *Newer* from day to day to find an address or a User-Agent. Code: `panel/logindex.php`
-(the index: schema, ingest, retention, status), `panel/logsearch.php` (the search, the JSON answer, the Health and tasks card),
+(the index: schema, ingest, retention, status), `panel/logsearch.php` (the search, the JSON answer, the Health and jobs card),
 `scripts/logindex.php` (the job and its commands), `scripts/logindex-cron.sh` (one run, started by the worker), the views
 `panel/views/logs_search.php`, `logs_rows.php` (the rows, shared with the day view) and `logs_ixdetail.php`.
 
@@ -795,12 +795,12 @@ day at a time and the operator clicked *Older* / *Newer* from day to day to find
   those statements only, which still writes nothing to the file. The job is the one writer: see **One writer** below.
 * **Nothing breaks without it.** No `pdo_sqlite` and no `sqlite3` extension, a SQLite older than 3.8.3, an index that is missing, being
   built for the first time, switched off or unreadable: the Request log keeps its JSONL day pager and says why in one line, with a link
-  to Health and tasks. All of this is detected at run time (`gp_lx_state`), never a fatal error.
+  to Health and jobs. All of this is detected at run time (`gp_lx_state`), never a fatal error.
 
 **The file.** `logindex.sqlite` in the panel's data directory, next to `users.json` and `audit.jsonl` (`<install>/data/panel/`, config
 key `panel_data_dir`, outside the web root; `GV_LOGINDEX_DB` overrides the path), mode 0600 (the `-wal` and `-shm` files too), WAL
 journal, `busy_timeout` 5 s for the job and 3 s for the panel, `auto_vacuum=INCREMENTAL`. Beside it: `logindex.sqlite.status.json` (what
-the last run did, read by the panel), `.request.json` (a button pressed on Health and tasks, read by the next run) and `.off` (switched off).
+the last run did, read by the panel), `.request.json` (a button pressed on Health and jobs, read by the next run) and `.off` (switched off).
 
 **The job.** No new crontab line. The worker line every install already has (`* * * * * bash .../scripts/analyzer-cron.sh worker`)
 starts `scripts/logindex-cron.sh` in the background each minute, before the Python checks (a broken Python never stops the index).
@@ -823,7 +823,7 @@ like every other job (`analyzer/.jobstatus-logindex.json`, `logs/jobs.log`). Eac
 **The first build and the backfill.** The first runs index **today and yesterday** (a few minutes); until then the Request log uses the
 day pager and says "The search index is not built yet". Older retained days are added by the backfill, started either way:
 
-* **Panel:** *System -> Health and tasks*, card **Request log search index**, button **Build for all retained days** (administrators).
+* **Panel:** *System -> Health and jobs*, card **Request log search index**, button **Build for all retained days** (administrators).
   The card shows the progress (days done of all, rows, an estimate of the time left); **Cancel the build** stops it after the current
   batch. The worker runs it in the background, 50 seconds a minute.
 * **Command line** (SSH, as the user that owns the install, from the install directory), faster because it is not split into minutes:
@@ -841,7 +841,7 @@ writes the index at a time, and none of them waits on the others while holding a
   worker's run then prints "Another index run is in progress; skipped." (its next firing a minute later tries again); the command line
   prints "another run holds the lock; waiting" and tries again every 5 seconds. A run that crashes loses the lock with its process.
 * `scripts/logindex-cron.sh` also holds `flock -n` on `analyzer/.logindex.lock`, so two worker firings never even start PHP twice.
-* The buttons on Health and tasks write only the small request file (`logindex.sqlite.request.json`), never the index. The run that
+* The buttons on Health and jobs write only the small request file (`logindex.sqlite.request.json`), never the index. The run that
   holds the lock takes the request (renamed to a name of its own first, so a button pressed while it is being read is not lost) and
   acts on it. A backfill is stored in the index itself, so whichever run holds the lock next goes on with it: the command line and
   the worker's runs take turns on the same backfill, never on two.
@@ -865,7 +865,7 @@ own PHP processes. Each run (the worker's and the command line's alike):
 * stops after 50 seconds (worker) and goes on at the next minute.
 
 At the defaults the backfill of 28 older days (6.7 million rows) takes about 22 minutes on the command line or 27 from the panel; the
-live day adds a few rows a second and is never held back. The status file, `php scripts/logindex.php status` and the Health and tasks
+live day adds a few rows a second and is never held back. The status file, `php scripts/logindex.php status` and the Health and jobs
 card show the limits the last run used.
 
 **Freshness.** The index is as new as the worker's last run: rows the guard wrote after it (up to about a minute) are not found by the
@@ -877,7 +877,7 @@ warning above the search says so too.
 Other commands: `php scripts/logindex.php status` (`--json`), `check` (SQLite's integrity check: reads the whole file), `rebuild` (delete
 the index and build it again from the logs, then the backfill), `off` / `on`, `cron` (one run, as the worker does).
 
-**Health and tasks.** The card **Request log search index** shows the mode (*Index: every retained day*, or *one day at a time* and
+**Health and jobs.** The card **Request log search index** shows the mode (*Index: every retained day*, or *one day at a time* and
 why), the rows, the file size, the days indexed of the days the logs keep, the newest row and how far the index is behind the log (a
 warning when it is more than 5 minutes behind), the last run, the job's limits (CPU share, rows a second, batch), the skipped lines, the
 backfill and its progress bar, the days on disk that are not indexed yet, the web server's PHP, driver and SQLite and the job's PHP, the
@@ -971,7 +971,7 @@ virtual SSD). The traffic is synthetic: 240 000 requests a day for 30 days, 400 
 
 **Rollback.** The index changes nothing else, so it can be turned off or deleted at any time:
 
-* **Switch it off:** *Turn the index off* on Health and tasks, or `php scripts/logindex.php off`. The Request log goes back to the day
+* **Switch it off:** *Turn the index off* on Health and jobs, or `php scripts/logindex.php off`. The Request log goes back to the day
   pager at once; the file stays (`on` uses it again).
 * **Stop the job:** `GV_LOGINDEX=off` on the worker's crontab line (or in its environment): the worker no longer starts it.
 * **Delete it:** switch it off, then delete `data/panel/logindex.sqlite*` (the `-wal`, `-shm`, `.status.json`, `.request.json`,
@@ -1202,7 +1202,7 @@ formats and the guard's request path are unchanged. The final report is [ui-fina
 
 * **Page headers and breadcrumbs.** Every page starts with the same header: the title, one plain sentence of what the page is for,
   and a grey line for files, paths and docs links. Sub-pages have a breadcrumb and a title that names the object: *Rules › Edit
-  rule: <name>*, *IP lists › Entries of <list>*, *Look up a visitor › Visitor <id>*, *Health and tasks › <task>*, *Settings ›
+  rule: <name>*, *IP lists › Entries of <list>*, *Look up a visitor › Visitor <id>*, *Health and jobs › <task>*, *Settings ›
   Config file*. An IP list link with `edit=`, `new=`, `list=`, `edit_feed=` or `new_feed=` opens its own tab.
 * **Buttons.** One primary action per page; filters, testers and *Apply* are secondary; red only for deleting and for actions that
   lower protection (on *Temporary decisions* that is *Allow*; the first button is now *Block*, the word used everywhere, it was
@@ -1211,7 +1211,7 @@ formats and the guard's request path are unchanged. The final report is [ui-fina
 * **Pages.**
   * *Bot-detection models:* the cards are titled with the plain model names; *Train* is the main action; *Promote* is greyed out with
     the reason when there is no candidate.
-  * *Health and tasks:* "Start a task now" with plain task names, "Recent tasks", and a task's own page with a way back.
+  * *Health and jobs:* "Start a task now" with plain task names, "Recent tasks", and a task's own page with a way back.
   * *Users:* *New user* in the header; each user's actions behind one *Manage* control; the filter only above 10 users.
   * *Look up a visitor:* the User-Agent actions of a row are one *User-Agent actions* menu; *Quick block* is now *New rule from this
     User-Agent* (it always made a User-Agent rule).
@@ -1352,7 +1352,8 @@ Request log, *Look up a visitor* or the Rules page, this section replaces them.
   When product pages cannot be recognised the page says so. Needs the search index; cached for 10 minutes.
 * **Traffic** (`?r=logs`): the Request log as described above, in one table. A row opens the request beside the list: the signs for and against,
   the group it belongs to, every logged field, labels, and a decision for the address (Block, CAPTCHA, Check, Allow, for a chosen time).
-  *Live* shows today's newest requests and reads them again every 5 seconds. Without JavaScript every row is a link to its own page.
+  *Live* opens the Live view (`?r=live`): the newest requests as they arrive, their numbers, a watch list and a fixed time window. Without
+  JavaScript every row is a link to its own page.
 * **Cases** (`?r=dashboard&view=cases`): what needs a decision, one case per thing: a rule, list or limit that stops likely customers, a
   suspicious group, a rule or list ready to switch on, a CAPTCHA nobody solves, a health problem. Each case shows its signs and offers a few
   choices; the button names the chosen one. A rule made for a group **starts in test mode**: it stops nobody until you switch it on. For a
@@ -1367,3 +1368,6 @@ Request log, *Look up a visitor* or the Rules page, this section replaces them.
   drawer at the right, with Move up / down, Duplicate and Delete. *Test a request*, the precedence note and the starter rules are below the
   table; sort and filters are under *More filters*.
 * **Undo:** the confirmation of a decision taken in a case, the request panel, the visitor view or the Rules table has an *Undo* button.
+* **IP lists, Decisions, Health and jobs** (2026.12.23) have the new look too. IP lists is one page (lists, automatic feeds, never-check list,
+  address check); a list's editor and entries, a feed and a job open in a panel at the side. A rule or block list in test mode is called ready
+  to switch on only with evidence of automation; see [redesign/IMPLEMENTATION.md](redesign/IMPLEMENTATION.md#ready-to-switch-on-20261223).

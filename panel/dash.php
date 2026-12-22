@@ -1,5 +1,6 @@
 <?php
 if (!defined('GP_BOOT')) { http_response_code(404); exit; }
+require_once __DIR__ . '/ready.php';
 
 // Dashboard v2 helpers: plain functions that turn the snapshot's `dash` block (analyzer/snapshot.py) into inline SVG and small
 // pieces of markup. Nothing here reads a log or a file: the numbers are already in the snapshot. Every string is in lang.php.
@@ -132,22 +133,24 @@ function gp_dash_mixbar(array $rec) {
 	return str_replace('role="img"', 'role="img" title="' . gp_e(implode(', ', $title)) . '"', $h . '</span>');
 }
 
-// "Ready to enforce?" from the readiness numbers of one rule or list: array(code, lang key).
-// none = no hit in 7 d (no evidence either way), more = too few hits to judge, review = many hits carried a valid token (people who
-// solved the check, so the false-positive risk is high), ready = enough hits and almost none carried a token.
-function gp_dash_ready_hint(array $r, $list_type = '') {
-	// An ALLOW list never blocks anything: the valid-token share is a false-positive signal for block and challenge actions only,
-	// so it gets hits and addresses and no enforce hint.
+// "Ready to switch on?" from the readiness numbers of one rule or list and, from the search index, who it matched (panel/ready.php:
+// gp_ready_of; null without the index): array(code, lang key).
+// allow = an ALLOW list blocks nothing, so there is no hint; none = no hit in 7 d; more = too few hits to judge; review = something
+// speaks for real people (a passed browser check, a likely customer); ready = positive evidence of automation and nothing for people;
+// unknown = not known. A missing cookie alone is "unknown", never "safe": while the check is not shown, nobody has one (2026.12.23).
+function gp_dash_ready_hint(array $r, $list_type = '', $ev = null) {
 	if ($list_type === 'allow') { return array('allow', 'dash_rd_allow'); }
 	$d7 = (int)($r['d7'] ?? 0);
 	if ($d7 <= 0) { return array('none', 'dash_rd_none'); }
-	if ($d7 < 20) { return array('more', 'dash_rd_more'); }
-	if ((float)($r['tok'] ?? 0) >= 5.0) { return array('review', 'dash_rd_review'); }
-	return array('ready', 'dash_rd_is_ready');
+	if ($d7 < GP_READY_MIN) { return array('more', 'dash_rd_more'); }
+	if ((float)($r['tok'] ?? 0) >= GP_READY_TOKEN || ($ev !== null && $ev['shoppers'] > 0)) { return array('review', 'dash_rd_review'); }
+	if ($ev === null || $ev['n'] < GP_READY_MIN) { return array('unknown', 'dash_rd_unknown'); }
+	list($unsolved, $script) = gp_ready_automated($ev);
+	return $unsolved || $script ? array('ready', 'dash_rd_is_ready') : array('unknown', 'dash_rd_unknown');
 }
 
 function gp_dash_ready_badge($code) {
-	$cls = array('ready' => 'gp-badge-on', 'review' => 'gp-badge-bad', 'more' => 'gp-badge-warn', 'none' => 'gp-badge-off', 'allow' => 'gp-badge-info');
+	$cls = array('ready' => 'gp-badge-on', 'review' => 'gp-badge-bad', 'more' => 'gp-badge-warn', 'unknown' => 'gp-badge-warn', 'none' => 'gp-badge-off', 'allow' => 'gp-badge-info');
 	return $cls[$code] ?? 'gp-badge-off';
 }
 

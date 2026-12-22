@@ -149,7 +149,7 @@ function gp_cases_now($role, &$lx = null) {
 	$gl = gp_groups($lx);
 	return gp_cases(array('snapshot' => $hin['snapshot'], 'alerts' => gp_health_alerts($hin), 'groups' => is_array($gl) ? $gl['groups'] : null,
 		'seen' => is_array($gl) ? ($gl['seen'] ?? null) : null, 'wrong' => is_array($gl) ? ($gl['wrong'] ?? null) : null,
-		'rules' => gp_rules_state()['rules'], 'lists' => gp_iplists_state()['lists'], 'role' => $role, 'done' => gp_cases_done()));
+		'ready' => gp_ready_evidence($lx), 'rules' => gp_rules_state()['rules'], 'lists' => gp_iplists_state()['lists'], 'role' => $role, 'done' => gp_cases_done()));
 }
 
 // Persist any pending flashes into a short-lived signed cookie (gp_flash_encode
@@ -356,7 +356,7 @@ switch ($gp_route) {
 			$groups = is_array($gl) ? $gl['groups'] : null;
 			$seen = is_array($gl) ? ($gl['seen'] ?? null) : null;
 			$cases = gp_cases(array('snapshot' => $hin['snapshot'], 'alerts' => $alerts, 'groups' => $groups, 'seen' => $seen,
-				'wrong' => is_array($gl) ? ($gl['wrong'] ?? null) : null, 'rules' => $hrules['rules'], 'lists' => $hlists, 'role' => $gp_role,
+				'wrong' => is_array($gl) ? ($gl['wrong'] ?? null) : null, 'ready' => gp_ready_evidence($lx), 'rules' => $hrules['rules'], 'lists' => $hlists, 'role' => $gp_role,
 				'done' => gp_cases_done()));
 			gp_cases_remember($gp_role, count($cases));
 			gp_render('overview', array(
@@ -366,7 +366,7 @@ switch ($gp_route) {
 			));
 		}
 		gp_render('dashboard', array(
-			'snapshot' => $hin['snapshot'], 'clf_labels' => gp_clf_labels(),
+			'snapshot' => $hin['snapshot'], 'clf_labels' => gp_clf_labels(), 'ready_ev' => gp_ready_evidence(gp_lx_state()),
 			'cfg'      => $hcfg,
 			'kill'     => gp_killswitch_on(),
 			'kill_confirm' => (($_GET['kill_confirm'] ?? '') === '1'),
@@ -442,8 +442,11 @@ switch ($gp_route) {
 			if ($xrow === null) { http_response_code(404); }
 			gp_render('traffic', array('one' => true, 'row' => $xrow, 'day' => $xrow ? (string)($xrow['_day'] ?? '') : '', 'ix' => $ixid, 'raw' => $xraw, 'list_url' => $list_url, 'lx' => $lx));
 		}
-		// 2026.12.22: the top bar's search (?find=) becomes the filter it means; Groups (?view=groups); Live (?live=1: today's newest page,
-		// read again by the page's script, ?frag=list).
+		// 2026.12.22: the top bar's search (?find=) becomes the filter it means; Groups (?view=groups). Live is its own view of Traffic
+		// (r=live, 2026.12.23): an address with ?live=1 goes there with its filters.
+		if (($_GET['live'] ?? '') === '1' && !$gp_logs_api) {
+			gp_redirect('live', array_diff_key($_GET, array_flip(array('r', 'live', 'frag', 'n', 'pos', 'dir', 'first', 'cursor', 't', 'date', 'view'))));
+		}
 		if (isset($_GET['find']) && is_string($_GET['find']) && !$gp_logs_api) {
 			$t = gp_find_target(trim(substr($_GET['find'], 0, 200)));
 			if ($t !== null) { gp_redirect($t[0], $t[1], $t[2] ?? ''); }
@@ -454,9 +457,7 @@ switch ($gp_route) {
 			gp_render('traffic', array('groups' => array('list' => is_array($gl) ? gp_groups_fastest($gl['groups'], GP_GROUPS_MAX) : null,
 				'seen' => is_array($gl) ? ($gl['seen'] ?? null) : null), 'lx' => $lx));
 		}
-		$llive = ($_GET['live'] ?? '') === '1';
-		if ($llive) { $filter['date'] = date('Ymd'); unset($_GET['pos'], $_GET['first'], $_GET['cursor'], $_GET['t']); }
-		$lx_day = $llive || (($_GET['view'] ?? '') === 'day') || isset($_GET['pos']) || isset($_GET['first']) || isset($_GET['cursor']);
+		$lx_day = (($_GET['view'] ?? '') === 'day') || isset($_GET['pos']) || isset($_GET['first']) || isset($_GET['cursor']);
 		if ($gp_logs_api) {
 			if ($lx['mode'] !== 'index') { gp_lxs_json(503, array('ok' => false, 'error' => 'index', 'why' => $lx['why'], 'message' => gp_t('lx_err_index'))); }
 			if ($_GET['api'] !== 'search') { gp_lxs_json(400, array('ok' => false, 'error' => 'api', 'message' => gp_t('lx_error'))); }
@@ -502,15 +503,7 @@ switch ($gp_route) {
 		if (($_GET['export'] ?? '') === 'csv') {
 			gp_logs_export_csv($page[0]);
 		}
-		if ($llive && ($_GET['frag'] ?? '') === 'list') {
-			gp_send_headers();
-			echo $page[0] ? gp_lxs_rows_html($page[0], array('mode' => 'day', 'wrap' => true, 'f' => $filter,
-				'back' => gp_logs_qs($filter, array('live' => '1', 'n' => (int)$lsize, 'x' => $lhide ? '1' : '0'))))
-				: '<div class="g-emp" role="status">' . gp_icon('inbox') . '<p>' . gp_e(gp_t('no_results')) . '</p></div>';
-			exit;
-		}
 		gp_render('traffic', array(
-			'live' => $llive,
 			'filter' => $filter, 'rows' => $page[0], 'meta' => $page[1],
 			'dates' => $ldays, 'size' => $lsize, 'hide' => $lhide, 'jump' => $ljump, 'jump_on' => isset($lopts['jump']),
 			'pipeline' => $page[0] ? null : gp_pipeline_status(), 'lx' => $lx,
@@ -668,7 +661,7 @@ switch ($gp_route) {
 			'state' => $rstate, 'all' => $rstate['rules'], 'visible' => $rvisible, 'filter' => $rfilter,
 			'draft' => $draft, 'errors' => $errors, 'details' => $details, 'warnings' => $warnings, 'impact' => $impact, 'catch' => $catch,
 			'ua_flow' => $ua_flow, 'ua_preview' => $ua_preview, 'ua_none' => $ua_none,
-			'test' => $rtest, 'test_in' => $test_in, 'snapshot' => gp_snapshot(),
+			'test' => $rtest, 'test_in' => $test_in, 'snapshot' => gp_snapshot(), 'ready_ev' => gp_ready_evidence(gp_lx_state()),
 		));
 
 	case 'geo':
@@ -775,7 +768,8 @@ switch ($gp_route) {
 		}
 		$istate = gp_iplists_state();
 		$istatus = gp_iplists_status();
-		$ifilter = gp_filter_parse($_GET, gp_iplists_filter_spec());
+		// "New block list" is ?new=1&type=block: there type says what to create, it is not a filter of the table behind the editor.
+		$ifilter = gp_filter_parse(isset($_GET['new']) ? array_diff_key($_GET, array('type' => 1, 'type_op' => 1)) : $_GET, gp_iplists_filter_spec());
 		$irows = gp_iplists_rows($istate['lists'], $istatus, gp_snapshot());
 		$iedit = null;
 		if (isset($ipl_save)) { $iedit = $ipl_save['draft']; }
@@ -801,7 +795,17 @@ switch ($gp_route) {
 			$pre = gp_feed_presets();
 			if (is_string($_GET['preset'] ?? null) && isset($pre[$_GET['preset']])) { $feed_draft = array_merge($feed_draft, $pre[$_GET['preset']]); }
 		}
+		// The never-check list (three settings), shown on this page to whoever may open Settings.
+		$inever = null;
+		if (gp_acl_allows($gp_role, 'settings', 'GET')) {
+			$ncfg = gp_effective_config();
+			$inever = array('text' => array());
+			foreach (array('exempt_paths', 'exempt_params', 'exempt_params_paths') as $nk) { $inever['text'][$nk] = gp_settings_field_text($nk, gp_effective_value($ncfg, $nk)); }
+			$inever['paths'] = gp_lines_to_list($inever['text']['exempt_paths']);
+			$inever['params'] = gp_lines_to_list($inever['text']['exempt_params']);
+		}
 		gp_render('iplists', array(
+			'never' => $inever,
 			'feeds_state' => gp_feeds_state(), 'feed_edit' => $feed_draft, 'feed_save' => isset($feed_save) ? $feed_save : null,
 			'state' => $istate, 'status' => $istatus, 'all' => $irows, 'visible' => gp_iplists_filter_rows($irows, $ifilter), 'filter' => $ifilter,
 			'edit' => $iedit, 'save' => isset($ipl_save) ? $ipl_save : null, 'entry_keep' => isset($entry_keep) ? $entry_keep[1] : null,
@@ -905,8 +909,10 @@ switch ($gp_route) {
 				$set_errors = $save['errors'];
 			}
 			if ($save['ok'] && !$set_conflicts) {
-				gp_flash('ok', $save['applied'] ? gp_t('set_saved') : gp_t('set_nochange'));
-				gp_redirect('settings');
+				// The never-check list is also edited on the IP lists page (from=iplists): the save is the same, the reader goes back there.
+				$set_back = ($_POST['from'] ?? '') === 'iplists';
+				gp_flash('ok', $save['applied'] ? gp_t('set_saved') : gp_t('set_nochange'), $set_back ? 'ipl-never' : null);
+				gp_redirect($set_back ? 'iplists' : 'settings', array(), $set_back ? 'ipl-never' : '');
 			}
 			foreach ($set_conflicts as $k => $now) {
 				$set_errors[$k] = array('changed_elsewhere', $now === '' ? gp_t('set_empty_value') : (strlen($now) > 200 ? substr($now, 0, 197) . '...' : str_replace("\n", ' | ', $now)));

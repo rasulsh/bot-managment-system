@@ -287,12 +287,15 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		const cErr = await page.evaluate(() => { const c = document.querySelector('[data-cond=country]'); return c ? { shown: !c.hidden && c.getBoundingClientRect().height > 0, err: !!c.querySelector('.gp-error') } : null; });
 		check(v.name + ' rules editor: a rejected save shows the error at its condition (shown, not folded away)', !!cErr && cErr.shown && cErr.err, JSON.stringify(cErr));
 		await page.goto(ROOT + '?r=geo');
-		check(v.name + ' geoip: tabs', (await page.locator('[data-tabs=geo] > .gp-tablist > [role=tab]').count()) === 3);
+		check(v.name + ' geoip: one page with the databases, the source files and the address test, and no tabs',
+			(await page.locator('#geo-db, #geo-sources, #geo-tester').count()) === 3 && (await page.locator('[data-tabs=geo]').count()) === 0);
 		await page.goto(ROOT + '?r=iplists');
-		check(v.name + ' ip lists: lists / editor / entries / feeds / tester / compile tabs', (await page.locator('[data-tabs=ipl] > .gp-tablist > [role=tab]').count()) === 6);
+		check(v.name + ' ip lists: one page with the lists, the feeds and the never-check list, linked from the top, and no tabs',
+			(await page.locator('#ipl-lists, #ipl-feeds, #ipl-never').count()) === 3 && (await page.locator('[data-ipl=parts] a').count()) === 3 && (await page.locator('[data-tabs=ipl]').count()) === 0);
 		await page.goto(ROOT + '?r=iplists&new=1&type=block#ipl-editor');
-		check(v.name + ' ip lists: the editor tab opens from the URL hash and has tooltips', (await page.locator('[data-tabs=ipl] > .gp-tablist > [aria-selected=true]').getAttribute('data-tab')) === 'editor'
-			&& (await page.locator('[data-panel=editor] .gp-tip-btn').count()) >= 8);
+		await page.locator('#ipl-editor').evaluate((e) => Promise.all(e.getAnimations({ subtree: true }).map((a) => a.finished)));
+		const iplEd = await page.evaluate(() => { const e = document.getElementById('ipl-editor'); const b = e.getBoundingClientRect(); return { fixed: getComputedStyle(e).position, left: b.left, right: b.right, w: document.documentElement.clientWidth, tips: e.querySelectorAll('.gp-tip-btn').length }; });
+		check(v.name + ' ip lists: the editor is a drawer at the right edge and has tooltips', iplEd.fixed === 'fixed' && Math.abs(iplEd.right - iplEd.w) <= 1 && iplEd.left >= -1 && iplEd.tips >= 8, JSON.stringify(iplEd));
 
 		// ---- tooltips
 		await page.goto(ROOT + '?r=rules&new=1');
@@ -318,19 +321,20 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		// ---- GeoIP sources (PR F): the file column keeps a readable width, the tooltip in a scrolling table is never clipped, the filter
 		// controls share one height with the pick button inside the box, and a file over the limit is refused in the browser
 		await page.goto(ROOT + '?r=geo#geo-sources');
-		const gcell = page.locator('[data-panel=sources] td.gp-col-name').first();
+		const gcell = page.locator('#geo-sources td.gp-col-name').first();
 		const gcw = await gcell.evaluate((e) => e.getBoundingClientRect().width);
 		check(v.name + ' geo: the File column is at least 150 px wide (not squeezed to a character)', gcw >= 150, String(gcw));
-		await page.locator('[data-panel=sources] .gp-table .gp-tip-btn').first().click();
-		const gtb = await page.locator('[data-panel=sources] .gp-table .gp-tip-box').first().boundingBox();
-		const gvis = await page.locator('[data-panel=sources] .gp-table .gp-tip-box').first().evaluate((e) => {
+		await page.locator('#geo-sources .g-t .gp-tip-btn').first().click();
+		const gtb = await page.locator('#geo-sources .g-t .gp-tip-box').first().boundingBox();
+		const gvis = await page.locator('#geo-sources .g-t .gp-tip-box').first().evaluate((e) => {
 			const r = e.getBoundingClientRect(); const cx = r.left + r.width / 2, cy = r.top + Math.min(r.height - 2, 20);
 			const top = document.elementFromPoint(cx, cy); return !!top && (top === e || e.contains(top));
 		});
 		check(v.name + ' geo: the Delete tooltip is fully on screen and is the topmost element at its own centre (not clipped by the table)', !!gtb && gtb.x >= 0 && gtb.x + gtb.width <= v.width + 1 && gvis, JSON.stringify(gtb));
 		await page.keyboard.press('Escape');
+		await page.locator('#geo-sources details.g-fold > summary').click();            // the filters are folded under "More filters"
 		const gh = await page.evaluate(() => {
-			const row = document.querySelector('[data-panel=sources] .gp-fgroup');
+			const row = document.querySelector('#geo-sources .gp-fgroup');
 			if (!row) { return null; }
 			const sel = row.querySelector('select'), inp = row.querySelector('input[type=text]'), tg = row.querySelector('[data-gp-ms-toggle]');
 			const a = sel.getBoundingClientRect(), b = inp.getBoundingClientRect(), t = tg && !tg.hidden ? tg.getBoundingClientRect() : null;
@@ -339,13 +343,13 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		check(v.name + ' geo: the filter operator and value box have the same height and top (a pick button, when shown, sits inside the box)',
 			!!gh && Math.abs(gh.sel - gh.inp) <= 1 && (v.width < 640 || Math.abs(gh.selTop - gh.inpTop) <= 1) && gh.toggleInside, JSON.stringify(gh));
 		const big = Buffer.alloc(40 * 1048576, 0x61);
-		await page.setInputFiles('[data-panel=sources] input[type=file]', { name: 'GeoLite2-City.mmdb', mimeType: 'application/octet-stream', buffer: big });
-		const gmsg = await page.locator('[data-panel=sources] [data-gp-upload-msg]').innerText();
+		await page.setInputFiles('#geo-sources input[type=file]', { name: 'GeoLite2-City.mmdb', mimeType: 'application/octet-stream', buffer: big });
+		const gmsg = await page.locator('#geo-sources [data-gp-upload-msg]').innerText();
 		check(v.name + ' geo: a 40 MiB file is refused in the browser with the SFTP hint, Upload is disabled and nothing was sent',
-			/40\.0 MiB/.test(gmsg) && /SFTP/.test(gmsg) && (await page.locator('[data-panel=sources] [data-gp-upload-send]').isDisabled()) && (await page.locator('[data-panel=sources] input[type=file]').inputValue()) === '' && /r=geo/.test(page.url()));
-		await page.setInputFiles('[data-panel=sources] input[type=file]', { name: 'GeoLite2-Country.mmdb', mimeType: 'application/octet-stream', buffer: Buffer.alloc(1024, 0x61) });
-		check(v.name + ' geo: a small file clears the message and enables Upload again', !(await page.locator('[data-panel=sources] [data-gp-upload-msg]').isVisible()) && !(await page.locator('[data-panel=sources] [data-gp-upload-send]').isDisabled()));
-		check(v.name + ' geo: the "not compiled yet" banner is shown while a source is uncompiled', /not compiled yet|never compiled|not compiled/i.test(await page.locator('main .gp-note-strong').first().innerText()));
+			/40\.0 MiB/.test(gmsg) && /SFTP/.test(gmsg) && (await page.locator('#geo-sources [data-gp-upload-send]').isDisabled()) && (await page.locator('#geo-sources input[type=file]').inputValue()) === '' && /r=geo/.test(page.url()));
+		await page.setInputFiles('#geo-sources input[type=file]', { name: 'GeoLite2-Country.mmdb', mimeType: 'application/octet-stream', buffer: Buffer.alloc(1024, 0x61) });
+		check(v.name + ' geo: a small file clears the message and enables Upload again', !(await page.locator('#geo-sources [data-gp-upload-msg]').isVisible()) && !(await page.locator('#geo-sources [data-gp-upload-send]').isDisabled()));
+		check(v.name + ' geo: the "not compiled yet" banner is shown while a source is uncompiled', /not compiled yet|never compiled|not compiled/i.test(await page.locator('main .g-note.g-warn[role=alert]').first().innerText()));
 		// ---- temporary blocks (PR G): the page, the shared-address warning, quick actions on a log row (admin), none for an operator
 		await page.goto(ROOT + '?r=overrides&new=100.64.0.5');
 		check(v.name + ' overrides: the page is "Temporary decisions", with four buttons, eight presets, a custom-minutes box and the shared-address warning prefilled from ?new=',
@@ -451,7 +455,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			check(v.name + ' live: Watch pins an address or device (a chip in the watch bar, kept in this browser)', (await page.locator('#live-watchlist .gp-chip').count()) === 1 && (await page.locator('#live-rows .gp-live-watched').count()) >= 1);
 			await page.keyboard.press('Escape');
 			check(v.name + ' live: Escape closes the drawer', !(await page.locator('#live-drawer').isVisible()));
-			await liveOpen('menu'); await page.locator('#live-watchlist .gp-chip').first().click(); await liveClose();
+			await page.locator('#live-watchlist .gp-chip').first().click();                 // the watch bar is on the page
 			// a click on a "top right now" entry becomes a filter (2026.11.57: Top right now is a collapsed panel below the table)
 			await page.evaluate(() => { document.getElementById('live-top').open = true; });
 			const ipEntry = page.locator('#live-toplists .gp-live-top-sec').first().locator('.gp-live-top-i').first();
@@ -595,13 +599,12 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		await Promise.all([page.waitForNavigation(), page.click('form.gp-red button[type=submit]:not([name])')]);
 		await ctxCheck('rule save, rejected', 'msg-rule-editor', 'form');
 		await page.goto(ROOT + '?r=iplists&new=1&type=block');
-		await page.click('[data-tabs=ipl] [role=tab][data-tab=editor]');
 		await Promise.all([page.waitForNavigation(), page.click('form.gp-form button[name=do][value=save]')]);
 		await ctxCheck('list save, rejected', 'msg-ipl-editor', 'form');
 		await page.goto(ROOT + '?r=overrides');
 		await page.fill('form.gp-form input[name=identity]', '203.0.113.9');
 		await Promise.all([page.waitForNavigation(), page.click('button[name=override][value=allow]')]);
-		await ctxCheck('override', 'msg-override-add', '.gp-card');
+		await ctxCheck('override', 'msg-override-add', '.g-card');
 		// ---- 2026.12.13: Temporary decisions and Look up a visitor with the Allow decision just added in the list: at 375, 768, 1280 and
 		// 1440 px no control of the decision row overlaps another or leaves the row, no button label breaks, no page scroll sideways; the
 		// Type filter is one select; the button colours follow the dashboard legend in both themes, with WCAG AA contrast. Once (first view).
@@ -612,7 +615,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				const row = document.querySelector(rowSel);
 				if (!row) { return { found: false }; }
 				const name = (e) => e.getAttribute('name') || e.getAttribute('value') || e.textContent.trim();
-				const ctl = Array.from(row.querySelectorAll('a.gp-btn, select, input:not([type=hidden]), button')).filter((e) => e.offsetWidth > 0);
+				const ctl = Array.from(row.querySelectorAll('a.gp-btn, select, input:not([type=hidden]), button, summary.gp-btn')).filter((e) => e.offsetWidth > 0);
 				const rs = ctl.map((e) => e.getBoundingClientRect());
 				const overlap = [];
 				for (let i = 0; i < rs.length; i++) {
@@ -625,14 +628,15 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				const lines = (el) => { const rg = document.createRange(); rg.selectNodeContents(el); return new Set(Array.from(rg.getClientRects()).filter((r) => r.width > 1).map((r) => Math.round(r.top))).size; };
 				const broken = Array.from(document.querySelectorAll(btnSel)).filter((b) => b.offsetWidth > 0 && (lines(b) > 1 || b.scrollWidth > b.clientWidth + 1)).map((b) => b.textContent.trim());
 				// every button of the row is as high as the others (a stretched or two-line button is taller)
-				const hs = Array.from(row.querySelectorAll('.gp-btn')).filter((b) => b.offsetWidth > 0).map((b) => Math.round(b.getBoundingClientRect().height));
+				const hs = Array.from(row.querySelectorAll('.gp-btn')).filter((b) => b.offsetWidth > 0 && !b.closest('.dropdown-menu')).map((b) => Math.round(b.getBoundingClientRect().height));
 				return { found: true, n: ctl.length, overlap, out, broken, heights: hs, even: hs.length > 0 && Math.max(...hs) - Math.min(...hs) <= 1, hscroll: document.documentElement.scrollWidth - window.innerWidth };
 			}, [rowSel, btnSel]);
 			for (const w of [375, 768, 1280, 1440]) {
 				await page.setViewportSize({ width: w, height: 900 });
 				await page.goto(ROOT + '?r=overrides');
+				await page.locator('[data-ovr=row-actions] details > summary').first().click();
 				const g = await geo('[data-ovr=row-actions]', '[data-ovr=row-actions] .gp-btn, .gp-ovr-btns .gp-btn');
-				check(v.name + ' 2026.12.13 Temporary decisions at ' + w + ' px: the decision row (Look up a visitor, duration, minutes, Set time left, help, Remove) has no two controls on top of each other and none outside the row; no button label breaks and its buttons are equally high; no sideways scroll',
+				check(v.name + ' 2026.12.13 Temporary decisions at ' + w + ' px: the decision row with "Change time" open (Change time, duration, minutes, Set time left, help, menu) has no two controls on top of each other and none outside the row; no button label breaks and its buttons are equally high; no sideways scroll',
 					g.found && g.n === 6 && !g.overlap.length && !g.out.length && !g.broken.length && g.even && g.hscroll <= 1, JSON.stringify(g));
 				await page.goto(ROOT + '?r=identity&id=203.0.113.5');      // an address with requests, so there is evidence to show
 				const vi = await page.evaluate(() => {
@@ -651,28 +655,24 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			}
 			await page.setViewportSize({ width: 1280, height: 900 });
 			await page.goto(ROOT + '?r=overrides');
+			await page.locator('#override-list details.g-fold > summary').click();          // the filters are folded under "Search and filter", above the list
 			check(v.name + ' 2026.12.13 Temporary decisions: the Type filter is one select (Any + the four kinds), with no text box or pick-list button',
 				(await page.locator('#fbar-overrides select[name=kind] option').count()) === 5 && (await page.locator('#fbar-overrides select[name=kind]').isVisible())
 				&& (await page.locator('#fbar-overrides [data-fbar-key=kind] [data-gp-ms], #fbar-overrides input[name=kind]').count()) === 0);
+			// The redesign (2026.12.23): the word carries the colour on a plain button. Contrast is of the text on the first painted
+			// background behind it.
 			const colours = (sel) => page.evaluate((sel) => {
-				const rgb = (s) => (String(s).match(/\d+(\.\d+)?/g) || []).slice(0, 3).map(Number);
-				const tok = (n) => getComputedStyle(document.documentElement).getPropertyValue('--gp-' + n).trim().split(/\s+/).map(Number);
+				const nums = (s) => (String(s).match(/\d+(\.\d+)?/g) || []).map(Number);
 				const lum = (c) => { const f = (x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
 				const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
-				const same = (x, y) => x.length === 3 && y.length === 3 && x.every((c, i) => Math.abs(c - y[i]) <= 1);
-				const o = {};
+				const painted = (el) => { for (let e = el; e; e = e.parentElement) { const c = nums(getComputedStyle(e).backgroundColor); if (c.length === 3 || c[3] > 0.9) { return c.slice(0, 3); } } return [255, 255, 255]; };
+				const res = { theme: document.documentElement.getAttribute('data-bs-theme'), kinds: {}, text: {} };
 				for (const [k, s] of Object.entries(sel)) {
 					const el = document.querySelector(s);
-					if (!el) { o[k] = null; continue; }
-					const cs = getComputedStyle(el);
-					o[k] = { bg: rgb(cs.backgroundColor), fg: rgb(cs.color), line: rgb(cs.borderTopColor) };
-				}
-				const sf = tok('surface');
-				const kind = (b) => !b ? 'missing' : same(b.bg, tok('danger')) ? 'red' : same(b.bg, tok('allow')) ? 'green' : same(b.bg, sf) ? 'neutral' : 'other';
-				const res = { theme: document.documentElement.getAttribute('data-theme'), kinds: {}, text: {}, fill: {} };
-				for (const [k, b] of Object.entries(o)) {
-					res.kinds[k] = kind(b);
-					if (b) { res.text[k] = Math.round(ratio(b.fg, b.bg) * 100) / 100; res.fill[k] = Math.round(ratio(res.kinds[k] === 'neutral' ? b.line : b.bg, sf) * 100) / 100; }
+					if (!el) { res.kinds[k] = 'missing'; continue; }
+					const c = nums(getComputedStyle(el).color).slice(0, 3);
+					res.kinds[k] = c[0] > c[1] + 60 && c[0] > c[2] + 40 ? 'red' : c[1] > c[0] + 40 && c[1] > c[2] ? 'green' : Math.max(...c) - Math.min(...c) <= 60 ? 'neutral' : 'other';
+					res.text[k] = Math.round(ratio(c, painted(el)) * 100) / 100;
 				}
 				return res;
 			}, sel);
@@ -683,8 +683,8 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				await page.mouse.move(1, 1);
 				const c = await colours({ block: '#override-add button[value=deny]', chal: '#override-add button[value=challenge]', cap: '#override-add button[value=captcha]', allow: '#override-add button[value=allow]',
 					remove: '[data-ovr=row-actions] button[value=clear]' });
-				const aa = Object.values(c.text).every((r) => r >= 4.5) && Object.values(c.fill).every((r) => r >= 3);
-				check(v.name + ' 2026.12.13 Temporary decisions (' + theme + '): Block red, Browser check and CAPTCHA neutral, Allow green, Remove keeps its red; text 4.5:1 and fill / outline 3:1 (WCAG 2.2 AA)',
+				const aa = Object.values(c.text).length === 5 && Object.values(c.text).every((r) => r >= 4.5);
+				check(v.name + ' 2026.12.13 Temporary decisions (' + theme + '): Block red, Browser check and CAPTCHA neutral, Allow green, Remove red; the text of each 4.5:1 (WCAG 2.2 AA)',
 					c.theme === theme && c.kinds.block === 'red' && c.kinds.chal === 'neutral' && c.kinds.cap === 'neutral' && c.kinds.allow === 'green' && c.kinds.remove === 'red' && aa, JSON.stringify(c));
 			}
 			await page.evaluate((t) => { if (t === null) { localStorage.removeItem('gp_theme'); } else { localStorage.setItem('gp_theme', t); } }, prevTheme);
@@ -725,9 +725,10 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		page.off('dialog', onDialog);
 		// ---- IP feeds tab: presets, create, a refused fetch (SSRF guard, no network needed), messages in context, delete
 		await page.goto(ROOT + '?r=iplists&new_feed=1&preset=uptimerobot#ipl-feeds');
-		check(v.name + ' feeds: the Feeds tab opens on the hash, the preset fills the form (name, URL, allow-list destination), the CDN warning is visible',
+		await page.locator('#ipl-feed-editor [data-feed-warning] summary').click();
+		check(v.name + ' feeds: the feed drawer opens, the preset fills the form (name, URL, allow-list destination), the CDN warning is visible',
 			(await page.locator('#ipl-feed-editor input[name=name]').inputValue()) === 'UptimeRobot' && /uptimerobot\.com/.test(await page.locator('#ipl-feed-editor input[name=url]').inputValue())
-			&& (await page.locator('#ipl-feed-editor select[name=dest]').inputValue()) === 'allow' && (await page.locator('[role=tabpanel]:not([hidden]) .gp-note-strong').first().innerText()).indexOf('CDN') >= 0);
+			&& (await page.locator('#ipl-feed-editor select[name=dest]').inputValue()) === 'allow' && (await page.locator('#ipl-feed-editor [data-feed-warning]').innerText()).indexOf('CDN') >= 0);
 		check(v.name + ' feeds: every field of the feed form has a tooltip (?) and the ten presets are offered (four IP lists, six crawler range lists)', (await page.locator('#ipl-feed-editor .gp-tip').count()) >= 8 && (await page.locator('a[href*="preset="]').count()) === 10
 			&& (await page.locator('a[href*="preset=ai-"]').count()) === 6);
 		await page.fill('#ipl-feed-editor input[name=name]', 'SSRF check');
@@ -740,7 +741,8 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		check(v.name + ' feeds: a private target is refused with the reason, and the last-good note is shown', /private|loopback|refused/i.test(await page.locator('#msg-fd-' + fkey).innerText()) || /refused/i.test(await page.locator('main').innerText()));
 		check(v.name + ' feeds: no horizontal page scroll with a feed listed', (await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) <= 1);
 		if (SHOTS) { await page.screenshot({ path: SHOTS + '/' + v.name + '-feeds.png', fullPage: false }); }
-		await Promise.all([page.waitForNavigation(), page.click('form:has(input[name=id][value=ssrf-check]) button[value=feed_delete]')]);
+		await page.click('[data-feed=ssrf-check] details[data-row-menu] > summary');
+		await Promise.all([page.waitForNavigation(), page.click('form:has(input[name=id][value=ssrf-check]) button[value=feed_delete]')]);      // the dialog is accepted above
 		await ctxCheck('feed deleted', 'msg-feeds-list', 'section, div');
 		check(v.name + ' feeds: the deleted feed and its managed list are gone', (await page.locator('input[name=id][value=ssrf-check]').count()) === 0);
 		if (SHOTS) { await page.screenshot({ path: SHOTS + '/' + v.name + '-message-in-context.png', fullPage: false }); }

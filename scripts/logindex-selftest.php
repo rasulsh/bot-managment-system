@@ -230,7 +230,7 @@ do {
 } while (($st['backfill']['state'] ?? '') === 'running' && $runs < 200);
 $all_days = array($DAY0, $DAY1, $DAY2, $DAY3);
 $ref_all = ref_rows($all_days);
-t_ok('backfill (asked for on Health and tasks): every retained day is in the index, ' . $runs . ' runs of 0.05 s, resumed where each stopped', $st['backfill']['state'] === 'done'
+t_ok('backfill (asked for on Health and jobs): every retained day is in the index, ' . $runs . ' runs of 0.05 s, resumed where each stopped', $st['backfill']['state'] === 'done'
 	&& $st['rows'] === count($ref_all) && (int)$db->val('SELECT count(*) FROM requests') === count($ref_all) && $runs >= 5);
 t_ok('backfill: progress (days done of days total, rows, the user who asked) and scope_from at the oldest day', $prog[0]['days_total'] === 2 && $st['backfill']['days_done'] === 2
 	&& $st['backfill']['by'] === 'tester' && $st['backfill']['rows'] === 4500 && (string)gp_lx_meta($db, 'scope_from') === $DAY3);
@@ -430,12 +430,12 @@ t_ok('Export CSV in index mode: the page\'s original lines read in one pass per 
 $ca = array(gp_lx_card_action('backfill', 'tester'), gp_lx_request_get());
 $cb = array(gp_lx_card_action('cancel', 'tester'), gp_lx_request_get());
 $cc = array(gp_lx_card_action('off', 'tester'), gp_lx_is_off(), gp_lx_card_action('on', 'tester'), gp_lx_is_off());
-t_ok('Health and tasks actions: Build asks the job (a request file, 0600), Cancel replaces it, Turn off / on is a switch beside the index; nothing else is accepted',
+t_ok('Health and jobs actions: Build asks the job (a request file, 0600), Cancel replaces it, Turn off / on is a switch beside the index; nothing else is accepted',
 	$ca[0][0] && !empty($ca[1]['backfill']) && $ca[1]['by'] === 'tester' && (fileperms(gp_lx_request_path()) & 0777) === 0600 && $cb[0][0] && !empty($cb[1]['cancel']) && empty($cb[1]['backfill'])
 	&& $cc[0][0] && $cc[1] === true && $cc[2][0] && $cc[3] === false && gp_lx_card_action('drop', 'tester')[0] === false);
 @unlink(gp_lx_request_path());
 $card = gp_lx_card();
-t_ok('Health and tasks card: mode, rows, size, the web server\'s PHP and SQLite', $card['state']['mode'] === 'index' && $card['bytes'] > 0 && $card['web']['sqlite'] !== '' && $card['web']['php'] === PHP_VERSION);
+t_ok('Health and jobs card: mode, rows, size, the web server\'s PHP and SQLite', $card['state']['mode'] === 'index' && $card['bytes'] > 0 && $card['web']['sqlite'] !== '' && $card['web']['php'] === PHP_VERSION);
 gp_lx_state(true);
 $lxs['db'] = $db = gp_lx_open_reader();
 
@@ -464,7 +464,7 @@ gp_lx_set_off(true);
 $s = gp_lx_state(true);
 $jr = gp_lx_run(array('budget' => 0));
 gp_lx_set_off(false);
-t_ok('switched off on Health and tasks: fallback (why off), the job does nothing', $s['why'] === 'off' && $jr['mode'] === 'off' && gp_lx_state(true)['mode'] === 'index');
+t_ok('switched off on Health and jobs: fallback (why off), the job does nothing', $s['why'] === 'off' && $jr['mode'] === 'off' && gp_lx_state(true)['mode'] === 'index');
 
 // A day whose files are gone, and retention.
 $before_rows = (int)$db->val('SELECT count(*) FROM requests');
@@ -494,7 +494,7 @@ $st = gp_lx_run(array('budget' => 0));
 t_ok('a replaced day (its first line changed) is indexed again from its start, without duplicates', $st['reindexed'] === array($DAY0)
 	&& (int)$db->val('SELECT rows FROM files WHERE day = ?', array($DAY0)) === $cnt0 + 1 && (int)$db->val('SELECT count(*) FROM (SELECT rid FROM requests GROUP BY rid HAVING count(*) > 1)') === 0);
 
-// Rebuild (Health and tasks): the file is made again from the logs, with the same rows.
+// Rebuild (Health and jobs): the file is made again from the logs, with the same rows.
 $rows_now = (int)$db->val('SELECT count(*) FROM requests');
 $db->close();
 gp_lx_request_set('rebuild', 'tester');

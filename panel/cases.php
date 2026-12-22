@@ -33,10 +33,12 @@ function gp_case_choices(array $case, $role) {
 			$out['watch'] = array(gp_t('cc_watch'), gp_t('cc_watch_x'), gp_t('cb_watch'));
 			break;
 		case 'ready':
+			$sure = ($d['state'] ?? '') === 'ready';
 			if ($d['of'] === 'rules' || gp_case_list_editable((string)($d['item']['id'] ?? ''))) { $out['enforce'] = array(gp_t('cc_enforce'), gp_t('cc_enforce_x'), gp_t('cc_enforce')); }
-			$out['wait'] = array(gp_t('cc_wait'), gp_t('cc_wait_x'), gp_t('cc_wait'));
-			// A rule that names an app's browser may stop the app's visitors: keeping it in test is then the recommended choice.
-			if (gp_case_rule_inapp((array)($d['item'] ?? array())) !== '') { $out = array('wait' => $out['wait']) + $out; }
+			$out['wait'] = array(gp_t('cc_wait'), gp_t($sure ? 'cc_wait_x' : 'cc_wait_unsure_x'), gp_t('cc_wait'));
+			// Without proof that it matches only automated traffic, and for a rule that names an app's browser (it may stop the app's visitors),
+			// keeping it in test is the recommended choice.
+			if (!$sure || gp_case_rule_inapp((array)($d['item'] ?? array())) !== '') { $out = array('wait' => $out['wait']) + $out; }
 			break;
 		case 'captcha':
 			$out['hide'] = array(gp_t('cc_bots_only'), gp_t('cc_hide7_x'), gp_t('cb_hide7'));
@@ -54,9 +56,16 @@ function gp_case_rule_inapp(array $item) {
 	return '';
 }
 
-// What to know before acting on a group: it may be an app's visitors, shoppers or your own advertising.
-function gp_case_group_notes(array $g) {
+// What to know before acting on a group: it may be an app's visitors, shoppers, your own advertising or visitors from a search engine.
+// $refs: gp_case_group_refs' answer (or null).
+function gp_case_group_notes(array $g, $refs = null) {
 	$out = array();
+	// One or two pages per address: people who arrive from a search engine look exactly like this, and nothing a request carries proves
+	// which it is (the referrer and every header can be copied). Said as it is; the case is still shown.
+	if (!empty($g['ips']) && $g['n'] / $g['ips'] < 2) {
+		$out[] = gp_t('case_note_search');
+		if (!empty($refs['search'])) { $out[] = sprintf(gp_t('case_note_refs'), gp_num($refs['search']), gp_num($refs['n'])); }
+	}
 	$app = gp_ua_inapp((string)$g['ua']);
 	if ($app !== '') { $out[] = sprintf(gp_t('case_note_app'), $app); }
 	if (!empty($g['shoppers'])) { $out[] = sprintf(gp_t('case_note_shoppers'), gp_num((int)$g['shoppers'])); }
@@ -232,6 +241,35 @@ function gp_case_effect(array $rec, array $lx) {
 			array("%\x1f" . $like . "\x1f%", "%\x1fSH_" . $like . "\x1f%", (int)$rec['at'] * 1000 * GP_LX_ID_MUL));
 	} catch (\Throwable $e) { return null; }
 	return array('stopped' => (int)($r['stopped'] ?? 0), 'would' => (int)($r['would'] ?? 0));
+}
+
+// How many of a group's newest requests name a search engine as where they came from: array(n (lines read), search), or null. The
+// search index holds no referrer, so the original log lines are read.
+function gp_case_group_refs(array $lx, array $g, $limit = 50) {
+	if (($lx['mode'] ?? '') !== 'index') { return null; }
+	try {
+		$u = $lx['db']->one('SELECT ua_id FROM ua WHERE ua = ?', array((string)$g['ua']));
+		if (!$u) { return null; }
+		$rows = array();
+		foreach ($lx['db']->all('SELECT r.id AS id, r.off AS off, r.rid AS rid, f.day AS day FROM requests r JOIN files f ON f.file_id = r.file_id
+				WHERE r.ua_id = ? AND COALESCE(r.asn, 0) = ? ORDER BY r.id DESC LIMIT ' . (int)$limit, array((int)$u['ua_id'], (int)$g['asn'])) as $r) {
+			$rows[] = array('_id' => (int)$r['id'], '_day' => (string)$r['day'], '_s' => (int)$r['off'], 'rid' => (string)$r['rid']);
+		}
+		if (!$rows) { return null; }
+		$n = 0; $search = 0;
+		foreach (gp_lx_raw_many($lx['db'], $rows) as $line) {
+			if (!isset($line['ts'])) { continue; }                 // its line could not be read
+			$n++;
+			if (gp_case_search_host((string)($line['ref'] ?? ''))) { $search++; }
+		}
+		return array('n' => $n, 'search' => $search);
+	} catch (\Throwable $e) { return null; }
+}
+
+// The referrer's host is a search engine (or Google's Android search app).
+function gp_case_search_host($host) {
+	return (bool)preg_match('~(^|\.)(google\.[a-z]{2,3}(\.[a-z]{2})?|bing\.com|duckduckgo\.com|search\.yahoo\.com|yandex\.[a-z]{2,3}|ecosia\.org|search\.brave\.com|baidu\.com)$'
+		. '|^com\.google\.android\.(googlequicksearchbox|gm)$~i', (string)$host);
 }
 
 // The newest requests of a group, for its case: list of array(id, ts, ip, p, q, act).

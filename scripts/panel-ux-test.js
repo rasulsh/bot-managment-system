@@ -120,11 +120,11 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		} else {
 			check(T('the side menu is shown beside the content (no bottom bar)'), bar.sideVisible && !bar.vis && bar.sideKeys.length === MENU.length);
 			check(T('the side menu has two groups with headings, the ten entries in the agreed order'), JSON.stringify(bar.sideGroups) === JSON.stringify(GROUPS) && JSON.stringify(bar.sideKeys) === JSON.stringify(MENU), JSON.stringify([bar.sideGroups, bar.sideKeys]));
-			// every page of the old menu: an entry of the sidebar, a tab under an entry, or a link of the Traffic filter panel
+			// every page of the old menu: an entry of the sidebar, a tab under an entry, or a link of the Traffic page (its filter panel, the Live button)
 			const reach = new Set(), hrefs = [];
 			for (const l of bar.sideLinks) {
 				await page.goto(new URL(l, ROOT).toString());
-				const found = await page.evaluate(() => ({ r: new URLSearchParams(location.search).get('r'), tabs: Array.from(document.querySelectorAll('[data-shell=subtabs] a, #tr-filters a[data-nav]')).map((a) => [a.getAttribute('data-nav'), a.getAttribute('href')]) }));
+				const found = await page.evaluate(() => ({ r: new URLSearchParams(location.search).get('r'), tabs: Array.from(document.querySelectorAll('[data-shell=subtabs] a, #tr-filters a[data-nav], main a.g-live[data-nav]')).map((a) => [a.getAttribute('data-nav'), a.getAttribute('href')]) }));
 				reach.add(found.r);
 				found.tabs.forEach((t) => { reach.add(t[0]); hrefs.push(t[1]); });
 			}
@@ -295,7 +295,8 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		const lab1 = await page.locator('#id-label').innerText();
 		check(T('identity: after "Label as bot" the label is shown (labelled: bot), with "Remove label" and "Label as human"'), /labelled: bot/.test(lab1) && (await page.locator('#id-label button[value=clear]').count()) === 1 && (await page.locator('#id-label button[value=human]').count()) === 1, lab1.slice(0, 120));
 		await page.goto(ROOT + '?r=audit');
-		check(T('the label change is in the audit trail'), /label_set/.test(await page.locator('main').innerText()));
+		check(T('the label change is in the audit trail, in words, with its event code behind the row'),
+			/Visitor labelled/.test(await page.locator('main').innerText()) && (await page.locator('main [data-aud=event]').allTextContents()).includes('label_set'));
 		await page.goto(ROOT + '?r=identity&id=203.0.113.5');
 		await Promise.all([page.waitForNavigation(), page.click('#id-label button[value=clear]')]);
 		check(T('identity: "Remove label" takes it out again'), /no label/.test(await page.locator('#id-label').innerText()));
@@ -328,15 +329,15 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		const pv = await page.evaluate(() => ({ counts: (document.querySelector('[data-ipl=diff-counts]') || { innerText: '' }).innerText, added: (document.querySelector('[data-ipl=diff-added]') || { innerText: '' }).innerText, confirm: !!document.querySelector('button[name=do][value=save]'), over: document.documentElement.scrollWidth - window.innerWidth }));
 		check(T('editor: the preview says Added 1, Removed 0, Unchanged 2 and shows the new entry; nothing is saved yet; a Confirm button appears'), /Added: 1/.test(pv.counts) && /Removed: 0/.test(pv.counts) && /Unchanged: 2/.test(pv.counts) && /203\.0\.113\.99/.test(pv.added) && pv.confirm && pv.over <= 1, JSON.stringify(pv));
 		await page.goto(ROOT + '?r=iplists&list=hosting-ranges#ipl-entries');
-		const en = await page.evaluate(() => ({ add: !!document.querySelector('form[data-ipl=entry-add] input[name=entry]'), removes: document.querySelectorAll('button[name=do][value=entry_remove]').length, entries: document.querySelectorAll('[data-panel=entries] tbody tr').length }));
-		check(T('entries tab: an "add one entry" box and a Remove button on every entry'), en.add && en.removes === 2 && en.entries === 2, JSON.stringify(en));
+		const en = await page.evaluate(() => ({ add: !!document.querySelector('form[data-ipl=entry-add] input[name=entry]'), removes: document.querySelectorAll('button[name=do][value=entry_remove]').length, entries: document.querySelectorAll('#ipl-entries tbody tr').length }));
+		check(T('entries panel: an "add one entry" box and a Remove button on every entry'), en.add && en.removes === 2 && en.entries === 2, JSON.stringify(en));
 		await page.fill('form[data-ipl=entry-add] input[name=entry]', '203.0.113.200');
 		await Promise.all([page.waitForNavigation(), page.click('button[name=do][value=entry_add]')]);
-		check(T('entries tab: the added entry is listed'), (await page.locator('[data-panel=entries] tbody tr').count()) === 3 && /203\.0\.113\.200/.test(await page.locator('[data-panel=entries]').innerText()));
+		check(T('entries panel: the added entry is listed'), (await page.locator('#ipl-entries tbody tr').count()) === 3 && /203\.0\.113\.200/.test(await page.locator('#ipl-entries').innerText()));
 		page.once('dialog', (d) => d.accept());
-		const rm = page.locator('[data-panel=entries] tr', { hasText: '203.0.113.200' }).locator('button[value=entry_remove]');
+		const rm = page.locator('#ipl-entries tr', { hasText: '203.0.113.200' }).locator('button[value=entry_remove]');
 		await Promise.all([page.waitForNavigation(), rm.click()]);
-		check(T('entries tab: Remove takes the entry out again (after a confirmation)'), (await page.locator('[data-panel=entries] tbody tr').count()) === 2);
+		check(T('entries panel: Remove takes the entry out again (after a confirmation)'), (await page.locator('#ipl-entries tbody tr').count()) === 2);
 		if (SHOTS) { await page.screenshot({ path: SHOTS + '/' + v.name + '-iplists.png', fullPage: false }); }
 		for (const scheme of ['light', 'dark']) {
 			await page.emulateMedia({ colorScheme: scheme });
@@ -428,10 +429,10 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			check(T('Settings: known_bots is back to the value it had'), (await page.inputValue('#f-known_bots')) === kb0);
 			// F-4: a list refused for its name keeps the pasted entries.
 			await page.goto(ROOT + '?r=iplists&new=1&type=block#ipl-editor');
-			await page.fill('#panel-ipl-editor input[name=name]', '');
-			await page.fill('#panel-ipl-editor textarea[name=text]', '198.18.0.0/24\n198.18.1.5\n');
-			await Promise.all([page.waitForNavigation(), page.click('#panel-ipl-editor button[name=do][value=save]')]);   // a new list has Save, no preview
-			const f4 = await page.evaluate(() => ({ box: (document.querySelector('#panel-ipl-editor textarea[name=text]') || { value: '' }).value, main: document.querySelector('main').innerText }));
+			await page.fill('#ipl-editor input[name=name]', '');
+			await page.fill('#ipl-editor textarea[name=text]', '198.18.0.0/24\n198.18.1.5\n');
+			await Promise.all([page.waitForNavigation(), page.click('#ipl-editor button[name=do][value=save]')]);   // a new list has Save, no preview
+			const f4 = await page.evaluate(() => ({ box: (document.querySelector('#ipl-editor textarea[name=text]') || { value: '' }).value, main: document.querySelector('main').innerText }));
 			check(T('IP lists: a new list refused for an empty name keeps the pasted entries in the box (F-4)'), /not saved|check the fields/i.test(f4.main) && /198\.18\.0\.0\/24/.test(f4.box) && /198\.18\.1\.5/.test(f4.box), JSON.stringify(f4.box));
 			if (SHOTS) { await page.screenshot({ path: SHOTS + '/p0-iplists-kept.png' }); }
 			// FL-1 / FL-2: Export CSV and Share link reproduce the page on screen (size, position, jump, exclusions).
@@ -622,9 +623,9 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			check(T('Settings: a value saved back to the config file value is dropped from the panel file and shows "From the config file" (F-14, D3)'), f14 === 'file', f14);
 			// F-5 (D4): Replace all with an empty box empties the list, only after the preview that says in red how many entries go.
 			await page.goto(ROOT + '?r=iplists&new=1&type=block#ipl-editor');
-			await page.fill('#panel-ipl-editor input[name=name]', 'P2 empty me');
-			await page.fill('#panel-ipl-editor textarea[name=text]', '198.18.7.1  # expires=2099-11-30\n198.18.7.2\n198.18.7.3  # customer A, ticket 4711\n');
-			await Promise.all([page.waitForNavigation(), page.click('#panel-ipl-editor button[name=do][value=save]')]);
+			await page.fill('#ipl-editor input[name=name]', 'P2 empty me');
+			await page.fill('#ipl-editor textarea[name=text]', '198.18.7.1  # expires=2099-11-30\n198.18.7.2\n198.18.7.3  # customer A, ticket 4711\n');
+			await Promise.all([page.waitForNavigation(), page.click('#ipl-editor button[name=do][value=save]')]);
 			await page.goto(ROOT + '?r=iplists');
 			const editHref = await page.evaluate(() => { const row = Array.prototype.find.call(document.querySelectorAll('main tr, main .gp-row'), (r) => /P2 empty me/.test(r.innerText)); const a = row && row.querySelector('a[href*="edit="]'); return a ? a.getAttribute('href') : ''; });
 			if (editHref) {
@@ -633,31 +634,31 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				// Round trip: open Edit, change nothing, Preview, Confirm: the expiry and the comment are back in the box exactly as typed.
 				const rtText = '198.18.7.1  # expires=2099-11-30\n198.18.7.2\n198.18.7.3  # customer A, ticket 4711\n';
 				await page.goto(new URL(editHref, ROOT).toString());
-				const rtBox0 = await page.inputValue('#panel-ipl-editor textarea[name=text]');
+				const rtBox0 = await page.inputValue('#ipl-editor textarea[name=text]');
 				await Promise.all([page.waitForNavigation(), page.click('[data-ipl=preview-btn]')]);
 				const rtPv = (await page.evaluate(() => (document.querySelector('[data-ipl=diff-counts]') || { innerText: '' }).innerText)).replace(/\s+/g, ' ');
-				await Promise.all([page.waitForNavigation(), page.click('#panel-ipl-editor button[name=do][value=save]')]);
+				await Promise.all([page.waitForNavigation(), page.click('#ipl-editor button[name=do][value=save]')]);
 				await page.goto(new URL(editHref, ROOT).toString());
-				const rtBox1 = await page.inputValue('#panel-ipl-editor textarea[name=text]');
+				const rtBox1 = await page.inputValue('#ipl-editor textarea[name=text]');
 				check(T('IP lists: Edit, no change, Preview, Confirm keeps "# expires=" and a per-entry comment exactly as typed (Added 0, Removed 0)'),
 					rtBox0 === rtText && rtBox1 === rtText && /Added: 0/.test(rtPv) && /Removed: 0/.test(rtPv), JSON.stringify([rtBox0, rtPv, rtBox1]));
 				await page.goto(new URL(editHref, ROOT).toString());
-				const mode0 = await page.evaluate(() => (document.querySelector('#panel-ipl-editor input[name=edit_mode]:checked') || {}).value);
-				await page.fill('#panel-ipl-editor textarea[name=text]', (await page.inputValue('#panel-ipl-editor textarea[name=text]')).replace('198.18.7.2\n', ''));
+				const mode0 = await page.evaluate(() => (document.querySelector('#ipl-editor input[name=edit_mode]:checked') || {}).value);
+				await page.fill('#ipl-editor textarea[name=text]', (await page.inputValue('#ipl-editor textarea[name=text]')).replace('198.18.7.2\n', ''));
 				await Promise.all([page.waitForNavigation(), page.click('[data-ipl=preview-btn]')]);
 				const del = (await page.evaluate(() => (document.querySelector('[data-ipl=diff-counts]') || { innerText: '' }).innerText)).replace(/\s+/g, ' ');
-				await Promise.all([page.waitForNavigation(), page.click('#panel-ipl-editor button[name=do][value=save]')]);
+				await Promise.all([page.waitForNavigation(), page.click('#ipl-editor button[name=do][value=save]')]);
 				await page.goto(new URL(editHref, ROOT).toString());
-				const afterDel = await page.inputValue('#panel-ipl-editor textarea[name=text]');
+				const afterDel = await page.inputValue('#ipl-editor textarea[name=text]');
 				check(T('IP lists: the editor opens in Replace all, and a line deleted from the box is removed after the preview (Removed: 1) and Confirm; the other lines keep their expiry and comment'),
 					mode0 === 'replace' && /Removed: 1/.test(del) && afterDel === '198.18.7.1  # expires=2099-11-30\n198.18.7.3  # customer A, ticket 4711\n', JSON.stringify([mode0, del, afterDel]));
-				await page.fill('#panel-ipl-editor textarea[name=text]', '');
+				await page.fill('#ipl-editor textarea[name=text]', '');
 				await Promise.all([page.waitForNavigation(), page.click('[data-ipl=preview-btn]')]);
 				const red = await page.evaluate(() => { const e = document.querySelector('[data-ipl=remove-all]'); return e ? { t: e.innerText, c: getComputedStyle(e).color } : null; });
 				if (SHOTS) { await page.screenshot({ path: SHOTS + '/p2-iplists-remove-all.png' }); }
-				await Promise.all([page.waitForNavigation(), page.click('#panel-ipl-editor button[name=do][value=save]')]);
+				await Promise.all([page.waitForNavigation(), page.click('#ipl-editor button[name=do][value=save]')]);
 				await page.goto(new URL(editHref, ROOT).toString());
-				const left = await page.inputValue('#panel-ipl-editor textarea[name=text]');
+				const left = await page.inputValue('#ipl-editor textarea[name=text]');
 				check(T('IP lists: Replace all with an empty box shows "Removes all 2 entries" in red, and Confirm empties the list (F-5, D4)'), !!red && /Removes all 2 entries/.test(red.t) && left.trim() === '', JSON.stringify([red, left]));
 			} else {
 				check(T('IP lists: the new test list is listed with an Edit link (F-5)'), false, 'no edit link for "P2 empty me"');
@@ -912,35 +913,26 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		check(T('P4 UX-16: a link to a card inside the collapsed Details opens it there'), await page.evaluate(() => document.getElementById('dash-details').open));
 		} // P4
 		{ // ---------------------------------------------------------------------------------- Round 8 P5 (2026.11.55)
-		// 2026.12.22: the header has no breadcrumb any more; the trail is drawn above the title on every width (nav.gp-crumbs).
-		const head = () => page.evaluate(() => {
-			const shown = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
-			const hc = document.querySelector('ol[data-header-crumb]'), pc = document.querySelector('main nav.gp-crumbs');
-			const items = shown(hc) ? Array.from(hc.querySelectorAll('li')).slice(1) : shown(pc) ? Array.from(pc.querySelectorAll('li')) : [];
-			const cur = items.find((li) => li.getAttribute('aria-current') === 'page' || li.querySelector('[aria-current=page]'));
-			return { h1: Array.from(document.querySelectorAll('h1')).map((h) => h.innerText.trim()),
-				crumbs: items.map((li) => (li.querySelector('a') ? 'a:' : '') + li.innerText.trim()), where: shown(hc) ? 'header' : shown(pc) ? 'page' : 'none', both: shown(hc) && shown(pc),
-				cur: cur ? cur.innerText.trim() : '', over: document.documentElement.scrollWidth - innerWidth,
-				tab: (document.querySelector('[role=tab][aria-selected=true]') || { id: '' }).id };
-		});
-		// NAV-4: an IP list sub-page opens its own tab on the server and names the list in a breadcrumb.
+		// NAV-4 (2026.12.23): a list's entries and its editor are drawers over the IP lists page, titled with the list, with a way back.
+		const drawer = (id) => page.evaluate((id) => { const d = document.getElementById(id), h = d && d.querySelector('h2'), x = d && d.querySelector('.g-dw-head a[data-close]');
+			return { title: h ? h.textContent.trim() : '', back: x ? x.getAttribute('href') : '', fixed: d ? getComputedStyle(d).position : '', h1: document.querySelectorAll('h1').length, over: document.documentElement.scrollWidth - innerWidth }; }, id);
 		await page.goto(ROOT + '?r=iplists&list=hosting-ranges');
-		const n4 = await head();
-		check(T('P5 NAV-4: ?list= opens the Entries tab, the breadcrumb is "IP lists > Entries of Hosting ranges", one h1, no sideways scroll'),
-			n4.tab === 'tab-ipl-entries' && n4.crumbs[0] === 'a:IP lists' && n4.cur === 'Entries of Hosting ranges' && n4.h1.length === 1 && n4.over <= 1 && !n4.both && n4.where === 'page', JSON.stringify(n4));
+		const n4 = await drawer('ipl-entries');
+		check(T('P5 NAV-4: ?list= opens the entries drawer "Entries of Hosting ranges", with a way back to IP lists, one h1, no sideways scroll'),
+			n4.title === 'Entries of Hosting ranges' && n4.back === 'index.php?r=iplists' && n4.fixed === 'fixed' && n4.h1 === 1 && n4.over <= 1, JSON.stringify(n4));
 		await page.goto(ROOT + '?r=iplists&edit=hosting-ranges');
-		const n4e = await head();
-		check(T('P5 NAV-4: ?edit= opens the editor tab with the list named in the breadcrumb'), n4e.tab === 'tab-ipl-editor' && n4e.crumbs[0] === 'a:IP lists' && /Hosting ranges/.test(n4e.cur), JSON.stringify(n4e));
-		// NAV-5: the rules editor is a drawer that names the rule; a task's detail is a sub-page with a breadcrumb back and an h1 that names it.
+		const n4e = await drawer('ipl-editor');
+		check(T('P5 NAV-4: ?edit= opens the editor drawer with the list named in its title'), /Hosting ranges/.test(n4e.title) && n4e.back === 'index.php?r=iplists' && n4e.h1 === 1 && n4e.over <= 1, JSON.stringify(n4e));
+		// NAV-5: the rules editor is a drawer that names the rule; a task's detail is a drawer that names the task.
 		await page.goto(ROOT + '?r=rules&edit=r1a2b3c');
 		const n5 = await page.evaluate(() => ({ title: (document.querySelector('#rule-editor [data-rules=editor-title]') || {}).textContent, h1: document.querySelectorAll('h1').length,
 			back: document.querySelectorAll('#rule-editor a[href="index.php?r=rules"]').length, over: document.documentElement.scrollWidth - innerWidth }));
 		check(T('P5 NAV-5: the rules editor is a panel titled "Edit rule: Scripted clients", with a way back to Rules, one h1, no sideways scroll'),
 			(n5.title || '').trim() === 'Edit rule: Scripted clients' && n5.h1 === 1 && n5.back >= 1 && n5.over <= 1, JSON.stringify(n5));
 		await page.goto(ROOT + '?r=jobs&job=verify');
-		const n5j = await head();
-		check(T('P5 NAV-5 / UX-7: a task\'s page reads "Health and tasks > Crawler check", h1 "Crawler check", with a link back'),
-			n5j.crumbs[0] === 'a:Health and tasks' && n5j.cur === 'Crawler check' && JSON.stringify(n5j.h1) === JSON.stringify(['Crawler check']) && (await page.locator('[data-job-back]').count()) >= 1, JSON.stringify(n5j));
+		const n5j = await drawer('job-detail');
+		check(T('P5 NAV-5 / UX-7: a task\'s detail is a drawer titled "Crawler check" over Health and jobs, with a way back'),
+			n5j.title === 'Crawler check' && n5j.back === 'index.php?r=jobs' && n5j.fixed === 'fixed' && n5j.h1 === 1 && n5j.over <= 1 && (await page.locator('[data-job-back]').count()) >= 1, JSON.stringify(n5j));
 		// F-12 (2026.12.21): a refused "make it Active" ends with the message, the warnings and the box to tick together above Save, on screen.
 		await page.goto(ROOT + '?r=rules&edit=r1a2b3c');
 		await page.check('#rule-editor input[name=mode][value=enforce]', { force: true });
@@ -968,10 +960,10 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		{ // ---------------------------------------------------------------- FL-8 (2026.11.56): Change history date range and Older pager
 		const today = await page.evaluate(() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); });
 		await page.goto(ROOT + '?r=audit');
-		if (v.phone) { await page.click('[data-fbar-open]'); await page.waitForTimeout(150); }
+		await page.click('.g-audit-f > summary');      // the filters are folded under "More filters"
 		await page.fill('#f-audit-from', today); await page.fill('#f-audit-to', today);
 		await Promise.all([page.waitForNavigation(), page.click('#fbar-audit [data-fbar-apply]')]);
-		const a1 = await page.evaluate(() => ({ url: location.search, rows: document.querySelectorAll('.gp-card .gp-row').length, chips: Array.from(document.querySelectorAll('.gp-chips [data-chip]')).map((c) => c.dataset.chip),
+		const a1 = await page.evaluate(() => ({ url: location.search, rows: document.querySelectorAll('.g-audit .gp-row').length, chips: Array.from(document.querySelectorAll('.gp-chips [data-chip]')).map((c) => c.dataset.chip),
 			from: document.getElementById('f-audit-from').value, over: document.documentElement.scrollWidth - innerWidth }));
 		check(T('FL-8: the two day fields filter Change history to today (from= and to= in the URL, two chips, the fields keep the days), no sideways scroll'),
 			a1.url.includes('from=' + today) && a1.url.includes('to=' + today) && a1.rows >= 1 && a1.chips.includes('from') && a1.chips.includes('to') && a1.from === today && a1.over <= 1, JSON.stringify(a1));
@@ -1012,34 +1004,31 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			// .container-fluid (.gp-content), not on <main> itself.
 			const box = document.querySelector('main .gp-content') || main;
 			return { tableTop: Math.round(t.getBoundingClientRect().top), vh: innerHeight, panelHidden: document.getElementById('live-ctl-panel').hidden, exp: tg.getAttribute('aria-expanded'),
-				menuOpen: document.getElementById('live-menu').open, topOpen: top.open, topBelow: top.getBoundingClientRect().top >= t.getBoundingClientRect().bottom,
+				menuOpen: document.getElementById('live-menu').open, topOpen: top.open, topAbove: top.getBoundingClientRect().bottom <= t.getBoundingClientRect().top,
 				topW: Math.round(top.getBoundingClientRect().width), tableW: Math.round(t.getBoundingClientRect().width), mainW: Math.round(box.clientWidth - parseFloat(getComputedStyle(box).paddingLeft) - parseFloat(getComputedStyle(box).paddingRight)),
 				chips: document.querySelectorAll('#live-chips .gp-chip').length, fn: document.getElementById('live-fn').textContent.trim(), over: document.documentElement.scrollWidth - innerWidth,
 				rq: Array.from(document.querySelectorAll('#live-rows .gp-live-rq')).map((e) => e.textContent.trim()), paths: Array.from(document.querySelectorAll('#live-rows .gp-live-path')).map((e) => e.textContent.trim()) };
 		});
 		check(T('Live: the controls start as one slim bar (filter panel and View settings closed, "Filters (1)" for the IP filter with its chip), the table starts within the first screen, no sideways scroll'),
 			m0.panelHidden && m0.exp === 'false' && !m0.menuOpen && m0.chips === 1 && m0.fn === '1' && m0.tableTop < m0.vh && m0.over <= 1, JSON.stringify(m0));
-		check(T('Live: Top right now is a closed panel below the table, as wide as the table (no side column)'), !m0.topOpen && m0.topBelow && Math.abs(m0.topW - m0.tableW) <= 2 && m0.tableW >= m0.mainW - 2, JSON.stringify(m0));
+		check(T('Live: Top right now is a closed panel above the table, as wide as the table (no side column)'), !m0.topOpen && m0.topAbove && Math.abs(m0.topW - m0.tableW) <= 2 && m0.tableW >= m0.mainW - 2, JSON.stringify(m0));
 		check(T('Live: Route / query shows the route first, then the rest; Persian route, path and query are readable; an encoded right-to-left override stays encoded'),
 			m0.rq.indexOf('newcheckout/payment/confirm order_id=12&lang=fa') >= 0 && m0.rq.indexOf('محصولات/کفش') >= 0 && m0.rq.indexOf('q=سلام&page=2') >= 0
 			&& m0.paths.some((p) => /\/جستجو$/.test(p)) && m0.paths.some((p) => /\/a%E2%80%AEtxt\.exe$/.test(p)) && !m0.paths.some((p) => /‮/.test(p)), JSON.stringify([m0.rq, m0.paths]));
 		check(T('Live: Route / query leaves out a _route_ that only repeats the path (/laptops?_route_=laptops&sort=p shows sort=p)'),
 			m0.rq.indexOf('sort=p') >= 0 && !m0.rq.some((r) => r.indexOf('_route_=laptops') >= 0), JSON.stringify(m0.rq));
-		// the column grid (1280 and wider): centred header cells, a border on every cell, numbers at the end, each column at the same x in every row
+		// the columns (1280 and wider): the header names them, every row keeps them, numbers sit at the end of their column
 		if (pv.w >= 1280) {
 			const g = await page.evaluate(() => {
 				const head = document.querySelector('.gp-live-head'), rows = Array.from(document.querySelectorAll('#live-rows .gp-live-row'));
 				const hs = Array.from(head.children), lefts = (el) => Array.from(el.children).map((c) => Math.round(c.getBoundingClientRect().left));
-				const cs = getComputedStyle(rows[0].children[0]), bg = getComputedStyle(document.querySelector('.gp-live-table')).backgroundColor;
 				const sc = rows[0].querySelector('.gp-live-score'), st = rows[0].querySelector('.gp-live-st');
-				return { shown: getComputedStyle(head).display !== 'none', centred: hs.filter((h) => h.textContent.trim()).every((h) => getComputedStyle(h).textAlign === 'center'),
-					bw: parseFloat(cs.borderInlineEndWidth), bc: cs.borderInlineEndColor, bg: bg, n: hs.length,
-					// the Details button is centred in the last column: every other column starts where its header does, the button inside it
-					same: rows.every((r) => JSON.stringify(lefts(r).slice(0, 9)) === JSON.stringify(lefts(head).slice(0, 9))
-						&& r.lastElementChild.getBoundingClientRect().left >= hs[9].getBoundingClientRect().left && r.lastElementChild.getBoundingClientRect().right <= hs[9].getBoundingClientRect().right + 1), num: [sc, st].map((e) => e ? getComputedStyle(e).textAlign : 'none') };
+				return { shown: getComputedStyle(head).display !== 'none', n: hs.length, low: Math.min(...rows.map((r) => Math.round(r.getBoundingClientRect().height))),
+					// every column starts where its header does; the time is the row's button (no column of buttons)
+					same: rows.every((r) => JSON.stringify(lefts(r)) === JSON.stringify(lefts(head)) && r.firstElementChild.matches('button.gp-live-open')), num: [sc, st].map((e) => e ? getComputedStyle(e).textAlign : 'none') };
 			});
-			check(T('Live table: the header shows with centred cells, every cell has a visible border (not the background colour), score and HTTP are right-aligned, each column lines up in every row'),
-				g.shown && g.centred && g.bw >= 1 && g.bc !== g.bg && g.bc !== 'rgba(0, 0, 0, 0)' && g.n === 10 && g.same && g.num.every((a) => a === 'end' || a === 'right'), JSON.stringify(g));
+			check(T('Live table: the header shows, each column lines up in every row, rows are at least 41 px high, score and HTTP are right-aligned'),
+				g.shown && g.n === 9 && g.same && g.low >= 41 && g.num.every((a) => a === 'end' || a === 'right'), JSON.stringify(g));
 		}
 		// a long Route / query is one line; a press shows it whole and does not open the row's details
 		const rqb = page.locator('#live-rows .gp-rq').first();

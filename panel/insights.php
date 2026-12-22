@@ -448,7 +448,7 @@ function gp_case_id($kind, $key) { return $kind . '_' . substr(md5((string)$key)
 
 // The cases that need a decision, most urgent first: list of array(id, kind, icon, tone (bad | warn | pur), title, text, when, href (where
 // to look), data). $in: snapshot, alerts (gp_health_alerts), groups (gp_groups' list or null), seen (gp_groups'), wrong (gp_wrong_compute),
-// rules, lists, role, done (gp_cases_done, for the hidden ones).
+// ready (gp_ready_evidence; without it no test rule is called ready), rules, lists, role, done (gp_cases_done, for the hidden ones).
 function gp_cases(array $in) {
 	$role = (string)($in['role'] ?? '');
 	$rules = (array)($in['rules'] ?? array()); $lists = (array)($in['lists'] ?? array());
@@ -492,8 +492,11 @@ function gp_cases(array $in) {
 			'href' => 'index.php?r=dashboard&view=details#dash-funnel', 'data' => $f);
 	}
 	$out = array_merge($out, $later);
-	// Test-mode rules and lists that have caught enough, and nobody with a valid cookie, to be switched on.
+	// Test-mode rules and lists that have caught enough to be decided on. "Ready to switch on" only with positive evidence of automation
+	// (panel/ready.php); otherwise the case says what is not known and keeping it in test is the choice. One that looks to stop people is a
+	// case only when a group case made the rule, so that its follow-up is not lost.
 	$rd = isset($in['snapshot']['dash']['readiness']) ? $in['snapshot']['dash']['readiness'] : array();
+	$ev_all = $in['ready'] ?? null;
 	$ready = array();
 	foreach (array('rules' => $rules, 'lists' => $lists) as $kind => $items) {
 		foreach ($items as $it) {
@@ -501,15 +504,18 @@ function gp_cases(array $in) {
 			if (empty($it['enabled']) || ($it['mode'] ?? '') === 'enforce' || !isset($rd[$kind])) { continue; }
 			$hits = $rd[$kind][$kind === 'lists' ? (($it['type'] ?? '') . ':' . $id) : $id] ?? null;
 			if (!is_array($hits)) { continue; }
-			$hint = gp_dash_ready_hint($hits, $kind === 'lists' ? (string)($it['type'] ?? '') : '');
-			if ($hint[0] !== 'ready') { continue; }
-			$ready[] = array('id' => 'ready_' . $kind . '_' . $id, 'kind' => 'ready', 'icon' => 'toggle-right', 'tone' => 'pur', 'title' => gp_t('case_ready_t'),
+			$lines = gp_ready_lines($hits, $kind === 'lists' ? (string)($it['type'] ?? '') : '', gp_ready_of($ev_all, $kind, $it));
+			$state = $lines['code'];
+			if ($state !== 'ready' && $state !== 'unknown' && !($state === 'review' && $kind === 'rules' && gp_ready_group_rule($it))) { continue; }
+			$look = array('ready' => array('toggle-right', 'pur', 'case_ready_t'), 'review' => array('triangle-alert', 'warn', 'case_review_t'),
+				'unknown' => array('info', 'pur', $kind === 'lists' ? 'case_unsure_list_t' : 'case_unsure_t'))[$state];
+			$ready[] = array('id' => 'ready_' . $kind . '_' . $id, 'kind' => 'ready', 'icon' => $look[0], 'tone' => $look[1], 'title' => gp_t($look[2]),
 				'text' => sprintf(gp_t($kind === 'lists' ? 'case_ready_list' : 'case_ready_rule'), (string)($it['name'] ?? $id), gp_num((int)$hits['d7'])),
 				'when' => gp_t('case_7d'), 'href' => $kind === 'lists' ? 'index.php?r=iplists' : 'index.php?r=rules',
-				'data' => array('of' => $kind, 'item' => $it, 'hits' => $hits), 'd7' => (int)$hits['d7']);
+				'data' => array('of' => $kind, 'item' => $it, 'hits' => $hits, 'state' => $state, 'lines' => $lines), 'd7' => (int)$hits['d7']);
 		}
 	}
-	usort($ready, function ($a, $b) { return $b['d7'] - $a['d7']; });
+	usort($ready, function ($a, $b) { return (($b['data']['state'] === 'ready') <=> ($a['data']['state'] === 'ready')) ?: ($b['d7'] - $a['d7']); });
 	$all = array_merge($out, $ready);
 	$done = (array)($in['done'] ?? array());
 	$now = (int)($in['now'] ?? time());

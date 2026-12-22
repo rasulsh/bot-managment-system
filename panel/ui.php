@@ -103,6 +103,13 @@ function gp_section_valid($id) { return is_string($id) && preg_match('/^[a-z0-9-
 
 // The messages of one section, drawn where the action's button is. Ok / warning = role=status, error = role=alert. The wrapper
 // is the scroll and focus target (#msg-<id>). Marks the section as drawn so the layout does not repeat it at the top.
+// Whether a section has a message waiting: a folded section opens for it (gp_msg() itself draws the message, once).
+function gp_has_msg($id) {
+	global $gp_flash;
+	foreach ((array)$gp_flash as $m) { if (($m['section'] ?? '') === $id) { return true; } }
+	return false;
+}
+
 function gp_msg($id) {
 	global $gp_flash;
 	if (empty($gp_flash) || !gp_section_valid($id) || !empty($GLOBALS['gp_msg_drawn'][$id])) { return ''; }

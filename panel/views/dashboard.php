@@ -408,14 +408,19 @@ $rr_quiet = array_values(array_filter($rrows, function ($r) { return (int)$r['h'
 			<tr><th class="gp-num"><?= gp_e(gp_t('dash_rd_h24')) ?></th><th class="gp-num"><?= gp_e(gp_t('dash_rd_d7')) ?></th></tr>
 		</thead>
 		<tbody>
-		<?php foreach ($rr_hit as $rw): $hint = gp_dash_ready_hint($rw['h'], $rw['kind'] === 'list' ? $rw['type'] : ''); ?>
+		<?php foreach ($rr_hit as $rw):
+			$rl = gp_ready_lines($rw['h'], $rw['kind'] === 'list' ? $rw['type'] : '', gp_ready_of($ready_ev ?? null, $rw['kind'] . 's', array('id' => $rw['id'], 'type' => $rw['type'] ?? '')));
+			$hint = array($rl['code'], $rl['label']);
+			$why = $rl['code'] === 'ready' ? $rl['bot'] : ($rl['code'] === 'review' ? $rl['people'] : ($rl['code'] === 'unknown' ? $rl['unknown'] : array())); ?>
 		<tr data-ready="<?= gp_e($hint[0]) ?>">
 			<td class="gp-dname"><a href="<?= $rw['logs'] ?>" dir="auto"><?= gp_e($rw['name']) ?></a>
 				<span class="gp-badge gp-badge-off badge" data-type="<?= $rw['kind'] === 'rule' ? 'rule' : 'list-' . gp_e($rw['type']) ?>"><?= gp_e($rw['kind'] === 'rule' ? gp_t('dash_rd_t_rule') : gp_t('dash_rd_t_list_' . $rw['type'])) ?></span></td>
 			<td class="gp-num"><?= gp_num((int)$rw['h']['h24']) ?></td><td class="gp-num"><?= gp_num((int)$rw['h']['d7']) ?></td>
 			<td class="gp-num"><?= gp_num((int)$rw['h']['ips']) ?> / <?= gp_num((int)$rw['h']['devs']) ?></td>
 			<td class="gp-num"><?= ((int)$rw['h']['d7'] > 0 && $hint[0] !== 'allow') ? gp_e(gp_num((float)$rw['h']['tok'], 1)) . '%' : '—' ?></td>
-			<td><span class="gp-badge <?= gp_dash_ready_badge($hint[0]) ?> badge"><?= gp_e(gp_t($hint[1])) ?></span></td>
+			<td><span class="gp-badge <?= gp_dash_ready_badge($hint[0]) ?> badge"><?= gp_e($hint[1]) ?></span>
+				<?php if ($why): ?><span class="gp-help d-block" data-ready-why><?= gp_e(implode('. ', $why)) ?></span><?php endif; ?>
+				<?php if ($rl['facts'] && $rl['code'] !== 'allow'): ?><details class="gp-help" data-ready-facts><summary><?= gp_e(gp_t('case_ev_seen')) ?></summary><?= gp_e(implode('. ', $rl['facts'])) ?></details><?php endif; ?></td>
 		</tr>
 		<?php endforeach; ?>
 		</tbody></table></div>

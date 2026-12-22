@@ -110,8 +110,8 @@ const download = async (page) => {
 
 		// Change history: one line per export, with the window and masked yes / no.
 		await page.goto(ROOT + '?r=audit&event=export_downloaded');
-		const aud = await page.locator('main').innerText();
-		check('Change history has "Export downloaded" for both exports (24h masked yes, 7d masked no)', (aud.match(/export_downloaded/g) || []).length >= 2 && /Export downloaded/.test(aud)
+		const aud = await page.locator('main').textContent();         // the exact record is behind each row (closed)
+		check('Change history has "Export downloaded" for both exports (24h masked yes, 7d masked no)', (await page.locator('main [data-aud=event]').allTextContents()).filter((t) => t === 'export_downloaded').length >= 2 && /Export downloaded/.test(await page.locator('main').innerText())
 			&& /24h/.test(aud) && /7d/.test(aud) && /yes/.test(aud) && /no/.test(aud), aud.slice(0, 300));
 		await ctx.close();
 	}

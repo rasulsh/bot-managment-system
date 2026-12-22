@@ -11,7 +11,8 @@ $form    = is_array($draft ?? null) ? $draft : null;     // a rule being created
 $now     = time();
 $rule_hits = (is_array($snapshot) && isset($snapshot['rules']) && is_array($snapshot['rules'])) ? $snapshot['rules'] : array();
 $has_hits = is_array($snapshot) && isset($snapshot['rules']);
-// The numbers that say whether a rule may stop people: the share of its matches that had passed the browser check.
+// The numbers that say whether a rule may stop people, and who it matched ($ready_ev, panel/ready.php; null without the search index).
+$ready_ev = $ready_ev ?? null;
 $ready = isset($snapshot['dash']['readiness']['rules']) && is_array($snapshot['dash']['readiness']['rules']) ? $snapshot['dash']['readiness']['rules'] : array();
 $err_text = function ($field) use ($errors, $details) {
 	if (!isset($errors[$field])) { return ''; }
@@ -102,12 +103,16 @@ $does = array('block' => 'g-bad', 'challenge' => 'g-warn', 'captcha' => 'g-warn'
 			$rd = isset($ready[$r['id']]) && is_array($ready[$r['id']]) ? $ready[$r['id']] : null;
 			$chip = gp_rules_chip_of($r);
 			$expired = ((int)$r['expires_at'] !== 0 && (int)$r['expires_at'] <= $now);
-			$check = $chip === 'active' && !$expired && $rd !== null && gp_dash_ready_hint($rd)[0] === 'review';
+			// An active rule that looks to stop people is flagged; a rule in test mode says where it stands (the same answer as its case).
+			$rl = ($chip === 'active' || $chip === 'test') && !$expired && $rd !== null ? gp_ready_lines($rd, '', gp_ready_of($ready_ev, 'rules', $r)) : null;
+			$check = $chip === 'active' && $rl !== null && $rl['code'] === 'review';
+			$test_state = $chip === 'test' && $rl !== null && in_array($rl['code'], array('ready', 'unknown', 'review'), true) ? $rl['code'] : '';
 			?>
 		<tr data-rule="<?= gp_e($r['id']) ?>" data-chip="<?= gp_e($chip) ?>" class="<?= $chip === 'off' || $expired ? 'g-r-off' : '' ?><?= $form !== null && $form['id'] === $r['id'] ? ' g-on' : '' ?>">
 			<td class="g-rn">
 				<span class="g-rname"><a href="index.php?r=rules&amp;edit=<?= gp_u($r['id']) ?>#rule-editor" title="<?= gp_e(gp_t($can_edit ? 'rules_edit' : 'rules_view')) ?>"><bdi><?= gp_e($name) ?></bdi></a>
-				<?php if ($check): ?><span class="g-bd g-bad" title="<?= gp_e(sprintf(gp_t('rules_check_x'), gp_num((float)$rd['tok'], 1))) ?>"><?= gp_e(gp_t('rules_check')) ?></span><?php endif; ?>
+				<?php if ($check): ?><span class="g-bd g-bad" title="<?= gp_e(implode('. ', $rl['people'])) ?>"><?= gp_e(gp_t('rules_check')) ?></span><?php endif; ?>
+				<?php if ($test_state !== ''): $why = $test_state === 'ready' ? $rl['bot'] : ($test_state === 'review' ? $rl['people'] : $rl['unknown']); ?><span class="g-bd <?= array('ready' => 'g-ok', 'unknown' => '', 'review' => 'g-bad')[$test_state] ?>" data-rule-ready="<?= gp_e($test_state) ?>" title="<?= gp_e(implode('. ', $why)) ?>"><?= gp_e(gp_t($test_state === 'review' ? 'rules_check' : ($test_state === 'ready' ? 'rules_ready' : 'rules_unknown'))) ?></span><?php endif; ?>
 				<?php if ($expired): ?><span class="g-bd"><?= gp_e(gp_t('rules_card_expired')) ?></span><?php endif; ?></span>
 				<span class="g-rwhen" data-rule-sentence title="<?= gp_e(html_entity_decode(strip_tags(gp_rule_sentence($r)), ENT_QUOTES, 'UTF-8')) ?>"><?= gp_rule_when($r) ?></span>
 			</td>
@@ -242,6 +247,17 @@ $does = array('block' => 'g-bad', 'challenge' => 'g-warn', 'captcha' => 'g-warn'
 		<a class="g-ib" href="index.php?r=rules" data-close aria-label="<?= gp_e(gp_t('close')) ?>"><?= gp_icon('x') ?></a>
 	</header>
 	<div class="g-dw-body">
+	<?php // Who the saved rule matched in the last 7 days: what speaks for switching it on and against it.
+	if ($saved !== null && isset($ready[$saved['id']]) && (int)($ready[$saved['id']]['d7'] ?? 0) > 0):
+		$el = gp_ready_lines($ready[$saved['id']], '', gp_ready_of($ready_ev, 'rules', $saved)); ?>
+	<details class="g-more g-revidence" data-rules="evidence"<?= ($saved['mode'] ?? '') !== 'enforce' ? ' open' : '' ?>>
+		<summary><?= gp_e(gp_t('case_ev_seen')) ?> · <?= gp_e($el['label']) ?></summary>
+		<?php foreach (array('bot' => 'case_ev_bot', 'people' => 'case_ev_people', 'unknown' => 'case_ev_unknown', 'facts' => '') as $ek => $et): if (!$el[$ek]) { continue; } ?>
+		<?php if ($et !== ''): ?><h3><?= gp_e(gp_t($et)) ?></h3><?php endif; ?>
+		<ul class="g-evl<?= $ek === 'facts' ? ' g-mut' : '' ?>"><?php foreach ($el[$ek] as $l): ?><li><?= gp_e($l) ?></li><?php endforeach; ?></ul>
+		<?php endforeach; ?>
+	</details>
+	<?php endif; ?>
 	<form method="post" action="index.php?r=rules<?= $is_new ? '' : '&amp;edit=' . gp_u($form['id']) ?>" class="gp-form gp-red" novalidate data-gp-form>
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 		<input type="hidden" name="do" value="save">

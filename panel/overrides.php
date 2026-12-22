@@ -89,7 +89,7 @@ function gp_override_expires_text($ttl, $now = null) {
 	$now = $now === null ? time() : (int)$now;
 	$s = max(0, (int)$ttl);
 	$left = $s < 60 ? gp_plural($s, 'second') : ($s < 3600 ? gp_plural(intdiv($s, 60), 'minute') : ($s < 86400 ? gp_plural(intdiv($s, 3600), 'hour') : gp_plural(intdiv($s, 86400), 'day')));
-	return gp_t('ovr_in') . ' ' . $left . ' (' . gmdate('Y-m-d H:i', $now + $s) . ' UTC)';
+	return sprintf(gp_t('ovr_left'), $left, gmdate('Y-m-d H:i', $now + $s));
 }
 
 // Quick actions: key => array(kind, seconds, lang key of the button).
