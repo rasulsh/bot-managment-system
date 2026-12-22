@@ -3,7 +3,8 @@
 // (?r=logs&row=<byte offset>&rid=<request id>&frag=1), and without JavaScript the same link opens it on a page of its own. The row is read
 // again from the log by gp_logp_row(); the GET route and its permission are the Request log's own.
 //
-// In: $row (one log row with _out), $f (the page's filter, for the quick actions' way back), $role.
+// In: $row (one log row with _out), $f (the row's day, for the quick actions' way back when $list_url is not known), $role,
+// $list_url (the list the row was on, with its filter and position, or '').
 // Everything below was written by the clients this system is fighting: every value goes through gp_e().
 $out = isset($row['_out']) && is_array($row['_out']) ? $row['_out'] : null;
 $identity = (string)($row['dev'] ?? '') !== '' ? (string)$row['dev'] : (string)($row['ip'] ?? '');
@@ -124,7 +125,8 @@ $identity = (string)($row['dev'] ?? '') !== '' ? (string)$row['dev'] : (string)(
 	</section>
 	<?php endforeach; ?>
 
-	<?php $qa_back = gp_logs_qs($f); $qa_ip = gp_quick_actions_html((string)($row['ip'] ?? ''), $qa_back, $role ?? ''); $qa_dev = gp_quick_actions_html((string)($row['dev'] ?? ''), $qa_back, $role ?? '');
+	<?php // Back to the same list, and the message to the row itself (views/logs_rows.php draws it there: #msg-log-<row>).
+		$qa_back = (($list_url ?? '') !== '' ? $list_url : gp_logs_qs($f)) . '#msg-log-' . (string)(int)($row['_id'] ?? $ix ?? $row['_s'] ?? 0); $qa_ip = gp_quick_actions_html((string)($row['ip'] ?? ''), $qa_back, $role ?? ''); $qa_dev = gp_quick_actions_html((string)($row['dev'] ?? ''), $qa_back, $role ?? '');
 		$lb_ip = gp_label_actions_html((string)($row['ip'] ?? ''), $qa_back, $role ?? ''); $lb_dev = gp_label_actions_html((string)($row['dev'] ?? ''), $qa_back, $role ?? ''); ?>
 	<?php if ($qa_ip !== '' || $qa_dev !== ''): ?>
 	<section class="gp-log-sec gp-log-sec-wide">

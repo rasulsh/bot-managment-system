@@ -180,14 +180,14 @@ function gp_flash_clear_cookie() {
 	));
 }
 
-function gp_redirect($route, $extra = array()) {
+function gp_redirect($route, $extra = array(), $to_section = '') {
 	$query = array_merge(array('r' => $route), $extra);
 	$url = 'index.php?' . http_build_query($query);
 	// Back to the section that was acted on, so the message is on screen (same page only).
 	global $gp_flash, $gp_route;
 	if ($route === $gp_route && !empty($gp_flash)) {
 		foreach (array_reverse($gp_flash) as $m) { if (!empty($m['section'])) { $url .= '#msg-' . $m['section']; break; } }
-	}
+	} elseif ($to_section !== '') { $url .= '#msg-' . $to_section; }      // the row of another page the action was pressed on (gp_quick_back)
 	gp_flash_save_to_cookie();                 // carry any pending flash across the 303
 	if (!headers_sent()) { header('Cache-Control: no-store'); header('X-LiteSpeed-Cache-Control: no-cache'); header('Location: ' . $url, true, 303); }
 	exit;
@@ -343,6 +343,9 @@ switch ($gp_route) {
 
 	case 'logs':
 		$filter = gp_logs_filter_from_request();
+		// The list a row's Details link was on (its filter, range and position): an action in the panel returns there (F-22, 2026.12.21).
+		$lback = gp_quick_back($_GET['back'] ?? '');
+		$list_url = $lback !== null && $lback[0] === 'logs' ? 'index.php?' . http_build_query(array('r' => 'logs') + $lback[1]) : '';
 		// One row's Details panel (ui-roadmap D5, 2026.11.54): ?r=logs&date=YYYYMMDD&row=<byte offset>&rid=<request id>. Read only, the
 		// same GET permission as the page. frag=1 answers the bare panel for the page's script; without it the panel is a page of its own
 		// (the link works without JavaScript). The row is read again from the log and must carry that request id (gp_logp_row).
@@ -357,7 +360,7 @@ switch ($gp_route) {
 				exit;
 			}
 			if ($drow[0] === null) { http_response_code(404); }
-			gp_render('logs_row', array('row' => $drow[0], 'day' => $dday));
+			gp_render('logs_row', array('row' => $drow[0], 'day' => $dday, 'list_url' => $list_url));
 		}
 		// 2026.12.18: the search index (panel/logindex.php, written by the background job only; panel/logsearch.php). It answers the page and
 		// the JSON search unless it cannot be used (the day view then says why in one line) or the address asks for the day view (view=day, or
@@ -381,7 +384,7 @@ switch ($gp_route) {
 				exit;
 			}
 			if ($xrow === null) { http_response_code(404); }
-			gp_render('logs_row', array('row' => $xrow, 'day' => $xrow ? (string)($xrow['_day'] ?? '') : '', 'ix' => $ixid, 'raw' => $xraw));
+			gp_render('logs_row', array('row' => $xrow, 'day' => $xrow ? (string)($xrow['_day'] ?? '') : '', 'ix' => $ixid, 'raw' => $xraw, 'list_url' => $list_url));
 		}
 		$lx_day = (($_GET['view'] ?? '') === 'day') || isset($_GET['pos']) || isset($_GET['first']) || isset($_GET['cursor']);
 		if ($gp_logs_api) {
@@ -450,10 +453,10 @@ switch ($gp_route) {
 		$identity = (string)($_GET['id'] ?? '');
 		if ($gp_post && isset($_POST['label'])) {
 			// Operator labelling (panel/labels.php): writes the classifier's ground-truth file; admin only (the ACL map), audit-logged.
-			$lr = gp_gt_handle_post($_POST, $gp_user, $gp_ip);
-			gp_flash($lr[0] ? 'ok' : 'error', gp_t($lr[1]) . ($lr[2] !== '' ? ': ' . $lr[2] : ''), 'identity-label');
 			$lb = gp_quick_back($_POST['back'] ?? '');
-			if ($lb !== null) { gp_redirect($lb[0], $lb[1]); }
+			$lr = gp_gt_handle_post($_POST, $gp_user, $gp_ip);
+			gp_flash($lr[0] ? 'ok' : 'error', gp_t($lr[1]) . ($lr[2] !== '' ? ': ' . $lr[2] : ''), $lb !== null && $lb[2] !== '' ? $lb[2] : 'identity-label');
+			if ($lb !== null) { gp_redirect($lb[0], $lb[1], $lb[2]); }
 			gp_redirect('identity', array('id' => (string)($_POST['identity'] ?? '')));
 		}
 		if ($gp_post && isset($_POST['override'])) {
@@ -476,10 +479,11 @@ switch ($gp_route) {
 
 	case 'overrides':
 		if ($gp_post) {
-			$okeep = gp_handle_override_post($gp_user, $gp_ip);
-			// A quick action returns to the page it was pressed on (Logs, Identity, Live).
+			// A quick action returns to the page it was pressed on (Logs, Identity, Live), its message to the log row it was pressed on.
 			$qb = (($_POST['from'] ?? '') === 'quick') ? gp_quick_back($_POST['back'] ?? '') : null;
-			if ($qb !== null) { gp_redirect($qb[0], $qb[1]); }
+			if ($qb !== null && $qb[2] !== '') { $gp_section = $qb[2]; }
+			$okeep = gp_handle_override_post($gp_user, $gp_ip);
+			if ($qb !== null) { gp_redirect($qb[0], $qb[1], $qb[2]); }
 			// A refused add keeps what was typed in the form (ui-audit F-10): the page reads it back from ?new=.
 			gp_redirect('overrides', $okeep !== null && $okeep !== '' ? array('new' => $okeep) : array());
 		}

@@ -324,6 +324,7 @@ return array(
 	'id_deny'           => 'Block',
 	'id_ttl'            => 'Duration',
 	'id_not_found'      => 'Nothing is recorded for this identity.',
+	'id_not_found_part' => 'No request found in the part of the logs that was searched. The rest was not searched, so there may be more.',
 	'id_first_step'     => 'When a visitor says they are blocked, start on this page.',
 
 	// --- overrides -----------------------------------------------------
@@ -848,8 +849,8 @@ return array(
 	'rules_impact_captcha_note' => 'Of the matching requests, those that asked for an HTML page, needed a token and did not carry a CAPTCHA-level token, minus never-check paths, allowed clients and verified crawlers. The others keep their normal flow.',
 	'rules_impact_note' => 'The log keeps the first 512 characters of a User-Agent (rows logged before 2026.12.03: 120), so exact or regex matches on a longer UA can be under-counted. A verified crawler is not counted when the rule skips them.',
 	'rule_preview'      => 'Preview only: nothing was saved.',
-	'rwarn_enforce'     => 'You are switching this rule to Active: review the impact above first',
-	'rwarn_enforce_danger' => 'You are switching this rule to Active and the impact above is high (many devices, or requests with a valid token)',
+	'rwarn_enforce'     => 'You are switching this rule to Active: review the impact below first',
+	'rwarn_enforce_danger' => 'You are switching this rule to Active and the impact below is high (many devices, or requests with a valid token)',
 	'rules_test'        => 'Test',
 	'rules_test_help'   => 'Paste a User-Agent (and optionally a path) to see which rule would match and what would happen. Nothing is changed or logged.',
 	'rules_test_ua'     => 'User-Agent',
@@ -877,7 +878,7 @@ return array(
 	'rule_starter_done' => 'Starter rules added (disabled, test mode).',
 	'rule_not_found'    => 'That rule no longer exists.',
 	'rule_changed_elsewhere' => 'Not saved: this rule was changed by someone else (or in another tab) since you opened it. Your values are still in the form; the list shows the saved rule. Save again to replace it with your values.',
-	'rule_warnings'     => 'Not saved yet: see the warnings below.',
+	'rule_warnings'     => 'Not saved yet: read the warnings below and tick the box to save anyway.',
 	'rules_invalid'     => 'The rule was not saved: fix the marked fields.',
 	'rerr_bad_id'       => 'Invalid rule id.',
 	'rerr_empty'        => 'Required.',
@@ -1572,7 +1573,7 @@ return array(
 	'tip_ipl_compile' => 'What it does: rebuilds allow.bin and block.bin from the enabled lists; the old files stay as .prev. Safe value: run it after copying a file over SFTP. Risk: none for the guard, it keeps the old files until the new ones are written.',
 	'tip_ipl_compile_job' => 'What it does: sends the compile to the background worker instead of doing it in this request. Safe value: on for lists above a few hundred thousand lines. Risk: needs the worker cron; without it the job waits and the dashboard warns.',
 	'tip_ipl_ip' => 'What it does: the address to look up in every list (IPv4 or IPv6). Safe value: a real client address from the logs. Risk: none, nothing is changed.',
-	'tip_ipl_f_entry' => 'What it does: filters the entries by their text (contains / does not contain). Safe value: a prefix such as 203.0. Risk: none.',
+	'tip_ipl_f_entry' => 'What it does: filters the entries by their text (contains / does not contain). A whole address or CIDR also finds the ranges that hold it: 203.0.113.22 finds 203.0.113.0/27. Safe value: a prefix such as 203.0. Risk: none.',
 	'tip_ipl_f_family' => 'What it does: filters the entries by address family (v4 or v6, is / is not). Safe value: v4. Risk: none.',
 	'tip_ipl_f_list' => 'What it does: chooses which list the entries below belong to. Safe value: any list. Risk: none, this page only reads.',
 	// ---- Image CAPTCHA (PR 6) ----

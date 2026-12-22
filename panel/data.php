@@ -709,8 +709,15 @@ function gp_identity_search($identity, $limit = 60, array $extra = array(), ?arr
 		if ($left <= 0) { $info[] = array('date' => $date, 'state' => 'skipped', 'ts_to' => 0.0); continue; }
 		$filter = array_merge($extra, array('date' => $date));
 		$filter[$is_ip ? 'ip' : 'dev'] = $identity;
-		list($found, $m) = gp_logp_page($filter, $date, $limit - count($rows), array('budget' => $left));
-		$rows = array_merge($rows, $found);
+		// One page of a compressed day reads GP_MAX_SCAN_LINES lines at most: go on from where it stopped until the day is searched, the
+		// list is full or the time is up. A plain day is bounded by the time alone, so it is one page.
+		$opt = array('budget' => $left);
+		do {
+			list($found, $m) = gp_logp_page($filter, $date, $limit - count($rows), $opt);
+			$rows = array_merge($rows, $found);
+			$left = $deadline - microtime(true);
+			$opt = array('pos' => (int)$m['older_pos'], 'dir' => 'back', 'budget' => $left);
+		} while (!empty($m['capped']) && $m['older_pos'] !== null && $left > 0 && count($rows) < $limit);
 		$state = !empty($m['capped']) ? 'partial' : (count($rows) >= $limit && $m['older_pos'] !== null ? 'full' : 'all');
 		$info[] = array('date' => $date, 'state' => $state, 'ts_to' => (float)$m['ts_to']);
 	}
