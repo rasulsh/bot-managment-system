@@ -432,6 +432,7 @@ $gp_view_html = ob_get_clean();
 		document.addEventListener('submit', function (e) {          // this listener comes before the one that locks a sending form
 			var f = e.target;
 			if (!f || !f.hasAttribute || !f.hasAttribute('data-confirm') || f.gpSure) { return; }
+			if (e.submitter && e.submitter.hasAttribute('data-no-confirm')) { return; }          // a second, harmless button of the same form
 			e.preventDefault();
 			form = f;
 			button = e.submitter || null;

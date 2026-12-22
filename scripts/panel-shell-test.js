@@ -215,11 +215,11 @@ const fontProbe = async () => {
 			const op1 = await page.evaluate((sel) => {
 				// s: the <details> box, which is the button's box at rest (a button may lift on hover with a short transition)
 				const d = document.querySelector(sel).parentElement, m = d.querySelector('.gp-rowmenu-list'), r = m.getBoundingClientRect(), s = d.getBoundingClientRect();
-				const del = m.querySelector('.gp-rowmenu-danger'), ed = m.querySelector('a.gp-menu-item'), dr = del.getBoundingClientRect();
+				const del = m.querySelector('button.gp-rowmenu-danger'), ed = m.querySelector('a.gp-menu-item'), dr = del.getBoundingClientRect();
 				const hit = document.elementFromPoint(dr.left + dr.width / 2, dr.top + dr.height / 2);
 				const rgb = (c) => (c.match(/\d+(\.\d+)?/g) || []).map(Number);
 				const dc = rgb(getComputedStyle(del).color), ec = getComputedStyle(ed).color;
-				const items = Array.from(m.querySelectorAll('.gp-menu-item'));
+				const items = Array.from(m.querySelectorAll('.gp-menu-item')).filter((i) => i.getClientRects().length);      // shown ones only
 				return { open: d.open, fixed: getComputedStyle(m).position === 'fixed', inside: r.left >= 0 && r.right <= document.documentElement.clientWidth && r.top >= 0 && r.bottom <= window.innerHeight,
 					endAligned: Math.abs(r.right - s.right) <= 1 || r.right <= document.documentElement.clientWidth - 7, nextTo: Math.abs(r.top - s.bottom - 4) <= 1 || Math.abs(r.bottom - s.top + 4) <= 1,
 					onTop: hit === del, last: items[items.length - 1] === del, red: dc[0] > dc[1] + 40 && dc[0] > dc[2] + 40 && getComputedStyle(del).color !== ec,
@@ -254,8 +254,8 @@ const fontProbe = async () => {
 				// Delete keeps its confirmation, in the panel's dialog: cancelled, nothing is deleted.
 				const before = await page.evaluate(() => document.querySelectorAll('[data-ipl="lists-table"] tbody tr').length);
 				await page.click(ms);
-				await page.click('details[open] .gp-rowmenu-danger');
-				const dlg = page.locator('dialog[data-gp-confirm][open]');
+				await page.click('details[data-row-menu][open] button.gp-rowmenu-danger');
+				const dlg = page.locator('#g-confirm[open]');
 				const asked = (await dlg.count()) === 1 ? (await dlg.innerText()) : '';
 				await page.keyboard.press('Escape');
 				await page.waitForTimeout(300);

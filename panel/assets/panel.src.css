@@ -1265,7 +1265,8 @@ html.g-dw-open { overflow: hidden; }
 .g-sure > summary::-webkit-details-marker { display: none; }
 .g-sure[open] > summary { opacity: 0.7; }
 .g-sure-why { max-width: 320px; margin: 8px 0; color: var(--ui-t2); font-size: 13px; white-space: normal; text-align: left; }
-.gp-dlg .g-sure > summary, .gp-dlg .g-sure > .g-sure-why { display: none; }
+/* !important: a menu entry or button style must not bring the no-script toggle back next to the real button. */
+.gp-dlg .g-sure > summary, .gp-dlg .g-sure > .g-sure-why { display: none !important; }
 
 /* Settings (2026.12.24): the sections at the side with "Find a setting", one card per section, one row per setting. The tab group is the
    same markup as before (gp_tabs_begin); without the script every section is on the page, one under the other. */
@@ -1747,3 +1748,13 @@ html.gp-sidebar-open, html.gp-sidebar-open body { overflow: hidden; }
 .g-new .gp-link { color: var(--ui-brand-t); font-weight: 600; text-decoration: underline; }
 .g-new .gp-col-name { min-width: 11rem; overflow-wrap: anywhere; }
 @media (min-width: 1024px) { .g-new .gp-filters.gp-filters-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* A stacked record table keeps its column sorting: the header row becomes a "Sort by" line. */
+@media (max-width: 700px) {
+  .g-new .g-stackt thead:has(tr[data-sort-label]) { position: static; display: block; width: auto; height: auto; overflow: visible; clip-path: none; }
+  .g-new .g-stackt tr[data-sort-label] { display: flex; flex-wrap: wrap; gap: 0 14px; align-items: center; padding: 2px 16px; border: 0; }
+  .g-new .g-stackt tr[data-sort-label]::before { content: attr(data-sort-label); color: var(--ui-t3); font-size: 12.5px; }
+  .g-new .g-stackt tr[data-sort-label] > th { display: block; height: auto; padding: 0; border: 0; background: none; width: auto; }
+  .g-new .g-stackt tr[data-sort-label] > th:not(:has(.gp-sort)) { display: none; }
+  .g-new .g-stackt tr[data-sort-label] .gp-sort { display: inline-flex; align-items: center; min-height: 40px; }
+}
+@media (max-width: 1023px) { .g-new .g-set-more > summary { display: inline-flex; align-items: center; min-height: 40px; padding: 0 6px; } }

@@ -119,7 +119,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				if (SHOTS) { await page.screenshot({ path: SHOTS + '/' + v.name + '-overview.png', fullPage: true }); }
 			}
 			if (full) {
-				// Dashboard v2 grid (docs/15-DASHBOARD.md): tiles, readiness | funnel, system cards.
+				// Dashboard v2 grid (docs/15-DASHBOARD.md): tiles, readiness, funnel, system cards.
 				const g = await page.evaluate(() => {
 					const box = (el) => { const r = el.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top + window.scrollY), w: Math.round(r.width), h: Math.round(r.height) }; };
 					const all = (sel) => Array.prototype.slice.call(document.querySelectorAll(sel)).map(box);
@@ -131,9 +131,8 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				const perRow = v.name === 'desktop' ? 6 : 2;
 				check(label + ': KPI tiles ' + perRow + ' per row, equal width and height', rows(g.tiles).every((r) => r.length === perRow && r.every((b) => Math.abs(b.w - r[0].w) <= 1 && Math.abs(b.h - r[0].h) <= 1)), JSON.stringify(g.tiles.map((b) => [b.x, b.y, b.w, b.h])));
 				check(label + ': status strip has 5 chips (the pause button moved to the page header), ' + (v.name === 'desktop' ? 'one row' : 'two per row'), g.chips.length === 5 && rows(g.chips).length === (v.name === 'desktop' ? 1 : 3), String(rows(g.chips).length));
-				if (g.ready.length && g.funnel.length) {
-					if (v.name === 'desktop') { check(label + ': readiness and funnel side by side, equal height, 7:5', g.ready[0].y === g.funnel[0].y && g.ready[0].h === g.funnel[0].h && Math.abs(g.ready[0].w / g.funnel[0].w - 7 / 5) < 0.12, JSON.stringify([g.ready[0], g.funnel[0]])); }
-					else { check(label + ': readiness and funnel stacked full width', g.funnel[0].y > g.ready[0].y && Math.abs(g.ready[0].w - g.funnel[0].w) <= 1, JSON.stringify([g.ready[0], g.funnel[0]])); }
+				if (g.ready.length && g.funnel.length) {          // readiness is a wide table: it takes the whole row, the funnel follows it
+					check(label + ': readiness and funnel stacked full width', g.funnel[0].y > g.ready[0].y && Math.abs(g.ready[0].w - g.funnel[0].w) <= 1, JSON.stringify([g.ready[0], g.funnel[0]]));
 				}
 				check(label + ': system cards equal height per row', rows(g.sys).every((r) => r.every((b) => b.h === r[0].h)), JSON.stringify(g.sys.map((b) => [b.y, b.h])));
 				check(label + ': main chart fills its card (' + Math.round(g.svgW) + ' px)', g.svgW > (v.name === 'desktop' ? 1000 : 300), String(g.svgW));
@@ -192,12 +191,12 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 					});
 					check(label + ': no bottom bar; the sidebar is off-screen and the header menu button (at least 40 px) opens it', !nv.bar && nv.pad < 1 && !!nv.aside && nv.aside[1] <= 0 && nv.btnShown && nv.btn[0] >= 40 && nv.btn[1] >= 40, JSON.stringify(nv));
 				}
-				// top lists: every cell of a row ends at the same line (one row border for all cells), in every tab
+				// top lists: every cell of a row ends at the same line (one row border for all cells), in every tab; a phone stacks the row
 				const rowsOk = await page.evaluate(() => {
 					const bad = [];
 					Array.prototype.slice.call(document.querySelectorAll('#dash-top table')).forEach((t) => {
 						const panel = t.closest('[role=tabpanel]'); const wasHidden = panel && panel.hasAttribute('hidden'); if (wasHidden) { panel.removeAttribute('hidden'); }
-						Array.prototype.slice.call(t.querySelectorAll('tbody tr')).forEach((tr) => { const b = Array.prototype.slice.call(tr.children).map((c) => Math.round(c.getBoundingClientRect().bottom * 10) / 10); if (Math.max.apply(null, b) - Math.min.apply(null, b) > 0.6) { bad.push(b.join('/')); } });
+						Array.prototype.slice.call(t.querySelectorAll('tbody tr')).forEach((tr) => { if (getComputedStyle(tr).display !== 'table-row') { return; } const b = Array.prototype.slice.call(tr.children).map((c) => Math.round(c.getBoundingClientRect().bottom * 10) / 10); if (Math.max.apply(null, b) - Math.min.apply(null, b) > 0.6) { bad.push(b.join('/')); } });
 						if (wasHidden) { panel.setAttribute('hidden', ''); }
 					});
 					return { bad: bad, rows: document.querySelectorAll('#dash-top tbody tr').length };
@@ -742,7 +741,8 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		check(v.name + ' feeds: no horizontal page scroll with a feed listed', (await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) <= 1);
 		if (SHOTS) { await page.screenshot({ path: SHOTS + '/' + v.name + '-feeds.png', fullPage: false }); }
 		await page.click('[data-feed=ssrf-check] details[data-row-menu] > summary');
-		await Promise.all([page.waitForNavigation(), page.click('form:has(input[name=id][value=ssrf-check]) button[value=feed_delete]')]);      // the dialog is accepted above
+		await page.click('form:has(input[name=id][value=ssrf-check]) button[value=feed_delete]');
+		await Promise.all([page.waitForNavigation(), page.click('#g-confirm[open] [data-yes]')]);      // the panel's own confirm dialog
 		await ctxCheck('feed deleted', 'msg-feeds-list', 'section, div');
 		check(v.name + ' feeds: the deleted feed and its managed list are gone', (await page.locator('input[name=id][value=ssrf-check]').count()) === 0);
 		if (SHOTS) { await page.screenshot({ path: SHOTS + '/' + v.name + '-message-in-context.png', fullPage: false }); }
@@ -783,9 +783,9 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 					}
 				}
 				// NAV-11 (2026.11.50): an address that is no page is "Page not found" (404) for every role, not 403.
-				// 2026.12.17 (Metis redo): it is the Metis error page (no sidebar) with a Dashboard button and links to the pages this role may open.
+				// It is the panel's error page (no sidebar) with a Dashboard button and links to the pages this role may open.
 				const nf = await page.goto(ROOT + '?r=no-such-page');
-				check(v.name + ' ' + role.name + ' unknown page: 404 "Page not found" on the Metis error page, with a way back', nf && nf.status() === 404 && (await page.locator('main h1').innerText()) === 'Page not found' && (await page.locator('.error-layout').count()) === 1 && (await page.locator('.g-side').count()) === 0 && (await page.locator('main a[href="index.php?r=dashboard"]').count()) > 0, String(nf && nf.status()));
+				check(v.name + ' ' + role.name + ' unknown page: 404 "Page not found" on the panel error page, with a way back', nf && nf.status() === 404 && (await page.locator('main h1').innerText()) === 'Page not found' && (await page.locator('.gp-error-page').count()) === 1 && (await page.locator('.g-side').count()) === 0 && (await page.locator('main a[href="index.php?r=dashboard"]').count()) > 0, String(nf && nf.status()));
 				const pr = await page.goto(ROOT + '?r=live&poll=1&minutes=60');
 				const ptxt = await pr.text();
 				check(v.name + ' ' + role.name + ' live poll: ' + (role.name === 'operator' ? 'JSON for the operator (a GET, no-store)' : '403 for demo'), role.name === 'operator' ? (pr.status() === 200 && /json/.test(pr.headers()['content-type'] || '') && /no-store/.test(pr.headers()['cache-control'] || '') && JSON.parse(ptxt).ok === true) : pr.status() === 403);
@@ -805,7 +805,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 					check(v.name + ' demo: the dashboard has the "Demo mode - sensitive data hidden" banner', /Demo mode\s*\S+\s*sensitive data hidden/.test(await page.locator('[data-demo-banner]').first().innerText()));
 					check(v.name + ' demo: none of the sample traffic (addresses, User-Agents, paths, device ids, rule names) is anywhere in the page', leaked.length === 0, leaked.join(', '));
 					if (SHOTS) { await page.screenshot({ path: SHOTS + '/' + v.name + '-demo-dashboard.png', fullPage: false }); }
-					check(v.name + ' demo: the page shows aggregate numbers', (await page.locator('.gp-kpi').count()) >= 5);
+					check(v.name + ' demo: the page shows aggregate numbers', (await page.locator('.gp-dcard4, .g-numt').count()) >= 5);
 				} else {
 					await page.goto(ROOT + '?r=settings');
 					const dis = await page.evaluate(() => Array.prototype.every.call(document.querySelectorAll('main form[method=post] button[type=submit]'), (b) => b.disabled));

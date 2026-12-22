@@ -373,6 +373,7 @@ return array(
 	'rep_decider'       => 'This is the number that decides: each unit is a real visitor.',
 	'rep_recall'        => 'Higher is better',
 	'rep_apply'         => 'Apply these values',
+	'rep_apply_confirm' => 'Save the proposed thresholds and signal weights to the settings? The guard uses them for every visitor from the next request.',
 	'rep_applied'       => 'The values were saved to the settings.',
 	'rep_full'          => 'Full what-if test (queued for the analyzer)',
 	'rep_no_human'      => 'No identity in this window is labelled human, so the effect on real visitors cannot be measured. That does not mean there is no effect.',

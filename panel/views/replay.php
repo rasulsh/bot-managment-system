@@ -164,7 +164,7 @@ $r = is_array($result) ? $result : null;
 
 <div class="gp-card g-card g-pad">
 	<form method="post" action="index.php?r=replay" class="gp-form"
-		data-confirm="<?= gp_e(gp_t('rep_apply')) ?>?">
+		data-confirm="<?= gp_e(gp_t('rep_apply_confirm')) ?>">
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 		<?php foreach (array('hard_block_score', 'ml_weight', 'clf_weight', 'days', 'captcha_score') as $k): ?>
 		<input type="hidden" name="<?= gp_e($k) ?>" value="<?= gp_e((string)($p[$k] ?? 0)) ?>">
@@ -174,8 +174,8 @@ $r = is_array($result) ? $result : null;
 		<input type="hidden" name="signals_<?= gp_e($signal) ?>" value="1">
 		<?php endif; endforeach; ?>
 		<div class="gp-row-head">
-			<?= gp_sure('<button class="gp-btn gp-btn-primary" type="submit" name="action" value="apply">' . gp_e(gp_t('rep_apply')) . '</button>', gp_t('rep_apply') . '?', gp_t('rep_apply'), 'gp-btn gp-btn-primary') ?>
-			<button class="gp-btn gp-btn-ghost" type="submit" name="action" value="full">
+			<?= gp_sure('<button class="gp-btn gp-btn-primary" type="submit" name="action" value="apply">' . gp_e(gp_t('rep_apply')) . '</button>', gp_t('rep_apply_confirm'), gp_t('rep_apply'), 'gp-btn gp-btn-primary') ?>
+			<button class="gp-btn gp-btn-ghost" type="submit" name="action" value="full" data-no-confirm>
 				<?= gp_e(gp_t('rep_full')) ?></button>
 		</div>
 	</form>
