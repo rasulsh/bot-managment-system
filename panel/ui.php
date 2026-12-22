@@ -289,10 +289,10 @@ function gp_tip($key, $tech = '') {
 // $side (2026.11.50, ui-audit NAV-3): a vertical sub-menu in headed groups instead of a wrapping strip: lang key of the group heading =>
 // list of tab ids, in order (the tabs are drawn in that order). From 1024 px the menu stands left of the panels; below, a <select> with
 // the same groups replaces it. The tab ids, and so the URL hashes (#<group>-<tab>), do not change.
-function gp_tabs_begin($group, array $tabs, array $errors = array(), array $side = array()) {
+function gp_tabs_begin($group, array $tabs, array $errors = array(), array $side = array(), $lead_html = '') {
 	$open = '';
 	foreach ($tabs as $id => $label) { if (!empty($errors[$id])) { $open = $id; break; } }
-	echo '<div class="gp-tabs' . ($side ? ' gp-tabs-side' : '') . '" data-tabs="' . gp_e($group) . '"' . ($open !== '' ? ' data-open="' . gp_e($open) . '"' : '') . '>';
+	echo '<div class="gp-tabs' . ($side ? ' gp-tabs-side' : '') . '" data-tabs="' . gp_e($group) . '"' . ($open !== '' ? ' data-open="' . gp_e($open) . '"' : '') . '>' . $lead_html;
 	$order = array();
 	if ($side) {
 		echo '<select class="gp-input gp-tabselect form-select" data-tabselect aria-label="' . gp_e(gp_t('set_section_pick')) . '">';

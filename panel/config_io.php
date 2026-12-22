@@ -343,6 +343,15 @@ function gp_effective_config() {
 	return $cfg;
 }
 
+// What ships, before guard/config.php and the panel settings file say anything: the built-in value of every setting, which the Settings
+// page compares the value in force with (2026.12.24).
+function gp_default_config() {
+	$cfg = gv_cfg_defaults(array());
+	$cfg['analyzer'] = gp_analyzer_defaults();
+	$cfg['monitor'] = gv_monitor_cfg($cfg);
+	return $cfg;
+}
+
 // The configuration without the panel settings file: the shipped defaults under guard/config.php, with the analyzer and monitoring
 // defaults the effective configuration adds. A panel value equal to this is not kept in the overlay (gp_config_save, D3).
 function gp_file_config() {

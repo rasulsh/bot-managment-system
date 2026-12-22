@@ -24,7 +24,7 @@
 // What this page is: the view's file name. A page of the redesign (2026.12.22) is drawn with panel.css alone; the others still carry the
 // Metis stylesheets inside the new shell until they are converted.
 $gp_view = isset($view_file) ? basename((string)$view_file, '.php') : '';
-$gp_new = in_array($gp_view, array('overview', 'traffic', 'live', 'cases', 'identity', 'rules', 'iplists', 'overrides', 'jobs', 'geo', 'update', 'audit', 'export'), true);
+$gp_new = in_array($gp_view, array('overview', 'traffic', 'live', 'cases', 'identity', 'rules', 'iplists', 'overrides', 'jobs', 'geo', 'update', 'audit', 'export', 'settings'), true);
 ?>
 <?php if (!$gp_new): ?>
 <link rel="stylesheet" href="<?= gp_e(gp_asset_url('metis/metis.css')) ?>">
@@ -910,6 +910,97 @@ $gp_view_html = ob_get_clean();
 		input.addEventListener('input', sync);
 		sync();
 	});
+	// Settings, progressive: search across every section, "Changed only", what a change does, and the list of changes by the Save button.
+	// Without it every section is on the page, the search and the filter are links that the server answers, and nothing is hidden from a save.
+	(function () {
+		'use strict';
+		var form = document.querySelector('form.g-settings'), box = document.querySelector('[data-tabs=set]');
+		if (!form || !box) { return; }
+		var rows = Array.prototype.slice.call(form.querySelectorAll('[data-set-row]'));
+		var panels = Array.prototype.slice.call(box.querySelectorAll(':scope > [role=tabpanel]'));
+		var find = document.querySelector('[data-set-find]'), chip = document.querySelector('[data-set-changed]'), none = document.querySelector('[data-set-none]');
+		var onlyChanged = chip && chip.getAttribute('aria-pressed') === 'true';
+		var filtered = false;
+		var filter = function () {
+			var q = (find.value || '').trim().toLowerCase(), on = q !== '' || onlyChanged, any = 0;
+			box.classList.toggle('g-searching', on);
+			rows.forEach(function (r) {
+				var hit = !on || ((!onlyChanged || r.hasAttribute('data-changed')) && (q === '' || r.getAttribute('data-q').indexOf(q) !== -1));
+				r.hidden = !hit;
+			});
+			var sel = box.querySelector(':scope > .gp-tablist > [aria-selected=true]');
+			panels.forEach(function (p) {
+				var n = p.querySelectorAll('[data-set-row]:not([hidden])').length;
+				p.classList.toggle('g-nomatch', on && !n);
+				// A search shows every section with a match; clearing it goes back to the chosen section.
+				if (on) { p.removeAttribute('hidden'); } else if (filtered && sel && p.getAttribute('data-panel') !== sel.getAttribute('data-tab')) { p.setAttribute('hidden', ''); }
+				any += n;
+			});
+			filtered = on;
+			if (none) { none.hidden = !(on && !any); }
+		};
+		find.addEventListener('input', filter);
+		find.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); } if (e.key === 'Escape') { find.value = ''; filter(); } });
+		if (chip) {
+			chip.addEventListener('click', function (e) {
+				e.preventDefault();
+				onlyChanged = !onlyChanged;
+				chip.setAttribute('aria-pressed', onlyChanged ? 'true' : 'false');
+				chip.classList.toggle('g-on', onlyChanged);
+				filter();
+			});
+		}
+		box.querySelectorAll(':scope > .gp-tablist > [role=tab]').forEach(function (t) {
+			t.addEventListener('click', function () { if (find.value !== '' || onlyChanged) { find.value = ''; onlyChanged = false; if (chip) { chip.setAttribute('aria-pressed', 'false'); chip.classList.remove('g-on'); } filter(); } });
+		});
+		if (find.value !== '' || onlyChanged) { filter(); }        // the tab script above has shown one section
+
+		// The effect of a change, under its row, and the list of changes by the Save button.
+		var words = JSON.parse(form.getAttribute('data-set-words'));
+		var norm = function (s) { return s.replace(/\r\n/g, '\n').trim(); };
+		var current = function (r) {
+			var c = r.querySelector('input[role=switch], input.g-inp, select.g-inp, textarea.g-inp');
+			if (!c) { return null; }
+			return c.type === 'checkbox' ? (c.checked ? '1' : '0') : c.value;
+		};
+		var shown = function (r, v) {
+			var c = r.querySelector('input[role=switch]');
+			if (c) { return v === '1' ? words.on : words.off; }
+			var s = r.querySelector('select.g-inp');
+			if (s) { var o = Array.prototype.filter.call(s.options, function (x) { return x.value === v; })[0]; return o ? o.text : v; }
+			v = norm(v).replace(/\n/g, ', ');
+			if (v === '') { return words.empty; }
+			return v.length > 40 ? v.slice(0, 39) + '…' : v;
+		};
+		var dirty = document.querySelector('[data-dirty]');
+		var review = function () {
+			var list = [];
+			rows.forEach(function (r) {
+				var o = r.querySelector('input[type=hidden][name^="orig["]'), v = current(r), fx = r.querySelector('[data-effect]');
+				if (!o || v === null) { return; }
+				var diff = norm(v) !== norm(o.value);
+				if (fx) {
+					fx.hidden = !diff;
+					if (diff) {
+						// The risk sentence of the setting's help: what can go wrong with the new value.
+						var tip = r.querySelector('.gp-tip-box'), help = tip && tip.firstChild ? tip.firstChild.textContent : '', risk = help.indexOf('Risk:');
+						fx.textContent = words.change.replace('%1$s', shown(r, o.value)).replace('%2$s', shown(r, v)) + (risk >= 0 ? ' ' + help.slice(risk).trim() : '');
+					}
+				}
+				if (diff) { list.push([r.querySelector('.gp-set-label').textContent, shown(r, o.value), shown(r, v)]); }
+			});
+			if (!dirty) { return; }
+			dirty.hidden = !list.length;
+			dirty.querySelector('[data-dirty-n]').textContent = list.length === 1 ? words.one : words.many.replace('%s', String(list.length));
+			var ul = dirty.querySelector('[data-dirty-list]');
+			ul.textContent = '';
+			list.slice(0, 4).forEach(function (x) { var li = document.createElement('li'); li.textContent = x[0] + ': ' + x[1] + ' → ' + x[2]; ul.appendChild(li); });
+			if (list.length > 4) { var li = document.createElement('li'); li.textContent = words.more.replace('%s', String(list.length - 4)); ul.appendChild(li); }
+		};
+		form.addEventListener('input', review);
+		form.addEventListener('change', review);
+		review();
+	})();
 })();
 </script>
 </body>

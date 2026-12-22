@@ -1266,3 +1266,93 @@ html.g-dw-open { overflow: hidden; }
 .g-sure[open] > summary { opacity: 0.7; }
 .g-sure-why { max-width: 320px; margin: 8px 0; color: var(--ui-t2); font-size: 13px; white-space: normal; text-align: left; }
 .gp-dlg .g-sure > summary, .gp-dlg .g-sure > .g-sure-why { display: none; }
+
+/* Settings (2026.12.24): the sections at the side with "Find a setting", one card per section, one row per setting. The tab group is the
+   same markup as before (gp_tabs_begin); without the script every section is on the page, one under the other. */
+.g-new .g-settings { display: flex; flex-direction: column; gap: 16px; }
+.g-new .g-setfind { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; background: var(--ui-card); border: 1px solid var(--ui-line); border-radius: 16px; padding: 16px; margin-bottom: 16px; }
+.g-new .g-setfind h1 { width: 100%; margin: 0; font-size: 18px; font-weight: 600; }
+.g-new .g-setfind .g-srch { flex: 1 1 100%; }
+.g-new .g-setfind .g-chip { padding: 5px 12px; }
+.g-new .g-setfind .g-chip.g-on { border-color: var(--color-brand-500); color: var(--ui-brand-t); box-shadow: 0 0 0 1px var(--color-brand-500); }
+.g-new .g-setfind .g-chip span { color: var(--ui-t3); }
+.g-new .g-setfile { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ui-t2); margin-left: auto; }
+.g-new .g-setfile svg { width: 16px; height: 16px; }
+.g-new .g-setfile:hover { color: var(--ui-brand-t); }
+.g-new .gp-tabselect { display: none; width: 100%; height: 42px; border: 1px solid var(--ui-line); border-radius: 10px; background: var(--ui-card); color: var(--ui-t1); padding: 0 13px; font: inherit; margin-bottom: 16px; }
+.g-new .gp-tablist { display: none; }
+.g-new .gp-tabgroup-h { margin: 12px 0 4px; padding: 0 12px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ui-t3); }
+.g-new .gp-tabgroup-h:first-child { margin-top: 0; }
+.g-new .gp-tab { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; border: 0; border-radius: 10px; background: transparent; color: var(--ui-t2); padding: 8px 12px; text-align: left; font: inherit; font-weight: 500; cursor: pointer; }
+.g-new .gp-tab:hover { background: var(--ui-soft); color: var(--ui-t1); }
+.g-new .gp-tab[aria-selected="true"] { background: var(--ui-brand-s); color: var(--ui-brand-t); }
+.g-new .gp-tab-badge { background: var(--ui-bad-s); color: var(--ui-bad); border-radius: 99px; padding: 0 8px; font-size: 12px; }
+.g-new .gp-tabpanel { background: var(--ui-card); border: 1px solid var(--ui-line); border-radius: 16px; padding: 20px 24px 4px; margin-bottom: 16px; min-width: 0; }
+.g-new .gp-tabs-on > .gp-tabpanel[hidden] { display: none !important; }
+.g-new .gp-tabpanel.g-nomatch { display: none !important; }
+.g-new .gp-tabpanel-title { margin: 0; font-size: 18px; font-weight: 600; }
+.g-new .g-set-intro { padding-bottom: 8px; border-bottom: 1px solid var(--ui-line2); }
+.g-new .g-set-intro:empty { padding: 0; }
+.g-new .g-set-intro > .gp-help { display: block; margin: 4px 0 8px; color: var(--ui-t3); }
+.g-new .g-set-intro > .g-note { margin: 8px 0; }
+.g-new .g-set-extra { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 8px 0; }
+.g-new .g-set-extra .gp-help { flex: 1 1 260px; margin: 0; }
+.g-new .g-cap { border: 1px solid var(--ui-line); border-radius: 10px; background: #fff; max-width: 100%; height: auto; }
+.g-new .g-set-rows > .gp-set { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 260px); gap: 8px 24px; align-items: start; padding: 16px 0; border-bottom: 1px solid var(--ui-line2); scroll-margin-top: 90px; }
+.g-new .g-set-rows > .gp-set:last-child { border-bottom: 0; }
+.g-new .g-set-rows > .gp-set-wide { grid-template-columns: minmax(0, 1fr); }
+.g-new .g-set-l { min-width: 0; }
+.g-new .g-set-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.g-new .gp-set-label { font-weight: 500; color: var(--ui-t1); overflow-wrap: anywhere; }
+.g-new .g-set-l .gp-help { display: block; margin: 2px 0 0; font-size: 13px; color: var(--ui-t3); }
+.g-new .g-set-more { display: inline; }
+.g-new .g-set-more summary { display: inline; cursor: pointer; color: var(--ui-brand-t); list-style: none; }
+.g-new .g-set-more summary::-webkit-details-marker { display: none; }
+.g-new .g-set-more[open] > span { display: block; margin-top: 4px; }
+.g-new .gp-set-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; margin: 6px 0 0; font-size: 11.5px; color: var(--ui-ghost); }
+.g-new .gp-set-meta code { font-size: 11px; overflow-wrap: anywhere; }
+.g-new .gp-set-meta span:empty { display: none; }
+.g-new .gp-set-meta [data-set="default"] { color: var(--ui-t2); }
+.g-new .gp-set-src { display: inline-flex; align-items: center; gap: 8px; }
+.g-new .gp-set-src .g-link { border: 0; background: transparent; padding: 0; font: inherit; font-size: 12px; color: var(--ui-brand-t); cursor: pointer; }
+.g-new .g-set-effect { margin: 8px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--ui-warn-s); color: var(--ui-warn); font-size: 12.5px; }
+.g-new .g-set-c { display: flex; justify-content: flex-end; min-width: 0; }
+.g-new .g-set-rows > .gp-set-wide > .g-set-c { justify-content: stretch; }
+.g-new .g-set-c > .g-inp { width: 100%; }
+.g-new .g-set-c > textarea.g-inp { font-family: var(--font-mono); font-size: 12.5px; }
+.g-new .gp-set-invalid .g-inp { border-color: var(--ui-bad); }
+.g-new .gp-err-list { margin: 4px 0 0; padding-left: 18px; list-style: disc; }
+.g-new .g-savebar { position: sticky; bottom: 12px; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; background: var(--ui-card); border: 1px solid var(--ui-line); border-radius: 14px; box-shadow: var(--ui-sh-l); padding: 12px 16px; }
+.g-new .g-savebar .g-btn { margin: 0; }
+.g-new .g-savebar .gp-help { display: block; margin: 0 0 0 auto; font-size: 12.5px; color: var(--ui-t3); }
+.g-new .g-dirty { flex: 1 1 100%; font-size: 13px; max-height: 30vh; overflow: auto; }
+.g-new .g-dirty ul { margin: 4px 0 0; padding: 0; list-style: none; color: var(--ui-t2); overflow-wrap: anywhere; }
+@media (min-width: 1024px) {
+  .g-new .gp-tabs-on { display: grid; grid-template-columns: 260px minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 0 16px; align-items: start; }
+  .g-new .gp-tabs-on > .g-setfind { grid-column: 1; grid-row: 1; }
+  .g-new .gp-tabs-on > .gp-tablist { display: flex; flex-direction: column; grid-column: 1; grid-row: 2; position: sticky; top: 84px; max-height: calc(100vh - 100px); overflow: auto; background: var(--ui-card); border: 1px solid var(--ui-line); border-radius: 16px; padding: 12px; }
+  .g-new .gp-tabs-on > .gp-tabpanel { grid-column: 2; grid-row: 1 / span 2; }
+  .g-new .gp-tabs-on.g-searching { grid-template-rows: none; }
+  .g-new .gp-tabs-on.g-searching > .gp-tabpanel { grid-row: auto; }
+  .g-new .g-settings > .gp-tabs-on ~ * { margin-left: 276px; }
+  .g-new .g-settings ~ .g-sec, .g-new .g-settings ~ [data-gp-msg] { margin-left: 276px; }
+}
+@media (max-width: 1023px) {
+  .g-new .gp-tabs-on > .gp-tabselect { display: block; }
+  html:has(.g-savebar) { scroll-padding-bottom: 10rem; }
+}
+@media (min-width: 1024px) { html:has(.g-savebar) { scroll-padding-bottom: 6.5rem; } }
+@media (max-width: 639px) {
+  .g-new .gp-tabpanel { padding: 16px 16px 4px; }
+  .g-new .g-set-rows > .gp-set { grid-template-columns: minmax(0, 1fr); }
+  .g-new .g-set-c { justify-content: flex-start; }
+  .g-new .g-savebar { bottom: 76px; }
+  .g-new .g-savebar .gp-help { margin-left: 0; }
+}
+.g-new input[type="checkbox"].g-switch { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 44px; height: 24px; margin: 0; border-radius: 99px; border: 1px solid var(--ui-line); background: var(--ui-ghost); cursor: pointer; transition: background .15s; }
+.g-new input[type="checkbox"].g-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .25); transition: transform .15s; }
+.g-new input[type="checkbox"].g-switch:checked { background: var(--color-brand-500); border-color: var(--color-brand-500); }
+.g-new input[type="checkbox"].g-switch:checked::after { transform: translateX(20px); }
+.g-new input[type="checkbox"].g-switch:disabled { opacity: .5; cursor: not-allowed; }
+.g-new input[type="checkbox"].g-switch:focus-visible { outline: 2px solid var(--color-brand-500); outline-offset: 2px; }
+.g-new .g-settings ~ .g-sec { margin-top: 16px; }

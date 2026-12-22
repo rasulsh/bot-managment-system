@@ -7332,7 +7332,7 @@ t_ok('router: an unknown route answers 404 with the notfound view inside the lay
 // Settings: each field says where its value comes from, with Reset next to a panel value; the F-2 note when the secret is not set.
 t_ok('settings view: a panel value shows "Set in the panel" with a Reset button for that key (form=set-reset-form), a file value "From the config file"',
 	substr_count($set_html, 'data-src="panel"') >= 1
-	&& preg_match('/<button class="gp-btn gp-btn-quiet gp-btn-sm btn btn-sm" type="submit" form="set-reset-form" name="key" value="token_ttl" aria-label="[^"]+" data-reset="token_ttl">/', $set_html) === 1
+	&& preg_match('/<button class="gp-btn g-link" type="submit" form="set-reset-form" name="key" value="token_ttl" aria-label="[^"]+" data-reset="token_ttl">/', $set_html) === 1
 	&& substr_count($set_html, 'data-src="file"') > 50 && strpos($set_html, '<form id="set-reset-form" method="post" action="index.php?r=settings" hidden>') !== false);
 t_ok('settings view: four headed groups of tabs and a section picker for phones (NAV-3), every #set- tab kept',
 	substr_count($set_html, 'class="gp-tabgroup-h"') === 4 && strpos($set_html, 'data-tabselect') !== false
@@ -7747,7 +7747,7 @@ $p5views = array();
 foreach (glob(__DIR__ . '/../panel/views/*.php') as $p5f) { $p5views[basename($p5f, '.php')] = (string)file_get_contents($p5f); }
 $p5raw = array();
 // 2026.12.22: the redesigned pages draw their own title in the card head; checked below, one h1 per rendered page.
-foreach ($p5views as $p5n => $p5s) { if (preg_match('/<h1\b/', $p5s) && !in_array($p5n, array('login', 'layout', 'error_page', 'overview', 'traffic', 'cases', 'identity', 'rules', 'iplists', 'overrides', 'jobs', 'geo', 'update', 'audit', 'export', 'live'), true)) { $p5raw[] = $p5n; } }
+foreach ($p5views as $p5n => $p5s) { if (preg_match('/<h1\b/', $p5s) && !in_array($p5n, array('login', 'layout', 'error_page', 'overview', 'traffic', 'cases', 'identity', 'rules', 'iplists', 'overrides', 'jobs', 'geo', 'update', 'audit', 'export', 'live', 'settings'), true)) { $p5raw[] = $p5n; } }
 t_ok('shell: no view writes its own <h1> any more: every page title comes from gp_page_header() (the login page and the Metis error page of 404 / 403 have their own h1, RA-14)' . ($p5raw ? ' (' . implode(', ', $p5raw) . ')' : ''),
 	!$p5raw && strpos($p5views['login'], '<h1 class="gp-login-title">') !== false && strpos($p5views['error_page'], '<h1 class="error-title gp-page-title">') !== false);
 $p5nohead = array();

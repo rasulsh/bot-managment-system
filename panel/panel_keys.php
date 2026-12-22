@@ -13,7 +13,8 @@ if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 // analyzer/config.py (apply_panel), so the analyzer sees them like any other analyzer.* setting. A guard that whitelists one of them
 // later wins: gp_overlay_validate() asks the guard first.
 //
-// Only 'int' and 'float' are needed, with the guard's own semantics (gv_overlay_validate): out of range is refused, never clamped.
+// 'int' and 'float' follow the guard's own semantics (gv_overlay_validate): out of range is refused, never clamped. 'section' (2026.12.24)
+// is the first part of a shop's page addresses (panel/insights.php), a plain word or '' for the built-in one; only the panel reads it.
 
 function gp_overlay_panel_keys() {
 	return array(
@@ -23,6 +24,8 @@ function gp_overlay_panel_keys() {
 		'analyzer.clf_test_min_recall'      => array('float', 0.01, 1.0),
 		'analyzer.clf_replay_max_human_ids' => array('int', 0, 1000),
 		'analyzer.clf_replay_min_added'     => array('int', 1, 100000),
+		'panel.product_section'             => array('section', 40),
+		'panel.category_section'            => array('section', 40),
 	);
 }
 
@@ -47,6 +50,9 @@ function gp_overlay_validate($key, $value) {
 		if (!is_finite($value)) { return array(false, 'not_number'); }
 		if ($value < $spec[1] || $value > $spec[2]) { return array(false, 'out_of_range'); }
 		return array(true, $value);
+	}
+	if ($spec[0] === 'section') {
+		return is_string($value) && preg_match('/^[A-Za-z0-9_-]{0,' . (int)$spec[1] . '}$/D', $value) === 1 ? array(true, $value) : array(false, 'bad_section');
 	}
 	return array(false, 'unknown_key');
 }
