@@ -1405,6 +1405,8 @@ html.g-dw-open { overflow: hidden; }
 /* The pages without the shell: sign-in and the error pages. */
 .g-new .g-auth { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 72px 16px 32px; }
 .g-new .g-auth-top { position: absolute; top: 16px; right: 16px; }
+.g-new .g-auth-top .g-ib { width: 42px; height: 42px; border: 1px solid var(--ui-line); border-radius: 10px; display: grid; place-items: center; background: var(--ui-card); color: var(--ui-t3); cursor: pointer; list-style: none; }
+.g-new .g-auth-top .g-ib::-webkit-details-marker { display: none; }
 .g-new .g-auth-card { width: 100%; max-width: 400px; padding: 28px 28px 30px; }
 .g-new .g-auth-brand { display: flex; align-items: center; gap: 11px; font-size: 20px; font-weight: 600; margin-bottom: 22px; }
 .g-new .g-auth-card h1 { margin: 0 0 18px; font-size: 22px; font-weight: 600; }
