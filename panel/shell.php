@@ -199,3 +199,23 @@ function gp_find_target($t) {
 	}
 	return array('logs', array('ua' => $t));
 }
+
+// When the numbers the background job makes (groups, stopped real people, test rules: panel/ready.php gp_derive) were counted, from
+// gp_groups()'s and gp_ready_evidence()'s answers: null without the index, 0 while there is no result, else the older of the two.
+function gp_derived_at($groups, $ready) {
+	$at = array();
+	if (is_array($groups)) { $at[] = (int)($groups['at'] ?? 0); }
+	if ($ready !== null) { $at[] = $ready === false ? 0 : (int)($ready['@at'] ?? 0); }
+	return $at ? min($at) : null;
+}
+
+// One line when those numbers are missing or old ($at from gp_derived_at), else ''.
+function gp_derived_note($at, $role) {
+	if ($at === null) { return ''; }
+	$age = gp_derived_age($at);
+	if ((int)$at > 0 && $age === 0) { return ''; }
+	$text = (int)$at > 0 ? sprintf(gp_t('derived_old'), gp_age($at)) : gp_t('derived_none');
+	$link = gp_acl_allows($role, 'jobs', 'GET') ? ' <a href="index.php?r=jobs&amp;job=logindex#job-detail">' . gp_e(gp_t('derived_job')) . '</a>' : '';
+	return '<p class="g-note' . ((int)$at > 0 ? ' g-warn' : '') . '" role="status" data-derived="' . ((int)$at > 0 ? 'old' : 'none') . '">' . gp_icon((int)$at > 0 ? 'triangle-alert' : 'info')
+		. '<span>' . gp_e($text) . $link . '</span></p>';
+}

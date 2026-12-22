@@ -143,13 +143,15 @@ function gp_flash($kind, $message, $section = null, $undo = null) {
 }
 
 // The cases as they are now, for the Cases page and a decision on one of them. $lx: the index state, filled for the caller.
-function gp_cases_now($role, &$lx = null) {
+function gp_cases_now($role, &$lx = null, &$at = null) {
 	$hin = gp_health_inputs();
 	$lx = gp_lx_state();
 	$gl = gp_groups($lx);
+	$ready = gp_ready_evidence($lx);
+	$at = gp_derived_at($gl, $ready);
 	return gp_cases(array('snapshot' => $hin['snapshot'], 'alerts' => gp_health_alerts($hin), 'groups' => is_array($gl) ? $gl['groups'] : null,
 		'seen' => is_array($gl) ? ($gl['seen'] ?? null) : null, 'wrong' => is_array($gl) ? ($gl['wrong'] ?? null) : null,
-		'ready' => gp_ready_evidence($lx), 'rules' => gp_rules_state()['rules'], 'lists' => gp_iplists_state()['lists'], 'role' => $role, 'done' => gp_cases_done()));
+		'ready' => $ready, 'rules' => gp_rules_state()['rules'], 'lists' => gp_iplists_state()['lists'], 'role' => $role, 'done' => gp_cases_done()));
 }
 
 // Persist any pending flashes into a short-lived signed cookie (gp_flash_encode
@@ -337,11 +339,12 @@ switch ($gp_route) {
 			gp_redirect('dashboard', $dv);
 		}
 		if (($_GET['view'] ?? '') === 'cases') {
-			$cases = gp_cases_now($gp_role, $lx_cases);
-			gp_cases_remember($gp_role, count($cases));
+			$cases = gp_cases_now($gp_role, $lx_cases, $cases_at);
+			// The menu's count keeps the last complete answer while the background job has none yet.
+			if ($cases_at !== 0) { gp_cases_remember($gp_role, count($cases)); }
 			$sel = is_string($_GET['case'] ?? null) ? $_GET['case'] : '';
 			gp_render('cases', array('cases' => $cases, 'sel' => $sel, 'tab' => (($_GET['tab'] ?? '') === 'decided') ? 'decided' : 'open',
-				'done' => gp_cases_done(), 'lx' => $lx_cases));
+				'done' => gp_cases_done(), 'lx' => $lx_cases, 'derived_at' => $cases_at));
 		}
 		$hin = gp_health_inputs();
 		$hjobs = $hin['jobs'];
@@ -355,18 +358,22 @@ switch ($gp_route) {
 			$gl = gp_groups($lx);
 			$groups = is_array($gl) ? $gl['groups'] : null;
 			$seen = is_array($gl) ? ($gl['seen'] ?? null) : null;
+			$ready = gp_ready_evidence($lx);
+			$derived_at = gp_derived_at($gl, $ready);
 			$cases = gp_cases(array('snapshot' => $hin['snapshot'], 'alerts' => $alerts, 'groups' => $groups, 'seen' => $seen,
-				'wrong' => is_array($gl) ? ($gl['wrong'] ?? null) : null, 'ready' => gp_ready_evidence($lx), 'rules' => $hrules['rules'], 'lists' => $hlists, 'role' => $gp_role,
+				'wrong' => is_array($gl) ? ($gl['wrong'] ?? null) : null, 'ready' => $ready, 'rules' => $hrules['rules'], 'lists' => $hlists, 'role' => $gp_role,
 				'done' => gp_cases_done()));
-			gp_cases_remember($gp_role, count($cases));
+			if ($derived_at !== 0) { gp_cases_remember($gp_role, count($cases)); }
 			gp_render('overview', array(
-				'snapshot' => $hin['snapshot'], 'cases' => $cases, 'groups' => $groups, 'seen' => $seen,
+				'snapshot' => $hin['snapshot'], 'cases' => $cases, 'groups' => $groups, 'seen' => $seen, 'derived_at' => $derived_at,
+				'groups_pending' => is_array($gl) && $gl['groups'] === null,
 				'kill' => gp_killswitch_on(), 'kill_confirm' => (($_GET['kill_confirm'] ?? '') === '1'),
 				'pipeline' => gp_pipeline_status(), 'span' => (($_GET['span'] ?? '') === '7d') ? '7d' : '24h',
 			));
 		}
 		gp_render('dashboard', array(
-			'snapshot' => $hin['snapshot'], 'clf_labels' => gp_clf_labels(), 'ready_ev' => gp_ready_evidence(gp_lx_state()),
+			'snapshot' => $hin['snapshot'], 'clf_labels' => gp_clf_labels(), 'ready_ev' => $ready_ev = gp_ready_evidence(gp_lx_state()),
+			'derived_at' => gp_derived_at(null, $ready_ev),
 			'cfg'      => $hcfg,
 			'kill'     => gp_killswitch_on(),
 			'kill_confirm' => (($_GET['kill_confirm'] ?? '') === '1'),
@@ -454,8 +461,9 @@ switch ($gp_route) {
 		}
 		if (($_GET['view'] ?? '') === 'groups') {
 			$gl = gp_groups($lx);
-			gp_render('traffic', array('groups' => array('list' => is_array($gl) ? gp_groups_fastest($gl['groups'], GP_GROUPS_MAX) : null,
-				'seen' => is_array($gl) ? ($gl['seen'] ?? null) : null), 'lx' => $lx));
+			gp_render('traffic', array('groups' => array('list' => is_array($gl) && $gl['groups'] !== null ? gp_groups_fastest($gl['groups'], GP_GROUPS_MAX) : null,
+				'seen' => is_array($gl) ? ($gl['seen'] ?? null) : null, 'pending' => is_array($gl) && $gl['groups'] === null), 'lx' => $lx,
+				'derived_at' => gp_derived_at($gl, null)));
 		}
 		$lx_day = (($_GET['view'] ?? '') === 'day') || isset($_GET['pos']) || isset($_GET['first']) || isset($_GET['cursor']);
 		if ($gp_logs_api) {
@@ -661,7 +669,8 @@ switch ($gp_route) {
 			'state' => $rstate, 'all' => $rstate['rules'], 'visible' => $rvisible, 'filter' => $rfilter,
 			'draft' => $draft, 'errors' => $errors, 'details' => $details, 'warnings' => $warnings, 'impact' => $impact, 'catch' => $catch,
 			'ua_flow' => $ua_flow, 'ua_preview' => $ua_preview, 'ua_none' => $ua_none,
-			'test' => $rtest, 'test_in' => $test_in, 'snapshot' => gp_snapshot(), 'ready_ev' => gp_ready_evidence(gp_lx_state()),
+			'test' => $rtest, 'test_in' => $test_in, 'snapshot' => gp_snapshot(), 'ready_ev' => $ready_ev = gp_ready_evidence(gp_lx_state()),
+			'derived_at' => gp_derived_at(null, $ready_ev),
 		));
 
 	case 'geo':
@@ -743,7 +752,18 @@ switch ($gp_route) {
 				$ipl_save = $sv;
 			} else {
 				if ($do === 'delete') { $r = gp_iplists_delete(is_string($_POST['id'] ?? null) ? $_POST['id'] : '', $gp_user, $gp_ip); }
-				elseif ($do === 'set') { $r = gp_iplists_set($_POST, $gp_user, $gp_ip); }
+				elseif ($do === 'set') {
+					// On / Test / Off from the table, with Undo in the message (as on Rules).
+					$before = gp_ipl_find(gp_iplists_state()['lists'], is_string($_POST['id'] ?? null) ? $_POST['id'] : '');
+					$r = gp_iplists_set($_POST, $gp_user, $gp_ip);
+					$after = $before !== null ? gp_ipl_find(gp_iplists_state()['lists'], $before['id']) : null;
+					if ($r[0] && $after !== null && ($after['enabled'] !== $before['enabled'] || $after['mode'] !== $before['mode'])) {
+						$now_is = !$after['enabled'] ? 'off' : ($after['mode'] === 'enforce' ? 'on' : 'test');
+						gp_flash('ok', sprintf(gp_t('ipl_state_' . $now_is), (string)($after['name'] !== '' ? $after['name'] : $after['id'])) . ($r[2] !== '' ? ': ' . $r[2] : ''), null,
+							gp_undo('iplists', array('do' => 'set', 'id' => $before['id'], 'enabled' => $before['enabled'] ? '1' : '0', 'mode' => $before['mode'])));
+						gp_redirect('iplists');
+					}
+				}
 				elseif ($do === 'compile') {
 					$r = gp_iplists_compile_auto($gp_user, !empty($_POST['job']));
 					gp_ipl_audit($gp_user, $gp_ip, 'compile', null, array('ok' => $r[0], 'result' => $r[1], 'job' => !empty($_POST['job'])));

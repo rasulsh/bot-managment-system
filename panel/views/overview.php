@@ -56,6 +56,7 @@ $share = $all_n > 0 ? $in_n / $all_n : null;
 <?php endif; ?>
 
 <h1 class="sr-only"><?= gp_e(gp_t('nav_overview')) ?></h1>
+<?= gp_derived_note($derived_at ?? null, $role ?? '') ?>
 <div class="g-grid g-kp" data-ov="numbers">
 	<?php foreach ($numbers as $n): ?>
 	<a class="g-card g-k" href="<?= gp_e($n[5]) ?>"><span class="g-ic <?= $n[1] ?>"><?= gp_icon($n[0]) ?></span>
@@ -117,7 +118,8 @@ $share = $all_n > 0 ? $in_n / $all_n : null;
 	<section class="g-card g-first-sm" id="cases" data-ov="cases" tabindex="-1">
 		<div class="g-ch g-pad"><h2><?= gp_e(gp_t('ov_cases')) ?></h2><?php if ($cases): ?><span class="g-bd g-bad"><?= gp_e(sprintf(gp_t('ov_open'), gp_num(count($cases)))) ?></span><?php endif; ?></div>
 		<?php if (!$cases): ?>
-		<div class="g-emp"><span class="g-ic g-ok"><?= gp_icon('check') ?></span><p><?= gp_e(gp_t('ov_nocases')) ?></p></div>
+		<?php $later = ($derived_at ?? null) === 0; ?>
+		<div class="g-emp"><span class="g-ic <?= $later ? 'g-blu' : 'g-ok' ?>"><?= gp_icon($later ? 'info' : 'check') ?></span><p><?= gp_e(gp_t($later ? 'ov_nocases_later' : 'ov_nocases')) ?></p></div>
 		<?php else:
 			$head = array_slice($cases, 0, 5); $tail = array_slice($cases, 5); ?>
 			<?php foreach ($head as $c) { require __DIR__ . '/overview_case.php'; } ?>
@@ -136,7 +138,7 @@ $share = $all_n > 0 ? $in_n / $all_n : null;
 			<a class="g-btn g-s g-r" href="index.php?r=logs&amp;view=groups"><?= gp_e(gp_t('see_all')) ?></a></div>
 		<div class="g-notes"><?php require __DIR__ . '/pages_note.php'; ?></div>
 		<?php if ($groups === null): ?>
-		<div class="g-emp"><?= gp_icon('inbox') ?><p><?= gp_e(gp_t('grp_noindex')) ?></p></div>
+		<div class="g-emp"><?= gp_icon('inbox') ?><p><?= gp_e(gp_t(!empty($groups_pending) ? 'grp_later' : 'grp_noindex')) ?></p></div>
 		<?php elseif (!$groups): ?>
 		<div class="g-emp"><?= gp_icon('inbox') ?><p><?= gp_e(gp_t('grp_none')) ?></p></div>
 		<?php else: $glist = gp_groups_fastest($groups, 5); require __DIR__ . '/traffic_groups.php'; endif; ?>

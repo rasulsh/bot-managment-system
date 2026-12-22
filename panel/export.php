@@ -632,6 +632,7 @@ function gp_export_reports(array $snap, $window, $now, array $cfg, array $rules,
 	$rd = isset($dash['readiness']) && is_array($dash['readiness']) ? $dash['readiness'] : array('rules' => array(), 'lists' => array());
 	$ready = array();
 	$ev_all = gp_ready_evidence(gp_lx_state());
+	$ev_at = is_array($ev_all) && !empty($ev_all['@at']) ? gp_export_iso((int)$ev_all['@at']) : null;   // counted by the background job
 	foreach ($rules as $r) {
 		if (empty($r['enabled']) || ($r['mode'] ?? '') !== 'monitor') { continue; }
 		$h = isset($rd['rules'][$r['id']]) && is_array($rd['rules'][$r['id']]) ? $rd['rules'][$r['id']] : array();
@@ -643,7 +644,7 @@ function gp_export_reports(array $snap, $window, $now, array $cfg, array $rules,
 		$ready[] = array('kind' => $l['type'] . ' list', 'id' => $l['id'], 'name' => $l['name'] !== '' ? $l['name'] : $l['id']) + gp_export_ready_numbers($h) + gp_export_verdict($h, $l['type'], gp_ready_of($ev_all, 'lists', $l));
 	}
 	usort($ready, function ($a, $b) { return $b['hits_7d'] <=> $a['hits_7d']; });
-	$out['ready_to_switch_on'] = array('window' => '7d', 'items' => $ready);
+	$out['ready_to_switch_on'] = array('window' => '7d', 'items' => $ready, 'who_matched_worked_out_at' => $ev_at);
 	// Score distribution, response classes, signal coverage, the holdout.
 	$out['score_distribution'] = array('window' => $kw, 'score' => isset($snap['sc_hist']) && is_array($snap['sc_hist']) ? $snap['sc_hist'] : array(),
 		'effective_score' => isset($snap['esc_hist']) && is_array($snap['esc_hist']) ? $snap['esc_hist'] : array());

@@ -550,7 +550,7 @@ function gp_flash_encode(array $flashes, $secret) {
 // drawn). The route's own handler checks every field again, as for any form.
 function gp_undo($route, array $fields) { return array('r' => (string)$route, 'f' => array_map('strval', $fields)); }
 function gp_undo_valid($u) {
-	if (!is_array($u) || !is_string($u['r'] ?? null) || !in_array($u['r'], array('dashboard', 'overrides', 'identity', 'rules'), true) || !is_array($u['f'] ?? null) || count($u['f']) > 10) { return null; }
+	if (!is_array($u) || !is_string($u['r'] ?? null) || !in_array($u['r'], array('dashboard', 'overrides', 'identity', 'rules', 'iplists'), true) || !is_array($u['f'] ?? null) || count($u['f']) > 10) { return null; }
 	foreach ($u['f'] as $k => $v) {
 		if (!is_string($k) || !preg_match('/^[a-z_]{1,20}$/', $k) || $k === 'csrf' || !is_string($v) || strlen($v) > 300) { return null; }
 	}

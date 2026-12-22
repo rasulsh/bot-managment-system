@@ -134,7 +134,7 @@ function gp_dash_mixbar(array $rec) {
 }
 
 // "Ready to switch on?" from the readiness numbers of one rule or list and, from the search index, who it matched (panel/ready.php:
-// gp_ready_of; null without the index): array(code, lang key).
+// gp_ready_of; null without the index, false while it is not known yet): array(code, lang key).
 // allow = an ALLOW list blocks nothing, so there is no hint; none = no hit in 7 d; more = too few hits to judge; review = something
 // speaks for real people (a passed browser check, a likely customer); ready = positive evidence of automation and nothing for people;
 // unknown = not known. A missing cookie alone is "unknown", never "safe": while the check is not shown, nobody has one (2026.12.23).
@@ -143,8 +143,8 @@ function gp_dash_ready_hint(array $r, $list_type = '', $ev = null) {
 	$d7 = (int)($r['d7'] ?? 0);
 	if ($d7 <= 0) { return array('none', 'dash_rd_none'); }
 	if ($d7 < GP_READY_MIN) { return array('more', 'dash_rd_more'); }
-	if ((float)($r['tok'] ?? 0) >= GP_READY_TOKEN || ($ev !== null && $ev['shoppers'] > 0)) { return array('review', 'dash_rd_review'); }
-	if ($ev === null || $ev['n'] < GP_READY_MIN) { return array('unknown', 'dash_rd_unknown'); }
+	if ((float)($r['tok'] ?? 0) >= GP_READY_TOKEN || (is_array($ev) && $ev['shoppers'] > 0)) { return array('review', 'dash_rd_review'); }
+	if (!is_array($ev) || $ev['n'] < GP_READY_MIN) { return array('unknown', 'dash_rd_unknown'); }
 	list($unsolved, $script) = gp_ready_automated($ev);
 	return $unsolved || $script ? array('ready', 'dash_rd_is_ready') : array('unknown', 'dash_rd_unknown');
 }

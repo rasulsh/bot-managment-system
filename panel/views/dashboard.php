@@ -80,6 +80,7 @@ $tzname = date_default_timezone_get() . ' (' . date('T P') . ')';
 
 <div class="gp-dash">
 
+<?php if (($dn = gp_derived_note($derived_at ?? null, $role ?? '')) !== ''): ?><div class="gp-dspan-12"><?= $dn ?></div><?php endif; ?>
 <?php if (!empty($ip_open)): ?><div class="gp-note gp-dspan-12 alert alert-secondary"><?= gp_e(gp_t('dash_ip_open')) ?></div><?php endif; ?>
 <?php /* ------------------------------------------------------------ summary sentence: a Metis alert in the colour of the worst open alert */ ?>
 <?php $sum_cls = $att_worst === 'critical' ? 'alert-danger' : ($att_worst === 'warning' ? 'alert-warning' : 'alert-success');

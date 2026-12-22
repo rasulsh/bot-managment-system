@@ -2,10 +2,12 @@
 if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 
 // What Overview and Traffic's Groups view show (2026.12.22): groups of one browser on one network from the search index, the cases
-// that need a decision, and the hourly series. Read only, except the small cache of the group counts in the panel's data directory
-// (groups.json: the same numbers again within GP_GROUPS_TTL, so the index is not counted on every page view).
+// that need a decision, and the hourly series. Counting the groups over a big index takes seconds, so a page never does it (2026.12.24):
+// the Request log index job (scripts/logindex.php, started every minute by the worker cron line) stores them in groups.json in the panel's
+// data directory, and the pages only read that file (gp_derive in panel/ready.php, gp_groups here).
 
-define('GP_GROUPS_TTL', 600);
+define('GP_GROUPS_TTL', 600);           // the job counts again once a result is this old (seconds)
+define('GP_DERIVED_OLD', 1800);         // from this age on, pages say how old the numbers are
 define('GP_GROUPS_MIN', 20);            // a group with fewer requests in 24 h is not listed
 define('GP_GROUPS_SUS_ADDRESSES', 50);  // suspicious: at least this many addresses ...
 define('GP_GROUPS_SUS_SHARE', 0.9);     // ... and this share of its requests on product and category pages, and not a verified crawler ...
@@ -154,22 +156,47 @@ function gp_groups_compute(array $lx, $now = null) {
 	return array('at' => $now, 'seen' => $seen, 'groups' => $out);
 }
 
-// gp_groups_compute() through the cache. A missing or unusable index gives null; a cache that cannot be written is not an error.
+// The file a background result is stored in (mode 0600, replaced in one step), and reading it: null when missing or unreadable.
+function gp_derived_read($name) {
+	$path = gv_panel_data_path($name . '.json');
+	clearstatcache(true, $path);
+	$c = is_file($path) ? json_decode((string)@file_get_contents($path), true) : null;
+	return is_array($c) ? $c : null;
+}
+function gp_derived_write($name, array $data) {
+	$path = gv_panel_data_path($name . '.json');
+	$tmp = $path . '.' . getmypid() . '.tmp';
+	$json = json_encode($data, JSON_INVALID_UTF8_SUBSTITUTE);
+	if (!is_string($json) || @file_put_contents($tmp, $json) === false) { @unlink($tmp); return false; }
+	@chmod($tmp, 0600);
+	if (!@rename($tmp, $path)) { @unlink($tmp); return false; }
+	return true;
+}
+
+// What a stored group count was made for: another section name or another index means other numbers.
+function gp_groups_key(array $lx) {
+	return '4|' . gp_product_section() . '|' . gp_category_section() . '|' . (string)$lx['path'];
+}
+
+// The groups and the stopped real people as the job last counted them: array(at (unix time the count started), seen, groups, wrong), or
+// at 0 with null lists while there is no result yet ("not known yet"), or null without an index. Never counts anything itself.
 function gp_groups(array $lx) {
 	if (($lx['mode'] ?? '') !== 'index') { return null; }
-	$path = gv_panel_data_path('groups.json');
-	$since = gp_cases_since();
-	$key = '3|' . gp_product_section() . '|' . gp_category_section() . '|' . (string)$lx['path'] . '|' . md5(json_encode($since));
-	$c = is_file($path) ? json_decode((string)@file_get_contents($path), true) : null;
-	if (is_array($c) && ($c['key'] ?? '') === $key && time() - (int)($c['at'] ?? 0) < GP_GROUPS_TTL && is_array($c['groups'] ?? null)) { return $c; }
-	try { $g = gp_groups_compute($lx); if ($g !== null) { $g['wrong'] = gp_wrong_compute($lx, $since); } }
-	catch (\Throwable $e) { return null; }
-	if ($g === null) { return null; }
-	$g['key'] = $key;
-	$tmp = $path . '.' . getmypid() . '.tmp';
-	$json = json_encode($g, JSON_INVALID_UTF8_SUBSTITUTE);
-	if (is_string($json) && @file_put_contents($tmp, $json) !== false) { @chmod($tmp, 0600); if (!@rename($tmp, $path)) { @unlink($tmp); } }
-	return $g;
+	$c = gp_derived_read('groups');
+	if ($c === null || ($c['key'] ?? '') !== gp_groups_key($lx) || !is_array($c['groups'] ?? null)) {
+		return array('at' => 0, 'seen' => null, 'groups' => null, 'wrong' => null);
+	}
+	// A case decided after this count started: its numbers still hold the requests from before the decision, so they are not shown again.
+	foreach (gp_cases_since() as $by => $t) {
+		if ($t >= (int)($c['at'] ?? 0)) { unset($c['wrong'][$by]); }
+	}
+	return $c;
+}
+
+// The age in seconds of a result counted at $at when it is old enough to be said (GP_DERIVED_OLD), else 0. $at 0 (no result): 0.
+function gp_derived_age($at, $now = null) {
+	$age = (int)$at > 0 ? ($now === null ? time() : (int)$now) - (int)$at : 0;
+	return $age >= GP_DERIVED_OLD ? $age : 0;
 }
 
 // The same browser on the same network over 24 h, for one request's panel: array(ips, n, product, category (shares)) or null.

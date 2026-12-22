@@ -65,6 +65,7 @@ $does = array('block' => 'g-bad', 'challenge' => 'g-warn', 'captcha' => 'g-warn'
 </div>
 <?php endif; ?>
 
+<?= gp_derived_note($derived_at ?? null, $role ?? '') ?>
 <section class="g-card g-rules" id="rules-list" aria-label="<?= gp_e(gp_t('rules_list')) ?>">
 	<div class="g-ch g-pad g-rtop">
 		<h1><?= gp_e(gp_t('rules_title')) ?></h1>

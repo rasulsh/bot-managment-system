@@ -35,10 +35,11 @@ $rows_table = function (array $rows) use ($row_url, $page) {
 $grown = 0;
 if (isset($lx) && is_array($lx)) {
 	$gl = gp_groups($lx);
-	foreach (is_array($gl) ? $gl['groups'] : array() as $g) { if (!$g['sus'] && $g['n'] >= 50 && $g['growth'] !== null && $g['growth'] >= 0.5) { $grown++; } }
+	foreach (is_array($gl) && is_array($gl['groups']) ? $gl['groups'] : array() as $g) { if (!$g['sus'] && $g['n'] >= 50 && $g['growth'] !== null && $g['growth'] >= 0.5) { $grown++; } }
 }
 ?>
 <h1 class="sr-only"><?= gp_e(gp_t('nav_cases')) ?></h1>
+<?= gp_derived_note($derived_at ?? null, $role ?? '') ?>
 <div class="g-cg<?= $asked || $tab === 'decided' ? ' g-one' : '' ?>" data-cases="<?= gp_e($tab) ?>">
 
 <section class="g-card g-cl" aria-label="<?= gp_e(gp_t('nav_cases')) ?>">
@@ -50,7 +51,7 @@ if (isset($lx) && is_array($lx)) {
 	</div>
 	<?php if ($tab === 'open'): ?>
 		<?php if (!$cases): ?>
-		<div class="g-emp"><span class="g-ic g-ok"><?= gp_icon('check') ?></span><p><?= gp_e(gp_t('ov_nocases')) ?></p></div>
+		<div class="g-emp"><span class="g-ic <?= ($derived_at ?? null) === 0 ? 'g-blu' : 'g-ok' ?>"><?= gp_icon(($derived_at ?? null) === 0 ? 'info' : 'check') ?></span><p><?= gp_e(gp_t(($derived_at ?? null) === 0 ? 'ov_nocases_later' : 'ov_nocases')) ?></p></div>
 		<?php endif; ?>
 		<?php foreach ($cases as $c): $on = $picked !== null && $picked['id'] === $c['id']; ?>
 		<a class="g-cs<?= $on ? ' g-on' : '' ?>" href="index.php?r=dashboard&amp;view=cases&amp;case=<?= gp_u($c['id']) ?>" data-case="<?= gp_e($c['id']) ?>"<?= $on ? ' aria-current="true"' : '' ?>>
@@ -87,7 +88,8 @@ if (isset($lx) && is_array($lx)) {
 <?php else: ?>
 <section class="g-card g-cd" data-case-detail="<?= gp_e($picked['id'] ?? '') ?>">
 <?php if ($picked === null): ?>
-	<div class="g-emp"><span class="g-ic g-ok"><?= gp_icon('check') ?></span><p><?= gp_e(gp_t(($sel ?? '') !== '' ? 'case_gone' : 'ov_nocases')) ?></p>
+	<?php $later = ($derived_at ?? null) === 0; ?>
+	<div class="g-emp"><span class="g-ic <?= $later ? 'g-blu' : 'g-ok' ?>"><?= gp_icon($later ? 'info' : 'check') ?></span><p><?= gp_e(gp_t(($sel ?? '') !== '' ? 'case_gone' : ($later ? 'ov_nocases_later' : 'ov_nocases'))) ?></p>
 		<?php if (($sel ?? '') !== ''): ?><p><a class="g-lnk" href="index.php?r=dashboard&amp;view=cases"><?= gp_e(gp_t('case_all')) ?></a></p><?php endif; ?></div>
 <?php else:
 	$d = $picked['data'];
@@ -151,7 +153,7 @@ if (isset($lx) && is_array($lx)) {
 		<?php if ($state !== 'ready' && $lines['unknown']): ?>
 		<div class="g-ev g-warn g-ev-note" data-case-unknown><h3><?= gp_icon('info') ?><?= gp_e(gp_t('case_ev_unknown')) ?></h3>
 			<ul><?php foreach ($lines['unknown'] as $l): ?><li><?= gp_e($l) ?></li><?php endforeach; ?></ul>
-			<p><?= gp_e(gp_t('ready_learn')) ?></p></div>
+			<?php if (!empty($lines['learn'])): ?><p data-ready-learn><?= gp_e(gp_t('ready_learn')) ?></p><?php endif; ?></div>
 		<?php endif; ?>
 		<?php if ($lines['facts']): ?>
 		<div class="g-ev g-ev-note" data-case-facts><h3><?= gp_icon('activity') ?><?= gp_e(gp_t('case_ev_seen')) ?></h3>
