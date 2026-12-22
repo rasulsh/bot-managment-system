@@ -634,7 +634,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				const g = await geo('[data-ovr=row-actions]', '[data-ovr=row-actions] .gp-btn, .gp-ovr-btns .gp-btn');
 				check(v.name + ' 2026.12.13 Temporary decisions at ' + w + ' px: the decision row (Look up a visitor, duration, minutes, Set time left, help, Remove) has no two controls on top of each other and none outside the row; no button label breaks and its buttons are equally high; no sideways scroll',
 					g.found && g.n === 6 && !g.overlap.length && !g.out.length && !g.broken.length && g.even && g.hscroll <= 1, JSON.stringify(g));
-				await page.goto(ROOT + '?r=identity&id=203.0.113.9');
+				await page.goto(ROOT + '?r=identity&id=203.0.113.5');      // an address with requests, so there is evidence to show
 				const vi = await page.evaluate(() => {
 					const card = document.querySelector('.g-v-act'), why = document.querySelector('[data-id=why]'), box = card.getBoundingClientRect();
 					const els = Array.from(card.querySelectorAll('.g-ab .g-btn, .g-apply select, .g-apply button')).filter((e) => e.offsetWidth > 0);
