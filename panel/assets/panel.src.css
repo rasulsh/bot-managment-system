@@ -1754,6 +1754,6 @@ html.gp-sidebar-open, html.gp-sidebar-open body { overflow: hidden; }
   .g-new .g-stackt tr[data-sort-label]::before { content: attr(data-sort-label); color: var(--ui-t3); font-size: 12.5px; }
   .g-new .g-stackt tr[data-sort-label] > th { display: block; height: auto; padding: 0; border: 0; background: none; width: auto; }
   .g-new .g-stackt tr[data-sort-label] > th:not(:has(.gp-sort)) { display: none; }
-  .g-new .g-stackt tr[data-sort-label] .gp-sort { display: inline-flex; align-items: center; min-height: 40px; }
+  .g-new .g-stackt tr[data-sort-label] .gp-sort { display: inline-flex; column-gap: 0.3em; align-items: center; min-height: 40px; }
 }
 @media (max-width: 1023px) { .g-new .g-set-more > summary { display: inline-flex; align-items: center; min-height: 40px; padding: 0 6px; } }
