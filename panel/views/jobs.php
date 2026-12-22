@@ -183,7 +183,7 @@ if (isset($php_env) && is_array($php_env)) { $tiles[] = array('#web-php', gp_t('
 	<?php if ($lmode !== 'off'): ?>
 	<form method="post" action="index.php?r=jobs" class="gp-row-head" data-confirm="<?= gp_e(gp_t('lx_rebuild_confirm')) ?>">
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
-		<button class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" type="submit" name="logindex" value="rebuild" data-lx="card-rebuild-btn"><?= gp_e(gp_t('lx_btn_rebuild')) ?></button>
+		<?= gp_sure('<button class="g-btn g-s" type="submit" name="logindex" value="rebuild" data-lx="card-rebuild-btn">' . gp_e(gp_t('lx_btn_rebuild')) . '</button>', gp_t('lx_rebuild_confirm'), gp_t('lx_btn_rebuild')) ?>
 	</form>
 	<?php endif; ?>
 	</div>

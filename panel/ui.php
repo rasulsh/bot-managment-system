@@ -97,6 +97,12 @@ function gp_undo_html(array $m) {
 }
 
 // A short stable key of one row (an identity, a user, a list id), for sections that exist once per row: msg-<prefix>-<key>.
+// A destructive button inside its POST form (2026.12.24). With the script the button is shown as it is, and the form's data-confirm is
+// asked in the panel's dialog. Without it the button is behind a first press that says what will happen, so one stray click does nothing.
+function gp_sure($button_html, $msg, $label, $cls = 'g-btn g-s', $icon_html = '') {
+	return '<details class="g-sure"><summary class="' . gp_e($cls) . '">' . $icon_html . gp_e($label) . '</summary><p class="g-sure-why">' . gp_e($msg) . '</p>' . $button_html . '</details>';
+}
+
 function gp_row_key($value) { return substr(md5((string)$value), 0, 8); }
 
 function gp_section_valid($id) { return is_string($id) && preg_match('/^[a-z0-9-]{1,40}$/', $id) === 1; }
@@ -434,8 +440,10 @@ function gp_row_menu_post($label, $action, array $fields, array $submit, array $
 	$h = '<form method="post" action="' . gp_e((string)$action) . '"' . (!empty($o['confirm']) ? ' data-confirm="' . gp_e((string)$o['confirm']) . '"' : '') . '>'
 		. '<input type="hidden" name="csrf" value="' . gp_e(gp_csrf_token()) . '">';
 	foreach ($fields as $k => $v) { $h .= '<input type="hidden" name="' . gp_e((string)$k) . '" value="' . gp_e((string)$v) . '">'; }
-	return $h . '<button class="dropdown-item' . (!empty($o['danger']) ? ' gp-rowmenu-danger' : '') . '" type="submit" name="' . gp_e((string)$submit[0]) . '" value="' . gp_e((string)$submit[1]) . '"'
-		. (!empty($o['aria']) ? ' aria-label="' . gp_e((string)$o['aria']) . '"' : '') . '>' . gp_e($label) . '</button></form>';
+	$cls = 'dropdown-item' . (!empty($o['danger']) ? ' gp-rowmenu-danger' : '');
+	$b = '<button class="' . $cls . '" type="submit" name="' . gp_e((string)$submit[0]) . '" value="' . gp_e((string)$submit[1]) . '"'
+		. (!empty($o['aria']) ? ' aria-label="' . gp_e((string)$o['aria']) . '"' : '') . '>' . gp_e($label) . '</button>';
+	return $h . (!empty($o['confirm']) ? gp_sure($b, (string)$o['confirm'], $label, $cls) : $b) . '</form>';
 }
 
 // A message box. $kind: ok | warn | error | info. Errors are role=alert (read out at once), the others role=status.

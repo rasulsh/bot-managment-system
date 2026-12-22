@@ -58,7 +58,7 @@ $does = array('block' => 'g-bad', 'challenge' => 'g-warn', 'captcha' => 'g-warn'
 	<?php if ($state['rules'] || $state['dropped']): ?>
 	<form method="post" action="index.php?r=rules" data-confirm="<?= gp_e(gp_t('rules_discard_confirm')) ?>" style="display:inline">
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
-		<button class="g-btn g-s g-danger" type="submit" name="do" value="discard_invalid"><?= gp_e(gp_t('rules_discard')) ?></button>
+		<?= gp_sure('<button class="g-btn g-s g-danger" type="submit" name="do" value="discard_invalid">' . gp_e(gp_t('rules_discard')) . '</button>', gp_t('rules_discard_confirm'), gp_t('rules_discard'), 'g-btn g-s g-danger') ?>
 	</form>
 	<?php endif; ?></span>
 	<?= gp_msg('rules-file') ?>
@@ -484,16 +484,17 @@ $does = array('block' => 'g-bad', 'challenge' => 'g-warn', 'captcha' => 'g-warn'
 	<?php if ($can_edit && $saved !== null):
 		$act = function ($do, $label, $extra = '', $confirm = '', $cls = '') use ($saved) {
 			$name = $saved['name'] !== '' ? (string)$saved['name'] : (string)$saved['id'];
+			// P5 (UX-3): every button is named for its rule ("Delete: Scripted clients").
+			$b = '<button class="g-btn g-s' . $cls . '" type="submit" name="do" value="' . gp_e($do) . '" aria-label="' . gp_e($label . ': ' . $name) . '">' . gp_e($label) . '</button>';
 			return '<form method="post" action="index.php?r=rules' . ($do === 'move' ? '&amp;edit=' . gp_u($saved['id']) : '') . '"' . ($confirm !== '' ? ' data-confirm="' . gp_e($confirm) . '"' : '') . '>'
 				. '<input type="hidden" name="csrf" value="' . gp_e(gp_csrf_token()) . '"><input type="hidden" name="id" value="' . gp_e($saved['id']) . '">' . $extra
-				// P5 (UX-3): every button is named for its rule ("Delete: Scripted clients").
-				. '<button class="g-btn g-s' . $cls . '" type="submit" name="do" value="' . gp_e($do) . '" aria-label="' . gp_e($label . ': ' . $name) . '">' . gp_e($label) . '</button></form>';
+				. ($confirm !== '' ? gp_sure($b, $confirm, $label, 'g-btn g-s' . $cls) : $b) . '</form>';
 		}; ?>
 	<div class="g-ractions" data-rules="actions">
 		<?= $act('move', gp_t('rules_move_up'), '<input type="hidden" name="dir" value="up">') ?>
 		<?= $act('move', gp_t('rules_move_down'), '<input type="hidden" name="dir" value="down">') ?>
 		<?= $act('duplicate', gp_t('rules_duplicate')) ?>
-		<?= $act('delete', gp_t('rules_delete'), '', gp_t('rules_delete_confirm'), ' g-danger') ?>
+		<?= $act('delete', gp_t('rules_delete'), '', sprintf(gp_t('rules_delete_confirm'), $saved['name'] !== '' ? $saved['name'] : $saved['id']), ' g-danger') ?>
 	</div>
 	<?php endif; ?>
 	</div>

@@ -43,10 +43,10 @@ $mb = function ($b) { return $b >= 1048576 ? sprintf('%.1f MiB', $b / 1048576) :
 			<?php endif; ?>
 			<td class="g-act">
 				<?php if ($d !== null && $d['prev']): ?>
-				<form method="post" action="index.php?r=geo" data-confirm="<?= gp_e(gp_t('geo_rb_confirm')) ?>" style="display:inline">
+				<form method="post" action="index.php?r=geo" data-confirm="<?= gp_e(sprintf(gp_t('geo_rb_confirm'), $k)) ?>" style="display:inline">
 					<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 					<input type="hidden" name="kind" value="<?= gp_e($k) ?>">
-					<button class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" type="submit" name="do" value="rollback"><?= gp_e(gp_t('geo_rollback')) ?></button><?= gp_tip('geo_rollback') ?>
+					<?= gp_sure('<button class="g-btn g-s" type="submit" name="do" value="rollback" aria-label="' . gp_e(gp_t('geo_rollback') . ': ' . $k) . '">' . gp_e(gp_t('geo_rollback')) . '</button>', sprintf(gp_t('geo_rb_confirm'), $k), gp_t('geo_rollback')) ?><?= gp_tip('geo_rollback') ?>
 				</form>
 				<?php endif; ?>
 			</td>
@@ -119,10 +119,10 @@ $mb = function ($b) { return $b >= 1048576 ? sprintf('%.1f MiB', $b / 1048576) :
 				<?php else: ?><span class="gp-badge gp-badge-off badge"><?= gp_e(gp_t('geo_unused')) ?></span><?php endif; ?>
 			</td>
 			<td class="g-act">
-				<form method="post" action="index.php?r=geo" data-confirm="<?= gp_e(gp_t('geo_del_confirm')) ?>" style="display:inline">
+				<form method="post" action="index.php?r=geo" data-confirm="<?= gp_e(sprintf(gp_t('geo_del_confirm'), (string)($s['name'] ?? ''))) ?>" style="display:inline">
 					<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 					<input type="hidden" name="name" value="<?= gp_e((string)($s['name'] ?? '')) ?>">
-					<?= gp_button(gp_t('geo_delete'), 'danger', array('size' => 'sm', 'name' => 'do', 'value' => 'delete')) ?><?= gp_tip('geo_delete') ?>
+					<?= gp_sure(gp_button(gp_t('geo_delete'), 'danger', array('size' => 'sm', 'name' => 'do', 'value' => 'delete', 'aria' => gp_t('geo_delete') . ': ' . (string)($s['name'] ?? ''))), sprintf(gp_t('geo_del_confirm'), (string)($s['name'] ?? '')), gp_t('geo_delete'), 'g-btn g-s g-danger') ?><?= gp_tip('geo_delete') ?>
 				</form>
 			</td>
 		</tr>

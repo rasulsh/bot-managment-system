@@ -179,10 +179,10 @@ $install_dir = dirname(__DIR__, 2);
 			<td data-l="<?= gp_e(gp_t('upd_h_by')) ?>"><?= gp_e($h['actor']) ?></td>
 			<td class="g-act">
 				<?php if ($h['status'] !== 'rolled_back'): ?>
-				<form method="post" action="index.php?r=update" data-confirm="<?= gp_e(gp_t('upd_rb_confirm')) ?>" style="display:inline">
+				<form method="post" action="index.php?r=update" data-confirm="<?= gp_e($rb_msg = sprintf(gp_t('upd_rb_confirm'), $h['to'])) ?>" style="display:inline">
 					<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 					<input type="hidden" name="stamp" value="<?= gp_e($h['stamp']) ?>">
-					<button class="gp-btn gp-btn-danger btn btn-danger" type="submit" name="do" value="rollback"><?= gp_e(gp_t('upd_rollback')) ?></button>
+					<?= gp_sure('<button class="g-btn g-s g-danger" type="submit" name="do" value="rollback" aria-label="' . gp_e(gp_t('upd_rollback') . ': ' . $h['to']) . '">' . gp_e(gp_t('upd_rollback')) . '</button>', $rb_msg, gp_t('upd_rollback'), 'g-btn g-s g-danger') ?>
 				</form>
 				<?php endif; ?>
 			</td>

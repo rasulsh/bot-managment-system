@@ -1253,3 +1253,16 @@ html.g-dw-open { overflow: hidden; }
 .g-new [data-tester-links] { margin-bottom: 14px; }
 .g-new fieldset.gp-radios { margin-top: 16px; }
 .g-new #geo-tester button[type="submit"] { margin-bottom: 14px; }
+
+/* The confirm dialog (2026.12.24) and, without the script, the first press of a destructive button. */
+.g-confirm { border: 1px solid var(--ui-line); border-radius: 16px; background: var(--ui-card); color: var(--ui-t1); box-shadow: var(--ui-sh-l); padding: 22px; width: min(440px, calc(100vw - 32px)); margin: auto; }
+.g-confirm::backdrop { background: rgba(16, 24, 40, 0.45); }
+.g-confirm h2 { font-size: 17px; line-height: 24px; overflow-wrap: anywhere; }
+.g-confirm p { color: var(--ui-t2); margin-top: 8px; overflow-wrap: anywhere; }
+.g-confirm-b { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; margin-top: 20px; }
+.g-sure { display: inline-block; }
+.g-sure > summary { list-style: none; cursor: pointer; }
+.g-sure > summary::-webkit-details-marker { display: none; }
+.g-sure[open] > summary { opacity: 0.7; }
+.g-sure-why { max-width: 320px; margin: 8px 0; color: var(--ui-t2); font-size: 13px; white-space: normal; text-align: left; }
+.gp-dlg .g-sure > summary, .gp-dlg .g-sure > .g-sure-why { display: none; }

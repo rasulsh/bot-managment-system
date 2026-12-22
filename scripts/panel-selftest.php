@@ -3614,10 +3614,10 @@ t_ok('IP lists rows: the state switch posts csrf, id, do=set and mode (On, Test)
 t_ok('IP lists rows: the menu has Edit, Entries and Export as links (same URLs), then Delete last: its own form (csrf, id, do=delete) with the same confirmation, red, every entry named "<action>: <list>"',
 	substr_count($rmt, '<a class="dropdown-item" href="index.php?r=iplists&amp;edit=') === $rmn && substr_count($rmt, '#ipl-editor" aria-label="Edit: ') === $rmn
 	&& substr_count($rmt, '<a class="dropdown-item" href="index.php?r=iplists&amp;export=') === $rmn && substr_count($rmt, '#ipl-entries" aria-label="Entries: ') === 2 * $rmn
-	&& substr_count($rmt, '<form method="post" action="index.php?r=iplists" data-confirm="' . gp_e(gp_t('ipl_delete_confirm')) . '"><input type="hidden" name="csrf" value="' . gp_e(gp_csrf_token()) . '">') === $rmn
+	&& substr_count($rmt, '<form method="post" action="index.php?r=iplists" data-confirm="' . gp_e(explode('%s', gp_t('ipl_delete_confirm'))[0])) === $rmn
 	&& substr_count($rmt, '<button class="dropdown-item gp-rowmenu-danger" type="submit" name="do" value="delete" aria-label="Delete: ') === $rmn
 	&& strpos($rmt, 'aria-label="Delete: ' . $rme . '"') !== false
-	&& preg_match_all('~value="delete"[^>]*>Delete</button></form></li></ul></details>~', $rmt) === $rmn);
+	&& preg_match_all('~value="delete"[^>]*>Delete</button></details></form></li></ul></details>~', $rmt) === $rmn);
 t_ok('page: active filters are chips and "is not" is visibly marked', strpos($h1, 'gp-chip-not') !== false && strpos($h1, 'flt_is_not') === false);
 list($h2, $e2) = $il_render(array('edit' => array('id' => '', 'name' => 'N', 'type' => 'block', 'mode' => 'monitor', 'enabled' => true, 'force' => false, 'note' => '', 'text' => ''),
 	'save' => array('ok' => false, 'msg' => 'ipl_confirm', 'detail' => '', 'errors' => array('name' => 'bad_name'), 'pending' => 'abcdef0123456789', 'draft' => null,
@@ -8523,9 +8523,10 @@ t_ok('gp_row_menu: a Metis dropdown on <details> (data-gp-dropdown closes it, da
 	&& strpos($rm_h, '<svg class="gp-rowmenu-dots" viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true" focusable="false">') !== false && strpos($rm_h, 'xmlns') === false
 	&& strpos($rm_h, '</summary><ul class="dropdown-menu dropdown-menu-end gp-rowmenu-list"><li><a class="dropdown-item" href="index.php?r=x&amp;id=1#y" aria-label="Open: A&amp;B">Open</a></li><li><hr class="dropdown-divider"></li>') !== false
 	&& substr($rm_h, -15) === '</ul></details>');
-t_ok('gp_row_menu_post: its own POST form, CSRF token first, then the fields, the entry its submit button (name / value); confirm becomes the form\'s data-confirm, danger the red class; all escaped, no inline style',
+t_ok('gp_row_menu_post: its own POST form, CSRF token first, then the fields, the entry its submit button (name / value); confirm becomes the form\'s data-confirm (and, without the script, a first press that says it), danger the red class; all escaped, no inline style',
 	strpos($rm_h, '<li><form method="post" action="index.php?r=x" data-confirm="Sure? &lt;b&gt;"><input type="hidden" name="csrf" value="' . gp_e(gp_csrf_token()) . '"><input type="hidden" name="id" value="&quot;q&lt;"><input type="hidden" name="n" value="3">'
-		. '<button class="dropdown-item gp-rowmenu-danger" type="submit" name="do" value="delete" aria-label="Remove: A&amp;B">Remove &lt;it&gt;</button></form></li>') !== false
+		. '<details class="g-sure"><summary class="dropdown-item gp-rowmenu-danger">Remove &lt;it&gt;</summary><p class="g-sure-why">Sure? &lt;b&gt;</p>'
+		. '<button class="dropdown-item gp-rowmenu-danger" type="submit" name="do" value="delete" aria-label="Remove: A&amp;B">Remove &lt;it&gt;</button></details></form></li>') !== false
 	&& strpos($rm_h, '<li><form method="post" action="index.php?r=x"><input type="hidden" name="csrf" value="' . gp_e(gp_csrf_token()) . '"><button class="dropdown-item" type="submit" name="do" value="set">Plain</button></form></li>') !== false
 	&& strpos($rm_h, 'style=') === false && strpos($rm_h, '<it>') === false);
 $rm_lay = (string)file_get_contents(__DIR__ . '/../panel/views/layout.php');

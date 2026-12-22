@@ -165,7 +165,7 @@ foreach ($all as $r) { $c = $r['stat']; if ($c && ((int)($c['dropped_n'] ?? 0) >
 					gp_row_menu_link(gp_t('ipl_entries'), 'index.php?r=iplists&list=' . gp_u($r['id']) . '#ipl-entries', gp_t('ipl_entries') . ': ' . $r['name']),
 					gp_row_menu_link(gp_t('ipl_export'), 'index.php?r=iplists&export=' . gp_u($r['id']), gp_t('ipl_export') . ': ' . $r['name']),
 					'divider',
-					$post('delete', gp_t('rules_delete'), array(), gp_t('ipl_delete_confirm'), true),
+					$post('delete', gp_t('rules_delete'), array(), sprintf(gp_t('ipl_delete_confirm'), $r['name']), true),
 				)) ?>
 			</td>
 		</tr>
@@ -202,9 +202,9 @@ foreach ($all as $r) { $c = $r['stat']; if ($c && ((int)($c['dropped_n'] ?? 0) >
 				<td class="g-wrap gp-ltr g-wide"><?= gp_e(implode(', ', array_map('strval', (array)$ti['lists']))) ?></td>
 				<?php else: ?><td colspan="4" class="g-mut"><?= gp_e(gp_t('ipl_no_file')) ?></td><?php endif; ?>
 				<td class="g-act"><?php if ($prev[$t] && $can_edit): ?>
-					<form method="post" action="index.php?r=iplists" data-confirm="<?= gp_e(gp_t('geo_rb_confirm')) ?>">
+					<form method="post" action="index.php?r=iplists" data-confirm="<?= gp_e(sprintf(gp_t('ipl_rb_confirm'), $t)) ?>">
 						<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>"><input type="hidden" name="type" value="<?= gp_e($t) ?>">
-						<button class="g-btn g-s" type="submit" name="do" value="rollback"><?= gp_icon('history') ?><?= gp_e(gp_t('geo_rollback')) ?></button></form>
+						<?= gp_sure('<button class="g-btn g-s" type="submit" name="do" value="rollback" aria-label="' . gp_e(gp_t('geo_rollback') . ': ' . $t . '.bin') . '">' . gp_icon('history') . gp_e(gp_t('geo_rollback')) . '</button>', sprintf(gp_t('ipl_rb_confirm'), $t), gp_t('geo_rollback')) ?></form>
 				<?php endif; ?></td></tr>
 			<?php endforeach; ?>
 		</tbody></table></div>
@@ -410,9 +410,9 @@ foreach ($all as $r) { $c = $r['stat']; if ($c && ((int)($c['dropped_n'] ?? 0) >
 	<div class="g-tw"><table class="g-t"><thead><tr><th><?= gp_e(gp_t('ipl_c_text')) ?></th><th><?= gp_e(gp_t('ipl_c_expires')) ?></th><th><span class="sr-only"><?= gp_e(gp_t('tbl_actions')) ?></span></th></tr></thead><tbody>
 		<?php foreach ($entries[0] as $en): ?><tr><td class="gp-ltr g-wrap"><span class="gp-mono"><?= gp_e($en['text']) ?></span><span class="g-sub"><?= gp_e(gp_t('ipl_c_line') . ' ' . $en['line']) ?> · IPv<?= gp_e((string)$en['v']) ?></span></td>
 			<td><?php if (!empty($en['exp'])): ?><span class="g-bd <?= (int)$en['exp'] <= time() ? 'g-warn' : '' ?>"><?= gp_e(gmdate('Y-m-d H:i', (int)$en['exp'])) ?> UTC<?= (int)$en['exp'] <= time() ? ' (' . gp_e(gp_t('ipl_expired_word')) . ')' : '' ?></span><?php else: ?><span class="g-mut">&mdash;</span><?php endif; ?></td>
-			<td class="g-act"><?php if (!$own && $can_edit): ?><form method="post" action="index.php?r=iplists" data-confirm="<?= gp_e(gp_t('ipl_entry_remove_confirm')) ?>">
+			<td class="g-act"><?php if (!$own && $can_edit): ?><form method="post" action="index.php?r=iplists" data-confirm="<?= gp_e($rm_msg = sprintf(gp_t('ipl_entry_remove_confirm'), $en['text'], $ipl_list_name($eid))) ?>">
 				<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>"><input type="hidden" name="id" value="<?= gp_e($eid) ?>"><input type="hidden" name="entry" value="<?= gp_e($en['text']) ?>">
-				<button class="g-btn g-s g-danger" type="submit" name="do" value="entry_remove" aria-label="<?= gp_e(gp_t('ipl_entry_remove')) ?>: <?= gp_e($en['text']) ?>"><?= gp_e(gp_t('ipl_entry_remove')) ?></button></form><?php endif; ?></td></tr><?php endforeach; ?>
+				<?= gp_sure('<button class="g-btn g-s g-danger" type="submit" name="do" value="entry_remove" aria-label="' . gp_e(gp_t('ipl_entry_remove') . ': ' . $en['text']) . '">' . gp_e(gp_t('ipl_entry_remove')) . '</button>', $rm_msg, gp_t('ipl_entry_remove'), 'g-btn g-s g-danger') ?></form><?php endif; ?></td></tr><?php endforeach; ?>
 	</tbody></table></div>
 	<?php elseif ($efilter): ?><p class="g-mut" data-ipl="entries-empty"><?= gp_e(gp_t('ipl_entries_no_match')) ?></p>
 	<?php else: ?><p class="g-mut" data-ipl="entries-empty"><?= gp_e(gp_t('no_results')) ?></p>

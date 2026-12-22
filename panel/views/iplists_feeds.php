@@ -32,9 +32,10 @@ $fe_can = gp_acl_allows($role ?? 'admin', 'iplists', 'POST');
 		<tbody>
 		<?php foreach ($fe_state['feeds'] as $f): $s = $f['st']; $rk = gp_row_key($f['id']);
 			$post = function ($do, $label, $extra = '', $confirm = '', $cls = 'g-s') use ($f) {
+				$b = '<button class="g-btn ' . $cls . '" type="submit" name="do" value="' . gp_e($do) . '"' . ($confirm !== '' ? ' aria-label="' . gp_e($label . ': ' . $f['name']) . '"' : '') . '>' . gp_e($label) . '</button>';
 				return '<form method="post" action="index.php?r=iplists"' . ($confirm !== '' ? ' data-confirm="' . gp_e($confirm) . '"' : '') . '>'
 					. '<input type="hidden" name="csrf" value="' . gp_e(gp_csrf_token()) . '"><input type="hidden" name="id" value="' . gp_e($f['id']) . '">' . $extra
-					. '<button class="g-btn ' . $cls . '" type="submit" name="do" value="' . gp_e($do) . '">' . gp_e($label) . '</button></form>';
+					. ($confirm !== '' ? gp_sure($b, $confirm, $label, 'g-btn ' . $cls) : $b) . '</form>';
 			}; ?>
 		<tr data-feed="<?= gp_e($f['id']) ?>"<?= $fe_can ? ' data-row' : '' ?> class="<?= $f['enabled'] ? '' : 'g-r-off' ?>">
 			<td class="g-main-cell"><?php if ($fe_can): ?><a class="g-rb" href="index.php?r=iplists&amp;edit_feed=<?= gp_u($f['id']) ?>#ipl-feeds"><bdi><?= gp_e($f['name']) ?></bdi></a><?php else: ?><b><bdi><?= gp_e($f['name']) ?></bdi></b><?php endif; ?><span class="g-sub gp-ltr"><?= gp_e($f['url']) ?></span>
@@ -55,17 +56,17 @@ $fe_can = gp_acl_allows($role ?? 'admin', 'iplists', 'POST');
 				<?php endif; ?>
 				<?php if ($s['held'] === 'manual'): ?>
 				<div class="g-note g-warn g-hold" role="alert" data-feed-held="manual"><?= gp_e(sprintf(gp_t('feed_held_manual'), gp_num($s['held_n']), gp_num($s['held_added']), gp_num($s['held_removed']), gp_num($s['held_unchanged']), gp_num($s['held_v6']), gp_num($s['held_invalid']))) ?>
-					<?= $post('feed_accept_hold', gp_t('feed_manual_apply'), '', gp_t('feed_manual_apply_confirm')) ?>
+					<?= $post('feed_accept_hold', gp_t('feed_manual_apply'), '', sprintf(gp_t('feed_manual_apply_confirm'), $f['name'])) ?>
 					<?= $post('feed_discard_hold', gp_t('feed_discard_hold')) ?></div>
 				<?php elseif ($s['held'] !== ''): ?>
 				<div class="g-note g-warn g-hold" role="alert"><?= gp_e(sprintf(gp_t('feed_held_shrink'), gp_num($s['held_removed']), gp_num($s['held_n']))) ?>
-					<?= $post('feed_accept_hold', gp_t('feed_accept_hold'), '', gp_t('feed_accept_hold_confirm')) ?>
+					<?= $post('feed_accept_hold', gp_t('feed_accept_hold'), '', sprintf(gp_t('feed_accept_hold_confirm'), $f['name'])) ?>
 					<?= $post('feed_discard_hold', gp_t('feed_discard_hold')) ?></div>
 				<?php endif; ?>
 				<?php if ($s['cap_held'] > 0): ?>
 				<div class="g-note g-hold" role="status"><strong><?= gp_e(gp_num($s['cap_held'])) ?></strong> <?= gp_e(gp_t('feed_cap_held_' . $f['dest'])) ?>
 					<span class="gp-mono gp-ltr"><?= gp_e(implode(', ', array_slice($s['cap_samples'], 0, 5))) ?></span>
-					<?php if ($f['dest'] === 'allow'): ?><?= $post('feed_accept_cap', gp_t('feed_accept_cap'), '', gp_t('feed_accept_cap_confirm')) ?><?php endif; ?></div>
+					<?php if ($f['dest'] === 'allow'): ?><?= $post('feed_accept_cap', gp_t('feed_accept_cap'), '', sprintf(gp_t('feed_accept_cap_confirm'), $f['name'])) ?><?php endif; ?></div>
 				<?php endif; ?>
 				<?php if ($f['dest'] === 'bot'): $b_age = gp_feed_bot_age($f); ?>
 				<div class="g-sub" data-feed-src="<?= gp_e($b_age >= 0 ? ($s['src'] !== '' ? $s['src'] : 'download') : 'none') ?>">
@@ -95,7 +96,7 @@ $fe_can = gp_acl_allows($role ?? 'admin', 'iplists', 'POST');
 				<?= gp_row_menu($f['name'], array(
 					gp_row_menu_link(gp_t('rules_edit'), 'index.php?r=iplists&edit_feed=' . gp_u($f['id']) . '#ipl-feeds', gp_t('rules_edit') . ': ' . $f['name']),
 					'divider',
-					gp_row_menu_post(gp_t('rules_delete'), 'index.php?r=iplists', array('id' => $f['id']), array('do', 'feed_delete'), array('confirm' => gp_t('feed_delete_confirm'), 'danger' => true, 'aria' => gp_t('rules_delete') . ': ' . $f['name'])),
+					gp_row_menu_post(gp_t('rules_delete'), 'index.php?r=iplists', array('id' => $f['id']), array('do', 'feed_delete'), array('confirm' => sprintf(gp_t('feed_delete_confirm'), $f['name']), 'danger' => true, 'aria' => gp_t('rules_delete') . ': ' . $f['name'])),
 				)) ?>
 				<?php endif; ?>
 			</td>

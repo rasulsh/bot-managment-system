@@ -229,6 +229,16 @@ $gp_view_html = ob_get_clean();
 <?php else: ?>
 </div>
 <?php endif; ?>
+<?php if (!$gp_bare): ?>
+<dialog class="g-confirm" id="g-confirm" aria-labelledby="g-confirm-t" aria-describedby="g-confirm-m" data-title="<?= gp_e(gp_t('dlg_title')) ?>">
+	<h2 id="g-confirm-t"></h2>
+	<p id="g-confirm-m"></p>
+	<div class="g-confirm-b">
+		<button type="button" class="g-btn" data-no autofocus><?= gp_e(gp_t('cancel')) ?></button>
+		<button type="button" class="g-btn g-p" data-yes></button>
+	</div>
+</dialog>
+<?php endif; ?>
 
 <script>
 // Progressive enhancement only: every action on every page works with this
@@ -442,13 +452,39 @@ $gp_view_html = ob_get_clean();
 			img.src = 'index.php?' + q.join('&');
 		});
 	})();
-	// Delegated (2026.11.54): a form that arrives later (a Request log Details panel) asks the same way.
-	document.addEventListener('submit', function (event) {
-		var form = event.target;
-		if (form && form.hasAttribute && form.hasAttribute('data-confirm') && !window.confirm(form.getAttribute('data-confirm'))) {
-			event.preventDefault();
-		}
-	});
+	// A form with data-confirm is asked about in the panel's own dialog (2026.12.24): its title names the action and the item (the
+	// button's label), its text the effect. Esc and Cancel close it and nothing is sent. Delegated, so a form that arrives later asks too.
+	(function () {
+		var dlg = document.getElementById('g-confirm');
+		if (!dlg || typeof dlg.showModal !== 'function') { return; }
+		document.documentElement.classList.add('gp-dlg');
+		Array.prototype.forEach.call(document.querySelectorAll('details.g-sure'), function (d) { d.open = true; });
+		var yes = dlg.querySelector('[data-yes]'), title = document.getElementById('g-confirm-t'), text = document.getElementById('g-confirm-m');
+		var form = null, button = null;
+		document.addEventListener('submit', function (e) {          // this listener comes before the one that locks a sending form
+			var f = e.target;
+			if (!f || !f.hasAttribute || !f.hasAttribute('data-confirm') || f.gpSure) { return; }
+			e.preventDefault();
+			form = f;
+			button = e.submitter || null;
+			var label = button ? (button.getAttribute('aria-label') || button.textContent).trim() : '';
+			title.textContent = button && button.getAttribute('data-title') ? button.getAttribute('data-title') : label || dlg.getAttribute('data-title');
+			text.textContent = f.getAttribute('data-confirm');
+			yes.textContent = button ? button.textContent.trim() : dlg.getAttribute('data-title');
+			yes.classList.toggle('g-danger', !!button && /danger/.test(button.className));
+			dlg.showModal();
+		});
+		dlg.querySelector('[data-no]').addEventListener('click', function () { dlg.close(); });
+		dlg.addEventListener('click', function (e) { if (e.target === dlg) { dlg.close(); } });
+		yes.addEventListener('click', function () {
+			var f = form, b = button;
+			dlg.close();
+			if (!f) { return; }
+			f.gpSure = true;
+			if (f.requestSubmit) { f.requestSubmit(b || undefined); } else { HTMLFormElement.prototype.submit.call(f); }
+			f.gpSure = false;
+		});
+	})();
 	// One form behaviour everywhere (2026.11.51, Round 8 P2). Every POST form in the page body:
 	//  - locks while it is being sent (ui-audit F-13): the pressed button is disabled and a second press is ignored. A form a confirm
 	//    dialog stopped is not locked. Back / forward from the cache unlocks it.
