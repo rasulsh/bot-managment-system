@@ -4,6 +4,34 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.21
+
+Six **bug fixes in the panel**, found by the audit for the panel redesign (its finding numbers are in brackets). No new feature and no
+change of design. Panel only: nothing under `guard/` or `analyzer/` changed, and no setting, route or stored file is new. Each fix has a
+regression test that fails on 2026.12.20.
+
+- **Look up a visitor could say "Nothing is recorded" and "whole day" for a visitor who has requests** (F-01), when the day is compressed
+  and has more than 40,000 lines: only its newest 40,000 were read, and nothing said so.
+  - `gp_identity_search()` (`panel/data.php`) now goes on from where a page stopped until the day is searched, the list is full or its
+    3 seconds are up. A day that was not finished says "back to HH:MM; time limit reached".
+  - `gp_logp_page()` (`panel/logpage.php`) reports `capped` for such a day, so the Request log's Day view shows its scan limit note, with
+    the Older / Newer link going on from there. The lines are kept in a linked list: shifting an array of 40,000 for each line was slow.
+  - An empty list on a visitor's page says "No request found in the part of the logs that was searched" when a day was not searched to
+    its end, with or without a filter.
+- **Switching a broad rule to Active went round in circles** (F-12): the message under Save said "see the warnings below", but the
+  warnings and the box to tick were about 1,000 px above, off screen. They are now right above *Save anyway*, below the message
+  (`panel/views/rules.php`). The message says to tick the box, and the warnings say the impact is "below", where it is.
+- **Live: the Close button of the details panel was under the top bar** (F-18). The panel is now above the bar (z-index 1060).
+- **Live: Allowed, Browser check, CAPTCHA and Blocked had the same grey badge** (F-19) since the Metis change (2026.12.17). They have
+  their own colours again, in light and dark (`panel/assets/app.src.css`, `app.css` rebuilt).
+- **An action from a Request log row lost the filter and the position** (F-22). The Details link now carries the address of its list
+  (`back=`, checked by `gp_quick_back()` as before: this panel's own pages only). A temporary decision or a label returns to the same
+  search or day, the same page of it, and shows its message at the row. This works in the search of all days, for rows added by *Load
+  more*, and in the Day view. A filter of up to 2,000 characters is kept (before: 600).
+- **IP lists, Entries: searching for 203.0.113.22 said "No entry matches" in a list with 203.0.113.0/27** (F-23). A whole address or CIDR
+  in the filter now also finds the ranges that hold it, and "does not contain" leaves them out. A part of an address is still a text
+  search.
+
 ## 2026.12.20
 
 Two **panel layout fixes**, no change in behaviour: the **Bot model card's metrics table** keeps its row names on one line and fits

@@ -935,7 +935,7 @@ function gp_iplists_filter_rows(array $rows, array $f) {
 	return $out;
 }
 
-// Entries of one list for the Entries tab, under the entry text / family filter. Returns
+// Entries of one list for the Entries tab, under the entry (text, or a range that holds the address) / family filter. Returns
 // array(rows (capped), total matching, total entries, bad lines).
 function gp_iplists_entries($id, array $f) {
 	$st = gp_iplists_state();
@@ -945,9 +945,16 @@ function gp_iplists_entries($id, array $f) {
 	list($entries, $bad) = gp_ipl_parse_text($raw === false ? '' : $raw);
 	$rows = array();
 	$n = 0;
+	// A whole address or CIDR in the entry filter also means the ranges that hold it: 203.0.113.22 finds 203.0.113.0/27.
+	$fe = isset($f['entry']) ? gp_filter_def($f['entry']) : null;
+	$want = $fe !== null ? array_values(array_filter(array_map(function ($v) { return gp_ipl_parse_entry(trim((string)$v)); }, $fe['v']))) : array();
 	foreach ($entries as $en) {
 		$text = gp_ipl_entry_text($en);
-		if (isset($f['entry']) && !gp_filter_test('text', $f['entry'], $text)) { continue; }
+		if ($fe !== null) {
+			$holds = false;
+			foreach ($want as $w) { if ($w['v'] === $en['v'] && strcmp($en['s'], $w['s']) <= 0 && strcmp($en['e'], $w['e']) >= 0) { $holds = true; break; } }
+			if ($holds ? !empty($fe['not']) : !gp_filter_test('text', $fe, $text)) { continue; }
+		}
 		if (isset($f['family']) && !gp_filter_test('choice', $f['family'], 'v' . $en['v'])) { continue; }
 		$n++;
 		if (count($rows) < GP_IPL_SHOW_MAX) { $rows[] = array('line' => $en['line'], 'text' => $text, 'v' => $en['v'], 'exp' => isset($en['exp']) ? (int)$en['exp'] : 0); }

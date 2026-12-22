@@ -514,8 +514,14 @@ function gp_lxs_ago($s) {
 	return sprintf(gp_t('lx_days'), gp_num(intdiv($s, 86400)));
 }
 
+// The address of one page of the search: its filter, range and cursor (a page added by Load more has its own).
+function gp_lxs_here(array $m) {
+	return gp_logs_qs($m['filter'], $m['q'] + ($m['before'] !== '' ? array('before' => $m['before']) : array()));
+}
+
 // The rows of one page (panel/views/logs_rows.php). $ro: mode ('day': the JSONL pager's rows, 'ix': index rows), wrap (the list with its
-// header row; false: the row groups alone, for a page appended by Load more), start (rows above this page), f (the day view's filter).
+// header row; false: the row groups alone, for a page appended by Load more), start (rows above this page), f (the day view's filter),
+// back (the address of this list, for the way back of an action in a row's Details).
 function gp_lxs_rows_html(array $rows, array $ro) {
 	ob_start();
 	require __DIR__ . '/views/logs_rows.php';
@@ -559,7 +565,7 @@ function gp_lxs_partial_html(array $m) {
 // the day view draws them, the empty state as the Metis one (gp_empty_state(): an icon, a title, a line).
 function gp_lxs_list_html(array $m) {
 	$res = $m['res'];
-	if ($res['rows']) { return gp_lxs_rows_html($res['rows'], array('mode' => 'ix', 'wrap' => true, 'start' => $m['start'])); }
+	if ($res['rows']) { return gp_lxs_rows_html($res['rows'], array('mode' => 'ix', 'wrap' => true, 'start' => $m['start'], 'back' => gp_lxs_here($m))); }
 	$empty = function ($text, $icon, $extra = '') {
 		return '<div class="gp-empty text-center" data-lx="empty" role="status"><div class="gp-empty-icon" aria-hidden="true"><i class="bi ' . gp_e($icon) . '"></i></div>'
 			. '<p class="gp-empty-title">' . gp_e(gp_t('no_results')) . '</p><p class="gp-empty-text">' . gp_e($text) . $extra . '</p></div>';
@@ -635,7 +641,7 @@ function gp_lxs_answer(array $m) {
 		$a['hidden_html'] = gp_lxs_hidden_html($m);
 		$a['export_url'] = gp_logs_qs($m['filter'], $m['q'] + array('export' => 'csv'));
 	} else {
-		$a['rows_html'] = $res['rows'] ? gp_lxs_rows_html($res['rows'], array('mode' => 'ix', 'wrap' => false, 'start' => $m['start'])) : '';
+		$a['rows_html'] = $res['rows'] ? gp_lxs_rows_html($res['rows'], array('mode' => 'ix', 'wrap' => false, 'start' => $m['start'], 'back' => gp_lxs_here($m))) : '';
 	}
 	return $a;
 }

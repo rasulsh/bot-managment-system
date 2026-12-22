@@ -881,12 +881,13 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
 .gp-live-r-blocked { border-inline-start-color: rgb(var(--gp-chart-bad)); }
 .gp-live-r-ratelimited { border-inline-start-color: rgb(var(--gp-chart-accent)); }
 .gp-live-r-monitor { border-inline-start-color: rgb(var(--gp-chart-neutral)); border-inline-start-style: dashed; }
-.gp-live-b-allowed { border-color: rgb(var(--gp-ok-line)); background-color: rgb(var(--gp-ok-bg)); color: rgb(var(--gp-ok-fg)); }
-.gp-live-b-challenged { border-color: rgb(var(--gp-warn-line)); background-color: rgb(var(--gp-warn-bg)); color: rgb(var(--gp-warn-fg)); }
-.gp-live-b-captcha { border-color: rgb(var(--gp-info-line)); background-color: rgb(var(--gp-info-bg)); color: rgb(var(--gp-info-fg)); }
-.gp-live-b-blocked { border-color: rgb(var(--gp-bad-line)); background-color: rgb(var(--gp-bad-bg)); color: rgb(var(--gp-bad-fg)); }
-.gp-live-b-ratelimited { border-color: rgb(var(--gp-warn-line)); background-color: rgb(var(--gp-warn-bg)); color: rgb(var(--gp-warn-fg)); border-style: dashed; }
-.gp-live-b-monitor { border-color: rgb(var(--gp-line)); background-color: rgb(var(--gp-sunken)); color: rgb(var(--gp-muted)); border-style: dashed; }
+/* Badges too: !important as on .gp-badge-on and its kin, else the neutral grey of .gp-badge:not(...) wins and every action looks the same. */
+.gp-live-b-allowed { border-color: rgb(var(--gp-ok-line)); background-color: rgb(var(--gp-ok-bg)) !important; color: rgb(var(--gp-ok-fg)) !important; }
+.gp-live-b-challenged { border-color: rgb(var(--gp-warn-line)); background-color: rgb(var(--gp-warn-bg)) !important; color: rgb(var(--gp-warn-fg)) !important; }
+.gp-live-b-captcha { border-color: rgb(var(--gp-info-line)); background-color: rgb(var(--gp-info-bg)) !important; color: rgb(var(--gp-info-fg)) !important; }
+.gp-live-b-blocked { border-color: rgb(var(--gp-bad-line)); background-color: rgb(var(--gp-bad-bg)) !important; color: rgb(var(--gp-bad-fg)) !important; }
+.gp-live-b-ratelimited { border-color: rgb(var(--gp-warn-line)); background-color: rgb(var(--gp-warn-bg)) !important; color: rgb(var(--gp-warn-fg)) !important; border-style: dashed; }
+.gp-live-b-monitor { border-color: rgb(var(--gp-line)); background-color: rgb(var(--gp-sunken)) !important; color: rgb(var(--gp-muted)) !important; border-style: dashed; }
 .gp-live-watched { box-shadow: inset 0 0 0 2px rgb(var(--gp-info-line)); }
 .gp-live-new { animation: gp-live-flash 1.6s ease-out; }
 @keyframes gp-live-flash { from { background: rgb(var(--gp-info-bg)); } to { background: transparent; } }
@@ -897,7 +898,8 @@ html[dir="rtl"] .gp-tip-box { text-align: right; }
 .gp-live-top-i:hover { background-color: rgb(var(--gp-sunken)); }
 .gp-live-top-v { min-width: 0px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gp-live-top-n { flex-shrink: 0; font-weight: 700; color: rgb(var(--gp-muted)); }
-.gp-drawer { position: fixed; inset-block: 0; inset-inline-end: 0; z-index: 60; width: min(32rem, 100vw); overflow: auto; border-inline-start-width: 1px; border-color: rgb(var(--gp-line)); background-color: rgb(var(--gp-surface)); padding: 1rem; box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.25); border-inline-start-style: solid; }
+/* Above the fixed top bar (z-index 1030) and its menus (1050): the Close button is at the top of the drawer. */
+.gp-drawer { position: fixed; inset-block: 0; inset-inline-end: 0; z-index: 1060; width: min(32rem, 100vw); overflow: auto; border-inline-start-width: 1px; border-color: rgb(var(--gp-line)); background-color: rgb(var(--gp-surface)); padding: 1rem; box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.25); border-inline-start-style: solid; }
 .gp-drawer[hidden] { display: none; }
 .gp-drawer-head { margin-bottom: 0.75rem; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .gp-live-d-head, .gp-live-d-rs, .gp-live-d-links { margin-bottom: 0.75rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }

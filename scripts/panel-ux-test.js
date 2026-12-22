@@ -813,6 +813,34 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			focusIn: d.contains(document.activeElement), haspopup: document.querySelector('#live-rows .gp-live-open').getAttribute('aria-haspopup') }; });
 		check(T('P4 RA-12 / RA-13: a Live row\'s Details button (Enter) opens the drawer with the focus in it; ' + (v.phone ? 'on a phone it is a modal (aria-modal, the page inert)' : 'on a wide screen a side panel (not modal)')),
 			lv.open && lv.focusIn && lv.haspopup === 'dialog' && (v.phone ? lv.modal === 'true' && lv.inert > 0 : lv.modal === 'false' && lv.inert === 0), JSON.stringify(lv));
+		// F-18 (2026.12.21): nothing (the fixed top bar) lies over the drawer's Close button: the mouse reaches it, and it closes the drawer.
+		// (On a phone the page behind is inert, which a hit test skips although it is painted: the attribute is taken off for the test.)
+		const cb = await page.evaluate(() => { const ins = Array.from(document.querySelectorAll('[inert]')); ins.forEach((e) => e.removeAttribute('inert'));
+			const b = document.getElementById('live-drawer-close'), r = b.getBoundingClientRect(); const pts = [[r.left + 3, r.top + 3], [r.right - 3, r.top + 3], [(r.left + r.right) / 2, (r.top + r.bottom) / 2], [r.left + 3, r.bottom - 3]];
+			const hit = pts.map((p) => { const e = document.elementFromPoint(p[0], p[1]); return e && (e === b || b.contains(e)) ? 'ok' : (e ? e.tagName + '.' + e.className : 'none'); });
+			ins.forEach((e) => e.setAttribute('inert', '')); return hit; });
+		check(T('F-18 Live: the drawer\'s Close button is not covered by the top bar'), cb.every((x) => x === 'ok'), JSON.stringify(cb));
+		if (cb.every((x) => x === 'ok')) {
+			await page.click('#live-drawer-close');
+			check(T('F-18 Live: ...and a click on it closes the drawer'), await page.locator('#live-drawer').isHidden());
+			await lb.focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(150);
+		}
+		// F-19 (2026.12.21): the action badges have their own colours (they had all become the neutral grey), in both themes.
+		const bc = await page.evaluate(() => {
+			const root = document.documentElement, was = root.getAttribute('data-bs-theme'), out = {};
+			['light', 'dark'].forEach((t) => {
+				root.setAttribute('data-bs-theme', t);
+				out[t] = {};
+				['allowed', 'challenged', 'captcha', 'blocked', 'neutral'].forEach((k) => {
+					const s = document.createElement('span'); s.className = 'gp-badge badge ' + (k === 'neutral' ? '' : 'gp-live-b-' + k); s.style.transition = 'none'; s.textContent = k; document.querySelector('main').appendChild(s);
+					const c = getComputedStyle(s); out[t][k] = c.backgroundColor + ' / ' + c.color; s.remove();
+				});
+			});
+			if (was === null) { root.removeAttribute('data-bs-theme'); } else { root.setAttribute('data-bs-theme', was); }
+			return out;
+		});
+		check(T('F-19 Live: Allowed, Browser check, CAPTCHA and Blocked badges have four different colours, none the neutral grey (light and dark)'),
+			['light', 'dark'].every((t) => new Set(Object.values(bc[t])).size === 5 && new Set(Object.values(bc[t]).map((x) => x.split(' / ')[0])).size === 5), JSON.stringify(bc));
 		await page.keyboard.press('Escape'); await page.waitForTimeout(150);
 		const lv2 = await page.evaluate(() => ({ closed: document.getElementById('live-drawer').hidden, back: !!(document.activeElement && document.activeElement.classList.contains('gp-live-open')), inert: document.querySelectorAll('[inert]').length }));
 		check(T('P4 RA-13: Esc closes it, the focus returns to the row\'s button and nothing stays inert'), lv2.closed && lv2.back && lv2.inert === 0, JSON.stringify(lv2));
@@ -871,6 +899,17 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		const n5j = await head();
 		check(T('P5 NAV-5 / UX-7: a task\'s page reads "Health and tasks > Crawler check", h1 "Crawler check", with a link back'),
 			n5j.crumbs[0] === 'a:Health and tasks' && n5j.cur === 'Crawler check' && JSON.stringify(n5j.h1) === JSON.stringify(['Crawler check']) && (await page.locator('[data-job-back]').count()) >= 1, JSON.stringify(n5j));
+		// F-12 (2026.12.21): a refused "make it Active" ends with the message, the warnings and the box to tick together above Save, on screen.
+		await page.goto(ROOT + '?r=rules&edit=r1a2b3c');
+		await page.check('#rule-editor input[name=mode][value=enforce]', { force: true });
+		await Promise.all([page.waitForNavigation(), page.click('#rule-editor button[type=submit]:not([name])')]);
+		await page.waitForTimeout(400);
+		const ak = await page.evaluate(() => {
+			const box = (s) => { const e = document.querySelector(s); if (!e) { return null; } const r = e.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom) }; };
+			return { msg: box('#msg-rule-editor'), ack: box('#rule-editor input[name=ack]'), save: box('#rule-editor button[type=submit]:not([name])'), h: innerHeight, n: document.querySelectorAll('#msg-rule-editor').length };
+		});
+		check(T('F-12 Rules: "Not saved yet: read the warnings below" stands above the box to tick, which is right above "Save anyway"; all three are on screen'),
+			!!ak.msg && !!ak.ack && !!ak.save && ak.n === 1 && ak.msg.top >= 0 && ak.msg.bottom <= ak.ack.top && ak.ack.bottom <= ak.save.top && ak.save.top - ak.ack.bottom < 80 && ak.save.bottom <= ak.h, JSON.stringify(ak));
 		// UX-3: every rule row button is named for its rule.
 		await page.goto(ROOT + '?r=rules');
 		const rb = await page.evaluate(() => Array.from(document.querySelectorAll('article.gp-rcard[data-rule="r1a2b3c"] form button[name=do]')).map((b) => b.getAttribute('aria-label')));
