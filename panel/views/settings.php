@@ -130,7 +130,7 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 	if (strlen($help) > 110 && preg_match('/^(.{30,}?[.!?])\s+(?=[A-Z0-9"\'(])/s', $help, $m)) { $first = $m[1]; $rest = substr($help, strlen($m[0])); }
 	$is_list = in_array($type, array('paths', 'exactpaths', 'bots', 'cidrs4', 'routes', 'regexes', 'ips', 'names'), true);
 	?>
-	<div class="gp-set<?= $wide ? ' gp-set-wide' : '' ?><?= $err !== '' ? ' gp-set-invalid' : '' ?><?= isset($changed[$key]) ? ' g-set-changed' : '' ?>" data-set-row data-q="<?= gp_e($hay($key)) ?>"<?= isset($changed[$key]) ? ' data-changed' : '' ?><?= gp_t('set_off_' . $u) !== 'set_off_' . $u ? ' data-off="' . gp_e(gp_t('set_off_' . $u)) . '"' : '' ?><?= $shown($key) ? '' : ' hidden' ?>>
+	<div class="gp-set<?= $wide ? ' gp-set-wide' : '' ?><?= $err !== '' ? ' gp-set-invalid' : '' ?><?= isset($changed[$key]) ? ' g-set-changed' : '' ?>" data-set-row data-q="<?= gp_e($hay($key)) ?>"<?= isset($changed[$key]) ? ' data-changed' : '' ?><?= $type === 'bool' ? ' data-on="' . gp_e(gp_t('set_on_' . $u)) . '" data-off="' . gp_e(gp_t('set_off_' . $u)) . '"' : '' ?><?= $shown($key) ? '' : ' hidden' ?>>
 		<input type="hidden" name="orig[<?= gp_e($key) ?>]" value="<?= gp_e($orig_of($key)) ?>">
 		<div class="g-set-l">
 			<div class="g-set-name">
@@ -220,6 +220,7 @@ ob_start(); ?>
 	<a class="g-chip<?= $only_changed ? ' g-on' : '' ?>" href="index.php?r=settings<?= $only_changed ? '' : '&amp;changed=1' ?>" role="button" aria-pressed="<?= $only_changed ? 'true' : 'false' ?>" data-set-changed><?= gp_e(gp_t('set_changed_only')) ?> <span><?= gp_e(gp_num(count($changed))) ?></span></a>
 	<?php if ($can_file): ?><a class="g-setfile" href="index.php?r=config_file"><?= gp_icon('file-text') ?><?= gp_e(gp_t('set_open_editor')) ?></a><?php endif; ?>
 </div>
+<p class="gp-help" data-set="applies"><?= gp_e(gp_t('set_no_ui')) ?></p>
 <?php $lead = ob_get_clean(); ?>
 
 <form id="set-find-form" method="get" action="index.php" role="search"><input type="hidden" name="r" value="settings"></form>
@@ -237,7 +238,7 @@ ob_start(); ?>
 </div>
 <?php endif; ?>
 
-<form method="post" action="index.php?r=settings" class="gp-form g-settings" novalidate data-gp-form data-set-words="<?= gp_e(gp_json(array('on' => gp_t('on'), 'off' => gp_t('off'),
+<form method="post" action="index.php?r=settings" class="gp-form g-settings" novalidate data-gp-form data-set-words="<?= gp_e(gp_json(array('on' => gp_t('on'), 'off' => gp_t('off'), 'risk' => gp_t('set_effect_risk'),
 	'empty' => gp_t('set_empty_value'), 'change' => gp_t('set_effect_change'), 'one' => gp_t('set_dirty_one'), 'many' => gp_t('set_dirty_many'), 'more' => gp_t('set_dirty_more')))) ?>">
 	<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 	<input type="hidden" name="action" value="save">
@@ -287,7 +288,7 @@ ob_start(); ?>
 		</div>
 	<?php gp_tab_end(); endforeach; gp_tabs_end(); ?>
 
-	<p class="g-note g-set-none" data-set-none<?= $searching && !array_sum($tab_shown) ? '' : ' hidden' ?>><?= gp_icon('search') ?><span><?= gp_e(gp_t('set_no_match')) ?></span></p>
+	<div role="status"><p class="g-note g-set-none" data-set-none<?= $searching && !array_sum($tab_shown) ? '' : ' hidden' ?>><?= gp_icon('search') ?><span><?= gp_e(gp_t('set_no_match')) ?></span></p></div>
 
 	<?= gp_msg('settings-save') ?>
 	<div class="gp-savebar g-savebar">

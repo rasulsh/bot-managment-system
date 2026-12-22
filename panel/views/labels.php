@@ -45,7 +45,7 @@ foreach ($entries as $e) { if ($e[1] === 1) { $bots++; } }
 		<tr>
 			<td class="g-main-cell" data-label="<?= gp_e(gp_t('ovr_identity')) ?>"><a class="gp-mono gp-ltr" href="index.php?r=identity&amp;id=<?= gp_u($e[0]) ?>"><?= gp_e($e[0]) ?></a></td>
 			<td data-label="<?= gp_e(gp_t('labels_c_label')) ?>" data-l="<?= gp_e(gp_t('labels_c_label')) ?>"><span class="gp-badge <?= $e[1] === 1 ? 'gp-badge-bad' : 'gp-badge-on' ?>"><?= gp_e(gp_t($e[1] === 1 ? 'lbl_is_bot' : 'lbl_is_human')) ?></span></td>
-			<td class="gp-help" data-label="<?= gp_e(gp_t('labels_c_when')) ?>" data-l="<?= gp_e(gp_t('labels_c_when')) ?>"><?= $e[2] !== '' ? gp_e($e[2]) : gp_e(gp_t('labels_by_hand')) ?></td>
+			<td class="g-mut" data-label="<?= gp_e(gp_t('labels_c_when')) ?>" data-l="<?= gp_e(gp_t('labels_c_when')) ?>"><?= $e[2] !== '' ? gp_e($e[2]) : gp_e(gp_t('labels_by_hand')) ?></td>
 			<?php if ($can_edit): ?>
 			<td class="gp-td-act g-act"><form method="post" action="index.php?r=labels" data-confirm="<?= gp_e(sprintf(gp_t('labels_remove_confirm'), $e[0])) ?>">
 				<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">

@@ -187,9 +187,10 @@ if (isset($lx) && is_array($lx)) {
 		<div class="g-factions"><?php foreach ((array)($d['buttons'] ?? array()) as $b): if ($b[0] === 'link'): ?>
 			<a class="g-btn g-p" href="<?= gp_e($b[2]) ?>"><?= gp_e($b[1]) ?></a>
 		<?php else: ?>
-			<form method="post" action="index.php?r=<?= gp_e($b[2]) ?>"><input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
-				<?php foreach ((array)$b[3] as $k => $v): ?><input type="hidden" name="<?= gp_e($k) ?>" value="<?= gp_e($v) ?>"><?php endforeach; ?>
-				<button type="submit" class="g-btn"><?= gp_e($b[1]) ?></button></form>
+			<form method="post" action="index.php?r=<?= gp_e($b[2]) ?>"<?= ($b[4] ?? '') !== '' ? ' data-confirm="' . gp_e($b[4]) . '"' : '' ?>><input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
+				<?php foreach ((array)$b[3] as $k => $v): ?><input type="hidden" name="<?= gp_e($k) ?>" value="<?= gp_e($v) ?>"><?php endforeach;
+				$bh = '<button type="submit" class="g-btn">' . gp_e($b[1]) . '</button>';
+				echo ($b[4] ?? '') !== '' ? gp_sure($bh, $b[4], $b[1], 'g-btn') : $bh; ?></form>
 		<?php endif; endforeach; ?></div>
 	</div>
 	<?php endswitch; ?>

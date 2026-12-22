@@ -146,8 +146,8 @@ function gp_ready_evidence(array $lx) {
 	return $c['items'] + array('@at' => (int)($c['at'] ?? 0));
 }
 
-// The evidence of one rule or list out of gp_ready_evidence(): null without the index, false when it is not known yet (no result, or the
-// rule or list was made or changed after the count), an empty record when it matched nothing there. $kind: 'rules' | 'lists'.
+// The evidence of one rule or list out of gp_ready_evidence(): null without the index, false when it is not known yet (no result, or it
+// has no record there and was made or changed after the count; a record it does have stays until the next count), an empty record when it matched nothing there. $kind: 'rules' | 'lists'.
 function gp_ready_of($all, $kind, array $item) {
 	if ($all === null || $all === false) { return $all; }
 	$key = $kind === 'lists' ? 'lists:' . ($item['type'] ?? '') . ':' . ($item['id'] ?? '') : 'rules:' . ($item['id'] ?? '');

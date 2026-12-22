@@ -759,7 +759,7 @@ switch ($gp_route) {
 					$after = $before !== null ? gp_ipl_find(gp_iplists_state()['lists'], $before['id']) : null;
 					if ($r[0] && $after !== null && ($after['enabled'] !== $before['enabled'] || $after['mode'] !== $before['mode'])) {
 						$now_is = !$after['enabled'] ? 'off' : ($after['mode'] === 'enforce' ? 'on' : 'test');
-						gp_flash('ok', sprintf(gp_t('ipl_state_' . $now_is), (string)($after['name'] !== '' ? $after['name'] : $after['id'])) . ($r[2] !== '' ? ': ' . $r[2] : ''), null,
+						gp_flash('ok', sprintf(gp_t('ipl_state_' . $now_is), (string)($after['name'] !== '' ? $after['name'] : $after['id'])) . ($r[2] !== '' ? ' ' . $r[2] : ''), null,
 							gp_undo('iplists', array('do' => 'set', 'id' => $before['id'], 'enabled' => $before['enabled'] ? '1' : '0', 'mode' => $before['mode'])));
 						gp_redirect('iplists');
 					}

@@ -8540,5 +8540,17 @@ t_ok('top bar search: a setting key, its name and two words of a name lead to Se
 	$fs_is('captcha.level') === 'settings' && $fs_is(gp_t('lbl_captcha_level')) === 'settings' && $fs_is(strtoupper(gp_t('lbl_captcha_level'))) === 'settings'
 	&& $fs_is('Chrome') === 'logs' && $fs_is('Googlebot') === 'logs' && $fs_is('Mozilla/5.0 (X11; Linux x86_64)') === 'logs' && $fs_is('203.0.113.5') === 'logs' && $fs_is('/product/1') === 'logs');
 
+// 2026.12.24: what a change does is written for each direction of every switch, and removing a list from an alert asks, by name.
+t_ok('settings: every switch has its own sentence for turning it on and for turning it off', !array_filter(array_keys(gp_overlay_whitelist()), function ($k) {
+	$u = str_replace('.', '_', $k);
+	return gp_overlay_whitelist()[$k][0] === 'bool' && (gp_t('set_on_' . $u) === 'set_on_' . $u || gp_t('set_off_' . $u) === 'set_off_' . $u);
+}));
+$fa = gp_dash_attention(array(array('id' => 'feed_failing_x1', 'key' => 'al_feed_failing', 'detail' => 'Gateway ranges (3x)', 'link' => 'iplists')), 'admin');
+$fa_dash = (string)file_get_contents(__DIR__ . '/../panel/views/dashboard.php');
+$fa_cases = (string)file_get_contents(__DIR__ . '/../panel/views/cases.php');
+t_ok('alerts: "Remove this list" names the list, and asks with JavaScript and without it on both pages that draw the button',
+	$fa[0][2][1][4] === sprintf(gp_t('feed_delete_confirm'), 'Gateway ranges')
+	&& strpos($fa_dash, 'gp_sure($bh, $b[4]') !== false && strpos($fa_cases, 'gp_sure($bh, $b[4]') !== false && strpos($fa_cases, "' data-confirm=\"' . gp_e(\$b[4])") !== false);
+
 echo "PASS " . $GP_PASS . "  FAIL " . $GP_FAIL . "  SKIP " . $GP_SKIP . "\n";
 exit($GP_FAIL === 0 ? 0 : 1);

@@ -873,9 +873,10 @@ $gp_view_html = ob_get_clean();
 				filter();
 			});
 		}
-		box.querySelectorAll(':scope > .gp-tablist > [role=tab]').forEach(function (t) {
-			t.addEventListener('click', function () { if (find.value !== '' || onlyChanged) { find.value = ''; onlyChanged = false; if (chip) { chip.setAttribute('aria-pressed', 'false'); chip.classList.remove('g-on'); } filter(); } });
-		});
+		var leave = function () { if (find.value !== '' || onlyChanged) { find.value = ''; onlyChanged = false; if (chip) { chip.setAttribute('aria-pressed', 'false'); chip.classList.remove('g-on'); } filter(); } };
+		box.querySelectorAll(':scope > .gp-tablist > [role=tab]').forEach(function (t) { t.addEventListener('click', leave); });
+		var pick = box.querySelector(':scope > [data-tabselect]');       // the phone's section picker
+		if (pick) { pick.addEventListener('change', leave); }
 		if (find.value !== '' || onlyChanged) { filter(); }        // the tab script above has shown one section
 
 		// The effect of a change, under its row, and the list of changes by the Save button.
@@ -906,9 +907,9 @@ $gp_view_html = ob_get_clean();
 					fx.hidden = !diff;
 					if (diff) {
 						var tip = r.querySelector('.gp-tip-box'), help = tip && tip.firstChild ? tip.firstChild.textContent : '', risk = help.indexOf('Risk:');
-						// The risk is written for the value being set; a switch turned off says what stops instead.
-						var off = r.querySelector('input[role=switch]') && v === '0';
-						var more = off ? (r.getAttribute('data-off') || '') : (risk >= 0 ? help.slice(risk).trim() : '');
+						// A switch says what turning it this way does. Anything else has no sentence per direction, so its risk is marked as general.
+						var more = r.querySelector('input[role=switch]') ? (r.getAttribute(v === '1' ? 'data-on' : 'data-off') || '')
+							: (risk >= 0 ? words.risk.replace('%s', help.slice(risk + 5).trim()) : '');
 						fx.textContent = words.change.replace('%1$s', shown(r, o.value)).replace('%2$s', shown(r, v)) + (more ? ' ' + more : '');
 					}
 				}

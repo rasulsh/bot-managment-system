@@ -125,7 +125,8 @@ $tzname = date_default_timezone_get() . ' (' . date('T P') . ')';
 				<form method="post" action="index.php?r=<?= gp_e($b[2]) ?>"<?= $b[4] !== '' ? ' data-confirm="' . gp_e($b[4]) . '"' : '' ?>>
 					<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 					<?php foreach ($b[3] as $fk => $fv): ?><input type="hidden" name="<?= gp_e($fk) ?>" value="<?= gp_e($fv) ?>"><?php endforeach; ?>
-					<button type="submit" class="gp-btn gp-btn-ghost gp-btn-sm"><?= gp_e($b[1]) ?></button>
+					<?php $bh = '<button type="submit" class="gp-btn gp-btn-ghost gp-btn-sm">' . gp_e($b[1]) . '</button>';
+					echo $b[4] !== '' ? gp_sure($bh, $b[4], $b[1], 'gp-btn gp-btn-ghost gp-btn-sm') : $bh; ?>
 				</form>
 			<?php endif; endforeach; ?></span>
 		</li>

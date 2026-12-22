@@ -43,7 +43,7 @@ $rules = gp_overlay_whitelist();
 		</div>
 	</div>
 	<div class="g-cf-body">
-		<p class="gp-help"><?= gp_e(gp_t('cf_sub')) ?></p>
+		<p class="gp-help"><?= gp_e(gp_t('cf_intro')) ?></p>
 		<p class="gp-page-meta"><code class="gp-mono gp-wrap-any" data-cf-path><?= gp_e($path) ?></code></p>
 		<div class="gp-editor" data-editor>
 			<pre class="gp-editor-hl" aria-hidden="true"><code data-editor-hl></code></pre>

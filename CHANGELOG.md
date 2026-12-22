@@ -18,6 +18,8 @@ how old it is when it is old, and say "not known yet" until the job has run once
 - "To find out, switch the browser check on for a while" appears only when the check was not shown to the rule's visitors, or to too few.
 - Switching an IP list On / Test / Off now offers *Undo*, as rules do.
 - What-if: *Run on all days* no longer asks "Apply?", and *Apply* says what it changes.
+- *Remove this list* on an alert asks first and names the list. From *Cases* it removed the list at once; on the full numbers view it
+  did so without JavaScript.
 
 **New look** for Learning (bot models, what-if, your labels), Settings and the config file page, Users, My account, sign-in, the demo
 view, the full numbers view and the 403, 404 and error pages. Settings has a search box, shows what differs from the default and says

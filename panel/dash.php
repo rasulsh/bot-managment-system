@@ -654,7 +654,8 @@ function gp_dash_attention(array $alerts, $role) {
 		if (strncmp($id, 'feed_failing_', 13) === 0 && gp_acl_allows($role, 'iplists', 'POST')) {
 			$fid = substr($id, 13);
 			$btn[] = array('post', gp_t('att_retry'), 'iplists', array('do' => 'feed_update', 'id' => $fid), '');
-			$btn[] = array('post', gp_t('att_remove_list'), 'iplists', array('do' => 'feed_delete', 'id' => $fid), gp_t('att_remove_list_ask'));
+			$name = (string)preg_replace('/ \(\d+x\)$/', '', (string)($al['detail'] ?? ''));      // the alert's detail is "name (3x)"
+			$btn[] = array('post', gp_t('att_remove_list'), 'iplists', array('do' => 'feed_delete', 'id' => $fid), sprintf(gp_t('feed_delete_confirm'), $name !== '' ? $name : $fid));
 		}
 		if ($id === 'clf_ineligible' && gp_acl_allows($role, 'labels', 'GET')) { $btn[] = array('link', gp_t('att_mark_customers'), 'index.php?r=labels'); }
 		$link = (string)($al['link'] ?? '');
