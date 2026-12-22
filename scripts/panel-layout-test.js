@@ -68,8 +68,8 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				focus: document.activeElement && document.activeElement.name };
 		});
 		for (const theme of ['light', 'dark', 'auto']) {
-			// 2026.12.17: the theme is Bootstrap's data-bs-theme (Metis); data-theme stays set for a saved choice, as before.
-			await page.evaluate((t) => { const d = document.documentElement; if (t === 'auto') { d.removeAttribute('data-theme'); d.setAttribute('data-bs-theme', matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); } else { d.setAttribute('data-theme', t); d.setAttribute('data-bs-theme', t); } }, theme);
+			// 2026.12.17: the theme is data-mode; data-theme stays set for a saved choice, as before.
+			await page.evaluate((t) => { const d = document.documentElement; if (t === 'auto') { d.removeAttribute('data-theme'); d.setAttribute('data-mode', matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); } else { d.setAttribute('data-theme', t); d.setAttribute('data-mode', t); } }, theme);
 			const lb = await lbox();
 			const inside = !!lb && lb.mx >= lb.cx - 0.5 && lb.my >= lb.cy - 0.5 && lb.mx + lb.mw <= lb.cx + lb.cw + 0.5 && lb.my + lb.mh <= lb.cy + lb.ch + 0.5;
 			check(v.name + ' login (' + theme + '): the error box is inside the card', inside, JSON.stringify(lb));
@@ -82,7 +82,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				if (SHOTS) { await page.screenshot({ path: SHOTS + '/' + v.name + '-login-error.png', fullPage: false }); }
 			}
 		}
-		await page.evaluate(() => { document.documentElement.removeAttribute('data-theme'); document.documentElement.setAttribute('data-bs-theme', 'light'); });
+		await page.evaluate(() => { document.documentElement.removeAttribute('data-theme'); document.documentElement.setAttribute('data-mode', 'light'); });
 		await page.goto(ROOT + '?r=login');
 		await page.fill('input[name=username]', USER);
 		await page.fill('input[name=password]', PASS);
@@ -628,7 +628,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				const lines = (el) => { const rg = document.createRange(); rg.selectNodeContents(el); return new Set(Array.from(rg.getClientRects()).filter((r) => r.width > 1).map((r) => Math.round(r.top))).size; };
 				const broken = Array.from(document.querySelectorAll(btnSel)).filter((b) => b.offsetWidth > 0 && (lines(b) > 1 || b.scrollWidth > b.clientWidth + 1)).map((b) => b.textContent.trim());
 				// every button of the row is as high as the others (a stretched or two-line button is taller)
-				const hs = Array.from(row.querySelectorAll('.gp-btn')).filter((b) => b.offsetWidth > 0 && !b.closest('.dropdown-menu')).map((b) => Math.round(b.getBoundingClientRect().height));
+				const hs = Array.from(row.querySelectorAll('.gp-btn')).filter((b) => b.offsetWidth > 0 && !b.closest('.gp-rowmenu-list')).map((b) => Math.round(b.getBoundingClientRect().height));
 				return { found: true, n: ctl.length, overlap, out, broken, heights: hs, even: hs.length > 0 && Math.max(...hs) - Math.min(...hs) <= 1, hscroll: document.documentElement.scrollWidth - window.innerWidth };
 			}, [rowSel, btnSel]);
 			for (const w of [375, 768, 1280, 1440]) {
@@ -666,7 +666,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				const lum = (c) => { const f = (x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
 				const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 				const painted = (el) => { for (let e = el; e; e = e.parentElement) { const c = nums(getComputedStyle(e).backgroundColor); if (c.length === 3 || c[3] > 0.9) { return c.slice(0, 3); } } return [255, 255, 255]; };
-				const res = { theme: document.documentElement.getAttribute('data-bs-theme'), kinds: {}, text: {} };
+				const res = { theme: document.documentElement.getAttribute('data-mode'), kinds: {}, text: {} };
 				for (const [k, s] of Object.entries(sel)) {
 					const el = document.querySelector(s);
 					if (!el) { res.kinds[k] = 'missing'; continue; }

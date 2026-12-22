@@ -51,9 +51,8 @@
 
 # Second, independent mechanism for servers that do not honour the authorization
 # directives in .htaccess: only the entry point and the static assets may be
-# served (the assets are the files of assets/ and of its one vendor folder,
-# assets/metis/: the Metis stylesheet, Inter and the icon font); everything else
-# answers 403. The empty alternative is the directory
+# served (the assets are the style sheets and fonts directly in assets/);
+# everything else answers 403. The empty alternative is the directory
 # request (/panel/), which DirectoryIndex then maps to index.php. This file lists
 # the complete set on its own: a parent directory's deny-all rewrite rule is not
 # applied here (verified on Apache 2.4 and OpenLiteSpeed 1.9).
@@ -64,7 +63,7 @@
 # Alias block with Options FollowSymLinks.
 <IfModule mod_rewrite.c>
 	RewriteEngine On
-	RewriteRule ^(|index\.php|recover\.php|assets/(metis/)?[A-Za-z0-9._-]+\.(css|woff2))$ - [L]
+	RewriteRule ^(|index\.php|recover\.php|assets/[A-Za-z0-9._-]+\.(css|woff2))$ - [L]
 	RewriteRule ^ - [F,L]
 </IfModule>
 

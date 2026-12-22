@@ -219,8 +219,8 @@ foreach ($all as $r) { $c = $r['stat']; if ($c && ((int)($c['dropped_n'] ?? 0) >
 			<ul>
 				<?php foreach ($ipl_drop_rows as $dr): $r = $dr[0]; $c = $dr[1]; ?>
 				<li><strong><bdi><?= gp_e($r['name']) ?></bdi></strong>:
-					<?php foreach ((array)($c['dropped'] ?? array()) as $why => $n): if ((int)$n > 0): ?><span class="gp-badge gp-badge-warn badge"><?= gp_e(gp_t('ipl_why_' . $why)) ?>: <?= gp_e(gp_num((int)$n)) ?></span> <?php endif; endforeach; ?>
-					<?php if ((int)($c['invalid'] ?? 0) > 0): ?><span class="gp-badge gp-badge-warn badge"><?= gp_e(gp_num((int)$c['invalid'])) ?> <?= gp_e(gp_t('ipl_invalid_short')) ?></span><?php endif; ?>
+					<?php foreach ((array)($c['dropped'] ?? array()) as $why => $n): if ((int)$n > 0): ?><span class="gp-badge gp-badge-warn"><?= gp_e(gp_t('ipl_why_' . $why)) ?>: <?= gp_e(gp_num((int)$n)) ?></span> <?php endif; endforeach; ?>
+					<?php if ((int)($c['invalid'] ?? 0) > 0): ?><span class="gp-badge gp-badge-warn"><?= gp_e(gp_num((int)$c['invalid'])) ?> <?= gp_e(gp_t('ipl_invalid_short')) ?></span><?php endif; ?>
 					<span class="g-sub gp-mono gp-ltr"><?php foreach ((array)($c['dropped_samples'] ?? array()) as $sm): ?><?= gp_e((string)$sm[0]) ?> (<?= gp_e((string)$sm[1]) ?>)<br><?php endforeach; ?>
 					<?php foreach ((array)($c['invalid_samples'] ?? array()) as $sm): ?><?= gp_e(gp_t('ipl_c_line') . ' ' . (string)$sm[0] . ': ' . (string)$sm[1]) ?><br><?php endforeach; ?></span></li>
 				<?php endforeach; ?>
@@ -254,33 +254,33 @@ foreach ($all as $r) { $c = $r['stat']; if ($c && ((int)($c['dropped_n'] ?? 0) >
 	<?php if ($form['id'] !== '' && !empty($form['base_version'])): ?><input type="hidden" name="base_version" value="<?= gp_e((string)$form['base_version']) ?>"><?php endif; ?>
 	<?php if ($sv && $sv['pending'] !== ''): ?><input type="hidden" name="pending" value="<?= gp_e($sv['pending']) ?>"><?php endif; ?>
 	<?php if ($report && ($report['invalid_n'] || $report['refused_n'])): // only when a line was not accepted (a clean preview has nothing to skip) ?>
-	<div class="gp-note gp-note-strong alert alert-warning" role="alert" data-ipl="not-accepted">
+	<div class="gp-note gp-note-strong" role="alert" data-ipl="not-accepted">
 		<strong><?= gp_e(gp_t('ipl_confirm_title')) ?></strong>
 		<?php if ($report['invalid_n']): ?>
 		<p><?= gp_e(gp_t('ipl_bad_lines')) ?> (<?= gp_num($report['invalid_n']) ?>):</p>
-		<div class="gp-table-wrap table-responsive"><table class="gp-table table table-hover align-middle"><thead class="table-light"><tr><th><?= gp_e(gp_t('ipl_c_line')) ?></th><th><?= gp_e(gp_t('ipl_c_text')) ?></th></tr></thead><tbody>
+		<div class="gp-table-wrap"><table class="gp-table g-t"><thead><tr><th><?= gp_e(gp_t('ipl_c_line')) ?></th><th><?= gp_e(gp_t('ipl_c_text')) ?></th></tr></thead><tbody>
 			<?php foreach ($report['invalid'] as $b): ?><tr><td class="gp-mono"><?= gp_e((string)$b[0]) ?></td><td class="gp-mono gp-ltr"><?= gp_e($b[1]) ?></td></tr><?php endforeach; ?>
 		</tbody></table></div>
 		<?php endif; ?>
 		<?php if ($report['refused_n']): ?>
 		<p><?= gp_e(gp_t('ipl_refused_lines')) ?> (<?= gp_num($report['refused_n']) ?>):</p>
-		<div class="gp-table-wrap table-responsive"><table class="gp-table table table-hover align-middle"><thead class="table-light"><tr><th><?= gp_e(gp_t('ipl_c_line')) ?></th><th><?= gp_e(gp_t('ipl_c_text')) ?></th><th><?= gp_e(gp_t('ipl_c_why')) ?></th></tr></thead><tbody>
+		<div class="gp-table-wrap"><table class="gp-table g-t"><thead><tr><th><?= gp_e(gp_t('ipl_c_line')) ?></th><th><?= gp_e(gp_t('ipl_c_text')) ?></th><th><?= gp_e(gp_t('ipl_c_why')) ?></th></tr></thead><tbody>
 			<?php foreach ($report['refused'] as $b): ?><tr><td class="gp-mono"><?= gp_e((string)$b[0]) ?></td><td class="gp-mono gp-ltr"><?= gp_e($b[1]) ?></td><td><?= gp_e(gp_t('ipl_why_' . $b[2])) ?></td></tr><?php endforeach; ?>
 		</tbody></table></div>
 		<?php endif; ?>
-		<label class="gp-check"><input class="form-check-input" type="checkbox" name="accept" value="1"><span><?= gp_e(gp_t('ipl_accept')) ?></span><?= gp_tip('ipl_accept') ?></label>
+		<label class="gp-check"><input type="checkbox" name="accept" value="1"><span><?= gp_e(gp_t('ipl_accept')) ?></span><?= gp_tip('ipl_accept') ?></label>
 	</div>
 	<?php endif; ?>
 	<?php if ($sv && $sv['msg'] === 'ipl_preview' && is_array($sv['diff'] ?? null)): $df = $sv['diff']; ?>
-	<div class="gp-note gp-note-strong alert alert-warning" role="status" data-ipl="preview">
+	<div class="gp-note gp-note-strong" role="status" data-ipl="preview">
 		<strong><?= gp_e(gp_t('ipl_preview')) ?></strong>
-		<p data-ipl="diff-counts"><span class="gp-badge gp-badge-on badge"><?= gp_e(gp_t('ipl_diff_added')) ?>: <?= gp_e(gp_num($df['added_n'])) ?></span>
-			<span class="gp-badge gp-badge-bad badge"><?= gp_e(gp_t('ipl_diff_removed')) ?>: <?= gp_e(gp_num($df['removed_n'])) ?></span>
-			<span class="gp-badge gp-badge-off badge"><?= gp_e(gp_t('ipl_diff_unchanged')) ?>: <?= gp_e(gp_num($df['unchanged'])) ?></span>
+		<p data-ipl="diff-counts"><span class="gp-badge gp-badge-on"><?= gp_e(gp_t('ipl_diff_added')) ?>: <?= gp_e(gp_num($df['added_n'])) ?></span>
+			<span class="gp-badge gp-badge-bad"><?= gp_e(gp_t('ipl_diff_removed')) ?>: <?= gp_e(gp_num($df['removed_n'])) ?></span>
+			<span class="gp-badge gp-badge-off"><?= gp_e(gp_t('ipl_diff_unchanged')) ?>: <?= gp_e(gp_num($df['unchanged'])) ?></span>
 			· <?= gp_e(gp_t('ipl_diff_total')) ?>: <?= gp_e(gp_num($df['total'])) ?></p>
 		<?php if (!empty($df['nothing'])): ?><p><?= gp_e(gp_t('ipl_diff_nothing')) ?></p><?php endif; ?>
 		<?php if ($df['mode'] === 'replace' && (int)$df['total'] === 0 && (int)$df['removed_n'] > 0): ?>
-		<p class="gp-error invalid-feedback d-block" role="alert" data-ipl="remove-all"><?= gp_e(sprintf(gp_t('ipl_diff_remove_all'), gp_num((int)$df['removed_n']))) ?></p>
+		<p class="gp-error" role="alert" data-ipl="remove-all"><?= gp_e(sprintf(gp_t('ipl_diff_remove_all'), gp_num((int)$df['removed_n']))) ?></p>
 		<?php endif; ?>
 		<?php foreach (array('added' => 'ipl_diff_added', 'removed' => 'ipl_diff_removed') as $dk => $dl): if ($df[$dk]): ?>
 		<p class="gp-help"><?= gp_e(gp_t($dl)) ?> (<?= gp_e(gp_num($df[$dk . '_n'])) ?>):</p>
@@ -292,17 +292,17 @@ foreach ($all as $r) { $c = $r['stat']; if ($c && ((int)($c['dropped_n'] ?? 0) >
 	</div>
 	<?php endif; ?>
 	<fieldset class="gp-section">
-		<legend class="gp-label form-label"><?= gp_e(gp_t('ipl_sec_details')) ?></legend>
+		<legend class="gp-label"><?= gp_e(gp_t('ipl_sec_details')) ?></legend>
 		<div class="gp-grid-2">
 			<?php $gp_fid = gp_fid(); ob_start(); ?>
-				<input id="<?= gp_e($gp_fid) ?>" class="gp-input form-control" type="text" name="name" maxlength="80" dir="auto" value="<?= gp_e($form['name']) ?>">
-				<?php if (isset($errors['name'])): ?><span class="gp-error invalid-feedback d-block" role="alert"><?= gp_e(gp_t('ipl_err_name')) ?></span><?php endif; ?>
+				<input id="<?= gp_e($gp_fid) ?>" class="gp-input g-inp" type="text" name="name" maxlength="80" dir="auto" value="<?= gp_e($form['name']) ?>">
+				<?php if (isset($errors['name'])): ?><span class="gp-error" role="alert"><?= gp_e(gp_t('ipl_err_name')) ?></span><?php endif; ?>
 			<?php $gp_ctl = ob_get_clean(); ?><?= gp_field($gp_fid, gp_t('ipl_f_name'), $gp_ctl, array('tip' => 'ipl_name')) ?>
 			<?php $gp_fid = gp_fid(); ob_start(); ?>
 				<?php if ($form['id'] !== ''): ?>
-				<input id="<?= gp_e($gp_fid) ?>" class="gp-input form-control" type="text" value="<?= gp_e(gp_t('ipl_type_' . $form['type'])) ?>" disabled>
+				<input id="<?= gp_e($gp_fid) ?>" class="gp-input g-inp" type="text" value="<?= gp_e(gp_t('ipl_type_' . $form['type'])) ?>" disabled>
 				<?php else: ?>
-				<select id="<?= gp_e($gp_fid) ?>" class="gp-input form-control" name="type">
+				<select id="<?= gp_e($gp_fid) ?>" class="gp-input g-inp" name="type">
 					<option value="block"<?= $sel($form['type'], 'block') ?>><?= gp_e(gp_t('ipl_type_block')) ?></option>
 					<option value="allow"<?= $sel($form['type'], 'allow') ?>><?= gp_e(gp_t('ipl_type_allow')) ?></option>
 				</select>
@@ -310,67 +310,67 @@ foreach ($all as $r) { $c = $r['stat']; if ($c && ((int)($c['dropped_n'] ?? 0) >
 				<span class="gp-help"><?= gp_e(gp_t('ipl_h_type_' . $form['type'])) ?></span>
 			<?php $gp_ctl = ob_get_clean(); ?><?= gp_field($gp_fid, gp_t('ipl_f_type'), $gp_ctl, array('tip' => 'ipl_type')) ?>
 			<?php $gp_fid = gp_fid(); ob_start(); ?>
-				<select id="<?= gp_e($gp_fid) ?>" class="gp-input form-control" name="mode">
+				<select id="<?= gp_e($gp_fid) ?>" class="gp-input g-inp" name="mode">
 					<option value="monitor"<?= $sel($form['mode'], 'monitor') ?>><?= gp_e(gp_t('rules_mode_monitor')) ?></option>
 					<option value="enforce"<?= $sel($form['mode'], 'enforce') ?>><?= gp_e(gp_t('rules_mode_enforce')) ?></option>
 				</select>
 				<span class="gp-help"><?= gp_e(gp_t('ipl_h_mode')) ?></span>
 			<?php $gp_ctl = ob_get_clean(); ?><?= gp_field($gp_fid, gp_t('ipl_f_mode'), $gp_ctl, array('tip' => 'ipl_mode')) ?>
 			<div class="gp-field">
-				<label class="gp-check"><input class="form-check-input" type="checkbox" name="enabled" value="1"<?= !empty($form['enabled']) ? ' checked' : '' ?>><span><?= gp_e(gp_t('ipl_f_enabled')) ?></span><?= gp_tip('ipl_enabled') ?></label>
+				<label class="gp-check"><input type="checkbox" name="enabled" value="1"<?= !empty($form['enabled']) ? ' checked' : '' ?>><span><?= gp_e(gp_t('ipl_f_enabled')) ?></span><?= gp_tip('ipl_enabled') ?></label>
 			</div>
 			<?php $gp_fid = gp_fid(); ob_start(); ?>
-				<input id="<?= gp_e($gp_fid) ?>" class="gp-input form-control" type="text" name="note" maxlength="200" dir="auto" value="<?= gp_e($form['note']) ?>">
+				<input id="<?= gp_e($gp_fid) ?>" class="gp-input g-inp" type="text" name="note" maxlength="200" dir="auto" value="<?= gp_e($form['note']) ?>">
 			<?php $gp_ctl = ob_get_clean(); ?><?= gp_field($gp_fid, gp_t('ipl_f_note'), $gp_ctl, array('tip' => 'ipl_note')) ?>
 		</div>
 	</fieldset>
 	<fieldset class="gp-section">
-		<legend class="gp-label form-label"><?= gp_e(gp_t('ipl_sec_content')) ?></legend>
+		<legend class="gp-label"><?= gp_e(gp_t('ipl_sec_content')) ?></legend>
 		<p class="gp-help"><?= gp_e(gp_t('ipl_format_help')) ?></p>
 		<?php if (!empty($form['text_big'])): ?>
-		<div class="gp-note alert alert-secondary" role="status" data-ipl="big"><?= gp_e(sprintf(gp_t('ipl_big_notice'), gp_num((int)$form['text_lines']), gp_num(gp_ipl_editor_lines()))) ?>
+		<div class="gp-note" role="status" data-ipl="big"><?= gp_e(sprintf(gp_t('ipl_big_notice'), gp_num((int)$form['text_lines']), gp_num(gp_ipl_editor_lines()))) ?>
 			<a href="index.php?r=iplists&amp;export=<?= gp_u((string)$form['id']) ?>"><?= gp_e(gp_t('ipl_export')) ?></a> ·
 			<a href="index.php?r=iplists&amp;list=<?= gp_u((string)$form['id']) ?>#ipl-entries"><?= gp_e(gp_t('ipl_tab_entries')) ?></a></div>
 		<?php endif; ?>
 		<?php if ($form['id'] !== ''): $em = (string)($form['edit_mode'] ?? 'add'); ?>
 		<fieldset class="gp-field gp-radios" data-ipl="modes">
-			<legend class="gp-label form-label"><?= gp_e(gp_t('ipl_edit_mode')) ?><?= gp_tip('ipl_edit_mode') ?></legend>
+			<legend class="gp-label"><?= gp_e(gp_t('ipl_edit_mode')) ?><?= gp_tip('ipl_edit_mode') ?></legend>
 			<?php foreach (array('add', 'replace', 'remove') as $mk): ?>
-			<label class="gp-check"><input class="form-check-input" type="radio" name="edit_mode" value="<?= gp_e($mk) ?>"<?= $em === $mk ? ' checked' : '' ?>><span><strong><?= gp_e(gp_t('ipl_mode_' . $mk)) ?></strong> — <?= gp_e(gp_t('ipl_mode_' . $mk . '_h')) ?></span></label>
+			<label class="gp-check"><input type="radio" name="edit_mode" value="<?= gp_e($mk) ?>"<?= $em === $mk ? ' checked' : '' ?>><span><strong><?= gp_e(gp_t('ipl_mode_' . $mk)) ?></strong> — <?= gp_e(gp_t('ipl_mode_' . $mk . '_h')) ?></span></label>
 			<?php endforeach; ?>
 		</fieldset>
 		<?php endif; ?>
 		<?php $gp_fid = gp_fid(); ob_start(); ?>
-			<textarea id="<?= gp_e($gp_fid) ?>" class="gp-textarea gp-ltr form-control" name="text" rows="<?= $form['id'] !== '' && !empty($form['text']) ? 14 : 8 ?>" spellcheck="false" placeholder="203.0.113.0/24&#10;2001:db8::/32&#10;198.51.100.7"><?= gp_e((string)($form['text'] ?? '')) ?></textarea>
+			<textarea id="<?= gp_e($gp_fid) ?>" class="gp-textarea gp-ltr g-inp" name="text" rows="<?= $form['id'] !== '' && !empty($form['text']) ? 14 : 8 ?>" spellcheck="false" placeholder="203.0.113.0/24&#10;2001:db8::/32&#10;198.51.100.7"><?= gp_e((string)($form['text'] ?? '')) ?></textarea>
 			<?php if ($form['id'] !== ''): ?><span class="gp-help"><?= gp_e(gp_t('ipl_h_text_edit')) ?></span><?php endif; ?>
 			<span class="gp-help"><?= gp_e(gp_t('ipl_h_expires')) ?></span>
-			<?php if (isset($errors['text'])): ?><span class="gp-error invalid-feedback d-block" role="alert"><?= gp_e(gp_t('ipl_err_' . $errors['text'])) ?></span><?php endif; ?>
+			<?php if (isset($errors['text'])): ?><span class="gp-error" role="alert"><?= gp_e(gp_t('ipl_err_' . $errors['text'])) ?></span><?php endif; ?>
 		<?php $gp_ctl = ob_get_clean(); ?><?= gp_field($gp_fid, gp_t('ipl_f_text'), $gp_ctl, array('tip' => 'ipl_text')) ?>
 		<?php $gp_fid = gp_fid(); ob_start(); ?>
-			<input id="<?= gp_e($gp_fid) ?>" class="gp-input form-control" type="file" name="file" accept=".txt,.csv,.lst,.list">
+			<input id="<?= gp_e($gp_fid) ?>" class="gp-input g-inp" type="file" name="file" accept=".txt,.csv,.lst,.list">
 			<span class="gp-help"><?= $limit > 0 ? gp_e(gp_t('geo_upload_limit')) . ': ' . gp_e($mb($limit)) . '. ' : '' ?><?= gp_e(gp_t('ipl_upload_sftp')) ?></span>
-			<?php if (isset($errors['file'])): ?><span class="gp-error invalid-feedback d-block" role="alert"><?= gp_e(gp_t('ipl_up_toobig')) ?></span><?php endif; ?>
+			<?php if (isset($errors['file'])): ?><span class="gp-error" role="alert"><?= gp_e(gp_t('ipl_up_toobig')) ?></span><?php endif; ?>
 		<?php $gp_ctl = ob_get_clean(); ?><?= gp_field($gp_fid, gp_t('ipl_f_file'), $gp_ctl, array('tip' => 'ipl_file')) ?>
 		<div class="gp-field">
-			<label class="gp-check"><input class="form-check-input" type="checkbox" name="force" value="1"<?= !empty($form['force']) ? ' checked' : '' ?> data-ipl="force"><span><?= gp_e(gp_t('ipl_f_force')) ?></span><?= gp_tip('ipl_force') ?></label>
+			<label class="gp-check"><input type="checkbox" name="force" value="1"<?= !empty($form['force']) ? ' checked' : '' ?> data-ipl="force"><span><?= gp_e(gp_t('ipl_f_force')) ?></span><?= gp_tip('ipl_force') ?></label>
 			<span class="gp-help"><?= gp_e(gp_t('ipl_h_force')) ?></span>
 			<?php $gp_fid = gp_fid(); ?>
-			<?= gp_field($gp_fid, gp_t('ipl_force_confirm'), '<input id="' . gp_e($gp_fid) . '" class="gp-input form-control" type="text" name="force_confirm" value="" autocomplete="off" spellcheck="false" placeholder="' . gp_e(gp_t('ipl_f_name')) . '">',
+			<?= gp_field($gp_fid, gp_t('ipl_force_confirm'), '<input id="' . gp_e($gp_fid) . '" class="gp-input g-inp" type="text" name="force_confirm" value="" autocomplete="off" spellcheck="false" placeholder="' . gp_e(gp_t('ipl_f_name')) . '">',
 				array('class' => 'gp-ipl-force-confirm', 'error' => isset($errors['force']) ? gp_t('ipl_force_unconfirmed') : '')) ?>
 		</div>
 	</fieldset>
 	<?php if (!$can_edit): ?>
 	<div class="gp-row-head"><p class="gp-readonly-note" data-readonly-note><?= gp_e(gp_t('readonly_note')) ?></p>
-		<a class="gp-btn gp-btn-ghost btn btn-outline-secondary" href="index.php?r=iplists"><?= gp_e(gp_t('close')) ?></a></div>
+		<a class="gp-btn gp-btn-ghost" href="index.php?r=iplists"><?= gp_e(gp_t('close')) ?></a></div>
 	<?php else: ?>
 	<div class="gp-row-head g-sticky-foot">
 		<?php if ($form['id'] !== '' && !($sv && $sv['msg'] === 'ipl_preview')): ?>
-		<button class="gp-btn gp-btn-primary btn btn-primary" type="submit" name="do" value="preview" data-ipl="preview-btn"><?= gp_e(gp_t('ipl_btn_preview')) ?></button>
+		<button class="gp-btn gp-btn-primary" type="submit" name="do" value="preview" data-ipl="preview-btn"><?= gp_e(gp_t('ipl_btn_preview')) ?></button>
 		<?php else: ?>
 		<?= gp_button(gp_t($form['id'] !== '' ? 'ipl_btn_confirm' : 'save'), 'primary', array('name' => 'do', 'value' => 'save')) ?>
-		<?php if ($form['id'] !== ''): ?><button class="gp-btn gp-btn-ghost btn btn-outline-secondary" type="submit" name="do" value="preview"><?= gp_e(gp_t('ipl_btn_preview_again')) ?></button><?php endif; ?>
+		<?php if ($form['id'] !== ''): ?><button class="gp-btn gp-btn-ghost" type="submit" name="do" value="preview"><?= gp_e(gp_t('ipl_btn_preview_again')) ?></button><?php endif; ?>
 		<?php endif; ?>
-		<a class="gp-btn gp-btn-ghost btn btn-outline-secondary" href="index.php?r=iplists"><?= gp_e(gp_t('cancel')) ?></a>
+		<a class="gp-btn gp-btn-ghost" href="index.php?r=iplists"><?= gp_e(gp_t('cancel')) ?></a>
 	</div>
 	<?php endif; ?>
 	<?= gp_msg('ipl-editor') ?>
@@ -385,8 +385,8 @@ foreach ($all as $r) { $c = $r['stat']; if ($c && ((int)($c['dropped_n'] ?? 0) >
 	<div class="g-note" role="status"><?= gp_icon('clock') ?><span><?= gp_e(str_replace('%d', (string)(int)$ec['expired'], gp_t('ipl_expired_removed'))) ?></span></div>
 	<?php endif; ?>
 	<?php if ($ec && ((int)($ec['dropped_n'] ?? 0) > 0 || (int)($ec['invalid'] ?? 0) > 0)): ?>
-	<div class="gp-note alert-warning" role="status"><strong><?= gp_e(gp_t('ipl_dropped_title')) ?>:</strong>
-		<?php foreach ((array)($ec['dropped'] ?? array()) as $why => $n): if ((int)$n > 0): ?><span class="gp-badge gp-badge-warn badge"><?= gp_e(gp_t('ipl_why_' . $why)) ?>: <?= gp_e(gp_num((int)$n)) ?></span> <?php endif; endforeach; ?>
+	<div class="gp-note" role="status"><strong><?= gp_e(gp_t('ipl_dropped_title')) ?>:</strong>
+		<?php foreach ((array)($ec['dropped'] ?? array()) as $why => $n): if ((int)$n > 0): ?><span class="gp-badge gp-badge-warn"><?= gp_e(gp_t('ipl_why_' . $why)) ?>: <?= gp_e(gp_num((int)$n)) ?></span> <?php endif; endforeach; ?>
 		<span class="gp-mono gp-ltr"><?php foreach ((array)($ec['dropped_samples'] ?? array()) as $sm): ?><br><?= gp_e((string)$sm[0]) ?> (<?= gp_e((string)$sm[1]) ?>)<?php endforeach; ?>
 		<?php foreach ((array)($ec['invalid_samples'] ?? array()) as $sm): ?><br><?= gp_e(gp_t('ipl_c_line') . ' ' . (string)$sm[0] . ': ' . (string)$sm[1]) ?><?php endforeach; ?></span></div>
 	<?php endif; ?>

@@ -5,13 +5,13 @@
 $windows = isset($windows) && is_array($windows) ? $windows : gp_export_windows();
 ?>
 <div class="g-stack">
-<section class="g-card g-sec g-narrow" id="export-file" data-export="card">
+<section class="g-card g-sec g-narrow" id="export-file" data-export="g-card g-sec">
 	<div class="g-ch"><h1><?= gp_e(gp_t('exp_title')) ?></h1><span class="g-mut"><?= gp_e(gp_t('exp_sub')) ?></span></div>
 	<div class="g-body">
 	<form method="post" action="index.php?r=export" class="gp-form" data-no-lock data-export="form">
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 		<fieldset class="gp-choices gp-choices-2" data-export="window">
-			<legend class="gp-label form-label"><?= gp_e(gp_t('exp_window')) ?></legend>
+			<legend class="gp-label"><?= gp_e(gp_t('exp_window')) ?></legend>
 			<?php foreach ($windows as $w): ?>
 			<label class="gp-choice"><input type="radio" name="window" value="<?= gp_e($w) ?>"<?= $w === '24h' ? ' checked' : '' ?>>
 				<span class="gp-choice-t"><?= gp_e(gp_t('exp_window_' . $w)) ?></span><span class="gp-choice-s"><?= gp_e(gp_t('exp_window_' . $w . '_sub')) ?></span></label>
@@ -19,7 +19,7 @@ $windows = isset($windows) && is_array($windows) ? $windows : gp_export_windows(
 		</fieldset>
 		<div class="gp-field">
 			<input type="hidden" name="mask" value="0">
-			<label class="gp-check"><input type="checkbox" name="mask" value="1" checked class="form-check-input" data-export="mask"><span><?= gp_e(gp_t('exp_mask')) ?></span></label>
+			<label class="gp-check"><input type="checkbox" name="mask" value="1" checked data-export="mask"><span><?= gp_e(gp_t('exp_mask')) ?></span></label>
 			<span class="gp-help"><?= gp_e(gp_t('exp_mask_help')) ?></span>
 		</div>
 		<?= gp_button(gp_t('exp_button'), 'primary', array('attrs' => array('data-export' => 'submit'))) ?>

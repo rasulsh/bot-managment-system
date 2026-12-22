@@ -47,26 +47,26 @@ $list_q = gp_filter_qs($f); ?>
 <div class="g-stack g-lv">
 <?php
 // The filter bar (Round 8 P3): the time range and the fields most used are quick; the rest, the class toggles and the two refresh
-// settings are under "More filters" (a drawer on a phone). The page's script reads the form, draws the chips and polls.
+// settings are under "More filters". The page's script reads the form, draws the chips and polls.
 ob_start(); ?>
 		<fieldset class="gp-field gp-fieldset" data-fbar-key="mode">
-			<legend class="gp-label form-label"><?= gp_e(gp_t('live_mode')) ?><?= gp_tip('live_mode') ?></legend>
+			<legend class="gp-label"><?= gp_e(gp_t('live_mode')) ?><?= gp_tip('live_mode') ?></legend>
 			<div class="gp-live-radios">
-			<label class="gp-check"><input class="form-check-input" type="radio" name="mode" value="live" <?= $mode === 'live' ? 'checked' : '' ?>> <?= gp_e(gp_t('live_mode_live')) ?></label>
-			<label class="gp-check"><input class="form-check-input" type="radio" name="mode" value="window" <?= $mode === 'window' ? 'checked' : '' ?>> <?= gp_e(gp_t('live_mode_window')) ?></label>
+			<label class="gp-check"><input type="radio" name="mode" value="live" <?= $mode === 'live' ? 'checked' : '' ?>> <?= gp_e(gp_t('live_mode_live')) ?></label>
+			<label class="gp-check"><input type="radio" name="mode" value="window" <?= $mode === 'window' ? 'checked' : '' ?>> <?= gp_e(gp_t('live_mode_window')) ?></label>
 			</div>
 		</fieldset>
 		<div class="gp-field" data-live-when="live">
-			<label class="gp-label form-label" for="live-minutes"><?= gp_e(gp_t('live_last')) ?><?= gp_tip('live_last') ?></label>
-			<select class="gp-input form-select" id="live-minutes" name="minutes">
+			<label class="gp-label" for="live-minutes"><?= gp_e(gp_t('live_last')) ?><?= gp_tip('live_last') ?></label>
+			<select class="gp-input g-inp" id="live-minutes" name="minutes">
 				<?php foreach (array(1, 5, 15, 60) as $m): ?><option value="<?= $m ?>" <?= $m === $minutes ? 'selected' : '' ?>><?= gp_e(gp_plural($m, 'minute')) ?></option><?php endforeach; ?>
 			</select>
 		</div>
 		<div class="gp-field" data-live-when="window" hidden>
-			<label class="gp-label form-label" for="live-start"><?= gp_e(gp_t('live_start')) ?><?= gp_tip('live_window') ?></label>
-			<input class="gp-input gp-ltr form-control" type="datetime-local" id="live-start" name="start" value="<?= gp_e(!empty($req['start']) ? date('Y-m-d\TH:i', (int)$req['start']) : '') ?>">
-			<label class="gp-label form-label" for="live-end"><?= gp_e(gp_t('live_end')) ?></label>
-			<input class="gp-input gp-ltr form-control" type="datetime-local" id="live-end" name="end" value="<?= gp_e(!empty($req['end']) ? date('Y-m-d\TH:i', (int)$req['end']) : '') ?>">
+			<label class="gp-label" for="live-start"><?= gp_e(gp_t('live_start')) ?><?= gp_tip('live_window') ?></label>
+			<input class="gp-input gp-ltr g-inp" type="datetime-local" id="live-start" name="start" value="<?= gp_e(!empty($req['start']) ? date('Y-m-d\TH:i', (int)$req['start']) : '') ?>">
+			<label class="gp-label" for="live-end"><?= gp_e(gp_t('live_end')) ?></label>
+			<input class="gp-input gp-ltr g-inp" type="datetime-local" id="live-end" name="end" value="<?= gp_e(!empty($req['end']) ? date('Y-m-d\TH:i', (int)$req['end']) : '') ?>">
 			<span class="gp-help"><?= gp_e(gp_t('live_tz')) ?>: <span class="gp-mono gp-ltr"><?= gp_e($tz) ?></span></span>
 			<span class="gp-help" data-live="gz-note"><?= gp_e(gp_t('live_gz_note')) ?> <a href="index.php?r=logs"><?= gp_e(gp_t('logs_title')) ?></a></span>
 		</div>
@@ -83,7 +83,7 @@ $more_h .= gp_log_range_fields_html($f, 'lf');
 if ($show) { $more_n++; }
 ob_start(); ?>
 		<fieldset class="gp-field gp-fieldset" data-fbar-key="show">
-			<legend class="gp-label form-label"><?= gp_e(gp_t('live_show')) ?><?= gp_tip('live_show') ?></legend>
+			<legend class="gp-label"><?= gp_e(gp_t('live_show')) ?><?= gp_tip('live_show') ?></legend>
 			<div class="gp-live-toggles">
 				<?php foreach (gp_live_classes() as $c): ?>
 				<label class="gp-check gp-live-toggle"><input type="checkbox" data-live-show="<?= gp_e($c) ?>" <?= in_array($c, $show, true) ? 'checked' : '' ?>> <span class="gp-live-dot gp-lc-<?= gp_e($c) ?>" aria-hidden="true"></span><?= gp_e(gp_t('live_cls_' . $c)) ?></label>
@@ -147,7 +147,7 @@ $n_active = count(array_intersect(array_keys($f), array_merge(array_keys($flt), 
 	<div class="gp-live-ctl-panel" id="live-ctl-panel">
 <?php
 echo gp_fbar_html(array('route' => 'live', 'id' => 'live-form', 'form_attr' => 'autocomplete="off"', 'hidden' => $mctx_l['select'] ? array('x' => $hide_l ? '1' : '0') : array(),
-	'hidden_ids' => array('x' => 'live-x'), 'quick' => $quick_h, 'more' => $more_h, 'more_open' => $more_n > 0, 'more_n' => $more_n, 'n' => $n_active, 'drawer' => false,
+	'hidden_ids' => array('x' => 'live-x'), 'quick' => $quick_h, 'more' => $more_h, 'more_open' => $more_n > 0, 'more_n' => $more_n, 'plain' => true,
 	'chips_html' => '', 'clear' => 'index.php?r=live', 'clear_label' => gp_t('flt_clear_filters'), 'apply' => gp_t('live_apply'), 'apply_id' => 'live-apply'));
 echo gp_sf_panel_html($user ?? '', $role ?? '', 'live', http_build_query(gp_filter_qs($f)));
 ?>
@@ -342,13 +342,13 @@ echo gp_sf_panel_html($user ?? '', $role ?? '', 'live', http_build_query(gp_filt
 			li2.appendChild(x2); box.appendChild(li2); n++;
 		}
 		if (n) {
-			var all = el('li', 'gp-chip-clear'), b = el('button', 'gp-btn btn gp-btn-ghost btn-outline-secondary gp-btn-sm btn-sm', L.flt_clear_all); b.type = 'button'; b.setAttribute('data-fbar-clear', '1');
+			var all = el('li', 'gp-chip-clear'), b = el('button', 'gp-btn gp-btn-ghost gp-btn-sm', L.flt_clear_all); b.type = 'button'; b.setAttribute('data-fbar-clear', '1');
 			b.addEventListener('click', function () { clears.forEach(function (f) { f(); }); restart(); });
 			all.appendChild(b); box.appendChild(all);
 		}
 		box.hidden = n === 0;
 		var cnt = $('live-fn');
-		if (cnt) { cnt.textContent = String(n); cnt.className = 'gp-badge badge ' + (n ? 'gp-badge-info' : 'gp-badge-off'); }
+		if (cnt) { cnt.textContent = String(n); cnt.className = 'gp-badge ' + (n ? 'gp-badge-info' : 'gp-badge-off'); }
 	}
 	function keep() { return parseInt($('live-keep').value, 10) || 200; }
 	function interval() { return parseInt($('live-interval').value, 10) || 0; }
@@ -424,7 +424,7 @@ echo gp_sf_panel_html($user ?? '', $role ?? '', 'live', http_build_query(gp_filt
 	// ---- the rows
 	function badgeFor(code) {
 		var i = st.reasons[code] || { name: code, label: code, explain: '', class: 'gp-badge-off', monitor: 0, href: '' };
-		var b = el('span', 'gp-badge badge gp-reason ' + String(i['class']).replace(/[^a-z-]/g, ''));
+		var b = el('span', 'gp-badge gp-reason ' + String(i['class']).replace(/[^a-z-]/g, ''));
 		b.title = i.explain || '';
 		if (i.href && sameSite(i.href)) { var a = el('a', 'gp-reason-link', i.name); a.href = i.href; a.addEventListener('click', function (ev) { ev.stopPropagation(); }); b.appendChild(a); } else { b.appendChild(document.createTextNode(i.name)); }
 		if (i.monitor) { b.appendChild(document.createTextNode(' ')); b.appendChild(el('span', 'gp-reason-mon', L.rsn_monitor_word)); }
@@ -433,7 +433,7 @@ echo gp_sf_panel_html($user ?? '', $role ?? '', 'live', http_build_query(gp_filt
 	}
 	function fillStatus(r) {
 		var c = r._el.querySelector('.gp-live-st'); c.textContent = '';
-		if (r.st !== undefined && r.st !== null) { c.appendChild(el('span', 'gp-badge badge ' + (r.st >= 500 ? 'gp-badge-bad' : r.st >= 400 ? 'gp-badge-warn' : r.st >= 300 ? 'gp-badge-info' : 'gp-badge-on'), r.st)); } else { c.textContent = '—'; }
+		if (r.st !== undefined && r.st !== null) { c.appendChild(el('span', 'gp-badge ' + (r.st >= 500 ? 'gp-badge-bad' : r.st >= 400 ? 'gp-badge-warn' : r.st >= 300 ? 'gp-badge-info' : 'gp-badge-on'), r.st)); } else { c.textContent = '—'; }
 	}
 	function clsWord(c) { return L['live_cls_' + c] || c; }
 	function makeRow(r, fresh) {
@@ -443,13 +443,13 @@ echo gp_sf_panel_html($user ?? '', $role ?? '', 'live', http_build_query(gp_filt
 		var ob = el('button', 'gp-live-open gp-live-time gp-ltr', hhmmss(r.ts));
 		e.appendChild(ob);
 		var act = el('span', 'gp-live-act');
-		var ab = el('span', 'gp-badge badge gp-live-b-' + r.cls);
+		var ab = el('span', 'gp-badge gp-live-b-' + r.cls);
 		ab.appendChild(document.createTextNode(clsWord(r.cls) + ' ')); ab.appendChild(el('code', 'gp-reason-code', r.act));
-		act.appendChild(ab); if (r.w) { act.appendChild(el('span', 'gp-badge badge gp-badge-info', L.live_watched)); }
+		act.appendChild(ab); if (r.w) { act.appendChild(el('span', 'gp-badge gp-badge-info', L.live_watched)); }
 		e.appendChild(act);
 		var req = el('span', 'gp-live-req gp-ltr'); req.appendChild(el('span', 'gp-log-method', r.m || '')); req.appendChild(document.createTextNode(' ')); var pv = urlShow(r.p || ''), pe = el('span', 'gp-live-path', pv); if (pv !== (r.p || '')) { pe.title = r.p; } req.appendChild(pe); e.appendChild(req);
 		e.appendChild(rqNode(r));
-		var ip = el('span', 'gp-live-ip gp-ltr', r.ip || ''); if (r.cc) { ip.appendChild(document.createTextNode(' ')); ip.appendChild(ccNode(r.cc, 'gp-badge badge gp-badge-off')); } e.appendChild(ip);
+		var ip = el('span', 'gp-live-ip gp-ltr', r.ip || ''); if (r.cc) { ip.appendChild(document.createTextNode(' ')); ip.appendChild(ccNode(r.cc, 'gp-badge gp-badge-off')); } e.appendChild(ip);
 		var dv = el('span', 'gp-live-dev gp-mono gp-ltr', r.dev ? String(r.dev).slice(0, 10) + (String(r.dev).length > 10 ? '…' : '') : '—');
 		if (r.dev) { dv.title = String(r.dev); }        // TB-8: the full device id on hover (and in the drawer)
 		e.appendChild(dv);
@@ -520,7 +520,7 @@ echo gp_sf_panel_html($user ?? '', $role ?? '', 'live', http_build_query(gp_filt
 		defs.forEach(function (d) {
 			var m = {}; st.rows.forEach(function (r) { var v = r[d[2]]; if (v !== undefined && v !== null && v !== '') { m[v] = (m[v] || 0) + 1; } });
 			var arr = Object.keys(m).map(function (k) { return [k, m[k]]; }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 5);
-			var sec = el('div', 'gp-live-top-sec'); sec.appendChild(el('div', 'gp-label form-label', L[d[1]]));
+			var sec = el('div', 'gp-live-top-sec'); sec.appendChild(el('div', 'gp-label', L[d[1]]));
 			arr.forEach(function (x) {
 				var b = el('button', 'gp-live-top-i', ''); b.type = 'button';
 				b.appendChild(d[0] === 'cc' ? ccNode(x[0], 'gp-live-top-v gp-mono gp-ltr') : el('span', 'gp-live-top-v gp-mono gp-ltr', String(x[0]).slice(0, 60))); b.appendChild(el('span', 'gp-live-top-n', x[1]));
@@ -558,37 +558,37 @@ echo gp_sf_panel_html($user ?? '', $role ?? '', 'live', http_build_query(gp_filt
 		var f = el('form', 'gp-quick gp-label-form'); f.method = 'post'; f.action = 'index.php?r=identity'; f.setAttribute('data-label-form', identity);
 		[['csrf', cfg.csrf], ['identity', identity], ['back', backUrl()]].forEach(function (p) { var i = document.createElement('input'); i.type = 'hidden'; i.name = p[0]; i.value = p[1]; f.appendChild(i); });
 		var w = el('span', 'gp-quick-who gp-ltr'); w.appendChild(el('b', '', who + ' ')); w.appendChild(el('span', 'gp-mono', identity)); f.appendChild(w); f.appendChild(document.createTextNode(' '));
-		f.appendChild(el('span', 'gp-badge badge ' + (cur === 1 ? 'gp-badge-bad' : cur === 0 ? 'gp-badge-on' : 'gp-badge-off'), cur === 1 ? T.bot : cur === 0 ? T.human : T.none)); f.appendChild(document.createTextNode(' '));
-		[[1, 'bot', T.btnBot], [0, 'human', T.btnHuman]].forEach(function (x) { if (cur !== x[0]) { var b = el('button', 'gp-btn btn gp-btn-ghost btn-outline-secondary gp-btn-sm btn-sm', x[2]); b.type = 'submit'; b.name = 'label'; b.value = x[1]; f.appendChild(b); f.appendChild(document.createTextNode(' ')); } });
-		if (cur === 0 || cur === 1) { var c = el('button', 'gp-btn btn gp-btn-ghost btn-outline-secondary gp-btn-sm btn-sm', T.btnClear); c.type = 'submit'; c.name = 'label'; c.value = 'clear'; f.appendChild(c); }
+		f.appendChild(el('span', 'gp-badge ' + (cur === 1 ? 'gp-badge-bad' : cur === 0 ? 'gp-badge-on' : 'gp-badge-off'), cur === 1 ? T.bot : cur === 0 ? T.human : T.none)); f.appendChild(document.createTextNode(' '));
+		[[1, 'bot', T.btnBot], [0, 'human', T.btnHuman]].forEach(function (x) { if (cur !== x[0]) { var b = el('button', 'gp-btn gp-btn-ghost gp-btn-sm', x[2]); b.type = 'submit'; b.name = 'label'; b.value = x[1]; f.appendChild(b); f.appendChild(document.createTextNode(' ')); } });
+		if (cur === 0 || cur === 1) { var c = el('button', 'gp-btn gp-btn-ghost gp-btn-sm', T.btnClear); c.type = 'submit'; c.name = 'label'; c.value = 'clear'; f.appendChild(c); }
 		return f;
 	}
 	function quickForm(identity, who) {
 		var f = el('form', 'gp-quick'); f.method = 'post'; f.action = 'index.php?r=overrides';
 		[['csrf', cfg.csrf], ['identity', identity], ['from', 'quick'], ['back', backUrl()]].forEach(function (p) { var i = document.createElement('input'); i.type = 'hidden'; i.name = p[0]; i.value = p[1]; f.appendChild(i); });
 		var w = el('span', 'gp-quick-who gp-ltr'); w.appendChild(el('b', '', who + ' ')); w.appendChild(el('span', 'gp-mono', identity)); f.appendChild(w);
-		cfg.quick.forEach(function (q) { var b = el('button', 'gp-btn btn gp-btn-ghost btn-outline-secondary gp-btn-sm btn-sm', q.label); b.type = 'submit'; b.name = 'quick'; b.value = q.key; f.appendChild(b); });
-		var c = el('a', 'gp-btn btn gp-btn-ghost btn-outline-secondary gp-btn-sm btn-sm', cfg.quickWho.custom); c.href = 'index.php?r=overrides&new=' + encodeURIComponent(identity) + '#override-add'; f.appendChild(c);
+		cfg.quick.forEach(function (q) { var b = el('button', 'gp-btn gp-btn-ghost gp-btn-sm', q.label); b.type = 'submit'; b.name = 'quick'; b.value = q.key; f.appendChild(b); });
+		var c = el('a', 'gp-btn gp-btn-ghost gp-btn-sm', cfg.quickWho.custom); c.href = 'index.php?r=overrides&new=' + encodeURIComponent(identity) + '#override-add'; f.appendChild(c);
 		return f;
 	}
 	function openDrawer(r) {
 		st.selected = r; var body = $('live-drawer-body'); body.textContent = '';
-		var head = el('div', 'gp-live-d-head'); head.appendChild(el('span', 'gp-badge badge gp-live-b-' + r.cls, clsWord(r.cls))); head.appendChild(el('code', 'gp-reason-code', r.act)); body.appendChild(head);
+		var head = el('div', 'gp-live-d-head'); head.appendChild(el('span', 'gp-badge gp-live-b-' + r.cls, clsWord(r.cls))); head.appendChild(el('code', 'gp-reason-code', r.act)); body.appendChild(head);
 		if ((r.rs || []).length) { var rs = el('div', 'gp-live-d-rs'); r.rs.forEach(function (c) { if (typeof c === 'string') { rs.appendChild(badgeFor(c)); } }); body.appendChild(rs); }
 		var ids = el('div', 'gp-live-d-links');
 		[[r.dev, 'dev'], [r.ip, 'ip']].forEach(function (x) {
 			if (!x[0]) { return; }
-			var a = el('a', 'gp-btn btn gp-btn-ghost btn-outline-secondary gp-btn-sm btn-sm', L.live_identity + ': ' + String(x[0]).slice(0, 24)); a.href = 'index.php?r=identity&id=' + encodeURIComponent(x[0]); ids.appendChild(a);
-			var w = st.watch.indexOf(x[0]) >= 0, b = el('button', 'gp-btn btn gp-btn-ghost btn-outline-secondary gp-btn-sm btn-sm', (w ? L.live_unwatch : L.live_watch_add) + ' ' + String(x[0]).slice(0, 16)); b.type = 'button';
+			var a = el('a', 'gp-btn gp-btn-ghost gp-btn-sm', L.live_identity + ': ' + String(x[0]).slice(0, 24)); a.href = 'index.php?r=identity&id=' + encodeURIComponent(x[0]); ids.appendChild(a);
+			var w = st.watch.indexOf(x[0]) >= 0, b = el('button', 'gp-btn gp-btn-ghost gp-btn-sm', (w ? L.live_unwatch : L.live_watch_add) + ' ' + String(x[0]).slice(0, 16)); b.type = 'button';
 			b.addEventListener('click', function () { if (w) { st.watch = st.watch.filter(function (y) { return y !== x[0]; }); } else if (st.watch.length < 20) { st.watch.push(x[0]); } saveWatch(); renderWatch(); markWatched(); openDrawer(r); });
 			ids.appendChild(b);
 		});
-		var lg = el('a', 'gp-btn btn gp-btn-ghost btn-outline-secondary gp-btn-sm btn-sm', L.live_open_logs); lg.href = 'index.php?r=logs' + (r.ip ? '&ip=' + encodeURIComponent(r.ip) : ''); ids.appendChild(lg);
+		var lg = el('a', 'gp-btn gp-btn-ghost gp-btn-sm', L.live_open_logs); lg.href = 'index.php?r=logs' + (r.ip ? '&ip=' + encodeURIComponent(r.ip) : ''); ids.appendChild(lg);
 		body.appendChild(ids);
 		if (cfg.canUa && r.ua) {
 			body.appendChild(el('h3', 'gp-log-sec-title', cfg.uaText.title));
 			var uaw = el('div', 'gp-quick-list gp-ua-actions'); uaw.setAttribute('data-ua-actions', '1');
-			['block', 'challenge'].forEach(function (k) { var a = el('a', 'gp-btn btn gp-btn-ghost btn-outline-secondary gp-btn-sm btn-sm', cfg.uaText[k]); a.href = 'index.php?r=rules&new=1&uaft=' + encodeURIComponent(String(r.ua).slice(0, 300)) + '&uact=' + k; a.setAttribute('data-ua-action', k); uaw.appendChild(a); uaw.appendChild(document.createTextNode(' ')); });
+			['block', 'challenge'].forEach(function (k) { var a = el('a', 'gp-btn gp-btn-ghost gp-btn-sm', cfg.uaText[k]); a.href = 'index.php?r=rules&new=1&uaft=' + encodeURIComponent(String(r.ua).slice(0, 300)) + '&uact=' + k; a.setAttribute('data-ua-action', k); uaw.appendChild(a); uaw.appendChild(document.createTextNode(' ')); });
 			body.appendChild(uaw);
 		}
 		if (cfg.canLabel) { body.appendChild(el('h3', 'gp-log-sec-title', cfg.labelText.title)); if (r.ip) { body.appendChild(labelForm(r.ip, cfg.quickWho.ip)); } if (r.dev) { body.appendChild(labelForm(r.dev, cfg.quickWho.dev)); } var how = el('details', 'g-more'); how.appendChild(el('summary', '', L.live_label_how)); how.appendChild(el('p', 'gp-help', cfg.labelText.tip)); body.appendChild(how); }

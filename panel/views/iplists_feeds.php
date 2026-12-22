@@ -10,13 +10,13 @@ $fe_can = gp_acl_allows($role ?? 'admin', 'iplists', 'POST');
 		<h2 id="ipl-feeds-h"><?= gp_e(gp_t('ipl_part_feeds')) ?></h2><?= gp_tip('feed_about') ?>
 		<?php if ($fe_can): ?>
 		<div class="g-r">
-			<details class="dropdown gp-rowmenu g-addmenu" data-gp-dropdown data-feed-add><summary class="g-btn g-s" aria-label="<?= gp_e(gp_t('feed_add_btn')) ?>"><?= gp_icon('plus') ?><?= gp_e(gp_t('feed_add_btn')) ?></summary>
-				<ul class="dropdown-menu">
+			<details class="gp-rowmenu g-addmenu" data-gp-dropdown data-feed-add><summary class="g-btn g-s" aria-label="<?= gp_e(gp_t('feed_add_btn')) ?>"><?= gp_icon('plus') ?><?= gp_e(gp_t('feed_add_btn')) ?></summary>
+				<ul class="gp-rowmenu-list">
 					<?php foreach (gp_feed_presets() as $pk => $pr): ?>
-					<li><a class="dropdown-item" href="index.php?r=iplists&amp;new_feed=1&amp;preset=<?= gp_u($pk) ?>#ipl-feeds"><?= gp_e($pr['name']) ?> <span class="g-mut">(<?= gp_e(gp_t('feed_dest_' . $pr['dest'] . '_short')) ?>)</span></a></li>
+					<li><a class="gp-menu-item" href="index.php?r=iplists&amp;new_feed=1&amp;preset=<?= gp_u($pk) ?>#ipl-feeds"><?= gp_e($pr['name']) ?> <span class="g-mut">(<?= gp_e(gp_t('feed_dest_' . $pr['dest'] . '_short')) ?>)</span></a></li>
 					<?php endforeach; ?>
-					<li><hr class="dropdown-divider"></li>
-					<li><a class="dropdown-item" href="index.php?r=iplists&amp;new_feed=1#ipl-feeds"><?= gp_e(gp_t('feed_add_custom')) ?></a></li>
+					<li><hr></li>
+					<li><a class="gp-menu-item" href="index.php?r=iplists&amp;new_feed=1#ipl-feeds"><?= gp_e(gp_t('feed_add_custom')) ?></a></li>
 				</ul>
 			</details>
 		</div>
@@ -80,10 +80,10 @@ $fe_can = gp_acl_allows($role ?? 'admin', 'iplists', 'POST');
 					<form method="post" action="index.php?r=iplists" enctype="multipart/form-data" class="gp-form">
 						<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>"><input type="hidden" name="id" value="<?= gp_e($f['id']) ?>">
 						<p class="gp-help"><?= gp_e(sprintf(gp_t('feed_manual_help'), $f['url'])) ?></p>
-						<?php $gp_fid = gp_fid(); ?><label class="gp-label form-label" for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('feed_manual_text')) ?></label>
-						<textarea id="<?= gp_e($gp_fid) ?>" class="gp-input gp-mono gp-ltr form-control" name="text" rows="5" spellcheck="false"></textarea>
-						<?php $gp_fid = gp_fid(); ?><label class="gp-label form-label" for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('feed_manual_file')) ?></label>
-						<input id="<?= gp_e($gp_fid) ?>" class="gp-input form-control" type="file" name="file" accept=".json,.txt">
+						<?php $gp_fid = gp_fid(); ?><label class="gp-label" for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('feed_manual_text')) ?></label>
+						<textarea id="<?= gp_e($gp_fid) ?>" class="gp-input gp-mono gp-ltr g-inp" name="text" rows="5" spellcheck="false"></textarea>
+						<?php $gp_fid = gp_fid(); ?><label class="gp-label" for="<?= gp_e($gp_fid) ?>"><?= gp_e(gp_t('feed_manual_file')) ?></label>
+						<input id="<?= gp_e($gp_fid) ?>" class="gp-input g-inp" type="file" name="file" accept=".json,.txt">
 						<button class="g-btn g-s" type="submit" name="do" value="feed_manual"><?= gp_e(gp_t('feed_manual_submit')) ?></button>
 					</form>
 				</details>

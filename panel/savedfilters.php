@@ -171,8 +171,8 @@ function gp_sf_panel_html($user, $role, $page, $query) {
 			. '<input type="hidden" name="op" value="' . gp_e($op) . '"><input type="hidden" name="page" value="' . gp_e($page) . '">'
 			. '<input type="hidden" name="q" value="' . gp_e($q) . '" data-sf-q>';
 	};
-	$h = '<details class="gp-card gp-sf card card-body" id="sf-' . gp_e($page) . '" data-sf><summary class="gp-sf-sum">' . gp_e(gp_t('sf_title'))
-		. ' <span class="gp-badge gp-badge-off badge" data-sf="n">' . gp_e(gp_num(count($items))) . '</span></summary>'
+	$h = '<details class="gp-card gp-sf g-card g-pad" id="sf-' . gp_e($page) . '" data-sf><summary class="gp-sf-sum">' . gp_e(gp_t('sf_title'))
+		. ' <span class="gp-badge gp-badge-off" data-sf="n">' . gp_e(gp_num(count($items))) . '</span></summary>'
 		// The help is a line inside the panel, not a tip button in the summary: a button inside <summary> is a control inside a control (axe nested-interactive, P5).
 		. '<p class="gp-help gp-sf-help" data-sf="help">' . gp_e(gp_t('tip_sf')) . '</p>';
 	if ($items) {
@@ -184,11 +184,11 @@ function gp_sf_panel_html($user, $role, $page, $query) {
 				. '<form method="post" action="index.php?r=account" class="gp-sf-rename" data-sf-form data-allow>' . $base('rename')
 				. '<input type="hidden" name="id" value="' . gp_e($it['id']) . '">'
 				. '<label class="sr-only" for="' . gp_e($fid) . '">' . gp_e(gp_t('sf_new_name')) . '</label>'
-				. '<input class="gp-input form-control" type="text" id="' . gp_e($fid) . '" name="name" value="' . gp_e($it['name']) . '" maxlength="' . GP_SF_MAX_NAME . '" required dir="auto">'
-				. '<button class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" type="submit">' . gp_e(gp_t('sf_rename')) . '</button></form>'
+				. '<input class="gp-input g-inp" type="text" id="' . gp_e($fid) . '" name="name" value="' . gp_e($it['name']) . '" maxlength="' . GP_SF_MAX_NAME . '" required dir="auto">'
+				. '<button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit">' . gp_e(gp_t('sf_rename')) . '</button></form>'
 				. '<form method="post" action="index.php?r=account" class="gp-sf-del" data-sf-form data-allow>' . $base('delete')
 				. '<input type="hidden" name="id" value="' . gp_e($it['id']) . '">'
-				. '<button class="gp-btn gp-btn-ghost gp-btn-sm gp-text-bad btn btn-outline-secondary btn-sm" type="submit" aria-label="' . gp_e(gp_t('sf_delete') . ': ' . $it['name']) . '">' . gp_e(gp_t('sf_delete')) . '</button></form>'
+				. '<button class="gp-btn gp-btn-ghost gp-btn-sm gp-text-bad" type="submit" aria-label="' . gp_e(gp_t('sf_delete') . ': ' . $it['name']) . '">' . gp_e(gp_t('sf_delete')) . '</button></form>'
 				. '</li>';
 		}
 		$h .= '</ul>';
@@ -196,9 +196,9 @@ function gp_sf_panel_html($user, $role, $page, $query) {
 		$h .= '<p class="gp-help" data-sf="empty">' . gp_e(gp_t('sf_none')) . '</p>';
 	}
 	$h .= '<form method="post" action="index.php?r=account" class="gp-sf-save" data-sf-form data-allow>' . $base('save')
-		. '<label class="gp-label form-label" for="sf-name-' . gp_e($page) . '">' . gp_e(gp_t('sf_name')) . '</label>'
-		. '<div class="gp-sf-save-row"><input class="gp-input form-control" type="text" id="sf-name-' . gp_e($page) . '" name="name" maxlength="' . GP_SF_MAX_NAME . '" required dir="auto">'
-		. '<button class="gp-btn gp-btn-primary gp-btn-sm btn btn-primary btn-sm" type="submit">' . gp_e(gp_t('sf_save')) . '</button></div>'
+		. '<label class="gp-label" for="sf-name-' . gp_e($page) . '">' . gp_e(gp_t('sf_name')) . '</label>'
+		. '<div class="gp-sf-save-row"><input class="gp-input g-inp" type="text" id="sf-name-' . gp_e($page) . '" name="name" maxlength="' . GP_SF_MAX_NAME . '" required dir="auto">'
+		. '<button class="gp-btn gp-btn-primary gp-btn-sm" type="submit">' . gp_e(gp_t('sf_save')) . '</button></div>'
 		. '<p class="gp-help">' . gp_e(gp_t('sf_save_help')) . '</p></form></details>';
 	return $h;
 }

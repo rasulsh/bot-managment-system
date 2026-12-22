@@ -141,7 +141,7 @@ $rules = gp_overlay_whitelist();
 				msg += ' (' + lineText + ' ' + (before.split('\n').length) + ')';
 			}
 			status.textContent = badText + ': ' + msg;
-			status.className = 'gp-help gp-error invalid-feedback d-block';
+			status.className = 'gp-help gp-error';
 		}
 	};
 	var sync = function () { out.parentNode.scrollTop = input.scrollTop; out.parentNode.scrollLeft = input.scrollLeft; };

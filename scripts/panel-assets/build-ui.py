@@ -3,7 +3,7 @@
 
   build-ui.py <repository root> <npm directory> <output directory: panel/assets or a temporary copy> <icons.php path>
 
-panel.css  Tailwind CSS v4 (dev only) compiles panel/assets/panel.src.css; utility classes are taken from the converted views only.
+panel.css  Tailwind CSS v4 (dev only) compiles panel/assets/panel.src.css; utility classes are taken from the files in SOURCES only.
 fonts      Outfit (variable, Latin and Latin Extended) with its OFL licence.
 icons.php  the inner SVG of the Lucide icons the panel names, so that pages print them inline (gp_icon()), with Lucide's licence.
 """
@@ -15,14 +15,17 @@ ROOT, NPM, OUT, ICONS = sys.argv[1:5]
 NAMES = """activity arrow-up-right ban bell bot brain check chevron-down chevron-left chevron-right circle-alert clock download
 ellipsis fingerprint globe heart-pulse inbox info layers layout-dashboard list-filter log-out menu monitor moon pause play
 puzzle search settings shield shield-check sliders-horizontal sun timer toggle-right triangle-alert user user-check users x
-database history plus refresh-cw rss server trash-2 upload arrow-left file-text""".split()
+database history plus refresh-cw rss server trash-2 upload arrow-left file-text arrow-up arrow-down
+octagon-alert circle-check""".split()
 
 # The pages (and the parts they use) whose class names Tailwind reads.
 SOURCES = ['panel/views/layout.php', 'panel/views/overview.php', 'panel/views/traffic.php', 'panel/views/traffic_drawer.php', 'panel/views/cases.php', 'panel/views/pages_note.php', 'panel/views/identity.php', 'panel/views/rules.php', 'panel/views/iplists.php', 'panel/views/iplists_feeds.php', 'panel/views/iplists_feed_edit.php', 'panel/views/iplists_never.php', 'panel/views/overrides.php',
            'panel/views/jobs.php', 'panel/views/geo.php', 'panel/views/update.php', 'panel/views/audit.php', 'panel/views/export.php', 'panel/shell.php',
            'panel/views/settings.php', 'panel/views/config_file.php',
            'panel/views/users.php', 'panel/views/account.php',
-           'panel/views/login.php', 'panel/views/theme_switch.php']
+           'panel/views/login.php', 'panel/views/theme_switch.php',
+           'panel/views/dashboard.php', 'panel/views/demo.php', 'panel/views/models.php', 'panel/views/replay.php', 'panel/views/labels.php',
+           'panel/views/error_page.php', 'panel/dash.php', 'panel/data.php', 'panel/ui.php']
 
 
 def strip_banner(css, notice):
@@ -35,11 +38,9 @@ with open(entry, 'w', encoding='utf-8') as f:
     f.write('@layer theme, base, components, utilities;\n')
     f.write('@import "tailwindcss/theme.css" layer(theme);\n')
     f.write('@import "tailwindcss/utilities.css" layer(utilities) source(none);\n')
-    f.write('@custom-variant dark (&:is([data-bs-theme="dark"] *));\n')
+    f.write('@custom-variant dark (&:is([data-mode="dark"] *));\n')
     for s in SOURCES:
         f.write('@source "%s";\n' % os.path.join(ROOT, s))
-    # "collapse" and "table" are Bootstrap class names too: an unconverted page must not get Tailwind's.
-    f.write('@source not inline("collapse");\n@source not inline("table");\n')
     with open(os.path.join(ROOT, 'panel/assets/panel.src.css'), encoding='utf-8') as src:
         f.write(src.read())
 css_out = os.path.join(NPM, 'panel.css')

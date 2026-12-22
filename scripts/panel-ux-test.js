@@ -870,16 +870,16 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		}
 		// F-19 (2026.12.21): the action badges have their own colours (they had all become the neutral grey), in both themes.
 		const bc = await page.evaluate(() => {
-			const root = document.documentElement, was = root.getAttribute('data-bs-theme'), out = {};
+			const root = document.documentElement, was = root.getAttribute('data-mode'), out = {};
 			['light', 'dark'].forEach((t) => {
-				root.setAttribute('data-bs-theme', t);
+				root.setAttribute('data-mode', t);
 				out[t] = {};
 				['allowed', 'challenged', 'captcha', 'blocked', 'neutral'].forEach((k) => {
 					const s = document.createElement('span'); s.className = 'gp-badge badge ' + (k === 'neutral' ? '' : 'gp-live-b-' + k); s.style.transition = 'none'; s.textContent = k; document.querySelector('main').appendChild(s);
 					const c = getComputedStyle(s); out[t][k] = c.backgroundColor + ' / ' + c.color; s.remove();
 				});
 			});
-			if (was === null) { root.removeAttribute('data-bs-theme'); } else { root.setAttribute('data-bs-theme', was); }
+			if (was === null) { root.removeAttribute('data-mode'); } else { root.setAttribute('data-mode', was); }
 			return out;
 		});
 		check(T('F-19 Live: Allowed, Browser check, CAPTCHA and Blocked badges have four different colours, none the neutral grey (light and dark)'),
@@ -899,7 +899,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			/sort=name/.test(s1.url) && s1.sort === 'ascending' && /sort=-name/.test(s2.url) && s2.sort === 'descending' && JSON.stringify(s2.names) === JSON.stringify(sorted), JSON.stringify([s1, s2]));
 		// TB-7, 2026.12.17 (Metis redo): tables stay tables on a phone (no stacked cards); a wide one scrolls sideways inside its card
 		// (table-responsive), the page itself never does, and the header row stays a header row.
-		const cards = await page.evaluate(() => { const t = document.querySelector('[data-users=table]'); const w = t.closest('.table-responsive, .gp-table-wrap'); const td = t.querySelector('tbody td[data-label]:not(:first-child)');
+		const cards = await page.evaluate(() => { const t = document.querySelector('[data-users=table]'); const w = t.closest('.gp-table-wrap'); const td = t.querySelector('tbody td[data-label]:not(:first-child)');
 			return { over: document.documentElement.scrollWidth - innerWidth, tw: Math.round(t.getBoundingClientRect().width), vw: innerWidth, label: td ? getComputedStyle(td, '::before').content : '',
 				thead: !!t.tHead && getComputedStyle(t.tHead).display === 'table-header-group', wrapX: w ? getComputedStyle(w).overflowX : '', wrapR: w ? Math.round(w.getBoundingClientRect().right) : 0 }; });
 		check(T('P4 TB-7: the Users table is a table at every width (header row shown, no column names stacked into cells); ' + (v.phone ? 'on a phone it scrolls inside its card, the page does not' : 'on a wide screen it fits')),

@@ -2880,7 +2880,6 @@ return array(
 	'flt_from' => 'from',
 	'flt_to' => 'to',
 	'fbar_filters' => 'Filters',
-	'fbar_close' => 'Close',
 	'flt_no_match' => 'No rows match the filters.',
 	'sf_title' => 'Saved filters',
 	'tip_sf' => 'What it does: keeps the filter now on screen under a name, for you only (data/panel/filters-<user>.json); open it again with one click. Rename and delete are here too. Every change is written to the change history. Safe value: any name. Risk: none.',
