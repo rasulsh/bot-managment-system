@@ -20,7 +20,8 @@ database history plus refresh-cw rss server trash-2 upload arrow-left file-text"
 # The pages (and the parts they use) whose class names Tailwind reads.
 SOURCES = ['panel/views/layout.php', 'panel/views/overview.php', 'panel/views/traffic.php', 'panel/views/traffic_drawer.php', 'panel/views/cases.php', 'panel/views/pages_note.php', 'panel/views/identity.php', 'panel/views/rules.php', 'panel/views/iplists.php', 'panel/views/iplists_feeds.php', 'panel/views/iplists_feed_edit.php', 'panel/views/iplists_never.php', 'panel/views/overrides.php',
            'panel/views/jobs.php', 'panel/views/geo.php', 'panel/views/update.php', 'panel/views/audit.php', 'panel/views/export.php', 'panel/shell.php',
-           'panel/views/settings.php', 'panel/views/config_file.php']
+           'panel/views/settings.php', 'panel/views/config_file.php',
+           'panel/views/users.php', 'panel/views/account.php']
 
 
 def strip_banner(css, notice):

@@ -1382,3 +1382,24 @@ html.g-dw-open { overflow: hidden; }
 .g-new .gp-j-lit { color: var(--ui-bad); font-weight: 600; }
 .g-new .gp-j-pun { color: var(--ui-t3); }
 .g-new .gp-editor-ok { color: var(--ui-ok); }
+
+/* Forms and lists shared by the users, account and Learning pages (2026.12.24). */
+.g-new .g-title-act { margin-left: auto; }
+.g-new .g-narrow { max-width: 640px; }
+.g-new .g-two { grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); align-items: start; }
+.g-new .g-two > .g-sec + .g-sec { margin-top: 0; }
+.g-new .g-body > .gp-form > * + * { margin-top: 12px; }
+.g-new .g-body > .gp-form > input[type="hidden"] + * { margin-top: 0; }
+.g-new .g-body .g-btn.g-formgo { margin-top: 16px; }
+.g-new .g-body > .g-mut { margin: 0 0 8px; display: flex; gap: 6px; align-items: center; }
+.g-new .g-body > .gp-help { display: block; margin: 12px 0; color: var(--ui-t3); font-size: 13px; }
+.g-new .g-sec-note { margin: 0; padding: 12px 22px; color: var(--ui-t3); font-size: 13px; border-top: 1px solid var(--ui-line2); }
+.g-new .gp-row-manage > summary { list-style: none; }
+.g-new .gp-row-manage > summary::-webkit-details-marker { display: none; }
+.g-new .gp-row-manage-body { display: flex; flex-direction: column; gap: 8px; min-width: 240px; margin-top: 8px; white-space: normal; }
+.g-new .gp-row-manage-body form, .g-new .gp-row-manage-body .g-manage-end { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0; }
+.g-new .gp-row-manage-body form > .g-inp { flex: 1 1 130px; width: auto; height: 34px; font-size: 13px; }
+.g-new .gp-row-manage-body .g-btn { margin: 0; }
+.g-new .g-t td.g-act { vertical-align: top; padding-top: 4px; padding-bottom: 4px; }
+.g-new .g-kv.g-kv-w { grid-template-columns: minmax(130px, max-content) minmax(0, 1fr); }
+@media (max-width: 700px) { .g-new .g-kv.g-kv-w { grid-template-columns: minmax(0, 1fr); gap: 2px; } .g-new .g-kv.g-kv-w dd { margin-bottom: 8px; } }

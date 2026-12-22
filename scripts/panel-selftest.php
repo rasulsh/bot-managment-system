@@ -7700,9 +7700,9 @@ t_ok('D7 sort= is on Rules, IP lists, Users and Your labels only, each with a fi
 	&& strpos($p4v['labels'], 'gp_sort_get(array(') !== false && substr_count($p4v['users'] . $p4v['iplists'] . $p4v['labels'] . $p4v['rules'], 'gp_sort_hidden(') === 3
 	&& count(array_filter(glob(__DIR__ . '/../panel/views/*.php'), function ($f) { return strpos((string)file_get_contents($f), 'gp_sort_get(') !== false; })) === 4);
 list($p4uh, $p4ue) = $p2v('users', $p2u + array());
-t_ok('TB-10 Users: row actions are labelled buttons that name the user ("Disable: alice"); D7 the headers sort; on a phone the Metis table scrolls sideways (2026.12.17: no stacked cards)',
+t_ok('TB-10 Users: row actions are labelled buttons that name the user ("Disable: alice"); D7 the headers sort; on a phone each user is a stacked card',
 	!$p4ue && strpos($p4uh, 'aria-label="' . gp_t('usr_disable') . ': alice"') !== false && strpos($p4uh, 'aria-label="' . gp_t('usr_new_password') . ': alice"') !== false
-	&& strpos($p4uh, 'data-sort="name"') !== false && strpos($p4uh, 'gp-table-cards') === false && strpos($p4uh, '<div class="gp-table-wrap table-responsive"><table class="gp-table table table-hover align-middle" data-users="table">') !== false);
+	&& strpos($p4uh, 'data-sort="name"') !== false && strpos($p4uh, '<div class="g-tw"><table class="g-t g-stackt" data-users="table">') !== false);
 // The table helper.
 t_ok('TB-8 / TB-9 gp_trunc: a long value is cut with "…", the full value in title and aria-label and on a tap (data-gp-trunc); escaped; a short value is plain text',
 	gp_cut('abcdef', 4) === 'abc…' && gp_cut('abc', 4) === 'abc' && gp_trunc('short') === 'short' && gp_trunc('<b>') === '&lt;b&gt;'
@@ -7747,14 +7747,14 @@ $p5views = array();
 foreach (glob(__DIR__ . '/../panel/views/*.php') as $p5f) { $p5views[basename($p5f, '.php')] = (string)file_get_contents($p5f); }
 $p5raw = array();
 // 2026.12.22: the redesigned pages draw their own title in the card head; checked below, one h1 per rendered page.
-foreach ($p5views as $p5n => $p5s) { if (preg_match('/<h1\b/', $p5s) && !in_array($p5n, array('login', 'layout', 'error_page', 'overview', 'traffic', 'cases', 'identity', 'rules', 'iplists', 'overrides', 'jobs', 'geo', 'update', 'audit', 'export', 'live', 'settings', 'config_file'), true)) { $p5raw[] = $p5n; } }
+foreach ($p5views as $p5n => $p5s) { if (preg_match('/<h1\b/', $p5s) && !in_array($p5n, array('login', 'layout', 'error_page', 'overview', 'traffic', 'cases', 'identity', 'rules', 'iplists', 'overrides', 'jobs', 'geo', 'update', 'audit', 'export', 'live', 'settings', 'config_file', 'users', 'account'), true)) { $p5raw[] = $p5n; } }
 t_ok('shell: no view writes its own <h1> any more: every page title comes from gp_page_header() (the login page and the Metis error page of 404 / 403 have their own h1, RA-14)' . ($p5raw ? ' (' . implode(', ', $p5raw) . ')' : ''),
 	!$p5raw && strpos($p5views['login'], '<h1 class="gp-login-title">') !== false && strpos($p5views['error_page'], '<h1 class="error-title gp-page-title">') !== false);
 $p5nohead = array();
-foreach (array('account', 'labels', 'models', 'replay', 'users') as $p5n) {
+foreach (array('labels', 'models', 'replay') as $p5n) {
 	if (strpos($p5views[$p5n], 'gp_page_header(') === false) { $p5nohead[] = $p5n; }
 }
-t_ok('shell: the 5 unconverted pages call gp_page_header(); 404 and 403 draw the Metis error page (error_page.php)' . ($p5nohead ? ' (missing: ' . implode(', ', $p5nohead) . ')' : ''),
+t_ok('shell: the 3 unconverted pages call gp_page_header(); 404 and 403 draw the Metis error page (error_page.php)' . ($p5nohead ? ' (missing: ' . implode(', ', $p5nohead) . ')' : ''),
 	!$p5nohead && strpos($p5views['forbidden'], "require __DIR__ . '/error_page.php';") !== false && strpos($p5views['notfound'], "require __DIR__ . '/error_page.php';") !== false);
 list($p5one) = $p2v('traffic', array('one' => true, 'row' => null, 'day' => '20200102', 'role' => 'operator'));
 t_ok('shell: Traffic (the list, one request on its own page) and Overview have exactly one h1', substr_count(t_traffic_html(array()), '<h1') === 1 && substr_count($p5one, '<h1') === 1
@@ -7799,8 +7799,8 @@ $p5u = function ($n) {
 };
 list($p5u3, $p5u3e) = $p2v('users', $p5u(3));
 list($p5u11, $p5u11e) = $p2v('users', $p5u(11));
-t_ok('UX-12 Users: "New user" in the page header; each row\'s actions behind one "Manage" disclosure named for the user; the filter only above ten users',
-	!$p5u3e && !$p5u11e && strpos($p5u3, '<div class="gp-phead-act d-flex flex-wrap gap-2 flex-shrink-0"><a class="gp-btn gp-btn-ghost btn btn-outline-secondary" href="#users-create" data-users="new"><i class="bi bi-person-plus me-1" aria-hidden="true"></i>New user</a></div>') !== false
+t_ok('UX-12 Users: "New user" in the page title; each row\'s actions behind one "Manage" disclosure named for the user; the filter only above ten users',
+	!$p5u3e && !$p5u11e && strpos($p5u3, '<a class="g-btn g-s g-p g-title-act" href="#users-create" data-users="new">') !== false && strpos($p5u3, '</svg>New user</a>') !== false
 	&& substr_count($p5u3, '<details class="gp-row-manage" data-users="manage">') === 3 && strpos($p5u3, 'aria-label="Manage: user1">Manage</summary>') !== false
 	&& strpos($p5u3, 'data-fbar') === false && strpos($p5u11, 'data-fbar') !== false && GP_USERS_FILTER_FROM === 10);
 list($p5uf, $p5ufe) = $p2v('users', array_merge($p5u(3), array('filter' => array('role' => array('v' => array('operator'), 'not' => false)))));
@@ -7809,9 +7809,9 @@ t_ok('UX-12 Users: with a filter set the bar stays (so it can be cleared) even w
 // My account (RA-5, P2 item 5): every field through gp_field(), a real <label for> per control.
 list($p5ac, $p5ace) = $p2v('account', array('me' => array('username' => 'olivia', 'role' => 'operator', 'last_login_at' => 0)));
 preg_match_all('/<label for="(fld-\d+)">/', $p5ac, $p5al);
-t_ok('My account: header from the helper; the three password fields each have a <label for> that names its control (field helper)', !$p5ace
-	&& strpos($p5ac, '<h1 class="gp-page-title h3 mb-0">My account</h1>') !== false && count($p5al[1]) === 3
-	&& count(array_filter($p5al[1], function ($id) use ($p5ac) { return strpos($p5ac, 'id="' . $id . '" class="gp-input form-control" type="password"') !== false; })) === 3);
+t_ok('My account: its title; the three password fields each have a <label for> that names its control (field helper)', !$p5ace
+	&& strpos($p5ac, '<h1>My account</h1>') !== false && count($p5al[1]) === 3
+	&& count(array_filter($p5al[1], function ($id) use ($p5ac) { return strpos($p5ac, 'id="' . $id . '" class="g-inp" type="password"') !== false; })) === 3);
 $p5fh = array();
 foreach (array('rules', 'iplists', 'iplists_feeds', 'users', 'account', 'overrides', 'update', 'geo', 'login') as $p5n) {
 	if (strpos($p5views[$p5n], '<label for="<?= gp_e($gp_fid) ?>">') !== false || preg_match('/<label class="gp-field"/', $p5views[$p5n])) { $p5fh[] = $p5n; }

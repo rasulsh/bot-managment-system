@@ -1965,7 +1965,7 @@ return array(
 	'forbidden_text' => 'Your role does not allow this page or action. The attempt was recorded in the change history.',
 	'login_store' => 'The user store could not be read, so nobody can sign in right now. An administrator must repair it from the shell (php panel/setpass.php, see the README, "Recover admin access").',
 	'usr_title' => 'Users',
-	'usr_sub' => 'Who can sign in to this panel, and what each person may do. Administrators change everything; Monitoring operators see every report but change nothing; Demo users see only aggregate numbers.',
+	'usr_sub' => 'Who can sign in, and what each person may do.',
 	'usr_list' => 'Accounts',
 	'usr_username' => 'Username',
 	'usr_role' => 'Role',
