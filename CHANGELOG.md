@@ -21,7 +21,8 @@ how old it is when it is old, and say "not known yet" until the job has run once
 
 **New look** for Learning (bot models, what-if, your labels), Settings and the config file page, Users, My account, sign-in, the demo
 view, the full numbers view and the 403, 404 and error pages. Settings has a search box, shows what differs from the default and says
-what a change does before you save. On a phone, record tables are stacked and keep their sorting.
+what a change does before you save; the two settings for product and category page addresses are now there too. The top bar's search
+finds a setting. On a phone, record tables are stacked and keep their sorting.
 
 **One confirmation dialog** replaces the browser's own boxes. It names the item and what happens to it and works with the keyboard;
 without JavaScript the same sentence is shown before the real button.

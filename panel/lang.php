@@ -3133,7 +3133,7 @@ return array(
 	'nav_health' => 'Health and jobs',
 	'nav_g_protect' => 'Protect',
 	'nav_g_manage' => 'Manage',
-	'find_ph' => 'Find address or page',
+	'find_ph' => 'Find address, page or setting',
 	'bell_label' => '%s open cases',
 	'prot_on' => 'Protection is on',
 	'prot_paused' => 'Protection is paused',

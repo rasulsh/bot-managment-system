@@ -8534,5 +8534,11 @@ t_ok('Models CSS (source and built): the row names of the metrics table keep one
 	&& strpos($mc_css, '.g-new .g-mslots { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 33rem), 1fr));') !== false && strpos($mc_css, '.g-new .g-mslots > * { min-width: 0; }') !== false
 	&& strpos($mc_min, '.g-new .gp-clf-metrics td.gp-clf-metrics-name{') !== false && strpos($mc_min, '.g-new .g-mslots>*{min-width:0}') !== false && strpos($mc_min, '.g-new .gp-clf-fpr{') !== false);
 
+// 2026.12.24: the top bar's search finds a setting too (DIRECTION.md), by key, name or several words of a name; one other word stays a browser.
+$fs_is = function ($t) { $r = gp_find_target($t); return $r[0]; };
+t_ok('top bar search: a setting key, its name and two words of a name lead to Settings; a browser name, an address and a path still lead to the requests',
+	$fs_is('captcha.level') === 'settings' && $fs_is(gp_t('lbl_captcha_level')) === 'settings' && $fs_is(strtoupper(gp_t('lbl_captcha_level'))) === 'settings'
+	&& $fs_is('Chrome') === 'logs' && $fs_is('Googlebot') === 'logs' && $fs_is('Mozilla/5.0 (X11; Linux x86_64)') === 'logs' && $fs_is('203.0.113.5') === 'logs' && $fs_is('/product/1') === 'logs');
+
 echo "PASS " . $GP_PASS . "  FAIL " . $GP_FAIL . "  SKIP " . $GP_SKIP . "\n";
 exit($GP_FAIL === 0 ? 0 : 1);

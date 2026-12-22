@@ -197,6 +197,14 @@ function gp_find_target($t) {
 			if (strcasecmp((string)($it['id'] ?? ''), $t) === 0 || strcasecmp((string)($it['name'] ?? ''), $t) === 0) { return array($route, array()); }
 		}
 	}
+	// A setting, by its key or its whole name, or by several words of its name. A single other word is more likely a browser.
+	$lc = function ($x) { return function_exists('mb_strtolower') ? mb_strtolower($x, 'UTF-8') : strtolower($x); };
+	$q = $lc($t);
+	foreach (function_exists('gp_overlay_whitelist') ? array_keys(gp_overlay_whitelist()) : array() as $key) {
+		$k = 'lbl_' . str_replace('.', '_', $key);
+		$label = gp_t($k) === $k ? '' : $lc(gp_t($k));
+		if ($q === $lc($key) || ($label !== '' && ($q === $label || (strpos($q, ' ') !== false && strpos($label, $q) !== false)))) { return array('settings', array('find' => $t)); }
+	}
 	return array('logs', array('ua' => $t));
 }
 
