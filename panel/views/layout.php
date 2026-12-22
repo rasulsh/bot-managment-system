@@ -24,7 +24,7 @@
 // What this page is: the view's file name. A page of the redesign (2026.12.22) is drawn with panel.css alone; the others still carry the
 // Metis stylesheets inside the new shell until they are converted.
 $gp_view = isset($view_file) ? basename((string)$view_file, '.php') : '';
-$gp_new = in_array($gp_view, array('overview', 'traffic', 'live', 'cases', 'identity', 'rules', 'iplists', 'overrides', 'jobs', 'geo', 'update', 'audit', 'export', 'settings'), true);
+$gp_new = in_array($gp_view, array('overview', 'traffic', 'live', 'cases', 'identity', 'rules', 'iplists', 'overrides', 'jobs', 'geo', 'update', 'audit', 'export', 'settings', 'config_file'), true);
 ?>
 <?php if (!$gp_new): ?>
 <link rel="stylesheet" href="<?= gp_e(gp_asset_url('metis/metis.css')) ?>">

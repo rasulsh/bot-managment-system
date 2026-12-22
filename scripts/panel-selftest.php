@@ -7747,14 +7747,14 @@ $p5views = array();
 foreach (glob(__DIR__ . '/../panel/views/*.php') as $p5f) { $p5views[basename($p5f, '.php')] = (string)file_get_contents($p5f); }
 $p5raw = array();
 // 2026.12.22: the redesigned pages draw their own title in the card head; checked below, one h1 per rendered page.
-foreach ($p5views as $p5n => $p5s) { if (preg_match('/<h1\b/', $p5s) && !in_array($p5n, array('login', 'layout', 'error_page', 'overview', 'traffic', 'cases', 'identity', 'rules', 'iplists', 'overrides', 'jobs', 'geo', 'update', 'audit', 'export', 'live', 'settings'), true)) { $p5raw[] = $p5n; } }
+foreach ($p5views as $p5n => $p5s) { if (preg_match('/<h1\b/', $p5s) && !in_array($p5n, array('login', 'layout', 'error_page', 'overview', 'traffic', 'cases', 'identity', 'rules', 'iplists', 'overrides', 'jobs', 'geo', 'update', 'audit', 'export', 'live', 'settings', 'config_file'), true)) { $p5raw[] = $p5n; } }
 t_ok('shell: no view writes its own <h1> any more: every page title comes from gp_page_header() (the login page and the Metis error page of 404 / 403 have their own h1, RA-14)' . ($p5raw ? ' (' . implode(', ', $p5raw) . ')' : ''),
 	!$p5raw && strpos($p5views['login'], '<h1 class="gp-login-title">') !== false && strpos($p5views['error_page'], '<h1 class="error-title gp-page-title">') !== false);
 $p5nohead = array();
-foreach (array('account', 'config_file', 'labels', 'models', 'replay', 'users') as $p5n) {
+foreach (array('account', 'labels', 'models', 'replay', 'users') as $p5n) {
 	if (strpos($p5views[$p5n], 'gp_page_header(') === false) { $p5nohead[] = $p5n; }
 }
-t_ok('shell: the 6 unconverted pages call gp_page_header(); 404 and 403 draw the Metis error page (error_page.php)' . ($p5nohead ? ' (missing: ' . implode(', ', $p5nohead) . ')' : ''),
+t_ok('shell: the 5 unconverted pages call gp_page_header(); 404 and 403 draw the Metis error page (error_page.php)' . ($p5nohead ? ' (missing: ' . implode(', ', $p5nohead) . ')' : ''),
 	!$p5nohead && strpos($p5views['forbidden'], "require __DIR__ . '/error_page.php';") !== false && strpos($p5views['notfound'], "require __DIR__ . '/error_page.php';") !== false);
 list($p5one) = $p2v('traffic', array('one' => true, 'row' => null, 'day' => '20200102', 'role' => 'operator'));
 t_ok('shell: Traffic (the list, one request on its own page) and Overview have exactly one h1', substr_count(t_traffic_html(array()), '<h1') === 1 && substr_count($p5one, '<h1') === 1
@@ -7851,9 +7851,9 @@ t_ok('UX-7 / NAV-5: a task\'s detail is a side panel over the job list: its titl
 
 // Config file (NAV-9, UX-5, RA-4).
 list($p5cf, $p5cfe) = $p2v('config_file', array('text' => '{}', 'base_hash' => 'x', 'check' => null, 'path' => '/srv/a-very-long/path/guard/config.local.json', 'from_backup' => '', 'backups' => array()));
-t_ok('NAV-9 Config file: breadcrumb Settings > Config file, a plain subtitle, the path in the grey meta line (it wraps)',
-	!$p5cfe && strpos($p5cf, '<li class="breadcrumb-item"><a href="index.php?r=settings">Settings</a></li><li class="breadcrumb-item active"><span aria-current="page">Config file</span></li>') !== false
-	&& strpos($p5cf, '<p class="gp-page-meta small text-muted mb-0"><code class="gp-mono gp-wrap-any" data-cf-path>/srv/a-very-long/path/guard/config.local.json</code></p>') !== false);
+t_ok('NAV-9 Config file: a way back to Settings, its title, one line of help and the path (it wraps)',
+	!$p5cfe && strpos($p5cf, 'href="index.php?r=settings"') !== false && strpos($p5cf, '<h1>Config file</h1>') !== false
+	&& strpos($p5cf, '<p class="gp-page-meta"><code class="gp-mono gp-wrap-any" data-cf-path>/srv/a-very-long/path/guard/config.local.json</code></p>') !== false);
 
 // Temporary decisions (UX-9).
 list($p5ov, $p5ove) = $p2v('overrides', array('filter' => array(), 'items' => array(), 'redis_up' => true, 'list_meta' => array('capped' => false)));
