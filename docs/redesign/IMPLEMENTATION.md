@@ -115,8 +115,9 @@ Traffic > Groups) when all of these hold:
    go on to the basket.
 
 At most 4 cases, and only while requests are still let in. A group that a rule already covers opens none: the rule is switched on and not
-expired, in either mode, its action is CAPTCHA, browser check or block (not *log*), it has no path condition, and the guard's own matching
-takes this User-Agent from this country and network. A rule with a network condition never covers a whole country group.
+expired, in either mode, its action is CAPTCHA or block, it has no path condition, and the guard's own matching takes this User-Agent from
+this country and network. A rule with a network condition never covers a whole country group. A **browser-check** rule does not cover
+(2026.12.27): a scripted browser passes the check, and a group behind such a rule would be let in with nobody told. Nor does a *log* rule.
 
 **Page visits, not log rows** (2026.12.26). One address opening one product is one visit, whatever else the log holds for it. The check's own
 requests (`token_issued`, `nonce_bad`, `nonce_replay`, `pow_bad`, `mint_limited`) are left out of groups, shares and page counts: they are
@@ -159,6 +160,25 @@ every visitor to a different product, and it misses a scraper that also opens th
 * *Before you act* lists what speaks for real people: an in-app browser ("may be visitors from the app"), addresses that opened the basket or
   checkout, requests with a valid cookie, addresses that arrived with an ad or campaign tag (from 10% of the addresses). The search index
   holds no referrer, so where visitors came from is not known beyond such tags.
+
+### Where a group case's rule goes (2026.12.27)
+
+The guard applies the **first** matching rule by priority, whatever its mode (the new rule comes after existing rules of the same priority).
+A rule made at the usual priority 100 would never act on visitors an earlier rule takes, so `gp_case_rule_place` (`panel/cases.php`) looks at
+the enabled, unexpired rules that take **some or all** of the group: those whose conditions, the path aside, match the browser from any
+network a country group was counted on, or from any country a network group was seen in.
+
+* The new rule goes **just before** the first such *browser check* or *log* rule without a path condition that would run before it (its
+  priority minus 1). With none, it keeps priority 100.
+* It is **never** put ahead of a CAPTCHA or block rule that takes some of the group, one with a path condition included. Such a rule behind
+  priority 100 moves the new rule to that rule's priority.
+* A test-mode rule placed first also keeps the later browser-check rule from acting on what it matches. That is done only while the global
+  browser check (`enforce.challenge`) is on; the challenge share (`challenge.pct`) applies to it, not to rules.
+* With the check off, or with no priority both ahead of the first rule and behind the CAPTCHA and block rules, the rule keeps priority 100 and
+  may not act. The case says so, and which rule runs first.
+
+The case shows the priority before the button; it is worked out again from the rule list being written when the rule is made. Existing rules
+are not changed, and rules made before 2026.12.27 keep their priority (change it under *Rules*).
 
 ## Ready to switch on (2026.12.23)
 

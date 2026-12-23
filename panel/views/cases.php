@@ -217,6 +217,11 @@ if (isset($lx) && is_array($lx)) {
 			<?php foreach ($choices as $value => $ch): ?>
 			<label class="g-opt"><input type="radio" name="choice" value="<?= gp_e($value) ?>"<?= $first ? ' checked' : '' ?>><span><b><?= gp_e($ch[0]) ?></b><small><?= gp_e($ch[1]) ?></small></span></label>
 			<?php $first = false; endforeach; ?>
+		<?php if ($picked['kind'] === 'group' && isset($choices['captcha'])):
+			$place = gp_case_rule_place_now($picked['data']);
+			list($warn, $words) = gp_case_place_words($place); ?>
+		<div class="g-ev g-ev-note<?= $warn ? ' g-warn' : '' ?>" data-case-priority="<?= (int)$place['priority'] ?>"<?= $warn ? ' data-case-shadowed' : '' ?>><p><?= gp_e($words) ?></p></div>
+		<?php endif; ?>
 		</fieldset>
 		<?php // One button per choice, named after it; the stylesheet shows the one of the ticked choice (no script). A browser without :has()
 		// shows the general one instead. ?>

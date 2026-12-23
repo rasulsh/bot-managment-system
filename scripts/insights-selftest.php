@@ -491,7 +491,8 @@ t_ok('... not when it is disabled, expired, has a path condition or only logs', 
 	&& !$covers(array('path' => $inc('prefix', '/product/'))) && !$covers(array('action' => 'log')));
 t_ok('... nor a rule for another country or another browser', !$covers(array('country' => $inc('code', 'DE'))) && !$covers(array('country' => $inc('code', 'US', 'exclude')))
 	&& !$covers(array('ua' => $inc('contains', 'Windows NT'))) && !$covers(array('ua' => $inc('contains', 'X11; Linux x86_64', 'exclude'))));
-t_ok('block and browser check, test mode, and every kind of User-Agent match cover it too', $covers(array('action' => 'block')) && $covers(array('action' => 'challenge'))
+t_ok('a browser-check rule does not cover it, on or in test mode: a scripted browser passes the check', !$covers(array('action' => 'challenge')) && !$covers(array('action' => 'challenge', 'mode' => 'monitor')));
+t_ok('block, test mode, and every kind of User-Agent match cover it too', $covers(array('action' => 'block')) && $covers(array('action' => 'block', 'mode' => 'monitor'))
 	&& $covers(array('mode' => 'monitor')) && $covers(array('expires_at' => time() + 3600)) && $covers(array('ua' => $inc('exact', $LINUX))) && $covers(array('ua' => $inc('prefix', 'Mozilla/5.0 (X11;')))
 	&& $covers(array('ua' => $inc('regex', 'Chrome/15\\d\\.'))) && $covers(array('ua' => $inc('contains', 'Windows NT', 'exclude'))) && $covers(array('country' => $inc('code', 'US')))
 	&& $covers(array('country' => null)));
@@ -500,6 +501,119 @@ t_ok('a rule with a network condition covers that network\'s group, never a whol
 	&& !$covers(array('asn' => $inc('number', '64999', 'exclude'))) && gp_group_rule_of($one, array($rule(array('asn' => $inc('number', (string)$ISPS[0]))))) !== null
 	&& gp_group_rule_of($one, array($rule(array('asn' => $inc('number', (string)$ISPS[0], 'exclude'))))) === null);
 t_ok('a network with no known country is not covered by a country condition', gp_group_rule_of(array('cc' => '') + $one, array($rule(array()))) === null);
+
+// ---- 2026.12.27: a browser-check rule hides no group, and the rule made from a case is not shadowed by an earlier rule
+$win = function ($v) { return 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/' . $v . '.0.0.0 Safari/537.36'; };
+$DC = array('24940', '213807', '16276', '14061', '16509', '14618', '202468', '13335', '208555', '39351');
+$linux = $rule(array('id' => 'lin1abc', 'name' => 'Linux Chrome from abroad', 'priority' => 25));
+$dc_of = function (array $f = array()) use ($rule, $DC) {
+	return $rule($f + array('id' => 'dc1abcd', 'name' => 'Data-centre networks', 'priority' => 30, 'action' => 'challenge', 'ua' => null, 'country' => null,
+		'asn' => array('op' => 'include', 'type' => 'number', 'values' => $DC)));
+};
+$dc = $dc_of();
+$facts = function ($ua, $cc, $asn) { return array('ua' => $ua, 'cc' => $cc, 'asn' => $asn, 'path' => '/product/item-1', 'ip' => '192.0.2.9'); };
+$first_id = function ($ua, $cc, $asn) use ($facts) { $r = gv_rules_match($facts($ua, $cc, $asn), gv_rules_load(), time()); return $r === null ? '' : $r['id']; };
+
+// Chrome 149 on one data-centre network: passes the browser check and is let in.
+$rows = $home;
+for ($i = 0; $i < 116; $i++) { $rows = array_merge($rows, visit(9000 - $i * 6, '64.1.' . $i . '.3', $win(149), 'US', 14061, 8000 + $i)); }
+for ($i = 0; $i < 5; $i++) { $rows = array_merge($rows, visit(3000 - $i * 6, '64.1.' . $i . '.3', $win(149), 'US', 14061, 8500 + $i)); }
+$lx = scenario('dc149', $rows);
+$g = gp_groups_compute($lx);
+$c = $group_cases($g, array($linux, $dc));
+t_ok('116 addresses, 121 visits from network 14061 that pass the check: with the two rules the group still opens a case', count($c) === 1
+	&& $c[0]['data']['asn'] === 14061 && $c[0]['data']['ips'] === 116 && $c[0]['data']['n'] === 121 && $c[0]['data']['in'] === 121);
+$match = function (array $f) use ($rule) { return $rule($f + array('id' => 'cap1abc', 'ua' => null, 'country' => null, 'asn' => array('op' => 'include', 'type' => 'number', 'values' => array('14061')))); };
+$hidden = true;
+foreach (array('captcha', 'block') as $action) {
+	foreach (array('enforce', 'monitor') as $mode) { $hidden = $hidden && !$group_cases($g, array($linux, $dc, $match(array('action' => $action, 'mode' => $mode)))); }
+}
+t_ok('... not with a matching CAPTCHA or block rule, on or in test mode', $hidden);
+$stopped = $g;
+foreach ($stopped['groups'] as &$x) { $x['in'] = 0; } unset($x);
+t_ok('a suspicious group with no visit let in still opens no case', $stopped['groups'][0]['sus'] && !$group_cases($stopped, array($linux, $dc)));
+
+// Chrome 151 spread over US networks, half of it in 16509.
+$rows = $home;
+for ($i = 0; $i < 120; $i++) { $rows = array_merge($rows, visit(9000 - $i * 6, '64.2.' . $i . '.3', $win(151), 'US', $i % 2 ? 16509 : 7922, 9000 + $i)); }
+$lx = scenario('c151', $rows);
+$g = gp_groups_compute($lx);
+$c = $group_cases($g, array($linux, $dc));
+$mix = $c ? $c[0]['data']['mix'] : array();
+sort($mix);
+t_ok('the US group of Chrome 151 knows its networks', count($c) === 1 && $c[0]['data']['by'] === 'cc' && $c[0]['data']['cc'] === 'US' && $mix === array(7922, 16509));
+$case = $c[0];
+$overlay = function ($on) use ($dir) {
+	if ($on === null) { @unlink($dir . '/ov.json'); } else { file_put_contents($dir . '/ov.json', json_encode(array('enforce.challenge' => $on))); }
+};
+$page_of = function () use ($case, $ROOT) {
+	$cases = array($case); $sel = $case['id']; $tab = 'open'; $done = array(); $role = 'admin';
+	ob_start(); require $ROOT . '/panel/views/cases.php'; return ob_get_clean();
+};
+// Write these rules, show the case, decide it: array(the new rule, the page, the ids in the guard's order).
+$decide = function (array $rules) use ($case, $page_of) {
+	if (!gp_rules_write($rules)[0]) { t_ok('the test rules are written', false); }
+	$before = array_column(gp_rules_state()['rules'], 'id');
+	$page = $page_of();
+	$ok = gp_case_decide($case, 'captcha', 'admin', 'admin', '127.0.0.1')[0];
+	$after = gp_rules_state()['rules'];
+	$new = null;
+	foreach ($after as $r) { if (!in_array($r['id'], $before, true)) { $new = $r; } }
+	$ids = array_column($after, 'id');
+	t_ok('a rule is made and the order of the existing rules does not change', $ok && $new !== null && array_values(array_diff($ids, array($new['id']))) === $before);
+	return array($new, $page);
+};
+$shows = function ($page, $priority, $warn) {
+	$at = strpos($page, 'data-case-priority="' . $priority . '"');
+	return $at !== false && $at < strpos($page, 'class="g-decide-foot"') && (strpos($page, 'data-case-shadowed') !== false) === $warn;
+};
+
+$overlay(true);
+list($new, $page) = $decide(array($linux, $dc));
+t_ok('the case says the priority before the button, and which rule the new one goes ahead of', $new['priority'] === 29 && $shows($page, 29, false)
+	&& strpos($page, gp_e(sprintf(gp_t('case_prio_before'), 29, 'Data-centre networks', 30))) !== false);
+t_ok('the guard takes the new rule first for Chrome 151 / US in 16509 and in 7922', $first_id($win(151), 'US', 16509) === $new['id'] && $first_id($win(151), 'US', 7922) === $new['id']);
+t_ok('Chrome 159 / DE / 14061 still meets "Data-centre networks"', $first_id($win(159), 'DE', 14061) === 'dc1abcd');
+gp_case_undo($case['id'], 'admin', '127.0.0.1');
+
+$overlay(false);
+list($new, $page) = $decide(array($linux, $dc));
+t_ok('with the global browser check off the new rule keeps priority 100 and the case says which rule runs first', $new['priority'] === 100 && $shows($page, 100, true)
+	&& strpos($page, gp_e(sprintf(gp_t('case_prio_off'), 'Data-centre networks', 30, 100))) !== false
+	&& $first_id($win(151), 'US', 16509) === 'dc1abcd' && $first_id($win(151), 'US', 7922) === $new['id']);
+gp_case_undo($case['id'], 'admin', '127.0.0.1');
+$overlay(true);
+
+// A CAPTCHA rule for one network of the group, behind the browser check: the new rule cannot be ahead of one and behind the other.
+$net = function ($action, $priority) use ($rule) {
+	return $rule(array('id' => 'net1abc', 'name' => 'One network', 'priority' => $priority, 'action' => $action, 'ua' => null, 'country' => null,
+		'asn' => array('op' => 'include', 'type' => 'number', 'values' => array('7922'))));
+};
+list($new, $page) = $decide(array($linux, $dc, $net('captcha', 40)));
+t_ok('no valid position: priority 100, and the case says so', $new['priority'] === 100 && $shows($page, 100, true)
+	&& strpos($page, gp_e(sprintf(gp_t('case_prio_stuck'), 'Data-centre networks', 30, 100))) !== false && $first_id($win(151), 'US', 7922) === 'net1abc');
+gp_case_undo($case['id'], 'admin', '127.0.0.1');
+list($new, $page) = $decide(array($linux, $dc, $net('captcha', 27)));
+t_ok('a CAPTCHA rule for part of the group ahead of the browser check stays first; the new rule goes between them', $new['priority'] === 29
+	&& $first_id($win(151), 'US', 7922) === 'net1abc' && $first_id($win(151), 'US', 16509) === $new['id']);
+gp_case_undo($case['id'], 'admin', '127.0.0.1');
+$overlay(null);
+
+$place = function (array $rules, $on = true) use ($case) { return gp_case_rule_place($case['data'], $rules, $on); };
+t_ok('the new rule is never put ahead of a block rule behind priority 100', $place(array($net('block', 200)))['priority'] === 200 && $place(array($net('block', 200)))['first'] === null
+	&& $place(array($dc, $net('block', 200)))['priority'] === 200 && $place(array($dc, $net('block', 200)))['first']['id'] === 'dc1abcd');
+t_ok('a priority-1 browser check leaves no place before it', $place(array($dc_of(array('priority' => 1))))['priority'] === 100 && $place(array($dc_of(array('priority' => 1))))['first'] !== null);
+t_ok('a block rule with a path takes part of the group too: not passed', $place(array($dc, $rule(array('id' => 'pth1abc', 'action' => 'block', 'priority' => 50,
+	'ua' => null, 'country' => null, 'path' => $inc('prefix', '/checkout')))))['first']['id'] === 'dc1abcd');
+t_ok('log rules and test-mode browser checks count; disabled, expired, path, later and other-network rules do not', $place(array($dc_of(array('action' => 'log'))))['priority'] === 29
+	&& $place(array($dc_of(array('mode' => 'monitor'))))['priority'] === 29 && $place(array($dc_of(array('enabled' => false))))['priority'] === 100
+	&& $place(array($dc_of(array('expires_at' => time() - 60))))['priority'] === 100 && $place(array($dc_of(array('path' => $inc('prefix', '/product/')))))['priority'] === 100
+	&& $place(array($dc_of(array('priority' => 101))))['priority'] === 100 && $place(array($dc_of(array('priority' => 100))))['priority'] === 99
+	&& $place(array($dc_of(array('asn' => $inc('number', '64999')))))['priority'] === 100);
+$one_net = array('by' => 'net', 'ua' => $win(149), 'asn' => 14061, 'cc' => 'US', 'mix' => array('US', 'CA'));
+$abroad = $dc_of(array('asn' => null, 'country' => $inc('code', 'CA')));
+t_ok('a network group is matched in every country it was seen in', gp_case_rule_place($one_net, array($abroad), true)['priority'] === 29
+	&& gp_case_rule_place(array('mix' => array('US')) + $one_net, array($abroad), true)['priority'] === 100);
 
 // Without the AJAX flag (rows indexed before it was kept) the OpenCart route still says what is a call.
 $rows = array();

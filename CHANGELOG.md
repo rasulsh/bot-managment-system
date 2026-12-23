@@ -4,6 +4,21 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.27
+
+**Group cases, from production data.** Panel only: nothing under `guard/` or `analyzer/` changed.
+
+- **A browser-check rule no longer hides a group case.** Only a CAPTCHA or block rule covers a group. A scripted browser passes the check,
+  so a group behind such a rule was let in with no case (for example Chrome on one data-centre network behind a "data-centre networks" check).
+- **The rule made from a case is no longer shadowed.** The guard applies the first matching rule only, and the new rule always had priority
+  100. It now gets the priority just before the first enabled browser-check or log rule (without a path condition) that takes some or all of
+  the group, and is never put ahead of a CAPTCHA or block rule that takes some of it. While it is there, the earlier rule does not act on
+  what the new rule matches, so this is done only while the global browser check (`enforce.challenge`) is on.
+- The case shows the priority before the button. With the browser check off, or with no valid place, it says which rule runs first and that
+  the new rule may not act.
+- Existing rules are not changed or reordered; rules already made from a case keep their priority. After the update the groups are counted
+  again by the background job; until then the Cases page shows no group cases.
+
 ## 2026.12.26
 
 **Fixes from production data.** Panel only: nothing under `guard/` or `analyzer/` changed.

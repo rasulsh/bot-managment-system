@@ -1342,8 +1342,8 @@ Request log, *Look up a visitor* or the Rules page, this section replaces them.
   days before. One address opening one product is one visit; the browser check's own requests and the page's AJAX calls add none. A group of
   50 or more addresses whose visits are at least 90 % product and category pages **and that keeps opening pages it has not opened before** (at
   least 80 % of those visits are different pages) is marked *Suspicious*, unless at least 1 % of its addresses got the basket or checkout
-  (shoppers, also abroad or behind a VPN). No case is opened for a group that a CAPTCHA, browser-check or block rule without a path condition
-  already matches. Many visitors on the same few pages, such as a campaign, are not. Outside the main country the
+  (shoppers, also abroad or behind a VPN). No case is opened for a group that a CAPTCHA or block rule without a path condition already
+  matches; a browser-check rule does not count, a scripted browser passes it. Many visitors on the same few pages, such as a campaign, are not. Outside the main country the
   same browser across several networks is also listed per country when it is suspicious. A network not in the log is looked up in the GeoIP
   files; an unknown one is never suspicious. Product and category pages are those whose path starts with `product` or `category`, or `route=product/...`
   (`panel.product_section` and `panel.category_section` in the config change the words).
@@ -1354,7 +1354,10 @@ Request log, *Look up a visitor* or the Rules page, this section replaces them.
   JavaScript every row is a link to its own page.
 * **Cases** (`?r=dashboard&view=cases`): what needs a decision, one case per thing: a rule, list or limit that stops likely customers, a
   suspicious group, a rule or list ready to switch on, a CAPTCHA nobody solves, a health problem. Each case shows its signs and offers a few
-  choices; the button names the chosen one. A rule made for a group **starts in test mode**: it stops nobody until you switch it on. For a
+  choices; the button names the chosen one. A rule made for a group **starts in test mode**: it stops nobody until you switch it on. The
+  guard applies the first matching rule only, so the new rule is placed before an earlier browser-check or log rule that would take some of
+  the group (never before a CAPTCHA or block rule; only while the global browser check is on), and the case shows the priority, or says
+  which rule runs first, before the button ([details](redesign/IMPLEMENTATION.md#where-a-group-cases-rule-goes-20261227)). For a
   group, *Before you act* lists what speaks for real people (an in-app browser, baskets, cookies, ad tags).
   *Decided* lists the decisions of the last 30 days with **Undo**. The thresholds and their limits are in
   [redesign/IMPLEMENTATION.md](redesign/IMPLEMENTATION.md#cases).
