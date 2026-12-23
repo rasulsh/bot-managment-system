@@ -134,13 +134,17 @@ CSS is smaller on every page (370 to 574 KB before, 122 to 326 KB now), and ther
 
 ## Update and rollback (2026.12.21 to 2026.12.25, Apache 2.4 with the real `.htaccess`)
 
-Done on a copy installed from the 2026.12.21 tree, served by Apache with the repository's own `.htaccess` files.
+Done on a copy installed from the 2026.12.21 tree, served by Apache with the repository's own `.htaccess` files. Walked twice;
+the figures are from the second walk, on commit `3abbef2`, after the panel fixes. One change came after it: the Export fix below.
 
 - Update through **Updates** to 2026.12.25, **Roll back**, and update again: all passed.
 - Rules, IP lists, users, settings, labels, decisions and logs were unchanged after the update and after the rollback.
 - 53 recorded requests got the same decision before the update, after it and after the rollback: 0 differences in 5 runs.
-- All pages worked for the three roles before any background job had run. No PHP errors. `scripts/exposure-check.sh` passed.
-- ZIP: 37 files added, 78 changed, 16 removed, 153 unchanged, 1 protected file skipped.
+- All pages worked for the three roles before any background job had run, with no PHP errors on them. The Export download logged
+  30 PHP warnings in that state (fixed, with a test, after the walk). `scripts/exposure-check.sh` passed.
+- ZIP (2.66 MB): 38 files added, 78 changed, 16 removed.
+- After a rollback, a rule that was saved with the Persian letter *م* still applies, but 2026.12.21 cannot save it again from its
+  editor. This is in the upgrade notes.
 - Not covered: the production web server's own layout, HTTPS, production data volume, PHP 8.0 and 8.5, automatic rollback,
   cron, reverse DNS, model training, copy-install.
 
@@ -203,6 +207,7 @@ No Critical finding was reported. Every High one is fixed, or is named under "Re
 | Medium | Five pages heavier than before with no stated reason | Reasons stated under "Performance" |
 | Medium | Row targets missed while the warning banner shows | Live fixed; past traffic and Rules remain while it shows |
 | Low | "Change time" form, phone search placeholder, IP lists tabs at 360 px, mid-word breaks, reduced motion | Fixed |
+| Low | Export logged PHP warnings (and broke the download if errors are shown) before the background job had run | Fixed, with a test |
 
 ## Tests that could not run
 

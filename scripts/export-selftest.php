@@ -388,6 +388,9 @@ t_ok('a fresh install (no snapshot, rules, lists or history): every top-level ke
 	&& $e['reports']['snapshot']['available'] === false && $e['reports']['per_hour']['hours'] === array() && $e['settings']['rules']['rules'] === array()
 	&& $e['settings']['ip_lists']['lists'] === array() && $e['changes'] === array() && $e['models']['labels'] === null);
 t_ok('mask: two keys that mask alike are both kept', gp_export_mask_all(array('203.0.113.5' => 1, '203.0.113.9' => 2)) === array('203.0.113.x' => 1, '203.0.113.x (2)' => 2));
+// Before the search index job has worked the evidence out (just updated, no cron, a rule edited since): gp_ready_of() says false.
+$nv = gp_export_verdict(array('h24' => 3, 'd7' => 9, 'ips' => 2, 'devs' => 2, 'tok' => 0), '', false);
+t_ok('a rule or list whose evidence is not worked out yet is exported with its verdict and no matched_7d', $nv['verdict'] !== '' && !array_key_exists('matched_7d', $nv));
 restore_error_handler();
 t_ok('no PHP warning, notice or deprecation while the files were built' . ($GP_WARN ? ': ' . implode(' | ', array_slice(array_unique($GP_WARN), 0, 5)) : ''), $GP_WARN === array());
 

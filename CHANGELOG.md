@@ -44,6 +44,8 @@ Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTE
   the request panel; the Cases decision box is tighter on a laptop screen.
 - *Cancel* in the rule, list and feed panels goes back to the same list, filters and scroll position, like the close button.
 - Phone: a search placeholder that fits, an aligned *Change time* form on Decisions, and room for a fifth Live row.
+- **Export:** no PHP warnings (and no broken download on a server that shows errors) before the background job has worked out
+  what is ready to switch on.
 
 ## 2026.12.24
 

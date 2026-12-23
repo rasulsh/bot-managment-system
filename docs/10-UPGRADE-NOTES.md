@@ -16,6 +16,8 @@ Covers 2026.12.22 to 2026.12.25. The guard and the analyzer are unchanged.
   with* (`panel.product_section`, `panel.category_section`) are unknown to 2026.12.21, which removes them from
   `guard/config.local.json` the next time its Settings page is saved.
 * **Left behind by a rollback:** `data/panel/cases.json`, `groups.json`, `ready.json` and `derived.lock`. Harmless.
+* **A rule saved with the Persian letter *م* in a condition** (possible only since 2026.12.25) keeps working after a rollback,
+  but 2026.12.21 refuses to save it again from its editor ("Not valid UTF-8").
 
 ## The redesign is complete (2026.12.24)
 

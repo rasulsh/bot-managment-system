@@ -358,7 +358,7 @@ function gp_export_ready_numbers(array $h) {
 function gp_export_verdict(array $h, $list_type, $ev) {
 	$l = gp_ready_lines($h, $list_type, $ev);
 	$out = array('verdict' => $l['code'], 'verdict_text' => $l['label'], 'speaks_for_bot' => $l['bot'], 'speaks_for_people' => $l['people'], 'not_known' => $l['unknown']);
-	if ($ev !== null && $l['code'] !== 'allow') {
+	if (is_array($ev) && $l['code'] !== 'allow') {       // false: not worked out yet (gp_ready_of)
 		$out['matched_7d'] = array('requests' => $ev['n'], 'visitors' => $ev['visitors'], 'addresses' => $ev['ips'], 'browser_check' => $ev['check'],
 			'visitors_shown_the_check' => $ev['asked'], 'visitors_with_a_passed_check' => $ev['passed'], 'visitors_at_basket_or_checkout' => $ev['shoppers'],
 			'highest_score' => $ev['score'], 'requests_scored_30_or_more' => $ev['hi'], 'requests_scored' => $ev['scored']);
