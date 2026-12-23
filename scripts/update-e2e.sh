@@ -100,7 +100,7 @@ for d in "$INST"/updates/[0-9]*-[0-9]*; do [ -d "$d" ] && stamp="$(basename "$d"
 again="$(curl -s -c "$JAR" -b "$JAR" "$URL?r=update&ts=$stamp&res=ok")"
 check "...and only once (a reload does not show it again)" "$([ "$(has "$token" "$again")" = 0 ] && echo 1 || echo 0)"
 page="$(curl -s -c "$JAR" -b "$JAR" "$URL?r=update")"
-css_now="$(grep -o 'assets/app\.css?v=[^"]*' <<<"$page" | head -1)"
+css_now="$(grep -o 'assets/panel\.css?v=[^"]*' <<<"$page" | head -1)"
 check "the first page after the update already carries the NEW asset URLs (?v=2026.02.02-<hash>, not the old version: $css_now)" "$(grep -q 'v=2026\.02\.02-[0-9a-f]\{8\}$' <<<"$css_now" && echo 1 || echo 0)"
 check "the footer and the page show the new version, the history lists the update" "$([ "$(has '2026.02.02' "$page")" = 1 ] && [ "$(has 'name="do" value="rollback"' "$page")" = 1 ] && echo 1 || echo 0)"
 
@@ -134,7 +134,7 @@ check "a broken update is rolled back automatically and the result page says so"
 check "...the old version is running again and guard.off is gone" "$([ "$(cat "$INST/VERSION")" = "2026.01.01" ] && [ ! -f "$INST/guard.off" ] && ! grep -q 'function gv_log_policy() {}' "$INST/guard/log.php" && echo 1 || echo 0)"
 check "the operator's labels are untouched by an update that rolled itself back" "$(gt_ok)"
 page="$(curl -s -c "$JAR" -b "$JAR" "$URL?r=dashboard")"
-check "the panel still works after the automatic rollback" "$(has 'data-chip="mode"' "$page")"
+check "the panel still works after the automatic rollback" "$(has 'data-ov="numbers"' "$page")"
 audit="$(cat "$INST/data/panel/audit.jsonl" "$INST/panel/audit.jsonl" 2>/dev/null)"        # the trail lives in data/panel (before 2026.11.39: panel/)
 check "the audit trail has the upload, apply, verified, rollback and refusal events" "$([ "$(has 'update_upload' "$audit")" = 1 ] && [ "$(has 'update_apply' "$audit")" = 1 ] && [ "$(has 'update_verified' "$audit")" = 1 ] && [ "$(has 'reauth_failed' "$audit")" = 1 ] && echo 1 || echo 0)"
 

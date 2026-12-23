@@ -106,6 +106,8 @@ jobs:
         run: bash scripts/jobstatus-selftest.sh
       - name: redis self-test (round trips, fail-fast, breaker, auth, prefix, handshake)
         run: php -d display_errors=1 -d error_reporting=-1 scripts/redis-selftest.php
+      - name: Overview, Groups and Cases (product pages recognised or said not to be, wrong-block thresholds, rule states, decide and Undo)
+        run: php -d display_errors=1 -d error_reporting=-1 scripts/insights-selftest.php
       - name: log rotation self-test (compression, retention, size cap, settings from config)
         run: bash scripts/logrotate-selftest.sh
       - name: test harness self-test (the HTTP matrix fails on a wrong row, guard.off is preserved, the monitor check waits for its server)

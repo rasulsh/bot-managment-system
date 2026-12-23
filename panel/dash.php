@@ -1,5 +1,6 @@
 <?php
 if (!defined('GP_BOOT')) { http_response_code(404); exit; }
+require_once __DIR__ . '/ready.php';
 
 // Dashboard v2 helpers: plain functions that turn the snapshot's `dash` block (analyzer/snapshot.py) into inline SVG and small
 // pieces of markup. Nothing here reads a log or a file: the numbers are already in the snapshot. Every string is in lang.php.
@@ -132,22 +133,24 @@ function gp_dash_mixbar(array $rec) {
 	return str_replace('role="img"', 'role="img" title="' . gp_e(implode(', ', $title)) . '"', $h . '</span>');
 }
 
-// "Ready to enforce?" from the readiness numbers of one rule or list: array(code, lang key).
-// none = no hit in 7 d (no evidence either way), more = too few hits to judge, review = many hits carried a valid token (people who
-// solved the check, so the false-positive risk is high), ready = enough hits and almost none carried a token.
-function gp_dash_ready_hint(array $r, $list_type = '') {
-	// An ALLOW list never blocks anything: the valid-token share is a false-positive signal for block and challenge actions only,
-	// so it gets hits and addresses and no enforce hint.
+// "Ready to switch on?" from the readiness numbers of one rule or list and, from the search index, who it matched (panel/ready.php:
+// gp_ready_of; null without the index, false while it is not known yet): array(code, lang key).
+// allow = an ALLOW list blocks nothing, so there is no hint; none = no hit in 7 d; more = too few hits to judge; review = something
+// speaks for real people (a passed browser check, a likely customer); ready = positive evidence of automation and nothing for people;
+// unknown = not known. A missing cookie alone is "unknown", never "safe": while the check is not shown, nobody has one (2026.12.23).
+function gp_dash_ready_hint(array $r, $list_type = '', $ev = null) {
 	if ($list_type === 'allow') { return array('allow', 'dash_rd_allow'); }
 	$d7 = (int)($r['d7'] ?? 0);
 	if ($d7 <= 0) { return array('none', 'dash_rd_none'); }
-	if ($d7 < 20) { return array('more', 'dash_rd_more'); }
-	if ((float)($r['tok'] ?? 0) >= 5.0) { return array('review', 'dash_rd_review'); }
-	return array('ready', 'dash_rd_is_ready');
+	if ($d7 < GP_READY_MIN) { return array('more', 'dash_rd_more'); }
+	if ((float)($r['tok'] ?? 0) >= GP_READY_TOKEN || (is_array($ev) && $ev['shoppers'] > 0)) { return array('review', 'dash_rd_review'); }
+	if (!is_array($ev) || $ev['n'] < GP_READY_MIN) { return array('unknown', 'dash_rd_unknown'); }
+	list($unsolved, $script) = gp_ready_automated($ev);
+	return $unsolved || $script ? array('ready', 'dash_rd_is_ready') : array('unknown', 'dash_rd_unknown');
 }
 
 function gp_dash_ready_badge($code) {
-	$cls = array('ready' => 'gp-badge-on', 'review' => 'gp-badge-bad', 'more' => 'gp-badge-warn', 'none' => 'gp-badge-off', 'allow' => 'gp-badge-info');
+	$cls = array('ready' => 'gp-badge-on', 'review' => 'gp-badge-bad', 'more' => 'gp-badge-warn', 'unknown' => 'gp-badge-warn', 'none' => 'gp-badge-off', 'allow' => 'gp-badge-info');
 	return $cls[$code] ?? 'gp-badge-off';
 }
 
@@ -352,17 +355,6 @@ function gp_dash_summary(array $ov, $attention = null) {
 	return array(implode(' ', $parts), $att);
 }
 
-// The mode pill: array(css class, text). "Active", or "Test mode - only N rules and M block lists are active". Pure.
-function gp_dash_mode_pill(array $pm, array $rules, array $lists) {
-	if (($pm['mode'] ?? '') === 'enforcing') { return array('gp-badge-on', gp_t('dash_pill_active')); }
-	$nr = 0; $nl = 0;
-	foreach ($rules as $r) { if (!empty($r['enabled']) && ($r['mode'] ?? '') === 'enforce' && ($r['action'] ?? '') !== 'log') { $nr++; } }
-	foreach ($lists as $l) { if (!empty($l['enabled']) && ($l['mode'] ?? '') === 'enforce' && ($l['type'] ?? '') === 'block') { $nl++; } }
-	if ($nr === 0 && $nl === 0) { return array('gp-badge-warn', gp_t('dash_pill_test_none')); }
-	return array('gp-badge-warn', sprintf(gp_t('dash_pill_test'), gp_num($nr), gp_t($nr === 1 ? 'dash_pill_rule' : 'dash_pill_rules'),
-		gp_num($nl), gp_t($nl === 1 ? 'dash_pill_list' : 'dash_pill_lists')));
-}
-
 // The browser check card: array(state on|off|share, text). Pure.
 function gp_dash_check_state(array $cfg, array $pm) {
 	if (!empty($pm['forced']) || empty($cfg['enforce']['challenge'])) { return array('off', gp_t('dash_chk_off')); }
@@ -402,7 +394,7 @@ function gp_asn_kind_norm($k) {
 // "197207,mobile,MCI" lines -> array(asn => array(kind, short name)). Comments (#) and broken lines are skipped. Pure.
 function gp_asn_kinds_parse($text) {
 	$out = array();
-	foreach (preg_split('/\R/', (string)$text) as $line) {
+	foreach (preg_split('/\r\n|\r|\n/', (string)$text) as $line) {
 		$line = trim($line);
 		if ($line === '' || $line[0] === '#') { continue; }
 		$p = array_map('trim', explode(',', $line, 3));
@@ -651,7 +643,8 @@ function gp_dash_attention(array $alerts, $role) {
 		if (strncmp($id, 'feed_failing_', 13) === 0 && gp_acl_allows($role, 'iplists', 'POST')) {
 			$fid = substr($id, 13);
 			$btn[] = array('post', gp_t('att_retry'), 'iplists', array('do' => 'feed_update', 'id' => $fid), '');
-			$btn[] = array('post', gp_t('att_remove_list'), 'iplists', array('do' => 'feed_delete', 'id' => $fid), gp_t('att_remove_list_ask'));
+			$name = (string)preg_replace('/ \(\d+x\)$/', '', (string)($al['detail'] ?? ''));      // the alert's detail is "name (3x)"
+			$btn[] = array('post', gp_t('att_remove_list'), 'iplists', array('do' => 'feed_delete', 'id' => $fid), sprintf(gp_t('feed_delete_confirm'), $name !== '' ? $name : $fid));
 		}
 		if ($id === 'clf_ineligible' && gp_acl_allows($role, 'labels', 'GET')) { $btn[] = array('link', gp_t('att_mark_customers'), 'index.php?r=labels'); }
 		$link = (string)($al['link'] ?? '');

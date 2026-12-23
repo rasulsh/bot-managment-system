@@ -255,7 +255,7 @@ sheet shows the same groups. Each entry is the page it always was, and every rou
 | Protection | Rules (`rules`) · IP lists (`iplists`) · Temporary decisions (`overrides`) · Never-check list (`settings#set-paths`, the Settings tab with the exemptions) · GeoIP (`geo`) |
 | Learning | Bot-detection models (`models`) · What-if test (`replay`) · Your labels (`labels`) |
 | Settings | Settings (`settings`) · Config file (`config_file`, admin, indented under Settings) |
-| System | Health and tasks (`jobs`) · Updates (`update`) · Change history (`audit`) · Export (`export`, administrators only; 2026.12.16, see [Export](#export-20261216)) |
+| System | Health and jobs (`jobs`) · Updates (`update`) · Change history (`audit`) · Export (`export`, administrators only; 2026.12.16, see [Export](#export-20261216)) |
 | People | Users (`users`) · My account (`account`) |
 
 Every entry has its own icon. On Settings the highlight follows the tab: on `#set-paths` the *Never-check list* entry is the
@@ -268,11 +268,8 @@ and user the panel wrote next to it) and the label counts of the last nightly ru
 gets a *Remove label* button per row (the same audit-logged write as on the Look up a visitor page). Labels are still added from a visitor's
 page and from the request details in the Request log and Live traffic. Permission map: `labels` GET operator, POST admin.
 
-**Design tokens.** Every colour is a CSS variable in `panel/assets/app.src.css` (light and dark, same names): ground `#F5F6F8`, cards
-`#FFFFFF`, border `#E3E6EA`, text `#14181F`, muted text `#5B6472`, accent `#0E6B4B` on tint `#E7F3EE`, warning / Test mode `#8A4B00` on
-`#FFF4E5`, stopped / danger `#8F1D3A` on `#FDE8EC`; chart colours people `#3B6FD8`, bots let through `#F2994A`, bots stopped `#8F1D3A`,
-comparison line `#8A93A0`. Radii 8 px (controls) and 12 px (cards), spacing 4 / 8 / 12 / 16 / 20 / 24 / 32 px. The font is the system
-UI stack (Inter is not shipped; nothing is downloaded). Status pills: Test mode amber, Active green.
+**Design tokens.** Every colour is a CSS variable in `panel/assets/panel.src.css`, one set for light and one for dark; the values and the
+rules for using them are in [design-system.md](design-system.md#tokens).
 
 ## What the panel does
 
@@ -497,7 +494,7 @@ one place, with an argv array, to run `scripts/cron-check.sh`.
   a rejected save opens the tab that holds the first error and puts an error count on every tab with errors.
   The active tab is kept in the URL hash (`#set-limits`). Without JavaScript every section is
   shown, stacked. Keyboard: arrow keys, Home and End (`role="tablist"`).
-* **Static assets and caching.** Every asset URL the panel emits goes through `gp_asset_url()` (`panel/ui.php`): `assets/app.css?v=<VERSION>-<8 hex of the file's contents>`, computed once per request; the two fonts are declared in `views/layout.php` (not in `app.css`) so their URLs are versioned too. The URL changes exactly when the file or `VERSION` changes, so a browser or LiteSpeed can never show an old copy after an update (the first page load after an update already carries the new URLs). `panel/assets/.htaccess` lets a **versioned** request be cached for a year (`public, max-age=31536000, immutable`) and makes an unversioned one revalidate (`no-cache`); nginx: README §2.6. Every panel response carries `Cache-Control: no-store` and `X-LiteSpeed-Cache-Control: no-cache` (LSCache caches on its own header). The guard's challenge and CAPTCHA pages are self-contained (inline CSS and script, `data:` images): they load no static asset, so there is nothing to version. panel-selftest fails on a view, a script or a stylesheet that names an asset any other way.
+* **Static assets and caching.** Every asset URL the panel emits goes through `gp_asset_url()` (`panel/ui.php`): `assets/panel.css?v=<VERSION>-<8 hex of the file's contents>`, computed once per request; the fonts are declared in `views/layout.php` (not in `panel.css`) so their URLs are versioned too. The URL changes exactly when the file or `VERSION` changes, so a browser or LiteSpeed can never show an old copy after an update (the first page load after an update already carries the new URLs). `panel/assets/.htaccess` lets a **versioned** request be cached for a year (`public, max-age=31536000, immutable`) and makes an unversioned one revalidate (`no-cache`); nginx: README §2.6. Every panel response carries `Cache-Control: no-store` and `X-LiteSpeed-Cache-Control: no-cache` (LSCache caches on its own header). The guard's challenge and CAPTCHA pages are self-contained (inline CSS and script, `data:` images): they load no static asset, so there is nothing to version. panel-selftest fails on a view, a script or a stylesheet that names an asset any other way.
 * **Tooltips.** A `?` next to every setting, rule field, GeoIP field and filter. The text (lang.php key
   `tip_<name>`) says what the field does, a safe value, and the risk of a wrong one. It opens on hover, on keyboard
   focus and on tap; Esc or a tap elsewhere closes it. The bubble is `position: fixed` and placed from the button's rectangle, so a
@@ -782,7 +779,7 @@ wrong one (refused, no file), checks the operator gets 403 for the page and for 
 
 The Request log searches **every retained day at once**, newest first, through a SQLite index of the JSONL log. Before, it searched one
 day at a time and the operator clicked *Older* / *Newer* from day to day to find an address or a User-Agent. Code: `panel/logindex.php`
-(the index: schema, ingest, retention, status), `panel/logsearch.php` (the search, the JSON answer, the Health and tasks card),
+(the index: schema, ingest, retention, status), `panel/logsearch.php` (the search, the JSON answer, the Health and jobs card),
 `scripts/logindex.php` (the job and its commands), `scripts/logindex-cron.sh` (one run, started by the worker), the views
 `panel/views/logs_search.php`, `logs_rows.php` (the rows, shared with the day view) and `logs_ixdetail.php`.
 
@@ -795,12 +792,12 @@ day at a time and the operator clicked *Older* / *Newer* from day to day to find
   those statements only, which still writes nothing to the file. The job is the one writer: see **One writer** below.
 * **Nothing breaks without it.** No `pdo_sqlite` and no `sqlite3` extension, a SQLite older than 3.8.3, an index that is missing, being
   built for the first time, switched off or unreadable: the Request log keeps its JSONL day pager and says why in one line, with a link
-  to Health and tasks. All of this is detected at run time (`gp_lx_state`), never a fatal error.
+  to Health and jobs. All of this is detected at run time (`gp_lx_state`), never a fatal error.
 
 **The file.** `logindex.sqlite` in the panel's data directory, next to `users.json` and `audit.jsonl` (`<install>/data/panel/`, config
 key `panel_data_dir`, outside the web root; `GV_LOGINDEX_DB` overrides the path), mode 0600 (the `-wal` and `-shm` files too), WAL
 journal, `busy_timeout` 5 s for the job and 3 s for the panel, `auto_vacuum=INCREMENTAL`. Beside it: `logindex.sqlite.status.json` (what
-the last run did, read by the panel), `.request.json` (a button pressed on Health and tasks, read by the next run) and `.off` (switched off).
+the last run did, read by the panel), `.request.json` (a button pressed on Health and jobs, read by the next run) and `.off` (switched off).
 
 **The job.** No new crontab line. The worker line every install already has (`* * * * * bash .../scripts/analyzer-cron.sh worker`)
 starts `scripts/logindex-cron.sh` in the background each minute, before the Python checks (a broken Python never stops the index).
@@ -823,7 +820,7 @@ like every other job (`analyzer/.jobstatus-logindex.json`, `logs/jobs.log`). Eac
 **The first build and the backfill.** The first runs index **today and yesterday** (a few minutes); until then the Request log uses the
 day pager and says "The search index is not built yet". Older retained days are added by the backfill, started either way:
 
-* **Panel:** *System -> Health and tasks*, card **Request log search index**, button **Build for all retained days** (administrators).
+* **Panel:** *System -> Health and jobs*, card **Request log search index**, button **Build for all retained days** (administrators).
   The card shows the progress (days done of all, rows, an estimate of the time left); **Cancel the build** stops it after the current
   batch. The worker runs it in the background, 50 seconds a minute.
 * **Command line** (SSH, as the user that owns the install, from the install directory), faster because it is not split into minutes:
@@ -841,7 +838,7 @@ writes the index at a time, and none of them waits on the others while holding a
   worker's run then prints "Another index run is in progress; skipped." (its next firing a minute later tries again); the command line
   prints "another run holds the lock; waiting" and tries again every 5 seconds. A run that crashes loses the lock with its process.
 * `scripts/logindex-cron.sh` also holds `flock -n` on `analyzer/.logindex.lock`, so two worker firings never even start PHP twice.
-* The buttons on Health and tasks write only the small request file (`logindex.sqlite.request.json`), never the index. The run that
+* The buttons on Health and jobs write only the small request file (`logindex.sqlite.request.json`), never the index. The run that
   holds the lock takes the request (renamed to a name of its own first, so a button pressed while it is being read is not lost) and
   acts on it. A backfill is stored in the index itself, so whichever run holds the lock next goes on with it: the command line and
   the worker's runs take turns on the same backfill, never on two.
@@ -865,7 +862,7 @@ own PHP processes. Each run (the worker's and the command line's alike):
 * stops after 50 seconds (worker) and goes on at the next minute.
 
 At the defaults the backfill of 28 older days (6.7 million rows) takes about 22 minutes on the command line or 27 from the panel; the
-live day adds a few rows a second and is never held back. The status file, `php scripts/logindex.php status` and the Health and tasks
+live day adds a few rows a second and is never held back. The status file, `php scripts/logindex.php status` and the Health and jobs
 card show the limits the last run used.
 
 **Freshness.** The index is as new as the worker's last run: rows the guard wrote after it (up to about a minute) are not found by the
@@ -877,7 +874,7 @@ warning above the search says so too.
 Other commands: `php scripts/logindex.php status` (`--json`), `check` (SQLite's integrity check: reads the whole file), `rebuild` (delete
 the index and build it again from the logs, then the backfill), `off` / `on`, `cron` (one run, as the worker does).
 
-**Health and tasks.** The card **Request log search index** shows the mode (*Index: every retained day*, or *one day at a time* and
+**Health and jobs.** The card **Request log search index** shows the mode (*Index: every retained day*, or *one day at a time* and
 why), the rows, the file size, the days indexed of the days the logs keep, the newest row and how far the index is behind the log (a
 warning when it is more than 5 minutes behind), the last run, the job's limits (CPU share, rows a second, batch), the skipped lines, the
 backfill and its progress bar, the days on disk that are not indexed yet, the web server's PHP, driver and SQLite and the job's PHP, the
@@ -971,7 +968,7 @@ virtual SSD). The traffic is synthetic: 240 000 requests a day for 30 days, 400 
 
 **Rollback.** The index changes nothing else, so it can be turned off or deleted at any time:
 
-* **Switch it off:** *Turn the index off* on Health and tasks, or `php scripts/logindex.php off`. The Request log goes back to the day
+* **Switch it off:** *Turn the index off* on Health and jobs, or `php scripts/logindex.php off`. The Request log goes back to the day
   pager at once; the file stays (`on` uses it again).
 * **Stop the job:** `GV_LOGINDEX=off` on the worker's crontab line (or in its environment): the worker no longer starts it.
 * **Delete it:** switch it off, then delete `data/panel/logindex.sqlite*` (the `-wal`, `-shm`, `.status.json`, `.request.json`,
@@ -1005,7 +1002,7 @@ changed it.
 
 ## Themes
 
-The top bar and the sign-in page have a Light / Dark / Auto switcher. The choice is kept in the browser (`localStorage`, key `gp_theme`) and applied before first paint, so there is no flash. Auto follows the system setting, also when it changes. Since 2026.12.17 the panel is drawn with the Metis admin template (Bootstrap 5.3): the head script sets Bootstrap's `data-bs-theme` attribute on `<html>`, which switches both the Metis stylesheet (`panel/assets/metis/metis.css`) and the panel's own colour variables (defined once per theme in `panel/assets/app.src.css`); the self-test checks the contrast of every text/background pair in both themes (4.5:1 for text, 3:1 for control borders), the Bootstrap alert and badge colours of the built Metis file included. The switcher needs JavaScript; without it the panel is drawn in the light theme. How the markup, the build and the vendor files fit together: [design-system.md](design-system.md#0-metis-and-bootstrap-how-a-view-is-marked-up).
+The top bar, the sign-in page and the error pages have a Light / Dark / Auto switcher. The choice is kept in the browser (`localStorage`, key `gp_theme`) and applied before first paint, so there is no flash. Auto follows the system setting, also when it changes. The head script sets `data-mode` on `<html>`, which switches the colour variables of `panel/assets/panel.css`; the self-test checks the contrast of every text / background pair in both themes (4.5:1 for text, 3:1 for control borders). The switcher needs JavaScript; without it the panel is drawn in the light theme. See [design-system.md](design-system.md).
 
 ## Why the panel is still exposed by symlink
 
@@ -1078,7 +1075,7 @@ them to the analyzer in its `analyzer` block. Nothing under `guard/` changed.
 ## Monitoring pages: phone menu, IP list editor, exclusions, flags, Logs pager (2026.11.42)
 
 * **Phone and tablet menu.** The side menu is shown from 1024 px; below that the bottom bar has the four most used pages (*Dashboard, Live, Logs, Blocks*) and **More**: a sheet above the bar with every page the role may open, in the order of the side menu, scrolling inside itself. It is a `<details>`, so it opens without JavaScript; Esc or a tap outside closes it. Controls are at least 40 px high below 1024 px (the "?" help icons keep their size and have a larger invisible hit area). `scripts/panel-ux-test.js` checks it in a real browser at 390 px, 360 px and 1600 px, light and dark.
-  *Since 2026.12.17 (the Metis layout) there is no bottom bar and no More sheet: below 992 px the side menu itself slides in from the header's menu button (every page of the role, in its groups; Esc, the backdrop or a followed link closes it, and the focus returns to the button). From 992 px the same button folds the side menu to its icons, remembered in this browser.*
+  *Since the 2026.12.22 redesign the sheet is gone: below 1024 px the side menu itself slides in from the header's menu button (every page of the role, in its groups; Esc, the backdrop or a followed link closes it, and the focus returns to the button), and up to 700 px a bottom bar holds Overview, Cases, Traffic and Rules. From 1024 px the same button folds the side menu to its icons, remembered in this browser.*
 * **IP list editor.** *Edit* opens with the list's current entries in the box (one per line, each with its comment as written, `# expires=` included; a list over 5 000 lines, `ipl_editor_lines` in `panel.config.php` (100 to 100 000), is not loaded: download it or use the Entries tab). Three modes: **Add these** (the lines are added, nothing is removed; the default only when the box opens empty), **Replace all** (the default when the box holds the list: the list becomes exactly the lines; delete a line to drop it) and **Remove these** (the lines are taken out; an entry matches by its exact text, so removing `203.0.113.7` does not touch `203.0.113.0/24`). *Preview changes* shows Added / Removed / Unchanged and the entries named, and saves nothing; *Confirm and save* applies it. The safety caps judge what is added; taking an entry out is never refused. Every save is audit-logged with the mode and the counts. The **Entries** tab has a remove button per entry and an *add one entry* box (also audit-logged). A save used to drop `# expires=` comments (a temporary entry became permanent); since 2026.11.52 every per-entry comment is kept exactly as written. The old checkbox is **Keep entries the safety caps would drop** and needs the list's name typed in (allow wider than /16 (IPv6 /32), block wider than /8 (IPv6 /32), block covering private, loopback or link-local space, the server or your own address; never `0.0.0.0/0` or `::/0`). A POST without `edit_mode` still replaces, as before.
 * **Monitoring exclusions** (Settings -> Monitoring): what the Dashboard, Live and (optionally) Logs leave out so your own traffic does not hide the traffic you watch: requests to the panel path (its URL prefix is noted in `logs/.panel-prefix`), exempt paths, requests from allow lists (empty pick = every enforced allow list; picked ids = exactly those, monitor lists too), the server's own addresses (found by PHP: this request's address, the network interfaces, loopback, the ones the panel saved, plus your own list) and verified crawlers. Defaults: panel, server and enforced allow lists hidden; exempt and crawlers shown; Logs shows everything unless *Apply the exclusions in Logs by default* is on. Every view says how many requests it hid and has a link to show them: Logs `x=0` / `x=1` (and the chip), Live a checkbox and a counter, the Dashboard a line under the tiles that says the numbers exclude them. The Dashboard numbers are computed by the snapshot (`analyzer/exclusions.py`, the same definition as `panel/monitor.php`); changing the selection makes the next snapshot / verify run rebuild the days of the store once. The rollout readiness table counts every request. Nothing here changes a decision or a log row.
 * **Country flags** next to every country code (Logs, Live, Identity, Dashboard, GeoIP tester): the circle-flags set (MIT, `panel/assets/flags-LICENSE.txt`) as data-URI SVGs in ONE versioned stylesheet (`assets/flags.css?v=<version>-<hash>`), loaded only by a page that shows a flag; the code stays as text and the country name is the title; no emoji, no request to another site. (A stylesheet and not 265 `.svg` files because the in-panel updater accepts a fixed list of file types and the one already installed judges the next ZIP. `python3 scripts/gen-flags-css.py <circle-flags>/flags > panel/assets/flags.css` rebuilds it.)
@@ -1202,7 +1199,7 @@ formats and the guard's request path are unchanged. The final report is [ui-fina
 
 * **Page headers and breadcrumbs.** Every page starts with the same header: the title, one plain sentence of what the page is for,
   and a grey line for files, paths and docs links. Sub-pages have a breadcrumb and a title that names the object: *Rules › Edit
-  rule: <name>*, *IP lists › Entries of <list>*, *Look up a visitor › Visitor <id>*, *Health and tasks › <task>*, *Settings ›
+  rule: <name>*, *IP lists › Entries of <list>*, *Look up a visitor › Visitor <id>*, *Health and jobs › <task>*, *Settings ›
   Config file*. An IP list link with `edit=`, `new=`, `list=`, `edit_feed=` or `new_feed=` opens its own tab.
 * **Buttons.** One primary action per page; filters, testers and *Apply* are secondary; red only for deleting and for actions that
   lower protection (on *Temporary decisions* that is *Allow*; the first button is now *Block*, the word used everywhere, it was
@@ -1211,7 +1208,7 @@ formats and the guard's request path are unchanged. The final report is [ui-fina
 * **Pages.**
   * *Bot-detection models:* the cards are titled with the plain model names; *Train* is the main action; *Promote* is greyed out with
     the reason when there is no candidate.
-  * *Health and tasks:* "Start a task now" with plain task names, "Recent tasks", and a task's own page with a way back.
+  * *Health and jobs:* "Start a task now" with plain task names, "Recent tasks", and a task's own page with a way back.
   * *Users:* *New user* in the header; each user's actions behind one *Manage* control; the filter only above 10 users.
   * *Look up a visitor:* the User-Agent actions of a row are one *User-Agent actions* menu; *Quick block* is now *New rule from this
     User-Agent* (it always made a User-Agent rule).
@@ -1237,10 +1234,7 @@ names, file formats and the guard's request path are unchanged. Two read-only qu
   row is read again from the log at that byte offset (plain or `.gz`) and must carry that request id; anything else answers 404 "This
   row is no longer in the log". Same GET permission as the Request log (operator and up), same escaping; the panel adds *Look up a
   visitor* and, for a role that may change rules, *Quick block* (since 2026.11.55 *New rule from this User-Agent*).
-* **Request log rows** are a table for a screen reader (`role="table"` with a column header row and a row count). Since 2026.12.17 (the
-  Metis redo) they keep their columns at every width: below about 58rem the card scrolls sideways, like every other table, instead of
-  stacking each row into labelled lines; an open *Details* panel stays as wide as the card's visible box. Live traffic does the same below
-  60rem. The two pagers have different names (top, bottom); on a phone their four links wrap as separate buttons.
+* **Request rows** (Traffic) are a table on a wide screen and two lines per request on a phone; the page never scrolls sideways.
 * **Live traffic**: every row has a *Details* button (it was a clickable row); on a phone the drawer is a modal dialog (the rest of the
   page is inert, Tab stays inside, Esc returns to the row's button). The time never wraps; a long device id is cut with the full id on
   hover. Reason codes are 11 px at full contrast.
@@ -1330,3 +1324,44 @@ events and the routes (`?r=rules`, `&edit=`, `&new=1`, `&impact=1`) are unchange
     most matched User-Agents (each flagged *browser-like* when it is). A verified crawler the rule skips is not counted. The 2-day impact
     details of earlier versions are folded under it.
 
+## Redesign: the shell, Overview, Traffic, Cases, Visitor and Rules (2026.12.22)
+
+The converted pages; the look and its parts are in [design-system.md](design-system.md), the page map in
+[redesign/IMPLEMENTATION.md](redesign/IMPLEMENTATION.md). Where the sections above describe the sidebar, the header, the dashboard, the
+Request log, *Look up a visitor* or the Rules page, this section replaces them.
+
+* **Menu:** Overview, Cases, Traffic, Rules, IP lists, Decisions, then Learning, Health and jobs, Settings, Users. The menu button folds it to
+  icons on a wide screen and slides it in on a narrow one; a phone also has a bottom bar (Overview, Cases, Traffic, Rules). The card at the
+  foot of the menu says whether protection is on, how many rules and lists are only testing, and (administrators) pauses or resumes it.
+* **Search** (top bar, Ctrl K): an address, network, device id or path filters Traffic; the name of a rule or IP list opens that page; any
+  other text is a browser (User-Agent) filter. Settings are not searched yet.
+* **Overview** (`?r=dashboard`): four numbers, the chart, *Needs your decision*, the fastest growing groups and the share that reached the
+  shop. Cases are worked out on the page from the health alerts, the search index and the test-mode rules and lists; nothing is stored but the
+  count. *Health, funnel and jobs* (`&view=details`) is the previous dashboard.
+* **Groups** (`?r=logs&view=groups`): requests of the last 24 hours with the same browser and network, compared with the six days before. A
+  group of 50 or more addresses whose requests are at least 90 % product and category pages **and that keeps opening pages it has not opened
+  before** (at least 80 % of those requests are different pages) is marked *Suspicious*. Many visitors on the same few pages, such as a
+  campaign, are not. Product and category pages are those whose path starts with `product` or `category`, or `route=product/...`
+  (`panel.product_section` and `panel.category_section` in the config change the words).
+  When product pages cannot be recognised the page says so. Needs the search index; cached for 10 minutes.
+* **Traffic** (`?r=logs`): the Request log as described above, in one table. A row opens the request beside the list: the signs for and against,
+  the group it belongs to, every logged field, labels, and a decision for the address (Block, CAPTCHA, Check, Allow, for a chosen time).
+  *Live* opens the Live view (`?r=live`): the newest requests as they arrive, their numbers, a watch list and a fixed time window. Without
+  JavaScript every row is a link to its own page.
+* **Cases** (`?r=dashboard&view=cases`): what needs a decision, one case per thing: a rule, list or limit that stops likely customers, a
+  suspicious group, a rule or list ready to switch on, a CAPTCHA nobody solves, a health problem. Each case shows its signs and offers a few
+  choices; the button names the chosen one. A rule made for a group **starts in test mode**: it stops nobody until you switch it on. For a
+  group, *Before you act* lists what speaks for real people (an in-app browser, baskets, cookies, ad tags).
+  *Decided* lists the decisions of the last 30 days with **Undo**. The thresholds and their limits are in
+  [redesign/IMPLEMENTATION.md](redesign/IMPLEMENTATION.md#cases).
+* **Visitor** (`?r=identity&id=...`, opened from Traffic): first *What speaks for what* and *What stopped them* (the rule, list, limit or
+  decision, with a link); then recent requests and *Act now* (Block, CAPTCHA, Check or Allow for a chosen time, as in the request panel), what
+  is known about the address or device, the operator label and the browsers seen. The filter is folded under *Filter*.
+* **Rules** (`?r=rules`): one row per rule with **On / Test / Off**, what it does, and its matches in 24 hours and 7 days. A rule that would
+  also stop visitors who passed the browser check is not switched on from the table: the editor opens with the impact preview. The editor is a
+  drawer at the right, with Move up / down, Duplicate and Delete. *Test a request*, the precedence note and the starter rules are below the
+  table; sort and filters are under *More filters*.
+* **Undo:** the confirmation of a decision taken in a case, the request panel, the visitor view or the Rules table has an *Undo* button.
+* **IP lists, Decisions, Health and jobs** (2026.12.23) have the new look too. IP lists is one page (lists, automatic feeds, never-check list,
+  address check); a list's editor and entries, a feed and a job open in a panel at the side. A rule or block list in test mode is called ready
+  to switch on only with evidence of automation; see [redesign/IMPLEMENTATION.md](redesign/IMPLEMENTATION.md#ready-to-switch-on-20261223).

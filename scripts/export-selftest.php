@@ -73,7 +73,7 @@ file_put_contents($dir . '/data/users.json', json_encode(array('v' => 1, 'users'
 	'op' => array('username' => 'op', 'role' => 'operator', 'password_hash' => $OP_HASH, 'enabled' => true, 'created_at' => $now - 86400, 'created_by' => 'admin')))));
 
 foreach (array('config_io', 'auth', 'acl', 'demo', 'data', 'jobs', 'update', 'replay', 'filters', 'savedfilters', 'ui', 'reasons', 'overrides', 'labels', 'uarule', 'live', 'flags',
-	'logpage', 'dash', 'health', 'geo', 'rules', 'iplists', 'feeds', 'staff', 'export') as $f) { require_once $ROOT . '/panel/' . $f . '.php'; }
+	'logpage', 'logindex', 'logsearch', 'dash', 'health', 'geo', 'rules', 'iplists', 'feeds', 'staff', 'export') as $f) { require_once $ROOT . '/panel/' . $f . '.php'; }
 $GP_LANG = require $ROOT . '/panel/lang.php';
 function gp_t($key) { global $GP_LANG; return isset($GP_LANG[$key]) ? $GP_LANG[$key] : $key; }
 
@@ -317,7 +317,8 @@ t_ok('reports: headline, biggest bots, networks, funnel, top lists, reasons, rul
 	$r['headline']['kpi']['requests']['value'] === 2400 && $r['headline']['kpi']['requests']['change'] === '+20 %' && $r['biggest_bots']['bots'][0]['bot'] === 'curl'
 	&& $r['where_requests_come_from']['networks'][0]['people'] > 0 && $r['funnel']['browser_check']['solve_rate_pct'] === 75.0
 	&& count($r['top_lists']['user_agents']) === 3 && $r['score_reasons']['reasons'][0]['code'] === 'UA_SCRIPT' && $r['rules_by_hits']['rules'][0]['name'] === 'Scripts'
-	&& $r['ready_to_switch_on']['items'][0]['id'] === 'r1exp01' && $r['ready_to_switch_on']['items'][0]['verdict'] === 'ready'
+	&& $r['ready_to_switch_on']['items'][0]['id'] === 'r1exp01' && $r['ready_to_switch_on']['items'][0]['verdict'] === 'unknown'
+	&& $r['ready_to_switch_on']['items'][0]['not_known'] === array(gp_t('ready_u_index'))
 	&& $r['score_distribution']['score']['60+'] === 80 && $r['signal_coverage']['signals']['rep']['pct'] === 40.0
 	&& $r['unverified_addresses']['count'] === 3 && $r['monitoring_exclusions']['hidden_requests'] === 40);
 $md_ = $m['models'];
@@ -356,7 +357,9 @@ t_ok('the route is admin only: GET and POST need admin; operator and demo are re
 $idx = (string)file_get_contents($ROOT . '/panel/index.php');
 t_ok('index.php: the POST is handled only after the global CSRF check and the ACL check (both come before the route switch)',
 	strpos($idx, "case 'export':") !== false && strpos($idx, 'gp_export_send($_POST') > strpos($idx, "gp_t('err_csrf')") && strpos($idx, 'gp_export_send($_POST') > strpos($idx, 'gp_acl_allows($gp_role, $gp_route'));
-t_ok('the sidebar has Export under SYSTEM, after Change history', preg_match("~'nav_g_system'\s*=> array\(.*'audit' => array\('nav_audit', [^)]*\), 'export' => array\('nav_export'~", (string)file_get_contents($ROOT . '/panel/views/layout.php')) === 1
+require_once $ROOT . '/panel/shell.php';     // 2026.12.22: the menu model
+$nm = array_keys(gp_nav_model()['health'][3]);
+t_ok('the menu has Export under Health, after Change history', in_array('audit', $nm, true) && array_search('export', $nm, true) === array_search('audit', $nm, true) + 1
 	&& gp_t('nav_export') === 'Export');
 ob_start();
 $windows = gp_export_windows();
@@ -385,6 +388,9 @@ t_ok('a fresh install (no snapshot, rules, lists or history): every top-level ke
 	&& $e['reports']['snapshot']['available'] === false && $e['reports']['per_hour']['hours'] === array() && $e['settings']['rules']['rules'] === array()
 	&& $e['settings']['ip_lists']['lists'] === array() && $e['changes'] === array() && $e['models']['labels'] === null);
 t_ok('mask: two keys that mask alike are both kept', gp_export_mask_all(array('203.0.113.5' => 1, '203.0.113.9' => 2)) === array('203.0.113.x' => 1, '203.0.113.x (2)' => 2));
+// Before the search index job has worked the evidence out (just updated, no cron, a rule edited since): gp_ready_of() says false.
+$nv = gp_export_verdict(array('h24' => 3, 'd7' => 9, 'ips' => 2, 'devs' => 2, 'tok' => 0), '', false);
+t_ok('a rule or list whose evidence is not worked out yet is exported with its verdict and no matched_7d', $nv['verdict'] !== '' && !array_key_exists('matched_7d', $nv));
 restore_error_handler();
 t_ok('no PHP warning, notice or deprecation while the files were built' . ($GP_WARN ? ': ' . implode(' | ', array_slice(array_unique($GP_WARN), 0, 5)) : ''), $GP_WARN === array());
 

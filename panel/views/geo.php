@@ -11,45 +11,42 @@ $web_limit = gp_geo_web_limit($cfg);
 $mb = function ($b) { return $b >= 1048576 ? sprintf('%.1f MiB', $b / 1048576) : sprintf('%.0f KiB', $b / 1024); };
 ?>
 
-<?= gp_page_header(gp_t('geo_title'), array('sub' => gp_t('geo_sub'), 'about' => gp_t('geo_unknown_rule'), 'meta_html' => gp_e(gp_t('geo_meta')))) ?>
-
-<?php $gt = array('db' => gp_t('geo_tab_db'), 'sources' => gp_t('geo_tab_sources'), 'tester' => gp_t('geo_tab_tester')); ?>
+<div class="g-stack">
 <?php foreach ($warn as $w): ?>
-<div class="gp-note gp-note-strong alert alert-warning" role="alert"><?= gp_e(gp_t('geo_w_' . $w)) ?></div>
+<div class="g-note g-warn" role="alert"><?= gp_icon('triangle-alert') ?><span><?= gp_e(gp_t('geo_w_' . $w)) ?></span></div>
 <?php endforeach; ?>
 
-<?php gp_tabs_begin('geo', $gt); gp_tab_begin('geo', 'db', $gt['db']); ?>
-<div class="gp-card card">
-	<div class="card-header"><div class="gp-card-title card-title" id="geo-active-h"><?= gp_e(gp_t('geo_active')) ?><?= gp_tip('geo_active') ?></div></div>
-	<div class="card-body">
+<section class="g-card g-sec" id="geo-db">
+	<div class="g-ch"><h1><?= gp_e(gp_t('geo_title')) ?></h1><span class="g-mut"><?= gp_e(gp_t('geo_sub')) ?></span></div>
+	<div class="g-ch g-ch-sub"><h2 id="geo-active-h"><?= gp_e(gp_t('geo_active')) ?></h2><?= gp_tip('geo_active') ?></div>
 	<?php /* A scrolling table with no control inside must take keyboard focus itself, so a keyboard user can scroll it (axe scrollable-region-focusable, P5). */ ?>
-	<div class="gp-table-wrap table-responsive" tabindex="0" role="region" aria-labelledby="geo-active-h" data-geo="db-table">
-	<table class="gp-table table table-hover align-middle">
-		<thead class="table-light"><tr>
+	<div class="gp-table-wrap" tabindex="0" role="region" aria-labelledby="geo-active-h" data-geo="db-table">
+	<table class="g-t g-stackt">
+		<thead><tr>
 			<th><?= gp_e(gp_t('geo_c_db')) ?></th><th><?= gp_e(gp_t('geo_c_source')) ?></th><th><?= gp_e(gp_t('geo_c_built')) ?></th>
 			<th><?= gp_e(gp_t('geo_c_age')) ?></th><th><?= gp_e(gp_t('geo_c_v4')) ?></th><th><?= gp_e(gp_t('geo_c_v6')) ?></th><th><?= gp_e(gp_t('tbl_actions')) ?></th>
 		</tr></thead>
 		<tbody>
 		<?php foreach (array('country' => 'geo_country', 'asn' => 'geo_asn_db') as $k => $label): $d = $st[$k]; ?>
 		<tr>
-			<td><strong><?= gp_e(gp_t($label)) ?></strong><br><code class="gp-mono"><?= gp_e($k) ?>.bin</code></td>
+			<td class="g-main-cell"><strong><?= gp_e(gp_t($label)) ?></strong><span class="g-sub gp-mono"><?= gp_e($k) ?>.bin</span></td>
 			<?php if ($d === null): ?>
 			<td colspan="5"><?= gp_e(gp_t('geo_none')) ?></td>
 			<?php elseif (!$d['valid']): ?>
-			<td colspan="5"><span class="gp-badge gp-badge-bad badge"><?= gp_e(gp_t('geo_w_corrupt')) ?></span></td>
+			<td colspan="5"><span class="gp-badge gp-badge-bad"><?= gp_e(gp_t('geo_w_corrupt')) ?></span></td>
 			<?php else: ?>
-			<td class="gp-mono gp-ltr"><?= gp_e($d['source']) ?></td>
-			<td class="gp-mono"><?= gp_e(gmdate('Y-m-d H:i', $d['built'])) ?> UTC</td>
-			<td class="gp-mono"><span class="gp-badge <?= $d['age_days'] > GP_GEO_STALE_DAYS ? 'gp-badge-warn' : 'gp-badge-on' ?> badge"><?= gp_e(gp_num($d['age_days'])) ?> <?= gp_e(gp_t('geo_days')) ?></span></td>
-			<td class="gp-mono"><?= gp_e(gp_num($d['v4'])) ?></td>
-			<td class="gp-mono"><?= gp_e(gp_num($d['v6'])) ?></td>
+			<td class="gp-mono gp-ltr g-wrap"><?= gp_e($d['source']) ?></td>
+			<td data-l="<?= gp_e(gp_t('geo_c_built')) ?>"><?= gp_e(gmdate('Y-m-d H:i', $d['built'])) ?> UTC</td>
+			<td data-l="<?= gp_e(gp_t('geo_c_age')) ?>"><span class="gp-badge <?= $d['age_days'] > GP_GEO_STALE_DAYS ? 'gp-badge-warn' : 'gp-badge-on' ?>"><?= gp_e(gp_num($d['age_days'])) ?> <?= gp_e(gp_t('geo_days')) ?></span></td>
+			<td data-l="<?= gp_e(gp_t('geo_c_v4')) ?>"><?= gp_e(gp_num($d['v4'])) ?></td>
+			<td data-l="<?= gp_e(gp_t('geo_c_v6')) ?>"><?= gp_e(gp_num($d['v6'])) ?></td>
 			<?php endif; ?>
-			<td>
+			<td class="g-act">
 				<?php if ($d !== null && $d['prev']): ?>
-				<form method="post" action="index.php?r=geo" data-confirm="<?= gp_e(gp_t('geo_rb_confirm')) ?>" style="display:inline">
+				<form method="post" action="index.php?r=geo" data-confirm="<?= gp_e(sprintf(gp_t('geo_rb_confirm'), $k)) ?>" style="display:inline">
 					<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 					<input type="hidden" name="kind" value="<?= gp_e($k) ?>">
-					<button class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" type="submit" name="do" value="rollback"><?= gp_e(gp_t('geo_rollback')) ?></button><?= gp_tip('geo_rollback') ?>
+					<?= gp_sure('<button class="g-btn g-s" type="submit" name="do" value="rollback" aria-label="' . gp_e(gp_t('geo_rollback') . ': ' . $k) . '">' . gp_e(gp_t('geo_rollback')) . '</button>', sprintf(gp_t('geo_rb_confirm'), $k), gp_t('geo_rollback')) ?><?= gp_tip('geo_rollback') ?>
 				</form>
 				<?php endif; ?>
 			</td>
@@ -58,34 +55,36 @@ $mb = function ($b) { return $b >= 1048576 ? sprintf('%.1f MiB', $b / 1048576) :
 		</tbody>
 	</table>
 	</div>
+	<div class="g-body">
 	<?= gp_msg('geo-status') ?>
 	<?php if ($st['compile']): ?>
 	<p class="gp-help"><?= gp_e(gp_t('geo_last_compile')) ?>: <?= gp_e(gp_age($st['compile']['time'])) ?> <?= gp_e(gp_t('ago')) ?>
-		<span class="gp-badge <?= $st['compile']['ok'] ? 'gp-badge-on' : 'gp-badge-bad' ?> badge"><?= gp_e(gp_t($st['compile']['ok'] ? 'geo_ok' : 'geo_failed')) ?></span></p>
+		<span class="gp-badge <?= $st['compile']['ok'] ? 'gp-badge-on' : 'gp-badge-bad' ?>"><?= gp_e(gp_t($st['compile']['ok'] ? 'geo_ok' : 'geo_failed')) ?></span></p>
 	<?php endif; ?>
 	<?php foreach ($st['errors'] as $e): ?><p class="gp-text-bad gp-ltr gp-mono"><?= gp_e((string)$e) ?></p><?php endforeach; ?>
 	<?php if ($st['ignored_tags']): ?>
 	<p class="gp-help"><?= gp_e(gp_t('geo_ignored')) ?>: <span class="gp-mono gp-ltr"><?= gp_e(implode(', ', array_slice(array_keys($st['ignored_tags']), 0, 60))) ?></span></p>
 	<?php endif; ?>
+	<details class="g-more"><summary><?= gp_e(gp_t('geo_how')) ?></summary><p class="g-mut"><?= gp_e(gp_t('geo_unknown_rule')) ?> <?= gp_e(gp_t('geo_meta')) ?></p></details>
 	</div>
-</div>
+</section>
 
-<?php gp_tab_end(); gp_tab_begin('geo', 'sources', $gt['sources']); ?>
-<div class="gp-card gp-form card">
-	<div class="card-header"><div class="gp-card-title card-title"><?= gp_e(gp_t('geo_sources')) ?><?= gp_tip('geo_sources') ?> <span class="gp-card-sub"><?= gp_num(count($st['sources'])) ?> / <?= gp_num((int)$st['sources_all']) ?></span></div></div>
-	<div class="card-body">
+<section class="g-card g-sec gp-form" id="geo-sources">
+	<div class="g-ch"><h2><?= gp_e(gp_t('geo_sources')) ?></h2><?= gp_tip('geo_sources') ?><span class="g-count"><?= gp_num(count($st['sources'])) ?> / <?= gp_num((int)$st['sources_all']) ?></span></div>
 	<?= gp_msg('geo-sources') ?>
 	<?php
 	$gflt = array('name' => array('geo_c_file', 'has'), 'use' => array('geo_c_use', 'is'));
 	$gchips = gp_filter_chips($filter, array_map(function ($d) { return gp_t($d[0]); }, $gflt), array('name' => 'text', 'use' => 'choice'),
 		function ($q) { return 'index.php?' . http_build_query(array_merge(array('r' => 'geo'), $q)) . '#geo-sources'; });
 	?>
+	<?php if ($st['sources'] || $filter): // nothing to filter before the first source file ?>
+	<details class="g-fold"<?= $filter ? ' open' : '' ?>><summary><?= gp_e(gp_t('rules_more_filters')) ?></summary>
 	<form method="get" action="index.php#geo-sources" class="gp-form">
 		<input type="hidden" name="r" value="geo">
 		<div class="gp-filters gp-filters-2">
 			<?php foreach ($gflt as $fk => $fd): $fv = isset($filter[$fk]) ? $filter[$fk] : null; ?>
 			<div class="gp-field">
-				<span class="gp-label form-label"><label for="gf-<?= gp_e($fk) ?>"><?= gp_e(gp_t($fd[0])) ?></label><?= gp_tip($fk === 'name' ? 'geo_filter' : 'flt_use') ?></span>
+				<span class="gp-label"><label for="gf-<?= gp_e($fk) ?>"><?= gp_e(gp_t($fd[0])) ?></label><?= gp_tip($fk === 'name' ? 'geo_filter' : 'flt_use') ?></span>
 				<div class="gp-fgroup">
 					<?= gp_filter_op_select($fk, $fv, $fd[1]) ?>
 					<?= gp_multi_input('gf-' . $fk, $fk, gp_filter_text($fv), $fk === 'use' ? array('used', 'unused', 'new', 'error') : array(), $fk === 'use' ? 'placeholder="used,unused,new,error"' : '') ?>
@@ -94,34 +93,36 @@ $mb = function ($b) { return $b >= 1048576 ? sprintf('%.1f MiB', $b / 1048576) :
 			<?php endforeach; ?>
 		</div>
 		<div class="gp-row-head">
-			<button class="gp-btn gp-btn-ghost btn btn-outline-secondary" type="submit"><?= gp_e(gp_t('filter')) ?></button>
-			<a class="gp-btn gp-btn-ghost btn btn-outline-secondary" href="index.php?r=geo#geo-sources"><?= gp_e(gp_t('reset')) ?></a>
+			<button class="gp-btn gp-btn-ghost" type="submit"><?= gp_e(gp_t('filter')) ?></button>
+			<a class="gp-btn gp-btn-ghost" href="index.php?r=geo#geo-sources"><?= gp_e(gp_t('reset')) ?></a>
 		</div>
 		<?= gp_filter_chips_html($gchips) ?>
 	</form>
-	<p class="gp-help"><?= gp_e(gp_t('geo_sources_help')) ?> <code class="gp-mono gp-ltr"><?= gp_e($st['dir']) ?></code></p>
-	<?php if (!$st['dir_writable']): ?><div class="gp-note gp-note-strong alert alert-warning" role="alert"><?= gp_e(gp_t('geo_up_nowrite')) ?>: <?= gp_e($st['dir']) ?></div><?php endif; ?>
+	</details>
+	<?php endif; ?>
+	<div class="g-body">
+	<?php if (!$st['dir_writable']): ?><div class="gp-note gp-note-strong" role="alert"><?= gp_e(gp_t('geo_up_nowrite')) ?>: <?= gp_e($st['dir']) ?></div><?php endif; ?>
 	<?php if ($st['sources']): ?>
-	<div class="gp-table-wrap table-responsive">
-	<table class="gp-table table table-hover align-middle">
-		<thead class="table-light"><tr><th><?= gp_e(gp_t('geo_c_file')) ?></th><th><?= gp_e(gp_t('geo_c_size')) ?></th><th><?= gp_e(gp_t('geo_c_mtime')) ?></th><th><?= gp_e(gp_t('geo_c_use')) ?></th><th><?= gp_e(gp_t('tbl_actions')) ?></th></tr></thead>
+	<div class="g-tw">
+	<table class="g-t g-stackt g-t-flush">
+		<thead><tr><th><?= gp_e(gp_t('geo_c_file')) ?></th><th><?= gp_e(gp_t('geo_c_size')) ?></th><th><?= gp_e(gp_t('geo_c_mtime')) ?></th><th><?= gp_e(gp_t('geo_c_use')) ?></th><th><?= gp_e(gp_t('tbl_actions')) ?></th></tr></thead>
 		<tbody>
 		<?php foreach ($st['sources'] as $s): ?>
 		<tr>
-			<td class="gp-mono gp-ltr gp-col-name"><?= gp_e((string)($s['name'] ?? '')) ?></td>
-			<td class="gp-mono"><?= gp_e($mb((int)($s['size'] ?? 0))) ?></td>
-			<td class="gp-mono"><?= gp_e(gmdate('Y-m-d H:i', (int)($s['mtime'] ?? 0))) ?> UTC</td>
+			<td class="g-main-cell gp-mono gp-ltr gp-col-name"><?= gp_e((string)($s['name'] ?? '')) ?></td>
+			<td data-l="<?= gp_e(gp_t('geo_c_size')) ?>"><?= gp_e($mb((int)($s['size'] ?? 0))) ?></td>
+			<td data-l="<?= gp_e(gp_t('geo_c_mtime')) ?>"><?= gp_e(gmdate('Y-m-d H:i', (int)($s['mtime'] ?? 0))) ?> UTC</td>
 			<td>
-				<?php if (!empty($s['error'])): ?><span class="gp-badge gp-badge-bad badge"><?= gp_e((string)$s['error']) ?></span>
-				<?php elseif (!empty($s['new'])): ?><span class="gp-badge gp-badge-info badge"><?= gp_e(gp_t('geo_not_compiled')) ?></span>
-				<?php elseif (!empty($s['used'])): ?><span class="gp-badge gp-badge-on badge"><?= gp_e(implode(' + ', array_map('strval', $s['used']))) ?></span>
-				<?php else: ?><span class="gp-badge gp-badge-off badge"><?= gp_e(gp_t('geo_unused')) ?></span><?php endif; ?>
+				<?php if (!empty($s['error'])): ?><span class="gp-badge gp-badge-bad"><?= gp_e((string)$s['error']) ?></span>
+				<?php elseif (!empty($s['new'])): ?><span class="gp-badge gp-badge-info"><?= gp_e(gp_t('geo_not_compiled')) ?></span>
+				<?php elseif (!empty($s['used'])): ?><span class="gp-badge gp-badge-on"><?= gp_e(implode(' + ', array_map('strval', $s['used']))) ?></span>
+				<?php else: ?><span class="gp-badge gp-badge-off"><?= gp_e(gp_t('geo_unused')) ?></span><?php endif; ?>
 			</td>
-			<td>
-				<form method="post" action="index.php?r=geo" data-confirm="<?= gp_e(gp_t('geo_del_confirm')) ?>" style="display:inline">
+			<td class="g-act">
+				<form method="post" action="index.php?r=geo" data-confirm="<?= gp_e(sprintf(gp_t('geo_del_confirm'), (string)($s['name'] ?? ''))) ?>" style="display:inline">
 					<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 					<input type="hidden" name="name" value="<?= gp_e((string)($s['name'] ?? '')) ?>">
-					<?= gp_button(gp_t('geo_delete'), 'danger', array('size' => 'sm', 'name' => 'do', 'value' => 'delete')) ?><?= gp_tip('geo_delete') ?>
+					<?= gp_sure(gp_button(gp_t('geo_delete'), 'danger', array('size' => 'sm', 'name' => 'do', 'value' => 'delete', 'aria' => gp_t('geo_delete') . ': ' . (string)($s['name'] ?? ''))), sprintf(gp_t('geo_del_confirm'), (string)($s['name'] ?? '')), gp_t('geo_delete'), 'g-btn g-s g-danger') ?><?= gp_tip('geo_delete') ?>
 				</form>
 			</td>
 		</tr>
@@ -134,50 +135,54 @@ $mb = function ($b) { return $b >= 1048576 ? sprintf('%.1f MiB', $b / 1048576) :
 	<form method="post" action="index.php?r=geo" enctype="multipart/form-data">
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 		<?php $fid = gp_fid(); ?>
-		<?= gp_field($fid, gp_t('geo_upload'), '<input id="' . gp_e($fid) . '" class="gp-input form-control" type="file" name="source" accept=".mmdb,.dat" data-gp-max-bytes="' . gp_e((string)$web_limit) . '"'
+		<?= gp_field($fid, gp_t('geo_upload'), '<input id="' . gp_e($fid) . '" class="gp-input g-inp" type="file" name="source" accept=".mmdb,.dat" data-gp-max-bytes="' . gp_e((string)$web_limit) . '"'
 			. ' data-gp-too-big="' . gp_e(sprintf(gp_t('geo_up_js_big'), $st['dir'])) . '">'
-			. '<span class="gp-help">' . gp_e(gp_t('geo_upload_help')) . ' ' . gp_e(gp_t('geo_upload_limit')) . ': ' . gp_e($mb($web_limit)) . ' (' . gp_e(gp_t('geo_upload_limit_by')) . '). '
-			. gp_e(gp_t('geo_upload_proxy')) . ' ' . gp_e(gp_t('geo_upload_sftp')) . '</span>', array('tip' => 'geo_upload', 'help' => gp_t('geo_upload_city'))) ?>
+			. '<span class="gp-help">' . gp_e(gp_t('geo_upload_limit')) . ': ' . gp_e($mb($web_limit)) . '. ' . gp_e(gp_t('geo_upload_sftp')) . '</span>', array('tip' => 'geo_upload')) ?>
 		<div class="gp-upload-msg" data-gp-upload-msg hidden></div>
 		<div class="gp-row-head">
-			<button class="gp-btn gp-btn-primary btn btn-primary" type="submit" name="do" value="upload" data-gp-upload-send><?= gp_e(gp_t('geo_upload_btn')) ?></button>
-			<button class="gp-btn gp-btn-ghost btn btn-outline-secondary" type="submit" name="do" value="compile"><?= gp_e(gp_t('geo_compile')) ?></button><?= gp_tip('geo_compile') ?>
+			<button class="gp-btn gp-btn-primary" type="submit" name="do" value="upload" data-gp-upload-send><?= gp_e(gp_t('geo_upload_btn')) ?></button>
+			<button class="gp-btn gp-btn-ghost" type="submit" name="do" value="compile"><?= gp_e(gp_t('geo_compile')) ?></button><?= gp_tip('geo_compile') ?>
 		</div>
 	</form>
 	<?= gp_msg('geo-upload') ?>
-	<p class="gp-help"><?= gp_e(gp_t('geo_compile_help')) ?></p>
+	<details class="g-more"><summary><?= gp_e(gp_t('geo_how_upload')) ?></summary>
+		<p class="g-mut"><?= gp_e(gp_t('geo_sources_help')) ?> <code class="gp-mono gp-ltr"><?= gp_e($st['dir']) ?></code></p>
+		<p class="g-mut"><?= gp_e(gp_t('geo_upload_help')) ?> <?= gp_e(gp_t('geo_upload_limit')) ?>: <?= gp_e($mb($web_limit)) ?> (<?= gp_e(gp_t('geo_upload_limit_by')) ?>). <?= gp_e(gp_t('geo_upload_proxy')) ?></p>
+		<p class="g-mut"><?= gp_e(gp_t('geo_upload_city')) ?></p>
+		<p class="g-mut"><?= gp_e(gp_t('geo_compile_help')) ?></p>
+	</details>
 	<?php if ($jobs): ?>
 	<div class="gp-help"><?= gp_e(gp_t('geo_jobs')) ?>:
 		<?php foreach ($jobs as $j): ?>
-		<span class="gp-badge gp-badge-off gp-ltr badge"><?= gp_e((string)($j['status'] ?? '?')) ?></span>
+		<span class="gp-badge gp-badge-off gp-ltr"><?= gp_e((string)($j['status'] ?? '?')) ?></span>
 		<span class="gp-mono"><?= gp_e(gp_age((float)($j['requested_at'] ?? 0))) ?> <?= gp_e(gp_t('ago')) ?></span>
 		<?php endforeach; ?>
-		<a href="index.php?r=jobs"><?= gp_e(gp_t('nav_jobs')) ?></a>
+		<a class="g-lnk" href="index.php?r=jobs"><?= gp_e(gp_t('nav_jobs')) ?></a>
 	</div>
 	<?php endif; ?>
 	</div>
-</div>
+</section>
 
-<?php gp_tab_end(); gp_tab_begin('geo', 'tester', $gt['tester']); ?>
-<form method="get" action="index.php#geo-tester" class="gp-card gp-form card">
+<section class="g-card g-sec" id="geo-tester">
+<form method="get" action="index.php#geo-tester" class="gp-form">
 	<input type="hidden" name="r" value="geo">
-	<div class="card-header"><h2 class="gp-card-title card-title"><?= gp_e(gp_t('geo_tester')) ?></h2></div>
-	<div class="card-body">
+	<div class="g-ch"><h2><?= gp_e(gp_t('geo_tester')) ?></h2></div>
+	<div class="g-body">
 	<p class="gp-help"><?= gp_e(gp_t('geo_tester_help')) ?></p>
 	<?= gp_tester_links('geo') ?>
 	<div class="gp-grid-2">
 		<?php $f1 = gp_fid(); $f2 = gp_fid(); $f3 = gp_fid(); ?>
-		<?= gp_field($f1, gp_t('rules_test_ip'), '<input id="' . gp_e($f1) . '" class="gp-input gp-ltr form-control" type="text" name="ip" value="' . gp_e($test_in['ip']) . '" placeholder="203.0.113.7" spellcheck="false">', array('tip' => 'geo_ip')) ?>
-		<?= gp_field($f2, gp_t('rules_test_ua'), '<input id="' . gp_e($f2) . '" class="gp-input gp-ltr form-control" type="text" name="ua" value="' . gp_e($test_in['ua']) . '" spellcheck="false">', array('tip' => 'geo_ua')) ?>
-		<?= gp_field($f3, gp_t('rules_test_path'), '<input id="' . gp_e($f3) . '" class="gp-input gp-ltr form-control" type="text" name="path" value="' . gp_e($test_in['path']) . '" placeholder="/">', array('tip' => 'geo_path')) ?>
+		<?= gp_field($f1, gp_t('rules_test_ip'), '<input id="' . gp_e($f1) . '" class="gp-input gp-ltr g-inp" type="text" name="ip" value="' . gp_e($test_in['ip']) . '" placeholder="203.0.113.7" spellcheck="false">', array('tip' => 'geo_ip')) ?>
+		<?= gp_field($f2, gp_t('rules_test_ua'), '<input id="' . gp_e($f2) . '" class="gp-input gp-ltr g-inp" type="text" name="ua" value="' . gp_e($test_in['ua']) . '" spellcheck="false">', array('tip' => 'geo_ua')) ?>
+		<?= gp_field($f3, gp_t('rules_test_path'), '<input id="' . gp_e($f3) . '" class="gp-input gp-ltr g-inp" type="text" name="path" value="' . gp_e($test_in['path']) . '" placeholder="/">', array('tip' => 'geo_path')) ?>
 	</div>
-	<label class="gp-check"><input class="form-check-input" type="checkbox" name="verified" value="1"<?= $test_in['verified'] ? ' checked' : '' ?>>
+	<label class="gp-check"><input type="checkbox" name="verified" value="1"<?= $test_in['verified'] ? ' checked' : '' ?>>
 		<span><?= gp_e(gp_t('rules_test_verified')) ?></span><?= gp_tip('geo_verified') ?></label>
 	<div class="gp-row-head"><?= gp_button(gp_t('rules_test_run'), 'secondary', array('name' => 'test', 'value' => '1')) ?></div>
 	<?php if ($test_ran && $test === null): ?>
-	<div class="gp-note gp-note-strong alert alert-warning" role="alert"><?= gp_e(gp_t('geo_bad_ip')) ?></div>
+	<div class="gp-note gp-note-strong" role="alert"><?= gp_e(gp_t('geo_bad_ip')) ?></div>
 	<?php elseif ($test !== null): ?>
-	<div class="gp-note alert alert-secondary" role="status">
+	<div class="gp-note" role="status">
 		<dl class="gp-dl">
 			<dt><?= gp_e(gp_t('geo_cc')) ?></dt><dd class="gp-mono"><?= $test['cc'] !== '' ? gp_flag_html($test['cc']) : gp_e(gp_t('geo_unknown')) ?></dd>
 			<dt><?= gp_e(gp_t('geo_asn')) ?></dt><dd class="gp-mono"><?= gp_e($test['asn'] > 0 ? 'AS' . $test['asn'] : gp_t('geo_unknown')) ?></dd>
@@ -195,4 +200,5 @@ $mb = function ($b) { return $b >= 1048576 ? sprintf('%.1f MiB', $b / 1048576) :
 	<?php endif; ?>
 	</div>
 </form>
-<?php gp_tab_end(); gp_tabs_end(); ?>
+</section>
+</div>

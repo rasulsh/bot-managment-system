@@ -4,6 +4,147 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.25
+
+**Fixes from the independent check of the redesign.** Panel and test scripts only: nothing under `guard/` or `analyzer/` changed.
+
+- The side menu says what protection really does: *Protection is on*, *Partly on*, *Test mode, nothing is stopped* or *Paused*,
+  each with its own light. It used to say "on" with every switch off and every rule in test mode. Overview, Cases, the full
+  numbers view and the demo view say the same.
+- *Settings* and *Health and jobs* (and *Cases*) name the lines of `guard/config.local.json` that the guard ignores, for
+  example a nested `{"enforce": {...}}` object.
+- *Settings*: *Reset* asks first and, for a protection switch, says what will happen.
+- *Config file*: the file is checked before you are asked to confirm; a refused or unchanged file is not asked about.
+- Full numbers view: the *Details* buttons of *Biggest bots today* and the readiness table are no longer cut off or scrolled
+  sideways on a laptop.
+- Escape in a dialog opened from a row menu puts the keyboard back on that menu.
+- Models: a skipped time-forward check always says why.
+- The "inside the web root" case no longer claims that anyone can download the data, and the "product pages are not
+  recognised" note points to Settings instead of `guard/config.php`.
+- **Rules:** a page path, browser name or other condition holding the Persian letter *م* (or some emoji) was split in two and
+  refused as invalid. This was so before the redesign too.
+- **Search** finds what is typed: a page (also Persian, and with its query string), the start of an address as a range, a
+  browser as the lists write it ("Chrome 124, Android"). On Traffic it keeps the filters in use.
+- A rule or never-check path with Persian letters never matched a browser (the guard compares the address percent-encoded, and
+  still does): saving such a rule now says so and shows the form to write.
+- **Live view:** the numbers are one line and the chart opens under them, so 16 requests fit at 1440x900, 12 at 1366x768 and
+  5 on a phone. Its labels are *Let in / Checked / Stopped* like everywhere else.
+- **Request panel:** no action is preselected (it was CAPTCHA for every visitor), and it links to the rule or list that decided.
+- **Overview:** the share that reached the shop adds up with the numbers above it, and each number opens its 24 hours.
+- **Settings:** one line of help per row; the key, range and default are under *More*.
+- Saving a user's role unchanged says so; the username box and one help text had a broken pattern or example.
+- **Overview:** the two halves of the middle row were out of place (the chart took half the width it should).
+- **Keyboard:** the request, rule, job and list panels keep the focus inside while open, close with Escape, and put you back
+  on the same list, filters and scroll position. The phone menu keeps the focus inside too, and *Skip to content* is visible.
+- **Accessibility:** names that match the visible text, scrollable boxes reachable by keyboard, distinct names for the search
+  boxes and model tables.
+- **Narrow windows (tablet to laptop):** Cases, Users, GeoIP, Live, IP lists, the groups table, the full view and the config
+  file's key list no longer scroll sideways (Live leaves out the device and score columns below 1280 px, and Cases the visitor
+  column between 1024 and 1280; both are still in the row's panel). Settings help takes two lines; a long rule name wraps in
+  the request panel; the Cases decision box is tighter on a laptop screen.
+- *Cancel* in the rule, list and feed panels goes back to the same list, filters and scroll position, like the close button.
+- Phone: a search placeholder that fits, an aligned *Change time* form on Decisions, and room for a fifth Live row.
+- **Export:** no PHP warnings (and no broken download on a server that shows errors) before the background job has worked out
+  what is ready to switch on.
+
+## 2026.12.24
+
+**The redesign is complete, and the slow numbers are computed in the background.** Panel only: nothing under `guard/` changed; no route,
+POST field, config key or cron name changed.
+
+**Faster pages.** What is ready to switch on and the network groups took about 5 seconds to work out on a busy site (10 when four
+people opened pages at once) and ran inside Overview, Cases, Rules, the full numbers view and Export. The search index job
+(`logindex-cron.sh`, already in your crontab) now computes them at most every 10 minutes, one at a time. Pages only read the result, say
+how old it is when it is old, and say "not known yet" until the job has run once.
+
+**Fixes.**
+- "To find out, switch the browser check on for a while" appears only when the check was not shown to the rule's visitors, or to too few.
+- Switching an IP list On / Test / Off now offers *Undo*, as rules do.
+- What-if: *Run on all days* no longer asks "Apply?", and *Apply* says what it changes.
+- *Remove this list* on an alert asks first and names the list. From *Cases* it removed the list at once; on the full numbers view it
+  did so without JavaScript.
+
+**New look** for Learning (bot models, what-if, your labels), Settings and the config file page, Users, My account, sign-in, the demo
+view, the full numbers view and the 403, 404 and error pages. Settings has a search box, shows what differs from the default and says
+what a change does before you save; the two settings for product and category page addresses are now there too. The top bar's search
+finds a setting. On a phone, record tables are stacked and keep their sorting.
+
+**One confirmation dialog** replaces the browser's own boxes. It names the item and what happens to it and works with the keyboard;
+without JavaScript the same sentence is shown before the real button.
+
+**Removed:** the old stylesheets (Metis, Bootstrap, Bootstrap Icons, Inter, `app.css`). The panel serves one stylesheet,
+`assets/panel.css`. See [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md) if your web server config names the old files.
+
+## 2026.12.23
+
+**"Ready to switch on" no longer recommends blocking real customers, and the rest of the daily pages have the new look.** Panel only:
+nothing under `guard/` or `analyzer/` changed; no config key, reason code, log field, file format or cron name changed.
+
+**Fix.** A test rule that had matched visitors who never passed the browser check was called safe to switch on, with *Switch it on* as the
+choice offered first, even when nobody had been asked to pass the check. Sixty visitors from a search engine, one product page each, were
+enough.
+
+- A missing cookie now counts only when the visitor was actually shown the check in that period. Otherwise it is *unknown*.
+- A rule or block list is called ready only when something shows automation (they were shown the check and did not pass it, or their
+  requests lack what a real browser sends) and nothing speaks for people (a passed check, or a visitor with a low score who opened the
+  basket or checkout). Otherwise the case says what is not known or what speaks for people, and *Keep testing* is offered first.
+- The case, the Rules page, *Health, funnel and jobs* and the export use the same answer. The case shows the evidence: visitors, requests per
+  address, scores, baskets and checkouts, and whether the check was shown.
+- **Limit:** a scraper case can still appear for search visitors who open one page each. No signal that cannot be faked tells them apart,
+  so the case says so and shows how many requests say they came from a search engine.
+
+**New look** for IP lists, Decisions, Health and jobs (tasks, cron setup, search index, GeoIP, updates, change history, export) and Live.
+
+- **IP lists:** one page with three tabs (lists with an address check, automatic feeds, never-check list); a list's editor and entries,
+  and a feed, open in a panel at the side. On / Test / Off is in each row, and the whole row opens the list.
+- **Decisions:** one short form, then what is in force, with its time left. The row opens the visitor; *Change time* is in the row,
+  *Remove* is in the row's menu and names what it removes. Search and filter are above the list.
+- **Change history** says what happened in words (*Signed in*, *Setting changed*); the event code and the exact old and new values are
+  behind each row.
+- The panel calls scheduled work *jobs* everywhere (the page was *Health and tasks*).
+- **Health and jobs:** six states at the top (scheduled jobs, queue, search index, crontab, file permissions, the web server's PHP), then
+  the jobs; a job opens in a panel. Long help is folded.
+- **Live** is the Live view of *Traffic*, with the statistics, the watch list and the fixed time window. `?r=live` still works, and
+  `?r=logs&live=1` now goes there. The separate 5-second mode of the request list is gone. The whole row opens a request (no *Details*
+  button), the page scrolls instead of a box inside it, and *Top right now* is above the table.
+- Learning, Settings, Users and sign-in keep the old look inside the new shell for now.
+- Fixed on the way: on *Traffic* with nothing logged yet, the notice pushed the page far wider than the screen.
+
+## 2026.12.22
+
+**Panel redesign: the new shell, Overview, Traffic, Cases, the visitor view and Rules.** Panel only: nothing under `guard/` or `analyzer/`
+changed; no existing route, parameter, POST field, config key, file format or cron name changed (new ones are listed in
+`docs/redesign/IMPLEMENTATION.md`). The other pages sit in the new shell and look as before until they are converted.
+
+- **New look** (direction: `docs/redesign/DIRECTION.md`): Tailwind CSS compiled in development (`panel/assets/panel.css`, served like any
+  stylesheet, no Node on the server), the Outfit font and Lucide icons self-hosted, light and dark. Licences are next to the files.
+- **Menu:** ten entries (Overview, Cases, Traffic, Rules, IP lists, Decisions, Learning, Health and jobs, Settings, Users), folding to icons;
+  on a phone a bottom bar. A search in the top bar finds an address, device, page, browser, rule or IP list (not yet a setting).
+- **Overview:** four numbers of the last 24 hours, the traffic chart (24 hours / 7 days), what needs a decision, the fastest growing groups and
+  the share that reached the shop. The previous dashboard is at *Health, funnel and jobs* (`?r=dashboard&view=details`).
+- **Traffic:** every request, past and live, in one list with the result in one word (Let in, Checked, Stopped, Good bot); a request opens beside
+  the list with what speaks for and against it and a decision for its address. **Groups** shows one browser on one network. The Request log's
+  filters, saved filters, export, share link and day view are here; the old Live page stays as *Live statistics and watch list*.
+- **Cases:** what needs a decision, one case per rule, list or limit that stops likely customers (at least 3 stopped requests of visitors who
+  opened the basket or checkout and have a low score), suspicious scraper groups, rules ready to switch on, CAPTCHAs nobody solves and health
+  problems. Each shows why, offers a few choices, names its button after the chosen one and can be undone.
+- **Scraper groups** must walk the catalogue (most of their requests are pages they have not opened before), so visitors of a campaign who
+  open the same few pages are not taken for a scraper. A rule made from such a case **starts in test mode**, and the case says what speaks for
+  real people (an in-app browser, baskets, cookies, ad tags).
+- **In-app browsers** have short names, such as "Instagram, iPhone".
+- **Rules:** a compact table with **On / Test / Off** in each row; the editor opens in a drawer. A rule that would also stop visitors who passed
+  the browser check is not switched on from the table. Escape does not close the editor over typed changes.
+- **Undo** in the confirmation of a decision taken in a case, the request panel, the visitor view or the Rules table.
+- **Product pages** are recognised from the first part of the path (`/product/...`, `/category/...`, any script); when they are not, the panel
+  says so instead of showing no scraper.
+- **Traffic > Groups** shows every number on a phone, and the Overview chart stops at the last full hour.
+- **Visitor view** (*Look up a visitor*) opens under Traffic with the new look. It reads the search index first. A compressed day file over
+  256 MB uncompressed is never called searched whole, and a day merged from several compressed parts is read to its end. It starts with what
+  speaks for what and what stopped the visitor (with a link to that rule or list), and has the request panel's action block.
+- Operators see a *Read only* mark in the top bar on the new pages.
+- Fixed on the way: on *Settings* the label column shrank to a few pixels at 1024 px; on *Live* the control bar grew under the pointer below
+  1280 px and moved the rows, so a click could miss.
+
 ## 2026.12.21
 
 Six **bug fixes in the panel**, found by the audit for the panel redesign (its finding numbers are in brackets). No new feature and no

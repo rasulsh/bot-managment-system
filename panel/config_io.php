@@ -100,7 +100,7 @@ function gp_audit_match(array $row, array $f) {
 function gp_audit_events() {
 	return array(
 		'config', 'config_reset', 'config_file', 'killswitch', 'staff_key_created', 'staff_key_rotated',
-		'override_allow', 'override_deny', 'override_challenge', 'override_captcha', 'override_clear', 'override_retime',
+		'override_allow', 'override_deny', 'override_challenge', 'override_captcha', 'override_clear', 'override_retime', 'override_undo',
 		'rule_create', 'rule_update', 'rule_toggle', 'rule_delete', 'rule_duplicate', 'rule_reorder', 'rule_starter', 'rule_discard_invalid', 'iplist', 'label_set', 'label_remove',
 		'geo_upload', 'geo_delete', 'geo_rollback',
 		'job', 'job_error_seen', 'cron_check_refresh', 'perm_check_refresh',
@@ -343,6 +343,15 @@ function gp_effective_config() {
 	return $cfg;
 }
 
+// What ships, before guard/config.php and the panel settings file say anything: the built-in value of every setting, which the Settings
+// page compares the value in force with (2026.12.24).
+function gp_default_config() {
+	$cfg = gv_cfg_defaults(array());
+	$cfg['analyzer'] = gp_analyzer_defaults();
+	$cfg['monitor'] = gv_monitor_cfg($cfg);
+	return $cfg;
+}
+
 // The configuration without the panel settings file: the shipped defaults under guard/config.php, with the analyzer and monitoring
 // defaults the effective configuration adds. A panel value equal to this is not kept in the overlay (gp_config_save, D3).
 function gp_file_config() {
@@ -359,6 +368,54 @@ function gp_file_config() {
 // Current effective overlay, as a flat validated array.
 function gp_overlay_current() {
 	return gp_overlay_read(gv_overlay_path());
+}
+
+// Lines of guard/config.local.json that neither the guard nor the panel uses (2026.12.25): they are in the file and change nothing, and the
+// guard says nothing about them. Returns array(key => why); the key '' means the whole file is ignored. The same rules as gv_overlay_read()
+// and the panel's own keys (gp_overlay_read()). Values are never returned.
+function gp_overlay_ignored($path = null) {
+	$path = $path === null ? gv_overlay_path() : $path;
+	clearstatcache(true, $path);
+	if (!is_file($path)) { return array(); }
+	$raw = @file_get_contents($path);
+	if ($raw === false) { return array('' => gp_cio_t('ign_unreadable')); }
+	if ($raw === '') { return array(); }
+	if (strlen($raw) > 262144) { return array('' => gp_cio_t('ign_too_large')); }
+	$data = json_decode($raw, true);
+	if (!is_array($data) || ($data !== array() && !gv_is_assoc($data))) { return array('' => gp_cio_t('ign_not_json')); }
+	$out = array();
+	foreach ($data as $key => $value) {
+		$key = (string)$key;
+		$check = gp_overlay_validate($key, $value);
+		if ($check[0]) { continue; }
+		$code = is_array($check[1]) ? (string)($check[1][0] ?? '') : (string)$check[1];
+		$dotted = array();
+		if (is_array($value)) {
+			foreach (array_keys($value) as $sub) { if (isset(gp_overlay_whitelist()[$key . '.' . $sub])) { $dotted[] = $key . '.' . $sub; } }
+		}
+		$out[$key] = $dotted ? sprintf(gp_cio_t('ign_nested'), implode(', ', $dotted)) : gp_overlay_msg($code, $key);
+	}
+	return $out;
+}
+
+// The keys for an alert's one line: "a, b and 2 more", or "the whole file".
+function gp_overlay_ignored_names(array $ignored) {
+	if (isset($ignored[''])) { return gp_cio_t('ign_whole'); }
+	$keys = array_map(function ($k) { return gp_cut((string)$k, 60); }, array_keys($ignored));
+	$more = count($keys) - 4;
+	return implode(', ', array_slice($keys, 0, 4)) . ($more > 0 ? ' ' . sprintf(gp_cio_t('ign_more'), $more) : '');
+}
+
+// The notice on Settings and on Health and jobs that names every ignored line. $can_edit: the role may open the Config file.
+function gp_overlay_ignored_html(array $ignored, $can_edit) {
+	if (!$ignored) { return ''; }
+	$h = '<div class="g-note g-warn" role="alert" data-overlay-ignored>' . gp_icon('triangle-alert') . '<div><b>' . gp_e(gp_cio_t('ign_title')) . '</b><ul class="gp-err-list">';
+	foreach (array_slice($ignored, 0, 20, true) as $key => $why) {
+		$h .= '<li>' . ((string)$key === '' ? '' : '<code class="gp-prop-key">' . gp_e(gp_cut((string)$key, 120)) . '</code> ') . gp_e($why) . '</li>';
+	}
+	if (count($ignored) > 20) { $h .= '<li>' . gp_e(sprintf(gp_cio_t('ign_more'), count($ignored) - 20)) . '</li>'; }
+	$h .= '</ul><p>' . gp_e(gp_cio_t('ign_saving')) . ($can_edit ? ' <a href="index.php?r=config_file">' . gp_e(gp_t('set_open_editor')) . '</a>' : '') . '</p></div></div>';
+	return $h;
 }
 
 // Compute the diff between the current overlay and a proposed set of changes.
@@ -748,11 +805,9 @@ function gp_overlay_file_check($text) {
 	return array('ok' => !$errors, 'errors' => $errors, 'values' => $values);
 }
 
-// Validate and save overlay text. $base_hash is the sha256 of the file the
-// editor was opened on: when the file changed since (another tab, the
-// settings form), nothing is written and the operator is told.
-// Returns check() plus 'changed' (bool) and 'conflict' (bool).
-function gp_overlay_file_save($text, $base_hash, $actor, $client_ip) {
+// Everything Save would refuse, without writing anything: the check of the text, the classifier switch, and a file that changed since the
+// editor was opened. Returns check() plus 'changed' (Save would write something) and 'conflict'. The editor asks "save?" only after this.
+function gp_overlay_file_precheck($text, $base_hash) {
 	$text = str_replace("\r\n", "\n", (string)$text);
 	$check = gp_overlay_file_check($text);
 	$check['changed'] = false;
@@ -761,6 +816,26 @@ function gp_overlay_file_save($text, $base_hash, $actor, $client_ip) {
 		$check['ok'] = false;
 		$check['errors'][] = array('line' => 1, 'column' => 1, 'key' => 'signals.clf', 'message' => gp_overlay_msg('clf_not_eligible', 'signals.clf'));
 	}
+	if (!$check['ok']) { return $check; }
+	$current_raw = gp_overlay_file_raw();
+	if (!hash_equals(hash('sha256', $current_raw), (string)$base_hash)) {
+		$check['ok'] = false;
+		$check['conflict'] = true;
+		$check['errors'][] = array('line' => 1, 'column' => 1, 'key' => '', 'message' => gp_overlay_msg('conflict'));
+		return $check;
+	}
+	$check['changed'] = rtrim($current_raw) !== rtrim($text);
+	return $check;
+}
+
+// Validate and save overlay text. $base_hash is the sha256 of the file the
+// editor was opened on: when the file changed since (another tab, the
+// settings form), nothing is written and the operator is told.
+// Returns check() plus 'changed' (bool) and 'conflict' (bool).
+function gp_overlay_file_save($text, $base_hash, $actor, $client_ip) {
+	$text = str_replace("\r\n", "\n", (string)$text);
+	$check = gp_overlay_file_precheck($text, $base_hash);
+	$check['changed'] = false;
 	if (!$check['ok']) { return $check; }
 	$lock = @fopen(gv_overlay_path() . '.lock', 'c');
 	if ($lock) { @flock($lock, LOCK_EX); }

@@ -38,7 +38,10 @@ function gp_demo_model(array $in = array()) {
 	$gen = isset($snap['generated_at']) && is_numeric($snap['generated_at']) ? (float)$snap['generated_at'] : 0.0;
 
 	$mode = gp_protection_mode(is_array($cfg) ? $cfg : array(), is_array($rules) ? $rules : array());
-	$protection = in_array($mode['mode'], array('monitor', 'partial', 'enforcing'), true) ? $mode['mode'] : 'monitor';
+	$paused = isset($in['paused']) ? (bool)$in['paused'] : gp_killswitch_on();
+	$prot = gp_protection_state(is_array($cfg) ? $cfg : array(), is_array($rules) ? $rules : array(), is_array($lists) ? $lists : array(), $paused,
+		isset($in['temp']) ? $in['temp'] : 'gp_temp_stops_active', $now);
+	$protection = in_array($prot['state'], array('paused', 'test', 'partial', 'on'), true) ? $prot['state'] : 'test';
 
 	$rn = 0; $re = 0;
 	foreach ((array)$rules as $r) { $rn++; if (!empty($r['enabled'])) { $re++; } }
@@ -69,7 +72,7 @@ function gp_demo_model(array $in = array()) {
 	$ov = gp_dash_overview($snap);
 	$check = gp_dash_check_state(is_array($cfg) ? $cfg : array(), $mode)[0];
 	return array('generated' => (int)$gen, 'chart' => $chart, 'lastweek' => $lw, 'overview' => $ov, 'check' => $check, 'stale' => ($gen > 0 && ($now - $gen) > 3600), 'has_data' => ($cur !== array()),
-		'kpi' => $tiles, 'protection' => $protection,
+		'kpi' => $tiles, 'protection' => $protection, 'protection_unsure' => $protection === 'test' && $prot['temp'] === null,
 		'counts' => array('rules_total' => $rn, 'rules_enabled' => $re, 'lists_total' => $ln, 'lists_enabled' => $le,
 			'jobs_healthy' => $ok, 'jobs_unhealthy' => $bad));
 }

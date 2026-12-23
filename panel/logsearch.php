@@ -1,5 +1,6 @@
 <?php
 if (!defined('GP_BOOT')) { http_response_code(404); exit; }
+require_once __DIR__ . '/shell.php';        // the rows and states of Traffic are drawn with its icons and words
 
 // Search of the Request log index (panel/logindex.php): every retained day at once, newest first, read only.
 //
@@ -421,6 +422,69 @@ function gp_lx_row_by_id($db, $id) {
 	return gp_lxs_row($r, $cache, array((int)$r['file_id'] => $day));
 }
 
+// ------------------------------------------------------------------ one visitor on one day (the visitor page, 2026.12.22)
+
+// The rows of one identity on one day: from the index, plus the lines of the day file the job has not read yet (at most a minute or so of
+// traffic while it runs). Returns null when the index does not hold the day (not indexed yet, or the archive changed since it was read):
+// the caller then reads the file. Else array(rows newest first, state, ts_to) with state all | full | partial | cut (see gp_identity_search).
+function gp_identity_day_index(array $lx, $identity, $is_ip, array $filter, $date, $limit, $deadline) {
+	$db = $lx['db'];
+	if ((string)$lx['scope_from'] === '' || (string)$date < (string)$lx['scope_from']) { return null; }
+	$f = $db->one('SELECT * FROM files WHERE day = ?', array((string)$date));
+	if (!$f) { return null; }
+	$src = gp_lx_day_files(gp_log_dir(), (string)$date);
+	$base = 0;                                                     // bytes of the day's text that are in the archive
+	if ($src['gz'] !== null) {
+		if ($f['gz_usize'] === null || (int)$f['gz_size'] !== $src['gz']['size'] || (int)$f['gz_mtime'] !== $src['gz']['mtime']) { return null; }
+		$base = (int)$f['gz_usize'];
+	}
+	$off = (int)$f['off'];
+	if ($off < $base || ($src['pl_on'] && $off - $base > $src['plain']['size'])) { return null; }
+	if ((string)$f['head'] !== '' && gp_lx_head($src) !== (string)$f['head']) { return null; }
+
+	// 1. The lines not indexed yet: the newest requests of the day.
+	$fresh = array(); $outs = array(); $state = 'all'; $read_to = 0.0; $n = 0;
+	if ($src['pl_on'] && $src['plain']['size'] > $off - $base) {
+		foreach (gp_lx_plain_lines($src['plain']['path'], $off - $base, $src['plain']['size']) as $l) {
+			if ((++$n % 256) === 0 && microtime(true) >= $deadline) { $state = 'cut'; break; }
+			$r = json_decode($l[1], true);
+			if (!is_array($r)) { continue; }
+			if (isset($r['o']) && $r['o'] === 1) { if (isset($r['rid']) && is_scalar($r['rid'])) { $outs[(string)$r['rid']] = $r; } continue; }
+			$read_to = (float)($r['ts'] ?? $read_to);
+			if (!gp_log_match($r, $filter)) { continue; }
+			$r['_out'] = null; $r['_s'] = $l[0];                 // the offset in the plain file, as the pager gives it
+			$fresh[] = $r;
+			if (count($fresh) > $limit) { array_shift($fresh); if ($state === 'all') { $state = 'full'; } }
+		}
+	}
+	$rows = array_reverse($fresh);
+
+	// 2. The indexed part, newest first, through the identity's own index.
+	$key = null;
+	if ($is_ip) { $key = $db->val('SELECT ip_id FROM ips WHERE ip = ?', array((string)$identity)); }
+	else { $key = (string)$identity; }
+	$ts_to = 0.0;
+	if ($key !== null) {
+		$sql = 'SELECT * FROM requests INDEXED BY ' . ($is_ip ? 'ix_r_ip WHERE ip_id = ?' : 'ix_r_dev WHERE dev IS NOT NULL AND dev = ?') . ' AND file_id = ? ORDER BY id DESC';
+		$cache = array('ip' => array(), 'ua' => array(), 'p' => array());
+		$days = array((int)$f['file_id'] => (string)$date);
+		$n = 0;
+		foreach ($db->each($sql, array($is_ip ? (int)$key : $key, (int)$f['file_id'])) as $r) {
+			if (count($rows) >= $limit) { if ($state === 'all') { $state = 'full'; } break; }
+			if ((++$n % 256) === 0 && microtime(true) >= $deadline) { if ($state === 'all') { $state = 'partial'; } break; }
+			gp_lxs_texts($db, array($r), $cache);
+			$row = gp_lxs_row($r, $cache, $days);
+			$ts_to = (float)$row['ts'];
+			if (!gp_log_match($row, $filter)) { continue; }
+			$rows[] = $row;
+		}
+	}
+	foreach ($rows as $i => $row) {                                 // an outcome line that arrived after the row was indexed
+		if (($row['_out'] ?? null) === null && ($row['rid'] ?? '') !== '' && isset($outs[$row['rid']])) { $rows[$i]['_out'] = $outs[$row['rid']]; }
+	}
+	return array(array_slice($rows, 0, $limit), $state, $state === 'cut' ? $read_to : $ts_to);
+}
+
 // ------------------------------------------------------------------ the request
 
 // The range of a search from the query string: from / to as YYYY-MM-DD or YYYY-MM-DDTHH:MM[:SS] (the panel's time zone); the old links'
@@ -519,12 +583,12 @@ function gp_lxs_here(array $m) {
 	return gp_logs_qs($m['filter'], $m['q'] + ($m['before'] !== '' ? array('before' => $m['before']) : array()));
 }
 
-// The rows of one page (panel/views/logs_rows.php). $ro: mode ('day': the JSONL pager's rows, 'ix': index rows), wrap (the list with its
-// header row; false: the row groups alone, for a page appended by Load more), start (rows above this page), f (the day view's filter),
-// back (the address of this list, for the way back of an action in a row's Details).
+// The rows of one page (panel/views/traffic_rows.php). $ro: mode ('day': the JSONL pager's rows, 'ix': index rows), wrap (the table and the
+// phone list with their heads; false: the rows alone, for a page appended by Load more), part ('table' or 'cards' with wrap false), f (the
+// day view's filter), back (the address of this list, for the way back of an action on a row).
 function gp_lxs_rows_html(array $rows, array $ro) {
 	ob_start();
-	require __DIR__ . '/views/logs_rows.php';
+	require __DIR__ . '/views/traffic_rows.php';
 	return (string)ob_get_clean();
 }
 
@@ -550,7 +614,7 @@ function gp_lxs_fresh_html(array $lx) {
 	$t = gp_lxs_fresh_at($lx);
 	if ($t <= 0) { return ''; }
 	$at = date('Ymd', $t) === date('Ymd') ? date('H:i:s', $t) : date('Y-m-d H:i:s', $t);
-	return '<i class="bi bi-clock-history me-1" aria-hidden="true"></i>' . implode('<time class="gp-ltr" datetime="' . gp_e(gmdate('c', $t)) . '" data-lx="fresh-at">' . gp_e($at) . '</time>',
+	return implode('<time class="gp-ltr" datetime="' . gp_e(gmdate('c', $t)) . '" data-lx="fresh-at">' . gp_e($at) . '</time>',
 		array_map('gp_e', explode('%s', gp_t('lx_fresh'), 2)));
 }
 
@@ -558,35 +622,42 @@ function gp_lxs_fresh_html(array $lx) {
 function gp_lxs_partial_html(array $m) {
 	$res = $m['res'];
 	if (!$res['partial']) { return ''; }
-	return '<p class="gp-note alert alert-secondary" data-lx="partial-note" role="status">' . gp_e(sprintf(gp_t('lx_partial'), date('Y-m-d H:i', intdiv((int)$res['searched_to'], 1000)))) . '</p>';
+	return '<p class="g-note" data-lx="partial-note" role="status">' . gp_e(sprintf(gp_t('lx_partial'), date('Y-m-d H:i', intdiv((int)$res['searched_to'], 1000)))) . '</p>';
 }
 
-// The results list or the empty state of the first page. Both go into the body of the results card (views/logs_search.php): the rows as
-// the day view draws them, the empty state as the Metis one (gp_empty_state(): an icon, a title, a line).
+// The results list or the empty state of the first page (views/traffic.php).
 function gp_lxs_list_html(array $m) {
 	$res = $m['res'];
-	if ($res['rows']) { return gp_lxs_rows_html($res['rows'], array('mode' => 'ix', 'wrap' => true, 'start' => $m['start'], 'back' => gp_lxs_here($m))); }
-	$empty = function ($text, $icon, $extra = '') {
-		return '<div class="gp-empty text-center" data-lx="empty" role="status"><div class="gp-empty-icon" aria-hidden="true"><i class="bi ' . gp_e($icon) . '"></i></div>'
-			. '<p class="gp-empty-title">' . gp_e(gp_t('no_results')) . '</p><p class="gp-empty-text">' . gp_e($text) . $extra . '</p></div>';
+	if ($res['rows']) { return gp_lxs_rows_html($res['rows'], array('mode' => 'ix', 'wrap' => true, 'back' => gp_lxs_here($m))); }
+	$empty = function ($text, $icon) {
+		return '<div class="g-emp" data-lx="empty" role="status">' . gp_icon($icon) . '<p><b>' . gp_e(gp_t('no_results')) . '</b></p><p>' . gp_e($text) . '</p></div>';
 	};
-	if ($res['partial']) { return $empty(sprintf(gp_t('lx_empty_partial'), date('Y-m-d H:i', intdiv((int)$res['searched_to'], 1000))), 'bi-hourglass-split'); }
+	if ($res['partial']) { return $empty(sprintf(gp_t('lx_empty_partial'), date('Y-m-d H:i', intdiv((int)$res['searched_to'], 1000))), 'clock'); }
 	$skip = isset($m['filter']['ip']) ? gp_log_skip_hits($m['filter']['ip'], gp_log_skip_ips()) : array();
 	if ($skip) {
-		return '<div class="gp-empty text-center" data-lx="empty"><p class="gp-note gp-note-strong alert alert-warning mb-0" role="status" data-logs="skip-hit">' . gp_e(sprintf(gp_t('logs_skip_hit'), implode(', ', $skip)))
+		return '<div class="g-emp" data-lx="empty"><p class="g-note g-warn" role="status" data-logs="skip-hit">' . gp_e(sprintf(gp_t('logs_skip_hit'), implode(', ', $skip)))
 			. ' <a href="index.php?r=settings#set-logs">' . gp_e(gp_t('logs_skip_ips_where')) . '</a></p></div>';
 	}
-	return $empty(gp_t($m['before'] !== '' ? 'lx_empty_more' : 'lx_empty'), 'bi-inbox');
+	return $empty(gp_t($m['before'] !== '' ? 'lx_empty_more' : 'lx_empty'), 'inbox');
 }
 
 // The Load more link: the next page on a page of its own without JavaScript; the script fetches it and adds its rows below.
 function gp_lxs_more_html(array $m) {
 	$res = $m['res'];
 	if ($m['more_url'] === '') {
-		return $res['rows'] || $m['before'] !== '' ? '<p class="gp-help" data-lx="end">' . gp_e(gp_t('lx_end')) . '</p>' : '';
+		return $res['rows'] || $m['before'] !== '' ? '<p class="g-mut" data-lx="end">' . gp_e(gp_t('lx_end')) . '</p>' : '';
 	}
-	return '<a class="gp-btn gp-btn-ghost btn btn-outline-secondary" data-lx="more" rel="next" href="' . gp_e($m['more_url']) . '" data-next="' . gp_e((string)$res['next']) . '">'
+	return '<a class="g-btn" data-lx="more" rel="next" href="' . gp_e($m['more_url']) . '" data-next="' . gp_e((string)$res['next']) . '">'
 		. gp_e(gp_t($res['partial'] ? 'lx_more_search' : 'lx_more')) . '</a>';
+}
+
+// The range a search covers, in words: "All retained days", or its from / to.
+function gp_lxs_range_text(array $m) {
+	$from = str_replace('T', ' ', (string)$m['from']);
+	$to = str_replace('T', ' ', (string)$m['to']);
+	if ($from !== '' && $to !== '') { return sprintf(gp_t('lx_range'), $from, $to); }
+	if ($from !== '') { return sprintf(gp_t('lx_range_from'), $from); }
+	return $to !== '' ? sprintf(gp_t('lx_range_to'), $to) : gp_t('lx_range_all');
 }
 
 // The removable chips of the search: the filter's own and the range (from / to).
@@ -603,16 +674,16 @@ function gp_lxs_hidden_html(array $m) {
 	if (!$mctx['select']) { return ''; }
 	$res = $m['res'];
 	$u = function ($x) use ($m) { return gp_logs_qs($m['filter'], array_merge($m['q'], array('x' => $x))); };
-	$h = '<p class="gp-note alert alert-secondary" data-logs="hidden-chip" role="status">';
+	$h = '<p class="g-note' . ($m['hide'] ? '' : ' g-x-off') . '" data-logs="hidden-chip" role="status">';
 	if ($m['hide']) {
 		$h .= gp_e(sprintf(gp_t('mon_hidden_logs'), gp_num((int)$res['hidden']))) . ' <a href="' . gp_e($u('0')) . '" data-logs="show-hidden">' . gp_e(gp_t('mon_show')) . '</a>';
 		if ($res['hidden_by']) {
-			$h .= ' <span class="gp-help">(' . gp_e(implode(', ', array_map(function ($k, $n) { return gp_t('mon_cat_' . $k) . ' ' . gp_num($n); }, array_keys($res['hidden_by']), $res['hidden_by']))) . ')</span>';
+			$h .= ' <span class="g-mut">(' . gp_e(implode(', ', array_map(function ($k, $n) { return gp_t('mon_cat_' . $k) . ' ' . gp_num($n); }, array_keys($res['hidden_by']), $res['hidden_by']))) . ')</span>';
 		}
 	} else {
 		$h .= gp_e(gp_t('mon_shown_logs')) . ' <a href="' . gp_e($u('1')) . '" data-logs="hide-hidden">' . gp_e(gp_t('mon_hide')) . '</a>';
 	}
-	return $h . ' <a class="gp-link" href="index.php?r=settings#set-monitor">' . gp_e(gp_t('mon_settings')) . '</a></p>';
+	return $h . ' <a href="index.php?r=settings#set-monitor">' . gp_e(gp_t('mon_settings')) . '</a></p>';
 }
 
 // The search's answer for the page's script. A first page (no before) carries the list, the total and the address; a page of Load more
@@ -635,13 +706,16 @@ function gp_lxs_answer(array $m) {
 		$a['total_approx'] = (bool)$res['total_approx'];
 		$a['total_html'] = gp_lxs_total_html($res);
 		$a['list_html'] = gp_lxs_list_html($m);
+		$a['range'] = gp_lxs_range_text($m);
 		$chips = gp_lxs_chips($m);
 		$a['chips_html'] = gp_filter_chips_html($chips, 'index.php?r=logs');
 		$a['chips_n'] = count($chips);
 		$a['hidden_html'] = gp_lxs_hidden_html($m);
 		$a['export_url'] = gp_logs_qs($m['filter'], $m['q'] + array('export' => 'csv'));
 	} else {
-		$a['rows_html'] = $res['rows'] ? gp_lxs_rows_html($res['rows'], array('mode' => 'ix', 'wrap' => false, 'start' => $m['start'], 'back' => gp_lxs_here($m))) : '';
+		foreach (array('rows_html' => 'table', 'cards_html' => 'cards') as $k => $part) {
+			$a[$k] = $res['rows'] ? gp_lxs_rows_html($res['rows'], array('mode' => 'ix', 'wrap' => false, 'part' => $part, 'back' => gp_lxs_here($m))) : '';
+		}
 	}
 	return $a;
 }

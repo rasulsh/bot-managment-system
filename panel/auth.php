@@ -517,6 +517,15 @@ function gp_flash_encode(array $flashes, $secret) {
 	if (!$flashes || $secret === '') { return ''; }
 	$flashes = array_values($flashes);
 	$json = json_encode($flashes);
+	// Too large with an Undo: first without the page to return to (the Undo still works), at the end without the Undo.
+	foreach (array('back', '') as $drop) {
+		if (is_string($json) && strlen($json) <= GP_FLASH_MAX) { break; }
+		foreach ($flashes as $i => $fl) {
+			if ($drop === '') { unset($flashes[$i]['undo']); }
+			else { unset($flashes[$i]['undo']['f'][$drop], $flashes[$i]['undo']['f']['from']); }
+		}
+		$json = json_encode($flashes);
+	}
 	// A longer message used to be dropped whole, so the action happened and nothing was reported. It is shortened instead: every
 	// message is cut (with "...") until the whole payload fits, the details at the end go first; only when even a short stub of each
 	// does not fit, the oldest messages are left out.
@@ -535,6 +544,17 @@ function gp_flash_encode(array $flashes, $secret) {
 	if (!is_string($json) || strlen($json) > GP_FLASH_MAX) { return ''; }
 	$payload = rtrim(strtr(base64_encode($json), '+/', '-_'), '=');
 	return $payload . '.' . hash_hmac('sha256', $json, $secret);
+}
+
+// The Undo a message may offer (2026.12.22): the route it posts to and the fields of that POST (the CSRF token is added when the form is
+// drawn). The route's own handler checks every field again, as for any form.
+function gp_undo($route, array $fields) { return array('r' => (string)$route, 'f' => array_map('strval', $fields)); }
+function gp_undo_valid($u) {
+	if (!is_array($u) || !is_string($u['r'] ?? null) || !in_array($u['r'], array('dashboard', 'overrides', 'identity', 'rules', 'iplists'), true) || !is_array($u['f'] ?? null) || count($u['f']) > 10) { return null; }
+	foreach ($u['f'] as $k => $v) {
+		if (!is_string($k) || !preg_match('/^[a-z_]{1,20}$/', $k) || $k === 'csrf' || !is_string($v) || strlen($v) > 300) { return null; }
+	}
+	return array('r' => $u['r'], 'f' => $u['f']);
 }
 
 // Decode and verify a cookie value into a list of array(kind, message).
@@ -561,6 +581,7 @@ function gp_flash_decode($raw, $secret) {
 		if (!is_string($entry['kind']) || !is_string($entry['message'])) { continue; }
 		$e = array('kind' => $entry['kind'], 'message' => $entry['message']);
 		if (isset($entry['section']) && is_string($entry['section']) && preg_match('/^[a-z0-9-]{1,40}$/', $entry['section'])) { $e['section'] = $entry['section']; }
+		if (isset($entry['undo']) && ($u = gp_undo_valid($entry['undo'])) !== null) { $e['undo'] = $u; }
 		$out[] = $e;
 	}
 	return $out;

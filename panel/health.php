@@ -511,6 +511,7 @@ function gp_health_inputs($now = null) {
 		'guard_errors' => gp_recent_guard_errors(3600, $now), 'jobs' => gp_job_health($now), 'queue' => gp_queue_health($now),
 		'storage' => gp_log_storage($now), 'snapshot' => $snap, 'geo_warn' => gp_geo_dashboard_warnings(), 'geo_rules' => gp_geo_rules_need($rs['rules']),
 		'rules_state' => $rs['state'], 'rules_enabled' => count(array_filter($rs['rules'], function ($r) { return !empty($r['enabled']); })), 'rules_cache_stale' => gp_rules_cache_stale(),
+		'overlay_ignored' => gp_overlay_ignored(),
 		'secret_default' => (!isset($cfg['secret']) || $cfg['secret'] === 'CHANGE_ME'), 'salt_default' => (!isset($cfg['holdout_salt']) || $cfg['holdout_salt'] === 'CHANGE_ME_TOO'),
 		'noeviction' => gp_redis_noeviction(), 'cron' => gp_cron_check($now), 'tz_offset' => (int)date('Z', $now),
 		'geo_used' => ($geo_st = gp_geo_status($now)) && ($geo_st['country'] !== null || $geo_st['asn'] !== null),
@@ -546,18 +547,21 @@ function gp_health_alerts(array $in) {
 	$add = function ($id, $level, $key, $detail = '', $link = '') use (&$a) { $a[] = array('id' => $id, 'level' => $level, 'key' => $key, 'detail' => $detail, 'link' => $link); };
 	if (!empty($in['exposed'])) { $add('exposed', 'critical', 'al_exposed', implode(' ', array_slice((array)$in['exposed'], 0, 3)), 'dashboard'); }
 	if (!empty($in['data_exposure']) && ($in['data_exposure']['state'] ?? '') === 'exposed') { $add('data_exposed', 'critical', 'al_data_exposed', (string)$in['data_exposure']['detail'], 'dashboard'); }
-	if (empty($in['redis_up'])) { $add('redis_down', 'critical', 'al_redis_down', '', 'dashboard#dash-sys-redis'); }   // UX-16: every alert links where it is looked at
+	if (empty($in['redis_up'])) { $add('redis_down', 'critical', 'al_redis_down', '', 'dashboard&view=details#dash-sys-redis'); }   // UX-16: every alert links where it is looked at
 	$d = isset($in['degraded']) ? $in['degraded'] : array(0, 0);
 	if ($d[1] > 0) { $add('degraded', ($d[0] > 0 && $d[1] * 2 >= $d[0]) ? 'critical' : 'warning', 'al_degraded', $d[1] . '/' . $d[0], 'logs'); }
 	if (!empty($in['guard_errors'])) {
 		$parts = array(); foreach ($in['guard_errors'] as $c => $n) { $parts[] = $c . ' x' . $n; }
-		$add('guard_errors', 'warning', 'al_guard_errors', implode(', ', array_slice($parts, 0, 4)), 'dashboard#dash-sys-redis');
+		$add('guard_errors', 'warning', 'al_guard_errors', implode(', ', array_slice($parts, 0, 4)), 'dashboard&view=details#dash-sys-redis');
 	}
 	foreach ((array)($in['jobs'] ?? array()) as $job => $h) {
-		if ($h['state'] === 'failing' && !$h['seen']) { $add('job_failing_' . $job, $h['required'] ? 'critical' : 'warning', 'al_job_failing', $job . ': ' . $h['first_line'], 'jobs&job=' . $job); }
+		if ($h['state'] === 'failing' && !$h['seen']) { $add('job_failing_' . $job, $h['required'] ? 'critical' : 'warning', 'al_job_failing', $job . ((string)$h['first_line'] !== '' ? ': ' . $h['first_line'] : ''), 'jobs&job=' . $job); }
 		elseif ($h['state'] === 'late') { $add('job_late_' . $job, $h['required'] ? 'critical' : 'warning', $h['lock_skipped'] ? 'al_job_late_lock' : 'al_job_late', $job . ($h['lock_skipped'] && $h['lock_holder'] !== '' ? ' (' . $h['lock_holder'] . ')' : ''), 'jobs&job=' . $job); }
 		elseif ($h['state'] === 'skipped' && $h['required']) { $add('job_skipped_' . $job, 'warning', 'al_job_skipped', $job . ($h['lock_holder'] !== '' ? ' (' . $h['lock_holder'] . ')' : ''), 'jobs&job=' . $job); }
-		elseif ($h['state'] === 'warning') { $add('job_warning_' . $job, 'warning', 'al_job_warning', $job . ': ' . $h['first_line'], 'jobs&job=' . $job); }
+		elseif ($h['state'] === 'warning') {
+			$why = (string)($h['warnings'][0] ?? '') !== '' ? (string)$h['warnings'][0] : (string)$h['first_line'];          // a warning run records its warnings, not an error
+			$add('job_warning_' . $job, 'warning', 'al_job_warning', $job . ($why !== '' ? ': ' . gp_cut($why, 200) : ''), 'jobs&job=' . $job);
+		}
 		elseif ($h['state'] === 'never' && $h['required']) { $add('job_never_' . $job, 'warning', 'al_job_never', $job, 'jobs&job=' . $job); }
 	}
 	$q = isset($in['queue']) ? $in['queue'] : array('stuck' => false);
@@ -611,9 +615,10 @@ function gp_health_alerts(array $in) {
 	}
 	if (($in['rules_state'] ?? '') === 'invalid') { $add('rules_invalid', 'critical', 'al_rules_invalid', '', 'rules'); }
 	if (!empty($in['rules_enabled']) && !empty($in['rules_cache_stale'])) { $add('rules_cache_stale', 'warning', 'al_rules_cache_stale', '', 'rules'); }
+	if (!empty($in['overlay_ignored'])) { $add('overlay_ignored', 'warning', 'al_overlay_ignored', gp_overlay_ignored_names($in['overlay_ignored']), 'config_file'); }
 	if (!empty($in['secret_default'])) { $add('secret_default', 'warning', 'al_secret_default', '', 'config_file'); }
 	elseif (!empty($in['salt_default'])) { $add('salt_default', 'warning', 'al_salt_default', '', 'config_file'); }
-	if (array_key_exists('noeviction', $in) && $in['noeviction'] === false) { $add('evictable', 'warning', 'al_evictable', '', 'dashboard#dash-sys-redis'); }
+	if (array_key_exists('noeviction', $in) && $in['noeviction'] === false) { $add('evictable', 'warning', 'al_evictable', '', 'dashboard&view=details#dash-sys-redis'); }
 	$c = isset($in['cron']) ? $in['cron'] : array('mode' => 'none');
 	if ($c['mode'] === 'none') { $add('cron_unknown', 'warning', 'al_cron_unknown', '', 'jobs'); }
 	elseif (is_array($c['report'])) {

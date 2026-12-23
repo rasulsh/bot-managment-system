@@ -43,6 +43,9 @@ require_once __DIR__ . '/iplists.php';
 require_once __DIR__ . '/feeds.php';
 require_once __DIR__ . '/staff.php';
 require_once __DIR__ . '/export.php';
+require_once __DIR__ . '/shell.php';
+require_once __DIR__ . '/insights.php';
+require_once __DIR__ . '/cases.php';
 
 $GP_LANG = require __DIR__ . '/lang.php';
 
@@ -130,12 +133,25 @@ $gp_post = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST';
 $gp_section = ($gp_post && gp_section_valid(gp_post_section($gp_route, $_POST))) ? gp_post_section($gp_route, $_POST) : '';   // where this POST's messages go
 
 // $section: the page section the message belongs to (default: the section of the POST action being handled, see gp_post_section).
-function gp_flash($kind, $message, $section = null) {
+function gp_flash($kind, $message, $section = null, $undo = null) {
 	global $gp_flash, $gp_section;
 	$e = array('kind' => $kind, 'message' => $message);
 	$sec = $section === null ? (string)$gp_section : (string)$section;
 	if ($sec !== '') { $e['section'] = $sec; }
+	if ($undo !== null) { $e['undo'] = $undo; }
 	$gp_flash[] = $e;
+}
+
+// The cases as they are now, for the Cases page and a decision on one of them. $lx: the index state, filled for the caller.
+function gp_cases_now($role, &$lx = null, &$at = null) {
+	$hin = gp_health_inputs();
+	$lx = gp_lx_state();
+	$gl = gp_groups($lx);
+	$ready = gp_ready_evidence($lx);
+	$at = gp_derived_at($gl, $ready);
+	return gp_cases(array('snapshot' => $hin['snapshot'], 'alerts' => gp_health_alerts($hin), 'groups' => is_array($gl) ? $gl['groups'] : null,
+		'seen' => is_array($gl) ? ($gl['seen'] ?? null) : null, 'wrong' => is_array($gl) ? ($gl['wrong'] ?? null) : null,
+		'ready' => $ready, 'rules' => gp_rules_state()['rules'], 'lists' => gp_iplists_state()['lists'], 'role' => $role, 'done' => gp_cases_done()));
 }
 
 // Persist any pending flashes into a short-lived signed cookie (gp_flash_encode
@@ -289,10 +305,27 @@ switch ($gp_route) {
 	case 'dashboard':
 		// The Demo role gets a separate, data-minimised view model and nothing else (panel/demo.php).
 		if ($gp_role === 'demo') { gp_render('demo', array('demo' => gp_demo_model())); }
+		// 2026.12.22: a case decided or undone (views/cases.php, and the Undo of its message). Admin only (the ACL map).
+		if ($gp_post && (isset($_POST['case_decide']) || isset($_POST['case_undo']))) {
+			$cid = is_string($_POST['case'] ?? null) ? $_POST['case'] : (is_string($_POST['case_undo'] ?? null) ? $_POST['case_undo'] : '');
+			if (isset($_POST['case_undo'])) {
+				$r = gp_case_undo((string)$_POST['case_undo'], $gp_user, $gp_ip);
+				gp_flash($r[0] ? 'ok' : 'error', $r[1]);
+			} else {
+				$found = null;
+				foreach (gp_cases_now($gp_role, $lx_cases) as $c) { if ($c['id'] === $cid) { $found = $c; } }
+				$r = $found === null ? array(false, gp_t('case_gone'), '')
+					: gp_case_decide($found, is_string($_POST['choice'] ?? null) ? $_POST['choice'] : '', $gp_role, $gp_user, $gp_ip);
+				gp_flash($r[0] ? 'ok' : 'error', $r[1], null, $r[0] ? gp_undo('dashboard', array('case_undo' => $cid)) : null);
+				if ($r[2] !== '') { gp_flash('warn', $r[2]); }
+			}
+			gp_redirect('dashboard', array('view' => 'cases'));
+		}
 		if ($gp_post && isset($_POST['killswitch'])) {
 			$stop = $_POST['killswitch'] === 'stop';
 			// Stopping all protection takes a confirmation step: the form that carries confirm=1 is only drawn by the confirmation state.
-			if ($stop && (($_POST['confirm'] ?? '') !== '1')) { gp_redirect('dashboard', array('kill_confirm' => 1)); }
+			$dv = (($_GET['view'] ?? '') === 'details') ? array('view' => 'details') : array();     // pressed on the full dashboard: back to it
+			if ($stop && (($_POST['confirm'] ?? '') !== '1')) { gp_redirect('dashboard', $dv + array('kill_confirm' => 1)); }
 			if (gp_killswitch_set($stop)) {
 				gp_audit_append(array('event' => 'killswitch', 'actor' => $gp_user,
 					'ip' => $gp_ip, 'key' => 'guard.off',
@@ -303,15 +336,44 @@ switch ($gp_route) {
 				// writable by PHP). Saying so is the whole point of the button.
 				gp_flash('error', gp_t('write_failed'));
 			}
-			gp_redirect('dashboard');
+			gp_redirect('dashboard', $dv);
+		}
+		if (($_GET['view'] ?? '') === 'cases') {
+			$cases = gp_cases_now($gp_role, $lx_cases, $cases_at);
+			// The menu's count keeps the last complete answer while the background job has none yet.
+			if ($cases_at !== 0) { gp_cases_remember($gp_role, count($cases)); }
+			$sel = is_string($_GET['case'] ?? null) ? $_GET['case'] : '';
+			gp_render('cases', array('cases' => $cases, 'sel' => $sel, 'tab' => (($_GET['tab'] ?? '') === 'decided') ? 'decided' : 'open',
+				'done' => gp_cases_done(), 'lx' => $lx_cases, 'derived_at' => $cases_at));
 		}
 		$hin = gp_health_inputs();
 		$hjobs = $hin['jobs'];
 		$hcfg = gp_cfg();
 		$hrules = gp_rules_state();
 		$hlists = gp_iplists_state()['lists'];
+		$alerts = gp_health_alerts($hin);
+		// 2026.12.22: the Overview (views/overview.php). The full dashboard (health, funnel, jobs, storage, ...) is ?view=details.
+		if (($_GET['view'] ?? '') !== 'details') {
+			$lx = gp_lx_state();
+			$gl = gp_groups($lx);
+			$groups = is_array($gl) ? $gl['groups'] : null;
+			$seen = is_array($gl) ? ($gl['seen'] ?? null) : null;
+			$ready = gp_ready_evidence($lx);
+			$derived_at = gp_derived_at($gl, $ready);
+			$cases = gp_cases(array('snapshot' => $hin['snapshot'], 'alerts' => $alerts, 'groups' => $groups, 'seen' => $seen,
+				'wrong' => is_array($gl) ? ($gl['wrong'] ?? null) : null, 'ready' => $ready, 'rules' => $hrules['rules'], 'lists' => $hlists, 'role' => $gp_role,
+				'done' => gp_cases_done()));
+			if ($derived_at !== 0) { gp_cases_remember($gp_role, count($cases)); }
+			gp_render('overview', array(
+				'snapshot' => $hin['snapshot'], 'cases' => $cases, 'groups' => $groups, 'seen' => $seen, 'derived_at' => $derived_at,
+				'groups_pending' => is_array($gl) && $gl['groups'] === null,
+				'kill' => gp_killswitch_on(), 'kill_confirm' => (($_GET['kill_confirm'] ?? '') === '1'),
+				'pipeline' => gp_pipeline_status(), 'span' => (($_GET['span'] ?? '') === '7d') ? '7d' : '24h',
+			));
+		}
 		gp_render('dashboard', array(
-			'snapshot' => $hin['snapshot'], 'clf_labels' => gp_clf_labels(),
+			'snapshot' => $hin['snapshot'], 'clf_labels' => gp_clf_labels(), 'ready_ev' => $ready_ev = gp_ready_evidence(gp_lx_state()),
+			'derived_at' => gp_derived_at(null, $ready_ev),
 			'cfg'      => $hcfg,
 			'kill'     => gp_killswitch_on(),
 			'kill_confirm' => (($_GET['kill_confirm'] ?? '') === '1'),
@@ -323,7 +385,7 @@ switch ($gp_route) {
 			'storage'  => $hin['storage'],
 			'ip_open'  => empty($gp_cfg['ip_allowlist']),
 			'geo_warn' => $hin['geo_warn'],
-			'alerts'   => gp_health_alerts($hin),
+			'alerts'   => $alerts,
 			'jobs'     => $hjobs,
 			'queue'    => $hin['queue'],
 			'cron'     => $hin['cron'],
@@ -356,11 +418,12 @@ switch ($gp_route) {
 				gp_send_headers();
 				if ($drow[0] === null) { http_response_code(404); echo '<p class="gp-help" role="alert" data-logs="detail-missing">' . gp_e(gp_t('logs_detail_missing')) . '</p>'; exit; }
 				$row = $drow[0]; $f = array('date' => $dday); $role = $gp_role;
-				require __DIR__ . '/views/logs_detail.php';
+				$lx = gp_lx_state();
+				require __DIR__ . '/views/traffic_drawer.php';
 				exit;
 			}
 			if ($drow[0] === null) { http_response_code(404); }
-			gp_render('logs_row', array('row' => $drow[0], 'day' => $dday, 'list_url' => $list_url));
+			gp_render('traffic', array('one' => true, 'row' => $drow[0], 'day' => $dday, 'list_url' => $list_url, 'lx' => gp_lx_state()));
 		}
 		// 2026.12.18: the search index (panel/logindex.php, written by the background job only; panel/logsearch.php). It answers the page and
 		// the JSON search unless it cannot be used (the day view then says why in one line) or the address asks for the day view (view=day, or
@@ -380,11 +443,39 @@ switch ($gp_route) {
 				gp_send_headers();
 				if ($xrow === null) { http_response_code(404); echo '<p class="gp-help" role="alert" data-logs="detail-missing">' . gp_e(gp_t($xraw ? 'lx_raw_missing' : 'logs_detail_missing')) . '</p>'; exit; }
 				$row = $xrow; $f = array(); $role = $gp_role; $ix = $ixid; $raw = $xraw;
-				require __DIR__ . '/views/logs_ixdetail.php';
+				require __DIR__ . '/views/traffic_drawer.php';
 				exit;
 			}
 			if ($xrow === null) { http_response_code(404); }
-			gp_render('logs_row', array('row' => $xrow, 'day' => $xrow ? (string)($xrow['_day'] ?? '') : '', 'ix' => $ixid, 'raw' => $xraw, 'list_url' => $list_url));
+			gp_render('traffic', array('one' => true, 'row' => $xrow, 'day' => $xrow ? (string)($xrow['_day'] ?? '') : '', 'ix' => $ixid, 'raw' => $xraw, 'list_url' => $list_url, 'lx' => $lx));
+		}
+		// 2026.12.22: the top bar's search (?find=) becomes the filter it means; Groups (?view=groups). Live is its own view of Traffic
+		// (r=live, 2026.12.23): an address with ?live=1 goes there with its filters.
+		if (($_GET['live'] ?? '') === '1' && !$gp_logs_api) {
+			gp_redirect('live', array_diff_key($_GET, array_flip(array('r', 'live', 'frag', 'n', 'pos', 'dir', 'first', 'cursor', 't', 'date', 'view'))));
+		}
+		if (isset($_GET['find']) && is_string($_GET['find']) && !$gp_logs_api) {
+			// Whether an address or a User-Agent in the search index holds the word: which of the two a word means.
+			$gp_has = function ($what, $want) {
+				$lx = gp_lx_state();
+				if ($lx['mode'] !== 'index') { return null; }
+				try { return $lx['db']->one('SELECT 1 FROM ' . ($what === 'path' ? 'paths WHERE p' : 'ua WHERE ua') . " LIKE ? ESCAPE '\\'", array(gp_lxs_like($want))) !== null; }
+				catch (\Throwable $e) { return null; }
+			};
+			$t = gp_find_target(trim(substr($_GET['find'], 0, 200)), $gp_has);
+			if ($t !== null && $t[0] !== 'logs') { gp_redirect($t[0], $t[1], $t[2] ?? ''); }
+			// The Traffic page's search carries the filters in use (with=<their query string>): the search adds to them.
+			$keep = array();
+			if (is_string($_GET['with'] ?? null)) { parse_str(substr($_GET['with'], 0, 4000), $keep); }
+			$keep = array_filter(array_diff_key($keep, array_flip(array('r', 'find', 'with', 'frag', 'pos', 'dir', 'first', 'cursor', 't', 'view', 'ix', 'raw'))), 'is_string');
+			foreach ($t !== null ? array_keys($t[1]) : array() as $k) { unset($keep[$k . '_op']); }
+			gp_redirect('logs', ($t !== null ? $t[1] : array()) + $keep);
+		}
+		if (($_GET['view'] ?? '') === 'groups') {
+			$gl = gp_groups($lx);
+			gp_render('traffic', array('groups' => array('list' => is_array($gl) && $gl['groups'] !== null ? gp_groups_fastest($gl['groups'], GP_GROUPS_MAX) : null,
+				'seen' => is_array($gl) ? ($gl['seen'] ?? null) : null, 'pending' => is_array($gl) && $gl['groups'] === null), 'lx' => $lx,
+				'derived_at' => gp_derived_at($gl, null)));
 		}
 		$lx_day = (($_GET['view'] ?? '') === 'day') || isset($_GET['pos']) || isset($_GET['first']) || isset($_GET['cursor']);
 		if ($gp_logs_api) {
@@ -404,7 +495,7 @@ switch ($gp_route) {
 			if ($lxm !== null) {
 				// Export CSV: the rows of this page, each read back from its original line (one pass per day file) for every column.
 				if (($_GET['export'] ?? '') === 'csv') { gp_logs_export_csv(gp_lx_raw_many($lx['db'], $lxm['res']['rows'])); }
-				gp_render('logs_search', array('m' => $lxm, 'lx' => $lx, 'dates' => gp_logp_dates(400)));
+				gp_render('traffic', array('m' => $lxm, 'lx' => $lx, 'dates' => gp_logp_dates(400)));
 			}
 		}
 		// The day (YYYYMMDD or YYYY-MM-DD), the page size, the position (pos / dir: byte offsets, so a page can be shared) and a time to jump to.
@@ -417,7 +508,9 @@ switch ($gp_route) {
 		if (isset($_GET['first'])) { $lopts = array('pos' => 0, 'dir' => 'fwd'); }
 		elseif (isset($_GET['pos']) && is_string($_GET['pos']) && ctype_digit($_GET['pos']) && strlen($_GET['pos']) <= 12) { $lopts = array('pos' => (int)$_GET['pos'], 'dir' => (($_GET['dir'] ?? '') === 'fwd') ? 'fwd' : 'back'); }
 		elseif (isset($_GET['cursor']) && is_string($_GET['cursor']) && ctype_digit($_GET['cursor']) && (int)$_GET['cursor'] > 0) {       // the old link: bytes from the end
-			$lf = gp_logp_find($lday); $lopts = array('pos' => max(0, ($lf ? $lf['size'] : 0) - (int)$_GET['cursor']), 'dir' => 'back');
+			$lf = gp_logp_find($lday);
+			$lend = !$lf ? 0 : ($lf['gz'] ? gp_lx_gz_usize($lf['path']) : $lf['size']);      // a .gz day is counted: see gp_logp_find
+			$lopts = array('pos' => max(0, $lend - (int)$_GET['cursor']), 'dir' => 'back');
 		}
 		$ljump = is_string($_GET['t'] ?? null) ? trim($_GET['t']) : '';
 		if (preg_match('/^([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/', $ljump, $jm)) {
@@ -430,7 +523,7 @@ switch ($gp_route) {
 		if (($_GET['export'] ?? '') === 'csv') {
 			gp_logs_export_csv($page[0]);
 		}
-		gp_render('logs', array(
+		gp_render('traffic', array(
 			'filter' => $filter, 'rows' => $page[0], 'meta' => $page[1],
 			'dates' => $ldays, 'size' => $lsize, 'hide' => $lhide, 'jump' => $ljump, 'jump_on' => isset($lopts['jump']),
 			'pipeline' => $page[0] ? null : gp_pipeline_status(), 'lx' => $lx,
@@ -454,8 +547,15 @@ switch ($gp_route) {
 		if ($gp_post && isset($_POST['label'])) {
 			// Operator labelling (panel/labels.php): writes the classifier's ground-truth file; admin only (the ACL map), audit-logged.
 			$lb = gp_quick_back($_POST['back'] ?? '');
+			$who = is_string($_POST['identity'] ?? null) ? $_POST['identity'] : '';
+			$had = gp_gt_get($who);                                   // what Undo puts back
 			$lr = gp_gt_handle_post($_POST, $gp_user, $gp_ip);
-			gp_flash($lr[0] ? 'ok' : 'error', gp_t($lr[1]) . ($lr[2] !== '' ? ': ' . $lr[2] : ''), $lb !== null && $lb[2] !== '' ? $lb[2] : 'identity-label');
+			$undo = null;
+			if ($lr[0] && $had !== gp_gt_get_fresh($who)) {
+				$undo = gp_undo('identity', array('identity' => $who, 'label' => $had === 1 ? 'bot' : ($had === 0 ? 'human' : 'clear'))
+					+ (is_string($_POST['back'] ?? null) && strlen($_POST['back']) <= 300 ? array('back' => $_POST['back']) : array()));
+			}
+			gp_flash($lr[0] ? 'ok' : 'error', gp_t($lr[1]) . ($lr[2] !== '' ? ': ' . $lr[2] : ''), $lb !== null && $lb[2] !== '' ? $lb[2] : 'identity-label', $undo);
 			if ($lb !== null) { gp_redirect($lb[0], $lb[1], $lb[2]); }
 			gp_redirect('identity', array('id' => (string)($_POST['identity'] ?? '')));
 		}
@@ -512,11 +612,28 @@ switch ($gp_route) {
 		$ua_flow = !empty($_POST['ua_token']);          // the form came from "Block / Challenge this User-Agent" (panel/uarule.php)
 		$ua_preview = null;
 		$ua_none = false;
+		if ($gp_post && isset($_POST['do']) && $_POST['do'] === 'state') {
+			// On / Test / Off from the table, with Undo in the message.
+			$rid = is_string($_POST['id'] ?? null) ? $_POST['id'] : '';
+			list($ok, $msg, $from, $mode, $rname) = gp_rules_set_state($rid, is_string($_POST['state'] ?? null) ? $_POST['state'] : '',
+				is_string($_POST['mode'] ?? null) ? $_POST['mode'] : '', !empty($_POST['ack']), $gp_user, $gp_ip);
+			if (!$ok && $msg === 'rule_state_danger') {
+				gp_flash('warn', sprintf(gp_t($msg), $rname), 'rule-editor');
+				gp_redirect('rules', array('edit' => $rid, 'impact' => '1'), 'rule-editor');
+			}
+			if (!$ok) { gp_flash('error', gp_t($msg), 'rules-list'); gp_redirect('rules'); }
+			if ($msg !== '') {
+				gp_flash('ok', sprintf(gp_t($msg), $rname), 'rules-list',
+					gp_undo('rules', array('do' => 'state', 'id' => $rid, 'state' => $from, 'mode' => $mode, 'ack' => '1')));
+			}
+			gp_redirect('rules');
+		}
 		if ($gp_post && isset($_POST['do']) && is_string($_POST['do'])) {
 			$res = gp_rules_action($_POST['do'], $_POST, $gp_user, $gp_ip, $rcfg);
 			if ($res['ok']) {
 				gp_flash('ok', gp_t($res['msg']), $res['msg'] === 'rule_saved' || $_POST['do'] === 'save' ? 'rules-list' : null);
-				gp_redirect('rules');
+				// Reordering from the editor keeps the editor open.
+				gp_redirect('rules', $_POST['do'] === 'move' && is_string($_GET['edit'] ?? null) ? array('edit' => $_GET['edit']) : array());
 			}
 			gp_flash(in_array($res['msg'], array('rule_warnings', 'rule_preview'), true) ? 'warn' : 'error', gp_t($res['msg']));
 			$draft = $res['draft'];
@@ -564,7 +681,8 @@ switch ($gp_route) {
 			'state' => $rstate, 'all' => $rstate['rules'], 'visible' => $rvisible, 'filter' => $rfilter,
 			'draft' => $draft, 'errors' => $errors, 'details' => $details, 'warnings' => $warnings, 'impact' => $impact, 'catch' => $catch,
 			'ua_flow' => $ua_flow, 'ua_preview' => $ua_preview, 'ua_none' => $ua_none,
-			'test' => $rtest, 'test_in' => $test_in, 'snapshot' => gp_snapshot(),
+			'test' => $rtest, 'test_in' => $test_in, 'snapshot' => gp_snapshot(), 'ready_ev' => $ready_ev = gp_ready_evidence(gp_lx_state()),
+			'derived_at' => gp_derived_at(null, $ready_ev),
 		));
 
 	case 'geo':
@@ -646,7 +764,18 @@ switch ($gp_route) {
 				$ipl_save = $sv;
 			} else {
 				if ($do === 'delete') { $r = gp_iplists_delete(is_string($_POST['id'] ?? null) ? $_POST['id'] : '', $gp_user, $gp_ip); }
-				elseif ($do === 'set') { $r = gp_iplists_set($_POST, $gp_user, $gp_ip); }
+				elseif ($do === 'set') {
+					// On / Test / Off from the table, with Undo in the message (as on Rules).
+					$before = gp_ipl_find(gp_iplists_state()['lists'], is_string($_POST['id'] ?? null) ? $_POST['id'] : '');
+					$r = gp_iplists_set($_POST, $gp_user, $gp_ip);
+					$after = $before !== null ? gp_ipl_find(gp_iplists_state()['lists'], $before['id']) : null;
+					if ($r[0] && $after !== null && ($after['enabled'] !== $before['enabled'] || $after['mode'] !== $before['mode'])) {
+						$now_is = !$after['enabled'] ? 'off' : ($after['mode'] === 'enforce' ? 'on' : 'test');
+						gp_flash('ok', sprintf(gp_t('ipl_state_' . $now_is), (string)($after['name'] !== '' ? $after['name'] : $after['id'])) . ($r[2] !== '' ? ' ' . $r[2] : ''), null,
+							gp_undo('iplists', array('do' => 'set', 'id' => $before['id'], 'enabled' => $before['enabled'] ? '1' : '0', 'mode' => $before['mode'])));
+						gp_redirect('iplists');
+					}
+				}
 				elseif ($do === 'compile') {
 					$r = gp_iplists_compile_auto($gp_user, !empty($_POST['job']));
 					gp_ipl_audit($gp_user, $gp_ip, 'compile', null, array('ok' => $r[0], 'result' => $r[1], 'job' => !empty($_POST['job'])));
@@ -671,7 +800,8 @@ switch ($gp_route) {
 		}
 		$istate = gp_iplists_state();
 		$istatus = gp_iplists_status();
-		$ifilter = gp_filter_parse($_GET, gp_iplists_filter_spec());
+		// "New block list" is ?new=1&type=block: there type says what to create, it is not a filter of the table behind the editor.
+		$ifilter = gp_filter_parse(isset($_GET['new']) ? array_diff_key($_GET, array('type' => 1, 'type_op' => 1)) : $_GET, gp_iplists_filter_spec());
 		$irows = gp_iplists_rows($istate['lists'], $istatus, gp_snapshot());
 		$iedit = null;
 		if (isset($ipl_save)) { $iedit = $ipl_save['draft']; }
@@ -697,7 +827,17 @@ switch ($gp_route) {
 			$pre = gp_feed_presets();
 			if (is_string($_GET['preset'] ?? null) && isset($pre[$_GET['preset']])) { $feed_draft = array_merge($feed_draft, $pre[$_GET['preset']]); }
 		}
+		// The never-check list (three settings), shown on this page to whoever may open Settings.
+		$inever = null;
+		if (gp_acl_allows($gp_role, 'settings', 'GET')) {
+			$ncfg = gp_effective_config();
+			$inever = array('text' => array());
+			foreach (array('exempt_paths', 'exempt_params', 'exempt_params_paths') as $nk) { $inever['text'][$nk] = gp_settings_field_text($nk, gp_effective_value($ncfg, $nk)); }
+			$inever['paths'] = gp_lines_to_list($inever['text']['exempt_paths']);
+			$inever['params'] = gp_lines_to_list($inever['text']['exempt_params']);
+		}
 		gp_render('iplists', array(
+			'never' => $inever,
 			'feeds_state' => gp_feeds_state(), 'feed_edit' => $feed_draft, 'feed_save' => isset($feed_save) ? $feed_save : null,
 			'state' => $istate, 'status' => $istatus, 'all' => $irows, 'visible' => gp_iplists_filter_rows($irows, $ifilter), 'filter' => $ifilter,
 			'edit' => $iedit, 'save' => isset($ipl_save) ? $ipl_save : null, 'entry_keep' => isset($entry_keep) ? $entry_keep[1] : null,
@@ -801,8 +941,10 @@ switch ($gp_route) {
 				$set_errors = $save['errors'];
 			}
 			if ($save['ok'] && !$set_conflicts) {
-				gp_flash('ok', $save['applied'] ? gp_t('set_saved') : gp_t('set_nochange'));
-				gp_redirect('settings');
+				// The never-check list is also edited on the IP lists page (from=iplists): the save is the same, the reader goes back there.
+				$set_back = ($_POST['from'] ?? '') === 'iplists';
+				gp_flash('ok', $save['applied'] ? gp_t('set_saved') : gp_t('set_nochange'), $set_back ? 'ipl-never' : null);
+				gp_redirect($set_back ? 'iplists' : 'settings', array(), $set_back ? 'ipl-never' : '');
 			}
 			foreach ($set_conflicts as $k => $now) {
 				$set_errors[$k] = array('changed_elsewhere', $now === '' ? gp_t('set_empty_value') : (strlen($now) > 200 ? substr($now, 0, 197) . '...' : str_replace("\n", ' | ', $now)));
@@ -854,6 +996,14 @@ switch ($gp_route) {
 	case 'config_file':
 		$cf_text = null;
 		$cf_check = null;
+		// 2026.12.25: the check before the editor asks "save?": what Save would refuse. Writes nothing.
+		if ($gp_post && ($_POST['action'] ?? '') === 'check_file') {
+			$cf_check = gp_overlay_file_precheck(is_string($_POST['content'] ?? null) ? $_POST['content'] : '', (string)($_POST['base_hash'] ?? ''));
+			gp_send_headers();
+			header('Content-Type: application/json; charset=utf-8');
+			echo json_encode(array('ok' => $cf_check['ok'], 'changed' => $cf_check['changed']));
+			exit;
+		}
 		if ($gp_post && ($_POST['action'] ?? '') === 'save_file') {
 			$cf_text = is_string($_POST['content'] ?? null) ? $_POST['content'] : '';
 			$cf_check = gp_overlay_file_save($cf_text, (string)($_POST['base_hash'] ?? ''), $gp_user, $gp_ip);
@@ -888,7 +1038,11 @@ switch ($gp_route) {
 			$pw = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
 			$r = array(false, 'err_generic');
 			if ($do === 'create') { $r = gp_users_create($gp_user, $target, is_string($_POST['role'] ?? null) ? $_POST['role'] : '', $pw); }
-			elseif ($do === 'role') { $r = gp_users_set_role($gp_user, $target, is_string($_POST['role'] ?? null) ? $_POST['role'] : ''); }
+			elseif ($do === 'role') {
+				$was = gp_users_find($target);
+				$same_role = $was !== null && ($was['role'] ?? null) === ($_POST['role'] ?? null);       // saved unchanged: said as such
+				$r = gp_users_set_role($gp_user, $target, is_string($_POST['role'] ?? null) ? $_POST['role'] : '');
+			}
 			elseif ($do === 'enable') { $r = gp_users_set_enabled($gp_user, $target, true); }
 			elseif ($do === 'disable') { $r = gp_users_set_enabled($gp_user, $target, false); }
 			elseif ($do === 'reset') { $r = gp_users_reset_password($gp_user, $target, $pw); }
@@ -908,7 +1062,7 @@ switch ($gp_route) {
 				}
 			}
 			$usec = $do === 'create' ? 'users-create' : ($do === 'unlock' ? 'users-unlock' : ($target !== '' ? 'usr-' . gp_row_key($target) : null));
-			gp_flash($r[0] ? 'ok' : 'error', $r[0] ? gp_t('usr_done_' . $do) : gp_t($r[1]), $usec);
+			gp_flash($r[0] ? 'ok' : 'error', $r[0] ? gp_t('usr_done_' . (!empty($same_role) ? 'role_same' : $do)) : gp_t($r[1]), $usec);
 			// A refused "Create user" shows the form again with the name and the role kept (never the password), so a retry cannot
 			// create the wrong role (ui-audit F-6). Nothing was written, so answering the POST with the page is safe.
 			if ($r[0] || $do !== 'create') { gp_redirect('users'); }
@@ -1171,7 +1325,8 @@ function gp_handle_override_post($user, $ip) {
 	$ttl = gp_override_ttl_from_post($_POST);
 	// A quick action (a log row, the identity page): one button = one kind and one time.
 	$quick = isset($_POST['quick']) && is_string($_POST['quick']) ? $_POST['quick'] : '';
-	$sec = ($quick === '' && ($_POST['from'] ?? '') !== 'list') ? 'override-add' : null;
+	// A quick action (from=quick: a log row's panel or a quick button) leaves the section to the caller: the row it was pressed on (F-22).
+	$sec = ($quick === '' && !in_array($_POST['from'] ?? '', array('list', 'quick'), true)) ? 'override-add' : null;
 	$keep = ($quick === '' && $action !== 'clear' && $action !== 'retime') ? substr($identity, 0, 128) : null;
 	if ($identity === '') { gp_flash('error', gp_t('ovr_err_empty'), $sec); return $keep; }
 	if ($quick !== '') {
@@ -1185,6 +1340,13 @@ function gp_handle_override_post($user, $ip) {
 	if (strlen($canon) > 128 || !preg_match('/^[A-Za-z0-9._:-]+$/', $canon)) { gp_flash('error', gp_t('ovr_err_identity'), $sec); return $keep; }
 	if (!gp_redis()) { gp_flash('error', gp_t('ovr_err_redis'), $sec); return $keep; }
 
+	// Undo of the decision a message offered (2026.12.22): put back what was there before.
+	if ($action === 'undo') {
+		$p = function ($k) { return is_string($_POST[$k] ?? null) ? $_POST[$k] : ''; };
+		$ok = gp_override_restore($identity, $p('kind'), $p('prev_kind'), (int)$p('prev_ttl'), $user, $ip);
+		gp_flash($ok ? 'ok' : 'error', gp_t($ok ? 'undo_done' : 'undo_failed'));
+		return null;
+	}
 	if ($action === 'clear') {
 		$n = gp_override_clear($identity);
 		if ($n) {
@@ -1210,11 +1372,16 @@ function gp_handle_override_post($user, $ip) {
 	}
 	if (in_array($action, gp_override_kinds(), true)) {
 		if ($ttl <= 0) { gp_flash('error', gp_t('ovr_bad_ttl'), $sec); return $keep; }
+		$prev = gp_override_peek($action, gp_identity_canon($identity));
 		if (gp_override_set($action, $identity, $ttl)) {
 			gp_audit_append(array('event' => 'override_' . $action, 'actor' => $user,
 				'ip' => $ip, 'key' => $identity, 'old' => null,
 				'new' => array('ttl' => $ttl, 'via' => $via)));
-			gp_flash('ok', gp_t('ovr_added'));
+			// Undo puts back what this kind held before; a quick action also returns to the row it was pressed on.
+			$undo = $prev === null ? null : gp_undo('overrides', array('override' => 'undo', 'identity' => gp_identity_canon($identity), 'kind' => $action,
+				'prev_kind' => $prev[0], 'prev_ttl' => $prev[1])
+				+ (($_POST['from'] ?? '') === 'quick' && is_string($_POST['back'] ?? null) && strlen($_POST['back']) <= 300 ? array('from' => 'quick', 'back' => $_POST['back']) : array()));
+			gp_flash('ok', gp_t('ovr_added'), null, $undo);
 			// A deny under an ENFORCED allow list does nothing: the allow list is checked first.
 			if ($action === 'deny' || $action === 'challenge' || $action === 'captcha') {
 				$sh = gp_iplists_deny_shadow(array(gp_identity_canon($identity)));

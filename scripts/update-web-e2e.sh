@@ -42,7 +42,7 @@ login() {
 	check "signed in; the Update page opens (version $CUR)" "$(has "$CUR" "$(page update)")"
 	CSS_BEFORE="$(css_of "$(page update)")"
 }
-css_of() { grep -o 'assets/app\.css?v=[^"]*' <<<"$1" | head -1; }
+css_of() { grep -o 'assets/\(app\|panel\)\.css?v=[^"]*' <<<"$1" | head -1; }
 upload() {   # <zip> -> plan id
 	local tok h
 	tok="$(page update | csrf)"
@@ -121,7 +121,7 @@ check "C: the check ran through recover.php and sent the browser on (Location or
 res="$(curl -s -c "$JAR" -b "$JAR" "$BASE$PANEL/$next")"
 check "C: the result page says it was rolled back automatically" "$(has 'rolled back automatically' "$res")"
 check "C: the old version is running again and guard.off is gone" "$(state_clean)"
-check "C: the panel still works" "$(has 'data-chip="mode"' "$(page dashboard)")"
+check "C: the panel still works" "$(has 'data-ov="numbers"' "$(page dashboard)")"
 
 # ---- D: the shell
 echo "--- D: the check and the rollback from the shell"

@@ -134,6 +134,8 @@ DocumentRoot "$1"
 	Require all denied
 </FilesMatch>
 CONF
+	# The release ZIP is over 2 MB, PHP's default upload_max_filesize; production allows 30 MB uploads (CLAUDE.md).
+	printf 'php_admin_value upload_max_filesize 32M\nphp_admin_value post_max_size 32M\n' >> "$WORK/httpd.conf"
 	# $2: a repository copy (guard it with auto_prepend_file) or a config fragment.
 	if [ -d "${2:-}" ]; then
 		echo "php_admin_value auto_prepend_file $2/prepend.php" >> "$WORK/httpd.conf"
@@ -196,6 +198,8 @@ scripthandler {
 }
 phpIniOverride {
 $( [ -n "${2:-}" ] && echo "  php_admin_value auto_prepend_file $2/prepend.php" )
+  php_admin_value upload_max_filesize 32M
+  php_admin_value post_max_size 32M
 }
 CONF
 	# The vhost phpIniOverride above stopped being applied on a newer OpenLiteSpeed

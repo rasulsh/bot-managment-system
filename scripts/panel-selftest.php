@@ -768,6 +768,10 @@ require_once __DIR__ . '/../panel/logsearch.php';
 require_once __DIR__ . '/../panel/flags.php';
 require_once __DIR__ . '/../panel/labels.php';
 require_once __DIR__ . '/../panel/uarule.php';
+require_once __DIR__ . '/../panel/shell.php';         // 2026.12.22: the redesigned shell, Overview and Traffic use its helpers
+require_once __DIR__ . '/../panel/insights.php';
+require_once __DIR__ . '/../panel/rules.php';          // the shell's protection card counts the rules and lists in test mode
+require_once __DIR__ . '/../panel/iplists.php';
 if (!function_exists('gp_csrf_token_stub')) {
 	// gp_csrf_token() needs an installed panel; the view only echoes it.
 	function gp_csrf_token_stub() { return str_repeat('a', 64); }
@@ -777,7 +781,7 @@ if (!function_exists('gp_csrf_token')) {
 }
 
 $xss_row = array(
-	'v' => 4, 'rid' => 'abcdef012345', 'ts' => time(), 'ip' => '203.0.113.5',
+	'v' => 4, '_s' => 128, 'rid' => 'abcdef012345', 'ts' => time(), 'ip' => '203.0.113.5',
 	'ua' => $XSS, 'uah' => 'aaaaaaaaaaaa', 'm' => 'GET', 'p' => '/' . $XSS,
 	'q' => 'q=' . $XSS, 'aj' => 0, 'nav' => 1, 'tok' => 'm', 'dev' => $XSS,
 	'sf' => '', 'al' => 1, 'hc' => 4, 'sc' => 30, 'esc' => 30,
@@ -798,23 +802,54 @@ $dates = array(date('Ymd'));
 $route = 'logs';
 $user = 'tester';
 
-ob_start();
-require __DIR__ . '/../panel/views/logs.php';
-$rendered = ob_get_clean();
-// 2026.11.54 (D5): the Details panel of a row is no longer in the page; the server sends it on demand (?r=logs&row=&rid=&frag=1) from
-// views/logs_detail.php. The checks below run over the page plus the fragment of every row, so both stay covered.
-function t_log_detail_html(array $rows, $role = 'admin') {
+// 2026.12.22: the Request log is the Traffic page. One helper renders its day view (panel/views/traffic.php), one the request panel of
+// rows (panel/views/traffic_drawer.php: ?r=logs&row=&rid=&frag=1), which holds every field. The checks run over both.
+function t_traffic_html(array $v) {
+	$v += array('filter' => array('date' => date('Ymd')), 'rows' => array(), 'size' => 50, 'hide' => true, 'jump' => '', 'jump_on' => false, 'live' => false,
+		'pipeline' => null, 'lx' => null, 'dates' => array(date('Ymd')), 'user' => 'tester', 'role' => 'admin');
+	$v['meta'] = (isset($v['meta']) ? $v['meta'] : array()) + array('file' => 'guard-' . date('Ymd') . '.jsonl', 'scanned_lines' => count($v['rows']), 'scanned_bytes' => 1,
+		'capped' => false, 'exists' => true, 'gz' => false, 'older_pos' => null, 'newer_pos' => null, 'hidden' => 0, 'hidden_by' => array(),
+		'from' => 1, 'to' => count($v['rows']), 'total' => count($v['rows']), 'filtered_total' => count($v['rows']));
+	extract($v);
+	ob_start();
+	require __DIR__ . '/../panel/views/traffic.php';
+	return ob_get_clean();
+}
+function t_log_detail_html(array $rows, $role = 'admin', array $extra = array()) {
 	$html = '';
 	foreach ($rows as $row) {
-		$f = array('date' => date('Ymd'));
+		$f = array('date' => date('Ymd')); $list_url = ''; $lx = null; $ix = ''; $raw = false;
+		extract($extra);
 		ob_start();
-		require __DIR__ . '/../panel/views/logs_detail.php';
-		$html .= '<div class="gp-log-detail" data-logs="detail">' . ob_get_clean() . '</div>';
+		require __DIR__ . '/../panel/views/traffic_drawer.php';
+		$html .= '<div data-logs="detail">' . ob_get_clean() . '</div>';
 	}
 	return $html;
 }
-$rendered_page = $rendered;
-$rendered .= t_log_detail_html($rows);
+// The shell (panel/views/layout.php) around a stand-in view, as one role sees it on one route.
+function t_shell($role, $route, $user = 'tester') {
+	$view_file = tempnam(sys_get_temp_dir(), 'gpv'); file_put_contents($view_file, '<p>view</p>');
+	$flash = array();
+	ob_start(); require __DIR__ . '/../panel/views/layout.php'; $h = ob_get_clean();
+	@unlink($view_file);
+	return $h;
+}
+// Every page of the menu one role can reach: the sidebar plus the sub-tabs, over one route of each of its sections.
+function t_shell_all($role, $user = 'tester') {
+	$h = '';
+	foreach (gp_nav_for($role, '') as $e) { $h .= t_shell($role, (string)key($e['pages']), $user); }
+	return $h;
+}
+// The panel's own inline script of the Traffic page is constant: the same bytes whatever the rows hold (checked below), so it is taken
+// out before the checks that look for a script made from the data.
+function t_traffic_script($html) { return preg_match_all('#<script>.*?</script>#s', $html, $m) ? implode('', $m[0]) : ''; }
+function t_no_script($html) { return preg_replace('#<script>\n// Traffic:.*?</script>#s', '', $html); }
+
+$rendered_raw = t_traffic_html(array('filter' => $filter, 'rows' => $rows, 'meta' => $meta, 'dates' => $dates, 'user' => $user));
+t_ok('the Traffic page\'s own script holds nothing from the data: identical for poisoned rows and for no rows', t_traffic_script($rendered_raw) !== ''
+	&& t_traffic_script($rendered_raw) === t_traffic_script(t_traffic_html(array())));
+$rendered_page = t_no_script($rendered_raw);
+$rendered = $rendered_page . t_log_detail_html($rows);
 
 // Parse the output the way a browser would, rather than pattern-matching the
 // source. A naive regex cannot tell an escaped payload sitting inside an
@@ -855,7 +890,8 @@ $dom = t_dom_findings($rendered);
 t_ok('the log explorer rendered output', strlen($rendered) > 500);
 t_ok('the log explorer shows no Persian or Arabic-Indic digit anywhere (Latin digits only)',
 	preg_match('/[\x{06F0}-\x{06F9}\x{0660}-\x{0669}]/u', $rendered) === 0);
-t_ok('the log explorer uses the grouped row layout', strpos($rendered_page, 'gp-log-line') !== false && strpos($rendered, 'gp-log-sec') !== false);
+t_ok('Traffic: a table of rows and two-line rows for a phone, and the request panel with every field', strpos($rendered_page, '<tbody data-logs="rows">') !== false
+	&& strpos($rendered_page, '<tr data-row data-src="') !== false && strpos($rendered_page, '<a class="g-prow"') !== false && strpos($rendered, 'data-logs="all-fields"') !== false);
 t_ok('gp_latin formats with Latin digits, no grouping', gp_latin(1234567) === '1234567' && gp_latin(1.5, 2) === '1.50' && gp_latin(2.0, 2, true) === '2' && gp_latin(1.50, 2, true) === '1.5' && gp_latin(-0.0) === '0');
 t_ok('gp_latin never emits a Persian digit', preg_match('/[\x{06F0}-\x{06F9}]/u', gp_latin(9876543210)) === 0);
 t_ok('gp_num uses Latin digits with thousands grouping', gp_num(1234567) === '1,234,567' && gp_num(0.5, 1) === '0.5' && gp_num(-0.0) === '0');
@@ -866,31 +902,26 @@ t_ok('gp_datetime is Latin', preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/
 t_ok('gp_plural picks singular and plural', gp_plural(1, 'hour') === '1 hour' && gp_plural(6, 'hour') === '6 hours' && gp_plural(1000, 'day') === '1,000 days');
 t_ok('gp_age is English with Latin digits', gp_age(time() - 180) === '3 minutes' && gp_age(time() - 1) === '1 second');
 
-// Log detail redesign: every value sits under a label that names it, with the
-// raw log key next to the label, and long values collapse instead of flooding.
-t_ok('log detail: every field is a label/value pair with its log key',
-	substr_count($rendered, 'class="gp-prop"') >= 20 && strpos($rendered, '<code class="gp-prop-key" title="Log field">ua</code>') !== false);
-t_ok('log detail: section titles are English', strpos($rendered, '>Request</h3>') !== false && strpos($rendered, '>Visitor</h3>') !== false
-	&& strpos($rendered, '>Counters and internals</h3>') !== false);
-t_ok('log detail: booleans are Yes/No badges', preg_match('/gp-badge-(on|off) badge">(Yes|No)</', $rendered) === 1);
+// Log detail: every value sits under a label that names it, with the raw log key next to the label (the "All fields" part of the panel).
+t_ok('log detail: every field is a label/value pair with its log key', preg_match_all('#<dt>[^<]+ <code>[a-z]+</code></dt>#', $rendered) >= 20
+	&& strpos($rendered, ' <code>ua</code></dt>') !== false);
+t_ok('log detail: section titles are English', strpos($rendered, '<h3>' . gp_e(gp_t('dw_signs')) . '</h3>') !== false && strpos($rendered, '<h3>' . gp_e(gp_t('dw_facts')) . '</h3>') !== false
+	&& strpos($rendered, '<summary>' . gp_e(gp_t('dw_more')) . '</summary>') !== false && preg_match('/^[\x20-\x7e]+$/', gp_t('dw_signs') . gp_t('dw_facts') . gp_t('dw_more') . gp_t('dw_all_fields')) === 1);
+t_ok('log detail: booleans are Yes/No', preg_match('#<code>nav</code></dt>\s*<dd class="g-ltr">Yes</dd>#', $rendered) === 1 && preg_match('#<code>rd</code></dt>\s*<dd class="g-ltr">No</dd>#', $rendered) === 1);
 $lg_long = $xss_row;
 $lg_long['ua'] = str_repeat('Mozilla/5.0 (X11; Linux x86_64) ', 20);
 $lg_long['q'] = 'route=product%2Fproduct&product_id=42&search=a+b&' . rawurlencode('<b>') . '=' . rawurlencode('"><script>x</script>');
-$rows = array($lg_long);
-ob_start();
-require __DIR__ . '/../panel/views/logs.php';
-$lg_html = ob_get_clean() . t_log_detail_html($rows);
-t_ok('log detail: a long value is collapsed with a "Show full value" toggle and keeps the full text',
-	strpos($lg_html, 'gp-prop-more') !== false && strpos($lg_html, 'Show full value (' . strlen($lg_long['ua']) . ' characters)') !== false
-	&& strpos($lg_html, gp_e($lg_long['ua'])) !== false);
+$lg_html = t_no_script(t_traffic_html(array('filter' => $filter, 'rows' => array($lg_long), 'meta' => $meta))) . t_log_detail_html(array($lg_long));
+$lg_css = file_get_contents(__DIR__ . '/../panel/assets/panel.src.css');
+t_ok('log detail: a long value sits in the folded "All fields" part, wraps, and keeps the full text',
+	strpos($lg_html, '<details class="g-more" data-logs="all-fields">') !== false && strpos($lg_html, '<dd class="g-ltr">' . gp_e($lg_long['ua']) . '</dd>') !== false
+	&& preg_match('/\.g-kv dd \{[^}]*(overflow-wrap: anywhere|word-break: break)/', $lg_css) === 1);
 t_ok('log detail: the query string is split into decoded parameters',
-	strpos($lg_html, '<th scope="row">route</th>') !== false && strpos($lg_html, 'product/product') !== false
-	&& strpos($lg_html, '<th scope="row">search</th>') !== false && strpos($lg_html, '>a b<') !== false);
+	strpos($lg_html, '<span class="g-mut">route</span> = product/product') !== false && strpos($lg_html, '<span class="g-mut">search</span> = a b') !== false);
 t_ok('log detail: a decoded parameter name or value is still escaped',
-	strpos($lg_html, '<th scope="row">&lt;b&gt;</th>') !== false && strpos($lg_html, '<script>x') === false);
-// The panel's own <b>Address</b> / <b>Device</b> of the quick actions (now drawn: the fragment is rendered for a role) is taken out
-// first; a <b> made from the decoded parameter name would still be found.
-$lg_dom = t_dom_findings(preg_replace('#<span class="gp-quick-who gp-ltr"><b>(Address|Device)</b>#', '<span>', $lg_html));
+	strpos($lg_html, '<span class="g-mut">&lt;b&gt;</span>') !== false && strpos($lg_html, '<script>x') === false);
+// The panel's own <b class="g-ltr"> of the rows is taken out first; a <b> made from the decoded parameter name would still be found.
+$lg_dom = t_dom_findings(preg_replace('#<b class="g-ltr[^"]*">#', '<span>', $lg_html));
 t_dom_ok('log detail: the browser sees no script element from decoded parameters', $lg_dom['scripts'] === 0 && !isset($lg_dom['tags']['b']));
 $rows = array($xss_row);
 t_dom_ok('the browser sees no script element from log data', $dom['scripts'] === 0);
@@ -1472,85 +1503,74 @@ if ($h_audit !== null) { file_put_contents(gp_audit_path(), $h_audit); } else { 
 if ($overlay_backup !== null) { file_put_contents($overlay, $overlay_backup); }
 
 // --------------------------------------------------------------------------
-t_section('Theme tokens: contrast, light and dark (Metis: data-bs-theme)');
-$th_css = file_get_contents(__DIR__ . '/../panel/assets/app.src.css');
-$th_tokens = function ($block) {
-	$m = array();
-	preg_match_all('/--gp-([a-z-]+):\s*(\d+) (\d+) (\d+);/', $block, $m, PREG_SET_ORDER);
+t_section('Theme tokens: contrast, light and dark');
+$th_css = (string)file_get_contents(__DIR__ . '/../panel/assets/panel.src.css');
+// The --ui-* colours (hex or rgba) and the --gp-* chart colours (three numbers) of one theme, over every block of that theme.
+$th_tokens = function ($head) use ($th_css) {
 	$o = array();
-	foreach ($m as $r) { $o[$r[1]] = array((int)$r[2], (int)$r[3], (int)$r[4]); }
+	preg_match_all('/\n' . preg_quote($head, '/') . ' \{(.*?)\}/s', $th_css, $blocks);
+	$body = implode("\n", $blocks[1]);
+	preg_match_all('/--(ui-[a-z0-9-]+):\s*#([0-9a-fA-F]{3,6})\b/', $body, $m, PREG_SET_ORDER);
+	foreach ($m as $r) { $h = strlen($r[2]) === 3 ? $r[2][0] . $r[2][0] . $r[2][1] . $r[2][1] . $r[2][2] . $r[2][2] : $r[2]; $o[$r[1]] = array(hexdec(substr($h, 0, 2)), hexdec(substr($h, 2, 2)), hexdec(substr($h, 4, 2)), 1.0); }
+	preg_match_all('/--(ui-[a-z0-9-]+):\s*rgba\((\d+), (\d+), (\d+), ([\d.]+)\)/', $body, $m, PREG_SET_ORDER);
+	foreach ($m as $r) { $o[$r[1]] = array((int)$r[2], (int)$r[3], (int)$r[4], (float)$r[5]); }
+	preg_match_all('/--(ui-[a-z0-9-]+):\s*var\(--color-brand-(\d+)\)/', $body, $m, PREG_SET_ORDER);
+	foreach ($m as $r) { if (preg_match('/--color-brand-' . $r[2] . ': #([0-9a-f]{6});/', $th_css, $c)) { $o[$r[1]] = array(hexdec(substr($c[1], 0, 2)), hexdec(substr($c[1], 2, 2)), hexdec(substr($c[1], 4, 2)), 1.0); } }
+	preg_match_all('/--(gp-[a-z-]+):\s*(\d+) (\d+) (\d+);/', $body, $m, PREG_SET_ORDER);
+	foreach ($m as $r) { $o[$r[1]] = array((int)$r[2], (int)$r[3], (int)$r[4], 1.0); }
 	return $o;
 };
-// 2026.12.17 (Metis): one light block (:root and [data-bs-theme="light"]) and ONE dark block ([data-bs-theme="dark"], Bootstrap's colour-mode
-// attribute, set by the head script from the operator's choice or, for Auto, from prefers-color-scheme). No second dark copy any more.
-preg_match('/\n:root, \[data-bs-theme="light"\] \{(.*?)\n\}/s', $th_css, $th_l);
-preg_match('/\n\[data-bs-theme="dark"\] \{(.*?)\n\}/s', $th_css, $th_d2);
-$th_light = $th_tokens($th_l[1] ?? '');
-$th_dark2 = $th_tokens($th_d2[1] ?? '');
-t_ok('light and dark token sets were found', count($th_light) > 15 && count($th_dark2) > 15);
-t_ok('the dark block defines exactly the colour tokens of the light block (one dark copy, keyed on data-bs-theme)',
-	array_keys($th_dark2) == array_diff(array_keys($th_light), array('radius-control', 'radius-card', 'space-1', 'space-2', 'space-3', 'space-4', 'space-5', 'space-6', 'space-7'))
-	&& substr_count($th_css, '[data-bs-theme="dark"] {') === 1 && strpos($th_css, 'prefers-color-scheme: dark') === false && strpos($th_css, 'data-theme="dark"') === false);
+$th_light = $th_tokens(':root');
+$th_dark2 = array_merge($th_tokens('[data-mode="dark"]'), $th_tokens(':root[data-mode="dark"]'));
+t_ok('light and dark token sets were found', count($th_light) > 30 && count($th_dark2) > 30);
+// The shadows are the only tokens that are not colours (dark has none), so they are not compared.
+$th_names = function ($t) { $k = array_keys($t); $k = array_diff($k, array('ui-sh', 'ui-sh-l')); sort($k); return $k; };
+t_ok('the dark theme defines exactly the colour tokens of the light one (keyed on data-mode, no prefers-color-scheme copy): ' . implode(' ', array_merge(array_diff($th_names($th_light), $th_names($th_dark2)), array_diff($th_names($th_dark2), $th_names($th_light)))),
+	$th_names($th_light) === $th_names($th_dark2) && strpos($th_css, 'prefers-color-scheme: dark') === false && strpos($th_css, 'data-theme="dark"') === false);
 $th_dark = array_merge($th_light, $th_dark2);
 $th_lum = function ($c) {
 	$f = function ($v) { $v /= 255; return $v <= 0.03928 ? $v / 12.92 : pow(($v + 0.055) / 1.055, 2.4); };
 	return 0.2126 * $f($c[0]) + 0.7152 * $f($c[1]) + 0.0722 * $f($c[2]);
 };
+// A translucent colour is composited on what is under it.
+$th_on = function ($c, $under) { $a = $c[3]; return array($c[0] * $a + $under[0] * (1 - $a), $c[1] * $a + $under[1] * (1 - $a), $c[2] * $a + $under[2] * (1 - $a), 1.0); };
 $th_ratio = function ($a, $b) use ($th_lum) {
 	$x = $th_lum($a); $y = $th_lum($b);
 	return (max($x, $y) + 0.05) / (min($x, $y) + 0.05);
 };
 $th_pairs = array(
-	array('ink', 'surface', 4.5), array('ink', 'page', 4.5), array('ink', 'sunken', 4.5),
-	array('muted', 'surface', 4.5), array('muted', 'page', 4.5), array('subtle', 'surface', 4.5),
-	array('on-brand', 'brand', 4.5), array('on-danger', 'danger', 4.5),
-	// 2026.12.13: the Allow button (green) and the Block button (red) of Temporary decisions: text 4.5:1, the fill 3:1 on a card (WCAG 1.4.11).
-	array('on-allow', 'allow', 4.5), array('on-allow', 'allow-hover', 4.5), array('on-danger', 'danger-hover', 4.5),
-	array('allow', 'surface', 3.0), array('danger', 'surface', 3.0),
-	array('ok-fg', 'ok-bg', 4.5), array('warn-fg', 'warn-bg', 4.5),
-	array('bad-fg', 'bad-bg', 4.5), array('info-fg', 'info-bg', 4.5),
-	array('field', 'surface', 3.0),
+	array('ui-t1', 'ui-card', 4.5), array('ui-t1', 'ui-bg', 4.5), array('ui-t2', 'ui-card', 4.5), array('ui-t2', 'ui-bg', 4.5), array('ui-t2', 'ui-soft', 4.5),
+	array('ui-t3', 'ui-card', 4.5), array('ui-t3', 'ui-bg', 4.5), array('ui-brand-t', 'ui-card', 4.5), array('ui-brand-t', 'ui-brand-s', 4.5),
+	// The coloured words: on a card (red Block, green Allow) and on their own tint (badges and notes).
+	array('ui-ok', 'ui-card', 4.5), array('ui-warn', 'ui-card', 4.5), array('ui-bad', 'ui-card', 4.5),
+	array('ui-ok', 'ui-ok-s', 4.5), array('ui-warn', 'ui-warn-s', 4.5), array('ui-bad', 'ui-bad-s', 4.5), array('ui-pur', 'ui-pur-s', 4.5),
+	array('ui-ctl', 'ui-card', 3.0),
+	// The numbers page and the demo view (chart-style triplets).
+	array('gp-ink', 'gp-surface', 4.5), array('gp-ink', 'gp-sunken', 4.5), array('gp-muted', 'gp-surface', 4.5), array('gp-subtle', 'gp-surface', 4.5),
+	array('gp-accent', 'gp-surface', 4.5), array('gp-field', 'gp-surface', 3.0),
 );
 foreach (array('light' => $th_light, 'dark' => $th_dark) as $th_name => $th_set) {
 	foreach ($th_pairs as $th_p) {
 		if (!isset($th_set[$th_p[0]], $th_set[$th_p[1]])) { t_ok($th_name . ' token ' . $th_p[0] . '/' . $th_p[1] . ' exists', false); continue; }
-		$r = $th_ratio($th_set[$th_p[0]], $th_set[$th_p[1]]);
+		$bg = $th_on($th_set[$th_p[1]], $th_set['ui-card']);
+		$r = $th_ratio($th_on($th_set[$th_p[0]], $bg), $bg);
 		t_ok(sprintf('%s %s on %s >= %.1f (%.2f)', $th_name, $th_p[0], $th_p[1], $th_p[2], $r), $r >= $th_p[2]);
 	}
 }
-// The Metis / Bootstrap layer (built panel/assets/metis/metis.css): the subtle pairs of alerts and badges (text-emphasis on bg-subtle) and
-// white text on the solid fills, light and dark, read from the LAST declaration of each custom property (Metis pins the emphasis colours
-// after Bootstrap's own :root block). scripts/build-panel-assets.sh sets these values; this keeps them at AA.
-$mt_css = (string)@file_get_contents(__DIR__ . '/../panel/assets/metis/metis.css');
-$mt_vars = array('light' => array(), 'dark' => array());
-if (preg_match_all('/([^{}]+)\{([^{}]*)\}/', $mt_css, $mt_m, PREG_SET_ORDER)) {
-	foreach ($mt_m as $mt_r) {
-		$sel = trim($mt_r[1]);
-		$mode = in_array($sel, array(':root', ':root,[data-bs-theme=light]'), true) ? 'light' : ($sel === '[data-bs-theme=dark]' ? 'dark' : '');
-		if ($mode === '') { continue; }
-		// Sass writes a computed colour as rgb(<r>%, <g>%, <b>%), a literal one as #rrggbb.
-		if (preg_match_all('/--bs-([a-z-]+):\s*(?:#([0-9a-fA-F]{6})\b|rgb\(([\d.]+)%,\s*([\d.]+)%,\s*([\d.]+)%\))/', $mt_r[2], $mt_d, PREG_SET_ORDER)) {
-			foreach ($mt_d as $d) {
-				$mt_vars[$mode][$d[1]] = $d[2] !== '' ? array(hexdec(substr($d[2], 0, 2)), hexdec(substr($d[2], 2, 2)), hexdec(substr($d[2], 4, 2)))
-					: array(round((float)$d[3] * 2.55), round((float)$d[4] * 2.55), round((float)$d[5] * 2.55));
-			}
-		}
-	}
+// White text on the primary button, at rest and on hover.
+foreach (array('500', '600') as $th_n) {
+	preg_match('/--color-brand-' . $th_n . ': #([0-9a-f]{6});/', $th_css, $th_c);
+	$r = isset($th_c[1]) ? $th_ratio(array(255, 255, 255), array(hexdec(substr($th_c[1], 0, 2)), hexdec(substr($th_c[1], 2, 2)), hexdec(substr($th_c[1], 4, 2)))) : 0;
+	t_ok(sprintf('white on the primary button fill (brand-%s) >= 4.5 (%.2f)', $th_n, $r), $r >= 4.5);
 }
-$mt_vars['dark'] = array_merge($mt_vars['light'], $mt_vars['dark']);
-$mt_white = array(255, 255, 255);
-foreach (array('light', 'dark') as $mt_mode) {
-	$v = $mt_vars[$mt_mode];
-	foreach (array('primary', 'success', 'info', 'warning', 'danger') as $c) {
-		$ok = isset($v[$c . '-text-emphasis'], $v[$c . '-bg-subtle'], $v[$c . '-border-subtle']);
-		$r = $ok ? $th_ratio($v[$c . '-text-emphasis'], $v[$c . '-bg-subtle']) : 0;
-		t_ok(sprintf('Metis %s: %s text-emphasis on bg-subtle (alerts, badges) >= 4.5 (%.2f)', $mt_mode, $c, $r), $ok && $r >= 4.5);
-	}
-	foreach (array('primary', 'success', 'danger') as $c) {
-		$r = isset($v[$c]) ? $th_ratio($mt_white, $v[$c]) : 0;
-		t_ok(sprintf('Metis %s: white on the %s fill (btn-%s) >= 4.5 (%.2f)', $mt_mode, $c, $c, $r), $r >= 4.5);
-	}
+// The badges of allow, block, warning and information use the pairs checked above.
+$th_bad_rules = array();
+foreach (array('.g-new .gp-badge-on, .g-new .gp-badge-ipl-allow { background: var(--ui-ok-s); color: var(--ui-ok); }', '.g-new .gp-badge-warn { background: var(--ui-warn-s); color: var(--ui-warn); }',
+	'.g-new .gp-badge-bad, .g-new .gp-badge-ipl-block { background: var(--ui-bad-s); color: var(--ui-bad); }', '.g-new .gp-badge-info { background: var(--ui-brand-s); color: var(--ui-brand-t); }',
+	'.g-new .gp-btn-danger { color: var(--ui-bad); }', '.g-new .gp-btn-allow { color: var(--ui-ok); }') as $th_rule) {
+	if (strpos($th_css, $th_rule) === false) { $th_bad_rules[] = $th_rule; }
 }
+t_ok('the allow / block / warning / information badges and the Block / Allow buttons are coloured with those tokens', !$th_bad_rules, implode(' ', $th_bad_rules));
 
 $th_layout = file_get_contents(__DIR__ . '/../panel/views/layout.php');
 t_ok('layout applies the stored theme before first paint', strpos($th_layout, 'gp_theme') !== false);
@@ -1759,6 +1779,9 @@ $pathrule = array_merge(gp_rule_blank(), array('id' => 'r-x3', 'name' => 'x', 'u
 t_ok('a path rule that overlaps an exempt path warns', in_array('exempt', array_column(gp_rule_warnings($pathrule, $ex_cfg), 0), true));
 $exact = array_merge(gp_rule_blank(), array('id' => 'r-x4', 'name' => 'x', 'ua' => array('op' => 'include', 'type' => 'exact', 'values' => array('weird-client/1'))));
 t_ok('a precise pattern warns about nothing', gp_rule_warnings($exact, $ar_cfg) === array());
+$fa_path = array_merge($pathrule, array('path' => array('op' => 'include', 'type' => 'prefix', 'values' => array('/محصول', '/%D9%85'))));
+t_ok('a path with letters a browser sends encoded warns, and names the encoded form',
+	in_array(array('path_encoded', '/%D9%85%D8%AD%D8%B5%D9%88%D9%84'), gp_rule_warnings($fa_path, $ar_cfg), true));
 t_ok('every browser sample is a Mozilla UA string', count(gp_rules_browser_samples()) >= 8);
 
 // Edit, toggle, duplicate, move, delete: each audited.
@@ -2186,7 +2209,8 @@ t_ok('the GeoIP page posts a CSRF token on every POST form and escapes everythin
 	&& preg_match('/<\?= \$[a-z_]+\s*\?>/', $gx_view) === 0 && strpos($gx_view, 'enctype="multipart/form-data"') !== false);
 t_ok('the GeoIP page loads nothing from outside (no http:// or https:// URL)', preg_match('#https?://#', $gx_view) === 0);
 t_ok('Settings has a GeoIP group with the geo.log switch, labelled', strpos(file_get_contents(__DIR__ . '/../panel/views/settings.php'), "'geo.log'") !== false);
-t_ok('the panel routes /geo and links it in the navigation', strpos($gx_index, "case 'geo':") !== false && strpos(file_get_contents(__DIR__ . '/../panel/views/layout.php'), "'geo'") !== false);
+t_ok('the panel routes /geo and links it in the navigation', strpos($gx_index, "case 'geo':") !== false && (gp_nav_for('admin', 'geo')['health']['pages']['geo']['href'] ?? '') === 'index.php?r=geo'
+	&& strpos(t_shell('admin', 'geo'), 'href="index.php?r=geo" data-nav="geo" aria-current="page"') !== false);
 
 foreach ((array)glob($gx_tmp . '/{geo,logs}/{,.}*', GLOB_BRACE) as $f) { if (is_file($f)) { @unlink($f); } }
 foreach (array('/geo', '/logs', '/nodb') as $d) { @rmdir($gx_tmp . $d); }
@@ -2369,19 +2393,6 @@ t_ok('multi-select: no options = a plain text input only', strpos(gp_multi_input
 $bad_dl = array();
 foreach (array_merge(glob(__DIR__ . '/../panel/views/*.php'), array(__DIR__ . '/../panel/filters.php')) as $vf) { if (strpos((string)file_get_contents($vf), '<datalist') !== false) { $bad_dl[] = basename($vf); } }
 t_ok('no <datalist> is left in the panel', !$bad_dl, implode(',', $bad_dl));
-// AA contrast of the solid info button and the list badges, both themes, from the committed tokens.
-$css = (string)file_get_contents(__DIR__ . '/../panel/assets/app.src.css');
-$lum = function ($rgb) { $c = array_map(function ($v) { $v = $v / 255; return $v <= 0.03928 ? $v / 12.92 : pow(($v + 0.055) / 1.055, 2.4); }, $rgb); return 0.2126 * $c[0] + 0.7152 * $c[1] + 0.0722 * $c[2]; };
-$ratio = function ($a, $b) use ($lum) { $x = $lum($a); $y = $lum($b); return (max($x, $y) + 0.05) / (min($x, $y) + 0.05); };
-$tok = function ($name, $nth) use ($css) { preg_match_all('/--gp-' . preg_quote($name, '/') . ': (\d+) (\d+) (\d+);/', $css, $m, PREG_SET_ORDER); return isset($m[$nth]) ? array((int)$m[$nth][1], (int)$m[$nth][2], (int)$m[$nth][3]) : null; };
-$aa = true; $why = '';
-foreach (array(0 => 'light', 1 => 'dark') as $i => $theme) {
-	foreach (array(array('info', 'on-info'), array('info-hover', 'on-info'), array('info-bg', 'info-fg'), array('bad-bg', 'bad-fg'), array('danger', 'on-danger'), array('danger-hover', 'on-danger')) as $pair) {
-		$a = $tok($pair[0], $i); $b = $tok($pair[1], $i);
-		if ($a === null || $b === null || $ratio($a, $b) < 4.5) { $aa = false; $why .= ' ' . $theme . ':' . $pair[0] . '/' . $pair[1] . '=' . ($a && $b ? round($ratio($a, $b), 2) : 'missing'); }
-	}
-}
-t_ok('contrast: info button, allow badge, block badge and danger button are AA (>= 4.5) in light and dark', $aa, $why);
 t_ok('a row with asn 0 (looked up, none found) counts as having no ASN', gp_log_match(array('asn' => 0), array('asn' => array('v' => array('(none)'), 'not' => false))) && !gp_log_match(array('asn' => 0), array('asn' => array('v' => array('1'), 'not' => true))));
 t_ok('always-present fields keep include / exclude: act, ip, tok, sh, path, ua', gp_log_match(array('ip' => '1.2.3.4'), array('ip' => array('v' => array('5.5.5.5'), 'not' => true)))
 	&& gp_log_match(array(), array('act' => array('v' => array('403'), 'not' => true))) && gp_log_match(array('p' => '/a'), array('path' => array('v' => array('zzz'), 'not' => true)))
@@ -2403,7 +2414,7 @@ t_ok('the chip of a (none) filter shows the token and its remove link keeps the 
 	$c = gp_filter_chips($f, array('cc' => 'Country', 'act' => 'Action'), array(), function ($q) { return 'index.php?' . http_build_query($q); });
 	return $c[0]['text'] === '(none)' && strpos($c[0]['href'], 'act=403') !== false && strpos($c[0]['href'], 'cc=') === false;
 })());
-$nv = (file_get_contents(__DIR__ . '/../panel/views/logs.php') . file_get_contents(__DIR__ . '/../panel/views/logs_detail.php')) . file_get_contents(__DIR__ . '/../panel/views/rules.php');
+$nv = (file_get_contents(__DIR__ . '/../panel/views/traffic.php') . file_get_contents(__DIR__ . '/../panel/views/traffic_drawer.php')) . file_get_contents(__DIR__ . '/../panel/views/rules.php');
 t_ok('the filter forms offer (none) in the datalist of optional fields and the logs form has the botv filter', strpos($nv, 'GP_FILTER_NONE') !== false && strpos($nv, "'botv'") !== false);
 
 // Other lists.
@@ -2516,7 +2527,8 @@ $vset = file_get_contents(__DIR__ . '/../panel/views/settings.php');
 t_ok('settings: one tab per group in one form with one Save button, errors open and badge the tab', strpos($vset, "gp_tabs_begin('set'") !== false && substr_count($vset, 'type="submit"') >= 1 && strpos($vset, '$tab_errors') !== false);
 $vrules = file_get_contents(__DIR__ . '/../panel/views/rules.php');
 $vgeo = file_get_contents(__DIR__ . '/../panel/views/geo.php');
-t_ok('rules editor (2026.11.46): a When block, a Then block and a folded "More options" block; the GeoIP page keeps its tabs', strpos($vrules, 'data-rules="when"') !== false && strpos($vrules, 'data-rules="then"') !== false && strpos($vrules, 'gp-red-more') !== false && strpos($vgeo, "gp_tabs_begin('geo'") !== false);
+t_ok('rules editor (2026.11.46): a When block, a Then block and a folded "More options" block; the GeoIP page has its databases, source files and tester sections', strpos($vrules, 'data-rules="when"') !== false && strpos($vrules, 'data-rules="then"') !== false && strpos($vrules, 'gp-red-more') !== false
+	&& strpos($vgeo, 'id="geo-db"') !== false && strpos($vgeo, 'id="geo-sources"') !== false && strpos($vgeo, 'id="geo-tester"') !== false);
 t_ok('rules editor: every validator field has its form field, and an error in a folded field opens "More options"', (function () use ($vrules) {
 	foreach (array('ua', 'path', 'country', 'asn') as $f) { if (strpos($vrules, "'$f' => is_array(\$form['$f']") === false) { return false; } }
 	foreach (array('action', 'mode', 'skip_verified_bots', 'pow_bits', 'priority', 'expires_date', 'note', 'enabled') as $f) { if (strpos($vrules, 'name="' . $f . '"') === false) { return false; } }
@@ -2551,21 +2563,21 @@ t_ok('every tooltip is more than the label repeated', (function () use ($tip_lan
 	return true;
 })());
 $tip_used = array();
-foreach (array('settings', 'rules', 'geo', 'logs', 'audit', 'overrides', 'identity') as $vn) {
+foreach (array('settings', 'rules', 'geo', 'traffic', 'traffic_rows', 'traffic_drawer', 'audit', 'overrides', 'identity') as $vn) {
 	preg_match_all("/gp_tip\\('([a-z_]+)'\\)/", file_get_contents(__DIR__ . '/../panel/views/' . $vn . '.php'), $mm);
 	foreach ($mm[1] as $k) { if (!isset($tip_lang['tip_' . $k])) { $tip_used[] = $vn . ':' . $k; } }
 }
 t_ok('every literal gp_tip() key in the views has a text' . ($tip_used ? ' (missing: ' . implode(',', $tip_used) . ')' : ''), !$tip_used);
 
 // CSS: wide layout, no outside assets.
-$css_src = file_get_contents(__DIR__ . '/../panel/assets/app.src.css');
-$css_out = file_get_contents(__DIR__ . '/../panel/assets/app.css');
-// The Metis layout: a fixed sidebar and a fluid content column (container-fluid in the top bar), no 7xl (1280 px) cap.
-t_ok('layout: the top bar and the content column are fluid (Metis container-fluid), not capped at 7xl', strpos($css_src, 'max-w-7xl') === false && strpos($css_out, 'max-width:80rem') === false
-	&& strpos((string)file_get_contents(__DIR__ . '/../panel/views/layout.php'), '<div class="container-fluid gp-topbar-inner">') !== false
-	&& strpos((string)file_get_contents(__DIR__ . '/../panel/views/layout.php'), '<main class="gp-main admin-main" id="main" tabindex="-1">') !== false);
+$css_src = file_get_contents(__DIR__ . '/../panel/assets/panel.src.css');
+$css_out = file_get_contents(__DIR__ . '/../panel/assets/panel.css');
+// A sidebar and a fluid content column: nothing is capped at 7xl (1280 px).
+t_ok('layout: the content column is fluid, not capped at 7xl', strpos($css_src, 'max-w-7xl') === false && strpos($css_out, 'max-width:80rem') === false
+	&& strpos($css_src, 'max-width: 80rem') === false
+	&& strpos(t_shell('admin', 'rules'), '<main class="g-main gp-main" id="main" tabindex="-1">') !== false && strpos(t_shell('admin', 'rules'), '<div class="gp-content">') !== false);
 t_ok('the compiled css has every new component', (function () use ($css_out) {
-	foreach (array('.gp-tablist', '.gp-tab-badge', '.gp-tabpanel', '.gp-tip-box', '.gp-tip-btn', '.gp-chip', '.gp-chip-not', '.gp-cardgrid', '.gp-fgroup', '.gp-op') as $c) { if (strpos($css_out, $c) === false) { return false; } }
+	foreach (array('.gp-tablist', '.gp-tab-badge', '.gp-tabpanel', '.gp-tip-box', '.gp-tip-btn', '.gp-chip', '.gp-chip-not', '.gp-fgroup', '.gp-op') as $c) { if (strpos($css_out, $c) === false) { return false; } }
 	return true;
 })());
 t_ok('the css and the new views load nothing from outside (no url(http...), no @import)', preg_match('#url\(\s*["\']?(https?:)?//#', $css_out) === 0 && strpos($css_out, '@import') === false
@@ -3550,40 +3562,46 @@ $il_render = function (array $extra) {
 	return array($html, $errs);
 };
 list($h0, $e0) = $il_render(array());
-t_ok('page, no lists: renders without a PHP warning, six tabs (Lists, Editor, Entries, Feeds, Tester, Compile), an empty-state text', !$e0 && substr_count($h0, 'role="tab"') === 6 && strpos($h0, 'No list yet') !== false && strpos($h0, 'role="tabpanel"') !== false);
+// 2026.12.23: one page instead of six tabs: the lists (with the address check), the automatic feeds, the compiled files.
+t_ok('page, no lists: renders without a PHP warning, its sections (lists with the address check, automatic feeds, compiled files), an empty-state text, no panel open',
+	!$e0 && strpos($h0, 'id="ipl-lists"') !== false && strpos($h0, 'id="ipl-tester"') !== false && strpos($h0, 'id="ipl-feeds"') !== false && strpos($h0, 'id="ipl-compile"') !== false
+	&& strpos($h0, 'No list yet') !== false && strpos($h0, 'data-drawer') === false);
 $sv(array('name' => 'Evil <script>alert(1)</script>', 'note' => '"><img src=x>', 'text' => "203.0.113.0/24\nbogus<b>\n"));
 $sv(array('name' => 'Evil <script>alert(1)</script>', 'note' => '"><img src=x>', 'text' => "203.0.113.0/24\n", 'accept' => '1'));
 $gp_post_bak = $_POST;
 list($h1, $e1) = $il_render(array('filter' => gp_filter_parse(array('type' => 'block', 'type_op' => 'not', 'name' => 'ev'), gp_iplists_filter_spec())));
 t_ok('page, with lists: names and notes are escaped, nothing breaks out', !$e1 && strpos($h1, '<script>alert') === false && strpos($h1, '<img src=x>') === false && strpos($h1, 'Evil &lt;script&gt;') !== false);
-t_ok('page: the lists table sits in a gp-table-wrap and shows enabled / mode / counts', strpos($h1, 'gp-table-wrap') !== false && strpos($h1, 'gp-badge-ipl-block') !== false);
-// 2026.12.20: the row actions of the Lists table. One inline action (Entries) and the row's "…" menu (gp_row_menu); the menu holds Edit,
-// Export and the three POST forms with the fields, CSRF token, submit names and confirmation they had as buttons, every entry named for its list.
+t_ok('page: the lists table shows type, state switch and counts', strpos($h1, 'class="g-t g-stackt" data-ipl="lists-table"') !== false && strpos($h1, '<span class="g-bd g-bad">') !== false);
+// The row: an On / Test / Off switch (one form, do=set) and the "…" menu (gp_row_menu) with Edit, Entries, Export and Delete.
 $rmt = (string)substr($h1, (int)strpos($h1, 'data-ipl="lists-table"'));
 $rmt = (string)substr($rmt, 0, (int)strpos($rmt, '</table>'));
-$rmn = substr_count($rmt, '<tr>');
+$rmn = substr_count($rmt, '<tr data-list=');
 $rme = 'Evil &lt;script&gt;alert(1)&lt;/script&gt;';
-t_ok('2026.12.20 IP lists rows: one inline action (Entries) and one "…" menu per row, named for the list and escaped; no six-button cell (gp-td-act-wrap) left',
-	$rmn >= 1 && substr_count($rmt, 'data-row-menu') === $rmn && substr_count($rmt, '<a class="gp-btn') === $rmn && substr_count($rmt, '#ipl-entries" aria-label="Entries: ') === $rmn
-	&& strpos($rmt, '<details class="dropdown gp-rowmenu" data-gp-dropdown data-row-menu><summary class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm gp-rowmenu-btn" aria-label="More actions: ' . $rme . '"') !== false
-	&& strpos($rmt, '<script>') === false && strpos($rmt, 'gp-td-act-wrap') === false && strpos((string)file_get_contents(__DIR__ . '/../panel/assets/app.src.css'), 'gp-td-act-wrap') === false);
-t_ok('2026.12.20 IP lists rows: the menu has Edit and Export as links (same URLs), then Switch on / off and the mode as forms (csrf, id, enabled | mode, do=set), then Delete last: '
-	. 'its own form (csrf, id, do=delete) with the same confirmation, red (gp-rowmenu-danger), every entry named "<action>: <list>"',
-	substr_count($rmt, '<a class="dropdown-item" href="index.php?r=iplists&amp;edit=') === $rmn && substr_count($rmt, '#ipl-editor" aria-label="Edit: ') === $rmn
-	&& substr_count($rmt, '<a class="dropdown-item" href="index.php?r=iplists&amp;export=') === $rmn
-	&& substr_count($rmt, '<form method="post" action="index.php?r=iplists"><input type="hidden" name="csrf" value="' . gp_e(gp_csrf_token()) . '"><input type="hidden" name="id" value="') === 2 * $rmn
-	&& preg_match_all('~<input type="hidden" name="enabled" value="[01]"><button class="dropdown-item" type="submit" name="do" value="set" aria-label="Switch (?:on|off): ~', $rmt) === $rmn
-	&& preg_match_all('~<input type="hidden" name="mode" value="(?:monitor|enforce)"><button class="dropdown-item" type="submit" name="do" value="set" aria-label="To (?:test mode|Active): ~', $rmt) === $rmn
-	&& substr_count($rmt, '<form method="post" action="index.php?r=iplists" data-confirm="' . gp_e(gp_t('ipl_delete_confirm')) . '"><input type="hidden" name="csrf" value="' . gp_e(gp_csrf_token()) . '">') === $rmn
-	&& substr_count($rmt, '<button class="dropdown-item gp-rowmenu-danger" type="submit" name="do" value="delete" aria-label="Delete: ') === $rmn
+t_ok('IP lists rows: one "…" menu per row, named for the list and escaped', $rmn >= 1 && substr_count($rmt, 'data-row-menu') === $rmn
+	&& strpos($rmt, 'class="gp-btn gp-btn-ghost gp-btn-sm gp-rowmenu-btn" aria-label="More actions: ' . $rme . '"') !== false
+	&& strpos($rmt, '<script>') === false);
+// The hidden enabled=1 stands BEFORE the buttons: PHP takes the last value of a name, so Off (enabled=0) wins without JavaScript.
+preg_match_all('~<form method="post" action="index.php\?r=iplists" class="g-state" data-state>(.*?)</form>~s', $rmt, $rsw);
+$rsw_ok = count($rsw[1]) === $rmn;
+foreach ($rsw[1] as $f) {
+	$rsw_ok = $rsw_ok && strpos($f, 'name="csrf" value="' . gp_e(gp_csrf_token()) . '"') !== false && strpos($f, 'name="do" value="set"') !== false && strpos($f, 'name="id" value="') !== false
+		&& substr_count($f, 'name="mode" value="enforce"') === 1 && substr_count($f, 'name="mode" value="monitor"') === 1 && substr_count($f, 'name="enabled" value="0"') === 1
+		&& strpos($f, 'name="enabled" value="1"') !== false && strpos($f, 'name="enabled" value="1"') < strpos($f, 'name="enabled" value="0"') && substr_count($f, 'aria-pressed="true"') === 1;
+}
+t_ok('IP lists rows: the state switch posts csrf, id, do=set and mode (On, Test) or enabled=0 (Off, after the hidden enabled=1 so it wins)', $rsw_ok);
+t_ok('IP lists rows: the menu has Edit, Entries and Export as links (same URLs), then Delete last: its own form (csrf, id, do=delete) with the same confirmation, red, every entry named "<action>: <list>"',
+	substr_count($rmt, '<a class="gp-menu-item" href="index.php?r=iplists&amp;edit=') === $rmn && substr_count($rmt, '#ipl-editor" aria-label="Edit: ') === $rmn
+	&& substr_count($rmt, '<a class="gp-menu-item" href="index.php?r=iplists&amp;export=') === $rmn && preg_match_all('~#ipl-entries" aria-label="(?:[0-9,]+ · )?Entries: ~', $rmt) === 2 * $rmn
+	&& substr_count($rmt, '<form method="post" action="index.php?r=iplists" data-confirm="' . gp_e(explode('%s', gp_t('ipl_delete_confirm'))[0])) === $rmn
+	&& substr_count($rmt, '<button class="gp-menu-item gp-rowmenu-danger" type="submit" name="do" value="delete" aria-label="Delete: ') === $rmn
 	&& strpos($rmt, 'aria-label="Delete: ' . $rme . '"') !== false
-	&& preg_match_all('~value="delete"[^>]*>Delete</button></form></li></ul></details>~', $rmt) === $rmn && substr_count($rmt, '<hr class="dropdown-divider">') === 2 * $rmn);
+	&& preg_match_all('~value="delete"[^>]*>Delete</button></details></form></li></ul></details>~', $rmt) === $rmn);
 t_ok('page: active filters are chips and "is not" is visibly marked', strpos($h1, 'gp-chip-not') !== false && strpos($h1, 'flt_is_not') === false);
 list($h2, $e2) = $il_render(array('edit' => array('id' => '', 'name' => 'N', 'type' => 'block', 'mode' => 'monitor', 'enabled' => true, 'force' => false, 'note' => '', 'text' => ''),
 	'save' => array('ok' => false, 'msg' => 'ipl_confirm', 'detail' => '', 'errors' => array('name' => 'bad_name'), 'pending' => 'abcdef0123456789', 'draft' => null,
 		'report' => array('invalid' => array(array(2, 'bogus<b>')), 'invalid_n' => 1, 'refused' => array(array(3, '10.0.0.0/8', 'protected')), 'refused_n' => 1))));
-t_ok('page, editor after a refused save: the confirmation table with line numbers and reasons, the accept box, the pending token, the name error, and the Editor tab opens with an error badge',
-	!$e2 && strpos($h2, 'bogus&lt;b&gt;') !== false && strpos($h2, 'name="accept"') !== false && strpos($h2, 'name="pending" value="abcdef0123456789"') !== false && strpos($h2, 'data-open="editor"') !== false && strpos($h2, 'gp-tab-badge') !== false && strpos($h2, 'name="csrf"') !== false);
+t_ok('page, editor after a refused save: the panel is open with the confirmation table (line numbers and reasons), the accept box, the pending token and the name error',
+	!$e2 && strpos($h2, 'bogus&lt;b&gt;') !== false && strpos($h2, 'name="accept"') !== false && strpos($h2, 'name="pending" value="abcdef0123456789"') !== false && strpos($h2, 'id="ipl-editor" role="dialog"') !== false && strpos($h2, 'data-ipl="not-accepted"') !== false && strpos($h2, 'name="csrf"') !== false);
 t_ok('page, editor: every field has a tooltip, the file input and the paste box, the force box', substr_count($h2, 'class="gp-tip"') >= 8 && strpos($h2, 'type="file" name="file"') !== false && strpos($h2, 'name="text"') !== false && strpos($h2, 'name="force"') !== false);
 // A clean preview (every line accepted): no "Some lines were not accepted" box or accept tick, and the Editor tab opens without an
 // error badge (2026.11.51; the box and the badge came with every preview before, ui-audit UX-15).
@@ -3591,8 +3609,8 @@ list($h2c, $e2c) = $il_render(array('edit' => array('id' => 'x1', 'name' => 'N',
 	'save' => array('ok' => false, 'msg' => 'ipl_preview', 'detail' => '', 'errors' => array(), 'pending' => 'abcdef0123456789', 'draft' => null,
 		'diff' => array('mode' => 'replace', 'added_n' => 0, 'removed_n' => 2, 'unchanged' => 0, 'added' => array(), 'removed' => array(), 'total' => 0),
 		'report' => array('invalid' => array(), 'invalid_n' => 0, 'refused' => array(), 'refused_n' => 0))));
-t_ok('page, a clean preview: no "lines not accepted" box or accept tick, the Editor tab opens without an error badge (UX-15), and "Removes all 2 entries" is shown (F-5)',
-	!$e2c && strpos($h2c, 'data-ipl="not-accepted"') === false && strpos($h2c, 'name="accept"') === false && strpos($h2c, 'data-open="editor"') !== false && strpos($h2c, 'gp-tab-badge') === false
+t_ok('page, a clean preview: no "lines not accepted" box or accept tick, the panel is open (UX-15), and "Removes all 2 entries" is shown (F-5)',
+	!$e2c && strpos($h2c, 'data-ipl="not-accepted"') === false && strpos($h2c, 'name="accept"') === false && strpos($h2c, 'id="ipl-editor" role="dialog"') !== false
 	&& strpos($h2c, 'data-ipl="preview"') !== false && strpos($h2c, 'Removes all 2 entries') !== false, implode(' | ', $e2c));
 $ent = gp_iplists_entries(gp_iplists_state()['lists'][0]['id'], array());
 list($h3, $e3) = $il_render(array('eid' => gp_iplists_state()['lists'][0]['id'], 'entries' => $ent, 'test_ip' => '203.0.113.5', 'test_ran' => true, 'test' => gp_iplists_test('203.0.113.5'),
@@ -3605,7 +3623,7 @@ $_POST = $gp_post_bak;
 
 // ---- wiring: route, nav, lang, tips
 $idx_src = file_get_contents(__DIR__ . '/../panel/index.php');
-t_ok('wiring: the route, the nav entry and the dashboard hooks exist', strpos($idx_src, "case 'iplists':") !== false && strpos(file_get_contents(__DIR__ . '/../panel/views/layout.php'), "'iplists'") !== false
+t_ok('wiring: the route, the nav entry and the dashboard hooks exist', strpos($idx_src, "case 'iplists':") !== false && (gp_nav_for('admin', '')['iplists']['href'] ?? '') === 'index.php?r=iplists'
 	&& strpos($idx_src, "gp_iplists_summary") !== false && strpos(file_get_contents(__DIR__ . '/../panel/health.php'), 'gp_iplists_health') !== false);
 $il_lang = require __DIR__ . '/../panel/lang.php';
 $il_tip_miss = array(); $il_tip_short = array();
@@ -4077,29 +4095,33 @@ t_ok('main chart: inline SVG with three Y ticks, the unit, a distinct-address li
 	&& stripos($dv_svg, '<script') === false && stripos($dv_svg, 'http') === false && strpos($dv_svg, 'href') === false);
 t_ok('main chart: the 7 d view labels days, an empty bucket list draws nothing, two charts on one page do not share an id', strpos(gp_dash_main_chart($dv_hours, true, 'x2'), 'id="dch-h-x2"') !== false && gp_dash_main_chart(array(), false, 'x3') === '' && strpos($dv_svg, 'dch-h-x2') === false);
 t_ok('main chart and legend: the six outcome colours are the shared chart tokens (light and dark values), the legend names every series including the address line', preg_match_all('/--gp-chart-(ok|warn|info|bad|accent|neutral)/', gp_dash_legend() . $dv_svg) >= 6 && strpos(gp_dash_legend(), 'Distinct addresses') !== false && strpos(gp_dash_legend(), 'Test mode') !== false
-	&& strpos(file_get_contents(__DIR__ . '/../panel/assets/app.src.css'), '--gp-chart-neutral: 113 113 122') !== false && strpos(file_get_contents(__DIR__ . '/../panel/assets/app.src.css'), '--gp-chart-neutral: 161 161 170') !== false
-	&& strpos(file_get_contents(__DIR__ . '/../panel/assets/app.src.css'), '--gp-chart-ok: 22 163 74') !== false);
+	&& strpos(file_get_contents(__DIR__ . '/../panel/assets/panel.src.css'), '--gp-chart-neutral: 113 113 122') !== false && strpos(file_get_contents(__DIR__ . '/../panel/assets/panel.src.css'), '--gp-chart-neutral: 161 161 170') !== false
+	&& strpos(file_get_contents(__DIR__ . '/../panel/assets/panel.src.css'), '--gp-chart-ok: 22 163 74') !== false);
 t_ok('sparkline: a polyline with a label, nothing for fewer than two points', strpos(gp_dash_spark(array(1, 3, 2), 'ok', 'Requests'), '<polyline') !== false && strpos(gp_dash_spark(array(1, 3, 2), 'ok', 'Requests'), 'aria-label="Requests: 1 - 2"') !== false && gp_dash_spark(array(5), 'ok', 'x') === '');
 t_ok('outcome mix bar: widths add up, the words are in the title, an empty row draws no segment', strpos(gp_dash_mixbar(array('k', 10, 5, 3, 1, 1, 0)), 'width:50.00%') !== false && strpos(gp_dash_mixbar(array('k', 10, 5, 3, 1, 1, 0)), 'Blocked 1') !== false && strpos(gp_dash_mixbar(array('k', 0, 0, 0, 0, 0, 0)), '<span style') === false);
-t_ok('ready-to-enforce hint: no hits, too few, many valid-token hits, ready',
-	gp_dash_ready_hint(array('d7' => 0))[0] === 'none' && gp_dash_ready_hint(array('d7' => 19, 'tok' => 0))[0] === 'more' && gp_dash_ready_hint(array('d7' => 50, 'tok' => 5.0))[0] === 'review' && gp_dash_ready_hint(array('d7' => 50, 'tok' => 4.9))[0] === 'ready' && gp_dash_ready_hint(array('d7' => 20, 'tok' => 0))[0] === 'ready');
+// What the search index says about who a rule matched (panel/ready.php): here, shown the browser check and nobody passed.
+$dv_ev = array('n' => 60, 'visitors' => 40, 'ips' => 40, 'asked' => 40, 'passed' => 0, 'checked' => 40, 'check' => 'yes', 'shoppers' => 0, 'scored' => 60, 'hi' => 0, 'score' => 0);
+t_ok('ready-to-enforce hint: no hits, too few, many valid-token hits; ready only with evidence of automation, a missing cookie alone is not known (2026.12.23)',
+	gp_dash_ready_hint(array('d7' => 0))[0] === 'none' && gp_dash_ready_hint(array('d7' => 19, 'tok' => 0))[0] === 'more' && gp_dash_ready_hint(array('d7' => 50, 'tok' => 5.0), '', $dv_ev)[0] === 'review'
+	&& gp_dash_ready_hint(array('d7' => 50, 'tok' => 4.9), '', $dv_ev)[0] === 'ready' && gp_dash_ready_hint(array('d7' => 20, 'tok' => 0), '', $dv_ev)[0] === 'ready'
+	&& gp_dash_ready_hint(array('d7' => 50, 'tok' => 0))[0] === 'unknown' && gp_dash_ready_hint(array('d7' => 20, 'tok' => 0), '', array('asked' => 0, 'check' => 'no') + $dv_ev)[0] === 'unknown');
 $dv_sc = gp_dash_strip_counts(array(array('level' => 'critical'), array('level' => 'warning'), array('level' => 'warning')), array('a' => array('state' => 'ok'), 'b' => array('state' => 'failing'), 'c' => array('state' => 'never', 'required' => false), 'd' => array('state' => 'never', 'required' => true)));
 t_ok('status strip counts: alerts by level, jobs healthy / unhealthy / total; an optional job that never ran is NEUTRAL (in neither number)', $dv_sc === array('critical' => 1, 'warning' => 2, 'jobs_ok' => 1, 'jobs_bad' => 2, 'jobs_neutral' => 1, 'jobs_total' => 3));
 $dv_sc2 = gp_dash_strip_counts(array(), array('a' => array('state' => 'ok'), 'b' => array('state' => 'pending', 'required' => true), 'c' => array('state' => 'never', 'required' => false), 'd' => array('state' => 'skipped', 'required' => false)));
 t_ok('status strip counts: a required job whose first run is not due yet (pending) and optional jobs that have not run are neutral, so 1 / 1 healthy and nothing unhealthy', $dv_sc2['jobs_ok'] === 1 && $dv_sc2['jobs_total'] === 1 && $dv_sc2['jobs_bad'] === 0 && $dv_sc2['jobs_neutral'] === 3);
 
 // The layout spec (docs/15) and the CSS agree: every card class the view uses has a span at each breakpoint.
-$dv_css = file_get_contents(__DIR__ . '/../panel/assets/app.src.css');
+$dv_css = file_get_contents(__DIR__ . '/../panel/assets/panel.src.css');
 $dv_view = file_get_contents(__DIR__ . '/../panel/views/dashboard.php');
 preg_match_all('/gp-dspan-(\d+)/', $dv_view, $dv_sp);
 $dv_used = array_unique($dv_sp[1]); sort($dv_used);
 sort($dv_used, SORT_NUMERIC);
-t_ok('layout spec: the view uses only the spans of the spec (2, 3, 4, 5, 6, 7, 12) and the CSS defines each for mobile, tablet and desktop', array_values($dv_used) === array('2', '3', '4', '5', '6', '7', '12') && strpos($dv_css, '.gp-dspan-3 { grid-column: span 3; }') !== false);
-$dv_ok = true;
-foreach (array(2, 4, 5, 6, 7, 12) as $n) { if (strpos($dv_css, '.gp-dspan-' . $n . ' { grid-column: span') === false) { $dv_ok = false; } }
-t_ok('layout spec: desktop 12 columns with KPI tiles 2, readiness 7 + funnel 5, system cards 4; tablet tiles 4 and cards 6; mobile tiles 6 and everything else full width',
-	$dv_ok && strpos($dv_css, 'repeat(12, minmax(0, 1fr))') !== false && strpos($dv_css, '@media (min-width: 1280px)') !== false && strpos($dv_css, '.gp-dspan-2 { grid-column: span 2; } .gp-dspan-4 { grid-column: span 4; } .gp-dspan-5 { grid-column: span 5; }') !== false
-	&& strpos($dv_css, '.gp-dspan-2 { grid-column: span 4; } .gp-dspan-4 { grid-column: span 6; }') !== false && strpos($dv_css, '.gp-dspan-2 { grid-column: span 6; }') !== false && strpos($dv_css, 'align-items: stretch') !== false);
+t_ok('layout spec: the view uses only the spans of the spec (2, 3, 4, 5, 6, 7, 12) and the CSS defines each for mobile, tablet and desktop', array_values($dv_used) === array('2', '3', '4', '5', '6', '7', '12') && strpos($dv_css, '.g-new .gp-dspan-3 { grid-column: span 3; }') !== false);
+t_ok('layout spec: 12 columns; from 1280 px each card takes its span, from 768 px tiles 4 and cards 6, below that the small tiles 6 and everything else full width',
+	strpos($dv_css, 'repeat(12, minmax(0, 1fr))') !== false && strpos($dv_css, '@media (min-width: 1280px)') !== false
+	&& strpos($dv_css, '.g-new .gp-dspan-5 { grid-column: span 5; } .g-new .gp-dspan-6 { grid-column: span 6; } .g-new .gp-dspan-7 { grid-column: span 7; }') !== false
+	&& strpos($dv_css, '@media (min-width: 768px) { .g-new .gp-dspan-2 { grid-column: span 4; } .g-new .gp-dspan-4 { grid-column: span 6; } }') !== false
+	&& strpos($dv_css, '.g-new .gp-dspan-2 { grid-column: span 6; }') !== false && strpos($dv_css, '.g-new .gp-dspan-12 { grid-column: span 12; }') !== false && strpos($dv_css, 'align-items: stretch') !== false);
 t_ok('dashboard view: no external script, style, font or image, and no chart library', !preg_match('~(src|href)="https?://~i', $dv_view) && stripos($dv_view, 'chart.js') === false && stripos($dv_view, 'd3.') === false && stripos($dv_view, '<script') === false);
 t_ok('dashboard: the page request never reads a log (the numbers come from the snapshot): no log reader is called from the view or the helpers',
 	strpos($dv_view . file_get_contents(__DIR__ . '/../panel/dash.php'), 'gp_read_log') === false && strpos($dv_view . file_get_contents(__DIR__ . '/../panel/dash.php'), 'gp_tail_lines') === false && strpos($dv_view . file_get_contents(__DIR__ . '/../panel/dash.php'), 'glob(') === false);
@@ -4126,7 +4148,7 @@ $dv_rules = array(array('id' => 'r1', 'name' => 'Scrapers <b>', 'enabled' => tru
 	array('id' => 'r3', 'name' => 'Enforced one', 'enabled' => true, 'mode' => 'enforce', 'action' => 'block'), array('id' => 'r4', 'name' => 'Disabled rule x', 'enabled' => false, 'mode' => 'monitor', 'action' => 'block'));
 $dv_lists = array(array('id' => 'l1', 'name' => 'Bad nets', 'enabled' => true, 'type' => 'block', 'mode' => 'monitor'), array('id' => 'l2', 'name' => 'Enforced list', 'enabled' => true, 'type' => 'block', 'mode' => 'enforce'));
 $dv_snap = $kpi_snap; $dv_snap['dash']['readiness'] = array('rules' => array('r1' => array('h24' => 30, 'd7' => 90, 'ips' => 12, 'devs' => 11, 'tok' => 12.5), 'r2' => array('h24' => 2, 'd7' => 4, 'ips' => 1, 'devs' => 1, 'tok' => 0.0)), 'lists' => array('block:l1' => array('h24' => 40, 'd7' => 200, 'ips' => 40, 'devs' => 38, 'tok' => 0.5)));
-list($dv_hm, $dv_em) = $jh_render('dashboard', array('snapshot' => $dv_snap), array('rules' => $dv_rules, 'iplists' => $dv_lists, 'protection' => gp_protection_mode(gv_cfg_defaults(array()), $dv_rules), 'rsum' => gp_rules_summary($dv_rules)));
+list($dv_hm, $dv_em) = $jh_render('dashboard', array('snapshot' => $dv_snap), array('rules' => $dv_rules, 'iplists' => $dv_lists, 'protection' => gp_protection_mode(gv_cfg_defaults(array()), $dv_rules), 'rsum' => gp_rules_summary($dv_rules), 'ready_ev' => array('rules:r1' => $dv_ev, 'lists:block:l1' => $dv_ev)));
 t_ok('rollout readiness, all-monitor install: one row per ENABLED monitor-mode rule and list (not the enforced or disabled ones), hits 24 h / 7 d, addresses, devices, valid-token share, and the hint',
 	!$dv_em && substr_count($dv_hm, 'data-ready="') === 3 && strpos($dv_hm, 'Enforced one') === false && strpos($dv_hm, 'Enforced list') === false && strpos($dv_hm, 'Disabled rule x') === false
 	&& strpos($dv_hm, 'data-ready="review"') !== false && strpos($dv_hm, 'data-ready="ready"') !== false && strpos($dv_hm, 'data-ready="more"') !== false && strpos($dv_hm, '12.5%') !== false && strpos($dv_hm, 'Review first') !== false && strpos($dv_hm, '>Ready to switch on</span>') !== false);
@@ -4139,8 +4161,8 @@ $dv_cfg_p = gv_cfg_defaults(array()); $dv_cfg_p['secret'] = 'REAL-SECRET'; $dv_c
 list($dv_hp, $dv_ep) = $jh_render('dashboard', array('snapshot' => $kpi_snap), array('cfg' => $dv_cfg_p, 'protection' => gp_protection_mode($dv_cfg_p, array())));
 $dv_cfg_e = $dv_cfg_p; $dv_cfg_e['enforce'] = array('block' => true, 'challenge' => true, 'ratelimit' => true);
 list($dv_he, $dv_ee) = $jh_render('dashboard', array('snapshot' => $kpi_snap), array('cfg' => $dv_cfg_e, 'protection' => gp_protection_mode($dv_cfg_e, array())));
-t_ok('status strip: monitor only, partly enforcing and enforcing are each shown as a word; the strip has the alerts, jobs, snapshot age and version chips, and the page header has the mode pill and "Pause all protection"',
-	!$dv_ep && !$dv_ee && strpos($h_ok, 'Test mode') !== false && strpos($dv_hp, 'Partly active') !== false && strpos($dv_he, '>Active<') !== false && strpos($dv_he, 'Partly active') === false
+t_ok('status strip: test mode, partly on and on are each shown as a word; the strip has the alerts, jobs, snapshot age and version chips, and the page header has the mode pill and "Pause all protection"',
+	!$dv_ep && !$dv_ee && strpos($h_ok, '>Test mode') !== false && strpos($dv_hp, '>Protection is partly on<') !== false && strpos($dv_he, '>Protection is on<') !== false && strpos($dv_he, 'Protection is partly on') === false
 	&& (function () use ($h_ok) { foreach (array('mode', 'alerts', 'jobs', 'snapshot', 'version') as $c) { if (strpos($h_ok, 'data-chip="' . $c . '"') === false) { return false; } } return strpos($h_ok, 'data-dash="pause"') !== false && strpos($h_ok, 'data-dash="mode-pill"') !== false; })());
 t_ok('needs your attention: the alerts list is collapsible (open by itself on wide screens)', strpos($h_ok, 'data-dash="pause"') !== false
 	&& strpos($h_bad, 'id="dash-alerts"') !== false && strpos($h_bad, 'data-open-wide="1"') !== false);
@@ -4177,7 +4199,7 @@ t_ok('kill switch, armed: the strip has a Stop link that only opens the confirma
 t_ok('kill switch, confirmation: "Pause all protection? Everyone gets through unchecked until you resume it." with a Pause button (POST, CSRF, confirm=1) and a Cancel link', !$rv_ke1 && strpos($rv_k1, 'Pause all protection?') !== false && strpos($rv_k1, 'Everyone gets through unchecked until you resume it.') !== false
 	&& strpos($rv_k1, 'name="killswitch" value="stop"') !== false && strpos($rv_k1, 'name="confirm" value="1"') !== false && strpos($rv_k1, 'name="csrf"') !== false && strpos($rv_k1, '>Cancel<') !== false && strpos($rv_k1, 'data-confirm') === false);
 t_ok('kill switch, stopped: one click starts the guard again (no confirmation needed to restore protection)', !$rv_ke2 && strpos($rv_k2, 'name="killswitch" value="start"') !== false && strpos($rv_k2, 'name="confirm"') === false);
-t_ok('kill switch: the server refuses a stop POST without confirm=1 (it redirects to the confirmation) and audits the real stop as before', strpos($rv_ix, "(\$_POST['confirm'] ?? '') !== '1'") !== false && strpos($rv_ix, "gp_redirect('dashboard', array('kill_confirm' => 1))") !== false
+t_ok('kill switch: the server refuses a stop POST without confirm=1 (it redirects to the confirmation) and audits the real stop as before', strpos($rv_ix, "(\$_POST['confirm'] ?? '') !== '1'") !== false && strpos($rv_ix, "gp_redirect('dashboard', \$dv + array('kill_confirm' => 1))") !== false
 	&& strpos($rv_ix, "'event' => 'killswitch'") !== false && strpos($rv_ix, "'kill_confirm' => (") !== false);
 // alerts on a phone: the first critical one is always shown, the rest is a collapsible list that opens by itself on wide screens
 list($rv_a, $rv_ea) = $jh_render('dashboard', array('snapshot' => null, 'redis_up' => false, 'jobs' => $jh_bad, 'exposed' => array('/x/logs'), 'storage' => array('warnings' => array('disk_low')), 'queue' => array('stuck' => true, 'oldest_age' => 900, 'length' => 3),
@@ -4193,20 +4215,23 @@ t_ok('the "secret is still the placeholder" warning is shown once (in plain word
 // the readiness table: a type column with consistent chips
 list($rv_r, $rv_re) = $jh_render('dashboard', array('snapshot' => $dv_snap), array('rules' => $dv_rules, 'iplists' => array_merge($dv_lists, array(array('id' => 'l3', 'name' => 'Partners', 'enabled' => true, 'type' => 'allow', 'mode' => 'monitor')))));
 t_ok('readiness table: the chips "Rule", "IP list · block" and "IP list · allow" under the name, a grouped "Hits" header with "24 h" and "7 d", one "Addresses / devices" column ("12 / 11"), the full "Ready to enforce" badge, nowrap headers', !$rv_re && strpos($rv_r, 'colspan="2" class="gp-num gp-dgroup">Hits<') !== false && strpos($rv_r, '>Addresses / devices<') !== false && strpos($rv_r, '12 / 11') !== false && strpos($rv_r, '>Type<') === false && strpos($rv_r, 'data-type="rule">Rule<') !== false && strpos($rv_r, 'data-type="list-block">IP list · block<') !== false && strpos($rv_r, 'data-type="list-allow">IP list · allow<') !== false
-	&& strpos(file_get_contents(__DIR__ . '/../panel/assets/app.src.css'), '.gp-dready th { white-space: nowrap;') !== false);
+	&& strpos(file_get_contents(__DIR__ . '/../panel/assets/panel.src.css'), '.gp-dready th { white-space: nowrap;') !== false);
 
-// 2026.12.17 (Metis redo): the phone bottom bar is gone (the Metis sidebar opens off-canvas instead), so no short label is drawn any more.
-t_ok('navigation: "Temporary decisions" keeps its full name in the menu (the phone bottom bar and its short labels are gone with the Metis shell)', strpos(file_get_contents(__DIR__ . '/../panel/views/layout.php'), "'_short'") === false && strpos(file_get_contents(__DIR__ . '/../panel/views/layout.php'), 'gp-bottom') === false && gp_t('nav_overrides') === 'Temporary decisions');
+// The phone menu is the sidebar, which slides in, so no short label is drawn.
+t_ok('navigation: "Temporary decisions" keeps its full name in the menu (no short labels)', strpos(file_get_contents(__DIR__ . '/../panel/views/layout.php'), "'_short'") === false && strpos(file_get_contents(__DIR__ . '/../panel/views/layout.php'), 'gp-bottom') === false && gp_t('nav_overrides') === 'Temporary decisions');
 
 // ---- Dashboard polish: allow lists, quiet rows, the hour in progress, border, empty states, job state, geo sentence
 t_section('Dashboard polish');
 $po_rules = array(array('id' => 'r1', 'name' => 'Scrapers', 'enabled' => true, 'mode' => 'monitor', 'action' => 'block'), array('id' => 'q1', 'name' => 'Quiet one', 'enabled' => true, 'mode' => 'monitor', 'action' => 'block'), array('id' => 'q2', 'name' => 'Quiet two', 'enabled' => true, 'mode' => 'monitor', 'action' => 'challenge'));
 $po_lists = array(array('id' => 'wl', 'name' => 'pspro whitelist ip', 'enabled' => true, 'type' => 'allow', 'mode' => 'monitor'), array('id' => 'bl', 'name' => 'Bad nets', 'enabled' => true, 'type' => 'block', 'mode' => 'monitor'), array('id' => 'ql', 'name' => 'Quiet list', 'enabled' => true, 'type' => 'block', 'mode' => 'monitor'));
 $po_snap = $kpi_snap; $po_snap['dash']['readiness'] = array('rules' => array('r1' => array('h24' => 5, 'd7' => 90, 'ips' => 12, 'devs' => 11, 'tok' => 12.5)), 'lists' => array('allow:wl' => array('h24' => 40, 'd7' => 200, 'ips' => 40, 'devs' => 38, 'tok' => 9.1), 'block:bl' => array('h24' => 1, 'd7' => 30, 'ips' => 3, 'devs' => 3, 'tok' => 0.0)));
-list($po_h, $po_e) = $jh_render('dashboard', array('snapshot' => $po_snap), array('rules' => $po_rules, 'iplists' => $po_lists));
+list($po_h, $po_e) = $jh_render('dashboard', array('snapshot' => $po_snap), array('rules' => $po_rules, 'iplists' => $po_lists, 'ready_ev' => array('lists:block:bl' => $dv_ev)));
 t_ok('allow list: shown with its hits and addresses, but no block-oriented hint (no "Review first", no valid-token share), badge "No switch-on hint"', !$po_e && preg_match('/data-ready="allow".*?pspro whitelist ip.*?(?=<\/tr>)/s', $po_h, $po_m) === 1
 	&& strpos($po_m[0], '200') !== false && strpos($po_m[0], '40 / 38') !== false && strpos($po_m[0], '9.1%') === false && strpos($po_m[0], 'Review first') === false && strpos($po_m[0], 'No switch-on hint') !== false);
 t_ok('a block list and a rule keep their hints (review first for the 12.5 % rule)', strpos($po_h, 'data-ready="review"') !== false && strpos($po_h, 'data-ready="ready"') !== false);
+list($po_hn, $po_en) = $jh_render('dashboard', array('snapshot' => $po_snap), array('rules' => $po_rules, 'iplists' => $po_lists));
+t_ok('view=details without the search index: nothing is called ready, the badge says "Not known yet" and why', !$po_en && strpos($po_hn, 'data-ready="ready"') === false && strpos($po_hn, 'data-ready="unknown"') !== false
+	&& strpos($po_hn, gp_t('dash_rd_unknown')) !== false && strpos($po_hn, gp_e(gp_t('ready_u_index'))) !== false);
 t_ok('readiness: only rows WITH hits in 7 d are in the table, sorted by hits (allow list 200, rule 90, block list 30)', substr_count($po_h, '<tr data-ready=') === 3 && strpos($po_h, 'pspro whitelist ip') < strpos($po_h, 'Scrapers') && strpos($po_h, 'Scrapers') < strpos($po_h, 'Bad nets'));
 t_ok('readiness: the rows with no hit are ONE collapsed line "3 rules or lists with no hits in 7 d - show" with their names inside (singular for one)', strpos($po_h, '3 rules or lists with no hits in 7 d') !== false && strpos($po_h, 'id="dash-ready-quiet"') !== false && strpos($po_h, 'Quiet one') !== false && strpos($po_h, 'Quiet list') !== false
 	&& substr_count($po_h, 'id="dash-ready-quiet"') === 1 && strpos($po_h, '<details class="gp-dquiet" id="dash-ready-quiet" open') === false);
@@ -4228,8 +4253,8 @@ $po_old = gp_dash_main_chart($po_b, false, 'po2', $po_now + 7200);
 t_ok('chart: when the newest bucket is not the current hour (an old snapshot), nothing is marked partial and the line has every point', strpos($po_old, 'gp-dchart-partial') === false && strpos($po_old, '>now<') === false && preg_match('/<polyline points="([^"]+)"/', $po_old, $po_p2) === 1 && count(explode(' ', $po_p2[1])) === 24);
 t_ok('chart: the 7 d view marks the hour in progress too, and the legend names it', strpos(gp_dash_main_chart(array_merge(array_fill(0, 144, array('t' => 1, 'n' => 5, 'a' => 5, 'c' => 0, 'p' => 0, 'b' => 0, 'r' => 0, 'm' => 0, 'ips' => 2)), $po_b), true, 'po3', $po_now), 'gp-dchart-partial') !== false && strpos(gp_dash_legend(), 'Hour in progress') !== false);
 // top list border
-t_ok('top lists: the first cell is a plain table cell (the truncation lives on the link inside it) so every cell shares the row border', strpos($h_ok, 'class="gp-mono gp-ltr gp-truncate"><a href') === false && strpos($h_ok, 'class="gp-mono gp-ltr"><a class="gp-dtrunc"') !== false
-	&& strpos(file_get_contents(__DIR__ . '/../panel/assets/app.src.css'), '.gp-dtable td > a.gp-dtrunc { display: block;') !== false);
+t_ok('top lists: the first cell is a plain table cell (the truncation lives on the link inside it) so every cell shares the row border', strpos($h_ok, 'class="gp-mono gp-ltr gp-truncate"><a href') === false && strpos($h_ok, 'class="gp-mono gp-ltr g-main-cell"><a class="gp-dtrunc"') !== false
+	&& strpos(file_get_contents(__DIR__ . '/../panel/assets/panel.src.css'), '.g-new .gp-dtrunc { display: block;') !== false);
 // empty states
 $po_cfg = gv_cfg_defaults(array());
 list($po_hs, $po_es) = $jh_render('dashboard', array('snapshot' => $po_snap), array('cfg' => array_merge($po_cfg, array('capture_outcomes' => false, 'holdout_pct' => 0))));
@@ -4301,7 +4326,7 @@ $tr_lang = file_get_contents(__DIR__ . '/../panel/lang.php');
 // can only reach a page from log data, which is shown as received.
 t_ok('the panel strings are English: no Persian or Arabic script in lang.php', preg_match('/[\x{0600}-\x{06FF}]/u', $tr_lang) === 0);
 $tr_src_bad = array();
-foreach (array_merge(glob(__DIR__ . '/../panel/*.php'), glob(__DIR__ . '/../panel/views/*.php'), array(__DIR__ . '/../panel/assets/app.src.css')) as $tr_f) {
+foreach (array_merge(glob(__DIR__ . '/../panel/*.php'), glob(__DIR__ . '/../panel/views/*.php'), array(__DIR__ . '/../panel/assets/panel.src.css')) as $tr_f) {
 	if (preg_match('/[\x{0600}-\x{06FF}]/u', file_get_contents($tr_f))) { $tr_src_bad[] = basename($tr_f); }
 }
 t_ok('no Persian or Arabic script in any panel source file' . ($tr_src_bad ? ' (' . implode(',', $tr_src_bad) . ')' : ''), !$tr_src_bad);
@@ -4311,7 +4336,7 @@ foreach (array_merge(glob(__DIR__ . '/../panel/*.php'), glob(__DIR__ . '/../pane
 	if (stripos($tr_src, 'dir="rtl"') !== false || stripos($tr_src, 'lang="fa"') !== false) { $tr_dir_bad[] = basename($tr_f); }
 }
 t_ok('no page is declared Persian or right-to-left' . ($tr_dir_bad ? ' (' . implode(',', $tr_dir_bad) . ')' : ''), !$tr_dir_bad);
-t_ok('the layout declares lang="en" dir="ltr" (and the Bootstrap theme attribute the head script sets)', strpos(file_get_contents(__DIR__ . '/../panel/views/layout.php'), '<html lang="en" dir="ltr" data-bs-theme="light">') !== false);
+t_ok('the layout declares lang="en" dir="ltr" (and the theme attribute the head script sets)', strpos(file_get_contents(__DIR__ . '/../panel/views/layout.php'), '<html lang="en" dir="ltr" data-mode="light">') !== false);
 t_ok('settings: number fields take their range from the whitelist (no empty "global $rules")',
 	strpos(file_get_contents(__DIR__ . '/../panel/views/settings.php'), 'global $rules') === false);
 $tr_keys = array();
@@ -4333,13 +4358,12 @@ $lg_render = function ($msg, $user) {
 };
 $lg_ok = $lg_render('', '');
 $lg_bad = $lg_render(gp_t('login_failed'), 'open"cart<x>');
-// 2026.12.17 (Metis auth page): the brand sits in the top bar of the form column; the form column's body (.auth-body) holds the heading, the
-// message and the form.
-$lg_card = (preg_match('~<div class="auth-body gp-login-card">(.*?)</form>~s', $lg_bad, $lg_m) === 1) ? $lg_m[1] : '';
+// One card holds the brand, the heading, the message and the form.
+$lg_card = (preg_match('~<div class="g-card g-auth-card gp-login-card">(.*?)</form>~s', $lg_bad, $lg_m) === 1) ? $lg_m[1] : '';
 t_ok('login: a clean page has no message box', strpos($lg_ok, 'role="alert"') === false && strpos($lg_ok, 'gp-flash') === false);
-t_ok('login: the message sits in the form column, between the heading and the form, under the brand',
+t_ok('login: the message sits in the sign-in card, between the heading and the form, under the brand',
 	$lg_card !== '' && ($a = strpos($lg_card, 'gp-login-title')) !== false && ($b = strpos($lg_card, 'role="alert"')) !== false && ($c = strpos($lg_card, '<form')) !== false && $a < $b && $b < $c
-	&& strpos($lg_bad, 'gp-login-brand') < strpos($lg_bad, 'auth-body gp-login-card'));
+	&& strpos($lg_card, 'gp-login-brand') < strpos($lg_card, 'gp-login-title'));
 t_ok('login: the message box is an alert carrying the text', strpos($lg_bad, 'role="alert"') !== false && strpos($lg_bad, gp_t('login_failed')) !== false);
 t_ok('login: the typed username is kept and escaped', strpos($lg_bad, 'value="open&quot;cart&lt;x&gt;"') !== false && strpos($lg_bad, 'cart<x>') === false);
 t_ok('login: the password field never has a value', preg_match('~type="password"[^>]*\svalue=~', $lg_bad) !== 1);
@@ -4848,7 +4872,9 @@ t_ok('the update route is POST-only for every action, behind the session and the
 	strpos($ut_case, 'if ($gp_post)') !== false && strpos($ut_case, "gp_reauth(") !== false && strpos($ut_src, "if (\$gp_post && !gp_csrf_check(") !== false && strpos($ut_src, "case 'update':") > strpos($ut_src, 'if ($gp_user === null)'));
 t_ok('apply, upload, refuse, verify and rollback are all audit-logged', strpos($ut_src, "'update_apply'") !== false && strpos($ut_src, "'update_rollback'") !== false && strpos($ut_src, "'update_failed'") !== false
 	&& strpos(file_get_contents(__DIR__ . '/../panel/update.php'), "'update_upload'") !== false && strpos(file_get_contents(__DIR__ . '/../panel/update.php'), "'update_verified'") !== false);
-t_ok('the layout links the Update page and shows the installed version', strpos(file_get_contents(__DIR__ . '/../panel/views/layout.php'), "'update'") !== false && strpos(file_get_contents(__DIR__ . '/../panel/views/layout.php'), 'footer_version') !== false);
+$up_shell = t_shell('admin', 'jobs');
+t_ok('the layout links the Update page and shows the installed version', strpos($up_shell, 'href="index.php?r=update" data-nav="update"') !== false
+	&& strpos($up_shell, gp_e(gp_t('footer_version')) . ': <span class="gp-mono">' . gp_e(gp_upd_version() !== '' ? gp_upd_version() : gp_t('unknown')) . '</span>') !== false);
 // the page renders (plan + history + result)
 $gp_upd_root = $root_w;
 $view_plan = gp_upd_stage(ut_make_zip($root_w, '2026.11.11', array('docs/V.md' => "v\n", 'CHANGELOG.md' => $ut_changelog)), 'v.zip', 'a')['plan'];
@@ -5329,13 +5355,12 @@ t_ok('demo: the page shows the banner, the numbers, and no other nav entry than 
 t_ok('demo: the view model is a plain array of numbers and fixed words (no string from the data survives json_encode)', (function () use ($model, $seed) { $j = json_encode($model); foreach (array_merge($seed['ips'], array($seed['ua'], $seed['path'], $seed['dev'], $seed['pattern'], $seed['err'])) as $n) { if (strpos($j, $n) !== false) { return false; } } return true; })());
 $dcase = substr($ui_src, strpos($ui_src, "case 'dashboard':"), 900);
 t_ok('demo: the dashboard handler answers a demo user with the demo model BEFORE it reads any health, log or config data', strpos($dcase, "gp_role === 'demo'") !== false && strpos($dcase, "gp_render('demo'") !== false && strpos($dcase, "gp_role === 'demo'") < strpos($ui_src, 'gp_health_inputs()', strpos($ui_src, "case 'dashboard':")));
-// A page inside the shell: since 2026.12.17 the 403 page is a Metis error page without the menu, so a stand-in view is used.
-$sh_view = function () { $f = sys_get_temp_dir() . '/gp-st-view-' . getmypid() . '.php'; file_put_contents($f, '<p>view</p>'); return $f; };
-$op_html = (function () use ($model, $sh_view) { ob_start(); $user = 'olivia'; $role = 'operator'; $route = 'logs'; $flash = array(); $view_file = $sh_view(); require __DIR__ . '/../panel/views/layout.php'; @unlink($view_file); return ob_get_clean(); })();
+// The shell around a stand-in view, over every section of the menu (2026.12.22: a section's other pages are its sub-tabs).
+$op_html = t_shell_all('operator', 'olivia');
 t_ok('operator: the navigation has every page except Config, Update and Users, shows the read-only note and the role in the top bar', strpos($op_html, 'r=audit') !== false && strpos($op_html, 'r=jobs') !== false && strpos($op_html, 'r=config_file') === false
-	&& strpos($op_html, 'r=update') === false && strpos($op_html, 'r=users') === false && strpos($op_html, 'Monitoring operator') !== false && strpos($op_html, '<body class="gp-body admin-layout gp-signed-in" data-readonly="1">') !== false);
-$ad_html = (function () use ($sh_view) { ob_start(); $user = 'legacyadmin'; $role = 'admin'; $route = 'users'; $flash = array(); $view_file = $sh_view(); require __DIR__ . '/../panel/views/layout.php'; @unlink($view_file); return ob_get_clean(); })();
-t_ok('admin: the navigation has Update and Users, and the top bar names user and role', strpos($ad_html, 'r=update') !== false && strpos($ad_html, 'r=users') !== false && strpos($ad_html, 'r=config_file') !== false && strpos($ad_html, 'legacyadmin') !== false && strpos($ad_html, 'Administrator') !== false && strpos($ad_html, '<body class="gp-body admin-layout gp-signed-in">') !== false);
+	&& strpos($op_html, 'r=update') === false && strpos($op_html, 'r=users') === false && strpos($op_html, 'Monitoring operator') !== false && strpos($op_html, '<body class="g-new gp-signed-in" data-readonly="1">') !== false && strpos($op_html, 'data-role-banner') !== false);
+$ad_html = t_shell_all('admin', 'legacyadmin');
+t_ok('admin: the navigation has Update and Users, and the top bar names user and role', strpos($ad_html, 'r=update') !== false && strpos($ad_html, 'r=users') !== false && strpos($ad_html, 'r=settings') !== false && strpos($ad_html, 'legacyadmin') !== false && strpos($ad_html, 'Administrator') !== false && strpos($ad_html, '<body class="g-new gp-signed-in">') !== false);
 
 // ---- operator never sees secrets
 t_ok('operator: the raw Config page (overlay editor) is admin only and no secret key is in the operator-visible audit events', gp_acl_required('config_file', 'GET') === 'admin' && !in_array('secret', array_keys(gv_overlay_whitelist()), true)
@@ -5661,11 +5686,14 @@ $rc_ms = gp_multi_input('x', 'reason', '', $rc_o);
 t_ok('pick list: the box offers the label with the code beside it and SUBMITS the code', strpos($rc_ms, 'value="UA_SCRIPT"') !== false && strpos($rc_ms, 'Script or library User-Agent') !== false && strpos($rc_ms, '<code class="gp-reason-code">UA_SCRIPT</code>') !== false);
 t_ok('pick list: a plain list of values still renders as before (value = label)', strpos(gp_multi_input('y', 'm', '', array('GET', 'POST')), 'value="GET"') !== false && !gp_is_labelled(array('GET', 'POST')) && gp_is_labelled(array('a' => 'A')) && !gp_is_labelled(array()));
 // 2026.11.53: the field list of the Request log and Live traffic moved to panel/filters.php (gp_log_filter_fields), shared by both pages.
-// 2026.12.18: the rows moved to panel/views/logs_rows.php (one markup for the day view and the index search).
-$rc_logs_view = (string)file_get_contents($rc_root . '/panel/views/logs.php') . (string)file_get_contents($rc_root . '/panel/views/logs_rows.php') . (string)file_get_contents($rc_root . '/panel/filters.php');
+// 2026.12.22: the page is views/traffic.php, its rows traffic_rows.php, one request traffic_drawer.php (rows show words, not codes).
+$rc_drawer = (string)file_get_contents($rc_root . '/panel/views/traffic_drawer.php');
+$rc_logs_view = (string)file_get_contents($rc_root . '/panel/views/traffic.php') . (string)file_get_contents($rc_root . '/panel/views/traffic_rows.php') . $rc_drawer . (string)file_get_contents($rc_root . '/panel/filters.php');
 t_ok('logs view: the Reason, Action, Token, Crawler, Monitor and Holdout filters use the registry; the list is no longer a hard-coded subset',
 	strpos($rc_logs_view, 'gp_reason_options()') !== false && strpos($rc_logs_view, "gp_field_options('act')") !== false && strpos($rc_logs_view, "'UA_EMPTY', 'UA_SCRIPT'") === false
-	&& strpos($rc_logs_view, 'gp_reason_badge($reason)') !== false && strpos($rc_logs_view, "gp_field_value('act'") !== false);
+	&& strpos($rc_drawer, 'gp_row_signs($row)') !== false && preg_match('~function gp_row_signs\(.*?gp_reason_info\(\$code\).*?gp_reason_label\(\$code\)~s', (string)file_get_contents($rc_root . '/panel/shell.php')) === 1
+	&& strpos($rc_drawer, "'act' => array(gp_field_name('act'), 'fld')") !== false
+	&& strpos($rc_drawer, 'gp_field_value_full($key, $v)') !== false);
 // 5. Short fields.
 t_ok('fields: full header and value labels (tok, ovr, botv, sh, hold, act); an unknown value is shown as it is',
 	gp_field_name('tok') === 'Token state' && gp_field_value('tok', 'v') === 'valid token' && gp_field_value('ovr', 'deny') === 'deny temporary decision' && gp_field_value('botv', 'bad') === 'claim refuted'
@@ -5677,7 +5705,8 @@ $rc_ix = file_get_contents($rc_root . '/panel/index.php');
 t_ok('csv: the export keeps the short columns and adds a last column with the reasons spelled out', strpos($rc_ix, "array('rs_names')") !== false && strpos($rc_ix, "'gp_reason_label'") !== false);
 t_ok('dashboard: the rules list and the reasons chart draw badges, not bare codes', strpos(file_get_contents($rc_root . '/panel/views/dashboard.php'), "gp_reason_badge('RULE:' . (string)\$r[0], false)") !== false
 	&& strpos(file_get_contents($rc_root . '/panel/views/dashboard.php'), "'reasons' => true") !== false && strpos(gp_chart_bars(array('UA_SCRIPT' => 3), array('reasons' => true)), 'Script or library User-Agent') !== false);
-t_ok('identity view: reasons are badges', strpos(file_get_contents($rc_root . '/panel/views/identity.php'), 'gp_reason_badge($reason)') !== false);
+t_ok('identity view: the Why column says the reason in words, every reason in its tooltip', strpos(file_get_contents($rc_root . '/panel/views/identity.php'), 'gp_why($row)') !== false
+	&& strpos(file_get_contents($rc_root . '/panel/views/identity.php'), "array_map('gp_reason_label'") !== false);
 // 7. The generated docs are in step with the registry.
 $rc_gen = shell_exec('php ' . escapeshellarg($rc_root . '/scripts/gen-reason-docs.php') . ' --check 2>&1');
 t_ok('docs: docs/14-REASON-CODES.md is exactly what scripts/gen-reason-docs.php produces from the registry', is_string($rc_gen) && strpos($rc_gen, 'up to date') !== false);
@@ -5700,7 +5729,7 @@ t_ok('next step: an upload says "press Compile now", and a banner shows while a 
 	strpos($rc_lang['geo_up_next'], 'Compile now') !== false && strpos($rc_ix, "gp_t('geo_up_next')") !== false && !empty($rc_lang['geo_w_uncompiled']));
 t_ok('view: the file column has a minimum width and the source table has no unlabelled control', strpos($gu_view, 'gp-col-name') !== false);
 t_ok('layout: tooltips are placed against the viewport (position:fixed in the stylesheet, a rect-based placement in the script)',
-	strpos((string)file_get_contents($rc_root . '/panel/assets/app.src.css'), '.gp-tip-box { position: fixed;') !== false && strpos((string)file_get_contents($rc_root . '/panel/views/layout.php'), 'getBoundingClientRect()') !== false);
+	preg_match('/\.gp-tip-box \{[^}]*position: fixed;/', (string)file_get_contents($rc_root . '/panel/assets/panel.src.css')) === 1 && strpos((string)file_get_contents($rc_root . '/panel/views/layout.php'), 'getBoundingClientRect()') !== false);
 
 
 t_section('Temporary blocks and allows (PR G): helpers, handler, quick actions, list expiry');
@@ -5714,7 +5743,7 @@ t_ok('ttl: out-of-range or junk is refused (0): 0 minutes, 43201, negative, text
 	&& gp_override_ttl_from_post(array('ttl_minutes' => '-5')) === 0 && gp_override_ttl_from_post(array('ttl_minutes' => 'abc')) === 0 && gp_override_ttl_from_post(array('ttl' => '59')) === 0 && gp_override_ttl_from_post(array('ttl' => '2592001')) === 0 && gp_override_ttl_from_post(array('ttl' => 'x')) === 0);
 t_ok('ttl: labels are whole units', gp_override_ttl_label(300) === '5 minutes' && gp_override_ttl_label(3600) === '1 hour' && gp_override_ttl_label(604800) === '7 days');
 $tb_exp = gp_override_expires_text(900, 1800000000);
-t_ok('expires: "in 15 minutes" and the absolute time in UTC; unknown when Redis gave no TTL', strpos($tb_exp, '15 minutes') !== false && strpos($tb_exp, gmdate('Y-m-d H:i', 1800000900) . ' UTC') !== false && gp_override_expires_text(null) === gp_t('unknown'));
+t_ok('expires: "15 minutes left" and the absolute time in UTC; unknown when Redis gave no TTL', strpos($tb_exp, '15 minutes') !== false && strpos($tb_exp, gmdate('Y-m-d H:i', 1800000900) . ' UTC') !== false && gp_override_expires_text(null) === gp_t('unknown'));
 $tb_form = gp_override_ttl_fields(3600) . gp_override_buttons();
 t_ok('form: eight presets plus a custom minutes box with a tooltip, and four buttons (allow, deny, challenge, captcha)',
 	substr_count($tb_form, '<option') === 8 && strpos($tb_form, 'name="ttl_minutes"') !== false && strpos($tb_form, 'tip-') !== false && preg_match_all('/name="override" value="(allow|deny|challenge|captcha)"/', $tb_form) === 4);
@@ -5748,9 +5777,17 @@ t_ok('quick: the POST goes to the admin-only Overrides route; its message lands 
 $tb_src = file_get_contents($tb_root . '/panel/index.php');
 t_ok('quick: the handler maps a button to a kind and a time from a fixed table (never from the request), audits it, and returns to the page', strpos($tb_src, "\$specs = gp_quick_specs();") !== false && strpos($tb_src, "'via' => \$via") !== false && strpos($tb_src, 'gp_quick_back($_POST') !== false
 	&& gp_quick_specs()['deny:900'] === array('deny', 900, 'ovr_q_block15') && gp_quick_specs()['challenge:3600'][0] === 'challenge');
-t_ok('views: the Logs detail and the Identity page draw quick actions for the address and the device; the Temporary blocks page prefills from ?new= and shows the shared-address note',
-	strpos((file_get_contents($tb_root . '/panel/views/logs.php') . file_get_contents($tb_root . '/panel/views/logs_detail.php')), 'gp_quick_actions_html((string)($row[\'ip\']') !== false && strpos((file_get_contents($tb_root . '/panel/views/logs.php') . file_get_contents($tb_root . '/panel/views/logs_detail.php')), 'gp_quick_actions_html((string)($row[\'dev\']') !== false
-	&& strpos(file_get_contents($tb_root . '/panel/views/identity.php'), 'gp_quick_actions_html($identity') !== false && strpos(file_get_contents($tb_root . '/panel/views/overrides.php'), 'gp_override_shared_note($new_identity)') !== false);
+$tb_row = array('_s' => 7, 'rid' => 'r7', 'ts' => time(), 'ip' => '203.0.113.9', 'dev' => 'devabc99', 'act' => 'allow', 'ua' => 'x/1', 'p' => '/');
+$tb_dw = t_log_detail_html(array($tb_row), 'admin', array('list_url' => 'index.php?r=logs&act=403'));
+$tb_dw_op = t_log_detail_html(array($tb_row), 'operator');
+t_ok('views: the request panel and the Identity page draw quick actions for the address and the device (from=quick, a time, the way back to the row; admin only); the Temporary blocks page prefills from ?new= and shows the shared-address note',
+	strpos($tb_dw, 'method="post" action="index.php?r=overrides" data-logs="quick"') !== false && strpos($tb_dw, 'name="identity" value="203.0.113.9" checked') !== false
+	&& strpos($tb_dw, 'name="identity" value="devabc99"') !== false && strpos($tb_dw, 'name="from" value="quick"') !== false && strpos($tb_dw, 'name="csrf"') !== false
+	&& strpos($tb_dw, 'name="back" value="index.php?r=logs&amp;act=403#msg-log-7"') !== false && preg_match_all('/name="override" value="(deny|captcha|challenge|allow)"/', $tb_dw) === 4
+	&& strpos($tb_dw, '<option value="900">') !== false && strpos($tb_dw, 'new=203.0.113.9#override-add') !== false && strpos($tb_dw, 'new=devabc99#override-add') !== false
+	&& strpos($tb_dw_op, 'name="override"') === false && strpos($tb_dw_op, 'data-logs="custom"') === false
+	&& strpos(t_log_detail_html(array(array('ip' => '100.64.1.1') + $tb_row), 'admin'), 'data-shared-ip="cgnat"') !== false
+	&& strpos(file_get_contents($tb_root . '/panel/views/identity.php'), "require __DIR__ . '/act_form.php'") !== false && strpos(file_get_contents($tb_root . '/panel/views/traffic_drawer.php'), "require __DIR__ . '/act_form.php'") !== false && strpos(file_get_contents($tb_root . '/panel/views/overrides.php'), 'gp_override_shared_note($new_identity)') !== false);
 t_ok('menu and page: renamed "Temporary decisions" (route unchanged), with an intro that says it expires by itself and suits dynamic mobile addresses, the precedence and the challenge rule',
 	$tb_lang['nav_overrides'] === 'Temporary decisions' && $tb_lang['ovr_title'] === 'Temporary decisions' && strpos($tb_lang['ovr_intro'], 'expires by itself') !== false && strpos($tb_lang['ovr_intro'], 'mobile') !== false
 	&& strpos($tb_lang['ovr_precedence'], 'Allow beats everything') !== false && strpos($tb_lang['ovr_rule_chal'], 'browser check') !== false);
@@ -5996,8 +6033,9 @@ t_ok('view: the controls the spec asks for exist (window, interval 2/5/10/30/pau
 	&& substr_count($lv_view, 'data-live-show') >= 1 && strpos($lv_view, 'gp_live_classes()') !== false && strpos($lv_view, 'visibilitychange') !== false && strpos($lv_view, 'mouseenter') !== false);
 t_ok('view: the quick actions of PR G are drawn for admins in the drawer (address and device), posting to the Overrides route with from=quick and a way back to Live',
 	strpos($lv_view, "'from', 'quick'") !== false && strpos($lv_view, "'index.php?r=overrides'") !== false && strpos($lv_view, 'cfg.canQuick') !== false && gp_quick_back('index.php?r=live&mode=live&act=403')[0] === 'live');
-$lv_lay = file_get_contents($lv_root . '/panel/views/layout.php');
-t_ok('nav: Live is in the side menu (hidden from demo by the same ACL check)', strpos($lv_lay, "'live' => array('nav_live'") !== false && !empty($tb_lang) && $tb_lang['nav_live'] === 'Live traffic');
+t_ok('nav: Live is in the menu under Traffic (hidden from demo by the same ACL check)', isset(gp_nav_for('operator', 'logs')['traffic']['pages']['live']) && !isset(gp_nav_for('demo', 'dashboard')['traffic'])
+	&& strpos(t_shell('admin', 'live'), 'data-nav="traffic" aria-current="page"') !== false && strpos((string)file_get_contents(__DIR__ . '/../panel/views/live.php'), 'r=logs') !== false && strpos(t_traffic_html(array()), 'href="index.php?r=live" data-nav="live"') !== false
+	&& !empty($tb_lang) && $tb_lang['nav_live'] === 'Live traffic');
 $lv_tips = array(); foreach (array('live_mode', 'live_interval', 'live_keep', 'live_show', 'live_window', 'live_watch', 'live_export', 'live_last') as $k) { if (empty($tb_lang['tip_' . $k])) { $lv_tips[] = $k; } }
 t_ok('every new field has a ? tooltip text' . ($lv_tips ? ' (missing: ' . implode(',', $lv_tips) . ')' : ''), !$lv_tips);
 putenv($lv_prev === false ? 'GV_CONFIG' : 'GV_CONFIG=' . $lv_prev);
@@ -6007,9 +6045,9 @@ putenv($lv_prev === false ? 'GV_CONFIG' : 'GV_CONFIG=' . $lv_prev);
 t_section('Asset cache busting (fix/asset-cache-busting): one versioned URL helper, no bare asset reference, cache headers');
 $ab_root = dirname(__DIR__);
 $ab_ver = trim((string)file_get_contents($ab_root . '/VERSION'));
-$ab_url = gp_asset_url('app.css');
-t_ok('helper: assets/app.css?v=<VERSION>-<8 hex of the file contents>', (bool)preg_match('/^assets\/app\.css\?v=' . preg_quote($ab_ver, '/') . '-[0-9a-f]{8}$/', $ab_url) && substr($ab_url, -8) === substr(md5_file($ab_root . '/panel/assets/app.css'), 0, 8));
-t_ok('helper: the fonts are versioned too, and the same call twice gives the same URL (computed once per request)', (bool)preg_match('/^assets\/vazirmatn-regular\.woff2\?v=[0-9][0-9A-Za-z._-]*-[0-9a-f]{8}$/', gp_asset_url('vazirmatn-regular.woff2')) && gp_asset_url('app.css') === $ab_url);
+$ab_url = gp_asset_url('panel.css');
+t_ok('helper: assets/panel.css?v=<VERSION>-<8 hex of the file contents>', (bool)preg_match('/^assets\/panel\.css\?v=' . preg_quote($ab_ver, '/') . '-[0-9a-f]{8}$/', $ab_url) && substr($ab_url, -8) === substr(md5_file($ab_root . '/panel/assets/panel.css'), 0, 8));
+t_ok('helper: the fonts are versioned too, and the same call twice gives the same URL (computed once per request)', (bool)preg_match('/^assets\/vazirmatn-regular\.woff2\?v=[0-9][0-9A-Za-z._-]*-[0-9a-f]{8}$/', gp_asset_url('vazirmatn-regular.woff2')) && gp_asset_url('panel.css') === $ab_url);
 $ab_dir = sys_get_temp_dir() . '/gp-assets-' . bin2hex(random_bytes(4));
 mkdir($ab_dir, 0775, true);
 file_put_contents($ab_dir . '/x.css', 'a{color:red}');
@@ -6024,9 +6062,6 @@ file_put_contents($ab_dir . '/c.css', 'one');
 t_ok('helper: a missing file still gets the version (no hash, never a warning); once cached the URL stays for the request', preg_match('/^assets\/c\.css\?v=' . preg_quote($ab_ver, '/') . '$/', $ab_c1) === 1 && gp_asset_url('c.css', $ab_dir) === $ab_c1);
 @unlink($ab_dir . '/x.css'); @unlink($ab_dir . '/c.css'); @rmdir($ab_dir);
 t_ok('helper: only a bare file name is accepted (no path, no traversal, no query, no space)', gp_asset_url('../index.php') === 'assets/invalid' && gp_asset_url('a/b.css') === 'assets/invalid' && gp_asset_url('a.css?x=1') === 'assets/invalid' && gp_asset_url('') === 'assets/invalid' && gp_asset_url('a b.css') === 'assets/invalid');
-t_ok('helper: the one vendor folder (metis/) is accepted, nothing deeper or beside it', (bool)preg_match('/^assets\/metis\/metis\.css\?v=[0-9][0-9A-Za-z._-]*-[0-9a-f]{8}$/', gp_asset_url('metis/metis.css'))
-	&& gp_asset_url('metis/../index.php') === 'assets/invalid' && gp_asset_url('metis/a/b.css') === 'assets/invalid' && gp_asset_url('other/x.css') === 'assets/invalid' && gp_asset_url('metis/') === 'assets/invalid');
-// Every view uses it: no bare reference to an asset anywhere in the panel's PHP, templates or stylesheets.
 $ab_bad = array();
 foreach (array_merge(glob($ab_root . '/panel/*.php'), glob($ab_root . '/panel/views/*.php'), glob($ab_root . '/panel/*.tpl'), array($ab_root . '/prepend.php')) as $f) {
 	if (basename($f) === 'ui.php' || basename($f) === 'lang.php') { continue; }                  // the helper itself; the language file has no markup
@@ -6035,18 +6070,16 @@ foreach (array_merge(glob($ab_root . '/panel/*.php'), glob($ab_root . '/panel/vi
 }
 $ab_lay = (string)file_get_contents($ab_root . '/panel/views/layout.php');
 t_ok('no view, template or entry point names an asset any other way than gp_asset_url()' . ($ab_bad ? ' (found in: ' . implode(', ', $ab_bad) . ')' : ''), !$ab_bad);
-t_ok('layout: the stylesheet and BOTH font files go through gp_asset_url() and nothing is a bare URL', substr_count($ab_lay, "gp_asset_url('app.css')") === 1 && substr_count($ab_lay, "gp_asset_url('vazirmatn-regular.woff2')") === 1 && substr_count($ab_lay, "gp_asset_url('vazirmatn-bold.woff2')") === 1
-	&& strpos($ab_lay, 'href="assets/') === false && strpos($ab_lay, "url('assets/") === false);
-t_ok('stylesheets: app.src.css and the built app.css contain no url() at all (fonts moved to the layout, which can version them)', strpos((string)file_get_contents($ab_root . '/panel/assets/app.src.css'), 'url(') === false && strpos((string)file_get_contents($ab_root . '/panel/assets/app.css'), 'url(') === false
-	&& strpos((string)file_get_contents($ab_root . '/panel/assets/app.src.css'), '@font-face') === false);
-t_ok('every file in panel/assets/ and panel/assets/metis/ that the panel serves is referenced through the helper (css and woff2 files)', (function () use ($ab_root, $ab_lay) { foreach (glob($ab_root . '/panel/assets/*') as $f) { $n = basename($f); if (preg_match('/\.(woff2)$/', $n) && strpos($ab_lay, "gp_asset_url('" . $n . "')") === false) { return false; } }
-	foreach (glob($ab_root . '/panel/assets/metis/*') as $f) { $n = 'metis/' . basename($f); if (preg_match('/\.(woff2|css)$/', $n) && strpos($ab_lay, "gp_asset_url('" . $n . "')") === false) { return false; } }
-	return strpos($ab_lay, "gp_asset_url('app.css')") !== false && count(glob($ab_root . '/panel/assets/metis/*.{css,woff2}', GLOB_BRACE)) === 3; })());
-// A rendered page: the head carries the versioned URLs (the real layout over the login view).
+t_ok('layout: the stylesheet and the four font files go through gp_asset_url() and nothing is a bare URL', substr_count($ab_lay, "gp_asset_url('panel.css')") === 1 && substr_count($ab_lay, "gp_asset_url('vazirmatn-regular.woff2')") === 1 && substr_count($ab_lay, "gp_asset_url('vazirmatn-bold.woff2')") === 1
+	&& substr_count($ab_lay, "gp_asset_url('outfit-latin.woff2')") === 1 && substr_count($ab_lay, "gp_asset_url('outfit-latin-ext.woff2')") === 1 && strpos($ab_lay, 'href="assets/') === false && strpos($ab_lay, "url('assets/") === false);
+t_ok('stylesheets: panel.src.css and the built panel.css contain no url() at all (fonts are declared in the layout, which can version them)', strpos((string)file_get_contents($ab_root . '/panel/assets/panel.src.css'), 'url(') === false && strpos((string)file_get_contents($ab_root . '/panel/assets/panel.css'), 'url(') === false
+	&& strpos((string)file_get_contents($ab_root . '/panel/assets/panel.src.css'), '@font-face') === false);
+t_ok('every woff2 file in panel/assets/ is referenced through the helper, and no folder is left under panel/assets/', (function () use ($ab_root, $ab_lay) { foreach (glob($ab_root . '/panel/assets/*') as $f) { $n = basename($f); if (preg_match('/\.(woff2)$/', $n) && strpos($ab_lay, "gp_asset_url('" . $n . "')") === false) { return false; } }
+	return glob($ab_root . '/panel/assets/*', GLOB_ONLYDIR) === array() && gp_asset_url('metis/metis.css') === 'assets/invalid'; })());
 $ab_html = (function () use ($model) { ob_start(); $user = ''; $role = ''; $route = 'login'; $flash = array(); $view_file = __DIR__ . '/../panel/views/login.php'; $error = ''; $locked = false; require __DIR__ . '/../panel/views/layout.php'; return ob_get_clean(); })();
-t_ok('rendered head: both stylesheet links (the Metis vendor file, then app.css) and the four @font-face urls (Inter, Vazirmatn regular and bold, the icon font) are the versioned ones',
-	strpos($ab_html, 'href="' . gp_e(gp_asset_url('app.css')) . '"') !== false && ($ab_m1 = strpos($ab_html, 'href="' . gp_e(gp_asset_url('metis/metis.css')) . '"')) !== false && $ab_m1 < strpos($ab_html, 'href="' . gp_e(gp_asset_url('app.css')) . '"')
-	&& substr_count($ab_html, 'woff2?v=') === 4 && substr_count($ab_html, "url('assets/metis/") === 2 && !preg_match('/(?:href|src)="assets\/[^"?]*"/', $ab_html) && !preg_match("/url\('assets\/[^?']*'\)/", $ab_html));
+t_ok('rendered head: the one stylesheet (panel.css) and the four @font-face urls (Outfit twice, Vazirmatn regular and bold) are the versioned ones',
+	substr_count($ab_html, '<link rel="stylesheet"') - substr_count($ab_html, ' data-flags>') === 1 && strpos($ab_html, 'href="' . gp_e(gp_asset_url('panel.css')) . '"') !== false && substr_count($ab_html, 'woff2?v=') === 4
+	&& strpos($ab_html, 'metis') === false && !preg_match('/(?:href|src)="assets\/[^"?]*"/', $ab_html) && !preg_match("/url\('assets\/[^?']*'\)/", $ab_html));
 // The guard's own pages load no static asset (there is nothing to version).
 $ab_guard_bad = array();
 foreach (array('challenge.php', 'captcha.php') as $gf) { $gs = (string)file_get_contents($ab_root . '/guard/' . $gf); if (preg_match('/<link\b|<script[^>]+\bsrc\s*=|@import|url\(\s*[\'"]?(?!data:)[^)\'"]/i', $gs)) { $ab_guard_bad[] = $gf; } }
@@ -6061,9 +6094,9 @@ $ab_ht = (string)@file_get_contents($ab_root . '/panel/assets/.htaccess');
 t_ok('panel/assets/.htaccess: a VERSIONED request is cached for a year and immutable, an unversioned one must revalidate, driven by the ?v= query string (an environment flag set in a rewrite rule), and only css / woff2 are served',
 	strpos($ab_ht, 'public, max-age=31536000, immutable') !== false && preg_match('/Header set Cache-Control "public, max-age=31536000, immutable" env=GP_ASSET_V/', $ab_ht) === 1 && strpos($ab_ht, 'Header set Cache-Control "no-cache" env=!GP_ASSET_V') !== false
 	&& strpos($ab_ht, 'RewriteCond %{QUERY_STRING} (^|&)v=') !== false && strpos($ab_ht, 'E=GP_ASSET_V:1') !== false && strpos($ab_ht, 'RewriteRule ^ - [F,L]') !== false);
-t_ok('panel/.htaccess and panel/assets/.htaccess serve the css / woff2 files of assets/ and of assets/metis/ only (no deeper path, no licence text)',
-	strpos((string)file_get_contents($ab_root . '/panel/.htaccess'), 'RewriteRule ^(|index\\.php|recover\\.php|assets/(metis/)?[A-Za-z0-9._-]+\\.(css|woff2))$ - [L]') !== false
-	&& substr_count($ab_ht, 'RewriteRule ^(metis/)?[A-Za-z0-9._-]+\\.(css|woff2)$ - [') === 2 && !is_dir($ab_root . '/panel/assets/metis/fonts') && glob($ab_root . '/panel/assets/metis/*', GLOB_ONLYDIR) === array());
+t_ok('panel/.htaccess and panel/assets/.htaccess serve the css / woff2 files directly in assets/ only (no folder, no licence text)',
+	strpos((string)file_get_contents($ab_root . '/panel/.htaccess'), 'RewriteRule ^(|index\\.php|recover\\.php|assets/[A-Za-z0-9._-]+\\.(css|woff2))$ - [L]') !== false
+	&& substr_count($ab_ht, 'RewriteRule ^[A-Za-z0-9._-]+\\.(css|woff2)$ - [') === 2);
 t_ok('panel/assets/.htaccess ships with an update (the updater allows .htaccess in the panel tree) and is inside the permission scan\'s set', in_array('.htaccess', gp_upd_names(), true) && in_array('panel', gp_upd_tree(), true) && !in_array('panel', gp_perm_skip(), true));
 t_ok('docs: the nginx equivalent, the one-time Ctrl+Shift+R after the first update, and the LSCache note are written down',
 	strpos((string)file_get_contents($ab_root . '/README.md'), 'map $arg_v $gp_asset_cache') !== false && strpos((string)file_get_contents($ab_root . '/docs/10-UPGRADE-NOTES.md'), 'Ctrl+Shift+R') !== false && strpos((string)file_get_contents($ab_root . '/docs/09-ADMIN-PANEL.md'), 'X-LiteSpeed-Cache-Control') !== false);
@@ -6130,7 +6163,7 @@ t_ok('LOG-19: one definition of a user name (creation 3-32, a name already store
 
 // VIS-1
 t_ok('VIS-1: the class gp-dchart-partial that the chart emits has a CSS rule in the source and in the compiled file',
-	strpos(file_get_contents(__DIR__ . '/../panel/assets/app.src.css'), '.gp-dchart-partial') !== false && strpos(file_get_contents(__DIR__ . '/../panel/assets/app.css'), '.gp-dchart-partial{fill-opacity:.45}') !== false);
+	strpos(file_get_contents(__DIR__ . '/../panel/assets/panel.src.css'), '.gp-dchart-partial') !== false && strpos(file_get_contents(__DIR__ . '/../panel/assets/panel.css'), '.gp-dchart-partial{fill-opacity:.45}') !== false);
 
 // SEC-2: where the panel keeps its files, and the exposure probe
 $env_keep = array();
@@ -6333,7 +6366,7 @@ t_ok('flags: gp_flag_html = the flag (decorative) + the code as text, the countr
 			&& strpos($none, '&mdash;') !== false && strpos($zz, 'gp-flag-zz') === false && strpos($zz, '>ZZ<') !== false && strpos($bad, '<script>') === false && gp_country_name('us') === 'United States' && gp_country_name('1') === ''; })());
 t_ok('flags: one versioned stylesheet (flags.css?v=<version>-<hash>) that only a page with a flag loads; no emoji flag anywhere; the views call gp_flag_html',
 	preg_match('/^assets\/flags\.css\?v=[0-9][0-9A-Za-z._-]*-[0-9a-f]{8}$/', gp_flags_css_url()) === 1 && strpos(file_get_contents(__DIR__ . '/../panel/views/layout.php'), 'link rel="stylesheet" href="<?= gp_e(gp_flags_css_url()) ?>"') !== false
-	&& !preg_match('/\x{1F1E6}-\x{1F1FF}/u', file_get_contents(__DIR__ . '/../panel/flags.php')) && strpos(file_get_contents(__DIR__ . '/../panel/views/logs_rows.php'), 'gp_flag_html') !== false
+	&& !preg_match('/\x{1F1E6}-\x{1F1FF}/u', file_get_contents(__DIR__ . '/../panel/flags.php')) && strpos(file_get_contents(__DIR__ . '/../panel/views/traffic_rows.php'), 'gp_flag_html') !== false
 	&& strpos(file_get_contents(__DIR__ . '/../panel/views/dashboard.php'), 'gp_flag_html') !== false && strpos(file_get_contents(__DIR__ . '/../panel/views/geo.php'), 'gp_flag_html') !== false
 	&& strpos(file_get_contents(__DIR__ . '/../panel/views/identity.php'), 'gp_flag_html') !== false && strpos(file_get_contents(__DIR__ . '/../panel/views/live.php'), 'ccNode') !== false);
 t_ok('the updater accepts the files of this release: no extension outside gp_upd_exts() in panel/assets (the previous release judges the ZIP)',
@@ -6437,9 +6470,12 @@ t_ok('log storage: the card names how many closed days wait for compression, the
 	$adm2 = gp_label_actions_html('203.0.113.77', 'index.php?r=logs', 'admin');
 	t_ok('labelling: with a label the current one is shown, the other button and "Remove label" are offered, the button for the same label is not', strpos($adm2, 'labelled: bot') !== false && strpos($adm2, '>Label as human<') !== false && strpos($adm2, '>Label as bot<') === false && strpos($adm2, 'value="clear"') !== false);
 	t_ok('labelling: Live (the poll carries the labels of the identities it lists, the drawer has the buttons for the address and the device), Logs (the request details) and Identity use it',
-		(function () { $l = file_get_contents(__DIR__ . '/../panel/views/live.php'); $g = (file_get_contents(__DIR__ . '/../panel/views/logs.php') . file_get_contents(__DIR__ . '/../panel/views/logs_detail.php')); $i = file_get_contents(__DIR__ . '/../panel/views/identity.php'); $lv = file_get_contents(__DIR__ . '/../panel/live.php');
+		(function () { $l = file_get_contents(__DIR__ . '/../panel/views/live.php'); $row = array('_s' => 3, 'rid' => 'r3', 'ts' => time(), 'ip' => '203.0.113.88', 'dev' => 'devlbl8888', 'act' => 'allow', 'ua' => 'x', 'p' => '/');
+			$g = t_log_detail_html(array($row), 'admin'); $go = t_log_detail_html(array($row), 'operator'); $i = file_get_contents(__DIR__ . '/../panel/views/identity.php'); $lv = file_get_contents(__DIR__ . '/../panel/live.php');
 			return strpos($l, 'labelForm(r.ip') !== false && strpos($l, 'labelForm(r.dev') !== false && strpos($l, "canLabel' => gp_acl_allows") !== false && strpos($lv, "'labels' => \$labels") !== false
-				&& substr_count($g, 'gp_label_actions_html') >= 2 && strpos($i, 'gp_label_actions_html($identity') !== false; })());
+				&& strpos($g, 'data-label-form="203.0.113.88"') !== false && strpos($g, 'data-label-form="devlbl8888"') !== false && substr_count($g, 'action="index.php?r=identity"') === 2
+				&& substr_count($g, 'name="label" value="bot"') === 2 && substr_count($g, 'name="label" value="human"') === 2 && strpos($go, 'data-label-form') === false
+				&& strpos($i, 'gp_label_actions_html($identity') !== false; })());
 	t_ok('labelling: the file is the one the analyzer reads (config ground_truth_path default analyzer/ground-truth.txt), there is no second store', (function () { putenv('GV_GROUND_TRUTH'); $p = gp_gt_path(); return substr($p, -strlen('/analyzer/ground-truth.txt')) === '/analyzer/ground-truth.txt'; })());
 	putenv('GV_GROUND_TRUTH=' . $gt);
 	// the cap
@@ -6507,8 +6543,10 @@ t_ok('log_skip_params is in Settings -> Log storage with label, help and tooltip
 				&& gp_ua_actions_html('x/1', 'operator') === '' && gp_ua_actions_html('x/1', 'demo') === '' && gp_ua_actions_html('x/1', '') === '' && gp_ua_actions_html('', 'admin') === '' && gp_ua_actions_html('  ', 'admin') === ''
 				&& gp_acl_required('rules', 'POST') === 'admin' && gp_acl_required('rules', 'GET') === 'operator'; })());
 	t_ok('UA actions: Live (the drawer), Logs (the request details) and Identity draw them, and the rules form carries ua_token and the preview',
-		(function () { $l = file_get_contents(__DIR__ . '/../panel/views/live.php'); $g = (file_get_contents(__DIR__ . '/../panel/views/logs.php') . file_get_contents(__DIR__ . '/../panel/views/logs_detail.php')); $i = file_get_contents(__DIR__ . '/../panel/views/identity.php'); $r = file_get_contents(__DIR__ . '/../panel/views/rules.php'); $x = file_get_contents(__DIR__ . '/../panel/index.php');
-			return strpos($l, "cfg.canUa && r.ua") !== false && strpos($l, "uaft=") !== false && strpos($g, 'gp_ua_actions_html') !== false && strpos($i, 'gp_ua_actions_html') !== false && strpos($r, 'name="ua_token"') !== false && strpos($r, 'data-ua="preview"') !== false
+		(function () { $l = file_get_contents(__DIR__ . '/../panel/views/live.php'); $row = array('_s' => 4, 'rid' => 'r4', 'ts' => time(), 'ip' => '203.0.113.4', 'act' => 'allow', 'ua' => 'ItechoPriceUpdater/1.0', 'p' => '/');
+			$g = t_log_detail_html(array($row), 'admin'); $i = file_get_contents(__DIR__ . '/../panel/views/identity.php'); $r = file_get_contents(__DIR__ . '/../panel/views/rules.php'); $x = file_get_contents(__DIR__ . '/../panel/index.php');
+			return strpos($l, "cfg.canUa && r.ua") !== false && strpos($l, "uaft=") !== false && strpos($g, 'data-ua-actions') !== false && strpos($g, 'data-ua-action="block" href="index.php?r=rules&amp;new=1&amp;uaft=ItechoPriceUpdater%2F1.0&amp;uact=block"') !== false
+				&& strpos($g, 'data-ua-action="challenge"') !== false && strpos(t_log_detail_html(array($row), 'operator'), 'data-ua-action') === false && strpos($i, 'gp_ua_actions_html') !== false && strpos($r, 'name="ua_token"') !== false && strpos($r, 'data-ua="preview"') !== false
 				&& strpos($x, "gp_rule_from_ua_token(") !== false && strpos($x, 'gp_ua_preview(') !== false; })());
 
 	// the preview: 24 h and 7 d, the five most frequent distinct User-Agents, from a real directory of day files (plain and compressed)
@@ -6732,16 +6770,16 @@ t_section('2026.12.19: the bot model\'s time-forward, recall and what-if gates (
 			strpos($cand_h, 'data-clf-eligible="0"') === 0 && substr_count($h, 'data-clf-gate="test_recall"') === 2
 			&& array_map(function ($n) use ($state_of, $cand_h) { return $state_of($cand_h, $n); }, $new) === array('no_data', 'fail', 'fail', 'fail', 'fail')
 			&& $state_of($cand_h, 'test_precision') === 'ok' && $state_of($cand_h, 'label_sources') === 'ok'
-			&& strpos($cand_h, '<td class="gp-mono">&gt;= 0.98, on &gt;= 20 bot and &gt;= 200 human identities</td>') !== false);
+			&& strpos($cand_h, '<td class="gp-mono" data-l="Needs">&gt;= 0.98, on &gt;= 20 bot and &gt;= 200 human identities</td>') !== false);
 		t_ok('...time-forward precision shows its value, what it was measured on and the result "not enough data" (a warning badge, not ok)',
 			preg_match('#data-clf-gate="time_forward_precision" data-gate-state="no_data"><td>Precision on the later identities \(time-forward\)</td><td><span class="gp-mono">0.3333</span>'
-				. '<div class="gp-help">only 8 bot / 888 human identities after 2026-12-19</div></td><td class="gp-mono">[^<]+</td><td><span class="gp-badge gp-badge-warn badge">not enough data</span>#', $cand_h) === 1);
+				. '<div class="gp-help">only 8 bot / 888 human identities after 2026-12-19</div></td><td class="gp-mono" data-l="Needs">[^<]+</td><td><span class="gp-badge gp-badge-warn">not enough data</span>#', $cand_h) === 1);
 		t_ok('...test recall 0.102 (5 of 49), humans made stricter 2 (82 decisions), and the what-if value row names both measures, each "fails"',
 			preg_match('#data-clf-gate="test_recall" data-gate-state="fail"><td>Recall on the test identities</td><td><span class="gp-mono">0.102</span><div class="gp-help">5 of 49 bot identities caught</div>#', $cand_h) === 1
 			&& preg_match('#data-clf-gate="replay_human_ids_stricter" data-gate-state="fail">.*?<span class="gp-mono">2</span><div class="gp-help">82 of 40,?000 human-labelled decisions stricter</div>#', $cand_h) === 1
 			&& strpos($cand_h, '0 bot-labelled decisions newly caught; 0 flagged identities nothing stops now') !== false
 			&& strpos($cand_h, 'What-if test: catches what the current protection misses (bot-labelled decisions newly caught, or flagged identities nothing stops now)') !== false
-			&& substr_count($cand_h, '<span class="gp-badge gp-badge-bad badge">fails</span>') === 4);
+			&& substr_count($cand_h, '<span class="gp-badge gp-badge-bad">fails</span>') === 4);
 		t_ok('...the what-if block counts the flagged identities nothing stops now', strpos($cand_h, 'data-clf-replay-unstopped="1"') !== false
 			&& strpos($cand_h, '0 flagged identities (not labelled human) that nothing stops now') !== false);
 		$clf_card = substr($h, strpos($h, 'id="model-clf"'));
@@ -6857,12 +6895,12 @@ t_section('PR O1: plain words, grouped menu, design tokens');
 	$L = require __DIR__ . '/../panel/lang.php';
 	// The glossary: the agreed label for each old one (the keys, routes and log fields are unchanged).
 	$want = array('nav_overrides' => 'Temporary decisions', 'nav_replay' => 'What-if test', 'nav_audit' => 'Change history', 'id_title' => 'Look up a visitor', 'nav_live' => 'Live traffic',
-		'nav_logs' => 'Request log', 'nav_models' => 'Bot-detection models', 'nav_jobs' => 'Health and tasks', 'nav_update' => 'Updates', 'nav_labels' => 'Your labels', 'nav_exempt' => 'Never-check list',
+		'nav_logs' => 'Request log', 'nav_models' => 'Bot-detection models', 'nav_jobs' => 'Health and jobs', 'nav_update' => 'Updates', 'nav_labels' => 'Your labels', 'nav_exempt' => 'Never-check list',
 		'rules_mode_monitor' => 'Test mode', 'rules_mode_enforce' => 'Active', 'logs_wa' => 'Would be stopped', 'dash_k_would' => 'Would be stopped', 'rules_act_challenge' => 'Browser check',
 		'dash_killswitch' => 'Pause all protection', 'dash_ready_title' => 'Ready to switch on?', 'logs_holdout' => 'Control group', 'fv_tok_o' => 'silent visitor ID (device id only)',
 		'lbl_challenge_pct' => 'Check only N % of visitors', 'id_reputation' => 'Past-behaviour score', 'id_ml' => 'Unusual-behaviour score', 'id_clf' => 'Bot-model score',
 		'mdl_src_truth' => 'your labels', 'ipl_tab_feeds' => 'Auto-updated lists', 'rsn_cat_degraded' => 'Quick pass (database busy)', 'aud_title' => 'Change history',
-		'dash_mode_monitor' => 'Test mode', 'dash_mode_partial' => 'Partly active', 'dash_mode_enforcing' => 'Active', 'lbl_exempt_paths' => 'Never-check list: paths', 'lbl_exempt_params' => 'Never-check list: query parameters',
+		'prot_test' => 'Test mode, nothing is stopped', 'prot_partial' => 'Protection is partly on', 'prot_on' => 'Protection is on', 'prot_paused' => 'Protection is paused', 'lbl_exempt_paths' => 'Never-check list: paths', 'lbl_exempt_params' => 'Never-check list: query parameters',
 		'job_n_verify' => 'Crawler check', 'job_n_snapshot' => 'Dashboard refresh', 'job_n_nightly' => 'Nightly learning', 'job_n_logrotate' => 'Log compression', 'job_n_train' => 'Weekly model training',
 		'job_n_train_clf' => 'Weekly bot-model training', 'job_n_geo' => 'GeoIP update', 'job_n_feeds' => 'List updates', 'job_n_report' => 'Weekly report');
 	$bad = array();
@@ -6880,56 +6918,59 @@ t_section('PR O1: plain words, grouped menu, design tokens');
 	t_ok('jobs: a known job shows its plain name and the technical name in grey (verify -> Crawler check), an unknown one its technical name only',
 		gp_job_name_html('verify') === 'Crawler check <span class="gp-tech">verify</span>' && gp_job_name_html('train-clf') === 'Weekly bot-model training <span class="gp-tech">train-clf</span>'
 		&& gp_job_name_html('<x>') === '<span class="gp-mono">&lt;x&gt;</span>');
-	// The menu: five groups, each page under its group, only what the role may open, the routes unchanged.
+	// The menu (2026.12.22): ten entries in two groups; an entry's other pages are sub-tabs on its pages. Only what the role may open; the
+	// routes are unchanged.
 	$lay = function ($role, $route) {
-		$view_file = tempnam(sys_get_temp_dir(), 'gpv'); file_put_contents($view_file, '<p>view</p>');
-		$user = 'tester'; $flash = array();
 		$errs = array(); set_error_handler(function ($no, $str) use (&$errs) { $errs[] = $str; return true; });
-		ob_start(); require __DIR__ . '/../panel/views/layout.php'; $h = ob_get_clean();
-		restore_error_handler(); @unlink($view_file);
+		$h = t_shell($role, $route);
+		restore_error_handler();
 		return array($h, $errs);
 	};
+	$side_of = function ($h) { $a = strpos($h, '<div class="g-side" id="gp-sidebar" role="complementary"'); return $a === false ? '' : substr($h, $a, strpos($h, '<div class="g-scrim"', $a) - $a); };
+	$tabs_of = function ($h) { return preg_match('~<nav class="g-subtabs" aria-label="[^"]*" data-shell="subtabs">.*?</nav>~s', $h, $m) ? $m[0] : ''; };
 	list($ha, $ea) = $lay('admin', 'dashboard');
-	// 2026.12.17 (Metis redo): the sidebar is the template's own structure, aside.admin-sidebar > .sidebar-content > nav.sidebar-nav > ul.nav.
-	$side = substr($ha, strpos($ha, '<aside class="admin-sidebar gp-sidenav"'), strpos($ha, '</aside>') - strpos($ha, '<aside class="admin-sidebar gp-sidenav"'));
-	t_ok('menu: the side menu is the Metis sidebar (aside.admin-sidebar#gp-sidebar > .sidebar-content > nav.sidebar-nav, Bootstrap nav links)', strpos($ha, '<aside class="admin-sidebar gp-sidenav" id="gp-sidebar">') !== false
-		&& strpos($side, '<div class="sidebar-content">') !== false && strpos($side, '<nav class="sidebar-nav" aria-label="') !== false
-		&& substr_count($side, '<li class="nav-item"><a class="nav-link gp-nav-item') === 20 && substr_count($side, ' active gp-nav-active"') === 1);
-	preg_match_all('/data-nav="([a-z_]+)"/', $side, $mk); preg_match_all('/class="gp-nav-heading[^"]*"[^>]*>([^<]+)</', $side, $mg);
-	// 2026.11.50 (Round 8 P1, ui-audit NAV-7, decision D6): seven groups; GeoIP under Protection, Settings and People of their own.
-	t_ok('menu (admin): seven groups in order (Overview, Traffic, Protection, Learning, Settings, System, People) with the pages in the agreed order, no warning', !$ea
-		&& $mg[1] === array('Overview', 'Traffic', 'Protection', 'Learning', 'Settings', 'System', 'People')
-		&& $mk[1] === array('dashboard', 'live', 'logs', 'identity', 'rules', 'iplists', 'overrides', 'exempt', 'geo', 'models', 'replay', 'labels', 'settings', 'config_file', 'jobs', 'update', 'audit', 'export', 'users', 'account'));
-	preg_match_all('/<i class="bi (bi-[a-z0-9-]+) gp-nav-icon" aria-hidden="true"><\/i>/', $side, $mi);
-	// 2026.12.16: twenty items with Export (System, after Change history).
-	t_ok('menu: every item has its own icon (NAV-10)', count($mi[1]) === 20 && count(array_unique($mi[1])) === 20, implode(' ', $mi[1]));
-	t_ok('menu: Config file is indented under Settings', strpos($side, 'nav-link gp-nav-item gp-nav-sub" href="index.php?r=config_file"') !== false);
+	$side = $side_of($ha);
+	t_ok('menu: the side menu is div#gp-sidebar > nav > grouped lists of links', $side !== '' && strpos($side, '<nav aria-label="') !== false
+		&& substr_count($side, '<li><a class="g-nav"') === 10 && substr_count($side, ' aria-current="page"') === 1);
+	preg_match_all('/data-nav="([a-z_]+)"/', $side, $mk); preg_match_all('/<h6 class="g-h6"[^>]*>([^<]+)</', $side, $mg);
+	$pages = array(); foreach (gp_nav_for('admin', '') as $e) { $pages = array_merge($pages, array_keys($e['pages'])); }
+	t_ok('menu (admin): two groups in order with the ten entries in the agreed order, and every page of the panel reachable under one of them, no warning', !$ea
+		&& $mg[1] === array(gp_t('nav_g_protect'), gp_t('nav_g_manage'))
+		&& $mk[1] === array('overview', 'cases', 'traffic', 'rules', 'iplists', 'decisions', 'learning', 'health', 'settings', 'users')
+		&& $pages === array('dashboard', 'cases', 'logs', 'live', 'identity', 'rules', 'iplists', 'overrides', 'models', 'replay', 'labels', 'jobs', 'geo', 'update', 'audit', 'export', 'settings', 'config_file', 'exempt', 'users', 'account'));
+	preg_match_all('~<li><a class="g-nav"[^>]*>(<svg class="g-i[^"]*"[^>]*>.*?</svg>)~s', $side, $mi);
+	t_ok('menu: every item has its own icon (NAV-10)', count($mi[1]) === 10 && count(array_unique($mi[1])) === 10);
+	list($hs, $es) = $lay('admin', 'config_file');
+	$p_src = function ($f) { return (string)file_get_contents(__DIR__ . '/../panel/views/' . $f . '.php'); };
+	t_ok('menu: the config file is reached from the Settings page and leads back (no strip on those pages)', strpos($p_src('settings'), 'href="index.php?r=config_file"') !== false
+		&& strpos($p_src('config_file'), 'href="index.php?r=settings"') !== false && $tabs_of($hs) === '' && strpos($side, 'r=config_file') === false);
 	t_ok('menu: every group is a labelled group (role=group, aria-labelledby its heading), the current page is aria-current, routes are unchanged',
-		substr_count($side, 'role="group" aria-labelledby="gp-ng-') === 7 && strpos($side, 'href="index.php?r=dashboard" data-nav="dashboard" aria-current="page"') !== false
-		&& strpos($side, 'href="index.php?r=overrides"') !== false && strpos($side, 'href="index.php?r=replay"') !== false && strpos($side, 'href="index.php?r=audit"') !== false);
-	t_ok('menu: "Never-check list" opens the Settings tab with the exemptions (index.php?r=settings#set-paths); "Your labels" is its own page (?r=labels)',
-		strpos($side, 'href="index.php?r=settings#set-paths" data-nav="exempt"') !== false && strpos($side, 'href="index.php?r=labels" data-nav="labels"') !== false);
-	// 2026.12.17 (Metis redo): the Metis header replaces the old top bar and the phone bottom bar with its "More" sheet. On a phone the same
-	// sidebar opens off-canvas from the hamburger; the user menu holds My account and Sign out.
-	t_ok('header (Metis): the hamburger toggles the sidebar, the breadcrumb names the group and the page, the theme menu, the user menu with My account and Sign out (a POST with the CSRF token); no phone bottom bar and no "More" sheet',
-		strpos($ha, '<button class="hamburger-menu" type="button" data-gp-sidebar-toggle aria-controls="gp-sidebar" aria-expanded="false"') !== false
-		&& preg_match('~<ol class="breadcrumb mb-0" data-header-crumb>\s*<li class="breadcrumb-item">Overview</li>\s*<li class="breadcrumb-item active">Dashboard</li>\s*</ol>~', $ha) === 1
-		&& strpos($ha, '<details class="dropdown gp-theme" data-gp-dropdown>') !== false && substr_count($ha, 'data-theme-set=') === 3
-		&& strpos($ha, '<details class="dropdown gp-usermenu" data-gp-dropdown>') !== false && strpos($ha, 'class="dropdown-item" href="index.php?r=account"') !== false
-		&& preg_match('~<form method="post" action="index.php\?r=logout" class="gp-logout-form">\s*<input type="hidden" name="csrf" value="[^"]*">\s*<button type="submit" class="dropdown-item gp-logout">~', $ha) === 1
-		&& strpos($ha, 'gp-bottom') === false && strpos($ha, 'gp-more-sheet') === false && strpos($ha, 'data-bar-item') === false && strpos($ha, 'data-more-item') === false);
+		substr_count($side, 'role="group" aria-labelledby="gp-ng-') === 2 && strpos($side, 'href="index.php?r=dashboard" data-nav="overview" aria-current="page"') !== false
+		&& strpos($side, 'href="index.php?r=overrides"') !== false && strpos($tabs_of($lay('admin', 'models')[0]), 'href="index.php?r=replay"') !== false && strpos($tabs_of($lay('admin', 'jobs')[0]), 'href="index.php?r=audit"') !== false);
+	t_ok('menu: the never-check list is on the IP lists page (linked from its head) and its settings stay a Settings section; "Your labels" is its own page (?r=labels)',
+		strpos($p_src('iplists'), 'href="#ipl-never"') !== false && strpos($p_src('iplists_never'), 'id="ipl-never') !== false && strpos($p_src('settings'), "'paths'    => array('set_group_paths'") !== false
+		&& strpos($tabs_of($lay('admin', 'models')[0]), 'href="index.php?r=labels" data-nav="labels"') !== false);
+	t_ok('header: the menu button names the sidebar it toggles, the theme menu (three choices), the user menu with My account and Sign out (a POST with the CSRF token), a bottom bar of four entries for a phone',
+		strpos($ha, '<button class="g-ib" type="button" data-gp-sidebar-toggle aria-controls="gp-sidebar" aria-expanded="false"') !== false
+		&& strpos($ha, '<details class="g-drop gp-theme" data-gp-dropdown>') !== false && substr_count($ha, 'data-theme-set=') === 3
+		&& strpos($ha, '<details class="g-drop gp-usermenu" data-gp-dropdown>') !== false && preg_match('~<a href="index.php\?r=account">~', $ha) === 1
+		&& preg_match('~<form method="post" action="index.php\?r=logout" class="gp-logout-form" data-allow>\s*<input type="hidden" name="csrf" value="[^"]*">\s*<button type="submit" class="gp-logout">~', $ha) === 1
+		&& preg_match('~<nav class="g-bnav"[^>]*data-shell="bottom">(.*?)</nav>~s', $ha, $mb) === 1 && substr_count($mb[1], '<a href=') === 4);
 	t_ok('layout: the first focusable element is the "Skip to content" link to <main id="main" tabindex="-1"> (RA-7)',
-		preg_match('/<body[^>]*>\s*<a class="gp-skip skip-link" href="#main">Skip to content<\/a>/', $ha) === 1 && strpos($ha, '<main class="gp-main admin-main" id="main" tabindex="-1">') !== false);
+		preg_match('/<body[^>]*>\s*<a class="g-skip gp-skip skip-link" href="#main">Skip to content<\/a>/', $ha) === 1 && strpos($ha, '<main class="g-main gp-main" id="main" tabindex="-1">') !== false);
 	list($ho, $eo) = $lay('operator', 'labels');
-	t_ok('menu (Monitoring operator): the same groups, without Updates, Users, Config file and Export; Your labels and the Never-check list are there', !$eo && strpos($ho, 'data-nav="update"') === false && strpos($ho, 'data-nav="users"') === false && strpos($ho, 'data-nav="export"') === false
-		&& strpos($ho, 'data-nav="config_file"') === false && strpos($ho, 'data-nav="labels" aria-current="page"') !== false && strpos($ho, 'data-nav="exempt"') !== false && substr_count($ho, 'class="gp-nav-heading ') === 7);
+	$ho_all = t_shell_all('operator');
+	t_ok('menu (Monitoring operator): the same groups, without Updates, Users, Config file and Export; Your labels is there', !$eo && strpos($ho_all, 'data-nav="update"') === false
+		&& strpos($ho_all, 'data-nav="export"') === false && strpos($ho_all, 'data-nav="config_file"') === false && strpos($ho_all, 'r=users') === false && strpos($tabs_of($ho), 'data-nav="labels" aria-current="page"') !== false
+		&& substr_count($side_of($ho), '<h6 class="g-h6"') === 2);
 	list($hd, $ed) = $lay('demo', 'dashboard');
 	preg_match_all('/data-nav="([a-z_]+)"/', $hd, $md);
-	t_ok('menu (Demo): only Dashboard and My account, under Overview and People (an empty group is left out)', !$ed && $md[1] === array('dashboard', 'account') && substr_count($hd, 'class="gp-nav-heading ') === 2);
-	list($hs, $es) = $lay('admin', 'config_file');
-	t_ok('NAV-8 (Metis): on a page under another one (Config file) the header breadcrumb names its group and the page, and the menu marks it',
-		!$es && preg_match('~<ol class="breadcrumb mb-0" data-header-crumb>\s*<li class="breadcrumb-item">Settings</li>\s*<li class="breadcrumb-item active">Config file</li>~', $hs) === 1
-		&& strpos($hs, 'href="index.php?r=config_file" data-nav="config_file" aria-current="page"') !== false);
+	t_ok('menu (Demo): only the Overview and My account (an entry or page it may not open is left out)', !$ed && $md[1] === array('overview', 'users') && substr_count($hd, '<h6 class="g-h6"') === 2
+		&& strpos($hd, '<span>' . gp_e(gp_t('nav_account')) . '</span>') !== false && strpos($hd, 'data-shell="protection"') === false);
+	$hg = $lay('admin', 'geo')[0];
+	t_ok('NAV-8: on a page under another one the sidebar marks its entry, and the strip (where the group has one) marks the page',
+		!$es && strpos($side_of($hs), 'href="index.php?r=settings" data-nav="settings" aria-current="page"') !== false
+		&& strpos($side_of($hg), 'data-nav="health" aria-current="page"') !== false && strpos($tabs_of($hg), 'href="index.php?r=geo" data-nav="geo" aria-current="page"') !== false);
 	// Your labels: the list, newest first, with who / when the panel wrote it; Remove only for the administrator.
 	$gt = sys_get_temp_dir() . '/gp-gt-o1-' . getmypid() . '.txt';
 	file_put_contents($gt, "# hand-written\n203.0.113.7,1\n# panel: 2026-12-01 10:00 UTC admin\ndevABCDEF12,0\n# panel: 2026-12-02 11:00 UTC admin\n198.51.100.4,1\nbad line\n");
@@ -6952,27 +6993,29 @@ t_section('PR O1: plain words, grouped menu, design tokens');
 		gp_acl_allows('operator', 'labels', 'GET') && !gp_acl_allows('operator', 'labels', 'POST') && gp_acl_allows('admin', 'labels', 'POST') && !gp_acl_allows('demo', 'labels', 'GET')
 		&& strpos(file_get_contents(__DIR__ . '/../panel/index.php'), "gp_gt_handle_post(array('label' => 'clear'") !== false);
 	putenv($gt_prev === false ? 'GV_GROUND_TRUTH' : 'GV_GROUND_TRUTH=' . $gt_prev); gp_gt_read(true); @unlink($gt);
-	// Mode pills: Test mode amber, Active green (rules, IP lists, the dashboard strip).
-	$rv = file_get_contents(__DIR__ . '/../panel/views/rules.php') . file_get_contents(__DIR__ . '/../panel/views/iplists.php');
-	t_ok('pills: Test mode is amber (warn) and Active green (on) on the Rules and IP lists pages', substr_count($rv, "\$r['mode'] === 'enforce' ? 'gp-badge-on' : 'gp-badge-warn'") === 2);
-	// Design tokens: the agreed values (light: the Metis zinc / blue palette, kept AA), the new tokens in the dark copy, no web font from outside.
-	$css = (string)file_get_contents(__DIR__ . '/../panel/assets/app.src.css');
-	$lpos = strpos($css, ':root, [data-bs-theme="light"] {');
-	$light = $lpos === false ? '' : substr($css, $lpos, strpos($css, '}', $lpos) - $lpos);
-	$tok = array('page' => '250 250 250', 'surface' => '255 255 255', 'line' => '228 228 231', 'ink' => '24 24 27', 'muted' => '82 82 91', 'accent' => '29 78 216', 'accent-tint' => '239 246 255',
-		'warn-fg' => '180 83 9', 'warn-bg' => '255 251 235', 'bad-fg' => '185 28 28', 'bad-bg' => '254 242 242', 'chart-people' => '37 99 235', 'chart-bot-pass' => '242 153 74', 'chart-bot-stop' => '143 29 58', 'chart-compare' => '138 147 160');
-	$miss = array(); foreach ($tok as $k => $v) { if (strpos($light, '--gp-' . $k . ': ' . $v . ';') === false) { $miss[] = $k; } }
-	t_ok('tokens: the agreed light values (ground, cards, border, text, muted, accent and tint, warning, danger, the four chart colours)' . ($miss ? ' (' . implode(',', $miss) . ')' : ''), $light !== '' && !$miss);
-	t_ok('tokens: radii 6 / 8 px (the Metis control and card radii) and the spacing scale 4-32 are tokens; the dark copy defines the new tokens', strpos($light, '--gp-radius-control: 6px;') !== false && strpos($light, '--gp-radius-card: 8px;') !== false
-		&& strpos($light, '--gp-space-7: 32px;') !== false && substr_count($css, '--gp-accent-tint:') === 2 && substr_count($css, '--gp-chart-compare:') === 2);
-	// Fonts: Inter (Latin, as the template) and Vazirmatn (Arabic script only, by unicode-range) are self-hosted; the stacks put
-	// Vazirmatn first so Persian text in a path or a User-Agent gets it while every Latin character still gets Inter.
+	// The On / Test / Off switch, green / purple, on the Rules table (2026.12.22) and the IP lists table (2026.12.23).
+	$rv = file_get_contents(__DIR__ . '/../panel/views/iplists.php');
+	$rvc = file_get_contents(__DIR__ . '/../panel/assets/panel.src.css');
+	t_ok('pills: the IP lists and Rules switches show On green and Test purple; read-only rows use the same colours', strpos($rv, 'class="g-state" data-state') !== false && strpos($rv, "\$chip === 'on' ? 'g-ok' : (\$chip === 'test' ? 'g-pur' : '')") !== false
+		&& strpos($rvc, '.g-new .g-state .g-st-on[aria-pressed="true"] { background: #067647; color: #fff; }') !== false
+		&& strpos($rvc, '.g-new .g-state .g-st-test[aria-pressed="true"] { background: #6938ef; color: #fff; }') !== false);
+	// Design tokens: the colours of the approved look, light and dark, no web font from outside.
+	$css = (string)file_get_contents(__DIR__ . '/../panel/assets/panel.src.css');
+	$tk = array(':root' => '--ui-bg: #f9fafb; --ui-card: #fff; --ui-line: #e5e7eb; --ui-line2: #f3f4f6; | --ui-t1: #1f2937; --ui-t2: #4b5563; --ui-t3: #5b6473; | --ui-ok: #067647; --ui-ok-s: #ecfdf3; --ui-warn: #b54708; --ui-warn-s: #fffaeb; | --ui-bad: #b42318; --ui-bad-s: #fef3f2; --ui-pur: #5925dc; --ui-pur-s: #f4f3ff; | --ui-c-in: #465fff; --ui-c-st: #ea580c; --ui-ghost: #9ca3af;',
+		'[data-mode="dark"]' => '--ui-bg: #0c111d; --ui-card: #141a29; --ui-line: #242c3d; --ui-line2: #1c2435; | --ui-t1: #f2f4f7; --ui-t2: #c3cad6; --ui-t3: #98a2b3; | --ui-ok: #47cd89; | --ui-warn: #fdb022; | --ui-bad: #fda29b; | --ui-pur: #bdb4fe; | --ui-c-in: #5b76ff; --ui-c-st: #e8702a; --ui-ghost: #667085;');
+	$miss = array();
+	foreach ($tk as $head => $lines) {
+		$at = strpos($css, "\n" . $head . " {"); $blk = $at === false ? '' : substr($css, $at, strpos($css, "\n}", $at) - $at);
+		foreach (explode(' | ', $lines) as $l) { if (strpos($blk, $l) === false) { $miss[] = $head . ' ' . $l; } }
+	}
+	t_ok('tokens: the colours of the approved look, light and dark (ground, card, borders, text, ok, warning, danger, test, the chart colours)' . ($miss ? ' (' . implode(' / ', $miss) . ')' : ''), !$miss);
+	// Fonts: Outfit (Latin) and Vazirmatn (Arabic script only, by unicode-range) are self-hosted; the stacks put Vazirmatn right after
+	// Outfit so Persian text in a path or a User-Agent gets it.
 	$fnt_lay = (string)file_get_contents(__DIR__ . '/../panel/views/layout.php');
-	$fnt_vendor = (string)file_get_contents(__DIR__ . '/../panel/assets/metis/metis.css');
-	t_ok('font: Inter and Vazirmatn are self-hosted (@font-face in the layout, Vazirmatn limited to Arabic script), the stacks start with them, nothing fetched from Google or any other host',
-		strpos($fnt_lay, "font-family: 'Inter'; src: url('<?= gp_e(gp_asset_url('metis/inter-latin.woff2')) ?>')") !== false && substr_count($fnt_lay, "font-family: 'Vazirmatn'") === 2 && substr_count($fnt_lay, 'unicode-range: U+0600-06FF') === 2
-		&& strpos($fnt_vendor, '--bs-font-sans-serif: "Vazirmatn", "Inter",') !== false && strpos($css, '--gp-font-mono: "Vazirmatn", ui-monospace,') !== false
-		&& !preg_match('~fonts\.(googleapis|gstatic)|//[a-z0-9.-]+\.[a-z]{2,}/[^)\s]*\.(woff2?|ttf|otf)~i', $css . $fnt_lay . $fnt_vendor));
+	t_ok('font: Outfit and Vazirmatn are self-hosted (@font-face in the layout, Vazirmatn limited to Arabic script), the stack starts with them, nothing fetched from Google or any other host',
+		substr_count($fnt_lay, "font-family: 'Outfit'") === 2 && substr_count($fnt_lay, "font-family: 'Vazirmatn'") === 2 && substr_count($fnt_lay, 'unicode-range: U+0600-06FF') === 2
+		&& strpos($css, '--font-sans: Outfit, Vazirmatn,') !== false
+		&& !preg_match('~fonts\.(googleapis|gstatic)|//[a-z0-9.-]+\.[a-z]{2,}/[^)\s]*\.(woff2?|ttf|otf)~i', $css . $fnt_lay . (string)file_get_contents(__DIR__ . '/../panel/assets/panel.css')));
 })();
 
 // ---- 2026.11.46 (Round 7, PR O2): the plain-language dashboard and the Rules page
@@ -7027,12 +7070,7 @@ list($o2_hd, $o2_ed) = $jh_render('dashboard', array('snapshot' => $kpi_snap), a
 list($o2_hk, $o2_ek) = $jh_render('dashboard', array('snapshot' => $kpi_snap), array('role' => 'operator', 'kill' => true));
 t_ok('Monitoring operator: the same dashboard, no Pause or Resume button (the server refuses that POST for the role), the Request log links stay', !$o2_ed && !$o2_ek && !gp_acl_allows('operator', 'dashboard', 'POST')
 	&& strpos($o2_hd, 'data-dash="pause"') === false && strpos($o2_hd, 'data-dash="mode-pill"') !== false && strpos($o2_hk, 'value="start"') === false && strpos($o2_hk, 'data-dash="paused"') !== false && strpos($o2_hd, 'href="index.php?r=logs&amp;date=') !== false);
-// The mode pill and the browser check card
-t_ok('mode pill: Active, or Test mode with the number of active rules and block lists (log-only rules and allow lists do not count)',
-	gp_dash_mode_pill(array('mode' => 'enforcing'), array(), array())[1] === 'Active'
-	&& gp_dash_mode_pill(array('mode' => 'monitor'), array(array('enabled' => true, 'mode' => 'enforce', 'action' => 'block'), array('enabled' => true, 'mode' => 'enforce', 'action' => 'log'), array('enabled' => false, 'mode' => 'enforce', 'action' => 'block')),
-		array(array('enabled' => true, 'mode' => 'enforce', 'type' => 'block'), array('enabled' => true, 'mode' => 'enforce', 'type' => 'block'), array('enabled' => true, 'mode' => 'enforce', 'type' => 'allow')))[1] === 'Test mode — only 1 rule and 2 block lists are active'
-	&& gp_dash_mode_pill(array('mode' => 'monitor'), array(), array())[1] === 'Test mode — no rule or block list is active yet');
+// The browser check card (the protection state has its own section, "Phase 4 QA")
 t_ok('browser check card: Off (with the rollout guide), On, or the rollout share', gp_dash_check_state(array('enforce' => array('challenge' => false)), array())[0] === 'off'
 	&& gp_dash_check_state(array('enforce' => array('challenge' => true)), array())[0] === 'on' && gp_dash_check_state(array('enforce' => array('challenge' => true)), array('share' => 25))[1] === '25 %'
 	&& gp_dash_check_state(array('enforce' => array('challenge' => true)), array('forced' => true))[0] === 'off');
@@ -7156,7 +7194,7 @@ t_ok('query filter fields: an operator select (contains / is / does not contain 
 	&& strpos(gp_qfilter_fields_html(array(), 'x'), '<option value="re">matches regex</option>') !== false && strpos(gp_qfilter_fields_html($o3_qf, 'x'), 'name="qpn" value="route"') !== false
 	&& strpos(gp_qfilter_fields_html($o3_f(array('qs' => 'a(', 'qs_op' => 're')), 'x'), 'data-qfilter="bad-regex"') !== false);
 $o3_lv = (string)file_get_contents(__DIR__ . '/../panel/views/live.php');
-$o3_gv = (string)file_get_contents(__DIR__ . '/../panel/views/logs.php');
+$o3_gv = (string)file_get_contents(__DIR__ . '/../panel/views/traffic.php');
 t_ok('Live traffic and the Request log both have the two fields; Live draws removable chips, a "Query strings" top list that adds a filter, and sends an operator only with a value',
 	strpos($o3_gv, 'gp_qfilter_fields_html($f') !== false && strpos($o3_lv, 'gp_qfilter_fields_html($f') !== false && strpos($o3_lv, "['qs', 'live_top_qs', 'q']") !== false
 	&& strpos($o3_lv, 'id="live-chips"') !== false && strpos($o3_lv, '!opNeeded(k, v)') !== false);
@@ -7199,41 +7237,23 @@ t_ok('Request log network filter: a row without asn (stopped by a block list bef
 // ---- 2026.11.50 (Round 8 P1): the render helpers, the banner after the page header, the 404 page, the Settings field source. ----
 $p1f = gp_field('fld-x', 'Name <b>', '<input id="fld-x" name="n">', array('tip' => 'logs_jump', 'help' => 'Plain <i>', 'error' => 'Bad <u>'));
 t_ok('gp_field: a real <label for>, the help button next to the label (not inside it), help and an error (role=alert) under the field, all text escaped',
-	strpos($p1f, '<span class="gp-label form-label"><label for="fld-x">Name &lt;b&gt;</label><span class="gp-tip"><button') !== false
+	strpos($p1f, '<span class="gp-label"><label for="fld-x">Name &lt;b&gt;</label><span class="gp-tip"><button') !== false
 	&& preg_match('/<label[^>]*>[^<]*<\/label>/', $p1f) === 1 && strpos($p1f, 'gp-field-invalid') !== false
-	&& strpos($p1f, '<span class="gp-error invalid-feedback d-block" role="alert">Bad &lt;u&gt;</span>') !== false && strpos($p1f, '<span class="gp-help form-text">Plain &lt;i&gt;</span>') !== false
+	&& strpos($p1f, '<span class="gp-error" role="alert">Bad &lt;u&gt;</span>') !== false && strpos($p1f, '<span class="gp-help">Plain &lt;i&gt;</span>') !== false
 	&& strpos($p1f, '<b>') === false);
 $p1a = gp_fid(); $p1b = gp_fid(); $p1c = gp_fid('Bad id"');
 t_ok('gp_fid: a new id each call, an unsafe prefix falls back to fld', $p1a !== $p1b && preg_match('/^fld-\d+$/', $p1a) === 1 && preg_match('/^fld-\d+$/', $p1c) === 1);
 t_ok('gp_button: four kinds (primary, secondary, danger, quiet), an unknown kind is secondary, a link with href, type=button on request, attributes escaped',
-	gp_button('Go', 'primary') === '<button class="gp-btn gp-btn-primary btn btn-primary" type="submit">Go</button>'
+	gp_button('Go', 'primary') === '<button class="gp-btn gp-btn-primary" type="submit">Go</button>'
 	&& strpos(gp_button('X', 'danger'), 'gp-btn-danger') !== false && strpos(gp_button('X', 'quiet', array('size' => 'sm')), 'gp-btn gp-btn-quiet gp-btn-sm') !== false
 	&& strpos(gp_button('X', 'whatever'), 'gp-btn-ghost') !== false
-	&& gp_button('Home', 'primary', array('href' => 'index.php?r=dashboard&a="b"')) === '<a class="gp-btn gp-btn-primary btn btn-primary" href="index.php?r=dashboard&amp;a=&quot;b&quot;">Home</a>'
+	&& gp_button('Home', 'primary', array('href' => 'index.php?r=dashboard&a="b"')) === '<a class="gp-btn gp-btn-primary" href="index.php?r=dashboard&amp;a=&quot;b&quot;">Home</a>'
 	&& strpos(gp_button('X', 'secondary', array('type' => 'button', 'attrs' => array('data-x' => '"<', 'on click' => 'no'))), 'type="button" data-x="&quot;&lt;">') !== false);
 t_ok('gp_alert: an error is role=alert, the other kinds role=status, an unknown kind is info, text escaped',
-	gp_alert('error', '<x>') === '<div class="gp-flash gp-flash-error alert alert-danger" role="alert">&lt;x&gt;</div>' && strpos(gp_alert('ok', 'a'), 'gp-flash-ok alert alert-success" role="status"') !== false
-	&& strpos(gp_alert('nope', 'a'), 'gp-flash-info alert alert-info"') !== false);
-t_ok('gp_empty_state: the Metis empty state (an icon, the title, text and the action); no empty paragraph without text',
-	gp_empty_state('T<', '', '<a>go</a>') === '<div class="gp-empty text-center" data-empty><div class="gp-empty-icon" aria-hidden="true"><i class="bi bi-inbox"></i></div><p class="gp-empty-title">T&lt;</p><div class="gp-empty-act"><a>go</a></div></div>');
-$p1c = gp_breadcrumbs(array(array('Settings', 'index.php?r=settings'), array('Config <file>', 'x')));
-t_ok('gp_breadcrumbs: nothing for one item; a labelled nav, links for the parents, the last item aria-current and not a link',
-	gp_breadcrumbs(array(array('Only', 'x'))) === '' && strpos($p1c, '<nav class="gp-crumbs" aria-label="') === 0
-	&& strpos($p1c, '<a href="index.php?r=settings">Settings</a>') !== false && strpos($p1c, '<span aria-current="page">Config &lt;file&gt;</span>') !== false);
-$p1h = gp_page_header('T<', array('sub' => 'S', 'actions_html' => '<b>A</b>', 'crumbs' => array(array('A', 'a'), array('B', ''))));
-t_ok('gp_page_header: breadcrumbs, one escaped h1, the purpose line, the actions, then the marker where the layout puts the role banner',
-	substr_count($p1h, '<h1') === 1 && strpos($p1h, '<h1 class="gp-page-title h3 mb-0">T&lt;</h1>') !== false && strpos($p1h, '<p class="gp-page-sub text-muted mb-0">S</p>') !== false
-	&& strpos($p1h, '<div class="gp-phead-act d-flex flex-wrap gap-2 flex-shrink-0"><b>A</b></div>') !== false && strpos($p1h, 'gp-crumbs') !== false && strpos($p1h, 'gp-crumbs') < strpos($p1h, '<h1')
-	&& substr($p1h, -strlen('</header><!--gp-after-header-->')) === '</header><!--gp-after-header-->');
-// 2026.12.17 (Metis): inside the layout the trail goes to the header; the page header keeps a copy for a phone only (gp-crumbs-phone).
-$GLOBALS['gp_crumbs_in_header'] = true; $GLOBALS['gp_page_crumbs'] = array();
-$p1hh = gp_page_header('T', array('crumbs' => array(array('A', 'a'), array('B', ''))));
-$p1hc = $GLOBALS['gp_page_crumbs'];
-$GLOBALS['gp_crumbs_in_header'] = false; $GLOBALS['gp_page_crumbs'] = array();
-t_ok('gp_page_header in the layout: the trail is handed to the header breadcrumb, and drawn above the title only as the phone copy (gp-crumbs-phone, hidden from 576 px)',
-	count($p1hc) === 2 && $p1hc[0][0] === 'A' && strpos($p1hh, '<nav class="gp-crumbs gp-crumbs-phone" aria-label="') !== false && substr_count($p1hh, 'gp-crumbs') === 2
-	&& strpos((string)file_get_contents(__DIR__ . '/../panel/assets/app.src.css'), '@media (min-width: 576px) { .gp-crumbs-phone { display: none; } }') !== false);
-// The layout puts the role banner right after the page header (ui-audit UX-14), and a page that is not there is a 404 inside the layout.
+	gp_alert('error', '<x>') === '<div class="gp-flash gp-flash-error" role="alert">&lt;x&gt;</div>' && strpos(gp_alert('ok', 'a'), 'gp-flash-ok" role="status"') !== false
+	&& strpos(gp_alert('nope', 'a'), 'gp-flash-info" role="status"') !== false);
+// The demo banner goes right after the page's title (ui-audit UX-14); an operator gets a short word in the top bar; an unknown page is a
+// 404 drawn without the shell.
 $lay_view = function ($role, $route, $file) {
 	$view_file = $file; $user = 'tester'; $flash = array();
 	$errs = array(); set_error_handler(function ($no, $str) use (&$errs) { $errs[] = $str; return true; });
@@ -7242,28 +7262,25 @@ $lay_view = function ($role, $route, $file) {
 	return array($h, $errs);
 };
 $p1v = sys_get_temp_dir() . '/gp-st-hview-' . getmypid() . '.php';
-file_put_contents($p1v, '<?= gp_page_header("Some page", array("sub" => "S")) ?><p>body</p>');
+file_put_contents($p1v, '<div class="g-title"><h1>Some page</h1></div><!--gp-after-header--><p>body</p>');
 list($p1o, $p1e) = $lay_view('operator', 'logs', $p1v);
-$p1hd = strpos($p1o, '</header>', strpos($p1o, 'data-page-header')); $p1bn = strpos($p1o, 'data-role-banner');
-t_ok('layout (operator): the role banner comes right after the page header, not before the h1, no warning',
-	!$p1e && $p1hd !== false && $p1bn !== false && $p1bn > $p1hd && $p1bn - $p1hd < 80 && strpos($p1o, '<!--gp-after-header-->') === false);
+t_ok('layout (operator): the read-only word is in the top bar with its sentence, no banner over the page, no warning',
+	!$p1e && strpos($p1o, 'data-role-banner') !== false && strpos($p1o, 'data-role-banner') < strpos($p1o, '<main') && strpos($p1o, '<!--gp-after-header-->') === false);
 list($p1d, $p1de) = $lay_view('demo', 'dashboard', $p1v);
-t_ok('layout (demo): the demo banner after the page header too', !$p1de && strpos($p1d, 'data-demo-banner') > strpos($p1d, '</header>', strpos($p1d, 'data-page-header')));
+t_ok('layout (demo): the demo banner right after the page title', !$p1de && strpos($p1d, '<h1>Some page</h1></div><div class="g-note g-warn" role="status" data-demo-banner>') !== false);
 @unlink($p1v);
-// 2026.12.17 (Metis redo): the 404 and 403 pages are the Metis error page (pages/_errors.scss), drawn without the sidebar: the code, the
-// title, the text, a Dashboard button and the pages this role may open.
 list($p1n, $p1ne) = $lay_view('operator', 'notfound', __DIR__ . '/../panel/views/notfound.php');
-t_ok('layout: the 404 page is the Metis error page (code, h1, text, a Dashboard button, links to the pages this role may open), without the sidebar and the role banner, no warning',
-	!$p1ne && strpos($p1n, '<div class="error-layout gp-error-page" data-error="404">') !== false && strpos($p1n, '<h1 class="error-title gp-page-title">Page not found</h1>') !== false
-	&& preg_match('~<a class="gp-btn gp-btn-primary btn btn-primary" href="index.php\?r=dashboard">.*?Dashboard</a>~s', $p1n) === 1 && strpos($p1n, 'data-error-link') !== false
-	&& strpos($p1n, 'admin-sidebar') === false && strpos($p1n, 'data-role-banner') === false && strpos($p1n, '<main class="error-body gp-main" id="main" tabindex="-1">') !== false);
+t_ok('layout: the 404 page has the code, the h1, the text, a Dashboard button and links to the pages this role may open, without the sidebar, no warning',
+	!$p1ne && strpos($p1n, '<div class="g-auth gp-error-page" data-error="404">') !== false && strpos($p1n, '<h1 class="gp-page-title">Page not found</h1>') !== false
+	&& preg_match('~<a class="g-btn g-p g-w" href="index.php\?r=dashboard">.*?Dashboard</a>~s', $p1n) === 1 && strpos($p1n, 'data-error-link') !== false
+	&& strpos($p1n, 'id="gp-sidebar"') === false && strpos($p1n, 'data-role-banner') === false && strpos($p1n, '<main class="gp-main g-auth-card g-card" id="main" tabindex="-1">') !== false);
 $p1ix = file_get_contents(__DIR__ . '/../panel/index.php');
 t_ok('router: an unknown route answers 404 with the notfound view inside the layout (NAV-11); a known route the role may not open stays 403',
 	preg_match_all("/http_response_code\\(404\\);\\s*gp_render\\('notfound'\\);/", $p1ix) === 2 && strpos($p1ix, 'http_response_code(403)') !== false);
 // Settings: each field says where its value comes from, with Reset next to a panel value; the F-2 note when the secret is not set.
 t_ok('settings view: a panel value shows "Set in the panel" with a Reset button for that key (form=set-reset-form), a file value "From the config file"',
 	substr_count($set_html, 'data-src="panel"') >= 1
-	&& preg_match('/<button class="gp-btn gp-btn-quiet gp-btn-sm btn btn-sm" type="submit" form="set-reset-form" name="key" value="token_ttl" aria-label="[^"]+" data-reset="token_ttl">/', $set_html) === 1
+	&& preg_match('/<button class="gp-btn g-link" type="submit" form="set-reset-form" name="key" value="token_ttl" aria-label="[^"]+" data-reset="token_ttl" data-confirm="[^"]+">/', $set_html) === 1
 	&& substr_count($set_html, 'data-src="file"') > 50 && strpos($set_html, '<form id="set-reset-form" method="post" action="index.php?r=settings" hidden>') !== false);
 t_ok('settings view: four headed groups of tabs and a section picker for phones (NAV-3), every #set- tab kept',
 	substr_count($set_html, 'class="gp-tabgroup-h"') === 4 && strpos($set_html, 'data-tabselect') !== false
@@ -7326,7 +7343,7 @@ t_ok('F-12 / F-13: the layout locks a POST form while it is sent (unless a confi
 	&& strpos($p2lay, 'if (e.defaultPrevented) { sending = false; return; }') !== false
 	&& strpos($p2lay, "document.querySelectorAll('form[data-confirm]')") < strpos($p2lay, 'One form behaviour everywhere'));
 t_ok('F-12: Settings, the rule editor, the list editor, the feed editor and the config file editor are watched for unsaved changes', (function () {
-	foreach (array('settings', 'rules', 'iplists', 'iplists_feeds', 'config_file') as $v) { if (strpos(file_get_contents(__DIR__ . '/../panel/views/' . $v . '.php'), 'data-gp-form') === false) { return false; } }
+	foreach (array('settings', 'rules', 'iplists', 'iplists_feed_edit', 'config_file') as $v) { if (strpos(file_get_contents(__DIR__ . '/../panel/views/' . $v . '.php'), 'data-gp-form') === false) { return false; } }
 	return true; })());
 // UX-2: a role that may only read.
 $p2rs = array('state' => array('state' => 'ok', 'rules' => array(), 'dropped' => array()), 'all' => array(), 'visible' => array(), 'filter' => gp_rules_filter_from_request(array()),
@@ -7386,34 +7403,32 @@ t_ok('Country: a pick list of every country with a search box (the long list), s
 	&& strpos(gp_multi_input('y', 'm', '', array('GET', 'POST')), 'data-gp-ms-search') === false);
 // The bar itself.
 $p3bar = gp_fbar_html(array('route' => 'logs', 'quick' => '<i>Q</i>', 'more' => '<i>M</i>', 'more_open' => true, 'more_n' => 2, 'chips' => $p3c, 'n' => 5, 'tools' => '<a data-t>T</a>'));
-// 2026.12.17 (Metis redo): the bar is a Metis filter card. Its header holds the title, the phone's "Filters (N)" button and the page's tools
+// The filter bar is one card: the quick fields, the rest under "More filters", Apply and Clear, the chips in the foot.
 // (outside the drawer); its body the sheet (quick fields, "More filters", Apply and Clear); its footer the chips.
-t_ok('filter bar: a card; the header has the "Filters (N)" button and the tools, the body the sheet with the quick fields, an open "More filters" with its count, Apply and Clear; the chips in the footer',
-	strpos($p3bar, 'class="gp-form gp-fbar card" id="fbar-logs" data-fbar>') !== false && strpos($p3bar, '<details class="gp-more gp-fbar-more" data-fbar="more" open>') !== false && strpos($p3bar, 'data-fbar="more-n">2<') !== false
-	&& strpos($p3bar, 'data-fbar-apply><i class="bi bi-funnel me-1" aria-hidden="true"></i>Apply</button>') !== false && strpos($p3bar, 'data-fbar-reset>Clear</a>') !== false
-	&& strpos($p3bar, 'data-fbar-open aria-expanded="false" aria-controls="fbar-logs-sheet" hidden>') !== false && strpos($p3bar, 'data-fbar="n">5<') !== false
-	&& strpos($p3bar, '<div class="card-header gp-fbar-head">') < strpos($p3bar, 'data-fbar-open') && strpos($p3bar, 'data-fbar-open') < strpos($p3bar, '<a data-t>T</a>')
-	&& strpos($p3bar, '<a data-t>T</a>') < strpos($p3bar, 'data-fbar-sheet') && strpos($p3bar, 'data-fbar-sheet') < strpos($p3bar, 'data-fbar-apply')
-	&& strpos($p3bar, '<div class="card-footer gp-fbar-foot"><ul class="gp-chips"') > strpos($p3bar, 'data-fbar-reset'));
+t_ok('filter bar: one card; the quick fields, an open "More filters" with its count, Apply and Clear after them; the chips in the foot',
+	strpos($p3bar, 'class="gp-form gp-fbar g-card g-sec" id="fbar-logs" data-fbar>') !== false && strpos($p3bar, '<details class="gp-more gp-fbar-more" data-fbar="more" open>') !== false && strpos($p3bar, 'data-fbar="more-n">2<') !== false
+	&& strpos($p3bar, 'data-fbar-apply>' . gp_icon('list-filter') . 'Apply</button>') !== false && strpos($p3bar, 'data-fbar-reset>Clear</a>') !== false
+	&& strpos($p3bar, 'data-fbar="quick"') < strpos($p3bar, 'data-fbar="more"') && strpos($p3bar, 'data-fbar="more"') < strpos($p3bar, 'data-fbar-apply')
+	&& strpos($p3bar, '<div class="g-sec-note gp-fbar-foot"><ul class="gp-chips"') > strpos($p3bar, 'data-fbar-reset'));
 $p3lay = file_get_contents(__DIR__ . '/../panel/views/layout.php');
-$p3css = file_get_contents(__DIR__ . '/../panel/assets/app.src.css');
-t_ok('filter bar on a phone: the script opens the drawer (dialog, focus on Close, Esc and Apply close it); the CSS pins Apply and Clear to the foot; no JavaScript = fields in the page',
-	strpos($p3lay, "form.classList.add('gp-fbar-js');") !== false && strpos($p3lay, "sheet.setAttribute('role', 'dialog');") !== false && strpos($p3lay, "e.key === 'Escape' && isOpen()") !== false
-	&& strpos($p3css, '.gp-fbar-js .gp-fbar-sheet { display: none; }') !== false && strpos($p3css, '.gp-fbar-js .gp-fbar-sheet.is-open .gp-fbar-actions') !== false && strpos(file_get_contents(__DIR__ . '/../panel/assets/app.css'), 'gp-fbar-js') !== false);
+$p3css = file_get_contents(__DIR__ . '/../panel/assets/panel.src.css');
+t_ok('filter bar on a phone: no drawer and no script needed; the fields stay in the page and the rest fold under "More filters" (<details>)',
+	strpos($p3bar, 'data-fbar-open') === false && strpos($p3lay, 'form[data-fbar]') === false && strpos($p3bar, '<details class="gp-more gp-fbar-more"') !== false);
 // The Request log view: same Share link / CSV export / pager, the new bar, the saved filters for admin and operator only.
 $p3meta = array('file' => 'guard-20261209.jsonl', 'scanned_lines' => 0, 'pos' => 1234, 'dir' => 'back', 'older_pos' => null, 'newer_pos' => null, 'capped' => false, 'gz' => false,
 	'from' => 0, 'to' => 0, 'total' => 0, 'filtered_total' => 0, 'hidden' => 0, 'hidden_by' => array());
 $p3lv = array('filter' => array('date' => '20261209', 'act' => array('v' => array('403'), 'not' => false), 'esc_min' => 30), 'rows' => array(), 'meta' => $p3meta, 'dates' => array('20261210', '20261209'),
 	'size' => 50, 'hide' => false, 'jump' => '', 'jump_on' => false, 'pipeline' => null, 'route' => 'logs', 'user' => 'admin');
-list($p3la, $p3lae) = $p2v('logs', $p3lv + array('role' => 'admin'));
-list($p3lo, $p3loe) = $p2v('logs', $p3lv + array('role' => 'operator'));
-list($p3ld, $p3lde) = $p2v('logs', $p3lv + array('role' => 'demo'));
-t_ok('Request log: the bar with a chip for Action, the effective score and the older day, More filters open (a key in use there), page size under More',
+list($p3la, $p3lae) = $p2v('traffic', $p3lv + array('role' => 'admin'));
+list($p3lo, $p3loe) = $p2v('traffic', $p3lv + array('role' => 'operator'));
+list($p3ld, $p3lde) = $p2v('traffic', $p3lv + array('role' => 'demo'));
+t_ok('Traffic: the filter panel (a button with the count of active filters), a chip for Action, the effective score and the older day, page size in the panel',
 	!$p3lae && strpos($p3la, 'id="fbar-logs"') !== false && strpos($p3la, 'data-chip="act"') !== false && strpos($p3la, 'data-chip="esc_min"') !== false && strpos($p3la, 'data-chip="date"') !== false
-	&& strpos($p3la, 'data-fbar="more" open') !== false && strpos($p3la, 'data-logs="size"') > strpos($p3la, 'data-fbar="more"'));
+	&& strpos($p3la, 'data-fbar="n">3<') !== false && strpos($p3la, '<details class="g-filters" id="tr-filters" data-tr="filters">') !== false
+	&& strpos($p3la, 'data-logs="size"') > strpos($p3la, 'id="fbar-logs"') && strpos($p3la, 'data-logs="size"') < strpos($p3la, 'data-fbar-apply'));
 t_ok('Request log: Share link and Export CSV still reproduce exactly this page (filter, size, exclusions, byte position)',
 	strpos($p3la, 'href="index.php?r=logs&amp;date=20261209&amp;act=403&amp;esc_min=30&amp;n=50&amp;x=0&amp;pos=1234&amp;dir=back" data-logs="share"') !== false
-	&& strpos($p3la, 'act=403&amp;esc_min=30&amp;n=50&amp;x=0&amp;pos=1234&amp;dir=back&amp;export=csv') !== false && strpos($p3la, 'data-logs="nav-top"') !== false);
+	&& strpos($p3la, 'act=403&amp;esc_min=30&amp;n=50&amp;x=0&amp;pos=1234&amp;dir=back&amp;export=csv') !== false && strpos($p3la, 'data-logs="nav-bottom"') !== false);
 $p3sel = gp_filter_select('t-act', 'act', null, array('403' => 'Blocked (403)', 'allow' => 'Allowed'), false);
 t_ok('Filter pick list: a label that already shows its value is not followed by it twice ("Blocked (403)", "Allowed (allow)")',
 	strpos($p3sel, '>Blocked (403)</option>') !== false && strpos($p3sel, '>Allowed (allow)</option>') !== false && strpos($p3sel, '(403) (403)') === false);
@@ -7490,9 +7505,9 @@ t_ok('FL-8: Change history offers the registry as the Event pick list and the ac
 $_GET['show'] = 'test';
 list($p3rh, $p3re) = $p2v('rules', array_merge($p2rs, array('role' => 'admin')));
 unset($_GET['show']);
-t_ok('FL-9 Rules: the filter form carries show=test in a hidden field and comes before the rule cards; the list of the chip is no longer a <details> below them',
-	!$p3re && strpos($p3rh, '<input type="hidden" name="show" value="test">') !== false && strpos($p3rh, 'id="fbar-rules"') < strpos($p3rh, 'id="rules-list"')
-	&& strpos($p3rh, 'gp-rmore') === false);
+t_ok('FL-9 Rules: the filter form carries show=test in a hidden field and sits inside the rules card, open when a filter is set',
+	!$p3re && strpos($p3rh, '<input type="hidden" name="show" value="test">') !== false && strpos($p3rh, 'id="fbar-rules"') > strpos($p3rh, 'id="rules-list"')
+	&& strpos($p3rh, 'data-rules="filters"') < strpos($p3rh, 'id="fbar-rules"'));
 // FL-10: Look up a visitor.
 $p3idv = file_get_contents(__DIR__ . '/../panel/views/identity.php');
 // F-01 (2026.12.21): "nothing is recorded" is said only when every day was searched to its end.
@@ -7563,39 +7578,37 @@ $p4case = substr($p4idx, (int)strpos($p4idx, "case 'logs':"), 2200);
 t_ok('D5 route: ?r=logs&row=&rid= is read only, inside the Request log route (its GET permission), digits-only offset; frag=1 sends the bare panel or a 404 note; without frag a page of its own',
 	strpos($p4case, "isset(\$_GET['row'], \$_GET['rid'])") !== false && strpos($p4case, "ctype_digit(\$_GET['row'])") !== false
 	&& strpos($p4case, "(\$_GET['frag'] ?? '') === '1'") !== false && strpos($p4case, 'http_response_code(404)') !== false
-	&& strpos($p4case, "require __DIR__ . '/views/logs_detail.php'") !== false && strpos($p4case, "gp_render('logs_row'") !== false
+	&& strpos($p4case, "require __DIR__ . '/views/traffic_drawer.php'") !== false && strpos($p4case, "gp_render('traffic', array('one' => true") !== false
 	&& strpos($p4case, '$_POST') === false && gp_acl_required('logs', 'GET') === 'operator');
-// The list: no detail panel in the page, one Details link per row, table roles, two pager names.
-list($p4lh, $p4le) = $p2v('logs', array('filter' => array('date' => '20200102'), 'rows' => array(
+// The list (2026.12.22, Traffic): no request panel in the page (one empty dialog for all rows), one link per row, a real table, a named pager.
+$p4lh = t_traffic_html(array('filter' => array('date' => '20200102'), 'rows' => array(
 		array('ts' => 1577934000, 'rid' => 'r-one', '_s' => 0, 'ip' => '203.0.113.7', 'm' => 'GET', 'p' => '/a', 'esc' => 12, 'ua' => 'UA', '_out' => array('o' => 1, 'st' => 403)),
 		array('ts' => 1577934001, 'rid' => 'r-two', '_s' => 99, 'ip' => '203.0.113.8', 'm' => 'POST', 'p' => '/b', 'esc' => 0, '_out' => null)),
-	'meta' => array('file' => 'guard-20200102.jsonl', 'scanned_lines' => 3, 'scanned_bytes' => 9, 'capped' => false, 'exists' => true, 'gz' => false,
-		'older_pos' => null, 'newer_pos' => null, 'hidden' => 0, 'hidden_by' => array(), 'from' => 1, 'to' => 2, 'total' => 2, 'filtered_total' => 2),
-	'size' => 50, 'hide' => true, 'jump' => '', 'dates' => array('20200102'), 'route' => 'logs', 'user' => 'tester', 'role' => 'operator'));
-t_ok('PF-2 Request log page: no Details panel is sent with the list (no section, no field), each row has an empty hidden region to fill',
-	!$p4le && strpos($p4lh, 'gp-log-sec') === false && strpos($p4lh, 'gp-prop-key') === false && substr_count($p4lh, 'data-logs="detail"') === 2
-	&& substr_count($p4lh, 'hidden data-logs="detail"></div>') === 2);
-t_ok('TB-4 Request log: one Details control per row (a link that works without JavaScript; data-src asks for frag=1 of that row), with the time, method and path for a screen reader',
-	substr_count($p4lh, 'data-log-detail=') === 2 && strpos($p4lh, 'row=0&amp;rid=r-one') !== false && strpos($p4lh, 'row=99&amp;rid=r-two&amp;frag=1') !== false
-	&& strpos($p4lh, '<span class="sr-only"> ' . date('H:i:s', 1577934000) . ' GET /a</span>') !== false && strpos($p4lh, 'data-toggle') === false);
-t_ok('TB-5 Request log: table semantics (role=table with a row count, a header row of column headers, rows and cells)',
-	strpos($p4lh, 'role="table"') !== false && strpos($p4lh, 'aria-rowcount=') !== false && substr_count($p4lh, 'role="columnheader"') >= 7
-	&& substr_count($p4lh, 'role="row"') >= 3 && strpos($p4lh, 'role="cell"') !== false);
-t_ok('RA-15 Request log: the two pagers have different names (top, bottom); TB-11 the time column names its zone',
-	strpos($p4lh, 'aria-label="' . gp_t('logs_pager_top') . '"') !== false && strpos($p4lh, 'aria-label="' . gp_t('logs_pager_bottom') . '"') !== false
-	&& gp_t('logs_pager_top') !== gp_t('logs_pager_bottom') && strpos($p4lh, '<span class="gp-th-tz">(' . gp_tz_label() . ')</span>') !== false);
+	'dates' => array('20200102'), 'role' => 'operator'));
+t_ok('PF-2 Traffic: no request panel is sent with the list (no section, no field): one empty, hidden dialog the script fills',
+	strpos($p4lh, 'data-logs="all-fields"') === false && strpos($p4lh, 'class="g-kv"') === false && substr_count($p4lh, 'data-logs="detail"') === 1
+	&& preg_match('~<div class="g-dw" id="g-dw" role="dialog" aria-modal="true" aria-labelledby="g-dw-title" data-logs="detail"[^>]* hidden></div>~', $p4lh) === 1);
+t_ok('TB-4 Traffic: each table row has one link that works without JavaScript (data-src of the row asks for frag=1), with the time, method and path for a screen reader',
+	substr_count($p4lh, '<tr data-row data-src=') === 2 && substr_count($p4lh, '<a class="g-rb g-ltr"') === 2 && strpos($p4lh, 'row=0&amp;rid=r-one') !== false && strpos($p4lh, 'row=99&amp;rid=r-two&amp;frag=1') !== false
+	&& strpos($p4lh, '<span class="sr-only">, ' . date('H:i:s', 1577934000) . ' GET /a</span>') !== false && strpos($p4lh, 'data-toggle') === false);
+t_ok('TB-5 Traffic: table semantics (a real table with a header row of column headers)',
+	strpos($p4lh, '<table class="g-t" data-logs="table">') !== false && substr_count($p4lh, '<th scope="col"') >= 7 && strpos($p4lh, '<thead><tr>') !== false);
+t_ok('RA-15 Traffic: the pager is a named nav; TB-11 the time column names its zone',
+	preg_match('~<nav class="g-card-foot g-pager" aria-label="' . preg_quote(gp_t('logs_pager_bottom'), '~') . '" data-logs="nav-bottom">~', $p4lh) === 1
+	&& strpos($p4lh, '<span class="gp-th-tz">(' . gp_tz_label() . ')</span>') !== false);
 $p4row = array('ts' => 1577934000, 'rid' => 'r-one', '_s' => 0, 'ip' => '203.0.113.7', 'dev' => '', 'm' => 'GET', 'p' => '/a', 'ua' => 'UA one', '_out' => null);
-list($p4dh, $p4de) = $p2v('logs_detail', array('row' => $p4row, 'f' => array('date' => '20200102'), 'role' => 'operator'));
-list($p4dd) = $p2v('logs_detail', array('row' => $p4row, 'f' => array('date' => '20200102'), 'role' => 'demo'));
+$p4dh = t_log_detail_html(array($p4row), 'operator', array('f' => array('date' => '20200102')));
+$p4dd = t_log_detail_html(array($p4row), 'demo', array('f' => array('date' => '20200102')));
 t_ok('D5 the fragment: the full panel (sections, Look up a visitor); Quick block only for a role that may change rules, never for demo',
-	!$p4de && strpos($p4dh, 'data-logs="detail-links"') !== false && strpos($p4dh, 'data-logs="lookup"') !== false && strpos($p4dh, 'gp-log-sec-title') !== false
+	strpos($p4dh, 'data-logs="detail-links"') !== false && strpos($p4dh, 'data-logs="lookup"') !== false && strpos($p4dh, '<h3>') !== false && strpos($p4dh, 'data-logs="all-fields"') !== false
 	&& (strpos($p4dh, 'data-logs="quick-block"') !== false) === gp_acl_allows('operator', 'rules', 'POST') && strpos($p4dd, 'data-logs="quick-block"') === false);
-list($p4mh) = $p2v('logs_row', array('row' => null, 'day' => '20200102'));
+list($p4mh) = $p2v('traffic', array('one' => true, 'row' => null, 'day' => '20200102', 'role' => 'operator'));
 t_ok('D5 without JavaScript: a missing row says so on its own page with a way back to the Request log', strpos($p4mh, 'data-logs="detail-missing"') !== false && strpos($p4mh, 'index.php?r=logs&amp;date=20200102') !== false);
-$p4lay = (string)file_get_contents(__DIR__ . '/../panel/views/layout.php');
-t_ok('D5 the script: the link becomes a button (aria-expanded, aria-controls), fetches its fragment once, same origin, a redirect or an error shows the error text, later presses only toggle',
-	strpos($p4lay, "a[data-log-detail]") !== false && strpos($p4lay, "credentials: 'same-origin'") !== false && strpos($p4lay, 'r.redirected') !== false
-	&& strpos($p4lay, "setAttribute('aria-expanded'") !== false);
+$p4trv = (string)file_get_contents(__DIR__ . '/../panel/views/traffic.php');
+t_ok('D5 the script: a press on a row or its link opens the dialog with its fragment, same origin, a redirect or an error shows the error text; Esc closes it and the focus goes back',
+	strpos($p4trv, "closest('[data-open], tr[data-row]')") !== false && strpos($p4trv, "credentials: 'same-origin'") !== false && strpos($p4trv, 'r.redirected') !== false
+	&& strpos($p4trv, "say('error')") !== false && strpos($p4trv, "e.key === 'Escape'") !== false && strpos($p4trv, 'a.focus()') !== false);
+$p4lay = (string)file_get_contents(__DIR__ . '/../panel/views/layout.php');     // the shared scripts (truncated values, links into Details, lazy tabs)
 // D7: sort=.
 $p4get = $_GET;
 $_GET = array('r' => 'users', 'sort' => '-created', 'q' => 'al', 'x[]' => 'no', 'Bad-Key' => '1');
@@ -7632,9 +7645,9 @@ t_ok('D7 sort= is on Rules, IP lists, Users and Your labels only, each with a fi
 	&& strpos($p4v['labels'], 'gp_sort_get(array(') !== false && substr_count($p4v['users'] . $p4v['iplists'] . $p4v['labels'] . $p4v['rules'], 'gp_sort_hidden(') === 3
 	&& count(array_filter(glob(__DIR__ . '/../panel/views/*.php'), function ($f) { return strpos((string)file_get_contents($f), 'gp_sort_get(') !== false; })) === 4);
 list($p4uh, $p4ue) = $p2v('users', $p2u + array());
-t_ok('TB-10 Users: row actions are labelled buttons that name the user ("Disable: alice"); D7 the headers sort; on a phone the Metis table scrolls sideways (2026.12.17: no stacked cards)',
+t_ok('TB-10 Users: row actions are labelled buttons that name the user ("Disable: alice"); D7 the headers sort; on a phone each user is a stacked card',
 	!$p4ue && strpos($p4uh, 'aria-label="' . gp_t('usr_disable') . ': alice"') !== false && strpos($p4uh, 'aria-label="' . gp_t('usr_new_password') . ': alice"') !== false
-	&& strpos($p4uh, 'data-sort="name"') !== false && strpos($p4uh, 'gp-table-cards') === false && strpos($p4uh, '<div class="gp-table-wrap table-responsive"><table class="gp-table table table-hover align-middle" data-users="table">') !== false);
+	&& strpos($p4uh, 'data-sort="name"') !== false && strpos($p4uh, '<div class="g-tw"><table class="g-t g-stackt" data-users="table">') !== false);
 // The table helper.
 t_ok('TB-8 / TB-9 gp_trunc: a long value is cut with "…", the full value in title and aria-label and on a tap (data-gp-trunc); escaped; a short value is plain text',
 	gp_cut('abcdef', 4) === 'abc…' && gp_cut('abc', 4) === 'abc' && gp_trunc('short') === 'short' && gp_trunc('<b>') === '&lt;b&gt;'
@@ -7642,24 +7655,24 @@ t_ok('TB-8 / TB-9 gp_trunc: a long value is cut with "…", the full value in ti
 	&& strpos($p4lay, '[data-gp-trunc]') !== false);
 t_ok('TB-11 gp_tz_label: "UTC" for a UTC column, otherwise the server zone\'s abbreviation or UTC±hh:mm; gp_th_time puts it in the header',
 	gp_tz_label(true) === 'UTC' && preg_match('/^([A-Za-z]{2,6}|UTC[+-]\d\d:\d\d)$/', gp_tz_label()) === 1 && strpos(gp_th_time('logs_time', true), '<span class="gp-th-tz">(UTC)</span>') !== false);
-$p4css = (string)file_get_contents(__DIR__ . '/../panel/assets/app.src.css');
-t_ok('TB-6 / sticky header: numbers right-aligned with tabular digits, a sticky head on long tables, no stacked phone cards (the Metis table scrolls sideways); RA-9 the reason code has no opacity',
-	strpos($p4css, '.gp-num') !== false && strpos($p4css, 'tabular-nums') !== false && strpos($p4css, '.gp-table-cards') === false && strpos($p4css, 'attr(data-label)') === false
-	&& strpos($p4css, '.gp-table-long') !== false && preg_match('/\.gp-reason-code\s*\{[^}]*opacity/', $p4css) === 0);
+$p4css = (string)file_get_contents(__DIR__ . '/../panel/assets/panel.src.css');
+t_ok('TB-6: numbers are right-aligned with tabular digits; RA-9 the reason code has no opacity',
+	strpos($p4css, '.g-new .gp-num { text-align: right; font-variant-numeric: tabular-nums; }') !== false && strpos($p4css, '.gp-table-cards') === false
+	&& preg_match('/\.gp-reason-code\s*\{[^}]*opacity/', $p4css) === 0);
 // Live rows.
 $p4live = (string)file_get_contents(__DIR__ . '/../panel/views/live.php');
-t_ok('RA-12 Live: each row has a real Details button (aria-haspopup=dialog, named with the time, method, path and address); rows are not role=button any more',
+t_ok('RA-12 Live: each row has a real button, its time (aria-haspopup=dialog, named with the time, method, path and address); rows are not role=button any more',
 	strpos($p4live, 'gp-live-open') !== false && strpos($p4live, "aria-haspopup', 'dialog'") !== false && strpos($p4live, "setAttribute('role', 'button')") === false);
 t_ok('RA-13 Live: a full-width drawer is a modal (aria-modal=true, the rest of the page inert) and focus returns to the row\'s button',
 	strpos($p4live, "setAttribute('aria-modal'") !== false && strpos($p4live, 'data-live-inert') !== false && strpos($p4live, "c.setAttribute('inert', '')") !== false && strpos($p4live, "c.removeAttribute('inert')") !== false);
 // Dashboard.
 $p4h = (string)file_get_contents(__DIR__ . '/../panel/health.php');
 t_ok('UX-16: every dashboard alert has a link to the page that fixes it (no alert is added with an empty link)', preg_match('/\$add\([^;]*,\s*\'\'\);/', $p4h) === 0
-	&& strpos($p4h, "'al_redis_down', '', 'dashboard#dash-sys-redis'") !== false && strpos($p4h, "'jobs&job=snapshot#job-detail'") !== false);
-$p4att = gp_dash_attention(array(array('id' => 'redis_down', 'key' => 'al_redis_down', 'detail' => '', 'link' => 'dashboard#dash-sys-redis'),
+	&& strpos($p4h, "'al_redis_down', '', 'dashboard&view=details#dash-sys-redis'") !== false && strpos($p4h, "'jobs&job=snapshot#job-detail'") !== false);
+$p4att = gp_dash_attention(array(array('id' => 'redis_down', 'key' => 'al_redis_down', 'detail' => '', 'link' => 'dashboard&view=details#dash-sys-redis'),
 	array('id' => 'snapshot_stale', 'key' => 'al_snapshot_stale', 'detail' => '1 h', 'link' => 'jobs&job=snapshot#job-detail')), 'operator');
 t_ok('UX-16: the Open button goes to that place for a role that may open it (the permission check uses the route before & or #)',
-	$p4att[0][2] === array(array('link', gp_t('al_open'), 'index.php?r=dashboard#dash-sys-redis'))
+	$p4att[0][2] === array(array('link', gp_t('al_open'), 'index.php?r=dashboard&view=details#dash-sys-redis'))
 	&& ($p4att[1][2] !== array()) === gp_acl_allows('operator', 'jobs', 'GET'));
 t_ok('UX-16: a link into the collapsed Details opens it (every closed <details> around the target) and scrolls to it', strpos($p4lay, "d.tagName === 'DETAILS' && !d.open") !== false);
 $p4dv = (string)file_get_contents(__DIR__ . '/../panel/views/dashboard.php');
@@ -7678,15 +7691,16 @@ t_section('Round 8 P5: every page on the shell');
 $p5views = array();
 foreach (glob(__DIR__ . '/../panel/views/*.php') as $p5f) { $p5views[basename($p5f, '.php')] = (string)file_get_contents($p5f); }
 $p5raw = array();
-foreach ($p5views as $p5n => $p5s) { if (preg_match('/<h1\b/', $p5s) && $p5n !== 'login' && $p5n !== 'layout' && $p5n !== 'error_page') { $p5raw[] = $p5n; } }
-t_ok('shell: no view writes its own <h1> any more: every page title comes from gp_page_header() (the login page and the Metis error page of 404 / 403 have their own h1, RA-14)' . ($p5raw ? ' (' . implode(', ', $p5raw) . ')' : ''),
-	!$p5raw && strpos($p5views['login'], '<h1 class="gp-login-title">') !== false && strpos($p5views['error_page'], '<h1 class="error-title gp-page-title">') !== false);
-$p5nohead = array();
-foreach (array('account', 'audit', 'config_file', 'geo', 'identity', 'iplists', 'jobs', 'labels', 'live', 'logs', 'models', 'overrides', 'replay', 'rules', 'update', 'users') as $p5n) {
-	if (strpos($p5views[$p5n], 'gp_page_header(') === false) { $p5nohead[] = $p5n; }
-}
-t_ok('shell: the 16 remaining pages call gp_page_header(); 404 and 403 draw the Metis error page (error_page.php)' . ($p5nohead ? ' (missing: ' . implode(', ', $p5nohead) . ')' : ''),
-	!$p5nohead && strpos($p5views['forbidden'], "require __DIR__ . '/error_page.php';") !== false && strpos($p5views['notfound'], "require __DIR__ . '/error_page.php';") !== false);
+// Every page draws its own title; checked below, one h1 per rendered page.
+foreach ($p5views as $p5n => $p5s) { if (preg_match('/<h1\b/', $p5s) && !in_array($p5n, array('login', 'layout', 'error_page', 'overview', 'traffic', 'cases', 'identity', 'rules', 'iplists', 'overrides', 'jobs', 'geo', 'update', 'audit', 'export', 'live', 'settings', 'config_file', 'users', 'account', 'dashboard', 'demo', 'models', 'replay', 'labels'), true)) { $p5raw[] = $p5n; } }
+foreach (array('dashboard', 'demo', 'models', 'replay', 'labels') as $p5n) { if (substr_count($p5views[$p5n], '<h1>') !== 1) { $p5raw[] = $p5n . ' (h1 count)'; } }
+t_ok('shell: one <h1> per page, in the views that are pages' . ($p5raw ? ' (' . implode(', ', $p5raw) . ')' : ''),
+	!$p5raw && strpos($p5views['login'], '<h1 class="gp-login-title">') !== false && strpos($p5views['error_page'], '<h1 class="gp-page-title">') !== false);
+t_ok('shell: 404 and 403 draw the error page (error_page.php)',
+	strpos($p5views['forbidden'], "require __DIR__ . '/error_page.php';") !== false && strpos($p5views['notfound'], "require __DIR__ . '/error_page.php';") !== false);
+list($p5one) = $p2v('traffic', array('one' => true, 'row' => null, 'day' => '20200102', 'role' => 'operator'));
+t_ok('shell: Traffic (the list, one request on its own page) and Overview have exactly one h1', substr_count(t_traffic_html(array()), '<h1') === 1 && substr_count($p5one, '<h1') === 1
+	&& substr_count($p5views['overview'], '<h1') === 1);
 $p5emptyth = array();
 foreach ($p5views as $p5n => $p5s) { if (preg_match('/<th(\s[^>]*)?>\s*<\/th>/', $p5s)) { $p5emptyth[] = $p5n; } }
 t_ok('RA-16: no table has an empty header cell (the actions column is named "Actions")' . ($p5emptyth ? ' (' . implode(', ', $p5emptyth) . ')' : ''), !$p5emptyth);
@@ -7695,23 +7709,24 @@ t_ok('RA-14: a tab panel title is an h2 (it was an h3 straight under the page h1
 $p5lay = (string)file_get_contents(__DIR__ . '/../panel/views/layout.php');
 t_ok('RA-17: Escape on a help button hides the bubble and keeps focus on the button (no blur() that dropped focus to <body>)',
 	strpos($p5lay, "classList.contains('gp-tip-btn')) { document.activeElement.blur(); }") === false && strpos($p5lay, "tips.forEach(function (t) { t.classList.add('gp-esc'); });") !== false);
-$p5css = (string)file_get_contents(__DIR__ . '/../panel/assets/app.src.css');
+$p5css = (string)file_get_contents(__DIR__ . '/../panel/assets/panel.src.css');
 t_ok('RA-4: a path or value in a page header wraps anywhere (Config file shows its path in the grey meta line)',
-	strpos($p5css, '.gp-wrap-any, .gp-page-meta code, .gp-page-sub code { overflow-wrap: anywhere;') !== false && strpos($p5views['config_file'], 'gp-wrap-any') !== false);
+	strpos($p5css, '.g-new .gp-wrap-any, .g-new .gp-page-meta code { overflow-wrap: anywhere;') !== false && strpos($p5views['config_file'], 'gp-wrap-any') !== false);
 $p5btn = array();
 foreach ($p5views as $p5n => $p5s) { if (strpos($p5s, 'gp-btn-info') !== false) { $p5btn[] = $p5n; } }
 foreach (array('overrides', 'iplists', 'filters', 'uarule', 'ui') as $p5n) { if (strpos((string)file_get_contents(__DIR__ . '/../panel/' . $p5n . '.php'), 'gp-btn-info') !== false) { $p5btn[] = $p5n . '.php'; } }
-t_ok('UX-3: no button is allow-blue any more (blue and red stay on the badges); New block / allow list are secondary' . ($p5btn ? ' (' . implode(', ', $p5btn) . ')' : ''),
-	!$p5btn && strpos($p5views['iplists'], "gp_button(gp_t('ipl_new_block'), 'secondary'") !== false && strpos($p5views['iplists'], "gp_button(gp_t('ipl_new_allow'), 'secondary'") !== false);
+t_ok('UX-3: no button is allow-blue any more (blue and red stay on the badges); IP lists has one primary: New block list (secondary while a panel is open), New allow list secondary' . ($p5btn ? ' (' . implode(', ', $p5btn) . ')' : ''),
+	!$p5btn && strpos($p5views['iplists'], "<a class=\"g-btn <?= \$form === null && \$ipl_feed === null && \$eid === '' ? 'g-p' : 'g-s' ?>\" href=\"index.php?r=iplists&amp;new=1&amp;type=block#ipl-editor\">") !== false
+	&& strpos($p5views['iplists'], '<a class="g-btn g-s" href="index.php?r=iplists&amp;new=1&amp;type=allow#ipl-editor">') !== false);
 $p5ob = gp_override_buttons();
 // 2026.12.13 replaced the UX-3 colours of this form (Block primary green, Allow danger red): they now follow the dashboard legend.
 t_ok('UX-3 / 2026.12.13 Temporary decisions: Block is red (danger), Browser check and CAPTCHA are neutral (outline), Allow is green (gp-btn-allow); the four values and their order are unchanged',
-	strpos($p5ob, '<button class="gp-btn gp-btn-danger btn btn-danger" type="submit" name="override" value="deny">Block</button>') === 0
-	&& strpos($p5ob, 'gp-btn-ghost btn btn-outline-secondary" type="submit" name="override" value="challenge">Browser check<') !== false && strpos($p5ob, 'gp-btn-ghost btn btn-outline-secondary" type="submit" name="override" value="captcha">CAPTCHA<') !== false
-	&& strpos($p5ob, 'gp-btn-allow btn btn-success" type="submit" name="override" value="allow">Allow<') !== false && strpos($p5ob, 'gp-btn-primary') === false && strpos($p5ob, 'btn-primary') === false
+	strpos($p5ob, '<button class="gp-btn gp-btn-danger" type="submit" name="override" value="deny">Block</button>') === 0
+	&& strpos($p5ob, 'gp-btn-ghost" type="submit" name="override" value="challenge">Browser check<') !== false && strpos($p5ob, 'gp-btn-ghost" type="submit" name="override" value="captcha">CAPTCHA<') !== false
+	&& strpos($p5ob, 'gp-btn-allow" type="submit" name="override" value="allow">Allow<') !== false && strpos($p5ob, 'gp-btn-primary') === false
 	&& preg_match_all('/value="(deny|challenge|captcha|allow)"/', $p5ob, $p5obm) === 4 && $p5obm[1] === array('deny', 'challenge', 'captcha', 'allow'));
-t_ok('UX-4: the filter bar\'s Apply is a secondary button (one primary per view)', strpos((string)file_get_contents(__DIR__ . '/../panel/filters.php'), '<button class="gp-btn gp-btn-ghost btn btn-outline-secondary" type="submit"\' . (isset($a[\'apply_id\'])') !== false);
-t_ok('UX-4 IP lists: Compile now is primary only while changes are pending', strpos($p5views['iplists'], "gp_button(gp_t('ipl_compile_now'), \$pending ? 'primary' : 'secondary'") !== false);
+t_ok('UX-4: the filter bar\'s Apply is a secondary button (one primary per view)', strpos((string)file_get_contents(__DIR__ . '/../panel/filters.php'), '<button class="gp-btn gp-btn-ghost" type="submit"\' . (isset($a[\'apply_id\'])') !== false);
+t_ok('UX-4 IP lists: Compile now is primary only while changes are pending', strpos($p5views['iplists'], "<button class=\"g-btn <?= \$pending ? 'g-p' : 'g-s' ?>\" type=\"submit\" name=\"do\" value=\"compile\"") !== false);
 t_ok('UX-13: the three request testers carry one name, "Test a request", and link to the other two',
 	gp_t('tester_name') === 'Test a request' && gp_t('geo_tester') === 'Test a request' && gp_t('ipl_tester') === 'Test a request' && gp_t('ipl_tab_tester') === 'Test a request' && gp_t('geo_tab_tester') === 'Test a request'
 	&& substr_count(gp_tester_links('rules'), 'data-tester-link=') === 2 && strpos(gp_tester_links('rules'), 'data-tester-link="rules"') === false
@@ -7726,8 +7741,8 @@ $p5u = function ($n) {
 };
 list($p5u3, $p5u3e) = $p2v('users', $p5u(3));
 list($p5u11, $p5u11e) = $p2v('users', $p5u(11));
-t_ok('UX-12 Users: "New user" in the page header; each row\'s actions behind one "Manage" disclosure named for the user; the filter only above ten users',
-	!$p5u3e && !$p5u11e && strpos($p5u3, '<div class="gp-phead-act d-flex flex-wrap gap-2 flex-shrink-0"><a class="gp-btn gp-btn-ghost btn btn-outline-secondary" href="#users-create" data-users="new"><i class="bi bi-person-plus me-1" aria-hidden="true"></i>New user</a></div>') !== false
+t_ok('UX-12 Users: "New user" in the page title; each row\'s actions behind one "Manage" disclosure named for the user; the filter only above ten users',
+	!$p5u3e && !$p5u11e && strpos($p5u3, '<a class="g-btn g-s g-p g-title-act" href="#users-create" data-users="new">') !== false && strpos($p5u3, '</svg>New user</a>') !== false
 	&& substr_count($p5u3, '<details class="gp-row-manage" data-users="manage">') === 3 && strpos($p5u3, 'aria-label="Manage: user1">Manage</summary>') !== false
 	&& strpos($p5u3, 'data-fbar') === false && strpos($p5u11, 'data-fbar') !== false && GP_USERS_FILTER_FROM === 10);
 list($p5uf, $p5ufe) = $p2v('users', array_merge($p5u(3), array('filter' => array('role' => array('v' => array('operator'), 'not' => false)))));
@@ -7736,9 +7751,9 @@ t_ok('UX-12 Users: with a filter set the bar stays (so it can be cleared) even w
 // My account (RA-5, P2 item 5): every field through gp_field(), a real <label for> per control.
 list($p5ac, $p5ace) = $p2v('account', array('me' => array('username' => 'olivia', 'role' => 'operator', 'last_login_at' => 0)));
 preg_match_all('/<label for="(fld-\d+)">/', $p5ac, $p5al);
-t_ok('My account: header from the helper; the three password fields each have a <label for> that names its control (field helper)', !$p5ace
-	&& strpos($p5ac, '<h1 class="gp-page-title h3 mb-0">My account</h1>') !== false && count($p5al[1]) === 3
-	&& count(array_filter($p5al[1], function ($id) use ($p5ac) { return strpos($p5ac, 'id="' . $id . '" class="gp-input form-control" type="password"') !== false; })) === 3);
+t_ok('My account: its title; the three password fields each have a <label for> that names its control (field helper)', !$p5ace
+	&& strpos($p5ac, '<h1>My account</h1>') !== false && count($p5al[1]) === 3
+	&& count(array_filter($p5al[1], function ($id) use ($p5ac) { return strpos($p5ac, 'id="' . $id . '" class="g-inp" type="password"') !== false; })) === 3);
 $p5fh = array();
 foreach (array('rules', 'iplists', 'iplists_feeds', 'users', 'account', 'overrides', 'update', 'geo', 'login') as $p5n) {
 	if (strpos($p5views[$p5n], '<label for="<?= gp_e($gp_fid) ?>">') !== false || preg_match('/<label class="gp-field"/', $p5views[$p5n])) { $p5fh[] = $p5n; }
@@ -7755,32 +7770,32 @@ list($p5m0, $p5m0e) = $p2v('models', $p5mv(null));
 list($p5m1, $p5m1e) = $p2v('models', $p5mv(array('exists' => true, 'loadable' => true, 'feature_count' => 3, 'mtime' => time())));
 t_ok('UX-6 Models: plain names as headings with the id in grey; Train is the primary button; a plain subtitle and the worker note in the meta line',
 	!$p5m0e && strpos($p5m0, '>Unusual-behaviour model <span class="gp-card-sub gp-mono" data-model-id>ml</span></h2>') !== false && strpos($p5m0, '>Bot model <span class="gp-card-sub gp-mono" data-model-id>clf</span></h2>') !== false
-	&& strpos($p5m0, '<button class="gp-btn gp-btn-primary gp-btn-sm btn btn-primary btn-sm" type="submit" name="job" value="train">') !== false && strpos($p5m0, '<p class="gp-page-meta small text-muted mb-0">' . gp_e(gp_t('job_needs_worker')) . '</p>') !== false);
+	&& strpos($p5m0, '<button class="gp-btn gp-btn-primary gp-btn-sm" type="submit" name="job" value="train">') !== false && strpos($p5m0, '<p class="gp-page-meta g-mut">' . gp_e(gp_t('job_needs_worker')) . '</p>') !== false);
 t_ok('UX-6 Models: Promote is secondary, and disabled with the reason when there is no candidate (aria-describedby names it)',
-	!$p5m1e && strpos($p5m0, '<button class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" type="button" disabled aria-describedby="promote-why-ml" data-promote-disabled>') !== false
+	!$p5m1e && strpos($p5m0, '<button class="gp-btn gp-btn-ghost gp-btn-sm" type="button" disabled aria-describedby="promote-why-ml" data-promote-disabled>') !== false
 	&& strpos($p5m0, 'id="promote-why-ml">Nothing to promote') !== false && strpos($p5m0, 'value="promote_ml"') === false
-	&& strpos($p5m1, '<button class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" type="submit" name="job" value="promote_ml">Promote the candidate</button>') !== false);
+	&& strpos($p5m1, '<button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="job" value="promote_ml">Promote the candidate</button>') !== false);
 
-// Health and tasks (UX-7, NAV-5).
+// Health and jobs (UX-7, NAV-5).
 $p5jv = array('jobs' => array(array('id' => 'j1', 'type' => 'geo_compile', 'status' => 'done', 'requested_at' => time(), 'requested_by' => 'admin')), 'redis_up' => true,
 	'health' => array(), 'detail' => '', 'queue' => array('length' => 0, 'oldest_age' => null, 'stuck' => false, 'redis' => true), 'cron' => array('mode' => 'none', 'report' => null, 'age' => null),
 	'cron_lines' => array(), 'perms' => null, 'php_env' => null, 'runs' => array(), 'errors' => array());
 list($p5j, $p5je) = $p2v('jobs', $p5jv);
-t_ok('UX-7 Health and tasks: "Start a task now" with the plain task names, "Recent tasks" with the plain name of each task',
-	!$p5je && strpos($p5j, '>Start a task now</h2>') !== false && strpos($p5j, 'id="job-recent-h">') !== false && strpos($p5j, 'Recent tasks') !== false && strpos($p5j, 'value="nightly" data-job-start>Nightly learning <span class="gp-tech">nightly</span></button>') !== false
+t_ok('UX-7 Health and jobs: "Start a job now" with the plain job names, "Recent jobs" with the plain name of each job',
+	!$p5je && strpos($p5j, '>Start a job now</h2>') !== false && strpos($p5j, 'id="job-recent-h">') !== false && strpos($p5j, 'Recent jobs') !== false && strpos($p5j, 'value="nightly" data-job-start>Nightly learning <span class="gp-tech">nightly</span></button>') !== false
 	&& strpos($p5j, 'value="geo_compile" data-job-start>GeoIP compile <span class="gp-tech">geo_compile</span>') !== false && strpos($p5j, '>Type<') === false);
 $p5h1 = array('state' => 'failing', 'required' => true, 'interval' => 3600, 'last_success' => 0, 'last_failure' => time(), 'next_expected' => 0, 'runs' => 1, 'failures' => 1, 'skipped' => 0, 'duration' => 1,
 	'last_exit' => 1, 'skew' => false, 'warnings' => array(), 'notes' => array(), 'result' => null, 'last_error' => '', 'first_line' => '', 'seen' => false);
 list($p5jd, $p5jde) = $p2v('jobs', array_merge($p5jv, array('detail' => 'nightly', 'health' => array('nightly' => $p5h1))));
-t_ok('UX-7 / NAV-5: a task\'s detail is a sub-page: breadcrumb "Health and tasks > Nightly learning", an h1 that names the task, a back link',
-	!$p5jde && preg_match('/<nav class="gp-crumbs"[^>]*><ol class="breadcrumb"><li class="breadcrumb-item"><a href="index.php\?r=jobs">Health and tasks<\/a><\/li><li class="breadcrumb-item active"><span aria-current="page">Nightly learning<\/span><\/li><\/ol><\/nav>/', $p5jd) === 1
-	&& strpos($p5jd, '<h1 class="gp-page-title h3 mb-0">Nightly learning</h1>') !== false && strpos($p5jd, 'data-job-back') !== false);
+t_ok('UX-7 / NAV-5: a task\'s detail is a side panel over the job list: its title names the task, with a way back that works without JavaScript',
+	!$p5jde && preg_match('~<div[^>]*id="job-detail"~', $p5jd) === 1 && preg_match('~<h2[^>]*><bdi>Nightly learning</bdi></h2>~', $p5jd) === 1
+	&& strpos($p5jd, 'href="index.php?r=jobs"') !== false && strpos($p5jd, 'data-job-back') !== false);
 
 // Config file (NAV-9, UX-5, RA-4).
 list($p5cf, $p5cfe) = $p2v('config_file', array('text' => '{}', 'base_hash' => 'x', 'check' => null, 'path' => '/srv/a-very-long/path/guard/config.local.json', 'from_backup' => '', 'backups' => array()));
-t_ok('NAV-9 Config file: breadcrumb Settings > Config file, a plain subtitle, the path in the grey meta line (it wraps)',
-	!$p5cfe && strpos($p5cf, '<li class="breadcrumb-item"><a href="index.php?r=settings">Settings</a></li><li class="breadcrumb-item active"><span aria-current="page">Config file</span></li>') !== false
-	&& strpos($p5cf, '<p class="gp-page-meta small text-muted mb-0"><code class="gp-mono gp-wrap-any" data-cf-path>/srv/a-very-long/path/guard/config.local.json</code></p>') !== false);
+t_ok('NAV-9 Config file: a way back to Settings, its title, one line of help and the path (it wraps)',
+	!$p5cfe && strpos($p5cf, 'href="index.php?r=settings"') !== false && strpos($p5cf, '<h1>Config file</h1>') !== false
+	&& strpos($p5cf, '<p class="gp-page-meta"><code class="gp-mono gp-wrap-any" data-cf-path>/srv/a-very-long/path/guard/config.local.json</code></p>') !== false);
 
 // Temporary decisions (UX-9).
 list($p5ov, $p5ove) = $p2v('overrides', array('filter' => array(), 'items' => array(), 'redis_up' => true, 'list_meta' => array('capped' => false)));
@@ -7798,22 +7813,22 @@ $o2_rvx = function ($draft) {
 };
 $p5rd = array_merge(gp_rule_blank(), array('id' => 'old-scanner', 'name' => 'Old <scanner>', 'updated_at' => 1));
 list($p5r, $p5re) = $o2_rvx($p5rd);
-t_ok('UX-10 / NAV-5 Rules editor: breadcrumb Rules > Edit rule: <name>, the h1 names the rule (escaped), its id in grey; ONE Preview button, ONE Cancel, the switch pair "Switch on / off"',
-	!$p5re && strpos($p5r, '<h1 class="gp-page-title h3 mb-0">Edit rule: Old &lt;scanner&gt;</h1>') !== false && strpos($p5r, '<span aria-current="page">Edit rule: Old &lt;scanner&gt;</span>') !== false
-	&& strpos($p5r, '<span class="gp-tech" data-rule-id>old-scanner</span>') !== false && substr_count($p5r, 'name="do" value="preview"') === 1 && substr_count($p5r, '>Cancel</a>') === 1
-	&& gp_t('rules_enable') === 'Switch on' && gp_t('rules_disable') === 'Switch off' && gp_t('rules_f_enabled') === 'Switched on');
+t_ok('UX-10 / NAV-5 Rules editor: a panel at the side whose title names the rule (escaped), its id in grey; one h1 (the page), ONE Preview button, ONE Cancel',
+	!$p5re && strpos($p5r, 'id="rule-editor" role="dialog" aria-labelledby="g-re-title"') !== false && strpos($p5r, '<h2 id="g-re-title" data-rules="editor-title"><bdi>Edit rule: Old &lt;scanner&gt;</bdi></h2>') !== false
+	&& substr_count($p5r, '<h1') === 1 && strpos($p5r, '<span class="gp-tech" data-rule-id>old-scanner</span>') !== false && substr_count($p5r, 'name="do" value="preview"') === 1 && substr_count($p5r, '>Cancel</a>') === 1
+	&& gp_t('rules_f_enabled') === 'Switched on');
 t_ok('UX-10: Save comes before the preview button in the form, so Enter in a field still saves (the first submit button is the default one)',
 	strpos($p5r, '>Save</button>') !== false && strpos($p5r, '>Save</button>') < strpos($p5r, 'name="do" value="preview"'));
 t_ok('UX-4 Rules: while the editor is open, "New rule" in the header is secondary; Save is the one primary', substr_count($p5r, 'gp-btn-primary') === 1
-	&& strpos($p5r, '<a class="gp-btn gp-btn-ghost btn btn-outline-secondary" href="index.php?r=rules&amp;new=1#rule-editor" data-rules="new"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New rule</a>') !== false);
+	&& strpos($p5r, '<a class="g-btn g-s" href="index.php?r=rules&amp;new=1#rule-editor" data-rules="new">+ New rule</a>') !== false && strpos($p5r, 'class="g-btn g-p"') === false);
 
 // Look up a visitor (UX-8, NAV-5).
 t_ok('UX-8: the User-Agent actions of a row are one control ("User-Agent actions"), and "Quick block" is now "New rule from this User-Agent"',
 	strpos($p5views['identity'], '<details class="gp-ua-menu" data-ua-menu>') !== false && gp_t('rules_quick_block') === 'New rule from this User-Agent' && gp_t('ua_menu') === 'User-Agent actions'
-	&& strpos($p5views['identity'], "gp_t('id_title_for')") !== false && strpos($p5views['identity'], "array(gp_t('id_title'), 'index.php?r=identity')") !== false);
-t_ok('NAV-4 IP lists: the server opens the tab of the sub-page (?edit= / ?new= editor, ?list= entries, ?edit_feed= / ?new_feed= feeds) and names the object in a breadcrumb',
-	strpos($p5views['iplists'], "if (!\$ipl_errs && \$ipl_open !== '') { \$ipl_errs = array(\$ipl_open => -1); }") !== false && strpos($p5views['iplists'], "\$ipl_open = 'entries';") !== false
-	&& strpos($p5views['iplists'], "\$ipl_open = 'feeds';") !== false && strpos($p5views['iplists'], "\$ipl_open = 'editor';") !== false);
+	&& strpos($p5views['identity'], "gp_t('id_title_for')") !== false && strpos($p5views['identity'], 'href="index.php?r=logs"') !== false);
+t_ok('NAV-4 IP lists: ?edit= / ?new= open the editor panel, ?list= the entries panel, ?edit_feed= / ?new_feed= the feed panel, each named for its object',
+	strpos($p5views['iplists'], "gp_drawer_begin('ipl-editor', \$ipl_obj") !== false && strpos($p5views['iplists'], "gp_drawer_begin('ipl-entries', sprintf(gp_t('ipl_entries_title')") !== false
+	&& strpos($p5views['iplists_feed_edit'], "gp_drawer_begin('ipl-feed-editor', ") !== false);
 
 // PF-5: the per-request memos give the same answer as a fresh read, and see a write in the same request at once.
 $p5ov_prev = getenv('GV_OVERLAY'); $p5ovf = sys_get_temp_dir() . '/gp-p5-ovl-' . getmypid() . '.json';
@@ -7845,11 +7860,12 @@ $p5sf = gp_sf_panel_html('t', 'admin', 'logs', '');
 t_ok('P5 axe (saved filters): no button inside <summary> (nested-interactive); the help is a line inside the panel',
 	preg_match('~<summary class="gp-sf-sum">(?:(?!</summary>).)*<button~s', $p5sf) === 0 && strpos($p5sf, '<p class="gp-help gp-sf-help" data-sf="help">') !== false);
 t_ok('P5 axe (GeoIP): the compiled-files table, which has no control inside, takes keyboard focus as a named region (scrollable-region-focusable)',
-	strpos((string)file_get_contents(__DIR__ . '/../panel/views/geo.php'), '<div class="gp-table-wrap table-responsive" tabindex="0" role="region" aria-labelledby="geo-active-h" data-geo="db-table">') !== false
+	strpos((string)file_get_contents(__DIR__ . '/../panel/views/geo.php'), '<div class="gp-table-wrap" tabindex="0" role="region" aria-labelledby="geo-active-h" data-geo="db-table">') !== false
 	&& strpos((string)file_get_contents(__DIR__ . '/../panel/views/geo.php'), '<div class="gp-filters gp-filters-2">') !== false
-	&& strpos((string)file_get_contents(__DIR__ . '/../panel/assets/app.src.css'), '@media (min-width: 1024px) { .gp-filters-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }') !== false);
-t_ok('P5 UX-3 Rules list: every row button is named for its rule ("Delete: <name>", "Priority ↑: <name>")',
-	strpos($p5views['rules'], "aria-label=\"' . gp_e((\$aria !== '' ? \$aria : \$label) . ': ' . (\$r['name'] !== '' ? \$r['name'] : \$r['id'])) . '\"") !== false);
+	&& strpos((string)file_get_contents(__DIR__ . '/../panel/assets/panel.src.css'), '@media (min-width: 1024px) { .g-new .gp-filters.gp-filters-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }') !== false);
+t_ok('P5 UX-3 Rules: every switch in the table and every button of the editor\'s actions is named for its rule ("On: <name>", "Delete: <name>")',
+	strpos($p5views['rules'], "aria-label=\"<?= gp_e(gp_t('rules_tab_' . \$c) . ': ' . \$name) ?>\"") !== false
+	&& strpos($p5views['rules'], "aria-label=\"' . gp_e(\$label . ': ' . \$name) . '\"") !== false);
 
 // ---- FL-8 (2026.11.56): Change history date range (from, to) and Older pager (before) ------------------------------------------
 $a8_tz = date_default_timezone_get(); date_default_timezone_set('Europe/Berlin');   // a zone with an offset: the days are the panel's days
@@ -7965,10 +7981,11 @@ t_section('P6: the panel reads the analyzer directory GV_ANALYZER_DIR names (tes
 		strpos($src, 'export GV_ANALYZER_CONFIG="$WORK/analyzer.json" GV_ANALYZER_DIR="$AN"') !== false && strpos($src, '$ROOT/analyzer/.') === false);
 	$tc = (string)file_get_contents(__DIR__ . '/lib-treecopy.sh');
 	$copies = true;
-	foreach (array('panel-layout-test.sh', 'update-e2e.sh', 'data-migration-e2e.sh') as $s) {
+	foreach (array('lib-sample-data.sh', 'update-e2e.sh', 'data-migration-e2e.sh') as $s) {
 		$b = (string)file_get_contents(__DIR__ . '/' . $s);
 		$copies = $copies && strpos($b, 'copy_tree ') !== false && !preg_match('/tar --exclude=\.git[^\n]*-cf - \./', $b);
 	}
+	foreach (array('panel-layout-test.sh', 'panel-smoke.sh') as $s) { $copies = $copies && strpos((string)file_get_contents(__DIR__ . '/' . $s), 'lib-sample-data.sh') !== false; }
 	t_ok('the suites that run on a copy of the tree copy only what git ships (lib-treecopy.sh: tracked and new files, never git-ignored state)',
 		$copies && strpos($tc, 'git ls-files -z --cached --others --exclude-standard') !== false);
 })();
@@ -8011,35 +8028,30 @@ t_ok('Route / query cell: a button (title, accessible name, aria-expanded) with 
 $p7lay = (string)file_get_contents(__DIR__ . '/../panel/views/layout.php');
 t_ok('Route / query cell: a tap or Enter shows the whole value (the layout script toggles aria-expanded; the click does not reach the Live row behind it)',
 	strpos($p7lay, "closest('[data-gp-wrap]')") !== false && strpos($p7lay, 'e.stopPropagation()') !== false);
-// The Request log: the new column after Request, the decoded path in the table, the raw values in Details.
-list($p7lh, $p7le) = $p2v('logs', array('filter' => array('date' => '20200102'), 'rows' => array(
+// Traffic: the page of a request is shown decoded in the list (path and query together), the raw values in the request panel.
+$p7lh = t_traffic_html(array('filter' => array('date' => '20200102'), 'rows' => array(
 		array('ts' => 1577934000, 'rid' => 'r-p7', '_s' => 0, 'ip' => '203.0.113.7', 'm' => 'GET', 'p' => '/%D8%AC%D8%B3%D8%AA', 'q' => 'q=%D8%B3&page=2', 'esc' => 12, 'ua' => 'UA', '_out' => null),
 		array('ts' => 1577934001, 'rid' => 'r-p7b', '_s' => 99, 'ip' => '203.0.113.8', 'm' => 'GET', 'p' => '/index.php', 'q' => 'route=a%2Fb&x=%3Cs%3E', 'esc' => 0, '_out' => null),
 		array('ts' => 1577934002, 'rid' => 'r-p7c', '_s' => 199, 'ip' => '203.0.113.9', 'm' => 'GET', 'p' => '/x%E2%80%AE<b>', 'q' => '', 'esc' => 0, '_out' => null)),
-	'meta' => array('file' => 'guard-20200102.jsonl', 'scanned_lines' => 3, 'scanned_bytes' => 9, 'capped' => false, 'exists' => true, 'gz' => false,
-		'older_pos' => null, 'newer_pos' => null, 'hidden' => 0, 'hidden_by' => array(), 'from' => 1, 'to' => 3, 'total' => 3, 'filtered_total' => 3),
-	'size' => 50, 'hide' => true, 'jump' => '', 'dates' => array('20200102'), 'route' => 'logs', 'user' => 'tester', 'role' => 'operator'));
-$p7hd = strpos($p7lh, '>' . gp_t('logs_rq') . '</span>');
-t_ok('Request log: a "Route / query" column header right after Request, 8 columns (aria-colspan), and a labelled cell in every row',
-	!$p7le && $p7hd !== false && $p7hd > strpos($p7lh, '>' . gp_t('logs_request') . '</span>') && $p7hd < strpos($p7lh, '>' . gp_t('logs_ip') . '</span>')
-	&& substr_count($p7lh, 'class="gp-log-rq gp-ltr" role="cell"') === 3 && strpos($p7lh, 'aria-colspan="7"') === false && strpos($p7lh, 'aria-colspan="8"') !== false);
-t_ok('Request log: the path is shown decoded ("/جست"), the route and query decoded and escaped, a bidi mark and markup in a path stay inert ("%E2%80%AE&lt;b&gt;")',
-	strpos($p7lh, '/جست') !== false && strpos($p7lh, '<span class="gp-rq-main">q=س&amp;page=2</span>') !== false
-	&& strpos($p7lh, '<span class="gp-rq-main">a/b</span> <span class="gp-rq-rest">x=&lt;s&gt;</span>') !== false
+	'dates' => array('20200102'), 'role' => 'operator'));
+t_ok('Traffic: the page column shows the path and the query decoded ("/جست"), escaped; a bidi mark and markup in a path stay inert ("%E2%80%AE&lt;b&gt;")',
+	substr_count($p7lh, '<td class="g-el" title="') === 3 && strpos($p7lh, '<span class="g-ltr">/جست?q=س&amp;page=2</span>') !== false
+	&& strpos($p7lh, '<span class="g-ltr">/index.php?route=a/b&amp;x=&lt;s&gt;</span>') !== false
 	&& strpos($p7lh, '/x%E2%80%AE&lt;b&gt;') !== false && strpos($p7lh, "\u{202E}") === false && strpos($p7lh, '<s>') === false);
 $p7row = array('ts' => 1577934000, 'rid' => 'r-p7', '_s' => 0, 'ip' => '203.0.113.7', 'dev' => '', 'm' => 'GET', 'p' => '/%D8%AC%D8%B3%D8%AA', 'q' => 'q=%D8%B3', 'ua' => 'UA', '_out' => null);
-list($p7dh, $p7de) = $p2v('logs_detail', array('row' => $p7row, 'f' => array('date' => '20200102'), 'role' => 'operator'));
-t_ok('Request log Details: the raw path and query as the log holds them (copy and export use the raw value)',
-	!$p7de && strpos($p7dh, '/%D8%AC%D8%B3%D8%AA') !== false && strpos($p7dh, 'q=%D8%B3') !== false);
+$p7dh = t_log_detail_html(array($p7row), 'operator', array('f' => array('date' => '20200102')));
+t_ok('Traffic request panel: the raw path and query as the log holds them (copy and export use the raw value)',
+	strpos($p7dh, '/%D8%AC%D8%B3%D8%AA') !== false && strpos($p7dh, 'q=%D8%B3') !== false);
 // Live: the slim bar, the menu, the panel, the two Clear buttons, Top right now below the table.
 list($p7lv, $p7lve) = $p2v('live', array('req' => array('filter' => array('act' => array('v' => array('403'), 'not' => false)), 'mode' => 'live', 'minutes' => 5, 'show' => array(), 'hide' => true),
 	'dates' => array(), 'pipeline' => null, 'role' => 'operator', 'route' => 'live', 'user' => 'layout-op'));
 $p7at = function ($id) use ($p7lv) { $i = strpos($p7lv, 'id="' . $id . '"'); return $i === false ? -1 : $i; };
-t_ok('Live: one slim bar first: "Filters (N)" (a button that controls the filter panel; N counts the active filters), the chips, the state, Pause and "View settings"',
+t_ok('Live: one toolbar first (the Traffic title, the state, Pause, "Filters (N)" that controls the filter panel and counts the active filters, "View settings"), then the chips, then the panel',
 	!$p7lve && $p7at('live-ctl') >= 0 && $p7at('live-ctl-toggle') > $p7at('live-ctl') && strpos($p7lv, 'aria-controls="live-ctl-panel"') !== false
-	&& preg_match('/id="live-fn">1</', $p7lv) === 1 && $p7at('live-chips') > $p7at('live-ctl-toggle') && $p7at('live-pause') > $p7at('live-chips')
-	&& $p7at('live-menu') > $p7at('live-pause') && $p7at('live-ctl-panel') > $p7at('live-menu'));
-t_ok('Live: View settings holds the refresh, the rows kept (still in the form through form="live-form"), the exclusions box, Watched, Export CSV and Clear screen',
+	&& preg_match('/id="live-fn">1</', $p7lv) === 1 && $p7at('live-pause') > $p7at('live-state') && $p7at('live-ctl-toggle') > $p7at('live-pause')
+	&& $p7at('live-menu') > $p7at('live-ctl-toggle') && $p7at('live-chips') > $p7at('live-menu') && $p7at('live-ctl-panel') > $p7at('live-chips')
+	&& preg_match('~<h1>[^<]+</h1>~', $p7lv) === 1 && substr_count($p7lv, '<h1') === 1);
+t_ok('Live: View settings holds the refresh, the rows kept (still in the form through form="live-form"), the exclusions box, Export CSV and Clear screen; the watch list is on the page',
 	$p7at('live-interval') > $p7at('live-menu') && $p7at('live-keep') > $p7at('live-menu') && $p7at('live-x-chk') > $p7at('live-menu') && $p7at('live-watchlist') > $p7at('live-menu')
 	&& $p7at('live-export') > $p7at('live-menu') && $p7at('live-clear') > $p7at('live-menu') && $p7at('live-clear') < $p7at('live-ctl-panel')
 	&& preg_match('/<select[^>]*id="live-interval"[^>]*form="live-form"|<select[^>]*form="live-form"[^>]*id="live-interval"/', $p7lv) === 1
@@ -8049,10 +8061,10 @@ t_ok('Live: two different names, two places: "Clear filters" in the filter panel
 	&& strpos(substr($p7lv, $p7at('live-ctl-panel')), 'data-fbar-reset>Clear filters</a>') !== false && preg_match('/id="live-clear"[^>]*>Clear screen</', $p7lv) === 1);
 t_ok('Live: the filter panel has no phone drawer of its own (no "Filters" drawer button, so the script leaves it a plain panel), and the saved filters sit in it',
 	strpos($p7lv, 'data-fbar-open') === false && $p7at('sf-live') > $p7at('live-ctl-panel'));
-$p7tbl = strpos($p7lv, 'gp-live-table card card-body"');
-t_ok('Live: Top right now is a collapsed panel (details, closed) after the table, not a side column; the table head has Route / query after Request',
-	preg_match('/<details class="gp-card gp-live-top card card-body" id="live-top"[^>]*>/', $p7lv, $p7m) === 1 && strpos($p7m[0], ' open') === false
-	&& $p7tbl !== false && $p7at('live-top') > $p7tbl && $p7at('live-toplists') > $p7at('live-top')
+$p7tbl = strpos($p7lv, 'class="g-card gp-live-table"');
+t_ok('Live: Top right now is a collapsed panel (details, closed) above the table, not a side column; the table head has Route / query after Request',
+	preg_match('/<details class="g-card gp-live-top" id="live-top"[^>]*>/', $p7lv, $p7m) === 1 && strpos($p7m[0], ' open') === false
+	&& $p7tbl !== false && $p7at('live-top') < $p7tbl && $p7at('live-toplists') > $p7at('live-top')
 	&& strpos($p7lv, '>' . gp_t('logs_rq') . '</span>') > strpos($p7lv, '>' . gp_t('logs_request') . '</span>'));
 $p7ls = (string)file_get_contents(__DIR__ . '/../panel/views/live.php');
 t_ok('Live script: the panel is closed by default and remembered per browser (gp_live_ctl in localStorage, wrapped in try/catch); Clear screen keeps the cursor; Esc and a click outside close the menu',
@@ -8060,12 +8072,12 @@ t_ok('Live script: the panel is closed by default and remembered per browser (gp
 	&& strpos($p7ls, "try { ctlSaved = localStorage.getItem('gp_live_ctl'); } catch (e)") !== false
 	&& preg_match('/function clearScreen\(\) \{(?:(?!\n\t\}).)*\n\t\}/s', $p7ls, $p7cs) === 1 && strpos($p7cs[0], 'st.cursor') === false && strpos($p7cs[0], 'st.rows = []') !== false
 	&& strpos($p7ls, "e.key === 'Escape' && menu.open") !== false && strpos($p7ls, 'if (menu.open && !menu.contains(e.target)) { menu.open = false; }') !== false);
-$p7css = (string)file_get_contents(__DIR__ . '/../panel/assets/app.src.css');
-// 2026.12.17 (Metis redo): the Request log is a Metis table (horizontal rules only, the header row left-aligned like .table th); Live keeps
+$p7css = (string)file_get_contents(__DIR__ . '/../panel/assets/panel.src.css');
+// Panel tables draw horizontal rules only.
 // its cell grid in --gp-grid.
-t_ok('table CSS: a --gp-grid line colour in the light and the dark block, used for the cell grid of Live; the Request log draws Metis table rules (no vertical gridlines)',
-	substr_count($p7css, '--gp-grid:') === 2 && substr_count($p7css, 'rgb(var(--gp-grid))') >= 1 && strpos((string)file_get_contents(__DIR__ . '/../panel/assets/app.css'), '--gp-grid') !== false
-	&& strpos($p7css, '.gp-log { border-top: 1px solid var(--bs-border-color);') !== false && strpos($p7css, '.gp-log-line > *, .gp-log-head > span { padding: .625rem .5rem; min-width: 0; }') !== false);
+$p7new = (string)file_get_contents(__DIR__ . '/../panel/assets/panel.src.css');
+t_ok('table CSS: the panel tables draw horizontal rules only',
+	preg_match('/\.g-t (th|td)[^{]*\{[^}]*border-(top|bottom):/', $p7new) === 1 && preg_match('/\.g-t[^{]*\{[^}]*border-(left|right|inline)/', $p7new) === 0);
 
 // ======================================================================================================================================
 // 2026.12.01: one definition of a bot on the dashboard (Dec 12 review), solve rate in visitors, Details tiles, the bot model's next training
@@ -8211,9 +8223,8 @@ t_ok('Route / query: /laptops?_route_=laptops is a dash, /laptops?_route_=laptop
 	&& gp_route_query('/laptops/', '_route_=%2Flaptops') === array('', '', '') && gp_route_query('/a', '_route_=b') === array('_route_=b', '', '_route_=b')
 	&& gp_route_query('/', '_route_=laptops') === array('laptops', '', '_route_=laptops')
 	&& gp_route_query('/%D9%84%D9%BE', '_route_=%D9%84%D9%BE&x=1') === array('x=1', '', 'x=1'));
-t_ok('Route / query: the Request log cell starts at the top (flex-start) and the Live script mirrors the _route_ rule',
-	strpos($p7css, '.gp-log-rq { display: flex; align-items: flex-start;') !== false && strpos((string)file_get_contents(__DIR__ . '/../panel/assets/app.css'), '.gp-log-rq{display:flex;align-items:flex-start') !== false
-	&& strpos((string)file_get_contents(__DIR__ . '/../panel/views/live.php'), "urlShow(kv.slice(0, eq)) === '_route_'") !== false);
+t_ok('Route / query: the Live script mirrors the _route_ rule',
+	strpos((string)file_get_contents(__DIR__ . '/../panel/views/live.php'), "urlShow(kv.slice(0, eq)) === '_route_'") !== false);
 t_ok('the release ZIP size is a soft warning (CLAUDE.md, docs/ui-roadmap.md): the updater takes 30 MB, 2 MB is PHP\'s default upload limit',
 	strpos((string)file_get_contents(__DIR__ . '/../CLAUDE.md'), '**soft warning**') !== false && strpos((string)file_get_contents(__DIR__ . '/../docs/ui-roadmap.md'), 'Soft warning, not a rule') !== false);
 
@@ -8234,12 +8245,12 @@ t_ok('dashboard: a data-centre network: "10 people · 10 unverified · 50 bots s
 t_ok('dashboard: the networks card has the per-hour chart\'s legend (People, Unverified, Bots let through, Bots stopped; the same swatches)',
 	preg_match('~id="dash-networks".*?<ul class="gp-dlegend gp-pc-legend gp-dnet-legend" data-dash="net-legend"><li><span class="gp-dlegend-sw gp-pc-sw-people"></span>People</li><li><span class="gp-dlegend-sw gp-pc-sw-unv"></span>Unverified</li><li><span class="gp-dlegend-sw gp-pc-sw-pass"></span>Bots let through</li><li><span class="gp-dlegend-sw gp-pc-sw-stop"></span>Bots stopped</li></ul>~s', $cn_h) === 1,
 	gp_dash_net_legend());
-$cn_css = file_get_contents(__DIR__ . '/../panel/assets/app.src.css');
-$cn_min = file_get_contents(__DIR__ . '/../panel/assets/app.css');
+$cn_css = file_get_contents(__DIR__ . '/../panel/assets/panel.src.css');
+$cn_min = file_get_contents(__DIR__ . '/../panel/assets/panel.css');
 t_ok('colours: bots stopped is the chart\'s red (--gp-chart-bot-stop), bots let through its orange (--gp-chart-bot-pass), in the source and the built CSS',
-	strpos($cn_css, '.gp-dnet-stop { background: rgb(var(--gp-chart-bot-stop)); }') !== false && strpos($cn_css, '.gp-dnet-pass { background: rgb(var(--gp-chart-bot-pass)); }') !== false
-	&& strpos($cn_css, '.gp-pc-sw-stop { background: rgb(var(--gp-chart-bot-stop)); }') !== false && strpos($cn_css, '.gp-pc-sw-pass { background: rgb(var(--gp-chart-bot-pass)); }') !== false
-	&& strpos($cn_min, '.gp-dnet-stop{background:rgb(var(--gp-chart-bot-stop))}') !== false && strpos($cn_min, '.gp-dnet-pass{background:rgb(var(--gp-chart-bot-pass))}') !== false
+	strpos($cn_css, '.g-new .gp-dnet-stop { background: rgb(var(--gp-chart-bot-stop)); }') !== false && strpos($cn_css, '.g-new .gp-dnet-pass { background: rgb(var(--gp-chart-bot-pass)); }') !== false
+	&& strpos($cn_css, '.g-new .gp-pc-sw-stop { background: rgb(var(--gp-chart-bot-stop)); }') !== false && strpos($cn_css, '.g-new .gp-pc-sw-pass { background: rgb(var(--gp-chart-bot-pass)); }') !== false
+	&& strpos($cn_min, '.g-new .gp-dnet-stop{background:rgb(var(--gp-chart-bot-stop))}') !== false && strpos($cn_min, '.g-new .gp-dnet-pass{background:rgb(var(--gp-chart-bot-pass))}') !== false
 	&& strpos($cn_min, 'gp-dnet-bots') === false);
 $cn_snap['dash']['families'] = array(array('Googlebot', 4404, 4404, 0, 0, 37, 15169, ''));
 list($cn_fh, $cn_fe) = $jh_render('dashboard', array('snapshot' => $cn_snap));
@@ -8377,13 +8388,13 @@ list($scp_vh, $scp_ve) = $scp_render($scp_res, array_merge($scp_p2, array('captc
 t_ok('What-if page: a captcha.score field, a CAPTCHA column with one count per proposed decision, the note (off -> 40: 0 now, 6 proposed) and the value in the apply form',
 	!$scp_ve && strpos($scp_vh, 'id="rep-captcha-score"') !== false && preg_match('~name="captcha_score"[^>]*value="40"~', $scp_vh) === 1
 	&& strpos($scp_vh, '<th data-rep="captcha-col">CAPTCHA</th>') !== false
-	&& strpos($scp_vh, '<td data-rep="captcha-allow">3</td>') !== false && strpos($scp_vh, '<td data-rep="captcha-challenge">2</td>') !== false
-	&& strpos($scp_vh, '<td data-rep="captcha-403">1</td>') !== false && strpos($scp_vh, '<td data-rep="captcha-429">0</td>') !== false
+	&& strpos($scp_vh, '<td data-rep="captcha-allow" data-l="CAPTCHA">3</td>') !== false && strpos($scp_vh, '<td data-rep="captcha-challenge" data-l="CAPTCHA">2</td>') !== false
+	&& strpos($scp_vh, '<td data-rep="captcha-403" data-l="CAPTCHA">1</td>') !== false && strpos($scp_vh, '<td data-rep="captcha-429" data-l="CAPTCHA">0</td>') !== false
 	&& strpos($scp_vh, 'current threshold off, proposed 40: 0 now, 6 proposed') !== false
 	&& preg_match('~<input type="hidden" name="captcha_score" value="40">~', $scp_vh) === 1);
 list($scp_vh0, $scp_ve0) = $scp_render(array_merge($scp_res, array('captcha_score_candidate' => 0, 'captcha_candidate' => array('allow' => 0, 'challenge' => 0, '403' => 0, '429' => 0))),
 	array_merge($scp_p2, array('captcha_score' => 0)));
-t_ok('What-if page: with the proposed threshold at 0 the CAPTCHA cells read "—"', !$scp_ve0 && strpos($scp_vh0, '<td data-rep="captcha-allow">—</td>') !== false
+t_ok('What-if page: with the proposed threshold at 0 the CAPTCHA cells read "—"', !$scp_ve0 && strpos($scp_vh0, '<td data-rep="captcha-allow" data-l="CAPTCHA">—</td>') !== false
 	&& strpos($scp_vh0, 'proposed off') !== false);
 
 
@@ -8391,23 +8402,23 @@ t_section('2026.12.13: Temporary decisions and Look up a visitor: the decision r
 // Colours follow the dashboard legend: red = stopped (Block), green = allowed (Allow), Browser check and CAPTCHA neutral.
 t_ok('the colour of a kind: deny red (gp-btn-danger), allow green (gp-btn-allow), challenge and captcha neutral (gp-btn-ghost); the small form buttons all carry gp-btn-sm',
 	gp_override_btn_class('deny') === 'gp-btn-danger' && gp_override_btn_class('allow') === 'gp-btn-allow' && gp_override_btn_class('challenge') === 'gp-btn-ghost' && gp_override_btn_class('captcha') === 'gp-btn-ghost'
-	&& substr_count(gp_override_buttons(true), ' gp-btn-sm btn ') === 4 && substr_count(gp_override_buttons(true), ' btn-sm"') === 4 && strpos(gp_override_buttons(true), '<button class="gp-btn gp-btn-allow gp-btn-sm btn btn-success btn-sm" type="submit" name="override" value="allow">Allow</button>') !== false);
+	&& substr_count(gp_override_buttons(true), ' gp-btn-sm"') === 4 && strpos(gp_override_buttons(true), '<button class="gp-btn gp-btn-allow gp-btn-sm" type="submit" name="override" value="allow">Allow</button>') !== false);
 $od_qa = gp_quick_actions_html('203.0.113.9', 'index.php?r=identity&id=203.0.113.9', 'admin');
 t_ok('quick actions (Look up a visitor, Request log, Live traffic): Block 15 min red, Browser check 1 h and CAPTCHA 1 h neutral, Allow 1 h green, Custom... neutral; values unchanged',
-	strpos($od_qa, '<button class="gp-btn gp-btn-danger gp-btn-sm btn btn-danger btn-sm" type="submit" name="quick" value="deny:900">Block 15 min</button>') !== false
-	&& strpos($od_qa, '<button class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" type="submit" name="quick" value="challenge:3600">Browser check 1 h</button>') !== false
-	&& strpos($od_qa, '<button class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" type="submit" name="quick" value="captcha:3600">CAPTCHA 1 h</button>') !== false
-	&& strpos($od_qa, '<button class="gp-btn gp-btn-allow gp-btn-sm btn btn-success btn-sm" type="submit" name="quick" value="allow:3600">Allow 1 h</button>') !== false
-	&& strpos($od_qa, '<a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" href="index.php?r=overrides&amp;new=203.0.113.9#override-add">Custom...</a>') !== false);
+	strpos($od_qa, '<button class="gp-btn gp-btn-danger gp-btn-sm" type="submit" name="quick" value="deny:900">Block 15 min</button>') !== false
+	&& strpos($od_qa, '<button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="quick" value="challenge:3600">Browser check 1 h</button>') !== false
+	&& strpos($od_qa, '<button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="quick" value="captcha:3600">CAPTCHA 1 h</button>') !== false
+	&& strpos($od_qa, '<button class="gp-btn gp-btn-allow gp-btn-sm" type="submit" name="quick" value="allow:3600">Allow 1 h</button>') !== false
+	&& strpos($od_qa, '<a class="gp-btn gp-btn-ghost gp-btn-sm" href="index.php?r=overrides&amp;new=203.0.113.9#override-add">Custom...</a>') !== false);
 $od_tc = gp_override_ttl_fields(3600, 'ttl', true);
 $od_tf = gp_override_ttl_fields(3600);
 t_ok('time pair: the row\'s pair is one gp-ttl-compact group; the minutes box sits in a plain label (gp-ttl-min, not a spaced gp-field that put it 6 px below the select); both boxes keep their names',
-	strpos($od_tc, '<div class="gp-fgroup gp-ttl gp-ttl-compact"><select class="gp-input form-select"') === 0 && strpos($od_tc, 'aria-label="' . gp_e(gp_t('id_ttl')) . '"') !== false
-	&& strpos($od_tc, '<label class="gp-ttl-min"><span class="sr-only">' . gp_e(gp_t('ovr_custom')) . '</span><input class="gp-input gp-ltr form-control" type="number" name="ttl_minutes"') !== false
+	strpos($od_tc, '<div class="gp-fgroup gp-ttl gp-ttl-compact"><select class="gp-input g-inp"') === 0 && strpos($od_tc, 'aria-label="' . gp_e(gp_t('id_ttl')) . '"') !== false
+	&& strpos($od_tc, '<label class="gp-ttl-min"><span class="sr-only">' . gp_e(gp_t('ovr_custom')) . '</span><input class="gp-input gp-ltr g-inp" type="number" name="ttl_minutes"') !== false
 	&& strpos($od_tf, '<div class="gp-fgroup gp-ttl"><select') !== false && strpos($od_tf, 'gp-ttl-compact') === false && strpos($od_tc . $od_tf, 'class="gp-field"') === false);
 list($od_h, $od_e) = $p2v('overrides', array('new_identity' => '', 'new_typed' => '', 'filter' => array('kind' => array('v' => array('deny'), 'not' => false)), 'items_all' => array(),
 	'items' => array(array('kind' => 'deny', 'identity' => '203.0.113.9', 'ttl' => 3000)), 'list_meta' => array('capped' => false), 'shadow' => array(), 'redis_up' => true, 'role' => 'admin', 'route' => 'overrides'));
-$od_sel = preg_match('~<select class="gp-input form-select" id="f-overrides-kind" name="kind">(.*?)</select>~s', $od_h, $od_m) ? $od_m[1] : '';
+$od_sel = preg_match('~<select class="gp-input[^"]*" id="f-overrides-kind" name="kind">(.*?)</select>~s', $od_h, $od_m) ? $od_m[1] : '';
 t_ok('Type filter: ONE plain select like the Request log and IP lists (Any, then the four kinds by name with their value), the chosen one selected; no text box with a pick-list button',
 	!$od_e && $od_sel !== '' && substr_count($od_sel, '<option') === 5 && strpos($od_sel, '<option value="">' . gp_e(gp_t('flt_any')) . '</option>') === 0
 	&& strpos($od_sel, '<option value="allow">Allow (allow)</option>') !== false && strpos($od_sel, '<option value="deny" selected>Block (deny)</option>') !== false
@@ -8416,59 +8427,60 @@ t_ok('Type filter: ONE plain select like the Request log and IP lists (Any, then
 $od_row = (string)substr($od_h, (int)strpos($od_h, 'data-ovr="row-actions"'));
 $od_at = array();
 foreach (array('look' => 'href="index.php?r=identity&amp;id=203.0.113.9"', 'ttl' => 'name="ttl"', 'min' => 'name="ttl_minutes"', 'set' => 'value="retime"', 'tip' => 'class="gp-tip-btn"', 'rm' => 'value="clear"') as $k => $needle) { $od_at[$k] = strpos($od_row, $needle); }
-t_ok('decision row: one gp-ovr-acts line in the order Look up a visitor, duration, minutes, Set time left, its help, Remove; Set time left and its help stay together; the message under the row',
-	strpos($od_h, '<div class="gp-ovr-acts" data-ovr="row-actions">') !== false && !in_array(false, $od_at, true) && $od_at['look'] < $od_at['ttl'] && $od_at['ttl'] < $od_at['min'] && $od_at['min'] < $od_at['set'] && $od_at['set'] < $od_at['tip'] && $od_at['tip'] < $od_at['rm']
-	&& strpos($od_row, '<span class="gp-retime-go"><button class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" type="submit" name="override" value="retime"') !== false
+t_ok('decision row (2026.12.23): the row itself opens the visitor; "Change time" (duration, minutes, Set time left and its help together), then the menu with Look up a visitor and Remove; the message under the row',
+	preg_match('~<a class="g-dec-h" href="index.php\?r=identity&amp;id=203\.0\.113\.9"~', $od_h) === 1 && strpos($od_h, '<div class="gp-ovr-acts" data-ovr="row-actions">') !== false && !in_array(false, $od_at, true)
+	&& $od_at['ttl'] < $od_at['min'] && $od_at['min'] < $od_at['set'] && $od_at['set'] < $od_at['tip'] && $od_at['tip'] < $od_at['look'] && $od_at['look'] < $od_at['rm']
+	&& strpos($od_row, '<span class="gp-retime-go"><button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="override" value="retime"') !== false
 	&& strpos($od_h, 'class="gp-row-meta"') === false && strpos($od_h, 'style="display:inline"') === false);
-t_ok('decision row: Remove keeps the destructive style (gp-btn-danger) and its confirmation; the add form\'s buttons are Block red, Allow green in a gp-ovr-btns row',
-	preg_match('~<form method="post" action="index.php\?r=overrides" class="gp-ovr-remove"\s+data-confirm="Remove\?">~', $od_h) === 1
-	&& preg_match('~class="gp-btn gp-btn-danger gp-btn-sm btn btn-danger btn-sm" type="submit"\s+name="override" value="clear"~', $od_h) === 1
-	&& strpos($od_h, '<div class="gp-row-head gp-ovr-btns"><button class="gp-btn gp-btn-danger btn btn-danger" type="submit" name="override" value="deny">Block</button>') !== false
-	&& strpos($od_h, '<button class="gp-btn gp-btn-allow btn btn-success" type="submit" name="override" value="allow">Allow</button>') !== false);
-t_ok('Look up a visitor: the decision form\'s buttons sit in a gp-ovr-btns row (labels on one line) and take the same colours',
-	strpos((string)file_get_contents(__DIR__ . '/../panel/views/identity.php'), "<div class=\"gp-row-head gp-ovr-btns\">\n\t\t\t\t<?= gp_override_buttons(true) ?>") !== false);
-$od_css = (string)file_get_contents(__DIR__ . '/../panel/assets/app.src.css');
-$od_min = (string)file_get_contents(__DIR__ . '/../panel/assets/app.css');
-t_ok('CSS: the 6rem minutes column under "Set time left" is gone; the row wraps whole controls; override buttons keep their label on one line; the compact boxes are 8.5rem and as high as the small buttons (36 px, 40 px below 1024 px)',
-	strpos($od_css, 'grid-cols-[8rem_6rem]') === false && strpos($od_css, '.gp-ovr-acts { display: flex; flex-wrap: wrap; align-items: center;') !== false
-	&& strpos($od_css, '.gp-ovr-acts .gp-btn, .gp-quick .gp-btn, .gp-ovr-btns .gp-btn { white-space: nowrap; flex: none; }') !== false
-	&& strpos($od_css, '.gp-ttl-compact select.gp-input, .gp-ttl-compact input.gp-input { width: 8.5rem; height: 36px; min-height: 36px; padding-block: 0; }') !== false
-	&& strpos($od_css, ".gp-ttl-compact select.gp-input, .gp-ttl-compact input.gp-input { height: 40px; min-height: 40px; }") !== false);
-t_ok('CSS: the Allow button (gp-btn-allow btn-success) fills with --gp-allow (light and dark) and the built app.css has the new rules and tokens',
-	strpos($od_css, '.btn-success { background-color: rgb(var(--gp-allow)); border-color: rgb(var(--gp-allow)); color: rgb(var(--gp-on-allow)) !important; }') !== false && substr_count($od_css, '--gp-allow:') === 2 && substr_count($od_css, '--gp-on-allow:') === 2
-	&& strpos($od_min, '.btn-success{background-color:rgb(var(--gp-allow));border-color:rgb(var(--gp-allow));color:rgb(var(--gp-on-allow)) !important}') !== false && strpos($od_min, '.gp-ovr-acts .gp-btn,') !== false
-	&& strpos($od_min, '.gp-fgroup.gp-ttl-compact{display:flex;flex-wrap:wrap') !== false && substr_count($od_min, '--gp-allow:') === 2 && strpos($od_min, '8rem_6rem') === false);
+t_ok('decision row: Remove keeps the destructive style (gp-rowmenu-danger) and asks with the decision and the visitor named; the add form\'s buttons are Block red, Allow green in a gp-ovr-btns row',
+	preg_match('~<form method="post" action="index.php\?r=overrides" data-confirm="Remove the Block decision for 203\.0\.113\.9\?">~', $od_h) === 1
+	&& preg_match('~class="gp-menu-item gp-rowmenu-danger" type="submit" name="override" value="clear"~', $od_h) === 1
+	&& strpos($od_h, '<div class="gp-row-head gp-ovr-btns"><button class="gp-btn gp-btn-danger" type="submit" name="override" value="deny">Block</button>') !== false
+	&& strpos($od_h, '<button class="gp-btn gp-btn-allow" type="submit" name="override" value="allow">Allow</button>') !== false);
+$od_visitor = (string)file_get_contents(__DIR__ . '/../panel/views/identity.php');
+t_ok('Look up a visitor: one action block, the request panel\'s (no red and green buttons, no second "Custom..."), with the evidence before it',
+	strpos($od_visitor, "require __DIR__ . '/act_form.php'") !== false && strpos($od_visitor, 'gp_quick_actions_html') === false && strpos($od_visitor, 'gp_override_buttons') === false
+	&& strpos($od_visitor, 'data-id="why"') !== false && strpos($od_visitor, 'data-id="why"') < strpos($od_visitor, 'class="g-card g-pad g-v-act"'));
+$od_css = (string)file_get_contents(__DIR__ . '/../panel/assets/panel.src.css');
+$od_min = (string)file_get_contents(__DIR__ . '/../panel/assets/panel.css');
+t_ok('CSS: the row of a decision wraps whole controls; override buttons keep their label on one line; the compact boxes are as high as the buttons (40 px)',
+	strpos($od_css, '.g-new .gp-ovr-acts { display: flex; flex-wrap: wrap; align-items: flex-start;') !== false
+	&& strpos($od_css, '.g-new .gp-ovr-acts .gp-btn { white-space: nowrap; flex: none; }') !== false
+	&& strpos($od_css, '.g-new .gp-ovr-acts .gp-retime .gp-btn, .g-new .gp-ovr-acts .gp-ttl-compact :is(select, input).gp-input { min-height: 40px; height: 40px; }') !== false);
+t_ok('CSS: Allow is the green word and Block the red one, in the source and in the built panel.css',
+	strpos($od_css, '.g-new .gp-btn-allow { color: var(--ui-ok); }') !== false && strpos($od_css, '.g-new .gp-btn-danger { color: var(--ui-bad); }') !== false
+	&& strpos($od_min, '.g-new .gp-btn-allow{color:var(--ui-ok)}') !== false && strpos($od_min, '.g-new .gp-btn-danger{color:var(--ui-bad)}') !== false);
 
 // --------------------------------------------------------------------------
 t_section('2026.12.20: the row "…" menu (gp_row_menu) and the Bot model card\'s tables');
 $rm_h = gp_row_menu('A&B "x"', array(gp_row_menu_link('Open', 'index.php?r=x&id=1#y', 'Open: A&B'), 'divider',
 	gp_row_menu_post('Remove <it>', 'index.php?r=x', array('id' => '"q<', 'n' => 3), array('do', 'delete'), array('confirm' => 'Sure? <b>', 'danger' => true, 'aria' => 'Remove: A&B')),
 	gp_row_menu_post('Plain', 'index.php?r=x', array(), array('do', 'set'))));
-t_ok('gp_row_menu: a Metis dropdown on <details> (data-gp-dropdown closes it, data-row-menu places it), the "…" button named "More actions: <row>" with a title, its three dots an inline SVG hidden from screen readers; '
+t_ok('gp_row_menu: a menu on <details> (data-gp-dropdown closes it, data-row-menu places it), the "…" button named "More actions: <row>" with a title, its three dots an inline SVG hidden from screen readers; '
 	. 'the list end-aligned, entries in <li>, a divider; every value escaped',
-	strpos($rm_h, '<details class="dropdown gp-rowmenu" data-gp-dropdown data-row-menu><summary class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm gp-rowmenu-btn" aria-label="More actions: A&amp;B &quot;x&quot;" title="More actions">') === 0
+	strpos($rm_h, '<details class="gp-rowmenu" data-gp-dropdown data-row-menu><summary class="gp-btn gp-btn-ghost gp-btn-sm gp-rowmenu-btn" aria-label="More actions: A&amp;B &quot;x&quot;" title="More actions">') === 0
 	&& strpos($rm_h, '<svg class="gp-rowmenu-dots" viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true" focusable="false">') !== false && strpos($rm_h, 'xmlns') === false
-	&& strpos($rm_h, '</summary><ul class="dropdown-menu dropdown-menu-end gp-rowmenu-list"><li><a class="dropdown-item" href="index.php?r=x&amp;id=1#y" aria-label="Open: A&amp;B">Open</a></li><li><hr class="dropdown-divider"></li>') !== false
+	&& strpos($rm_h, '</summary><ul class="gp-rowmenu-list"><li><a class="gp-menu-item" href="index.php?r=x&amp;id=1#y" aria-label="Open: A&amp;B">Open</a></li><li><hr></li>') !== false
 	&& substr($rm_h, -15) === '</ul></details>');
-t_ok('gp_row_menu_post: its own POST form, CSRF token first, then the fields, the entry its submit button (name / value); confirm becomes the form\'s data-confirm, danger the red class; all escaped, no inline style',
+t_ok('gp_row_menu_post: its own POST form, CSRF token first, then the fields, the entry its submit button (name / value); confirm becomes the form\'s data-confirm (and, without the script, a first press that says it), danger the red class; all escaped, no inline style',
 	strpos($rm_h, '<li><form method="post" action="index.php?r=x" data-confirm="Sure? &lt;b&gt;"><input type="hidden" name="csrf" value="' . gp_e(gp_csrf_token()) . '"><input type="hidden" name="id" value="&quot;q&lt;"><input type="hidden" name="n" value="3">'
-		. '<button class="dropdown-item gp-rowmenu-danger" type="submit" name="do" value="delete" aria-label="Remove: A&amp;B">Remove &lt;it&gt;</button></form></li>') !== false
-	&& strpos($rm_h, '<li><form method="post" action="index.php?r=x"><input type="hidden" name="csrf" value="' . gp_e(gp_csrf_token()) . '"><button class="dropdown-item" type="submit" name="do" value="set">Plain</button></form></li>') !== false
+		. '<details class="g-sure"><summary class="gp-menu-item gp-rowmenu-danger">Remove &lt;it&gt;</summary><p class="g-sure-why">Sure? &lt;b&gt;</p>'
+		. '<button class="gp-menu-item gp-rowmenu-danger" type="submit" name="do" value="delete" aria-label="Remove: A&amp;B">Remove &lt;it&gt;</button></details></form></li>') !== false
+	&& strpos($rm_h, '<li><form method="post" action="index.php?r=x"><input type="hidden" name="csrf" value="' . gp_e(gp_csrf_token()) . '"><button class="gp-menu-item" type="submit" name="do" value="set">Plain</button></form></li>') !== false
 	&& strpos($rm_h, 'style=') === false && strpos($rm_h, '<it>') === false);
 $rm_lay = (string)file_get_contents(__DIR__ . '/../panel/views/layout.php');
-$rm_css = (string)file_get_contents(__DIR__ . '/../panel/assets/app.src.css');
-$rm_min = (string)file_get_contents(__DIR__ . '/../panel/assets/app.css');
+$rm_css = (string)file_get_contents(__DIR__ . '/../panel/assets/panel.src.css');
+$rm_min = (string)file_get_contents(__DIR__ . '/../panel/assets/panel.css');
 t_ok('row menu script (layout.php): every [data-row-menu] is placed position:fixed from its button\'s box at rest (the <details>, which the 1 px hover lift does not move; flipped above, kept in the window), follows scrolling, closes when the button is out of sight or the focus leaves it, '
 	. 'and the arrow keys / Home / End move through its entries; Esc and the outside click stay with the data-gp-dropdown script',
 	strpos($rm_lay, "document.querySelectorAll('[data-row-menu]')") !== false && strpos($rm_lay, "p.m.style.position = 'fixed';") !== false && strpos($rm_lay, 'var b = d.getBoundingClientRect();') !== false && strpos($rm_lay, "window.addEventListener('scroll', again, true);") !== false
 	&& strpos($rm_lay, "['ArrowDown', 'ArrowUp', 'Home', 'End']") !== false && strpos($rm_lay, "d.addEventListener('focusout'") !== false && strpos($rm_lay, "document.querySelectorAll('[data-gp-dropdown]')") !== false);
-t_ok('row menu CSS (source and built): the actions on one line, the "…" button as high as a word button (its dots one text line high), Delete in the danger colour with its own hover, 40 px button and entries below 1024 px; the old six-button cell rule is gone',
-	strpos($rm_css, '.gp-rowacts { display: flex; flex-wrap: nowrap; align-items: center; gap: .375rem; }') !== false
-	&& strpos($rm_css, '.gp-rowmenu-dots { display: block; width: 1rem; height: calc(var(--bs-btn-line-height, 1.5) * 1em); }') !== false
-	&& strpos($rm_min, '.gp-rowmenu-dots{display:block;width:1rem;height:calc(var(--bs-btn-line-height, 1.5)*1em)}') !== false
-	&& strpos($rm_css, '.gp-rowmenu-list .gp-rowmenu-danger { color: var(--bs-danger-text-emphasis); }') !== false
-	&& strpos($rm_css, ".gp-rowmenu-btn { min-width: 40px; }\n\t.gp-rowmenu-list .dropdown-item { min-height: 40px; }") !== false
-	&& strpos($rm_min, '.gp-rowmenu-list .gp-rowmenu-danger{color:var(--bs-danger-text-emphasis)}') !== false && strpos($rm_min, '.gp-rowacts{') !== false && strpos($rm_min, 'gp-td-act-wrap') === false);
+t_ok('row menu CSS (source and built): the list opens under the "…" button, Delete in the danger colour with its own hover, 40 px button and entries below 1024 px',
+	strpos($rm_css, '.g-new .gp-rowmenu[open] .gp-rowmenu-list { display: block; }') !== false
+	&& strpos($rm_css, '.g-new .gp-rowmenu .gp-rowmenu-danger { color: var(--ui-bad); }') !== false
+	&& strpos($rm_css, '.g-new .gp-rowmenu .gp-rowmenu-danger:hover { color: var(--ui-bad); background: var(--ui-bad-s); }') !== false
+	&& strpos($rm_css, '.g-new .gp-rowmenu .gp-menu-item { min-height: 40px; }') !== false
+	&& strpos($rm_min, '.g-new .gp-rowmenu .gp-rowmenu-danger{color:var(--ui-bad)}') !== false && strpos($rm_min, 'gp-td-act-wrap') === false);
 // The Bot model card: the metrics table (Full model / Behaviour only) and the gate table each in a named, focusable box that scrolls sideways,
 // the row names of the metrics on one line (gp-clf-metrics-name), the human false-positive rates as lines under it, the two columns allowed
 // to be narrower than their tables (gp-model-slots).
@@ -8487,13 +8499,18 @@ t_ok('row menu CSS (source and built): the actions on one line, the "…" button
 		$models = gp_model_status(); $clf_labels = null; $confirm_clf = false;
 		ob_start(); require __DIR__ . '/../panel/views/models.php'; $h = ob_get_clean();
 		restore_error_handler();
-		$box = '<div class="gp-table-wrap table-responsive gp-clf-metrics-wrap" tabindex="0" role="region" aria-label="' . gp_e(gp_t('mdl_metrics_region')) . '" data-clf-metrics-scroll><table class="gp-table gp-clf-metrics table table-hover align-middle" data-clf-confusion="1">';
-		$gbox = '<div class="gp-table-wrap table-responsive" tabindex="0" role="region" aria-label="' . gp_e(gp_t('mdl_gates_region')) . '" data-clf-gates-scroll><table class="gp-table gp-clf-gates table table-hover align-middle" data-clf-gates="1">';
+		// One box per slot: each region is named with its slot, so no two regions on the page carry the same name.
+		$boxes = $gboxes = array();
+		foreach (array(gp_t('mdl_live'), gp_t('mdl_candidate')) as $slot) {
+			$boxes[] = '<div class="gp-table-wrap gp-clf-metrics-wrap" tabindex="0" role="region" aria-label="' . gp_e(gp_t('mdl_metrics_region') . ': ' . $slot) . '" data-clf-metrics-scroll><table class="gp-table gp-clf-metrics g-t" data-clf-confusion="1">';
+			$gboxes[] = '<div class="gp-table-wrap" tabindex="0" role="region" aria-label="' . gp_e(gp_t('mdl_gates_region') . ': ' . $slot) . '" data-clf-gates-scroll><table class="gp-table gp-clf-gates g-t" data-clf-gates="1">';
+		}
+		$count = function ($list, $after = '') use (&$h) { return array_map(function ($b) use (&$h, $after) { return substr_count($h, $b . $after); }, $list); };
 		t_ok('Models page, Bot model card: the metrics table and the gate table each sit in a named, focusable scroll region (both models), the metrics rows are named by gp-clf-metrics-name cells, '
-			. 'the two columns are gp-model-slots; no PHP warning',
-			!$errs && substr_count($h, $box) === 2 && substr_count($h, $gbox) === 2 && substr_count($h, '<td class="gp-clf-metrics-name">' . gp_e(gp_t('mdl_full_model')) . '</td>') === 2
+			. 'the two columns are g-mslots; no PHP warning',
+			!$errs && $count($boxes) === array(1, 1) && $count($gboxes) === array(1, 1) && substr_count($h, '<td class="gp-clf-metrics-name">' . gp_e(gp_t('mdl_full_model')) . '</td>') === 2
 			&& substr_count($h, '<td class="gp-clf-metrics-name">' . gp_e(gp_t('mdl_behaviour_only')) . '</td>') === 2 && substr_count($h, '</tbody></table></div>') >= 4
-			&& strpos($h, '<div class="gp-grid-2 gp-model-slots">') !== false, implode(' | ', $errs));
+			&& strpos($h, '<div class="gp-model-slots g-mslots">') !== false, implode(' | ', $errs));
 		// The human false-positive rate is no column of the metrics table any more: one line per row under it, "<row>: <n> of <m> human
 		// identities, at most <x> %" (with the "too few" note when it is meaningless), in a list named by the old column header, and the "?"
 		// help next to the first line only.
@@ -8501,27 +8518,119 @@ t_ok('row menu CSS (source and built): the actions on one line, the "…" button
 		$fl1 = '<ul class="gp-clf-fpr" aria-label="' . gp_e(gp_t('mdl_human_fpr')) . '" data-clf-fpr-lines><li data-clf-fpr="test" data-fpr-meaningless="1">' . gp_e(gp_t('mdl_full_model') . ': ' . $fpr)
 			. ' <span class="gp-tip"><button type="button" class="gp-tip-btn"';
 		$fl2 = '<li data-clf-fpr="behaviour_only" data-fpr-meaningless="1">' . gp_e(gp_t('mdl_behaviour_only') . ': ' . $fpr) . '</li></ul>';
-		$thead = '<thead class="table-light"><tr><th></th><th>' . gp_e(gp_t('mdl_precision')) . '</th><th>' . gp_e(gp_t('mdl_recall')) . '</th><th>tn / fp / fn / tp</th></tr></thead>';
+		$thead = '<thead><tr><th><span class="sr-only">' . gp_e(gp_t('mdl_metrics_set')) . '</span></th><th>' . gp_e(gp_t('mdl_precision')) . '</th><th>' . gp_e(gp_t('mdl_recall')) . '</th><th>tn / fp / fn / tp</th></tr></thead>';
 		t_ok('Models page, Bot model card: the metrics table has four columns (no human false-positive column); under it one line per row, "Full model: 0 of 2 human identities, at most 77.6 % (too few …)", '
 			. 'in a list named "Human false positives (95 % upper bound)", the "?" help next to the first line only',
-			substr_count($h, $box . $thead) === 2 && substr_count($h, $fl1) === 2 && substr_count($h, $fl2) === 2 && substr_count($h, 'data-clf-fpr-lines') === 2
+			$count($boxes, $thead) === array(1, 1) && substr_count($h, $fl1) === 2 && substr_count($h, $fl2) === 2 && substr_count($h, 'data-clf-fpr-lines') === 2
 			&& strpos($h, '<th>' . gp_e(gp_t('mdl_human_fpr'))) === false && substr_count($h, '</tbody></table></div>' . $fl1) === 2, $h === '' ? 'no page' : '');
 	} finally {
 		if ($snap_backup === null) { @unlink($snap_path); } else { file_put_contents($snap_path, $snap_backup); }
 	}
 })();
-$mc_css = (string)file_get_contents(__DIR__ . '/../panel/assets/app.src.css');
-$mc_min = (string)file_get_contents(__DIR__ . '/../panel/assets/app.css');
-t_ok('Models CSS (source and built): the row names of the metrics table keep one line at 8 rem at least, its numbers one line, the false-positive lines under it; the gate table keeps readable columns; '
-	. 'the model columns side by side only when each is 33 rem wide (else stacked) and never sized to their widest table',
-	strpos($mc_css, '.gp-clf-metrics > tbody > tr > td.gp-clf-metrics-name { min-width: 8rem; white-space: nowrap; overflow-wrap: normal; }') !== false
-	&& strpos($mc_css, '.gp-clf-metrics > tbody > tr > td:not(:first-child) { white-space: nowrap; overflow-wrap: normal; }') !== false
-	&& strpos($mc_css, 'th:last-child { min-width: 12rem') === false
-	&& strpos($mc_css, '.gp-clf-fpr { margin: .5rem 0 .75rem; padding: 0; list-style: none; font-size: .875rem; }') !== false
-	&& strpos($mc_css, '.gp-clf-gates > tbody > tr > td:first-child { min-width: 9rem; }') !== false
-	&& strpos($mc_css, '.gp-model-slots { grid-template-columns: repeat(auto-fit, minmax(min(100%, 33rem), 1fr)); }') !== false && strpos($mc_css, '.gp-model-slots > * { min-width: 0; }') !== false
-	&& strpos($mc_min, '.gp-clf-metrics>tbody>tr>td.gp-clf-metrics-name{min-width:8rem;white-space:nowrap;overflow-wrap:normal}') !== false && strpos($mc_min, '.gp-model-slots>*{min-width:0}') !== false
-	&& strpos($mc_min, '.gp-model-slots{grid-template-columns:repeat(auto-fit, minmax(min(100%, 33rem), 1fr))}') !== false && strpos($mc_min, '.gp-clf-fpr{') !== false);
+$mc_css = (string)file_get_contents(__DIR__ . '/../panel/assets/panel.src.css');
+$mc_min = (string)file_get_contents(__DIR__ . '/../panel/assets/panel.css');
+t_ok('Models CSS (source and built): the row names of the metrics table keep one line at 8 rem at least, its numbers one line, the false-positive lines under it; the gate table keeps readable columns '
+	. 'and stacks on a phone; the model columns side by side only when each is 33 rem wide (else stacked) and never sized to their widest table',
+	strpos($mc_css, '.g-new .gp-clf-metrics td.gp-clf-metrics-name { min-width: 8rem; white-space: nowrap; }') !== false
+	&& strpos($mc_css, '.g-new .gp-clf-metrics td:not(:first-child) { white-space: nowrap; }') !== false
+	&& strpos($mc_css, '.g-new .gp-clf-fpr { margin: 8px 0 12px; padding: 0; list-style: none;') !== false
+	&& strpos($mc_css, '.g-new .gp-clf-gates td:first-child { min-width: 9rem; }') !== false && strpos($mc_css, '.g-new .gp-clf-gates tbody tr { display: grid;') !== false
+	&& strpos($mc_css, '.g-new .g-mslots { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 33rem), 1fr));') !== false && strpos($mc_css, '.g-new .g-mslots > * { min-width: 0; }') !== false
+	&& strpos($mc_min, '.g-new .gp-clf-metrics td.gp-clf-metrics-name{') !== false && strpos($mc_min, '.g-new .g-mslots>*{min-width:0}') !== false && strpos($mc_min, '.g-new .gp-clf-fpr{') !== false);
+
+// 2026.12.24: the top bar's search finds a setting too (DIRECTION.md), by key, name or several words of a name; one other word stays a browser.
+$fs_is = function ($t) { $r = gp_find_target($t); return $r[0]; };
+t_ok('top bar search: a setting key, its name and two words of a name lead to Settings; a browser name, an address and a path still lead to the requests',
+	$fs_is('captcha.level') === 'settings' && $fs_is(gp_t('lbl_captcha_level')) === 'settings' && $fs_is(strtoupper(gp_t('lbl_captcha_level'))) === 'settings'
+	&& $fs_is('Chrome') === 'logs' && $fs_is('Googlebot') === 'logs' && $fs_is('Mozilla/5.0 (X11; Linux x86_64)') === 'logs' && $fs_is('203.0.113.5') === 'logs' && $fs_is('/product/1') === 'logs');
+
+// 2026.12.25: what ordinary input means. The probe stands for the search index (the pages it holds, the browsers it holds).
+$fs_has = function ($what, $want) { $have = $what === 'path' ? array('/محصول/کفش', '/checkout') : array('Mozilla/5.0 (Linux) Chrome/124.0 Scraperkit'); foreach ($have as $h) { if (stripos($h, $want) !== false) { return true; } } return false; };
+$fs_q = function ($t, $has) { $r = gp_find_target($t, $has); return $r[1]; };
+t_ok('top bar search: the start of an address is its range; a browser as the lists write it is its version token; a word is a page when a page holds it, else the browser, else the query string; without the index it is a page',
+	$fs_q('198.18.7', $fs_has) === array('ip' => '198.18.7.0/24') && $fs_q('198.18.', $fs_has) === array('ip' => '198.18.0.0/16') && $fs_q('999.1.1', $fs_has) === array('qs' => '999.1.1')
+	&& $fs_q('Chrome 124', $fs_has) === array('ua' => 'Chrome/124') && $fs_q('Safari 17', $fs_has) === array('ua' => 'Version/17') && $fs_q('checkout', $fs_has) === array('path' => 'checkout')
+	&& $fs_q('محصول', $fs_has) === array('path' => 'محصول') && $fs_q('Scraperkit', $fs_has) === array('ua' => 'Scraperkit') && $fs_q('nothing-has-this', $fs_has) === array('qs' => 'nothing-has-this')
+	&& $fs_q('checkout', null) === array('path' => 'checkout') && $fs_q('Googlebot', null) === array('ua' => 'Googlebot'));
+// The index holds addresses as browsers send them (percent-encoded), and the Page and Browser columns show them readable and short.
+$fs_enc = function ($what, $want) { $have = $what === 'path' ? array('/%D9%85%D8%AD%D8%B5%D9%88%D9%84/1', '/index.php') : array('curl/8.9.1'); foreach ($have as $h) { if (stripos($h, $want) !== false) { return true; } } return false; };
+t_ok('top bar search: a Persian page is looked for percent-encoded; an address with "?" is a page and its query string; a word no page or browser holds is looked for in the query strings; the Browser column\'s short names are found',
+	$fs_q('محصول', $fs_enc) === array('path' => '%D9%85%D8%AD%D8%B5%D9%88%D9%84') && $fs_q('/محصول', $fs_enc) === array('path' => '/%D9%85%D8%AD%D8%B5%D9%88%D9%84')
+	&& $fs_q('/index.php?route=checkout/cart', $fs_enc) === array('path' => '/index.php', 'qs' => 'route=checkout/cart')
+	&& $fs_q('checkout/cart', $fs_enc) === array('qs' => 'checkout/cart') && $fs_q('q=کفش', $fs_enc) === array('qs' => 'q=%DA%A9%D9%81%D8%B4')
+	&& $fs_q('Chrome 124, Android', $fs_enc) === array('ua' => 'Chrome/124') && $fs_q('Headless Chrome 130, Linux', $fs_enc) === array('ua' => 'HeadlessChrome/130')
+	&& $fs_q('curl 8.9.1', $fs_enc) === array('ua' => 'curl/8.9.1') && $fs_q('python-requests 2.32.3', null) === array('ua' => 'python-requests/2.32.3')
+	&& $fs_q('Instagram, iPhone', $fs_enc) === array('ua' => 'Instagram') && $fs_q('curl/8.9.1', $fs_enc) === array('ua' => 'curl/8.9.1'));
+t_ok('a rule condition and an ASN name line are split on line breaks only: the Persian letter meem (bytes D9 85) stays one letter',
+	gp_rules_lines("/محصول\r\n/سلام\n\nx") === array('/محصول', '/سلام', 'x') && gp_asn_kinds_parse("197207,mobile,همراه\n")[197207][1] === 'همراه');
+
+// 2026.12.24: what a change does is written for each direction of every switch, and removing a list from an alert asks, by name.
+t_ok('settings: every switch has its own sentence for turning it on and for turning it off', !array_filter(array_keys(gp_overlay_whitelist()), function ($k) {
+	$u = str_replace('.', '_', $k);
+	return gp_overlay_whitelist()[$k][0] === 'bool' && (gp_t('set_on_' . $u) === 'set_on_' . $u || gp_t('set_off_' . $u) === 'set_off_' . $u);
+}));
+$fa = gp_dash_attention(array(array('id' => 'feed_failing_x1', 'key' => 'al_feed_failing', 'detail' => 'Gateway ranges (3x)', 'link' => 'iplists')), 'admin');
+$fa_dash = (string)file_get_contents(__DIR__ . '/../panel/views/dashboard.php');
+$fa_cases = (string)file_get_contents(__DIR__ . '/../panel/views/cases.php');
+t_ok('alerts: "Remove this list" names the list, and asks with JavaScript and without it on both pages that draw the button',
+	$fa[0][2][1][4] === sprintf(gp_t('feed_delete_confirm'), 'Gateway ranges')
+	&& strpos($fa_dash, 'gp_sure($bh, $b[4]') !== false && strpos($fa_cases, 'gp_sure($bh, $b[4]') !== false && strpos($fa_cases, "' data-confirm=\"' . gp_e(\$b[4])") !== false);
+
+// ---- Phase 4 QA of the redesign (2026.12.25): the defects found, each with a check (their browser side: scripts/panel-state-test.js)
+t_section('Phase 4 QA: protection state, ignored settings, the save question, Reset, the models reason');
+$qa_cfg = function ($on, array $extra = array()) { return array_replace(array('secret' => 'REAL', 'enforce' => array('block' => $on, 'challenge' => $on, 'ratelimit' => $on), 'challenge' => array('pct' => 100), 'captcha' => array('score' => 0, 'score_mode' => 'monitor')), $extra); };
+$qa_rule = function ($mode, $action = 'block', array $o = array()) { return array_merge(array('enabled' => true, 'mode' => $mode, 'action' => $action), $o); };
+$qa_st = function ($cfg, array $rules = array(), array $lists = array(), $paused = false, $temp = false) { $s = gp_protection_state($cfg, $rules, $lists, $paused, $temp, 1000); return $s['state']; };
+t_ok('protection state: every switch off and everything in test mode is "test", not "on" (the side menu used to say "on")', $qa_st($qa_cfg(false), array($qa_rule('monitor')), array(array('enabled' => true, 'mode' => 'monitor', 'type' => 'block'))) === 'test');
+t_ok('protection state: paused wins; all three switches for everyone is "on"; one switch off, or the browser check for a share, is "partial"', $qa_st($qa_cfg(true), array(), array(), true) === 'paused' && $qa_st($qa_cfg(true)) === 'on'
+	&& $qa_st($qa_cfg(true, array('enforce' => array('block' => true, 'challenge' => false, 'ratelimit' => true)))) === 'partial' && $qa_st($qa_cfg(true, array('challenge' => array('pct' => 25)))) === 'partial');
+t_ok('protection state: with the switches off, an active rule, block list, score CAPTCHA or temporary decision still stops ("partial"); a log rule, an allow list and an expired rule do not', $qa_st($qa_cfg(false), array($qa_rule('enforce'))) === 'partial'
+	&& $qa_st($qa_cfg(false), array(), array(array('enabled' => true, 'mode' => 'enforce', 'type' => 'block'))) === 'partial' && $qa_st($qa_cfg(false, array('captcha' => array('score' => 60, 'score_mode' => 'enforce')))) === 'partial'
+	&& $qa_st($qa_cfg(false), array(), array(), false, true) === 'partial' && $qa_st($qa_cfg(false), array($qa_rule('enforce', 'log'), $qa_rule('enforce', 'block', array('expires_at' => 999))), array(array('enabled' => true, 'mode' => 'enforce', 'type' => 'allow'))) === 'test');
+$qa_forced = $qa_cfg(true, array('secret' => 'CHANGE_ME'));
+t_ok('protection state: with the secret not set, switches, rules and block lists do not count', $qa_st($qa_forced, array($qa_rule('enforce')), array(array('enabled' => true, 'mode' => 'enforce', 'type' => 'block'))) === 'test');
+$qa_unsure = gp_protection_state($qa_cfg(false), array(), array(), false, null, 1000);
+t_ok('protection state: when the temporary decisions cannot all be read, the words do not claim that nothing is stopped', $qa_unsure['state'] === 'test' && gp_protection_title($qa_unsure) === 'Test mode' && strpos(gp_protection_note($qa_unsure), 'Temporary decisions') !== false);
+$qa_asked = 0; gp_protection_state($qa_cfg(true), array(), array(), false, function () use (&$qa_asked) { $qa_asked++; return false; });
+t_ok('protection state: Redis is only asked about temporary decisions when nothing else stops anyone', $qa_asked === 0);
+// Lines of config.local.json the guard drops
+$qa_ov = tempnam(sys_get_temp_dir(), 'gpq');
+file_put_contents($qa_ov, '{"enforce":{"block":true},"enforce.blok":true,"limits.ip":"600","token_ttl":7200}');
+$qa_ig = gp_overlay_ignored($qa_ov);
+t_ok('ignored settings: a nested object, a misspelled key and a value of the wrong type are named, a good key is not; the nested one says what to write instead', array_keys($qa_ig) === array('enforce', 'enforce.blok', 'limits.ip')
+	&& strpos($qa_ig['enforce'], 'enforce.block') !== false);
+file_put_contents($qa_ov, 'not json');
+$qa_bad = gp_overlay_ignored($qa_ov); file_put_contents($qa_ov, '{"token_ttl": 7200}'); $qa_good = gp_overlay_ignored($qa_ov); @unlink($qa_ov);
+t_ok('ignored settings: a file that is not a JSON object is named as a whole; a good file and no file give nothing', array_keys($qa_bad) === array('') && $qa_good === array() && gp_overlay_ignored($qa_ov) === array());
+$qa_html = gp_overlay_ignored_html(array('<b>x</b>' => 'why'), true);
+t_ok('ignored settings: the note escapes the key', strpos($qa_html, '&lt;b&gt;x&lt;/b&gt;') !== false && strpos($qa_html, '<b>x</b>') === false && gp_overlay_ignored_html(array(), true) === '');
+// The browser check writes flat keys (the shared fixture wrote a nested object, so its switches were off)
+t_ok('the shared browser fixture writes the switches as flat dotted keys, and checks that they loaded', strpos((string)file_get_contents(__DIR__ . '/redesign-fixture.sh'), "array('enforce.block' => \$on, 'enforce.challenge' => \$on, 'enforce.ratelimit' => \$on)") !== false);
+// The Config file: checked before the question is asked
+$qa_cur = gp_overlay_file_raw(); $qa_h = hash('sha256', $qa_cur);
+$qa_p1 = gp_overlay_file_precheck("{\n  \"token_ttl\": 1,\n}", $qa_h);
+$qa_p2 = gp_overlay_file_precheck($qa_cur === '' ? "{}" : $qa_cur, $qa_h);
+$qa_p3 = gp_overlay_file_precheck('{"token_ttl": 7321}', $qa_h);
+$qa_p4 = gp_overlay_file_precheck('{"token_ttl": 7321}', str_repeat('0', 64));
+t_ok('Config file precheck: refused, unchanged, changed and conflicting files are told apart, and nothing is written', !$qa_p1['ok'] && $qa_p2['ok'] && ($qa_cur === '' || !$qa_p2['changed'])
+	&& $qa_p3['ok'] && $qa_p3['changed'] && !$qa_p4['ok'] && $qa_p4['conflict'] && gp_overlay_file_raw() === $qa_cur);
+$qa_ix = (string)file_get_contents(__DIR__ . '/../panel/index.php');
+t_ok('Config file precheck: the router answers check_file for the admin only', strpos($qa_ix, "'check_file'") !== false && !gp_acl_allows('operator', 'config_file', 'POST') && gp_acl_allows('admin', 'config_file', 'POST'));
+// Reset of a switch names what it does (SET-21)
+list($qa_set, $qa_set_e) = (function () {
+	$cfg = gp_effective_config(); $cfg['enforce']['block'] = true; $overlay = array('enforce.block' => true); $errors = array(); $posted = null; $conflicts = array(); $diff = array(); $route = 'settings';
+	$errs = array(); set_error_handler(function ($no, $str) use (&$errs) { $errs[] = $str; return true; });
+	ob_start(); require __DIR__ . '/../panel/views/settings.php'; $h = ob_get_clean(); restore_error_handler();
+	return array($h, $errs);
+})();
+t_ok('settings: Reset of the Block switch asks, and says the value it goes back to and what that does, with and without JavaScript', preg_match('~data-reset="enforce\.block" data-confirm="([^"]*)"~', $qa_set, $qa_m) === 1
+	&& strpos($qa_m[1], 'Off') !== false && strpos($qa_m[1], gp_e(gp_t('set_reset_enforce_block_off'))) !== false && substr_count($qa_set, gp_e(gp_t('set_reset_enforce_block_off'))) >= 2);
+// The models page never says "skipped: ." without a reason
+$qa_metrics = array('eval_version' => 2, 'precision' => 1.0, 'recall' => 0.5, 'test' => array('precision' => 1.0, 'recall' => 0.5, 'confusion' => array(), 'human_ids' => 1));
+$qa_tf = function ($tf) use ($qa_metrics) { $m = $qa_metrics; if ($tf !== null) { $m['time_forward'] = $tf; } return gp_clf_eval_html(array('metrics' => $m)); };
+t_ok('models: a skipped time-forward check always says why (no reason recorded, or a model from before the check), never "skipped: ."', strpos($qa_tf(array('ok' => false, 'reason' => '')), gp_e(gp_t('mdl_tf_noreason'))) !== false
+	&& strpos($qa_tf(null), gp_e(gp_t('mdl_tf_old'))) !== false && strpos($qa_tf(array('ok' => false, 'reason' => 'too few bot identities.')), 'skipped: too few bot identities.</p>') !== false
+	&& strpos($qa_tf(array('ok' => false, 'reason' => ' . ')), 'skipped: .') === false);
 
 echo "PASS " . $GP_PASS . "  FAIL " . $GP_FAIL . "  SKIP " . $GP_SKIP . "\n";
 exit($GP_FAIL === 0 ? 0 : 1);

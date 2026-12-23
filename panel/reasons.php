@@ -160,7 +160,7 @@ function gp_reason_badge($code, $links = true) {
 		$name .= ': ' . ($t[0] === null ? '<span class="gp-reason-gone" title="' . gp_e(gp_t('rsn_gone')) . '">' . gp_e($label) . '</span>'
 			: ($links ? '<a class="gp-reason-link" href="' . gp_e($t[1]) . '">' . gp_e($label) . '</a>' : gp_e($label)));
 	}
-	$h = '<span class="gp-badge gp-reason ' . gp_e($i['class']) . ' badge" title="' . gp_e($tip) . '">' . $name;
+	$h = '<span class="gp-badge gp-reason ' . gp_e($i['class']) . '" title="' . gp_e($tip) . '">' . $name;
 	if ($i['monitor']) { $h .= ' <span class="gp-reason-mon">' . gp_e(gp_t('rsn_monitor_word')) . '</span>'; }
 	return $h . ' <code class="gp-reason-code gp-ltr">' . gp_e($code) . '</code></span>';
 }

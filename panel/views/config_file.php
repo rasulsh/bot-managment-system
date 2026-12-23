@@ -8,18 +8,14 @@ $check = is_array($check ?? null) ? $check : null;
 $rules = gp_overlay_whitelist();
 ?>
 
-<?= gp_page_header(gp_t('cf_title'), array('crumbs' => array(array(gp_t('nav_settings'), 'index.php?r=settings'), array(gp_t('cf_title'), '')),
-	'sub' => gp_t('cf_sub'), 'about' => gp_t('cf_intro'), 'meta_html' => '<code class="gp-mono gp-wrap-any" data-cf-path>' . gp_e($path) . '</code>')) ?>
-
-
 <?php if ($from_backup !== ''): ?>
-<div class="gp-flash gp-flash-warn alert alert-warning" role="status"><?= gp_e(sprintf(gp_t('cf_from_backup'), $from_backup)) ?></div>
+<div class="g-note g-warn" role="status"><?= gp_icon('triangle-alert') ?><span><?= gp_e(sprintf(gp_t('cf_from_backup'), $from_backup)) ?></span></div>
 <?php endif; ?>
 
 <?php if ($check !== null && !$check['ok'] && $check['errors']): ?>
-<div class="gp-card gp-card-danger card" role="alert">
-	<div class="card-header"><div class="gp-card-title card-title"><?= gp_e(gp_t('cf_errors')) ?></div></div>
-	<div class="card-body">
+<div class="g-note g-bad" role="alert">
+	<?= gp_icon('triangle-alert') ?>
+	<div><strong><?= gp_e(gp_t('cf_errors')) ?></strong>
 	<ul class="gp-errlist">
 		<?php foreach ($check['errors'] as $e): ?>
 		<li>
@@ -33,64 +29,70 @@ $rules = gp_overlay_whitelist();
 </div>
 <?php endif; ?>
 
-<form method="post" action="index.php?r=config_file" class="gp-card gp-form card card-body" data-gp-form data-confirm="<?= gp_e(gp_t('cf_confirm')) ?>">
+<div class="g-cf">
+<form method="post" action="index.php?r=config_file" class="g-card g-sec gp-form g-cf-main" data-gp-form data-confirm="<?= gp_e(gp_t('cf_confirm')) ?>">
 	<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 	<input type="hidden" name="action" value="save_file">
 	<input type="hidden" name="base_hash" value="<?= gp_e($base_hash) ?>">
-	<div class="gp-editor" data-editor>
-		<pre class="gp-editor-hl" aria-hidden="true"><code data-editor-hl></code></pre>
-		<textarea class="gp-editor-input" name="content" rows="22" spellcheck="false" autocomplete="off"
-			autocapitalize="off" wrap="off" aria-label="config.local.json" data-editor-input><?= gp_e($text) ?></textarea>
+	<div class="g-ch">
+		<a class="g-btn g-s" href="index.php?r=settings"><?= gp_icon('arrow-left') ?><?= gp_e(gp_t('nav_settings')) ?></a>
+		<h1><?= gp_e(gp_t('cf_title')) ?></h1>
+		<div class="g-r">
+			<a class="g-btn g-s" href="index.php?r=config_file"><?= gp_e(gp_t('cf_reload')) ?></a>
+			<button class="g-btn g-s g-p" type="submit"><?= gp_e(gp_t('cf_save')) ?></button>
+		</div>
 	</div>
-	<p class="gp-help" data-editor-status aria-live="polite"></p>
-	<div class="gp-row-head">
-		<button class="gp-btn gp-btn-primary btn btn-primary" type="submit"><?= gp_e(gp_t('cf_save')) ?></button>
-		<a class="gp-btn gp-btn-ghost btn btn-outline-secondary" href="index.php?r=config_file"><?= gp_e(gp_t('cf_reload')) ?></a>
+	<div class="g-cf-body">
+		<p class="gp-help"><?= gp_e(gp_t('cf_intro')) ?></p>
+		<p class="gp-page-meta"><code class="gp-mono gp-wrap-any" data-cf-path><?= gp_e($path) ?></code></p>
+		<div class="gp-editor" data-editor>
+			<pre class="gp-editor-hl" aria-hidden="true"><code data-editor-hl></code></pre>
+			<textarea class="gp-editor-input" name="content" rows="22" spellcheck="false" autocomplete="off"
+				autocapitalize="off" wrap="off" aria-label="config.local.json" data-editor-input><?= gp_e($text) ?></textarea>
+		</div>
+		<p class="gp-help" data-editor-status aria-live="polite"></p>
+		<?= gp_msg('config-file') ?>
 	</div>
-	<?= gp_msg('config-file') ?>
 </form>
 
-<details class="gp-card card">
-	<summary class="card-header gp-card-title card-title" style="cursor:pointer;margin:0"><?= gp_e(gp_t('cf_keys_help')) ?></summary>
-	<div class="card-body">
-	<div class="gp-table-wrap table-responsive" style="margin-top:.75rem">
-	<table class="gp-table table table-hover align-middle">
-		<thead class="table-light"><tr><th><?= gp_e(gp_t('aud_key')) ?></th><th><?= gp_e(gp_t('set_range')) ?></th></tr></thead>
+<div class="g-cf-side">
+<section class="g-card g-sec" aria-labelledby="cf-bk-h">
+	<div class="g-ch"><h2 id="cf-bk-h"><?= gp_e(gp_t('cf_backups')) ?></h2></div>
+	<div class="g-cf-body">
+	<p class="gp-help"><?= gp_e(gp_t('cf_backups_sub')) ?></p>
+	<?php if (!$backups): ?>
+	<p class="gp-help"><?= gp_e(gp_t('cf_no_backups')) ?></p>
+	<?php else: ?>
+	<ul class="g-cf-backups">
+		<?php foreach ($backups as $b): ?>
+		<li>
+			<span><?= gp_e(gp_datetime($b['time'])) ?><small class="gp-mono"><?= gp_e($b['name']) ?> · <?= gp_e(gp_num($b['size'])) ?> B</small></span>
+			<a class="g-btn g-s" href="index.php?r=config_file&amp;backup=<?= gp_u($b['name']) ?>"><?= gp_e(gp_t('cf_open')) ?></a>
+		</li>
+		<?php endforeach; ?>
+	</ul>
+	<?php endif; ?>
+	</div>
+</section>
+
+<details class="g-fold g-card g-sec">
+	<summary><?= gp_e(gp_t('cf_keys_help')) ?></summary>
+	<div class="g-tw"><table class="g-t" data-cfg="keys">
+		<thead><tr><th><?= gp_e(gp_t('aud_key')) ?></th><th><?= gp_e(gp_t('set_range')) ?></th></tr></thead>
 		<tbody>
 		<?php foreach ($rules as $key => $spec):
 			$desc = $spec[0];
 			if ($spec[0] === 'int' || $spec[0] === 'float') { $desc .= ' ' . $spec[1] . '–' . $spec[2]; }
 			elseif ($spec[0] === 'enum') { $desc .= ': ' . implode(' | ', $spec[1]); }
-			elseif ($spec[0] === 'text') { $desc .= ', max ' . $spec[1]; }
+			elseif ($spec[0] === 'text' || $spec[0] === 'section') { $desc .= ', max ' . $spec[1]; }
 			elseif (in_array($spec[0], gp_overlay_list_types(), true)) { $desc .= ', max ' . $spec[1] . (isset($spec[2]) ? ' names, ' . $spec[2] . ' values each' : ''); } ?>
 		<tr><td class="gp-mono"><?= gp_e($key) ?></td><td class="gp-mono"><?= gp_e($desc) ?></td></tr>
 		<?php endforeach; ?>
 		</tbody>
-	</table>
-	</div>
-	</div>
+	</table></div>
 </details>
-
-<section class="gp-card card">
-	<div class="card-header"><div class="gp-card-title card-title"><?= gp_e(gp_t('cf_backups')) ?></div></div>
-	<div class="card-body">
-	<p class="gp-help" style="margin-bottom:.5rem"><?= gp_e(gp_t('cf_backups_sub')) ?></p>
-	<?php if (!$backups): ?>
-	<p class="gp-help"><?= gp_e(gp_t('cf_no_backups')) ?></p>
-	<?php else: ?>
-	<div class="gp-rows">
-		<?php foreach ($backups as $b): ?>
-		<div class="gp-row gp-row-head">
-			<span class="gp-mono"><?= gp_e(gp_datetime($b['time'])) ?></span>
-			<span class="gp-mono gp-help"><?= gp_e($b['name']) ?> · <?= gp_e(gp_num($b['size'])) ?> B</span>
-			<a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" style="margin-inline-start:auto"
-				href="index.php?r=config_file&amp;backup=<?= gp_u($b['name']) ?>"><?= gp_e(gp_t('cf_open')) ?></a>
-		</div>
-		<?php endforeach; ?>
-	</div>
-	<?php endif; ?>
-	</div>
-</section>
+</div>
+</div>
 
 <script>
 // JSON editor: a transparent textarea over a highlighted <pre>. No library, no
@@ -139,7 +141,7 @@ $rules = gp_overlay_whitelist();
 				msg += ' (' + lineText + ' ' + (before.split('\n').length) + ')';
 			}
 			status.textContent = badText + ': ' + msg;
-			status.className = 'gp-help gp-error invalid-feedback d-block';
+			status.className = 'gp-help gp-error';
 		}
 	};
 	var sync = function () { out.parentNode.scrollTop = input.scrollTop; out.parentNode.scrollLeft = input.scrollLeft; };
@@ -169,5 +171,32 @@ $rules = gp_overlay_whitelist();
 		});
 	});
 	paint();
+
+	// Save asks "are you sure?" (the form's data-confirm) only for a text the server would accept (2026.12.25): it is checked first. A
+	// refused text is sent on without asking, so the page lists why; an unchanged one is sent without asking. When the check cannot be
+	// made, the question is asked as before.
+	var form = input.form;
+	if (!form || !window.fetch || !window.FormData || !form.requestSubmit) { return; }
+	var send = function (ask, button) {
+		if (ask) { form.gpChecked = true; form.requestSubmit(button || undefined); return; }
+		form.gpSure = true;
+		form.requestSubmit(button || undefined);
+		form.gpSure = false;
+	};
+	form.addEventListener('submit', function (e) {
+		if (form.gpSure) { return; }
+		if (form.gpChecked) { form.gpChecked = false; return; }
+		e.preventDefault();
+		e.stopPropagation();
+		if (form.gpChecking) { return; }
+		form.gpChecking = true;
+		var button = e.submitter || null;
+		var body = new FormData(form);
+		body.set('action', 'check_file');
+		fetch(form.getAttribute('action'), { method: 'POST', body: new URLSearchParams(body), credentials: 'same-origin' })
+			.then(function (r) { if (!r.ok) { throw new Error(); } return r.json(); })
+			.then(function (j) { form.gpChecking = false; send(j.ok === true && j.changed === true, button); })
+			.catch(function () { form.gpChecking = false; send(true, button); });
+	});
 })();
 </script>

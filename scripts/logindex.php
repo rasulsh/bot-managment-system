@@ -30,7 +30,7 @@ define('GV_NO_AUTORUN', 1);
 define('GP_BOOT', 1);
 $root = dirname(__DIR__);
 require_once $root . '/guard/guard.php';
-foreach (array('config_io', 'auth', 'data', 'filters', 'ui', 'monitor', 'logpage', 'logindex', 'logsearch') as $lib) { require_once $root . '/panel/' . $lib . '.php'; }
+foreach (array('config_io', 'auth', 'data', 'filters', 'ui', 'shell', 'monitor', 'logpage', 'logindex', 'logsearch', 'insights', 'ready') as $lib) { require_once $root . '/panel/' . $lib . '.php'; }
 $GP_LANG = require $root . '/panel/lang.php';
 if (!function_exists('gp_t')) {
 	function gp_t($key) { global $GP_LANG; return isset($GP_LANG[$key]) ? $GP_LANG[$key] : $key; }
@@ -59,6 +59,14 @@ $line = function (array $s) {
 		. (($s['error'] ?? '') !== '' ? ', ERROR ' . $s['error'] : '');
 };
 
+// What the panel's pages show about groups and test rules, counted here when due (panel/ready.php: gp_derive) so that no page waits for it.
+// A problem is a warning of this job, never a failure of the index.
+$derive = function () {
+	$d = gp_derive(gp_lx_state(true));
+	if ($d['error'] !== '') { echo 'GV_JOB_WARN: groups and test rules not worked out: ' . $d['error'] . "\n"; }
+	elseif ($d['ran']) { echo implode(' and ', $d['ran']) . ' worked out in ' . $d['seconds'] . " s\n"; }
+};
+
 switch ($cmd) {
 	case 'cron':
 		$s = gp_lx_run(array('budget' => max(5, (int)$opt('budget', 50)), 'throttle' => $throttle, 'max_rps' => $max_rps));
@@ -66,6 +74,7 @@ switch ($cmd) {
 		if ($s['mode'] === 'off') { echo "The Request log index is switched off.\n"; exit(0); }
 		if ($s['mode'] === 'no_driver') { echo 'GV_JOB_WARN: ' . $s['error'] . " (the Request log keeps its JSONL pager)\n"; exit(0); }
 		echo $line($s) . "\n";
+		if (!empty($s['ok'])) { $derive(); }
 		exit(!empty($s['ok']) ? 0 : 1);
 
 	case 'backfill':
@@ -82,6 +91,7 @@ switch ($cmd) {
 			$say($line($s));
 			if (empty($s['ok'])) { exit(1); }
 		} while (($s['backfill']['state'] ?? '') === 'running' || ($s['lock'] ?? '') === 'busy');
+		$derive();
 		$say('Done.');
 		exit(0);
 

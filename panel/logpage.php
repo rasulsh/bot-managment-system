@@ -10,7 +10,9 @@ if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 //   first/last  pos = 0 forwards / the end of the day backwards.
 //   n           rows per page: 50, 100, 200 or 500.
 //   a day that exists only as guard-YYYYMMDD.jsonl.gz is read by streaming it (no seek: a position is found by reading up to it, and a
-//   jump by reading until the time), which is why those pages are slower; the page says so.
+//   jump by reading until the time), which is why those pages are slower; the page says so. At most GP_LOGP_GZ_MAX_BYTES of its text are
+//   read; `unread_newer` says that a day is larger than that, so its NEWEST requests are not in the page (2026.12.22: before, they were
+//   silently left out and the day looked fully searched).
 //
 // Every page scans a bounded number of bytes and lines (GP_MAX_SCAN_*); when that ends before the page is full, `capped` says so and the
 // Older / Newer link continues from where the scan stopped, so no row is skipped. With a FILTER on a plain day the bound is a time budget
@@ -23,6 +25,9 @@ define('GP_LOGP_SIZES', '50,100,200,500');
 define('GP_LOGP_GZ_MAX_BYTES', 268435456);      // uncompressed bytes one page may stream from a .gz day
 define('GP_LOGP_LOOKAHEAD', 2000);              // lines read past the page to find the outcomes of its last rows
 define('GP_LOGP_FILTER_BUDGET', 3.0);           // seconds a filtered page of a plain day may scan (replaces the byte / line caps)
+
+// The .gz byte cap (the global is for the self-test only: a 256 MB fixture would be slow to write).
+function gp_logp_gz_max() { return isset($GLOBALS['gp_logp_gz_max']) ? (int)$GLOBALS['gp_logp_gz_max'] : GP_LOGP_GZ_MAX_BYTES; }
 
 function gp_logp_sizes() { return array(50, 100, 200, 500); }
 function gp_logp_size($n) { $n = (int)$n; return in_array($n, gp_logp_sizes(), true) ? $n : 50; }
@@ -41,6 +46,8 @@ function gp_logp_dates($limit = 60) {
 
 // The file of one day: array(path, gz, size) with `size` the UNCOMPRESSED size, or null. The plain file wins when both exist
 // (a day archived and written to again is merged by the rotation; reading the plain file never counts a row twice).
+// For a .gz day `size` is only the gzip trailer's figure, which covers the LAST member: a day the rotation has merged has several
+// members and is far larger. Never bound a read of a .gz day by it (2026.12.22: the pager did, and read a few rows of a whole day).
 function gp_logp_find($date) {
 	$date = preg_replace('/[^0-9]/', '', (string)$date);
 	if (strlen($date) !== 8) { return null; }
@@ -123,8 +130,13 @@ function gp_logp_gen_back($path, $pos, $size) {
 	fclose($fh);
 }
 
-// Lines of a .gz day from uncompressed byte $pos forwards (read by streaming up to it): yields array(start, line, end).
-function gp_logp_gen_gz($path, $pos, $budget = GP_LOGP_GZ_MAX_BYTES) {
+// Lines of a .gz day from uncompressed byte $pos forwards (read by streaming up to it): yields array(start, line, end). $cut is set when
+// the byte budget ended the stream before the file did, $len to the uncompressed bytes read (read both only after the generator has
+// been run to its end).
+function gp_logp_gen_gz($path, $pos, $budget = null, &$cut = false, &$len = 0) {
+	$budget = $budget === null ? gp_logp_gz_max() : (int)$budget;
+	$cut = false;
+	$len = 0;
 	$gz = @gzopen($path, 'rb');
 	if (!$gz) { return; }
 	$at = 0;
@@ -143,6 +155,8 @@ function gp_logp_gen_gz($path, $pos, $budget = GP_LOGP_GZ_MAX_BYTES) {
 		$at += $off;
 		$buf = (string)substr($buf, $off);
 	}
+	$len = $read;
+	$cut = $read >= $budget && (string)gzread($gz, 1) !== '';
 	gzclose($gz);
 }
 
@@ -188,9 +202,9 @@ function gp_logp_page(array $filter, $date, $limit, array $opts = array(), ?arra
 		'gz' => $file ? $file['gz'] : false, 'size' => $file ? $file['size'] : 0, 'scanned_lines' => 0, 'scanned_bytes' => 0, 'capped' => false,
 		'older_pos' => null, 'newer_pos' => null, 'hidden' => 0, 'hidden_by' => array(), 'from' => 0, 'to' => 0, 'total' => 0, 'filtered_total' => 0,
 		'dir' => 'back', 'pos' => 0, 'page_first' => false, 'page_last' => false,
-		'budget_stop' => false, 'ts_from' => 0.0, 'ts_to' => 0.0, 'decisions' => 0);
+		'budget_stop' => false, 'ts_from' => 0.0, 'ts_to' => 0.0, 'decisions' => 0, 'unread_newer' => false, 'read_to' => 0.0);
 	if (!$file) { return array(array(), $meta); }
-	$size = $file['size'];
+	$size = $file['gz'] ? PHP_INT_MAX : $file['size'];     // a .gz day's size is known only once it has been read (see gp_logp_find)
 	$dir = (isset($opts['dir']) && $opts['dir'] === 'fwd') ? 'fwd' : 'back';
 	$pos = isset($opts['pos']) ? max(0, (int)$opts['pos']) : ($dir === 'back' ? $size : 0);
 	if (isset($opts['jump']) && (float)$opts['jump'] > 0) {
@@ -209,11 +223,25 @@ function gp_logp_page(array $filter, $date, $limit, array $opts = array(), ?arra
 	if ($file['gz']) {
 		$ring = new SplDoublyLinkedList();            // the newest GP_MAX_SCAN_LINES lines before $pos (a shift from an array moves every line)
 		$after = array();
-		foreach (gp_logp_gen_gz($file['path'], 0) as $l) {
-			if ($dir === 'back' && $l[0] >= $pos) { $after[] = $l; if (count($after) >= GP_LOGP_LOOKAHEAD) { break; } continue; }
+		$gz_cut = false;
+		$gz_len = 0;
+		$gz_last = null;
+		// Always to the end: that is what says how large the day is and whether it goes past the byte cap.
+		foreach (gp_logp_gen_gz($file['path'], 0, null, $gz_cut, $gz_len) as $l) {
+			$gz_last = $l;
+			if ($dir === 'back' && $l[0] >= $pos) { if (count($after) < GP_LOGP_LOOKAHEAD) { $after[] = $l; } continue; }
 			if ($dir === 'fwd' && $l[0] < $pos) { continue; }
 			if ($dir === 'back') { $ring->push($l); if (count($ring) > GP_MAX_SCAN_LINES) { $ring->shift(); $ring_cut = true; } }
-			else { if (count($ring) >= GP_MAX_SCAN_LINES + GP_LOGP_LOOKAHEAD) { $ring_cut = true; break; } $ring->push($l); }
+			elseif (count($ring) >= GP_MAX_SCAN_LINES + GP_LOGP_LOOKAHEAD) { $ring_cut = true; }
+			else { $ring->push($l); }
+		}
+		$size = $gz_len;
+		$meta['size'] = $size;
+		if ($pos > $size) { $pos = $size; $meta['pos'] = $pos; }
+		if ($gz_cut) {                                // the day goes on past the byte cap: those requests cannot be read from here
+			$meta['unread_newer'] = true;
+			$r = $gz_last !== null ? json_decode($gz_last[1], true) : null;
+			$meta['read_to'] = is_array($r) ? (float)($r['ts'] ?? 0) : 0.0;
 		}
 		if ($dir === 'back') { $ring->setIteratorMode(SplDoublyLinkedList::IT_MODE_LIFO); }
 		$lines = $ring;
@@ -335,7 +363,7 @@ function gp_logp_row($date, $at, $rid) {
 	$file = gp_logp_find($date);
 	$at = (int)$at;
 	$rid = (string)$rid;
-	if (!$file || $at < 0 || $at >= $file['size'] || !preg_match('/^[A-Za-z0-9_-]{1,64}$/', $rid)) { return array(null, 'missing'); }
+	if (!$file || $at < 0 || (!$file['gz'] && $at >= $file['size']) || !preg_match('/^[A-Za-z0-9_-]{1,64}$/', $rid)) { return array(null, 'missing'); }
 	if (!$file['gz'] && $at > 0) {                     // a line start: the byte before it is a line end
 		$fh = @fopen($file['path'], 'rb');
 		if (!$fh) { return array(null, 'missing'); }

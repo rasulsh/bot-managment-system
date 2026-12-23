@@ -1,16 +1,16 @@
 #!/usr/bin/env node
-// The Metis layout on every page, and nothing fetched from anywhere else (2026.12.17, the Metis / Bootstrap 5.3 migration).
+// The panel's shell on every page, and nothing fetched from anywhere else (2026.12.17; the shell of the redesign since 2026.12.22).
 //
-//   node scripts/panel-metis-test.js <BASE_URL> <panel-path> <user> <password> [operator-user operator-password [demo-user demo-password]]
+//   node scripts/panel-shell-test.js <BASE_URL> <panel-path> <user> <password> [operator-user operator-password [demo-user demo-password]]
 //
 // Every page of the menu, its sub-pages, the 404 page and the sign-in page, at 1440 and 390 px, in the light and the dark theme
 // (the stored choice) and once in Auto (following the system), are opened in Chromium. For each view:
-//   - the page answers 200 and is drawn in the Metis layout: the fixed top bar (header.admin-header), the sidebar
-//     (aside.admin-sidebar#gp-sidebar, beside the content from 992 px, an off-canvas panel opened by the menu button below; no bottom
-//     bar), main.admin-main#main; the unknown route answers 404 with the Metis error page (.error-layout, no sidebar); the two stylesheets in order (assets/metis/metis.css, then assets/app.css), both versioned (a page that
-//     shows a country flag adds assets/flags.css after them);
-//   - html[data-bs-theme] is the chosen theme (Bootstrap's dark mode), and Auto follows the system setting;
-//   - Inter and, where an icon is drawn, the icon font are loaded from the panel; Vazirmatn is used for Arabic script only;
+//   - the page answers 200 and is drawn in the shell: the sticky top bar (header.g-top), the sidebar (div.g-side#gp-sidebar, beside
+//     the content from 1024 px, an off-canvas panel opened by the menu button below), main.g-main#main, and below 1024 px the bottom bar
+//     (nav.g-bnav); the unknown route answers 404 with the error page (.gp-error-page, no sidebar);
+//   - it loads assets/panel.css alone, versioned (a page that shows a country flag adds assets/flags.css after it);
+//   - html[data-mode] is the chosen theme, and Auto follows the system setting;
+//   - the fonts are loaded from the panel: Outfit for Latin, Vazirmatn for Arabic script only; no icon font (icons are inline SVG);
 //   - no console error, no uncaught exception, no Content-Security-Policy violation, no failed request;
 //   - every request goes to the panel's own origin (no CDN, no Google Fonts, nothing third-party), and the page refers to no outside
 //     resource (src, srcset, action, <link href>, url(), @import, <base>). Links a person may follow (<a href>) and values shown in a
@@ -23,14 +23,16 @@ const fs = require('fs');
 const { chromium } = require('playwright');
 
 const [BASE, PANEL, USER, PASS, OP_USER, OP_PASS, DM_USER, DM_PASS] = process.argv.slice(2);
-if (!BASE || !USER || !PASS) { console.error('Usage: node panel-metis-test.js BASE_URL PANEL_PATH USER PASSWORD [OP_USER OP_PASS [DEMO_USER DEMO_PASS]]'); process.exit(2); }
+if (!BASE || !USER || !PASS) { console.error('Usage: node panel-shell-test.js BASE_URL PANEL_PATH USER PASSWORD [OP_USER OP_PASS [DEMO_USER DEMO_PASS]]'); process.exit(2); }
 const ROOT = BASE.replace(/\/$/, '') + '/' + (PANEL || '/panel').replace(/^\/|\/$/g, '') + '/index.php';
 const ORIGIN = new URL(BASE).origin;
 // Every page of the menu, the sub-pages and the filtered views the other browser tests open, and an unknown route (404).
-const PAGES = ['dashboard', 'live&minutes=60', 'logs', 'logs&act=403,429&act_op=not&ua=curl&ua_op=not&cc=ir', 'identity&id=203.0.113.5', 'overrides',
+const PAGES = ['dashboard', 'dashboard&view=details', 'dashboard&view=cases', 'live&minutes=60', 'logs', 'logs&act=403,429&act_op=not&ua=curl&ua_op=not&cc=ir', 'identity&id=203.0.113.5', 'overrides',
 	'rules', 'rules&new=1', 'iplists', 'iplists&new=1&type=block', 'iplists&test=1&ip=203.0.113.7', 'iplists&new_feed=1&preset=cloudflare', 'geo',
 	'models', 'replay', 'labels', 'jobs', 'jobs&job=verify', 'update', 'settings', 'config_file', 'users', 'audit', 'export', 'account', 'no-such-page'];
 const VIEWS = [{ w: 1440, h: 900 }, { w: 390, h: 844 }];
+const SHEET = /^assets\/panel\.css\?v=[^"]+-[0-9a-f]{8}$/;
+const sheetsOk = (links) => links.length === 1 && SHEET.test(links[0]);
 const THEMES = ['light', 'dark'];
 let failed = 0, passed = 0;
 const check = (name, ok, extra) => { if (ok) { passed++; console.log('PASS  ' + name); } else { failed++; console.log('FAIL  ' + name + (extra ? ' (' + extra + ')' : '')); } };
@@ -79,15 +81,16 @@ const layoutProbe = () => {
 	const q = (s) => document.querySelector(s);
 	const cs = (el) => el ? getComputedStyle(el) : null;
 	const links = Array.from(document.querySelectorAll('link[rel=stylesheet]:not([data-flags])')).map((l) => l.getAttribute('href'));   // a page with a country flag adds the flag sheet
-	const side = q('aside.admin-sidebar#gp-sidebar'), head = q('header.admin-header'), main = q('main#main'), menu = q('[data-gp-sidebar-toggle]');
+	const side = q('.g-side#gp-sidebar'), head = q('header.g-top'), main = q('main#main'), menu = q('[data-gp-sidebar-toggle]'), bnav = q('nav.g-bnav');
 	return {
-		theme: document.documentElement.getAttribute('data-bs-theme'), links,
-		body: document.body.className, head: !!head, headFixed: head ? cs(head).position === 'fixed' : false,
+		theme: document.documentElement.getAttribute('data-mode'), links,
+		body: document.body.className, head: !!head, headSticky: head ? cs(head).position === 'sticky' : false,
 		side: !!side, sideShown: side ? cs(side).display !== 'none' && side.getBoundingClientRect().width > 0 && side.getBoundingClientRect().left >= 0 : false,
 		mainCls: main ? main.className : '', mainLeft: main ? Math.round(main.getBoundingClientRect().left) : -1,
 		sideW: side ? Math.round(side.getBoundingClientRect().width) : 0, menuShown: !!menu && !menu.hidden && cs(menu).display !== 'none',
-		bar: !!q('.gp-bottomnav, .gp-bottom, [data-bar-item], [data-more-item]'), err: !!q('.error-layout'),
-		icons: !!q('.bi'), font: cs(document.body).fontFamily, over: document.documentElement.scrollWidth - window.innerWidth,
+		bar: !!bnav, barShown: !!bnav && cs(bnav).display !== 'none' && cs(bnav).position === 'fixed' && bnav.getBoundingClientRect().height > 0 && Math.abs(bnav.getBoundingClientRect().bottom - window.innerHeight) <= 1,
+		barHidden: !!bnav && cs(bnav).display === 'none', err: !!q('.gp-error-page'),
+		icons: document.querySelectorAll('.bi').length, font: cs(document.body).fontFamily, over: document.documentElement.scrollWidth - window.innerWidth,
 		csp: (window.__gpCsp || []).slice(0, 5),
 	};
 };
@@ -95,7 +98,7 @@ const fontProbe = async () => {
 	await document.fonts.ready;
 	const ar = await document.fonts.load('16px Vazirmatn', '\u0633\u0644\u0627\u0645');
 	const lat = await document.fonts.load('16px Vazirmatn', 'abc');
-	return { inter: document.fonts.check('14px Inter'), icons: document.querySelector('.bi') ? document.fonts.check('16px bootstrap-icons') : true, vazAr: ar.length > 0, vazLatin: lat.length };
+	return { outfit: (await document.fonts.load('14px Outfit', 'abc')).length > 0, vazAr: ar.length > 0, vazLatin: lat.length };
 };
 
 (async () => {
@@ -105,8 +108,8 @@ const fontProbe = async () => {
 	const FA_PATH = '/\u0645\u062d\u0635\u0648\u0644\u0627\u062a/\u06a9\u0641\u0634-\u0648\u0631\u0632\u0634\u06cc';
 	if (process.env.LAYOUT_LOG_FILE) {
 		const enc = FA_PATH.split('/').map(encodeURIComponent).join('/');
-		fs.appendFileSync(process.env.LAYOUT_LOG_FILE, JSON.stringify({ v: 5, rid: 'fa' + Date.now().toString(16).slice(-10), ts: Date.now() / 1000, ip: '203.0.113.88', ua: 'metis-test', uah: 'c'.repeat(12),
-			m: 'GET', p: enc, q: '', aj: 0, nav: 1, gate: 1, tok: 'v', dev: 'devmetis1', sf: 'navigate', al: 1, hc: 8, sc: 0, esc: 0, rs: [], rd: 0, hp: 0, bot: '', ref: '', botv: '',
+		fs.appendFileSync(process.env.LAYOUT_LOG_FILE, JSON.stringify({ v: 5, rid: 'fa' + Date.now().toString(16).slice(-10), ts: Date.now() / 1000, ip: '203.0.113.88', ua: 'shell-test', uah: 'c'.repeat(12),
+			m: 'GET', p: enc, q: '', aj: 0, nav: 1, gate: 1, tok: 'v', dev: 'devshell1', sf: 'navigate', al: 1, hc: 8, sc: 0, esc: 0, rs: [], rd: 0, hp: 0, bot: '', ref: '', botv: '',
 			rep: 0, ml: -1, clf: -1, hold: 0, ovr: '', act: 'allow', sh: 0, ms: 1 }) + '\n');
 	}
 
@@ -120,13 +123,13 @@ const fontProbe = async () => {
 			}, theme);
 			const st = watch(ctx);
 			const page = await ctx.newPage();
-			// The sign-in page (logged out): the same stylesheets and theme, the Metis sign-in card.
+			// The sign-in page (logged out): the same stylesheet and theme.
 			const lr = await page.goto(ROOT + '?r=login');
 			const lp = await page.evaluate(layoutProbe);
 			const lhtml = await page.content();
-			check(tag + ' login: 200, the Metis sign-in page (.auth-layout, .auth-body.gp-login-card, auth-form), the two stylesheets in order and versioned, data-bs-theme=' + theme,
-				lr.status() === 200 && (await page.locator('.auth-layout .auth-body.gp-login-card .auth-form input[name=username]').count()) === 1 && lp.theme === theme
-				&& lp.links.length === 2 && /^assets\/metis\/metis\.css\?v=/.test(lp.links[0]) && /^assets\/app\.css\?v=/.test(lp.links[1]) && lp.over <= 1, JSON.stringify(lp));
+			check(tag + ' login: 200, the sign-in card (.g-auth-card.gp-login-card with the user name field), panel.css alone and versioned, data-mode=' + theme,
+				lr.status() === 200 && (await page.locator('.g-auth-card.gp-login-card input[name=username]').count()) === 1 && lp.theme === theme
+				&& sheetsOk(lp.links) && lp.over <= 1, JSON.stringify(lp));
 			check(tag + ' login: no outside resource in the page', outsideRefs(lhtml).length === 0, outsideRefs(lhtml).join(', '));
 			await login(page, USER, PASS);
 			for (const p of PAGES) {
@@ -136,18 +139,17 @@ const fontProbe = async () => {
 				const fo = await page.evaluate(fontProbe);
 				const html = await page.content();
 				const want = p === 'no-such-page' ? 404 : 200;
-				const wide = v.w >= 992;
+				const wide = v.w >= 1024;
 				if (want === 404) {
-					check(tag + ' ' + p + ': answers 404 with the Metis error page (.error-layout, main.error-body#main, no sidebar, no bottom bar), data-bs-theme=' + theme,
-						resp.status() === 404 && /\badmin-layout\b/.test(lo.body) && lo.err && !lo.side && !lo.head && !lo.bar && /\berror-body\b/.test(lo.mainCls) && lo.theme === theme && lo.over <= 1, JSON.stringify(lo));
+					check(tag + ' ' + p + ': answers 404 with the error page (.gp-error-page, main#main, no sidebar, no bottom bar), data-mode=' + theme,
+						resp.status() === 404 && /\bg-new\b/.test(lo.body) && lo.err && !lo.side && !lo.head && !lo.bar && /\bgp-main\b/.test(lo.mainCls) && lo.theme === theme && lo.over <= 1, JSON.stringify(lo));
 				} else {
-					check(tag + ' ' + p + ': answers 200 in the Metis layout (fixed admin-header with the menu button, admin-sidebar ' + (wide ? 'beside the content (the button folds it to icons)' : 'off-canvas, opened by the menu button') + ', admin-main, no bottom bar), data-bs-theme=' + theme,
-						resp.status() === want && /\badmin-layout\b/.test(lo.body) && /\bgp-signed-in\b/.test(lo.body) && lo.head && lo.headFixed && lo.side && !lo.err && /\badmin-main\b/.test(lo.mainCls) && lo.theme === theme
-						&& !lo.bar && lo.menuShown && (wide ? lo.sideShown && lo.mainLeft >= lo.sideW - 1 : !lo.sideShown) && lo.over <= 1, JSON.stringify(lo));
+					check(tag + ' ' + p + ': answers 200 in the shell (sticky g-top with the menu button, sidebar ' + (wide ? 'beside the content (the button folds it to icons), no bottom bar' : 'off-canvas, opened by the menu button, the bottom bar') + ', g-main), data-mode=' + theme,
+						resp.status() === want && /\bg-new\b/.test(lo.body) && /\bgp-signed-in\b/.test(lo.body) && lo.head && lo.headSticky && lo.side && !lo.err && /\bg-main\b/.test(lo.mainCls) && lo.theme === theme
+						&& (wide ? lo.barHidden && lo.sideShown && lo.mainLeft >= lo.sideW - 1 : lo.barShown && !lo.sideShown) && lo.menuShown && lo.over <= 1, JSON.stringify(lo));
 				}
-				check(tag + ' ' + p + ': the Metis stylesheet then app.css, both versioned; Inter loaded' + (lo.icons ? ', the icon font loaded' : '') + '; Vazirmatn for Arabic script only',
-					lo.links.length === 2 && /^assets\/metis\/metis\.css\?v=[^"]+-[0-9a-f]{8}$/.test(lo.links[0]) && /^assets\/app\.css\?v=[^"]+-[0-9a-f]{8}$/.test(lo.links[1])
-					&& fo.inter && fo.icons && fo.vazAr && fo.vazLatin === 0 && /^"?Vazirmatn"?, "?Inter"?/.test(lo.font), JSON.stringify(fo) + ' ' + lo.font);
+				check(tag + ' ' + p + ': panel.css alone, versioned; Outfit loaded, no icon-font element; Vazirmatn for Arabic script only',
+					sheetsOk(lo.links) && fo.outfit && !lo.icons && fo.vazAr && fo.vazLatin === 0 && /^"?Outfit"?, "?Vazirmatn"?/.test(lo.font), JSON.stringify(fo) + ' ' + lo.font + ' ' + lo.links.join(' '));
 				const refs = outsideRefs(html);
 				check(tag + ' ' + p + ': no CSP violation, and no outside resource in the page', !lo.csp.length && !refs.length, lo.csp.concat(refs).join(', '));
 			}
@@ -190,32 +192,34 @@ const fontProbe = async () => {
 				mc.metrics.every((m) => m.cols === 4) && mc.fpr.length === 2 && mc.fpr.every((f) => f.name === 'Human false positives (95 % upper bound)' && f.after && f.rows.length === 2
 					&& /^Full model: \d+ of \d+ human identities, at most [\d.]+ %$/.test(f.rows[0].text) && /^Behaviour only: \d+ of \d+ human identities, at most [\d.]+ %$/.test(f.rows[1].text)
 					&& f.rows[0].tip === 1 && f.rows[1].tip === 0 && (v.w < 992 || f.rows.every((r) => r.lines === 1))), JSON.stringify(mc.fpr));
-			// 2026.12.20: the IP lists table's row actions. Each row shows one action (Entries) and the "…" menu (a <details> named for the
-			// list); the rest are entries of that menu, with the same forms. Open, the list is drawn above the table's scroll box (fixed,
-			// inside the screen, nothing on top of it), Delete last and red.
+			// 2026.12.20: the IP lists table's row actions. Each row shows its state control (On / Test / Off) and the "…" menu (a <details>
+			// named for the list); Edit, Entries, Export and Delete are entries of that menu. Open, the list is drawn above the table's
+			// scroll box (fixed, inside the screen, nothing on top of it), Delete last and red.
 			await page.goto(ROOT + '?r=iplists');
 			const rm = await page.evaluate(() => Array.from(document.querySelectorAll('[data-ipl="lists-table"] tbody tr')).map((tr) => {
-				const shown = Array.from(tr.querySelectorAll('button, a.btn, summary')).filter((e) => !e.classList.contains('gp-tip-btn') && !e.closest('details:not([open]) > :not(summary)'));
+				const shown = Array.from(tr.querySelectorAll('button, a.g-btn, a.gp-btn, summary')).filter((e) => !e.classList.contains('gp-tip-btn') && !e.closest('details:not([open]) > :not(summary)'));
 				const d = tr.querySelector('details[data-row-menu][data-gp-dropdown]');
-				const hs = shown.map((e) => e.getBoundingClientRect().height);
-				return { shown: shown.map((e) => e.tagName === 'SUMMARY' ? 'menu' : e.textContent.trim()), even: hs.length > 0 && Math.max(...hs) - Math.min(...hs) <= 1, name: d ? d.querySelector('summary').getAttribute('aria-label') : '',
-					links: d ? Array.from(d.querySelectorAll('a.dropdown-item')).map((a) => a.textContent.trim()) : [],
+				const hs = shown.filter((e) => e.tagName !== 'SUMMARY').map((e) => e.getBoundingClientRect().height);
+				return { shown: shown.map((e) => e.tagName === 'SUMMARY' ? 'menu' : e.textContent.trim()), even: hs.length === 3 && Math.max(...hs) - Math.min(...hs) <= 1, name: d ? d.querySelector('summary').getAttribute('aria-label') : '',
+					links: d ? Array.from(d.querySelectorAll('a.gp-menu-item')).map((a) => a.textContent.trim()) : [],
 					forms: d ? Array.from(d.querySelectorAll('form[method=post]')).map((f) => Array.from(f.elements).map((e) => e.name + (e.type === 'submit' ? '=' + e.value : '')).join(',') + (f.hasAttribute('data-confirm') ? ' confirm' : '')) : [] };
 			}));
-			check(tag + ' iplists: every row of the Lists table shows Entries and the "…" menu ("More actions: <list>") only, equally high; the menu holds Edit, Export and the three forms (csrf, id, the field, do), Delete with its confirmation',
-				rm.length >= 2 && rm.some((r) => r.name === 'More actions: Hosting ranges') && rm.every((r) => JSON.stringify(r.shown) === '["Entries","menu"]' && r.even && /^More actions: /.test(r.name) && JSON.stringify(r.links) === '["Edit","Export"]'
-					&& JSON.stringify(r.forms) === '["csrf,id,enabled,do=set","csrf,id,mode,do=set","csrf,id,do=delete confirm"]'), JSON.stringify(rm));
+			const stateForms = await page.evaluate(() => Array.from(document.querySelectorAll('[data-ipl="lists-table"] form[data-state]')).map((f) => Array.from(f.elements).map((e) => e.name + '=' + (e.name === 'csrf' || e.name === 'id' ? '' : e.value)).join(',')));
+			check(tag + ' iplists: every row of the Lists table shows On / Test / Off (equally high) and the "…" menu ("More actions: <list>") only; the menu holds Edit, Entries, Export and Delete (csrf, id, do) with its confirmation; the state control posts mode or enabled with do=set',
+				rm.length >= 2 && rm.some((r) => r.name === 'More actions: Hosting ranges') && rm.every((r) => ((JSON.stringify(r.shown) === '["On","Test","Off","menu"]' && r.even) || JSON.stringify(r.shown) === '["menu"]' /* kept by a feed */) && /^More actions: /.test(r.name) && JSON.stringify(r.links) === '["Edit","Entries","Export"]'
+					&& JSON.stringify(r.forms) === '["csrf,id,do=delete confirm"]')
+				&& stateForms.length === rm.filter((r) => r.shown.length === 4).length && stateForms.every((f) => f === 'csrf=,do=set,id=,enabled=1,mode=enforce,mode=monitor,enabled=0'), JSON.stringify([rm, stateForms]));
 			const ms = 'summary[aria-label="More actions: Hosting ranges"]';
 			await page.click(ms);
 			await page.waitForTimeout(100);
 			const op1 = await page.evaluate((sel) => {
-				// s: the <details> box, which is the button's box at rest (the Metis button lifts 1 px on hover, a 0.2 s transition)
-				const d = document.querySelector(sel).parentElement, m = d.querySelector('.dropdown-menu'), r = m.getBoundingClientRect(), s = d.getBoundingClientRect();
-				const del = m.querySelector('.gp-rowmenu-danger'), ed = m.querySelector('a.dropdown-item'), dr = del.getBoundingClientRect();
+				// s: the <details> box, which is the button's box at rest (a button may lift on hover with a short transition)
+				const d = document.querySelector(sel).parentElement, m = d.querySelector('.gp-rowmenu-list'), r = m.getBoundingClientRect(), s = d.getBoundingClientRect();
+				const del = m.querySelector('button.gp-rowmenu-danger'), ed = m.querySelector('a.gp-menu-item'), dr = del.getBoundingClientRect();
 				const hit = document.elementFromPoint(dr.left + dr.width / 2, dr.top + dr.height / 2);
 				const rgb = (c) => (c.match(/\d+(\.\d+)?/g) || []).map(Number);
 				const dc = rgb(getComputedStyle(del).color), ec = getComputedStyle(ed).color;
-				const items = Array.from(m.querySelectorAll('.dropdown-item'));
+				const items = Array.from(m.querySelectorAll('.gp-menu-item')).filter((i) => i.getClientRects().length);      // shown ones only
 				return { open: d.open, fixed: getComputedStyle(m).position === 'fixed', inside: r.left >= 0 && r.right <= document.documentElement.clientWidth && r.top >= 0 && r.bottom <= window.innerHeight,
 					endAligned: Math.abs(r.right - s.right) <= 1 || r.right <= document.documentElement.clientWidth - 7, nextTo: Math.abs(r.top - s.bottom - 4) <= 1 || Math.abs(r.bottom - s.top + 4) <= 1,
 					onTop: hit === del, last: items[items.length - 1] === del, red: dc[0] > dc[1] + 40 && dc[0] > dc[2] + 40 && getComputedStyle(del).color !== ec,
@@ -224,7 +228,7 @@ const fontProbe = async () => {
 			check(tag + ' iplists: the open row menu is placed next to its button, above the table\'s scroll box (fixed, inside the screen, nothing covering it), Delete last and red'
 				+ (v.w < 992 ? ', button and entries at least 40 px high' : ''),
 				op1.open && op1.fixed && op1.inside && op1.endAligned && op1.nextTo && op1.onTop && op1.last && op1.red && (v.w >= 992 || (op1.tall[0] >= 40 && op1.tall[1] >= 40)), JSON.stringify(op1));
-			await page.click('#panel-ipl-lists .card:has([data-ipl="lists-table"]) > .card-header', { position: { x: 4, y: 4 } });
+			await page.click('#ipl-lists > .g-ch', { position: { x: 4, y: 4 } });
 			const shut1 = await page.evaluate((sel) => document.querySelector(sel).parentElement.open, ms);
 			check(tag + ' iplists: a click outside closes the row menu', shut1 === false);
 			if (theme === 'light') {
@@ -247,18 +251,19 @@ const fontProbe = async () => {
 				const k6 = await page.evaluate((sel) => document.querySelector(sel).parentElement.open, ms);
 				check(tag + ' iplists: the row menu works from the keyboard (Enter opens, arrows / End move through the entries, Escape closes and the focus returns to "…", ArrowDown opens it, Tab out closes it)',
 					k1 === 'Edit' && k2 === 'Delete' && k3 === 'Edit' && !k4.open && k4.focus && k5.open && k5.focus === 'Edit' && k6 === false, JSON.stringify([k1, k2, k3, k4, k5, k6]));
-				// Delete keeps its confirmation: dismissed, nothing is deleted.
-				let asked = '';
+				// Delete keeps its confirmation, in the panel's dialog: cancelled, nothing is deleted.
 				const before = await page.evaluate(() => document.querySelectorAll('[data-ipl="lists-table"] tbody tr').length);
-				page.once('dialog', (dg) => { asked = dg.message(); dg.dismiss(); });
 				await page.click(ms);
-				await page.click('details[open] .gp-rowmenu-danger');
+				await page.click('details[data-row-menu][open] button.gp-rowmenu-danger');
+				const dlg = page.locator('#g-confirm[open]');
+				const asked = (await dlg.count()) === 1 ? (await dlg.innerText()) : '';
+				await page.keyboard.press('Escape');
 				await page.waitForTimeout(300);
-				const kept = await page.evaluate(() => ({ url: location.search, rows: document.querySelectorAll('[data-ipl="lists-table"] tbody tr').length }));
-				check(tag + ' iplists: Delete in the row menu asks for confirmation first; dismissed, the list stays', asked !== '' && kept.url === '?r=iplists' && kept.rows === before, JSON.stringify([asked, before, kept]));
+				const kept = await page.evaluate(() => ({ url: location.search, rows: document.querySelectorAll('[data-ipl="lists-table"] tbody tr').length, open: document.querySelectorAll('dialog[open]').length }));
+				check(tag + ' iplists: Delete in the row menu asks in the panel dialog, naming the list; Escape keeps the list', /Hosting ranges/.test(asked) && kept.url === '?r=iplists' && kept.rows === before && kept.open === 0, JSON.stringify([asked, before, kept]));
 			}
 			// The phone menu: the button opens the sidebar over the page and Escape closes it again.
-			if (v.w < 992) {
+			if (v.w < 1024) {
 				await page.goto(ROOT + '?r=dashboard');
 				await page.click('[data-gp-sidebar-toggle]');
 				await page.waitForTimeout(400);   // the slide-in transition (.3 s)
@@ -276,48 +281,49 @@ const fontProbe = async () => {
 		}
 	}
 
-	// Auto: no stored choice, the theme follows the system (Bootstrap's data-bs-theme set by the head script, and live when it changes).
+	// Auto: no stored choice, the theme follows the system (data-mode set by the head script, and live when it changes).
 	{
 		const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: 'dark' });
 		const page = await ctx.newPage();
 		await login(page, USER, PASS);
 		await page.evaluate(() => localStorage.removeItem('gp_theme'));
 		await page.goto(ROOT + '?r=dashboard');
-		const a1 = await page.evaluate(() => [document.documentElement.getAttribute('data-bs-theme'), document.documentElement.hasAttribute('data-theme'), (document.querySelector('[data-theme-set=system]') || {}).getAttribute && document.querySelector('[data-theme-set=system]').getAttribute('aria-pressed')]);
+		const a1 = await page.evaluate(() => [document.documentElement.getAttribute('data-mode'), document.documentElement.hasAttribute('data-theme'), (document.querySelector('[data-theme-set=system]') || {}).getAttribute && document.querySelector('[data-theme-set=system]').getAttribute('aria-pressed')]);
 		await page.emulateMedia({ colorScheme: 'light' });
 		await page.waitForTimeout(100);
-		const a2 = await page.evaluate(() => document.documentElement.getAttribute('data-bs-theme'));
+		const a2 = await page.evaluate(() => document.documentElement.getAttribute('data-mode'));
 		check('Auto: with no stored choice the page follows the system (dark, then light when the system changes), Auto is the pressed button', a1[0] === 'dark' && a1[1] === false && a1[2] === 'true' && a2 === 'light', JSON.stringify([a1, a2]));
-		// The desktop menu button folds the sidebar to its icons (Metis .sidebar-collapsed), remembered in this browser (gp_sidebar=mini)
+		// The desktop menu button folds the sidebar to its icons remembered in this browser (gp_sidebar=mini)
 		// and applied again on the next page; a second press unfolds it.
 		await page.click('header [data-gp-sidebar-toggle]');
 		await page.waitForTimeout(400);
-		const f1 = await page.evaluate(() => ({ cls: document.getElementById('admin-wrapper').classList.contains('sidebar-collapsed'), w: Math.round(document.getElementById('gp-sidebar').getBoundingClientRect().width),
-			saved: localStorage.getItem('gp_sidebar'), exp: document.querySelector('[data-gp-sidebar-toggle]').getAttribute('aria-expanded'), labels: Array.from(document.querySelectorAll('#gp-sidebar .gp-nav-label')).filter((l) => l.getClientRects().length && getComputedStyle(l).display !== 'none').length }));
+		const f1 = await page.evaluate(() => ({ cls: document.getElementById('gp-shell').classList.contains('g-mini'), w: Math.round(document.getElementById('gp-sidebar').getBoundingClientRect().width),
+			saved: localStorage.getItem('gp_sidebar'), exp: document.querySelector('[data-gp-sidebar-toggle]').getAttribute('aria-expanded'), labels: Array.from(document.querySelectorAll('#gp-sidebar .g-nav > span')).filter((l) => l.getClientRects().length && l.getBoundingClientRect().width > 2 && getComputedStyle(l).display !== 'none').length,
+			named: Array.from(document.querySelectorAll('#gp-sidebar .g-nav')).every((a) => (a.getAttribute('title') || '') !== '') }));
 		await page.goto(ROOT + '?r=rules');
-		const f2 = await page.evaluate(() => document.getElementById('admin-wrapper').classList.contains('sidebar-collapsed'));
+		const f2 = await page.evaluate(() => document.getElementById('gp-shell').classList.contains('g-mini'));
 		await page.click('header [data-gp-sidebar-toggle]');
 		await page.waitForTimeout(400);
-		const f3 = await page.evaluate(() => ({ cls: document.getElementById('admin-wrapper').classList.contains('sidebar-collapsed'), w: Math.round(document.getElementById('gp-sidebar').getBoundingClientRect().width), saved: localStorage.getItem('gp_sidebar') }));
+		const f3 = await page.evaluate(() => ({ cls: document.getElementById('gp-shell').classList.contains('g-mini'), w: Math.round(document.getElementById('gp-sidebar').getBoundingClientRect().width), saved: localStorage.getItem('gp_sidebar') }));
 		check('desktop menu button: folds the sidebar to icons (narrow, no labels, gp_sidebar=mini, aria-expanded=false), kept on the next page, unfolded by a second press',
-			f1.cls && f1.w <= 90 && f1.labels === 0 && f1.saved === 'mini' && f1.exp === 'false' && f2 && !f3.cls && f3.w >= 200 && f3.saved === null, JSON.stringify([f1, f2, f3]));
+			f1.cls && f1.w <= 90 && f1.labels === 0 && f1.named && f1.saved === 'mini' && f1.exp === 'false' && f2 && !f3.cls && f3.w >= 200 && f3.saved === null, JSON.stringify([f1, f2, f3]));
 		await page.goto(ROOT + '?r=dashboard');
-		// The switch is a menu in the header (Metis): open it, then pick.
+		// The switch is a menu in the header: open it, then pick.
 		await page.click('header details.gp-theme > summary');
 		await page.click('[data-theme-set=dark]');
-		const a3 = await page.evaluate(() => [document.documentElement.getAttribute('data-bs-theme'), localStorage.getItem('gp_theme')]);
+		const a3 = await page.evaluate(() => [document.documentElement.getAttribute('data-mode'), localStorage.getItem('gp_theme')]);
 		await page.click('header details.gp-theme > summary');
 		await page.click('[data-theme-set=system]');
-		const a4 = await page.evaluate(() => [document.documentElement.getAttribute('data-bs-theme'), localStorage.getItem('gp_theme')]);
+		const a4 = await page.evaluate(() => [document.documentElement.getAttribute('data-mode'), localStorage.getItem('gp_theme')]);
 		check('theme switch: Dark is stored as gp_theme=dark and applied at once; Auto removes the stored choice and follows the system again', a3[0] === 'dark' && a3[1] === 'dark' && a4[0] === 'light' && a4[1] === null, JSON.stringify([a3, a4]));
 		// The Persian path on the Request log: text, an isolated left-to-right island, drawn in Vazirmatn.
 		if (process.env.LAYOUT_LOG_FILE) {
 			await page.goto(ROOT + '?r=logs&ip=203.0.113.88');
 			const fa = await page.evaluate(async (want) => {
-				const el = Array.from(document.querySelectorAll('.gp-log-path')).find((e) => e.textContent.indexOf(want.split('/')[1]) >= 0);
+				const el = Array.from(document.querySelectorAll('[data-logs="rows"] td.g-el > .g-ltr')).find((e) => e.textContent.indexOf(want.split('/')[1]) >= 0);
 				if (!el) { return { found: false }; }
 				await document.fonts.ready;
-				const cs = getComputedStyle(el), cell = getComputedStyle(el.closest('.gp-ltr'));
+				const cs = getComputedStyle(el), cell = cs;   // the island itself: the cell around it keeps the page's direction
 				return { found: true, text: el.textContent, bidi: cs.unicodeBidi, cellBidi: cell.unicodeBidi, dir: cs.direction, font: document.fonts.check('12px Vazirmatn', want), kids: el.children.length };
 			}, FA_PATH);
 			check('Request log: a Persian path is shown decoded, as text, as its own left-to-right bidi island, with Vazirmatn loaded for it',
@@ -326,7 +332,7 @@ const fontProbe = async () => {
 		await ctx.close();
 	}
 
-	// Read-only roles: the same layout, the role banner after the page header.
+	// Read-only roles: the same layout, the read-only word (operator) or the demo banner.
 	const roles = [[OP_USER, OP_PASS, ['dashboard', 'logs', 'settings', 'rules']], [DM_USER, DM_PASS, ['dashboard', 'account']]];
 	for (const [u, pw, pages] of roles) {
 		if (!u) { continue; }
@@ -337,20 +343,21 @@ const fontProbe = async () => {
 		for (const p of pages) {
 			const resp = await page.goto(ROOT + '?r=' + p);
 			const lo = await page.evaluate(layoutProbe);
-			check(u + ' ' + p + ': 200 in the Metis layout, read-only (data-readonly=1), the role banner shown', resp.status() === 200 && /\badmin-layout\b/.test(lo.body) && lo.sideShown
+			check(u + ' ' + p + ': 200 in the shell, read-only (data-readonly=1), the role banner shown', resp.status() === 200 && /\bg-new\b/.test(lo.body) && lo.sideShown
 				&& (await page.evaluate(() => document.body.getAttribute('data-readonly'))) === '1' && (await page.locator('[data-role-banner], [data-demo-banner]').count()) === 1, JSON.stringify(lo));
 		}
 		if (u === OP_USER) {
-			// A page this role may not open: 403, the "not allowed" page (views/forbidden.php), the Metis error page, with its way back.
+			// A page this role may not open: 403, the "not allowed" page (views/forbidden.php) on the error page, with its way back.
 			const resp = await page.goto(ROOT + '?r=config_file');
 			const lo = await page.evaluate(layoutProbe);
 			const back = await page.locator('main a[href="index.php?r=dashboard"]').count();
-			check(u + ' config_file: 403, the "not allowed" page as the Metis error page with a link to the Dashboard', resp.status() === 403 && /\badmin-layout\b/.test(lo.body) && lo.err && !lo.side && back >= 1, JSON.stringify(lo));
+			check(u + ' config_file: 403, the "not allowed" page on the error page with a link to the Dashboard', resp.status() === 403 && /\bg-new\b/.test(lo.body) && lo.err && !lo.side && back >= 1, JSON.stringify(lo));
 			// 2026.12.20: the IP lists row menu for a role that may only read: the entry says View, the POST entries are disabled.
 			await page.goto(ROOT + '?r=iplists');
-			const ro = await page.evaluate(() => { const d = document.querySelector('[data-ipl="lists-table"] details[data-row-menu]'); return d ? { links: Array.from(d.querySelectorAll('a.dropdown-item')).map((a) => a.textContent.trim()),
+			const ro = await page.evaluate(() => { const d = document.querySelector('[data-ipl="lists-table"] details[data-row-menu]'); return d ? { links: Array.from(d.querySelectorAll('a.gp-menu-item')).map((a) => a.textContent.trim()),
 				posts: Array.from(d.querySelectorAll('form[method=post] button')).map((b) => b.disabled), menu: !d.querySelector('summary').hasAttribute('disabled') } : null; });
-			check(u + ' iplists: the row menu opens for a read-only role, with View and Export, and its Switch / mode / Delete entries disabled', !!ro && ro.menu && JSON.stringify(ro.links) === '["View","Export"]' && ro.posts.length === 3 && ro.posts.every(Boolean), JSON.stringify(ro));
+			check(u + ' iplists: the row menu opens for a read-only role, with View, Entries and Export, its Delete disabled, and no state control', !!ro && ro.menu && JSON.stringify(ro.links) === '["View","Entries","Export"]' && ro.posts.length === 1 && ro.posts.every(Boolean)
+				&& (await page.locator('[data-ipl="lists-table"] form[data-state]').count()) === 0, JSON.stringify(ro));
 		}
 		check(u + ': nothing fetched from outside, no failed request, no console error', !st.foreign.length && !st.failed.length && !st.errors.length, st.foreign.concat(st.failed, st.errors).slice(0, 5).join(' | '));
 		await ctx.close();
@@ -368,7 +375,7 @@ const fontProbe = async () => {
 		check('stylesheet ' + u.replace(ORIGIN, '') + ': answers 200, url() only to data: or the panel\'s own files, no @import, no absolute URL',
 			r.status() === 200 && !bad.length && !/@import/i.test(css) && !/(?:https?:)?\/\/[a-z0-9-]+\.[a-z]/i.test(rest), bad.slice(0, 3).join(' '));
 	}
-	check('the pages loaded the panel stylesheets only (Metis, app.css and, where a country flag is shown, flags.css)', Array.from(cssSeen).map((u) => new URL(u).pathname.replace(/^.*\/assets\//, '')).sort().join(',') === 'app.css,flags.css,metis/metis.css', Array.from(cssSeen).join(' '));
+	check('the pages loaded the panel stylesheets only (panel.css and, where a country flag is shown, flags.css)', Array.from(cssSeen).map((u) => new URL(u).pathname.replace(/^.*\/assets\//, '')).sort().join(',') === 'flags.css,panel.css', Array.from(cssSeen).join(' '));
 	await ctx.close();
 	await browser.close();
 	console.log(failed ? 'FAILED: ' + failed + ' check(s), ' + passed + ' passed' : 'OK: ' + passed + ' checks');

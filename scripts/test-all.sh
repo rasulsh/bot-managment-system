@@ -311,6 +311,12 @@ for i in "${!PHP_VERS[@]}"; do
 	run_suite "logs pager self-test (PHP $v)" yes php_selftest "$b" scripts/logpage-selftest.php
 	run_suite "logs index self-test (PHP $v)" yes php_selftest "$b" scripts/logindex-selftest.php
 	run_suite "export self-test (PHP $v)" yes php_selftest "$b" scripts/export-selftest.php
+	# 2026.12.22: cases, product-page detection, rule states and Undo; needs redis-server, like the redis self-test.
+	if have redis-server; then
+		run_suite "insights self-test (PHP $v)" yes php_selftest "$b" scripts/insights-selftest.php
+	else
+		required_missing "insights self-test (PHP $v)" yes "redis-server not installed"
+	fi
 	if have redis-server; then
 		run_suite "redis self-test (PHP $v)" yes php_selftest "$b" scripts/redis-selftest.php
 	else
@@ -391,6 +397,9 @@ e2e_needs_redis "pipeline end to end" scripts/e2e-pipeline.sh
 e2e_needs_redis "observe tokens end to end" scripts/observe-e2e.sh
 run_suite "data migration end to end" no bash scripts/data-migration-e2e.sh
 run_suite "in-panel updater end to end" no bash scripts/update-e2e.sh
+# The HTTP smoke test on its own sample install. Its browser part is left out here: the "panel layout" suite runs that test.
+if ! have redis-server; then skip "panel smoke (HTTP, sample install)" "redis-server not installed"
+else run_suite "panel smoke (HTTP, sample install)" no env GP_SMOKE_LAYOUT=0 bash scripts/panel-smoke.sh; fi
 # The previous release comes out of git history, chosen by update-prev-e2e.sh itself: the newest commit whose VERSION is lower than
 # this tree's (not merely different: a branch that lowered its VERSION still has the higher, never released one in its history).
 # The size of the release ZIP (scripts/release-zip.py, as GitHub serves it). Over 2 MB is a soft limit, a WARNING row and never a FAIL
