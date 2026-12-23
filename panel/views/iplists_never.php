@@ -18,7 +18,7 @@ $nv_keys = array('exempt_paths' => array('lbl_exempt_paths', 'nv_paths', '/check
 		<div class="g-never">
 		<?php foreach ($nv_keys as $k => $d): $text = (string)$never['text'][$k]; $fid = 'nv-' . str_replace('_', '-', $k); ?>
 			<div class="gp-field">
-				<span class="gp-label form-label"><label for="<?= gp_e($fid) ?>"><?= gp_e(gp_t($d[1])) ?></label><?= gp_tip('set_' . $k, $k) ?></span>
+				<span class="gp-label"><label for="<?= gp_e($fid) ?>"><?= gp_e(gp_t($d[1])) ?></label><?= gp_tip('set_' . $k, $k) ?></span>
 				<input type="hidden" name="orig[<?= gp_e($k) ?>]" value="<?= gp_e($text) ?>">
 				<textarea id="<?= gp_e($fid) ?>" class="gp-textarea gp-ltr" name="f[<?= gp_e($k) ?>]" rows="<?= min(12, max(4, substr_count($text, "\n") + 2)) ?>" spellcheck="false" placeholder="<?= gp_e($d[2]) ?>"><?= gp_e($text) ?></textarea>
 				<span class="gp-help"><?= gp_e(gp_t('help_' . $k)) ?></span>

@@ -22,7 +22,7 @@ $ovr_can = gp_acl_allows($role ?? 'admin', 'overrides', 'POST');     // a read-o
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 		<div class="g-newdec-f">
 			<?php $gp_fid = gp_fid(); ob_start(); ?>
-				<input id="<?= gp_e($gp_fid) ?>" class="gp-input gp-ltr form-control" type="text" name="identity" required value="<?= gp_e(isset($new_typed) && $new_typed !== '' ? (string)$new_typed : $new_identity) ?>"
+				<input id="<?= gp_e($gp_fid) ?>" class="gp-input gp-ltr g-inp" type="text" name="identity" required value="<?= gp_e(isset($new_typed) && $new_typed !== '' ? (string)$new_typed : $new_identity) ?>"
 					placeholder="203.0.113.7" autocomplete="off" spellcheck="false">
 				<span class="gp-help"><?= gp_e(gp_t('ovr_identity_help')) ?></span>
 			<?php $gp_ctl = ob_get_clean(); ?><?= gp_field($gp_fid, gp_t('ovr_identity'), $gp_ctl, array('tip' => 'ovr_identity')) ?>
@@ -77,7 +77,7 @@ $ovr_can = gp_acl_allows($role ?? 'admin', 'overrides', 'POST');     // a read-o
 						<input type="hidden" name="kind" value="<?= gp_e($item['kind']) ?>">
 						<input type="hidden" name="from" value="list">
 						<?= gp_override_ttl_fields(3600, 'ttl', true) ?>
-						<span class="gp-retime-go"><button class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" type="submit" name="override" value="retime" aria-label="<?= gp_e(gp_t('ovr_retime') . ': ' . $item['identity']) ?>"><?= gp_e(gp_t('ovr_retime')) ?></button><?= gp_tip('ovr_retime') ?></span>
+						<span class="gp-retime-go"><button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="override" value="retime" aria-label="<?= gp_e(gp_t('ovr_retime') . ': ' . $item['identity']) ?>"><?= gp_e(gp_t('ovr_retime')) ?></button><?= gp_tip('ovr_retime') ?></span>
 					</form>
 				</details>
 				<?php endif; ?>

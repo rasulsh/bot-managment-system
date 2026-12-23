@@ -353,5 +353,36 @@ t_ok('the check counts only when it was shown to enough of them', gp_dash_ready_
 // Back to the first fixture for anything that follows.
 putenv('GV_CONFIG=' . $dir . '/cfg.php'); putenv('GV_LOGINDEX_DB=' . $dir . '/data/logindex.sqlite'); putenv('GV_RULES=' . $dir . '/data/rules.json');
 
+// ------------------------------------------------------------------ the counting happens in a job, pages only read (2026.12.24)
+$lx = gp_lx_state(true);
+$derived = array($dir . '/data/groups.json', $dir . '/data/ready.json');
+foreach ($derived as $f) { @unlink($f); }
+$gr = gp_groups($lx);
+t_ok('no result yet: a page gets "not known yet" and computes nothing', $gr !== null && $gr['at'] === 0 && $gr['groups'] === null
+	&& gp_ready_evidence($lx) === false && !is_file($derived[0]) && !is_file($derived[1]));
+t_ok('... nothing is called ready then', gp_ready_of(false, 'rules', array('id' => 'r-x')) === false && gp_dash_ready_hint(array('d7' => 40, 'tok' => 0), '', false)[0] === 'unknown'
+	&& in_array(gp_t('ready_u_later'), gp_ready_lines(array('d7' => 40, 'tok' => 0), '', false)['unknown'], true));
+$lock = fopen($dir . '/data/derived.lock', 'c');
+flock($lock, LOCK_EX);
+$d = gp_derive($lx);
+t_ok('only one process counts at a time: while another holds the lock nothing is counted or written', $d['busy'] === true && $d['ran'] === array() && !is_file($derived[0]) && !is_file($derived[1]));
+flock($lock, LOCK_UN); fclose($lock);
+$d = gp_derive($lx);
+$gr = gp_groups($lx); $ev = gp_ready_evidence($lx);
+t_ok('the job counts both and stores them, private', $d['ran'] === array('groups', 'test rules') && $d['error'] === '' && is_array($gr['groups']) && $gr['at'] > 0 && is_array($ev) && $ev['@at'] > 0
+	&& (fileperms($derived[0]) & 0777) === 0600 && (fileperms($derived[1]) & 0777) === 0600);
+t_ok('... and not again before it is due', gp_derive($lx)['ran'] === array() && gp_derive($lx, time() + GP_GROUPS_TTL + 1)['ran'] === array('groups', 'test rules'));
+t_ok('a rule changed after the count is "not known yet", an older one with no matches is counted as none',
+	gp_ready_of($ev, 'rules', array('id' => 'r-new', 'updated_at' => $ev['@at'] + 5)) === false && gp_ready_of($ev, 'rules', array('id' => 'r-old', 'updated_at' => $ev['@at'] - 100))['n'] === 0);
+t_ok('a result is called old only after GP_DERIVED_OLD', gp_derived_age(time() - 60) === 0 && gp_derived_age(time() - GP_DERIVED_OLD - 60) >= GP_DERIVED_OLD);
+
+// ------------------------------------------------------------------ "switch the browser check on" only where it could teach something
+$learn = function ($ev) { return gp_ready_lines(array('d7' => 40, 'tok' => 0), '', $ev)['learn']; };
+$base = array('n' => 40, 'visitors' => 40, 'ips' => 40, 'passed' => 0, 'shoppers' => 0, 'scored' => 40, 'hi' => 0, 'score' => 5);
+t_ok('the advice to switch the check on: shown to nobody or too few yes; shown to all of them no',
+	$learn(array('asked' => 0, 'checked' => 0, 'check' => 'no') + $base) === true && $learn(array('asked' => 3, 'checked' => 3, 'check' => 'yes') + $base) === true
+	&& $learn(array('asked' => 40, 'checked' => 40, 'check' => 'yes', 'passed' => 40) + $base) === false && $learn(false) === false && $learn(null) === false);
+t_ok('an IP list switch carries an Undo like a rule switch', gp_undo_valid(gp_undo('iplists', array('do' => 'set', 'id' => 'l1', 'enabled' => '1', 'mode' => 'monitor'))) !== null);
+
 echo "PASS " . $PASS . "  FAIL " . $FAIL . "\n";
 exit($FAIL === 0 ? 0 : 1);

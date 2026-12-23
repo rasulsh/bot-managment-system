@@ -42,7 +42,7 @@ How it fits together:
   the pointer and runs `bot-guard/panel/index.php`.
 - Nothing else of `bot-guard/` (configuration, logs, secrets) has a URL.
 - `panel/.htaccess` still applies after the symlink is followed. It allows only
-  `index.php`, `recover.php`, `*.css` and `*.woff2` (in `assets/` and its vendor folder `assets/metis/`), and answers 403 for every other file.
+  `index.php`, `recover.php`, `*.css` and `*.woff2` directly in `assets/`, and answers 403 for every other file.
   `recover.php` is the web entry of the update health check and recovery: it answers an empty 404 unless a valid one-time
   token (or an update's check key) is given. It must be allowed in **both** mechanisms of `panel/.htaccess`, the `FilesMatch` block and the `RewriteRule` allow-list
   (a server 403 for it leaves an update stuck on "Waiting for the check"; `exposure-check.sh` fails on that) (see [09-ADMIN-PANEL.md](09-ADMIN-PANEL.md#update-from-a-zip)).
@@ -102,7 +102,7 @@ Where: SSH as the account user.
 cd /home/USER/bot-guard
 find . -type d -exec chmod 0755 {} +      # directories: owner writes, server traverses
 chmod 0644 panel/index.php               # files the web server serves (git already checks them out 0644)
-find panel/assets -type f -exec chmod 0644 {} +   # the assets, also those in panel/assets/metis/ (a directory stays 0755)
+find panel/assets -type f -exec chmod 0644 {} +   # the assets (a directory stays 0755)
 chmod 0600 guard/config.php               # holds the secret and the Redis password
 chmod 0600 panel/panel.config.php         # holds the login hash (setpass.php sets this)
 chmod 0755 scripts/*.sh                   # the crontab calls them through bash, but keep them executable
@@ -273,8 +273,8 @@ switch): `bash scripts/panel-smoke.sh https://example.com /gv-admin USER PASSWOR
 | **404 with an empty page** | `php panel/setpass.php` was not run, or PHP cannot read `panel/panel.config.php` | Run `setpass.php` as the PHP user; check the owner of `panel.config.php` |
 | **404 with your site's 404 page** | The symlink is missing or has a different name | `ls -l public_html/` and compare with the URL |
 | **500 Internal Server Error** | `.htaccess` directives not allowed (partial `AllowOverride`), or a PHP error | Section 4; read the server error log (cPanel → Metrics → Errors) and `bot-guard/logs/guard-errors.log` |
-| Old styling or behaviour after an update, until Ctrl+Shift+R | An older panel referenced `assets/app.css` with a fixed URL, so the browser and LiteSpeed served a cached copy | Fixed since 2026.11.35: every asset URL carries `?v=<VERSION>-<hash>` and HTML is `no-store` with `X-LiteSpeed-Cache-Control: no-cache`. After upgrading from an older version press Ctrl+Shift+R once. If a CDN or proxy still serves old HTML, it is ignoring `Cache-Control: no-store`: exclude `/gv-admin/` from it |
-| Page loads **without styling** | `assets/*.css` is not readable by the web server | `chmod 0755 panel/assets panel/assets/metis` and `find panel/assets -type f -exec chmod 0644 {} +` |
+| Old styling or behaviour after an update, until Ctrl+Shift+R | A panel before 2026.11.35 referenced its stylesheet with a fixed URL, so the browser and LiteSpeed served a cached copy | Fixed since 2026.11.35: every asset URL carries `?v=<VERSION>-<hash>` and HTML is `no-store` with `X-LiteSpeed-Cache-Control: no-cache`. After upgrading from an older version press Ctrl+Shift+R once. If a CDN or proxy still serves old HTML, it is ignoring `Cache-Control: no-store`: exclude `/gv-admin/` from it |
+| Page loads **without styling** | `assets/*.css` is not readable by the web server | `chmod 0755 panel/assets` and `find panel/assets -type f -exec chmod 0644 {} +` |
 | You see the **challenge page** or a 403 from the guard | The panel path is not in `exempt_paths` | Section 5 |
 | **Login does not stick** (you land on the login page again) | The panel is opened under two different host names or paths (`www.` and without, or a symlink and an `Alias`) | Always use the same URL; the session cookie is scoped to one host and to `/gv-admin/` |
 | "Access from this IP is not allowed" | `ip_allowlist` in `panel/panel.config.php` does not contain your address | Edit the list over SSH (docs/03-SETUP.md, Step 5) |

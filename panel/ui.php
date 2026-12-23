@@ -12,12 +12,11 @@ if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 // Static assets (the stylesheet, the fonts): ONE helper builds every URL the panel emits, with a version query string, so a browser or a
 // LiteSpeed / proxy cache can never serve an old copy after an update (and a versioned file may be cached for a year).
 //
-//     assets/app.css?v=<VERSION>-<8 hex of the file's contents>
+//     assets/panel.css?v=<VERSION>-<8 hex of the file's contents>
 //
 // The hash is of the CONTENTS (not the mtime: a deploy tool may reset it), so the URL changes exactly when the file changes and also
-// whenever VERSION does. Computed once per request (static cache). $rel is a bare file name inside panel/assets/ ([A-Za-z0-9._-]), or
-// metis/<bare file name> for the one vendor folder (the compiled Metis / Bootstrap stylesheet, its icon and Inter fonts, scripts/build-panel-assets.sh).
-// Any other folder is refused.
+// whenever VERSION does. Computed once per request (static cache). $rel is a bare file name inside panel/assets/ ([A-Za-z0-9._-]);
+// a path with a folder in it is refused.
 // No view, no stylesheet and no script may name an asset any other way (panel-selftest greps for it).
 function gp_asset_version() {
 	$p = dirname(__DIR__) . '/VERSION';
@@ -29,7 +28,7 @@ function gp_asset_version() {
 function gp_asset_url($rel, $dir = null, $fresh = false) {
 	static $cache = array();
 	$rel = (string)$rel;
-	if (!preg_match('/^(?:metis\/)?[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/', $rel)) { return 'assets/invalid'; }
+	if (!preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/', $rel)) { return 'assets/invalid'; }
 	$base = $dir === null ? __DIR__ . '/assets' : rtrim((string)$dir, '/');
 	$key = $base . '|' . $rel;
 	if (!$fresh && isset($cache[$key])) { return $cache[$key]; }
@@ -38,12 +37,6 @@ function gp_asset_url($rel, $dir = null, $fresh = false) {
 	$url = 'assets/' . $rel . '?v=' . gp_asset_version() . ($h !== '' ? '-' . $h : '');
 	if (!$fresh) { $cache[$key] = $url; }
 	return $url;
-}
-
-// The Bootstrap alert class of a message kind (ok / warn / error / info). The gp-flash-<kind> class stays next to it (scripts and tests read it).
-function gp_alert_class($kind) {
-	$map = array('ok' => 'alert-success', 'warn' => 'alert-warning', 'error' => 'alert-danger', 'info' => 'alert-info');
-	return isset($map[$kind]) ? $map[$kind] : 'alert-secondary';
 }
 
 // IP list colours, one place: allow = blue, block = red. The word is always printed too (never colour alone).
@@ -93,10 +86,16 @@ function gp_undo_html(array $m) {
 	if (empty($m['undo']) || !function_exists('gp_csrf_token')) { return ''; }
 	$h = '<form method="post" action="index.php?r=' . gp_e($m['undo']['r']) . '" class="gp-undo" data-undo><input type="hidden" name="csrf" value="' . gp_e(gp_csrf_token()) . '">';
 	foreach ($m['undo']['f'] as $k => $v) { $h .= '<input type="hidden" name="' . gp_e($k) . '" value="' . gp_e($v) . '">'; }
-	return $h . '<button type="submit" class="g-btn g-s btn btn-sm btn-outline-secondary">' . gp_e(gp_t('undo')) . '</button></form>';
+	return $h . '<button type="submit" class="g-btn g-s">' . gp_e(gp_t('undo')) . '</button></form>';
 }
 
 // A short stable key of one row (an identity, a user, a list id), for sections that exist once per row: msg-<prefix>-<key>.
+// A destructive button inside its POST form (2026.12.24). With the script the button is shown as it is, and the form's data-confirm is
+// asked in the panel's dialog. Without it the button is behind a first press that says what will happen, so one stray click does nothing.
+function gp_sure($button_html, $msg, $label, $cls = 'g-btn g-s', $icon_html = '') {
+	return '<details class="g-sure"><summary class="' . gp_e($cls) . '">' . $icon_html . gp_e($label) . '</summary><p class="g-sure-why">' . gp_e($msg) . '</p>' . $button_html . '</details>';
+}
+
 function gp_row_key($value) { return substr(md5((string)$value), 0, 8); }
 
 function gp_section_valid($id) { return is_string($id) && preg_match('/^[a-z0-9-]{1,40}$/', $id) === 1; }
@@ -116,7 +115,7 @@ function gp_msg($id) {
 	$h = '';
 	foreach ($gp_flash as $m) {
 		if (($m['section'] ?? '') !== $id) { continue; }
-		$h .= '<div class="gp-flash gp-flash-' . gp_e($m['kind']) . ' alert ' . gp_alert_class($m['kind']) . '" role="' . ($m['kind'] === 'error' ? 'alert' : 'status') . '">' . gp_e($m['message']) . gp_undo_html($m) . '</div>';
+		$h .= '<div class="gp-flash gp-flash-' . gp_e($m['kind']) . '" role="' . ($m['kind'] === 'error' ? 'alert' : 'status') . '">' . gp_e($m['message']) . gp_undo_html($m) . '</div>';
 	}
 	if ($h === '') { return ''; }
 	$GLOBALS['gp_msg_drawn'][$id] = true;
@@ -137,7 +136,7 @@ function gp_clf_labels_html($l) {
 	$done = $l['positives'] >= $l['needed'];
 	$pct = (int)min(100, round(100 * $l['positives'] / max(1, $l['needed'])));
 	$h = '<div class="gp-stat-row"><span class="gp-stat-key">' . gp_e(gp_t('mdl_labels')) . '</span>'
-		. '<span class="gp-stat-val"><span class="gp-badge ' . ($done ? 'gp-badge-on' : 'gp-badge-info') . ' badge" data-clf-labels="' . (int)$l['positives'] . '/' . (int)$l['needed'] . '">'
+		. '<span class="gp-stat-val"><span class="gp-badge ' . ($done ? 'gp-badge-on' : 'gp-badge-info') . '" data-clf-labels="' . (int)$l['positives'] . '/' . (int)$l['needed'] . '">'
 		. gp_e(gp_num($l['positives']) . ' / ' . gp_num($l['needed'])) . ' ' . gp_e(gp_t('mdl_labels_positives')) . '</span> <span class="gp-help">(' . gp_e((string)$pct) . '%)</span></span></div>'
 		. '<p class="gp-help">' . gp_e(gp_t('mdl_labels_sources')) . ': ' . gp_e(gp_t('mdl_src_honeypot')) . ' <strong>' . gp_e(gp_num($l['sources']['honeypot'])) . '</strong>, '
 		. gp_e(gp_t('mdl_src_refuted')) . ' <strong>' . gp_e(gp_num($l['sources']['refuted_claim'])) . '</strong>, ' . gp_e(gp_t('mdl_src_truth')) . ' <strong>' . gp_e(gp_num($l['sources']['ground_truth'])) . '</strong>. '
@@ -154,7 +153,7 @@ function gp_clf_labels_html($l) {
 			array(gp_t('mdl_lbl_human') . ' - ' . gp_t('mdl_src_truth'), $l['human_sources_ids']['ground_truth'], $l['human_sources']['ground_truth']),
 			array(gp_t('mdl_lbl_human'), $l['human_ids'], $l['humans']),
 		);
-		$h .= '<table class="gp-table table table-hover align-middle" data-clf-label-table="1"><thead class="table-light"><tr><th>' . gp_e(gp_t('mdl_lbl_class')) . '</th><th>' . gp_e(gp_t('mdl_lbl_ids'))
+		$h .= '<table class="gp-table g-t" data-clf-label-table="1"><thead><tr><th>' . gp_e(gp_t('mdl_lbl_class')) . '</th><th>' . gp_e(gp_t('mdl_lbl_ids'))
 			. '</th><th>' . gp_e(gp_t('mdl_lbl_sessions')) . '</th></tr></thead><tbody>';
 		$routes = isset($l['purchase_routes']) && is_array($l['purchase_routes']) ? $l['purchase_routes'] : array();
 		foreach ($rows as $r) {
@@ -181,13 +180,13 @@ function gp_clf_eval_html(array $m) {
 	$metrics = isset($m['metrics']) && is_array($m['metrics']) ? $m['metrics'] : array();
 	$gates = isset($m['gates']) && is_array($m['gates']) ? $m['gates'] : array();
 	$h = '<div class="gp-stat-row"><span class="gp-stat-key">' . gp_e(gp_t('mdl_eligible')) . gp_tip('mdl_eligible') . '</span><span class="gp-badge '
-		. (!empty($m['eligible']) ? 'gp-badge-on' : 'gp-badge-bad') . ' badge" data-clf-eligible="' . (!empty($m['eligible']) ? '1' : '0') . '">'
+		. (!empty($m['eligible']) ? 'gp-badge-on' : 'gp-badge-bad') . '" data-clf-eligible="' . (!empty($m['eligible']) ? '1' : '0') . '">'
 		. gp_e(!empty($m['eligible']) ? gp_t('mdl_eligible_yes') : gp_t('mdl_eligible_no')) . '</span></div>';
 	if ($gates) {
 		// 2026.12.20: in its own box that scrolls sideways (a focusable, named region), like the metrics table below: on a phone the
 		// candidate's gate table is wider than the column and was cut off at the screen's edge.
-		$h .= '<div class="gp-table-wrap table-responsive" tabindex="0" role="region" aria-label="' . gp_e(gp_t('mdl_gates_region')) . '" data-clf-gates-scroll>'
-			. '<table class="gp-table gp-clf-gates table table-hover align-middle" data-clf-gates="1"><thead class="table-light"><tr><th>' . gp_e(gp_t('mdl_gate')) . '</th><th>' . gp_e(gp_t('mdl_gate_value'))
+		$h .= '<div class="gp-table-wrap" tabindex="0" role="region" aria-label="' . gp_e(gp_t('mdl_gates_region')) . '" data-clf-gates-scroll>'
+			. '<table class="gp-table gp-clf-gates g-t" data-clf-gates="1"><thead><tr><th>' . gp_e(gp_t('mdl_gate')) . '</th><th>' . gp_e(gp_t('mdl_gate_value'))
 			. '</th><th>' . gp_e(gp_t('mdl_gate_need')) . '</th><th></th></tr></thead><tbody>';
 		// Three results (2026.12.19): ok, fails, and "not enough data" for a gate that cannot be measured on this data (not eligible
 		// either). The analyzer's detail (what the number was measured on) goes under the value.
@@ -200,7 +199,7 @@ function gp_clf_eval_html(array $m) {
 			$detail = is_scalar($g['detail'] ?? null) ? (string)$g['detail'] : '';
 			$h .= '<tr data-clf-gate="' . gp_e($name) . '" data-gate-state="' . gp_e($state) . '"><td>' . gp_e($label === 'mdl_gate_' . $name ? $name : $label) . '</td><td><span class="gp-mono">'
 				. gp_e(is_scalar($g['value'] ?? '') ? (string)$g['value'] : '') . '</span>' . ($detail !== '' ? '<div class="gp-help">' . gp_e($detail) . '</div>' : '')
-				. '</td><td class="gp-mono">' . gp_e((string)($g['need'] ?? '')) . '</td><td><span class="gp-badge ' . $badges[$state][0] . ' badge">'
+				. '</td><td class="gp-mono" data-l="' . gp_e(gp_t('mdl_gate_need')) . '">' . gp_e((string)($g['need'] ?? '')) . '</td><td><span class="gp-badge ' . $badges[$state][0] . '">'
 				. gp_e(gp_t($badges[$state][1])) . '</span></td></tr>';
 		}
 		$h .= '</tbody></table></div>';
@@ -212,8 +211,8 @@ function gp_clf_eval_html(array $m) {
 	// per line, and on a phone the table pushed the whole card past the screen. The human false-positive rate is no longer a column (its
 	// sentence made the table wider than the column at 1440 px): it is one line per row under the table, "Full model: 0 of 888 human
 	// identities, at most 0.3 %", named by the list (the old column header) and with the "?" help next to its first line.
-	$h .= '<div class="gp-table-wrap table-responsive gp-clf-metrics-wrap" tabindex="0" role="region" aria-label="' . gp_e(gp_t('mdl_metrics_region')) . '" data-clf-metrics-scroll>'
-		. '<table class="gp-table gp-clf-metrics table table-hover align-middle" data-clf-confusion="1"><thead class="table-light"><tr><th></th><th>' . gp_e(gp_t('mdl_precision')) . '</th><th>' . gp_e(gp_t('mdl_recall'))
+	$h .= '<div class="gp-table-wrap gp-clf-metrics-wrap" tabindex="0" role="region" aria-label="' . gp_e(gp_t('mdl_metrics_region')) . '" data-clf-metrics-scroll>'
+		. '<table class="gp-table gp-clf-metrics g-t" data-clf-confusion="1"><thead><tr><th></th><th>' . gp_e(gp_t('mdl_precision')) . '</th><th>' . gp_e(gp_t('mdl_recall'))
 		. '</th><th>tn / fp / fn / tp</th></tr></thead><tbody>';
 	$fpr_lines = '';
 	foreach ($parts as $k => $label) {
@@ -283,13 +282,13 @@ function gp_tip($key, $tech = '') {
 // $side (2026.11.50, ui-audit NAV-3): a vertical sub-menu in headed groups instead of a wrapping strip: lang key of the group heading =>
 // list of tab ids, in order (the tabs are drawn in that order). From 1024 px the menu stands left of the panels; below, a <select> with
 // the same groups replaces it. The tab ids, and so the URL hashes (#<group>-<tab>), do not change.
-function gp_tabs_begin($group, array $tabs, array $errors = array(), array $side = array()) {
+function gp_tabs_begin($group, array $tabs, array $errors = array(), array $side = array(), $lead_html = '') {
 	$open = '';
 	foreach ($tabs as $id => $label) { if (!empty($errors[$id])) { $open = $id; break; } }
-	echo '<div class="gp-tabs' . ($side ? ' gp-tabs-side' : '') . '" data-tabs="' . gp_e($group) . '"' . ($open !== '' ? ' data-open="' . gp_e($open) . '"' : '') . '>';
+	echo '<div class="gp-tabs' . ($side ? ' gp-tabs-side' : '') . '" data-tabs="' . gp_e($group) . '"' . ($open !== '' ? ' data-open="' . gp_e($open) . '"' : '') . '>' . $lead_html;
 	$order = array();
 	if ($side) {
-		echo '<select class="gp-input gp-tabselect form-select" data-tabselect aria-label="' . gp_e(gp_t('set_section_pick')) . '">';
+		echo '<select class="gp-input gp-tabselect g-inp" data-tabselect aria-label="' . gp_e(gp_t('set_section_pick')) . '">';
 		foreach ($side as $gkey => $ids) {
 			echo '<optgroup label="' . gp_e(gp_t($gkey)) . '">';
 			foreach ($ids as $id) {
@@ -301,8 +300,8 @@ function gp_tabs_begin($group, array $tabs, array $errors = array(), array $side
 		}
 		echo '</select>';
 	}
-	// Bootstrap's nav: tabs on a page, pills for the side menu of Settings. The script sets .active next to aria-selected.
-	echo '<div class="gp-tablist nav ' . ($side ? 'nav-pills' : 'nav-tabs') . '" role="tablist" aria-label="' . gp_e(gp_t('tabs_label')) . '"' . ($side ? ' aria-orientation="vertical"' : '') . '>';
+	// Tabs on a page, or the vertical list of sections on Settings. The script keeps aria-selected on the open one.
+	echo '<div class="gp-tablist" role="tablist" aria-label="' . gp_e(gp_t('tabs_label')) . '"' . ($side ? ' aria-orientation="vertical"' : '') . '>';
 	if ($side) {
 		foreach ($side as $gkey => $ids) {
 			$order[] = array('h', gp_t($gkey));
@@ -320,9 +319,9 @@ function gp_tabs_begin($group, array $tabs, array $errors = array(), array $side
 		if ($o[0] === 'h') { echo '<p class="gp-tabgroup-h" role="presentation">' . gp_e($o[1]) . '</p>'; continue; }
 		$id = $o[1]; $label = $tabs[$id];
 		$n = isset($errors[$id]) ? (int)$errors[$id] : 0;
-		echo '<button type="button" class="gp-tab nav-link" role="tab" id="tab-' . gp_e($group . '-' . $id) . '" data-tab="' . gp_e($id)
+		echo '<button type="button" class="gp-tab" role="tab" id="tab-' . gp_e($group . '-' . $id) . '" data-tab="' . gp_e($id)
 			. '" aria-controls="panel-' . gp_e($group . '-' . $id) . '" aria-selected="false" tabindex="-1">' . gp_e($label);
-		if ($n > 0) { echo ' <span class="gp-tab-badge badge rounded-pill" title="' . gp_e(gp_t('tabs_errors')) . '">' . gp_e((string)$n) . '</span>'; }
+		if ($n > 0) { echo ' <span class="gp-tab-badge" title="' . gp_e(gp_t('tabs_errors')) . '">' . gp_e((string)$n) . '</span>'; }
 		echo '</button>';
 	}
 	echo '</div>';
@@ -371,11 +370,11 @@ function gp_fid($prefix = 'fld') {
 function gp_field($id, $label, $control_html, array $opt = array()) {
 	$err = isset($opt['error']) ? (string)$opt['error'] : '';
 	$h = '<div class="gp-field' . (!empty($opt['class']) ? ' ' . gp_e($opt['class']) : '') . ($err !== '' ? ' gp-field-invalid' : '') . '">'
-		. '<span class="gp-label form-label"><label for="' . gp_e($id) . '">' . gp_e($label) . '</label>'
+		. '<span class="gp-label"><label for="' . gp_e($id) . '">' . gp_e($label) . '</label>'
 		. (!empty($opt['tip']) ? gp_tip($opt['tip'], isset($opt['tech']) ? (string)$opt['tech'] : '') : '') . '</span>'
 		. $control_html;
-	if (!empty($opt['help'])) { $h .= '<span class="gp-help form-text">' . gp_e($opt['help']) . '</span>'; }
-	if ($err !== '') { $h .= '<span class="gp-error invalid-feedback d-block" role="alert">' . gp_e($err) . '</span>'; }
+	if (!empty($opt['help'])) { $h .= '<span class="gp-help">' . gp_e($opt['help']) . '</span>'; }
+	if ($err !== '') { $h .= '<span class="gp-error" role="alert">' . gp_e($err) . '</span>'; }
 	return $h . '</div>';
 }
 
@@ -388,43 +387,39 @@ function gp_field($id, $label, $control_html, array $opt = array()) {
 // attribute => value pairs, escaped), form (the id of the form a button belongs to).
 function gp_button($label, $kind = 'secondary', array $opt = array()) {
 	$cls = array('primary' => 'gp-btn-primary', 'secondary' => 'gp-btn-ghost', 'danger' => 'gp-btn-danger', 'quiet' => 'gp-btn-quiet');
-	$bs = array('primary' => 'btn-primary', 'secondary' => 'btn-outline-secondary', 'danger' => 'btn-danger');
 	$bk = isset($cls[$kind]) ? $kind : 'secondary';
 	$sm = !empty($opt['size']) && $opt['size'] === 'sm';
-	// The gp-* hooks first (scripts and tests read them), then the Bootstrap classes that draw the button.
-	$c = 'gp-btn ' . $cls[$bk] . ($sm ? ' gp-btn-sm' : '') . ' btn' . ($bk === 'quiet' ? '' : ' ' . $bs[$bk]) . ($sm ? ' btn-sm' : '');
+	$c = 'gp-btn ' . $cls[$bk] . ($sm ? ' gp-btn-sm' : '');
 	$a = '';
 	foreach (array('name', 'value', 'form') as $k) { if (isset($opt[$k])) { $a .= ' ' . $k . '="' . gp_e((string)$opt[$k]) . '"'; } }
 	foreach ((isset($opt['attrs']) && is_array($opt['attrs']) ? $opt['attrs'] : array()) as $k => $v) {
 		if (preg_match('/^[a-z][a-z0-9-]*$/', (string)$k)) { $a .= ' ' . $k . '="' . gp_e((string)$v) . '"'; }
 	}
-	// icon: a Bootstrap Icon before the label (Metis page actions: "+ Add User"); decorative, the label stays the name.
-	$ic = !empty($opt['icon']) && preg_match('/^bi-[a-z0-9-]+$/', (string)$opt['icon']) ? '<i class="bi ' . $opt['icon'] . ' me-1" aria-hidden="true"></i>' : '';
-	if (isset($opt['href'])) { return '<a class="' . $c . '" href="' . gp_e((string)$opt['href']) . '"' . $a . '>' . $ic . gp_e($label) . '</a>'; }
+	if (isset($opt['href'])) { return '<a class="' . $c . '" href="' . gp_e((string)$opt['href']) . '"' . $a . '>' . gp_e($label) . '</a>'; }
 	$type = (isset($opt['type']) && $opt['type'] === 'button') ? 'button' : 'submit';
-	return '<button class="' . $c . '" type="' . $type . '"' . $a . '>' . $ic . gp_e($label) . '</button>';
+	return '<button class="' . $c . '" type="' . $type . '"' . $a . '>' . gp_e($label) . '</button>';
 }
 
-// A table row's "…" menu (2026.12.20). A row keeps one main action as a button; its other actions sit in this menu, the Metis row
-// dropdown built on <details> / <summary> (no Bootstrap script, so the Content-Security-Policy is unchanged). It opens and closes without
+// A table row's "…" menu (2026.12.20). A row keeps one main action as a button; its other actions sit in this menu, a
+// <details> / <summary> list (no library, so the Content-Security-Policy is unchanged). It opens and closes without
 // any script. The layout script closes it on Esc (the focus goes back to its button), on a click outside it and when another menu opens
 // (data-gp-dropdown, as the header menus), and (data-row-menu) places the list next to its button above the table's scroll box, moves
 // through the entries with the arrow keys and closes the menu when the focus leaves it.
 // $name: what the row is; the button is named "More actions: <name>". $items: entries from gp_row_menu_link() / gp_row_menu_post(), or
 // the string 'divider' for a line between groups.
 function gp_row_menu($name, array $items) {
-	$h = '<details class="dropdown gp-rowmenu" data-gp-dropdown data-row-menu>'
-		. '<summary class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm gp-rowmenu-btn" aria-label="' . gp_e(gp_t('tbl_more_actions') . ': ' . $name) . '" title="' . gp_e(gp_t('tbl_more_actions')) . '">'
-		// three dots drawn inline (the shape of Bootstrap Icons' three-dots): no glyph to add to the panel's icon subset
+	$h = '<details class="gp-rowmenu" data-gp-dropdown data-row-menu>'
+		. '<summary class="gp-btn gp-btn-ghost gp-btn-sm gp-rowmenu-btn" aria-label="' . gp_e(gp_t('tbl_more_actions') . ': ' . $name) . '" title="' . gp_e(gp_t('tbl_more_actions')) . '">'
+		// three dots drawn inline
 		. '<svg class="gp-rowmenu-dots" viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true" focusable="false"><circle cx="3" cy="8" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="13" cy="8" r="1.5"/></svg></summary>'
-		. '<ul class="dropdown-menu dropdown-menu-end gp-rowmenu-list">';
-	foreach ($items as $it) { $h .= $it === 'divider' ? '<li><hr class="dropdown-divider"></li>' : '<li>' . $it . '</li>'; }
+		. '<ul class="gp-rowmenu-list">';
+	foreach ($items as $it) { $h .= $it === 'divider' ? '<li><hr></li>' : '<li>' . $it . '</li>'; }
 	return $h . '</ul></details>';
 }
 
 // An entry of gp_row_menu() that is a link. $href is escaped here; $aria: the accessible name when the label alone is not enough.
 function gp_row_menu_link($label, $href, $aria = '') {
-	return '<a class="dropdown-item" href="' . gp_e((string)$href) . '"' . ($aria !== '' ? ' aria-label="' . gp_e($aria) . '"' : '') . '>' . gp_e($label) . '</a>';
+	return '<a class="gp-menu-item" href="' . gp_e((string)$href) . '"' . ($aria !== '' ? ' aria-label="' . gp_e($aria) . '"' : '') . '>' . gp_e($label) . '</a>';
 }
 
 // An entry of gp_row_menu() that is a POST form of its own: the CSRF token, then $fields (name => value, hidden), and the entry is the
@@ -434,79 +429,17 @@ function gp_row_menu_post($label, $action, array $fields, array $submit, array $
 	$h = '<form method="post" action="' . gp_e((string)$action) . '"' . (!empty($o['confirm']) ? ' data-confirm="' . gp_e((string)$o['confirm']) . '"' : '') . '>'
 		. '<input type="hidden" name="csrf" value="' . gp_e(gp_csrf_token()) . '">';
 	foreach ($fields as $k => $v) { $h .= '<input type="hidden" name="' . gp_e((string)$k) . '" value="' . gp_e((string)$v) . '">'; }
-	return $h . '<button class="dropdown-item' . (!empty($o['danger']) ? ' gp-rowmenu-danger' : '') . '" type="submit" name="' . gp_e((string)$submit[0]) . '" value="' . gp_e((string)$submit[1]) . '"'
-		. (!empty($o['aria']) ? ' aria-label="' . gp_e((string)$o['aria']) . '"' : '') . '>' . gp_e($label) . '</button></form>';
+	$cls = 'gp-menu-item' . (!empty($o['danger']) ? ' gp-rowmenu-danger' : '');
+	$b = '<button class="' . $cls . '" type="submit" name="' . gp_e((string)$submit[0]) . '" value="' . gp_e((string)$submit[1]) . '"'
+		. (!empty($o['aria']) ? ' aria-label="' . gp_e((string)$o['aria']) . '"' : '') . '>' . gp_e($label) . '</button>';
+	return $h . (!empty($o['confirm']) ? gp_sure($b, (string)$o['confirm'], $label, $cls) : $b) . '</form>';
 }
 
 // A message box. $kind: ok | warn | error | info. Errors are role=alert (read out at once), the others role=status.
 function gp_alert($kind, $text, array $opt = array()) {
 	$k = in_array($kind, array('ok', 'warn', 'error', 'info'), true) ? $kind : 'info';
-	return '<div class="gp-flash gp-flash-' . $k . ' alert ' . gp_alert_class($k) . '" role="' . ($k === 'error' ? 'alert' : 'status') . '"'
+	return '<div class="gp-flash gp-flash-' . $k . '" role="' . ($k === 'error' ? 'alert' : 'status') . '"'
 		. (!empty($opt['id']) ? ' id="' . gp_e($opt['id']) . '"' : '') . '>' . gp_e($text) . (isset($opt['action_html']) ? ' ' . $opt['action_html'] : '') . '</div>';
-}
-
-// An empty list or page: what is missing, why it matters, and the next step (a button or link, optional).
-// The Metis empty state: a quiet icon tile, the title, one line of text, the action under it, centred.
-function gp_empty_state($title, $text = '', $action_html = '', $icon = 'bi-inbox') {
-	return '<div class="gp-empty text-center" data-empty><div class="gp-empty-icon" aria-hidden="true"><i class="bi ' . gp_e($icon) . '"></i></div>'
-		. '<p class="gp-empty-title">' . gp_e($title) . '</p>'
-		. ($text !== '' ? '<p class="gp-empty-text">' . gp_e($text) . '</p>' : '') . ($action_html !== '' ? '<div class="gp-empty-act">' . $action_html . '</div>' : '') . '</div>';
-}
-
-// A breadcrumb trail above the h1 of a sub-page. $items: list of array(label, href); the last item is the current page (no link,
-// aria-current). Returns '' for fewer than two items. $cls: an extra class (gp-crumbs-phone: the copy shown only on a phone, below).
-function gp_breadcrumbs(array $items, $cls = '') {
-	if (count($items) < 2) { return ''; }
-	$h = '<nav class="gp-crumbs' . ($cls !== '' ? ' ' . gp_e($cls) : '') . '" aria-label="' . gp_e(gp_t('crumbs_label')) . '"><ol class="breadcrumb">';
-	$last = count($items) - 1;
-	foreach (array_values($items) as $i => $it) {
-		$label = (string)($it[0] ?? '');
-		$h .= '<li class="breadcrumb-item' . ($i === $last ? ' active' : '') . '">' . ($i === $last || empty($it[1]) ? '<span' . ($i === $last ? ' aria-current="page"' : '') . '>' . gp_e($label) . '</span>'
-			: '<a href="' . gp_e((string)$it[1]) . '">' . gp_e($label) . '</a>') . '</li>';
-	}
-	return $h . '</ol></nav>';
-}
-
-// The page header, the Metis way: breadcrumbs (optional), the h1 and one plain sentence of purpose on the left, the page's actions on the
-// right (stacked under the title on a phone). A grey meta line (a file, a path, a docs link: the technical part, ui-audit UX-5) and the
-// "About this page" block sit under the sentence: the longer explanation of a page is there, collapsed, so the page's content starts
-// above the fold. After the header the layout draws the role banner (UX-14).
-//   $opt: crumbs (gp_breadcrumbs items), sub (plain text), sub_html (markup after sub), meta_html, actions_html, after_html (a full-width
-//   row under the title, e.g. the message of a header action), about (plain text) / about_html (markup): the collapsed explanation,
-//   id, class
-function gp_page_header($title, array $opt = array()) {
-	// Inside the panel's layout the trail goes to the header's breadcrumb (layout.php); a page drawn alone keeps it above its title. The
-	// header has no room for it on a phone (below 576 px), so there the same trail is drawn above the title instead (gp-crumbs-phone,
-	// hidden from 576 px; the header's copy is hidden below it): one trail at a time, on every width.
-	$in_header = !empty($opt['crumbs']) && !empty($GLOBALS['gp_crumbs_in_header']) && count($opt['crumbs']) >= 2;
-	if ($in_header) { $GLOBALS['gp_page_crumbs'] = $opt['crumbs']; }
-	$h = '<header class="gp-phead mb-4' . (!empty($opt['class']) ? ' ' . gp_e($opt['class']) : '') . '"' . (!empty($opt['id']) ? ' id="' . gp_e($opt['id']) . '"' : '') . ' data-page-header>'
-		. (!empty($opt['crumbs']) ? gp_breadcrumbs($opt['crumbs'], $in_header ? 'gp-crumbs-phone' : '') : '')
-		. '<div class="gp-phead-row d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3">'
-		. '<div class="gp-phead-text"><h1 class="gp-page-title h3 mb-0">' . gp_e($title) . '</h1>';
-	// A long subtitle (over 120 characters, ui-audit "content above the fold", 2026.12.17): its first sentence stays under the title as
-	// the one-line subtitle, the rest opens first in "About this page" (collapsed). The text itself is not changed.
-	if (!empty($opt['sub']) && empty($opt['no_split'])) {
-		$s = (string)$opt['sub'];
-		$len = function_exists('mb_strlen') ? mb_strlen($s, 'UTF-8') : strlen($s);
-		$cut = $len > 120 ? strpos($s, '. ', 30) : false;
-		if ($cut !== false && $cut < strlen($s) - 3) {
-			$opt['sub'] = substr($s, 0, $cut + 1) . (!empty($opt['sub_html']) ? ' ' : '');
-			$opt['about_html'] = '<p>' . gp_e(substr($s, $cut + 2)) . '</p>' . (!empty($opt['about']) ? '<p>' . gp_e($opt['about']) . '</p>' : '') . ($opt['about_html'] ?? '');
-			unset($opt['about']);
-		}
-	}
-	if (!empty($opt['sub']) || !empty($opt['sub_html'])) {
-		$h .= '<p class="gp-page-sub text-muted mb-0">' . (!empty($opt['sub']) ? gp_e($opt['sub']) : '') . (!empty($opt['sub_html']) ? $opt['sub_html'] : '') . '</p>';
-	}
-	if (!empty($opt['meta_html'])) { $h .= '<p class="gp-page-meta small text-muted mb-0">' . $opt['meta_html'] . '</p>'; }
-	if (!empty($opt['about']) || !empty($opt['about_html'])) {
-		$h .= '<details class="gp-about" data-about><summary class="gp-about-btn"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>' . gp_e(gp_t('about_page')) . '</summary>'
-			. '<div class="gp-about-body">' . (!empty($opt['about']) ? '<p>' . gp_e($opt['about']) . '</p>' : '') . (!empty($opt['about_html']) ? $opt['about_html'] : '') . '</div></details>';
-	}
-	$h .= '</div>' . (!empty($opt['actions_html']) ? '<div class="gp-phead-act d-flex flex-wrap gap-2 flex-shrink-0">' . $opt['actions_html'] . '</div>' : '') . '</div>'
-		. (!empty($opt['after_html']) ? $opt['after_html'] : '') . '</header>';
-	return $h . '<!--gp-after-header-->';
 }
 
 // ---------------------------------------------------------------------------------------------------------------- tables (P4, 2026.11.54)
@@ -679,12 +612,10 @@ function gp_sort_th($label_html, $key, $route, array $sort, array $opt = array()
 	$cur = $sort[0] === $key;
 	$first = !empty($opt['first_desc']) ? '-' . $key : $key;
 	$next = $cur ? ($sort[1] ? $key : '-' . $key) : $first;
-	// The Metis sortable header: an arrow for the current order, a faint double arrow on the other columns.
-	$ind = '<i class="bi ' . ($cur ? ($sort[1] ? 'bi-arrow-down' : 'bi-arrow-up') : 'bi-arrow-down-up') . '"></i>';
 	$word = $cur ? gp_t($sort[1] ? 'sort_desc' : 'sort_asc') : gp_t('sort_by');
 	return '<th scope="col" class="sortable' . (!empty($opt['class']) ? ' ' . gp_e($opt['class']) : '') . '"' . ($cur ? ' aria-sort="' . ($sort[1] ? 'descending' : 'ascending') . '"' : '') . '>'
 		. '<a class="gp-sort" href="' . gp_e(gp_sort_href($route, $next, $opt['anchor'] ?? '', $opt['keep'] ?? null)) . '" data-sort="' . gp_e($key) . '">' . $label_html
-		. '<span class="gp-sort-ind" aria-hidden="true">' . $ind . '</span><span class="sr-only"> (' . gp_e($word) . ')</span></a>'
+		. '<span class="sr-only"> (' . gp_e($word) . ')</span></a>'
 		. (!empty($opt['after_html']) ? $opt['after_html'] : '') . '</th>';
 }
 

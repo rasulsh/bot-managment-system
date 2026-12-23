@@ -2,6 +2,22 @@
 
 What changed in each release and what to do about it. Newest first.
 
+## The redesign is complete (2026.12.24)
+
+* **What changed:** the last pages (Learning, Settings, Config file, Users, My account, sign-in, the demo view, the full numbers view
+  and the error pages) have the new look. The old stylesheets and the folder `panel/assets/metis/` are gone; the panel serves one
+  stylesheet, `panel/assets/panel.css`. The browser's own confirmation boxes are one panel dialog.
+* **Faster pages:** what is ready to enforce and the network groups are computed by the search index job (the `logindex-cron.sh` line
+  you already have), at most every 10 minutes. Pages only read the result, say how old it is when it is old, and say "not known yet"
+  until the job has run once. Without that cron line these two stay "not known yet".
+* **Unchanged:** the guard, the routes, the settings and their keys, the crontab.
+* **Upgrade:** just update from the panel. The update removes the old files it installed itself. An install that was first set up
+  by copying files may keep `panel/assets/metis/`, `panel/assets/app.css` and `panel/assets/app.src.css`: nothing refers to them,
+  the panel no longer serves the folder, and you can delete them.
+* **If your web server config names the old files** (nginx, or your own cache rule for `assets/app.css`), point it at
+  `assets/panel.css`. The versioned-asset rule in README §2.6 already covers it.
+* **Rollback:** Update page *Roll back*.
+
 ## The bot model's promotion gates (2026.12.19)
 
 * **What changed:** a bot model (classifier) candidate is eligible only if it catches bots the current protection misses without

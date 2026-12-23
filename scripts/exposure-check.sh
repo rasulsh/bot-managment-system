@@ -151,11 +151,11 @@ case "$entry" in
 	*) printf '%-34s | %s\n' "$entry_path" "${entry%% *}  PANEL ENTRY POINT DOES NOT LOAD"; failures=$((failures + 1)) ;;
 esac
 done
-css="$("${CURL[@]}" -o /dev/null -w '%{http_code}' "$BASE_URL$PANEL_PATH/assets/app.css" 2>/dev/null)"
+css="$("${CURL[@]}" -o /dev/null -w '%{http_code}' "$BASE_URL$PANEL_PATH/assets/panel.css" 2>/dev/null)"
 if [ "$css" = "200" ]; then
-	printf '%-34s | %s\n' "$PANEL_PATH/assets/app.css" "200 ok"
+	printf '%-34s | %s\n' "$PANEL_PATH/assets/panel.css" "200 ok"
 else
-	printf '%-34s | %s\n' "$PANEL_PATH/assets/app.css" "$css  PANEL STYLESHEET DOES NOT LOAD"
+	printf '%-34s | %s\n' "$PANEL_PATH/assets/panel.css" "$css  PANEL STYLESHEET DOES NOT LOAD"
 	failures=$((failures + 1))
 fi
 # Inside the panel directory only index.php and static assets may be served.

@@ -146,6 +146,7 @@ def cmd_logs(a):
     os.makedirs(a.out, exist_ok=True)
     w, rnd, now = World(), random.Random(7), time.time()
     days, total = (8, 46000) if a.state == 'normal' else (7, 290000)
+    total = int(os.environ.get('FX_ROWS') or total)                # FX_ROWS=2200000: the large dataset of the page timings
     today = datetime.date.fromtimestamp(now)
     files = {}
     start = now - (days - 1) * 86400

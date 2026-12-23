@@ -68,8 +68,8 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				focus: document.activeElement && document.activeElement.name };
 		});
 		for (const theme of ['light', 'dark', 'auto']) {
-			// 2026.12.17: the theme is Bootstrap's data-bs-theme (Metis); data-theme stays set for a saved choice, as before.
-			await page.evaluate((t) => { const d = document.documentElement; if (t === 'auto') { d.removeAttribute('data-theme'); d.setAttribute('data-bs-theme', matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); } else { d.setAttribute('data-theme', t); d.setAttribute('data-bs-theme', t); } }, theme);
+			// 2026.12.17: the theme is data-mode; data-theme stays set for a saved choice, as before.
+			await page.evaluate((t) => { const d = document.documentElement; if (t === 'auto') { d.removeAttribute('data-theme'); d.setAttribute('data-mode', matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); } else { d.setAttribute('data-theme', t); d.setAttribute('data-mode', t); } }, theme);
 			const lb = await lbox();
 			const inside = !!lb && lb.mx >= lb.cx - 0.5 && lb.my >= lb.cy - 0.5 && lb.mx + lb.mw <= lb.cx + lb.cw + 0.5 && lb.my + lb.mh <= lb.cy + lb.ch + 0.5;
 			check(v.name + ' login (' + theme + '): the error box is inside the card', inside, JSON.stringify(lb));
@@ -82,7 +82,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				if (SHOTS) { await page.screenshot({ path: SHOTS + '/' + v.name + '-login-error.png', fullPage: false }); }
 			}
 		}
-		await page.evaluate(() => { document.documentElement.removeAttribute('data-theme'); document.documentElement.setAttribute('data-bs-theme', 'light'); });
+		await page.evaluate(() => { document.documentElement.removeAttribute('data-theme'); document.documentElement.setAttribute('data-mode', 'light'); });
 		await page.goto(ROOT + '?r=login');
 		await page.fill('input[name=username]', USER);
 		await page.fill('input[name=password]', PASS);
@@ -119,7 +119,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				if (SHOTS) { await page.screenshot({ path: SHOTS + '/' + v.name + '-overview.png', fullPage: true }); }
 			}
 			if (full) {
-				// Dashboard v2 grid (docs/15-DASHBOARD.md): tiles, readiness | funnel, system cards.
+				// Dashboard v2 grid (docs/15-DASHBOARD.md): tiles, readiness, funnel, system cards.
 				const g = await page.evaluate(() => {
 					const box = (el) => { const r = el.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top + window.scrollY), w: Math.round(r.width), h: Math.round(r.height) }; };
 					const all = (sel) => Array.prototype.slice.call(document.querySelectorAll(sel)).map(box);
@@ -131,9 +131,8 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				const perRow = v.name === 'desktop' ? 6 : 2;
 				check(label + ': KPI tiles ' + perRow + ' per row, equal width and height', rows(g.tiles).every((r) => r.length === perRow && r.every((b) => Math.abs(b.w - r[0].w) <= 1 && Math.abs(b.h - r[0].h) <= 1)), JSON.stringify(g.tiles.map((b) => [b.x, b.y, b.w, b.h])));
 				check(label + ': status strip has 5 chips (the pause button moved to the page header), ' + (v.name === 'desktop' ? 'one row' : 'two per row'), g.chips.length === 5 && rows(g.chips).length === (v.name === 'desktop' ? 1 : 3), String(rows(g.chips).length));
-				if (g.ready.length && g.funnel.length) {
-					if (v.name === 'desktop') { check(label + ': readiness and funnel side by side, equal height, 7:5', g.ready[0].y === g.funnel[0].y && g.ready[0].h === g.funnel[0].h && Math.abs(g.ready[0].w / g.funnel[0].w - 7 / 5) < 0.12, JSON.stringify([g.ready[0], g.funnel[0]])); }
-					else { check(label + ': readiness and funnel stacked full width', g.funnel[0].y > g.ready[0].y && Math.abs(g.ready[0].w - g.funnel[0].w) <= 1, JSON.stringify([g.ready[0], g.funnel[0]])); }
+				if (g.ready.length && g.funnel.length) {          // readiness is a wide table: it takes the whole row, the funnel follows it
+					check(label + ': readiness and funnel stacked full width', g.funnel[0].y > g.ready[0].y && Math.abs(g.ready[0].w - g.funnel[0].w) <= 1, JSON.stringify([g.ready[0], g.funnel[0]]));
 				}
 				check(label + ': system cards equal height per row', rows(g.sys).every((r) => r.every((b) => b.h === r[0].h)), JSON.stringify(g.sys.map((b) => [b.y, b.h])));
 				check(label + ': main chart fills its card (' + Math.round(g.svgW) + ' px)', g.svgW > (v.name === 'desktop' ? 1000 : 300), String(g.svgW));
@@ -182,7 +181,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				} else {
 					const t = await tableProbe();
 					check(label + ': readiness table on a phone: no header wraps and nothing is clipped (the wrapper scrolls)', !!t && t.wrapped.length === 0 && t.clipped.length === 0 && (t.scrollW <= t.wrapW + 1 || t.scrolls), JSON.stringify(t && [t.wrapW, t.scrollW, t.scrolls, t.wrapped, t.clipped]));
-					// 2026.12.17 (Metis redo): no bottom bar any more; the phone menu is the off-canvas sidebar opened from the header button.
+					// The phone menu is the off-canvas sidebar opened from the header button.
 					// The page must not reserve room for a bar that is gone, and the sidebar must be off-screen until it is opened.
 					const nv = await page.evaluate(() => {
 						const aside = document.querySelector('aside.g-side#gp-sidebar'); const btn = document.querySelector('header [data-gp-sidebar-toggle]');
@@ -192,12 +191,12 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 					});
 					check(label + ': no bottom bar; the sidebar is off-screen and the header menu button (at least 40 px) opens it', !nv.bar && nv.pad < 1 && !!nv.aside && nv.aside[1] <= 0 && nv.btnShown && nv.btn[0] >= 40 && nv.btn[1] >= 40, JSON.stringify(nv));
 				}
-				// top lists: every cell of a row ends at the same line (one row border for all cells), in every tab
+				// top lists: every cell of a row ends at the same line (one row border for all cells), in every tab; a phone stacks the row
 				const rowsOk = await page.evaluate(() => {
 					const bad = [];
 					Array.prototype.slice.call(document.querySelectorAll('#dash-top table')).forEach((t) => {
 						const panel = t.closest('[role=tabpanel]'); const wasHidden = panel && panel.hasAttribute('hidden'); if (wasHidden) { panel.removeAttribute('hidden'); }
-						Array.prototype.slice.call(t.querySelectorAll('tbody tr')).forEach((tr) => { const b = Array.prototype.slice.call(tr.children).map((c) => Math.round(c.getBoundingClientRect().bottom * 10) / 10); if (Math.max.apply(null, b) - Math.min.apply(null, b) > 0.6) { bad.push(b.join('/')); } });
+						Array.prototype.slice.call(t.querySelectorAll('tbody tr')).forEach((tr) => { if (getComputedStyle(tr).display !== 'table-row') { return; } const b = Array.prototype.slice.call(tr.children).map((c) => Math.round(c.getBoundingClientRect().bottom * 10) / 10); if (Math.max.apply(null, b) - Math.min.apply(null, b) > 0.6) { bad.push(b.join('/')); } });
 						if (wasHidden) { panel.setAttribute('hidden', ''); }
 					});
 					return { bad: bad, rows: document.querySelectorAll('#dash-top tbody tr').length };
@@ -628,7 +627,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				const lines = (el) => { const rg = document.createRange(); rg.selectNodeContents(el); return new Set(Array.from(rg.getClientRects()).filter((r) => r.width > 1).map((r) => Math.round(r.top))).size; };
 				const broken = Array.from(document.querySelectorAll(btnSel)).filter((b) => b.offsetWidth > 0 && (lines(b) > 1 || b.scrollWidth > b.clientWidth + 1)).map((b) => b.textContent.trim());
 				// every button of the row is as high as the others (a stretched or two-line button is taller)
-				const hs = Array.from(row.querySelectorAll('.gp-btn')).filter((b) => b.offsetWidth > 0 && !b.closest('.dropdown-menu')).map((b) => Math.round(b.getBoundingClientRect().height));
+				const hs = Array.from(row.querySelectorAll('.gp-btn')).filter((b) => b.offsetWidth > 0 && !b.closest('.gp-rowmenu-list')).map((b) => Math.round(b.getBoundingClientRect().height));
 				return { found: true, n: ctl.length, overlap, out, broken, heights: hs, even: hs.length > 0 && Math.max(...hs) - Math.min(...hs) <= 1, hscroll: document.documentElement.scrollWidth - window.innerWidth };
 			}, [rowSel, btnSel]);
 			for (const w of [375, 768, 1280, 1440]) {
@@ -666,7 +665,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				const lum = (c) => { const f = (x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
 				const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 				const painted = (el) => { for (let e = el; e; e = e.parentElement) { const c = nums(getComputedStyle(e).backgroundColor); if (c.length === 3 || c[3] > 0.9) { return c.slice(0, 3); } } return [255, 255, 255]; };
-				const res = { theme: document.documentElement.getAttribute('data-bs-theme'), kinds: {}, text: {} };
+				const res = { theme: document.documentElement.getAttribute('data-mode'), kinds: {}, text: {} };
 				for (const [k, s] of Object.entries(sel)) {
 					const el = document.querySelector(s);
 					if (!el) { res.kinds[k] = 'missing'; continue; }
@@ -742,7 +741,8 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		check(v.name + ' feeds: no horizontal page scroll with a feed listed', (await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) <= 1);
 		if (SHOTS) { await page.screenshot({ path: SHOTS + '/' + v.name + '-feeds.png', fullPage: false }); }
 		await page.click('[data-feed=ssrf-check] details[data-row-menu] > summary');
-		await Promise.all([page.waitForNavigation(), page.click('form:has(input[name=id][value=ssrf-check]) button[value=feed_delete]')]);      // the dialog is accepted above
+		await page.click('form:has(input[name=id][value=ssrf-check]) button[value=feed_delete]');
+		await Promise.all([page.waitForNavigation(), page.click('#g-confirm[open] [data-yes]')]);      // the panel's own confirm dialog
 		await ctxCheck('feed deleted', 'msg-feeds-list', 'section, div');
 		check(v.name + ' feeds: the deleted feed and its managed list are gone', (await page.locator('input[name=id][value=ssrf-check]').count()) === 0);
 		if (SHOTS) { await page.screenshot({ path: SHOTS + '/' + v.name + '-message-in-context.png', fullPage: false }); }
@@ -783,9 +783,9 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 					}
 				}
 				// NAV-11 (2026.11.50): an address that is no page is "Page not found" (404) for every role, not 403.
-				// 2026.12.17 (Metis redo): it is the Metis error page (no sidebar) with a Dashboard button and links to the pages this role may open.
+				// It is the panel's error page (no sidebar) with a Dashboard button and links to the pages this role may open.
 				const nf = await page.goto(ROOT + '?r=no-such-page');
-				check(v.name + ' ' + role.name + ' unknown page: 404 "Page not found" on the Metis error page, with a way back', nf && nf.status() === 404 && (await page.locator('main h1').innerText()) === 'Page not found' && (await page.locator('.error-layout').count()) === 1 && (await page.locator('.g-side').count()) === 0 && (await page.locator('main a[href="index.php?r=dashboard"]').count()) > 0, String(nf && nf.status()));
+				check(v.name + ' ' + role.name + ' unknown page: 404 "Page not found" on the panel error page, with a way back', nf && nf.status() === 404 && (await page.locator('main h1').innerText()) === 'Page not found' && (await page.locator('.gp-error-page').count()) === 1 && (await page.locator('.g-side').count()) === 0 && (await page.locator('main a[href="index.php?r=dashboard"]').count()) > 0, String(nf && nf.status()));
 				const pr = await page.goto(ROOT + '?r=live&poll=1&minutes=60');
 				const ptxt = await pr.text();
 				check(v.name + ' ' + role.name + ' live poll: ' + (role.name === 'operator' ? 'JSON for the operator (a GET, no-store)' : '403 for demo'), role.name === 'operator' ? (pr.status() === 200 && /json/.test(pr.headers()['content-type'] || '') && /no-store/.test(pr.headers()['cache-control'] || '') && JSON.parse(ptxt).ok === true) : pr.status() === 403);
@@ -805,7 +805,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 					check(v.name + ' demo: the dashboard has the "Demo mode - sensitive data hidden" banner', /Demo mode\s*\S+\s*sensitive data hidden/.test(await page.locator('[data-demo-banner]').first().innerText()));
 					check(v.name + ' demo: none of the sample traffic (addresses, User-Agents, paths, device ids, rule names) is anywhere in the page', leaked.length === 0, leaked.join(', '));
 					if (SHOTS) { await page.screenshot({ path: SHOTS + '/' + v.name + '-demo-dashboard.png', fullPage: false }); }
-					check(v.name + ' demo: the page shows aggregate numbers', (await page.locator('.gp-kpi').count()) >= 5);
+					check(v.name + ' demo: the page shows aggregate numbers', (await page.locator('.gp-dcard4, .g-numt').count()) >= 5);
 				} else {
 					await page.goto(ROOT + '?r=settings');
 					const dis = await page.evaluate(() => Array.prototype.every.call(document.querySelectorAll('main form[method=post] button[type=submit]'), (b) => b.disabled));

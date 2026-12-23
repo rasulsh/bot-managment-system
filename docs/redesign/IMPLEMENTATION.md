@@ -3,10 +3,12 @@
 Source of truth: [`DIRECTION.md`](DIRECTION.md), then [`BRIEF.md`](BRIEF.md) and [`AUDIT.md`](AUDIT.md). The look and its parts are described in
 [`../design-system.md`](../design-system.md).
 
-## State (2026.12.23, Phase 3 part 1)
+## State (2026.12.24, Phase 3 part 2)
 
-Built: the new shell, Overview, Traffic (requests past and live, Groups, one request beside the list), Cases, Visitor, Rules, IP lists,
-Decisions and the Health and jobs pages. Not started (Phase 3 part 2): Learning, Settings, Users, sign-in and the demo view.
+Every page is in the new look and Metis and Bootstrap are gone. The old-to-new list for the pages converted last is
+[`INVENTORY-PART2.md`](INVENTORY-PART2.md).
+
+**Open:** the blocks listed under *Homes of the items without a place* are still on `view=details`; they were converted there, not moved.
 
 ## Page map
 
@@ -19,10 +21,10 @@ No route, query parameter, POST field or action, config key, file format or cron
 | Traffic | `logs`, `live`, `identity` | new: `live` is the Live view of Traffic (statistics, watch list, fixed window) |
 | Rules | `rules` | new: a compact table with On / Test / Off, the editor in a drawer |
 | IP lists, Decisions | `iplists`, `overrides` | new: one page each; editors and entries open in a drawer |
-| Learning | `models`, `replay`, `labels` | not converted |
+| Learning | `models`, `replay`, `labels` | new: one page per route with a tab strip |
 | Health and jobs | `jobs`, `geo`, `update`, `audit`, `export` | new: tabs under the top bar; a job opens in a drawer |
-| Settings | `settings`, `config_file` | not converted |
-| Users | `users`, `account` | not converted |
+| Settings | `settings`, `config_file` | new: search, changed-only, defaults, the effect of a change before saving |
+| Users | `users`, `account` | new; *My account* is in the user menu |
 
 New read-only GET parameters (to be listed in the pull request): `r=dashboard&view=details` (the previous dashboard), `r=dashboard&span=7d`,
 `r=logs&view=groups`, `r=logs&find=` (the top bar's search),
@@ -43,11 +45,15 @@ Phase 3 part 1 adds no route and no query parameter. `r=logs&live=1` now redirec
 
 New audit event: `override_undo`. A case decision writes the same events as the same change made on the Rules, IP lists or Decisions page.
 
+Phase 3 part 2 adds the read-only GET parameters `r=settings&find=` and `r=settings&changed=1`, no route and no POST field. The top
+bar's search also finds a setting (by key, by name, or by several words of a name). The index job now writes what is ready to switch
+on and the groups; pages only read them.
+
 ## Where the inventory goes (AUDIT.md appendix A)
 
 | Inventory | Home now | Home at the end of the redesign |
 |---|---|---|
-| NAV (shell, sign-in, shared behaviour) | new shell; sign-in not converted | same, sign-in in the new look |
+| NAV (shell, sign-in, shared behaviour) | new shell and sign-in | same |
 | DSH-01..05, 07, 20..22, 24 (protection state, alerts, numbers, chart) | Overview (cards, chart, "Needs your decision", sidebar card) | Overview and Cases |
 | DSH-30, 39..42 (biggest bots, top lists) | Overview groups, Traffic > Groups; full lists at `view=details` | Traffic > Groups |
 | DSH-37 (ready to switch on) | a case on Overview; the table at `view=details` | Cases and Rules |
@@ -57,13 +63,13 @@ New audit event: `override_undo`. A case decision writes the same events as the 
 | VIS (visitor) | visitor view under Traffic | same |
 | RUL | Rules | same |
 | IPL, DEC, GEO, SYS | IP lists, Decisions, Health and jobs | same |
-| LRN, SET, CFG, USR | not converted | the entry of the same name |
+| LRN, SET, CFG, USR | the entry of the same name | same |
 
 **Homes of the items without a place in the direction's menu** (agreed by the owner): funnel, signal coverage, score and status charts and the
 control group to *Learning*; **"rules by hits" to *Rules*** (the table's 24 h and 7 days columns are that list, sorted by matches under *More
 filters*); system status, log storage, permissions, cron setup, job states and GeoIP age to *Health and jobs*; networks ("where requests come
 from") to *Traffic > Groups*; change markers, last-week line and "show the numbers" to the Overview chart; the demo dashboard (DSH-57..59)
-stays one page, in the new look. Until Phase 3 moves them they stay at `view=details`.
+stays one page, in the new look. **Not done:** they stay at `view=details`, which has the new look; moving them is a separate change.
 
 ## Cases
 
@@ -162,17 +168,15 @@ iPhone").
 
 "Product pages" are the requests whose path starts with `/product/` (or OpenCart's `route=product/`), "category pages" those that start with
 `/category/`; only the first part counts, so a slug in any script works, percent-encoded or not. A shop whose addresses start differently sets
-`panel.product_section` / `panel.category_section` in `guard/config.php` (a control comes with Settings, Phase 3).
+`panel.product_section` / `panel.category_section`, under *Settings -> Monitoring*.
 
 When the last 24 hours hold at least 100 requests and under 1% of them are product pages, the panel says **product pages are not recognised**
 (Overview, Cases, Traffic > Groups) with the first parts the shop's addresses do use, instead of silently showing no scraper.
 
 ## Known gaps
 
-- The top bar's search finds an address, network, device, path, browser, rule and IP list. **It does not find a setting yet** (with Settings).
 - The sidebar's case count is the one Overview or Cases last worked out (at most an hour old; other pages never pay for it).
-- The product and category first parts have no control in the panel yet (with Settings).
-- Learning, Settings, Users and sign-in keep the old look inside the new shell until Phase 3 part 2; `panel/assets/metis/` stays until then.
+- The blocks agreed to move off `view=details` have not moved (see above).
 
 ## What moved, or takes one step more, on the converted pages
 
@@ -218,7 +222,7 @@ The Overview chart stops at the last full hour, the line of the day before too.
   `panel/assets/{panel.src.css,panel.css,outfit-*.woff2,outfit-OFL.txt,lucide-LICENSE.txt,tailadmin-LICENSE.txt}`, `scripts/panel-assets/`.
 - **Changed:** `panel/index.php`, `panel/views/layout.php` (shell), `panel/logsearch.php`, `panel/lang.php`, `scripts/build-panel-assets.sh`.
 - **Deleted:** `panel/views/{logs,logs_search,logs_rows,logs_row,logs_detail,logs_ixdetail}.php`.
-- **Deleted at the end of Phase 3:** `panel/assets/metis/`, `app.css`, `app.src.css`, Bootstrap markup in every view.
+- **Deleted in Phase 3 part 2:** `panel/assets/metis/`, `app.css`, `app.src.css`, Bootstrap markup in every view.
 
 ## Data the redesign adds
 

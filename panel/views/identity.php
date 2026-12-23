@@ -145,9 +145,9 @@ if ($rows): ?>
 			<p class="g-mut g-ltr g-vua-full"><?= gp_e($ua) ?></p>
 			<?php if (gp_acl_allows($role ?? '', 'rules', 'POST')): // UX-2: not for a role that may only read; UX-8: one control each ?>
 			<details class="gp-ua-menu" data-ua-menu>
-				<summary class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm"><?= gp_e(gp_t('ua_menu')) ?></summary>
+				<summary class="gp-btn gp-btn-ghost gp-btn-sm"><?= gp_e(gp_t('ua_menu')) ?></summary>
 				<div class="gp-ua-menu-body">
-					<a class="gp-btn gp-btn-ghost gp-btn-sm btn btn-outline-secondary btn-sm" data-ua-action="exact" href="index.php?r=rules&amp;new=1&amp;qua=<?= gp_u($ua) ?>"><?= gp_e(gp_t('rules_quick_block')) ?></a>
+					<a class="gp-btn gp-btn-ghost gp-btn-sm" data-ua-action="exact" href="index.php?r=rules&amp;new=1&amp;qua=<?= gp_u($ua) ?>"><?= gp_e(gp_t('rules_quick_block')) ?></a>
 					<?= gp_ua_actions_html($ua, $role ?? '') ?>
 				</div>
 			</details>

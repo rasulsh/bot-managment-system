@@ -278,7 +278,7 @@ function gp_log_query_pairs($q, $max = 50) {
 // gp_e() like everything else, because series names can come from log data.
 // --------------------------------------------------------------------------
 
-// Chart colours are CSS variables (see the --gp-chart-* tokens in app.src.css),
+// Chart colours are CSS variables (see the --gp-chart-* tokens in panel.src.css),
 // so the same markup is right in the light and the dark theme.
 function gp_chart_color($name) {
 	return 'rgb(var(--gp-chart-' . $name . '))';

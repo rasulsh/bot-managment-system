@@ -3,7 +3,8 @@ if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 require_once __DIR__ . '/insights.php';   // gp_shop_sql, gp_groups' cache settings
 
 // Is a rule or block list in test mode safe to switch on? (2026.12.23) One answer for the case, the Rules page, view=details and the
-// export: the counts of the snapshot (matches, valid cookies) and, from the search index, who it matched in the last 7 days.
+// export: the counts of the snapshot (matches, valid cookies) and, from the search index, who it matched in the last 7 days. That count
+// takes seconds on a big index, so since 2026.12.24 the index job makes and stores it (gp_derive below) and the pages only read it.
 //
 // A missing cookie says something only when the visitor was asked for one. While the browser check is off or in test mode, nobody is asked,
 // so "none of them had passed the check" is true of every real visitor too. "Ready" therefore needs positive evidence of automation:
@@ -85,29 +86,72 @@ function gp_ready_compute(array $lx, $now = null) {
 	return $out;
 }
 
-// gp_ready_compute() through a small cache (ready.json, the same age as the groups). Null without the index: then nothing is called ready.
-function gp_ready_evidence(array $lx) {
-	static $memo = array();
-	if (($lx['mode'] ?? '') !== 'index') { return null; }
-	$key = '1|' . (string)$lx['path'];
-	if (isset($memo[$key])) { return $memo[$key]; }
-	$path = gv_panel_data_path('ready.json');
-	$c = is_file($path) ? json_decode((string)@file_get_contents($path), true) : null;
-	if (is_array($c) && ($c['key'] ?? '') === $key && time() - (int)($c['at'] ?? 0) < GP_GROUPS_TTL && is_array($c['items'] ?? null)) { return $memo[$key] = $c['items']; }
-	try { $items = gp_ready_compute($lx); }
-	catch (\Throwable $e) { return null; }
-	if ($items === null) { return null; }
-	$json = json_encode(array('key' => $key, 'at' => time(), 'items' => $items), JSON_INVALID_UTF8_SUBSTITUTE);
-	$tmp = $path . '.' . getmypid() . '.tmp';
-	if (is_string($json) && @file_put_contents($tmp, $json) !== false) { @chmod($tmp, 0600); if (!@rename($tmp, $path)) { @unlink($tmp); } }
-	return $memo[$key] = $items;
+// Count the groups, the stopped real people and the evidence of the test rules when they are due, and store them. Called only by the
+// index job (scripts/logindex.php), never by a page: one process at a time (a lock that is not waited for). Returns array(ran (names of
+// what was counted), busy (another process is counting), error (words, '' when all went well), seconds).
+function gp_derive(array $lx, $now = null) {
+	$out = array('ran' => array(), 'busy' => false, 'error' => '', 'seconds' => 0.0);
+	if (($lx['mode'] ?? '') !== 'index') { return $out; }
+	$old = umask(0077);
+	$lock = @fopen(gv_panel_data_path('derived.lock'), 'c');
+	umask($old);
+	if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) {
+		if ($lock) { fclose($lock); }
+		$out['busy'] = true;
+		return $out;
+	}
+	$t0 = microtime(true);
+	$now = $now === null ? time() : (int)$now;
+	try {
+		$since = gp_cases_since();
+		$key = gp_groups_key($lx);
+		$c = gp_derived_read('groups');
+		// A decision or its Undo changes which requests count: count again without waiting.
+		if ($c === null || ($c['key'] ?? '') !== $key || ($c['since'] ?? '') !== md5((string)json_encode($since)) || $now - (int)($c['at'] ?? 0) >= GP_GROUPS_TTL) {
+			$g = gp_groups_compute($lx, $now);
+			if ($g !== null) {
+				$g['wrong'] = gp_wrong_compute($lx, $since, $now);
+				$g['key'] = $key;
+				$g['since'] = md5((string)json_encode($since));
+				if (!gp_derived_write('groups', $g)) { $out['error'] = 'cannot write ' . gv_panel_data_path('groups.json'); }
+				$out['ran'][] = 'groups';
+			}
+		}
+		$key = gp_ready_key($lx);
+		$c = gp_derived_read('ready');
+		if ($c === null || ($c['key'] ?? '') !== $key || $now - (int)($c['at'] ?? 0) >= GP_GROUPS_TTL) {
+			$items = gp_ready_compute($lx, $now);
+			if ($items !== null) {
+				if (!gp_derived_write('ready', array('key' => $key, 'at' => $now, 'items' => $items))) { $out['error'] = 'cannot write ' . gv_panel_data_path('ready.json'); }
+				$out['ran'][] = 'test rules';
+			}
+		}
+	} catch (\Throwable $e) {
+		$out['error'] = substr(get_class($e) . ': ' . $e->getMessage(), 0, 300);
+	}
+	$out['seconds'] = round(microtime(true) - $t0, 2);
+	flock($lock, LOCK_UN);
+	fclose($lock);
+	return $out;
 }
 
-// The evidence of one rule or list out of gp_ready_evidence(): null without the index, an empty record when it matched nothing there.
-// $kind: 'rules' | 'lists'.
+function gp_ready_key(array $lx) { return '2|' . (string)$lx['path']; }
+
+// The stored evidence, as gp_derive wrote it: the items of gp_ready_compute() plus '@at' (when the count started), false while there is
+// no result yet, null without the index. A page never counts anything here.
+function gp_ready_evidence(array $lx) {
+	if (($lx['mode'] ?? '') !== 'index') { return null; }
+	$c = gp_derived_read('ready');
+	if ($c === null || ($c['key'] ?? '') !== gp_ready_key($lx) || !is_array($c['items'] ?? null)) { return false; }
+	return $c['items'] + array('@at' => (int)($c['at'] ?? 0));
+}
+
+// The evidence of one rule or list out of gp_ready_evidence(): null without the index, false when it is not known yet (no result, or it
+// has no record there and was made or changed after the count; a record it does have stays until the next count), an empty record when it matched nothing there. $kind: 'rules' | 'lists'.
 function gp_ready_of($all, $kind, array $item) {
-	if ($all === null) { return null; }
+	if ($all === null || $all === false) { return $all; }
 	$key = $kind === 'lists' ? 'lists:' . ($item['type'] ?? '') . ':' . ($item['id'] ?? '') : 'rules:' . ($item['id'] ?? '');
+	if (!isset($all[$key]) && isset($all['@at']) && max((int)($item['created_at'] ?? 0), (int)($item['updated_at'] ?? 0)) >= $all['@at']) { return false; }
 	return $all[$key] ?? array('n' => 0, 'visitors' => 0, 'ips' => 0, 'asked' => 0, 'passed' => 0, 'checked' => 0, 'check' => 'no',
 		'shoppers' => 0, 'scored' => 0, 'hi' => 0, 'score' => null);
 }
@@ -130,10 +174,11 @@ function gp_ready_group_rule(array $r) {
 // people (lines that speak for people), unknown (what is not known)). $r: the snapshot's numbers, $ev: gp_ready_of().
 function gp_ready_lines(array $r, $list_type, $ev) {
 	$hint = gp_dash_ready_hint($r, $list_type, $ev);
-	$out = array('code' => $hint[0], 'label' => gp_t($hint[1]), 'facts' => array(), 'bot' => array(), 'people' => array(), 'unknown' => array());
+	$out = array('code' => $hint[0], 'label' => gp_t($hint[1]), 'facts' => array(), 'bot' => array(), 'people' => array(), 'unknown' => array(), 'learn' => false);
 	$tok = (float)($r['tok'] ?? 0);
 	if ($tok >= GP_READY_TOKEN) { $out['people'][] = sprintf(gp_t('ready_p_cookie'), gp_num($tok, 1)); }
 	if ($ev === null) { $out['unknown'][] = gp_t('ready_u_index'); return $out; }
+	if ($ev === false) { $out['unknown'][] = gp_t('ready_u_later'); return $out; }
 	if ($ev['n'] === 0) { $out['unknown'][] = gp_t('ready_u_norows'); return $out; }
 	$visitors = gp_plural($ev['visitors'], 'visitor');
 	$out['facts'][] = sprintf(gp_t('ready_f_traffic'), gp_plural($ev['n'], 'request'), gp_plural($ev['ips'], 'address'), gp_num($ev['n'] / max(1, $ev['ips']), 1));
@@ -146,9 +191,10 @@ function gp_ready_lines(array $r, $list_type, $ev) {
 	if ($unsolved) { $out['bot'][] = sprintf(gp_t($ev['passed'] === 0 ? 'ready_b_unsolved' : 'ready_b_fewsolved'), gp_num($ev['asked']), gp_num($ev['passed'])); }
 	if ($script) { $out['bot'][] = sprintf(gp_t('ready_b_script'), (int)round(100 * $ev['hi'] / $ev['scored']), (int)GP_WRONG_MAX_SCORE); }
 	if ($ev['shoppers'] > 0) { $out['people'][] = sprintf(gp_t('ready_p_shop'), gp_plural($ev['shoppers'], 'visitor')); }
-	if (!$unsolved && $ev['check'] === 'no') { $out['unknown'][] = gp_t('ready_u_nocheck'); }
-	elseif (!$unsolved && $ev['check'] === 'part') { $out['unknown'][] = sprintf(gp_t('ready_u_partcheck'), gp_num($ev['checked']), $visitors); }
-	elseif (!$unsolved && $ev['asked'] < GP_READY_MIN_ASKED) { $out['unknown'][] = sprintf(gp_t('ready_u_fewasked'), gp_num($ev['asked'])); }
+	// Switching the check on can only teach something where it was not shown, or shown to too few (2026.12.24).
+	if (!$unsolved && $ev['check'] === 'no') { $out['unknown'][] = gp_t('ready_u_nocheck'); $out['learn'] = true; }
+	elseif (!$unsolved && $ev['check'] === 'part') { $out['unknown'][] = sprintf(gp_t('ready_u_partcheck'), gp_num($ev['checked']), $visitors); $out['learn'] = true; }
+	elseif (!$unsolved && $ev['asked'] < GP_READY_MIN_ASKED) { $out['unknown'][] = sprintf(gp_t('ready_u_fewasked'), gp_num($ev['asked'])); $out['learn'] = true; }
 	if ($ev['n'] < GP_READY_MIN) { $out['unknown'][] = sprintf(gp_t('ready_u_fewrows'), gp_num($ev['n'])); }
 	if (!$unsolved && !$script) { $out['unknown'][] = gp_t('ready_u_nothing'); }
 	return $out;

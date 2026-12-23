@@ -115,21 +115,27 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			check(T('Rules is reachable from the sliding sidebar, which is closed on the new page'), /[?&]r=rules/.test(page.url()) && (await page.locator('#rules-list').count()) === 1
 				&& !(await page.evaluate(() => document.getElementById('gp-sidebar').classList.contains('show'))), page.url());
 			await page.goto(ROOT + '?r=settings');
-			check(T('on Settings the sidebar marks Settings and the tabs under the header mark the page (NAV-8)'), await page.evaluate(() => document.querySelector('#gp-sidebar a[data-nav=settings]').getAttribute('aria-current') === 'page'
-				&& document.querySelector('[data-shell=subtabs] a[data-nav=settings]').getAttribute('aria-current') === 'page'));
+			check(T('on Settings the sidebar marks Settings (NAV-8)'), await page.evaluate(() => document.querySelector('#gp-sidebar a[data-nav=settings]').getAttribute('aria-current') === 'page'));
 		} else {
 			check(T('the side menu is shown beside the content (no bottom bar)'), bar.sideVisible && !bar.vis && bar.sideKeys.length === MENU.length);
 			check(T('the side menu has two groups with headings, the ten entries in the agreed order'), JSON.stringify(bar.sideGroups) === JSON.stringify(GROUPS) && JSON.stringify(bar.sideKeys) === JSON.stringify(MENU), JSON.stringify([bar.sideGroups, bar.sideKeys]));
-			// every page of the old menu: an entry of the sidebar, a tab under an entry, or a link of the Traffic page (its filter panel, the Live button)
-			const reach = new Set(), hrefs = [];
+			// every page of the old menu: an entry of the sidebar, a tab under an entry, a link of the Traffic page (its filter panel, the Live
+			// button), the user menu (My account), the Settings page (the config file) or the IP lists page (the never-check list)
+			const reach = new Set();
 			for (const l of bar.sideLinks) {
 				await page.goto(new URL(l, ROOT).toString());
 				const found = await page.evaluate(() => ({ r: new URLSearchParams(location.search).get('r'), tabs: Array.from(document.querySelectorAll('[data-shell=subtabs] a, #tr-filters a[data-nav], main a.g-live[data-nav]')).map((a) => [a.getAttribute('data-nav'), a.getAttribute('href')]) }));
 				reach.add(found.r);
-				found.tabs.forEach((t) => { reach.add(t[0]); hrefs.push(t[1]); });
+				found.tabs.forEach((t) => reach.add(t[0]));
+				const more = await page.evaluate(() => [['account', 'a[href="index.php?r=account"]'], ['config_file', 'main a[href="index.php?r=config_file"]'], ['exempt', 'main a[href="#ipl-never"]']].filter((x) => !!document.querySelector(x[1])).map((x) => x[0]));
+				more.forEach((k) => reach.add(k));
 			}
 			check(T('every page of the menu before the redesign is still reachable from it'), ALL_PAGES.every((k) => reach.has(k)), JSON.stringify(ALL_PAGES.filter((k) => !reach.has(k))));
-			check(T('Never-check list opens the Settings tab that holds the exemptions'), hrefs.indexOf('index.php?r=settings#set-paths') !== -1);
+			await page.goto(ROOT + '?r=iplists');
+			await page.click('main a[href="#ipl-never"]');
+			const nv1 = await page.locator('#ipl-never').waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false);
+			await page.goto(ROOT + '?r=settings#set-paths');
+			check(T('the never-check list is reached from IP lists, and its settings open at #set-paths'), nv1 && (await page.locator('[data-panel=paths]').isVisible()), String(nv1));
 		}
 
 		// ------------------------------------------------------------------------------------------------ every page: no scroll, tap targets
@@ -334,9 +340,8 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		await page.fill('form[data-ipl=entry-add] input[name=entry]', '203.0.113.200');
 		await Promise.all([page.waitForNavigation(), page.click('button[name=do][value=entry_add]')]);
 		check(T('entries panel: the added entry is listed'), (await page.locator('#ipl-entries tbody tr').count()) === 3 && /203\.0\.113\.200/.test(await page.locator('#ipl-entries').innerText()));
-		page.once('dialog', (d) => d.accept());
-		const rm = page.locator('#ipl-entries tr', { hasText: '203.0.113.200' }).locator('button[value=entry_remove]');
-		await Promise.all([page.waitForNavigation(), rm.click()]);
+		await page.locator('#ipl-entries tr', { hasText: '203.0.113.200' }).locator('button[value=entry_remove]').click();
+		await Promise.all([page.waitForNavigation(), page.click('#g-confirm[open] [data-yes]')]);
 		check(T('entries panel: Remove takes the entry out again (after a confirmation)'), (await page.locator('#ipl-entries tbody tr').count()) === 2);
 		if (SHOTS) { await page.screenshot({ path: SHOTS + '/' + v.name + '-iplists.png', fullPage: false }); }
 		for (const scheme of ['light', 'dark']) {
@@ -493,14 +498,11 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			await page.keyboard.press('Enter');
 			const afterSkip = await page.evaluate(() => (document.activeElement || {}).id || '');
 			check(T('the first Tab stop is "Skip to content", visible while focused, and it moves focus to the main content (RA-7)'), /gp-skip/.test(skip.cls) && skip.href === '#main' && skip.visible && afterSkip === 'main', JSON.stringify([skip, afterSkip]));
-			// NAV-1: the Never-check list tab is the highlighted one while its Settings section is open
+			// NAV-1: on #set-paths the never-check section is the selected one, and the sidebar stays on Settings
 			await page.goto(ROOT + '?r=settings#set-paths');
-			const nav1 = async () => page.evaluate(() => { const a = (k) => document.querySelector('[data-shell=subtabs] a[data-nav=' + k + ']').getAttribute('aria-current') === 'page';
-				return { ex: a('exempt'), st: a('settings'), cur: Array.from(document.querySelectorAll('[data-shell=subtabs] [aria-current=page]')).map((x) => x.getAttribute('data-nav')).join(','), side: (document.querySelector('#gp-sidebar [aria-current=page]') || { getAttribute: () => '' }).getAttribute('data-nav') }; });
-			const n1 = await nav1();
-			await page.click('[data-tabs=set] [role=tab][data-tab=enforce]');
-			const n2 = await nav1();
-			check(T('Never-check list is the highlighted tab under Settings on #set-paths, Settings on any other section (NAV-1)'), n1.ex && !n1.st && n1.cur === 'exempt' && !n2.ex && n2.st && n2.cur === 'settings' && n1.side === 'settings' && n2.side === 'settings', JSON.stringify([n1, n2]));
+			const n1 = await page.evaluate(() => ({ tab: (document.querySelector('[data-tabs=set] [role=tab][aria-selected=true]') || { getAttribute: () => '' }).getAttribute('data-tab'),
+				side: (document.querySelector('#gp-sidebar [aria-current=page]') || { getAttribute: () => '' }).getAttribute('data-nav') }));
+			check(T('Settings opens the never-check section on #set-paths, with Settings marked in the sidebar (NAV-1)'), n1.tab === 'paths' && n1.side === 'settings', JSON.stringify(n1));
 			// NAV-2: a link to a field inside a closed section opens that section and shows the field
 			await page.goto(ROOT + '?r=settings&nav2=1#f-challenge-observe_tokens');
 			await page.waitForTimeout(200);
@@ -509,10 +511,10 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			check(T('a link to a field in a closed Settings section opens that section and scrolls the field into view (NAV-2)'), n3.tab === 'tokens' && n3.shown && n3.inView, JSON.stringify(n3));
 			// NAV-11: an unknown page is a 404 inside the layout
 			const r404 = await page.goto(ROOT + '?r=no-such-page');
-			// 2026.12.17 (Metis redo): the 404 page is the Metis error page: no sidebar, the code, a Dashboard button and links to the pages this role may open.
-			const p404 = await page.evaluate(() => ({ h1: (document.querySelector('main h1') || {}).innerText, menu: !!document.querySelector('.g-side'), btn: !!document.querySelector('main a.gp-btn-primary[href="index.php?r=dashboard"]'),
-				links: document.querySelectorAll('main [data-error-link]').length, code: (document.querySelector('.error-code') || {}).textContent }));
-			check(T('an unknown page answers 404 with the Metis error page "Page not found", a way back to the dashboard and links to other pages (NAV-11)'), r404 && r404.status() === 404 && p404.h1 === 'Page not found' && !p404.menu && p404.btn && p404.links >= 3 && /404/.test(p404.code || ''), JSON.stringify([r404 && r404.status(), p404]));
+			// The 404 page is the panel's error page: no sidebar, the code, a Dashboard button and links to the pages this role may open.
+			const p404 = await page.evaluate(() => ({ h1: (document.querySelector('main h1') || {}).innerText, menu: !!document.querySelector('.g-side'), btn: !!document.querySelector('main a.g-btn.g-p[href="index.php?r=dashboard"]'),
+				links: document.querySelectorAll('main [data-error-link]').length, code: (document.querySelector('.g-err-status') || {}).textContent }));
+			check(T('an unknown page answers 404 with the panel error page "Page not found", a way back to the dashboard and links to other pages (NAV-11)'), r404 && r404.status() === 404 && p404.h1 === 'Page not found' && !p404.menu && p404.btn && p404.links >= 3 && /404/.test(p404.code || ''), JSON.stringify([r404 && r404.status(), p404]));
 			// F-2: the guard secret is the placeholder here, so the three enforce switches are disabled with the reason next to them
 			await page.goto(ROOT + '?r=settings#set-enforce');
 			const f2 = await page.evaluate(() => ({ note: !!document.querySelector('[data-panel=enforce] [data-set=secret-unset]'),
@@ -572,7 +574,6 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			// F-9: the What-if actions are post-redirect-get: after one, the page is a GET with run=1 and the same values, so a reload sends nothing.
 			await page.goto(ROOT + '?r=replay&run=1');
 			if (await page.locator('main form button[name=action][value=full]').count()) {
-				page.once('dialog', (d) => d.accept());
 				const resp = await Promise.all([page.waitForNavigation(), page.click('main form button[name=action][value=full]')]);
 				const u = new URL(page.url());
 				const reqm = resp[0] ? resp[0].request().method() : '';
@@ -870,16 +871,16 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		}
 		// F-19 (2026.12.21): the action badges have their own colours (they had all become the neutral grey), in both themes.
 		const bc = await page.evaluate(() => {
-			const root = document.documentElement, was = root.getAttribute('data-bs-theme'), out = {};
+			const root = document.documentElement, was = root.getAttribute('data-mode'), out = {};
 			['light', 'dark'].forEach((t) => {
-				root.setAttribute('data-bs-theme', t);
+				root.setAttribute('data-mode', t);
 				out[t] = {};
 				['allowed', 'challenged', 'captcha', 'blocked', 'neutral'].forEach((k) => {
 					const s = document.createElement('span'); s.className = 'gp-badge badge ' + (k === 'neutral' ? '' : 'gp-live-b-' + k); s.style.transition = 'none'; s.textContent = k; document.querySelector('main').appendChild(s);
 					const c = getComputedStyle(s); out[t][k] = c.backgroundColor + ' / ' + c.color; s.remove();
 				});
 			});
-			if (was === null) { root.removeAttribute('data-bs-theme'); } else { root.setAttribute('data-bs-theme', was); }
+			if (was === null) { root.removeAttribute('data-mode'); } else { root.setAttribute('data-mode', was); }
 			return out;
 		});
 		check(T('F-19 Live: Allowed, Browser check, CAPTCHA and Blocked badges have four different colours, none the neutral grey (light and dark)'),
@@ -897,13 +898,13 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		const sorted = s2.names.slice().sort((a, b) => b.localeCompare(a, undefined, { sensitivity: 'base', numeric: true }));
 		check(T('P4 D7: Users sorts by name (sort=name, aria-sort ascending), a second press reverses it (sort=-name, descending)'),
 			/sort=name/.test(s1.url) && s1.sort === 'ascending' && /sort=-name/.test(s2.url) && s2.sort === 'descending' && JSON.stringify(s2.names) === JSON.stringify(sorted), JSON.stringify([s1, s2]));
-		// TB-7, 2026.12.17 (Metis redo): tables stay tables on a phone (no stacked cards); a wide one scrolls sideways inside its card
-		// (table-responsive), the page itself never does, and the header row stays a header row.
-		const cards = await page.evaluate(() => { const t = document.querySelector('[data-users=table]'); const w = t.closest('.table-responsive, .gp-table-wrap'); const td = t.querySelector('tbody td[data-label]:not(:first-child)');
-			return { over: document.documentElement.scrollWidth - innerWidth, tw: Math.round(t.getBoundingClientRect().width), vw: innerWidth, label: td ? getComputedStyle(td, '::before').content : '',
-				thead: !!t.tHead && getComputedStyle(t.tHead).display === 'table-header-group', wrapX: w ? getComputedStyle(w).overflowX : '', wrapR: w ? Math.round(w.getBoundingClientRect().right) : 0 }; });
-		check(T('P4 TB-7: the Users table is a table at every width (header row shown, no column names stacked into cells); ' + (v.phone ? 'on a phone it scrolls inside its card, the page does not' : 'on a wide screen it fits')),
-			cards.over <= 1 && cards.thead && (cards.label === 'none' || cards.label === 'normal' || cards.label === '') && /auto|scroll/.test(cards.wrapX) && cards.wrapR <= cards.vw, JSON.stringify(cards));
+		// TB-7: a wide screen shows a table; a phone stacks each user (every value with its column's word), keeps the sorting as a
+		// "Sort by" line, and the page never scrolls sideways.
+		const cards = await page.evaluate(() => { const t = document.querySelector('[data-users=table]'); const td = t.querySelector('tbody td[data-l]:not(:first-child)'); const so = t.querySelector('thead a.gp-sort');
+			return { over: document.documentElement.scrollWidth - innerWidth, label: td ? getComputedStyle(td, '::before').content : '', sortShown: !!so && so.getBoundingClientRect().height > 0 && so.getBoundingClientRect().width > 4,
+				thead: !!t.tHead && getComputedStyle(t.tHead).display === 'table-header-group' }; });
+		check(T('P4 TB-7: the Users table ' + (v.phone ? 'is a stack on a phone (column words in the rows, a Sort by line), the page does not scroll sideways' : 'is a table with its header row on a wide screen')),
+			cards.over <= 1 && cards.sortShown && (v.phone ? !cards.thead && cards.label !== 'none' && cards.label !== '' : cards.thead), JSON.stringify(cards));
 		// PF-3 / UX-16: the 7-day chart is drawn when its tab opens; a Redis alert link opens Details at the card.
 		await page.goto(ROOT + '?r=dashboard&view=details');
 		const t0 = await page.locator('#panel-dmain-d7 svg').count();
@@ -952,7 +953,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		await page.goto(ROOT + '?r=users');
 		const mg = page.locator('details[data-users=manage]:has(summary[aria-label="Manage: layout-op"])');
 		const mg0 = { n: await page.locator('details[data-users=manage]').count(), open: await mg.evaluate((d) => d.open), vis: await mg.locator('.gp-row-manage-body').isVisible() };
-		await mg.locator('summary').focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(100);
+		await mg.locator(':scope > summary').focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(100);
 		const mg1 = { open: await mg.evaluate((d) => d.open), vis: await mg.locator('.gp-row-manage-body').isVisible(), btns: await mg.locator('.gp-row-manage-body button').count(), over: await page.evaluate(() => document.documentElement.scrollWidth - innerWidth) };
 		check(T('P5 UX-12: Users has one closed "Manage" per row (named for the user); Enter opens it with its actions, nothing scrolls sideways'),
 			mg0.n >= 2 && !mg0.open && !mg0.vis && mg1.open && mg1.vis && mg1.btns >= 2 && mg1.over <= 1, JSON.stringify([mg0, mg1]));
@@ -1000,8 +1001,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		const m0 = await page.evaluate(() => {
 			const t = document.querySelector('.gp-live-table'), top = document.getElementById('live-top'), main = document.querySelector('main');
 			const tg = document.getElementById('live-ctl-toggle');
-			// mainW is the content box of the page column: in the Metis layout (2026.12.17 redo) the padding is on main's
-			// .container-fluid (.gp-content), not on <main> itself.
+			// mainW is the content box of the page column (.gp-content where the page has one, else <main>).
 			const box = document.querySelector('main .gp-content') || main;
 			return { tableTop: Math.round(t.getBoundingClientRect().top), vh: innerHeight, panelHidden: document.getElementById('live-ctl-panel').hidden, exp: tg.getAttribute('aria-expanded'),
 				menuOpen: document.getElementById('live-menu').open, topOpen: top.open, topAbove: top.getBoundingClientRect().bottom <= t.getBoundingClientRect().top,

@@ -344,7 +344,7 @@ const sideways = async (page, width, url) => {
 
 			// 11. Turn the index off (Health and jobs): the day view and its notice; on again: the search.
 			await page.goto(ROOT + '?r=jobs');
-			await page.locator('#jobs-logindex details').evaluate((d) => { if (!d.open) { d.querySelector('summary').click(); } });      // folded while all is well
+			await page.locator('#jobs-logindex details.g-fold').evaluate((d) => { if (!d.open) { d.querySelector('summary').click(); } });      // folded while all is well
 			await Promise.all([page.waitForNavigation(), page.click('[data-lx="card-off-btn"]')]);
 			check('Turn the index off: the card says so', await page.locator('#jobs-logindex[data-lx-card="off"]').count() === 1 && await page.locator('[data-lx="card-on-btn"]').count() === 1);
 			await page.goto(ROOT + '?r=logs');

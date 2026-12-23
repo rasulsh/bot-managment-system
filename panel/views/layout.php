@@ -1,14 +1,14 @@
 <?php if (!defined('GP_BOOT')) { http_response_code(404); exit; } ?>
 <!doctype html>
-<html lang="en" dir="ltr" data-bs-theme="light">
+<html lang="en" dir="ltr" data-mode="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow,noarchive,nosnippet">
 <meta name="color-scheme" content="light dark">
 <script>
-// Apply the saved theme before the first paint, so there is no flash (2026.12.17: Metis dark mode, data-bs-theme). The choice is stored
-// as before (localStorage gp_theme: light | dark; nothing saved = Auto). Auto follows the system setting; the script at the end of the
+// Apply the saved theme before the first paint, so there is no flash: data-mode on <html> is light or dark. The choice is stored
+// as (localStorage gp_theme: light | dark; nothing saved = Auto). Auto follows the system setting; the script at the end of the
 // page keeps following it when the system setting changes. data-theme stays set for a saved choice, as before.
 (function () {
 	var d = document.documentElement, t = null;
@@ -16,37 +16,24 @@
 	d.className += ' gp-js';
 	if (t === 'light' || t === 'dark') { d.setAttribute('data-theme', t); }
 	else { t = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light'; }
-	d.setAttribute('data-bs-theme', t);
+	d.setAttribute('data-mode', t);
 })();
 </script>
 <title><?= gp_e(gp_t('app_name')) ?> — <?= gp_e(gp_t('app_sub')) ?></title>
-<?php
-// What this page is: the view's file name. A page of the redesign (2026.12.22) is drawn with panel.css alone; the others still carry the
-// Metis stylesheets inside the new shell until they are converted.
-$gp_view = isset($view_file) ? basename((string)$view_file, '.php') : '';
-$gp_new = in_array($gp_view, array('overview', 'traffic', 'live', 'cases', 'identity', 'rules', 'iplists', 'overrides', 'jobs', 'geo', 'update', 'audit', 'export'), true);
-?>
-<?php if (!$gp_new): ?>
-<link rel="stylesheet" href="<?= gp_e(gp_asset_url('metis/metis.css')) ?>">
-<link rel="stylesheet" href="<?= gp_e(gp_asset_url('app.css')) ?>">
-<?php endif; ?>
+<?php $gp_view = isset($view_file) ? basename((string)$view_file, '.php') : ''; ?>
 <link rel="stylesheet" href="<?= gp_e(gp_asset_url('panel.css')) ?>">
 <style>
 /* The fonts are declared here, not in the stylesheets: their URLs carry the same version query string as the stylesheets.
  * Outfit for Latin; Vazirmatn only for Arabic script (unicode-range), so Persian text in paths, product names and User-Agents renders in it
- * inside any table. Inter and the Bootstrap Icons subset: the pages not converted yet. */
+ * inside any table. */
 @font-face { font-family: 'Outfit'; src: url('<?= gp_e(gp_asset_url('outfit-latin.woff2')) ?>') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 @font-face { font-family: 'Outfit'; src: url('<?= gp_e(gp_asset_url('outfit-latin-ext.woff2')) ?>') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
 @font-face { font-family: 'Vazirmatn'; src: url('<?= gp_e(gp_asset_url('vazirmatn-regular.woff2')) ?>') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200F, U+FB50-FDFF, U+FE70-FEFE; }
 @font-face { font-family: 'Vazirmatn'; src: url('<?= gp_e(gp_asset_url('vazirmatn-bold.woff2')) ?>') format('woff2'); font-weight: 500 900; font-style: normal; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200F, U+FB50-FDFF, U+FE70-FEFE; }
-<?php if (!$gp_new): ?>
-@font-face { font-family: 'Inter'; src: url('<?= gp_e(gp_asset_url('metis/inter-latin.woff2')) ?>') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-@font-face { font-family: 'bootstrap-icons'; src: url('<?= gp_e(gp_asset_url('metis/bootstrap-icons.woff2')) ?>') format('woff2'); font-display: block; }
-<?php endif; ?>
 </style>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>&#128737;</text></svg>">
 </head>
-<body class="<?= $gp_new ? 'g-new' : 'gp-body admin-layout' ?><?= !empty($user) ? ' gp-signed-in' : '' ?>"<?= (!empty($user) && ($role ?? '') !== 'admin') ? ' data-readonly="1"' : '' ?><?= ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' ? ' data-posted' : '' ?>>
+<body class="g-new<?= !empty($user) ? ' gp-signed-in' : '' ?>"<?= (!empty($user) && ($role ?? '') !== 'admin') ? ' data-readonly="1"' : '' ?><?= ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' ? ' data-posted' : '' ?>>
 <a class="g-skip gp-skip skip-link" href="#main"><?= gp_e(gp_t('skip_to_content')) ?></a>
 
 <?php
@@ -58,10 +45,7 @@ $gp_at = array('cases' => 'cases', 'identity' => 'logs');
 $gp_menu = !empty($user) ? gp_nav_for($role ?? '', $gp_at[isset($view_file) ? basename((string)$view_file, '.php') : ''] ?? ($route ?? '')) : array();
 $gp_here = null;
 foreach ($gp_menu as $gp_id => $gp_e_) { if ($gp_e_['on']) { $gp_here = $gp_id; } }
-// The view first, before the shell: it draws the messages of its own sections (gp_msg), and a page under another one hands its
-// breadcrumbs over (gp_page_header with 'crumbs').
-$GLOBALS['gp_crumbs_in_header'] = false;
-$GLOBALS['gp_page_crumbs'] = array();
+// The view first, before the shell: it draws the messages of its own sections (gp_msg).
 ob_start();
 require $view_file;
 $gp_view_html = ob_get_clean();
@@ -123,17 +107,10 @@ $gp_view_html = ob_get_clean();
 			</form>
 			<?php endif; ?>
 			<div class="g-top-end">
-				<?php if ($gp_new && ($role ?? '') === 'operator'): ?>
+				<?php if (($role ?? '') === 'operator'): ?>
 				<span class="g-bd g-warn" role="status" title="<?= gp_e(gp_t('operator_banner')) ?>" data-role-banner><?= gp_e(gp_t('read_only')) ?><span class="sr-only">: <?= gp_e(gp_t('operator_banner')) ?></span></span>
 				<?php endif; ?>
-				<details class="g-drop gp-theme" data-gp-dropdown>
-					<summary class="g-ib" title="<?= gp_e(gp_t('theme_label')) ?>" aria-label="<?= gp_e(gp_t('theme_label')) ?>"><?= gp_icon('sun', 'g-ti-l') ?><?= gp_icon('moon', 'g-ti-d') ?></summary>
-					<div class="g-menu" role="group" aria-label="<?= gp_e(gp_t('theme_label')) ?>">
-						<?php foreach (array('light' => array('theme_light', 'sun'), 'dark' => array('theme_dark', 'moon'), 'system' => array('theme_system', 'monitor')) as $gp_tv => $gp_td): ?>
-						<button type="button" data-theme-set="<?= $gp_tv ?>" aria-pressed="false"><?= gp_icon($gp_td[1]) ?><?= gp_e(gp_t($gp_td[0])) ?></button>
-						<?php endforeach; ?>
-					</div>
-				</details>
+				<?php require __DIR__ . '/theme_switch.php'; ?>
 				<?php if (gp_acl_allows($role ?? '', 'jobs', 'GET')): ?>
 				<a class="g-ib g-hp" href="index.php?r=dashboard&amp;view=cases" aria-label="<?= gp_e(sprintf(gp_t('bell_label'), gp_num($gp_cases_n))) ?>" title="<?= gp_e(gp_t('nav_cases')) ?>"><?= gp_icon('bell') ?><?php if ($gp_cases_n > 0): ?><u></u><?php endif; ?></a>
 				<?php endif; ?>
@@ -152,8 +129,8 @@ $gp_view_html = ob_get_clean();
 				</details>
 			</div>
 		</header>
-		<?php // The pages under one menu entry: a strip under the top bar. Health and jobs is converted; its pages keep the strip.
-		if ((!$gp_new || $gp_here === 'health') && $gp_here !== null && count($gp_menu[$gp_here]['pages']) > 1): ?>
+		<?php // The pages under one menu entry, where the pages have no links to each other: a strip under the top bar.
+		if (($gp_here === 'health' || $gp_here === 'learning') && count($gp_menu[$gp_here]['pages']) > 1): ?>
 		<nav class="g-subtabs" aria-label="<?= gp_e($gp_menu[$gp_here]['label']) ?>" data-shell="subtabs">
 			<?php foreach ($gp_menu[$gp_here]['pages'] as $gp_r_ => $gp_p): ?>
 			<a href="<?= gp_e($gp_p['href']) ?>" data-nav="<?= gp_e($gp_r_) ?>"<?= $gp_p['on'] ? ' aria-current="page"' : '' ?>><?= gp_e($gp_p['label']) ?></a>
@@ -162,24 +139,16 @@ $gp_view_html = ob_get_clean();
 		<?php endif; ?>
 
 		<main class="g-main gp-main" id="main" tabindex="-1">
-			<div class="gp-content<?= $gp_new ? '' : ' container-fluid p-0' ?>">
+			<div class="gp-content">
 <?php else: ?>
 <div class="gp-shell gp-shell-bare">
 <?php endif; ?>
 
 		<?php
-		// The role banner goes AFTER the page header (ui-audit UX-14): gp_page_header() leaves a marker for it; a view without the
-		// helper gets it after its first header block (the element that holds the h1), or at the top when there is no h1.
-		$gp_banner = '';
-		if (!empty($user) && !$gp_bare && ($role ?? '') === 'demo') {
-			// A redesigned page has neither the Metis alert styles nor its icon font: its own note and icon.
-			$gp_banner = $gp_new ? '<div class="g-note g-warn" role="status" data-demo-banner>' . gp_icon('info') . gp_e(gp_t('demo_banner')) . '</div>'
-				: '<div class="gp-note gp-note-strong alert alert-warning" role="status" data-demo-banner><i class="bi bi-eye me-2" aria-hidden="true"></i>' . gp_e(gp_t('demo_banner')) . '</div>';
-		} elseif (!empty($user) && !$gp_bare && ($role ?? '') === 'operator') {
-			// On a redesigned page the notice is a short word in the top bar (it would push the list down); the sentence is its tooltip and text.
-			$gp_banner = $gp_new ? ''
-				: '<div class="gp-note alert alert-secondary" role="status" data-role-banner><i class="bi bi-info-circle me-2" aria-hidden="true"></i>' . gp_e(gp_t('operator_banner')) . '</div>';
-		}
+		// The demo banner goes after the page's title (the view marks the place with <!--gp-after-header-->; without the mark, after the
+		// first block that holds the h1, or at the top). An operator sees a short word in the top bar instead.
+		$gp_banner = (!empty($user) && !$gp_bare && ($role ?? '') === 'demo')
+			? '<div class="g-note g-warn" role="status" data-demo-banner>' . gp_icon('info') . gp_e(gp_t('demo_banner')) . '</div>' : '';
 		?>
 
 		<?php
@@ -189,7 +158,7 @@ $gp_view_html = ob_get_clean();
 		$gp_top = '';
 		foreach (($flash ?? array()) as $gp_m) {
 			if (!empty($gp_m['section']) && !empty($GLOBALS['gp_msg_drawn'][$gp_m['section']])) { continue; }
-			$gp_cls = $gp_new ? 'g-note g-' . ($gp_m['kind'] === 'error' ? 'bad' : ($gp_m['kind'] === 'warn' ? 'warn' : 'ok')) : 'alert ' . gp_alert_class($gp_m['kind']);
+			$gp_cls = 'g-note g-' . ($gp_m['kind'] === 'error' ? 'bad' : ($gp_m['kind'] === 'warn' ? 'warn' : 'ok'));
 			$gp_top .= '<div class="gp-flash gp-flash-' . gp_e($gp_m['kind']) . ' ' . gp_e($gp_cls) . '" role="' . ($gp_m['kind'] === 'error' ? 'alert' : 'status') . '">' . gp_e($gp_m['message']) . gp_undo_html($gp_m) . '</div>';
 		}
 		$gp_top = $gp_top !== '' ? '<div class="gp-msg" id="msg-top" tabindex="-1" data-gp-msg>' . $gp_top . '</div>' : '';
@@ -199,11 +168,10 @@ $gp_view_html = ob_get_clean();
 		if (!empty($GLOBALS['gp_flags_used']) && function_exists('gp_flags_css_url')): ?>
 		<link rel="stylesheet" href="<?= gp_e(gp_flags_css_url()) ?>" data-flags>
 		<?php endif;
-		if ($gp_banner !== '') {
-			if (strpos($gp_view_html, '<!--gp-after-header-->') !== false) {
-				$gp_mk = strpos($gp_view_html, '<!--gp-after-header-->');
-				$gp_view_html = substr_replace($gp_view_html, $gp_banner, $gp_mk, strlen('<!--gp-after-header-->'));
-			} elseif (preg_match('/<h1\b.*?<\/h1>.*?<\/div>/s', $gp_view_html, $gp_hm, PREG_OFFSET_CAPTURE)) {
+		if (strpos($gp_view_html, '<!--gp-after-header-->') !== false) {
+			$gp_view_html = str_replace('<!--gp-after-header-->', $gp_banner, $gp_view_html);
+		} elseif ($gp_banner !== '') {
+			if (preg_match('/<h1\b.*?<\/h1>.*?<\/div>/s', $gp_view_html, $gp_hm, PREG_OFFSET_CAPTURE)) {
 				$gp_at = $gp_hm[0][1] + strlen($gp_hm[0][0]);
 				$gp_view_html = substr($gp_view_html, 0, $gp_at) . $gp_banner . substr($gp_view_html, $gp_at);
 			} else {
@@ -229,6 +197,16 @@ $gp_view_html = ob_get_clean();
 <?php else: ?>
 </div>
 <?php endif; ?>
+<?php if (!$gp_bare): ?>
+<dialog class="g-confirm" id="g-confirm" aria-labelledby="g-confirm-t" aria-describedby="g-confirm-m" data-title="<?= gp_e(gp_t('dlg_title')) ?>">
+	<h2 id="g-confirm-t"></h2>
+	<p id="g-confirm-m"></p>
+	<div class="g-confirm-b">
+		<button type="button" class="g-btn" data-no autofocus><?= gp_e(gp_t('cancel')) ?></button>
+		<button type="button" class="g-btn g-p" data-yes></button>
+	</div>
+</dialog>
+<?php endif; ?>
 
 <script>
 // Progressive enhancement only: every action on every page works with this
@@ -236,7 +214,7 @@ $gp_view_html = ob_get_clean();
 (function () {
 	'use strict';
 	// Theme switcher: light, dark, or follow the system (Auto). The choice lives in this browser (localStorage gp_theme) and is applied
-	// before first paint by the head script; Metis' dark mode is data-bs-theme on <html> (2026.12.17). In Auto the page follows a
+	// before first paint by the head script; dark mode is data-mode on <html>. In Auto the page follows a
 	// change of the system setting while it is open.
 	(function () {
 		var buttons = document.querySelectorAll('[data-theme-set]');
@@ -249,14 +227,13 @@ $gp_view_html = ob_get_clean();
 			} catch (e) { return 'system'; }
 		};
 		var apply = function (value) {
-			if (value === 'system') { root.removeAttribute('data-theme'); root.setAttribute('data-bs-theme', mq && mq.matches ? 'dark' : 'light'); }
-			else { root.setAttribute('data-theme', value); root.setAttribute('data-bs-theme', value); }
+			if (value === 'system') { root.removeAttribute('data-theme'); root.setAttribute('data-mode', mq && mq.matches ? 'dark' : 'light'); }
+			else { root.setAttribute('data-theme', value); root.setAttribute('data-mode', value); }
 		};
 		var show = function (value) {
 			buttons.forEach(function (b) {
 				var on = b.getAttribute('data-theme-set') === value;
 				b.setAttribute('aria-pressed', on ? 'true' : 'false');
-				b.classList.toggle('active', on);
 			});
 		};
 		show(current());
@@ -332,7 +309,7 @@ $gp_view_html = ob_get_clean();
 	document.addEventListener('click', function (e) {
 		if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || !e.target.closest) { return; }
 		var tr = e.target.closest('.g-t tr[data-row]:not([data-src])');
-		if (!tr || e.target.closest('a, button, input, select, textarea, label, summary, details, .dropdown-menu') || (window.getSelection && String(window.getSelection()))) { return; }
+		if (!tr || e.target.closest('a, button, input, select, textarea, label, summary, details, .gp-rowmenu-list') || (window.getSelection && String(window.getSelection()))) { return; }
 		var a = tr.querySelector('a.g-rb');
 		if (a) { window.location.href = a.href; }
 	});
@@ -368,17 +345,17 @@ $gp_view_html = ob_get_clean();
 		var menus = Array.prototype.slice.call(document.querySelectorAll('[data-row-menu]'));
 		if (!menus.length) { return; }
 		var head = document.querySelector('header.g-top');
-		var parts = function (d) { return { s: d.querySelector(':scope > summary'), m: d.querySelector(':scope > .dropdown-menu') }; };
+		var parts = function (d) { return { s: d.querySelector(':scope > summary'), m: d.querySelector(':scope > .gp-rowmenu-list') }; };
 		var place = function (d) {
 			var p = parts(d);
 			if (!p.s || !p.m) { return; }
 			if (!d.open) { ['position', 'top', 'left', 'right', 'margin'].forEach(function (k) { p.m.style.removeProperty(k); }); return; }
-			// The <details> box, not the button: it is the button's box at rest. A Metis button lifts 1 px on hover (a transform with a
+			// The <details> box, not the button: it is the button's box at rest. A button that lifts 1 px on hover (a transform with a
 			// 0.2 s transition), so the button's own rectangle moves while the menu opens under the pointer.
 			var b = d.getBoundingClientRect();
 			var vw = document.documentElement.clientWidth, vh = window.innerHeight || document.documentElement.clientHeight;
 			var top0 = head ? Math.max(0, head.getBoundingClientRect().bottom) : 0;
-			var box = d.closest('.table-responsive, .gp-table-wrap'), bb = box ? box.getBoundingClientRect() : null;
+			var box = d.closest('.gp-table-wrap'), bb = box ? box.getBoundingClientRect() : null;
 			if (b.bottom <= top0 || b.top >= vh || (bb && (b.right <= bb.left || b.left >= bb.right))) { d.removeAttribute('open'); return; }
 			p.m.style.position = 'fixed'; p.m.style.margin = '0'; p.m.style.right = 'auto';
 			var w = p.m.offsetWidth, h = p.m.offsetHeight;
@@ -390,7 +367,7 @@ $gp_view_html = ob_get_clean();
 			p.m.style.top = Math.round(top) + 'px';
 		};
 		var entries = function (d) {
-			return Array.prototype.filter.call(d.querySelectorAll(':scope > .dropdown-menu .dropdown-item'), function (e) { return !e.disabled && e.getClientRects().length > 0; });
+			return Array.prototype.filter.call(d.querySelectorAll(':scope > .gp-rowmenu-list .gp-menu-item'), function (e) { return !e.disabled && e.getClientRects().length > 0; });
 		};
 		menus.forEach(function (d) {
 			d.addEventListener('toggle', function () { place(d); });
@@ -442,13 +419,40 @@ $gp_view_html = ob_get_clean();
 			img.src = 'index.php?' + q.join('&');
 		});
 	})();
-	// Delegated (2026.11.54): a form that arrives later (a Request log Details panel) asks the same way.
-	document.addEventListener('submit', function (event) {
-		var form = event.target;
-		if (form && form.hasAttribute && form.hasAttribute('data-confirm') && !window.confirm(form.getAttribute('data-confirm'))) {
-			event.preventDefault();
-		}
-	});
+	// A form with data-confirm is asked about in the panel's own dialog (2026.12.24): its title names the action and the item (the
+	// button's label), its text the effect. Esc and Cancel close it and nothing is sent. Delegated, so a form that arrives later asks too.
+	(function () {
+		var dlg = document.getElementById('g-confirm');
+		if (!dlg || typeof dlg.showModal !== 'function') { return; }
+		document.documentElement.classList.add('gp-dlg');
+		Array.prototype.forEach.call(document.querySelectorAll('details.g-sure'), function (d) { d.open = true; });
+		var yes = dlg.querySelector('[data-yes]'), title = document.getElementById('g-confirm-t'), text = document.getElementById('g-confirm-m');
+		var form = null, button = null;
+		document.addEventListener('submit', function (e) {          // this listener comes before the one that locks a sending form
+			var f = e.target;
+			if (!f || !f.hasAttribute || !f.hasAttribute('data-confirm') || f.gpSure) { return; }
+			if (e.submitter && e.submitter.hasAttribute('data-no-confirm')) { return; }          // a second, harmless button of the same form
+			e.preventDefault();
+			form = f;
+			button = e.submitter || null;
+			var label = button ? (button.getAttribute('aria-label') || button.textContent).trim() : '';
+			title.textContent = button && button.getAttribute('data-title') ? button.getAttribute('data-title') : label || dlg.getAttribute('data-title');
+			text.textContent = f.getAttribute('data-confirm');
+			yes.textContent = button ? button.textContent.trim() : dlg.getAttribute('data-title');
+			yes.classList.toggle('g-danger', !!button && /danger/.test(button.className));
+			dlg.showModal();
+		});
+		dlg.querySelector('[data-no]').addEventListener('click', function () { dlg.close(); });
+		dlg.addEventListener('click', function (e) { if (e.target === dlg) { dlg.close(); } });
+		yes.addEventListener('click', function () {
+			var f = form, b = button;
+			dlg.close();
+			if (!f) { return; }
+			f.gpSure = true;
+			if (f.requestSubmit) { f.requestSubmit(b || undefined); } else { HTMLFormElement.prototype.submit.call(f); }
+			f.gpSure = false;
+		});
+	})();
 	// One form behaviour everywhere (2026.11.51, Round 8 P2). Every POST form in the page body:
 	//  - locks while it is being sent (ui-audit F-13): the pressed button is disabled and a second press is ignored. A form a confirm
 	//    dialog stopped is not locked. Back / forward from the cache unlocks it.
@@ -613,7 +617,6 @@ $gp_view_html = ob_get_clean();
 				var on = t.getAttribute('data-tab') === id;
 				t.setAttribute('aria-selected', on ? 'true' : 'false');
 				t.setAttribute('tabindex', on ? '0' : '-1');
-				t.classList.toggle('active', on);                  // Bootstrap's nav-link look follows the selection
 				if (on && focus) { t.focus(); }
 			});
 			panels.forEach(function (p) {
@@ -659,27 +662,6 @@ $gp_view_html = ob_get_clean();
 		});
 		window.addEventListener('hashchange', function () { var id = fromHash(); if (id) { select(id, false, false); reveal(); } });
 	});
-	// "Never-check list" is a shortcut to Settings > Never-check list and honeypot (#set-paths): while that section is open it is the
-	// highlighted tab under Settings, not Settings itself (ui-audit NAV-1). The route stays settings.
-	(function () {
-		var items = function (key) {
-			return Array.prototype.filter.call(document.querySelectorAll('[data-shell="subtabs"] a'), function (a) { return a.getAttribute('data-nav') === key; });
-		};
-		var ex = items('exempt'), st = items('settings');
-		if (!ex.length || !document.querySelector('[data-tabs=set]')) { return; }
-		var mark = function (list, on) {
-			list.forEach(function (a) {
-				if (on) { a.setAttribute('aria-current', 'page'); } else { a.removeAttribute('aria-current'); }
-			});
-		};
-		var sync = function () {
-			var t = document.querySelector('[data-tabs=set] > .gp-tablist > [aria-selected=true]');
-			var on = !!t && t.getAttribute('data-tab') === 'paths';
-			mark(ex, on); mark(st, !on);
-		};
-		sync();
-		document.addEventListener('gp-tabchange', sync);
-	})();
 	// Help tooltips: hover and keyboard focus work in CSS alone. A tap toggles the
 	// bubble, Esc or a tap anywhere else closes it, and the bubble is nudged back
 	// inside the screen when it would be cut off at an edge.
@@ -813,29 +795,6 @@ $gp_view_html = ob_get_clean();
 			closeAll(own);                                   // every list except the one that was clicked in
 		});
 	})();
-	// The filter bar (form[data-fbar], panel/filters.php gp_fbar_html): on a phone the fields open in a full-screen drawer from the
-	// "Filters (N)" button, with Apply and Clear pinned to its foot; Esc, Close or Apply closes it. Wider screens never see the button
-	// (CSS), and without JavaScript the fields simply stay in the page.
-	document.querySelectorAll('form[data-fbar]').forEach(function (form) {
-		var sheet = form.querySelector('[data-fbar-sheet]'), open = form.querySelector('[data-fbar-open]'), close = form.querySelector('[data-fbar-close]');
-		if (!sheet || !open || !close) { return; }
-		form.classList.add('gp-fbar-js');
-		open.hidden = false;
-		var isOpen = function () { return sheet.classList.contains('is-open'); };
-		var set = function (on, refocus) {
-			sheet.classList.toggle('is-open', on);
-			open.setAttribute('aria-expanded', on ? 'true' : 'false');
-			document.documentElement.classList.toggle('gp-fbar-locked', on);
-			if (on) { sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-modal', 'true'); close.focus(); }
-			else { sheet.setAttribute('role', 'group'); sheet.removeAttribute('aria-modal'); if (refocus) { open.focus(); } }
-		};
-		open.addEventListener('click', function () { set(true); });
-		close.addEventListener('click', function () { set(false, true); });
-		sheet.addEventListener('keydown', function (e) { if (e.key === 'Escape' && isOpen() && !e.defaultPrevented) { e.preventDefault(); set(false, true); } });
-		form.addEventListener('submit', function () { if (isOpen()) { set(false, false); } });
-		var mq = window.matchMedia ? window.matchMedia('(max-width: 639px)') : null;
-		if (mq && mq.addEventListener) { mq.addEventListener('change', function (e) { if (!e.matches && isOpen()) { set(false, false); } }); }
-	});
 	// Saved filters (data-sf-form): the filter saved is the one in the address bar at the moment of the click (Live traffic changes
 	// it without reloading the page); the server keeps only that page's filter keys.
 	document.querySelectorAll('form[data-sf-form]').forEach(function (form) {
@@ -874,6 +833,100 @@ $gp_view_html = ob_get_clean();
 		input.addEventListener('input', sync);
 		sync();
 	});
+	// Settings, progressive: search across every section, "Changed only", what a change does, and the list of changes by the Save button.
+	// Without it every section is on the page, the search and the filter are links that the server answers, and nothing is hidden from a save.
+	(function () {
+		'use strict';
+		var form = document.querySelector('form.g-settings'), box = document.querySelector('[data-tabs=set]');
+		if (!form || !box) { return; }
+		var rows = Array.prototype.slice.call(form.querySelectorAll('[data-set-row]'));
+		var panels = Array.prototype.slice.call(box.querySelectorAll(':scope > [role=tabpanel]'));
+		var find = document.querySelector('[data-set-find]'), chip = document.querySelector('[data-set-changed]'), none = document.querySelector('[data-set-none]');
+		var onlyChanged = chip && chip.getAttribute('aria-pressed') === 'true';
+		var filtered = false;
+		var filter = function () {
+			var q = (find.value || '').trim().toLowerCase(), on = q !== '' || onlyChanged, any = 0;
+			box.classList.toggle('g-searching', on);
+			rows.forEach(function (r) {
+				var hit = !on || ((!onlyChanged || r.hasAttribute('data-changed')) && (q === '' || r.getAttribute('data-q').indexOf(q) !== -1));
+				r.hidden = !hit;
+			});
+			var sel = box.querySelector(':scope > .gp-tablist > [aria-selected=true]');
+			panels.forEach(function (p) {
+				var n = p.querySelectorAll('[data-set-row]:not([hidden])').length;
+				p.classList.toggle('g-nomatch', on && !n);
+				// A search shows every section with a match; clearing it goes back to the chosen section.
+				if (on) { p.removeAttribute('hidden'); } else if (filtered && sel && p.getAttribute('data-panel') !== sel.getAttribute('data-tab')) { p.setAttribute('hidden', ''); }
+				any += n;
+			});
+			filtered = on;
+			if (none) { none.hidden = !(on && !any); }
+		};
+		find.addEventListener('input', filter);
+		find.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); } if (e.key === 'Escape') { find.value = ''; filter(); } });
+		if (chip) {
+			chip.addEventListener('click', function (e) {
+				e.preventDefault();
+				onlyChanged = !onlyChanged;
+				chip.setAttribute('aria-pressed', onlyChanged ? 'true' : 'false');
+				chip.classList.toggle('g-on', onlyChanged);
+				filter();
+			});
+		}
+		var leave = function () { if (find.value !== '' || onlyChanged) { find.value = ''; onlyChanged = false; if (chip) { chip.setAttribute('aria-pressed', 'false'); chip.classList.remove('g-on'); } filter(); } };
+		box.querySelectorAll(':scope > .gp-tablist > [role=tab]').forEach(function (t) { t.addEventListener('click', leave); });
+		var pick = box.querySelector(':scope > [data-tabselect]');       // the phone's section picker
+		if (pick) { pick.addEventListener('change', leave); }
+		if (find.value !== '' || onlyChanged) { filter(); }        // the tab script above has shown one section
+
+		// The effect of a change, under its row, and the list of changes by the Save button.
+		var words = JSON.parse(form.getAttribute('data-set-words'));
+		var norm = function (s) { return s.replace(/\r\n/g, '\n').trim(); };
+		var current = function (r) {
+			var c = r.querySelector('input[role=switch], input.g-inp, select.g-inp, textarea.g-inp');
+			if (!c) { return null; }
+			return c.type === 'checkbox' ? (c.checked ? '1' : '0') : c.value;
+		};
+		var shown = function (r, v) {
+			var c = r.querySelector('input[role=switch]');
+			if (c) { return v === '1' ? words.on : words.off; }
+			var s = r.querySelector('select.g-inp');
+			if (s) { var o = Array.prototype.filter.call(s.options, function (x) { return x.value === v; })[0]; return o ? o.text : v; }
+			v = norm(v).replace(/\n/g, ', ');
+			if (v === '') { return words.empty; }
+			return v.length > 40 ? v.slice(0, 39) + '…' : v;
+		};
+		var dirty = document.querySelector('[data-dirty]');
+		var review = function () {
+			var list = [];
+			rows.forEach(function (r) {
+				var o = r.querySelector('input[type=hidden][name^="orig["]'), v = current(r), fx = r.querySelector('[data-effect]');
+				if (!o || v === null) { return; }
+				var diff = norm(v) !== norm(o.value);
+				if (fx) {
+					fx.hidden = !diff;
+					if (diff) {
+						var tip = r.querySelector('.gp-tip-box'), help = tip && tip.firstChild ? tip.firstChild.textContent : '', risk = help.indexOf('Risk:');
+						// A switch says what turning it this way does. Anything else has no sentence per direction, so its risk is marked as general.
+						var more = r.querySelector('input[role=switch]') ? (r.getAttribute(v === '1' ? 'data-on' : 'data-off') || '')
+							: (risk >= 0 ? words.risk.replace('%s', help.slice(risk + 5).trim()) : '');
+						fx.textContent = words.change.replace('%1$s', shown(r, o.value)).replace('%2$s', shown(r, v)) + (more ? ' ' + more : '');
+					}
+				}
+				if (diff) { list.push([r.querySelector('.gp-set-label').textContent, shown(r, o.value), shown(r, v)]); }
+			});
+			if (!dirty) { return; }
+			dirty.hidden = !list.length;
+			dirty.querySelector('[data-dirty-n]').textContent = list.length === 1 ? words.one : words.many.replace('%s', String(list.length));
+			var ul = dirty.querySelector('[data-dirty-list]');
+			ul.textContent = '';
+			list.slice(0, 4).forEach(function (x) { var li = document.createElement('li'); li.textContent = x[0] + ': ' + x[1] + ' → ' + x[2]; ul.appendChild(li); });
+			if (list.length > 4) { var li = document.createElement('li'); li.textContent = words.more.replace('%s', String(list.length - 4)); ul.appendChild(li); }
+		};
+		form.addEventListener('input', review);
+		form.addEventListener('change', review);
+		review();
+	})();
 })();
 </script>
 </body>

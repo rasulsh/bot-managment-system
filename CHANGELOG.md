@@ -4,6 +4,34 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.24
+
+**The redesign is complete, and the slow numbers are computed in the background.** Panel only: nothing under `guard/` changed; no route,
+POST field, config key or cron name changed.
+
+**Faster pages.** What is ready to switch on and the network groups took about 5 seconds to work out on a busy site (10 when four
+people opened pages at once) and ran inside Overview, Cases, Rules, the full numbers view and Export. The search index job
+(`logindex-cron.sh`, already in your crontab) now computes them at most every 10 minutes, one at a time. Pages only read the result, say
+how old it is when it is old, and say "not known yet" until the job has run once.
+
+**Fixes.**
+- "To find out, switch the browser check on for a while" appears only when the check was not shown to the rule's visitors, or to too few.
+- Switching an IP list On / Test / Off now offers *Undo*, as rules do.
+- What-if: *Run on all days* no longer asks "Apply?", and *Apply* says what it changes.
+- *Remove this list* on an alert asks first and names the list. From *Cases* it removed the list at once; on the full numbers view it
+  did so without JavaScript.
+
+**New look** for Learning (bot models, what-if, your labels), Settings and the config file page, Users, My account, sign-in, the demo
+view, the full numbers view and the 403, 404 and error pages. Settings has a search box, shows what differs from the default and says
+what a change does before you save; the two settings for product and category page addresses are now there too. The top bar's search
+finds a setting. On a phone, record tables are stacked and keep their sorting.
+
+**One confirmation dialog** replaces the browser's own boxes. It names the item and what happens to it and works with the keyboard;
+without JavaScript the same sentence is shown before the real button.
+
+**Removed:** the old stylesheets (Metis, Bootstrap, Bootstrap Icons, Inter, `app.css`). The panel serves one stylesheet,
+`assets/panel.css`. See [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md) if your web server config names the old files.
+
 ## 2026.12.23
 
 **"Ready to switch on" no longer recommends blocking real customers, and the rest of the daily pages have the new look.** Panel only:
