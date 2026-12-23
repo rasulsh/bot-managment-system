@@ -103,7 +103,7 @@ $n_filters = count($chips);
 			<a href="<?= gp_e($seg_url($k)) ?>"<?= $actsel === $k && ($k !== '' || !isset($f['act'])) ? ' aria-current="true"' : '' ?>><?= gp_e(gp_t($lbl)) ?></a>
 			<?php endforeach; ?>
 		</div>
-		<form class="g-find" method="get" action="index.php" role="search">
+		<form class="g-find" method="get" action="index.php" role="search" aria-label="<?= gp_e(gp_t('tr_find_ph')) ?>">
 			<?php // The search keeps the filters in use, in one field of its own (the filter form's fields keep their names to themselves).
 			$with = array_filter($_GET, function ($v, $k) { return is_string($v) && $v !== '' && !in_array($k, array('r', 'find', 'with', 'frag', 'pos', 'dir', 'first', 'cursor', 't', 'view', 'ix', 'raw'), true); }, ARRAY_FILTER_USE_BOTH); ?>
 			<?php if ($with): ?><input type="hidden" name="with" value="<?= gp_e(http_build_query($with)) ?>"><?php endif; ?>
@@ -278,7 +278,7 @@ $n_filters = count($chips);
 </section>
 
 <div class="g-scrim" data-tr="scrim" hidden></div>
-<aside class="g-dw" id="g-dw" role="dialog" aria-modal="true" aria-labelledby="g-dw-title" data-logs="detail" data-l-loading="<?= gp_e(gp_t('logs_detail_loading')) ?>" data-l-error="<?= gp_e(gp_t('logs_detail_error')) ?>" hidden></aside>
+<div class="g-dw" id="g-dw" role="dialog" aria-modal="true" aria-labelledby="g-dw-title" data-logs="detail" data-l-loading="<?= gp_e(gp_t('logs_detail_loading')) ?>" data-l-error="<?= gp_e(gp_t('logs_detail_error')) ?>" hidden></div>
 
 <script>
 // Traffic: the request panel beside the list, the filters button, and (on the index) Apply / Load more without a page load.

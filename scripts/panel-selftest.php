@@ -3591,7 +3591,7 @@ foreach ($rsw[1] as $f) {
 t_ok('IP lists rows: the state switch posts csrf, id, do=set and mode (On, Test) or enabled=0 (Off, after the hidden enabled=1 so it wins)', $rsw_ok);
 t_ok('IP lists rows: the menu has Edit, Entries and Export as links (same URLs), then Delete last: its own form (csrf, id, do=delete) with the same confirmation, red, every entry named "<action>: <list>"',
 	substr_count($rmt, '<a class="gp-menu-item" href="index.php?r=iplists&amp;edit=') === $rmn && substr_count($rmt, '#ipl-editor" aria-label="Edit: ') === $rmn
-	&& substr_count($rmt, '<a class="gp-menu-item" href="index.php?r=iplists&amp;export=') === $rmn && substr_count($rmt, '#ipl-entries" aria-label="Entries: ') === 2 * $rmn
+	&& substr_count($rmt, '<a class="gp-menu-item" href="index.php?r=iplists&amp;export=') === $rmn && preg_match_all('~#ipl-entries" aria-label="(?:[0-9,]+ · )?Entries: ~', $rmt) === 2 * $rmn
 	&& substr_count($rmt, '<form method="post" action="index.php?r=iplists" data-confirm="' . gp_e(explode('%s', gp_t('ipl_delete_confirm'))[0])) === $rmn
 	&& substr_count($rmt, '<button class="gp-menu-item gp-rowmenu-danger" type="submit" name="do" value="delete" aria-label="Delete: ') === $rmn
 	&& strpos($rmt, 'aria-label="Delete: ' . $rme . '"') !== false
@@ -7587,7 +7587,7 @@ $p4lh = t_traffic_html(array('filter' => array('date' => '20200102'), 'rows' => 
 	'dates' => array('20200102'), 'role' => 'operator'));
 t_ok('PF-2 Traffic: no request panel is sent with the list (no section, no field): one empty, hidden dialog the script fills',
 	strpos($p4lh, 'data-logs="all-fields"') === false && strpos($p4lh, 'class="g-kv"') === false && substr_count($p4lh, 'data-logs="detail"') === 1
-	&& preg_match('~<aside class="g-dw" id="g-dw" role="dialog" aria-modal="true" aria-labelledby="g-dw-title" data-logs="detail"[^>]* hidden></aside>~', $p4lh) === 1);
+	&& preg_match('~<div class="g-dw" id="g-dw" role="dialog" aria-modal="true" aria-labelledby="g-dw-title" data-logs="detail"[^>]* hidden></div>~', $p4lh) === 1);
 t_ok('TB-4 Traffic: each table row has one link that works without JavaScript (data-src of the row asks for frag=1), with the time, method and path for a screen reader',
 	substr_count($p4lh, '<tr data-row data-src=') === 2 && substr_count($p4lh, '<a class="g-rb g-ltr"') === 2 && strpos($p4lh, 'row=0&amp;rid=r-one') !== false && strpos($p4lh, 'row=99&amp;rid=r-two&amp;frag=1') !== false
 	&& strpos($p4lh, '<span class="sr-only">, ' . date('H:i:s', 1577934000) . ' GET /a</span>') !== false && strpos($p4lh, 'data-toggle') === false);
@@ -7788,7 +7788,7 @@ $p5h1 = array('state' => 'failing', 'required' => true, 'interval' => 3600, 'las
 	'last_exit' => 1, 'skew' => false, 'warnings' => array(), 'notes' => array(), 'result' => null, 'last_error' => '', 'first_line' => '', 'seen' => false);
 list($p5jd, $p5jde) = $p2v('jobs', array_merge($p5jv, array('detail' => 'nightly', 'health' => array('nightly' => $p5h1))));
 t_ok('UX-7 / NAV-5: a task\'s detail is a side panel over the job list: its title names the task, with a way back that works without JavaScript',
-	!$p5jde && preg_match('~<aside[^>]*id="job-detail"~', $p5jd) === 1 && preg_match('~<h2[^>]*><bdi>Nightly learning</bdi></h2>~', $p5jd) === 1
+	!$p5jde && preg_match('~<div[^>]*id="job-detail"~', $p5jd) === 1 && preg_match('~<h2[^>]*><bdi>Nightly learning</bdi></h2>~', $p5jd) === 1
 	&& strpos($p5jd, 'href="index.php?r=jobs"') !== false && strpos($p5jd, 'data-job-back') !== false);
 
 // Config file (NAV-9, UX-5, RA-4).
@@ -8499,11 +8499,16 @@ t_ok('row menu CSS (source and built): the list opens under the "…" button, De
 		$models = gp_model_status(); $clf_labels = null; $confirm_clf = false;
 		ob_start(); require __DIR__ . '/../panel/views/models.php'; $h = ob_get_clean();
 		restore_error_handler();
-		$box = '<div class="gp-table-wrap gp-clf-metrics-wrap" tabindex="0" role="region" aria-label="' . gp_e(gp_t('mdl_metrics_region')) . '" data-clf-metrics-scroll><table class="gp-table gp-clf-metrics g-t" data-clf-confusion="1">';
-		$gbox = '<div class="gp-table-wrap" tabindex="0" role="region" aria-label="' . gp_e(gp_t('mdl_gates_region')) . '" data-clf-gates-scroll><table class="gp-table gp-clf-gates g-t" data-clf-gates="1">';
+		// One box per slot: each region is named with its slot, so no two regions on the page carry the same name.
+		$boxes = $gboxes = array();
+		foreach (array(gp_t('mdl_live'), gp_t('mdl_candidate')) as $slot) {
+			$boxes[] = '<div class="gp-table-wrap gp-clf-metrics-wrap" tabindex="0" role="region" aria-label="' . gp_e(gp_t('mdl_metrics_region') . ': ' . $slot) . '" data-clf-metrics-scroll><table class="gp-table gp-clf-metrics g-t" data-clf-confusion="1">';
+			$gboxes[] = '<div class="gp-table-wrap" tabindex="0" role="region" aria-label="' . gp_e(gp_t('mdl_gates_region') . ': ' . $slot) . '" data-clf-gates-scroll><table class="gp-table gp-clf-gates g-t" data-clf-gates="1">';
+		}
+		$count = function ($list, $after = '') use (&$h) { return array_map(function ($b) use (&$h, $after) { return substr_count($h, $b . $after); }, $list); };
 		t_ok('Models page, Bot model card: the metrics table and the gate table each sit in a named, focusable scroll region (both models), the metrics rows are named by gp-clf-metrics-name cells, '
 			. 'the two columns are g-mslots; no PHP warning',
-			!$errs && substr_count($h, $box) === 2 && substr_count($h, $gbox) === 2 && substr_count($h, '<td class="gp-clf-metrics-name">' . gp_e(gp_t('mdl_full_model')) . '</td>') === 2
+			!$errs && $count($boxes) === array(1, 1) && $count($gboxes) === array(1, 1) && substr_count($h, '<td class="gp-clf-metrics-name">' . gp_e(gp_t('mdl_full_model')) . '</td>') === 2
 			&& substr_count($h, '<td class="gp-clf-metrics-name">' . gp_e(gp_t('mdl_behaviour_only')) . '</td>') === 2 && substr_count($h, '</tbody></table></div>') >= 4
 			&& strpos($h, '<div class="gp-model-slots g-mslots">') !== false, implode(' | ', $errs));
 		// The human false-positive rate is no column of the metrics table any more: one line per row under it, "<row>: <n> of <m> human
@@ -8513,10 +8518,10 @@ t_ok('row menu CSS (source and built): the list opens under the "…" button, De
 		$fl1 = '<ul class="gp-clf-fpr" aria-label="' . gp_e(gp_t('mdl_human_fpr')) . '" data-clf-fpr-lines><li data-clf-fpr="test" data-fpr-meaningless="1">' . gp_e(gp_t('mdl_full_model') . ': ' . $fpr)
 			. ' <span class="gp-tip"><button type="button" class="gp-tip-btn"';
 		$fl2 = '<li data-clf-fpr="behaviour_only" data-fpr-meaningless="1">' . gp_e(gp_t('mdl_behaviour_only') . ': ' . $fpr) . '</li></ul>';
-		$thead = '<thead><tr><th></th><th>' . gp_e(gp_t('mdl_precision')) . '</th><th>' . gp_e(gp_t('mdl_recall')) . '</th><th>tn / fp / fn / tp</th></tr></thead>';
+		$thead = '<thead><tr><th><span class="sr-only">' . gp_e(gp_t('mdl_metrics_set')) . '</span></th><th>' . gp_e(gp_t('mdl_precision')) . '</th><th>' . gp_e(gp_t('mdl_recall')) . '</th><th>tn / fp / fn / tp</th></tr></thead>';
 		t_ok('Models page, Bot model card: the metrics table has four columns (no human false-positive column); under it one line per row, "Full model: 0 of 2 human identities, at most 77.6 % (too few …)", '
 			. 'in a list named "Human false positives (95 % upper bound)", the "?" help next to the first line only',
-			substr_count($h, $box . $thead) === 2 && substr_count($h, $fl1) === 2 && substr_count($h, $fl2) === 2 && substr_count($h, 'data-clf-fpr-lines') === 2
+			$count($boxes, $thead) === array(1, 1) && substr_count($h, $fl1) === 2 && substr_count($h, $fl2) === 2 && substr_count($h, 'data-clf-fpr-lines') === 2
 			&& strpos($h, '<th>' . gp_e(gp_t('mdl_human_fpr'))) === false && substr_count($h, '</tbody></table></div>' . $fl1) === 2, $h === '' ? 'no page' : '');
 	} finally {
 		if ($snap_backup === null) { @unlink($snap_path); } else { file_put_contents($snap_path, $snap_backup); }

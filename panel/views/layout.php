@@ -97,7 +97,7 @@ $gp_view_html = ob_get_clean();
 		<header class="g-top">
 			<button class="g-ib" type="button" data-gp-sidebar-toggle aria-controls="gp-sidebar" aria-expanded="false" aria-label="<?= gp_e(gp_t('nav_menu')) ?>" hidden><?= gp_icon('menu') ?></button>
 			<?php if ($gp_can_logs): ?>
-			<form class="g-srch" method="get" action="index.php" role="search">
+			<form class="g-srch" method="get" action="index.php" role="search" aria-label="<?= gp_e(gp_t('find_ph')) ?>">
 				<input type="hidden" name="r" value="logs">
 				<?= gp_icon('search') ?>
 				<input class="g-inp" type="search" name="find" maxlength="200" placeholder="<?= gp_e(gp_t('find_ph')) ?>" aria-label="<?= gp_e(gp_t('find_ph')) ?>" autocomplete="off" data-shell="find" value="<?= gp_e(is_string($_GET['find'] ?? null) ? substr($_GET['find'], 0, 200) : '') ?>">
@@ -113,7 +113,7 @@ $gp_view_html = ob_get_clean();
 				<a class="g-ib g-hp" href="index.php?r=dashboard&amp;view=cases" aria-label="<?= gp_e(sprintf(gp_t('bell_label'), gp_num($gp_cases_n))) ?>" title="<?= gp_e(gp_t('nav_cases')) ?>"><?= gp_icon('bell') ?><?php if ($gp_cases_n > 0): ?><u></u><?php endif; ?></a>
 				<?php endif; ?>
 				<details class="g-drop gp-usermenu" data-gp-dropdown>
-					<summary class="g-usr gp-user" aria-label="<?= gp_e($user . ' (' . gp_users_role_label($role ?? '') . ')') ?>"><span class="g-av" aria-hidden="true"><?= gp_e(strtoupper(substr((string)$user, 0, 1))) ?></span><span class="g-uname gp-user-name"><?= gp_e($user) ?></span></summary>
+					<summary class="g-usr gp-user" aria-label="<?= gp_e($user . ' (' . gp_users_role_label($role ?? '') . ')') ?>"><span class="g-av" aria-hidden="true" data-letter="<?= gp_e(strtoupper(substr((string)$user, 0, 1))) ?>"></span><span class="g-uname gp-user-name"><?= gp_e($user) ?></span></summary>
 					<div class="g-menu">
 						<div class="g-menu-head"><b class="gp-user-name"><?= gp_e($user) ?></b><span class="gp-user-role"><?= gp_e(gp_users_role_label($role ?? '')) ?></span></div>
 						<?php if (gp_acl_allows($role ?? '', 'account', 'GET')): ?>
@@ -291,6 +291,15 @@ $gp_view_html = ob_get_clean();
 		});
 		back.addEventListener('click', function () { set(false, true); });
 		document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && isOpen()) { e.preventDefault(); set(false, true); } });
+		// The open menu is a dialog: Tab stays in it.
+		document.addEventListener('keydown', function (e) {
+			if (e.key !== 'Tab' || !isOpen()) { return; }
+			var list = Array.prototype.filter.call(side.querySelectorAll('a[href], button, input:not([type=hidden]), summary'), function (x) { return !x.disabled && x.getClientRects().length > 0; });
+			if (!list.length) { return; }
+			var first = list[0], last = list[list.length - 1], a = document.activeElement;
+			if (e.shiftKey && (a === first || !side.contains(a))) { e.preventDefault(); last.focus(); }
+			else if (!e.shiftKey && (a === last || !side.contains(a))) { e.preventDefault(); first.focus(); }
+		});
 		side.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('a') && isOpen()) { set(false, false); } });
 		if (mq && mq.addEventListener) {
 			mq.addEventListener('change', function (e) {
@@ -588,21 +597,66 @@ $gp_view_html = ob_get_clean();
 		e.stopPropagation();
 		t.setAttribute('aria-expanded', t.getAttribute('aria-expanded') === 'true' ? 'false' : 'true');
 	}, true);
-	// The side panel of a converted page (gp_drawer_begin): the page behind it does not scroll; Escape closes it (the same link as the
-	// close button), but never over typed work: not while a tooltip or a list is open, not once a field was changed, not on a page that
-	// shows a form that was sent and not saved.
+	// The side panel of a converted page (gp_drawer_begin, and the rule editor): the page behind it does not scroll, focus moves into
+	// it and Tab stays in it. Closing it goes back to the list as it was left: its filters, its scroll position, focus on what opened
+	// it. Escape closes it (the same link as the close button; the rule editor has its own), but never over typed work: not while a
+	// tooltip or a list is open, not once a field was changed, not on a page that shows a form that was sent and not saved.
 	(function () {
-		var ed = document.querySelector('[data-drawer]'); if (!ed) { return; }
-		var dirty = document.body.hasAttribute('data-posted');
-		var mark = function () { dirty = true; };
-		ed.addEventListener('input', mark); ed.addEventListener('change', mark);
-		document.addEventListener('keydown', function (e) {          // capture: before the tooltip's own handler closes it
-			if (e.key !== 'Escape' || dirty || document.querySelector('dialog[open], .gp-tip.gp-open') || (e.target.closest && e.target.closest('.gp-tip, select, [data-gp-ms], [data-gp-dropdown]'))) { return; }
-			var c = ed.querySelector('[data-close]'); if (c) { location.href = c.getAttribute('href'); }
-		}, true);
+		var ed = document.querySelector('[data-drawer], #rule-editor'), route = new URLSearchParams(location.search).get('r') || '', KEY = 'gp_drawer';
+		var opens = function (s) { var p = new URLSearchParams(s); return ['edit', 'list', 'job', 'feed', 'new'].some(function (k) { return p.has(k); }); };
+		var put = function (v) { try { if (v === null) { sessionStorage.removeItem(KEY); } else { sessionStorage.setItem(KEY, JSON.stringify(v)); } } catch (x) {} };
+		var from = null; try { from = JSON.parse(sessionStorage.getItem(KEY)); } catch (x) {}
+		if (from && from.r !== route) { from = null; put(null); }
+		if (!ed) {
+			if (from && from.closing && from.back === location.search) {
+				put(null);
+				window.addEventListener('load', function () { setTimeout(function () {
+					window.scrollTo(0, from.y);
+					Array.prototype.some.call(document.querySelectorAll('a[href]'), function (a) {
+						if (a.search !== from.to || a.offsetParent === null) { return false; }
+						a.focus({ preventScroll: true }); return true;
+					});
+				}, 0); });
+			}
+			document.addEventListener('click', function (e) {
+				if (!e.target.closest) { return; }
+				var a = e.target.closest('a[href]');
+				if (!a) { var tr = e.target.closest('tr[data-row]'); a = tr && tr.querySelector('a.g-rb'); }
+				if (a && a.search && new URLSearchParams(a.search).get('r') === route && opens(a.search)) { put({ r: route, back: location.search, y: window.scrollY, to: a.search }); }
+			}, true);
+			return;
+		}
+		Array.prototype.forEach.call(document.querySelectorAll('[data-close], .g-rshade'), function (c) {
+			if (from && from.back && !opens(from.back)) {
+				var h = c.getAttribute('href'), at = h.indexOf('#');
+				c.setAttribute('href', 'index.php' + from.back + (at >= 0 ? h.slice(at) : ''));
+			}
+			c.addEventListener('click', function () { if (from) { from.closing = true; put(from); } });
+		});
+		if (ed.hasAttribute('data-drawer')) {
+			var dirty = document.body.hasAttribute('data-posted');
+			var mark = function () { dirty = true; };
+			ed.addEventListener('input', mark); ed.addEventListener('change', mark);
+			document.addEventListener('keydown', function (e) {          // capture: before the tooltip's own handler closes it
+				if (e.key !== 'Escape' || dirty || document.querySelector('dialog[open], .gp-tip.gp-open') || (e.target.closest && e.target.closest('.gp-tip, select, [data-gp-ms], [data-gp-dropdown]'))) { return; }
+				var c = ed.querySelector('[data-close]'); if (c) { c.click(); }
+			}, true);
+		}
 		document.documentElement.classList.add('g-dw-open');
-		var f = ed.querySelector('[data-close]');
-		if (f && !ed.querySelector('[data-gp-msg], [data-error-summary]')) { f.focus({ preventScroll: true }); }
+		ed.setAttribute('aria-modal', 'true');
+		window.addEventListener('load', function () { setTimeout(function () {      // after the #fragment, which would take focus away
+			if (ed.contains(document.activeElement) || ed.querySelector('[data-gp-msg], [data-error-summary]')) { return; }
+			var f = ed.querySelector('[data-close]'); if (f) { f.focus({ preventScroll: true }); }
+		}, 0); });
+		document.addEventListener('keydown', function (e) {
+			if (e.key !== 'Tab' || document.querySelector('dialog[open]')) { return; }
+			var list = Array.prototype.filter.call(ed.querySelectorAll('a[href], button, input:not([type=hidden]), select, textarea, summary, [tabindex]:not([tabindex="-1"])'),
+				function (x) { return !x.disabled && x.getClientRects().length > 0 && !x.closest('details:not([open]) > :not(summary)'); });
+			if (!list.length) { return; }
+			var first = list[0], last = list[list.length - 1], a = document.activeElement;
+			if (e.shiftKey && (a === first || !ed.contains(a))) { e.preventDefault(); last.focus(); }
+			else if (!e.shiftKey && (a === last || !ed.contains(a))) { e.preventDefault(); first.focus(); }
+		});
 	})();
 	// Collapsible lists that start open on wide screens and closed on a phone (the dashboard's alert list).
 	document.querySelectorAll('details[data-open-wide]').forEach(function (d) {

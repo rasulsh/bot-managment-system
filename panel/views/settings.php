@@ -240,7 +240,7 @@ ob_start(); ?>
 </div>
 <?php $lead = ob_get_clean(); ?>
 
-<form id="set-find-form" method="get" action="index.php" role="search"><input type="hidden" name="r" value="settings"></form>
+<form id="set-find-form" method="get" action="index.php"><input type="hidden" name="r" value="settings"></form>
 
 <?= gp_overlay_ignored_html(gp_overlay_ignored(), $can_file) ?>
 
@@ -343,7 +343,7 @@ ob_start(); ?>
 					<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 					<input type="hidden" name="action" value="reset">
 					<input type="hidden" name="key" value="<?= gp_e($key) ?>">
-					<?= gp_sure('<button class="' . gp_e($rcls) . '" type="submit" aria-label="' . gp_e(sprintf(gp_t('set_reset_field_label'), $lbl($key))) . '">' . gp_e(gp_t('set_reset')) . '</button>', $rmsg, gp_t('set_reset'), $rcls) ?>
+					<?= gp_sure('<button class="' . gp_e($rcls) . '" type="submit" aria-label="' . gp_e(sprintf(gp_t('set_reset_field_label'), $lbl($key))) . '">' . gp_e(gp_t('set_reset_field')) . '</button>', $rmsg, gp_t('set_reset'), $rcls) ?>
 				</form>
 			</td>
 		</tr>

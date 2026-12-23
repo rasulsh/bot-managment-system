@@ -155,7 +155,7 @@ echo gp_sf_panel_html($user ?? '', $role ?? '', 'live', http_build_query(gp_filt
 </section>
 
 <div class="g-card gp-live-strip" id="live-strip" aria-label="<?= gp_e(gp_t('live_chart_title')) ?>">
-	<div class="gp-live-stats" id="live-stats"></div>
+	<div class="gp-live-stats" id="live-stats" tabindex="0" role="group" aria-label="<?= gp_e(gp_t('live_numbers')) ?>"></div>
 	<details class="gp-live-chartbox" id="live-chartbox"><summary class="g-lnk"><?= gp_e(gp_t('live_chart_show')) ?></summary><div class="gp-live-chart" id="live-chart"></div></details>
 </div>
 
@@ -175,13 +175,13 @@ echo gp_sf_panel_html($user ?? '', $role ?? '', 'live', http_build_query(gp_filt
 	</div>
 </div>
 
-<aside class="gp-drawer" id="live-drawer" role="dialog" aria-modal="false" aria-labelledby="live-drawer-title" hidden>
+<div class="gp-drawer" id="live-drawer" role="dialog" aria-modal="false" aria-labelledby="live-drawer-title" hidden>
 	<div class="gp-drawer-head">
 		<h2 id="live-drawer-title"><?= gp_e(gp_t('live_drawer_title')) ?></h2>
 		<button type="button" class="g-ib" id="live-drawer-close" aria-label="<?= gp_e(gp_t('live_close')) ?>"><?= gp_icon('x') ?></button>
 	</div>
 	<div id="live-drawer-body" class="gp-drawer-body"></div>
-</aside>
+</div>
 
 </div>
 

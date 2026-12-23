@@ -61,7 +61,7 @@ $ovr_can = gp_acl_allows($role ?? 'admin', 'overrides', 'POST');     // a read-o
 		<?php $kind_cls = array('allow' => 'g-ok', 'deny' => 'g-bad', 'challenge' => 'g-warn', 'captcha' => 'g-blu');
 		foreach ($items as $item): $kind = isset($kind_cls[$item['kind']]) ? $item['kind'] : 'deny'; ?>
 		<li class="g-dec" data-decision="<?= gp_e($item['identity']) ?>">
-			<a class="g-dec-h" href="index.php?r=identity&amp;id=<?= gp_u($item['identity']) ?>" aria-label="<?= gp_e(gp_t('id_title') . ': ' . $item['identity']) ?>">
+			<a class="g-dec-h" href="index.php?r=identity&amp;id=<?= gp_u($item['identity']) ?>">
 				<span class="g-bd <?= $kind_cls[$kind] ?>"><?= gp_e(gp_t('ovr_k_' . $kind)) ?></span>
 				<span class="g-dec-who"><b class="gp-mono gp-ltr"><?= gp_e($item['identity']) ?></b>
 					<span class="g-sub"><?= gp_e(gp_override_expires_text($item['ttl'])) ?></span></span>

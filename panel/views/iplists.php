@@ -159,7 +159,7 @@ foreach ($all as $r) { $c = $r['stat']; if ($c && ((int)($c['dropped_n'] ?? 0) >
 				<?php else: ?><span class="g-bd <?= $chip === 'on' ? 'g-ok' : ($chip === 'test' ? 'g-pur' : '') ?>" data-mode-pill="<?= gp_e($r['mode']) ?>"><?= gp_e(gp_t('rules_tab_' . ($chip === 'on' ? 'active' : $chip))) ?></span><?php if ($owned): ?><span class="g-sub"><?= gp_e(gp_t('ipl_from_feed')) ?></span><?php endif; ?><?php endif; ?>
 			</td>
 			<td class="gp-num" data-l="<?= gp_e(gp_t('ipl_c_entries')) ?>">
-				<a class="g-lnk" href="index.php?r=iplists&amp;list=<?= gp_u($r['id']) ?>#ipl-entries" aria-label="<?= gp_e(gp_t('ipl_entries') . ': ' . $r['name']) ?>"><?= $c ? gp_e(gp_num((int)$c['entries'])) : '—' ?></a>
+				<a class="g-lnk" href="index.php?r=iplists&amp;list=<?= gp_u($r['id']) ?>#ipl-entries" aria-label="<?= gp_e(($c ? gp_num((int)$c['entries']) . ' · ' : '') . gp_t('ipl_entries') . ': ' . $r['name']) ?>"><?= $c ? gp_e(gp_num((int)$c['entries'])) : '—' ?></a>
 				<?php if ($c && $c['invalid']): ?><span class="g-bd g-warn"><?= gp_e(gp_num((int)$c['invalid'])) ?> <?= gp_e(gp_t('ipl_invalid_short')) ?></span><?php endif; ?>
 				<?php if ($c): ?><span class="g-sub"><?= gp_e(gp_num((int)$c['addresses'])) ?> <?= gp_e(gp_t((int)$c['addresses'] === 1 ? 'ipl_address_word' : 'ipl_addresses_word')) ?><?= $c['v6'] ? ' + ' . gp_e(gp_num((int)$c['v6'])) . ' IPv6' : '' ?></span><?php endif; ?>
 			</td>

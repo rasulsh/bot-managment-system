@@ -103,7 +103,7 @@ if (isset($php_env) && is_array($php_env)) { $tiles[] = array('#web-php', gp_t('
 				<span class="g-dec-who"><b><?= gp_job_name_html((string)($job['type'] ?? '')) ?></b>
 					<span class="g-sub"><?= gp_e(gp_num_raw(date('m-d H:i:s', (int)($job['requested_at'] ?? 0)))) ?> · <?= gp_e(gp_t('job_requested')) ?>: <bdi><?= gp_e($job['requested_by'] ?? '') ?></bdi><?= isset($job['duration']) ? ' · ' . gp_e(gp_t('job_duration')) . ': ' . gp_num((float)$job['duration'], 1) . 's' : '' ?> · <span class="gp-ltr gp-mono"><?= gp_e($job['id'] ?? '') ?></span></span></span>
 			</div>
-			<?php if (!empty($job['output'])): ?><details class="g-out"><summary><?= gp_e(gp_t('job_result')) ?></summary><pre class="gp-mono gp-ltr gp-pre"><?= gp_e($job['output']) ?></pre></details><?php endif; ?>
+			<?php if (!empty($job['output'])): ?><details class="g-out"><summary><?= gp_e(gp_t('job_result')) ?></summary><pre class="gp-mono gp-ltr gp-pre" tabindex="0"><?= gp_e($job['output']) ?></pre></details><?php endif; ?>
 		</li>
 		<?php endforeach; ?>
 	</ul>
@@ -225,7 +225,7 @@ if (isset($php_env) && is_array($php_env)) { $tiles[] = array('#web-php', gp_t('
 	<?php endif; ?>
 	<?php if ($cron_lines): ?>
 	<p class="gp-help"><?= gp_e(gp_t('cron_add_lines')) ?> <code class="gp-mono">crontab -e</code></p>
-	<pre class="gp-mono gp-ltr gp-pre"><?= gp_e(implode("\n", $cron_lines)) ?></pre>
+	<pre class="gp-mono gp-ltr gp-pre" tabindex="0"><?= gp_e(implode("\n", $cron_lines)) ?></pre>
 	<?php endif; ?>
 			</div>
 	</details>
@@ -275,9 +275,9 @@ if (isset($php_env) && is_array($php_env)) { $tiles[] = array('#web-php', gp_t('
 	<?php if ($perms['secret_readable']): ?><div class="gp-note gp-note-strong" role="alert"><?= gp_e(gp_t('perm_secret')) ?>: <span class="gp-mono"><?= gp_e(implode(', ', $perms['secret_readable'])) ?></span></div><?php endif; ?>
 	<?php if ($perms['cron_not_exec']): ?><div class="gp-note gp-note-strong" role="alert"><?= gp_e(gp_t('perm_cron')) ?>: <span class="gp-mono"><?= gp_e(implode(', ', $perms['cron_not_exec'])) ?></span></div><?php endif; ?>
 	<?php if ($perms['writable_dirs'] + $perms['writable_files'] > 0): ?><div class="gp-note"><?= gp_e(gp_t('perm_writable')) ?>: <span class="gp-mono"><?= gp_num((int)$perms['writable_dirs']) ?> <?= gp_e(gp_t('perm_dirs')) ?>, <?= gp_num((int)$perms['writable_files']) ?> <?= gp_e(gp_t('perm_files')) ?></span>
-		<pre class="gp-mono gp-ltr gp-pre"><?= gp_e(implode("\n", $perms['writable_sample'])) ?></pre></div><?php endif; ?>
+		<pre class="gp-mono gp-ltr gp-pre" tabindex="0"><?= gp_e(implode("\n", $perms['writable_sample'])) ?></pre></div><?php endif; ?>
 	<p class="gp-help"><?= gp_e(gp_t('perm_fix')) ?></p>
-	<pre class="gp-mono gp-ltr gp-pre"><?= gp_e(implode("\n", gp_perm_fix_commands($perms))) ?></pre>
+	<pre class="gp-mono gp-ltr gp-pre" tabindex="0"><?= gp_e(implode("\n", gp_perm_fix_commands($perms))) ?></pre>
 	<?php endif; ?>
 		</div>
 	</details>
@@ -306,11 +306,11 @@ if (isset($php_env) && is_array($php_env)) { $tiles[] = array('#web-php', gp_t('
 	<?php endif; ?>
 	<?php if ($h['last_error'] !== ''): ?>
 	<h3 class="g-h3"><?= gp_e(gp_t('job_last_error')) ?></h3>
-	<pre class="gp-mono gp-ltr gp-pre"><?= gp_e($h['last_error']) ?></pre>
+	<pre class="gp-mono gp-ltr gp-pre" tabindex="0"><?= gp_e($h['last_error']) ?></pre>
 	<?php endif; ?>
 	<?php foreach ($errors as $eb): ?>
 	<h3 class="g-h3"><?= gp_e(gp_t('job_captured')) ?></h3>
-	<pre class="gp-mono gp-ltr gp-pre"><?= gp_e($eb) ?></pre>
+	<pre class="gp-mono gp-ltr gp-pre" tabindex="0"><?= gp_e($eb) ?></pre>
 	<?php endforeach; ?>
 	<?php if ($h['state'] === 'failing'): ?>
 	<form method="post" action="index.php?r=jobs">

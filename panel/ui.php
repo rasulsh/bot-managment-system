@@ -176,7 +176,8 @@ function gp_clf_labels_html($l) {
 // The honest evaluation of one classifier bundle (2026.11.44), from the snapshot: the gates line by line, the confusion matrix of
 // the test identities, the human false-positive rate with its 95 % upper bound, the behaviour-only model next to it, the
 // time-forward check, and the promotion Replay. A bundle without a grouped evaluation says so and nothing else.
-function gp_clf_eval_html(array $m) {
+function gp_clf_eval_html(array $m, $slot = '') {
+	$of = (string)$slot !== '' ? ': ' . $slot : '';
 	$metrics = isset($m['metrics']) && is_array($m['metrics']) ? $m['metrics'] : array();
 	$gates = isset($m['gates']) && is_array($m['gates']) ? $m['gates'] : array();
 	$h = '<div class="gp-stat-row"><span class="gp-stat-key">' . gp_e(gp_t('mdl_eligible')) . gp_tip('mdl_eligible') . '</span><span class="gp-badge '
@@ -185,9 +186,9 @@ function gp_clf_eval_html(array $m) {
 	if ($gates) {
 		// 2026.12.20: in its own box that scrolls sideways (a focusable, named region), like the metrics table below: on a phone the
 		// candidate's gate table is wider than the column and was cut off at the screen's edge.
-		$h .= '<div class="gp-table-wrap" tabindex="0" role="region" aria-label="' . gp_e(gp_t('mdl_gates_region')) . '" data-clf-gates-scroll>'
+		$h .= '<div class="gp-table-wrap" tabindex="0" role="region" aria-label="' . gp_e(gp_t('mdl_gates_region') . $of) . '" data-clf-gates-scroll>'
 			. '<table class="gp-table gp-clf-gates g-t" data-clf-gates="1"><thead><tr><th>' . gp_e(gp_t('mdl_gate')) . '</th><th>' . gp_e(gp_t('mdl_gate_value'))
-			. '</th><th>' . gp_e(gp_t('mdl_gate_need')) . '</th><th></th></tr></thead><tbody>';
+			. '</th><th>' . gp_e(gp_t('mdl_gate_need')) . '</th><th><span class="sr-only">' . gp_e(gp_t('mdl_gate_result')) . '</span></th></tr></thead><tbody>';
 		// Three results (2026.12.19): ok, fails, and "not enough data" for a gate that cannot be measured on this data (not eligible
 		// either). The analyzer's detail (what the number was measured on) goes under the value.
 		$badges = array('ok' => array('gp-badge-on', 'mdl_gate_ok'), 'fail' => array('gp-badge-bad', 'mdl_gate_fail'), 'no_data' => array('gp-badge-warn', 'mdl_gate_nodata'));
@@ -211,8 +212,8 @@ function gp_clf_eval_html(array $m) {
 	// per line, and on a phone the table pushed the whole card past the screen. The human false-positive rate is no longer a column (its
 	// sentence made the table wider than the column at 1440 px): it is one line per row under the table, "Full model: 0 of 888 human
 	// identities, at most 0.3 %", named by the list (the old column header) and with the "?" help next to its first line.
-	$h .= '<div class="gp-table-wrap gp-clf-metrics-wrap" tabindex="0" role="region" aria-label="' . gp_e(gp_t('mdl_metrics_region')) . '" data-clf-metrics-scroll>'
-		. '<table class="gp-table gp-clf-metrics g-t" data-clf-confusion="1"><thead><tr><th></th><th>' . gp_e(gp_t('mdl_precision')) . '</th><th>' . gp_e(gp_t('mdl_recall'))
+	$h .= '<div class="gp-table-wrap gp-clf-metrics-wrap" tabindex="0" role="region" aria-label="' . gp_e(gp_t('mdl_metrics_region') . $of) . '" data-clf-metrics-scroll>'
+		. '<table class="gp-table gp-clf-metrics g-t" data-clf-confusion="1"><thead><tr><th><span class="sr-only">' . gp_e(gp_t('mdl_metrics_set')) . '</span></th><th>' . gp_e(gp_t('mdl_precision')) . '</th><th>' . gp_e(gp_t('mdl_recall'))
 		. '</th><th>tn / fp / fn / tp</th></tr></thead><tbody>';
 	$fpr_lines = '';
 	foreach ($parts as $k => $label) {

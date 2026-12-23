@@ -33,6 +33,14 @@ Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTE
 - **Overview:** the share that reached the shop adds up with the numbers above it, and each number opens its 24 hours.
 - **Settings:** one line of help per row; the key, range and default are under *More*.
 - Saving a user's role unchanged says so; the username box and one help text had a broken pattern or example.
+- **Overview:** the two halves of the middle row were out of place (the chart took half the width it should).
+- **Keyboard:** the request, rule, job and list panels keep the focus inside while open, close with Escape, and put you back
+  on the same list, filters and scroll position. The phone menu keeps the focus inside too, and *Skip to content* is visible.
+- **Accessibility:** names that match the visible text, scrollable boxes reachable by keyboard, distinct names for the search
+  boxes and model tables.
+- **Narrow windows (768 to 1366):** Cases, Users, GeoIP, Live and the groups table no longer scroll sideways (Live leaves out
+  the device and score columns, Cases the visitor column, both still in the row's panel); Settings help takes two lines; a long
+  rule name wraps in the request panel; the Cases decision buttons stay on screen.
 
 ## 2026.12.24
 

@@ -214,7 +214,7 @@ $tzname = date_default_timezone_get() . ' (' . date('T P') . ')';
 	<?php if ($can_logs): ?><p class="gp-help"><?= gp_e(gp_t('dash_pc_help')) ?></p><?php endif; ?>
 	<?php if ($ev7): ?>
 	<div class="gp-pc-evlist" data-dash="events"><span class="gp-label"><?= gp_e(gp_t('dash_pc_events_title')) ?></span>
-		<ul><?php foreach (array_reverse($ev7) as $ev): ?><li data-event="<?= gp_e($ev[1]) ?>"><span class="gp-mono"><?= gp_e(date('D H:i', (int)$ev[0])) ?></span> <?= gp_e($ev[2]) ?></li><?php endforeach; ?></ul></div>
+		<ul tabindex="0"><?php foreach (array_reverse($ev7) as $ev): ?><li data-event="<?= gp_e($ev[1]) ?>"><span class="gp-mono"><?= gp_e(date('D H:i', (int)$ev[0])) ?></span> <?= gp_e($ev[2]) ?></li><?php endforeach; ?></ul></div>
 	<?php endif; ?>
 	<details class="gp-pc-numbers">
 		<summary><?= gp_e(gp_t('dash_pc_numbers')) ?></summary>

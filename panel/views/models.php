@@ -74,7 +74,7 @@ $clf_gate = gp_clf_promotion($models);
 				</div>
 				<?php endif; ?>
 				<?php if ($kind === 'clf'): ?>
-					<?= gp_clf_eval_html($m) ?>
+					<?= gp_clf_eval_html($m, $slot_label) ?>
 					<?php if ($slot === 'candidate'): ?>
 					<div class="gp-card-title g-mbox-h"><?= gp_e(gp_t('mdl_replay_title')) ?><?= gp_tip('mdl_replay') ?></div>
 					<?= gp_clf_replay_html(isset($metrics['replay7']) ? $metrics['replay7'] : null) ?>

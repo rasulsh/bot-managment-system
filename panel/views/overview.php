@@ -46,7 +46,7 @@ if ($o['has'] && isset($cur['requests'])) {
 }
 $share = $all_n > 0 ? $in_n / $all_n : null;
 ?>
-<span id="dash-kill"></span><?php // old links to the switch and the alerts (?r=dashboard#dash-kill, #dash-attention) still land ?>
+<span id="dash-kill" class="g-anchor"></span><?php // old links to the switch and the alerts (?r=dashboard#dash-kill, #dash-attention) still land ?>
 <?php if (!empty($kill_confirm) && !$kill && gp_acl_allows($role ?? '', 'dashboard', 'POST')): ?>
 <div class="g-note g-warn" role="alertdialog" aria-labelledby="kc-t" data-ov="kill-confirm">
 	<?= gp_icon('triangle-alert') ?>
@@ -123,8 +123,8 @@ $share = $all_n > 0 ? $in_n / $all_n : null;
 		<?php endforeach; ?>
 	</section>
 
-	<span id="dash-attention"></span>
 	<section class="g-card g-first-sm" id="cases" data-ov="cases" tabindex="-1">
+		<span id="dash-attention" class="g-anchor"></span><?php // inside the card: a grid cell of its own would push the card under the chart ?>
 		<div class="g-ch g-pad"><h2><?= gp_e(gp_t('ov_cases')) ?></h2><?php if ($cases): ?><span class="g-bd g-bad"><?= gp_e(sprintf(gp_t('ov_open'), gp_num(count($cases)))) ?></span><?php endif; ?></div>
 		<?php if (!$cases): ?>
 		<?php $later = ($derived_at ?? null) === 0; ?>

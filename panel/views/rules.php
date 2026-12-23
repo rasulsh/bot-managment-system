@@ -75,7 +75,7 @@ $does = array('block' => 'g-bad', 'challenge' => 'g-warn', 'captcha' => 'g-warn'
 			<?php endforeach; ?>
 		</nav>
 		<div class="g-r">
-			<form class="g-rfind g-srch" method="get" action="index.php" role="search">
+			<form class="g-rfind g-srch" method="get" action="index.php" role="search" aria-label="<?= gp_e(gp_t('rules_find')) ?>">
 				<?= gp_icon('search') ?>
 				<input type="hidden" name="r" value="rules">
 				<?php if ($show !== 'all'): ?><input type="hidden" name="show" value="<?= gp_e($show) ?>"><?php endif; ?>
@@ -245,7 +245,7 @@ $does = array('block' => 'g-bad', 'challenge' => 'g-warn', 'captcha' => 'g-warn'
 	foreach ($all as $r) { if (!$is_new && $r['id'] === $form['id']) { $saved = $r; } }
 ?>
 <a class="g-rshade" href="index.php?r=rules" tabindex="-1" aria-hidden="true"></a>
-<aside class="g-dw g-redit" id="rule-editor" role="dialog" aria-labelledby="g-re-title">
+<div class="g-dw g-redit" id="rule-editor" role="dialog" aria-labelledby="g-re-title">
 	<header class="g-dw-head">
 		<div>
 			<h2 id="g-re-title" data-rules="editor-title"><bdi><?= gp_e($rtitle) ?></bdi></h2>
@@ -505,7 +505,7 @@ $does = array('block' => 'g-bad', 'challenge' => 'g-warn', 'captcha' => 'g-warn'
 	</div>
 	<?php endif; ?>
 	</div>
-</aside>
+</div>
 <script data-gp="rule-drawer">
 // Escape closes the editor (the same link as the close button), but never over typed work: not while a tooltip is open, not once a
 // field was changed, not on a page that shows a form that was sent and not saved.
@@ -516,7 +516,7 @@ $does = array('block' => 'g-bad', 'challenge' => 'g-warn', 'captcha' => 'g-warn'
 	ed.addEventListener('input', mark); ed.addEventListener('change', mark);
 	document.addEventListener('keydown', function (e) {          // capture: before the tooltip's own handler closes it
 		if (e.key !== 'Escape' || dirty || document.querySelector('dialog[open], .gp-tip.gp-open') || (e.target.closest && e.target.closest('.gp-tip, select'))) { return; }
-		var c = ed.querySelector('[data-close]'); if (c) { location.href = c.getAttribute('href'); }
+		var c = ed.querySelector('[data-close]'); if (c) { c.click(); }
 	}, true);
 	document.documentElement.classList.add('g-dw-open');
 })();

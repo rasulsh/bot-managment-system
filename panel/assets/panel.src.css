@@ -68,7 +68,7 @@ body.g-new { font: 400 14px/1.43 var(--font-sans); color: var(--ui-t2); backgrou
 .g-shell :focus-visible, .g-new :focus-visible { outline: 2px solid var(--color-brand-500); outline-offset: 2px; }
 .g-sr { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .g-skip { position: absolute; left: -999px; top: 0; }
-.g-skip:focus { left: 12px; top: 12px; z-index: 99; background: var(--ui-card); color: var(--ui-t1); padding: 10px 14px; border-radius: 8px; box-shadow: var(--ui-sh-l); }
+.g-skip:focus { left: 12px; top: 12px; z-index: 2000; background: var(--ui-card); color: var(--ui-t1); padding: 10px 14px; border-radius: 8px; box-shadow: var(--ui-sh-l); }
 
 /* ------------------------------------------------------------------ icons */
 svg.g-i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
@@ -139,6 +139,7 @@ svg.g-i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColo
 .g-shell .g-menu-head { padding: 6px 10px 8px; font-size: 12.5px; color: var(--ui-t3); border-bottom: 1px solid var(--ui-line2); margin-bottom: 4px; }
 .g-shell .g-menu-head b { display: block; color: var(--ui-t1); font-size: 14px; }
 .g-usr { display: flex; align-items: center; gap: 10px; font-weight: 500; color: var(--ui-t1); }
+.g-av::before { content: attr(data-letter); }
 .g-av { width: 42px; height: 42px; border-radius: 12px; background: var(--ui-brand-s); color: var(--ui-brand-t); display: grid; place-items: center; font-weight: 600; flex: none; }
 
 .g-subtabs { display: flex; gap: 4px; padding: 0 24px; background: var(--ui-card); border-bottom: 1px solid var(--ui-line); overflow-x: auto; flex: none; font-size: 14px; }
@@ -404,7 +405,7 @@ svg.g-i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColo
   .g-top .g-find .g-inp, .g-top .g-srch .g-inp { font-size: 13px; padding-right: 8px; }
   .g-pt span { font-size: 11.5px; }
 }
-@media (prefers-reduced-motion: reduce) { .g-shell *, .g-new * { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .g-shell *, .g-new *, .g-shell *::before, .g-shell *::after, .g-new *::before, .g-new *::after { animation: none !important; transition: none !important; } }
 
 /* ------------------------------------------------------------------ overview */
 .g-axis { position: absolute; left: 0; top: 0; width: 44px; display: flex; flex-direction: column; justify-content: space-between; font-size: 12px; color: var(--ui-t3); line-height: 1; margin-top: -6px; height: 272px; }
@@ -880,6 +881,8 @@ html.g-dw-open { overflow: hidden; }
 /* ------------------------------------------------------------------ lists and records (IP lists, decisions, health and jobs) */
 .g-stack > * + * { margin-top: 20px; }
 .g-stack > .g-note + * { margin-top: 0; }
+.g-anchor { position: absolute; }
+.g-stack > .g-anchor + * { margin-top: 0; }
 .g-sec { overflow: hidden; scroll-margin-top: 90px; }
 .g-sec > .g-ch, .g-sec > form > .g-ch { padding: 16px 22px; }
 .g-sec > .g-ch h1, .g-sec > .g-ch h2, .g-sec > form > .g-ch h2 { font-size: 16px; }
@@ -1821,4 +1824,35 @@ html.gp-sidebar-open, html.gp-sidebar-open body { overflow: hidden; }
   .g-new .gp-live-top > summary { padding-top: 3px; padding-bottom: 3px; }
   .g-new .gp-live-head { min-height: 30px; }
   .g-new .gp-live-head > span:first-child { white-space: nowrap; padding-left: 4px; padding-right: 0; font-size: 12px; }
+}
+
+/* A long rule or list name wraps inside a request's panel and page instead of scrolling it sideways. */
+.g-new .g-dw .g-bd, .g-new [data-logs="detail"] .g-bd, .g-new [data-tr="stopped-by"] a { white-space: normal; overflow-wrap: anywhere; max-width: 100%; height: auto; }
+/* Narrow desktop and tablet: Settings help wraps to two lines instead of being cut to a few words. */
+@media (max-width: 1200px) { .g-new .g-set-l .g-set-hint { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } }
+
+/* Cases: the decision's buttons stay on screen, at the bottom, while the card is longer than the window. */
+@media (min-width: 768px) {
+  .g-cd, .g-decide { overflow: clip; }
+  .g-new .g-decide-foot { position: sticky; bottom: 0; z-index: 3; background: var(--ui-bg); }
+}
+/* Between a tablet and a small desktop: narrower columns, so that no table scrolls sideways. */
+@media (min-width: 768px) and (max-width: 1180px) {
+  .g-cg { grid-template-columns: 270px minmax(0, 1fr); gap: 16px; }
+  .g-evs { grid-template-columns: minmax(0, 1fr); }
+  .g-case-rows .g-cv { display: none; }
+  .g-case-rows .g-t td .g-el { max-width: 180px; }
+  .g-new [data-users="table"] :is(th, td), .g-new [data-geo="db-table"] :is(th, td) { white-space: normal; padding-left: 8px; padding-right: 8px; overflow-wrap: anywhere; }
+}
+@media (min-width: 701px) and (max-width: 1180px) {
+  .g-new .gp-live-table > .gp-live-head, .g-new .gp-live-table > .gp-live-rows { min-width: 0; }
+  .g-new .gp-live-table .gp-live-row { grid-template-columns: 74px 132px minmax(0, 1.2fr) minmax(0, 0.8fr) 138px minmax(0, 1fr); }
+  .g-new .gp-live-table .gp-live-row > :is(.gp-live-dev, .gp-live-score, .gp-live-st), .g-new .gp-live-table .gp-live-head > span:is(:nth-child(6), :nth-child(8), :nth-child(9)) { display: none; }
+}
+/* The groups table (Overview, Traffic > Groups) gives up name width before it scrolls. */
+@media (min-width: 701px) and (max-width: 1400px) { .g-groups td .g-rb { max-width: 165px; } .g-groups td .g-mut { max-width: 140px; } }
+@media (min-width: 701px) and (max-width: 1180px) {
+  .g-groups :is(th, td) { padding-left: 8px; padding-right: 8px; }
+  .g-t.g-groups td.g-gw { white-space: normal; }
+  .g-groups td .g-rb { max-width: 130px; } .g-groups td .g-mut { display: block; margin-left: 0; max-width: 150px; }
 }

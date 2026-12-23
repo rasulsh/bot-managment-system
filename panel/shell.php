@@ -60,11 +60,11 @@ function gp_nav_for($role, $route) {
 // $sub_html: markup the caller built (already escaped). The returned string is followed by the body, then gp_drawer_end().
 function gp_drawer_begin($id, $title, $close_href, $sub_html = '') {
 	return '<a class="g-rshade" href="' . gp_e($close_href) . '" tabindex="-1" aria-hidden="true"></a>'
-		. '<aside class="g-dw g-redit" id="' . gp_e($id) . '" role="dialog" aria-labelledby="' . gp_e($id) . '-h" data-drawer>'
+		. '<div class="g-dw g-redit" id="' . gp_e($id) . '" role="dialog" aria-labelledby="' . gp_e($id) . '-h" data-drawer>'
 		. '<header class="g-dw-head"><div><h2 id="' . gp_e($id) . '-h"><bdi>' . gp_e($title) . '</bdi></h2>' . ($sub_html !== '' ? '<p>' . $sub_html . '</p>' : '') . '</div>'
 		. '<a class="g-ib" href="' . gp_e($close_href) . '" data-close aria-label="' . gp_e(gp_t('close')) . '">' . gp_icon('x') . '</a></header><div class="g-dw-body">';
 }
-function gp_drawer_end() { return '</div></aside>'; }
+function gp_drawer_end() { return '</div></div>'; }
 
 // ------------------------------------------------------------------ one request in short words
 
