@@ -12,7 +12,7 @@ define('GP_GROUPS_MIN', 20);            // a group with fewer page visits in 24 
 define('GP_GROUPS_SUS_ADDRESSES', 50);  // suspicious: at least this many addresses ...
 define('GP_GROUPS_SUS_SHARE', 0.9);     // ... and this share of its visits on product and category pages, and not a verified crawler ...
 define('GP_GROUPS_SUS_NEW', 0.8);       // ... and it walks the catalogue: this share of those visits opened a page the group had not opened yet
-define('GP_GROUPS_SUS_BUYERS', 0.01);   // ... and, in the main country, under this share of its addresses got the basket or checkout: else shoppers
+define('GP_GROUPS_SUS_BUYERS', 0.01);   // ... and under this share of its addresses got the basket or checkout: else they are shoppers
 define('GP_GROUPS_MAX', 100);
 define('GP_PAGES_MIN_N', 100);          // under this many page visits in 24 h nothing is said about whether product pages are recognised
 define('GP_PAGES_MIN_SHARE', 0.01);     // fewer product pages than this share of all visits: they are not recognised
@@ -141,11 +141,12 @@ function gp_visit_columns($db) { return 'r.m AS m, r.q AS q, r.act AS act, r.tok
 
 // ------------------------------------------------------------------ groups
 
-// Suspicious: many addresses on shop pages, and it keeps opening pages it has not opened yet (visitors of one campaign do not), and it is
-// not a verified crawler.
+// Suspicious: many addresses on shop pages, and it keeps opening pages it has not opened yet (visitors of one campaign do not), it is
+// not a verified crawler, and hardly any of its addresses go on to the basket. Shoppers on one network, or customers behind a VPN who
+// share a common browser, each open other products too, like a walk through the catalogue; but some of them buy.
 function gp_group_sus(array $g) {
 	return $g['good'] === 0 && $g['ips'] >= GP_GROUPS_SUS_ADDRESSES && $g['product'] + $g['category'] >= GP_GROUPS_SUS_SHARE
-		&& $g['shop'] > 0 && $g['pages'] >= GP_GROUPS_SUS_NEW * $g['shop'];
+		&& $g['shop'] > 0 && $g['pages'] >= GP_GROUPS_SUS_NEW * $g['shop'] && $g['shoppers'] < GP_GROUPS_SUS_BUYERS * $g['ips'];
 }
 
 // The groups of the last 24 hours from the search index, counted in page visits (gp_visits), not log rows: array('at', 'seen' => array(n,
@@ -273,9 +274,7 @@ function gp_groups_compute(array $lx, $now = null) {
 			continue;
 		}
 		$g = $build($k, 'net');
-		// Unknown is no network: it is never called one. Visitors of one big network at home each open other products, like a walk
-		// through the catalogue; but some of them go on to the basket.
-		$g['sus'] = $g['asn'] > 0 && gp_group_sus($g) && !($g['cc'] === $main && $g['shoppers'] >= GP_GROUPS_SUS_BUYERS * $g['ips']);
+		$g['sus'] = $g['asn'] > 0 && gp_group_sus($g);             // unknown is no network: it is never called one
 		if ($listed < GP_GROUPS_MAX || $g['sus']) { $list[] = $g; $listed++; }
 	}
 	$out = array('at' => $now, 'seen' => $seen, 'main' => $main, 'groups' => array());
@@ -601,13 +600,16 @@ function gp_blocker_item($by, array $rules, array $lists) {
 	return null;
 }
 
-// The rule that already names exactly this browser on this network, or in this group's country (switched on, in either mode), or null.
-function gp_group_rule_of(array $g, array $rules) {
-	$in = function ($cond, $value) { return is_array($cond) && $cond['op'] === 'include' && in_array($value, array_map('strval', (array)$cond['values']), true); };
+// The rule that already covers this group, or null: switched on, not expired, in either mode, with an action that asks or stops (a `log`
+// rule does neither), no path condition, and the guard's own matching says it takes this browser from this network and country. A whole
+// country group is on no one network, so a rule with a network condition never covers it.
+function gp_group_rule_of(array $g, array $rules, $now = null) {
+	$now = $now === null ? time() : (int)$now;
+	// A network or country not known matches no condition on it (gv_rule_geo_eval), as in the guard.
+	$facts = array('ua' => (string)$g['ua'], 'cc' => (string)($g['cc'] ?? ''), 'asn' => ($g['by'] ?? 'net') === 'net' ? (int)$g['asn'] : 0);
 	foreach ($rules as $r) {
-		if (empty($r['enabled']) || !$in($r['ua'] ?? null, (string)$g['ua']) || $r['ua']['type'] !== 'exact' || !empty($r['path'])) { continue; }
-		if (empty($r['country']) && ($g['by'] ?? 'net') === 'net' && $in($r['asn'] ?? null, (string)(int)$g['asn'])) { return $r; }
-		if (empty($r['asn']) && (string)($g['cc'] ?? '') !== '' && $in($r['country'] ?? null, (string)$g['cc'])) { return $r; }
+		if (!gv_rule_live($r, $now) || !in_array($r['action'] ?? '', array('captcha', 'block', 'challenge'), true) || !empty($r['path'])) { continue; }
+		if (gv_rule_matches($r, $facts)) { return $r; }
 	}
 	return null;
 }

@@ -16,7 +16,10 @@ Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTE
 - **A scraper spread over many networks** is one case: for countries other than the shop's main one, one exact User-Agent is also counted per
   country. The case offers a CAPTCHA rule (exact User-Agent plus country) in test mode and says that passing the browser check is no proof of
   a person.
-- A network of the main country where at least 1% of the addresses got the basket or checkout is not called a catalogue walk.
+- A group where at least 1% of the addresses got the basket or checkout is not called a catalogue walk: in every country, and for country
+  groups too (customers behind a VPN share a browser and each open other products).
+- No case for a group that a rule already covers: switched on, not expired, CAPTCHA, browser check or block, without a path condition,
+  matching the group's User-Agent (any match type) and its country or network.
 - **"Real people may be blocked"** counts the basket and checkout only when the page was served, and does not call a visitor who ignored 10 or
   more checks and passed none a likely customer.
 - A rate limit is named by its configured window ("the limit per 5 minutes"), not always "per minute".

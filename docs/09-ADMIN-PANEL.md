@@ -1341,8 +1341,9 @@ Request log, *Look up a visitor* or the Rules page, this section replaces them.
 * **Groups** (`?r=logs&view=groups`): page visits of the last 24 hours by visitors with the same browser and network, compared with the six
   days before. One address opening one product is one visit; the browser check's own requests and the page's AJAX calls add none. A group of
   50 or more addresses whose visits are at least 90 % product and category pages **and that keeps opening pages it has not opened before** (at
-  least 80 % of those visits are different pages) is marked *Suspicious*, unless it is a network of the shop's main country where at least 1 %
-  of the addresses got the basket or checkout. Many visitors on the same few pages, such as a campaign, are not. Outside the main country the
+  least 80 % of those visits are different pages) is marked *Suspicious*, unless at least 1 % of its addresses got the basket or checkout
+  (shoppers, also abroad or behind a VPN). No case is opened for a group that a CAPTCHA, browser-check or block rule without a path condition
+  already matches. Many visitors on the same few pages, such as a campaign, are not. Outside the main country the
   same browser across several networks is also listed per country when it is suspicious. A network not in the log is looked up in the GeoIP
   files; an unknown one is never suspicious. Product and category pages are those whose path starts with `product` or `category`, or `route=product/...`
   (`panel.product_section` and `panel.category_section` in the config change the words).

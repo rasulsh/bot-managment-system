@@ -110,10 +110,13 @@ Traffic > Groups) when all of these hold:
 3. it is **not a verified crawler**;
 4. it **walks the catalogue**: distinct shop pages are at least **80%** of its shop visits (`GP_GROUPS_SUS_NEW`), so it nearly always opens
    a page it has not opened before. Two addresses that differ only in tracking parameters (`fbclid`, `utm_*`, ...) are one page;
-5. for a network in the shop's **main country** only: under **1%** of its addresses were served the basket or checkout
-   (`GP_GROUPS_SUS_BUYERS`). Visitors of one big network each opening other products look like a walk, but some of them go on to the basket.
+5. under **1%** of its addresses were served the basket or checkout (`GP_GROUPS_SUS_BUYERS`), in every country and for country groups too.
+   Visitors of one big network, or customers behind a VPN who share a common browser, each open other products like a walk; but some of them
+   go on to the basket.
 
-At most 4 cases, and only while requests are still let in. A group that already has a rule of its own opens none.
+At most 4 cases, and only while requests are still let in. A group that a rule already covers opens none: the rule is switched on and not
+expired, in either mode, its action is CAPTCHA, browser check or block (not *log*), it has no path condition, and the guard's own matching
+takes this User-Agent from this country and network. A rule with a network condition never covers a whole country group.
 
 **Page visits, not log rows** (2026.12.26). One address opening one product is one visit, whatever else the log holds for it. The check's own
 requests (`token_issued`, `nonce_bad`, `nonce_replay`, `pow_bad`, `mint_limited`) are left out of groups, shares and page counts: they are
@@ -149,7 +152,7 @@ browser check.
 
 **Limits.** The rule misses a scraper that reads the same pages again and again (a price monitor, a second full pass) or that walks a small
 catalogue in random order; the request limits and the group list are what remain for those. It can be wrong the other way about ads that send
-every visitor to a different product, and it misses a scraper in the main country that also opens the basket. That is why a case only proposes:
+every visitor to a different product, and it misses a scraper that also opens the basket from 1% of its addresses. That is why a case only proposes:
 
 * a rule made from a group case **starts in test mode** and stops nobody; the choice says how many requests and addresses of the last 24 hours
   it would have matched. Switching it on is a second decision, on the *Rules* page or in its *Ready to switch on* case;

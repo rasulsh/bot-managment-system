@@ -446,6 +446,61 @@ $buy = gp_groups_compute(scenario('buyers', $rows));
 t_ok('a main-country network whose visitors go on to the basket is no catalogue walk; with none doing so it is', $g['main'] === 'IR' && $g['groups'][0]['sus']
 	&& $buy['groups'][0]['shoppers'] === 2 && !$buy['groups'][0]['sus']);
 
+// ---- the shopper exception abroad, and rules that already cover a group
+$ANDROID = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36';
+$cart = function ($ago, $ip, $ua, $cc, $asn) { return row($ago, array('ip' => $ip, 'ua' => $ua, 'cc' => $cc, 'asn' => $asn, 'p' => '/index.php', 'q' => 'route=checkout/cart', 'tok' => 'v')); };
+$home = array();                                                   // Iran buys most: the main country
+for ($i = 0; $i < 20; $i++) { $home[] = $cart(9500 - $i, '5.7.7.' . $i, $CHROME, 'IR', 197207); }
+$de = function ($buyers) use ($ANDROID, $cart) {                   // 90 German addresses on 5 networks, one product each
+	$rows = array();
+	for ($i = 0; $i < 90; $i++) { $rows = array_merge($rows, visit(8000 - $i * 6, '45.1.' . $i . '.3', $ANDROID, 'DE', 61000 + $i % 5, 6000 + $i)); }
+	for ($i = 0; $i < $buyers; $i++) { $rows[] = $cart(7000 - $i, '45.1.' . $i . '.3', $ANDROID, 'DE', 61000 + $i % 5); }
+	return $rows;
+};
+$group_cases = function (array $g, array $rules = array()) {
+	return array_values(array_filter(gp_cases(array('groups' => $g['groups'], 'main' => $g['main'], 'rules' => $rules, 'role' => 'admin')), function ($c) { return $c['kind'] === 'group'; }));
+};
+$none = gp_groups_compute(scenario('de0', array_merge($home, $de(0))));
+$some = gp_groups_compute(scenario('de9', array_merge($home, $de(9))));
+t_ok('90 German addresses on 5 networks with 9 at the basket are shoppers (a VPN), no case; with none at the basket they are one', $some['main'] === 'IR'
+	&& !$group_cases($some) && !array_filter($some['groups'], function ($x) { return $x['sus']; }) && count($group_cases($none)) === 1 && $group_cases($none)[0]['data']['by'] === 'cc');
+$rows = $home;                                                     // one network abroad
+for ($i = 0; $i < 60; $i++) { $rows = array_merge($rows, visit(8000 - $i * 6, '72.5.' . $i . '.3', $ANDROID, 'US', $ISPS[0], 7000 + $i)); }
+$none = gp_groups_compute(scenario('net0', $rows));
+$rows[] = $cart(100, '72.5.1.3', $ANDROID, 'US', $ISPS[0]);
+$some = gp_groups_compute(scenario('net1', $rows));
+t_ok('a network abroad follows the same exception (1 of 60 addresses at the basket)', count($group_cases($none)) === 1 && !$group_cases($some));
+$rows = $home;
+for ($i = 0; $i < 400; $i++) { $rows = array_merge($rows, visit(9000 - $i, '72.' . intdiv($i, 200) . '.' . ($i % 200) . '.3', $LINUX, 'US', $ISPS[$i % 8], 1000 + $i)); }
+for ($i = 0; $i < 2; $i++) { $rows[] = $cart(100 - $i, '72.0.' . $i . '.3', $LINUX, 'US', $ISPS[$i]); }
+$us2 = gp_groups_compute(scenario('us2', $rows));
+$uc = $group_cases($us2);
+t_ok('400 US addresses on 8 networks with 2 at the basket (0.5%) are still exactly one case', count($uc) === 1 && $uc[0]['data']['by'] === 'cc' && $uc[0]['data']['shoppers'] === 2);
+
+$inc = function ($type, $value, $op = 'include') { return array('op' => $op, 'type' => $type, 'values' => array($value)); };
+$rule = function (array $f) use ($inc) {                           // the owner's rule, changed by $f
+	$r = $f + array('id' => 'own1abc', 'name' => 'Linux outside Iran', 'enabled' => true, 'mode' => 'enforce', 'action' => 'captcha',
+		'ua' => $inc('contains', 'X11; Linux x86_64'), 'country' => $inc('code', 'IR', 'exclude')) + gp_rule_blank();
+	$v = gv_rule_validate($r, true);
+	if (!$v[0]) { t_ok('test rule is valid: ' . json_encode($v), false); }
+	return $r;
+};
+$covers = function (array $f) use ($us2, $group_cases, $rule) { return !$group_cases($us2, array($rule($f))); };
+t_ok('a rule "User-Agent contains X11; Linux x86_64, country not IR, CAPTCHA" covers the US group: no second rule is offered', $covers(array()));
+t_ok('... not when it is disabled, expired, has a path condition or only logs', !$covers(array('enabled' => false)) && !$covers(array('expires_at' => time() - 60))
+	&& !$covers(array('path' => $inc('prefix', '/product/'))) && !$covers(array('action' => 'log')));
+t_ok('... nor a rule for another country or another browser', !$covers(array('country' => $inc('code', 'DE'))) && !$covers(array('country' => $inc('code', 'US', 'exclude')))
+	&& !$covers(array('ua' => $inc('contains', 'Windows NT'))) && !$covers(array('ua' => $inc('contains', 'X11; Linux x86_64', 'exclude'))));
+t_ok('block and browser check, test mode, and every kind of User-Agent match cover it too', $covers(array('action' => 'block')) && $covers(array('action' => 'challenge'))
+	&& $covers(array('mode' => 'monitor')) && $covers(array('expires_at' => time() + 3600)) && $covers(array('ua' => $inc('exact', $LINUX))) && $covers(array('ua' => $inc('prefix', 'Mozilla/5.0 (X11;')))
+	&& $covers(array('ua' => $inc('regex', 'Chrome/15\\d\\.'))) && $covers(array('ua' => $inc('contains', 'Windows NT', 'exclude'))) && $covers(array('country' => $inc('code', 'US')))
+	&& $covers(array('country' => null)));
+$one = array('by' => 'net', 'ua' => $LINUX, 'cc' => 'US', 'asn' => $ISPS[0]);
+t_ok('a rule with a network condition covers that network\'s group, never a whole country group', !$covers(array('asn' => $inc('number', (string)$ISPS[0])))
+	&& !$covers(array('asn' => $inc('number', '64999', 'exclude'))) && gp_group_rule_of($one, array($rule(array('asn' => $inc('number', (string)$ISPS[0]))))) !== null
+	&& gp_group_rule_of($one, array($rule(array('asn' => $inc('number', (string)$ISPS[0], 'exclude'))))) === null);
+t_ok('a network with no known country is not covered by a country condition', gp_group_rule_of(array('cc' => '') + $one, array($rule(array()))) === null);
+
 // Without the AJAX flag (rows indexed before it was kept) the OpenCart route still says what is a call.
 $rows = array();
 for ($i = 0; $i < 60; $i++) { $rows = array_merge($rows, visit(5000 - $i, '72.3.' . $i . '.3', $LINUX, 'US', $ISPS[0], 2000 + $i, false)); }
