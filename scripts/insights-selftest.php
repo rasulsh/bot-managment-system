@@ -3,7 +3,9 @@
 // directory with a real search index and a throwaway redis-server:
 //   product and category pages recognised from the first part of the path, whatever follows (percent-encoded Persian slugs); said
 //   clearly when product pages are not recognised; wrong-block cases only above the thresholds; the chart without the running hour;
-//   On / Test / Off of a rule; deciding a case and Undo; Undo of a temporary decision and the Undo a message carries.
+//   On / Test / Off of a rule; deciding a case and Undo; Undo of a temporary decision and the Undo a message carries;
+//   2026.12.26: page visits instead of log rows, networks looked up in the GeoIP tables, a browser spread over a country, who is a likely
+//   customer, the limit named by its window, CAPTCHA pages and wrong answers.
 //   php scripts/insights-selftest.php
 if (PHP_SAPI !== 'cli') { exit; }
 if (PHP_VERSION_ID < 80000) { fwrite(STDERR, 'Bot Guard requires PHP 8.0 or newer (found ' . PHP_VERSION . ").\n"); exit(1); }
@@ -12,7 +14,7 @@ define('GV_BOOT', 1);
 define('GV_NO_AUTORUN', 1);
 $ROOT = dirname(__DIR__);
 $dir = sys_get_temp_dir() . '/gp-insights-' . getmypid();
-foreach (array($dir, $dir . '/logs', $dir . '/logs-kala', $dir . '/data', $dir . '/analyzer') as $d) { @mkdir($d); }
+foreach (array($dir, $dir . '/logs', $dir . '/logs-kala', $dir . '/data', $dir . '/analyzer', $dir . '/geo') as $d) { @mkdir($d); }
 $REDIS_PORT = 63890;
 function cfg_write($file, $logs, $data, $port, $root) {
 	file_put_contents($file, "<?php if (!defined('GV_BOOT')) { exit; }\n\$c = require " . var_export($root . '/scripts/config.dev.php', true) . "; \$c['log_dir'] = "
@@ -30,6 +32,7 @@ putenv('GV_RULES=' . $dir . '/data/rules.json');
 putenv('GV_IPLISTS=' . $dir . '/data/iplists.json');
 putenv('GV_AUDIT=' . $dir . '/data/audit.jsonl');
 putenv('GV_ANALYZER_DIR=' . $dir . '/analyzer');
+putenv('GV_GEO_DIR=' . $dir . '/geo');       // empty until the GeoIP fixture below: the checkout's own geo/ never changes a result
 foreach (array('config_io', 'auth', 'acl', 'data', 'jobs', 'filters', 'ui', 'reasons', 'live', 'logpage', 'monitor', 'flags', 'logindex', 'logsearch', 'dash', 'health', 'geo', 'rules', 'iplists', 'feeds', 'shell', 'insights', 'cases') as $f) {
 	require_once $ROOT . '/panel/' . $f . '.php';
 }
@@ -159,11 +162,11 @@ t_ok('in-app browsers have a short name', gp_ua_short($INSTA) === 'Instagram, iP
 $sc = $case_asns[64512];
 $ch = gp_case_choices($sc, 'admin');
 t_ok('the choices of a group case are test rules or watching; the first says what it would have matched', array_keys($ch) === array('captcha', 'block', 'watch')
-	&& $ch['captcha'][2] === gp_t('cb_test') && strpos($ch['captcha'][1], '70 requests from 70 addresses') !== false);
+	&& $ch['captcha'][2] === gp_t('cb_test') && strpos($ch['captcha'][1], '70 page visits from 70 addresses') !== false);
 $r = gp_case_decide($sc, 'captcha', 'admin', 'admin', '127.0.0.1');
 $made = gp_rules_state()['rules'];
 t_ok('the rule starts in test mode, and the message says what it would have matched', $r[0] && count($made) === 1 && $made[0]['mode'] === 'monitor' && $made[0]['enabled']
-	&& strpos($r[1], 'test mode') !== false && strpos($r[1], '70 requests') !== false);
+	&& strpos($r[1], 'test mode') !== false && strpos($r[1], '70 page visits') !== false);
 t_ok('a group that has its rule is not asked about again', gp_group_rule_of($by_asn[64512], $made) !== null && !in_array($sc['id'], array_column(gp_cases(array('groups' => $g['groups'], 'rules' => $made, 'role' => 'admin')), 'id'), true));
 t_ok('Undo removes the rule', gp_case_undo($sc['id'], 'admin', '127.0.0.1')[0] && !gp_rules_state()['rules']);
 $inapp = array('id' => 'x', 'kind' => 'ready', 'data' => array('of' => 'rules', 'item' => $made[0], 'hits' => array()));
@@ -241,7 +244,7 @@ t_ok('an Undo to another page or with a CSRF field of its own is refused', gp_un
 
 // ------------------------------------------------------------------ one visitor: what speaks for what, what stopped them
 $vr = function ($act, $rs, $more = array()) use ($NOW) { return $more + array('ts' => $NOW, 'act' => $act, 'rs' => $rs, 'p' => '/product/1', 'q' => ''); };
-$vrows = array($vr('403', array('RULE:r-scr'), array('tok' => 'v')), $vr('403', array('RULE:r-scr'), array('tok' => 'v', 'p' => '/checkout/pay')), $vr('allow', array(), array('cap' => 'ok')));
+$vrows = array($vr('403', array('RULE:r-scr'), array('tok' => 'v')), $vr('403', array('RULE:r-scr'), array('tok' => 'v', 'p' => '/checkout/pay')), $vr('allow', array(), array('cap' => 'ok', 'p' => '/checkout/pay')));
 $st = gp_stoppers($vrows, 'admin');
 t_ok('a visitor: what stopped them is the rule, with its name, a link to it and the count', count($st) === 1 && $st[0]['stopped'] === 2 && strpos($st[0]['name'], 'Rule r-scr') !== false && $st[0]['href'] === 'index.php?r=rules&edit=r-scr');
 t_ok('a visitor: a role that may not open the rule gets its name without a link', gp_stoppers($vrows, 'demo')[0]['href'] === '');
@@ -249,6 +252,8 @@ $sg = gp_visitor_signs($vrows);
 $sg_text = implode(' | ', array_map(function ($x) { return $x[2] . ' ' . $x[4]; }, $sg));
 t_ok('a visitor: the valid cookie, the solved CAPTCHA and the checkout speak for a person; the rule that stopped them is not repeated as a sign',
 	count($sg) === 3 && count(array_filter($sg, function ($x) { return $x[0] === 'g-ok'; })) === 3 && strpos($sg_text, gp_t('sign_cookie') . ' 2') !== false && strpos($sg_text, 'r-scr') === false);
+t_ok('a visitor: a checkout that was only stopped or checked is no sign of a person',
+	!preg_grep('/checkout/i', array_column(gp_visitor_signs(array($vr('403', array(), array('p' => '/checkout')), $vr('challenge', array(), array('p' => '/checkout')))), 2)));
 $others = gp_stoppers(array($vr('429', array()), $vr('429', array('DEV_DAY')), $vr('challenge', array()), $vr('403', array('IPL_BLOCK:gone')), $vr('403', array('OVR_DENY'))), 'admin');
 $keys = array_column($others, 'key'); sort($keys);
 t_ok('a visitor: limits, the browser check, a deleted list (no link) and a temporary decision are each named', $keys === array('check', 'decision', 'limit:day', 'limit:minute', 'list:gone')
@@ -349,6 +354,232 @@ t_ok('the check counts only when it was shown to enough of them', gp_dash_ready_
 	&& gp_dash_ready_hint($h, '', array('asked' => GP_READY_MIN_ASKED - 1) + $ask)[0] === 'unknown'
 	&& gp_dash_ready_hint($h, '', array('check' => 'part', 'asked' => 12, 'checked' => 12) + $ask)[0] === 'unknown'
 	&& gp_dash_ready_hint($h, '', array('passed' => 2) + $ask)[0] === 'unknown');
+
+// Back to the first fixture for anything that follows.
+putenv('GV_CONFIG=' . $dir . '/cfg.php'); putenv('GV_LOGINDEX_DB=' . $dir . '/data/logindex.sqlite'); putenv('GV_RULES=' . $dir . '/data/rules.json');
+
+// ------------------------------------------------------------------ 2026.12.26: page visits, networks, countries
+require_once $ROOT . '/scripts/geo-fixture.php';
+// Addresses: 5/8 Iran (AS197207), 72/8 the United States (AS64512 by lookup), 198.18/15 nothing known.
+file_put_contents($dir . '/geo/country.bin', gf_pack(1, array(array_merge(gf_cidr4('5.0.0.0/8'), array('IR')), array_merge(gf_cidr4('72.0.0.0/8'), array('US'))), array()));
+file_put_contents($dir . '/geo/asn.bin', gf_pack(2, array(array_merge(gf_cidr4('5.0.0.0/8'), array(197207)), array_merge(gf_cidr4('72.0.0.0/8'), array(64512))), array()));
+gv_geo_state(true);
+// Point the config, the index and the rules at a fresh place and index $rows there.
+function scenario($name, array $rows, array $limits = array()) {
+	global $dir, $REDIS_PORT, $ROOT;
+	@mkdir($dir . '/logs-' . $name);
+	cfg_write($dir . '/cfg-' . $name . '.php', $dir . '/logs-' . $name, $dir . '/data', $REDIS_PORT, $ROOT);
+	if ($limits) { file_put_contents($dir . '/cfg-' . $name . '.php', str_replace('return $c;', "\$c['limits'] = " . var_export($limits, true) . '; return $c;', file_get_contents($dir . '/cfg-' . $name . '.php'))); }
+	putenv('GV_CONFIG=' . $dir . '/cfg-' . $name . '.php');
+	putenv('GV_LOGINDEX_DB=' . $dir . '/data/logindex-' . $name . '.sqlite');
+	putenv('GV_RULES=' . $dir . '/data/rules-' . $name . '.json');
+	write_days($dir . '/logs-' . $name, $rows);
+	gp_lx_run(array('budget' => 0));
+	return gp_lx_state(true);
+}
+// One visit to a product as the log holds it: the check page, the accepted answer (written before the GeoIP lookup: no cc, no asn), the
+// page, then the two calls the page makes. $aj: false = a log without the AJAX flag.
+function visit($ago, $ip, $ua, $cc, $asn, $product, $aj = true) {
+	$who = array('ip' => $ip, 'ua' => $ua, 'cc' => $cc, 'asn' => $asn);
+	$page = array('p' => '/product/item-' . $product, 'q' => '');
+	$issued = row($ago - 1, array('ip' => $ip, 'ua' => $ua, 'm' => 'POST', 'act' => 'token_issued', 'tok' => 'v', 'dev' => 'd' . $ip) + $page);
+	unset($issued['cc'], $issued['asn']);
+	$rows = array(row($ago, $who + $page + array('act' => 'challenge', 'tok' => 'm')), $issued, row($ago - 2, $who + $page + array('tok' => 'v', 'dev' => 'd' . $ip)));
+	foreach (array('product/product/review', 'product/question/question_list') as $route) {
+		$rows[] = row($ago - 3, $who + array('p' => '/index.php', 'q' => 'route=' . $route . '&product_id=' . $product, 'aj' => 1, 'nav' => 0, 'tok' => 'v', 'dev' => 'd' . $ip));
+	}
+	if (!$aj) { foreach ($rows as &$r) { unset($r['aj']); } unset($r); }
+	return $rows;
+}
+$LINUX = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36';
+$ISPS = array(7922, 701, 20115, 7018, 22773, 209, 6079, 11351);
+$rows = array();
+// The missed scraper: 400 US addresses on 8 home networks, one exact browser, a different product each.
+for ($i = 0; $i < 400; $i++) { $rows = array_merge($rows, visit(9000 - $i, '72.' . intdiv($i, 200) . '.' . ($i % 200) . '.3', $LINUX, 'US', $ISPS[$i % 8], 1000 + $i)); }
+// A campaign: 300 visitors of one Iranian mobile network open 3 products from Instagram.
+for ($i = 0; $i < 300; $i++) { $rows = array_merge($rows, visit(8000 - $i, '5.' . intdiv($i, 200) . '.' . ($i % 200) . '.4', $INSTA, 'IR', 197207, 1 + $i % 3)); }
+for ($i = 0; $i < 5; $i++) { $rows[] = row(7000 - $i, array('ip' => '5.9.9.' . $i, 'cc' => 'IR', 'asn' => 197207, 'p' => '/index.php', 'q' => 'route=checkout/checkout', 'tok' => 'v')); }
+$lx = scenario('spread', $rows);
+$g = gp_groups_compute($lx);
+$by = array();
+foreach ($g['groups'] as $x) { $by[$x['by'] . ':' . $x['ua'] . ':' . ($x['by'] === 'cc' ? $x['cc'] : $x['asn'])] = $x; }
+$us = $by['cc:' . $LINUX . ':US'] ?? null;
+$ir = $by['net:' . $INSTA . ':197207'] ?? null;
+t_ok('one address opening one product is one visit, whatever the check, the accepted answer and the two AJAX calls add',
+	$us !== null && $us['n'] === 400 && $us['ips'] === 400 && $us['pages'] === 400 && $us['shop'] === 400 && $us['product'] == 1 && $us['in'] === 400 && $us['tok'] === 400
+	&& $ir !== null && $ir['n'] === 300 && $ir['ips'] === 300 && $ir['pages'] === 3);
+t_ok('a row without an address network (the accepted answer) makes no "unknown network" group', !preg_grep('/^net:.*:0$/', array_keys($by)));
+t_ok('the shop\'s main country is the one served the basket and checkout', $g['main'] === 'IR' && !isset($by['cc:' . $INSTA . ':IR']));
+t_ok('the US browser spread over 8 networks is one suspicious group for its country', $us !== null && $us['sus'] && $us['nets'] === 8);
+$cases = gp_cases(array('groups' => $g['groups'], 'main' => $g['main'], 'role' => 'admin'));
+$groupcases = array_values(array_filter($cases, function ($c) { return $c['kind'] === 'group'; }));
+t_ok('... and one case, not one per network', count($groupcases) === 1 && $groupcases[0]['data']['by'] === 'cc'
+	&& $groupcases[0]['text'] === sprintf(gp_t('case_scraper_cc_x'), '400', 'United States', '8', 'Chrome 159, Linux'));
+t_ok('300 visitors of one Iranian mobile network opening 3 products from Instagram: no case', $ir !== null && !$ir['sus']);
+t_ok('the suspected visits are counted once', gp_groups_suspected($g['groups'])['n'] === 400);
+$sc = $groupcases[0];
+t_ok('its choices are a CAPTCHA rule in test mode or watching, no block', array_keys(gp_case_choices($sc, 'admin')) === array('captcha', 'watch'));
+t_ok('... it says that passing the browser check is no proof of a person', in_array(sprintf(gp_t('case_note_cookie'), '400', '400'), gp_case_group_notes($sc['data']), true)
+	&& stripos(gp_t('case_note_cookie'), 'no proof of a person') !== false);
+$ex = gp_case_group_rows($lx, $sc['data'], 3);
+t_ok('... its evidence rows are page requests of different addresses, never the accepted answers or the AJAX calls', count($ex) === 3 && strncmp($ex[0]['ip'], '72.', 3) === 0
+	&& count(array_unique(array_column($ex, 'ip'))) === 3 && !in_array('token_issued', array_column($ex, 'act'), true) && !array_filter($ex, function ($r) { return strpos($r['p'], '/product/') !== 0; }));
+$sel = $sc['id']; $tab = 'open'; $done = array(); $role = 'admin'; $cases = array($sc);
+ob_start(); require $ROOT . '/panel/views/cases.php'; $page = ob_get_clean();
+t_ok('the case page shows the exact User-Agent, the country, the networks and the main country, and counts every visit that was asked to pass the check',
+	strpos($page, gp_e(sprintf(gp_t('case_ev_checked'), '400'))) !== false && strpos($page, $LINUX) !== false && strpos($page, 'United States, 8 networks') !== false
+	&& strpos($page, gp_e(sprintf(gp_t('case_ev_abroad'), 'Iran'))) !== false);
+$r = gp_case_decide($sc, 'captcha', 'admin', 'admin', '127.0.0.1');
+$made = gp_rules_state()['rules'];
+t_ok('the rule: exact User-Agent and country, CAPTCHA, test mode', $r[0] && count($made) === 1 && $made[0]['mode'] === 'monitor' && $made[0]['action'] === 'captcha'
+	&& $made[0]['ua'] === array('op' => 'include', 'type' => 'exact', 'values' => array($LINUX)) && $made[0]['country'] === array('op' => 'include', 'type' => 'code', 'values' => array('US')) && $made[0]['asn'] === null);
+t_ok('... and the group (nor its networks) is not asked about again', !array_filter(gp_cases(array('groups' => $g['groups'], 'rules' => $made, 'role' => 'admin')), function ($c) { return $c['kind'] === 'group'; }));
+$gl = gp_group_of($lx, $INSTA, 197207);
+t_ok('the request panel counts page visits too, and says nothing about an unknown network', $gl !== null && $gl['n'] === 300 && $gl['ips'] === 300 && gp_group_of($lx, $INSTA, 0) === null);
+
+// Visitors of one network at home, each on another product: that looks like a walk, but shoppers go on to the basket.
+$rows = array();
+for ($i = 0; $i < 80; $i++) { $rows = array_merge($rows, visit(6000 - $i, '5.4.' . $i . '.3', $CHROME, 'IR', 197207, 4000 + $i)); }
+$g = gp_groups_compute(scenario('walk', $rows));
+for ($i = 0; $i < 2; $i++) { $rows[] = row(5000 - $i, array('ip' => '5.4.' . $i . '.3', 'ua' => $CHROME, 'cc' => 'IR', 'asn' => 197207, 'p' => '/index.php', 'q' => 'route=checkout/cart', 'tok' => 'v')); }
+$buy = gp_groups_compute(scenario('buyers', $rows));
+t_ok('a main-country network whose visitors go on to the basket is no catalogue walk; with none doing so it is', $g['main'] === 'IR' && $g['groups'][0]['sus']
+	&& $buy['groups'][0]['shoppers'] === 2 && !$buy['groups'][0]['sus']);
+
+// ---- the shopper exception abroad, and rules that already cover a group
+$ANDROID = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36';
+$cart = function ($ago, $ip, $ua, $cc, $asn) { return row($ago, array('ip' => $ip, 'ua' => $ua, 'cc' => $cc, 'asn' => $asn, 'p' => '/index.php', 'q' => 'route=checkout/cart', 'tok' => 'v')); };
+$home = array();                                                   // Iran buys most: the main country
+for ($i = 0; $i < 20; $i++) { $home[] = $cart(9500 - $i, '5.7.7.' . $i, $CHROME, 'IR', 197207); }
+$de = function ($buyers) use ($ANDROID, $cart) {                   // 90 German addresses on 5 networks, one product each
+	$rows = array();
+	for ($i = 0; $i < 90; $i++) { $rows = array_merge($rows, visit(8000 - $i * 6, '45.1.' . $i . '.3', $ANDROID, 'DE', 61000 + $i % 5, 6000 + $i)); }
+	for ($i = 0; $i < $buyers; $i++) { $rows[] = $cart(7000 - $i, '45.1.' . $i . '.3', $ANDROID, 'DE', 61000 + $i % 5); }
+	return $rows;
+};
+$group_cases = function (array $g, array $rules = array()) {
+	return array_values(array_filter(gp_cases(array('groups' => $g['groups'], 'main' => $g['main'], 'rules' => $rules, 'role' => 'admin')), function ($c) { return $c['kind'] === 'group'; }));
+};
+$none = gp_groups_compute(scenario('de0', array_merge($home, $de(0))));
+$some = gp_groups_compute(scenario('de9', array_merge($home, $de(9))));
+t_ok('90 German addresses on 5 networks with 9 at the basket are shoppers (a VPN), no case; with none at the basket they are one', $some['main'] === 'IR'
+	&& !$group_cases($some) && !array_filter($some['groups'], function ($x) { return $x['sus']; }) && count($group_cases($none)) === 1 && $group_cases($none)[0]['data']['by'] === 'cc');
+$rows = $home;                                                     // one network abroad
+for ($i = 0; $i < 60; $i++) { $rows = array_merge($rows, visit(8000 - $i * 6, '72.5.' . $i . '.3', $ANDROID, 'US', $ISPS[0], 7000 + $i)); }
+$none = gp_groups_compute(scenario('net0', $rows));
+$rows[] = $cart(100, '72.5.1.3', $ANDROID, 'US', $ISPS[0]);
+$some = gp_groups_compute(scenario('net1', $rows));
+t_ok('a network abroad follows the same exception (1 of 60 addresses at the basket)', count($group_cases($none)) === 1 && !$group_cases($some));
+$rows = $home;
+for ($i = 0; $i < 400; $i++) { $rows = array_merge($rows, visit(9000 - $i, '72.' . intdiv($i, 200) . '.' . ($i % 200) . '.3', $LINUX, 'US', $ISPS[$i % 8], 1000 + $i)); }
+for ($i = 0; $i < 2; $i++) { $rows[] = $cart(100 - $i, '72.0.' . $i . '.3', $LINUX, 'US', $ISPS[$i]); }
+$us2 = gp_groups_compute(scenario('us2', $rows));
+$uc = $group_cases($us2);
+t_ok('400 US addresses on 8 networks with 2 at the basket (0.5%) are still exactly one case', count($uc) === 1 && $uc[0]['data']['by'] === 'cc' && $uc[0]['data']['shoppers'] === 2);
+
+$inc = function ($type, $value, $op = 'include') { return array('op' => $op, 'type' => $type, 'values' => array($value)); };
+$rule = function (array $f) use ($inc) {                           // the owner's rule, changed by $f
+	$r = $f + array('id' => 'own1abc', 'name' => 'Linux outside Iran', 'enabled' => true, 'mode' => 'enforce', 'action' => 'captcha',
+		'ua' => $inc('contains', 'X11; Linux x86_64'), 'country' => $inc('code', 'IR', 'exclude')) + gp_rule_blank();
+	$v = gv_rule_validate($r, true);
+	if (!$v[0]) { t_ok('test rule is valid: ' . json_encode($v), false); }
+	return $r;
+};
+$covers = function (array $f) use ($us2, $group_cases, $rule) { return !$group_cases($us2, array($rule($f))); };
+t_ok('a rule "User-Agent contains X11; Linux x86_64, country not IR, CAPTCHA" covers the US group: no second rule is offered', $covers(array()));
+t_ok('... not when it is disabled, expired, has a path condition or only logs', !$covers(array('enabled' => false)) && !$covers(array('expires_at' => time() - 60))
+	&& !$covers(array('path' => $inc('prefix', '/product/'))) && !$covers(array('action' => 'log')));
+t_ok('... nor a rule for another country or another browser', !$covers(array('country' => $inc('code', 'DE'))) && !$covers(array('country' => $inc('code', 'US', 'exclude')))
+	&& !$covers(array('ua' => $inc('contains', 'Windows NT'))) && !$covers(array('ua' => $inc('contains', 'X11; Linux x86_64', 'exclude'))));
+t_ok('block and browser check, test mode, and every kind of User-Agent match cover it too', $covers(array('action' => 'block')) && $covers(array('action' => 'challenge'))
+	&& $covers(array('mode' => 'monitor')) && $covers(array('expires_at' => time() + 3600)) && $covers(array('ua' => $inc('exact', $LINUX))) && $covers(array('ua' => $inc('prefix', 'Mozilla/5.0 (X11;')))
+	&& $covers(array('ua' => $inc('regex', 'Chrome/15\\d\\.'))) && $covers(array('ua' => $inc('contains', 'Windows NT', 'exclude'))) && $covers(array('country' => $inc('code', 'US')))
+	&& $covers(array('country' => null)));
+$one = array('by' => 'net', 'ua' => $LINUX, 'cc' => 'US', 'asn' => $ISPS[0]);
+t_ok('a rule with a network condition covers that network\'s group, never a whole country group', !$covers(array('asn' => $inc('number', (string)$ISPS[0])))
+	&& !$covers(array('asn' => $inc('number', '64999', 'exclude'))) && gp_group_rule_of($one, array($rule(array('asn' => $inc('number', (string)$ISPS[0]))))) !== null
+	&& gp_group_rule_of($one, array($rule(array('asn' => $inc('number', (string)$ISPS[0], 'exclude'))))) === null);
+t_ok('a network with no known country is not covered by a country condition', gp_group_rule_of(array('cc' => '') + $one, array($rule(array()))) === null);
+
+// Without the AJAX flag (rows indexed before it was kept) the OpenCart route still says what is a call.
+$rows = array();
+for ($i = 0; $i < 60; $i++) { $rows = array_merge($rows, visit(5000 - $i, '72.3.' . $i . '.3', $LINUX, 'US', $ISPS[0], 2000 + $i, false)); }
+$g = gp_groups_compute(scenario('noaj', $rows));
+t_ok('without the AJAX flag: still one visit per product (a method route is a call)', count($g['groups']) === 1 && $g['groups'][0]['n'] === 60 && $g['groups'][0]['sus']);
+t_ok('a call is AJAX, a POST or a method route; a page is not', gp_is_call('GET', 'route=product%2Fproduct%2Freview&product_id=5', null) && gp_is_call('GET', 'route=product/product.review', 0)
+	&& gp_is_call('POST', '', 0) && gp_is_call('GET', '', 1) && !gp_is_call('GET', 'route=product/product&product_id=5', 0) && !gp_is_call('', 'page=2', null));
+// A script that reads the catalogue through the AJAX address, opening one page first: the products it called for are its visits.
+$v = array();
+gp_visit_add($v, array('p' => '/', 'q' => '', 'm' => 'GET', 'act' => 'allow', 'tok' => '', 'botv' => '', 'sh' => 0, 'aj' => 0), array('product', 'category'));
+for ($i = 1; $i <= 5; $i++) { gp_visit_add($v, array('p' => '/index.php', 'q' => 'route=product/product/review&product_id=' . $i, 'm' => 'GET', 'act' => 'allow', 'tok' => '', 'botv' => '', 'sh' => 0, 'aj' => 1), array('product', 'category')); }
+t_ok('products only called for, never opened, still count as visits', count(gp_visits($v)) === 6);
+
+// Rows without a network: looked up in the compiled GeoIP tables; still unknown is never one network and never a case.
+$rows = array();
+for ($i = 0; $i < 60; $i++) {
+	foreach (array(array('72.4.' . $i . '.3', 'Looked/1.0'), array('198.18.' . $i . '.3', 'Nowhere/1.0')) as $w) {
+		$x = row(4000 - $i, array('ip' => $w[0], 'ua' => $w[1], 'p' => '/product/item-' . $i));
+		unset($x['cc'], $x['asn']);
+		$rows[] = $x;
+	}
+	$rows[] = row(3000 - $i, array('ip' => '198.19.' . $i . '.3', 'ua' => 'Answers/1.0', 'm' => 'POST', 'act' => 'token_issued', 'p' => '/product/item-' . $i));
+}
+$lx = scenario('lookup', $rows);
+$g = gp_groups_compute($lx);
+$by = array();
+foreach ($g['groups'] as $x) { $by[$x['ua']] = $x; }
+t_ok('a row without cc / asn is looked up in the compiled GeoIP tables', isset($by['Looked/1.0']) && $by['Looked/1.0']['asn'] === 64512 && $by['Looked/1.0']['cc'] === 'US' && $by['Looked/1.0']['sus']);
+t_ok('... its days before cannot be matched: growth not known', $by['Looked/1.0']['days'] === null);
+t_ok('still unknown: listed, never suspicious, never called one network', isset($by['Nowhere/1.0']) && $by['Nowhere/1.0']['asn'] === 0 && !$by['Nowhere/1.0']['sus']
+	&& gp_group_where($by['Nowhere/1.0']) === gp_t('grp_net_unknown'));
+$texts = array_column(array_filter(gp_cases(array('groups' => $g['groups'], 'role' => 'admin')), function ($c) { return $c['kind'] === 'group'; }), 'text');
+t_ok('... and no scraper case for it', count($texts) === 1 && !preg_grep('/Nowhere|Unknown network/', $texts));
+t_ok('the accepted answers of the browser check are in no group and no page count', !isset($by['Answers/1.0']) && $g['seen']['n'] === 120 && $g['seen']['product'] === 120);
+
+// ------------------------------------------------------------------ who is a likely customer
+$stop = function ($ip, $ago) use ($PRODUCT) { $r = array(); for ($i = 0; $i < 3; $i++) { $r[] = row($ago - $i, array('ip' => $ip, 'p' => $PRODUCT, 'act' => '403', 'rs' => array('RULE:r-b'))); } return $r; };
+$rows = array();
+// The reported bot: hundreds of unanswered checks, never a valid cookie, its checkout requests only checked.
+for ($i = 0; $i < 800; $i++) { $rows[] = row(9000 - $i, array('ip' => '203.0.113.90', 'p' => $PRODUCT . '-' . $i, 'act' => 'challenge', 'tok' => 'm')); }
+for ($i = 0; $i < 5; $i++) { $rows[] = row(8000 - $i, array('ip' => '203.0.113.90', 'p' => '/index.php', 'q' => 'route=checkout/checkout', 'act' => 'challenge', 'tok' => 'm')); }
+$rows = array_merge($rows, $stop('203.0.113.90', 7000));
+// The same, but one POST to the basket got through (a POST is not asked for the check).
+for ($i = 0; $i < GP_WRONG_IGNORED; $i++) { $rows[] = row(6000 - $i, array('ip' => '203.0.113.91', 'act' => 'challenge', 'tok' => 'm')); }
+$rows[] = row(5900, array('ip' => '203.0.113.91', 'm' => 'POST', 'p' => '/index.php', 'q' => 'route=checkout/cart/add', 'tok' => 'm'));
+$rows = array_merge($rows, $stop('203.0.113.91', 5800));
+// Only ever checked at the checkout, a few times: never served it.
+for ($i = 0; $i < 2; $i++) { $rows[] = row(5000 - $i, array('ip' => '203.0.113.92', 'p' => '/checkout', 'act' => 'challenge', 'tok' => 'm')); }
+$rows = array_merge($rows, $stop('203.0.113.92', 4900));
+$lx = scenario('bot', $rows);
+t_ok('a bot that ignored hundreds of checks, or never was served the basket or checkout, is no customer', gp_wrong_compute($lx) === array());
+// A person who was shown the check often and passed it, then got to the basket.
+for ($i = 0; $i < GP_WRONG_IGNORED + 2; $i++) { $rows[] = row(3000 - $i, array('ip' => '203.0.113.93', 'act' => 'challenge', 'tok' => 'm')); }
+$rows[] = row(2500, array('ip' => '203.0.113.93', 'm' => 'POST', 'act' => 'token_issued'));
+$rows[] = row(2400, array('ip' => '203.0.113.93', 'p' => '/cart', 'tok' => 'v'));
+$w = gp_wrong_compute(scenario('person', array_merge($rows, $stop('203.0.113.93', 2000))));
+t_ok('a visitor who passed the check and was served the basket still is one', isset($w['rule:r-b']) && $w['rule:r-b']['visitors'] === 1 && $w['rule:r-b']['basket'] === 1 && $w['rule:r-b']['checkout'] === 0);
+
+// ------------------------------------------------------------------ the limit is named by its window
+scenario('five', array(row(10, array())), array('window' => 300, 'device' => 150, 'ip_ua' => 400, 'ip' => 1200, 'mint' => 300, 'bot' => 600));
+t_ok('the short limit is named by the configured window', gp_blocker_name('limit:minute', array(), array()) === 'The limit per 5 minutes');
+scenario('minute', array(row(10, array())), array('window' => 60, 'device' => 150, 'ip_ua' => 400, 'ip' => 1200, 'mint' => 300, 'bot' => 600));
+$one = gp_blocker_name('limit:minute', array(), array());
+scenario('odd', array(row(10, array())), array('window' => 90, 'device' => 150, 'ip_ua' => 400, 'ip' => 1200, 'mint' => 300, 'bot' => 600));
+t_ok('... one minute, or seconds, said as such', $one === 'The limit per minute' && gp_blocker_name('limit:minute', array(), array()) === 'The limit per 90 seconds');
+
+// ------------------------------------------------------------------ the CAPTCHA nobody solves
+$snap = function ($wrong) { return array('dash' => array('funnel' => array('captcha' => array('served' => 20, 'solved' => 0, 'failed' => 0))),
+	'kpi' => array('window_h' => 24, 'cur' => array('captcha_shown' => 1099, 'captcha_failed' => $wrong))); };
+$cap = function ($s) { foreach (gp_cases(array('snapshot' => $s, 'role' => 'admin')) as $c) { if ($c['kind'] === 'captcha') { return $c; } } return null; };
+$c = $cap($snap(0));
+t_ok('the CAPTCHA case says both: visitors and pages, and that not one wrong answer came', $c !== null && strpos($c['text'], '20 visitors') !== false && strpos($c['text'], '1,099 CAPTCHA pages') !== false
+	&& strpos($c['text'], 'Not even one wrong answer') !== false);
+t_ok('... with wrong answers it does not say that', strpos($cap($snap(7))['text'], 'Not even') === false);
+$sel = $c['id']; $tab = 'open'; $done = array(); $cases = array($c);
+ob_start(); require $ROOT . '/panel/views/cases.php'; $page = ob_get_clean();
+t_ok('... and its page says what that can mean', strpos($page, 'data-case-nowrong') !== false && strpos($page, '1,099 CAPTCHA pages') !== false && stripos($page, 'may be broken') !== false);
+$old = $snap(0); unset($old['kpi']);
+t_ok('... without page counts it speaks of visitors only', strpos($cap($old)['text'], '20 visitors') !== false && strpos($cap($old)['text'], 'pages') === false);
 
 // Back to the first fixture for anything that follows.
 putenv('GV_CONFIG=' . $dir . '/cfg.php'); putenv('GV_LOGINDEX_DB=' . $dir . '/data/logindex.sqlite'); putenv('GV_RULES=' . $dir . '/data/rules.json');

@@ -4,6 +4,29 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.26
+
+**Fixes from production data.** Panel only: nothing under `guard/` or `analyzer/` changed.
+
+- **No more false "one network" cases.** The browser check's own requests have no country or network in the log, and they were counted as one
+  network "unknown". They are now left out of groups, shares and page counts. Other rows without a network are looked up in the GeoIP files;
+  an address that stays unknown is never called one network and never opens a case.
+- **Page visits, not log rows.** One address opening one product is one visit, whatever the check and the page's AJAX calls add. Groups,
+  Traffic and the request panel show visits.
+- **A scraper spread over many networks** is one case: for countries other than the shop's main one, one exact User-Agent is also counted per
+  country. The case offers a CAPTCHA rule (exact User-Agent plus country) in test mode and says that passing the browser check is no proof of
+  a person.
+- A group where at least 1% of the addresses got the basket or checkout is not called a catalogue walk: in every country, and for country
+  groups too (customers behind a VPN share a browser and each open other products).
+- No case for a group that a rule already covers: switched on, not expired, CAPTCHA, browser check or block, without a path condition,
+  matching the group's User-Agent (any match type) and its country or network.
+- **"Real people may be blocked"** counts the basket and checkout only when the page was served, and does not call a visitor who ignored 10 or
+  more checks and passed none a likely customer.
+- A rate limit is named by its configured window ("the limit per 5 minutes"), not always "per minute".
+- The *CAPTCHA never solved* case says how many visitors saw it and how many pages were served, and when there was not even one wrong answer.
+- The background job is faster (about 5 s instead of 23 s at 1.9 million requests) and needs more memory (67 MB instead of 16 MB there); it
+  raises PHP's memory limit for itself to 512 MB when the host's is lower. The search index gets one new column (`aj`); it is not rebuilt.
+
 ## 2026.12.25
 
 **Fixes from the independent check of the redesign.** Panel and test scripts only: nothing under `guard/` or `analyzer/` changed.

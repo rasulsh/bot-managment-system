@@ -150,7 +150,7 @@ function gp_cases_now($role, &$lx = null, &$at = null) {
 	$ready = gp_ready_evidence($lx);
 	$at = gp_derived_at($gl, $ready);
 	return gp_cases(array('snapshot' => $hin['snapshot'], 'alerts' => gp_health_alerts($hin), 'groups' => is_array($gl) ? $gl['groups'] : null,
-		'seen' => is_array($gl) ? ($gl['seen'] ?? null) : null, 'wrong' => is_array($gl) ? ($gl['wrong'] ?? null) : null,
+		'seen' => is_array($gl) ? ($gl['seen'] ?? null) : null, 'main' => is_array($gl) ? (string)($gl['main'] ?? '') : '', 'wrong' => is_array($gl) ? ($gl['wrong'] ?? null) : null,
 		'ready' => $ready, 'rules' => gp_rules_state()['rules'], 'lists' => gp_iplists_state()['lists'], 'role' => $role, 'done' => gp_cases_done()));
 }
 
@@ -361,7 +361,7 @@ switch ($gp_route) {
 			$ready = gp_ready_evidence($lx);
 			$derived_at = gp_derived_at($gl, $ready);
 			$cases = gp_cases(array('snapshot' => $hin['snapshot'], 'alerts' => $alerts, 'groups' => $groups, 'seen' => $seen,
-				'wrong' => is_array($gl) ? ($gl['wrong'] ?? null) : null, 'ready' => $ready, 'rules' => $hrules['rules'], 'lists' => $hlists, 'role' => $gp_role,
+				'main' => is_array($gl) ? (string)($gl['main'] ?? '') : '', 'wrong' => is_array($gl) ? ($gl['wrong'] ?? null) : null, 'ready' => $ready, 'rules' => $hrules['rules'], 'lists' => $hlists, 'role' => $gp_role,
 				'done' => gp_cases_done()));
 			if ($derived_at !== 0) { gp_cases_remember($gp_role, count($cases)); }
 			gp_render('overview', array(

@@ -284,7 +284,7 @@ function gp_lx_schema_sql() {
 		'CREATE TABLE requests (id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, file_id INTEGER NOT NULL, off INTEGER NOT NULL, rid TEXT,'
 			. ' ip_id INTEGER NOT NULL, dev TEXT, ua_id INTEGER NOT NULL, path_id INTEGER NOT NULL, m TEXT, q TEXT, act TEXT NOT NULL, rs TEXT,'
 			. ' sc INTEGER NOT NULL DEFAULT 0, esc INTEGER NOT NULL DEFAULT 0, st INTEGER, cc TEXT, asn INTEGER, tok TEXT NOT NULL DEFAULT \'\','
-			. ' botv TEXT, ovr TEXT NOT NULL DEFAULT \'\', sh INTEGER, hold INTEGER, tl TEXT)',
+			. ' botv TEXT, ovr TEXT NOT NULL DEFAULT \'\', sh INTEGER, hold INTEGER, tl TEXT, aj INTEGER)',
 		'CREATE INDEX ix_r_ip ON requests(ip_id)',
 		'CREATE INDEX ix_r_dev ON requests(dev) WHERE dev IS NOT NULL',
 		'CREATE INDEX ix_r_ua ON requests(ua_id)',
@@ -336,7 +336,15 @@ function gp_lx_open_writer($path) {
 		$db->sql('COMMIT');
 	}
 	if ((string)gp_lx_meta($db, 'schema') !== (string)GP_LX_SCHEMA) { $db->close(); throw new RuntimeException('schema'); }
+	// 2026.12.26: the log's AJAX flag (panel/insights.php). A column added to an existing index, not a new schema: nothing is read again,
+	// rows written before stay NULL, and an older panel after a rollback leaves it empty.
+	if (!gp_lx_has_aj($db)) { $db->sql('ALTER TABLE requests ADD COLUMN aj INTEGER'); }
 	return $db;
+}
+
+function gp_lx_has_aj($db) {
+	foreach ($db->all('PRAGMA table_info(requests)') as $c) { if ((string)$c['name'] === 'aj') { return true; } }
+	return false;
 }
 
 // A reader for the panel: read only, never waits long, never writes (query_only).
@@ -564,7 +572,7 @@ function gp_lx_row_values(array $r) {
 		'cc' => $str('cc') !== '' ? $str('cc') : null, 'asn' => isset($r['asn']) && is_numeric($r['asn']) ? (int)$r['asn'] : null,
 		'tok' => $str('tok'), 'botv' => $str('botv') !== '' ? $str('botv') : null, 'ovr' => $str('ovr'),
 		'sh' => isset($r['sh']) && is_numeric($r['sh']) ? (int)$r['sh'] : null, 'hold' => isset($r['hold']) && is_numeric($r['hold']) ? (int)$r['hold'] : null,
-		'tl' => $str('tl') !== '' ? $str('tl') : null,
+		'tl' => $str('tl') !== '' ? $str('tl') : null, 'aj' => isset($r['aj']) ? (int)!empty($r['aj']) : null,
 	);
 }
 
@@ -575,9 +583,9 @@ function gp_lx_insert(array &$cx, array $v, $file_id, $off) {
 	$id = isset($cx['idnext'][$v['ts']]) ? $cx['idnext'][$v['ts']] : $base;
 	$vals = array(0, $v['ts'], (int)$file_id, (int)$off, $v['rid'], gp_lx_dict($cx, 'ip', $v['ip']), $v['dev'], gp_lx_dict($cx, 'ua', $v['ua']),
 		gp_lx_dict($cx, 'p', $v['p']), $v['m'], $v['q'], $v['act'], $v['rs'], $v['sc'], $v['esc'], $v['st'], $v['cc'], $v['asn'], $v['tok'],
-		$v['botv'], $v['ovr'], $v['sh'], $v['hold'], $v['tl']);
-	$sql = 'INSERT OR IGNORE INTO requests (id, ts, file_id, off, rid, ip_id, dev, ua_id, path_id, m, q, act, rs, sc, esc, st, cc, asn, tok, botv, ovr, sh, hold, tl)'
-		. ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
+		$v['botv'], $v['ovr'], $v['sh'], $v['hold'], $v['tl'], $v['aj']);
+	$sql = 'INSERT OR IGNORE INTO requests (id, ts, file_id, off, rid, ip_id, dev, ua_id, path_id, m, q, act, rs, sc, esc, st, cc, asn, tok, botv, ovr, sh, hold, tl, aj)'
+		. ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
 	for ($try = 0; $try < 4; $try++) {
 		$vals[0] = $id;
 		if ($db->run($sql, $vals) === 1) {

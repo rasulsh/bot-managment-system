@@ -1338,10 +1338,14 @@ Request log, *Look up a visitor* or the Rules page, this section replaces them.
 * **Overview** (`?r=dashboard`): four numbers, the chart, *Needs your decision*, the fastest growing groups and the share that reached the
   shop. Cases are worked out on the page from the health alerts, the search index and the test-mode rules and lists; nothing is stored but the
   count. *Health, funnel and jobs* (`&view=details`) is the previous dashboard.
-* **Groups** (`?r=logs&view=groups`): requests of the last 24 hours with the same browser and network, compared with the six days before. A
-  group of 50 or more addresses whose requests are at least 90 % product and category pages **and that keeps opening pages it has not opened
-  before** (at least 80 % of those requests are different pages) is marked *Suspicious*. Many visitors on the same few pages, such as a
-  campaign, are not. Product and category pages are those whose path starts with `product` or `category`, or `route=product/...`
+* **Groups** (`?r=logs&view=groups`): page visits of the last 24 hours by visitors with the same browser and network, compared with the six
+  days before. One address opening one product is one visit; the browser check's own requests and the page's AJAX calls add none. A group of
+  50 or more addresses whose visits are at least 90 % product and category pages **and that keeps opening pages it has not opened before** (at
+  least 80 % of those visits are different pages) is marked *Suspicious*, unless at least 1 % of its addresses got the basket or checkout
+  (shoppers, also abroad or behind a VPN). No case is opened for a group that a CAPTCHA, browser-check or block rule without a path condition
+  already matches. Many visitors on the same few pages, such as a campaign, are not. Outside the main country the
+  same browser across several networks is also listed per country when it is suspicious. A network not in the log is looked up in the GeoIP
+  files; an unknown one is never suspicious. Product and category pages are those whose path starts with `product` or `category`, or `route=product/...`
   (`panel.product_section` and `panel.category_section` in the config change the words).
   When product pages cannot be recognised the page says so. Needs the search index; cached for 10 minutes.
 * **Traffic** (`?r=logs`): the Request log as described above, in one table. A row opens the request beside the list: the signs for and against,
