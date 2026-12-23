@@ -62,6 +62,11 @@ $line = function (array $s) {
 // What the panel's pages show about groups and test rules, counted here when due (panel/ready.php: gp_derive) so that no page waits for it.
 // A problem is a warning of this job, never a failure of the index.
 $derive = function () {
+	// Counting page visits keeps one day's groups in memory (about 180 MB for 1.9 million requests in 24 h). Running out of memory could
+	// not be caught, so a host's lower limit is raised for this command line job; no web page counts.
+	$m = trim((string)ini_get('memory_limit'));
+	$mb = (int)$m * (stripos($m, 'g') !== false ? 1024 : (stripos($m, 'm') !== false ? 1 : (stripos($m, 'k') !== false ? 1 / 1024 : 1 / 1048576)));
+	if ($mb > 0 && $mb < 512) { @ini_set('memory_limit', '512M'); }
 	$d = gp_derive(gp_lx_state(true));
 	if ($d['error'] !== '') { echo 'GV_JOB_WARN: groups and test rules not worked out: ' . $d['error'] . "\n"; }
 	elseif ($d['ran']) { echo implode(' and ', $d['ran']) . ' worked out in ' . $d['seconds'] . " s\n"; }

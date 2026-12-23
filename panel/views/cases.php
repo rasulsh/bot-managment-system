@@ -119,19 +119,24 @@ if (isset($lx) && is_array($lx)) {
 	</div>
 	<?php $rows_table(array_slice($d['rows'], 0, 2));
 		break;
-	case 'group': ?>
+	case 'group':
+		$spread = ($d['by'] ?? 'net') === 'cc'; ?>
 		<h2 class="g-h"><?= gp_e(sprintf(gp_t('case_h_group'), gp_num($d['ips']))) ?></h2>
-		<p class="g-mut"><?= gp_e(gp_ua_short($d['ua']) . ' · ' . gp_net_name($d['asn'])) ?></p>
+		<p class="g-mut"><?= gp_e(gp_ua_short($d['ua']) . ' · ' . gp_group_where($d)) ?></p>
+		<?php if ($spread): // the rule names this exact text, so it is shown whole ?>
+		<p class="g-mut" data-case-ua><bdi class="g-ltr" style="overflow-wrap:anywhere"><?= gp_e($d['ua']) ?></bdi></p>
+		<?php endif; ?>
 		<div class="g-evs">
 			<?php $box('bad', 'bot', gp_t('case_ev_auto'), array(
 				sprintf(gp_t('case_ev_pages'), (int)round(($d['product'] + $d['category']) * 100)),
-				sprintf(gp_t('case_ev_addresses'), gp_num($d['ips'])),
+				$spread ? sprintf(gp_t('case_ev_addresses_cc'), gp_num($d['ips']), gp_num($d['nets'])) : sprintf(gp_t('case_ev_addresses'), gp_num($d['ips'])),
+				$spread && ($d['main'] ?? '') !== '' ? sprintf(gp_t('case_ev_abroad'), gp_cc_name($d['main'])) : '',
 				sprintf(gp_t('case_ev_walk'), gp_num((int)($d['pages'] ?? 0)), gp_num((int)($d['shop'] ?? 0))),
 				$d['days'] === null ? '' : ($d['growth'] === null ? gp_t('case_ev_new') : ($d['growth'] > 0 ? sprintf(gp_t('case_ev_up'), gp_num((int)round($d['growth'] * 100))) : '')),
 				gp_t('case_ev_noverify')));
 			$box('warn', 'shield-check', gp_t('case_ev_today'), array(
 				sprintf(gp_t('case_ev_in'), gp_num($d['in']), gp_num($d['n'])),
-				sprintf(gp_t('case_ev_checked'), gp_num($d['checked'])),
+				sprintf(gp_t('case_ev_checked'), gp_num((int)($d['asked'] ?? $d['checked']))),
 				sprintf(gp_t('case_ev_blocked'), gp_num($d['stopped'])))); ?>
 		</div>
 		<?php if ($notes = gp_case_group_notes($d, isset($lx) && is_array($lx) ? gp_case_group_refs($lx, $d) : null)): ?>
@@ -160,14 +165,20 @@ if (isset($lx) && is_array($lx)) {
 		<div class="g-ev g-ev-note" data-case-facts><h3><?= gp_icon('activity') ?><?= gp_e(gp_t('case_ev_seen')) ?></h3>
 			<ul><?php foreach ($lines['facts'] as $l): ?><li><?= gp_e($l) ?></li><?php endforeach; ?></ul></div>
 		<?php endif; ?>
-		<?php $app = $d['of'] === 'rules' ? gp_case_rule_inapp((array)$d['item']) : ''; ?>
+		<?php $app = $d['of'] === 'rules' ? gp_case_rule_inapp((array)$d['item']) : '';
+		// A rule for one browser spread over a country: passing the browser check says nothing about who it is.
+		$no_proof = $d['of'] === 'rules' && !empty($d['item']['country']) && ($d['item']['ua']['type'] ?? '') === 'exact'; ?>
 		<div class="g-ev g-ev-note"><h3><?= gp_icon('triangle-alert') ?><?= gp_e(gp_t('case_ev_changes')) ?></h3>
-			<ul><?php foreach (array_filter(array($app !== '' ? sprintf(gp_t('case_note_app'), $app) : '', gp_t('case_ev_atonce'), gp_t('case_ev_undo')), 'strlen') as $l): ?><li><?= gp_e($l) ?></li><?php endforeach; ?></ul></div>
+			<ul><?php foreach (array_filter(array($app !== '' ? sprintf(gp_t('case_note_app'), $app) : '', $no_proof ? gp_t('case_ev_noproof') : '', gp_t('case_ev_atonce'), gp_t('case_ev_undo')), 'strlen') as $l): ?><li><?= gp_e($l) ?></li><?php endforeach; ?></ul></div>
 	</div>
 	<?php break;
 	case 'captcha': ?>
 		<h2 class="g-h"><?= gp_e(gp_t('case_h_captcha')) ?></h2>
-		<p class="g-mut"><?= gp_e(sprintf(gp_t('case_h_captcha_sub'), gp_num((int)($d['served'] ?? 0)), gp_num((int)($d['failed'] ?? 0)))) ?></p>
+		<p class="g-mut" data-case-captcha><?= gp_e(($d['pages'] ?? null) === null ? sprintf(gp_t('case_h_captcha_sub'), gp_num((int)($d['served'] ?? 0)), gp_num((int)($d['failed'] ?? 0)))
+			: sprintf(gp_t('case_h_captcha_pages_sub'), gp_num((int)($d['served'] ?? 0)), gp_num((int)$d['pages']), gp_num((int)($d['wrong'] ?? 0)))) ?></p>
+		<?php if (($d['wrong'] ?? null) === 0): ?>
+		<div class="g-ev g-warn g-ev-note" data-case-nowrong><h3><?= gp_icon('info') ?><?= gp_e(gp_t('case_nowrong_h')) ?></h3><ul><li><?= gp_e(gp_t('case_nowrong_x')) ?></li></ul></div>
+		<?php endif; ?>
 		<div class="g-evs">
 			<?php $box('ok', 'bot', gp_t('case_ev_good'), array(gp_t('case_ev_captcha_good')));
 			$box('warn', 'triangle-alert', gp_t('case_ev_bad'), array(gp_t('case_ev_captcha_bad'))); ?>

@@ -83,6 +83,9 @@ temporary decision taken in the request panel or on the visitor view).
   (`/cart`, `/basket`, `/checkout` or OpenCart's `route=checkout/...`) **and** its suspicion score stayed under 30 (at most one weak header
   sign). A valid cookie is not enough, because a scraper that solved the browser check holds one too. Requests stopped by an IP list are not
   scored, so the list's own score is not counted.
+- The basket or checkout counts **only when the page was served** (let in, or a check or block only being tested): a request that was only
+  challenged or blocked shows nothing about who sent it. A visitor who ignored 10 or more checks and passed none (`GP_WRONG_IGNORED`) is not
+  called a customer, and is not one for *Ready to switch on* either.
 - A case opens only when **at least 3 requests** of likely customers were stopped by that one thing in 24 hours. A person's own temporary
   decision (a block set by hand) is not a mistake of a rule and never opens one. A rule or list that is already off or in test mode opens none.
 - The case shows the signs: how often the basket and checkout were opened, the cookie, the highest score, what else was stopped, and the
@@ -91,7 +94,11 @@ temporary decision taken in the request panel or on the visitor view).
 
 The numbers are constants in `panel/insights.php` (`GP_WRONG_MIN`, `GP_WRONG_MAX_SCORE`).
 
-**Looks like a scraper**: see the next section. **Ready to switch on**: see below. **CAPTCHA never solved**: at least 20 shown in 24 hours and none solved. Plus the health alerts.
+**Looks like a scraper**: see the next section. **Ready to switch on**: see below. **CAPTCHA never solved**: shown to at least 20 visitors
+in 24 hours and none solved it. It also says how many CAPTCHA pages were served (one visitor can load many) and, when there was not even one
+wrong answer, that bots may be ignoring it or the CAPTCHA may be broken. Plus the health alerts.
+
+A rate limit is named by its configured window (`limits.window`: "the limit per 5 minutes").
 
 ## The scraper rule
 
@@ -99,19 +106,34 @@ A **group** is one browser (the exact User-Agent) on one network in the last 24 
 Traffic > Groups) when all of these hold:
 
 1. at least **50 addresses**;
-2. at least **90%** of its requests are product or category pages;
+2. at least **90%** of its page visits are to product or category pages;
 3. it is **not a verified crawler**;
-4. it **walks the catalogue**: distinct shop pages are at least **80%** of its shop requests (`GP_GROUPS_SUS_NEW`), so it nearly always opens
-   a page it has not opened before. Two addresses that differ only in tracking parameters (`fbclid`, `utm_*`, ...) are one page.
+4. it **walks the catalogue**: distinct shop pages are at least **80%** of its shop visits (`GP_GROUPS_SUS_NEW`), so it nearly always opens
+   a page it has not opened before. Two addresses that differ only in tracking parameters (`fbclid`, `utm_*`, ...) are one page;
+5. for a network in the shop's **main country** only: under **1%** of its addresses were served the basket or checkout
+   (`GP_GROUPS_SUS_BUYERS`). Visitors of one big network each opening other products look like a walk, but some of them go on to the basket.
 
 At most 4 cases, and only while requests are still let in. A group that already has a rule of its own opens none.
+
+**Page visits, not log rows** (2026.12.26). One address opening one product is one visit, whatever else the log holds for it. The check's own
+requests (`token_issued`, `nonce_bad`, `nonce_replay`, `pow_bad`, `mint_limited`) are left out of groups, shares and page counts: they are
+not page views, and the guard writes them before the GeoIP lookup. The check page and the served page of one product are one visit; the AJAX
+calls a page makes (`aj` in the log, a POST, or an OpenCart route that names a method such as `product/product/review`) add nothing. Calls
+count only when the pages are missing: more products called for than opened, or no page at all.
+
+**Networks and countries.** A row without a network or country is looked up in the compiled GeoIP files by the background job. An address
+that is still unknown is listed as *network unknown*, never called one network and never a case. The **main country** is the one whose
+addresses were served the basket or checkout most (without any, the one with most addresses). For every other country, one exact
+User-Agent **across networks** is a group of its own when it meets rules 1 to 4, is spread over two or more known networks and none holds
+90% of it: a scraper spread over many home networks is then one case, not none or one per network. Its rule is *exact User-Agent + country*,
+CAPTCHA, in test mode. Passing the browser check is no proof of a person, and the case says so.
 
 Rule 4 is what separates a scraper from a campaign: many phones on one mobile network, one in-app browser, one product page each and no
 cookie pass rules 1 to 3, but they open the same few pages. The User-Agent exempts nobody, because a scraper can copy it.
 
 **Signals tested** (on synthetic traffic, so the figures show the shape and are not measurements of a shop):
 
-| Group | Distinct / shop requests |
+| Group | Distinct / shop visits |
 |---|---|
 | Campaign: 70 to 300 people, 3 to 30 products | 0.04 to 0.10 |
 | Organic search: 150 to 800 people, 300 to 2,000 products | 0.38 to 0.59 |
@@ -127,7 +149,7 @@ browser check.
 
 **Limits.** The rule misses a scraper that reads the same pages again and again (a price monitor, a second full pass) or that walks a small
 catalogue in random order; the request limits and the group list are what remain for those. It can be wrong the other way about ads that send
-every visitor to a different product. That is why a case only proposes:
+every visitor to a different product, and it misses a scraper in the main country that also opens the basket. That is why a case only proposes:
 
 * a rule made from a group case **starts in test mode** and stops nobody; the choice says how many requests and addresses of the last 24 hours
   it would have matched. Switching it on is a second decision, on the *Rules* page or in its *Ready to switch on* case;
@@ -170,7 +192,7 @@ iPhone").
 `/category/`; only the first part counts, so a slug in any script works, percent-encoded or not. A shop whose addresses start differently sets
 `panel.product_section` / `panel.category_section`, under *Settings -> Monitoring*.
 
-When the last 24 hours hold at least 100 requests and under 1% of them are product pages, the panel says **product pages are not recognised**
+When the last 24 hours hold at least 100 page visits and under 1% of them are product pages, the panel says **product pages are not recognised**
 (Overview, Cases, Traffic > Groups) with the first parts the shop's addresses do use, instead of silently showing no scraper.
 
 ## Known gaps

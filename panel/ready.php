@@ -63,12 +63,14 @@ function gp_ready_compute(array $lx, $now = null) {
 	}
 	if (!$items) { return array(); }
 	list($basket, $checkout) = gp_shop_sql();
-	$shop = array();
+	$served = gp_served_sql();                 // as for a stopped customer: a page that was only checked or blocked says nothing
+	$shop = array(); $shop_ips = array();
 	foreach ($db->each("SELECT r.ip_id AS ip, r.ua_id AS ua, MAX(CASE WHEN r.act = '403' AND r.rs LIKE ? ESCAPE '\\' THEN NULL ELSE r.sc END) AS sc
-		FROM requests r LEFT JOIN paths p ON p.path_id = r.path_id WHERE r.id >= ? AND ($basket OR $checkout) GROUP BY r.ip_id, r.ua_id",
+		FROM requests r LEFT JOIN paths p ON p.path_id = r.path_id WHERE r.id >= ? AND $served AND ($basket OR $checkout) GROUP BY r.ip_id, r.ua_id",
 		array($unscored, $from)) as $v) {
-		if ($v['sc'] === null || (int)$v['sc'] < $hi) { $shop[(int)$v['ip'] . ':' . (int)$v['ua']] = true; }
+		if ($v['sc'] === null || (int)$v['sc'] < $hi) { $shop[(int)$v['ip'] . ':' . (int)$v['ua']] = true; $shop_ips[(int)$v['ip']] = true; }
 	}
+	foreach (gp_ignored_checks($db, array_keys($shop_ips), $from) as $who => $unused) { unset($shop[$who]); }
 	$out = array();
 	foreach ($items as $k => $i) {
 		$asked = 0; $passed = 0; $checked = 0; $shoppers = 0;

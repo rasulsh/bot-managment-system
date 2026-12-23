@@ -25,10 +25,12 @@ function gp_case_choices(array $case, $role) {
 		case 'group':
 			// A rule that names one exact browser on one network; without both, the Rules page is the place. It only ever starts in test
 			// mode (it counts, it stops nobody): switching it on is a second decision, on the Rules page or as a case of its own.
-			if ((int)$d['asn'] > 0 && (string)$d['ua'] !== '') {
+			// A browser spread over a country gets a CAPTCHA rule only: a block there would also meet everyone who runs that browser.
+			$spread = ($d['by'] ?? 'net') === 'cc';
+			if (($spread ? (string)$d['cc'] !== '' : (int)$d['asn'] > 0) && (string)$d['ua'] !== '') {
 				$reach = sprintf(gp_t('cc_reach'), gp_num((int)$d['n']), gp_num((int)$d['ips']));
 				$out['captcha'] = array(gp_t('cc_captcha'), $reach, gp_t('cb_test'));
-				$out['block'] = array(gp_t('cc_block'), $reach, gp_t('cb_test_block'));
+				if (!$spread) { $out['block'] = array(gp_t('cc_block'), $reach, gp_t('cb_test_block')); }
 			}
 			$out['watch'] = array(gp_t('cc_watch'), gp_t('cc_watch_x'), gp_t('cb_watch'));
 			break;
@@ -69,7 +71,8 @@ function gp_case_group_notes(array $g, $refs = null) {
 	$app = gp_ua_inapp((string)$g['ua']);
 	if ($app !== '') { $out[] = sprintf(gp_t('case_note_app'), $app); }
 	if (!empty($g['shoppers'])) { $out[] = sprintf(gp_t('case_note_shoppers'), gp_num((int)$g['shoppers'])); }
-	if (!empty($g['tok'])) { $out[] = sprintf(gp_t('case_note_cookie'), gp_num((int)$g['tok'])); }
+	// Passing the browser check proves nothing about a group that walks the catalogue: a scripted browser passes it too.
+	if (!empty($g['tok'])) { $out[] = sprintf(gp_t('case_note_cookie'), gp_num((int)$g['tok']), gp_num((int)$g['n'])); }
 	if (!empty($g['tagged']) && !empty($g['shop']) && $g['tagged'] >= 0.1 * $g['shop']) { $out[] = sprintf(gp_t('case_note_ads'), (int)round(100 * $g['tagged'] / $g['shop'])); }
 	return $out;
 }
@@ -180,14 +183,18 @@ function gp_case_decide(array $case, $choice, $role, $actor, $ip) {
 	return array(true, $msg, implode(' ', $warn));
 }
 
-// The rule a group case makes: this exact browser on this network, in test mode. Returns the rule, or null.
+// The rule a group case makes: this exact browser on this network (or, spread over networks, in this country), in test mode. Returns the
+// rule, or null.
 function gp_case_group_rule(array $g, $action, $actor, $ip) {
 	$st = gp_rules_state();
 	$now = time();
-	$rule = array('id' => gp_rule_new_id($st['rules']), 'name' => substr('Case: ' . gp_ua_short($g['ua']) . ', AS' . (int)$g['asn'], 0, 80), 'enabled' => true,
+	$spread = ($g['by'] ?? 'net') === 'cc';
+	$where = $spread ? (string)$g['cc'] : 'AS' . (int)$g['asn'];
+	$rule = array('id' => gp_rule_new_id($st['rules']), 'name' => substr('Case: ' . gp_ua_short($g['ua']) . ', ' . $where, 0, 80), 'enabled' => true,
 		'skip_verified_bots' => true, 'mode' => 'monitor', 'action' => $action, 'priority' => 100,
-		'ua' => array('op' => 'include', 'type' => 'exact', 'values' => array((string)$g['ua'])), 'path' => null, 'country' => null,
-		'asn' => array('op' => 'include', 'type' => 'number', 'values' => array((string)(int)$g['asn'])),
+		'ua' => array('op' => 'include', 'type' => 'exact', 'values' => array((string)$g['ua'])), 'path' => null,
+		'country' => $spread ? array('op' => 'include', 'type' => 'code', 'values' => array((string)$g['cc'])) : null,
+		'asn' => $spread ? null : array('op' => 'include', 'type' => 'number', 'values' => array((string)(int)$g['asn'])),
 		'expires_at' => 0, 'pow_bits' => 0, 'note' => 'Made from a case on ' . date('Y-m-d', $now), 'created_by' => (string)$actor, 'created_at' => $now, 'updated_at' => $now);
 	$v = gv_rule_validate($rule, true);
 	if (!$v[0]) { return null; }
@@ -243,6 +250,12 @@ function gp_case_effect(array $rec, array $lx) {
 	return array('stopped' => (int)($r['stopped'] ?? 0), 'would' => (int)($r['would'] ?? 0));
 }
 
+// A group's requests without the check's own: array(SQL over requests r, its parameter).
+function gp_case_group_where(array $g) {
+	$spread = ($g['by'] ?? 'net') === 'cc';
+	return array(($spread ? 'r.cc = ?' : 'r.asn = ?') . ' AND r.act NOT IN (' . GP_CHECK_ACTS . ')', $spread ? (string)$g['cc'] : (int)$g['asn']);
+}
+
 // How many of a group's newest requests name a search engine as where they came from: array(n (lines read), search), or null. The
 // search index holds no referrer, so the original log lines are read.
 function gp_case_group_refs(array $lx, array $g, $limit = 50) {
@@ -251,8 +264,9 @@ function gp_case_group_refs(array $lx, array $g, $limit = 50) {
 		$u = $lx['db']->one('SELECT ua_id FROM ua WHERE ua = ?', array((string)$g['ua']));
 		if (!$u) { return null; }
 		$rows = array();
+		list($where, $arg) = gp_case_group_where($g);
 		foreach ($lx['db']->all('SELECT r.id AS id, r.off AS off, r.rid AS rid, f.day AS day FROM requests r JOIN files f ON f.file_id = r.file_id
-				WHERE r.ua_id = ? AND COALESCE(r.asn, 0) = ? ORDER BY r.id DESC LIMIT ' . (int)$limit, array((int)$u['ua_id'], (int)$g['asn'])) as $r) {
+				WHERE r.ua_id = ? AND ' . $where . ' ORDER BY r.id DESC LIMIT ' . (int)$limit, array((int)$u['ua_id'], $arg)) as $r) {
 			$rows[] = array('_id' => (int)$r['id'], '_day' => (string)$r['day'], '_s' => (int)$r['off'], 'rid' => (string)$r['rid']);
 		}
 		if (!$rows) { return null; }
@@ -272,18 +286,21 @@ function gp_case_search_host($host) {
 		. '|^com\.google\.android\.(googlequicksearchbox|gm)$~i', (string)$host);
 }
 
-// The newest requests of a group, for its case: list of array(id, ts, ip, p, q, act).
+// The newest page requests of a group, for its case, one per address: list of array(id, ts, ip, p, q, act). The AJAX calls a page makes
+// are left out; they are shown only when the group opened nothing else.
 function gp_case_group_rows(array $lx, array $g, $limit = 5) {
 	if (($lx['mode'] ?? '') !== 'index') { return array(); }
 	try {
 		$u = $lx['db']->one('SELECT ua_id FROM ua WHERE ua = ?', array((string)$g['ua']));
 		if (!$u) { return array(); }
-		$out = array();
-		foreach ($lx['db']->all('SELECT r.id AS id, r.ts AS ts, i.ip AS ip, p.p AS p, r.q AS q, r.act AS act FROM requests r
+		$pages = array(); $calls = array();
+		list($where, $arg) = gp_case_group_where($g);
+		foreach ($lx['db']->all('SELECT r.id AS id, r.ts AS ts, i.ip AS ip, p.p AS p, ' . gp_visit_columns($lx['db']) . ' FROM requests r
 				LEFT JOIN paths p ON p.path_id = r.path_id LEFT JOIN ips i ON i.ip_id = r.ip_id
-				WHERE r.ua_id = ? AND COALESCE(r.asn, 0) = ? ORDER BY r.id DESC LIMIT ' . (int)$limit, array((int)$u['ua_id'], (int)$g['asn'])) as $r) {
-			$out[] = array('id' => (string)$r['id'], 'ts' => intdiv((int)$r['ts'], 1000), 'ip' => (string)$r['ip'], 'p' => (string)$r['p'], 'q' => (string)$r['q'], 'act' => (string)$r['act']);
+				WHERE r.ua_id = ? AND ' . $where . ' ORDER BY r.id DESC LIMIT 200', array((int)$u['ua_id'], $arg)) as $r) {
+			$row = array('id' => (string)$r['id'], 'ts' => intdiv((int)$r['ts'], 1000), 'ip' => (string)$r['ip'], 'p' => (string)$r['p'], 'q' => (string)$r['q'], 'act' => (string)$r['act']);
+			if (gp_is_call((string)$r['m'], $row['q'], $r['aj'])) { $calls[$row['ip']] = $calls[$row['ip']] ?? $row; } else { $pages[$row['ip']] = $pages[$row['ip']] ?? $row; }
 		}
-		return $out;
+		return array_slice(array_values($pages ?: $calls), 0, (int)$limit);
 	} catch (\Throwable $e) { return array(); }
 }
