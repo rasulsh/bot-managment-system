@@ -7,5 +7,5 @@ if (gp_pages_recognised($seen ?? null) !== false) { return; }
 	<?= gp_icon('triangle-alert') ?>
 	<div><b><?= gp_e(gp_t('pages_unknown_t')) ?></b>
 		<p><?= gp_e(sprintf(gp_t('pages_unknown_x'), '/' . gp_product_section() . '/')) ?><?php if (!empty($seen['top'])): ?> <?= gp_e(sprintf(gp_t('pages_unknown_top'), implode(', ', $seen['top']))) ?><?php endif; ?></p>
-		<p><?= gp_e(gp_t('pages_unknown_set')) ?> <code class="g-ltr">panel.product_section</code></p></div>
+		<p><?= gp_e(gp_t('pages_unknown_set')) ?> <code class="g-ltr">panel.product_section</code><?php if (gp_acl_allows((string)($role ?? ''), 'settings', 'POST')): ?> <a class="g-lnk" href="index.php?r=settings&amp;find=panel.product_section"><?= gp_e(gp_t('pages_unknown_go')) ?></a><?php endif; ?></p></div>
 </div>

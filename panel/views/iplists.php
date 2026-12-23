@@ -118,7 +118,13 @@ foreach ($all as $r) { $c = $r['stat']; if ($c && ((int)($c['dropped_n'] ?? 0) >
 	<?php else: ?>
 	<div class="g-tw"><table class="g-t g-stackt" data-ipl="lists-table">
 		<thead><tr data-sort-label="<?= gp_e(gp_t('rules_sort') . ':') ?>">
-			<?= $so('name', 'ipl_f_name') ?><?= $so('type', 'ipl_f_type') ?><?= $so('status', 'ipl_c_state') ?><?= $so('entries', 'ipl_c_entries', array('class' => 'gp-num', 'first_desc' => true)) ?>
+			<?php // Mode and address count share a column with state and entries; each keeps its own sort (IPL-04).
+			$also = function ($k, $label_key, $desc = false) use ($ipl_sort) {
+				$next = $ipl_sort[0] === $k ? ($ipl_sort[1] ? $k : '-' . $k) : ($desc ? '-' . $k : $k);
+				return ' <a class="gp-sort g-sort-also" href="' . gp_e(gp_sort_href('iplists', $next, '#ipl-lists', array('name', 'type', 'mode', 'status'))) . '" data-sort="' . gp_e($k) . '">' . gp_e(gp_t($label_key)) . ($ipl_sort[0] === $k ? ' <span aria-hidden="true">' . ($ipl_sort[1] ? '&darr;' : '&uarr;') . '</span>' : '')
+					. '<span class="sr-only"> (' . gp_e(gp_t($ipl_sort[0] === $k ? ($ipl_sort[1] ? 'sort_desc' : 'sort_asc') : 'sort_by')) . ')</span></a>';
+			}; ?>
+			<?= $so('name', 'ipl_f_name') ?><?= $so('type', 'ipl_f_type') ?><?= $so('status', 'ipl_c_state', array('after_html' => $also('mode', 'ipl_f_mode'))) ?><?= $so('entries', 'ipl_c_entries', array('class' => 'gp-num', 'first_desc' => true, 'after_html' => $also('addresses', 'ipl_c_addr', true))) ?>
 			<?= $so('hits', 'rules_c_hits', array('class' => 'gp-num', 'first_desc' => true)) ?><?= $so('last', 'rules_c_last', array('class' => 'g-hm', 'first_desc' => true)) ?><th scope="col"><span class="sr-only"><?= gp_e(gp_t('tbl_actions')) ?></span></th>
 		</tr></thead>
 		<tbody>

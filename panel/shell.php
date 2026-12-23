@@ -87,6 +87,14 @@ function gp_result_acts($key) {
 
 // Why a request got its result, in a few words: array(text, is a test). A rule, list or decision first; then what is only being
 // tested; the weak signals only when the request was not simply let in.
+// The page of the rule or IP list a reason code names, for a role that may open it ('' otherwise: no such code, deleted, no right).
+function gp_reason_page($code, $role) {
+	$i = gp_reason_info($code);
+	if ($i['ref'][0] === '' || !gp_acl_allows((string)$role, $i['ref'][0] === 'rule' ? 'rules' : 'iplists', 'GET')) { return ''; }
+	$t = gp_reason_target($i['ref'][0], $i['ref'][1]);
+	return $t[0] === null ? '' : $t[1];
+}
+
 function gp_why(array $row) {
 	$res = gp_result($row['act'] ?? '');
 	$rs = array_values(array_filter((array)($row['rs'] ?? array()), 'is_string'));
@@ -112,8 +120,8 @@ function gp_why(array $row) {
 	$ovr = (string)($row['ovr'] ?? '');
 	if ($ovr !== '') { return array(sprintf(gp_t('why_decision'), gp_field_value('ovr', $ovr)), false); }
 	if ($res[0] === 'good' && (string)($row['botv'] ?? '') === 'ok') { return array(gp_t('why_verified'), false); }
-	if ($strong !== '') { return array($name($strong), false); }
-	if ($test !== '') { return array(sprintf(gp_t('why_test'), $name($test, true)), true); }
+	if ($strong !== '') { return array($name($strong), false, $strong); }
+	if ($test !== '') { return array(sprintf(gp_t('why_test'), $name($test, true)), true, $test); }
 	if ($res[0] !== 'in' && $weak !== '') { return array($name($weak), false); }
 	return array('', false);
 }
@@ -181,16 +189,39 @@ function gp_net_name($asn) {
 	return $i[0];
 }
 
+// Text as the log holds it: a browser sends the letters of a non-English address percent-encoded.
+function gp_find_encoded($t) {
+	return (string)preg_replace_callback('/[^\x00-\x7F]+/', function ($m) { return rawurlencode($m[0]); }, (string)$t);
+}
+
+// $t as a page, taken apart at "?" the way the Page column shows one: array of filter values.
+function gp_find_page($t, $has) {
+	$cut = strpos($t, '?');
+	$path = $cut === false ? $t : substr($t, 0, $cut);
+	$out = array();
+	if ($path !== '') {
+		$enc = gp_find_encoded($path);
+		$out['path'] = $enc !== $path && !(is_callable($has) && $has('path', $path) === true) ? $enc : $path;
+	}
+	if ($cut !== false && $cut + 1 < strlen($t)) { $out['qs'] = gp_find_encoded(substr($t, $cut + 1)); }
+	return $out ? $out : array('path' => $t);
+}
+
 // The top bar's search (?r=logs&find=): what the text means, as array(route, query) of the page that shows it, or null for empty text.
-// An address or network, a device id and a path filter Traffic; the id or name of a rule or an IP list opens that page; anything else
-// is a browser (User-Agent) text. The text is only ever used as a filter value.
-function gp_find_target($t) {
+// An address or network, a device id and a page filter Traffic (a page with its query string too); the id or name of a rule or an IP
+// list, or a setting, opens that page; a browser filters by User-Agent. The text is only ever used as a filter value.
+function gp_find_target($t, $has = null) {
 	$t = trim((string)$t);
 	if ($t === '') { return null; }
 	$ip = strpos($t, '/') !== false && preg_match('~^([0-9A-Fa-f:.]+)/(\d{1,3})$~', $t, $m) ? $m[1] : $t;
 	if (filter_var($ip, FILTER_VALIDATE_IP) !== false) { return array('logs', array('ip' => $t)); }
 	if (preg_match('/^[0-9a-fA-F]{24}$/', $t)) { return array('logs', array('dev' => strtolower($t))); }
-	if ($t[0] === '/') { return array('logs', array('path' => $t)); }
+	if ($t[0] === '/' || ($t[0] !== '?' && strpos($t, '?') !== false && strpos($t, ' ') === false)) { return array('logs', gp_find_page($t, $has)); }
+	// The start of an address ("198.18.7" or "198.18.") is the range of addresses that start so.
+	if (preg_match('/^(\d{1,3}(?:\.\d{1,3}){0,2})\.$|^(\d{1,3}(?:\.\d{1,3}){1,2})$/', $t, $m)) {
+		$oct = explode('.', isset($m[2]) ? $m[2] : $m[1]);
+		if (!array_filter($oct, function ($o) { return (int)$o > 255; })) { return array('logs', array('ip' => implode('.', array_pad($oct, 4, '0')) . '/' . (8 * count($oct)))); }
+	}
 	foreach (array('rules' => array('gp_rules_state', 'rules'), 'iplists' => array('gp_iplists_state', 'lists')) as $route => $src) {
 		if (!function_exists($src[0])) { continue; }
 		foreach ((array)$src[0]()[$src[1]] as $it) {
@@ -205,7 +236,28 @@ function gp_find_target($t) {
 		$label = gp_t($k) === $k ? '' : $lc(gp_t($k));
 		if ($q === $lc($key) || ($label !== '' && ($q === $label || (strpos($q, ' ') !== false && strpos($label, $q) !== false)))) { return array('settings', array('find' => $t)); }
 	}
-	return array('logs', array('ua' => $t));
+	// A browser as the lists write it ("Chrome 124, Android", "curl 8.9.1") is "Chrome/124", "curl/8.9.1" in its User-Agent; the
+	// system after the comma is left out, the User-Agent text filter holds one piece only.
+	$b = (string)preg_replace('~,\s*(Android|iPhone|iPad|Windows|Mac|Linux)$~i', '', $t);
+	$tokens = array('chrome' => 'Chrome', 'firefox' => 'Firefox', 'safari' => 'Version', 'edge' => 'Edg', 'edg' => 'Edg', 'opera' => 'OPR',
+		'samsung internet' => 'SamsungBrowser', 'headless chrome' => 'HeadlessChrome');
+	if (preg_match('~^(' . implode('|', array_keys($tokens)) . ')[ /](\d+)$~i', $b, $m)) {
+		return array('logs', array('ua' => $tokens[strtolower($m[1])] . '/' . $m[2]));
+	}
+	if (preg_match('~^([A-Za-z][A-Za-z0-9._-]*) (\d+(?:\.\d+)+)$~', $b, $m)) { return array('logs', array('ua' => $m[1] . '/' . $m[2])); }
+	if ($b !== $t) { return array('logs', array('ua' => $b)); }
+	$browser = preg_match('~^(mozilla|chrome|firefox|safari|edg|edge|opera|curl|wget|python|okhttp|scrapy|headless|android|iphone|ipad|windows|macintosh|linux|instagram|telegram)\b|bot\b|spider|crawler~i', $t);
+	if ($browser) { return array('logs', array('ua' => $t)); }
+	// Any other text: a page when an address holds it, else a browser when a User-Agent does, else the part after "?" of an
+	// address. $has('path'|'ua', word) asks the search index (null: there is none to ask: a page, or a browser for a "/" inside).
+	$ask = function ($what, $v) use ($has) { return is_callable($has) ? $has($what, $v) : null; };
+	$page = $ask('path', $t);
+	if ($page === null) { return array('logs', array((strpos($t, '/') !== false ? 'ua' : 'path') => $t)); }
+	if ($page) { return array('logs', array('path' => $t)); }
+	$enc = gp_find_encoded($t);
+	if ($enc !== $t && $ask('path', $enc)) { return array('logs', array('path' => $enc)); }
+	if ($ask('ua', $t)) { return array('logs', array('ua' => $t)); }
+	return array('logs', array('qs' => $enc));
 }
 
 // When the numbers the background job makes (groups, stopped real people, test rules: panel/ready.php gp_derive) were counted, from

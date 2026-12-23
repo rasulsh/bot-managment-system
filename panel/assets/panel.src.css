@@ -354,7 +354,9 @@ svg.g-i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColo
 .g-toast svg { color: #47cd89; }
 
 /* ------------------------------------------------------------------ responsive */
-@media (max-width: 1400px) { .g-t .g-hm { display: none; } }
+/* The request table is the widest: it drops Network first. The other tables keep their columns down to 1200 px. */
+@media (max-width: 1400px) { .g-t[data-logs] .g-hm { display: none; } }
+@media (max-width: 1200px) { .g-t .g-hm { display: none; } }
 /* Narrower still, the browser column gives its room to the page and the reason (it is in the request panel). */
 @media (max-width: 1180px) { .g-t .g-hn { display: none; } .g-t th.g-cp { width: 40%; } .g-t th.g-cw { width: 22%; } }
 @media (max-width: 1180px) {
@@ -586,6 +588,9 @@ svg.g-i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColo
 .g-rname { display: flex; gap: 8px; align-items: center; min-width: 0; }
 .g-rname a { font-weight: 500; color: var(--ui-t1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .g-rname a:hover { color: var(--ui-brand-t); }
+.g-rname a { flex: 0 1 auto; min-width: 8ch; }
+.g-rname .g-bd { flex: none; }
+.g-rmeta { flex: 1 1 0; min-width: 11ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--ui-t3); }
 .g-rwhen { display: block; font-size: 12.5px; color: var(--ui-t3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .g-rwhen * { display: inline; white-space: nowrap; }
 .g-rtable tr.g-r-off .g-rname a, .g-rtable tr.g-r-off td.g-num { color: var(--ui-t3); }
@@ -1099,10 +1104,18 @@ html.g-dw-open { overflow: hidden; }
 .g-new .gp-live-menu-panel .gp-input { width: 100%; }
 .g-new .gp-live-menu-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .g-new .gp-live-act-i { display: inline-flex; align-items: center; gap: 4px; }
-.g-new .gp-live-strip { display: grid; gap: 14px; padding: 16px 22px; }
-.g-new .gp-live-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 10px; align-items: end; }
-.g-new .gp-live-stat { display: flex; flex-direction: column-reverse; min-width: 0; }
-.g-new .gp-live-stat-v { font-size: 20px; line-height: 26px; font-weight: 600; color: var(--ui-t1); }
+/* The numbers are one line above the table (rows visible without scrolling: BRIEF section 7); the chart opens under them. */
+/* Tight spacing above the table: every line here is a request row less on the first screen. */
+.g-new .g-lv.g-stack > * + * { margin-top: 8px; }
+.g-new .gp-live-ctl .g-tools { padding-top: 8px; padding-bottom: 8px; }
+.g-new .gp-live-ctl .g-chips:has(> ul[hidden]) { display: none; }
+.g-new .gp-live-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 6px 22px; }
+.g-new .gp-live-stats { display: flex; flex: 1 1 260px; flex-wrap: wrap; gap: 2px 16px; min-width: 0; }
+.g-new .gp-live-stat { display: flex; flex-direction: row-reverse; align-items: baseline; gap: 5px; min-width: 0; }
+.g-new .gp-live-stat-v { font-size: 14px; line-height: 20px; font-weight: 600; color: var(--ui-t1); }
+.g-new .gp-live-strip > .gp-live-quiet { display: none; }
+.g-new .gp-live-chartbox > summary { cursor: pointer; font-size: 12.5px; }
+.g-new .gp-live-chartbox[open] { flex-basis: 100%; }
 .g-new .gp-live-stat-k { font-size: 12px; line-height: 16px; color: var(--ui-t3); }
 .g-new .gp-live-chart { min-width: 0; }
 .g-new .gp-live-svg { display: block; max-width: 100%; height: auto; }
@@ -1122,10 +1135,10 @@ html.g-dw-open { overflow: hidden; }
 .g-new .gp-lb-txt { fill: var(--ui-t3); font-size: 10px; }
 .g-new .gp-live-table { min-width: 0; overflow-x: auto; }
 .g-new .gp-live-table > .gp-live-head, .g-new .gp-live-table > .gp-live-rows { min-width: 960px; }
-.g-new .gp-live-row { display: grid; grid-template-columns: 70px 128px minmax(0, 1.2fr) minmax(0, 0.8fr) 154px 76px minmax(0, 1.5fr) 44px 50px; align-items: center; min-height: 41px; border-bottom: 1px solid var(--ui-line2); border-left: 3px solid transparent; font-size: 13px; color: var(--ui-t1); }
+.g-new .gp-live-row { display: grid; grid-template-columns: 82px 150px minmax(0, 1.2fr) minmax(0, 0.8fr) 154px 76px minmax(0, 1.5fr) 44px 50px; align-items: center; min-height: 41px; border-bottom: 1px solid var(--ui-line2); border-left: 3px solid transparent; font-size: 13px; color: var(--ui-t1); }
 .g-new .gp-live-rows > .gp-live-row:last-child { border-bottom: 0; }
-.g-new .gp-live-row > * { min-width: 0; padding: 5px 8px; overflow-wrap: anywhere; }
-.g-new .gp-live-head { background: var(--ui-bg); font-size: 12.5px; font-weight: 500; color: var(--ui-t3); min-height: 38px; }
+.g-new .gp-live-row > * { min-width: 0; padding: 3px 8px; overflow-wrap: anywhere; }
+.g-new .gp-live-head { background: var(--ui-bg); font-size: 12.5px; font-weight: 500; color: var(--ui-t3); min-height: 34px; }
 .g-new .gp-live-row > .gp-live-score, .g-new .gp-live-row > .gp-live-st { text-align: right; }
 .g-new .gp-live-row > .gp-live-open { align-self: stretch; text-align: left; border: 0; background: none; font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; cursor: pointer; }
 .g-new .gp-live-row > .gp-live-open:hover { color: var(--ui-brand-t); }
@@ -1139,6 +1152,9 @@ html.g-dw-open { overflow: hidden; }
 .g-new .gp-live-r-ratelimited { border-left-color: #9e77ed; }
 .g-new .gp-live-r-monitor { border-left: 3px dashed #98a2b3; }
 .g-new .gp-live-act, .g-new .gp-live-rs { display: flex; flex-wrap: wrap; gap: 4px; }
+/* One line per row (the full values are in the row's panel). */
+.g-new .gp-live-rows .gp-live-row > :is(.gp-live-act, .gp-live-req, .gp-live-ip, .gp-live-rs) { flex-wrap: nowrap; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.g-new .gp-live-rows .gp-live-path { overflow-wrap: normal; }
 .g-new .gp-live-time, .g-new .gp-live-dev, .g-new .gp-live-rq { font-size: 12px; color: var(--ui-t3); white-space: nowrap; }
 .g-new .gp-rq { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none; border: 0; padding: 0; font: inherit; color: var(--ui-t1); text-align: left; cursor: pointer; }
 .g-new .gp-live-rq.gp-rq { padding: 5px 8px; font-size: 12.5px; }
@@ -1165,7 +1181,7 @@ html.g-dw-open { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .g-new .gp-live-new { animation: none; } }
 .g-new .gp-live-empty { padding: 28px 22px; margin: 0; text-align: center; color: var(--ui-t3); }
 .g-new .gp-live-table > .g-note { margin: 12px 22px; }
-.g-new .gp-live-top > summary { cursor: pointer; padding: 16px 22px; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.g-new .gp-live-top > summary { cursor: pointer; padding: 6px 22px; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
 .g-new .gp-live-top > summary .gp-card-title { font-size: 16px; font-weight: 600; color: var(--ui-t1); }
 .g-new .gp-live-top > summary .gp-help { margin: 0; display: inline; }
 .g-new .gp-live-top > summary { list-style: none; align-items: center; }
@@ -1207,15 +1223,22 @@ html.g-dw-open { overflow: hidden; }
   .g-new .gp-live-menu-panel { left: 12px; right: 12px; width: auto; top: auto; }
   .g-new .gp-live-table > .gp-live-head { display: none; }
   .g-new .gp-live-table > .gp-live-rows { min-width: 0; }
-  .g-new .gp-live-row { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "time act act" "req req req" "rq rq rq" "ip ip st" "rs rs rs"; gap: 0 4px; padding: 6px 4px; }
-  .g-new .gp-live-row > * { padding: 2px 6px; }
+  .g-new .gp-live-row { min-height: 41px; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "time act st" "req req rq" "ip ip rs"; gap: 0 4px; padding: 4px; }
+  .g-new .gp-live-row > * { padding: 1px 6px; }
+  .g-new .gp-live-ctl .g-tools { padding-left: 12px; padding-right: 12px; gap: 6px 8px; }
+  .g-new .gp-live-ctl .g-tools > h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .g-new .gp-live-stats { flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; }
+  .g-new .gp-live-stat { flex: none; }
+  .g-new .gp-live-strip { flex-wrap: nowrap; }
+  .g-new .gp-live-chartbox[open] { flex-basis: 100%; }
+  .g-new .gp-live-strip:has(> .gp-live-chartbox[open]) { flex-wrap: wrap; }
   .g-new .gp-live-row > .gp-live-time { grid-area: time; }
   .g-new .gp-live-row > .gp-live-act { grid-area: act; }
   .g-new .gp-live-row > .gp-live-req { grid-area: req; }
   .g-new .gp-live-row > .gp-live-ip { grid-area: ip; font-size: 12.5px; }
   .g-new .gp-live-row > .gp-live-rs { grid-area: rs; }
   .g-new .gp-live-row > .gp-live-st { grid-area: st; }
-  .g-new .gp-live-row > .gp-live-rq { grid-area: rq; min-height: 40px; text-align: left; }
+  .g-new .gp-live-row > .gp-live-rq { grid-area: rq; max-width: 130px; text-align: right; }
   .g-new .gp-live-row > .gp-live-rq.gp-log-none, .g-new .gp-live-row > .gp-live-dev, .g-new .gp-live-row > .gp-live-score { display: none; }
   .g-new #live-drawer { width: 100%; padding: 0 16px 24px; }
   .g-new #live-drawer .gp-prop { grid-template-columns: minmax(0, 1fr); }
@@ -1312,10 +1335,16 @@ html.g-dw-open { overflow: hidden; }
 .g-new .g-set-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .g-new .gp-set-label { font-weight: 500; color: var(--ui-t1); overflow-wrap: anywhere; }
 .g-new .g-set-l .gp-help { display: block; margin: 2px 0 0; font-size: 13px; color: var(--ui-t3); }
+.g-new .g-set-l .g-set-hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .g-new .g-set-more { display: inline; }
 .g-new .g-set-more summary { display: inline; cursor: pointer; color: var(--ui-brand-t); list-style: none; }
 .g-new .g-set-more summary::-webkit-details-marker { display: none; }
-.g-new .g-set-more[open] > span { display: block; margin-top: 4px; }
+.g-new .gp-set-meta .g-set-more[open] { flex-basis: 100%; }
+.g-new .g-set-full { margin-top: 4px; color: var(--ui-t3); font-size: 13px; }
+.g-new .g-set-full p { margin: 0 0 4px; }
+.g-new .g-setfind .g-set-applies { flex-basis: 100%; font-size: 12.5px; }
+.g-new .g-set-applies p { margin: 4px 0 0; color: var(--ui-t3); }
+@media (max-width: 700px) { .g-new .g-set-l .g-set-hint { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; } }
 .g-new .gp-set-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; margin: 6px 0 0; font-size: 11.5px; color: var(--ui-ghost); }
 .g-new .gp-set-meta code { font-size: 11px; overflow-wrap: anywhere; }
 .g-new .gp-set-meta span:empty { display: none; }
@@ -1768,3 +1797,28 @@ html.gp-sidebar-open, html.gp-sidebar-open body { overflow: hidden; }
   .g-new .g-stackt tr[data-sort-label] .gp-sort { display: inline-flex; column-gap: 0.3em; align-items: center; min-height: 40px; }
 }
 @media (max-width: 1023px) { .g-new .g-set-more > summary { display: inline-flex; align-items: center; min-height: 40px; padding: 0 6px; } }
+
+/* Live below the desktop widths: what can be pressed stays 40 px high (the tight rows above are for the mouse). */
+@media (max-width: 1023px) {
+  .g-new .gp-live-rows .gp-live-row > .gp-live-rq { min-height: 40px; margin-block: -8px; }
+  .g-new .gp-live-chartbox > summary { display: inline-flex; align-items: center; min-height: 40px; min-width: 56px; }
+  .g-new .gp-live-top > summary { min-height: 44px; }
+  .g-new .gp-live-strip { padding-top: 0; padding-bottom: 0; }
+}
+.g-new th .g-sort-also { margin-left: 8px; font-weight: 400; text-decoration: underline; text-underline-offset: 2px; }
+@media (max-width: 1023px) { .g-new th .g-sort-also { display: inline-flex; align-items: center; min-height: 40px; } }
+
+/* Live on a desktop: 41 px rows (DIRECTION), and 16 of them on 1440x900, so what is above the table is tight. The numbers and
+   "Top right now" make one card of two lines. */
+@media (min-width: 1024px) {
+  .g-new .g-lv.g-stack { margin-top: -14px; }
+  .g-new .g-lv.g-stack > * + * { margin-top: 6px; }
+  .g-new .gp-live-ctl .g-tools { padding-top: 3px; padding-bottom: 3px; }
+  .g-new .gp-live-strip { padding-top: 5px; padding-bottom: 5px; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+  .g-new .g-lv.g-stack > .gp-live-strip + .gp-live-main { margin-top: -1px; }
+  .g-new .gp-live-main { gap: 6px; }
+  .g-new .gp-live-main > .gp-live-top { border-top-left-radius: 0; border-top-right-radius: 0; }
+  .g-new .gp-live-top > summary { padding-top: 3px; padding-bottom: 3px; }
+  .g-new .gp-live-head { min-height: 30px; }
+  .g-new .gp-live-head > span:first-child { white-space: nowrap; padding-left: 4px; padding-right: 0; font-size: 12px; }
+}

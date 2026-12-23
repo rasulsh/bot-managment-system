@@ -455,9 +455,21 @@ switch ($gp_route) {
 			gp_redirect('live', array_diff_key($_GET, array_flip(array('r', 'live', 'frag', 'n', 'pos', 'dir', 'first', 'cursor', 't', 'date', 'view'))));
 		}
 		if (isset($_GET['find']) && is_string($_GET['find']) && !$gp_logs_api) {
-			$t = gp_find_target(trim(substr($_GET['find'], 0, 200)));
-			if ($t !== null) { gp_redirect($t[0], $t[1], $t[2] ?? ''); }
-			gp_redirect('logs');
+			// Whether an address or a User-Agent in the search index holds the word: which of the two a word means.
+			$gp_has = function ($what, $want) {
+				$lx = gp_lx_state();
+				if ($lx['mode'] !== 'index') { return null; }
+				try { return $lx['db']->one('SELECT 1 FROM ' . ($what === 'path' ? 'paths WHERE p' : 'ua WHERE ua') . " LIKE ? ESCAPE '\\'", array(gp_lxs_like($want))) !== null; }
+				catch (\Throwable $e) { return null; }
+			};
+			$t = gp_find_target(trim(substr($_GET['find'], 0, 200)), $gp_has);
+			if ($t !== null && $t[0] !== 'logs') { gp_redirect($t[0], $t[1], $t[2] ?? ''); }
+			// The Traffic page's search carries the filters in use (with=<their query string>): the search adds to them.
+			$keep = array();
+			if (is_string($_GET['with'] ?? null)) { parse_str(substr($_GET['with'], 0, 4000), $keep); }
+			$keep = array_filter(array_diff_key($keep, array_flip(array('r', 'find', 'with', 'frag', 'pos', 'dir', 'first', 'cursor', 't', 'view', 'ix', 'raw'))), 'is_string');
+			foreach ($t !== null ? array_keys($t[1]) : array() as $k) { unset($keep[$k . '_op']); }
+			gp_redirect('logs', ($t !== null ? $t[1] : array()) + $keep);
 		}
 		if (($_GET['view'] ?? '') === 'groups') {
 			$gl = gp_groups($lx);
@@ -1026,7 +1038,11 @@ switch ($gp_route) {
 			$pw = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
 			$r = array(false, 'err_generic');
 			if ($do === 'create') { $r = gp_users_create($gp_user, $target, is_string($_POST['role'] ?? null) ? $_POST['role'] : '', $pw); }
-			elseif ($do === 'role') { $r = gp_users_set_role($gp_user, $target, is_string($_POST['role'] ?? null) ? $_POST['role'] : ''); }
+			elseif ($do === 'role') {
+				$was = gp_users_find($target);
+				$same_role = $was !== null && ($was['role'] ?? null) === ($_POST['role'] ?? null);       // saved unchanged: said as such
+				$r = gp_users_set_role($gp_user, $target, is_string($_POST['role'] ?? null) ? $_POST['role'] : '');
+			}
 			elseif ($do === 'enable') { $r = gp_users_set_enabled($gp_user, $target, true); }
 			elseif ($do === 'disable') { $r = gp_users_set_enabled($gp_user, $target, false); }
 			elseif ($do === 'reset') { $r = gp_users_reset_password($gp_user, $target, $pw); }
@@ -1046,7 +1062,7 @@ switch ($gp_route) {
 				}
 			}
 			$usec = $do === 'create' ? 'users-create' : ($do === 'unlock' ? 'users-unlock' : ($target !== '' ? 'usr-' . gp_row_key($target) : null));
-			gp_flash($r[0] ? 'ok' : 'error', $r[0] ? gp_t('usr_done_' . $do) : gp_t($r[1]), $usec);
+			gp_flash($r[0] ? 'ok' : 'error', $r[0] ? gp_t('usr_done_' . (!empty($same_role) ? 'role_same' : $do)) : gp_t($r[1]), $usec);
 			// A refused "Create user" shows the form again with the name and the role kept (never the password), so a retry cannot
 			// create the wrong role (ui-audit F-6). Nothing was written, so answering the POST with the page is safe.
 			if ($r[0] || $do !== 'create') { gp_redirect('users'); }

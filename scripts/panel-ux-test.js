@@ -532,7 +532,8 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			const afterSave = await src('f-analyzer-snapshot_days');
 			const resetBtn = page.locator('[data-reset="analyzer.snapshot_days"]');
 			const resetName = await resetBtn.getAttribute('aria-label');
-			await Promise.all([page.waitForNavigation(), resetBtn.click()]);
+			await resetBtn.click(); // it asks first (SET-21)
+			await Promise.all([page.waitForNavigation(), page.click('#g-confirm[open] [data-yes]')]);
 			await page.goto(ROOT + '?r=settings&src=2#set-analyzer');
 			const afterReset = await src('f-analyzer-snapshot_days');
 			check(T('Settings: every field says where its value comes from; a saved one says "Set in the panel" with Reset next to it, and Reset returns it to the config file'),
@@ -610,7 +611,8 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			const noWarnOnSave = warned === 0;
 			await page.goto(ROOT + '?r=settings&p2=2#set-analyzer');
 			const rb = page.locator('[data-reset="analyzer.snapshot_days"]');
-			await Promise.all([page.waitForNavigation(), rb.click()]);
+			await rb.click(); // it asks first (SET-21)
+			await Promise.all([page.waitForNavigation(), page.click('#g-confirm[open] [data-yes]')]);
 			const f11 = await mainText();
 			check(T('Settings: Save does not ask before leaving, and Reset says which setting now follows the config file (F-12, F-11)'), noWarnOnSave && /Snapshot.*now follows the config file again|now follows the config file again/.test(f11), String(warned));
 			await page.goto(ROOT + '?r=settings&p2=3#set-analyzer');

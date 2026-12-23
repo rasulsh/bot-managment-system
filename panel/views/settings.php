@@ -138,7 +138,7 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 	$u = str_replace('.', '_', $key);
 	$err = isset($errors[$key]) ? gp_overlay_msg($errors[$key], $key) : '';
 	$wide = in_array($type, array('paths', 'exactpaths', 'bots', 'cidrs4', 'routes', 'regexes', 'ips', 'names', 'params', 'suffixes'), true);
-	// The first sentence of the help on the row, the rest behind "More".
+	// One line of help on the row (DIRECTION.md); the whole text, the key, the range and the default behind "More".
 	$help = gp_t('help_' . $u);
 	$first = $help; $rest = '';
 	if (strlen($help) > 110 && preg_match('/^(.{30,}?[.!?])\s+(?=[A-Z0-9"\'(])/s', $help, $m)) { $first = $m[1]; $rest = substr($help, strlen($m[0])); }
@@ -151,17 +151,19 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 			<label class="gp-set-label" for="<?= gp_e($id) ?>"><?= gp_e($lbl($key)) ?></label><?= gp_tip('set_' . $u, $key) ?>
 			<?php if (array_key_exists($key, $overlay)): ?><span class="g-bd g-blu"><?= gp_e(gp_t('set_changed_badge')) ?></span><?php endif; ?>
 			</div>
-			<div class="gp-help"><?= gp_e($first) ?><?php if ($rest !== ''): ?> <details class="g-set-more"><summary><?= gp_e(gp_t('set_more')) ?></summary><span><?= gp_e($rest) ?></span></details><?php endif; ?></div>
+			<div class="gp-help g-set-hint"><?= gp_e($first) ?></div>
+			<?php if ($key === 'exempt_paths' && ($raw = gp_paths_unencoded(gp_lines_to_list((string)$orig_of($key))))): ?><p class="g-note g-warn" data-never="unencoded"><?= gp_e(sprintf(gp_t('nv_path_encoded'), implode(', ', array_slice($raw, 0, 4)))) ?></p><?php endif; ?>
 			<div class="gp-set-meta">
-				<code class="gp-prop-key"><?= gp_e($key) ?></code>
-				<?php if ($type === 'int' || $type === 'float'): ?>
-				<span><?= gp_e(gp_t('set_range')) ?>: <?= gp_e((string)$spec[1]) ?>–<?= gp_e((string)$spec[2]) ?></span>
-				<?php elseif ($is_list): ?>
+				<details class="g-set-more"><summary><?= gp_e(gp_t('set_more')) ?></summary><div class="g-set-full">
+					<p><?= gp_e($help) ?></p>
+					<p><code class="gp-prop-key"><?= gp_e($key) ?></code><?php if ($type === 'int' || $type === 'float'): ?> · <?= gp_e(gp_t('set_range')) ?>: <?= gp_e((string)$spec[1]) ?>–<?= gp_e((string)$spec[2]) ?><?php endif; ?></p>
+					<?php if (isset($changed[$key])): ?><p data-set="default"><?= gp_e(sprintf(gp_t('set_default_is'), $short($key, $def_text[$key]))) ?></p><?php endif; ?>
+				</div></details>
+				<?php if ($is_list): ?>
 				<span><?= gp_e(sprintf(gp_t('set_one_per_line'), $spec[1])) ?></span>
 				<?php elseif ($type === 'params' || $type === 'suffixes'): ?>
 				<span><?= gp_e(sprintf(gp_t('set_name_values'), $spec[1], $spec[2])) ?></span>
 				<?php endif; ?>
-				<?php if (isset($changed[$key])): ?><span data-set="default"><?= gp_e(sprintf(gp_t('set_default_is'), $short($key, $def_text[$key]))) ?></span><?php endif; ?>
 				<?php // Where the value comes from (2026.11.50): the panel's settings file, with Reset next to it, or the config file. ?>
 				<?php if (array_key_exists($key, $overlay)): list($rmsg, $rdanger) = $reset_ask($key);
 					$rcls = 'gp-btn g-link' . ($rdanger ? ' g-danger-link' : ''); ?>
@@ -234,8 +236,8 @@ ob_start(); ?>
 	<div class="g-srch"><?= gp_icon('search') ?><input class="g-inp" type="search" name="find" form="set-find-form" maxlength="100" value="<?= gp_e($find) ?>" placeholder="<?= gp_e(gp_t('set_find')) ?>" aria-label="<?= gp_e(gp_t('set_find')) ?>" autocomplete="off" data-set-find></div>
 	<a class="g-chip<?= $only_changed ? ' g-on' : '' ?>" href="index.php?r=settings<?= $only_changed ? '' : '&amp;changed=1' ?>" role="button" aria-pressed="<?= $only_changed ? 'true' : 'false' ?>" data-set-changed><?= gp_e(gp_t('set_changed_only')) ?> <span><?= gp_e(gp_num(count($changed))) ?></span></a>
 	<?php if ($can_file): ?><a class="g-setfile" href="index.php?r=config_file"><?= gp_icon('file-text') ?><?= gp_e(gp_t('set_open_editor')) ?></a><?php endif; ?>
+	<details class="g-set-more g-set-applies" data-set="applies"><summary><?= gp_e(gp_t('set_applies_q')) ?></summary><p><?= gp_e(gp_t('set_no_ui')) ?></p></details>
 </div>
-<p class="gp-help" data-set="applies"><?= gp_e(gp_t('set_no_ui')) ?></p>
 <?php $lead = ob_get_clean(); ?>
 
 <form id="set-find-form" method="get" action="index.php" role="search"><input type="hidden" name="r" value="settings"></form>

@@ -62,7 +62,7 @@ if (isset($php_env) && is_array($php_env)) { $tiles[] = array('#web-php', gp_t('
 			<td class="g-hm" data-l="<?= gp_e(gp_t('job_c_failure')) ?>"><?= $h['last_failure'] > 0 ? gp_e(gp_age($h['last_failure'])) . ' ' . gp_e(gp_t('ago')) : '—' ?></td>
 			<td class="g-hm" data-l="<?= gp_e(gp_t('job_c_next')) ?>"><?= $h['next_expected'] > 0 ? gp_e(gmdate('m-d H:i', $h['next_expected'])) . ' UTC' : '—' ?></td>
 			<?php // The line that says what went wrong: a traceback ends with it, it does not start with it.
-			$jerr = preg_split('~\R~', trim((string)$h['last_error'])); $jerr = (string)($h['first_line'] !== '' && strncmp($h['first_line'], 'Traceback', 9) === 0 ? end($jerr) : $h['first_line']); ?>
+			$jerr = preg_split('~\r\n|\r|\n~', trim((string)$h['last_error'])); $jerr = (string)($h['first_line'] !== '' && strncmp($h['first_line'], 'Traceback', 9) === 0 ? end($jerr) : $h['first_line']); ?>
 			<td class="g-wrap g-wide gp-ltr gp-mono"><?= gp_e(substr(trim($jerr), 0, 160)) ?></td>
 		</tr>
 		<?php endforeach; ?>

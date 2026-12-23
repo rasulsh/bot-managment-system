@@ -17,7 +17,7 @@ foreach (array('logs_time', 'logs_act', 'logs_request', 'logs_ip', 'logs_device'
 	'live_stat_req', 'live_stat_rate', 'live_stat_ips', 'live_stat_devs', 'live_stat_none', 'live_chart_title', 'live_chart_now', 'live_chart_secs', 'live_quiet', 'live_quiet_window', 'live_top_ip', 'live_top_dev', 'live_top_ua',
 	'live_top_path', 'live_top_cc', 'live_top_hint', 'live_empty', 'live_waiting', 'live_state_live', 'live_state_paused', 'live_state_hover', 'live_state_hidden', 'live_state_done',
 	'live_state_err', 'live_err_window', 'live_err_session', 'live_drawer_title', 'live_close', 'logs_detail', 'live_identity', 'live_open_logs', 'live_fields', 'live_quick', 'live_pause', 'live_resume',
-	'live_label_how', 'live_watch_add', 'live_unwatch', 'live_watched', 'live_watch_none', 'live_watch', 'rsn_monitor_word', 'yes', 'no',
+	'live_label_how', 'live_watch_add', 'live_unwatch', 'live_watched', 'live_watch', 'rsn_monitor_word', 'yes', 'no',
 	'live_top_qs', 'live_skip_hit', 'logs_rq', 'logs_rq_none', 'flt_active', 'flt_remove', 'flt_is', 'flt_is_not', 'flt_contains', 'flt_not_contains', 'flt_regex', 'flt_present', 'flt_clear_all', 'live_empty_n', 'live_capped', 'live_show') as $k) { $labels[$k] = gp_t($k); }
 // The chip labels of the filter fields (the chips are drawn by the script from the form, like the request).
 $chip_labels = array_map(function ($d) { return gp_t($d[0]); }, $flt) + gp_qfilter_labels();
@@ -156,7 +156,7 @@ echo gp_sf_panel_html($user ?? '', $role ?? '', 'live', http_build_query(gp_filt
 
 <div class="g-card gp-live-strip" id="live-strip" aria-label="<?= gp_e(gp_t('live_chart_title')) ?>">
 	<div class="gp-live-stats" id="live-stats"></div>
-	<div class="gp-live-chart" id="live-chart"></div>
+	<details class="gp-live-chartbox" id="live-chartbox"><summary class="g-lnk"><?= gp_e(gp_t('live_chart_show')) ?></summary><div class="gp-live-chart" id="live-chart"></div></details>
 </div>
 
 <div class="gp-live-main">
@@ -167,7 +167,7 @@ echo gp_sf_panel_html($user ?? '', $role ?? '', 'live', http_build_query(gp_filt
 	<div class="g-card gp-live-table">
 		<div class="gp-live-row gp-live-head" aria-hidden="true">
 			<span><?= gp_th_time('logs_time') ?></span><span><?= gp_e(gp_t('logs_act')) ?></span><span><?= gp_e(gp_t('logs_request')) ?></span><span><?= gp_e(gp_t('logs_rq')) ?></span><span><?= gp_e(gp_t('logs_ip')) ?></span>
-			<span><?= gp_e(gp_t('logs_device')) ?></span><span><?= gp_e(gp_t('logs_reason')) ?></span><span><?= gp_e(gp_t('logs_score')) ?></span><span title="<?= gp_e(gp_t('logs_status')) ?>"><?= gp_e(gp_t('live_col_status')) ?></span>
+			<span><?= gp_e(gp_t('logs_device')) ?></span><span><?= gp_e(gp_t('live_col_reason')) ?></span><span><?= gp_e(gp_t('logs_score')) ?></span><span title="<?= gp_e(gp_t('logs_status')) ?>"><?= gp_e(gp_t('live_col_status')) ?></span>
 		</div>
 		<div id="live-rows" class="gp-live-rows" role="log" aria-live="off" aria-label="<?= gp_e(gp_t('live_title')) ?>"></div>
 		<p class="g-note" id="live-capped" data-live="capped" hidden><?= gp_e(sprintf(gp_t('live_capped'), gp_bytes(GP_LIVE_INITIAL_BYTES))) ?> <a href="index.php?r=logs"><?= gp_e(gp_t('logs_title')) ?></a></p>
@@ -278,7 +278,8 @@ echo gp_sf_panel_html($user ?? '', $role ?? '', 'live', http_build_query(gp_filt
 	function saveWatch() { try { localStorage.setItem('gp_live_watch', JSON.stringify(st.watch)); } catch (e) { /* private window: the list lives until the page closes */ } }
 	function renderWatch() {
 		var box = $('live-watchlist'); box.textContent = '';
-		if (!st.watch.length) { box.appendChild(el('span', 'gp-help', L.live_watch_none)); return; }
+		// Nothing watched: no line at all (the row panel has Watch), so the table starts higher.
+		$('live-watchbar').hidden = !st.watch.length;
 		st.watch.forEach(function (w) {
 			var b = el('button', 'gp-chip gp-chip-btn', w); b.type = 'button'; b.title = L.live_unwatch;
 			b.appendChild(el('span', 'gp-chip-x', ' ×'));
@@ -513,6 +514,9 @@ echo gp_sf_panel_html($user ?? '', $role ?? '', 'live', http_build_query(gp_filt
 		box.appendChild(lg);
 	}
 
+	// The chart takes its width when it is drawn: draw it again when it is opened.
+	$('live-chartbox').addEventListener('toggle', function () { if (this.open) { stats(); } });
+
 	// ---- "top right now": each entry adds a filter
 	function tops() {
 		var defs = [['ip', 'live_top_ip', 'ip'], ['dev', 'live_top_dev', 'dev'], ['ua', 'live_top_ua', 'ua'], ['path', 'live_top_path', 'p'], ['qs', 'live_top_qs', 'q'], ['cc', 'live_top_cc', 'cc']];
@@ -621,7 +625,7 @@ echo gp_sf_panel_html($user ?? '', $role ?? '', 'live', http_build_query(gp_filt
 	}
 	function closeDrawer() { $('live-drawer').hidden = true; modal(false); var back = st.selected && (st.selected._btn || st.selected._el); if (back && document.body.contains(back)) { back.focus(); } st.selected = null; }
 	$('live-drawer-close').addEventListener('click', closeDrawer);
-	document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('live-drawer').hidden) { closeDrawer(); } });
+	document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('live-drawer').hidden && !document.querySelector('dialog[open]')) { closeDrawer(); } });
 
 	// ---- CSV of the rows on screen (short codes, plus the reasons spelled out)
 	function csvCell(v) { var s = v === undefined || v === null ? '' : (typeof v === 'object' ? JSON.stringify(v) : String(v)); if (s !== '' && '=+-@\t\r'.indexOf(s.charAt(0)) >= 0) { s = "'" + s; } return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }

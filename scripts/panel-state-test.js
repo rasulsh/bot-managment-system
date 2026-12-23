@@ -31,6 +31,8 @@ const php = (code) => execFileSync(PHP, ['-r', 'define("GP_BOOT",1);define("GV_B
 	+ 'foreach (array("config_io","auth","acl","data","jobs","rules","iplists","feeds") as $f) { require_once "panel/$f.php"; } ' + code], { cwd: DIR }).toString();
 // Every rule in test mode but the ones named here (only the sample's one enforced rule can be left on).
 const rules = (on) => php('$rs = gp_rules_state()["rules"]; foreach ($rs as &$r) { $r["mode"] = in_array($r["id"], ' + JSON.stringify(on).replace('[', 'array(').replace(/\]$/, ')') + ', true) ? "enforce" : "monitor"; } $w = gp_rules_write($rs); if (!$w[0]) { fwrite(STDERR, json_encode($w[1])); exit(1); }');
+// Every IP list in test mode: a block list left enforcing by an earlier test makes protection "partly on" by itself.
+const quietLists = () => php('$s = gp_iplists_state(); $ls = $s["lists"]; foreach ($ls as &$l) { $l["mode"] = "monitor"; } if (!gp_iplists_write($ls, $s["next_idx"], $s["own"])) { exit(1); }');
 const pause = (on) => php('gp_killswitch_set(' + (on ? 'true' : 'false') + ');');
 const switches = (v) => overlay({ 'enforce.block': v, 'enforce.challenge': v, 'enforce.ratelimit': v });
 
@@ -48,9 +50,17 @@ const login = async (browser, user, pass, width) => {
 	const keep = { cfg: fs.readFileSync(cfgFile), rules: null, overlay: fs.existsSync(overlayPath) ? fs.readFileSync(overlayPath) : null };
 	const rulesFile = php('echo gv_rules_path();');
 	if (rulesFile && fs.existsSync(rulesFile)) { keep.rules = fs.readFileSync(rulesFile); }
+	const listsFile = php('echo gv_iplist_meta_path();');
+	if (listsFile && fs.existsSync(listsFile)) { keep.lists = fs.readFileSync(listsFile); }
+	quietLists();
+	// "Partly on" below is one enforced rule of the sample install: it has to be there.
+	check('the sample install has the rule enf1abc', php('echo in_array("enf1abc", array_column(gp_rules_state()["rules"], "id"), true) ? "yes" : "no";') === 'yes');
 	// A set secret (with the placeholder the guard switches everything off) and a Redis port nothing listens on, so that no
 	// temporary decision of the machine running the test decides the state.
 	fs.writeFileSync(cfgFile, keep.cfg.toString().replace(/CHANGE_ME[A-Z_]*/g, 'state-test-secret-not-real-0123456789').replace(/'port'(\s*)=> \d+/, "'port'$1=> 1"));
+	// The web server keeps a compiled config.php for up to opcache.revalidate_freq (2 s): wait past it, or the first state is
+	// still judged with the old Redis port and whatever temporary decision the earlier tests left there.
+	await new Promise((r) => setTimeout(r, 2500));
 	const browser = await chromium.launch();
 	try {
 		const admin = await login(browser, USER, PASS);
@@ -164,6 +174,7 @@ const login = async (browser, user, pass, width) => {
 		fs.writeFileSync(cfgFile, keep.cfg);
 		if (keep.overlay === null) { fs.rmSync(overlayPath, { force: true }); } else { fs.writeFileSync(overlayPath, keep.overlay); }
 		if (keep.rules !== null) { fs.writeFileSync(rulesFile, keep.rules); }
+		if (keep.lists !== undefined) { fs.writeFileSync(listsFile, keep.lists); }
 		pause(false);
 	}
 	console.log(failed ? 'FAILED: ' + failed + ' check(s)' : 'OK: panel state test passed.');

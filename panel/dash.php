@@ -394,7 +394,7 @@ function gp_asn_kind_norm($k) {
 // "197207,mobile,MCI" lines -> array(asn => array(kind, short name)). Comments (#) and broken lines are skipped. Pure.
 function gp_asn_kinds_parse($text) {
 	$out = array();
-	foreach (preg_split('/\R/', (string)$text) as $line) {
+	foreach (preg_split('/\r\n|\r|\n/', (string)$text) as $line) {
 		$line = trim($line);
 		if ($line === '' || $line[0] === '#') { continue; }
 		$p = array_map('trim', explode(',', $line, 3));

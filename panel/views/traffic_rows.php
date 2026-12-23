@@ -27,7 +27,7 @@ foreach ($rows as $row) {
 	$items[] = array(
 		'key' => $ro_ix ? 'i' . $id : 'd' . $id, 'url' => $url, 'src' => $url === '' ? '' : $url . '&frag=1' . $ro_back, 'href' => $url === '' ? '' : $url . $ro_back,
 		'time' => date('H:i:s', $ts), 'day' => date('Ymd', $ts) === $today ? '' : date('m-d', $ts), 'iso' => gmdate('c', $ts), 'full_time' => date('Y-m-d H:i:s', $ts),
-		'res' => gp_result($row['act'] ?? ''), 'why' => gp_why($row), 'ip' => (string)($row['ip'] ?? ''), 'net' => isset($row['asn']) || !empty($row['cc']) ? gp_net_name($row['asn'] ?? 0) : '',
+		'res' => gp_result($row['act'] ?? ''), 'why' => $why = gp_why($row), 'why_url' => isset($why[2]) ? gp_reason_page($why[2], function_exists('gp_current_role') ? gp_current_role() : '') : '', 'ip' => (string)($row['ip'] ?? ''), 'net' => isset($row['asn']) || !empty($row['cc']) ? gp_net_name($row['asn'] ?? 0) : '',
 		'cc' => (string)($row['cc'] ?? ''), 'ua' => gp_ua_short($row['ua'] ?? ''), 'ua_full' => (string)($row['ua'] ?? ''), 'page' => $shown, 'full' => $full, 'm' => (string)($row['m'] ?? ''),
 		'msg' => gp_msg('log-' . $id),
 	);
@@ -51,7 +51,7 @@ foreach ($rows as $row) {
 			<td class="g-mut g-hm" title="<?= gp_e($it['net']) ?>"><?= $it['cc'] !== '' ? gp_flag_html($it['cc']) . ' ' : '' ?><?= gp_e($it['net'] !== '' ? $it['net'] : '—') ?></td>
 			<td class="g-hn" title="<?= gp_e($it['ua_full']) ?>"><?= gp_e($it['ua']) ?></td>
 			<td class="g-el" title="<?= gp_e($it['m'] . ' ' . $it['full']) ?>"><span class="g-ltr"><?= gp_e($it['page']) ?></span></td>
-			<td class="g-el <?= $it['why'][1] ? 'g-why-test' : 'g-mut' ?>" title="<?= gp_e($it['why'][0]) ?>"><?= gp_e($it['why'][0]) ?></td>
+			<td class="g-el <?= $it['why'][1] ? 'g-why-test' : 'g-mut' ?>" title="<?= gp_e($it['why'][0]) ?>"><?php if ($it['why_url'] !== ''): ?><a class="g-lnk" href="<?= gp_e($it['why_url']) ?>" data-why-link><?= gp_e($it['why'][0]) ?></a><?php else: ?><?= gp_e($it['why'][0]) ?><?php endif; ?></td>
 		</tr>
 		<?php if ($it['msg'] !== ''): // an action on this request came back: its message under its row ?>
 		<tr class="g-msgrow"><td colspan="7"><?= $it['msg'] ?></td></tr>

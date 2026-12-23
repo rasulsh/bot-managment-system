@@ -59,6 +59,17 @@ $fields = array('ts' => array(gp_t('logs_time'), 'time'), 'm' => array(gp_t('log
 	<a class="g-ib" href="<?= gp_e($back) ?>" data-close aria-label="<?= gp_e(gp_t('close')) ?>"><?= gp_icon('x') ?></a>
 </header>
 <div class="g-dw-body">
+	<?php // Every rule and list the request names, the deciding one first, one click away.
+	$named = array();
+	foreach (array_merge(isset($why[2]) ? array($why[2]) : array(), array_filter((array)($row['rs'] ?? array()), 'is_string')) as $code) {
+		$url = gp_reason_page($code, $role ?? '');
+		if ($url === '' || isset($named[$url])) { continue; }
+		$wi = gp_reason_info($code); $wt = gp_reason_target($wi['ref'][0], $wi['ref'][1]);
+		$named[$url] = sprintf(gp_t($wi['ref'][0] === 'rule' ? 'dw_open_rule' : 'dw_open_list'), $wt[0] !== '' ? $wt[0] : '#' . $wi['ref'][1]);
+	}
+	foreach ($named as $url => $text): ?>
+	<p data-tr="stopped-by"><a class="g-lnk" href="<?= gp_e($url) ?>"><?= gp_e($text) ?></a></p>
+	<?php endforeach; ?>
 	<?php if ($signs): ?>
 	<h3><?= gp_e(gp_t('dw_signs')) ?></h3>
 	<?php foreach ($signs as $s): ?>

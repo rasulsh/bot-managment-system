@@ -99,7 +99,7 @@ foreach ($users as $u) { if ($u['role'] === 'admin' && $u['enabled']) { $admins+
 	<form method="post" action="index.php?r=users" class="gp-form" data-gp-form>
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 		<?php $gp_fid = gp_fid(); ob_start(); ?>
-			<input id="<?= gp_e($gp_fid) ?>" class="g-inp" type="text" name="username" pattern="[A-Za-z0-9._-]{3,32}" required autocomplete="off" spellcheck="false" dir="ltr" value="<?= gp_e(isset($create['username']) ? (string)$create['username'] : '') ?>">
+			<input id="<?= gp_e($gp_fid) ?>" class="g-inp" type="text" name="username" pattern="[A-Za-z0-9._\-]{3,32}" required autocomplete="off" spellcheck="false" dir="ltr" value="<?= gp_e(isset($create['username']) ? (string)$create['username'] : '') ?>">
 		<?php $gp_ctl = ob_get_clean(); ?><?= gp_field($gp_fid, gp_t('usr_username'), $gp_ctl, array('tip' => 'usr_username')) ?>
 		<?php $gp_fid = gp_fid(); ob_start(); ?>
 			<select id="<?= gp_e($gp_fid) ?>" class="g-inp" name="role">

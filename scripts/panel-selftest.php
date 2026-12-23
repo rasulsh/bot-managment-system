@@ -1779,6 +1779,9 @@ $pathrule = array_merge(gp_rule_blank(), array('id' => 'r-x3', 'name' => 'x', 'u
 t_ok('a path rule that overlaps an exempt path warns', in_array('exempt', array_column(gp_rule_warnings($pathrule, $ex_cfg), 0), true));
 $exact = array_merge(gp_rule_blank(), array('id' => 'r-x4', 'name' => 'x', 'ua' => array('op' => 'include', 'type' => 'exact', 'values' => array('weird-client/1'))));
 t_ok('a precise pattern warns about nothing', gp_rule_warnings($exact, $ar_cfg) === array());
+$fa_path = array_merge($pathrule, array('path' => array('op' => 'include', 'type' => 'prefix', 'values' => array('/محصول', '/%D9%85'))));
+t_ok('a path with letters a browser sends encoded warns, and names the encoded form',
+	in_array(array('path_encoded', '/%D9%85%D8%AD%D8%B5%D9%88%D9%84'), gp_rule_warnings($fa_path, $ar_cfg), true));
 t_ok('every browser sample is a Mozilla UA string', count(gp_rules_browser_samples()) >= 8);
 
 // Edit, toggle, duplicate, move, delete: each audited.
@@ -8535,6 +8538,26 @@ $fs_is = function ($t) { $r = gp_find_target($t); return $r[0]; };
 t_ok('top bar search: a setting key, its name and two words of a name lead to Settings; a browser name, an address and a path still lead to the requests',
 	$fs_is('captcha.level') === 'settings' && $fs_is(gp_t('lbl_captcha_level')) === 'settings' && $fs_is(strtoupper(gp_t('lbl_captcha_level'))) === 'settings'
 	&& $fs_is('Chrome') === 'logs' && $fs_is('Googlebot') === 'logs' && $fs_is('Mozilla/5.0 (X11; Linux x86_64)') === 'logs' && $fs_is('203.0.113.5') === 'logs' && $fs_is('/product/1') === 'logs');
+
+// 2026.12.25: what ordinary input means. The probe stands for the search index (the pages it holds, the browsers it holds).
+$fs_has = function ($what, $want) { $have = $what === 'path' ? array('/محصول/کفش', '/checkout') : array('Mozilla/5.0 (Linux) Chrome/124.0 Scraperkit'); foreach ($have as $h) { if (stripos($h, $want) !== false) { return true; } } return false; };
+$fs_q = function ($t, $has) { $r = gp_find_target($t, $has); return $r[1]; };
+t_ok('top bar search: the start of an address is its range; a browser as the lists write it is its version token; a word is a page when a page holds it, else the browser, else the query string; without the index it is a page',
+	$fs_q('198.18.7', $fs_has) === array('ip' => '198.18.7.0/24') && $fs_q('198.18.', $fs_has) === array('ip' => '198.18.0.0/16') && $fs_q('999.1.1', $fs_has) === array('qs' => '999.1.1')
+	&& $fs_q('Chrome 124', $fs_has) === array('ua' => 'Chrome/124') && $fs_q('Safari 17', $fs_has) === array('ua' => 'Version/17') && $fs_q('checkout', $fs_has) === array('path' => 'checkout')
+	&& $fs_q('محصول', $fs_has) === array('path' => 'محصول') && $fs_q('Scraperkit', $fs_has) === array('ua' => 'Scraperkit') && $fs_q('nothing-has-this', $fs_has) === array('qs' => 'nothing-has-this')
+	&& $fs_q('checkout', null) === array('path' => 'checkout') && $fs_q('Googlebot', null) === array('ua' => 'Googlebot'));
+// The index holds addresses as browsers send them (percent-encoded), and the Page and Browser columns show them readable and short.
+$fs_enc = function ($what, $want) { $have = $what === 'path' ? array('/%D9%85%D8%AD%D8%B5%D9%88%D9%84/1', '/index.php') : array('curl/8.9.1'); foreach ($have as $h) { if (stripos($h, $want) !== false) { return true; } } return false; };
+t_ok('top bar search: a Persian page is looked for percent-encoded; an address with "?" is a page and its query string; a word no page or browser holds is looked for in the query strings; the Browser column\'s short names are found',
+	$fs_q('محصول', $fs_enc) === array('path' => '%D9%85%D8%AD%D8%B5%D9%88%D9%84') && $fs_q('/محصول', $fs_enc) === array('path' => '/%D9%85%D8%AD%D8%B5%D9%88%D9%84')
+	&& $fs_q('/index.php?route=checkout/cart', $fs_enc) === array('path' => '/index.php', 'qs' => 'route=checkout/cart')
+	&& $fs_q('checkout/cart', $fs_enc) === array('qs' => 'checkout/cart') && $fs_q('q=کفش', $fs_enc) === array('qs' => 'q=%DA%A9%D9%81%D8%B4')
+	&& $fs_q('Chrome 124, Android', $fs_enc) === array('ua' => 'Chrome/124') && $fs_q('Headless Chrome 130, Linux', $fs_enc) === array('ua' => 'HeadlessChrome/130')
+	&& $fs_q('curl 8.9.1', $fs_enc) === array('ua' => 'curl/8.9.1') && $fs_q('python-requests 2.32.3', null) === array('ua' => 'python-requests/2.32.3')
+	&& $fs_q('Instagram, iPhone', $fs_enc) === array('ua' => 'Instagram') && $fs_q('curl/8.9.1', $fs_enc) === array('ua' => 'curl/8.9.1'));
+t_ok('a rule condition and an ASN name line are split on line breaks only: the Persian letter meem (bytes D9 85) stays one letter',
+	gp_rules_lines("/محصول\r\n/سلام\n\nx") === array('/محصول', '/سلام', 'x') && gp_asn_kinds_parse("197207,mobile,همراه\n")[197207][1] === 'همراه');
 
 // 2026.12.24: what a change does is written for each direction of every switch, and removing a list from an alert asks, by name.
 t_ok('settings: every switch has its own sentence for turning it on and for turning it off', !array_filter(array_keys(gp_overlay_whitelist()), function ($k) {

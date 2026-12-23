@@ -104,6 +104,9 @@ $n_filters = count($chips);
 			<?php endforeach; ?>
 		</div>
 		<form class="g-find" method="get" action="index.php" role="search">
+			<?php // The search keeps the filters in use, in one field of its own (the filter form's fields keep their names to themselves).
+			$with = array_filter($_GET, function ($v, $k) { return is_string($v) && $v !== '' && !in_array($k, array('r', 'find', 'with', 'frag', 'pos', 'dir', 'first', 'cursor', 't', 'view', 'ix', 'raw'), true); }, ARRAY_FILTER_USE_BOTH); ?>
+			<?php if ($with): ?><input type="hidden" name="with" value="<?= gp_e(http_build_query($with)) ?>"><?php endif; ?>
 			<input type="hidden" name="r" value="logs"><?= gp_icon('search') ?>
 			<input class="g-inp" type="search" name="find" value="<?= gp_e($find_value) ?>" maxlength="200" placeholder="<?= gp_e(gp_t('tr_find_long')) ?>" data-short="<?= gp_e(gp_t('tr_find_short')) ?>" aria-label="<?= gp_e(gp_t('tr_find_ph')) ?>" autocomplete="off">
 		</form>
@@ -342,7 +345,7 @@ $n_filters = count($chips);
 	scrim.addEventListener('click', close);
 	document.addEventListener('keydown', function (e) {
 		if (dw.hidden) { return; }
-		if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+		if (e.key === 'Escape') { if (document.querySelector('dialog[open]')) { return; } e.preventDefault(); close(); return; }
 		if (e.key === 'Tab') {
 			var f = Array.prototype.filter.call(dw.querySelectorAll('a[href], button, input, select, summary, textarea'), function (x) { return x.offsetParent !== null; });
 			if (!f.length) { return; }

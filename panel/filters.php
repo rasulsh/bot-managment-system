@@ -156,7 +156,9 @@ function gp_filter_chips(array $filter, array $labels, array $kinds, callable $u
 		$rest = $filter;
 		unset($rest[$key]);
 		$out[] = array('key' => $key, 'label' => $labels[$key], 'not' => !empty($f['not']),
-			'kind' => isset($kinds[$key]) ? $kinds[$key] : 'choice', 'text' => implode(', ', $f['v']), 'href' => $url(gp_filter_qs($rest)),
+			'kind' => isset($kinds[$key]) ? $kinds[$key] : 'choice',
+			// An address is shown readable (Persian letters are stored percent-encoded); the link keeps the value as it is.
+			'text' => implode(', ', in_array($key, array('path', 'qs', 'qp'), true) && function_exists('gp_url_show') ? array_map('gp_url_show', $f['v']) : $f['v']), 'href' => $url(gp_filter_qs($rest)),
 			'op' => isset($f['op']) ? (string)$f['op'] : '', 'name' => isset($f['name']) ? (string)$f['name'] : '');
 	}
 	return $out;

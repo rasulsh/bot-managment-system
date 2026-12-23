@@ -21,7 +21,7 @@
 	<?php endif; ?>
 	<div class="g-ab" role="radiogroup" aria-label="<?= gp_e(gp_t('dw_action')) ?>">
 		<?php foreach (array('deny' => 'id_deny', 'captcha' => 'id_captcha', 'challenge' => 'dw_check', 'allow' => 'id_allow') as $kind => $label): ?>
-		<label><input type="radio" name="override" value="<?= $kind ?>"<?= $kind === 'captcha' ? ' checked' : '' ?>><span class="g-btn g-s g-w"><?= gp_e(gp_t($label)) ?></span></label>
+		<label><input type="radio" name="override" value="<?= $kind ?>" required><span class="g-btn g-s g-w"><?= gp_e(gp_t($label)) ?></span></label>
 		<?php endforeach; ?>
 	</div>
 	<div class="g-apply">

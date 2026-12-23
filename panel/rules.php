@@ -122,7 +122,7 @@ function gp_rule_new_id(array $rules) {
 
 function gp_rules_lines($text) {
 	$out = array();
-	foreach (preg_split('/\R/', (string)$text) as $line) {
+	foreach (preg_split('/\r\n|\r|\n/', (string)$text) as $line) { // not \R: without /u it also splits on byte 0x85, half of the Persian letter meem (D9 85)
 		$line = trim($line);
 		if ($line !== '') { $out[] = $line; }
 	}
@@ -194,6 +194,16 @@ function gp_rule_from_post(array $p, ?array $existing = null) {
 // save uses them too).
 function gp_rules_browser_samples() { return gv_rules_browser_samples(); }
 
+// The values of $paths that hold letters outside ASCII, each in the form a browser sends it: they match nothing a browser asks for.
+function gp_paths_unencoded(array $paths) {
+	$out = array();
+	foreach ($paths as $p) {
+		$p = (string)$p;
+		if (preg_match('/[^\x00-\x7F]/', $p)) { $out[] = (string)preg_replace_callback('/[^\x00-\x7F]+/', function ($m) { return rawurlencode($m[0]); }, $p); }
+	}
+	return $out;
+}
+
 // Non-blocking warnings for a rule about to be saved. Returns a list of
 // array(code, detail). Pure: the config is passed in.
 function gp_rule_warnings(array $rule, array $cfg, $geo = null) {
@@ -245,6 +255,9 @@ function gp_rule_warnings(array $rule, array $cfg, $geo = null) {
 		}
 		if ($over) { $out[] = array('exempt', implode(', ', array_unique($over))); }
 	}
+	// The guard compares the address as it arrives, and browsers send non-English letters percent-encoded (2026.12.25).
+	$raw = empty($rule['path']['values']) ? array() : gp_paths_unencoded((array)$rule['path']['values']);
+	if ($raw) { $out[] = array('path_encoded', implode(', ', array_slice($raw, 0, 4))); }
 	if ($rule['action'] === 'captcha' && !gv_captcha_available()) { $out[] = array('captcha_gd', ''); }
 	if (!empty($rule['path']) && is_array($rule['path']) && $rule['path']['op'] === 'exclude' && $rule['mode'] === 'enforce' && $rule['action'] !== 'log') {
 		$out[] = array('wide', '');

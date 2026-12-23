@@ -114,7 +114,14 @@ $does = array('block' => 'g-bad', 'challenge' => 'g-warn', 'captcha' => 'g-warn'
 				<span class="g-rname"><a href="index.php?r=rules&amp;edit=<?= gp_u($r['id']) ?>#rule-editor" title="<?= gp_e(gp_t($can_edit ? 'rules_edit' : 'rules_view')) ?>"><bdi><?= gp_e($name) ?></bdi></a>
 				<?php if ($check): ?><span class="g-bd g-bad" title="<?= gp_e(implode('. ', $rl['people'])) ?>"><?= gp_e(gp_t('rules_check')) ?></span><?php endif; ?>
 				<?php if ($test_state !== ''): $why = $test_state === 'ready' ? $rl['bot'] : ($test_state === 'review' ? $rl['people'] : $rl['unknown']); ?><span class="g-bd <?= array('ready' => 'g-ok', 'unknown' => '', 'review' => 'g-bad')[$test_state] ?>" data-rule-ready="<?= gp_e($test_state) ?>" title="<?= gp_e(implode('. ', $why)) ?>"><?= gp_e(gp_t($test_state === 'review' ? 'rules_check' : ($test_state === 'ready' ? 'rules_ready' : 'rules_unknown'))) ?></span><?php endif; ?>
-				<?php if ($expired): ?><span class="g-bd"><?= gp_e(gp_t('rules_card_expired')) ?></span><?php endif; ?></span>
+				<?php if ($expired): ?><span class="g-bd"><?= gp_e(gp_t('rules_card_expired')) ?></span><?php endif; ?>
+				<?php // Expiry, last match and priority (RUL-01), cut from the end where the row is narrow. No raw codes in rows
+				// (DIRECTION): the id is in the tooltip and the editor.
+				$meta = array();
+				if ((int)$r['expires_at'] !== 0) { $meta[] = sprintf(gp_t($expired ? 'rules_row_expired' : 'rules_row_until'), gmdate('Y-m-d H:i', (int)$r['expires_at']) . ' UTC'); }
+				if (!empty($h['last'])) { $meta[] = gp_t('rules_card_last') . ' ' . gp_age((int)$h['last']) . ' ' . gp_t('ago'); }
+				$meta[] = sprintf(gp_t('rules_row_priority'), (int)$r['priority']); ?>
+				<span class="g-rmeta" data-rule-meta title="<?= gp_e(implode(' · ', $meta) . ' · id ' . $r['id']) ?>"><?= gp_e(implode(' · ', $meta)) ?></span></span>
 				<span class="g-rwhen" data-rule-sentence title="<?= gp_e(html_entity_decode(strip_tags(gp_rule_sentence($r)), ENT_QUOTES, 'UTF-8')) ?>"><?= gp_rule_when($r) ?></span>
 			</td>
 			<td>
@@ -508,7 +515,7 @@ $does = array('block' => 'g-bad', 'challenge' => 'g-warn', 'captcha' => 'g-warn'
 	var mark = function () { dirty = true; };
 	ed.addEventListener('input', mark); ed.addEventListener('change', mark);
 	document.addEventListener('keydown', function (e) {          // capture: before the tooltip's own handler closes it
-		if (e.key !== 'Escape' || dirty || document.querySelector('.gp-tip.gp-open') || (e.target.closest && e.target.closest('.gp-tip, select'))) { return; }
+		if (e.key !== 'Escape' || dirty || document.querySelector('dialog[open], .gp-tip.gp-open') || (e.target.closest && e.target.closest('.gp-tip, select'))) { return; }
 		var c = ed.querySelector('[data-close]'); if (c) { location.href = c.getAttribute('href'); }
 	}, true);
 	document.documentElement.classList.add('g-dw-open');

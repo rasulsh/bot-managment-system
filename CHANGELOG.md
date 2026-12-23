@@ -19,6 +19,20 @@ Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTE
   sideways on a laptop.
 - Escape in a dialog opened from a row menu puts the keyboard back on that menu.
 - Models: a skipped time-forward check always says why.
+- The "inside the web root" case no longer claims that anyone can download the data, and the "product pages are not
+  recognised" note points to Settings instead of `guard/config.php`.
+- **Rules:** a page path, browser name or other condition holding the Persian letter *م* (or some emoji) was split in two and
+  refused as invalid. This was so before the redesign too.
+- **Search** finds what is typed: a page (also Persian, and with its query string), the start of an address as a range, a
+  browser as the lists write it ("Chrome 124, Android"). On Traffic it keeps the filters in use.
+- A rule or never-check path with Persian letters never matched a browser (the guard compares the address percent-encoded, and
+  still does): saving such a rule now says so and shows the form to write.
+- **Live view:** the numbers are one line and the chart opens under them, so 16 requests fit at 1440x900, 12 at 1366x768 and
+  5 on a phone. Its labels are *Let in / Checked / Stopped* like everywhere else.
+- **Request panel:** no action is preselected (it was CAPTCHA for every visitor), and it links to the rule or list that decided.
+- **Overview:** the share that reached the shop adds up with the numbers above it, and each number opens its 24 hours.
+- **Settings:** one line of help per row; the key, range and default are under *More*.
+- Saving a user's role unchanged says so; the username box and one help text had a broken pattern or example.
 
 ## 2026.12.24
 

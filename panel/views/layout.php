@@ -597,7 +597,7 @@ $gp_view_html = ob_get_clean();
 		var mark = function () { dirty = true; };
 		ed.addEventListener('input', mark); ed.addEventListener('change', mark);
 		document.addEventListener('keydown', function (e) {          // capture: before the tooltip's own handler closes it
-			if (e.key !== 'Escape' || dirty || document.querySelector('.gp-tip.gp-open') || (e.target.closest && e.target.closest('.gp-tip, select, [data-gp-ms], [data-gp-dropdown]'))) { return; }
+			if (e.key !== 'Escape' || dirty || document.querySelector('dialog[open], .gp-tip.gp-open') || (e.target.closest && e.target.closest('.gp-tip, select, [data-gp-ms], [data-gp-dropdown]'))) { return; }
 			var c = ed.querySelector('[data-close]'); if (c) { location.href = c.getAttribute('href'); }
 		}, true);
 		document.documentElement.classList.add('g-dw-open');

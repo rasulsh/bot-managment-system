@@ -23,20 +23,30 @@ $stopped_now = (int)($cur['blocked'] ?? 0) + (int)($cur['limited'] ?? 0);
 $stopped_prev = isset($prev['blocked']) ? (int)$prev['blocked'] + (int)($prev['limited'] ?? 0) : null;
 // No number where the product pages are not recognised: 0 would read as "no scraper".
 $susp = $groups === null || gp_pages_recognised($seen ?? null) === false ? null : gp_groups_suspected($groups);
+// A number opens the requests it counted: the 24 hours up to the snapshot.
+$gen = isset($snap['generated_at']) && is_numeric($snap['generated_at']) ? (int)$snap['generated_at'] : 0;
+$range = $gen > 86400 ? '&from=' . rawurlencode(date('Y-m-d\TH:i', $gen - 86400)) . '&to=' . rawurlencode(date('Y-m-d\TH:i', $gen)) : '';
 $numbers = array(
-	array('activity', 'g-blu', gp_t('ov_requests'), $o['has'] ? gp_num($o['requests']) : '—', $o['has'] ? $delta($o['requests'], $o['prev_requests']) : '', 'index.php?r=logs'),
-	array('ban', 'g-bad', gp_t('ov_stopped'), $o['has'] ? gp_num($stopped_now) : '—', $o['has'] ? $delta($stopped_now, $stopped_prev) : '', 'index.php?r=logs&act=' . rawurlencode(gp_result_acts('stopped'))),
-	array('puzzle', 'g-warn', gp_t('ov_proved'), $o['has'] ? gp_num((int)($cur['challenged'] ?? 0)) : '—', $o['has'] ? $delta((int)($cur['challenged'] ?? 0), isset($prev['challenged']) ? (int)$prev['challenged'] : null) : '', 'index.php?r=logs&act=challenge'),
+	array('activity', 'g-blu', gp_t('ov_requests'), $o['has'] ? gp_num($o['requests']) : '—', $o['has'] ? $delta($o['requests'], $o['prev_requests']) : '', 'index.php?r=logs' . $range),
+	array('ban', 'g-bad', gp_t('ov_stopped'), $o['has'] ? gp_num($stopped_now) : '—', $o['has'] ? $delta($stopped_now, $stopped_prev) : '', 'index.php?r=logs&act=' . rawurlencode(gp_result_acts('stopped')) . $range),
+	array('puzzle', 'g-warn', gp_t('ov_proved'), $o['has'] ? gp_num((int)($cur['challenged'] ?? 0)) : '—', $o['has'] ? $delta((int)($cur['challenged'] ?? 0), isset($prev['challenged']) ? (int)$prev['challenged'] : null) : '', 'index.php?r=logs&act=challenge' . $range),
 	array('bot', 'g-pur', gp_t('ov_suspected'), $susp === null ? '—' : gp_num($susp['n']), $susp === null ? '' : $delta($susp['n'], $susp['prev'], true), 'index.php?r=logs&view=groups'),
 );
 
-// The share that reached the shop, over the same 24 hours as the chart.
+// The share that reached the shop, from the same totals as the numbers above (without them: the chart's 24 hours).
 $series = array('24h' => gp_series($snap, '24h'), '7d' => gp_series($snap, '7d'));
-$in_n = array_sum($series['24h']['in']);
-$all_n = $in_n + array_sum($series['24h']['stopped']);
-$checked_n = min((int)($cur['challenged'] ?? 0), max(0, $all_n - $in_n));
+if ($o['has'] && isset($cur['requests'])) {
+	$all_n = $o['requests'];
+	$checked_n = min((int)($cur['challenged'] ?? 0), max(0, $all_n - $stopped_now));
+	$in_n = max(0, $all_n - $stopped_now - $checked_n);
+} else {
+	$in_n = array_sum($series['24h']['in']);
+	$all_n = $in_n + array_sum($series['24h']['stopped']);
+	$checked_n = 0;
+}
 $share = $all_n > 0 ? $in_n / $all_n : null;
 ?>
+<span id="dash-kill"></span><?php // old links to the switch and the alerts (?r=dashboard#dash-kill, #dash-attention) still land ?>
 <?php if (!empty($kill_confirm) && !$kill && gp_acl_allows($role ?? '', 'dashboard', 'POST')): ?>
 <div class="g-note g-warn" role="alertdialog" aria-labelledby="kc-t" data-ov="kill-confirm">
 	<?= gp_icon('triangle-alert') ?>
@@ -113,6 +123,7 @@ $share = $all_n > 0 ? $in_n / $all_n : null;
 		<?php endforeach; ?>
 	</section>
 
+	<span id="dash-attention"></span>
 	<section class="g-card g-first-sm" id="cases" data-ov="cases" tabindex="-1">
 		<div class="g-ch g-pad"><h2><?= gp_e(gp_t('ov_cases')) ?></h2><?php if ($cases): ?><span class="g-bd g-bad"><?= gp_e(sprintf(gp_t('ov_open'), gp_num(count($cases)))) ?></span><?php endif; ?></div>
 		<?php if (!$cases): ?>

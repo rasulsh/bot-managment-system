@@ -2,6 +2,21 @@
 
 What changed in each release and what to do about it. Newest first.
 
+## The redesign: what to do when coming from 2026.12.21 (2026.12.25)
+
+Covers 2026.12.22 to 2026.12.25. The guard and the analyzer are unchanged.
+
+* **Upload limit:** the release ZIP is about 2.6 MB. PHP's default `upload_max_filesize` is 2 MB: raise it (and
+  `post_max_size`) before updating from the panel if your host still has the default.
+* **Upgrade:** Update page, upload the ZIP, *Upload and check*, *Apply update*. No shell step.
+* **Ready to switch on and the network groups** need the search index job (`logindex-cron.sh`) to have run once; until then
+  the pages say "not known yet".
+* **Rollback:** Update page, *Earlier updates*, *Roll back* on the row **2026.12.21 → 2026.12.25**.
+* **Rollback drops two settings if you save there:** *Product page addresses start with* and *Category page addresses start
+  with* (`panel.product_section`, `panel.category_section`) are unknown to 2026.12.21, which removes them from
+  `guard/config.local.json` the next time its Settings page is saved.
+* **Left behind by a rollback:** `data/panel/cases.json`, `groups.json`, `ready.json` and `derived.lock`. Harmless.
+
 ## The redesign is complete (2026.12.24)
 
 * **What changed:** the last pages (Learning, Settings, Config file, Users, My account, sign-in, the demo view, the full numbers view
