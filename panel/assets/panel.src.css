@@ -1848,7 +1848,7 @@ html.gp-sidebar-open, html.gp-sidebar-open body { overflow: hidden; }
   .g-case-rows .g-t td .g-el { max-width: 180px; }
 }
 /* Between a tablet and a small desktop: tighter cells, so that no table scrolls sideways. Words are not broken in the middle. */
-@media (min-width: 768px) and (max-width: 1279.98px) {
+@media (min-width: 701px) and (max-width: 1279.98px) {
   .g-new [data-users="table"] :is(th, td), .g-new [data-geo="db-table"] :is(th, td) { white-space: normal; padding-left: 8px; padding-right: 8px; }
   .g-new [data-users="table"] td, .g-new [data-geo="db-table"] td { overflow-wrap: break-word; }
 }
@@ -1877,3 +1877,11 @@ html.gp-sidebar-open, html.gp-sidebar-open body { overflow: hidden; }
 /* Config file, "keys and ranges": a long list of choices wraps. The full view's readiness table fits a tablet. */
 .g-new [data-cfg="keys"] td { white-space: normal; overflow-wrap: anywhere; height: auto; padding-block: 8px; }
 @media (min-width: 701px) and (max-width: 900px) { .g-new #dash-ready .g-t :is(th, td) { white-space: normal; padding-left: 6px; padding-right: 6px; } }
+/* A number far out of range stays on the Live row's one line. */
+@media (min-width: 701px) { .g-new .gp-live-rows .gp-live-row > .gp-live-score { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
+/* Just under the tablet width (701 to 767 px): the last tables that still scrolled. */
+@media (min-width: 701px) and (max-width: 767.98px) {
+  .g-new [data-users="table"] :is(th, td), .g-new [data-geo="db-table"] :is(th, td) { padding-left: 4px; padding-right: 4px; font-size: 12.5px; }
+  .g-new [data-ipl="lists-table"] :is(th, td), .g-new #dash-ready .g-t :is(th, td), .g-new [data-labels-table] :is(th, td) { padding-left: 3px; padding-right: 3px; white-space: normal; }
+}
+@media (min-width: 1280px) and (max-width: 1280.98px) { .g-groups td .g-rb { max-width: 190px; } }

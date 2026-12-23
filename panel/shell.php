@@ -90,7 +90,7 @@ function gp_result_acts($key) {
 // The page of the rule or IP list a reason code names, for a role that may open it ('' otherwise: no such code, deleted, no right).
 function gp_reason_page($code, $role) {
 	$i = gp_reason_info($code);
-	if ($i['ref'][0] === '' || !gp_acl_allows((string)$role, $i['ref'][0] === 'rule' ? 'rules' : 'iplists', 'GET')) { return ''; }
+	if ($i['ref'][0] === '' || !function_exists('gp_acl_allows') || !gp_acl_allows((string)$role, $i['ref'][0] === 'rule' ? 'rules' : 'iplists', 'GET')) { return ''; }
 	$t = gp_reason_target($i['ref'][0], $i['ref'][1]);
 	return $t[0] === null ? '' : $t[1];
 }
