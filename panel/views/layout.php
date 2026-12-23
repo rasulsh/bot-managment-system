@@ -62,7 +62,7 @@ $gp_view_html = ob_get_clean();
 // The sidebar's state (icons only, or full), remembered in this browser (localStorage gp_sidebar), applied before the first paint.
 (function () { try { if (window.localStorage.getItem('gp_sidebar') === 'mini' && window.matchMedia('(min-width: 1024px)').matches) { document.getElementById('gp-shell').classList.add('g-mini'); } } catch (e) {} })();
 </script>
-	<aside class="g-side" id="gp-sidebar">
+	<div class="g-side" id="gp-sidebar" role="complementary" aria-label="<?= gp_e(gp_t('nav_side')) ?>">
 		<a class="g-logo" href="index.php?r=dashboard"><span class="g-mark"><?= gp_icon('shield-check') ?></span><span><?= gp_e(gp_t('app_name')) ?></span></a>
 		<nav aria-label="<?= gp_e(gp_t('app_sub')) ?>">
 		<?php foreach (array('protect' => 'nav_g_protect', 'manage' => 'nav_g_manage') as $gp_s => $gp_sl):
@@ -90,7 +90,7 @@ $gp_view_html = ob_get_clean();
 			<?php endif; ?>
 		</div>
 		<?php endif; ?>
-	</aside>
+	</div>
 	<div class="g-scrim" data-gp-sidebar-backdrop hidden></div>
 
 	<div class="g-col">
@@ -100,7 +100,7 @@ $gp_view_html = ob_get_clean();
 			<form class="g-srch" method="get" action="index.php" role="search" aria-label="<?= gp_e(gp_t('find_ph')) ?>">
 				<input type="hidden" name="r" value="logs">
 				<?= gp_icon('search') ?>
-				<input class="g-inp" type="search" name="find" maxlength="200" placeholder="<?= gp_e(gp_t('find_ph')) ?>" aria-label="<?= gp_e(gp_t('find_ph')) ?>" autocomplete="off" data-shell="find" value="<?= gp_e(is_string($_GET['find'] ?? null) ? substr($_GET['find'], 0, 200) : '') ?>">
+				<input class="g-inp" type="search" name="find" maxlength="200" placeholder="<?= gp_e(gp_t('find_ph')) ?>" data-short="<?= gp_e(gp_t('find_ph_short')) ?>" aria-label="<?= gp_e(gp_t('find_ph')) ?>" autocomplete="off" data-shell="find" value="<?= gp_e(is_string($_GET['find'] ?? null) ? substr($_GET['find'], 0, 200) : '') ?>">
 				<kbd aria-hidden="true">Ctrl K</kbd>
 			</form>
 			<?php endif; ?>
@@ -185,7 +185,7 @@ $gp_view_html = ob_get_clean();
 		<footer class="g-foot gp-footer"><p class="gp-help"><?= gp_e(gp_t('footer_version')) ?>: <span class="gp-mono"><?= gp_e($gp_ver !== '' ? $gp_ver : gp_t('unknown')) ?></span></p></footer>
 	</div>
 	<?php $gp_bn = array_intersect_key($gp_menu, array_flip(array('overview', 'cases', 'traffic', 'rules'))); if (count($gp_bn) > 1): ?>
-	<nav class="g-bnav" aria-label="<?= gp_e(gp_t('app_sub')) ?>" data-shell="bottom">
+	<nav class="g-bnav" aria-label="<?= gp_e(gp_t('nav_main')) ?>" data-shell="bottom">
 		<?php foreach ($gp_bn as $gp_id => $gp_en): ?>
 		<a href="<?= gp_e($gp_en['href']) ?>"<?= $gp_en['on'] ? ' aria-current="page"' : '' ?>><?= gp_icon($gp_en['icon']) ?><?= gp_e($gp_en['label']) ?><?php if ($gp_id === 'cases' && $gp_cases_n > 0): ?><em><?= gp_e(gp_num($gp_cases_n)) ?></em><?php endif; ?></a>
 		<?php endforeach; ?>
@@ -282,8 +282,10 @@ $gp_view_html = ob_get_clean();
 			back.hidden = !on;
 			btn.setAttribute('aria-expanded', on ? 'true' : 'false');
 			document.documentElement.classList.toggle('gp-sidebar-open', on);
-			if (on) { side.setAttribute('role', 'dialog'); side.setAttribute('aria-modal', 'true'); var f = side.querySelector('a[aria-current], a.g-nav'); if (f) { f.focus(); } }
-			else { side.removeAttribute('role'); side.removeAttribute('aria-modal'); if (refocus) { btn.focus(); } }
+			var label = side.getAttribute('data-label') || side.getAttribute('aria-label');
+			side.setAttribute('data-label', label);
+			if (on) { side.setAttribute('role', 'dialog'); side.setAttribute('aria-modal', 'true'); side.setAttribute('aria-label', btn.getAttribute('aria-label')); var f = side.querySelector('a[aria-current], a.g-nav'); if (f) { f.focus(); } }
+			else { side.setAttribute('role', 'complementary'); side.removeAttribute('aria-modal'); side.setAttribute('aria-label', label); if (refocus) { btn.focus(); } }
 		};
 		if (phone()) { btn.setAttribute('aria-expanded', 'false'); } else { mini(wrap.classList.contains('g-mini'), false); }
 		btn.addEventListener('click', function () {
@@ -603,7 +605,7 @@ $gp_view_html = ob_get_clean();
 	// tooltip or a list is open, not once a field was changed, not on a page that shows a form that was sent and not saved.
 	(function () {
 		var ed = document.querySelector('[data-drawer], #rule-editor'), route = new URLSearchParams(location.search).get('r') || '', KEY = 'gp_drawer';
-		var opens = function (s) { var p = new URLSearchParams(s); return ['edit', 'list', 'job', 'feed', 'new'].some(function (k) { return p.has(k); }); };
+		var opens = function (s) { var p = new URLSearchParams(s); return ['edit', 'list', 'job', 'feed', 'new', 'new_feed', 'edit_feed'].some(function (k) { return p.has(k); }); };
 		var put = function (v) { try { if (v === null) { sessionStorage.removeItem(KEY); } else { sessionStorage.setItem(KEY, JSON.stringify(v)); } } catch (x) {} };
 		var from = null; try { from = JSON.parse(sessionStorage.getItem(KEY)); } catch (x) {}
 		if (from && from.r !== route) { from = null; put(null); }
@@ -613,8 +615,10 @@ $gp_view_html = ob_get_clean();
 				window.addEventListener('load', function () { setTimeout(function () {
 					window.scrollTo(0, from.y);
 					Array.prototype.some.call(document.querySelectorAll('a[href]'), function (a) {
-						if (a.search !== from.to || a.offsetParent === null) { return false; }
-						a.focus({ preventScroll: true }); return true;
+						if (a.search !== from.to) { return false; }
+						var menu = a.closest('details:not([open])'), t = menu ? menu.querySelector('summary') : a;     // inside a closed menu: its button
+						if (!t || t.offsetParent === null) { return false; }
+						t.focus({ preventScroll: true }); return true;
 					});
 				}, 0); });
 			}
@@ -658,6 +662,9 @@ $gp_view_html = ob_get_clean();
 			else if (!e.shiftKey && (a === last || !ed.contains(a))) { e.preventDefault(); first.focus(); }
 		});
 	})();
+	// The header's search box on a phone: a placeholder that fits.
+	var hf = document.querySelector('.g-top input[data-short]');
+	if (hf && window.matchMedia && window.matchMedia('(max-width: 700px)').matches) { hf.setAttribute('placeholder', hf.getAttribute('data-short')); }
 	// Collapsible lists that start open on wide screens and closed on a phone (the dashboard's alert list).
 	document.querySelectorAll('details[data-open-wide]').forEach(function (d) {
 		if (window.matchMedia && window.matchMedia('(min-width: 768px)').matches) { d.setAttribute('open', ''); }

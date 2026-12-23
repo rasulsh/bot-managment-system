@@ -77,7 +77,7 @@ $rules = gp_overlay_whitelist();
 
 <details class="g-fold g-card g-sec">
 	<summary><?= gp_e(gp_t('cf_keys_help')) ?></summary>
-	<div class="g-tw"><table class="g-t">
+	<div class="g-tw"><table class="g-t" data-cfg="keys">
 		<thead><tr><th><?= gp_e(gp_t('aud_key')) ?></th><th><?= gp_e(gp_t('set_range')) ?></th></tr></thead>
 		<tbody>
 		<?php foreach ($rules as $key => $spec):

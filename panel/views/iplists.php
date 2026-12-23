@@ -376,7 +376,7 @@ foreach ($all as $r) { $c = $r['stat']; if ($c && ((int)($c['dropped_n'] ?? 0) >
 		<?= gp_button(gp_t($form['id'] !== '' ? 'ipl_btn_confirm' : 'save'), 'primary', array('name' => 'do', 'value' => 'save')) ?>
 		<?php if ($form['id'] !== ''): ?><button class="gp-btn gp-btn-ghost" type="submit" name="do" value="preview"><?= gp_e(gp_t('ipl_btn_preview_again')) ?></button><?php endif; ?>
 		<?php endif; ?>
-		<a class="gp-btn gp-btn-ghost" href="index.php?r=iplists"><?= gp_e(gp_t('cancel')) ?></a>
+		<a class="gp-btn gp-btn-ghost" href="index.php?r=iplists" data-close><?= gp_e(gp_t('cancel')) ?></a>
 	</div>
 	<?php endif; ?>
 	<?= gp_msg('ipl-editor') ?>

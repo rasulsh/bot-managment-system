@@ -61,7 +61,7 @@ $new_f = ($fe_form['id'] === '' || empty($fe_form['created_at']));
 	</div>
 	<div class="gp-row-head g-sticky-foot">
 		<button class="gp-btn gp-btn-primary" type="submit" name="do" value="feed_save"><?= gp_e(gp_t('save')) ?></button>
-		<a class="gp-btn gp-btn-ghost" href="index.php?r=iplists#ipl-feeds"><?= gp_e(gp_t('cancel')) ?></a>
+		<a class="gp-btn gp-btn-ghost" href="index.php?r=iplists#ipl-feeds" data-close><?= gp_e(gp_t('cancel')) ?></a>
 	</div>
 	<?= gp_msg('feed-editor') ?>
 </form>

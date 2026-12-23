@@ -184,7 +184,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 					// The phone menu is the off-canvas sidebar opened from the header button.
 					// The page must not reserve room for a bar that is gone, and the sidebar must be off-screen until it is opened.
 					const nv = await page.evaluate(() => {
-						const aside = document.querySelector('aside.g-side#gp-sidebar'); const btn = document.querySelector('header [data-gp-sidebar-toggle]');
+						const aside = document.querySelector('.g-side#gp-sidebar'); const btn = document.querySelector('header [data-gp-sidebar-toggle]');
 						const r = aside ? aside.getBoundingClientRect() : null; const b = btn ? btn.getBoundingClientRect() : null;
 						return { bar: !!document.querySelector('.gp-bottomnav, .gp-bottom, [data-bar-item]'), pad: parseFloat(getComputedStyle(document.body).paddingBottom),
 							aside: r && [Math.round(r.left), Math.round(r.right)], btn: b && [Math.round(b.width), Math.round(b.height)], btnShown: !!btn && !btn.hidden && getComputedStyle(btn).display !== 'none' };

@@ -402,7 +402,7 @@ $does = array('block' => 'g-bad', 'challenge' => 'g-warn', 'captcha' => 'g-warn'
 	<?php else: ?>
 	<div class="gp-row-head">
 		<button class="gp-btn gp-btn-primary" type="submit"><?= gp_e(gp_t(!empty($warnings) ? 'rules_save_anyway' : 'save')) ?></button>
-		<a class="gp-btn gp-btn-ghost" href="index.php?r=rules"><?= gp_e(gp_t('cancel')) ?></a>
+		<a class="gp-btn gp-btn-ghost" href="index.php?r=rules" data-close><?= gp_e(gp_t('cancel')) ?></a>
 	</div>
 	<?php endif; ?>
 	<?= gp_msg('rule-editor') ?>

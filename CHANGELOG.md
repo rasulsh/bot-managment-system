@@ -38,9 +38,12 @@ Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTE
   on the same list, filters and scroll position. The phone menu keeps the focus inside too, and *Skip to content* is visible.
 - **Accessibility:** names that match the visible text, scrollable boxes reachable by keyboard, distinct names for the search
   boxes and model tables.
-- **Narrow windows (768 to 1366):** Cases, Users, GeoIP, Live and the groups table no longer scroll sideways (Live leaves out
-  the device and score columns, Cases the visitor column, both still in the row's panel); Settings help takes two lines; a long
-  rule name wraps in the request panel; the Cases decision buttons stay on screen.
+- **Narrow windows (tablet to laptop):** Cases, Users, GeoIP, Live, IP lists, the groups table, the full view and the config
+  file's key list no longer scroll sideways (Live leaves out the device and score columns below 1280 px, and Cases the visitor
+  column between 1024 and 1280; both are still in the row's panel). Settings help takes two lines; a long rule name wraps in
+  the request panel; the Cases decision box is tighter on a laptop screen.
+- *Cancel* in the rule, list and feed panels goes back to the same list, filters and scroll position, like the close button.
+- Phone: a search placeholder that fits, an aligned *Change time* form on Decisions, and room for a fifth Live row.
 
 ## 2026.12.24
 

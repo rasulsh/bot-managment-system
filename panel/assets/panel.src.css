@@ -306,6 +306,7 @@ svg.g-i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColo
 .g-prows { display: none; }
 .g-sig { display: flex; gap: 10px; padding: 6px 0; align-items: flex-start; }
 .g-sig .g-bd { min-width: 62px; justify-content: center; }
+.g-sig > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 .g-kv { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 8px 10px; }
 .g-kv dt { color: var(--ui-t3); }
 .g-kv dd { color: var(--ui-t1); overflow-wrap: anywhere; }
@@ -1226,7 +1227,7 @@ html.g-dw-open { overflow: hidden; }
   .g-new .gp-live-menu-panel { left: 12px; right: 12px; width: auto; top: auto; }
   .g-new .gp-live-table > .gp-live-head { display: none; }
   .g-new .gp-live-table > .gp-live-rows { min-width: 0; }
-  .g-new .gp-live-row { min-height: 41px; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "time act st" "req req rq" "ip ip rs"; gap: 0 4px; padding: 4px; }
+  .g-new .gp-live-row { min-height: 41px; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "time act st" "req req rq" "ip ip rs"; gap: 0 4px; padding: 1px 4px; }
   .g-new .gp-live-row > * { padding: 1px 6px; }
   .g-new .gp-live-ctl .g-tools { padding-left: 12px; padding-right: 12px; gap: 6px 8px; }
   .g-new .gp-live-ctl .g-tools > h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -1831,28 +1832,48 @@ html.gp-sidebar-open, html.gp-sidebar-open body { overflow: hidden; }
 /* Narrow desktop and tablet: Settings help wraps to two lines instead of being cut to a few words. */
 @media (max-width: 1200px) { .g-new .g-set-l .g-set-hint { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } }
 
-/* Cases: the decision's buttons stay on screen, at the bottom, while the card is longer than the window. */
-@media (min-width: 768px) {
-  .g-cd, .g-decide { overflow: clip; }
-  .g-new .g-decide-foot { position: sticky; bottom: 0; z-index: 3; background: var(--ui-bg); }
+/* Cases on a laptop: tighter spacing in the decision box, so that its buttons are on the first screen where they can be. */
+@media (min-width: 768px) and (max-height: 920px) {
+  .g-decide { margin: 14px 22px 16px; }
+  .g-decide fieldset { padding: 12px 16px 2px; }
+  .g-decide legend { margin-bottom: 8px; }
+  .g-new .g-opt { padding: 7px 14px; margin-bottom: 6px; }
+  .g-decide-foot { padding: 10px 16px; }
 }
-/* Between a tablet and a small desktop: narrower columns, so that no table scrolls sideways. */
-@media (min-width: 768px) and (max-width: 1180px) {
+/* Cases with the list beside the case (from 1024 px): narrower columns until there is room for the full ones. */
+@media (min-width: 1024px) and (max-width: 1279.98px) {
   .g-cg { grid-template-columns: 270px minmax(0, 1fr); gap: 16px; }
   .g-evs { grid-template-columns: minmax(0, 1fr); }
   .g-case-rows .g-cv { display: none; }
   .g-case-rows .g-t td .g-el { max-width: 180px; }
-  .g-new [data-users="table"] :is(th, td), .g-new [data-geo="db-table"] :is(th, td) { white-space: normal; padding-left: 8px; padding-right: 8px; overflow-wrap: anywhere; }
 }
-@media (min-width: 701px) and (max-width: 1180px) {
+/* Between a tablet and a small desktop: tighter cells, so that no table scrolls sideways. Words are not broken in the middle. */
+@media (min-width: 768px) and (max-width: 1279.98px) {
+  .g-new [data-users="table"] :is(th, td), .g-new [data-geo="db-table"] :is(th, td) { white-space: normal; padding-left: 8px; padding-right: 8px; }
+  .g-new [data-users="table"] td, .g-new [data-geo="db-table"] td { overflow-wrap: break-word; }
+}
+@media (min-width: 701px) and (max-width: 1279.98px) {
   .g-new .gp-live-table > .gp-live-head, .g-new .gp-live-table > .gp-live-rows { min-width: 0; }
   .g-new .gp-live-table .gp-live-row { grid-template-columns: 74px 132px minmax(0, 1.2fr) minmax(0, 0.8fr) 138px minmax(0, 1fr); }
   .g-new .gp-live-table .gp-live-row > :is(.gp-live-dev, .gp-live-score, .gp-live-st), .g-new .gp-live-table .gp-live-head > span:is(:nth-child(6), :nth-child(8), :nth-child(9)) { display: none; }
 }
 /* The groups table (Overview, Traffic > Groups) gives up name width before it scrolls. */
 @media (min-width: 701px) and (max-width: 1400px) { .g-groups td .g-rb { max-width: 165px; } .g-groups td .g-mut { max-width: 140px; } }
-@media (min-width: 701px) and (max-width: 1180px) {
+@media (min-width: 701px) and (max-width: 1279.98px) {
   .g-groups :is(th, td) { padding-left: 8px; padding-right: 8px; }
   .g-t.g-groups td.g-gw { white-space: normal; }
   .g-groups td .g-rb { max-width: 130px; } .g-groups td .g-mut { display: block; margin-left: 0; max-width: 150px; }
 }
+/* IP lists: the table and its three tabs fit a tablet and a 360 px phone. */
+@media (min-width: 701px) and (max-width: 1279.98px) { .g-new [data-ipl="lists-table"] :is(th, td) { padding-left: 7px; padding-right: 7px; } .g-new [data-ipl="lists-table"] th { white-space: normal; } }
+@media (max-width: 380px) { .g-new .g-seg[data-ipl="parts"] > * { padding-left: 8px; padding-right: 8px; } }
+/* Decisions, "Change time" open: the button stays beside the row menu, the form goes under it, and nothing overlaps. */
+.g-new .gp-ovr-acts .g-retime[open] { order: -1; flex: 1 1 0; min-width: 0; }
+.g-new .gp-ovr-acts .g-retime .gp-ttl-compact { display: flex; flex-wrap: wrap; gap: 8px; }
+.g-new .gp-ovr-acts .g-retime .gp-ttl-min { flex: none; width: 9rem; }
+.g-new .gp-ovr-acts .g-retime .gp-ttl-min input { width: 100%; }
+/* A case's requests fit a phone. */
+@media (max-width: 420px) { .g-case-rows .g-t :is(th, td) { padding-left: 10px; padding-right: 10px; } .g-case-rows .g-t td .g-el { max-width: 36vw; } }
+/* Config file, "keys and ranges": a long list of choices wraps. The full view's readiness table fits a tablet. */
+.g-new [data-cfg="keys"] td { white-space: normal; overflow-wrap: anywhere; height: auto; padding-block: 8px; }
+@media (min-width: 701px) and (max-width: 900px) { .g-new #dash-ready .g-t :is(th, td) { white-space: normal; padding-left: 6px; padding-right: 6px; } }

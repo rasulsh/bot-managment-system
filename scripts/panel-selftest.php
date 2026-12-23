@@ -6926,11 +6926,11 @@ t_section('PR O1: plain words, grouped menu, design tokens');
 		restore_error_handler();
 		return array($h, $errs);
 	};
-	$side_of = function ($h) { $a = strpos($h, '<aside class="g-side" id="gp-sidebar">'); return $a === false ? '' : substr($h, $a, strpos($h, '</aside>') - $a); };
+	$side_of = function ($h) { $a = strpos($h, '<div class="g-side" id="gp-sidebar" role="complementary"'); return $a === false ? '' : substr($h, $a, strpos($h, '<div class="g-scrim"', $a) - $a); };
 	$tabs_of = function ($h) { return preg_match('~<nav class="g-subtabs" aria-label="[^"]*" data-shell="subtabs">.*?</nav>~s', $h, $m) ? $m[0] : ''; };
 	list($ha, $ea) = $lay('admin', 'dashboard');
 	$side = $side_of($ha);
-	t_ok('menu: the side menu is aside#gp-sidebar > nav > grouped lists of links', $side !== '' && strpos($side, '<nav aria-label="') !== false
+	t_ok('menu: the side menu is div#gp-sidebar > nav > grouped lists of links', $side !== '' && strpos($side, '<nav aria-label="') !== false
 		&& substr_count($side, '<li><a class="g-nav"') === 10 && substr_count($side, ' aria-current="page"') === 1);
 	preg_match_all('/data-nav="([a-z_]+)"/', $side, $mk); preg_match_all('/<h6 class="g-h6"[^>]*>([^<]+)</', $side, $mg);
 	$pages = array(); foreach (gp_nav_for('admin', '') as $e) { $pages = array_merge($pages, array_keys($e['pages'])); }

@@ -5,7 +5,7 @@
 //
 // Every page of the menu, its sub-pages, the 404 page and the sign-in page, at 1440 and 390 px, in the light and the dark theme
 // (the stored choice) and once in Auto (following the system), are opened in Chromium. For each view:
-//   - the page answers 200 and is drawn in the shell: the sticky top bar (header.g-top), the sidebar (aside.g-side#gp-sidebar, beside
+//   - the page answers 200 and is drawn in the shell: the sticky top bar (header.g-top), the sidebar (div.g-side#gp-sidebar, beside
 //     the content from 1024 px, an off-canvas panel opened by the menu button below), main.g-main#main, and below 1024 px the bottom bar
 //     (nav.g-bnav); the unknown route answers 404 with the error page (.gp-error-page, no sidebar);
 //   - it loads assets/panel.css alone, versioned (a page that shows a country flag adds assets/flags.css after it);
@@ -81,7 +81,7 @@ const layoutProbe = () => {
 	const q = (s) => document.querySelector(s);
 	const cs = (el) => el ? getComputedStyle(el) : null;
 	const links = Array.from(document.querySelectorAll('link[rel=stylesheet]:not([data-flags])')).map((l) => l.getAttribute('href'));   // a page with a country flag adds the flag sheet
-	const side = q('aside.g-side#gp-sidebar'), head = q('header.g-top'), main = q('main#main'), menu = q('[data-gp-sidebar-toggle]'), bnav = q('nav.g-bnav');
+	const side = q('.g-side#gp-sidebar'), head = q('header.g-top'), main = q('main#main'), menu = q('[data-gp-sidebar-toggle]'), bnav = q('nav.g-bnav');
 	return {
 		theme: document.documentElement.getAttribute('data-mode'), links,
 		body: document.body.className, head: !!head, headSticky: head ? cs(head).position === 'sticky' : false,
