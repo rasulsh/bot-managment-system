@@ -54,10 +54,8 @@ $gp_view_html = ob_get_clean();
 	$gp_cases_n = gp_cases_count($role ?? '');
 	$gp_can_logs = gp_acl_allows($role ?? '', 'logs', 'GET');
 	$gp_ver = function_exists('gp_upd_version') ? gp_upd_version() : '';
-	$gp_paused = gp_killswitch_on();
-	$gp_testing = array(0, 0);
-	foreach (gp_rules_state()['rules'] as $gp_r) { if (!empty($gp_r['enabled']) && ($gp_r['mode'] ?? '') !== 'enforce') { $gp_testing[0]++; } }
-	foreach (gp_iplists_state()['lists'] as $gp_r) { if (!empty($gp_r['enabled']) && ($gp_r['mode'] ?? '') !== 'enforce') { $gp_testing[1]++; } }
+	$gp_prot = gp_protection_now();
+	$gp_paused = $gp_prot['state'] === 'paused';
 ?>
 <div class="g-shell gp-shell" id="gp-shell">
 <script>
@@ -81,9 +79,9 @@ $gp_view_html = ob_get_clean();
 		<?php endforeach; ?>
 		</nav>
 		<?php if (($role ?? '') !== 'demo'): ?>
-		<div class="g-prot" data-shell="protection">
-			<div><i class="g-pulse<?= $gp_paused ? ' g-off' : '' ?>" aria-hidden="true"></i><?= gp_e(gp_t($gp_paused ? 'prot_paused' : 'prot_on')) ?></div>
-			<p><?= gp_e($gp_testing[0] + $gp_testing[1] > 0 ? sprintf(gp_t('prot_testing'), gp_plural($gp_testing[0], 'rule'), gp_plural($gp_testing[1], 'list')) : gp_t('prot_all_on')) ?></p>
+		<div class="g-prot" data-shell="protection" data-state="<?= gp_e($gp_prot['state']) ?>">
+			<div><i class="g-lamp g-lamp-<?= gp_e($gp_prot['state']) ?>" aria-hidden="true"></i><span><?= gp_e(gp_protection_title($gp_prot)) ?></span></div>
+			<p><?= gp_e(gp_protection_note($gp_prot)) ?></p>
 			<?php if (gp_acl_allows($role ?? '', 'dashboard', 'POST')): ?>
 			<form method="post" action="index.php?r=dashboard" data-allow>
 				<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
@@ -427,25 +425,37 @@ $gp_view_html = ob_get_clean();
 		document.documentElement.classList.add('gp-dlg');
 		Array.prototype.forEach.call(document.querySelectorAll('details.g-sure'), function (d) { d.open = true; });
 		var yes = dlg.querySelector('[data-yes]'), title = document.getElementById('g-confirm-t'), text = document.getElementById('g-confirm-m');
-		var form = null, button = null;
+		var form = null, button = null, opener = null;
 		document.addEventListener('submit', function (e) {          // this listener comes before the one that locks a sending form
 			var f = e.target;
-			if (!f || !f.hasAttribute || !f.hasAttribute('data-confirm') || f.gpSure) { return; }
+			// A button may carry its own question (a form shared by several buttons, such as the Reset of each setting).
+			var own = e.submitter ? e.submitter.getAttribute('data-confirm') : null;
+			if (!f || !f.hasAttribute || (!f.hasAttribute('data-confirm') && !own) || f.gpSure) { return; }
 			if (e.submitter && e.submitter.hasAttribute('data-no-confirm')) { return; }          // a second, harmless button of the same form
 			e.preventDefault();
 			form = f;
 			button = e.submitter || null;
+			// Where the focus goes when the dialog is cancelled (2026.12.25): the button of the row menu the question came from (that menu closes
+			// while the dialog is open, so the browser cannot give the focus back to its entry), else the pressed button.
+			var menu = button && button.closest ? button.closest('[data-gp-dropdown]') : null;
+			opener = menu ? menu.querySelector(':scope > summary') : button;
 			var label = button ? (button.getAttribute('aria-label') || button.textContent).trim() : '';
 			title.textContent = button && button.getAttribute('data-title') ? button.getAttribute('data-title') : label || dlg.getAttribute('data-title');
-			text.textContent = f.getAttribute('data-confirm');
+			text.textContent = own || f.getAttribute('data-confirm');
 			yes.textContent = button ? button.textContent.trim() : dlg.getAttribute('data-title');
 			yes.classList.toggle('g-danger', !!button && /danger/.test(button.className));
 			dlg.showModal();
+		});
+		dlg.addEventListener('close', function () {
+			var o = opener;
+			opener = null;
+			if (o) { window.setTimeout(function () { if (document.contains(o) && !dlg.open) { o.focus(); } }, 0); }
 		});
 		dlg.querySelector('[data-no]').addEventListener('click', function () { dlg.close(); });
 		dlg.addEventListener('click', function (e) { if (e.target === dlg) { dlg.close(); } });
 		yes.addEventListener('click', function () {
 			var f = form, b = button;
+			opener = null;                       // the form goes: the next page places the focus
 			dlg.close();
 			if (!f) { return; }
 			f.gpSure = true;

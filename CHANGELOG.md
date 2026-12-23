@@ -4,6 +4,22 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.25
+
+**Fixes from the independent check of the redesign.** Panel and test scripts only: nothing under `guard/` or `analyzer/` changed.
+
+- The side menu says what protection really does: *Protection is on*, *Partly on*, *Test mode, nothing is stopped* or *Paused*,
+  each with its own light. It used to say "on" with every switch off and every rule in test mode. Overview, Cases, the full
+  numbers view and the demo view say the same.
+- *Settings* and *Health and jobs* (and *Cases*) name the lines of `guard/config.local.json` that the guard ignores, for
+  example a nested `{"enforce": {...}}` object.
+- *Settings*: *Reset* asks first and, for a protection switch, says what will happen.
+- *Config file*: the file is checked before you are asked to confirm; a refused or unchanged file is not asked about.
+- Full numbers view: the *Details* buttons of *Biggest bots today* and the readiness table are no longer cut off or scrolled
+  sideways on a laptop.
+- Escape in a dialog opened from a row menu puts the keyboard back on that menu.
+- Models: a skipped time-forward check always says why.
+
 ## 2026.12.24
 
 **The redesign is complete, and the slow numbers are computed in the background.** Panel only: nothing under `guard/` changed; no route,

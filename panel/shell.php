@@ -227,3 +227,96 @@ function gp_derived_note($at, $role) {
 	return '<p class="g-note' . ((int)$at > 0 ? ' g-warn' : '') . '" role="status" data-derived="' . ((int)$at > 0 ? 'old' : 'none') . '">' . gp_icon((int)$at > 0 ? 'triangle-alert' : 'info')
 		. '<span>' . gp_e($text) . $link . '</span></p>';
 }
+
+// ---------------------------------------------------------------------------- protection state (2026.12.25)
+// One answer for the side menu, Overview, the full view, Cases and the demo view:
+//   paused   the pause switch is on: the guard checks and stops nothing
+//   test     nothing is stopped or checked: no switch, no active rule or block list, no enforced score CAPTCHA, no temporary block or check
+//   partial  something is stopped or checked, but Block, Browser check (for everybody) and Rate limit are not all on
+//   on       all three switches are on, the browser check for everybody
+// $temp says whether a temporary block or check is active (true, false, or null when that could not be read); it may be a function,
+// which is then asked only when the answer depends on it. Pure apart from that.
+function gp_protection_state(array $cfg, array $rules, array $lists, $paused, $temp = false, $now = null) {
+	$now = $now === null ? time() : (int)$now;
+	$forced = ($cfg['secret'] ?? 'CHANGE_ME') === 'CHANGE_ME';
+	$out = array('state' => 'partial', 'forced' => $forced, 'off' => array(), 'share' => null, 'captcha' => false, 'temp' => false,
+		'rules' => 0, 'lists' => 0, 'test_rules' => 0, 'test_lists' => 0);
+	foreach (array('block', 'challenge', 'ratelimit') as $k) {
+		if ($forced || empty($cfg['enforce'][$k])) { $out['off'][] = $k; }
+	}
+	$pct = isset($cfg['challenge']['pct']) ? max(0, min(100, (int)$cfg['challenge']['pct'])) : 100;
+	if (!in_array('challenge', $out['off'], true) && $pct < 100) { $out['share'] = $pct; }
+	$out['captcha'] = !$forced && (int)($cfg['captcha']['score'] ?? 0) > 0 && ($cfg['captcha']['score_mode'] ?? '') === 'enforce';
+	foreach ($rules as $r) {
+		if (empty($r['enabled']) || (!empty($r['expires_at']) && (int)$r['expires_at'] <= $now)) { continue; }
+		if (($r['mode'] ?? '') !== 'enforce') { $out['test_rules']++; }
+		elseif (!$forced && ($r['action'] ?? '') !== 'log') { $out['rules']++; }
+	}
+	foreach ($lists as $l) {
+		if (empty($l['enabled'])) { continue; }
+		if (($l['mode'] ?? '') !== 'enforce') { $out['test_lists']++; }
+		elseif (!$forced && ($l['type'] ?? '') === 'block') { $out['lists']++; }
+	}
+	if ($paused) { $out['state'] = 'paused'; return $out; }
+	if (!$out['off'] && $out['share'] === null) { $out['state'] = 'on'; return $out; }
+	if (count($out['off']) < 3 || $out['rules'] || $out['lists'] || $out['captcha']) { return $out; }
+	$out['temp'] = is_callable($temp) ? $temp() : $temp;
+	if ($out['temp'] !== true) { $out['state'] = 'test'; }
+	return $out;
+}
+
+// The badge colour of a state.
+function gp_protection_badge($state) {
+	return array('on' => 'gp-badge-on', 'partial' => 'gp-badge-warn', 'test' => 'gp-badge-off', 'paused' => 'gp-badge-bad')[$state] ?? 'gp-badge-off';
+}
+
+// The state in a few words.
+function gp_protection_title(array $s) {
+	if ($s['state'] === 'test' && $s['temp'] === null) { return gp_t('prot_test_unsure'); }
+	return gp_t('prot_' . $s['state']);
+}
+
+// One line on what the state means here: what is off, and how many rules and lists only test.
+function gp_protection_note(array $s) {
+	if ($s['state'] === 'paused') { return gp_t('prot_note_paused'); }
+	$testing = array();
+	if ($s['test_rules']) { $testing[] = gp_plural($s['test_rules'], 'rule'); }
+	if ($s['test_lists']) { $testing[] = gp_plural($s['test_lists'], 'list'); }
+	$testing = $testing ? sprintf(gp_t('prot_testing'), implode(' ' . gp_t('prot_and') . ' ', $testing)) : '';
+	if ($s['state'] === 'on') { return $testing !== '' ? $testing : gp_t('prot_all_on'); }
+	$out = array();
+	if ($s['forced']) { $out[] = gp_t('prot_note_forced'); }
+	if ($s['state'] === 'test') {
+		if ($s['temp'] === null) { $out[] = gp_t('prot_note_temp_unknown'); }
+		if ($testing !== '') { $out[] = $testing; }
+		elseif (!$out) { $out[] = gp_t('prot_note_nothing'); }
+		return implode('. ', array_map(function ($x) { return rtrim($x, '.'); }, $out));
+	}
+	if (count($s['off']) === 3 && !$s['forced']) {
+		$by = array();
+		if ($s['rules']) { $by[] = gp_plural($s['rules'], 'rule'); }
+		if ($s['lists']) { $by[] = gp_plural($s['lists'], 'list'); }
+		if ($s['captcha']) { $by[] = gp_t('prot_by_captcha'); }
+		if ($s['temp'] === true) { $by[] = gp_t('prot_by_temp'); }
+		$last = array_pop($by);
+		$out[] = sprintf(gp_t('prot_note_only'), $by ? implode(', ', $by) . ' ' . gp_t('prot_and') . ' ' . $last : $last);
+	} elseif ($s['off'] && !$s['forced']) {
+		$out[] = sprintf(gp_t('prot_note_off'), implode(', ', array_map(function ($k) { return gp_t('prot_sw_' . $k); }, $s['off'])));
+	}
+	if ($s['share'] !== null) { $out[] = sprintf(gp_t('prot_note_share'), gp_num($s['share'])); }
+	if ($testing !== '') { $out[] = $testing; }
+	return implode('. ', array_map(function ($x) { return rtrim($x, '.'); }, $out));
+}
+
+// The state line at the top of Overview and Cases. $hide_on: not drawn on a wide screen while protection is fully on, where the side
+// menu already says it (a phone has no side menu on the page).
+function gp_protection_bar_html(array $s, $hide_on = false) {
+	return '<p class="g-statebar' . ($s['state'] === 'on' && $hide_on ? ' g-statebar-on' : '') . '" role="status" data-ov="state" data-state="' . gp_e($s['state']) . '">'
+		. '<i class="g-lamp g-lamp-' . gp_e($s['state']) . '" aria-hidden="true"></i><span><b>' . gp_e(gp_protection_title($s)) . '</b> <span>' . gp_e(gp_protection_note($s)) . '</span></span></p>';
+}
+
+// The state as this request sees it.
+function gp_protection_now() {
+	return gp_protection_state(gp_cfg(), gp_rules_state()['rules'], gp_iplists_state()['lists'], gp_killswitch_on(), 'gp_temp_stops_active');
+}
+

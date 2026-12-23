@@ -700,7 +700,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		check(v.name + ' kill switch: Cancel leaves the guard running and the Pause link back', (await page.locator('#dash-kill [data-dash=pause]').count()) === 1 && (await page.locator('#dash-kill .gp-kill-confirm').count()) === 0);
 		await Promise.all([page.waitForNavigation(), page.click('#dash-kill a[href*="kill_confirm=1"]')]);
 		await Promise.all([page.waitForNavigation(), page.click('#dash-kill .gp-kill-confirm button[type=submit]')]);
-		check(v.name + ' kill switch: the confirmed Stop stopped the guard (no dialog)', (await page.locator('#dash-kill .gp-pulse-bad').count()) === 1 && dialogs === 0);
+		check(v.name + ' kill switch: the confirmed Stop stopped the guard (no dialog)', (await page.locator('#dash-kill [data-dash=mode-pill][data-state=paused] [data-dash=paused]').count()) === 1 && dialogs === 0);
 		await ctxCheck('kill switch stop', 'msg-killswitch', 'div');
 		await Promise.all([page.waitForNavigation(), page.click('#dash-kill form button[type=submit]')]);
 		await ctxCheck('kill switch start', 'msg-killswitch', 'div');
@@ -711,16 +711,16 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		await page.goto(ROOT + '?r=logs');
 		await openSide();
 		await Promise.all([page.waitForNavigation(), page.click(side + '[value=stop]')]);
-		check(v.name + ' sidebar pause: one press only asks, on the Overview, nothing paused yet', /kill_confirm=1/.test(page.url()) && (await page.locator('[data-ov=kill-confirm]').count()) === 1 && (await page.locator('[data-ov=paused]').count()) === 0, page.url());
+		check(v.name + ' sidebar pause: one press only asks, on the Overview, nothing paused yet', /kill_confirm=1/.test(page.url()) && (await page.locator('[data-ov=kill-confirm]').count()) === 1 && (await page.locator('[data-ov=state][data-state=paused]').count()) === 0, page.url());
 		await Promise.all([page.waitForNavigation(), page.click('[data-ov=kill-confirm] a')]);
 		check(v.name + ' sidebar pause: Cancel leaves protection on', (await page.locator('[data-ov=kill-confirm]').count()) === 0 && (await page.locator(side + '[value=stop]').count()) === 1);
 		await openSide();
 		await Promise.all([page.waitForNavigation(), page.click(side + '[value=stop]')]);
 		await Promise.all([page.waitForNavigation(), page.click('[data-ov=kill-confirm] button[type=submit]')]);
-		check(v.name + ' sidebar pause: the confirmed press pauses protection, says so, and offers Resume', (await page.locator('[data-ov=paused]').count()) === 1 && (await page.locator(side + '[value=start]').count()) === 1 && dialogs === 0);
+		check(v.name + ' sidebar pause: the confirmed press pauses protection, says so, and offers Resume', (await page.locator('[data-ov=state][data-state=paused]').count()) === 1 && (await page.locator(side + '[value=start]').count()) === 1 && dialogs === 0);
 		await openSide();
 		await Promise.all([page.waitForNavigation(), page.click(side + '[value=start]')]);
-		check(v.name + ' sidebar resume: one press turns protection on again', (await page.locator('[data-ov=paused]').count()) === 0 && (await page.locator(side + '[value=stop]').count()) === 1);
+		check(v.name + ' sidebar resume: one press turns protection on again', (await page.locator('[data-ov=state][data-state=paused]').count()) === 0 && (await page.locator(side + '[value=stop]').count()) === 1);
 		page.off('dialog', onDialog);
 		// ---- IP feeds tab: presets, create, a refused fetch (SSRF guard, no network needed), messages in context, delete
 		await page.goto(ROOT + '?r=iplists&new_feed=1&preset=uptimerobot#ipl-feeds');

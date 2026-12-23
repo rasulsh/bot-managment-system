@@ -40,6 +40,7 @@ if (isset($lx) && is_array($lx)) {
 ?>
 <h1 class="sr-only"><?= gp_e(gp_t('nav_cases')) ?></h1>
 <?= gp_derived_note($derived_at ?? null, $role ?? '') ?>
+<?php $prot = gp_protection_now(); if ($prot['state'] !== 'on') { echo gp_protection_bar_html($prot); } ?>
 <div class="g-cg<?= $asked || $tab === 'decided' ? ' g-one' : '' ?>" data-cases="<?= gp_e($tab) ?>">
 
 <section class="g-card g-cl" aria-label="<?= gp_e(gp_t('nav_cases')) ?>">

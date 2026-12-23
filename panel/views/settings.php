@@ -102,6 +102,20 @@ $short = function ($key, $text) use ($rules) {
 	}
 	return gp_cut($text, 60);
 };
+// What Reset asks (2026.12.25, SET-21): the value that goes, the one that comes back, and for a switch of protection what changes for visitors.
+$file_cfg = $overlay ? gp_file_config() : array();
+$reset_ask = function ($key) use ($file_cfg, $now_text, $short, $lbl, $rules) {
+	if (!isset($rules[$key])) { return array(sprintf(gp_t('set_reset_ask'), $lbl($key)), false); }
+	$now = $now_text($key);
+	$then = gp_settings_field_text($key, gp_effective_value($file_cfg, $key));
+	if ($now === $then) { return array(sprintf(gp_t('set_reset_ask_same'), $lbl($key), $short($key, $then)), false); }
+	$msg = sprintf(gp_t('set_reset_ask_change'), $lbl($key), $short($key, $then), $short($key, $now));
+	$u = str_replace('.', '_', $key);
+	$switch = strncmp($key, 'enforce.', 8) === 0 || $key === 'captcha.score_mode';
+	if (!$switch) { return array($msg, false); }
+	$on = $then === '1' || $then === 'enforce';
+	return array($msg . ' ' . gp_t('set_reset_' . $u . ($on ? '_on' : '_off')), !$on);
+};
 // The words a search matches: name, key, help, tooltip and the value in force.
 $hay = function ($key) use ($lbl, $now_text) {
 	$u = str_replace('.', '_', $key);
@@ -115,7 +129,7 @@ $shown = function ($key) use ($find, $only_changed, $changed, $hay) {
 };
 
 // Render one row. The control follows the whitelist type.
-$field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lbl, $forced_off, $changed, $def_text, $short, $hay, $shown) {
+$field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lbl, $forced_off, $changed, $def_text, $short, $hay, $shown, $reset_ask) {
 	$spec = $rules[$key];
 	$type = $spec[0];
 	$text = $text_of($key);
@@ -138,7 +152,7 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 			<?php if (array_key_exists($key, $overlay)): ?><span class="g-bd g-blu"><?= gp_e(gp_t('set_changed_badge')) ?></span><?php endif; ?>
 			</div>
 			<div class="gp-help"><?= gp_e($first) ?><?php if ($rest !== ''): ?> <details class="g-set-more"><summary><?= gp_e(gp_t('set_more')) ?></summary><span><?= gp_e($rest) ?></span></details><?php endif; ?></div>
-			<p class="gp-set-meta">
+			<div class="gp-set-meta">
 				<code class="gp-prop-key"><?= gp_e($key) ?></code>
 				<?php if ($type === 'int' || $type === 'float'): ?>
 				<span><?= gp_e(gp_t('set_range')) ?>: <?= gp_e((string)$spec[1]) ?>–<?= gp_e((string)$spec[2]) ?></span>
@@ -149,13 +163,14 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 				<?php endif; ?>
 				<?php if (isset($changed[$key])): ?><span data-set="default"><?= gp_e(sprintf(gp_t('set_default_is'), $short($key, $def_text[$key]))) ?></span><?php endif; ?>
 				<?php // Where the value comes from (2026.11.50): the panel's settings file, with Reset next to it, or the config file. ?>
-				<?php if (array_key_exists($key, $overlay)): ?>
-				<span class="gp-set-src" data-src="panel"><span class="sr-only"><?= gp_e(gp_t('set_overridden')) ?></span>
-					<button class="gp-btn g-link" type="submit" form="set-reset-form" name="key" value="<?= gp_e($key) ?>" aria-label="<?= gp_e(sprintf(gp_t('set_reset_field_label'), $lbl($key))) ?>" data-reset="<?= gp_e($key) ?>"><?= gp_e(gp_t('set_reset_field')) ?></button></span>
+				<?php if (array_key_exists($key, $overlay)): list($rmsg, $rdanger) = $reset_ask($key);
+					$rcls = 'gp-btn g-link' . ($rdanger ? ' g-danger-link' : ''); ?>
+				<div class="gp-set-src" data-src="panel"><span class="sr-only"><?= gp_e(gp_t('set_overridden')) ?></span>
+					<?= gp_sure('<button class="' . gp_e($rcls) . '" type="submit" form="set-reset-form" name="key" value="' . gp_e($key) . '" aria-label="' . gp_e(sprintf(gp_t('set_reset_field_label'), $lbl($key))) . '" data-reset="' . gp_e($key) . '" data-confirm="' . gp_e($rmsg) . '">' . gp_e(gp_t('set_reset_field')) . '</button>', $rmsg, gp_t('set_reset_field'), $rcls) ?></div>
 				<?php else: ?>
 				<span data-src="file"><?= isset($changed[$key]) ? gp_e(gp_t('set_from_file')) : '' ?></span>
 				<?php endif; ?>
-			</p>
+			</div>
 			<p class="g-set-effect" data-effect hidden></p>
 			<?php if ($err !== ''): ?><span class="gp-error" role="alert"><?= gp_e($err) ?></span><?php endif; ?>
 		</div>
@@ -224,6 +239,8 @@ ob_start(); ?>
 <?php $lead = ob_get_clean(); ?>
 
 <form id="set-find-form" method="get" action="index.php" role="search"><input type="hidden" name="r" value="settings"></form>
+
+<?= gp_overlay_ignored_html(gp_overlay_ignored(), $can_file) ?>
 
 <?php if ($errors): ?>
 <?php // One summary at the top that names each refused field and links to it (the link opens its tab, NAV-2); the message under each
@@ -319,11 +336,12 @@ ob_start(); ?>
 			<td class="g-main-cell"><a class="g-rb" href="#f-<?= gp_e(str_replace('.', '-', $key)) ?>"><?= gp_e($lbl($key)) ?></a><span class="g-sub gp-mono"><?= gp_e($key) ?></span></td>
 			<td class="g-el g-wide"><code class="gp-mono" title="<?= gp_e(json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?>"><?= gp_e(gp_cut((string)json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 80)) ?></code></td>
 			<td class="g-act">
-				<form method="post" action="index.php?r=settings">
+				<?php list($rmsg, $rdanger) = $reset_ask($key); $rcls = 'g-btn g-s' . ($rdanger ? ' g-danger' : ''); ?>
+				<form method="post" action="index.php?r=settings" data-confirm="<?= gp_e($rmsg) ?>">
 					<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 					<input type="hidden" name="action" value="reset">
 					<input type="hidden" name="key" value="<?= gp_e($key) ?>">
-					<button class="g-btn g-s" type="submit" aria-label="<?= gp_e(sprintf(gp_t('set_reset_field_label'), $lbl($key))) ?>"><?= gp_e(gp_t('set_reset')) ?></button>
+					<?= gp_sure('<button class="' . gp_e($rcls) . '" type="submit" aria-label="' . gp_e(sprintf(gp_t('set_reset_field_label'), $lbl($key))) . '">' . gp_e(gp_t('set_reset')) . '</button>', $rmsg, gp_t('set_reset'), $rcls) ?>
 				</form>
 			</td>
 		</tr>

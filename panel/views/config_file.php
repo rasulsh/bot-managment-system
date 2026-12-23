@@ -171,5 +171,32 @@ $rules = gp_overlay_whitelist();
 		});
 	});
 	paint();
+
+	// Save asks "are you sure?" (the form's data-confirm) only for a text the server would accept (2026.12.25): it is checked first. A
+	// refused text is sent on without asking, so the page lists why; an unchanged one is sent without asking. When the check cannot be
+	// made, the question is asked as before.
+	var form = input.form;
+	if (!form || !window.fetch || !window.FormData || !form.requestSubmit) { return; }
+	var send = function (ask, button) {
+		if (ask) { form.gpChecked = true; form.requestSubmit(button || undefined); return; }
+		form.gpSure = true;
+		form.requestSubmit(button || undefined);
+		form.gpSure = false;
+	};
+	form.addEventListener('submit', function (e) {
+		if (form.gpSure) { return; }
+		if (form.gpChecked) { form.gpChecked = false; return; }
+		e.preventDefault();
+		e.stopPropagation();
+		if (form.gpChecking) { return; }
+		form.gpChecking = true;
+		var button = e.submitter || null;
+		var body = new FormData(form);
+		body.set('action', 'check_file');
+		fetch(form.getAttribute('action'), { method: 'POST', body: new URLSearchParams(body), credentials: 'same-origin' })
+			.then(function (r) { if (!r.ok) { throw new Error(); } return r.json(); })
+			.then(function (j) { form.gpChecking = false; send(j.ok === true && j.changed === true, button); })
+			.catch(function () { form.gpChecking = false; send(true, button); });
+	});
 })();
 </script>

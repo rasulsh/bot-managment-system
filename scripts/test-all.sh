@@ -397,6 +397,9 @@ e2e_needs_redis "pipeline end to end" scripts/e2e-pipeline.sh
 e2e_needs_redis "observe tokens end to end" scripts/observe-e2e.sh
 run_suite "data migration end to end" no bash scripts/data-migration-e2e.sh
 run_suite "in-panel updater end to end" no bash scripts/update-e2e.sh
+# The HTTP smoke test on its own sample install. Its browser part is left out here: the "panel layout" suite runs that test.
+if ! have redis-server; then skip "panel smoke (HTTP, sample install)" "redis-server not installed"
+else run_suite "panel smoke (HTTP, sample install)" no env GP_SMOKE_LAYOUT=0 bash scripts/panel-smoke.sh; fi
 # The previous release comes out of git history, chosen by update-prev-e2e.sh itself: the newest commit whose VERSION is lower than
 # this tree's (not merely different: a branch that lowered its VERSION still has the higher, never released one in its history).
 # The size of the release ZIP (scripts/release-zip.py, as GitHub serves it). Over 2 MB is a soft limit, a WARNING row and never a FAIL

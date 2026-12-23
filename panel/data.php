@@ -1230,6 +1230,37 @@ function gp_scan($conn, $cursor, $pattern) {
 // 30-day ceiling: an override without an expiry is a config change in disguise.
 define('GP_OVERRIDE_MAX_TTL', 2592000);
 
+// True when a temporary block, browser check or CAPTCHA is active: those act whatever the switches say. False without Redis (nothing can
+// act then), null when the keys could not all be read in time. The answer is remembered for a minute in the panel's data folder; a change
+// made in the panel forgets it.
+function gp_temp_stops_active($now = null) {
+	$now = $now === null ? time() : (int)$now;
+	// An unreachable Redis is an expected answer here (no temporary decision is enforced without it), on every page: its
+	// suppressed connect warning is kept away from a site-wide error handler too.
+	set_error_handler(function () { return true; });
+	try { $conn = gp_redis(); } finally { restore_error_handler(); }
+	if (!$conn) { return false; }
+	$c = gp_derived_read('tempstops');
+	if ($c !== null && $now >= (int)($c['at'] ?? 0) && $now - (int)($c['at'] ?? 0) < 60) { return $c['on'] ?? null; }
+	$deadline = microtime(true) + 0.5;
+	$found = false;
+	$complete = true;
+	foreach (array('deny', 'chal') as $kind) {
+		$cursor = '0';
+		do {
+			$r = gv_redis_cmd($conn, array('SCAN', $cursor, 'MATCH', gv_key($kind . ':') . '*', 'COUNT', '1000'));
+			if (!is_array($r) || count($r) !== 2 || !is_array($r[1])) { return null; }
+			$cursor = (string)$r[0];
+			if ($r[1]) { $found = true; break 2; }
+		} while ($cursor !== '0' && microtime(true) < $deadline);
+		if ($cursor !== '0') { $complete = false; }
+	}
+	$on = $found ? true : ($complete ? false : null);
+	gp_derived_write('tempstops', array('at' => $now, 'on' => $on));
+	return $on;
+}
+function gp_temp_stops_forget() { @unlink(gv_panel_data_path('tempstops.json')); }
+
 // The Redis key and value of an override kind for an identity.
 function gp_override_key($kind, $identity) {
 	return array(gv_key(($kind === 'challenge' || $kind === 'captcha' ? 'chal' : $kind) . ':' . $identity), $kind === 'captcha' ? 'c' : '1');
@@ -1245,6 +1276,7 @@ function gp_override_set($kind, $identity, $ttl) {
 	$conn = gp_redis();
 	if (!$conn) { return false; }
 	$kv = gp_override_key($kind, $identity);
+	gp_temp_stops_forget();
 	return gv_r_setex($conn, $kv[0], $ttl, $kv[1]) === 'OK';
 }
 
@@ -1267,6 +1299,7 @@ function gp_override_restore($identity, $kind, $prev_kind, $prev_ttl, $actor, $i
 	$conn = gp_redis();
 	if (!$conn || !in_array($kind, $kinds, true) || $identity === '' || !preg_match('/^[A-Za-z0-9._:-]+$/', $identity)) { return false; }
 	$family = function ($k) { return $k === 'captcha' ? 'challenge' : $k; };
+	gp_temp_stops_forget();
 	if ($prev_kind === '' || $prev_ttl < 1) {
 		$kv = gp_override_key($kind, $identity);
 		if (!is_int(gv_redis_cmd($conn, array('DEL', $kv[0])))) { return false; }
@@ -1293,6 +1326,7 @@ function gp_override_retime($kind, $identity, $ttl) {
 }
 
 function gp_override_clear($identity) {
+	gp_temp_stops_forget();
 	$conn = gp_redis();
 	if (!$conn) { return false; }
 	if (!is_string($identity) || !preg_match('/^[A-Za-z0-9._:-]+$/', $identity)) { return false; }

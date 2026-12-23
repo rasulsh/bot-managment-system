@@ -6,7 +6,8 @@
 #   bash scripts/redesign-fixture.sh DEST redis-down | redis-up        the "Redis down" state
 #
 # Redis listens on PORT+1000 (unauthenticated, 127.0.0.1, no persistence). Sign-in: admin / redesign-pass-12345 (admin), viewer / redesign-pass-12345
-# (operator), guest / redesign-pass-12345 (demo). Other states: NO_INDEX=1 leaves the search index unbuilt; OLD_SNAPSHOT=1 writes a snapshot as an older version did.
+# (operator), guest / redesign-pass-12345 (demo). Other states: NO_INDEX=1 leaves the search index unbuilt; OLD_SNAPSHOT=1 writes a snapshot as an older version did;
+# SWITCHES=off leaves Block, Browser check and Rate limit off (the default is all three on).
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEST="${1:?DEST}"; STATE="${2:?state}"; PORT="${3:-$(cat "$DEST/port" 2>/dev/null)}"
@@ -87,7 +88,12 @@ $net = array(array('192.0.2.0/25', 'US', 64501), array('192.0.2.128/25', 'IR', 6
 	array('198.18.128.0/17', 'TR', 64502), array('198.51.100.0/24', 'US', 64500), array('203.0.113.0/24', 'DE', 64499));
 $cc = $as = array(); foreach ($net as $n) { $r = strpos($n[0], '-') ? array_map('ip2long', explode('-', $n[0])) : gf_cidr4($n[0]); $cc[] = array($r[0], $r[1], $n[1]); $as[] = array($r[0], $r[1], $n[2]); }
 @mkdir(getcwd() . '/geo'); file_put_contents(getcwd() . '/geo/country.bin', gf_pack(1, $cc, array(), time() - 86400 * 40)); file_put_contents(getcwd() . '/geo/asn.bin', gf_pack(2, $as, array(), time() - 86400 * 40));
-file_put_contents(getcwd() . '/guard/config.local.json', json_encode(array('enforce' => array('block' => true, 'challenge' => true, 'ratelimit' => true))));
+// The three switches, as flat dotted keys: the guard reads only those (a nested "enforce" object is an unknown key it drops in silence).
+$on = getenv('SWITCHES') !== 'off';
+file_put_contents(getcwd() . '/guard/config.local.json', json_encode(array('enforce.block' => $on, 'enforce.challenge' => $on, 'enforce.ratelimit' => $on)));
+// The fixture must load what it wrote: a key the guard ignores would silently test the wrong state.
+$loaded = gv_cfg_load();
+foreach (array('block', 'challenge', 'ratelimit') as $k) { if (!empty($loaded['enforce'][$k]) !== $on) { $bad[] = "enforce.$k is not " . ($on ? 'on' : 'off') . ' after loading'; } }
 foreach ($bad as $b) { fwrite(STDERR, "$b\n"); }
 exit($bad ? 1 : 0);
 PHP

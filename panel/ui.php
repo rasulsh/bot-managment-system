@@ -233,7 +233,9 @@ function gp_clf_eval_html(array $m) {
 	$tf = isset($metrics['time_forward']) && is_array($metrics['time_forward']) ? $metrics['time_forward'] : array();
 	$h .= ' ' . gp_e(!empty($tf['ok'])
 		? sprintf(gp_t('mdl_tf_fmt'), (string)($tf['cut'] ?? '?'), gp_num((float)($tf['precision'] ?? 0), 3), gp_num((float)($tf['recall'] ?? 0), 3), (int)(($tf['confusion']['fp'] ?? 0)), (int)($tf['human_ids'] ?? 0))
-		: sprintf(gp_t('mdl_tf_skip'), (string)($tf['reason'] ?? ''))) . '</p>';
+		// The reason is never left empty (2026.12.25): a model trained before 2026.12.19 carries no result at all.
+		: sprintf(gp_t('mdl_tf_skip'), rtrim(trim((string)($tf['reason'] ?? '')), '.') !== '' ? rtrim(trim((string)$tf['reason']), '.')
+			: gp_t($tf ? 'mdl_tf_noreason' : 'mdl_tf_old'))) . '</p>';
 	return $h;
 }
 

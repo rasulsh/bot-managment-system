@@ -1,23 +1,61 @@
 #!/usr/bin/env bash
 # Admin panel smoke test over HTTP: login, settings save, override add, kill switch.
 #
-#   bash scripts/panel-smoke.sh <BASE_URL> <panel-path> <username> <password>
+#   bash scripts/panel-smoke.sh                                              its own throw-away install with sample data
+#   bash scripts/panel-smoke.sh <BASE_URL> <panel-path> <username> <password>   an install that is already served
 #
-# Run it against a THROWAWAY install: it saves a setting (hard_block_score 61),
-# adds and clears an allow override for a documentation-range address, and
-# toggles the kill switch off and on again. Exit code 1 on any failed step.
+# With no arguments it builds the install with the sample data of the browser tests (scripts/lib-sample-data.sh), serves
+# it on port SMOKE_PORT (default 8161) with its own Redis on SMOKE_PORT+1000, and removes it at the end. With a URL, run
+# it against a THROWAWAY install: it saves a setting (hard_block_score 61), adds and clears an allow override for a
+# documentation-range address, and toggles the kill switch off and on again. The browser layout test needs an untouched
+# sample install, so it runs only with no arguments (GP_SMOKE_LAYOUT=0 leaves it out); with a URL it is SKIPPED and
+# says so. Exit code 1 on any failed step.
 set -uo pipefail
 
-BASE="${1:-}"; PANEL="${2:-/panel}"; USER_NAME="${3:-}"; PASS="${4:-}"
-if [ -z "$BASE" ] || [ -z "$USER_NAME" ] || [ -z "$PASS" ]; then
-	echo "Usage: bash scripts/panel-smoke.sh <BASE_URL> <panel-path> <username> <password>"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+WORK=""; PID=""
+if [ "$#" -eq 0 ]; then
+	PORT="${SMOKE_PORT:-8161}"; RPORT=$((PORT + 1000)); PHP_BIN="${GV_PHP:-php}"
+	for need in "$PHP_BIN" python3 curl tar redis-server redis-cli; do
+		command -v "$need" >/dev/null 2>&1 || { echo "ERROR: '$need' is required (run scripts/setup-dev.sh)." >&2; exit 2; }
+	done
+	# (a server that already answers there would be tested instead of the fresh install)
+	curl -s -o /dev/null -m 2 "http://127.0.0.1:$PORT/" && { echo "ERROR: port $PORT is in use (set SMOKE_PORT)." >&2; exit 2; }
+	WORK="$(mktemp -d)"
+elif [ -z "${1:-}" ] || [ -z "${3:-}" ] || [ -z "${4:-}" ]; then
+	echo "Usage: bash scripts/panel-smoke.sh [<BASE_URL> <panel-path> <username> <password>]"
 	exit 2
 fi
-BASE="${BASE%/}"; PANEL="/${PANEL#/}"; PANEL="${PANEL%/}"
+JAR="$(mktemp)"; OPJ="$(mktemp)"; DMJ="$(mktemp)"; NJ="$(mktemp)"
+cleanup() {
+	rm -f "$JAR" "$OPJ" "$DMJ" "$NJ"
+	[ -n "$PID" ] && kill "$PID" 2>/dev/null
+	if [ -n "$WORK" ]; then redis-cli -p "$RPORT" shutdown nosave >/dev/null 2>&1; rm -rf "$WORK"; fi
+}
+trap cleanup EXIT
+stop_server() { [ -n "$PID" ] && kill "$PID" 2>/dev/null && wait "$PID" 2>/dev/null; PID=""; }
+start_server() {   # a new sample install in $WORK/bg, served on $PORT with the Redis above (emptied first)
+	sample_install "$WORK/bg" "$PHP_BIN" || { echo "ERROR: could not build the sample install." >&2; return 1; }
+	sed -i "s/'port'        => 6379/'port'        => $RPORT/" "$WORK/bg/guard/config.php"
+	redis-cli -p "$RPORT" flushall >/dev/null
+	"$PHP_BIN" -d upload_max_filesize=32M -d post_max_size=32M -S "127.0.0.1:$PORT" -t "$WORK/bg" >"$WORK/php.log" 2>&1 &
+	PID=$!
+	for _ in $(seq 1 50); do curl -s -o /dev/null "http://127.0.0.1:$PORT/panel/index.php" && return 0; sleep 0.1; done
+	echo "ERROR: the panel did not start." >&2; return 1
+}
+if [ -n "$WORK" ]; then
+	# shellcheck source=scripts/lib-sample-data.sh
+	source "$ROOT/scripts/lib-sample-data.sh"
+	redis-server --port "$RPORT" --bind 127.0.0.1 --save '' --appendonly no --daemonize yes --dir "$WORK" >/dev/null || { echo "ERROR: Redis did not start." >&2; exit 2; }
+	start_server || exit 2
+	set -- "http://127.0.0.1:$PORT" /panel admin layout-pass-12345
+fi
+BASE="${1%/}"; PANEL="/${2#/}"; PANEL="${PANEL%/}"; USER_NAME="$3"; PASS="$4"
 URL="$BASE$PANEL/index.php"
-JAR="$(mktemp)"; OPJ="$(mktemp)"; DMJ="$(mktemp)"; NJ="$(mktemp)"; trap 'rm -f "$JAR" "$OPJ" "$DMJ" "$NJ"' EXIT
 login_token() { curl -sk -c "$1" -b "$1" "$URL?r=login" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//; s/"$//'; }   # the login form's CSRF field (it comes with a cookie)
 newjar() { : > "$NJ"; echo "$NJ"; }
+# The id of the rule called $1 on the Access rules page: the data-rule of the last row that starts before the name.
+rule_id() { grep -o "data-rule=\"[^\"]*\"\|$1" | awk -v name="$1" '$0 == name { print last; exit } { last = $0 }' | sed 's/^data-rule="//; s/"$//'; }
 failed=0
 check() { if [ "$2" = "1" ]; then echo "PASS  $1"; else echo "FAIL  $1"; failed=$((failed + 1)); fi; }
 csrf() { grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//; s/"$//'; }
@@ -108,7 +146,8 @@ if grep -qi 'name="identity"' <<<"$ov"; then
 		check "a temporary challenge with a custom time answers 303" "$([ "$code" = 303 ] && echo 1 || echo 0)"
 		curl -sk -o /dev/null -c "$JAR" -b "$JAR" --data-urlencode "csrf=$tok" -d 'identity=203.0.113.252' -d 'quick=captcha:3600' -d 'from=quick' --data-urlencode 'back=index.php?r=logs' "$URL?r=overrides"
 		ov="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=overrides")"
-		check "the challenge and the quick-action CAPTCHA are listed with their kinds and an expiry" "$(grep -q '203.0.113.251' <<<"$ov" && grep -q '203.0.113.252' <<<"$ov" && grep -q 'gp-badge-warn badge">Browser check' <<<"$ov" && grep -q 'gp-badge-info badge">CAPTCHA' <<<"$ov" && grep -q ' UTC)' <<<"$ov" && echo 1 || echo 0)"
+		row_of() { grep -A6 "data-decision=\"$1\"" <<<"$ov"; }   # one decision: its kind badge, address and expiry
+		check "the challenge and the quick-action CAPTCHA are listed with their kinds and an expiry" "$(row_of 203.0.113.251 | grep -q '>Browser check<' && row_of 203.0.113.251 | grep -q ' left, until .* UTC' && row_of 203.0.113.252 | grep -q '>CAPTCHA<' && row_of 203.0.113.252 | grep -q ' left, until .* UTC' && echo 1 || echo 0)"
 		code="$(curl -sk -o /dev/null -w '%{http_code}' -D - -c "$JAR" -b "$JAR" --data-urlencode "csrf=$tok" -d 'identity=203.0.113.252' -d 'quick=captcha:3600' -d 'from=quick' --data-urlencode 'back=https://evil.example/' "$URL?r=overrides" | tr -d '\r' | sed -n 's/^[Ll]ocation: //p')"
 		check "a quick action never redirects off site (a bad way back falls to the Overrides page)" "$(grep -q 'evil' <<<"$code" && echo 0 || echo 1)"
 		for ident in 203.0.113.251 203.0.113.252; do curl -sk -o /dev/null -c "$JAR" -b "$JAR" --data-urlencode "csrf=$tok" -d "identity=$ident" -d 'override=clear' "$URL?r=overrides"; done
@@ -126,7 +165,7 @@ code="$(curl -sk -o /dev/null -w '%{http_code}' -c "$JAR" -b "$JAR" --data-urlen
 check "rule create answers 303" "$([ "$code" = 303 ] && echo 1 || echo 0)"
 rp="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=rules")"
 check "the new rule is listed" "$(grep -q 'Smoke rule' <<<"$rp" && echo 1 || echo 0)"
-rid="$(grep -o 'name="id" value="r[0-9a-f]\{6\}"' <<<"$rp" | head -1 | sed 's/.*value="//; s/"$//')"
+rid="$(rule_id 'Smoke rule' <<<"$rp")"
 tp="$(curl -sk -c "$JAR" -b "$JAR" -G --data-urlencode 'test=1' --data-urlencode 'test_ua=smoke-test-client/1.0' "$URL?r=rules")"
 check "the test box names the rule" "$(grep -q "$rid" <<<"$tp" && grep -q 'Winning rule' <<<"$tp" && echo 1 || echo 0)"
 qp="$(curl -sk -c "$JAR" -b "$JAR" -G --data-urlencode 'new=1' --data-urlencode 'qua=curl/8.4.0' "$URL?r=rules")"
@@ -192,7 +231,7 @@ check "uploading a source file answers 303" "$([ "$code" = 303 ] && echo 1 || ec
 gp="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=geo")"
 check "the uploaded source is listed as not compiled yet" "$(grep -q 'gp-ltr gp-col-name">smoke-test-upload.mmdb</td>' <<<"$gp" && grep -q 'not compiled yet' <<<"$gp" && echo 1 || echo 0)"
 tp="$(curl -sk -c "$JAR" -b "$JAR" -G --data-urlencode 'test=1' --data-urlencode 'ip=203.0.113.7' "$URL?r=geo")"
-check "the lookup tester answers for an address (unknown without a database)" "$(grep -q '203.0.113.7' <<<"$tp" && grep -q 'unknown' <<<"$tp" && echo 1 || echo 0)"
+check "the lookup tester answers for an address (a country and a network, or unknown without a database)" "$(grep -q 'value="203.0.113.7"' <<<"$tp" && grep -q '<dl class="gp-dl">' <<<"$tp" && echo 1 || echo 0)"
 tp="$(curl -sk -c "$JAR" -b "$JAR" -G --data-urlencode 'test=1' --data-urlencode 'ip=not-an-ip' "$URL?r=geo")"
 check "the tester refuses something that is not an address" "$(grep -q 'not an IPv4 or IPv6 address' <<<"$tp" && echo 1 || echo 0)"
 tok="$(printf '%s' "$gp" | csrf)"
@@ -206,7 +245,7 @@ code="$(curl -sk -o /dev/null -w '%{http_code}' -c "$JAR" -b "$JAR" --data-urlen
 check "a country-only rule is saved (monitor)" "$([ "$code" = 303 ] && echo 1 || echo 0)"
 rp="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=rules")"
 check "the country rule is listed with its codes" "$(grep -q 'Smoke geo rule' <<<"$rp" && grep -q 'KP' <<<"$rp" && echo 1 || echo 0)"
-rid="$(grep -o 'name="id" value="r[0-9a-f]\{6\}"' <<<"$rp" | head -1 | sed 's/.*value="//; s/"$//')"
+rid="$(rule_id 'Smoke geo rule' <<<"$rp")"
 tok="$(printf '%s' "$rp" | csrf)"
 curl -sk -o /dev/null -c "$JAR" -b "$JAR" --data-urlencode "csrf=$tok" -d 'do=delete' -d "id=$rid" "$URL?r=rules"
 rp="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=rules")"
@@ -214,7 +253,7 @@ check "the country rule is deleted again" "$(grep -q 'Smoke geo rule' <<<"$rp" &
 
 # IP lists: a refused save needs confirmation (nothing saved), then create, list, tester, entries, export, toggle, delete.
 ip="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=iplists")"
-check "the IP lists page renders with its six tabs and the precedence note" "$([ "$(grep -o 'role="tab"' <<<"$ip" | wc -l | tr -d ' ')" = 6 ] && grep -q 'Order of decisions' <<<"$ip" && echo 1 || echo 0)"
+check "the IP lists page renders with its Lists, Feeds and Never check parts and the precedence note" "$(grep -q 'data-ipl="parts"' <<<"$ip" && grep -q 'href="#ipl-lists"' <<<"$ip" && grep -q 'href="#ipl-feeds"' <<<"$ip" && grep -q 'href="#ipl-never"' <<<"$ip" && grep -q 'Order of decisions' <<<"$ip" && echo 1 || echo 0)"
 tok="$(printf '%s' "$ip" | csrf)"
 resp="$(curl -sk -c "$JAR" -b "$JAR" --data-urlencode "csrf=$tok" -d 'do=save' -d 'name=Smoke list' -d 'type=block' -d 'mode=monitor' -d 'enabled=1' \
 	--data-urlencode $'text=203.0.113.0/24\nbogus line\n10.0.0.0/8\n' "$URL?r=iplists")"
@@ -236,7 +275,7 @@ check "export returns the source as a text attachment" "$(grep -qi 'content-disp
 tok="$(printf '%s' "$ip" | csrf)"
 curl -sk -o /dev/null -c "$JAR" -b "$JAR" --data-urlencode "csrf=$tok" -d 'do=set' -d 'id=smoke-list' -d 'enabled=0' "$URL?r=iplists"
 ip="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=iplists")"
-check "toggle disables the list" "$(grep -q '>Switch on<' <<<"$ip" && echo 1 || echo 0)"
+check "toggle disables the list" "$(grep -q 'data-list="smoke-list" data-row class="g-r-off' <<<"$ip" && echo 1 || echo 0)"
 tok="$(printf '%s' "$ip" | csrf)"
 code="$(curl -sk -o /dev/null -w '%{http_code}' -c "$JAR" -b "$JAR" -d 'do=delete' -d 'id=smoke-list' "$URL?r=iplists")"
 check "a POST without the CSRF token deletes nothing" "$([ "$code" != 303 ] && echo 1 || echo 0)"
@@ -357,21 +396,30 @@ check "the admin cannot disable or delete their own account" "$(grep -q "$USER_N
 check "the admin deletes the operator and the demo user (303)" "$([ "$(upost -d do=delete --data-urlencode "username=$OP_NAME")" = 303 ] && [ "$(upost -d do=delete --data-urlencode "username=$DM_NAME")" = 303 ] && echo 1 || echo 0)"
 check "...and the deleted demo user's session ends too" "$([ "$(code_of "$DMJ" dashboard)" = 303 ] && echo 1 || echo 0)"
 
-# Every page in a real browser at a desktop (1600 px) and a phone (390 px) width: no horizontal page
-# scroll, wide layout, tabs, tooltips, filter chips, no console error or outside request.
-# Needs node + playwright; elsewhere it is skipped (scripts/panel-layout-test.sh runs it standalone).
-if command -v node >/dev/null 2>&1 && node -e "require('playwright')" 2>/dev/null; then
-	layout_out="$(node "$(dirname "${BASH_SOURCE[0]}")/panel-layout-test.js" "$BASE" "$PANEL" "$USER_NAME" "$PASS" 2>&1)"; layout_rc=$?
+dash="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=dashboard")"; tok="$(printf '%s' "$dash" | csrf)"
+curl -sk -o /dev/null -c "$JAR" -b "$JAR" --data-urlencode "csrf=$tok" "$URL?r=logout"
+code="$(curl -sk -o /dev/null -w '%{http_code}' -c "$JAR" -b "$JAR" "$URL?r=dashboard")"
+check "after logout the dashboard redirects to login" "$([ "$code" = 303 ] && echo 1 || echo 0)"
+
+# Every page in a real browser at a desktop (1600 px) and a phone (390 px) width: no horizontal page scroll, wide
+# layout, tabs, tooltips, filter chips, no console error or outside request. The test is written against an untouched
+# sample install, so it gets a new one (the checks above have changed this one). Needs node + playwright.
+if [ -z "$WORK" ]; then
+	echo "SKIP  browser layout test (it needs a fresh sample install: run with no arguments, or scripts/panel-layout-test.sh)"
+elif [ "${GP_SMOKE_LAYOUT:-1}" = 0 ]; then
+	echo "SKIP  browser layout test (GP_SMOKE_LAYOUT=0; scripts/panel-layout-test.sh runs it on its own)"
+elif command -v node >/dev/null 2>&1 && node -e "require('playwright')" 2>/dev/null; then
+	stop_server
+	rm -rf "$WORK/bg"
+	start_server || exit 2
+	layout_out="$(LAYOUT_LOG_FILE="$WORK/bg/logs/guard-$(date +%Y%m%d).jsonl" node "$ROOT/scripts/panel-layout-test.js" "$BASE" "$PANEL" "$USER_NAME" "$PASS" "" layout-op op-layout-pass-12345 layout-demo demo-layout-pass-12345 2>&1)"; layout_rc=$?
 	grep -E '^(FAIL|FAILED)' <<<"$layout_out" | head -20
+	# A crash prints no FAIL line: show the end of what it did print.
+	[ "$layout_rc" = 0 ] || grep -q '^FAIL ' <<<"$layout_out" || tail -15 <<<"$layout_out"
 	check "browser layout test: every page at 1600 px and 390 px ($(grep -c '^PASS' <<<"$layout_out") checks)" "$([ "$layout_rc" = 0 ] && echo 1 || echo 0)"
 else
 	echo "SKIP  browser layout test (node + playwright not available)"
 fi
-dash="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=dashboard")"; tok="$(printf '%s' "$dash" | csrf)"
-tok="$(printf '%s' "$dash" | csrf)"
-curl -sk -o /dev/null -c "$JAR" -b "$JAR" --data-urlencode "csrf=$tok" "$URL?r=logout"
-code="$(curl -sk -o /dev/null -w '%{http_code}' -c "$JAR" -b "$JAR" "$URL?r=dashboard")"
-check "after logout the dashboard redirects to login" "$([ "$code" = 303 ] && echo 1 || echo 0)"
 
 [ "$failed" -eq 0 ] && echo "OK: panel smoke test passed." && exit 0
 echo "FAIL: $failed step(s) failed."; exit 1

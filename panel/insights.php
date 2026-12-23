@@ -560,7 +560,7 @@ function gp_case_words($id) {
 	}
 	$map = array('exposed' => 'open', 'data_exposed' => 'open_panel', 'redis_down' => 'redis', 'evictable' => 'evict', 'degraded' => 'degraded', 'guard_errors' => 'errors',
 		'queue_stuck' => 'queue', 'disk_low' => 'disk', 'over_cap' => 'cap', 'snapshot_missing' => 'nonumbers', 'snapshot_stale' => 'oldnumbers', 'tz_mismatch' => 'tz',
-		'clf_ineligible' => 'model', 'captcha_gd' => 'gd', 'secret_default' => 'secret', 'salt_default' => 'salt', 'login_global' => 'login');
+		'clf_ineligible' => 'model', 'captcha_gd' => 'gd', 'overlay_ignored' => 'overlay', 'secret_default' => 'secret', 'salt_default' => 'salt', 'login_global' => 'login');
 	$k = $map[$id] ?? '';
 	if ($k === '') {
 		foreach (array('geo_' => 'geo', 'perm_' => 'perm', 'update_' => 'update', 'iplist_' => 'iplist', 'rules_' => 'rules', 'cron_' => 'cron', 'gv_python' => 'cron',

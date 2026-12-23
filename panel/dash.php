@@ -355,17 +355,6 @@ function gp_dash_summary(array $ov, $attention = null) {
 	return array(implode(' ', $parts), $att);
 }
 
-// The mode pill: array(css class, text). "Active", or "Test mode - only N rules and M block lists are active". Pure.
-function gp_dash_mode_pill(array $pm, array $rules, array $lists) {
-	if (($pm['mode'] ?? '') === 'enforcing') { return array('gp-badge-on', gp_t('dash_pill_active')); }
-	$nr = 0; $nl = 0;
-	foreach ($rules as $r) { if (!empty($r['enabled']) && ($r['mode'] ?? '') === 'enforce' && ($r['action'] ?? '') !== 'log') { $nr++; } }
-	foreach ($lists as $l) { if (!empty($l['enabled']) && ($l['mode'] ?? '') === 'enforce' && ($l['type'] ?? '') === 'block') { $nl++; } }
-	if ($nr === 0 && $nl === 0) { return array('gp-badge-warn', gp_t('dash_pill_test_none')); }
-	return array('gp-badge-warn', sprintf(gp_t('dash_pill_test'), gp_num($nr), gp_t($nr === 1 ? 'dash_pill_rule' : 'dash_pill_rules'),
-		gp_num($nl), gp_t($nl === 1 ? 'dash_pill_list' : 'dash_pill_lists')));
-}
-
 // The browser check card: array(state on|off|share, text). Pure.
 function gp_dash_check_state(array $cfg, array $pm) {
 	if (!empty($pm['forced']) || empty($cfg['enforce']['challenge'])) { return array('off', gp_t('dash_chk_off')); }

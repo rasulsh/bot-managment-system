@@ -4158,8 +4158,8 @@ $dv_cfg_p = gv_cfg_defaults(array()); $dv_cfg_p['secret'] = 'REAL-SECRET'; $dv_c
 list($dv_hp, $dv_ep) = $jh_render('dashboard', array('snapshot' => $kpi_snap), array('cfg' => $dv_cfg_p, 'protection' => gp_protection_mode($dv_cfg_p, array())));
 $dv_cfg_e = $dv_cfg_p; $dv_cfg_e['enforce'] = array('block' => true, 'challenge' => true, 'ratelimit' => true);
 list($dv_he, $dv_ee) = $jh_render('dashboard', array('snapshot' => $kpi_snap), array('cfg' => $dv_cfg_e, 'protection' => gp_protection_mode($dv_cfg_e, array())));
-t_ok('status strip: monitor only, partly enforcing and enforcing are each shown as a word; the strip has the alerts, jobs, snapshot age and version chips, and the page header has the mode pill and "Pause all protection"',
-	!$dv_ep && !$dv_ee && strpos($h_ok, 'Test mode') !== false && strpos($dv_hp, 'Partly active') !== false && strpos($dv_he, '>Active<') !== false && strpos($dv_he, 'Partly active') === false
+t_ok('status strip: test mode, partly on and on are each shown as a word; the strip has the alerts, jobs, snapshot age and version chips, and the page header has the mode pill and "Pause all protection"',
+	!$dv_ep && !$dv_ee && strpos($h_ok, '>Test mode') !== false && strpos($dv_hp, '>Protection is partly on<') !== false && strpos($dv_he, '>Protection is on<') !== false && strpos($dv_he, 'Protection is partly on') === false
 	&& (function () use ($h_ok) { foreach (array('mode', 'alerts', 'jobs', 'snapshot', 'version') as $c) { if (strpos($h_ok, 'data-chip="' . $c . '"') === false) { return false; } } return strpos($h_ok, 'data-dash="pause"') !== false && strpos($h_ok, 'data-dash="mode-pill"') !== false; })());
 t_ok('needs your attention: the alerts list is collapsible (open by itself on wide screens)', strpos($h_ok, 'data-dash="pause"') !== false
 	&& strpos($h_bad, 'id="dash-alerts"') !== false && strpos($h_bad, 'data-open-wide="1"') !== false);
@@ -6897,7 +6897,7 @@ t_section('PR O1: plain words, grouped menu, design tokens');
 		'dash_killswitch' => 'Pause all protection', 'dash_ready_title' => 'Ready to switch on?', 'logs_holdout' => 'Control group', 'fv_tok_o' => 'silent visitor ID (device id only)',
 		'lbl_challenge_pct' => 'Check only N % of visitors', 'id_reputation' => 'Past-behaviour score', 'id_ml' => 'Unusual-behaviour score', 'id_clf' => 'Bot-model score',
 		'mdl_src_truth' => 'your labels', 'ipl_tab_feeds' => 'Auto-updated lists', 'rsn_cat_degraded' => 'Quick pass (database busy)', 'aud_title' => 'Change history',
-		'dash_mode_monitor' => 'Test mode', 'dash_mode_partial' => 'Partly active', 'dash_mode_enforcing' => 'Active', 'lbl_exempt_paths' => 'Never-check list: paths', 'lbl_exempt_params' => 'Never-check list: query parameters',
+		'prot_test' => 'Test mode, nothing is stopped', 'prot_partial' => 'Protection is partly on', 'prot_on' => 'Protection is on', 'prot_paused' => 'Protection is paused', 'lbl_exempt_paths' => 'Never-check list: paths', 'lbl_exempt_params' => 'Never-check list: query parameters',
 		'job_n_verify' => 'Crawler check', 'job_n_snapshot' => 'Dashboard refresh', 'job_n_nightly' => 'Nightly learning', 'job_n_logrotate' => 'Log compression', 'job_n_train' => 'Weekly model training',
 		'job_n_train_clf' => 'Weekly bot-model training', 'job_n_geo' => 'GeoIP update', 'job_n_feeds' => 'List updates', 'job_n_report' => 'Weekly report');
 	$bad = array();
@@ -7067,12 +7067,7 @@ list($o2_hd, $o2_ed) = $jh_render('dashboard', array('snapshot' => $kpi_snap), a
 list($o2_hk, $o2_ek) = $jh_render('dashboard', array('snapshot' => $kpi_snap), array('role' => 'operator', 'kill' => true));
 t_ok('Monitoring operator: the same dashboard, no Pause or Resume button (the server refuses that POST for the role), the Request log links stay', !$o2_ed && !$o2_ek && !gp_acl_allows('operator', 'dashboard', 'POST')
 	&& strpos($o2_hd, 'data-dash="pause"') === false && strpos($o2_hd, 'data-dash="mode-pill"') !== false && strpos($o2_hk, 'value="start"') === false && strpos($o2_hk, 'data-dash="paused"') !== false && strpos($o2_hd, 'href="index.php?r=logs&amp;date=') !== false);
-// The mode pill and the browser check card
-t_ok('mode pill: Active, or Test mode with the number of active rules and block lists (log-only rules and allow lists do not count)',
-	gp_dash_mode_pill(array('mode' => 'enforcing'), array(), array())[1] === 'Active'
-	&& gp_dash_mode_pill(array('mode' => 'monitor'), array(array('enabled' => true, 'mode' => 'enforce', 'action' => 'block'), array('enabled' => true, 'mode' => 'enforce', 'action' => 'log'), array('enabled' => false, 'mode' => 'enforce', 'action' => 'block')),
-		array(array('enabled' => true, 'mode' => 'enforce', 'type' => 'block'), array('enabled' => true, 'mode' => 'enforce', 'type' => 'block'), array('enabled' => true, 'mode' => 'enforce', 'type' => 'allow')))[1] === 'Test mode — only 1 rule and 2 block lists are active'
-	&& gp_dash_mode_pill(array('mode' => 'monitor'), array(), array())[1] === 'Test mode — no rule or block list is active yet');
+// The browser check card (the protection state has its own section, "Phase 4 QA")
 t_ok('browser check card: Off (with the rollout guide), On, or the rollout share', gp_dash_check_state(array('enforce' => array('challenge' => false)), array())[0] === 'off'
 	&& gp_dash_check_state(array('enforce' => array('challenge' => true)), array())[0] === 'on' && gp_dash_check_state(array('enforce' => array('challenge' => true)), array('share' => 25))[1] === '25 %'
 	&& gp_dash_check_state(array('enforce' => array('challenge' => true)), array('forced' => true))[0] === 'off');
@@ -7282,7 +7277,7 @@ t_ok('router: an unknown route answers 404 with the notfound view inside the lay
 // Settings: each field says where its value comes from, with Reset next to a panel value; the F-2 note when the secret is not set.
 t_ok('settings view: a panel value shows "Set in the panel" with a Reset button for that key (form=set-reset-form), a file value "From the config file"',
 	substr_count($set_html, 'data-src="panel"') >= 1
-	&& preg_match('/<button class="gp-btn g-link" type="submit" form="set-reset-form" name="key" value="token_ttl" aria-label="[^"]+" data-reset="token_ttl">/', $set_html) === 1
+	&& preg_match('/<button class="gp-btn g-link" type="submit" form="set-reset-form" name="key" value="token_ttl" aria-label="[^"]+" data-reset="token_ttl" data-confirm="[^"]+">/', $set_html) === 1
 	&& substr_count($set_html, 'data-src="file"') > 50 && strpos($set_html, '<form id="set-reset-form" method="post" action="index.php?r=settings" hidden>') !== false);
 t_ok('settings view: four headed groups of tabs and a section picker for phones (NAV-3), every #set- tab kept',
 	substr_count($set_html, 'class="gp-tabgroup-h"') === 4 && strpos($set_html, 'data-tabselect') !== false
@@ -7983,10 +7978,11 @@ t_section('P6: the panel reads the analyzer directory GV_ANALYZER_DIR names (tes
 		strpos($src, 'export GV_ANALYZER_CONFIG="$WORK/analyzer.json" GV_ANALYZER_DIR="$AN"') !== false && strpos($src, '$ROOT/analyzer/.') === false);
 	$tc = (string)file_get_contents(__DIR__ . '/lib-treecopy.sh');
 	$copies = true;
-	foreach (array('panel-layout-test.sh', 'update-e2e.sh', 'data-migration-e2e.sh') as $s) {
+	foreach (array('lib-sample-data.sh', 'update-e2e.sh', 'data-migration-e2e.sh') as $s) {
 		$b = (string)file_get_contents(__DIR__ . '/' . $s);
 		$copies = $copies && strpos($b, 'copy_tree ') !== false && !preg_match('/tar --exclude=\.git[^\n]*-cf - \./', $b);
 	}
+	foreach (array('panel-layout-test.sh', 'panel-smoke.sh') as $s) { $copies = $copies && strpos((string)file_get_contents(__DIR__ . '/' . $s), 'lib-sample-data.sh') !== false; }
 	t_ok('the suites that run on a copy of the tree copy only what git ships (lib-treecopy.sh: tracked and new files, never git-ignored state)',
 		$copies && strpos($tc, 'git ls-files -z --cached --others --exclude-standard') !== false);
 })();
@@ -8551,6 +8547,62 @@ $fa_cases = (string)file_get_contents(__DIR__ . '/../panel/views/cases.php');
 t_ok('alerts: "Remove this list" names the list, and asks with JavaScript and without it on both pages that draw the button',
 	$fa[0][2][1][4] === sprintf(gp_t('feed_delete_confirm'), 'Gateway ranges')
 	&& strpos($fa_dash, 'gp_sure($bh, $b[4]') !== false && strpos($fa_cases, 'gp_sure($bh, $b[4]') !== false && strpos($fa_cases, "' data-confirm=\"' . gp_e(\$b[4])") !== false);
+
+// ---- Phase 4 QA of the redesign (2026.12.25): the defects found, each with a check (their browser side: scripts/panel-state-test.js)
+t_section('Phase 4 QA: protection state, ignored settings, the save question, Reset, the models reason');
+$qa_cfg = function ($on, array $extra = array()) { return array_replace(array('secret' => 'REAL', 'enforce' => array('block' => $on, 'challenge' => $on, 'ratelimit' => $on), 'challenge' => array('pct' => 100), 'captcha' => array('score' => 0, 'score_mode' => 'monitor')), $extra); };
+$qa_rule = function ($mode, $action = 'block', array $o = array()) { return array_merge(array('enabled' => true, 'mode' => $mode, 'action' => $action), $o); };
+$qa_st = function ($cfg, array $rules = array(), array $lists = array(), $paused = false, $temp = false) { $s = gp_protection_state($cfg, $rules, $lists, $paused, $temp, 1000); return $s['state']; };
+t_ok('protection state: every switch off and everything in test mode is "test", not "on" (the side menu used to say "on")', $qa_st($qa_cfg(false), array($qa_rule('monitor')), array(array('enabled' => true, 'mode' => 'monitor', 'type' => 'block'))) === 'test');
+t_ok('protection state: paused wins; all three switches for everyone is "on"; one switch off, or the browser check for a share, is "partial"', $qa_st($qa_cfg(true), array(), array(), true) === 'paused' && $qa_st($qa_cfg(true)) === 'on'
+	&& $qa_st($qa_cfg(true, array('enforce' => array('block' => true, 'challenge' => false, 'ratelimit' => true)))) === 'partial' && $qa_st($qa_cfg(true, array('challenge' => array('pct' => 25)))) === 'partial');
+t_ok('protection state: with the switches off, an active rule, block list, score CAPTCHA or temporary decision still stops ("partial"); a log rule, an allow list and an expired rule do not', $qa_st($qa_cfg(false), array($qa_rule('enforce'))) === 'partial'
+	&& $qa_st($qa_cfg(false), array(), array(array('enabled' => true, 'mode' => 'enforce', 'type' => 'block'))) === 'partial' && $qa_st($qa_cfg(false, array('captcha' => array('score' => 60, 'score_mode' => 'enforce')))) === 'partial'
+	&& $qa_st($qa_cfg(false), array(), array(), false, true) === 'partial' && $qa_st($qa_cfg(false), array($qa_rule('enforce', 'log'), $qa_rule('enforce', 'block', array('expires_at' => 999))), array(array('enabled' => true, 'mode' => 'enforce', 'type' => 'allow'))) === 'test');
+$qa_forced = $qa_cfg(true, array('secret' => 'CHANGE_ME'));
+t_ok('protection state: with the secret not set, switches, rules and block lists do not count', $qa_st($qa_forced, array($qa_rule('enforce')), array(array('enabled' => true, 'mode' => 'enforce', 'type' => 'block'))) === 'test');
+$qa_unsure = gp_protection_state($qa_cfg(false), array(), array(), false, null, 1000);
+t_ok('protection state: when the temporary decisions cannot all be read, the words do not claim that nothing is stopped', $qa_unsure['state'] === 'test' && gp_protection_title($qa_unsure) === 'Test mode' && strpos(gp_protection_note($qa_unsure), 'Temporary decisions') !== false);
+$qa_asked = 0; gp_protection_state($qa_cfg(true), array(), array(), false, function () use (&$qa_asked) { $qa_asked++; return false; });
+t_ok('protection state: Redis is only asked about temporary decisions when nothing else stops anyone', $qa_asked === 0);
+// Lines of config.local.json the guard drops
+$qa_ov = tempnam(sys_get_temp_dir(), 'gpq');
+file_put_contents($qa_ov, '{"enforce":{"block":true},"enforce.blok":true,"limits.ip":"600","token_ttl":7200}');
+$qa_ig = gp_overlay_ignored($qa_ov);
+t_ok('ignored settings: a nested object, a misspelled key and a value of the wrong type are named, a good key is not; the nested one says what to write instead', array_keys($qa_ig) === array('enforce', 'enforce.blok', 'limits.ip')
+	&& strpos($qa_ig['enforce'], 'enforce.block') !== false);
+file_put_contents($qa_ov, 'not json');
+$qa_bad = gp_overlay_ignored($qa_ov); file_put_contents($qa_ov, '{"token_ttl": 7200}'); $qa_good = gp_overlay_ignored($qa_ov); @unlink($qa_ov);
+t_ok('ignored settings: a file that is not a JSON object is named as a whole; a good file and no file give nothing', array_keys($qa_bad) === array('') && $qa_good === array() && gp_overlay_ignored($qa_ov) === array());
+$qa_html = gp_overlay_ignored_html(array('<b>x</b>' => 'why'), true);
+t_ok('ignored settings: the note escapes the key', strpos($qa_html, '&lt;b&gt;x&lt;/b&gt;') !== false && strpos($qa_html, '<b>x</b>') === false && gp_overlay_ignored_html(array(), true) === '');
+// The browser check writes flat keys (the shared fixture wrote a nested object, so its switches were off)
+t_ok('the shared browser fixture writes the switches as flat dotted keys, and checks that they loaded', strpos((string)file_get_contents(__DIR__ . '/redesign-fixture.sh'), "array('enforce.block' => \$on, 'enforce.challenge' => \$on, 'enforce.ratelimit' => \$on)") !== false);
+// The Config file: checked before the question is asked
+$qa_cur = gp_overlay_file_raw(); $qa_h = hash('sha256', $qa_cur);
+$qa_p1 = gp_overlay_file_precheck("{\n  \"token_ttl\": 1,\n}", $qa_h);
+$qa_p2 = gp_overlay_file_precheck($qa_cur === '' ? "{}" : $qa_cur, $qa_h);
+$qa_p3 = gp_overlay_file_precheck('{"token_ttl": 7321}', $qa_h);
+$qa_p4 = gp_overlay_file_precheck('{"token_ttl": 7321}', str_repeat('0', 64));
+t_ok('Config file precheck: refused, unchanged, changed and conflicting files are told apart, and nothing is written', !$qa_p1['ok'] && $qa_p2['ok'] && ($qa_cur === '' || !$qa_p2['changed'])
+	&& $qa_p3['ok'] && $qa_p3['changed'] && !$qa_p4['ok'] && $qa_p4['conflict'] && gp_overlay_file_raw() === $qa_cur);
+$qa_ix = (string)file_get_contents(__DIR__ . '/../panel/index.php');
+t_ok('Config file precheck: the router answers check_file for the admin only', strpos($qa_ix, "'check_file'") !== false && !gp_acl_allows('operator', 'config_file', 'POST') && gp_acl_allows('admin', 'config_file', 'POST'));
+// Reset of a switch names what it does (SET-21)
+list($qa_set, $qa_set_e) = (function () {
+	$cfg = gp_effective_config(); $cfg['enforce']['block'] = true; $overlay = array('enforce.block' => true); $errors = array(); $posted = null; $conflicts = array(); $diff = array(); $route = 'settings';
+	$errs = array(); set_error_handler(function ($no, $str) use (&$errs) { $errs[] = $str; return true; });
+	ob_start(); require __DIR__ . '/../panel/views/settings.php'; $h = ob_get_clean(); restore_error_handler();
+	return array($h, $errs);
+})();
+t_ok('settings: Reset of the Block switch asks, and says the value it goes back to and what that does, with and without JavaScript', preg_match('~data-reset="enforce\.block" data-confirm="([^"]*)"~', $qa_set, $qa_m) === 1
+	&& strpos($qa_m[1], 'Off') !== false && strpos($qa_m[1], gp_e(gp_t('set_reset_enforce_block_off'))) !== false && substr_count($qa_set, gp_e(gp_t('set_reset_enforce_block_off'))) >= 2);
+// The models page never says "skipped: ." without a reason
+$qa_metrics = array('eval_version' => 2, 'precision' => 1.0, 'recall' => 0.5, 'test' => array('precision' => 1.0, 'recall' => 0.5, 'confusion' => array(), 'human_ids' => 1));
+$qa_tf = function ($tf) use ($qa_metrics) { $m = $qa_metrics; if ($tf !== null) { $m['time_forward'] = $tf; } return gp_clf_eval_html(array('metrics' => $m)); };
+t_ok('models: a skipped time-forward check always says why (no reason recorded, or a model from before the check), never "skipped: ."', strpos($qa_tf(array('ok' => false, 'reason' => '')), gp_e(gp_t('mdl_tf_noreason'))) !== false
+	&& strpos($qa_tf(null), gp_e(gp_t('mdl_tf_old'))) !== false && strpos($qa_tf(array('ok' => false, 'reason' => 'too few bot identities.')), 'skipped: too few bot identities.</p>') !== false
+	&& strpos($qa_tf(array('ok' => false, 'reason' => ' . ')), 'skipped: .') === false);
 
 echo "PASS " . $GP_PASS . "  FAIL " . $GP_FAIL . "  SKIP " . $GP_SKIP . "\n";
 exit($GP_FAIL === 0 ? 0 : 1);

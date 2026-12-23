@@ -20,7 +20,7 @@ $c = $demo['counts'];
 			<?php if ($demo['stale']): ?><span class="gp-badge gp-badge-warn"><?= gp_e(gp_t('dash_stale')) ?></span><?php endif; ?></span><?php $dash_sub = ob_get_clean(); ?>
 <div class="g-title gp-dhead">
 	<h1><?= gp_e(gp_t('dash_title')) ?></h1><span class="g-mut"><?= $dash_sub ?></span>
-	<div class="g-title-act"><span class="gp-badge gp-dpill <?= $demo['protection'] === 'enforcing' ? 'gp-badge-on' : 'gp-badge-warn' ?>" data-dash="mode-pill"><?= gp_e(gp_t('demo_mode_' . $demo['protection'])) ?></span></div>
+	<div class="g-title-act"><span class="gp-badge gp-dpill <?= gp_e(gp_protection_badge($demo['protection'])) ?>" data-dash="mode-pill" data-state="<?= gp_e($demo['protection']) ?>"><?= gp_e(gp_t(empty($demo['protection_unsure']) ? 'prot_' . $demo['protection'] : 'prot_test_unsure')) ?></span></div>
 </div>
 <!--gp-after-header-->
 

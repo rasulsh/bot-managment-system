@@ -984,6 +984,14 @@ switch ($gp_route) {
 	case 'config_file':
 		$cf_text = null;
 		$cf_check = null;
+		// 2026.12.25: the check before the editor asks "save?": what Save would refuse. Writes nothing.
+		if ($gp_post && ($_POST['action'] ?? '') === 'check_file') {
+			$cf_check = gp_overlay_file_precheck(is_string($_POST['content'] ?? null) ? $_POST['content'] : '', (string)($_POST['base_hash'] ?? ''));
+			gp_send_headers();
+			header('Content-Type: application/json; charset=utf-8');
+			echo json_encode(array('ok' => $cf_check['ok'], 'changed' => $cf_check['changed']));
+			exit;
+		}
 		if ($gp_post && ($_POST['action'] ?? '') === 'save_file') {
 			$cf_text = is_string($_POST['content'] ?? null) ? $_POST['content'] : '';
 			$cf_check = gp_overlay_file_save($cf_text, (string)($_POST['base_hash'] ?? ''), $gp_user, $gp_ip);

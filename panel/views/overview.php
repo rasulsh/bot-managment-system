@@ -48,9 +48,7 @@ $share = $all_n > 0 ? $in_n / $all_n : null;
 		</form></div>
 </div>
 <?php endif; ?>
-<?php if (!empty($kill)): ?>
-<p class="g-note g-bad" role="status" data-ov="paused"><?= gp_icon('pause') ?><span><?= gp_e(gp_t('ov_paused')) ?></span></p>
-<?php endif; ?>
+<?= gp_protection_bar_html(gp_protection_now(), true) ?>
 <?php if (!empty($pipeline) && is_array($pipeline) && ($pipeline['verdict'] ?? 'ok') !== 'ok'): ?>
 <p class="g-note g-warn" role="status" data-ov="pipeline"><?= gp_icon('triangle-alert') ?><span><?= gp_e(gp_t('pipe_' . $pipeline['verdict'])) ?> <a href="index.php?r=dashboard&amp;view=details"><?= gp_e(gp_t('ov_more')) ?></a></span></p>
 <?php endif; ?>

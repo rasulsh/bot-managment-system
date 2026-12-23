@@ -92,8 +92,17 @@ svg.g-i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColo
 .g-prot > div:first-child { display: flex; gap: 8px; align-items: center; color: var(--ui-t1); font-weight: 500; }
 .g-shell .g-prot p { font-size: 12.5px; color: var(--ui-t3); margin: 4px 0 10px; line-height: 1.4; }
 .g-shell .g-prot form { margin: 0; }
-.g-pulse { width: 9px; height: 9px; border-radius: 50%; background: #12b76a; box-shadow: 0 0 0 4px rgba(18, 183, 106, 0.18); flex: none; }
-.g-pulse.g-off { background: var(--ui-c-st); box-shadow: 0 0 0 4px rgba(234, 88, 12, 0.18); }
+/* The protection state's light: each state has its own colour and shape (on: full dot; partly: half; test: hollow ring; paused: square). */
+.g-lamp { width: 10px; height: 10px; border-radius: 50%; flex: none; box-sizing: border-box; }
+.g-lamp-on { background: #12b76a; box-shadow: 0 0 0 4px rgba(18, 183, 106, 0.18); }
+.g-lamp-partial { background: linear-gradient(90deg, #f79009 50%, transparent 50%); border: 2px solid #f79009; box-shadow: 0 0 0 4px rgba(247, 144, 9, 0.18); }
+.g-lamp-test { border: 2.5px solid var(--ui-t3); box-shadow: 0 0 0 4px rgba(91, 100, 115, 0.14); }
+.g-lamp-paused { border-radius: 2px; background: #d92d20; box-shadow: 0 0 0 4px rgba(217, 45, 32, 0.18); }
+.g-prot > div:first-child > .g-lamp { align-self: flex-start; margin-top: 5px; }
+.g-statebar { display: flex; gap: 12px; align-items: flex-start; margin: 0 0 16px; padding: 12px 16px; border: 1px solid var(--ui-line); border-radius: 14px; background: var(--ui-card); font-size: 14px; line-height: 1.43; color: var(--ui-t2); }
+.g-statebar > .g-lamp { margin-top: 5px; margin-left: 4px; }
+.g-statebar b { color: var(--ui-t1); font-weight: 500; margin-right: 6px; }
+@media (min-width: 1024px) { .g-statebar.g-statebar-on { display: none; } }
 
 @media (min-width: 1024px) {
   .g-shell.g-mini .g-side { padding: 0 14px 16px; }
@@ -1451,6 +1460,9 @@ html.g-dw-open { overflow: hidden; }
   .g-new .gp-dash { gap: 20px; }
 }
 .g-new .gp-dash > .g-sec, .g-new .gp-dash .g-sec { overflow: visible; }
+/* "Biggest bots today" needs about 650 px for its five columns and the Details button; side by side with the networks
+   card it has that only on a very wide screen, so below it the two cards take a row each. */
+@media (max-width: 1679px) { .g-new .gp-dash > #dash-bots, .g-new .gp-dash > #dash-networks { grid-column: span 12; } }
 .g-new .gp-dcard { display: flex; flex-direction: column; }
 .g-new .gp-dcard > .g-body { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .g-new .gp-dcard > .g-body > * { margin: 0; }
@@ -1460,7 +1472,6 @@ html.g-dw-open { overflow: hidden; }
 .g-new .gp-dhead-act { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .g-new .gp-dhead-act form { margin: 0; }
 .g-new .gp-dpill { font-size: 13px; padding: 4px 12px; white-space: normal; }
-.g-new .gp-pulse { display: inline-block; width: 8px; height: 8px; border-radius: 99px; background: currentColor; }
 .g-new .gp-kill-confirm { display: flex; flex-direction: column; gap: 6px; max-width: 420px; }
 .g-new .gp-kill-ask { font-size: 13px; color: var(--ui-t2); }
 .g-new .gp-kill-btns { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -1530,6 +1541,7 @@ html.g-dw-open { overflow: hidden; }
 .g-new .gp-dtable { width: 100%; }
 .g-new .gp-dtable th { vertical-align: bottom; }
 .g-new .gp-dready th { white-space: nowrap; }
+@media (min-width: 1024px) and (max-width: 1179px) { .g-new .gp-dready th { white-space: normal; } }   /* a small desktop: two-line headers rather than a sideways scroll */
 .g-new .gp-dready .gp-dgroup { text-align: center; }
 .g-new .gp-dready .gp-dname .gp-badge { display: block; width: max-content; margin-top: 4px; }
 .g-new .gp-dname { min-width: 7rem; overflow-wrap: anywhere; }
@@ -1713,7 +1725,6 @@ html.gp-sidebar-open, html.gp-sidebar-open body { overflow: hidden; }
 .g-new .gp-dcard4-sub { display: block; }
 .g-new .gp-dtile-name { min-width: 0; line-height: 1.25rem; }
 .g-new .gp-funnel { margin-bottom: 12px; }
-.g-new .gp-pulse-bad { background: rgb(var(--gp-chart-bad)); }
 
 /* The two tables of a model (gates, metrics) inside half a page: tight cells, the measured detail wraps under its number. */
 .g-new .g-mbox .g-t :is(th, td) { padding-inline: 6px; white-space: normal; }

@@ -34,6 +34,7 @@ $php_warn = isset($php_env) && is_array($php_env) ? gp_php_env_warnings($php_env
 if (isset($php_env) && is_array($php_env)) { $tiles[] = array('#web-php', gp_t('wphp_title'), 'PHP ' . $php_env['version'], $php_warn ? 'g-warn-t' : ''); }
 ?>
 <div class="g-stack">
+<?= gp_overlay_ignored_html(gp_overlay_ignored(), gp_acl_allows($role ?? '', 'config_file', 'GET')) ?>
 <?php if (!$redis_up): ?><div class="g-note g-warn" role="alert"><?= gp_icon('triangle-alert') ?><span><?= gp_e(gp_t('job_needs_redis')) ?></span></div><?php endif; ?>
 <?php if (!empty($queue['stuck'])): ?><div class="g-note g-warn" role="alert"><?= gp_icon('triangle-alert') ?><span><?= gp_e(gp_t('al_queue_stuck')) ?>: <?= gp_e((string)(int)floor($queue['oldest_age'] / 60)) ?> min</span></div><?php endif; ?>
 
