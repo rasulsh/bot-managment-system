@@ -19,7 +19,7 @@ const ROOT = BASE.replace(/\/$/, '') + '/' + (PANEL || '/panel').replace(/^\/|\/
 const ORIGIN = new URL(BASE).origin;
 const VIEWS = [{ name: 'desktop', width: 1600, height: 1000 }, { name: 'mobile', width: 390, height: 844 }];
 const PAGES = ['dashboard', 'dashboard&view=details', 'logs', 'logs&act=403,429&act_op=not&ua=curl&ua_op=not&cc=ir', 'identity&id=203.0.113.5', 'overrides', 'overrides&new=100.64.0.5', 'live&minutes=60', 'rules', 'rules&new=1', 'rules&edit=ZZ',
-	'geo', 'geo&test=1&ip=203.0.113.7', 'iplists', 'iplists&new=1&type=block', 'iplists&test=1&ip=203.0.113.7', 'iplists&new_feed=1&preset=cloudflare#ipl-feeds', 'replay', 'models', 'settings', 'config_file', 'jobs', 'jobs&job=verify', 'audit&event=config&event_op=not', 'export', 'update', 'users', 'users&role=admin&role_op=not&q=lay', 'account'];
+	'geo', 'geo&test=1&ip=203.0.113.7', 'iplists', 'iplists&new=1&type=block', 'iplists&test=1&ip=203.0.113.7', 'iplists&new_feed=1&preset=cloudflare#ipl-feeds', 'replay', 'models', 'settings', 'captcha_try', 'config_file', 'jobs', 'jobs&job=verify', 'audit&event=config&event_op=not', 'export', 'update', 'users', 'users&role=admin&role_op=not&q=lay', 'account'];
 let failed = 0;
 // 2026.12.22 (Traffic): a row's request panel is fetched when the row's link is pressed (D5). This opens the first n rows one after
 // another, waits until each panel has its content (or the "missing" note) and closes it again; it returns how many were opened, -1 on a
@@ -752,7 +752,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 	// ---- one sign-in per role: every page the role may see answers 200 without horizontal scroll, every other page 403;
 	// the Demo dashboard carries the banner and none of the sample traffic (addresses, User-Agents, paths, device ids, rule names).
 	if (OP_USER && DM_USER) {
-		const ALL = ['dashboard', 'dashboard&view=details', 'logs', 'live', 'identity&id=203.0.113.5', 'overrides', 'rules', 'geo', 'iplists', 'replay', 'models', 'settings', 'config_file', 'jobs', 'audit', 'export', 'update', 'users', 'account'];
+		const ALL = ['dashboard', 'dashboard&view=details', 'logs', 'live', 'identity&id=203.0.113.5', 'overrides', 'rules', 'geo', 'iplists', 'replay', 'models', 'settings', 'captcha_try', 'config_file', 'jobs', 'audit', 'export', 'update', 'users', 'account'];
 		const OP_DENIED = ['config_file', 'update', 'users', 'export'];
 		const DM_ALLOWED = ['dashboard', 'account'];
 		const SENSITIVE = ['203.0.113.', '198.51.100.', 'curl/8.4.0', 'Mozilla/5.0', '/shop/item-', 'dev3', 'st-curl', 'UA_SCRIPT', 'python-requests', 'r=logs', 'r=identity'];

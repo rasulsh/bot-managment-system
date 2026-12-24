@@ -4,6 +4,29 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.29
+
+**A strong CAPTCHA mode.** New setting `captcha.mode`: `classic` (default, exactly the behaviour of 2026.12.28) or `strong`. Updating changes nothing
+on the site until you select `strong`. No external service and no new PHP extension.
+
+In strong mode only:
+
+- **A pass is worth little:** 6 hours (`captcha.pass_ttl`), 100 page views (`captcha.pass_pages`), one User-Agent and one network (AS number, else /24 or
+  IPv6 /48). Signed, so it holds with Redis down. A spent pass counts as a browser check; older CAPTCHA tokens too.
+- **No way round a CAPTCHA without an HTML page:** XHR, `fetch()` or `Accept: application/json` under a CAPTCHA decision get a short 403,
+  new reason `CAPT_NEEDED`. POST, the bypass list, allowlists, verified bots and payment callbacks are unchanged.
+- **Automated browsers** can be refused (`captcha.reject_score` 40, `captcha.reject_mode` `log` by default, `enforce` answers like a wrong answer):
+  `CAPT_AUTOMATED` / `SH_CAPT_AUTOMATED`.
+- **A new puzzle** (`captcha.type` `shapes`, or `text`): tap four shapes in the shown order, by touch, mouse or keyboard, Persian by default, one
+  attempt per picture. The strong `text` puzzle has its own drawing (hollow, overlapping characters) that ready-made OCR almost never reads. **Proof of work** of 19 bits (`captcha.pow_bits`) computed in the background while the visitor solves.
+- **Solved at scale:** above `captcha.group_solves` (30) an hour by one User-Agent on one network, one more target and 2 more bits, and a panel alert.
+  It never blocks.
+- **Panel:** the mode first in Settings -> CAPTCHA with only the fields of that mode, a *Try it* page for administrators, funnel rows for wrong and
+  rejected answers.
+
+Attack numbers are in [docs/06-KNOWN-LIMITS.md](docs/06-KNOWN-LIMITS.md#strong-captcha-mode-captchamode--strong). The puzzle is not unbreakable.
+Rolling back to 2026.12.28: visitors with a pass get one more check, without error or loop.
+
 ## 2026.12.28
 
 **Standard security terms, an honest protection status, stacked model cards.** Panel only: nothing under `guard/` or `analyzer/` changed.

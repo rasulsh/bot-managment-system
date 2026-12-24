@@ -22,6 +22,7 @@ if (!defined('GV_BOOT')) { define('GV_BOOT', 1); }
 if (!defined('GV_NO_AUTORUN')) { define('GV_NO_AUTORUN', 1); }
 
 require_once __DIR__ . '/../guard/guard.php';
+require_once __DIR__ . '/../guard/strong.php';
 require_once __DIR__ . '/panel_keys.php';
 
 // PF-5 (Round 8 P5, 2026.11.55): the panel asks for the configuration many times in one request (23 times for the dashboard). gp_cfg()
@@ -340,6 +341,14 @@ function gp_effective_config() {
 	$cfg['analyzer'] = array_merge(gp_analyzer_defaults(),
 		isset($cfg['analyzer']) && is_array($cfg['analyzer']) ? $cfg['analyzer'] : array());
 	$cfg['monitor'] = gv_monitor_cfg($cfg);                    // the monitoring exclusions: defaults under what the overlay sets
+	return gp_with_strong_texts($cfg);
+}
+
+// The strong-mode CAPTCHA page texts are not in gv_cfg_defaults (only that page reads them): the Settings page shows their built-in
+// values like any other default.
+function gp_with_strong_texts(array $cfg) {
+	$s = isset($cfg['strings']) && is_array($cfg['strings']) ? $cfg['strings'] : array();
+	$cfg['strings'] = $s + gv_strong_string_defaults();
 	return $cfg;
 }
 
@@ -349,7 +358,7 @@ function gp_default_config() {
 	$cfg = gv_cfg_defaults(array());
 	$cfg['analyzer'] = gp_analyzer_defaults();
 	$cfg['monitor'] = gv_monitor_cfg($cfg);
-	return $cfg;
+	return gp_with_strong_texts($cfg);
 }
 
 // The configuration without the panel settings file: the shipped defaults under guard/config.php, with the analyzer and monitoring
@@ -362,7 +371,7 @@ function gp_file_config() {
 	$cfg = gv_cfg_defaults($cfg);
 	$cfg['analyzer'] = array_merge(gp_analyzer_defaults(), isset($cfg['analyzer']) && is_array($cfg['analyzer']) ? $cfg['analyzer'] : array());
 	$cfg['monitor'] = gv_monitor_cfg($cfg);
-	return $cfg;
+	return gp_with_strong_texts($cfg);
 }
 
 // Current effective overlay, as a flat validated array.

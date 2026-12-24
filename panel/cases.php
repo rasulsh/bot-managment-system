@@ -45,6 +45,9 @@ function gp_case_choices(array $case, $role) {
 		case 'captcha':
 			$out['hide'] = array(gp_t('cc_bots_only'), gp_t('cc_hide7_x'), gp_t('cb_hide7'));
 			break;
+		case 'scale':
+			$out['later'] = array(gp_t('cc_later'), gp_t('cc_later_x'), gp_t('cb_hide1'));
+			break;
 		case 'alert':
 			if (empty($d['crit'])) { $out['later'] = array(gp_t('cc_later'), gp_t('cc_later_x'), gp_t('cb_hide1')); }
 			break;

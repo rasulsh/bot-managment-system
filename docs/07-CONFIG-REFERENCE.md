@@ -141,6 +141,15 @@ All keys are panel-tunable (Settings -> CAPTCHA, overlay keys). A level 1-5 pres
 
 | Key | Default | Meaning |
 |---|---|---|
+| `captcha.mode` | classic | `classic`: exactly the behaviour of 2026.12.28. `strong` (2026.12.29): the pass is short, small and bound to one User-Agent and network, requests that are not pages get `CAPT_NEEDED` (403) instead of passing, one attempt per picture, the automation check below, and the puzzle of `captcha.type`. Forced to `classic` while `secret` is unset. Everything from `type` to `w_no_signals` applies only in `strong`. |
+| `captcha.type` | shapes | `shapes`: tap 4 shapes in the order of the strip (5 for a group over `group_solves`). `text`: typed characters, with the level's length, character set and time limit and a harder drawing of its own (`warp`, `noise` and `overlap` do not apply). |
+| `captcha.pass_ttl` | 21600 | 300-604800 s a solved CAPTCHA counts. Then the token counts as a browser check (level p) and the normal flow goes on. CAPTCHA tokens issued before strong mode count as level p. |
+| `captcha.pass_pages` | 100 | Page views one pass allows (1-100000); other requests (XHR, JSON) five times as many. Counted in Redis. |
+| `captcha.reject_score` / `reject_mode` | 40 / log | An answer whose headless score (the weights below) reaches the limit: `log` accepts it and marks `SH_CAPT_AUTOMATED`; `enforce` answers like a wrong answer (`CAPT_AUTOMATED`, `cap` = `auto`). One weak signal alone never reaches it; 0 = off. |
+| `captcha.pow_bits` | 19 | Proof of work (0-22), computed in a Web Worker while the visitor solves; a rule's own `pow_bits` replaces it. |
+| `captcha.group_solves` | 30 | Solved CAPTCHAs per exact User-Agent + network per hour above which the group gets one more target and 2 more bits, and the panel shows the alert *CAPTCHA solved at scale*. Nothing is blocked. 0 = off. |
+| `captcha.w_untrusted` 30, `w_no_pointer` 20, `w_fast_taps` 20, `w_too_quick` 25, `w_no_signals` 20 | | Weights of the puzzle's own signals: events a script fired, taps with no pointer or touch before them, two taps under 60 ms apart, an answer faster than a person (server clock), no signals at all. |
+| `strings.sc_dir`, `sc_title`, `sc_sub`, `sc_sub_text`, `sc_label`, `sc_order`, `sc_board`, `sc_submit`, `sc_undo`, `sc_new`, `sc_keys`, `sc_wait`, `sc_wrong`, `sc_failed`, `sc_expired`, `sc_nocookie`, `sc_help` | Persian, `rtl`; `sc_help` empty | The strong-mode page texts. `sc_help` is an optional support message for people who cannot solve it. |
 | `captcha.level` | 2 | Preset: 1 = 4 digits, low distortion, few lines, no overlap, 180 s; 2 = 5 digits, low, few, no, 150 s; 3 = 5 digits, medium, medium, slight, 120 s; 4 = 6 letters+digits, high, many, yes, 90 s; 5 = 7 letters+digits, high, many, yes, 60 s. |
 | `captcha.length` | 0 | 3-8 characters; 0 = the level's. |
 | `captcha.charset` | auto | `digits`, `alnum` (capitals and digits without look-alikes) or `auto`. Answers are case-insensitive; Persian / Arabic-Indic digits are accepted. |
@@ -159,11 +168,13 @@ Rule action: `captcha` (rules cache like the others). Files: `guard/captcha-font
 Bitstream Vera / public-domain licence). Test knob: `GV_CAPTCHA_NO_GD=1` makes the guard behave as if GD were missing.
 
 Redis keys (prefixed): `cpi:<ip net>` pages per window, `ca:<nonce id>` attempts at a nonce, `nonce:<id>` the usual single-use claim, `cesc:<md5(ip net|UA hash)>`
-the escalation flag (600 s, deleted when a level-c token is issued).
+the escalation flag (600 s, deleted when a level-c token is issued). Strong mode adds `pp:<pass>` / `po:<pass>` (page views and other requests of a
+pass, `pass_ttl`), `cs:<group>` (solves per hour) and `capscale:<group>` (a group over the limit, 1 hour, read by the panel).
 `pow_bits` of 20 or more on a CAPTCHA (also what a CAPTCHA served while Redis is down gets) means the proof of work is bound to the typed answer and solved at submit.
-Log row keys (only when they apply): `cap` = `show | ok | wrong | fail | exp | inv | esc`, `ct` seconds a solved CAPTCHA took, `tl` = `c` for a request that
-carried a CAPTCHA-level token, `hs` the headless score, `hf` the letters of the signals that fired. Reasons: `CAPT_BUDGET`, `CAPT_ESC`, `SH_CAPT_ESC`, `CHAL_IGNORED`, `SH_CHAL_IGNORED` (`challenge.ignored_max`), `CAPT_SCORE`, `SH_CAPT_SCORE` (`captcha.score`), `CAPT_DEGRADED` (the CAPTCHA was served while Redis was down, with a 20-bit answer-bound proof).
-Token cookie: `device.issued.signature` (level p), `device.issued.c.signature` (level c) or `device.issued.o.signature` (level o, an observe token: `challenge.observe_tokens`).
+Log row keys (only when they apply): `cap` = `show | ok | wrong | fail | exp | inv | esc | auto`, `ct` seconds a solved CAPTCHA took, `tl` = `c` for a request that
+carried a CAPTCHA-level token, `hs` the headless score, `hf` the letters of the signals that fired. Reasons: `CAPT_BUDGET`, `CAPT_ESC`, `SH_CAPT_ESC`, `CHAL_IGNORED`, `SH_CHAL_IGNORED` (`challenge.ignored_max`), `CAPT_SCORE`, `SH_CAPT_SCORE` (`captcha.score`), `CAPT_DEGRADED` (the CAPTCHA was served while Redis was down, with a 20-bit answer-bound proof), and in strong mode `CAPT_NEEDED`, `CAPT_AUTOMATED`, `SH_CAPT_AUTOMATED`.
+Token cookie: in strong mode a pass is `device.issued.s.ua-hash.network-hash.signature` (level c while young, from the same User-Agent and network,
+and within its page budget; otherwise level p). Else `device.issued.signature` (level p), `device.issued.c.signature` (level c) or `device.issued.o.signature` (level o, an observe token: `challenge.observe_tokens`).
 Log row keys of 2026.11.43: `tok` = `o` for a request that carried an observe token (with its `dev`); `ot` = `1` on the row of a response that SET a new observe token
 (the row itself keeps the token state the request came with). Reason `SH_CANARY`: outside the challenge share (`challenge.pct`). Escalation flag cookie: `<cookie_name>c` (signed expiry).
 

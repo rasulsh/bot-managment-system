@@ -915,13 +915,23 @@ $gp_view_html = ob_get_clean();
 		var find = document.querySelector('[data-set-find]'), chip = document.querySelector('[data-set-changed]'), none = document.querySelector('[data-set-none]');
 		var onlyChanged = chip && chip.getAttribute('aria-pressed') === 'true';
 		var filtered = false;
+		// The rows that do not matter for the chosen CAPTCHA mode are hidden (data-cap: classic | strong | text); a search shows them.
+		var mode = form.querySelector('[name="f[captcha.mode]"]'), type = form.querySelector('[name="f[captcha.type]"]');
+		var capOff = function (el) {
+			var need = el.getAttribute('data-cap');
+			if (!need || !mode) { return false; }
+			var strong = mode.value === 'strong';
+			return need === 'strong' ? !strong : (need === 'classic' ? strong : strong && !!type && type.value !== 'text');
+		};
+		var capExtras = Array.prototype.slice.call(form.querySelectorAll('[data-cap]:not([data-set-row])'));
 		var filter = function () {
 			var q = (find.value || '').trim().toLowerCase(), on = q !== '' || onlyChanged, any = 0;
 			box.classList.toggle('g-searching', on);
 			rows.forEach(function (r) {
 				var hit = !on || ((!onlyChanged || r.hasAttribute('data-changed')) && (q === '' || r.getAttribute('data-q').indexOf(q) !== -1));
-				r.hidden = !hit;
+				r.hidden = !hit || (!on && capOff(r));
 			});
+			capExtras.forEach(function (x) { x.hidden = capOff(x); });
 			var sel = box.querySelector(':scope > .gp-tablist > [aria-selected=true]');
 			panels.forEach(function (p) {
 				var n = p.querySelectorAll('[data-set-row]:not([hidden])').length;
@@ -949,6 +959,8 @@ $gp_view_html = ob_get_clean();
 		var pick = box.querySelector(':scope > [data-tabselect]');       // the phone's section picker
 		if (pick) { pick.addEventListener('change', leave); }
 		if (find.value !== '' || onlyChanged) { filter(); }        // the tab script above has shown one section
+		if (mode) { mode.addEventListener('change', filter); }
+		if (type) { type.addEventListener('change', filter); }
 
 		// The effect of a change, under its row, and the list of changes by the Save button.
 		var words = JSON.parse(form.getAttribute('data-set-words'));

@@ -524,11 +524,36 @@ function gp_health_inputs($now = null) {
 		'feeds' => function_exists('gp_feeds_health') ? gp_feeds_health() : array('failing' => array(), 'held' => array(), 'scheduled' => 0),
 		'bot_ranges' => function_exists('gp_bot_ranges_health') ? gp_bot_ranges_health($cfg) : array(),
 		'captcha_gd_needed' => gp_captcha_needed($cfg, $rs['rules']),
-		'captcha_gd' => gv_captcha_available(),
+		'captcha_gd' => gv_cap_drawable($cfg),
+		// Strong mode: groups (one User-Agent on one network) that solved more than captcha.group_solves CAPTCHAs in an hour.
+		'captcha_scale' => $cfg['captcha']['mode'] === 'strong' ? gp_captcha_scale() : array(),
 		// signals.clf on while the live classifier is not eligible (2026.11.44: every classifier trained before it): the nightly job
 		// writes no clf verdicts, so the signal adds nothing; promote an eligible candidate or switch it off.
 		'clf_ineligible_on' => !empty($cfg['signals']['clf']) && function_exists('gp_clf_live_eligible') && !gp_clf_live_eligible()[0],
 	);
+}
+
+// The groups over captcha.group_solves in the last hour (the guard keeps one record each for an hour), most solves first, at
+// most 20. Empty without Redis. Each: ua, net, n, limit, t.
+function gp_captcha_scale() {
+	$conn = gp_redis();
+	if (!$conn) { return array(); }
+	$out = array();
+	$cursor = '0';
+	for ($i = 0; $i < 200 && count($out) < 200; $i++) {
+		$r = gv_redis_cmd($conn, array('SCAN', $cursor, 'MATCH', gv_key('capscale:') . '*', 'COUNT', '500'));
+		if (!is_array($r) || count($r) !== 2) { gp_redis(true); break; }
+		foreach ((array)$r[1] as $key) {
+			$d = json_decode((string)gv_redis_cmd($conn, array('GET', (string)$key)), true);
+			if (is_array($d) && isset($d['ua'], $d['net'], $d['n'], $d['limit'], $d['t'])) {
+				$out[] = array('ua' => (string)$d['ua'], 'net' => (string)$d['net'], 'n' => (int)$d['n'], 'limit' => (int)$d['limit'], 't' => (int)$d['t']);
+			}
+		}
+		$cursor = (string)$r[0];
+		if ($cursor === '0') { break; }
+	}
+	usort($out, function ($a, $b) { return $b['n'] - $a['n']; });
+	return array_slice($out, 0, 20);
 }
 
 // Whether a CAPTCHA is configured at all: an enabled enforced rule with the action captcha, an escalation score above 0,

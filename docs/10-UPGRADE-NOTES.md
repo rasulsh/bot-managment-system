@@ -2,6 +2,19 @@
 
 What changed in each release and what to do about it. Newest first.
 
+## Strong CAPTCHA mode (2026.12.29)
+
+* **Nothing changes by updating:** `captcha.mode` is `classic` until you select `strong` in Settings -> CAPTCHA. Classic decisions, headers,
+  cookies and pages are those of 2026.12.28.
+* **Before switching:** try the puzzle on Settings -> CAPTCHA -> *Try it* on a phone. Check that third-party GET callbacks on paths under a
+  CAPTCHA rule are in the bypass list or the payment callbacks. Keep *Automated browser answers* on *Log only* for a week and read the
+  `SH_CAPT_AUTOMATED` rows before choosing *Refuse*.
+* **After switching:** visitors holding a CAPTCHA token solve once more (their token counts as a browser check). The funnel on the dashboard shows
+  shown, solved, wrong, rejected as automated and the median time.
+* **Upgrade:** Update page, upload the ZIP, *Upload and check*, *Apply update*. No shell step.
+* **Rollback to 2026.12.28:** visitors with a strong-mode pass get one more check; no error, no loop. Remove the new `captcha.*` keys from
+  `guard/config.local.json` to clear the "ignored settings" notice. See [docs/06](06-KNOWN-LIMITS.md#strong-captcha-mode-captchamode--strong).
+
 ## Standard terms and the protection status (2026.12.28)
 
 * **Labels only, plus the status:** the panel uses the terms common in WAF and monitoring tools; the glossary is in

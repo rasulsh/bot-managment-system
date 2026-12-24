@@ -46,6 +46,7 @@ require_once __DIR__ . '/export.php';
 require_once __DIR__ . '/shell.php';
 require_once __DIR__ . '/insights.php';
 require_once __DIR__ . '/cases.php';
+require_once __DIR__ . '/captchatry.php';
 
 $GP_LANG = require __DIR__ . '/lang.php';
 
@@ -151,7 +152,8 @@ function gp_cases_now($role, &$lx = null, &$at = null) {
 	$at = gp_derived_at($gl, $ready);
 	return gp_cases(array('snapshot' => $hin['snapshot'], 'alerts' => gp_health_alerts($hin), 'groups' => is_array($gl) ? $gl['groups'] : null,
 		'seen' => is_array($gl) ? ($gl['seen'] ?? null) : null, 'main' => is_array($gl) ? (string)($gl['main'] ?? '') : '', 'wrong' => is_array($gl) ? ($gl['wrong'] ?? null) : null,
-		'ready' => $ready, 'rules' => gp_rules_state()['rules'], 'lists' => gp_iplists_state()['lists'], 'role' => $role, 'done' => gp_cases_done()));
+		'ready' => $ready, 'rules' => gp_rules_state()['rules'], 'lists' => gp_iplists_state()['lists'], 'role' => $role, 'done' => gp_cases_done(),
+		'scale' => $hin['captcha_scale'] ?? array()));
 }
 
 // Persist any pending flashes into a short-lived signed cookie (gp_flash_encode
@@ -362,7 +364,7 @@ switch ($gp_route) {
 			$derived_at = gp_derived_at($gl, $ready);
 			$cases = gp_cases(array('snapshot' => $hin['snapshot'], 'alerts' => $alerts, 'groups' => $groups, 'seen' => $seen,
 				'main' => is_array($gl) ? (string)($gl['main'] ?? '') : '', 'wrong' => is_array($gl) ? ($gl['wrong'] ?? null) : null, 'ready' => $ready, 'rules' => $hrules['rules'], 'lists' => $hlists, 'role' => $gp_role,
-				'done' => gp_cases_done()));
+				'done' => gp_cases_done(), 'scale' => $hin['captcha_scale'] ?? array()));
 			if ($derived_at !== 0) { gp_cases_remember($gp_role, count($cases)); }
 			gp_render('overview', array(
 				'snapshot' => $hin['snapshot'], 'cases' => $cases, 'groups' => $groups, 'seen' => $seen, 'derived_at' => $derived_at,
@@ -865,6 +867,24 @@ switch ($gp_route) {
 		header('Content-Length: ' . strlen($png));
 		echo $png;
 		exit;
+
+	case 'captcha_try':
+		// "Try it": real strong-mode puzzles for an administrator (panel/captchatry.php). Post-redirect-get, so a reload draws a
+		// new puzzle and records nothing twice.
+		$tcfg = gp_cfg();
+		$tua = (string)($_SERVER['HTTP_USER_AGENT'] ?? '');
+		if ($gp_post) {
+			if (!empty($_POST['clear'])) {
+				gp_try_write(array());
+			} else {
+				$res = gp_try_check($tcfg, $tua, is_string($_POST['nonce'] ?? null) ? $_POST['nonce'] : '', is_string($_POST['answer'] ?? null) ? $_POST['answer'] : '');
+				gp_flash($res === 'ok' ? 'ok' : 'error', gp_t('try_res_' . $res));
+			}
+			gp_redirect('captcha_try');
+		}
+		$tries = gp_try_list();
+		gp_render('captcha_try', array('pz' => gp_try_puzzle($tcfg, $tua), 't' => gv_strong_strings($tcfg['strings']), 'tries' => $tries, 'stats' => gp_try_stats($tries),
+			'type' => $tcfg['captcha']['type'], 'mode' => $tcfg['captcha']['mode']));
 
 	case 'replay':
 		$params = gp_replay_params_from_request();

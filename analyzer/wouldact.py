@@ -153,7 +153,7 @@ def would_act(row, acts=None):
 # separate and neutral number. Everything else is a person.
 
 BOT_ACTS = ('403', '404_hp', '429', 'mint_limited', 'nonce_bad', 'nonce_replay', 'pow_bad', 'allow_bot', 'allow_preview')
-BOT_CAPS = ('show', 'esc', 'wrong', 'fail', 'inv', 'exp')
+BOT_CAPS = ('show', 'esc', 'wrong', 'fail', 'inv', 'auto', 'exp')
 # CHAL_IGNORED / SH_CHAL_IGNORED (2026.12.04): more than challenge.ignored_max check pages served to one address + User-Agent, none solved.
 # CAPT_SCORE / SH_CAPT_SCORE (2026.12.11): the effective score reached captcha.score (served, or only logged in log mode / the holdout).
 BOT_REASONS = ('CAPT_ESC', 'SH_CAPT_ESC', 'BOT_FAKE', 'CHAL_IGNORED', 'SH_CHAL_IGNORED', 'CAPT_SCORE', 'SH_CAPT_SCORE')

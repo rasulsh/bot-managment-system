@@ -26,9 +26,9 @@ const VIEWS = [{ name: 'phone390', width: 390, height: 844, phone: true }, { nam
 // Live and Look up a visitor are links of the Traffic filter panel. Every page of the 2026.11.50 menu must stay reachable.
 const MENU = ['overview', 'cases', 'traffic', 'rules', 'iplists', 'decisions', 'learning', 'health', 'settings', 'users'];
 const GROUPS = ['Protect', 'Manage'];
-const ALL_PAGES = ['dashboard', 'live', 'logs', 'identity', 'rules', 'iplists', 'overrides', 'exempt', 'geo', 'models', 'replay', 'labels', 'settings', 'config_file', 'jobs', 'update', 'audit', 'export', 'users', 'account'];
+const ALL_PAGES = ['dashboard', 'live', 'logs', 'identity', 'rules', 'iplists', 'overrides', 'exempt', 'geo', 'models', 'replay', 'labels', 'settings', 'captcha_try', 'config_file', 'jobs', 'update', 'audit', 'export', 'users', 'account'];
 const BOTTOM = ['index.php?r=dashboard', 'index.php?r=dashboard&view=cases', 'index.php?r=logs', 'index.php?r=rules'];
-const PAGES = ['dashboard', 'logs', 'live&minutes=60', 'identity&id=203.0.113.5', 'overrides', 'rules', 'rules&new=1', 'geo', 'iplists', 'iplists&edit=hosting-ranges', 'iplists&list=hosting-ranges', 'replay', 'models', 'labels', 'settings', 'config_file', 'jobs', 'audit', 'export', 'update', 'users', 'account'];
+const PAGES = ['dashboard', 'logs', 'live&minutes=60', 'identity&id=203.0.113.5', 'overrides', 'rules', 'rules&new=1', 'geo', 'iplists', 'iplists&edit=hosting-ranges', 'iplists&list=hosting-ranges', 'replay', 'models', 'labels', 'settings', 'captcha_try', 'config_file', 'jobs', 'audit', 'export', 'update', 'users', 'account'];
 let failed = 0;
 // The rows of Traffic (the request table; a message row after an action is not a request).
 const ROWS = '[data-logs=rows] > tr:not(.g-msgrow)';

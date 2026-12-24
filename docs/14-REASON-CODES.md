@@ -33,10 +33,13 @@ A code that starts with `SH_` (for example `SH_RULE:<id>`, `SH_IPL_BLOCK:<id>`, 
 | `DEV_DAY` | Device over its daily limit | Rate limit | This device sent more requests in the day than limits.device_day allows. |
 | `DEV_HOUR` | Device over its hourly limit | Rate limit | This device sent more requests in the hour than limits.device_hour allows. |
 | `CANARY` | Outside the challenge share | JS challenge | The guard would have given this visitor a JS challenge, but the visitor is outside the challenge share (challenge.pct), so the request was allowed and only logged. |
+| `CAPT_AUTOMATED` | Rejected as automated | CAPTCHA | Strong CAPTCHA mode: the headless score of the answer reached captcha.reject_score, so it was refused like a wrong answer (Automated browser answers: Refuse). |
 | `CAPT_BUDGET` | CAPTCHA budget exceeded | CAPTCHA | The client is over its per-IP CAPTCHA budget; it gets a 429 instead of another CAPTCHA. |
 | `CAPT_ESC` | Escalated to CAPTCHA | CAPTCHA | The proof of work looked headless (score at or above captcha.escalate_score), so the client gets a CAPTCHA instead of a token. |
+| `CAPT_NEEDED` | CAPTCHA needed, not a page | CAPTCHA | Strong CAPTCHA mode: a CAPTCHA applies, but the request is not an HTML page (XHR, fetch, JSON), so none can be shown and the client holds no valid pass. It gets a short 403. |
 | `CAPT_SCORE` | CAPTCHA for a high score | CAPTCHA | The effective risk score reached captcha.score on a page load that would have been allowed or given the JS challenge, so the client gets a CAPTCHA instead. |
 | `CHAL_IGNORED` | JS challenge ignored | CAPTCHA | This IP address + User-Agent was sent more than challenge.ignored_max page views without a token within challenge.ignored_window and passed no JS challenge, so it gets a CAPTCHA. |
+| `SH_CAPT_AUTOMATED` | Looks automated (not refused) | CAPTCHA | Strong CAPTCHA mode: the headless score of the answer reached captcha.reject_score, but captcha.reject_mode is log, so nothing was refused. |
 | `FEW_HDR` | Very few headers | Score signal | Fewer than five request headers; real browsers send more (+15). |
 | `HP_HIST` | Touched the honeypot before | Score signal | This client requested the honeypot link earlier (+40). |
 | `NO_AL` | No Accept-Language on a page | Score signal | A page request without an Accept-Language header; browsers always send one (+15). |
@@ -79,6 +82,6 @@ A code that starts with `SH_` (for example `SH_RULE:<id>`, `SH_IPL_BLOCK:<id>`, 
 | `botv` | Bot verification | `(empty)` not checked; `ok` verified bot; `bad` fake bot |
 | `sh` | Monitor mode | `0` active; `1` monitor mode |
 | `hold` | Measurement control group | `0` normal; `1` control group |
-| `cap` | CAPTCHA step | `show` shown; `ok` solved; `wrong` wrong answer; `fail` failed; `exp` expired; `inv` invalid; `esc` escalated from proof of work |
+| `cap` | CAPTCHA step | `show` shown; `ok` solved; `wrong` wrong answer; `fail` failed; `exp` expired; `inv` invalid; `esc` escalated from proof of work; `auto` rejected as automated |
 | `tl` | Token level | `c` CAPTCHA level |
 | `wa` | Would be blocked or challenged | `yes` would be blocked or challenged (a rule, list, rate limit or score blocking); `no_token` only the challenge page (no token yet) |

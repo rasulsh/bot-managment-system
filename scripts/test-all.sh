@@ -13,7 +13,7 @@
 # Run scripts/setup-dev.sh first in a new environment. These suites are REQUIRED: when their tool or packages are
 # missing they FAIL (with the hint "run scripts/setup-dev.sh") instead of being skipped: shellcheck, php -l and the PHP
 # self-tests on the installed PHP 8.x, the analyzer self-test on Python 3.11 (production runs 3.11; the virtualenv
-# from setup-dev.sh), and the Chromium browser tests. Every other suite may be SKIPPED, with its reason.
+# from setup-dev.sh), the two CAPTCHA-mode flow suites, and the Chromium browser tests. Every other suite may be SKIPPED, with its reason.
 #
 # Exit code: 0 when no suite failed, 1 when at least one failed, 2 on bad usage.
 # The summary is also written to test-results/summary.txt (git-ignored), each suite's output to test-results/logs/.
@@ -395,6 +395,11 @@ e2e_needs_redis() {   # e2e_needs_redis NAME SCRIPT
 e2e_needs_redis "rules end to end" scripts/rules-e2e.sh
 e2e_needs_redis "pipeline end to end" scripts/e2e-pipeline.sh
 e2e_needs_redis "observe tokens end to end" scripts/observe-e2e.sh
+# captcha.mode (2026.12.29): classic answers exactly as 2026.12.28 did, and the strong mode through the real request flow.
+for suite in "classic CAPTCHA golden (2026.12.28):scripts/classic-golden.sh" "strong CAPTCHA request flow:scripts/strong-test.sh"; do
+	if have redis-server && [ "$HAVE_PHP8" = 1 ]; then run_suite "${suite%%:*}" no bash "${suite#*:}"
+	else required_missing "${suite%%:*}" no "needs PHP 8.x and redis-server"; fi
+done
 run_suite "data migration end to end" no bash scripts/data-migration-e2e.sh
 run_suite "in-panel updater end to end" no bash scripts/update-e2e.sh
 # The HTTP smoke test on its own sample install. Its browser part is left out here: the "panel layout" suite runs that test.
@@ -465,6 +470,12 @@ elif ! selected "$name" no; then :
 elif ! browser_ok chromium; then required_missing "$name" no "Playwright Chromium is not installed or does not start"
 else run_suite "$name" no node scripts/browser-test.js chromium
 fi
+name="strong CAPTCHA in the browser (chromium)"
+if [ -n "$PW_NOTE" ]; then required_missing "$name" no "$PW_NOTE"
+elif ! selected "$name" no; then :
+elif ! have redis-server; then required_missing "$name" no "redis-server not installed"
+elif ! browser_ok chromium; then required_missing "$name" no "Playwright Chromium is not installed or does not start"
+else run_suite "$name" no bash scripts/strong-browser-test.sh; fi
 name="browser challenge, http and https (firefox)"
 if [ -n "$PW_NOTE" ]; then skip "$name" "$PW_NOTE ($SETUP_HINT)"
 elif ! selected "$name" no; then :

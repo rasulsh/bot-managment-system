@@ -48,6 +48,9 @@ function gp_reason_registry() {
 		'CHAL_IGNORED'       => 'captcha',     // CHAL_IGNORED / SH_CHAL_IGNORED (challenge.ignored_max)
 		'CAPT_SCORE'         => 'captcha',     // CAPT_SCORE / SH_CAPT_SCORE (captcha.score, 2026.12.11)
 		'CAPT_BUDGET'        => 'captcha',
+		'CAPT_NEEDED'        => 'captcha',     // captcha.mode = strong (2026.12.29)
+		'CAPT_AUTOMATED'     => 'captcha',
+		'SH_CAPT_AUTOMATED'  => 'captcha',
 		'CAPT_DEGRADED'      => 'degraded',
 		'CANARY'             => 'challenge',   // only as SH_CANARY: outside the challenge share (challenge.pct)
 		'UA_EMPTY'           => 'signal',
@@ -201,7 +204,7 @@ function gp_field_registry() {
 		'sh'   => array('fld_sh', array('0' => 'fv_sh_0', '1' => 'fv_sh_1')),
 		'hold' => array('fld_hold', array('0' => 'fv_hold_0', '1' => 'fv_hold_1')),
 		'cap'  => array('fld_cap', array('show' => 'fv_cap_show', 'ok' => 'fv_cap_ok', 'wrong' => 'fv_cap_wrong', 'fail' => 'fv_cap_fail',
-			'exp' => 'fv_cap_exp', 'inv' => 'fv_cap_inv', 'esc' => 'fv_cap_esc')),
+			'exp' => 'fv_cap_exp', 'inv' => 'fv_cap_inv', 'esc' => 'fv_cap_esc', 'auto' => 'fv_cap_auto')),
 		'tl'   => array('fld_tl', array('c' => 'fv_tl_c')),
 		'wa'   => array('fld_wa', array('yes' => 'fv_wa_yes', 'no_token' => 'fv_wa_no_token')),
 	);

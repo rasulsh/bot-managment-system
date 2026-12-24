@@ -19,7 +19,9 @@ $groups = array(
 	'tokens'   => array('set_group_tokens', '', array('challenge.pow_bits', 'token_ttl', 'nonce_ttl', 'challenge.bind_ip', 'challenge.observe_tokens')),
 	'strings'  => array('set_group_strings', 'set_group_strings_sub', array('strings.lang', 'strings.dir', 'strings.title', 'strings.sub',
 		'strings.noscript', 'strings.failed', 'strings.nocookie', 'strings.retry', 'strings.cap_title', 'strings.cap_sub', 'strings.cap_label', 'strings.cap_submit',
-		'strings.cap_new', 'strings.cap_wrong', 'strings.cap_failed', 'strings.cap_expired')),
+		'strings.cap_new', 'strings.cap_wrong', 'strings.cap_failed', 'strings.cap_expired',
+		'strings.sc_dir', 'strings.sc_title', 'strings.sc_sub', 'strings.sc_sub_text', 'strings.sc_label', 'strings.sc_order', 'strings.sc_board', 'strings.sc_submit',
+		'strings.sc_undo', 'strings.sc_new', 'strings.sc_keys', 'strings.sc_wait', 'strings.sc_wrong', 'strings.sc_failed', 'strings.sc_expired', 'strings.sc_nocookie', 'strings.sc_help')),
 	'monitor'  => array('set_group_monitor', 'set_group_monitor_sub', array('monitor.hide_panel', 'monitor.hide_server', 'monitor.server_ips', 'monitor.hide_allow', 'monitor.allow_lists', 'monitor.hide_exempt', 'monitor.hide_crawlers', 'monitor.logs_default', 'panel.product_section', 'panel.category_section')),
 	'staff'    => array('set_group_staff', 'set_group_staff_sub', array('staff.ttl')),
 	'holdout'  => array('set_group_holdout', '', array('holdout_pct', 'capture_outcomes')),
@@ -28,10 +30,12 @@ $groups = array(
 	'bots'     => array('set_group_bots', '', array('known_bots', 'preview_bots', 'bot_suffixes')),
 	'logs'     => array('set_group_logs', 'set_group_logs_sub', array('log_skip_paths', 'log_skip_params', 'log_skip_ips', 'log_redact_params', 'log_skip_panel', 'log_sample.exempt', 'log_write_timeout_ms', 'log_retention_days', 'log_max_mb', 'log_min_free_mb', 'log_floor_delete', 'log_floor_keep_days')),
 	'geo'      => array('set_group_geo', 'set_group_geo_sub', array('geo.log', 'geo.upload_max_mb')),
-	'captcha'  => array('set_group_captcha', 'set_group_captcha_sub', array('captcha.level', 'captcha.length', 'captcha.charset', 'captcha.warp', 'captcha.noise', 'captcha.overlap',
+	'captcha'  => array('set_group_captcha', 'set_group_captcha_sub', array('captcha.mode', 'captcha.type', 'captcha.pass_ttl', 'captcha.pass_pages', 'captcha.reject_mode',
+		'captcha.reject_score', 'captcha.pow_bits', 'captcha.group_solves', 'captcha.level', 'captcha.length', 'captcha.charset', 'captcha.warp', 'captcha.noise', 'captcha.overlap',
 		'captcha.time_limit', 'captcha.max_attempts', 'captcha.ip_budget', 'captcha.ip_window', 'captcha.require_pow', 'captcha.escalate_score', 'captcha.device_budget',
 		'captcha.w_webdriver', 'captcha.w_ua_headless', 'captcha.w_ua_mismatch', 'captcha.w_no_languages', 'captcha.w_no_chrome', 'captcha.w_no_plugins', 'captcha.w_webgl_soft',
-		'captcha.w_screen_zero', 'captcha.w_notification', 'captcha.w_too_fast', 'captcha.w_no_input', 'captcha.w_ua_spoof')),
+		'captcha.w_screen_zero', 'captcha.w_notification', 'captcha.w_too_fast', 'captcha.w_no_input', 'captcha.w_ua_spoof',
+		'captcha.w_untrusted', 'captcha.w_no_pointer', 'captcha.w_fast_taps', 'captcha.w_too_quick', 'captcha.w_no_signals')),
 	'analyzer' => array('set_group_analyzer', 'set_group_analyzer_sub', array('analyzer.window_days', 'analyzer.session_gap_s',
 		'analyzer.rep_ttl', 'analyzer.ml_ttl', 'analyzer.botv_ttl', 'analyzer.botbad_ttl', 'analyzer.dns_canary',
 		'analyzer.ml_min_train', 'analyzer.contamination', 'analyzer.clf_min_positive', 'analyzer.clf_target_precision',
@@ -74,11 +78,11 @@ $orig_of = function ($key) use ($posted, $conflicts, $now_text) {
 	return $now_text($key);
 };
 
-// The secret still the placeholder: the guard forces the three enforce switches off whatever is saved (gv_cfg_load), so they are
-// disabled here with a note saying why (ui-audit F-2). A disabled box is not posted; its hidden present[] field is, and as its value
+// The secret still the placeholder: the guard forces the three enforce switches off and the CAPTCHA mode to classic whatever is
+// saved (gv_cfg_load), so they are disabled here with a note saying why (ui-audit F-2). A disabled box is not posted; its hidden present[] field is, and as its value
 // did not change, the save leaves it alone (gp_settings_read_post).
 $secret_unset = !is_string($cfg['secret'] ?? null) || ($cfg['secret'] ?? '') === '' || ($cfg['secret'] ?? '') === 'CHANGE_ME';
-$forced_off = $secret_unset ? array('enforce.block' => 1, 'enforce.challenge' => 1, 'enforce.ratelimit' => 1) : array();
+$forced_off = $secret_unset ? array('enforce.block' => 1, 'enforce.challenge' => 1, 'enforce.ratelimit' => 1, 'captcha.mode' => 1) : array();
 
 $lbl = function ($key) {
 	$k = 'lbl_' . str_replace('.', '_', $key);
@@ -123,13 +127,32 @@ $hay = function ($key) use ($lbl, $now_text) {
 	$h = $lbl($key) . ' ' . $key . ' ' . gp_t('help_' . $u) . ' ' . ($t === 'tip_set_' . $u ? '' : $t) . ' ' . $now_text($key);
 	return function_exists('mb_strtolower') ? mb_strtolower($h, 'UTF-8') : strtolower($h);
 };
-$shown = function ($key) use ($find, $only_changed, $changed, $hay) {
+// Which rows matter for the CAPTCHA mode (captcha.mode): 'classic', 'strong', 'text' (the text CAPTCHA: classic mode, or strong mode
+// with captcha.type = text) or '' (always). The others are hidden until the mode is changed; a search shows every match.
+$cap_need = function ($key) {
+	if (strncmp($key, 'strings.sc_', 11) === 0) { return 'strong'; }
+	if (strncmp($key, 'strings.cap_', 12) === 0) { return 'classic'; }
+	if (in_array($key, array('captcha.level', 'captcha.length', 'captcha.charset'), true)) { return 'text'; }
+	// The strong text CAPTCHA has its own drawing: warp, noise and overlap only shape the classic one.
+	if (in_array($key, array('captcha.warp', 'captcha.noise', 'captcha.overlap', 'captcha.max_attempts', 'captcha.require_pow'), true)) { return 'classic'; }
+	if (in_array($key, array('captcha.type', 'captcha.pass_ttl', 'captcha.pass_pages', 'captcha.reject_mode', 'captcha.reject_score', 'captcha.pow_bits',
+		'captcha.group_solves', 'captcha.w_untrusted', 'captcha.w_no_pointer', 'captcha.w_fast_taps', 'captcha.w_too_quick', 'captcha.w_no_signals'), true)) { return 'strong'; }
+	return '';
+};
+$mode_strong = $text_of('captcha.mode') === 'strong';
+$cap_off = function ($need) use ($mode_strong, $text_of) {
+	if ($need === 'strong') { return !$mode_strong; }
+	if ($need === 'classic') { return $mode_strong; }
+	return $need === 'text' && $mode_strong && $text_of('captcha.type') !== 'text';
+};
+$shown = function ($key) use ($find, $only_changed, $changed, $hay, $cap_need, $cap_off) {
+	if ($find === '' && !$only_changed && $cap_off($cap_need($key))) { return false; }
 	if ($only_changed && !isset($changed[$key])) { return false; }
 	return $find === '' || strpos($hay($key), function_exists('mb_strtolower') ? mb_strtolower($find, 'UTF-8') : strtolower($find)) !== false;
 };
 
 // Render one row. The control follows the whitelist type.
-$field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lbl, $forced_off, $changed, $def_text, $short, $hay, $shown, $reset_ask) {
+$field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lbl, $forced_off, $changed, $def_text, $short, $hay, $shown, $reset_ask, $cap_need) {
 	$spec = $rules[$key];
 	$type = $spec[0];
 	$text = $text_of($key);
@@ -144,7 +167,7 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 	if (strlen($help) > 110 && preg_match('/^(.{30,}?[.!?])\s+(?=[A-Z0-9"\'(])/s', $help, $m)) { $first = $m[1]; $rest = substr($help, strlen($m[0])); }
 	$is_list = in_array($type, array('paths', 'exactpaths', 'bots', 'cidrs4', 'routes', 'regexes', 'ips', 'names'), true);
 	?>
-	<div class="gp-set<?= $wide ? ' gp-set-wide' : '' ?><?= $err !== '' ? ' gp-set-invalid' : '' ?><?= isset($changed[$key]) ? ' g-set-changed' : '' ?>" data-set-row data-q="<?= gp_e($hay($key)) ?>"<?= isset($changed[$key]) ? ' data-changed' : '' ?><?= $type === 'bool' ? ' data-on="' . gp_e(gp_t('set_on_' . $u)) . '" data-off="' . gp_e(gp_t('set_off_' . $u)) . '"' : '' ?><?= $shown($key) ? '' : ' hidden' ?>>
+	<div class="gp-set<?= $wide ? ' gp-set-wide' : '' ?><?= $err !== '' ? ' gp-set-invalid' : '' ?><?= isset($changed[$key]) ? ' g-set-changed' : '' ?>" data-set-row<?= $cap_need($key) !== '' ? ' data-cap="' . $cap_need($key) . '"' : '' ?> data-q="<?= gp_e($hay($key)) ?>"<?= isset($changed[$key]) ? ' data-changed' : '' ?><?= $type === 'bool' ? ' data-on="' . gp_e(gp_t('set_on_' . $u)) . '" data-off="' . gp_e(gp_t('set_off_' . $u)) . '"' : '' ?><?= $shown($key) ? '' : ' hidden' ?>>
 		<input type="hidden" name="orig[<?= gp_e($key) ?>]" value="<?= gp_e($orig_of($key)) ?>">
 		<div class="g-set-l">
 			<div class="g-set-name">
@@ -187,7 +210,7 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 				min="<?= gp_e((string)$spec[1]) ?>" max="<?= gp_e((string)$spec[2]) ?>"
 				value="<?= gp_e($text) ?>">
 		<?php elseif ($type === 'enum'): ?>
-			<select class="g-inp" id="<?= gp_e($id) ?>" name="<?= gp_e($name) ?>">
+			<select class="g-inp" id="<?= gp_e($id) ?>" name="<?= gp_e($name) ?>"<?= isset($forced_off[$key]) ? ' disabled aria-describedby="set-secret-unset-cap"' : '' ?>>
 				<?php foreach ($spec[1] as $opt):
 					// An option may have words of its own (opt_<key>_<value> in lang.php); the value saved is always the option itself.
 					$ok = 'opt_' . $u . '_' . $opt; $ot = gp_t($ok); ?>
@@ -288,11 +311,16 @@ ob_start(); ?>
 		</div>
 		<?= gp_msg('settings-staff') ?>
 		<?php endif; ?>
-		<?php if ($gid === 'captcha'): $gd_ok = gv_captcha_available(); ?>
+		<?php if ($gid === 'captcha'): $gd_ok = $mode_strong ? gv_strong_available($cfg) : gv_captcha_available(); ?>
 		<div class="g-note<?= $gd_ok ? '' : ' g-warn' ?>" role="status" id="cap-gd"><?= gp_icon($gd_ok ? 'info' : 'triangle-alert') ?><span><?= gp_e(gp_t($gd_ok ? 'cap_gd_ok' : 'cap_gd_missing')) ?></span></div>
 		<p class="gp-help"><?= gp_e(gp_t('cap_tab_note')) ?></p>
-		<?php if ($gd_ok): ?>
-		<div class="g-set-extra" id="cap-preview-box">
+		<?php if ($secret_unset): ?><div class="g-note g-warn" role="status" id="set-secret-unset-cap"><?= gp_icon('triangle-alert') ?><span><?= gp_e(gp_t('cap_secret_unset')) ?></span></div><?php endif; ?>
+		<div class="g-set-extra" id="cap-strong-box" data-cap="strong"<?= $mode_strong ? '' : ' hidden' ?>>
+			<p class="gp-help"><?= gp_e(gp_t('cap_strong_note')) ?></p>
+		</div>
+		<?php if (gp_acl_allows($role ?? 'admin', 'captcha_try', 'GET')): ?><p class="gp-help"><a class="g-btn g-s" href="index.php?r=captcha_try" data-set="captcha-try"><?= gp_icon('puzzle') ?><?= gp_e(gp_t('try_open')) ?></a> <?= gp_e(gp_t('try_open_help')) ?></p><?php endif; ?>
+		<?php if ($gd_ok && gv_captcha_available()): ?>
+		<div class="g-set-extra" id="cap-preview-box" data-cap="classic"<?= $cap_off('classic') ? ' hidden' : '' ?>>
 			<div><span class="gp-set-label"><?= gp_e(gp_t('cap_preview')) ?></span></div>
 			<img id="cap-preview" class="g-cap" alt="" width="240" height="76" src="index.php?r=captcha_preview&amp;_=<?= gp_e((string)time()) ?>">
 			<div><button type="button" class="g-btn g-s" id="cap-preview-btn"><?= gp_icon('refresh-cw') ?><?= gp_e(gp_t('cap_preview_btn')) ?></button></div>

@@ -5273,7 +5273,7 @@ $routes = array_values(array_unique(array_merge($mm[1], array('logout'))));
 $expect = array(   // route => array(GET min role, POST min role)   (the decision table, written out independently of acl.php)
 	'dashboard' => array('demo', 'admin'), 'account' => array('demo', 'admin'), 'logout' => array('demo', 'demo'), 'logs' => array('operator', 'admin'), 'live' => array('operator', 'admin'), 'identity' => array('operator', 'admin'),
 	'overrides' => array('operator', 'admin'), 'rules' => array('operator', 'admin'), 'geo' => array('operator', 'admin'), 'iplists' => array('operator', 'admin'), 'replay' => array('operator', 'admin'),
-	'models' => array('operator', 'admin'), 'settings' => array('operator', 'admin'), 'captcha_preview' => array('operator', 'admin'), 'jobs' => array('operator', 'admin'), 'audit' => array('operator', 'admin'), 'labels' => array('operator', 'admin'),
+	'models' => array('operator', 'admin'), 'settings' => array('operator', 'admin'), 'captcha_preview' => array('operator', 'admin'), 'captcha_try' => array('admin', 'admin'), 'jobs' => array('operator', 'admin'), 'audit' => array('operator', 'admin'), 'labels' => array('operator', 'admin'),
 	'config_file' => array('admin', 'admin'), 'update' => array('admin', 'admin'), 'users' => array('admin', 'admin'),
 	'export' => array('admin', 'admin'));   // 2026.12.16: System -> Export, the download and the page, administrators only
 $rank = array('' => 0, 'demo' => 1, 'operator' => 2, 'admin' => 3);
@@ -5304,7 +5304,7 @@ t_ok('ACL: the operator can POST nothing except logout, its own password and its
 t_ok('ACL: admin only is the default (unknown route, unknown method, unlisted POST action)', gp_acl_required('brand_new_route', 'GET') === 'admin' && gp_acl_required('logs', 'DELETE') === 'operator'
 	&& !gp_acl_allows('operator', 'brand_new_route', 'GET') && !gp_acl_allows('demo', 'brand_new_route', 'POST') && gp_acl_allows('admin', 'brand_new_route', 'GET') && gp_acl_required('account', 'POST', 'other') === 'admin');
 t_ok('ACL: demo sees only the dashboard (aggregate view) and My account; operator sees every page except Config, Update, Users and Export',
-	gp_acl_nav('demo') === array('dashboard', 'account') && array_values(array_diff(gp_acl_nav('admin'), gp_acl_nav('operator'))) === array('config_file', 'update', 'users', 'export') && array_diff(gp_acl_nav('operator'), gp_acl_nav('admin')) === array());
+	gp_acl_nav('demo') === array('dashboard', 'account') && array_values(array_diff(gp_acl_nav('admin'), gp_acl_nav('operator'))) === array('captcha_try', 'config_file', 'update', 'users', 'export') && array_diff(gp_acl_nav('operator'), gp_acl_nav('admin')) === array());
 $gate = strpos($ui_src, '!gp_acl_allows($gp_role, $gp_route');
 t_ok('ACL: the check sits in the router after the session check and before CSRF and every handler; a denial is HTTP 403 plus an acl_denied audit line',
 	$gate !== false && $gate > strpos($ui_src, 'if ($gp_user === null)') && $gate < strpos($ui_src, "if (\$gp_post && !gp_csrf_check(") && $gate < strpos($ui_src, 'switch ($gp_route)')
@@ -6937,7 +6937,7 @@ t_section('PR O1: plain words, grouped menu, design tokens');
 	t_ok('menu (admin): two groups in order with the ten entries in the agreed order, and every page of the panel reachable under one of them, no warning', !$ea
 		&& $mg[1] === array(gp_t('nav_g_protect'), gp_t('nav_g_manage'))
 		&& $mk[1] === array('overview', 'cases', 'traffic', 'rules', 'iplists', 'decisions', 'learning', 'health', 'settings', 'users')
-		&& $pages === array('dashboard', 'cases', 'logs', 'live', 'identity', 'rules', 'iplists', 'overrides', 'models', 'replay', 'labels', 'jobs', 'geo', 'update', 'audit', 'export', 'settings', 'config_file', 'exempt', 'users', 'account'));
+		&& $pages === array('dashboard', 'cases', 'logs', 'live', 'identity', 'rules', 'iplists', 'overrides', 'models', 'replay', 'labels', 'jobs', 'geo', 'update', 'audit', 'export', 'settings', 'captcha_try', 'config_file', 'exempt', 'users', 'account'));
 	preg_match_all('~<li><a class="g-nav"[^>]*>(<svg class="g-i[^"]*"[^>]*>.*?</svg>)~s', $side, $mi);
 	t_ok('menu: every item has its own icon (NAV-10)', count($mi[1]) === 10 && count(array_unique($mi[1])) === 10);
 	list($hs, $es) = $lay('admin', 'config_file');
@@ -8751,6 +8751,53 @@ t_ok('retired terms: none in lang.php, the views, the scripts or the PHP text li
 t_ok('retired terms: the check itself finds an old word in each form (a label, a sentence, a script literal) and leaves the exceptions',
 	count($rt_found('x', 'Stopped')) === 1 && count($rt_found('x', 'Let them in for 24 hours')) === 1 && count($rt_found('x', 'the Dashboard shows each Case')) === 2
 	&& $rt_found('x', 'Auto-updated: <name>') === array() && $rt_found('x', 'Google common crawlers') === array() && $rt_found('x', 'Blocked: an IP address') === array());
+
+echo "\n-- 2026.12.29: strong CAPTCHA mode: Try it, the funnel rows, solved at scale, the settings\n";
+require_once __DIR__ . '/../panel/captchatry.php';
+require_once __DIR__ . '/../panel/health.php';
+require_once __DIR__ . '/../panel/cases.php';
+$sm_cfg = gv_cfg_defaults(array('secret' => 'panel-strong-secret-0123456789'));
+$sm_taps = function ($nonce) use ($sm_cfg) {
+	$p = gv_strong_nonce_parse($nonce);
+	require_once __DIR__ . '/../guard/shapes.php';
+	$l = gv_shapes_layout(gp_try_secret($sm_cfg), $p[2], (int)$p[5]);
+	$out = array();
+	foreach ($l['targets'] as $i) { $c = gv_shapes_center($l, $i); $out[] = (int)round($c[0]) . ',' . (int)round($c[1]); }
+	return implode(';', $out);
+};
+gp_try_write(array());
+if (!gv_captcha_available()) {
+	t_skip('Try it: GD is not installed');
+} else {
+	$sm_pz = gp_try_puzzle($sm_cfg, 'UA-try');
+	t_ok('Try it: a real shape puzzle is drawn, its nonce is signed with a key of its own and is refused by the live check',
+		$sm_pz !== null && $sm_pz['kind'] === 's' && $sm_pz['targets'] === 4 && gv_strong_nonce_state($sm_pz['nonce'], gp_try_secret($sm_cfg), 'UA-try', '') === 'ok'
+		&& gv_strong_nonce_state($sm_pz['nonce'], $sm_cfg['secret'], 'UA-try', '') === 'bad' && gp_try_secret($sm_cfg) !== $sm_cfg['secret']);
+	t_ok('Try it: the right taps are recorded as solved, and the same puzzle cannot be answered twice',
+		gp_try_check($sm_cfg, 'UA-try', $sm_pz['nonce'], $sm_taps($sm_pz['nonce'])) === 'ok' && gp_try_check($sm_cfg, 'UA-try', $sm_pz['nonce'], $sm_taps($sm_pz['nonce'])) === 'bad' && count(gp_try_list()) === 1);
+	$sm_pz2 = gp_try_puzzle($sm_cfg, 'UA-try');
+	t_ok('Try it: wrong taps are recorded as not solved; a nonce from elsewhere records nothing',
+		gp_try_check($sm_cfg, 'UA-try', $sm_pz2['nonce'], '1,1;2,2;3,3;4,4') === 'wrong' && gp_try_check($sm_cfg, 'UA-try', 'S.s.1.2', '') === 'bad' && count(gp_try_list()) === 2);
+	$sm_st = gp_try_stats(gp_try_list());
+	t_ok('Try it: the success rate and the median time of the last tries', $sm_st[0] === 2 && $sm_st[1] === 1 && $sm_st[2] == 50.0 && $sm_st[3] !== null && $sm_st[3] >= 0);
+	t_ok('Try it: the last tries are capped at ' . GP_TRY_KEEP, (function () { gp_try_write(array_fill(0, 80, array('t' => 1, 'ok' => true, 'ms' => 5, 'type' => 'shapes', 'id' => 'a'))); return count(gp_try_list()) === GP_TRY_KEEP; })());
+	list($sm_h, $sm_e) = $jh_render('captcha_try', array(), array('pz' => gp_try_puzzle($sm_cfg, 'UA-try'), 't' => gv_strong_strings($sm_cfg['strings']), 'tries' => array(), 'stats' => gp_try_stats(array()), 'type' => 'shapes', 'mode' => 'classic'));
+	t_ok('Try it: the page renders the widget (strip, picture, buttons) and a CSRF field, with no warning', !$sm_e && strpos($sm_h, 'id="gv-b"') !== false
+		&& strpos($sm_h, 'id="gv-n"') !== false && strpos($sm_h, 'name="csrf"') !== false && strpos($sm_h, 'name="nonce"') !== false);
+}
+gp_try_write(array());
+$sm_snap = $kpi_snap; $sm_snap['dash']['funnel'] = array('js' => array('served' => 5, 'solved' => 4, 'passed' => 3, 'failed' => 1, 'median_s' => null),
+	'captcha' => array('served' => 20, 'solved' => 9, 'passed' => 8, 'failed' => 7, 'median_s' => 11.0, 'wrong' => 4, 'auto' => 3));
+list($sm_h, $sm_e) = $jh_render('dashboard', array('snapshot' => $sm_snap));
+t_ok('funnel page: the image CAPTCHA says Shown, and lists the wrong answers and the ones rejected as automated', !$sm_e && strpos($sm_h, 'data-fn="wrong"') !== false
+	&& strpos($sm_h, 'data-fn="auto"') !== false && strpos($sm_h, gp_t('dash_fn_auto')) !== false && strpos($sm_h, '>' . gp_t('dash_fn_shown') . '<') !== false);
+$sm_groups = array(array('ua' => 'Mozilla/5.0 <b>farm</b>', 'net' => '192.0.2.0/24', 'n' => 45, 'limit' => 30, 't' => time()));
+$sm_cases = gp_cases(array('scale' => $sm_groups, 'role' => 'admin'));
+$sm_case = null;
+foreach ($sm_cases as $c) { if ($c['id'] === 'captcha_scale') { $sm_case = $c; } }
+t_ok('solved at scale: an alert with the numbers, none without such a group', $sm_case !== null && $sm_case['title'] === 'CAPTCHA solved at scale' && strpos($sm_case['text'], '45') !== false
+	&& strpos($sm_case['text'], '30') !== false && !array_filter(gp_cases(array('role' => 'admin')), function ($c) { return $c['id'] === 'captcha_scale'; }));
+t_ok('solved at scale: it suggests Block and offers no action that blocks: only snoozing', array_keys(gp_case_choices($sm_case, 'admin')) === array('later') && strpos(gp_t('case_scale_do'), 'Block') !== false);
 
 echo "PASS " . $GP_PASS . "  FAIL " . $GP_FAIL . "  SKIP " . $GP_SKIP . "\n";
 exit($GP_FAIL === 0 ? 0 : 1);

@@ -463,10 +463,16 @@ $rr_quiet = array_values(array_filter($rrows, function ($r) { return (int)$r['h'
 		<div class="gp-funnel-h"><?= gp_e(gp_t('dash_lv_' . $lv)) ?><?php if ($lv === 'captcha' && isset($f['median_s']) && $f['median_s'] !== null): ?>
 			<span class="gp-card-sub"><?= gp_e(gp_t('dash_c_median')) ?>: <?= gp_e(gp_num((float)$f['median_s'], 1)) ?> s</span><?php endif; ?></div>
 		<?php foreach (array('served' => 'ok', 'solved' => 'info', 'passed' => 'ok') as $st => $color): $v = (int)($f[$st] ?? 0); $w = $served > 0 ? max($v > 0 ? 1.5 : 0, min(100, 100.0 * $v / $served)) : 0; ?>
-		<div class="gp-funnel-row"><span class="gp-funnel-k"><?= gp_e(gp_t('dash_fn_' . $st)) ?></span>
+		<div class="gp-funnel-row"><span class="gp-funnel-k"><?= gp_e(gp_t($lv === 'captcha' && $st === 'served' ? 'dash_fn_shown' : 'dash_fn_' . $st)) ?></span>
 			<span class="gp-funnel-bar"><span style="width:<?= number_format($w, 1, '.', '') ?>%;background:<?= gp_chart_color($color) ?>"></span></span>
 			<span class="gp-funnel-v"><?= gp_num($v) ?><?php if ($st !== 'served' && $served > 0): ?> <small>(<?= gp_e(sprintf(gp_t('dash_fn_pct'), gp_num(100.0 * $v / $served, 0))) ?>)</small><?php endif; ?></span></div>
 		<?php endforeach; ?>
+		<?php // The image CAPTCHA also says what the failures were: wrong answers, and answers refused as automated (strong mode).
+		if ($lv === 'captcha' && isset($f['wrong'], $f['auto'])) { foreach (array('wrong', 'auto') as $st) { $v = (int)$f[$st]; ?>
+		<div class="gp-funnel-row" data-fn="<?= $st ?>"><span class="gp-funnel-k"><?= gp_e(gp_t('dash_fn_' . $st)) ?></span>
+			<span class="gp-funnel-bar"><span style="width:<?= number_format($served > 0 ? max($v > 0 ? 1.5 : 0, min(100, 100.0 * $v / $served)) : 0, 1, '.', '') ?>%;background:<?= gp_chart_color('bad') ?>"></span></span>
+			<span class="gp-funnel-v"><?= gp_num($v) ?></span></div>
+		<?php } } ?>
 		<div class="gp-funnel-row"><span class="gp-funnel-k"><?= gp_e(gp_t('dash_fn_failed')) ?></span>
 			<span class="gp-funnel-bar"><span style="width:<?= number_format($served > 0 ? max((int)($f['failed'] ?? 0) > 0 ? 1.5 : 0, min(100, 100.0 * (int)($f['failed'] ?? 0) / $served)) : 0, 1, '.', '') ?>%;background:<?= gp_chart_color('bad') ?>"></span></span>
 			<span class="gp-funnel-v"><?= gp_num((int)($f['failed'] ?? 0)) ?></span></div>
