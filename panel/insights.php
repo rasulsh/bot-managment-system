@@ -254,7 +254,7 @@ function gp_groups_compute(array $lx, $now = null) {
 			'n' => $a['n'], 'ips' => $a['ips'], 'product' => $a['product'] / $a['n'], 'category' => $a['category'] / $a['n'], 'in' => $a['in'],
 			'checked' => $a['checked'], 'stopped' => $a['stopped'], 'asked' => $a['asked'], 'good' => $a['good'], 'tok' => $a['tok'], 'tagged' => $a['tagged'],
 			'shop' => $a['product'] + $a['category'], 'pages' => isset($pages[$k]) ? count($pages[$k]) : 0, 'shoppers' => $a['shoppers'],
-			'days' => null, 'growth' => null, 'sus' => false, 'covered' => false, 'k' => $k);
+			'days' => null, 'growth' => null, 'sus' => false, 'covered' => false, 'mix' => array(), 'k' => $k);
 		if ($by === 'net' && !empty($ccs[$k])) { arsort($ccs[$k]); $g['cc'] = (string)key($ccs[$k]); }
 		if ($by === 'cc') { $g['nets'] = isset($nets[$k]) ? count($nets[$k]) : 0; }
 		return $g;
@@ -312,6 +312,8 @@ function gp_groups_compute(array $lx, $now = null) {
 		}
 		$g['covered'] = $g['by'] === 'net' && $g['sus'] && isset($spread[$g['ua_id'] . ':' . $g['cc']]);
 		if ($g['by'] === 'cc' && !isset($spread[$g['k']])) { continue; }
+		// The networks of a country group, or the countries of a network group: a case's rule is ordered by them (gp_group_some_match).
+		if ($g['sus']) { $g['mix'] = array_keys(($g['by'] === 'cc' ? $nets[$g['k']] ?? array() : $ccs[$g['k']] ?? array())); }
 		unset($g['ua_id'], $g['k']);
 		$out['groups'][] = $g;
 	}
@@ -337,7 +339,7 @@ function gp_derived_write($name, array $data) {
 
 // What a stored group count was made for: another section name or another index means other numbers.
 function gp_groups_key(array $lx) {
-	return '5|' . gp_product_section() . '|' . gp_category_section() . '|' . (string)$lx['path'];
+	return '6|' . gp_product_section() . '|' . gp_category_section() . '|' . (string)$lx['path'];
 }
 
 // The groups and the stopped real people as the job last counted them: array(at (unix time the count started), seen, groups, wrong), or
@@ -600,18 +602,34 @@ function gp_blocker_item($by, array $rules, array $lists) {
 	return null;
 }
 
-// The rule that already covers this group, or null: switched on, not expired, in either mode, with an action that asks or stops (a `log`
-// rule does neither), no path condition, and the guard's own matching says it takes this browser from this network and country. A whole
-// country group is on no one network, so a rule with a network condition never covers it.
+// The rule that already covers this group, or null: switched on, not expired, in either mode, with a CAPTCHA or block action, no path
+// condition, and the guard's own matching says it takes this browser from this network and country. A browser check does not cover
+// (2026.12.27): a scripted browser passes it, and the group is then let in. A `log` rule asks nothing. A whole country group is on no one
+// network, so a rule with a network condition never covers it.
 function gp_group_rule_of(array $g, array $rules, $now = null) {
 	$now = $now === null ? time() : (int)$now;
 	// A network or country not known matches no condition on it (gv_rule_geo_eval), as in the guard.
 	$facts = array('ua' => (string)$g['ua'], 'cc' => (string)($g['cc'] ?? ''), 'asn' => ($g['by'] ?? 'net') === 'net' ? (int)$g['asn'] : 0);
 	foreach ($rules as $r) {
-		if (!gv_rule_live($r, $now) || !in_array($r['action'] ?? '', array('captcha', 'block', 'challenge'), true) || !empty($r['path'])) { continue; }
+		if (!gv_rule_live($r, $now) || !in_array($r['action'] ?? '', array('captcha', 'block'), true) || !empty($r['path'])) { continue; }
 		if (gv_rule_matches($r, $facts)) { return $r; }
 	}
 	return null;
+}
+
+// Whether the rule's conditions, its path aside, take some or all of the group. A country group is on many networks and a network group
+// may be seen in several countries: each one the group was counted in ($g['mix']) is tried with the guard's own matching, and so is "not
+// known", which only a rule without that condition matches.
+function gp_group_some_match(array $r, array $g) {
+	$spread = ($g['by'] ?? 'net') === 'cc';
+	unset($r['path']);
+	$facts = array('ua' => (string)$g['ua'], 'cc' => $spread ? (string)$g['cc'] : '', 'asn' => $spread ? 0 : (int)$g['asn']);
+	$other = $spread ? 'asn' : 'cc';
+	foreach (array_merge(array($facts[$other]), (array)($g['mix'] ?? ($spread ? array() : array((string)($g['cc'] ?? ''))))) as $v) {
+		$facts[$other] = $v;
+		if (gv_rule_matches($r, $facts)) { return true; }
+	}
+	return false;
 }
 
 // ------------------------------------------------------------------ one visitor's evidence

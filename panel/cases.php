@@ -183,8 +183,51 @@ function gp_case_decide(array $case, $choice, $role, $actor, $ip) {
 	return array(true, $msg, implode(' ', $warn));
 }
 
-// The rule a group case makes: this exact browser on this network (or, spread over networks, in this country), in test mode. Returns the
-// rule, or null.
+// Where the rule of a group case goes among the others (2026.12.27). The guard applies the first matching rule only, so at the usual
+// priority 100 an earlier browser-check or log rule would keep the new rule from ever acting. The new rule goes just before the first such
+// rule that takes some of the group (rules with a path condition aside), but never ahead of a CAPTCHA or block rule that takes some of it.
+// A rule in test mode ahead of a browser-check rule also keeps that rule from acting on what it matches: only done while the global browser
+// check ($checks_on: enforce.challenge) is on. Returns array(priority, before (the rule it was put ahead of, or null), first (the rule
+// that runs first and may keep it from acting, or null)).
+function gp_case_rule_place(array $g, array $rules, $checks_on, $now = null) {
+	$now = $now === null ? time() : (int)$now;
+	usort($rules, function ($a, $b) { return $a['priority'] <=> $b['priority']; });          // the guard's order (stable)
+	$keep = 0;                                        // the last CAPTCHA or block rule for some of the group: stay behind it
+	foreach ($rules as $r) {
+		if (gv_rule_live($r, $now) && in_array($r['action'], array('captcha', 'block'), true) && gp_group_some_match($r, $g)) { $keep = max($keep, (int)$r['priority']); }
+	}
+	// The new rule is added last, so it runs after every rule of its own priority.
+	$usual = max(100, $keep);
+	$first = null;
+	foreach ($rules as $r) {
+		if ((int)$r['priority'] <= $usual && gv_rule_live($r, $now) && in_array($r['action'], array('challenge', 'log'), true) && empty($r['path'])
+			&& gp_group_some_match($r, $g)) { $first = $r; break; }
+	}
+	if ($first === null) { return array('priority' => $usual, 'before' => null, 'first' => null); }
+	$p = (int)$first['priority'] - 1;
+	if ($checks_on && $p >= 1 && $p >= $keep) { return array('priority' => $p, 'before' => $first, 'first' => null); }
+	return array('priority' => $usual, 'before' => null, 'first' => $first);
+}
+
+// gp_case_rule_place with the rules and the browser check switch in force now.
+function gp_case_rule_place_now(array $g, $rules = null) {
+	return gp_case_rule_place($g, $rules === null ? gp_rules_state()['rules'] : $rules, !empty(gp_cfg()['enforce']['challenge']));
+}
+
+// What the case says about that place, before the button: array(warn (bool), words).
+function gp_case_place_words(array $place) {
+	if ($place['first'] !== null) {
+		$off = empty(gp_cfg()['enforce']['challenge']);
+		return array(true, sprintf(gp_t($off ? 'case_prio_off' : 'case_prio_stuck'), (string)$place['first']['name'], (int)$place['first']['priority'], (int)$place['priority']));
+	}
+	if ($place['before'] !== null) {
+		return array(false, sprintf(gp_t('case_prio_before'), (int)$place['priority'], (string)$place['before']['name'], (int)$place['before']['priority']));
+	}
+	return array(false, sprintf(gp_t('case_prio'), (int)$place['priority']));
+}
+
+// The rule a group case makes: this exact browser on this network (or, spread over networks, in this country), in test mode, placed by
+// gp_case_rule_place. Returns the rule, or null.
 function gp_case_group_rule(array $g, $action, $actor, $ip) {
 	$st = gp_rules_state();
 	$now = time();
@@ -199,7 +242,11 @@ function gp_case_group_rule(array $g, $action, $actor, $ip) {
 	$v = gv_rule_validate($rule, true);
 	if (!$v[0]) { return null; }
 	$rule = $v[1];
-	$r = gp_rules_update(function ($rules) use ($rule) { $rules[] = $rule; return $rules; }, 'rule_create', $actor, $ip);
+	$r = gp_rules_update(function ($rules) use (&$rule, $g) {
+		$rule['priority'] = gp_case_rule_place_now($g, $rules)['priority'];          // from the list being written
+		$rules[] = $rule;
+		return $rules;
+	}, 'rule_create', $actor, $ip);
 	return $r[0] ? $rule : null;
 }
 
