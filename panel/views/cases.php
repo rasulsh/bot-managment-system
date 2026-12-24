@@ -227,7 +227,7 @@ if (isset($lx) && is_array($lx)) {
 		// shows the general one instead. ?>
 		<div class="g-decide-foot"><button type="submit" class="g-btn g-p g-go-any"><?= gp_e(gp_t('case_apply')) ?></button>
 			<?php foreach (array_values($choices) as $i => $ch): ?><button type="submit" class="g-btn g-p g-go g-go-<?= $i + 1 ?>"><?= gp_e($ch[2]) ?></button><?php endforeach; ?>
-			<a class="g-btn" href="index.php?r=dashboard&amp;view=cases"><?= gp_e(gp_t('cc_later')) ?></a>
+			<a class="g-btn" href="index.php?r=dashboard&amp;view=cases"><?= gp_e(gp_t('cancel')) ?></a>
 			<?php if ($picked['kind'] !== 'alert' && $picked['href'] !== ''): ?><a class="g-lnk g-decide-more" href="<?= gp_e($picked['href']) ?>"><?= gp_e(gp_t($picked['kind'] === 'ready' ? 'case_open_rules' : 'case_open_traffic')) ?></a><?php endif; ?>
 		</div>
 	</form>

@@ -36,8 +36,8 @@ $clf_gate = gp_clf_promotion($models);
 		<?= gp_clf_labels_html(isset($clf_labels) ? $clf_labels : null) ?></div>
 	<?php endif; ?>
 
-	<?php // 2026.12.20: gp-model-slots lets each column be narrower than its widest table (that table scrolls in its own box), so on a phone the
-	// two columns stay inside the screen instead of being cut off at its edge. ?>
+	<?php // 2026.12.28: the live model above the candidate, each at full width. gp-model-slots lets a card be narrower than its widest table
+	// (that table scrolls in its own box), so on a phone the cards stay inside the screen. ?>
 	<div class="gp-model-slots g-mslots">
 		<?php foreach (array('live' => gp_t('mdl_live'), 'candidate' => gp_t('mdl_candidate'))
 			as $slot => $slot_label):
@@ -47,6 +47,7 @@ $clf_gate = gp_clf_promotion($models);
 			<?php if ($m === null || empty($m['exists'])): ?>
 				<p class="gp-help"><?= gp_e(gp_t('mdl_absent')) ?></p>
 			<?php else: ?>
+				<div class="g-mfacts" data-model-facts>
 				<div class="gp-stat-row">
 					<span class="gp-stat-key"><?= gp_e(gp_t('mdl_loads')) ?></span>
 					<span class="gp-badge <?= !empty($m['loadable']) ? 'gp-badge-on' : 'gp-badge-bad' ?>">
@@ -73,6 +74,7 @@ $clf_gate = gp_clf_promotion($models);
 					<span class="gp-stat-val"><?= gp_num((float)($metrics['recall'] ?? 0), 3) ?></span>
 				</div>
 				<?php endif; ?>
+				</div>
 				<?php if ($kind === 'clf'): ?>
 					<?= gp_clf_eval_html($m, $slot_label) ?>
 					<?php if ($slot === 'candidate'): ?>

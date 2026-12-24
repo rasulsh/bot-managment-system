@@ -391,7 +391,7 @@ switch ($gp_route) {
 			'cron'     => $hin['cron'],
 			'cron_card' => gp_cron_card_needed($hjobs, $hin['cron']),
 			'cron_lines' => gp_cron_setup_lines($hjobs, $hin['cron']),
-			'protection' => gp_protection_mode($hcfg, $hrules['rules']),
+			'protection' => gp_protection_mode($hcfg, $hrules['rules'], $hlists, 'gp_temp_stops_active'),
 			'rsum'     => gp_rules_summary($hrules['rules']),
 			'isum'     => gp_iplists_summary($hlists),
 			'rules'    => $hrules['rules'],

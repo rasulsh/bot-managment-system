@@ -1,6 +1,6 @@
 # Phase 5 — admin panel
 
-The panel's words and menu changed in 2026.11.45; older names in this document map to the new ones as listed in [Panel words and the menu](#panel-words-and-the-menu-20261145).
+The panel's words changed in 2026.11.45 and again in 2026.12.28; older names map to the current ones in the [panel glossary](#panel-glossary-and-the-menu-20261228).
 
 Setup is also summarised in the [README](../README.md#26-installation-by-environment) (developers) and [panel tour](../README.md#14-first-login-and-a-tour-of-the-panel) (operators).
 
@@ -210,70 +210,105 @@ who steals the session.
 | Log deletion, audit deletion | Append-only by design. Rotation is `scripts/guard-logrotate.sh`. |
 | Arbitrary jobs | The queue accepts exactly ten named types — `verify`, `nightly`, `train`, `train_clf`, `replay_full`, `promote_ml`, `promote_clf`, `snapshot`, `geo_compile`, `iplist_compile` (`gp_job_types()` in `panel/jobs.php`, `HANDLERS` in `analyzer/worker.py`). Queued training always writes to `--candidate`, so a job fired from a browser can never make the guard more permissive while nobody is watching. |
 
-## Panel words and the menu (2026.11.45)
+## Panel glossary and the menu (2026.12.28)
 
-The panel uses plain words. Only **labels** changed: config keys, setting names, routes (`?r=...`), log fields, reason codes, CLI
-commands and API answers are exactly as before, and every settings field still shows its key in small grey monospace under the label and
-at the end of its `?` tooltip, so these docs, the logs and `ctl.py` still match.
+The panel uses the terms common in WAF and monitoring tools: **one term for one idea, everywhere**, in short sentences. Only **labels**
+changed: language keys, config keys, setting names, routes (`?r=...`), URL parameters, log fields, reason codes, JSON export keys, CLI
+commands, stored data and names you gave to rules and lists are as before, and every settings field still shows its key in small grey
+monospace under the label and at the end of its `?` tooltip, so these docs, the logs and `ctl.py` still match. The pages a site visitor
+sees (JS challenge, CAPTCHA, block page) are not part of this.
 
-| Older docs and logs say | The panel says | What it means |
-|---|---|---|
-| Monitor / Monitor only (shadow), `mode: monitor`, `sh=1` | **Test mode** | Records what it would do, stops nobody |
-| Enforce, `mode: enforce` | **Active** | Really stops matching visitors |
-| partly enforcing | **Partly active** | Some switches are Active, or the browser check reaches only part of the visitors |
-| Would act if enforced | **Would be stopped** | Caught in Test mode |
-| Challenge (`challenge`, `enforce.challenge`) | **Browser check** | The short JavaScript proof-of-work page a real browser passes |
-| CAPTCHA | CAPTCHA | Type the characters in the picture |
-| Emergency kill switch / Stop the guard (`killswitch`) | **Pause all protection** | Lets everyone through until resumed |
-| Identity (`?r=identity`) | **Look up a visitor** | Everything known about one address or device |
-| Temporary blocks & allows, Overrides (`?r=overrides`) | **Temporary decisions** | Block, check or allow one visitor for a while |
-| Exempt path prefixes / params (`exempt_paths`, `exempt_params`) | **Never-check list** (paths / query parameters) | Pages the guard never touches (payment, API) |
-| Replay (`?r=replay`, `replay.py`) | **What-if test** | Run past traffic through new settings |
-| Rollout readiness | **Ready to switch on?** | Which Test-mode rules and lists look safe to activate |
-| Holdout (`holdout_pct`, `hold=1`) | **Control group** | A few visitors never stopped, for comparison |
-| Observe tokens (`challenge.observe_tokens`, `tok=o`) | **Silent visitor ID** | Recognise a device without any check |
-| Challenge share (`challenge.pct`) | **Check only N % of visitors** | Switch the browser check on step by step |
-| Behaviour reputation (`signals.reputation`, `rep`) | **Past-behaviour score** | How this visitor acted before |
-| Anomaly level (`ml`) | **Unusual-behaviour score** | How different from normal visitors |
-| Classifier level (`clf`) | **Bot-model score** | Learned from your bot and human labels |
-| Operator ground truth (`analyzer/ground-truth.txt`) | **Your labels** | Visitors you marked as bot or human |
-| Feeds (`lists/feeds.json`) | **Auto-updated lists** | Address lists downloaded from a provider |
-| Degraded mode | **Quick pass (database busy)** | Let through unchecked while Redis was slow |
-| Audit trail (`?r=audit`) | **Change history** | Who changed what, and when |
+### Glossary
+
+| The panel says | It used to say | In config and logs | What it means |
+|---|---|---|---|
+| **Allowed** | Let in, reached the shop | `allow` | The request reached the site |
+| **Challenged** | Checked, asked to prove | `challenge` | It got a JS challenge or a CAPTCHA |
+| **Blocked** | Stopped | `403`, `429` | Refused. Rate-limited requests are in this result; the reason column says **Rate limit** |
+| **Blocked or challenged** | Stopped or checked | | Either of the two |
+| **Suspicious, allowed** | Suspected, let in | | It carried a bot signal and was still allowed |
+| **Verified bot** | Good bot, verified crawler | `allow_bot`, `botv=ok` | A crawler confirmed by reverse DNS |
+| **Fake bot** | Refuted crawler claim | `BOT_FAKE` | It claimed to be a crawler and is not |
+| **Active** / **Monitor** / **Off** | On / Test / Off | `mode: enforce` / `mode: monitor` | A rule or list that acts / only records / does nothing |
+| **Monitor mode**, **monitoring only** | Test mode, only testing | `sh=1` | Records what it would do, blocks nobody |
+| **Activate** | Switch on | | Change from monitor mode to Active |
+| **Log only** | Only record | action `log` | The request is left alone and the match is logged |
+| **JS challenge** | Browser check | `challenge`, `enforce.challenge` | The short JavaScript proof-of-work page |
+| **Score blocking**, **score block threshold** | Block (the switch), block score | `enforce.block`, `hard_block_score` | 403 for a high risk score only. Rules and blocklists do not need it |
+| **Risk score** | Risk score | `score` | How suspicious one request is |
+| **Reputation score** | Past-behaviour score | `rep` | How this visitor behaved before |
+| **Anomaly model / score** | Unusual-behaviour model / score | `ml` | How different from normal visitors |
+| **Bot classifier** | Bot model | `clf` | Learned from your bot and human labels |
+| **Honeypot** | Hidden trap link | | A hidden link only automation follows |
+| **Bypass list** | Never-check list | `exempt_paths`, `exempt_params` | Paths and query parameters the guard never touches |
+| **Allowlist** / **Blocklist** | Allow list / Block list | `lists/` | Named IP lists |
+| **User-Agent** | Browser name (the raw string) | `ua` | The **Browser** column keeps the parsed name |
+| **IP address**, **IP** | Address | `ip` | Page addresses are a **URL** or a **path** |
+| **Network (ASN)** | Network | `asn` | In forms and filters |
+| **Reason** | Why | | |
+| **Alert** / **Alerts**, **Open alerts**, **Resolved**, **Action** | Case / Cases, Needs your decision, Decided, What should happen? | | New rules made from an alert are named `Alert: ...`; older `Case: ...` rules keep their name |
+| **Snooze for 1 day / N days** | Later, Watch for one more day, Only watch, Hide for N days | | Hide an alert for a while |
+| **Allow for 24 hours** | Let them in for 24 hours | | |
+| **Temporary override** | Temporary decision | `overrides` | Block, allow, challenge or CAPTCHA one IP or device for a while |
+| **Possible false positive** | Real people may be blocked | | |
+| **Suspected scraper** | Looks like a scraper | | |
+| **CAPTCHA not solved by anyone** | Nobody solves the CAPTCHA | | |
+| **Ready to activate** | Ready to switch on | | A monitored rule with enough evidence |
+| **Monitored rule: not enough data** | Test rule: not known yet | | |
+| **Signs of automation**, **Signs of real users**, **Signals** | Speaks for a bot, Speaks for people, What speaks for what | | |
+| **Site** | Shop | | "Store" stays for the basket, checkout and product pages |
+| **Simulation** | What-if test | `replay` | Run past traffic through new settings |
+| **Audit log** | Change history | `audit` | Who changed what, and when |
+| **Models** | Learning | | The menu group |
+| **Overview** | Dashboard | `dashboard` | |
+| **Fail-open** | Quick pass, degraded mode | | Allowed unchecked because Redis was unavailable |
+| **Control group** | Holdout | `holdout_pct`, `hold=1` | A few visitors never blocked, for comparison |
+| **Passive device ID** | Silent visitor ID | `challenge.observe_tokens`, `tok=o` | Recognise a device without any challenge |
+| **Challenge share** | Check only N % of visitors | `challenge.pct` | Switch the JS challenge on step by step |
+| **Response logging** | Outcome capture | | Log the response status |
+| **Solve rate** | Challenge success | | Solved ÷ served |
+| **Page views** | Page visits | | |
+| **Bot IP ranges** | Crawler ranges | | Published ranges of the known crawlers |
+| **Feeds** | Auto-updated lists, automatic feeds | `lists/feeds.json` | IP lists downloaded from a provider |
+| **Your labels** | Operator ground truth | `analyzer/ground-truth.txt` | Visitors you marked as bot or human |
+
+`scripts/panel-selftest.php` (section *retired terms*) fails when one of the old words comes back in a visible panel text: the values of
+`panel/lang.php`, the visible text of the views, the text in inline scripts and the text the PHP files build. Its exception list is in the
+test and short, each entry with the reason: letter case in "Case-sensitive" and similar; `Auto-updated: ` (the note of a list a feed
+manages, stored data); "Google common crawlers" (the publisher's own name of the feed); the note a rule made from an alert or an older
+case carries; and the words "test rules" where they name an option.
+
+### The protection status
+
+The Overview, the header pill, the demo view and the export take the status from the same function (`gp_protection_state()`):
+
+* **Protection is active**: the JS challenge is on for 100 % of visitors, rate limiting is on, and high risk scores are handled, by score
+  blocking **or** by an enforced score CAPTCHA (`captcha.score_mode: enforce`, `captcha.score` above 0 and not above `hard_block_score`,
+  and PHP GD able to draw the image). In the CAPTCHA case the note says "High risk scores get a CAPTCHA; score blocking is off."
+* **Protection is partially active**: anything else that still acts. The note names exactly what is missing.
+* **Monitor mode, nothing is blocked**, **Protection is paused** and the placeholder-secret state are as before.
+
+Rules and blocklists act without the **Score blocking** switch.
 
 Background jobs keep their cron names (`analyzer-cron.sh <name>`); the panel shows a plain name with the cron name next to it in grey:
-`verify` Crawler check, `worker` Panel task runner, `snapshot` Dashboard refresh, `nightly` Nightly learning, `logrotate` Log compression,
-`train` Weekly model training, `train-clf` Weekly bot-model training, `geo` GeoIP update, `feeds` List updates, `report` Weekly report.
+`verify` Bot verification, `worker` Panel job runner, `snapshot` Overview refresh, `nightly` Nightly analysis, `logrotate` Log compression,
+`train` Weekly model training, `train-clf` Weekly bot classifier training, `geo` GeoIP update, `feeds` List updates, `report` Weekly report.
 
-**The menu** has seven groups since 2026.11.50 (Round 8 P1, decision D6: regrouped once, fixed after that); the phone's *More*
-sheet shows the same groups. Each entry is the page it always was, and every route is unchanged:
+**The menu** (since 2026.12.22; labels of 2026.12.28). The phone's *More* sheet shows the same entries; every route is unchanged:
 
-| Group | Entries (route) |
+| Group | Entry: its pages (route) |
 |---|---|
-| Overview | Dashboard (`dashboard`) |
-| Traffic | Live traffic (`live`) · Request log (`logs`) · Look up a visitor (`identity`) |
-| Protection | Rules (`rules`) · IP lists (`iplists`) · Temporary decisions (`overrides`) · Never-check list (`settings#set-paths`, the Settings tab with the exemptions) · GeoIP (`geo`) |
-| Learning | Bot-detection models (`models`) · What-if test (`replay`) · Your labels (`labels`) |
-| Settings | Settings (`settings`) · Config file (`config_file`, admin, indented under Settings) |
-| System | Health and jobs (`jobs`) · Updates (`update`) · Change history (`audit`) · Export (`export`, administrators only; 2026.12.16, see [Export](#export-20261216)) |
-| People | Users (`users`) · My account (`account`) |
+| Protect | **Overview** (`dashboard`) · **Alerts** (`dashboard&view=cases`) · **Traffic**: Requests (`logs`), Live traffic (`live`), Look up a visitor (`identity`) · **Rules** (`rules`) · **IP lists** (`iplists`) · **Temporary overrides** (`overrides`) |
+| Manage | **Models**: Bot-detection models (`models`), Simulation (`replay`), Your labels (`labels`) · **Health and jobs**: (`jobs`), GeoIP (`geo`), Updates (`update`), Audit log (`audit`), Export (`export`, administrators only) · **Settings**: Settings (`settings`), Config file (`config_file`, administrators), Bypass list (`settings#set-paths`) · **Users**: Users (`users`), My account (`account`) |
 
-Every entry has its own icon. On Settings the highlight follows the tab: on `#set-paths` the *Never-check list* entry is the
+Every entry has its own icon. On Settings the highlight follows the section: on `#set-paths` the *Bypass list* entry is the
 current one. An address that is not a page (`?r=no-such-page`) answers HTTP 404 with a *Page not found* page inside the layout
-and a button back to the Dashboard; a page the role may not open still answers 403. The first Tab stop on every page is
+and a button back to the Overview; a page the role may not open still answers 403. The first Tab stop on every page is
 *Skip to content*, which moves focus to the page body (`main#main`).
-
-**Your labels** (`?r=labels`, new in 2026.11.45) lists every address and device in `analyzer/ground-truth.txt` (newest first, with the date
-and user the panel wrote next to it) and the label counts of the last nightly run. The Monitoring operator reads it; the administrator also
-gets a *Remove label* button per row (the same audit-logged write as on the Look up a visitor page). Labels are still added from a visitor's
-page and from the request details in the Request log and Live traffic. Permission map: `labels` GET operator, POST admin.
-
-**Design tokens.** Every colour is a CSS variable in `panel/assets/panel.src.css`, one set for light and one for dark; the values and the
-rules for using them are in [design-system.md](design-system.md#tokens).
 
 ## What the panel does
 
-- **Dashboard** — kill-switch state, every toggle, Redis reachability, and the
+- **Overview** — kill-switch state, every toggle, Redis reachability, and the
   last successful `run_verify` / `run_nightly` / `snapshot` / `worker` times with
   a stale warning. KPI cards, inline-SVG charts generated in PHP, and the
   kill-switch control itself behind a confirm step.
@@ -288,7 +323,7 @@ rules for using them are in [design-system.md](design-system.md#tokens).
   search on the time stamps, replayed forward, "End of the window reached"). Outcome lines (`o` = 1) that arrive in a later poll are merged into
   the rows already shown. **Filters:** every Logs filter with include / exclude (action, reason, method, IP or CIDR, device, path, User-Agent,
   country, ASN, IP list membership, response status, ...) through the same code as the Logs page (the status filter sees only outcomes that
-  arrived in the same poll), plus the quick toggles *blocked, challenged, CAPTCHA, rate limited, would-act (a monitored rule or block list, the rate limit or the score block would have acted; the built-in check page alone does not count), allowed, verified
+  arrived in the same poll), plus the quick toggles *blocked, challenged, CAPTCHA, rate limited, would-act (a monitored rule or blocklist, the rate limit or the score block would have acted; the built-in check page alone does not count), allowed, verified
   crawlers* (OR among themselves, AND with the filters). A **watched** address or device (kept in this browser only) always passes the filters
   and is marked. Refresh 2 / 5 / 10 / 30 s or paused; the polling also stops while the pointer is over the table and while the tab is hidden.
   Rows kept on screen: 200 / 500 / 1000. **Display:** rows coloured by outcome (allowed, challenged, CAPTCHA, blocked, rate limited,
@@ -308,18 +343,18 @@ rules for using them are in [design-system.md](design-system.md#tokens).
   the `ctl.py show` output that answers "why was this customer blocked?".
 - **Temporary blocks & allows** (route `overrides`) — the `ctl.py allow` / `deny` / `challenge` / `captcha` five-second fix
   for ONE address or ONE device, with a time limit that ends by itself (ceiling 30 days). **Every override acts immediately, also in monitor mode** (the page says so) and for a client in the holdout: deny, challenge and CAPTCHA need no enforce switch, like a rule in enforce mode; only the kill switch (and `guard.off`) stops them. Reasons `OVR_DENY`, `OVR_CHALLENGE`, `OVR_CAPTCHA`, never `SH_`. Precedence: allow > deny >
-  CAPTCHA > challenge; a device key and an address key count the same; a verified crawler keeps its pass; an enforced allow list is
+  CAPTCHA > challenge; a device key and an address key count the same; a verified crawler keeps its pass; an enforced allowlist is
   checked first. The form has the presets 5 min, 15 min, 30 min, 1 h, 6 h, 24 h, 7 d, 30 d and a custom number of minutes (1 to 43200);
   every entry shows the time left and the absolute expiry (UTC) and can be **extended, shortened** (*Set time left*) or removed. For an
   address in `100.64.0.0/10` or in a known mobile network (ASN from the compiled GeoIP ASN database when there is one: MCI, Irancell,
   Rightel and a few large carriers; a hint, not a complete list) the page and the result message warn that many users share the address.
-  **Quick actions** (*Block 15 min*, *Browser check 1 h*, *CAPTCHA 1 h*, *Allow 1 h*, *Custom...*) are in the details of every log row and
+  **Quick actions** (*Block 15 min*, *JS challenge 1 h*, *CAPTCHA 1 h*, *Allow 1 h*, *Custom...*) are in the details of every log row and
   on the Identity page, for the address and for the device (admin only; the POST is the admin-only Overrides route, CSRF-checked and
   audited with `via: quick`); they return to the page they were pressed on. Since 2026.12.13 the decision buttons (the form and the
-  quick actions) take the colours of the dashboard legend: *Block* red, *Allow* green, *Browser check*, *CAPTCHA* and *Custom...*
+  quick actions) take the colours of the Overview legend: *Block* red, *Allow* green, *JS challenge*, *CAPTCHA* and *Custom...*
   neutral; *Remove* stays red. A decision's row is one line of controls (*Look up a visitor*, the duration and the minutes, *Set time
   left* with its help, *Remove*) that wraps whole controls on a narrow screen, and the list's *Type* filter is one select (*Any*,
-  *Allow*, *Block*, *Browser check*, *CAPTCHA*). Audit events: `override_allow`, `override_deny`,
+  *Allow*, *Block*, *JS challenge*, *CAPTCHA*). Audit events: `override_allow`, `override_deny`,
   `override_challenge`, `override_captcha`, `override_retime`, `override_clear`.
 - **Replay** — `replay.py` against real history before a threshold change, run
   natively in PHP through the guard's own `gv_effective_score()` and
@@ -351,12 +386,12 @@ rules for using them are in [design-system.md](design-system.md#tokens).
   server answers a body over ITS limit with its own 413 page that PHP never sees: on LiteSpeed raise **Max Request Body Size**, on Apache
   `LimitRequestBody`, on nginx `client_max_body_size`; PHP's `upload_max_filesize` / `post_max_size` still apply; a bigger file: copy it
   to `geo/` over SFTP). Country + ASN are enough for every rule: the City database (60-70 MB) is not needed. After an upload the page
-  says "press Compile now" and a banner shows while any source file is "not compiled yet" (the same warning is on the dashboard).
+  says "press Compile now" and a banner shows while any source file is "not compiled yet" (the same warning is on the Overview).
   **Compile now** (queues the `geo_compile` job; the worker cron runs it), the last compile result with
   its errors and the **ignored geoip.dat tags**, one-click **rollback** to the previous compiled file, delete of
   a source file, and a **lookup tester** (address -> country / ASN, and which rule would act on that client, with
   optional UA, path and "verified crawler"). Everything is audited (`geo_upload`, `geo_delete`, `geo_rollback`,
-  the job). Warnings (also on the dashboard): a database older than 45 days, a rule that needs a database that is
+  the job). Warnings (also on the Overview): a database older than 45 days, a rule that needs a database that is
   not installed, a damaged compiled file. Rules gain **Country** and **ASN** conditions (include / exclude);
   the form says that an unknown country never matches. Extra rule warnings: block / challenge by country
   without `skip_verified_bots` (Googlebot and Bingbot crawl from US addresses), "not IR -> block" (blocks
@@ -366,8 +401,8 @@ rules for using them are in [design-system.md](design-system.md#tokens).
   it says so and resolves the logged addresses in the current database, or says it cannot evaluate when there is
   no database - it never shows a bare zero. The Logs page filters by country (`cc`) and ASN (`asn`) and the CSV
   export has both columns.
-- **IP feeds** (IP lists -> **Feeds** tab) — provider ranges (Google crawlers, UptimeRobot, ArvanCloud, Cloudflare presets) fetched from an HTTPS URL into a managed allow list or into the trusted CDN ranges; see [IP feeds](#ip-feeds) below.
-- **IP lists** — named allow / block lists of addresses and CIDRs, kept as files and compiled into one range file per type
+- **IP feeds** (IP lists -> **Feeds** tab) — provider ranges (Google crawlers, UptimeRobot, ArvanCloud, Cloudflare presets) fetched from an HTTPS URL into a managed allowlist or into the trusted CDN ranges; see [IP feeds](#ip-feeds) below.
+- **IP lists** — named allow / blocklists of addresses and CIDRs, kept as files and compiled into one range file per type
   that the guard searches without Redis (see [02-ARCHITECTURE.md](02-ARCHITECTURE.md#ip-allow--block-lists)). The single-address
   overrides on the Temporary blocks & allows page stay as they are. An entry may carry `# expires=2026-11-30` (end of that day, UTC) or `# expires=2026-11-30T14:30`: the compile (panel and `iplist.py`) ignores an expired entry and removes its line, the Entries tab shows the expiry, and the `worker` job (every minute) recompiles as soon as the earliest expiry stored in `lists/lists-status.json` (`next_expiry`) has passed, so an expired entry stops matching within about a minute (one small file read per run when nothing is pending); the nightly job is the safety net. Tabs: **Lists** (table with type, mode, enabled, entry and address counts,
   hits 24 h / 7 d and last hit from the snapshot; filters name / type / mode / status, each include or exclude, as chips; enable /
@@ -388,7 +423,7 @@ rules for using them are in [design-system.md](design-system.md#tokens).
   the Compile tab and the Entries tab show what was dropped (per reason, with samples) and the lines that are not an address. Overlapping
   ranges are merged and the addresses counted. Every change is
   audited (`iplist`, before / after) and compiles at once (or queues the job).
-  Warnings on the page: an address in both an allow and a block list (the allow list wins; the overlapping ranges are listed),
+  Warnings on the page: an address in both an allow and a blocklist (the allowlist wins; the overlapping ranges are listed),
   an allow entry wider than /16 (/32 for IPv6), an allow entry in the carrier-grade NAT range `100.64.0.0/10` or inside a mobile
   operator AS, a block entry that covers a verified crawler seen in the recent logs, and a list changed but not yet compiled.
 - **CAPTCHA** (Settings tab and a rule action) — Settings -> **CAPTCHA**: the GD status ("CAPTCHA unavailable (GD not installed)" when it is missing),
@@ -397,8 +432,8 @@ rules for using them are in [design-system.md](design-system.md#tokens).
   The CAPTCHA page texts are in the Strings tab. Rules get the action **Image CAPTCHA**; the form warns when GD is missing, and the **impact preview** shows
   how many of the matching requests would get a CAPTCHA (HTML, gated, no CAPTCHA-level token, not exempt, not allowed, not a verified crawler). Sample images:
   ![level 1](img/captcha-level-1.png) ![level 3](img/captcha-level-3.png) ![level 5](img/captcha-level-5.png).
-- **Overrides and Identity** — a deny override for an address (or a device seen on an address) inside an *enforced* IP allow list has no
-  effect, because the allow list is checked first: the page shows a warning with a link to the list, and so does the flash right after the deny
+- **Overrides and Identity** — a deny override for an address (or a device seen on an address) inside an *enforced* IP allowlist has no
+  effect, because the allowlist is checked first: the page shows a warning with a link to the list, and so does the flash right after the deny
   is created.
 - **Audit** — the append-only trail, searchable (filters: event, user, text; each include or exclude).
 - **Jobs** also has a **File permissions** card: group- or world-writable files and directories, cron scripts without the execute bit and secret files readable by everybody, each with the exact commands (cached one hour, **Scan again**, recomputed after an update). The same findings are dashboard alerts.
@@ -408,21 +443,21 @@ rules for using them are in [design-system.md](design-system.md#tokens).
 ## IP feeds
 
 IP lists -> **Feeds** (admin only). A feed has a name, an HTTPS URL, a format (auto-detect, plain text, Google JSON, any JSON), a **destination**, a mode (for an
-allow list), a schedule (manual, daily, weekly), enabled, a note and, for an allow list, "accept entries wider than /16 (this feed only)". Every field has a `?` tooltip.
-The four presets fill the form with the recommended destination: Google common crawlers and UptimeRobot -> allow list; ArvanCloud and Cloudflare -> trusted CDN ranges.
+allowlist), a schedule (manual, daily, weekly), enabled, a note and, for an allowlist, "accept entries wider than /16 (this feed only)". Every field has a `?` tooltip.
+The four presets fill the form with the recommended destination: Google common crawlers and UptimeRobot -> allowlist; ArvanCloud and Cloudflare -> trusted CDN ranges.
 Every preset URL (these four and the six crawler range lists) is in one list, `GP_FEED_PRESET_URLS` in `panel/feeds.php`, https only, checked against each
 operator's documentation when it changes (2026.12.14: Google's crawler list moved to `/static/crawling/ipranges/`, UptimeRobot's to `cdn.uptimerobot.com`).
 A preset only fills the form of a new feed: a feed added before keeps the URL it was saved with; edit its URL when the operator moves the list.
 
-**Warning, shown on the tab and next to a CDN feed that points at an allow list: CDN ranges do not belong in an allow list.** If the site is behind that CDN every visitor arrives
-from those addresses, so an allow list would allow the whole site; even if it is not, anyone can send requests from those networks (Cloudflare Workers, WARP) and bypass the guard.
+**Warning, shown on the tab and next to a CDN feed that points at an allowlist: CDN ranges do not belong in an allowlist.** If the site is behind that CDN every visitor arrives
+from those addresses, so an allowlist would allow the whole site; even if it is not, anyone can send requests from those networks (Cloudflare Workers, WARP) and bypass the guard.
 For a CDN the site sits behind use *Trusted CDN ranges* (it only decides whose `X-Forwarded-For` is believed); for a CDN the site does not use, usually add no feed.
 
 The table shows per feed: destination (and the managed list `feed-<id>`), schedule, last run and last good run, the result (added / removed / unchanged, entries, IPv6 dropped,
 invalid lines, HTTP status, bytes, duration, format), the error and the number of failures in a row, a **held** update (with *Apply the held update* / *Discard it*) and entries
 **held by the cap** (with samples and *Accept them for this feed*). *Update now* fetches in the request (up to about 25 s). Results appear in the row's own section.
-A failed fetch keeps the last good entries; the dashboard warns after 2 failures in a row, and while an update is held. The destination cannot be changed after creation.
-The managed allow list is shown in the Lists tab with its own name and cannot be edited there. The Settings -> Network group shows `cdn_ranges_feed` (filled by feeds; the next update replaces a hand edit).
+A failed fetch keeps the last good entries; the Overview warns after 2 failures in a row, and while an update is held. The destination cannot be changed after creation.
+The managed allowlist is shown in the Lists tab with its own name and cannot be edited there. The Settings -> Network group shows `cdn_ranges_feed` (filled by feeds; the next update replaces a hand edit).
 
 Crontab: `27 3 * * * bash <install-dir>/scripts/analyzer-cron.sh feeds` (PHP only). Without it only **Update now** fetches. See README Part 2, *IP range feeds*, for the fetch rules (SSRF guard, redirects, size cap), parsing and the hold / cap semantics.
 
@@ -430,7 +465,7 @@ Crontab: `27 3 * * * bash <install-dir>/scripts/analyzer-cron.sh feeds` (PHP onl
 
 The layout (12-column grid, spans per card at each breakpoint), the charts, the colours, the `dash` snapshot keys and the empty states are specified in [15-DASHBOARD.md](15-DASHBOARD.md). Since 2026.11.46 the page starts with a plain-language summary, four cards, the people-and-bots chart, the biggest bots, the networks and *Needs your attention* ([15.0](15-DASHBOARD.md#150-the-page-top-to-bottom-20261146)); the cards described below are under the collapsed **Details** section. The ordering below still holds: alerts are live, the reports come from the snapshot.
 
-The dashboard is ordered by importance. Anything that decides an alert is read **live** (a file stat or a small read, one
+The Overview is ordered by importance. Anything that decides an alert is read **live** (a file stat or a small read, one
 cheap Redis command), never from the snapshot, because the snapshot job is one of the things that can die.
 
 1. **Needs attention** (only when something is wrong; critical red, warning amber, each with an Open link): web exposure;
@@ -441,7 +476,7 @@ cheap Redis command), never from the snapshot, because the snapshot job is one o
    **PR 2:** a GeoIP database missing or corrupt while a geo rule is enabled (critical), older than 45 days (warning);
    **PR 6:** a CAPTCHA rule, escalation or the CAPTCHA device budget is enabled but GD is not installed (warning, opens Settings);
    **PR 5:** a compiled IP list file missing or corrupt while its list is enabled (critical), the last IP list compile failed or its
-   worker job failed (critical), entries dropped by the safety caps (warning; **critical** when an allow list lost an entry wider than /8),
+   worker job failed (critical), entries dropped by the safety caps (warning; **critical** when an allowlist lost an entry wider than /8),
    lists changed more than 10 minutes ago and still not compiled (warning);
    `secret` or `holdout_salt` still the placeholder; Redis not on `maxmemory-policy noeviction` (read with `CONFIG GET`, unknown
    when forbidden); crontab entries missing (critical), disabled, pointing at another install, running too rarely, or
@@ -460,22 +495,22 @@ editor (`crontab -e`).
 
 **The web server's PHP (Jobs page, card *The web server's PHP*).** PHP version, `opcache.enable`, `opcache.validate_timestamps`, `opcache.revalidate_freq`, GD, ZipArchive and zlib,
 read **inside the panel request**, so they describe the PHP that serves the site (`php -i` over SSH shows the command-line PHP, which can differ). With
-`opcache.validate_timestamps = 0` the dashboard raises a warning: PHP keeps the old code after an update and after a change of rules, lists or settings
+`opcache.validate_timestamps = 0` the Overview raises a warning: PHP keeps the old code after an update and after a change of rules, lists or settings
 until OPcache is reset or PHP restarts (the updater and the panel do call `opcache_invalidate`, which only reaches the pool that serves the panel).
 
-**Classifier labels.** The Models page (classifier card) and the dashboard details show how far the supervised classifier is from having enough labels: `0 / 50 positives`, the count per source (honeypot hits, refuted
+**Classifier labels.** The Models page (classifier card) and the Overview details show how far the supervised classifier is from having enough labels: `0 / 50 positives`, the count per source (honeypot hits, refuted
 crawler claims, operator ground truth), the number of human-labelled sessions and a link to *Classifier labels: how each source is set up* in `docs/08-ANALYZER-PHASES.md`. Every nightly run records it.
 A classifier skipped for lack of labels is an **informational note** on the job (Jobs page, shown as *Notes*), not a "did nothing useful" warning, as long as the rest of nightly scored devices and wrote reputations;
 a run that did nothing else keeps the warning. **File permissions** scans every file of the install except `.venv`, `.git` and `logs/` (analyzer data files and dotfiles included), always the same set; a directory
 the PHP user cannot read, or a tree too large to finish, makes the scan **incomplete** (own alert) instead of claiming "No permission problems found".
 
 **Skipped by lock.** A job whose only firings so far were skipped because the write lock was busy has the state **skipped by lock** (not "never ran, check the crontab"):
-the dashboard alert says the crontab is fine, names the job that held `analyzer/.write.lock` when known, and a job that is late because its last firing was skipped says so too.
-The crontab check accepts entries prefixed with `sleep N;` / `sleep N &&` and the `PATH=`, `SHELL=` and `MAILTO=` lines. The dashboard *Cron setup* card shows only when a required job
+the Overview alert says the crontab is fine, names the job that held `analyzer/.write.lock` when known, and a job that is late because its last firing was skipped says so too.
+The crontab check accepts entries prefixed with `sleep N;` / `sleep N &&` and the `PATH=`, `SHELL=` and `MAILTO=` lines. The Overview *Cron setup* card shows only when a required job
 never ran; with nothing to add it gives the reason instead of an empty box. *File permissions* shows the real age of the scan ("not scanned yet" without one).
 
 **Jobs page.** The crontab check runs `scripts/cron-check.sh` through `proc_open` (argv array, stderr to `/dev/null`, 3 s read limit,
-SIGTERM then SIGKILL after 1 s for a child that hangs); the result is cached in `analyzer/.cron-check-live.json` for 5 minutes, so the dashboard
+SIGTERM then SIGKILL after 1 s for a child that hangs); the result is cached in `analyzer/.cron-check-live.json` for 5 minutes, so the Overview
 and the Jobs page never start a process per view, and **Check again** (CSRF, audit-logged, once per 30 s for everyone) refreshes it. If the live check cannot run,
 the copy the cron wrapper writes is shown. A table per job (state, last success, last failure, next expected run, first line of the last error; the
 expected interval is editable in Settings -> Analyzer), the crontab check, the queue (length and age of the oldest job) and the
@@ -502,7 +537,7 @@ one place, with an argv array, to run `scripts/cron-check.sh`.
   a button inside the value box; the operator and the box share one height. panel-selftest fails if a field has no text.
 * **Row menus (2026.12.20).** A table row with more than three actions shows one action as a button and the rest in a "…" menu
   (`gp_row_menu()` in `panel/ui.php`). Today that is the **Lists** table of *IP lists*: *Entries* stays in the row; *Edit* (*View* for a
-  read-only role), *Export*, *Switch off* / *Switch on*, *To Active* / *To test mode* and *Delete* are in the menu, in three groups, with
+  read-only role), *Export*, *Switch off* / *Switch on*, *To Active* / *To monitor mode* and *Delete* are in the menu, in three groups, with
   *Delete* last and red. Each entry is the same link or POST form as before (same fields, CSRF token, route and the Delete confirmation),
   so the server sees no difference. The menu is a `<details class="dropdown" data-gp-dropdown>` like the header menus: it opens without
   JavaScript, and the layout script closes it on Esc (focus back to the "…" button), on a click elsewhere and when another opens. With
@@ -510,7 +545,7 @@ one place, with an argv array, to run `scripts/cron-check.sh`.
   clips it: below the button, or above it when there is no room, inside the screen; it closes when its row scrolls out of the table's
   box or under the header. Keys: Enter or Space opens, ArrowDown / ArrowUp move (and open from the button), Home / End, Tab out closes.
   The button is named "More actions: <list>" for a screen reader; below 1024 px it and its entries are 40 px tall. No other table has
-  more than three row buttons: *Auto-updated lists* has three (*Update now*, *Edit*, *Delete*), the rest one or two.
+  more than three row buttons: *Feeds* has three (*Update now*, *Edit*, *Delete*), the rest one or two.
 * **Include / exclude filters.** Every list with filters (Logs, Rules, Overrides, Identity, Audit, GeoIP sources)
   has an operator next to each field: choice fields (action, token, status, reason, country, ASN, ...) are
   **is / is not** and take several values separated by commas (OR inside a field); text fields (path, User-Agent,
@@ -520,7 +555,7 @@ one place, with an argv array, to run `scripts/cron-check.sh`.
   CSV export and *Share link* keep the operators. Active filters show as removable chips above the table, an
   exclude one marked "is not" / "does not contain". An exclude filter can scan more lines before it finds rows; the
   existing "scan limit reached" notice appears when a cap is hit.
-* **Query-string filters (2026.11.47).** Live traffic and the Request log have *Query string* (`qs`, with `qs_op` = `is` / `not` / `re`;
+* **Query-string filters (2026.11.47).** Live traffic and Requests have *Query string* (`qs`, with `qs_op` = `is` / `not` / `re`;
   absent = contains) matched on the raw logged query (the `q` field: not decoded, at most 100 characters, redacted values hidden; `is (none)` =
   no query), and *Query parameter*: a name (`qpn`, exact) plus contains / is / does not contain on its decoded value (`qp`, `qp_op` = `is` /
   `not`). A name alone finds requests that have the parameter; "does not contain" also lists requests without it. Example: `route` contains
@@ -530,9 +565,9 @@ one place, with an argv array, to run `scripts/cron-check.sh`.
 * **Clean filter URLs (2026.11.47).** Every GET form of the panel leaves empty fields out of the address, and sends an operator (`<key>_op`) only
   when its value field is set and the operator is not the default (a small script in the layout disables those fields for the moment of the
   submit). Without JavaScript the empty fields are sent and the server ignores them, as before, so old links with empty parameters keep working.
-* **log_skip_ips notice (2026.11.47).** With `log_skip_ips` set, Live traffic and the Request log say "Requests from N networks in log_skip_ips
+* **log_skip_ips notice (2026.11.47).** With `log_skip_ips` set, Live traffic and Requests say "Requests from N networks in log_skip_ips
   are never logged (Settings > Log storage)". When the *IP address* filter (is) falls inside one of its entries, the page says so instead of an
-  empty table. The Request log's *Network (ASN)* filter looks up the address of a row that has no `asn` (a request a block list stopped is written
+  empty table. The *Network (ASN)* filter of Requests looks up the address of a row that has no `asn` (a request a blocklist stopped is written
   before the GeoIP lookup), so those rows are found under their network too.
 * **Pick lists.** A choice field has the plain text box (comma list, any value can be typed) and, with JavaScript, a *Pick values* button that opens a
   checkbox list of the usual values (and `(none)` where the field offers it). Ticking a box writes the value into the text box; typing updates the
@@ -541,11 +576,11 @@ one place, with an argv array, to run `scripts/cron-check.sh`.
 * **Logs filters added.** *Method* (`GET`, `POST`, `HEAD`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, or any typed value; always present, so "is not POST"
   includes every other row). *IP list at request time* (`ipl`: `allow`, `block`, `(none)` = on no list) and *IP list name* (`ipln`): read from the row's
   reason codes `IPL_ALLOW:<id>` / `IPL_BLOCK:<id>` (a monitor list logs `SH_IPL_*` and counts too), so they describe the request **when it was made**, not
-  today's list contents. A row in an allow and a block list matches both kinds. Several values are OR-ed; "is not" excludes rows that match any of them and
+  today's list contents. A row in an allow and a blocklist matches both kinds. Several values are OR-ed; "is not" excludes rows that match any of them and
   keeps unlisted rows. All three keep their operator through paging, the CSV export and *Share link*, and show as chips.
 * **IP list colours.** *Allow* is blue and *Block* is red wherever a list type shows: the new-list buttons and the Save button of the editor
-  (`gp-btn-info` / `gp-btn-danger`), the type badge in the lists table, the compile table, the lookup tester, the dashboard summary, and the
-  `IPL_ALLOW` / `IPL_BLOCK` (and `SH_`) reason badges on Logs, Identity and the dashboard top reasons. The word is always printed too, never colour alone;
+  (`gp-btn-info` / `gp-btn-danger`), the type badge in the lists table, the compile table, the lookup tester, the Overview summary, and the
+  `IPL_ALLOW` / `IPL_BLOCK` (and `SH_`) reason badges on Requests, Look up a visitor and the Overview top reasons. The word is always printed too, never colour alone;
   panel-selftest computes the contrast of every pair from the tokens (at least 4.5:1, light and dark).
 * **Messages in context.** The result of an action is shown **in the section where the button is**, not at the top of the page. Every POST action maps to a
   section id (`gp_post_section()` in `panel/ui.php`); the view draws the result with `gp_msg('<section>')` (`role="status"` for ok / warning, `role="alert"`
@@ -580,7 +615,7 @@ Pages: **Users** (administrators only, `?r=users`) and **My account** (every rol
 |---|---|---|
 | **Administrator** (`admin`) | everything | everything, including **Users** and **Update** |
 | **Monitoring operator** (`operator`) | every report and page an administrator sees, except secrets, the raw **Config file** page, **Update** and **Users** | **nothing** in the protection: no form of any kind, except signing out, changing **their own** password and **their own** saved filters (2026.11.53) |
-| **Demo** (`demo`) | only high-level numbers: the dashboard's request counts and trends, the protection state and counts of rules, lists and jobs. Never an address, device, User-Agent, path, rule pattern, list entry, log row, error text, file path, setting or another user's name | nothing except signing out |
+| **Demo** (`demo`) | only high-level numbers: the Overview's request counts and trends, the protection state and counts of rules, lists and jobs. Never an address, device, User-Agent, path, rule pattern, list entry, log row, error text, file path, setting or another user's name | nothing except signing out |
 
 **Users page.** List (username, role, enabled, created and by whom, last sign-in and address) with include / exclude filters (role, enabled, username contains) and a
 tooltip on every field. Per row: set role, disable / enable, reset password, delete (browser confirmation). *Create a user*: username (`[a-z0-9._-]{3,32}`, lowercased,
@@ -588,7 +623,7 @@ unique case-insensitively), role, first password (at least 12 characters, not th
 administrator cannot be disabled, demoted or deleted; disabling, a role change and a password reset end the user's sessions at once (`session_version`); a disabled user
 gets the generic login failure. Every action is audited (`user_*`: actor, target, before / after, never a hash).
 
-**Clear a login lockout** (card on the Users page, admin only; the card first shows the panel-wide counter, whether it is locked and the minutes left, and how many user names and addresses are at their limit; the dashboard shows a warning while the panel-wide limit is reached): a username, an address, or *everything* (all per-username, per-address and panel-wide counters).
+**Clear a login lockout** (card on the Users page, admin only; the card first shows the panel-wide counter, whether it is locked and the minutes left, and how many user names and addresses are at their limit; the Overview shows a warning while the panel-wide limit is reached): a username, an address, or *everything* (all per-username, per-address and panel-wide counters).
 The result is audited (`login_unlock`: actor, what was cleared). The same from the shell when nobody can sign in: `php panel/setpass.php --unlock-user NAME |
 --unlock-ip ADDRESS | --unlock-all`. A browser that already signed in as that user once is also covered by the known-device cookie (see the security table).
 
@@ -698,7 +733,7 @@ request and runs one synthetic request in dry-run mode (no log row). Failure, in
 update back automatically; the result page says so. The check does not depend on one web path: if the browser never gets there (a web server rule blocks
 `recover.php`, the tab is closed), the Update page shows a red banner with **Run the check now**, which runs the same code inside the signed-in panel request, and
 `php <install-dir>/updates/verify.php <stamp>` does it from the shell. An update that waits for its check for more than 2 minutes raises a **critical alert** on the
-Update page and the dashboard that says the guard is OFF (while `guard.off` exists) and shows that command.
+Update page and the Overview that says the guard is OFF (while `guard.off` exists) and shows that command.
 
 **Recovery when the panel is broken.** After a good check the result page shows a **recovery token once**: valid 24 hours, single use,
 stored only as a hash in `updates/recovery.json`. Web: `<panel-address>/recover.php?token=<token>` (an empty 404 without a valid token).
@@ -708,7 +743,7 @@ Both use the same script, `updates/rollback.php`, written from the old code befo
 **File modes.** The updater never relies on the modes in the ZIP: directories it creates are 0755, files 0644, `scripts/*.sh` 0755, nothing is group- or world-writable (the manifest counts the corrections). Files that did not change are corrected as well; the code directories lose group / world write; `logs/`, `lists/`, `geo/` and `updates/` keep their mode. Protected files are never touched. The result page runs the permission check (below).
 
 **After the update.** When `analyzer/requirements.txt` changed the result page offers a button; only when an administrator presses it (POST, CSRF, audited as `update_pip_queue`) the panel queues the worker job `pip_sync`
-(`<python> -m pip install -r analyzer/requirements.txt`, 10 minute limit, output in the job log; a failure raises a dashboard warning).
+(`<python> -m pip install -r analyzer/requirements.txt`, 10 minute limit, output in the job log; a failure raises an Overview warning).
 The page prints the exact SSH command as well. The crontab check runs and any missing line is listed.
 
 **Web access.** `updates/` is denied like `guard/` (`updates/.htaccess`, listed in `scripts/exposure-check.sh`); the only web path into it is
@@ -723,7 +758,7 @@ file with every setting and the key reports, made to be given to an AI tool for 
 **The page.** Four lines say what the file holds, that secrets are never in it, that addresses and device ids are masked by default
 and that it shows the moment of export. Two options: **Report window**, *Last 24 hours* (default) or *Last 7 days*, and **Mask IP
 addresses and device ids** (on by default). **Export** is a POST with the CSRF token; the file is built in that request and downloaded as
-`bot-guard-export-YYYYMMDD-HHMM.json` (the panel's time zone). Nothing is written on the server except one Change history line,
+`bot-guard-export-YYYYMMDD-HHMM.json` (the panel's time zone). Nothing is written on the server except one audit log line,
 `export_downloaded` (key *Export downloaded*, new value: window, `masked` yes / no, the file name). A POST without a valid CSRF token
 shows the page again with *The request was not valid* and makes no file. A POST without the mask field is masked.
 
@@ -732,11 +767,11 @@ shows the page again with *The request was not valid* and makes no file. A POST 
 | Key | What it holds |
 |---|---|
 | `meta` | `export_format_version` (1), `bot_guard_version`, `generated_at` (ISO 8601 with the offset), `panel_time_zone` (name, offset), `window`, `masked`, `exported_by`, and a few `about` lines that explain the file to its reader. |
-| `settings` | `values`: every setting by its dotted name (`enforce.block`, `limits.window`, `analyzer.purchase_routes` ...) with its effective `value`, its `source` (`default`, `config_file` = `guard/config.php`, `panel` = the overlay written by Settings and the Config file page), whether the panel can edit it and its type. Then `rules` (every rule with its hits 24 h / 7 d / last hit and, in Test mode, the rollout numbers), `ip_lists` (name, type, mode, status, entry count, hits 24 h / 7 d, last hit; the entries themselves only for a list of at most 200 entries), `auto_updated_lists` (URL, destination, schedule, last run, result, entries, `source` download / manual), `temporary_decisions` (from Redis, at most 1 000), `never_check` (`exempt_paths`, `exempt_params`, `exempt_params_paths`), `known_bots`, `preview_bots`, `bot_suffixes`, `bot_asns`, `bot_ranges`, `purchase_routes`. |
-| `reports` | What the Dashboard shows, from the analyzer snapshot (no log is read): the snapshot's age, `totals` and `per_hour` (people, unverified, bots stopped / let through and every action per hour), the `headline` (the summary sentence, the four cards, the KPI tiles against the previous window, the protection state), `biggest_bots`, `where_requests_come_from` (per network, the people / unverified / bots split with the network's name and kind), the browser-check and CAPTCHA `funnel`, the `top_lists` (addresses, devices, User-Agents, paths, countries, networks), `busiest_address`, `score_reasons`, `rules_by_hits`, `ready_to_switch_on`, `score_distribution`, `response_status`, `signal_coverage`, `holdout`, `unverified_addresses`, `monitoring_exclusions`. |
+| `settings` | `values`: every setting by its dotted name (`enforce.block`, `limits.window`, `analyzer.purchase_routes` ...) with its effective `value`, its `source` (`default`, `config_file` = `guard/config.php`, `panel` = the overlay written by Settings and the Config file page), whether the panel can edit it and its type. Then `rules` (every rule with its hits 24 h / 7 d / last hit and, in monitor mode, the rollout numbers), `ip_lists` (name, type, mode, status, entry count, hits 24 h / 7 d, last hit; the entries themselves only for a list of at most 200 entries), `auto_updated_lists` (URL, destination, schedule, last run, result, entries, `source` download / manual), `temporary_decisions` (from Redis, at most 1 000), `never_check` (`exempt_paths`, `exempt_params`, `exempt_params_paths`), `known_bots`, `preview_bots`, `bot_suffixes`, `bot_asns`, `bot_ranges`, `purchase_routes`. |
+| `reports` | What the Overview shows, from the analyzer snapshot (no log is read): the snapshot's age, `totals` and `per_hour` (people, unverified, bots stopped / let through and every action per hour), the `headline` (the summary sentence, the four cards, the KPI tiles against the previous window, the protection state), `biggest_bots`, `where_requests_come_from` (per network, the people / unverified / bots split with the network's name and kind), the JS challenge and CAPTCHA `funnel`, the `top_lists` (addresses, devices, User-Agents, paths, countries, networks), `busiest_address`, `score_reasons`, `rules_by_hits`, `ready_to_switch_on`, `score_distribution`, `response_status`, `signal_coverage`, `holdout`, `unverified_addresses`, `monitoring_exclusions`. |
 | `models` | The Models card: labels per source (identities and sessions, bots and humans, per purchase route), the live and the candidate model of `ml` and `clf` (trained when, features, metrics, eligible or not and why) with every gate (`gate`, `label`, `measured`, `needed`, `result` ok / fail / not_enough_data, and since 2026.12.19 `detail`: what it was measured on), the next training and whether the candidate may be promoted. |
-| `system` | Every background job (state, last success / failure, next expected, runs, failures, the last error), the job queue, the crontab check, Redis (reachable, endpoint, database, prefix, password on / off, circuit breaker), the guard (last error, errors in the last hour, degraded requests), log storage, the GeoIP databases (valid, age in days), the auto-updated lists that fail or wait, the permission scan, PHP, and the open alerts in the Dashboard's words. |
-| `changes` | The newest 100 Change history entries, newest first, each with an ISO `time`. |
+| `system` | Every background job (state, last success / failure, next expected, runs, failures, the last error), the job queue, the crontab check, Redis (reachable, endpoint, database, prefix, password on / off, circuit breaker), the guard (last error, errors in the last hour, degraded requests), log storage, the GeoIP databases (valid, age in days), the feeds that fail or wait, the permission scan, PHP, and the open alerts in the Overview's words. |
+| `changes` | The newest 100 audit log entries, newest first, each with an ISO `time`. |
 
 **The window.** The snapshot keeps 7 days only for the per-hour series (and so the totals computed from it) and for the rule and list hits.
 With *Last 7 days*, `per_hour` has 168 hours and `totals` covers them; every other report keeps the analyzer's window (normally 24 h). Every
@@ -755,8 +790,8 @@ URL or text parameter whose name says key, token, secret, password, signature or
 and countries are kept.
 
 * **Fields that hold an address or a device id** are masked as a whole: `ip`, `address`, an IP list `entry` (a CIDR keeps its prefix:
-  `203.0.113.x/24`), `dev`, `device`, `identity` (a temporary decision), the address and device top lists, the identity an override or
-  label line of Change history names, and an object key that is itself an address or a device id (a look-up key).
+  `203.0.113.x/24`), `dev`, `device`, `identity` (a temporary override), the address and device top lists, the identity an override or
+  label line of audit log names, and an object key that is itself an address or a device id (a look-up key).
 * **User-Agent strings are never changed:** `ua`, `user_agent`, `user_agents`, the User-Agent top list, a rule's User-Agent condition
   and the crawler names (`bot`, `known_bots`, `preview_bots`). A browser version such as `Chrome/130.0.0.1` has the shape of an address
   and is exactly what a bot analysis reads.
@@ -766,18 +801,18 @@ and countries are kept.
   ids: 24 hex characters in a path are usually a database id (`/item/5f8d0d55b54764421b7156c9`).
 
 **Tests.** `php scripts/export-selftest.php` builds a test install with known secrets placed where a careless export would copy them
-(the settings, a rule note, `guard-errors.log`, a job's error, the Change history, a feed URL) and checks: valid JSON with every top-level
+(the settings, a rule note, `guard-errors.log`, a job's error, the audit log, a feed URL) and checks: valid JSON with every top-level
 key; no secret value, and no 12-character piece of one, in the masked or the unmasked file; none of the install's addresses and device ids
 in the masked file, all of them in the unmasked one; outside the User-Agent fields, no full IPv4 address in the masked file that is not
 right after `/` or a letter; `Chrome/130.0.0.1` unchanged in a User-Agent while the same visitor's address is masked; an address inside a
 rule note masked, a version in the same note not; a database id in a path kept; AS numbers and countries kept; the sections' contents and
-windows; the Change history line; admin only. `scripts/panel-export-test.js` (run by `scripts/panel-layout-test.sh`) clicks Export in
+windows; the audit log line; admin only. `scripts/panel-export-test.js` (run by `scripts/panel-layout-test.sh`) clicks Export in
 Chromium and reads the downloaded file (masked 24 h, then unmasked 7 d, with the same User-Agents), posts without a CSRF token and with a
-wrong one (refused, no file), checks the operator gets 403 for the page and for the POST, and finds both exports in Change history.
+wrong one (refused, no file), checks the operator gets 403 for the page and for the POST, and finds both exports in the audit log.
 
 ## Request log search index (2026.12.18)
 
-The Request log searches **every retained day at once**, newest first, through a SQLite index of the JSONL log. Before, it searched one
+The Requests page searches **every retained day at once**, newest first, through a SQLite index of the JSONL log. Before, it searched one
 day at a time and the operator clicked *Older* / *Newer* from day to day to find an address or a User-Agent. Code: `panel/logindex.php`
 (the index: schema, ingest, retention, status), `panel/logsearch.php` (the search, the JSON answer, the Health and jobs card),
 `scripts/logindex.php` (the job and its commands), `scripts/logindex-cron.sh` (one run, started by the worker), the views
@@ -791,7 +826,7 @@ day at a time and the operator clicked *Older* / *Newer* from day to day to find
   only (`SQLITE_OPEN_READONLY`) with `PRAGMA query_only=1`; a search that needs a TEMP table for a long id list lifts `query_only` for
   those statements only, which still writes nothing to the file. The job is the one writer: see **One writer** below.
 * **Nothing breaks without it.** No `pdo_sqlite` and no `sqlite3` extension, a SQLite older than 3.8.3, an index that is missing, being
-  built for the first time, switched off or unreadable: the Request log keeps its JSONL day pager and says why in one line, with a link
+  built for the first time, switched off or unreadable: the Requests page keeps its JSONL day pager and says why in one line, with a link
   to Health and jobs. All of this is detected at run time (`gp_lx_state`), never a fatal error.
 
 **The file.** `logindex.sqlite` in the panel's data directory, next to `users.json` and `audit.jsonl` (`<install>/data/panel/`, config
@@ -817,7 +852,7 @@ like every other job (`analyzer/.jobstatus-logindex.json`, `logs/jobs.log`). Eac
    paths and addresses with them, then `PRAGMA incremental_vacuum` gives the free pages back to the disk.
 4. **The backfill**, when it was asked for: the older retained days, newest first, as much as the time allows; the next run goes on.
 
-**The first build and the backfill.** The first runs index **today and yesterday** (a few minutes); until then the Request log uses the
+**The first build and the backfill.** The first runs index **today and yesterday** (a few minutes); until then the Requests page uses the
 day pager and says "The search index is not built yet". Older retained days are added by the backfill, started either way:
 
 * **Panel:** *System -> Health and jobs*, card **Request log search index**, button **Build for all retained days** (administrators).
@@ -880,7 +915,7 @@ warning when it is more than 5 minutes behind), the last run, the job's limits (
 backfill and its progress bar, the days on disk that are not indexed yet, the web server's PHP, driver and SQLite and the job's PHP, the
 wrapper and the file. Buttons (administrators):
 **Build for all retained days** / **Cancel the build**, **Rebuild from the logs** (asks first), **Turn the index off** / **Turn the
-index on**. Each button press is a Change history line (`logindex_backfill`, `logindex_rebuild`, `logindex_cancel`, `logindex_off`,
+index on**. Each button press is an audit log line (`logindex_backfill`, `logindex_rebuild`, `logindex_cancel`, `logindex_off`,
 `logindex_on`) and only leaves a request for the next run: the page itself never touches the index.
 
 **The schema** (`gp_lx_schema_sql`, schema version 1 in `meta`):
@@ -899,7 +934,7 @@ Indexes: `ix_r_ip (ip_id)`, `ix_r_dev (dev) WHERE dev IS NOT NULL`, `ix_r_ua (ua
 <> 'allow'`, `ix_ips_x (ipx)`. Every SQLite index ends with the row's id, so `ix_r_ip` is `(ip_id, id)`: the rows of one address in time
 order, as asked for `(ip, ts)`. The primary key is the time index.
 
-**The search** (`gp_lx_search`). The filters are the Request log's own and mean exactly what they mean on the day pager:
+**The search** (`gp_lx_search`). The filters are the Requests page's own and mean exactly what they mean on the day pager:
 
 1. Each filter becomes SQL where that is exact (`gp_lx_plan`): action, address (exact or CIDR), device, User-Agent and path (contains,
    case-insensitive like the JSONL scan), method, country, network, status, bot verdict, token, override, shadow, holdout, reasons, IP
@@ -917,21 +952,21 @@ order, as asked for `(ip, ts)`. The primary key is the time index.
 5. The total is counted on the first page only, up to 10 000 ("Matches: 10,000+"), in 0.8 seconds at most.
 
 **The page.** Default range: all retained days, newest first. *From* / *To* (date, or date and time) narrow it. The filter bar is the
-Request log's; the page size is 100. *Apply* searches without reloading the page (`fetch` of `index.php?r=logs&api=search&...` with an
+Requests page's; the page size is 100. *Apply* searches without reloading the page (`fetch` of `index.php?r=logs&api=search&...` with an
 `AbortController`: a new search cancels the one before). While it runs: a spinner, "Searching…", *Apply* disabled and the old rows
 dimmed. Then the header says how many rows are shown, the approximate total and the search time. An error shows its message and
 **Retry**; no match shows an empty state that says what was searched. The address bar follows the search (`history.replaceState`), so
 *Share link* and a reload give the same search. **Load more** appends the next 100 rows (keyset). Without JavaScript the form and *Load
 more* are plain links that work the same. *Export CSV* exports the rows shown, each read back from its original line. *Day view*
 (`view=day`) opens the old day pager (also used for a link with a byte position: `pos`, `first`, `cursor`). Every existing link into the
-Request log (Dashboard top lists and cards, *Look up a visitor*, Live traffic, saved filters, the Change history) opens the search with
-its filter; an old link with `date=YYYYMMDD` searches that day, `date` + `t=HH:MM` (the Dashboard chart) that hour.
+Requests page (Overview top lists and cards, *Look up a visitor*, Live traffic, saved filters, the audit log) opens the search with
+its filter; an old link with `date=YYYYMMDD` searches that day, `date` + `t=HH:MM` (the Overview chart) that hour.
 
 **Details.** A row's *Details* (`?r=logs&ix=<id>`) is built from the index row, without reading the log. **Load the full original
 line** reads the line by its day file and byte offset (`raw=1`; it must still carry the row's request id) and shows it with its outcome
 line.
 
-**The JSON endpoint** (`index.php?r=logs&api=search`): the same session, role and ACL checks as the Request log (operator and up; GET
+**The JSON endpoint** (`index.php?r=logs&api=search`): the same session, role and ACL checks as the Requests page (operator and up; GET
 only, read only), answers 401 `login` without a session, 403 `denied` for a role below operator, 503 `index` when the index cannot be
 used (the page then reloads into the day pager), never cached.
 
@@ -968,7 +1003,7 @@ virtual SSD). The traffic is synthetic: 240 000 requests a day for 30 days, 400 
 
 **Rollback.** The index changes nothing else, so it can be turned off or deleted at any time:
 
-* **Switch it off:** *Turn the index off* on Health and jobs, or `php scripts/logindex.php off`. The Request log goes back to the day
+* **Switch it off:** *Turn the index off* on Health and jobs, or `php scripts/logindex.php off`. The Requests page goes back to the day
   pager at once; the file stays (`on` uses it again).
 * **Stop the job:** `GV_LOGINDEX=off` on the worker's crontab line (or in its environment): the worker no longer starts it.
 * **Delete it:** switch it off, then delete `data/panel/logindex.sqlite*` (the `-wal`, `-shm`, `.status.json`, `.request.json`,
@@ -1011,7 +1046,7 @@ Replacing the symlink with an `.htaccess` rewrite was tested on Apache 2.4 with 
 
 ## Where the panel keeps its data (2026.11.39)
 
-`users.json` (every account's password hash), `audit.jsonl`, `jobs-seen.json` and the sign-in counters live in **`<install>/data/panel/`** (config key `panel_data_dir`), not in `panel/`: `panel/` is the one directory that is published to the web by a symlink or a copy, so a missing server rule there would make the account store downloadable. The first request after the update copies the old files over (once; a file that already exists in the new place is never overwritten), uses the old place when the new one cannot be written, and leaves the old copies in `panel/` for a rollback until the first run of the next release removes them. The dashboard checks every 10 minutes, from the server, that `<panel URL>/users.json` and `/audit.jsonl` are not served (403 / 404 is right; a 200 that returns the file is a critical alert; a soft-404 page or no answer is not an alarm). `scripts/exposure-check.sh <URL> <panel path>` probes the same files from outside.
+`users.json` (every account's password hash), `audit.jsonl`, `jobs-seen.json` and the sign-in counters live in **`<install>/data/panel/`** (config key `panel_data_dir`), not in `panel/`: `panel/` is the one directory that is published to the web by a symlink or a copy, so a missing server rule there would make the account store downloadable. The first request after the update copies the old files over (once; a file that already exists in the new place is never overwritten), uses the old place when the new one cannot be written, and leaves the old copies in `panel/` for a rollback until the first run of the next release removes them. The Overview checks every 10 minutes, from the server, that `<panel URL>/users.json` and `/audit.jsonl` are not served (403 / 404 is right; a 200 that returns the file is a critical alert; a soft-404 page or no answer is not an alarm). `scripts/exposure-check.sh <URL> <panel path>` probes the same files from outside.
 
 ## Staff bypass (2026.12.05)
 
@@ -1027,26 +1062,26 @@ file editor nor an overlay backup holds it. The shop side, and the one manual ed
 ## Observe tokens and the challenge share (2026.11.43)
 
 - **Settings -> Tokens and challenge behaviour -> Issue observe tokens while challenges are not enforced** (`challenge.observe_tokens`, default off): a token-less page view the guard lets through without its challenge gets a device-only token (`tok=o`), so device budgets, ml / reputation / classifier verdicts and the analyzer's sessions work in monitor mode. It never passes a challenge.
-- **Settings -> Enforcement -> Challenge share (%)** (`challenge.pct`, 0-100, default 100): the share of visitors the guard's own challenge (and the headless CAPTCHA escalation) is served to while `enforce.challenge` is on; the rest are logged `SH_CANARY` (unverified on the dashboard, not "would act"; 2026.12.01). Rules, IP lists and overrides are not affected.
-- **Dashboard:** Protection state shows "challenge N %" and "observe tokens on" (both link to the field); the Requests tile shows the share of requests with a real / observe / no token; the funnel notes that it counts the served share. Logs and Live show `tok` = *observe token* and the reason *Challenge share: outside*.
+- **Settings -> Enforcement -> Challenge share (%)** (`challenge.pct`, 0-100, default 100): the share of visitors the guard's own challenge (and the headless CAPTCHA escalation) is served to while `enforce.challenge` is on; the rest are logged `SH_CANARY` (unverified on the Overview, not "would act"; 2026.12.01). Rules, IP lists and overrides are not affected.
+- **Overview:** Protection state shows "challenge N %" and "observe tokens on" (both link to the field); the Requests tile shows the share of requests with a real / observe / no token; the funnel notes that it counts the served share. Requests and Live traffic show `tok` = *observe token* and the reason *Challenge share: outside*.
 
 ## The bot model's promotion gates (2026.12.19)
 
 A candidate is **eligible** only if it catches bots the current protection misses without making any labelled human stricter (the
-`?` next to *Eligible* says so in that sentence). The gate table of the Bot model card (Models page, `#model-clf`) has five more rows
+`?` next to *Eligible* says so in that sentence). The gate table of the bot classifier card (Models page, `#model-clf`) has five more rows
 after the 2026.11.44 ones, each with what was measured (and on what, in small print), what is needed and the result:
 
 | Row | Needed (default) | Setting (Settings -> Analyzer) |
 |---|---|---|
-| Precision on the later identities (time-forward) | >= `clf_target_precision` (0.98), on >= 20 bot and >= 200 human identities | *Bot model gate: later-period bot identities* (20), *Bot model gate: later-period human identities* (200) |
-| Recall on the later identities (time-forward) | >= 0.30 | *Bot model gate: later-period recall* |
-| Recall on the test identities | >= 0.30 | *Bot model gate: test recall* |
-| What-if test: human-labelled identities made stricter | <= 0 | *Bot model gate: humans made stricter in the what-if test* |
-| What-if test: catches what the current protection misses (bot-labelled decisions newly caught, or flagged identities nothing stops now) | >= 1 of either | *Bot model gate: new catches in the what-if test* |
+| Precision on the later identities (time-forward) | >= `clf_target_precision` (0.98), on >= 20 bot and >= 200 human identities | *Classifier gate: later-period bot identities* (20), *Classifier gate: later-period human identities* (200) |
+| Recall on the later identities (time-forward) | >= 0.30 | *Classifier gate: later-period recall* |
+| Recall on the test identities | >= 0.30 | *Classifier gate: test recall* |
+| Simulation: human-labelled identities made stricter | <= 0 | *Classifier gate: humans made stricter in the simulation* |
+| Simulation: catches what the current protection misses (bot-labelled decisions newly caught, or flagged identities nothing stops now) | >= 1 of either | *Classifier gate: new catches in the simulation* |
 
 The result is **ok** (green), **fails** (red) or **not enough data** (amber). Not enough data is **not eligible** either: the
 time-forward check did not run or its later identities are fewer than the two minimums, the test identities hold no bot, or the
-candidate has no what-if test (the training run makes it right after training) or one from before 2026.12.19 (train again).
+candidate has no simulation (the training run makes it right after training) or one from before 2026.12.19 (train again).
 "Flagged identities nothing stops now": identities the candidate flags, not labelled human, of which at least one decision of the last
 7 days was let through by every rule, IP list, rate limit, operator challenge and the score.
 
@@ -1062,7 +1097,7 @@ them to the analyzer in its `analyzer` block. Nothing under `guard/` changed.
 ## The classifier on the Models page (2026.11.44)
 
 - **Labels** by identity and by session, per class (bot, human) and per source (honeypot, refuted crawler claim, operator ground truth; for humans: solved the check and came back, completed a purchase (2026.12.09), or operator ground truth). Since 2026.12.12 the purchase row is split by route, one row per entry of Settings -> Analyzer -> *Purchase routes* ("by route: `checkout/success`", identities and sessions, 0 for a route nobody reached); a buyer counts under every route it reached.
-- For the live and the candidate classifier: **Eligible** or not (`?` explains), the **gates** line by line (human identities, bot identities, the largest share of bot sessions held by one identity, bot label sources, test precision; the first three are Settings -> Analyzer; since 2026.12.19 also the time-forward, recall and what-if gates, see below), the **confusion matrix of the test identities**, the **human false-positive rate with its 95 % upper bound** (marked meaningless while the bound is above 5 %), the **behaviour-only** model next to the full one, the time-forward check. A classifier trained before 2026.11.44 shows one line: ungrouped split, retrain.
+- For the live and the candidate classifier: **Eligible** or not (`?` explains), the **gates** line by line (human identities, bot identities, the largest share of bot sessions held by one identity, bot label sources, test precision; the first three are Settings -> Analyzer; since 2026.12.19 also the time-forward, recall and simulation gates, see below), the **confusion matrix of the test identities**, the **human false-positive rate with its 95 % upper bound** (marked meaningless while the bound is above 5 %), the **behaviour-only** model next to the full one, the time-forward check. A classifier trained before 2026.11.44 shows one line: ungrouped split, retrain.
 - **Layout (2026.12.20).** The metrics table (*Full model* / *Behaviour only*: precision, recall, tn / fp / fn / tp) has four columns;
   the human false-positive rate is one line per row under it ("Full model: 0 of 888 human identities, at most 0.3 %", the `?` next to
   the first line). It and the gate table each sit in their own named scroll region inside the card (`role="region"`, focusable, so
@@ -1070,21 +1105,21 @@ them to the analyzer in its `analyzer` block. Nothing under `guard/` changed.
   each is at least 33 rem wide (at 1440 px with the side menu open) and are stacked otherwise, so both tables fit from 576 px up; on a
   narrower phone a table scrolls sideways inside the card instead of squeezing its first column to one letter per line.
 - For the candidate: its **Replay of the last 7 days** (what it would have made stricter with `signals.clf` on). *Promote the candidate* opens a confirmation that shows it; only an eligible candidate with a Replay can be confirmed, and the worker refuses the job if the candidate was retrained in between.
-- **Settings refuses `signals.clf`** (and so does the config file editor and *Apply* on the Replay page) while the live classifier is not eligible, giving the failed gates. Switching it off always works. If it is on with a non-eligible live classifier, the dashboard warns (nightly writes no classifier verdicts then).
+- **Settings refuses `signals.clf`** (and so does the config file editor and *Apply* on the Replay page) while the live classifier is not eligible, giving the failed gates. Switching it off always works. If it is on with a non-eligible live classifier, the Overview warns (nightly writes no classifier verdicts then).
 
 ## Monitoring pages: phone menu, IP list editor, exclusions, flags, Logs pager (2026.11.42)
 
-* **Phone and tablet menu.** The side menu is shown from 1024 px; below that the bottom bar has the four most used pages (*Dashboard, Live, Logs, Blocks*) and **More**: a sheet above the bar with every page the role may open, in the order of the side menu, scrolling inside itself. It is a `<details>`, so it opens without JavaScript; Esc or a tap outside closes it. Controls are at least 40 px high below 1024 px (the "?" help icons keep their size and have a larger invisible hit area). `scripts/panel-ux-test.js` checks it in a real browser at 390 px, 360 px and 1600 px, light and dark.
-  *Since the 2026.12.22 redesign the sheet is gone: below 1024 px the side menu itself slides in from the header's menu button (every page of the role, in its groups; Esc, the backdrop or a followed link closes it, and the focus returns to the button), and up to 700 px a bottom bar holds Overview, Cases, Traffic and Rules. From 1024 px the same button folds the side menu to its icons, remembered in this browser.*
+* **Phone and tablet menu.** The side menu is shown from 1024 px; below that the bottom bar has the four most used pages (then: Dashboard, Live, Logs, Blocks) and **More**: a sheet above the bar with every page the role may open, in the order of the side menu, scrolling inside itself. It is a `<details>`, so it opens without JavaScript; Esc or a tap outside closes it. Controls are at least 40 px high below 1024 px (the "?" help icons keep their size and have a larger invisible hit area). `scripts/panel-ux-test.js` checks it in a real browser at 390 px, 360 px and 1600 px, light and dark.
+  *Since the 2026.12.22 redesign the sheet is gone: below 1024 px the side menu itself slides in from the header's menu button (every page of the role, in its groups; Esc, the backdrop or a followed link closes it, and the focus returns to the button), and up to 700 px a bottom bar holds Overview, Alerts, Traffic and Rules. From 1024 px the same button folds the side menu to its icons, remembered in this browser.*
 * **IP list editor.** *Edit* opens with the list's current entries in the box (one per line, each with its comment as written, `# expires=` included; a list over 5 000 lines, `ipl_editor_lines` in `panel.config.php` (100 to 100 000), is not loaded: download it or use the Entries tab). Three modes: **Add these** (the lines are added, nothing is removed; the default only when the box opens empty), **Replace all** (the default when the box holds the list: the list becomes exactly the lines; delete a line to drop it) and **Remove these** (the lines are taken out; an entry matches by its exact text, so removing `203.0.113.7` does not touch `203.0.113.0/24`). *Preview changes* shows Added / Removed / Unchanged and the entries named, and saves nothing; *Confirm and save* applies it. The safety caps judge what is added; taking an entry out is never refused. Every save is audit-logged with the mode and the counts. The **Entries** tab has a remove button per entry and an *add one entry* box (also audit-logged). A save used to drop `# expires=` comments (a temporary entry became permanent); since 2026.11.52 every per-entry comment is kept exactly as written. The old checkbox is **Keep entries the safety caps would drop** and needs the list's name typed in (allow wider than /16 (IPv6 /32), block wider than /8 (IPv6 /32), block covering private, loopback or link-local space, the server or your own address; never `0.0.0.0/0` or `::/0`). A POST without `edit_mode` still replaces, as before.
-* **Monitoring exclusions** (Settings -> Monitoring): what the Dashboard, Live and (optionally) Logs leave out so your own traffic does not hide the traffic you watch: requests to the panel path (its URL prefix is noted in `logs/.panel-prefix`), exempt paths, requests from allow lists (empty pick = every enforced allow list; picked ids = exactly those, monitor lists too), the server's own addresses (found by PHP: this request's address, the network interfaces, loopback, the ones the panel saved, plus your own list) and verified crawlers. Defaults: panel, server and enforced allow lists hidden; exempt and crawlers shown; Logs shows everything unless *Apply the exclusions in Logs by default* is on. Every view says how many requests it hid and has a link to show them: Logs `x=0` / `x=1` (and the chip), Live a checkbox and a counter, the Dashboard a line under the tiles that says the numbers exclude them. The Dashboard numbers are computed by the snapshot (`analyzer/exclusions.py`, the same definition as `panel/monitor.php`); changing the selection makes the next snapshot / verify run rebuild the days of the store once. The rollout readiness table counts every request. Nothing here changes a decision or a log row.
-* **Country flags** next to every country code (Logs, Live, Identity, Dashboard, GeoIP tester): the circle-flags set (MIT, `panel/assets/flags-LICENSE.txt`) as data-URI SVGs in ONE versioned stylesheet (`assets/flags.css?v=<version>-<hash>`), loaded only by a page that shows a flag; the code stays as text and the country name is the title; no emoji, no request to another site. (A stylesheet and not 265 `.svg` files because the in-panel updater accepts a fixed list of file types and the one already installed judges the next ZIP. `python3 scripts/gen-flags-css.py <circle-flags>/flags > panel/assets/flags.css` rebuilds it.)
+* **Monitoring exclusions** (Settings -> Monitoring): what the Overview, Live traffic and (optionally) Requests leave out so your own traffic does not hide the traffic you watch: requests to the panel path (its URL prefix is noted in `logs/.panel-prefix`), exempt paths, requests from allowlists (empty pick = every enforced allowlist; picked ids = exactly those, monitor lists too), the server's own addresses (found by PHP: this request's address, the network interfaces, loopback, the ones the panel saved, plus your own list) and verified crawlers. Defaults: panel, server and enforced allowlists hidden; exempt and crawlers shown; Logs shows everything unless *Apply the exclusions in Logs by default* is on. Every view says how many requests it hid and has a link to show them: Logs `x=0` / `x=1` (and the chip), Live traffic a checkbox and a counter, the Overview a line under the tiles that says the numbers exclude them. The Overview numbers are computed by the snapshot (`analyzer/exclusions.py`, the same definition as `panel/monitor.php`); changing the selection makes the next snapshot / verify run rebuild the days of the store once. The rollout readiness table counts every request. Nothing here changes a decision or a log row.
+* **Country flags** next to every country code (Requests, Live traffic, Look up a visitor, Overview, GeoIP tester): the circle-flags set (MIT, `panel/assets/flags-LICENSE.txt`) as data-URI SVGs in ONE versioned stylesheet (`assets/flags.css?v=<version>-<hash>`), loaded only by a page that shows a flag; the code stays as text and the country name is the title; no emoji, no request to another site. (A stylesheet and not 265 `.svg` files because the in-panel updater accepts a fixed list of file types and the one already installed judges the next ZIP. `python3 scripts/gen-flags-css.py <circle-flags>/flags > panel/assets/flags.css` rebuilds it.)
 * **Logs navigation.** A day picker, a *Jump to time* field (a binary search on the time stamps, as Live does), *First of the day* / *Older* / *Newer* / *Last of the day*, page size 50 / 100 / 200 / 500 and "rows X-Y of ~N in this day (filtered)" (an estimate from the average line length and the share of scanned lines that matched). The position is a byte offset in the URL (`pos`, `dir=back|fwd`), so a page can be shared and reloaded; the old `cursor` link still works. Each unfiltered page scans at most 4 MB / 40 000 lines; when that ends before the page is full the page says so and *Older* / *Newer* continue exactly where the scan stopped (no row is skipped or repeated). With a filter, a plain day is streamed for up to 3 seconds instead (2026.12.06), so a match early in a 15 MB day is found; when the time runs out the page says "Searched 23:59 back to 14:10 (N of ~M rows). Continue older", and the link resumes from the oldest row reached. The Identity page searches today's and yesterday's files with one 3-second budget and lists the days searched (whole day, back to a time, or not searched). A day that exists only as `.jsonl.gz` is read by streaming (the page says jumping is slower there); a day with both files is read from the plain file. The CSV export is the page shown.
-* **Dashboard "Who is the busiest client?"** above the Top IPs table: address (link to its page), requests and share, country, AS number, first and last seen, the top User-Agents and paths, from the snapshot. The organisation name is not shown: the GeoIP files hold AS numbers only.
+* **Overview "Who is the busiest client?"** above the Top IPs table: address (link to its page), requests and share, country, AS number, first and last seen, the top User-Agents and paths, from the snapshot. The organisation name is not shown: the GeoIP files hold AS numbers only.
 * **Job health.** A required job with no record whose first scheduled run is not due yet (the panel remembers when it first saw each job, `data/panel/jobs-first.json`, and allows one interval) reads **not due yet**; an optional job with no crontab entry in the documented set (the report) reads **not scheduled**; both are neutral: counted in neither the healthy nor the unhealthy number (the chip says "N neutral"). A warning that only says the classifier is waiting for labels is a note, never a warning (older status files are read that way too).
 * **Log storage card.** Closed days still waiting for compression are counted with their size and the rotation job's own reason (`skipped_notes`); the projected disk use counts every closed day at its compressed size (a day not rotated yet is estimated at the ratio measured on the newest archives, 12 % when there is none).
 * **Operator labelling** (administrators only). In the request details of Live (the drawer) and Logs and on the Identity page: *Label as bot* / *Label as human* for the address and for the device, the current label (`labelled: bot`, `labelled: human`, `no label`), *Remove label*. It writes the classifier's existing operator ground truth, `analyzer/ground-truth.txt` (config key `ground_truth_path` of the analyzer; one `identity,label` per line, 1 = bot, 0 = human, `#` comments; git-ignored and listed in `panel/update-protected.txt`, so a release ZIP never contains it and an in-panel update or rollback never overwrites, deletes or restores it), which `analyzer/labels.py` reads and the nightly run and the Models page count as *operator ground truth* and *human-labelled sessions*. It beats every inferred label for the device, the session key and the address. Written under a lock with an atomic rename, every other line kept (the panel adds a `# panel: <time> <user>` note above its own lines), at most 5 000 labels; the file must be writable by the web server user. Every change is an audit event (`label_set` / `label_remove`, with the old and new label). The next nightly run reads it. You can still edit the file by hand. An address that many people share labels all of them: label the device when there is one. The Monitoring operator and Demo roles see the current label on Identity and no buttons, and the POST is admin-only.
-* **Block / Challenge this User-Agent** (administrators only) from the request details of Live, Logs and Identity: the Rules form prefilled with "User-Agent contains `<token>`", Block or Challenge, Monitor mode, and a *Preview* of the requests in the last 24 h and 7 d and the five most frequent distinct User-Agents it would match (flagged when they look like a browser). The token is the first product name of the User-Agent and can be edited; one token, matched case-insensitively by the rules engine; refused: under 4 characters and anything that matches a browser word (Mozilla, Chrome, Safari, AppleWebKit, Gecko, Mobile, Firefox, Opera, MSIE, Trident, Android, iPhone, Windows, Linux ..., either way round). The preview reads up to 7 days of logs (plain or compressed) within 12 seconds / 1 GiB and says if it stopped early (the numbers are then a minimum); it runs only when pressed. Saved like any rule (Rules page, `guard/rules.json`, one audit line); there is no separate User-Agent list.
+* **Block this User-Agent / Send this User-Agent a JS challenge** (administrators only) from the request details of Live traffic, Requests and Look up a visitor: the Rules form prefilled with "User-Agent contains `<token>`", Block or JS challenge, Monitor mode, and a *Preview* of the requests in the last 24 h and 7 d and the five most frequent distinct User-Agents it would match (flagged when they look like a browser). The token is the first product name of the User-Agent and can be edited; one token, matched case-insensitively by the rules engine; refused: under 4 characters and anything that matches a browser word (Mozilla, Chrome, Safari, AppleWebKit, Gecko, Mobile, Firefox, Opera, MSIE, Trident, Android, iPhone, Windows, Linux ..., either way round). The preview reads up to 7 days of logs (plain or compressed) within 12 seconds / 1 GiB and says if it stopped early (the numbers are then a minimum); it runs only when pressed. Saved like any rule (Rules page, `guard/rules.json`, one audit line); there is no separate User-Agent list.
 
 ## Round 8 P0 fixes (2026.11.49)
 
@@ -1092,10 +1127,10 @@ them to the analyzer in its `analyzer` block. Nothing under `guard/` changed.
   it; bad "name: value" lines are refused with their line number (see *What Save writes* above).
 * **IP lists editor:** a save refused for the name or the entries keeps the pasted entries and the chosen mode
   (*Add* / *Replace all* / *Remove*) in the form.
-* **Request log:** *Export CSV (this page)* and *Share link* carry the page on screen: its position (`pos`, `dir`)
+* **Requests:** *Export CSV (this page)* and *Share link* carry the page on screen: its position (`pos`, `dir`)
   or the jump time (`t`), the page size (`n`) and the exclusions toggle (`x`), besides the filters. The CSV has the
   same rows as the table; the Share link opens the same page.
-* **Dashboard:** the summary card shows the open alerts by level and is red / amber while one is open; the
+* **Overview:** the summary card shows the open alerts by level and is red / amber while one is open; the
   attention list comes right under it, Critical first ([15-DASHBOARD.md](15-DASHBOARD.md#150-the-page-top-to-bottom-20261146)).
 
 ## Round 8 P1: foundation (2026.11.50)
@@ -1112,11 +1147,11 @@ alerts, empty states, tables, responsive and accessibility rules), with render h
   **Reset** button next to it that removes that one key from the panel settings file (the same audited reset as the
   list of panel values at the bottom of the page).
 * **Secret not set:** while `secret` in `guard/config.php` is empty or still `CHANGE_ME`, the three *Enforce*
-  switches (block, browser check, rate limit) are shown off and cannot be switched on, with a note that says why and
-  where to set the secret (ui-audit F-2). Nothing else changes: the guard already ran in Test mode in that case.
+  switches (score blocking, JS challenge, rate limiting) are shown off and cannot be switched on, with a note that says why and
+  where to set the secret (ui-audit F-2). Nothing else changes: the guard already ran in monitor mode in that case.
 * **Role banner:** the Demo and Monitoring operator banner now comes after the page title and its sentence, not
   above it.
-* **Layout:** the Request log and Live traffic switch between table and cards by the width of their own box
+* **Layout:** Requests and Live traffic switch between table and cards by the width of their own box
   (container queries), so the columns no longer collapse at 768 to 1280 px next to the side menu. Every form control
   has a label (`<label for>` or `aria-label`), the focus ring is the browser's own or a 2 px accent outline, small
   help buttons and check boxes have a 24 px target, and a focused field is never hidden behind the top bar, the
@@ -1135,7 +1170,7 @@ unchanged; the server still checks every value, and the browser only mirrors wha
   the fields and takes the focus (a screen reader reads it first). There is never a second banner for the same error.
   Settings: an emptied number field is refused ("Enter a number, or use Reset to go back to the config file value")
   instead of being ignored; an emptied crawler list or honeypot path says that it cannot be empty.
-* **No double submit on reload:** the What-if actions (*Apply these values*, *Run on all data*) now redirect to the
+* **No double submit on reload:** the Simulation actions (*Apply these values*, *Run on all data*) now redirect to the
   result page (`?r=replay&run=1&…` with the same values), like every other page.
 * **Settings:** *Reset* says "*Label (key)* now follows the config file again". A value saved back to the config file
   value is removed from the panel settings file, so the field says *From the config file* and later edits of
@@ -1152,13 +1187,13 @@ unchanged; the server still checks every value, and the browser only mirrors wha
   every line was accepted no longer shows the "Some lines were not accepted" box.
 * **Rules:** the same check as IP lists for a rule changed by someone else (by its *updated* time). A Priority,
   Expiry or Proof-of-work error has its own message.
-* **Temporary decisions:** an empty identity, a text that is not an address or a device id, and Redis being down each
+* **Temporary overrides:** an empty identity, a text that is not an address or a device id, and Redis being down each
   have their own message, and the typed identity stays in the box. *Clear* on a decision that already expired says so.
 * **Users:** a refused *Create user* keeps the name and the role (never the password). The role and
   *Disable* / *Enable* are separate forms, so *Disable* no longer drops a changed role silently.
 * **Read-only roles** (Monitoring operator, Demo): Rules and IP lists show *View* instead of *Edit*, no *New …*
   buttons, and an editor that says "Read only" instead of a greyed-out Save. *New rule from this User-Agent* (then *Quick
-  block*) is not offered on *Look up a visitor* and the Request log.
+  block*) is not offered on *Look up a visitor* and Requests.
 
 ## Round 8 P7: Live traffic controls, Route / query, readable paths (2026.11.57)
 
@@ -1170,14 +1205,14 @@ unchanged; the server still checks every value, and the browser only mirrors wha
   Live keeps following from where it was.
 * **Top right now** is a closed panel below the table; open it to see the top addresses, devices, paths and reasons (a
   press on an entry still becomes a filter).
-* **Route / query** (Live and the Request log, after Request): for `/` and `/index.php` the `route` or `_route_` value
+* **Route / query** (Live traffic and Requests, after Request): for `/` and `/index.php` the `route` or `_route_` value
   first (`newcheckout/payment/confirm`), then the rest of the query in grey; for other paths the query string. A long value
   is cut to one line; hover shows it whole, and a tap or Enter opens it in place.
 * **Readable paths:** `%D8%B3%D9%84%D8%A7%D9%85` is shown as `سلام`. Characters that could hide or reorder text (controls,
   right-to-left overrides, invisible marks) and broken bytes stay encoded. The raw value, as logged, is in Details, in the
   hover title of a decoded path and in Export CSV.
 * **Table:** centred column headers, a light line around every cell (light and dark theme), numbers right-aligned. Below
-  60rem (Live) / 58rem (Request log) of table width the rows are still cards with the column names.
+  60rem (Live traffic) / 58rem (Requests) of table width the rows are still cards with the column names.
 
 ## Round 8 P6: Change history date range and pager (2026.11.56)
 
@@ -1202,7 +1237,7 @@ formats and the guard's request path are unchanged. The final report is [ui-fina
   rule: <name>*, *IP lists › Entries of <list>*, *Look up a visitor › Visitor <id>*, *Health and jobs › <task>*, *Settings ›
   Config file*. An IP list link with `edit=`, `new=`, `list=`, `edit_feed=` or `new_feed=` opens its own tab.
 * **Buttons.** One primary action per page; filters, testers and *Apply* are secondary; red only for deleting and for actions that
-  lower protection (on *Temporary decisions* that is *Allow*; the first button is now *Block*, the word used everywhere, it was
+  lower protection (on *Temporary overrides* that is *Allow*; the first button is now *Block*, the word used everywhere, it was
   *Deny*). Row buttons on Rules and IP lists are named for their object for screen readers. On Rules *Disable / Enable* is now
   *Switch off / Switch on*.
 * **Pages.**
@@ -1212,27 +1247,27 @@ formats and the guard's request path are unchanged. The final report is [ui-fina
   * *Users:* *New user* in the header; each user's actions behind one *Manage* control; the filter only above 10 users.
   * *Look up a visitor:* the User-Agent actions of a row are one *User-Agent actions* menu; *Quick block* is now *New rule from this
     User-Agent* (it always made a User-Agent rule).
-  * *Temporary decisions:* the four notes are one *How Block, Browser check, CAPTCHA and Allow work* disclosure under the form.
+  * *Temporary decisions:* the four notes are one *How Block, JS challenge, CAPTCHA and Allow work* disclosure under the form.
   * *Rules editor:* one preview button (after *Save*, so Enter still saves), one *Cancel*.
   * The three request testers (Rules, IP lists, GeoIP) are all called *Test a request* and link to each other.
 * **Phone bar.** The *More* sheet starts with *My account*, leaves out the four pages already on the bar and says which page you are
   on. With three pages or fewer (the Demo role) all of them are on the bar and there is no *More*.
 * **Accessibility.** The login page has a heading; tab titles are second-level headings; every table column has a name; Escape on a
   help button keeps the focus there; the path on *Config file* wraps on a phone.
-* **Speed (PF-5).** The panel reads the config, the rules, the IP list metadata and the dashboard snapshot once per request (it was up
-  to 23 times for the config on the dashboard). A file written during the request is read again.
+* **Speed (PF-5).** The panel reads the config, the rules, the IP list metadata and the Overview snapshot once per request (it was up
+  to 23 times for the config on the Overview). A file written during the request is read again.
 
 ## Round 8 P4: tables and dashboard (2026.11.54)
 
 Config keys, setting names, the routes, the existing query parameters, POST fields, log fields, reason codes, CLI commands, cron job
 names, file formats and the guard's request path are unchanged. Two read-only query parameters are new (decisions D5 and D7).
 
-* **Request log: Details on demand** (D5). The page no longer carries every row's detail panel (on a 66-row test day the page went from
+* **Requests: details on demand** (D5). The page no longer carries every row's detail panel (on a 66-row test day the page went from
   1,055,866 bytes / 16,668 elements to 232,822 bytes / 3,445). Each row has one *Details* control. With JavaScript it fetches
   `?r=logs&date=<YYYYMMDD>&row=<byte offset>&rid=<request id>&frag=1` once and opens the panel in place; pressing it again only closes
   and opens it. Without JavaScript the same link (without `frag=1`) opens the row on a page of its own, with a breadcrumb back. The
   row is read again from the log at that byte offset (plain or `.gz`) and must carry that request id; anything else answers 404 "This
-  row is no longer in the log". Same GET permission as the Request log (operator and up), same escaping; the panel adds *Look up a
+  row is no longer in the log". Same GET permission as the Requests page (operator and up), same escaping; the panel adds *Look up a
   visitor* and, for a role that may change rules, *Quick block* (since 2026.11.55 *New rule from this User-Agent*).
 * **Request rows** (Traffic) are a table on a wide screen and two lines per request on a phone; the page never scrolls sideways.
 * **Live traffic**: every row has a *Details* button (it was a clickable row); on a phone the drawer is a modal dialog (the rest of the
@@ -1242,27 +1277,27 @@ names, file formats and the guard's request path are unchanged. Two read-only qu
   changed), IP lists (the Lists table headers), Users and Your labels (the table headers). The filter form keeps the order; an unknown
   key shows the page's own order.
 * **Tables**: numbers right-aligned, every time column names its zone ("Last sign-in (UTC)", "When (CET)"), long values cut with the
-  full value on hover and on a tap (Change history's old and new values), row buttons named with their row for a screen reader
+  full value on hover and on a tap (the audit log's old and new values), row buttons named with their row for a screen reader
   ("Disable: alice"), and on a phone the Users, IP lists and Your labels tables become cards.
-* **Dashboard**: every alert has an *Open* link (Redis and Guard errors: the Redis card in Details, which opens; the snapshot and time
+* **Overview**: every alert has an *Open* link (Redis and Guard errors: the Redis card in Details, which opens; the snapshot and time
   zone alerts: the snapshot job); the 7-day chart is drawn when its tab is opened; the chart is a `group` (it holds links); the Details
   tiles no longer repeat the totals of the four cards at the top ("Total in the cards above", the trend, change and extras stay);
   the "hidden by the monitoring exclusions" note is one paragraph again.
-* **Fix (backend):** when the crontab cannot be read, the live crontab check started bash and Python on every dashboard and Jobs view
+* **Fix (backend):** when the crontab cannot be read, the live crontab check started bash and Python on every Overview and Jobs view
   (no result was cached). The empty result is now cached for the same 5 minutes (`analyzer/.cron-check-live.json`, `{"none":1}`);
   *Check again* still runs it at once (`panel/health.php`, ui-audit PF-1).
 
 ## Round 8 P3: filters (2026.11.53)
 
 Every list page has the same filter bar. Routes, query parameters (`act=403&act_op=not`, `esc_min=30`, ...), the
-server-side filtering, the Request log's day pager, *Share link* and *Export CSV* are unchanged: an old link opens the
+server-side filtering, the day pager of Requests, *Share link* and *Export CSV* are unchanged: an old link opens the
 same rows.
 
-* **Quick filters** on top. Request log and Live traffic: the time range (day and *Jump to time*, or *Live* / *Fixed
+* **Quick filters** on top. Requests and Live traffic: the time range (day and *Jump to time*, or *Live* / *Fixed
   window*), Action, Path, IP address, User-Agent and Query parameter. **More filters** below them (a panel that opens on
   its own when one of its fields is in use, with the number in use): Method, Query string, Device, Country, ASN, Reason
-  codes, Response status, IP list at request time, IP list name, Bot verification, Token, Operator temporary decision,
-  Test mode, Would be stopped, Control group, the **effective score** (`esc_min` / `esc_max`, the number the lists show)
+  codes, Response status, IP list at request time, IP list name, Bot verification, Token, Operator temporary override,
+  Monitor mode, Would be blocked or challenged, Control group, the **effective score** (`esc_min` / `esc_max`, the number the lists show)
   and the base score (`sc_min` / `sc_max`). Live traffic also has the class toggles, the refresh interval and the rows
   kept there.
 * **The right control for each field:** a select ("Any" and the values) for Action, Method, Response status, Bot
@@ -1275,23 +1310,23 @@ same rows.
 * **On a phone** the fields move into a full-screen drawer behind a *Filters (N)* button; *Apply* and *Clear* stay at
   the foot of the drawer however long it is; Esc or *Close* closes it. The page's own buttons (*Export CSV*, *Share link*,
   *Pause*, ...) and the chips stay on the page. Without JavaScript the fields simply stay on the page.
-* **Saved filters** (Request log and Live traffic, administrator and Monitoring operator): *Saved filters* under the bar
+* **Saved filters** (Requests and Live traffic, administrator and Monitoring operator): *Saved filters* under the bar
   keeps the filter on screen under a name, for you only. A saved filter is a link (it loads like any shared link);
   *Rename* and *Delete* are next to it. Saving under a name you already use on that page replaces it; at most 50 per
   user. They are kept in `data/panel/filters-<username>.json` (never touched by an update), written under a lock and
-  replaced atomically, and every change is in the Change history (`filter_save`, `filter_update`, `filter_rename`,
+  replaced atomically, and every change is in the audit log (`filter_save`, `filter_update`, `filter_rename`,
   `filter_delete`). The form posts to `?r=account` with `do=filters`; the ACL map allows that action to operators.
 * **Other pages** use the same bar: Rules (the filters are now above the cards and keep the *All / Active / Test / Quiet*
   chip), IP lists (Lists and Entries: Type, Mode, Status and Family are pick lists with the table's own words, *On* /
-  *Off*, *IPv4* / *IPv6*), Temporary decisions, Change history (the Event pick list has every event the panel writes,
+  *Off*, *IPv4* / *IPv6*), Temporary overrides, Audit log (the Event pick list has every event the panel writes,
   and Actor lists the actors seen), Look up a visitor and Users. An empty list under a filter says "No rows match the
   filters".
 * **Fixes:** `act=ALLOW` now finds `allow` rows (FL-11). Live traffic's first load keeps the newest 300 rows that
   **match**, not the newest 300 rows read (a rare match was lost), and says when its 2 MiB read ended before the start
-  of the window (FL-5). Temporary decisions filters while it reads Redis and says "200+ (capped)" when it stopped at 200
+  of the window (FL-5). Temporary overrides filters while it reads Redis and says "200+ (capped)" when it stopped at 200
   (FL-6). Live traffic stops polling and says so when the session has ended, and with nothing matching it says how many
   rows were read instead of "Waiting…" (FL-7); it remembers the refresh interval and rows kept in this browser and says
-  that compressed days need the Request log (FL-13). *Look up a visitor* links to the Request log with the visitor and the
+  that compressed days need the Requests page (FL-13). *Look up a visitor* links to Requests with the visitor and the
   same filters (it reads every day, compressed ones too) (FL-10).
 
 ## The Rules page (2026.11.46)
@@ -1299,10 +1334,10 @@ same rows.
 Labels and layout only: `guard/rules.json`, the rule fields, the POST fields and their names, the validation, the precedence, the audit
 events and the routes (`?r=rules`, `&edit=`, `&new=1`, `&impact=1`) are unchanged.
 
-* **Filter chips** above the list: *All* · *Active* · *Test mode* · *No matches in 7 days*, each with its count (`?show=active|test|quiet`; the
+* **Filter chips** above the list: *All* · *Active* · *Monitor* · *No matches in 7 days*, each with its count (`?show=active|test|quiet`; the
   quiet count comes from the snapshot's rule hits, a switched-off rule is counted under All only). The older filters (search, action, field
   ...) are under *More filters*, with *Install starter set*.
-* **One card per rule**: name, the *Active* / *Test mode* pill (and *Off* / *Expired*), one plain sentence, and the requests in 24 h and in
+* **One card per rule**: name, the *Active* / *Monitor* pill (and *Off* / *Expired*), one plain sentence, and the requests in 24 h and in
   7 days and the last match (from the snapshot), then Edit, Duplicate, Switch on / off, Delete (confirmed) and the priority arrows, for the
   roles that have them today. The sentence is built from the rule (`gp_rule_sentence`): "**Block** visitors whose browser name contains
   **python-requests**, **curl/** or **Wget** and 2 more", "**Send** visitors on pages that start with **/wp-login.php** **to a browser
@@ -1314,8 +1349,8 @@ events and the routes (`?r=rules`, `&edit=`, `&new=1`, `&impact=1`) are unchange
     starts with, matches the pattern, or their opposites; *is one of* / *is none of* for country and network) and the values, one per line;
     *Remove this condition*; *+ Add another condition*. The technical names (`ua_type`, `ua_op`, `ua_values` ...) are in grey under each
     field and in its `?` tooltip.
-  * **Then**: *What to do* as three large choices (*Block* · *Browser check* · *CAPTCHA*; *Only record* is shown only on a rule that has it)
-    and *How* as two (*Test mode* / *Active*). Switching to Active still needs the acknowledgement it needs today.
+  * **Then**: *What to do* as three large choices (*Block* · *JS challenge* · *CAPTCHA*; *Log only* is shown only on a rule that has it)
+    and *How* as two (*Monitor* / *Active*). Switching to Active still needs the acknowledgement it needs today.
   * *More settings* (folded, opens by itself on an error inside): priority, expiry, proof-of-work bits, note, skip verified crawlers,
     switched on.
   * **What this rule would catch** (`#rule-catch`): only when the button is pressed (`&impact=1`, or *Preview*), never on opening the editor.
@@ -1327,48 +1362,48 @@ events and the routes (`?r=rules`, `&edit=`, `&new=1`, `&impact=1`) are unchange
 ## Redesign: the shell, Overview, Traffic, Cases, Visitor and Rules (2026.12.22)
 
 The converted pages; the look and its parts are in [design-system.md](design-system.md), the page map in
-[redesign/IMPLEMENTATION.md](redesign/IMPLEMENTATION.md). Where the sections above describe the sidebar, the header, the dashboard, the
-Request log, *Look up a visitor* or the Rules page, this section replaces them.
+[redesign/IMPLEMENTATION.md](redesign/IMPLEMENTATION.md). Where the sections above describe the sidebar, the header, the Overview, the
+Requests, *Look up a visitor* or the Rules page, this section replaces them.
 
-* **Menu:** Overview, Cases, Traffic, Rules, IP lists, Decisions, then Learning, Health and jobs, Settings, Users. The menu button folds it to
-  icons on a wide screen and slides it in on a narrow one; a phone also has a bottom bar (Overview, Cases, Traffic, Rules). The card at the
-  foot of the menu says whether protection is on, how many rules and lists are only testing, and (administrators) pauses or resumes it.
-* **Search** (top bar, Ctrl K): an address, network, device id or path filters Traffic; the name of a rule or IP list opens that page; any
-  other text is a browser (User-Agent) filter. Settings are not searched yet.
-* **Overview** (`?r=dashboard`): four numbers, the chart, *Needs your decision*, the fastest growing groups and the share that reached the
-  shop. Cases are worked out on the page from the health alerts, the search index and the test-mode rules and lists; nothing is stored but the
+* **Menu:** Overview, Alerts, Traffic, Rules, IP lists, Temporary overrides, then Models, Health and jobs, Settings, Users. The menu button folds it to
+  icons on a wide screen and slides it in on a narrow one; a phone also has a bottom bar (Overview, Alerts, Traffic, Rules). The card at the
+  foot of the menu says whether protection is on, how many rules and lists are in monitor mode, and (administrators) pauses or resumes it.
+* **Search** (top bar, Ctrl K): an IP address, network (ASN), device id or path filters Traffic; the name of a rule or IP list opens that page; any
+  other text is a User-Agent filter. Settings are not searched yet.
+* **Overview** (`?r=dashboard`): four numbers, the chart, *Open alerts*, the fastest growing groups and the share that reached the
+  site (**Allowed**). Alerts are worked out on the page from the health alerts, the search index and the monitored rules and lists; nothing is stored but the
   count. *Health, funnel and jobs* (`&view=details`) is the previous dashboard.
 * **Groups** (`?r=logs&view=groups`): page visits of the last 24 hours by visitors with the same browser and network, compared with the six
-  days before. One address opening one product is one visit; the browser check's own requests and the page's AJAX calls add none. A group of
+  days before. One address opening one product is one visit; the JS challenge's own requests and the page's AJAX calls add none. A group of
   50 or more addresses whose visits are at least 90 % product and category pages **and that keeps opening pages it has not opened before** (at
   least 80 % of those visits are different pages) is marked *Suspicious*, unless at least 1 % of its addresses got the basket or checkout
-  (shoppers, also abroad or behind a VPN). No case is opened for a group that a CAPTCHA or block rule without a path condition already
-  matches; a browser-check rule does not count, a scripted browser passes it. Many visitors on the same few pages, such as a campaign, are not. Outside the main country the
+  (shoppers, also abroad or behind a VPN). No alert is opened for a group that a CAPTCHA or block rule without a path condition already
+  matches; a JS challenge rule does not count, a scripted browser passes it. Many visitors on the same few pages, such as a campaign, are not. Outside the main country the
   same browser across several networks is also listed per country when it is suspicious. A network not in the log is looked up in the GeoIP
   files; an unknown one is never suspicious. Product and category pages are those whose path starts with `product` or `category`, or `route=product/...`
   (`panel.product_section` and `panel.category_section` in the config change the words).
   When product pages cannot be recognised the page says so. Needs the search index; cached for 10 minutes.
-* **Traffic** (`?r=logs`): the Request log as described above, in one table. A row opens the request beside the list: the signs for and against,
-  the group it belongs to, every logged field, labels, and a decision for the address (Block, CAPTCHA, Check, Allow, for a chosen time).
+* **Traffic** (`?r=logs`): the Requests page as described above, in one table. A row opens the request beside the list: the signals,
+  the group it belongs to, every logged field, labels, and a temporary override for the IP (Block, CAPTCHA, JS challenge, Allow, for a chosen time).
   *Live* opens the Live view (`?r=live`): the newest requests as they arrive, their numbers, a watch list and a fixed time window. Without
   JavaScript every row is a link to its own page.
-* **Cases** (`?r=dashboard&view=cases`): what needs a decision, one case per thing: a rule, list or limit that stops likely customers, a
-  suspicious group, a rule or list ready to switch on, a CAPTCHA nobody solves, a health problem. Each case shows its signs and offers a few
-  choices; the button names the chosen one. A rule made for a group **starts in test mode**: it stops nobody until you switch it on. The
-  guard applies the first matching rule only, so the new rule is placed before an earlier browser-check or log rule that would take some of
-  the group (never before a CAPTCHA or block rule; only while the global browser check is on), and the case shows the priority, or says
+* **Alerts** (`?r=dashboard&view=cases`): what needs a decision, one alert per thing: a rule, list or limit that blocks likely customers, a
+  suspicious group, a rule or list ready to activate, a CAPTCHA nobody solves, a health problem. Each alert shows its signals and offers a few
+  choices; the button names the chosen one. A rule made for a group **starts in monitor mode**: it blocks nobody until you activate it. The
+  guard applies the first matching rule only, so the new rule is placed before an earlier JS challenge or log rule that would take some of
+  the group (never before a CAPTCHA or block rule; only while the global JS challenge is on), and the alert shows the priority, or says
   which rule runs first, before the button ([details](redesign/IMPLEMENTATION.md#where-a-group-cases-rule-goes-20261227)). For a
-  group, *Before you act* lists what speaks for real people (an in-app browser, baskets, cookies, ad tags).
-  *Decided* lists the decisions of the last 30 days with **Undo**. The thresholds and their limits are in
+  group, *Before you act* lists the signs of real users (an in-app browser, baskets, cookies, ad tags).
+  *Resolved* lists the alerts resolved in the last 30 days, with **Undo**. The thresholds and their limits are in
   [redesign/IMPLEMENTATION.md](redesign/IMPLEMENTATION.md#cases).
-* **Visitor** (`?r=identity&id=...`, opened from Traffic): first *What speaks for what* and *What stopped them* (the rule, list, limit or
-  decision, with a link); then recent requests and *Act now* (Block, CAPTCHA, Check or Allow for a chosen time, as in the request panel), what
-  is known about the address or device, the operator label and the browsers seen. The filter is folded under *Filter*.
-* **Rules** (`?r=rules`): one row per rule with **On / Test / Off**, what it does, and its matches in 24 hours and 7 days. A rule that would
-  also stop visitors who passed the browser check is not switched on from the table: the editor opens with the impact preview. The editor is a
+* **Visitor** (`?r=identity&id=...`, opened from Traffic): first *Signals* and *What blocked or challenged them* (the rule, list, limit or
+  override, with a link); then recent requests and *Take action* (Block, CAPTCHA, JS challenge or Allow for a chosen time, as in the request panel), what
+  is known about the address or device, the operator label and the User-Agents seen. The filter is folded under *Filter*.
+* **Rules** (`?r=rules`): one row per rule with **Active / Monitor / Off**, what it does, and its matches in 24 hours and 7 days. A rule that would
+  also stop visitors who passed the JS challenge is not activated from the table: the editor opens with the impact preview. The editor is a
   drawer at the right, with Move up / down, Duplicate and Delete. *Test a request*, the precedence note and the starter rules are below the
   table; sort and filters are under *More filters*.
-* **Undo:** the confirmation of a decision taken in a case, the request panel, the visitor view or the Rules table has an *Undo* button.
-* **IP lists, Decisions, Health and jobs** (2026.12.23) have the new look too. IP lists is one page (lists, automatic feeds, never-check list,
-  address check); a list's editor and entries, a feed and a job open in a panel at the side. A rule or block list in test mode is called ready
-  to switch on only with evidence of automation; see [redesign/IMPLEMENTATION.md](redesign/IMPLEMENTATION.md#ready-to-switch-on-20261223).
+* **Undo:** the confirmation of an action taken on an alert, the request panel, the visitor view or the Rules table has an *Undo* button.
+* **IP lists, Temporary overrides, Health and jobs** (2026.12.23) have the new look too. IP lists is one page (lists, feeds, bypass list,
+  address check); a list's editor and entries, a feed and a job open in a panel at the side. A rule or blocklist in monitor mode is called ready
+  to activate only with evidence of automation; see [redesign/IMPLEMENTATION.md](redesign/IMPLEMENTATION.md#ready-to-switch-on-20261223).

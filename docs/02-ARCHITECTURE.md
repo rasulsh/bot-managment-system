@@ -509,7 +509,7 @@ requests. It is built around two rules:
 
 ### What the panel does
 
-- **Dashboard** — traffic, decision mix, score histograms, the challenge success
+- **Overview** — traffic, decision mix, score histograms, the challenge success
   funnel, signal coverage, and the holdout-vs-enforced comparison, all from the
   snapshot.
 - **Logs** — a reverse-streaming log explorer with typed, bounded filters and CSV

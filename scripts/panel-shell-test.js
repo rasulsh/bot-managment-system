@@ -192,7 +192,7 @@ const fontProbe = async () => {
 				mc.metrics.every((m) => m.cols === 4) && mc.fpr.length === 2 && mc.fpr.every((f) => f.name === 'Human false positives (95 % upper bound)' && f.after && f.rows.length === 2
 					&& /^Full model: \d+ of \d+ human identities, at most [\d.]+ %$/.test(f.rows[0].text) && /^Behaviour only: \d+ of \d+ human identities, at most [\d.]+ %$/.test(f.rows[1].text)
 					&& f.rows[0].tip === 1 && f.rows[1].tip === 0 && (v.w < 992 || f.rows.every((r) => r.lines === 1))), JSON.stringify(mc.fpr));
-			// 2026.12.20: the IP lists table's row actions. Each row shows its state control (On / Test / Off) and the "…" menu (a <details>
+			// 2026.12.20: the IP lists table's row actions. Each row shows its state control (Active / Monitor / Off) and the "…" menu (a <details>
 			// named for the list); Edit, Entries, Export and Delete are entries of that menu. Open, the list is drawn above the table's
 			// scroll box (fixed, inside the screen, nothing on top of it), Delete last and red.
 			await page.goto(ROOT + '?r=iplists');
@@ -205,8 +205,8 @@ const fontProbe = async () => {
 					forms: d ? Array.from(d.querySelectorAll('form[method=post]')).map((f) => Array.from(f.elements).map((e) => e.name + (e.type === 'submit' ? '=' + e.value : '')).join(',') + (f.hasAttribute('data-confirm') ? ' confirm' : '')) : [] };
 			}));
 			const stateForms = await page.evaluate(() => Array.from(document.querySelectorAll('[data-ipl="lists-table"] form[data-state]')).map((f) => Array.from(f.elements).map((e) => e.name + '=' + (e.name === 'csrf' || e.name === 'id' ? '' : e.value)).join(',')));
-			check(tag + ' iplists: every row of the Lists table shows On / Test / Off (equally high) and the "…" menu ("More actions: <list>") only; the menu holds Edit, Entries, Export and Delete (csrf, id, do) with its confirmation; the state control posts mode or enabled with do=set',
-				rm.length >= 2 && rm.some((r) => r.name === 'More actions: Hosting ranges') && rm.every((r) => ((JSON.stringify(r.shown) === '["On","Test","Off","menu"]' && r.even) || JSON.stringify(r.shown) === '["menu"]' /* kept by a feed */) && /^More actions: /.test(r.name) && JSON.stringify(r.links) === '["Edit","Entries","Export"]'
+			check(tag + ' iplists: every row of the Lists table shows Active / Monitor / Off (equally high) and the "…" menu ("More actions: <list>") only; the menu holds Edit, Entries, Export and Delete (csrf, id, do) with its confirmation; the state control posts mode or enabled with do=set',
+				rm.length >= 2 && rm.some((r) => r.name === 'More actions: Hosting ranges') && rm.every((r) => ((JSON.stringify(r.shown) === '["Active","Monitor","Off","menu"]' && r.even) || JSON.stringify(r.shown) === '["menu"]' /* kept by a feed */) && /^More actions: /.test(r.name) && JSON.stringify(r.links) === '["Edit","Entries","Export"]'
 					&& JSON.stringify(r.forms) === '["csrf,id,do=delete confirm"]')
 				&& stateForms.length === rm.filter((r) => r.shown.length === 4).length && stateForms.every((f) => f === 'csrf=,do=set,id=,enabled=1,mode=enforce,mode=monitor,enabled=0'), JSON.stringify([rm, stateForms]));
 			const ms = 'summary[aria-label="More actions: Hosting ranges"]';

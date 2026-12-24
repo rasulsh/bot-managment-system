@@ -326,8 +326,11 @@ svg.g-i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColo
 .g-dw-foot { border-top: 1px solid var(--ui-line); padding: 16px 22px; background: var(--ui-bg); }
 .g-dw h3 { font-size: 13.5px; margin: 20px 0 8px; }
 .g-dw h3:first-child { margin-top: 0; }
-.g-ab { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.g-ab { display: grid; grid-template-columns: repeat(4, auto); gap: 6px; margin-bottom: 10px; }
 .g-new .g-ab label { position: relative; }
+/* 2026.12.28: two rows of two where the four names do not fit side by side (a narrow card beside the request list). */
+.g-ab-box { container-type: inline-size; }
+@container (max-width: 263px) { .g-ab-box > .g-ab { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .g-ab input { position: absolute; opacity: 0; pointer-events: none; }
 .g-new .g-seg-who { display: flex; margin-bottom: 10px; }
 .g-new .g-seg-who > label { flex: 1; padding: 0; position: relative; }
@@ -338,7 +341,7 @@ svg.g-i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColo
 /* Both labels are in the button; the one for the chosen target shows (no script needed). */
 .g-dw-foot:has(input[data-who="ovr_q_ip"]) .g-for-ovr_q_dev, .g-dw-foot:has(input[data-who="ovr_q_dev"]:checked) .g-for-ovr_q_ip { display: none; }
 .g-dw-foot:has(input[data-who="ovr_q_dev"]:checked) .g-for-ovr_q_dev { display: inline; }
-.g-new .g-ab label > span { width: 100%; padding: 0 6px; }
+.g-new .g-ab label > .g-btn { width: 100%; padding: 0 6px; white-space: nowrap; }
 .g-new .g-ab input:checked + span { border-color: var(--color-brand-500); color: var(--ui-brand-t); box-shadow: 0 0 0 1px var(--color-brand-500); }
 .g-new .g-ab input:focus-visible + span { outline: 2px solid var(--color-brand-500); outline-offset: 2px; }
 .g-apply { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 10px; }
@@ -587,12 +590,12 @@ svg.g-i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColo
 .g-rtable td { height: 59px; padding-top: 7px; padding-bottom: 7px; }
 .g-rtable td.g-rn { max-width: 0; width: 38%; }
 .g-rtable td.g-bad-t { color: var(--ui-bad); font-weight: 500; }
-.g-rname { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.g-rname { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: center; min-width: 0; }
 .g-rname a { font-weight: 500; color: var(--ui-t1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .g-rname a:hover { color: var(--ui-brand-t); }
-.g-rname a { flex: 0 1 auto; min-width: 8ch; }
+.g-rname a { flex: 0 1 auto; min-width: 8ch; max-width: 100%; }
 .g-rname .g-bd { flex: none; }
-.g-rmeta { flex: 1 1 0; min-width: 11ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--ui-t3); }
+.g-rmeta { flex: 1 1 0; min-width: min(11ch, 100%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--ui-t3); }
 .g-rwhen { display: block; font-size: 12.5px; color: var(--ui-t3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .g-rwhen * { display: inline; white-space: nowrap; }
 .g-rtable tr.g-r-off .g-rname a, .g-rtable tr.g-r-off td.g-num { color: var(--ui-t3); }
@@ -1070,6 +1073,7 @@ html.g-dw-open { overflow: hidden; }
 .g-new .gp-choices legend { font-weight: 500; margin-bottom: 8px; }
 .g-new .gp-choices-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px; }
 .g-new .gp-choices-2 legend { float: left; width: 100%; grid-column: 1 / -1; }
+.g-new .gp-choices-2 > :is(.gp-help, .gp-error) { grid-column: 1 / -1; }
 .g-new .gp-choices .gp-choice { display: block; position: relative; border: 1px solid var(--ui-line); border-radius: 12px; padding: 10px 12px 10px 40px; margin: 0; cursor: pointer; }
 .g-new .gp-choices .gp-choice input { position: absolute; left: 14px; top: 13px; width: 16px; height: 16px; accent-color: var(--color-brand-500); }
 .g-new .gp-choices .gp-choice:has(input:checked) { border-color: var(--color-brand-500); box-shadow: 0 0 0 1px var(--color-brand-500); }
@@ -1334,6 +1338,14 @@ html.g-dw-open { overflow: hidden; }
 .g-new .g-cap { border: 1px solid var(--ui-line); border-radius: 10px; background: #fff; max-width: 100%; height: auto; }
 .g-new .g-set-rows > .gp-set { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 260px); gap: 8px 24px; align-items: start; padding: 16px 0; border-bottom: 1px solid var(--ui-line2); scroll-margin-top: 90px; }
 .g-new .g-set-rows > .gp-set:last-child { border-bottom: 0; }
+/* 2026.12.28: where the card is too narrow for the name beside the control (a laptop with both menus open), they stack, so the name
+   and help are never squeezed into a sliver next to a 260 px control. */
+.g-new .g-set-rows { container-type: inline-size; }
+@container (max-width: 540px) {
+  .g-new .g-set-rows > .gp-set { grid-template-columns: minmax(0, 1fr); }
+  .g-new .g-set-rows > .gp-set > .g-set-c { justify-content: flex-start; }
+  .g-new .g-set-rows > .gp-set > .g-set-c > .g-inp { max-width: 420px; }
+}
 .g-new .g-set-rows > .gp-set-wide { grid-template-columns: minmax(0, 1fr); }
 .g-new .g-set-l { min-width: 0; }
 .g-new .g-set-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
@@ -1711,9 +1723,16 @@ html.g-dw-open { overflow: hidden; }
 .g-new .g-mbox-warn { background: var(--ui-warn-s); border-color: transparent; margin-top: 12px; }
 .g-new .g-mbox-h { font-size: 13px; font-weight: 600; color: var(--ui-t2); margin-bottom: 8px; }
 .g-new #clf-labels.g-mbox { margin-bottom: 14px; scroll-margin-top: 90px; }
-.g-new .g-mslots { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 33rem), 1fr)); align-items: start; }
+.g-new .g-mslots { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
 .g-new .g-mslots > * { min-width: 0; }
 .g-new .g-mslots .gp-help + .gp-help { margin-top: 2px; }
+.g-new .g-mslots .gp-help + .g-mbox-h { margin-top: 14px; }
+/* The short facts of a model in one row that wraps; a single fact below it (eligible) keeps its value next to its name. */
+.g-new .g-mfacts { display: flex; flex-wrap: wrap; gap: 6px 28px; padding-bottom: 10px; margin-bottom: 4px; border-bottom: 1px solid var(--ui-line2); }
+.g-new .g-mfacts .gp-stat-row { justify-content: flex-start; gap: 6px; padding: 0; border: 0; }
+.g-new .g-mfacts .gp-stat-val { text-align: start; }
+.g-new .g-mbox > .gp-stat-row { justify-content: flex-start; gap: 8px; }
+.g-new .g-mform .gp-row-head > .gp-help { flex: 1 1 100%; min-width: 0; }
 .g-new .g-mform { margin-top: 14px; }
 .g-new .gp-clf-metrics td.gp-clf-metrics-name { min-width: 8rem; white-space: nowrap; }
 .g-new .gp-clf-metrics td:not(:first-child) { white-space: nowrap; }

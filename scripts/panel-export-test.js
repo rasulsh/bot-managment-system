@@ -12,7 +12,7 @@
 //     file (masking never touches a User-Agent);
 //   * a POST without the CSRF token, or with a wrong one, gets the page with the error and no file;
 //   * the operator: no Export in the menu, 403 for the page and for the POST (with the operator's own valid token);
-//   * every export is in Change history ("Export downloaded", the window, masked yes / no);
+//   * every export is in the Audit log ("Export downloaded", the window, masked yes / no);
 //   * screenshots at 375 and 1280 px, light and dark (when a screenshot directory is given).
 const fs = require('fs');
 const { chromium } = require('playwright');
@@ -66,7 +66,7 @@ const download = async (page) => {
 		const resp = await page.goto(ROOT + '?r=export');
 		check('admin: the Export page answers 200', resp.status() === 200, String(resp.status()));
 		const pg = await page.evaluate(() => {
-			// 2026.12.22: the menu is ten entries; Export is a tab of "Health", after Change history.
+			// 2026.12.22: the menu is ten entries; Export is a tab of "Health", after the Audit log.
 			const link = document.querySelector('nav[data-shell=subtabs] a[data-nav=export]');
 			const grp = link ? link.closest('nav') : null;
 			const entry = document.querySelector('.g-side a[data-nav=health]');
@@ -78,7 +78,7 @@ const download = async (page) => {
 		});
 		check('admin: the page has its heading, 4 lines of description, 24 h checked, the mask box checked, one Export button',
 			/Export/.test(pg.h1) && pg.about === 4 && pg.w24 === true && pg.w7 && pg.mask === true && pg.buttons === 1, JSON.stringify(pg));
-		check('admin: Export is under Health in the side menu (marked as current), a tab after Change history, marked as the current page', pg.link && pg.current === 'page' && pg.entry === 'page' && /Change history.*Export/i.test(pg.group), JSON.stringify(pg));
+		check('admin: Export is under Health in the side menu (marked as current), a tab after Audit log, marked as the current page', pg.link && pg.current === 'page' && pg.entry === 'page' && /Audit log.*Export/i.test(pg.group), JSON.stringify(pg));
 
 		const a = await download(page);
 		check('Export downloads bot-guard-export-YYYYMMDD-HHMM.json', /^bot-guard-export-\d{8}-\d{4}\.json$/.test(a.name), a.name);
@@ -108,10 +108,10 @@ const download = async (page) => {
 				&& body.indexOf('The request was not valid') >= 0 && body.indexOf('"export_format_version"') < 0, r.status() + ' ' + (h['content-type'] || '') + ' ' + (h['content-disposition'] || ''));
 		}
 
-		// Change history: one line per export, with the window and masked yes / no.
+		// Audit log: one line per export, with the window and masked yes / no.
 		await page.goto(ROOT + '?r=audit&event=export_downloaded');
 		const aud = await page.locator('main').textContent();         // the exact record is behind each row (closed)
-		check('Change history has "Export downloaded" for both exports (24h masked yes, 7d masked no)', (await page.locator('main [data-aud=event]').allTextContents()).filter((t) => t === 'export_downloaded').length >= 2 && /Export downloaded/.test(await page.locator('main').innerText())
+		check('The Audit log has "Export downloaded" for both exports (24h masked yes, 7d masked no)', (await page.locator('main [data-aud=event]').allTextContents()).filter((t) => t === 'export_downloaded').length >= 2 && /Export downloaded/.test(await page.locator('main').innerText())
 			&& /24h/.test(aud) && /7d/.test(aud) && /yes/.test(aud) && /no/.test(aud), aud.slice(0, 300));
 		await ctx.close();
 	}

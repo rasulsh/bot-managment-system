@@ -37,7 +37,7 @@ function gp_case_choices(array $case, $role) {
 		case 'ready':
 			$sure = ($d['state'] ?? '') === 'ready';
 			if ($d['of'] === 'rules' || gp_case_list_editable((string)($d['item']['id'] ?? ''))) { $out['enforce'] = array(gp_t('cc_enforce'), gp_t('cc_enforce_x'), gp_t('cc_enforce')); }
-			$out['wait'] = array(gp_t('cc_wait'), gp_t($sure ? 'cc_wait_x' : 'cc_wait_unsure_x'), gp_t('cc_wait'));
+			$out['wait'] = array(gp_t('cc_wait'), gp_t($sure ? 'cc_wait_x' : 'cc_wait_unsure_x'), gp_t('cb_hide7'));
 			// Without proof that it matches only automated traffic, and for a rule that names an app's browser (it may stop the app's visitors),
 			// keeping it in test is the recommended choice.
 			if (!$sure || gp_case_rule_inapp((array)($d['item'] ?? array())) !== '') { $out = array('wait' => $out['wait']) + $out; }
@@ -233,12 +233,12 @@ function gp_case_group_rule(array $g, $action, $actor, $ip) {
 	$now = time();
 	$spread = ($g['by'] ?? 'net') === 'cc';
 	$where = $spread ? (string)$g['cc'] : 'AS' . (int)$g['asn'];
-	$rule = array('id' => gp_rule_new_id($st['rules']), 'name' => substr('Case: ' . gp_ua_short($g['ua']) . ', ' . $where, 0, 80), 'enabled' => true,
+	$rule = array('id' => gp_rule_new_id($st['rules']), 'name' => substr('Alert: ' . gp_ua_short($g['ua']) . ', ' . $where, 0, 80), 'enabled' => true,
 		'skip_verified_bots' => true, 'mode' => 'monitor', 'action' => $action, 'priority' => 100,
 		'ua' => array('op' => 'include', 'type' => 'exact', 'values' => array((string)$g['ua'])), 'path' => null,
 		'country' => $spread ? array('op' => 'include', 'type' => 'code', 'values' => array((string)$g['cc'])) : null,
 		'asn' => $spread ? null : array('op' => 'include', 'type' => 'number', 'values' => array((string)(int)$g['asn'])),
-		'expires_at' => 0, 'pow_bits' => 0, 'note' => 'Made from a case on ' . date('Y-m-d', $now), 'created_by' => (string)$actor, 'created_at' => $now, 'updated_at' => $now);
+		'expires_at' => 0, 'pow_bits' => 0, 'note' => 'Made from an alert on ' . date('Y-m-d', $now), 'created_by' => (string)$actor, 'created_at' => $now, 'updated_at' => $now);
 	$v = gv_rule_validate($rule, true);
 	if (!$v[0]) { return null; }
 	$rule = $v[1];

@@ -10,12 +10,12 @@ data goes, why it may not arrive, and how to prove each stage works.
 | 1 | PHP loads the guard (`auto_prepend_file`) | PHP, on every PHP request | a new line in the log (stage 2) |
 | 2 | One JSON line per request (plus one outcome line after the page is built) | `guard/log.php` | `logs/guard-YYYYMMDD.jsonl` |
 | 3 | Counters and verdicts | Redis | `redis-cli -n <db> keys 'gv:*'` (names depend on your prefix) |
-| 4 | Dashboard numbers | `scripts/analyzer-cron.sh snapshot`, every 15 min | `analyzer/snapshot.json` |
-| 5 | Panel pages | `panel/` | **Logs** reads stage 2 live; **Dashboard** reads stage 4 only |
+| 4 | Overview numbers | `scripts/analyzer-cron.sh snapshot`, every 15 min | `analyzer/snapshot.json` |
+| 5 | Panel pages | `panel/` | **Requests** reads stage 2 live; **Overview** reads stage 4 only |
 
 Two consequences people trip over:
 
-- **Dashboard numbers lag by up to 15 minutes and are zero until the `snapshot` cron has run once.** The **Logs** page has no such delay.
+- **Overview numbers lag by up to 15 minutes and are zero until the `snapshot` cron has run once.** The **Requests** page has no such delay.
 - A request that never reaches PHP is never logged. That is by design (see below).
 
 ## Why your own visits may not appear
@@ -27,7 +27,7 @@ Check in this order. The dashboard card **Data pipeline** (and the hint on an em
 3. **Log directory missing or not writable** by the PHP user. Look at `logs/guard-errors.log` for `log_write_failed`.
 4. **Kill switch on** (`guard.off` exists): the guard returns before logging.
 5. **Looking at the wrong day.** The Logs page shows today's file by default. PHP names the file with its own `date.timezone`; the analyzer uses the system time zone of the cron user. Keep both on the same zone.
-6. **Dashboard too early**: see above; run `scripts/analyzer-cron.sh snapshot` by hand.
+6. **Overview too early**: see above; run `scripts/analyzer-cron.sh snapshot` by hand.
 7. **Your visits come from an address you did not expect.** Behind a CDN or proxy the guard sees the proxy's address unless `cdn_ranges` lists it (the panel has its own `trusted_proxies`, see docs/09). Filter the Logs page by path instead of address.
 
 ## Manual test on the real server
@@ -50,7 +50,7 @@ Run these on the server, in the guard directory (`cd /home/youruser/bot-guard`).
    ```bash
    scripts/analyzer-cron.sh snapshot
    ```
-   Reload the **Dashboard**: *requests* must be at least the number of lines in today's file.
+   Reload the **Overview**: *requests* must be at least the number of lines in today's file.
 
 ## Automated test (no server needed)
 

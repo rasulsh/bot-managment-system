@@ -4,9 +4,9 @@ if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 // System -> Export (2026.12.16): one JSON file with every setting and the key reports, for the operator to analyse with AI tools.
 //
 // The file is built in the request that asks for it (a POST of the admin role, with the CSRF token) and sent as a download; nothing is
-// written on the server except the Change history line that says it was downloaded. It READS what the panel already reads: the effective
+// written on the server except the audit log line that says it was downloaded. It READS what the panel already reads: the effective
 // configuration, the rules, the IP lists, the auto-updated lists, the temporary decisions (Redis), the analyzer's snapshot.json (the
-// Dashboard's numbers: no log is scanned here), the job status files and the Change history. Nothing in guard/ or analyzer/ is changed.
+// Dashboard's numbers: no log is scanned here), the job status files and the audit log. Nothing in guard/ or analyzer/ is changed.
 //
 // Two rules hold for every byte of the file (docs/09-ADMIN-PANEL.md, "Export"):
 //   1. No secret, not even part of one. The settings that are secrets are replaced by "[redacted]" by name (gp_export_secret_keys), and
@@ -22,7 +22,7 @@ if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 define('GP_EXPORT_FORMAT', 1);
 define('GP_EXPORT_REDACTED', '[redacted]');
 define('GP_EXPORT_LIST_ENTRIES', 200);       // a list's entries are in the file only up to this many
-define('GP_EXPORT_CHANGES', 100);            // the newest Change history entries
+define('GP_EXPORT_CHANGES', 100);            // the newest audit log entries
 define('GP_EXPORT_DECISIONS', 1000);         // temporary decisions, at most
 define('GP_EXPORT_PARSE_BYTES', 1048576);    // a list source up to this size is read to count its entries
 
@@ -254,7 +254,7 @@ function gp_export_mask_all($doc, $key = null) {
 }
 
 // The whole document masked. The fields that hold an address or a device id under a general name are masked by place first (the "value"
-// of the address and device top lists, the "key" of an override or label line of Change history); the User-Agent top list is set aside
+// of the address and device top lists, the "key" of an override or label line of the audit log); the User-Agent top list is set aside
 // and put back untouched; then every field by its kind (gp_export_mask_all).
 function gp_export_mask_doc(array $doc) {
 	$tl = (isset($doc['reports']['top_lists']) && is_array($doc['reports']['top_lists'])) ? $doc['reports']['top_lists'] : null;
@@ -516,7 +516,7 @@ function gp_export_reports(array $snap, $window, $now, array $cfg, array $rules,
 	$out = array();
 	$out['snapshot'] = array('available' => $has, 'generated_at' => gp_export_iso($generated), 'age_seconds' => $generated > 0 ? max(0, $now - (int)$generated) : null,
 		'stale' => $generated > 0 && ($now - $generated) > 3600, 'dashboard_block' => $dash !== array(),
-		'note' => 'Every number below comes from the analyzer snapshot (the Dashboard\'s own source). Each section names its own window: the snapshot has 7 days only for the per-hour series, the totals computed from it and the rule / list hits; the other reports always cover the analyzer window (normally 24 h).');
+		'note' => 'Every number below comes from the analyzer snapshot (the Overview page\'s own source). Each section names its own window: the snapshot has 7 days only for the per-hour series, the totals computed from it and the rule / list hits; the other reports always cover the analyzer window (normally 24 h).');
 	// Totals and the per-hour series of the chosen window.
 	if ($window === '7d') {
 		$series = array();
@@ -530,9 +530,9 @@ function gp_export_reports(array $snap, $window, $now, array $cfg, array $rules,
 		$out['totals'] = gp_export_totals($hours, '24h');
 		$out['per_hour'] = array('window' => '24h', 'hours' => $series);
 	}
-	// The headline: the summary sentence, the four cards and the KPI tiles of the Dashboard.
+	// The headline: the summary sentence, the four cards and the KPI tiles of the Overview page.
 	$ov = gp_dash_overview($snap);
-	$pm = gp_protection_mode($cfg, $rules);
+	$pm = gp_protection_mode($cfg, $rules, $lists, 'gp_temp_stops_active', $now);
 	$chk = gp_dash_check_state($cfg, $pm);
 	$cur = isset($kpi['cur']) && is_array($kpi['cur']) ? $kpi['cur'] : array();
 	$prev = isset($kpi['prev']) && is_array($kpi['prev']) ? $kpi['prev'] : array();
@@ -575,7 +575,7 @@ function gp_export_reports(array $snap, $window, $now, array $cfg, array $rules,
 	$out['where_requests_come_from'] = array('window' => '24h', 'networks' => $nets);
 	// The browser check and CAPTCHA funnel (visitors, not requests).
 	$fn = isset($dash['funnel']) && is_array($dash['funnel']) ? $dash['funnel'] : array();
-	$funnel = array('window' => '24h', 'unit' => 'visitors (a device, or an address without one)', 'challenge_share_pct' => $pm['share']);
+	$funnel = array('window' => '24h', 'unit' => 'visitors (a device, or an IP address without one)', 'challenge_share_pct' => $pm['share']);
 	foreach (array('js' => 'browser_check', 'captcha' => 'captcha') as $lv => $name) {
 		$f = isset($fn[$lv]) && is_array($fn[$lv]) ? $fn[$lv] : array();
 		$served = (int)($f['served'] ?? 0);
@@ -656,9 +656,9 @@ function gp_export_reports(array $snap, $window, $now, array $cfg, array $rules,
 	$out['signal_coverage'] = array('window' => $kw, 'signals' => $cov, 'outcome_pct' => isset($snap['coverage']['outcome']) ? round((float)$snap['coverage']['outcome'], 1) : null);
 	$out['holdout'] = array('window' => $kw) + (isset($snap['holdout']) && is_array($snap['holdout']) ? $snap['holdout'] : array());
 	$bv = isset($snap['bot_verify']) && is_array($snap['bot_verify']) ? $snap['bot_verify'] : array();
-	$out['unverified_addresses'] = array('window' => 'last crawler verification run', 'count' => (int)($bv['unknown'] ?? 0),
+	$out['unverified_addresses'] = array('window' => 'last bot verification run', 'count' => (int)($bv['unknown'] ?? 0),
 		'verified' => (int)($bv['verified'] ?? 0), 'flagged' => (int)($bv['flagged'] ?? 0), 'skipped' => (int)($bv['skipped'] ?? 0), 'candidates' => (int)($bv['candidates'] ?? 0),
-		'note' => 'Addresses that claimed to be a known crawler and could not be checked (a temporary DNS error or a missing suffix list); checked again on the next run.');
+		'note' => 'IP addresses that claimed to be a known bot and could not be verified (a temporary DNS error or a missing suffix list); checked again on the next run.');
 	$mon = isset($snap['monitor']) && is_array($snap['monitor']) ? $snap['monitor'] : null;
 	$out['monitoring_exclusions'] = $mon === null ? null : array('window' => gp_export_window_label((int)($mon['window_h'] ?? 24)), 'hidden_requests' => (int)($mon['hidden'] ?? 0),
 		'by_category' => isset($mon['by']) && is_array($mon['by']) ? $mon['by'] : array(), 'categories_hidden' => isset($mon['select']) && is_array($mon['select']) ? $mon['select'] : array());
@@ -711,7 +711,7 @@ function gp_export_models(array $snap, array $jobs, array $cron, $now) {
 		$out[$kind] = array('live' => gp_export_model(isset($m['live']) && is_array($m['live']) ? $m['live'] : null, $kind),
 			'candidate' => gp_export_model(isset($m['candidate']) && is_array($m['candidate']) ? $m['candidate'] : null, $kind));
 	}
-	$out['ml']['note'] = 'The anomaly model has no promotion gates; only the bot model (clf) has.';
+	$out['ml']['note'] = 'The anomaly model has no promotion gates; only the bot classifier (clf) has.';
 	$cn = gp_clf_next_training($jobs, $cron, $now);
 	$out['clf']['next_training'] = array('kind' => $cn[0], 'at' => $cn[1] !== null ? gp_export_iso($cn[1]) : null, 'schedule' => (string)($cn[2] ?? ''));
 	$out['clf']['promotion'] = (function ($g) { return array('ok' => $g['ok'], 'reason' => $g['reason'], 'replay_at' => $g['replay_at']); })(gp_clf_promotion(gp_model_status()));
@@ -804,11 +804,11 @@ function gp_export_build(array $opt = array()) {
 			'about' => array(
 				'This file is a snapshot of one Bot Guard install at generated_at; nothing in it updates.',
 				'Secrets are never included: the token secret, the holdout salt, the Redis password, the operator test key, the staff bypass key, passwords and their hashes, session ids, cookie values and API keys are replaced by "[redacted]".',
-				$masked ? 'IP addresses and device ids are masked: IPv4 keeps three octets (a.b.c.x), IPv6 three groups (a:b:c::x), a device id its first 6 characters. A field that holds an address or a device id is masked as a whole; in free text an address is masked unless it follows "/" or a letter. User-Agent strings, AS numbers and countries are not masked.'
+				$masked ? 'IP addresses and device ids are masked: IPv4 keeps three octets (a.b.c.x), IPv6 three groups (a:b:c::x), a device id its first 6 characters. A field that holds an IP address or a device id is masked as a whole; in free text an IP address is masked unless it follows "/" or a letter. User-Agent strings, AS numbers and countries are not masked.'
 					: 'IP addresses and device ids are NOT masked in this file.',
-				'settings: every setting with its effective value and its source (default, config_file = guard/config.php, panel = Settings / Config file), the rules, IP lists, auto-updated lists, temporary decisions and the lists the guard never checks.',
-				'reports: the Dashboard numbers from the analyzer snapshot; each section has its own "window" field (the snapshot keeps 7 days only for the per-hour series, the totals and the rule / list hits).',
-				'models: the classifier labels and the live and candidate models with every promotion gate. system: background jobs, Redis, the guard, log storage, GeoIP, the permission scan and the open alerts. changes: the newest ' . GP_EXPORT_CHANGES . ' Change history entries.',
+				'settings: every setting with its effective value and its source (default, config_file = guard/config.php, panel = Settings / Config file), the rules, IP lists, feeds, temporary overrides and the bypass list.',
+				'reports: the Overview page numbers from the analyzer snapshot; each section has its own "window" field (the snapshot keeps 7 days only for the per-hour series, the totals and the rule / list hits).',
+				'models: the classifier labels and the live and candidate models with every promotion gate. system: background jobs, Redis, the guard, log storage, GeoIP, the permission scan and the open alerts. changes: the newest ' . GP_EXPORT_CHANGES . ' audit log entries.',
 			),
 		),
 		'settings' => gp_export_settings($snap, $now),
@@ -830,7 +830,7 @@ function gp_export_json(array $doc) {
 	return is_string($json) ? $json . "\n" : "{}\n";
 }
 
-// The Change history line of one export (written after the file was built, before it is sent).
+// The audit log line of one export (written after the file was built, before it is sent).
 function gp_export_audit($actor, $ip, $window, $masked, $file) {
 	gp_audit_append(array('event' => 'export_downloaded', 'actor' => (string)$actor, 'ip' => (string)$ip, 'key' => 'Export downloaded', 'old' => null,
 		'new' => array('window' => (string)$window, 'masked' => $masked ? 'yes' : 'no', 'file' => (string)$file)));

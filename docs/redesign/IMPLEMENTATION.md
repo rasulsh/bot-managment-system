@@ -19,7 +19,7 @@ No route, query parameter, POST field or action, config key, file format or cron
 | Overview | `dashboard` | new |
 | Cases | `dashboard&view=cases` | new |
 | Traffic | `logs`, `live`, `identity` | new: `live` is the Live view of Traffic (statistics, watch list, fixed window) |
-| Rules | `rules` | new: a compact table with On / Test / Off, the editor in a drawer |
+| Rules | `rules` | new: a compact table with Active / Monitor / Off, the editor in a drawer |
 | IP lists, Decisions | `iplists`, `overrides` | new: one page each; editors and entries open in a drawer |
 | Learning | `models`, `replay`, `labels` | new: one page per route with a tab strip |
 | Health and jobs | `jobs`, `geo`, `update`, `audit`, `export` | new: tabs under the top bar; a job opens in a drawer |
@@ -37,10 +37,10 @@ New POST actions (all with the CSRF token, roles as `panel/acl.php` already sets
 | `dashboard` | `case_decide=1`, `case=<id>`, `choice=<name>` | does what was chosen on a case; only a case that still exists, only a choice the role may make |
 | `dashboard` | `case_undo=<id>` | puts back what that decision changed |
 | `overrides` | `override=undo`, `identity`, `kind`, `prev_kind`, `prev_ttl` | the Undo of a temporary decision (administrator, as every decision) |
-| `rules` | `do=state`, `id`, `state=on\|test\|off`, `mode`, `ack` | On / Test / Off from the table; `mode` and `ack=1` are its Undo |
+| `rules` | `do=state`, `id`, `state=on\|test\|off`, `mode`, `ack` | Active / Monitor / Off from the table; `mode` and `ack=1` are its Undo |
 
 Phase 3 part 1 adds no route and no query parameter. `r=logs&live=1` now redirects to `r=live` with the same filters, and the
-`frag=list` fragment added in Phase 2 is gone. New POST field: the never-check form on IP lists posts to `r=settings` with `save_never=1` and
+`frag=list` fragment added in Phase 2 is gone. New POST field: the bypass list form on IP lists posts to `r=settings` with `save_never=1` and
 `from=iplists` (administrator, as every settings save); it saves those two settings only and returns to IP lists.
 
 New audit event: `override_undo`. A case decision writes the same events as the same change made on the Rules, IP lists or Decisions page.
@@ -74,20 +74,20 @@ stays one page, in the new look. **Not done:** they stay at `view=details`, whic
 ## Cases
 
 A case is something that needs a decision. At most one case per rule, list or limit, and per suspicious group. Deciding offers a few choices,
-the recommended one first; every decision is shown under *Decided* with **Undo**, and the confirmation message has an Undo too (as does a
+the recommended one first; every decision is shown under *Resolved* with **Undo**, and the confirmation message has an Undo too (as does a
 temporary decision taken in the request panel or on the visitor view).
 
-**Real people may be blocked** (one case per thing that did the blocking: a rule, a block list, a rate limit, or the score):
+**Possible false positive** (one case per thing that did the blocking: a rule, a blocklist, a rate limit, or the score):
 
 - A *visitor* is an address with its browser. It looks like a **customer** only when in the last 24 hours it opened the basket or the checkout
   (`/cart`, `/basket`, `/checkout` or OpenCart's `route=checkout/...`) **and** its suspicion score stayed under 30 (at most one weak header
-  sign). A valid cookie is not enough, because a scraper that solved the browser check holds one too. Requests stopped by an IP list are not
+  sign). A valid cookie is not enough, because a scraper that solved the JS challenge holds one too. Requests stopped by an IP list are not
   scored, so the list's own score is not counted.
 - The basket or checkout counts **only when the page was served** (let in, or a check or block only being tested): a request that was only
   challenged or blocked shows nothing about who sent it. A visitor who ignored 10 or more checks and passed none (`GP_WRONG_IGNORED`) is not
   called a customer, and is not one for *Ready to switch on* either.
 - A case opens only when **at least 3 requests** of likely customers were stopped by that one thing in 24 hours. A person's own temporary
-  decision (a block set by hand) is not a mistake of a rule and never opens one. A rule or list that is already off or in test mode opens none.
+  decision (a block set by hand) is not a mistake of a rule and never opens one. A rule or list that is already off or in monitor mode opens none.
 - The case shows the signs: how often the basket and checkout were opened, the cookie, the highest score, what else was stopped, and the
   newest requests.
 - After a decision only requests made after it count. *Keep the block* hides the case for 7 days.
@@ -130,7 +130,7 @@ that is still unknown is listed as *network unknown*, never called one network a
 addresses were served the basket or checkout most (without any, the one with most addresses). For every other country, one exact
 User-Agent **across networks** is a group of its own when it meets rules 1 to 4, is spread over two or more known networks and none holds
 90% of it: a scraper spread over many home networks is then one case, not none or one per network. Its rule is *exact User-Agent + country*,
-CAPTCHA, in test mode. Passing the browser check is no proof of a person, and the case says so.
+CAPTCHA, in monitor mode. Passing the browser check is no proof of a person, and the case says so.
 
 Rule 4 is what separates a scraper from a campaign: many phones on one mobile network, one in-app browser, one product page each and no
 cookie pass rules 1 to 3, but they open the same few pages. The User-Agent exempts nobody, because a scraper can copy it.
@@ -155,9 +155,9 @@ browser check.
 catalogue in random order; the request limits and the group list are what remain for those. It can be wrong the other way about ads that send
 every visitor to a different product, and it misses a scraper that also opens the basket from 1% of its addresses. That is why a case only proposes:
 
-* a rule made from a group case **starts in test mode** and stops nobody; the choice says how many requests and addresses of the last 24 hours
+* a rule made from a group case **starts in monitor mode** and stops nobody; the choice says how many requests and addresses of the last 24 hours
   it would have matched. Switching it on is a second decision, on the *Rules* page or in its *Ready to switch on* case;
-* *Before you act* lists what speaks for real people: an in-app browser ("may be visitors from the app"), addresses that opened the basket or
+* *Before you act* lists the signs of real users: an in-app browser ("may be visitors from the app"), addresses that opened the basket or
   checkout, requests with a valid cookie, addresses that arrived with an ad or campaign tag (from 10% of the addresses). The search index
   holds no referrer, so where visitors came from is not known beyond such tags.
 
@@ -168,12 +168,12 @@ A rule made at the usual priority 100 would never act on visitors an earlier rul
 the enabled, unexpired rules that take **some or all** of the group: those whose conditions, the path aside, match the browser from any
 network a country group was counted on, or from any country a network group was seen in.
 
-* The new rule goes **just before** the first such *browser check* or *log* rule without a path condition that would run before it (its
+* The new rule goes **just before** the first such *JS challenge* or *log* rule without a path condition that would run before it (its
   priority minus 1). With none, it keeps priority 100.
 * It is **never** put ahead of a CAPTCHA or block rule that takes some of the group, one with a path condition included. Such a rule behind
   priority 100 moves the new rule to that rule's priority.
 * A test-mode rule placed first also keeps the later browser-check rule from acting on what it matches. That is done only while the global
-  browser check (`enforce.challenge`) is on; the challenge share (`challenge.pct`) applies to it, not to rules.
+  JS challenge (`enforce.challenge`) is on; the challenge share (`challenge.pct`) applies to it, not to rules.
 * With the check off, or with no priority both ahead of the first rule and behind the CAPTCHA and block rules, the rule keeps priority 100 and
   may not act. The case says so, and which rule runs first.
 
@@ -182,28 +182,28 @@ are not changed, and rules made before 2026.12.27 keep their priority (change it
 
 ## Ready to switch on (2026.12.23)
 
-A rule or block list in test mode is judged on the 7 days of the search index (`panel/ready.php`), and the case, Rules, `view=details` and
+A rule or blocklist in monitor mode is judged on the 7 days of the search index (`panel/ready.php`), and the case, Rules, `view=details` and
 the export show the same answer.
 
 | Answer | When | Offered first |
 |---|---|---|
-| Ready | at least 20 matches; automation is shown; nothing speaks for people | Switch it on |
+| Ready | at least 20 matches; automation is shown; nothing signs of real users | Activate it |
 | May stop people | 5 % or more of the matches had passed the check, or a visitor with a score under 30 opened the basket or checkout | Keep testing |
 | Not known | no sign either way, or no search index | Keep testing |
 | Too few | under 20 matches | Keep testing |
 
-**Automation is shown** when the browser check was shown to at least 10 of the visitors it matched, they are at least 80% of them and under
+**Automation is shown** when the JS challenge was shown to at least 10 of the visitors it matched, they are at least 80% of them and under
 5% passed; or when at least 80% of its scored requests are at 30 or more. A visitor without a cookie who was never asked for one (the check
-off or in test mode) counts for nothing: that is true of every real visitor too.
+off or in monitor mode) counts for nothing: that is true of every real visitor too.
 
 **Search visitors.** Sixty people from a search engine with one product page each look like a scraper to the group rule: many addresses, one
 browser, pages not opened before. No signal in the data separates them for certain (the referrer and every header are written by the
-sender), so the case says that and shows how many of the newest requests claim a search engine; its rule starts in test mode, and nothing
+sender), so the case says that and shows how many of the newest requests claim a search engine; its rule starts in monitor mode, and nothing
 above calls it ready without evidence.
 
 ## Visitor
 
-*What speaks for what* and *What stopped them* stand above everything else, over the requests listed: the signs of the request panel counted,
+*Signals* and *What blocked or challenged them* stand above everything else, over the requests listed: the signs of the request panel counted,
 with the basket and checkout as signs of a person; and each rule, list, limit, temporary decision or check that stopped or checked the
 visitor, with a link to it for a role that may open the page. The actions are the request panel's own block (`panel/views/act_form.php`),
 with *Custom duration* and, when a decision is active, *Remove the decision*. In-app browsers have short names everywhere ("Instagram,
@@ -242,18 +242,18 @@ Nothing was removed; these are no longer where they were, for the owner to judge
 | Visitor view: quick buttons, *Custom...* and the longer form | One action block as in the request panel, with a custom number of minutes |
 | Rules: one card per rule with its buttons | A table row; Move up / down, Duplicate and Delete are in the editor drawer |
 | Rules: test box, precedence, starter rules, sort and filters | Folded below the table and under *More filters* |
-| IP lists: six tabs | One page with three tabs (lists, feeds, never-check list); without JavaScript all three are on the page. "Which list wins?" and the compile status folded |
-| IP lists: Entries button, mode and enable buttons in the row menu | The entry count opens the entries; On / Test / Off in the row |
-| Never-check list on Settings only | Also on IP lists |
+| IP lists: six tabs | One page with three tabs (lists, feeds, bypass list); without JavaScript all three are on the page. "Which list wins?" and the compile status folded |
+| IP lists: Entries button, mode and enable buttons in the row menu | The entry count opens the entries; Active / Monitor / Off in the row |
+| Bypass list on Settings only | Also on IP lists |
 | Decisions: the time controls in every row | Under *Change time* |
 | Decisions: *Look up a visitor* and *Remove* buttons | The row opens the visitor; both are also in the row's menu |
 | Decisions: filters under the list | *Search and filter*, above the list |
-| Change history: event codes, old and new values in the row | Words in the row; code, address and exact values behind it |
+| Audit log: event codes, old and new values in the row | Words in the row; code, address and exact values behind it |
 | Live: a *Details* button in every row; a scrolling box; *Top right now* below it | The row opens the request (its time is the keyboard control); the page scrolls; *Top right now* above |
 | Jobs: the internal job name in every row and button | In the job's panel |
 | GeoIP: three tabs, long help texts | One page; help folded |
 | Job details, cron lines, web server PHP, permissions | A drawer for a job; folded sections, opened when something is wrong |
-| Change history: filter bar | Folded under *More filters*, open while a filter is set |
+| Audit log: filter bar | Folded under *More filters*, open while a filter is set |
 | Live: several reasons and their codes in a row | One reason and "+N"; codes in the drawer |
 | Live: the watch list in the View settings menu | A bar on the page |
 | Traffic: the 5-second *Live* mode of the request list | The Live button opens the Live view |
@@ -272,5 +272,5 @@ The Overview chart stops at the last full hour, the line of the day before too.
 ## Data the redesign adds
 
 Two small files in the panel's own data folder: `groups.json` (the groups of the last 24 hours, a 10-minute cache) and `cases.json` (the case
-count per role and the decisions of the last 30 days with what undoes them; deleting it forgets the *Decided* list, not the changes). Read-only
+count per role and the decisions of the last 30 days with what undoes them; deleting it forgets the *Resolved* list, not the changes). Read-only
 queries on the search index; the panel writes nothing to it.

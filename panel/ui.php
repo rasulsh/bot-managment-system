@@ -173,6 +173,15 @@ function gp_clf_labels_html($l) {
 	return $h;
 }
 
+// The gate sentences the analyzer writes into the snapshot, in the panel's words (2026.12.28). For display only: the stored metrics
+// and the model files keep the analyzer's own text.
+function gp_analyzer_words($text) {
+	return preg_replace(
+		array('/\\bdecisions\\b/', '/\\bdecision\\b/', '/\\bReplay\\b/', '/\\bnothing stops now\\b/'),
+		array('requests', 'request', 'simulation', 'nothing blocks now'),
+		(string)$text);
+}
+
 // The honest evaluation of one classifier bundle (2026.11.44), from the snapshot: the gates line by line, the confusion matrix of
 // the test identities, the human false-positive rate with its 95 % upper bound, the behaviour-only model next to it, the
 // time-forward check, and the promotion Replay. A bundle without a grouped evaluation says so and nothing else.
@@ -197,9 +206,9 @@ function gp_clf_eval_html(array $m, $slot = '') {
 			$name = (string)($g['name'] ?? '');
 			$label = gp_t('mdl_gate_' . $name);
 			$state = gp_clf_gate_state($g);
-			$detail = is_scalar($g['detail'] ?? null) ? (string)$g['detail'] : '';
+			$detail = is_scalar($g['detail'] ?? null) ? gp_analyzer_words($g['detail']) : '';
 			$h .= '<tr data-clf-gate="' . gp_e($name) . '" data-gate-state="' . gp_e($state) . '"><td>' . gp_e($label === 'mdl_gate_' . $name ? $name : $label) . '</td><td><span class="gp-mono">'
-				. gp_e(is_scalar($g['value'] ?? '') ? (string)$g['value'] : '') . '</span>' . ($detail !== '' ? '<div class="gp-help">' . gp_e($detail) . '</div>' : '')
+				. gp_e(is_scalar($g['value'] ?? '') ? gp_analyzer_words($g['value'] ?? '') : '') . '</span>' . ($detail !== '' ? '<div class="gp-help">' . gp_e($detail) . '</div>' : '')
 				. '</td><td class="gp-mono" data-l="' . gp_e(gp_t('mdl_gate_need')) . '">' . gp_e((string)($g['need'] ?? '')) . '</td><td><span class="gp-badge ' . $badges[$state][0] . '">'
 				. gp_e(gp_t($badges[$state][1])) . '</span></td></tr>';
 		}
@@ -235,7 +244,7 @@ function gp_clf_eval_html(array $m, $slot = '') {
 	$h .= ' ' . gp_e(!empty($tf['ok'])
 		? sprintf(gp_t('mdl_tf_fmt'), (string)($tf['cut'] ?? '?'), gp_num((float)($tf['precision'] ?? 0), 3), gp_num((float)($tf['recall'] ?? 0), 3), (int)(($tf['confusion']['fp'] ?? 0)), (int)($tf['human_ids'] ?? 0))
 		// The reason is never left empty (2026.12.25): a model trained before 2026.12.19 carries no result at all.
-		: sprintf(gp_t('mdl_tf_skip'), rtrim(trim((string)($tf['reason'] ?? '')), '.') !== '' ? rtrim(trim((string)$tf['reason']), '.')
+		: sprintf(gp_t('mdl_tf_skip'), rtrim(trim((string)($tf['reason'] ?? '')), '.') !== '' ? gp_analyzer_words(rtrim(trim((string)$tf['reason']), '.'))
 			: gp_t($tf ? 'mdl_tf_noreason' : 'mdl_tf_old'))) . '</p>';
 	return $h;
 }

@@ -147,7 +147,7 @@ if grep -qi 'name="identity"' <<<"$ov"; then
 		curl -sk -o /dev/null -c "$JAR" -b "$JAR" --data-urlencode "csrf=$tok" -d 'identity=203.0.113.252' -d 'quick=captcha:3600' -d 'from=quick' --data-urlencode 'back=index.php?r=logs' "$URL?r=overrides"
 		ov="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=overrides")"
 		row_of() { grep -A6 "data-decision=\"$1\"" <<<"$ov"; }   # one decision: its kind badge, address and expiry
-		check "the challenge and the quick-action CAPTCHA are listed with their kinds and an expiry" "$(row_of 203.0.113.251 | grep -q '>Browser check<' && row_of 203.0.113.251 | grep -q ' left, until .* UTC' && row_of 203.0.113.252 | grep -q '>CAPTCHA<' && row_of 203.0.113.252 | grep -q ' left, until .* UTC' && echo 1 || echo 0)"
+		check "the challenge and the quick-action CAPTCHA are listed with their kinds and an expiry" "$(row_of 203.0.113.251 | grep -q '>JS challenge<' && row_of 203.0.113.251 | grep -q ' left, until .* UTC' && row_of 203.0.113.252 | grep -q '>CAPTCHA<' && row_of 203.0.113.252 | grep -q ' left, until .* UTC' && echo 1 || echo 0)"
 		code="$(curl -sk -o /dev/null -w '%{http_code}' -D - -c "$JAR" -b "$JAR" --data-urlencode "csrf=$tok" -d 'identity=203.0.113.252' -d 'quick=captcha:3600' -d 'from=quick' --data-urlencode 'back=https://evil.example/' "$URL?r=overrides" | tr -d '\r' | sed -n 's/^[Ll]ocation: //p')"
 		check "a quick action never redirects off site (a bad way back falls to the Overrides page)" "$(grep -q 'evil' <<<"$code" && echo 0 || echo 1)"
 		for ident in 203.0.113.251 203.0.113.252; do curl -sk -o /dev/null -c "$JAR" -b "$JAR" --data-urlencode "csrf=$tok" -d "identity=$ident" -d 'override=clear' "$URL?r=overrides"; done
@@ -253,7 +253,7 @@ check "the country rule is deleted again" "$(grep -q 'Smoke geo rule' <<<"$rp" &
 
 # IP lists: a refused save needs confirmation (nothing saved), then create, list, tester, entries, export, toggle, delete.
 ip="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=iplists")"
-check "the IP lists page renders with its Lists, Feeds and Never check parts and the precedence note" "$(grep -q 'data-ipl="parts"' <<<"$ip" && grep -q 'href="#ipl-lists"' <<<"$ip" && grep -q 'href="#ipl-feeds"' <<<"$ip" && grep -q 'href="#ipl-never"' <<<"$ip" && grep -q 'Order of decisions' <<<"$ip" && echo 1 || echo 0)"
+check "the IP lists page renders with its Lists, Feeds and Never check parts and the precedence note" "$(grep -q 'data-ipl="parts"' <<<"$ip" && grep -q 'href="#ipl-lists"' <<<"$ip" && grep -q 'href="#ipl-feeds"' <<<"$ip" && grep -q 'href="#ipl-never"' <<<"$ip" && grep -q 'Order of precedence' <<<"$ip" && echo 1 || echo 0)"
 tok="$(printf '%s' "$ip" | csrf)"
 resp="$(curl -sk -c "$JAR" -b "$JAR" --data-urlencode "csrf=$tok" -d 'do=save' -d 'name=Smoke list' -d 'type=block' -d 'mode=monitor' -d 'enabled=1' \
 	--data-urlencode $'text=203.0.113.0/24\nbogus line\n10.0.0.0/8\n' "$URL?r=iplists")"
@@ -372,7 +372,7 @@ check "...and no such user exists" "$(! grep -q 'smoke-hack' <<<"$ul" && echo 1 
 check "operator: creating, updating and deleting an IP feed are refused with 403 (admin only)" "$([ "$(opost -d do=feed_save -d name=Hack --data-urlencode "url=https://example.com/x" -d dest=allow "$URL?r=iplists")" = 403 ] && [ "$(opost -d do=feed_update -d id=hack "$URL?r=iplists")" = 403 ] && [ "$(opost -d do=feed_delete -d id=hack "$URL?r=iplists")" = 403 ] && echo 1 || echo 0)"
 # Captured first: "curl | grep -q" can end with curl's SIGPIPE status under pipefail even when grep matched (a big page, a slower server).
 ipf="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=iplists")"
-check "the IP lists page has the Feeds tab with the CDN warning (admin)" "$(grep -q "CDN ranges do not belong in an allow list" <<<"$ipf" && echo 1 || echo 0)"
+check "the IP lists page has the Feeds tab with the CDN warning (admin)" "$(grep -q "CDN ranges do not belong in an allowlist" <<<"$ipf" && echo 1 || echo 0)"
 check "operator: clearing a login lockout is refused with 403 (admin only)" "$([ "$(opost -d do=unlock -d unlock_all=1 "$URL?r=users")" = 403 ] && echo 1 || echo 0)"
 check "the admin clears a login lockout from the Users page (303, back to the section, with a message)" "$([ "$(upost -d do=unlock -d unlock_all=1)" = 303 ] && echo 1 || echo 0)"
 uloc="$(t="$(uform | csrf)"; curl -sk -o /dev/null -D - -c "$JAR" -b "$JAR" --data-urlencode "csrf=$t" -d do=unlock -d unlock_all=1 "$URL?r=users" | tr -d '\r' | sed -n 's/^[Ll]ocation: //p')"

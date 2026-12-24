@@ -325,7 +325,7 @@ permissive override short-circuits the request.
    passed; the panel refuses the switch otherwise). Since 2026.12.19 the gates
    also ask for precision and recall on the later identities (time-forward),
    recall on the test identities, no human-labelled identity made stricter in
-   the 7-day what-if test, and something the current protection misses: a
+   the 7-day simulation, and something the current protection misses: a
    candidate is eligible only if it catches bots the current protection misses
    without making any labelled human stricter. `run_nightly.py --train-clf
    --candidate` prints the evaluation and the gates on every training run;

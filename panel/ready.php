@@ -167,7 +167,8 @@ function gp_ready_automated(array $ev) {
 
 // A rule that a case about a group made, or one of the same shape: one exact browser on one network.
 function gp_ready_group_rule(array $r) {
-	if (strncmp((string)($r['note'] ?? ''), 'Made from a case', 16) === 0) { return true; }
+	// Both notes: rules made before 2026.12.28 say "case", newer ones "alert".
+	if (preg_match('/^Made from (a case|an alert)/', (string)($r['note'] ?? ''))) { return true; }
 	return is_array($r['ua'] ?? null) && ($r['ua']['op'] ?? '') === 'include' && ($r['ua']['type'] ?? '') === 'exact'
 		&& is_array($r['asn'] ?? null) && ($r['asn']['op'] ?? '') === 'include' && empty($r['path']) && empty($r['country']);
 }

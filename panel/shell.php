@@ -120,6 +120,10 @@ function gp_why(array $row) {
 	$ovr = (string)($row['ovr'] ?? '');
 	if ($ovr !== '') { return array(sprintf(gp_t('why_decision'), gp_field_value('ovr', $ovr)), false); }
 	if ($res[0] === 'good' && (string)($row['botv'] ?? '') === 'ok') { return array(gp_t('why_verified'), false); }
+	// A 429 is a rate limit: it shares the result "Blocked" with a 403, so the reason says which of the two it was.
+	if ((string)($row['act'] ?? '') === '429' && ($strong === '' || gp_reason_info($strong)['ref'][0] === '')) {
+		return $strong === '' ? array(gp_t('rsn_cat_ratelimit'), false) : array(gp_t('rsn_cat_ratelimit'), false, $strong);
+	}
 	if ($strong !== '') { return array($name($strong), false, $strong); }
 	if ($test !== '') { return array(sprintf(gp_t('why_test'), $name($test, true)), true, $test); }
 	if ($res[0] !== 'in' && $weak !== '') { return array($name($weak), false); }
@@ -283,12 +287,14 @@ function gp_derived_note($at, $role) {
 // ---------------------------------------------------------------------------- protection state (2026.12.25)
 // One answer for the side menu, Overview, the full view, Cases and the demo view:
 //   paused   the pause switch is on: the guard checks and stops nothing
-//   test     nothing is stopped or checked: no switch, no active rule or block list, no enforced score CAPTCHA, no temporary block or check
-//   partial  something is stopped or checked, but Block, Browser check (for everybody) and Rate limit are not all on
-//   on       all three switches are on, the browser check for everybody
+//   test     nothing is blocked or challenged: no switch, no active rule or blocklist, no enforced score CAPTCHA, no temporary block or challenge
+//   partial  something is blocked or challenged, but one of the three parts below is missing
+//   on       the JS challenge for everybody, rate limiting, and high risk scores handled: by score blocking or by the score CAPTCHA
+//            (2026.12.28; before, the score blocking switch had to be on too)
 // $temp says whether a temporary block or check is active (true, false, or null when that could not be read); it may be a function,
-// which is then asked only when the answer depends on it. Pure apart from that.
-function gp_protection_state(array $cfg, array $rules, array $lists, $paused, $temp = false, $now = null) {
+// which is then asked only when the answer depends on it. $gd: whether PHP can draw the CAPTCHA image (null: ask this server).
+// Pure apart from those two.
+function gp_protection_state(array $cfg, array $rules, array $lists, $paused, $temp = false, $now = null, $gd = null) {
 	$now = $now === null ? time() : (int)$now;
 	$forced = ($cfg['secret'] ?? 'CHANGE_ME') === 'CHANGE_ME';
 	$out = array('state' => 'partial', 'forced' => $forced, 'off' => array(), 'share' => null, 'captcha' => false, 'temp' => false,
@@ -299,6 +305,7 @@ function gp_protection_state(array $cfg, array $rules, array $lists, $paused, $t
 	$pct = isset($cfg['challenge']['pct']) ? max(0, min(100, (int)$cfg['challenge']['pct'])) : 100;
 	if (!in_array('challenge', $out['off'], true) && $pct < 100) { $out['share'] = $pct; }
 	$out['captcha'] = !$forced && (int)($cfg['captcha']['score'] ?? 0) > 0 && ($cfg['captcha']['score_mode'] ?? '') === 'enforce';
+	$out = array_merge($out, gp_protection_high_score($cfg, $forced, $gd));
 	foreach ($rules as $r) {
 		if (empty($r['enabled']) || (!empty($r['expires_at']) && (int)$r['expires_at'] <= $now)) { continue; }
 		if (($r['mode'] ?? '') !== 'enforce') { $out['test_rules']++; }
@@ -310,10 +317,28 @@ function gp_protection_state(array $cfg, array $rules, array $lists, $paused, $t
 		elseif (!$forced && ($l['type'] ?? '') === 'block') { $out['lists']++; }
 	}
 	if ($paused) { $out['state'] = 'paused'; return $out; }
-	if (!$out['off'] && $out['share'] === null) { $out['state'] = 'on'; return $out; }
+	if (!$forced && !array_intersect($out['off'], array('challenge', 'ratelimit')) && $out['share'] === null && $out['high'] !== '') { $out['state'] = 'on'; return $out; }
 	if (count($out['off']) < 3 || $out['rules'] || $out['lists'] || $out['captcha']) { return $out; }
 	$out['temp'] = is_callable($temp) ? $temp() : $temp;
 	if ($out['temp'] !== true) { $out['state'] = 'test'; }
+	return $out;
+}
+
+// What handles a high risk score: score blocking (a 403), or the score CAPTCHA when it can really reach such a score: its mode is
+// Active, its threshold is above 0 and not higher than the score block threshold, and the image can be drawn. array(high => 'block' |
+// 'captcha' | '', high_why => why neither does: 'none' | 'log' | 'above' | 'gd' | '', high_at => the CAPTCHA's threshold,
+// hard => the score block threshold). Nothing handles it while the secret is the placeholder.
+function gp_protection_high_score(array $cfg, $forced, $gd = null) {
+	$at = (int)($cfg['captcha']['score'] ?? 0);
+	$hard = (int)($cfg['hard_block_score'] ?? 60);
+	$out = array('high' => '', 'high_why' => '', 'high_at' => $at, 'hard' => $hard);
+	if ($forced) { return $out; }
+	if (!empty($cfg['enforce']['block'])) { $out['high'] = 'block'; }
+	elseif ($at <= 0) { $out['high_why'] = 'none'; }
+	elseif (($cfg['captcha']['score_mode'] ?? '') !== 'enforce') { $out['high_why'] = 'log'; }
+	elseif ($at > $hard) { $out['high_why'] = 'above'; }
+	elseif (!($gd === null ? (function_exists('gv_captcha_available') && gv_captcha_available()) : $gd)) { $out['high_why'] = 'gd'; }
+	else { $out['high'] = 'captcha'; }
 	return $out;
 }
 
@@ -328,21 +353,34 @@ function gp_protection_title(array $s) {
 	return gp_t('prot_' . $s['state']);
 }
 
-// One line on what the state means here: what is off, and how many rules and lists only test.
+// What the state means here: what is missing, and how many rules and lists are only monitored.
 function gp_protection_note(array $s) {
 	if ($s['state'] === 'paused') { return gp_t('prot_note_paused'); }
+	$join = function (array $x) { return implode('. ', array_map(function ($p) { return rtrim($p, '.'); }, $x)) . '.'; };
 	$testing = array();
 	if ($s['test_rules']) { $testing[] = gp_plural($s['test_rules'], 'rule'); }
 	if ($s['test_lists']) { $testing[] = gp_plural($s['test_lists'], 'list'); }
 	$testing = $testing ? sprintf(gp_t('prot_testing'), implode(' ' . gp_t('prot_and') . ' ', $testing)) : '';
-	if ($s['state'] === 'on') { return $testing !== '' ? $testing : gp_t('prot_all_on'); }
 	$out = array();
+	if ($s['state'] === 'on') {
+		if ($s['high'] === 'captcha') { $out[] = gp_t('prot_note_captcha_high'); }
+		if ($testing !== '') { $out[] = $testing; }
+		return $join($out ?: array(gp_t('prot_all_on')));
+	}
 	if ($s['forced']) { $out[] = gp_t('prot_note_forced'); }
 	if ($s['state'] === 'test') {
 		if ($s['temp'] === null) { $out[] = gp_t('prot_note_temp_unknown'); }
 		if ($testing !== '') { $out[] = $testing; }
 		elseif (!$out) { $out[] = gp_t('prot_note_nothing'); }
-		return implode('. ', array_map(function ($x) { return rtrim($x, '.'); }, $out));
+		return $join($out);
+	}
+	if (!$s['forced']) {
+		// Score blocking is not listed as missing by itself: high scores may get a CAPTCHA instead.
+		$off = array_values(array_intersect($s['off'], array('challenge', 'ratelimit')));
+		if ($off) { $out[] = sprintf(gp_t('prot_note_off'), implode(', ', array_map(function ($k) { return gp_t('prot_sw_' . $k); }, $off))); }
+		if ($s['share'] !== null) { $out[] = sprintf(gp_t('prot_note_share'), gp_num($s['share'])); }
+		if ($s['high_why'] === 'above') { $out[] = sprintf(gp_t('prot_note_high_above'), gp_num($s['high_at']), gp_num($s['hard'])); }
+		elseif ($s['high_why'] !== '') { $out[] = gp_t('prot_note_high_' . $s['high_why']); }
 	}
 	if (count($s['off']) === 3 && !$s['forced']) {
 		$by = array();
@@ -352,12 +390,9 @@ function gp_protection_note(array $s) {
 		if ($s['temp'] === true) { $by[] = gp_t('prot_by_temp'); }
 		$last = array_pop($by);
 		$out[] = sprintf(gp_t('prot_note_only'), $by ? implode(', ', $by) . ' ' . gp_t('prot_and') . ' ' . $last : $last);
-	} elseif ($s['off'] && !$s['forced']) {
-		$out[] = sprintf(gp_t('prot_note_off'), implode(', ', array_map(function ($k) { return gp_t('prot_sw_' . $k); }, $s['off'])));
 	}
-	if ($s['share'] !== null) { $out[] = sprintf(gp_t('prot_note_share'), gp_num($s['share'])); }
 	if ($testing !== '') { $out[] = $testing; }
-	return implode('. ', array_map(function ($x) { return rtrim($x, '.'); }, $out));
+	return $join($out);
 }
 
 // The state line at the top of Overview and Cases. $hide_on: not drawn on a wide screen while protection is fully on, where the side

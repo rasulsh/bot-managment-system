@@ -119,7 +119,7 @@ enough):
 | `panel/` | panel | `audit.jsonl` (audit trail), `users.json` (the accounts, mode 0600, with `users.json.lock` next to it), `.ratelimit/` (login limit when Redis is down) |
 | `geo/` | panel | uploaded GeoIP databases, compiled `country.bin` / `asn.bin` and their status files |
 | `lists/` | panel | IP list sources, compiled `allow.bin` / `block.bin`, `lists.json`, `lists-status.json` |
-| `bot-guard/` (top) | panel | `guard.off` (the kill switch on the dashboard) |
+| `bot-guard/` (top) | panel | `guard.off` (the kill switch on the Overview page) |
 | `updates/` | panel (Update page) | staged ZIPs, update manifests and backups, the recovery scripts, the hashed recovery token. **Not web-reachable**: `updates/.htaccess` denies everything; the only web path is `panel/recover.php` with a token |
 | every code folder, for **Update** | panel (Update page) | an update rewrites the project files, so the PHP user must own and be able to write `guard/`, `panel/`, `analyzer/`, `scripts/`, `docs/` and the top directory. The Update page says **No** under *Install directory writable* when it cannot; then update over SFTP |
 

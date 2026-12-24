@@ -58,7 +58,7 @@ that shows only an icon has an `aria-label`.
 | Note | `.g-note` (`.g-warn` `.g-bad` `.g-ok`) | one line; says what to do |
 | Empty state | `.g-emp` with an icon and one sentence | never an empty table |
 
-The result of a request is one of four words everywhere (`gp_result()`): **Let in**, **Checked**, **Stopped**, **Good bot**. Codes and scores
+The result of a request is one of four words everywhere (`gp_result()`): **Allowed**, **Challenged**, **Blocked**, **Verified bot**. Codes and scores
 appear in the request panel, never in a row.
 
 ## Words
@@ -68,7 +68,7 @@ Short everyday words from `panel/lang.php`. At most one line of help on a screen
 ## Small screens
 
 - From 1024 px the menu is beside the content and folds to icons (`localStorage` `gp_sidebar`); below, it slides in from the menu button.
-- Up to 700 px: a bottom bar (Overview, Cases, Traffic, Rules), number cards two by two, cases before the chart, tables as two-line rows.
+- Up to 700 px: a bottom bar (Overview, Alerts, Traffic, Rules), number cards two by two, alerts before the chart, tables as two-line rows.
 - No horizontal page scroll at any width.
 
 ## Behaviour that does not change
@@ -81,8 +81,8 @@ A page that does not exist answers 404 (`notfound`), one the role may not open 4
 ## Buttons from the helpers
 
 `gp_button($label, $kind, $opt)` gives `.gp-btn` with `primary` (the page's one forward step), `secondary` (filter, test, cancel,
-export), `danger` (destructive or protection-lowering) or `quiet`; `$opt['size'] = 'sm'`. Temporary decisions keep the colours of
-their badges everywhere (`gp_override_btn_class()`): Block red, Allow green, Browser check and CAPTCHA neutral; the word is always
+export), `danger` (destructive or protection-lowering) or `quiet`; `$opt['size'] = 'sm'`. Temporary overrides keep the colours of
+their badges everywhere (`gp_override_btn_class()`): Block red, Allow green, JS challenge and CAPTCHA neutral; the word is always
 printed. A row button names its object for a screen reader ("Delete: Hosting ranges"). Below 1024 px every button, field, tab and menu
 entry is at least 40 px high.
 

@@ -153,7 +153,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				const rowsOf = (ys) => { const m = {}; ys.forEach((y, i) => { (m[Math.round(y / 50)] = m[Math.round(y / 50)] || []).push(i); }); return Object.keys(m).length; };
 				check(label + ': KPI values start at the same height in every tile of a row (the help icon does not push one down)', new Set(r.vals.slice(0, v.name === 'desktop' ? 6 : 2)).size === 1 && new Set(r.labels).size === 1, JSON.stringify([r.vals, r.labels]));
 				check(label + ': KPI sparklines line up across a row', new Set(r.sparks.slice(0, v.name === 'desktop' ? 6 : 2)).size === 1, JSON.stringify(r.sparks));
-				check(label + ': the "Ready to enforce" and type badges never wrap (one line high)', r.badges.length > 0 && r.badges.every((h) => h < 30), JSON.stringify(r.badges));
+				check(label + ': the "Ready to activate" and type badges never wrap (one line high)', r.badges.length > 0 && r.badges.every((h) => h < 30), JSON.stringify(r.badges));
 				// readiness table: no header wraps, no cell is clipped (it fits, or its wrapper scrolls), light and dark, at 1600 and 1280 px
 				const tableProbe = () => page.evaluate(() => {
 					const wrap = document.querySelector('#dash-ready .gp-table-wrap'), tb = document.querySelector('#dash-ready table');
@@ -171,7 +171,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 							await page.setViewportSize({ width: width, height: v.height }); await page.emulateMedia({ colorScheme: scheme }); await page.waitForTimeout(300);
 							const t = await tableProbe();
 							const tag = label + ' ' + width + ' px ' + scheme + ': readiness table';
-							check(tag + ' has the grouped header (Hits: 24 h, 7 d) and 7 header cells, no Devices column of its own', !!t && t.heads.join('|').toLowerCase() === 'Rule or list|Hits|Addresses / devices|With valid token|Ready to switch on?|24 h|7 d'.toLowerCase(), JSON.stringify(t && t.heads));
+							check(tag + ' has the grouped header (Hits: 24 h, 7 d) and 7 header cells, no Devices column of its own', !!t && t.heads.join('|').toLowerCase() === 'Rule or list|Hits|IPs / devices|With valid token|Ready to activate?|24 h|7 d'.toLowerCase(), JSON.stringify(t && t.heads));
 							check(tag + ': no header wraps, no badge wraps', !!t && t.wrapped.length === 0 && t.badgeLines === 0, JSON.stringify(t && [t.wrapped, t.badgeLines]));
 							check(tag + ': no cell is clipped (it fits its card, or its wrapper scrolls)', !!t && t.clipped.length === 0 && (t.scrollW <= t.wrapW + 1 || t.scrolls), JSON.stringify(t && [t.wrapW, t.scrollW, t.tableW, t.scrolls, t.clipped]));
 							if (width === 1600) { check(tag + ' fits its card at 1600 px without scrolling', !!t && t.scrollW <= t.wrapW + 1, JSON.stringify(t && [t.wrapW, t.scrollW])); }
@@ -242,7 +242,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			return { orient: l.getAttribute('aria-orientation'), heads: Array.prototype.slice.call(l.querySelectorAll(':scope > .gp-tabgroup-h')).map((h) => h.innerText.trim()),
 				listShown: getComputedStyle(l).display !== 'none', selShown: !!sel && getComputedStyle(sel).display !== 'none', groups: sel ? sel.querySelectorAll('optgroup').length : 0, h: Math.round(l.getBoundingClientRect().height) }; });
 		check(v.name + ' settings: the sections are in four headed groups (Protection, Checks, Scoring and learning, Monitoring and storage)', sideInfo.orient === 'vertical' && sideInfo.groups === 4
-			&& JSON.stringify(sideInfo.heads.map((x) => x.toLowerCase())) === JSON.stringify(['protection', 'checks', 'scoring and learning', 'monitoring and storage']), JSON.stringify(sideInfo));
+			&& JSON.stringify(sideInfo.heads.map((x) => x.toLowerCase())) === JSON.stringify(['protection', 'checks', 'scoring and models', 'monitoring and storage']), JSON.stringify(sideInfo));
 		if (v.name === 'desktop') {
 			check(v.name + ' settings: a vertical menu, no select', sideInfo.listShown && !sideInfo.selShown, JSON.stringify(sideInfo));
 			await tabs.nth(2).click();
@@ -351,9 +351,9 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		check(v.name + ' geo: the "not compiled yet" banner is shown while a source is uncompiled', /not compiled yet|never compiled|not compiled/i.test(await page.locator('main .g-note.g-warn[role=alert]').first().innerText()));
 		// ---- temporary blocks (PR G): the page, the shared-address warning, quick actions on a log row (admin), none for an operator
 		await page.goto(ROOT + '?r=overrides&new=100.64.0.5');
-		check(v.name + ' overrides: the page is "Temporary decisions", with four buttons, eight presets, a custom-minutes box and the shared-address warning prefilled from ?new=',
-			/Temporary decisions/.test(await page.locator('h1').innerText()) && (await page.locator('#override-add button[name=override]').count()) === 4 && (await page.locator('#override-add select[name=ttl] option').count()) === 8
-			&& /immediately, also in test mode/.test(await page.locator('[data-ovr-immediate]').innerText()) && (await page.locator('#override-add input[name=ttl_minutes]').count()) === 1 && (await page.locator('#override-add input[name=identity]').inputValue()) === '100.64.0.5' && (await page.locator('[data-shared-ip=cgnat]').count()) === 1);
+		check(v.name + ' overrides: the page is "Temporary overrides", with four buttons, eight presets, a custom-minutes box and the shared-address warning prefilled from ?new=',
+			/Temporary overrides/.test(await page.locator('h1').innerText()) && (await page.locator('#override-add button[name=override]').count()) === 4 && (await page.locator('#override-add select[name=ttl] option').count()) === 8
+			&& /immediately, also in monitor mode/.test(await page.locator('[data-ovr-immediate]').innerText()) && (await page.locator('#override-add input[name=ttl_minutes]').count()) === 1 && (await page.locator('#override-add input[name=identity]').inputValue()) === '100.64.0.5' && (await page.locator('[data-shared-ip=cgnat]').count()) === 1);
 		await page.goto(ROOT + '?r=logs');
 		check(v.name + ' logs: the first row\'s link loads its request panel (D5: fetched on demand)', (await openLogDetails(page, 1)) === 1);
 		const qa = page.locator('#g-dw form[data-logs=quick]');
@@ -604,7 +604,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		await page.fill('form.gp-form input[name=identity]', '203.0.113.9');
 		await Promise.all([page.waitForNavigation(), page.click('button[name=override][value=allow]')]);
 		await ctxCheck('override', 'msg-override-add', '.g-card');
-		// ---- 2026.12.13: Temporary decisions and Look up a visitor with the Allow decision just added in the list: at 375, 768, 1280 and
+		// ---- 2026.12.13: Temporary overrides and Look up a visitor with the Allow decision just added in the list: at 375, 768, 1280 and
 		// 1440 px no control of the decision row overlaps another or leaves the row, no button label breaks, no page scroll sideways; the
 		// Type filter is one select; the button colours follow the dashboard legend in both themes, with WCAG AA contrast. Once (first view).
 		if (v === VIEWS[0]) {
@@ -635,7 +635,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				await page.goto(ROOT + '?r=overrides');
 				await page.locator('[data-ovr=row-actions] details > summary').first().click();
 				const g = await geo('[data-ovr=row-actions]', '[data-ovr=row-actions] .gp-btn, .gp-ovr-btns .gp-btn');
-				check(v.name + ' 2026.12.13 Temporary decisions at ' + w + ' px: the decision row with "Change time" open (Change time, duration, minutes, Set time left, help, menu) has no two controls on top of each other and none outside the row; no button label breaks and its buttons are equally high; no sideways scroll',
+				check(v.name + ' 2026.12.13 Temporary overrides at ' + w + ' px: the decision row with "Change time" open (Change time, duration, minutes, Set time left, help, menu) has no two controls on top of each other and none outside the row; no button label breaks and its buttons are equally high; no sideways scroll',
 					g.found && g.n === 6 && !g.overlap.length && !g.out.length && !g.broken.length && g.even && g.hscroll <= 1, JSON.stringify(g));
 				await page.goto(ROOT + '?r=identity&id=203.0.113.5');      // an address with requests, so there is evidence to show
 				const vi = await page.evaluate(() => {
@@ -655,7 +655,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			await page.setViewportSize({ width: 1280, height: 900 });
 			await page.goto(ROOT + '?r=overrides');
 			await page.locator('#override-list details.g-fold > summary').click();          // the filters are folded under "Search and filter", above the list
-			check(v.name + ' 2026.12.13 Temporary decisions: the Type filter is one select (Any + the four kinds), with no text box or pick-list button',
+			check(v.name + ' 2026.12.13 Temporary overrides: the Type filter is one select (Any + the four kinds), with no text box or pick-list button',
 				(await page.locator('#fbar-overrides select[name=kind] option').count()) === 5 && (await page.locator('#fbar-overrides select[name=kind]').isVisible())
 				&& (await page.locator('#fbar-overrides [data-fbar-key=kind] [data-gp-ms], #fbar-overrides input[name=kind]').count()) === 0);
 			// The redesign (2026.12.23): the word carries the colour on a plain button. Contrast is of the text on the first painted
@@ -683,7 +683,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				const c = await colours({ block: '#override-add button[value=deny]', chal: '#override-add button[value=challenge]', cap: '#override-add button[value=captcha]', allow: '#override-add button[value=allow]',
 					remove: '[data-ovr=row-actions] button[value=clear]' });
 				const aa = Object.values(c.text).length === 5 && Object.values(c.text).every((r) => r >= 4.5);
-				check(v.name + ' 2026.12.13 Temporary decisions (' + theme + '): Block red, Browser check and CAPTCHA neutral, Allow green, Remove red; the text of each 4.5:1 (WCAG 2.2 AA)',
+				check(v.name + ' 2026.12.13 Temporary overrides (' + theme + '): Block red, JS challenge and CAPTCHA neutral, Allow green, Remove red; the text of each 4.5:1 (WCAG 2.2 AA)',
 					c.theme === theme && c.kinds.block === 'red' && c.kinds.chal === 'neutral' && c.kinds.cap === 'neutral' && c.kinds.allow === 'green' && c.kinds.remove === 'red' && aa, JSON.stringify(c));
 			}
 			await page.evaluate((t) => { if (t === null) { localStorage.removeItem('gp_theme'); } else { localStorage.setItem('gp_theme', t); } }, prevTheme);
@@ -694,8 +694,8 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		let dialogs = 0; const onDialog = () => { dialogs++; }; page.on('dialog', onDialog);
 		await Promise.all([page.waitForNavigation(), page.click('#dash-kill a[href*="kill_confirm=1"]')]);
 		const ask = await page.locator('#dash-kill .gp-kill-confirm').innerText();
-		check(v.name + ' kill switch: one click only asks ("Pause all protection? Everyone gets through unchecked until you resume it." Pause / Cancel), inline, no browser dialog, nothing stopped yet',
-			/Pause all protection\?/.test(ask) && /unchecked until you resume/.test(ask) && /Cancel/.test(ask) && dialogs === 0 && (await page.locator('#dash-kill [data-dash=pause]').count()) === 0 && (await page.locator('#dash-kill [data-dash=paused]').count()) === 0, ask.replace(/\s+/g, ' '));
+		check(v.name + ' kill switch: one click only asks ("Pause all protection? Every request is allowed without checks until you resume protection." Pause / Cancel), inline, no browser dialog, nothing stopped yet',
+			/Pause all protection\?/.test(ask) && /without checks until you resume protection/.test(ask) && /Cancel/.test(ask) && dialogs === 0 && (await page.locator('#dash-kill [data-dash=pause]').count()) === 0 && (await page.locator('#dash-kill [data-dash=paused]').count()) === 0, ask.replace(/\s+/g, ' '));
 		await Promise.all([page.waitForNavigation(), page.click('#dash-kill a:has-text("Cancel")')]);
 		check(v.name + ' kill switch: Cancel leaves the guard running and the Pause link back', (await page.locator('#dash-kill [data-dash=pause]').count()) === 1 && (await page.locator('#dash-kill .gp-kill-confirm').count()) === 0);
 		await Promise.all([page.waitForNavigation(), page.click('#dash-kill a[href*="kill_confirm=1"]')]);

@@ -162,11 +162,11 @@ t_ok('in-app browsers have a short name', gp_ua_short($INSTA) === 'Instagram, iP
 $sc = $case_asns[64512];
 $ch = gp_case_choices($sc, 'admin');
 t_ok('the choices of a group case are test rules or watching; the first says what it would have matched', array_keys($ch) === array('captcha', 'block', 'watch')
-	&& $ch['captcha'][2] === gp_t('cb_test') && strpos($ch['captcha'][1], '70 page visits from 70 addresses') !== false);
+	&& $ch['captcha'][2] === gp_t('cb_test') && strpos($ch['captcha'][1], '70 page views from 70 IPs') !== false);
 $r = gp_case_decide($sc, 'captcha', 'admin', 'admin', '127.0.0.1');
 $made = gp_rules_state()['rules'];
 t_ok('the rule starts in test mode, and the message says what it would have matched', $r[0] && count($made) === 1 && $made[0]['mode'] === 'monitor' && $made[0]['enabled']
-	&& strpos($r[1], 'test mode') !== false && strpos($r[1], '70 page visits') !== false);
+	&& strpos($r[1], 'monitor mode') !== false && strpos($r[1], '70 page views') !== false);
 t_ok('a group that has its rule is not asked about again', gp_group_rule_of($by_asn[64512], $made) !== null && !in_array($sc['id'], array_column(gp_cases(array('groups' => $g['groups'], 'rules' => $made, 'role' => 'admin')), 'id'), true));
 t_ok('Undo removes the rule', gp_case_undo($sc['id'], 'admin', '127.0.0.1')[0] && !gp_rules_state()['rules']);
 $inapp = array('id' => 'x', 'kind' => 'ready', 'data' => array('of' => 'rules', 'item' => $made[0], 'hits' => array()));
@@ -325,8 +325,8 @@ t_ok('browser check off: 40 matches without a cookie are NOT "ready to switch on
 t_ok('... the case is "not known", says the check was never shown, and "Keep testing" is the default', $off['case'] !== null && $off['case']['data']['state'] === 'unknown'
 	&& $off['case']['title'] === gp_t('case_unsure_t') && first_choice($off['case']) === 'wait' && in_array(gp_t('ready_u_nocheck'), $off['case']['data']['lines']['unknown'], true));
 $f = $off['case']['data']['lines']['facts'];
-t_ok('... and shows the four things to know: requests per address, the check, basket and checkout, scores', count($f) === 4 && said($f, '1.0 per address')
-	&& said($f, 'not shown') && said($f, gp_t('ready_f_shop_none')) && said($f, 'up to 0 of 100'));
+t_ok('... and shows the four things to know: requests per address, the check, basket and checkout, scores', count($f) === 4 && said($f, '1.0 per IP')
+	&& said($f, 'not served') && said($f, gp_t('ready_f_shop_none')) && said($f, 'up to 0 of 100'));
 t_ok('without the search index nothing is called ready', gp_dash_ready_hint($off['hits'], '', null)[0] === 'unknown' && gp_ready_of(null, 'rules', $off['rule']) === null);
 $sel = $off['case']['id']; $tab = 'open'; $done = array(); $role = 'admin'; $cases = array($off['case']); $lx = null;
 ob_start(); require $ROOT . '/panel/views/cases.php'; $page = ob_get_clean();
@@ -419,8 +419,8 @@ t_ok('300 visitors of one Iranian mobile network opening 3 products from Instagr
 t_ok('the suspected visits are counted once', gp_groups_suspected($g['groups'])['n'] === 400);
 $sc = $groupcases[0];
 t_ok('its choices are a CAPTCHA rule in test mode or watching, no block', array_keys(gp_case_choices($sc, 'admin')) === array('captcha', 'watch'));
-t_ok('... it says that passing the browser check is no proof of a person', in_array(sprintf(gp_t('case_note_cookie'), '400', '400'), gp_case_group_notes($sc['data']), true)
-	&& stripos(gp_t('case_note_cookie'), 'no proof of a person') !== false);
+t_ok('... it says that passing the JS challenge does not prove a real user', in_array(sprintf(gp_t('case_note_cookie'), '400', '400'), gp_case_group_notes($sc['data']), true)
+	&& stripos(gp_t('case_note_cookie'), 'does not prove a real user') !== false);
 $ex = gp_case_group_rows($lx, $sc['data'], 3);
 t_ok('... its evidence rows are page requests of different addresses, never the accepted answers or the AJAX calls', count($ex) === 3 && strncmp($ex[0]['ip'], '72.', 3) === 0
 	&& count(array_unique(array_column($ex, 'ip'))) === 3 && !in_array('token_issued', array_column($ex, 'act'), true) && !array_filter($ex, function ($r) { return strpos($r['p'], '/product/') !== 0; }));
