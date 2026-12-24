@@ -137,7 +137,7 @@ admin directory (renamed admin folders are common — use your actual one).
 checked, rate-limited and counted like any visitor, and can get a 429. With the
 staff bypass, the OpenCart admin gives every signed-in operator a signed cookie,
 `_gvs`. While it is valid, the guard lets that browser through the whole site
-like an allow list. It applies no score, browser check, CAPTCHA or rate limit,
+like an allowlist. It applies no score, JS challenge, CAPTCHA or rate limit,
 and it counts nothing. The request is logged with the reason `STAFF` and is
 hidden by the monitoring exclusions like an allow list. The dashboard never
 counts it as people, bot or unverified.

@@ -199,9 +199,9 @@ if (!$gp_exists) {
 	fwrite(STDOUT, "  1. Add the panel path to exempt_paths in guard/config.php, so your own\n");
 	fwrite(STDOUT, "     bot guard cannot challenge you out of your own admin panel.\n");
 	fwrite(STDOUT, "  2. Add the snapshot and worker cron modes (see README).\n");
-	fwrite(STDOUT, "  3. Open panel/index.php in a browser and sign in. More people: page Users.\n");
+	fwrite(STDOUT, "  3. Open panel/index.php in a browser and sign in. More users: page Users.\n");
 	if (!$config['ip_allowlist']) {
-		fwrite(STDOUT, "  4. RECOMMENDED: the panel is open to every IP address. Add your own address\n"
+		fwrite(STDOUT, "  4. RECOMMENDED: the panel is open to every IP address. Add your own IP address\n"
 			. "     to 'ip_allowlist' in " . $gp_target . " (IPv4, IPv6 or CIDR).\n");
 	}
 }

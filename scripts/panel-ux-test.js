@@ -120,7 +120,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			check(T('the side menu is shown beside the content (no bottom bar)'), bar.sideVisible && !bar.vis && bar.sideKeys.length === MENU.length);
 			check(T('the side menu has two groups with headings, the ten entries in the agreed order'), JSON.stringify(bar.sideGroups) === JSON.stringify(GROUPS) && JSON.stringify(bar.sideKeys) === JSON.stringify(MENU), JSON.stringify([bar.sideGroups, bar.sideKeys]));
 			// every page of the old menu: an entry of the sidebar, a tab under an entry, a link of the Traffic page (its filter panel, the Live
-			// button), the user menu (My account), the Settings page (the config file) or the IP lists page (the never-check list)
+			// button), the user menu (My account), the Settings page (the config file) or the IP lists page (the bypass list)
 			const reach = new Set();
 			for (const l of bar.sideLinks) {
 				await page.goto(new URL(l, ROOT).toString());
@@ -135,7 +135,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			await page.click('main a[href="#ipl-never"]');
 			const nv1 = await page.locator('#ipl-never').waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false);
 			await page.goto(ROOT + '?r=settings#set-paths');
-			check(T('the never-check list is reached from IP lists, and its settings open at #set-paths'), nv1 && (await page.locator('[data-panel=paths]').isVisible()), String(nv1));
+			check(T('the bypass list is reached from IP lists, and its settings open at #set-paths'), nv1 && (await page.locator('[data-panel=paths]').isVisible()), String(nv1));
 		}
 
 		// ------------------------------------------------------------------------------------------------ every page: no scroll, tap targets
@@ -240,7 +240,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		await lastBar.scrollIntoViewIfNeeded();
 		await lastBar.hover();
 		const tip = await page.evaluate(() => { const t = document.querySelector('#dash-main .gp-pc-tip:not([hidden])'); return t ? t.innerText : ''; });
-		check(T('chart: hovering an hour shows its exact numbers (people, bots let through, bots stopped)'), /People/.test(tip) && /let through/.test(tip) && /stopped/.test(tip), tip.slice(0, 160));
+		check(T('chart: hovering an hour shows its exact numbers (humans, bots allowed, bots blocked)'), /Humans/.test(tip) && /allowed/.test(tip) && /blocked/.test(tip), tip.slice(0, 160));
 		const barHref = await lastBar.getAttribute('href');
 		await page.keyboard.press('Escape');
 		await Promise.all([page.waitForNavigation(), lastBar.click({ force: true })]);
@@ -563,7 +563,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			await page.unroute('**/index.php?r=overrides');
 			check(T('a form being sent is locked: its button is disabled and busy, and a second click sends nothing (F-13)'), posts === 1 && busy.dis && busy.cls && busy.aria === 'true', JSON.stringify([posts, busy]));
 			const f10 = await page.evaluate(() => ({ val: document.querySelector('main form input[name=identity]').value, msg: (document.getElementById('msg-override-add') || document.querySelector('main')).innerText }));
-			check(T('Temporary decisions: a malformed identity is refused with the reason, and the typed value stays in the box (F-10)'), f10.val === 'not an identity!' && /not an address or a device id/.test(f10.msg), JSON.stringify(f10));
+			check(T('Temporary decisions: a malformed identity is refused with the reason, and the typed value stays in the box (F-10)'), f10.val === 'not an identity!' && /not an IP address or a device id/.test(f10.msg), JSON.stringify(f10));
 			// F-6: a refused new user keeps the typed name and the chosen role (the password is never sent back).
 			await page.goto(ROOT + '?r=users');
 			await page.fill('#users-create input[name=username]', 'layout-op');
@@ -809,7 +809,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				check(T('P3 saved filters (operator): load opens the filter, Rename and Delete work'), /act=403/.test(s2) && /path=%2Fwp/.test(s2) && s3.indexOf('P3 renamed') >= 0 && s3.indexOf('P3 blocked wp') < 0 && s4.indexOf('P3 renamed') < 0, JSON.stringify([s2, s3, s4]));
 				await fp.goto(ROOT + '?r=audit&event=filter_save,filter_rename,filter_delete&actor=' + encodeURIComponent(OPUSER));
 				const au = await fp.evaluate(() => document.querySelectorAll('.gp-rows .gp-row').length);
-				check(T('P3 saved filters: each change is in the Change history (Event pick list filter)'), au >= 3, String(au));
+				check(T('P3 saved filters: each change is in the Audit log (Event pick list filter)'), au >= 3, String(au));
 				await fctx.close();
 			}
 		}
@@ -934,8 +934,8 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			(n5.title || '').trim() === 'Edit rule: Scripted clients' && n5.h1 === 1 && n5.back >= 1 && n5.over <= 1, JSON.stringify(n5));
 		await page.goto(ROOT + '?r=jobs&job=verify');
 		const n5j = await drawer('job-detail');
-		check(T('P5 NAV-5 / UX-7: a task\'s detail is a drawer titled "Crawler check" over Health and jobs, with a way back'),
-			n5j.title === 'Crawler check' && n5j.back === 'index.php?r=jobs' && n5j.fixed === 'fixed' && n5j.h1 === 1 && n5j.over <= 1 && (await page.locator('[data-job-back]').count()) >= 1, JSON.stringify(n5j));
+		check(T('P5 NAV-5 / UX-7: a task\'s detail is a drawer titled "Bot verification" over Health and jobs, with a way back'),
+			n5j.title === 'Bot verification' && n5j.back === 'index.php?r=jobs' && n5j.fixed === 'fixed' && n5j.h1 === 1 && n5j.over <= 1 && (await page.locator('[data-job-back]').count()) >= 1, JSON.stringify(n5j));
 		// F-12 (2026.12.21): a refused "make it Active" ends with the message, the warnings and the box to tick together above Save, on screen.
 		await page.goto(ROOT + '?r=rules&edit=r1a2b3c');
 		await page.check('#rule-editor input[name=mode][value=enforce]', { force: true });
@@ -950,7 +950,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		// UX-3: every button of a rule, in the table and in its editor, is named for it.
 		await page.goto(ROOT + '?r=rules&edit=r1a2b3c');
 		const rb = await page.evaluate(() => Array.from(document.querySelectorAll('tr[data-rule="r1a2b3c"] button[name=state], #rule-editor .g-ractions button')).map((b) => b.getAttribute('aria-label')));
-		check(T('P5 UX-3: the buttons of a rule are named for it ("On: Scripted clients", "Delete: Scripted clients")'), rb.length >= 6 && rb.every((l) => /: Scripted clients$/.test(l || '')) && rb.includes('On: Scripted clients') && rb.includes('Delete: Scripted clients'), JSON.stringify(rb));
+		check(T('P5 UX-3: the buttons of a rule are named for it ("Active: Scripted clients", "Delete: Scripted clients")'), rb.length >= 6 && rb.every((l) => /: Scripted clients$/.test(l || '')) && rb.includes('Active: Scripted clients') && rb.includes('Delete: Scripted clients'), JSON.stringify(rb));
 		// UX-12: a user's actions are behind one "Manage" control per row; it opens with the keyboard.
 		await page.goto(ROOT + '?r=users');
 		const mg = page.locator('details[data-users=manage]:has(summary[aria-label="Manage: layout-op"])');
@@ -960,7 +960,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		check(T('P5 UX-12: Users has one closed "Manage" per row (named for the user); Enter opens it with its actions, nothing scrolls sideways'),
 			mg0.n >= 2 && !mg0.open && !mg0.vis && mg1.open && mg1.vis && mg1.btns >= 2 && mg1.over <= 1, JSON.stringify([mg0, mg1]));
 		} // P5
-		{ // ---------------------------------------------------------------- FL-8 (2026.11.56): Change history date range and Older pager
+		{ // ---------------------------------------------------------------- FL-8 (2026.11.56): Audit log date range and Older pager
 		const today = await page.evaluate(() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); });
 		await page.goto(ROOT + '?r=audit');
 		await page.click('.g-audit-f > summary');      // the filters are folded under "More filters"
@@ -968,7 +968,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		await Promise.all([page.waitForNavigation(), page.click('#fbar-audit [data-fbar-apply]')]);
 		const a1 = await page.evaluate(() => ({ url: location.search, rows: document.querySelectorAll('.g-audit .gp-row').length, chips: Array.from(document.querySelectorAll('.gp-chips [data-chip]')).map((c) => c.dataset.chip),
 			from: document.getElementById('f-audit-from').value, over: document.documentElement.scrollWidth - innerWidth }));
-		check(T('FL-8: the two day fields filter Change history to today (from= and to= in the URL, two chips, the fields keep the days), no sideways scroll'),
+		check(T('FL-8: the two day fields filter the Audit log to today (from= and to= in the URL, two chips, the fields keep the days), no sideways scroll'),
 			a1.url.includes('from=' + today) && a1.url.includes('to=' + today) && a1.rows >= 1 && a1.chips.includes('from') && a1.chips.includes('to') && a1.from === today && a1.over <= 1, JSON.stringify(a1));
 		await page.goto(ROOT + '?r=audit&from=2001-01-01&to=2001-01-02');
 		check(T('FL-8: a range with no entries says no row matches and shows no pager'),

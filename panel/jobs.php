@@ -228,7 +228,7 @@ function gp_clf_promotion(array $models) {
 	if (!is_array($cand) || empty($cand['exists'])) { return array('ok' => false, 'reason' => gp_t('mdl_no_candidate'), 'replay_at' => '', 'replay' => null); }
 	$replay = isset($cand['metrics']['replay7']) && is_array($cand['metrics']['replay7']) ? $cand['metrics']['replay7'] : null;
 	if (empty($cand['eligible'])) {
-		$why = isset($cand['not_eligible']) && is_array($cand['not_eligible']) ? implode('; ', array_map('strval', $cand['not_eligible'])) : '';
+		$why = isset($cand['not_eligible']) && is_array($cand['not_eligible']) ? implode('; ', array_map('gp_analyzer_words', $cand['not_eligible'])) : '';
 		return array('ok' => false, 'reason' => gp_t('mdl_not_eligible') . ($why !== '' ? ': ' . $why : ''), 'replay_at' => '', 'replay' => $replay);
 	}
 	if ($replay === null || !empty($replay['error']) || empty($replay['at'])) {

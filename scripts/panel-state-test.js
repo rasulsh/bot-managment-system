@@ -5,7 +5,7 @@
 //
 // Run by scripts/panel-layout-test.sh, last, against its throw-away install (it rewrites that install's settings, rules and
 // kill switch). Checks:
-//   * the four protection states (paused, test mode, partly on, on): the side menu, Overview, its full view, Cases and the
+//   * the four protection states (paused, monitor mode, partially active, active): the side menu, Overview, its full view, Cases and the
 //     demo view say the same, each with its own light;
 //   * a line of guard/config.local.json that the guard ignores is named on Settings, on Health and jobs and in Cases;
 //   * the full view fits: no table scrolls sideways and no Details button is cut off on a desktop;
@@ -29,9 +29,9 @@ const overlay = (o) => fs.writeFileSync(overlayPath, typeof o === 'string' ? o :
 // Rules, lists and the kill switch of the install, written by the panel's own functions.
 const php = (code) => execFileSync(PHP, ['-r', 'define("GP_BOOT",1);define("GV_BOOT",1);define("GV_NO_AUTORUN",1);'
 	+ 'foreach (array("config_io","auth","acl","data","jobs","rules","iplists","feeds") as $f) { require_once "panel/$f.php"; } ' + code], { cwd: DIR }).toString();
-// Every rule in test mode but the ones named here (only the sample's one enforced rule can be left on).
+// Every rule in monitor mode but the ones named here (only the sample's one enforced rule can be left on).
 const rules = (on) => php('$rs = gp_rules_state()["rules"]; foreach ($rs as &$r) { $r["mode"] = in_array($r["id"], ' + JSON.stringify(on).replace('[', 'array(').replace(/\]$/, ')') + ', true) ? "enforce" : "monitor"; } $w = gp_rules_write($rs); if (!$w[0]) { fwrite(STDERR, json_encode($w[1])); exit(1); }');
-// Every IP list in test mode: a block list left enforcing by an earlier test makes protection "partly on" by itself.
+// Every IP list in monitor mode: a block list left enforcing by an earlier test makes protection "partially active" by itself.
 const quietLists = () => php('$s = gp_iplists_state(); $ls = $s["lists"]; foreach ($ls as &$l) { $l["mode"] = "monitor"; } if (!gp_iplists_write($ls, $s["next_idx"], $s["own"])) { exit(1); }');
 const pause = (on) => php('gp_killswitch_set(' + (on ? 'true' : 'false') + ');');
 const switches = (v) => overlay({ 'enforce.block': v, 'enforce.challenge': v, 'enforce.ratelimit': v });
@@ -53,7 +53,7 @@ const login = async (browser, user, pass, width) => {
 	const listsFile = php('echo gv_iplist_meta_path();');
 	if (listsFile && fs.existsSync(listsFile)) { keep.lists = fs.readFileSync(listsFile); }
 	quietLists();
-	// "Partly on" below is one enforced rule of the sample install: it has to be there.
+	// "Partially active" below is one enforced rule of the sample install: it has to be there.
 	check('the sample install has the rule enf1abc', php('echo in_array("enf1abc", array_column(gp_rules_state()["rules"], "id"), true) ? "yes" : "no";') === 'yes');
 	// A set secret (with the placeholder the guard switches everything off) and a Redis port nothing listens on, so that no
 	// temporary decision of the machine running the test decides the state.
@@ -67,9 +67,9 @@ const login = async (browser, user, pass, width) => {
 		const demo = await login(browser, DMUSER, DMPASS);
 		// ---- the four states
 		const states = [
-			['test', 'Test mode, nothing is stopped', () => { pause(false); switches(false); rules([]); }],
-			['partial', 'Protection is partly on', () => { pause(false); switches(false); rules(['enf1abc']); }],
-			['on', 'Protection is on', () => { pause(false); switches(true); rules(['enf1abc']); }],
+			['test', 'Monitor mode, nothing is blocked', () => { pause(false); switches(false); rules([]); }],
+			['partial', 'Protection is partially active', () => { pause(false); switches(false); rules(['enf1abc']); }],
+			['on', 'Protection is active', () => { pause(false); switches(true); rules(['enf1abc']); }],
 			['paused', 'Protection is paused', () => { pause(true); switches(true); rules(['enf1abc']); }],
 		];
 		const lights = {};
@@ -106,7 +106,7 @@ const login = async (browser, user, pass, width) => {
 		await admin.goto(ROOT + '?r=dashboard&view=cases');
 		await admin.goto(ROOT + '?r=dashboard&view=cases&case=al_overlay_ignored');
 		const detail = (await admin.locator('[data-case-detail]').textContent()).replace(/\s+/g, ' ').trim();
-		check('Cases has a case for the ignored lines, and its detail names them', /Settings in a file do nothing/.test(detail) && /enforce\.blok/.test(detail), detail.slice(0, 300));
+		check('Cases has a case for the ignored lines, and its detail names them', /Ignored settings in config\.local\.json/.test(detail) && /enforce\.blok/.test(detail), detail.slice(0, 300));
 		switches(true);
 		await admin.goto(ROOT + '?r=settings');
 		check('a clean settings file draws no such note', (await admin.locator('[data-overlay-ignored]').count()) === 0);
@@ -120,7 +120,7 @@ const login = async (browser, user, pass, width) => {
 				const cut = buttons.filter((a) => a.getBoundingClientRect().right > a.closest('.gp-table-wrap').getBoundingClientRect().right + 1).length;
 				return { scroll, cut, buttons: buttons.length };
 			});
-			check('view=details at ' + width + ' px: no table scrolls sideways, no Details button of "Biggest bots today" is cut off', !fit.scroll.length && !fit.cut && fit.buttons > 0, JSON.stringify(fit));
+			check('view=details at ' + width + ' px: no table scrolls sideways, no Details button of "Top bots today" is cut off', !fit.scroll.length && !fit.cut && fit.buttons > 0, JSON.stringify(fit));
 		}
 		await admin.setViewportSize({ width: 1440, height: 900 });
 		// ---- Config file: validate, then ask
@@ -157,7 +157,7 @@ const login = async (browser, user, pass, width) => {
 		await admin.click('[data-reset="enforce.block"]');
 		const open = await asked();
 		const question = open ? await admin.locator('#g-confirm-m').innerText() : '';
-		check('Settings: Reset of the Block switch asks and names the effect', open === 1 && /becomes Off/.test(question) && /no longer be refused/.test(question), question);
+		check('Settings: Reset of the Score blocking switch asks and names the effect', open === 1 && /becomes Off/.test(question) && /no longer get a 403/.test(question), question);
 		await admin.keyboard.press('Escape');
 		check('...and Escape changes nothing', /"enforce\.block":true/.test(file()) && (await asked()) === 0);
 		// ---- focus after a dialog from a row menu

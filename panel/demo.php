@@ -37,7 +37,8 @@ function gp_demo_model(array $in = array()) {
 	}
 	$gen = isset($snap['generated_at']) && is_numeric($snap['generated_at']) ? (float)$snap['generated_at'] : 0.0;
 
-	$mode = gp_protection_mode(is_array($cfg) ? $cfg : array(), is_array($rules) ? $rules : array());
+	$mode = gp_protection_mode(is_array($cfg) ? $cfg : array(), is_array($rules) ? $rules : array(), is_array($lists) ? $lists : array(),
+		isset($in['temp']) ? $in['temp'] : 'gp_temp_stops_active', $now);
 	$paused = isset($in['paused']) ? (bool)$in['paused'] : gp_killswitch_on();
 	$prot = gp_protection_state(is_array($cfg) ? $cfg : array(), is_array($rules) ? $rules : array(), is_array($lists) ? $lists : array(), $paused,
 		isset($in['temp']) ? $in['temp'] : 'gp_temp_stops_active', $now);

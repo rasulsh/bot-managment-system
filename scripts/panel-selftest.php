@@ -2969,7 +2969,7 @@ t_ok('gp_clf_labels: null before the first nightly run that records it; whole nu
 	&& $cl2['positives'] === 17 && $cl2['needed'] === 1 && $cl2['sources'] === array('honeypot' => 12, 'refuted_claim' => 5, 'ground_truth' => 0) && gp_clf_labels(array('clf_labels' => 'x')) === null);
 $clh = gp_clf_labels_html($cl);
 t_ok('the label block says "0 / 50 positives", names the three sources with their counts, and links to the docs section', strpos($clh, '0 / 50') !== false && strpos($clh, 'positives') !== false
-	&& strpos($clh, 'honeypot hits') !== false && strpos($clh, 'refuted crawler claims') !== false && strpos($clh, 'your labels') !== false && strpos($clh, 'data-clf-labels="0/50"') !== false
+	&& strpos($clh, 'honeypot hits') !== false && strpos($clh, 'fake bot claims') !== false && strpos($clh, 'your labels') !== false && strpos($clh, 'data-clf-labels="0/50"') !== false
 	&& strpos($clh, '08-ANALYZER-PHASES.md#classifier-labels-how-each-source-is-set-up') !== false && strpos($clh, 'rel="noopener noreferrer"') !== false && strpos($clh, 'How each source is set up') !== false);
 t_ok('the label block: a reached target is green, a missing record says the next nightly run records it, the link target heading exists in docs/08', strpos(gp_clf_labels_html($cl), 'gp-badge-info') !== false
 	&& strpos(gp_clf_labels_html(gp_clf_labels(array('clf_labels' => array('positives' => 60, 'needed' => 50)))), 'gp-badge-on') !== false && strpos(gp_clf_labels_html(null), 'next nightly run records it') !== false
@@ -3005,7 +3005,7 @@ list($h_stale, $e_stale) = $jh_render('dashboard', array('snapshot' => array_mer
 t_ok('dashboard with a stale snapshot: the stale alert is raised from a LIVE judgement and the old numbers are still shown', !$e_stale && strpos($h_stale, 'data-alert="snapshot_stale"') !== false && strpos($h_stale, 'data-tile="requests"') !== false);
 list($h_ok, $e_ok) = $jh_render('dashboard', array('snapshot' => $kpi_snap));
 t_ok('dashboard, everything healthy: no alert strip, no cron card; protection state, 6 KPI tiles with change vs the previous 24 h, top lists linking to the Logs filters', !$e_ok && strpos($h_ok, 'gp-alerts') === false && strpos($h_ok, 'id="cron-setup"') === false
-	&& substr_count($h_ok, 'data-tile="') === 6 && strpos($h_ok, '+20 %') !== false && strpos($h_ok, 'solve rate: <b>90 %</b> of the visitors served the check page') !== false && strpos($h_ok, 'dash_protection') === false && strpos($h_ok, 'Protection state') !== false);
+	&& substr_count($h_ok, 'data-tile="') === 6 && strpos($h_ok, '+20 %') !== false && strpos($h_ok, 'solve rate: <b>90 %</b> of the visitors served the challenge page') !== false && strpos($h_ok, 'dash_protection') === false && strpos($h_ok, 'Protection state') !== false);
 t_ok('top lists link to the matching Logs filter, with the value escaped and URL-encoded', strpos($h_ok, 'index.php?r=logs&amp;reason=RULE%3Ar1%2CSH_RULE%3Ar1') !== false && strpos($h_ok, 'index.php?r=logs&amp;ip=203.0.113.5') !== false
 	&& strpos($h_ok, 'index.php?r=logs&amp;cc=IR') !== false && strpos($h_ok, 'index.php?r=logs&amp;path=%2Fshop%3Fx%3D%3Cb%3E') !== false && strpos($h_ok, 'x=<b>') === false);
 $jh_bad = array();
@@ -3527,7 +3527,7 @@ $sd_over = function (array $shadow) {
 	return array($h, $errs);
 };
 list($sd_h, $sd_e) = $sd_over(array('203.0.113.9' => 'shadow-allow'));
-t_ok('shadow: the Overrides page says the deny has no effect, names the list and links to its entries', !$sd_e && strpos($sd_h, 'data-shadow="203.0.113.9"') !== false && strpos($sd_h, 'has NO effect') !== false && strpos($sd_h, 'active allow list &quot;shadow-allow&quot;') !== false
+t_ok('shadow: the Overrides page says the deny has no effect, names the list and links to its entries', !$sd_e && strpos($sd_h, 'data-shadow="203.0.113.9"') !== false && strpos($sd_h, 'has NO effect') !== false && strpos($sd_h, 'active allowlist &quot;shadow-allow&quot;') !== false
 	&& strpos($sd_h, 'index.php?r=iplists&amp;list=shadow-allow#ipl-entries') !== false);
 list($sd_h2, $sd_e2) = $sd_over(array());
 t_ok('shadow: no warning when no deny is covered', !$sd_e2 && strpos($sd_h2, 'data-shadow') === false);
@@ -3615,7 +3615,7 @@ t_ok('page, a clean preview: no "lines not accepted" box or accept tick, the pan
 $ent = gp_iplists_entries(gp_iplists_state()['lists'][0]['id'], array());
 list($h3, $e3) = $il_render(array('eid' => gp_iplists_state()['lists'][0]['id'], 'entries' => $ent, 'test_ip' => '203.0.113.5', 'test_ran' => true, 'test' => gp_iplists_test('203.0.113.5'),
 	'warnings' => array(array('conflict', '1.2.3.4 (a / b)')), 'health' => array(array('file_missing', 'block')), 'pending' => true));
-t_ok('page, entries / tester / warnings / alerts: render without a warning and show the entry, the matching list and the notes', !$e3 && strpos($h3, '203.0.113.0/24') !== false && strpos($h3, 'ipl_eff_') === false && strpos($h3, 'both an allow and a block list') !== false && strpos($h3, 'compiled IP list file is missing') !== false);
+t_ok('page, entries / tester / warnings / alerts: render without a warning and show the entry, the matching list and the notes', !$e3 && strpos($h3, '203.0.113.0/24') !== false && strpos($h3, 'ipl_eff_') === false && strpos($h3, 'both an allowlist and a blocklist') !== false && strpos($h3, 'compiled IP list file is missing') !== false);
 list($h4, $e4) = $il_render(array('test_ran' => true, 'test' => null, 'test_ip' => 'zzz'));
 t_ok('page, tester with a bad address says so', !$e4 && strpos($h4, 'not a valid') !== false || strpos($h4, 'geo_bad_ip') === false);
 foreach (gp_iplists_state()['lists'] as $l) { gp_iplists_delete($l['id'], 'tester', '1.1.1.1'); }
@@ -4079,7 +4079,7 @@ list($ck_h2, $ck_e2) = $jh_render('dashboard', array('snapshot' => $ck_none));
 t_ok('dashboard funnel: no CAPTCHA served in the period: one line says so (no empty bars, no 0 %)', !$ck_e2 && strpos($ck_h2, 'data-level="captcha"') === false && strpos($ck_h2, 'No CAPTCHA was served in this period.') !== false);
 $ck_nothing = $ck_snap; $ck_nothing['dash']['funnel']['js']['served'] = 0; $ck_nothing['dash']['funnel']['captcha']['served'] = 0;
 list($ck_h3, $ck_e3) = $jh_render('dashboard', array('snapshot' => $ck_nothing));
-t_ok('dashboard funnel: nothing served at all: the empty state says what is missing and links to the Rules page', !$ck_e3 && strpos($ck_h3, 'No browser check or CAPTCHA was served in this period') !== false && strpos($ck_h3, 'data-level=') === false);
+t_ok('dashboard funnel: nothing served at all: the empty state says what is missing and links to the Rules page', !$ck_e3 && strpos($ck_h3, 'No JS challenge or CAPTCHA was served in this period') !== false && strpos($ck_h3, 'data-level=') === false);
 $ck_old = $ck_snap; unset($ck_old['dash']);
 list($ck_h4, $ck_e4) = $jh_render('dashboard', array('snapshot' => $ck_old));
 t_ok('dashboard: a snapshot from before this version (no dash block) renders, with the KPI tiles and an empty state that says the next snapshot run adds the reports', !$ck_e4 && strpos($ck_h4, 'data-tile="requests"') !== false && strpos($ck_h4, 'next snapshot run adds this report') !== false && strpos($ck_h4, 'data-level=') === false);
@@ -4094,7 +4094,7 @@ t_ok('main chart: inline SVG with three Y ticks, the unit, a distinct-address li
 	strpos($dv_svg, '<svg') === 0 && substr_count($dv_svg, 'gp-dchart-tick') >= 3 + 6 && strpos($dv_svg, 'requests / hour') !== false && strpos($dv_svg, '<polyline') !== false && strpos($dv_svg, 'id="dch-h-x1"') !== false && substr_count($dv_svg, '<title') >= 24
 	&& stripos($dv_svg, '<script') === false && stripos($dv_svg, 'http') === false && strpos($dv_svg, 'href') === false);
 t_ok('main chart: the 7 d view labels days, an empty bucket list draws nothing, two charts on one page do not share an id', strpos(gp_dash_main_chart($dv_hours, true, 'x2'), 'id="dch-h-x2"') !== false && gp_dash_main_chart(array(), false, 'x3') === '' && strpos($dv_svg, 'dch-h-x2') === false);
-t_ok('main chart and legend: the six outcome colours are the shared chart tokens (light and dark values), the legend names every series including the address line', preg_match_all('/--gp-chart-(ok|warn|info|bad|accent|neutral)/', gp_dash_legend() . $dv_svg) >= 6 && strpos(gp_dash_legend(), 'Distinct addresses') !== false && strpos(gp_dash_legend(), 'Test mode') !== false
+t_ok('main chart and legend: the six outcome colours are the shared chart tokens (light and dark values), the legend names every series including the address line', preg_match_all('/--gp-chart-(ok|warn|info|bad|accent|neutral)/', gp_dash_legend() . $dv_svg) >= 6 && strpos(gp_dash_legend(), 'Unique IPs') !== false && strpos(gp_dash_legend(), 'Monitor mode') !== false
 	&& strpos(file_get_contents(__DIR__ . '/../panel/assets/panel.src.css'), '--gp-chart-neutral: 113 113 122') !== false && strpos(file_get_contents(__DIR__ . '/../panel/assets/panel.src.css'), '--gp-chart-neutral: 161 161 170') !== false
 	&& strpos(file_get_contents(__DIR__ . '/../panel/assets/panel.src.css'), '--gp-chart-ok: 22 163 74') !== false);
 t_ok('sparkline: a polyline with a label, nothing for fewer than two points', strpos(gp_dash_spark(array(1, 3, 2), 'ok', 'Requests'), '<polyline') !== false && strpos(gp_dash_spark(array(1, 3, 2), 'ok', 'Requests'), 'aria-label="Requests: 1 - 2"') !== false && gp_dash_spark(array(5), 'ok', 'x') === '');
@@ -4151,18 +4151,18 @@ $dv_snap = $kpi_snap; $dv_snap['dash']['readiness'] = array('rules' => array('r1
 list($dv_hm, $dv_em) = $jh_render('dashboard', array('snapshot' => $dv_snap), array('rules' => $dv_rules, 'iplists' => $dv_lists, 'protection' => gp_protection_mode(gv_cfg_defaults(array()), $dv_rules), 'rsum' => gp_rules_summary($dv_rules), 'ready_ev' => array('rules:r1' => $dv_ev, 'lists:block:l1' => $dv_ev)));
 t_ok('rollout readiness, all-monitor install: one row per ENABLED monitor-mode rule and list (not the enforced or disabled ones), hits 24 h / 7 d, addresses, devices, valid-token share, and the hint',
 	!$dv_em && substr_count($dv_hm, 'data-ready="') === 3 && strpos($dv_hm, 'Enforced one') === false && strpos($dv_hm, 'Enforced list') === false && strpos($dv_hm, 'Disabled rule x') === false
-	&& strpos($dv_hm, 'data-ready="review"') !== false && strpos($dv_hm, 'data-ready="ready"') !== false && strpos($dv_hm, 'data-ready="more"') !== false && strpos($dv_hm, '12.5%') !== false && strpos($dv_hm, 'Review first') !== false && strpos($dv_hm, '>Ready to switch on</span>') !== false);
+	&& strpos($dv_hm, 'data-ready="review"') !== false && strpos($dv_hm, 'data-ready="ready"') !== false && strpos($dv_hm, 'data-ready="more"') !== false && strpos($dv_hm, '12.5%') !== false && strpos($dv_hm, 'Review first') !== false && strpos($dv_hm, '>Ready to activate</span>') !== false);
 t_ok('rollout readiness: names are escaped, each row links to the Logs filter of its rule or list, the order is by hits in 7 d', strpos($dv_hm, 'Scrapers &lt;b&gt;') !== false && strpos($dv_hm, 'Scrapers <b>') === false && strpos($dv_hm, 'reason=SH_RULE%3Ar1%2CRULE%3Ar1') !== false && strpos($dv_hm, 'ipln=l1&amp;ipl=block') !== false
 	&& strpos($dv_hm, 'Bad nets') < strpos($dv_hm, 'Scrapers') && strpos($dv_hm, 'Scrapers') < strpos($dv_hm, 'data-ready="more"'));
 list($dv_hn, $dv_en) = $jh_render('dashboard', array('snapshot' => $kpi_snap), array('rules' => array($dv_rules[2]), 'iplists' => array($dv_lists[1])));
-t_ok('rollout readiness, nothing in monitor mode: the card says so and links to Rules and IP lists', !$dv_en && strpos($dv_hn, 'Nothing is in test mode') !== false && substr_count($dv_hn, 'data-ready="') === 0);
+t_ok('rollout readiness, nothing in monitor mode: the card says so and links to Rules and IP lists', !$dv_en && strpos($dv_hn, 'Nothing is in monitor mode') !== false && substr_count($dv_hn, 'data-ready="') === 0);
 // Protection mode in the strip
 $dv_cfg_p = gv_cfg_defaults(array()); $dv_cfg_p['secret'] = 'REAL-SECRET'; $dv_cfg_p['enforce'] = array('block' => true, 'challenge' => false, 'ratelimit' => false);
 list($dv_hp, $dv_ep) = $jh_render('dashboard', array('snapshot' => $kpi_snap), array('cfg' => $dv_cfg_p, 'protection' => gp_protection_mode($dv_cfg_p, array())));
 $dv_cfg_e = $dv_cfg_p; $dv_cfg_e['enforce'] = array('block' => true, 'challenge' => true, 'ratelimit' => true);
 list($dv_he, $dv_ee) = $jh_render('dashboard', array('snapshot' => $kpi_snap), array('cfg' => $dv_cfg_e, 'protection' => gp_protection_mode($dv_cfg_e, array())));
 t_ok('status strip: test mode, partly on and on are each shown as a word; the strip has the alerts, jobs, snapshot age and version chips, and the page header has the mode pill and "Pause all protection"',
-	!$dv_ep && !$dv_ee && strpos($h_ok, '>Test mode') !== false && strpos($dv_hp, '>Protection is partly on<') !== false && strpos($dv_he, '>Protection is on<') !== false && strpos($dv_he, 'Protection is partly on') === false
+	!$dv_ep && !$dv_ee && strpos($h_ok, '>Monitor mode') !== false && strpos($dv_hp, '>Protection is partially active<') !== false && strpos($dv_he, '>Protection is active<') !== false && strpos($dv_he, 'Protection is partially active') === false
 	&& (function () use ($h_ok) { foreach (array('mode', 'alerts', 'jobs', 'snapshot', 'version') as $c) { if (strpos($h_ok, 'data-chip="' . $c . '"') === false) { return false; } } return strpos($h_ok, 'data-dash="pause"') !== false && strpos($h_ok, 'data-dash="mode-pill"') !== false; })());
 t_ok('needs your attention: the alerts list is collapsible (open by itself on wide screens)', strpos($h_ok, 'data-dash="pause"') !== false
 	&& strpos($h_bad, 'id="dash-alerts"') !== false && strpos($h_bad, 'data-open-wide="1"') !== false);
@@ -4196,7 +4196,7 @@ list($rv_k0, $rv_ke0) = $jh_render('dashboard', array('snapshot' => $kpi_snap));
 list($rv_k1, $rv_ke1) = $jh_render('dashboard', array('snapshot' => $kpi_snap), array('kill_confirm' => true));
 list($rv_k2, $rv_ke2) = $jh_render('dashboard', array('snapshot' => $kpi_snap), array('kill' => true));
 t_ok('kill switch, armed: the strip has a Stop link that only opens the confirmation (a GET), no form that stops, no browser dialog', !$rv_ke0 && strpos($rv_k0, 'kill_confirm=1#dash-kill') !== false && strpos($rv_k0, 'name="killswitch"') === false && strpos($rv_k0, 'data-confirm') === false);
-t_ok('kill switch, confirmation: "Pause all protection? Everyone gets through unchecked until you resume it." with a Pause button (POST, CSRF, confirm=1) and a Cancel link', !$rv_ke1 && strpos($rv_k1, 'Pause all protection?') !== false && strpos($rv_k1, 'Everyone gets through unchecked until you resume it.') !== false
+t_ok('kill switch, confirmation: "Pause all protection? Every request is allowed without checks until you resume protection." with a Pause button (POST, CSRF, confirm=1) and a Cancel link', !$rv_ke1 && strpos($rv_k1, 'Pause all protection?') !== false && strpos($rv_k1, 'Every request is allowed without checks until you resume protection.') !== false
 	&& strpos($rv_k1, 'name="killswitch" value="stop"') !== false && strpos($rv_k1, 'name="confirm" value="1"') !== false && strpos($rv_k1, 'name="csrf"') !== false && strpos($rv_k1, '>Cancel<') !== false && strpos($rv_k1, 'data-confirm') === false);
 t_ok('kill switch, stopped: one click starts the guard again (no confirmation needed to restore protection)', !$rv_ke2 && strpos($rv_k2, 'name="killswitch" value="start"') !== false && strpos($rv_k2, 'name="confirm"') === false);
 t_ok('kill switch: the server refuses a stop POST without confirm=1 (it redirects to the confirmation) and audits the real stop as before', strpos($rv_ix, "(\$_POST['confirm'] ?? '') !== '1'") !== false && strpos($rv_ix, "gp_redirect('dashboard', \$dv + array('kill_confirm' => 1))") !== false
@@ -4214,11 +4214,11 @@ t_ok('alerts: the layout script opens a [data-open-wide] list on wide screens on
 t_ok('the "secret is still the placeholder" warning is shown once (in plain words in Needs your attention)', substr_count($rv_a, gp_t('att_al_secret_default')) === 1 && strpos($rv_a, 'secret is still the placeholder') === false && strpos($rv_a, gp_t('dash_mode_forced')) === false);
 // the readiness table: a type column with consistent chips
 list($rv_r, $rv_re) = $jh_render('dashboard', array('snapshot' => $dv_snap), array('rules' => $dv_rules, 'iplists' => array_merge($dv_lists, array(array('id' => 'l3', 'name' => 'Partners', 'enabled' => true, 'type' => 'allow', 'mode' => 'monitor')))));
-t_ok('readiness table: the chips "Rule", "IP list · block" and "IP list · allow" under the name, a grouped "Hits" header with "24 h" and "7 d", one "Addresses / devices" column ("12 / 11"), the full "Ready to enforce" badge, nowrap headers', !$rv_re && strpos($rv_r, 'colspan="2" class="gp-num gp-dgroup">Hits<') !== false && strpos($rv_r, '>Addresses / devices<') !== false && strpos($rv_r, '12 / 11') !== false && strpos($rv_r, '>Type<') === false && strpos($rv_r, 'data-type="rule">Rule<') !== false && strpos($rv_r, 'data-type="list-block">IP list · block<') !== false && strpos($rv_r, 'data-type="list-allow">IP list · allow<') !== false
+t_ok('readiness table: the chips "Rule", "IP list · block" and "IP list · allow" under the name, a grouped "Hits" header with "24 h" and "7 d", one "Addresses / devices" column ("12 / 11"), the full "Ready to enforce" badge, nowrap headers', !$rv_re && strpos($rv_r, 'colspan="2" class="gp-num gp-dgroup">Hits<') !== false && strpos($rv_r, '>IPs / devices<') !== false && strpos($rv_r, '12 / 11') !== false && strpos($rv_r, '>Type<') === false && strpos($rv_r, 'data-type="rule">Rule<') !== false && strpos($rv_r, 'data-type="list-block">IP list · block<') !== false && strpos($rv_r, 'data-type="list-allow">IP list · allow<') !== false
 	&& strpos(file_get_contents(__DIR__ . '/../panel/assets/panel.src.css'), '.gp-dready th { white-space: nowrap;') !== false);
 
 // The phone menu is the sidebar, which slides in, so no short label is drawn.
-t_ok('navigation: "Temporary decisions" keeps its full name in the menu (no short labels)', strpos(file_get_contents(__DIR__ . '/../panel/views/layout.php'), "'_short'") === false && strpos(file_get_contents(__DIR__ . '/../panel/views/layout.php'), 'gp-bottom') === false && gp_t('nav_overrides') === 'Temporary decisions');
+t_ok('navigation: "Temporary overrides" keeps its full name in the menu (no short labels)', strpos(file_get_contents(__DIR__ . '/../panel/views/layout.php'), "'_short'") === false && strpos(file_get_contents(__DIR__ . '/../panel/views/layout.php'), 'gp-bottom') === false && gp_t('nav_overrides') === 'Temporary overrides');
 
 // ---- Dashboard polish: allow lists, quiet rows, the hour in progress, border, empty states, job state, geo sentence
 t_section('Dashboard polish');
@@ -4226,8 +4226,8 @@ $po_rules = array(array('id' => 'r1', 'name' => 'Scrapers', 'enabled' => true, '
 $po_lists = array(array('id' => 'wl', 'name' => 'pspro whitelist ip', 'enabled' => true, 'type' => 'allow', 'mode' => 'monitor'), array('id' => 'bl', 'name' => 'Bad nets', 'enabled' => true, 'type' => 'block', 'mode' => 'monitor'), array('id' => 'ql', 'name' => 'Quiet list', 'enabled' => true, 'type' => 'block', 'mode' => 'monitor'));
 $po_snap = $kpi_snap; $po_snap['dash']['readiness'] = array('rules' => array('r1' => array('h24' => 5, 'd7' => 90, 'ips' => 12, 'devs' => 11, 'tok' => 12.5)), 'lists' => array('allow:wl' => array('h24' => 40, 'd7' => 200, 'ips' => 40, 'devs' => 38, 'tok' => 9.1), 'block:bl' => array('h24' => 1, 'd7' => 30, 'ips' => 3, 'devs' => 3, 'tok' => 0.0)));
 list($po_h, $po_e) = $jh_render('dashboard', array('snapshot' => $po_snap), array('rules' => $po_rules, 'iplists' => $po_lists, 'ready_ev' => array('lists:block:bl' => $dv_ev)));
-t_ok('allow list: shown with its hits and addresses, but no block-oriented hint (no "Review first", no valid-token share), badge "No switch-on hint"', !$po_e && preg_match('/data-ready="allow".*?pspro whitelist ip.*?(?=<\/tr>)/s', $po_h, $po_m) === 1
-	&& strpos($po_m[0], '200') !== false && strpos($po_m[0], '40 / 38') !== false && strpos($po_m[0], '9.1%') === false && strpos($po_m[0], 'Review first') === false && strpos($po_m[0], 'No switch-on hint') !== false);
+t_ok('allow list: shown with its hits and addresses, but no block-oriented hint (no "Review first", no valid-token share), badge "No activation hint"', !$po_e && preg_match('/data-ready="allow".*?pspro whitelist ip.*?(?=<\/tr>)/s', $po_h, $po_m) === 1
+	&& strpos($po_m[0], '200') !== false && strpos($po_m[0], '40 / 38') !== false && strpos($po_m[0], '9.1%') === false && strpos($po_m[0], 'Review first') === false && strpos($po_m[0], 'No activation hint') !== false);
 t_ok('a block list and a rule keep their hints (review first for the 12.5 % rule)', strpos($po_h, 'data-ready="review"') !== false && strpos($po_h, 'data-ready="ready"') !== false);
 list($po_hn, $po_en) = $jh_render('dashboard', array('snapshot' => $po_snap), array('rules' => $po_rules, 'iplists' => $po_lists));
 t_ok('view=details without the search index: nothing is called ready, the badge says "Not known yet" and why', !$po_en && strpos($po_hn, 'data-ready="ready"') === false && strpos($po_hn, 'data-ready="unknown"') !== false
@@ -4258,14 +4258,14 @@ t_ok('top lists: the first cell is a plain table cell (the truncation lives on t
 // empty states
 $po_cfg = gv_cfg_defaults(array());
 list($po_hs, $po_es) = $jh_render('dashboard', array('snapshot' => $po_snap), array('cfg' => array_merge($po_cfg, array('capture_outcomes' => false, 'holdout_pct' => 0))));
-t_ok('Response status, capture off: says why and links to the setting (Settings, Holdout and outcome capture)', !$po_es && strpos($po_hs, 'outcome capture is off') !== false && strpos($po_hs, 'index.php?r=settings#set-holdout') !== false && strpos($po_hs, 'Capture response outcomes') !== false);
+t_ok('Response status, capture off: says why and links to the setting (Settings, Holdout and outcome capture)', !$po_es && strpos($po_hs, 'response logging is off') !== false && strpos($po_hs, 'index.php?r=settings#set-holdout') !== false && strpos($po_hs, 'Log response status') !== false);
 $po_snap_on = $po_snap; $po_snap_on['status'] = array();
 list($po_ho, $po_eo) = $jh_render('dashboard', array('snapshot' => $po_snap_on), array('cfg' => array_merge($po_cfg, array('capture_outcomes' => true, 'holdout_pct' => 2))));
-t_ok('Response status, capture on but no data: says no status was recorded yet (not "Nothing found")', !$po_eo && strpos($po_ho, 'Outcome capture is on, but no response status was recorded') !== false && strpos($po_ho, 'outcome capture is off') === false);
+t_ok('Response status, capture on but no data: says no status was recorded yet (not "Nothing found")', !$po_eo && strpos($po_ho, 'Response logging is on, but no response status was recorded') !== false && strpos($po_ho, 'response logging is off') === false);
 t_ok('Holdout gap, holdout off: says it is off (0 %), suggests a share and links to the setting; holdout on without data says it fills in', strpos($po_hs, 'The control group is off (0 %)') !== false && strpos($po_hs, 'Control group percent') !== false && strpos($po_ho, 'The control group is on, but no control group request') !== false && strpos($po_ho, 'The control group is off') === false);
 $po_st = $po_snap; $po_st['status'] = array('2xx' => 90, '4xx' => 5);
 list($po_hf, $po_ef) = $jh_render('dashboard', array('snapshot' => $po_st), array('cfg' => array_merge($po_cfg, array('capture_outcomes' => true))));
-t_ok('Response status with data still draws the bars', !$po_ef && strpos($po_hf, '2xx') !== false && strpos($po_hf, 'outcome capture is off') === false);
+t_ok('Response status with data still draws the bars', !$po_ef && strpos($po_hf, '2xx') !== false && strpos($po_hf, 'response logging is off') === false);
 // job state
 $po_cron = array('mode' => 'live', 'report' => array('jobs' => array(array('job' => 'report', 'state' => 'missing'), array('job' => 'geo', 'state' => 'ok'), array('job' => 'feeds', 'state' => 'disabled'), array('job' => 'train', 'state' => 'missing'))), 'age' => 0);
 t_ok('job state: a job that never ran and has no crontab entry (missing or disabled) is "unscheduled"; one that is scheduled and never ran stays "never"; a job that ran keeps its state',
@@ -5144,7 +5144,7 @@ $t_applied = (int)$mw['applied_at'];
 t_ok('overdue alert: none while the update waits less than 2 minutes', gp_upd_health($t_applied + 60) === array() && gp_upd_health($t_applied + GP_UPD_WAIT_ALERT) === array());
 $al_h = gp_upd_health($t_applied + GP_UPD_WAIT_ALERT + 1);
 t_ok('overdue alert: after 2 minutes a CRITICAL alert says the guard is OFF (guard.off exists) and carries the shell command', count($al_h) === 1 && $al_h[0][0] === 'unverified_off' && $al_h[0][2] === 'critical' && $al_h[0][1] === $cmd
-	&& strpos(gp_t('al_update_unverified_off'), 'guard is switched OFF') !== false);
+	&& strpos(gp_t('al_update_unverified_off'), 'guard is turned OFF') !== false);
 unlink($ow . '/guard.off');
 t_ok('overdue alert: without guard.off the alert is the plain "check has not finished" one', gp_upd_health($t_applied + 500)[0][0] === 'unverified');
 file_put_contents($ow . '/guard.off', "x\n");
@@ -5158,7 +5158,7 @@ t_ok('Update page: a waiting update shows the alert with the "Run the check now"
 $mw['applied_at'] = time() - 300; gp_upd_json_write(gp_upd_dir() . '/' . $oa['stamp'] . '/manifest.json', $mw);
 $gp_user_vars['history'] = gp_upd_history(10);
 $page_old = $uview_h(__DIR__ . '/../panel/views/update.php', $gp_user_vars);
-t_ok('Update page: after 2 minutes it says the guard is OFF, shows the shell command, and keeps the button', strpos($page_old, 'guard is switched OFF') !== false && strpos($page_old, htmlspecialchars($cmd, ENT_QUOTES)) !== false && strpos($page_old, 'name="do" value="verify"') !== false);
+t_ok('Update page: after 2 minutes it says the guard is OFF, shows the shell command, and keeps the button', strpos($page_old, 'guard is turned OFF') !== false && strpos($page_old, htmlspecialchars($cmd, ENT_QUOTES)) !== false && strpos($page_old, 'name="do" value="verify"') !== false);
 
 // ==========================================================================
 t_section('Users and roles: ACL matrix, demo leakage, sessions, safety rules, migration, fail closed, concurrency, CLI recovery');
@@ -5347,7 +5347,7 @@ foreach (array_merge($seed['ips'], array($seed['ua'], $seed['path'], $seed['dev'
 }
 t_ok('demo: the demo dashboard rendered with seeded sensitive data contains none of it (IPs, User-Agents, paths, device ids, rule patterns, file paths, host names, errors, other users, secrets)' . ($leak ? ' LEAKED: ' . implode(', ', $leak) : ''), !$leak && strlen($demo_html) > 2000);
 t_ok('demo (dashboard v2): the demo page has the aggregate tiles and the main chart (24 h and 7 d), and none of the identity cards: no top lists, no rollout readiness, no funnel, no system cards, no quick actions, no Logs link',
-	strpos($demo_html, 'id="dash-main"') !== false && strpos($demo_html, '<svg class="gp-dchart gp-pchart"') !== false && strpos($demo_html, 'data-tabs="dmain"') !== false && strpos($demo_html, 'Would be stopped') !== false
+	strpos($demo_html, 'id="dash-main"') !== false && strpos($demo_html, '<svg class="gp-dchart gp-pchart"') !== false && strpos($demo_html, 'data-tabs="dmain"') !== false && strpos($demo_html, 'Would be blocked') !== false
 	&& strpos($demo_html, 'id="dash-top"') === false && strpos($demo_html, 'id="dash-ready"') === false && strpos($demo_html, 'id="dash-funnel"') === false && strpos($demo_html, 'dash-sys') === false && strpos($demo_html, 'gp-quick') === false && strpos($demo_html, 'r=identity') === false
 	&& strpos($demo_html, '64500') === false);
 t_ok('demo: the page shows the banner, the numbers, and no other nav entry than Dashboard and My account', strpos($demo_html, 'Demo mode') !== false && strpos($demo_html, 'sensitive data hidden') !== false && strpos($demo_html, '1,840') !== false
@@ -5668,7 +5668,7 @@ gp_reason_names(array('rule' => array('r1' => 'Block <b>scrapers</b>'), 'list' =
 $rc_b = gp_reason_badge('SH_RULE:r1');
 t_ok('badge: a monitor-only rule shows the full name, the rule NAME as a link, a visible "test mode" marker, the code in small monospace and the explanation as a tooltip',
 	strpos($rc_b, 'Rule matched') !== false && strpos($rc_b, 'href="index.php?r=rules&amp;edit=r1"') !== false && strpos($rc_b, 'gp-reason-mon') !== false
-	&& strpos($rc_b, '<code class="gp-reason-code gp-ltr">SH_RULE:r1</code>') !== false && strpos($rc_b, 'title="') !== false && strpos($rc_b, 'test mode') !== false);
+	&& strpos($rc_b, '<code class="gp-reason-code gp-ltr">SH_RULE:r1</code>') !== false && strpos($rc_b, 'title="') !== false && strpos($rc_b, 'monitor mode') !== false);
 t_ok('badge: a rule name is escaped (no markup from an operator-chosen name)', strpos($rc_b, '<b>') === false && strpos($rc_b, '&lt;b&gt;scrapers&lt;/b&gt;') !== false);
 t_ok('badge: an enforced rule has no monitor marker', strpos(gp_reason_badge('RULE:r1'), 'gp-reason-mon') === false);
 $rc_l = gp_reason_badge('IPL_BLOCK:l1');
@@ -5677,7 +5677,7 @@ t_ok('badge: a rule or list that no longer exists is struck through, not linked'
 t_ok('badge: inside another link ($links = false) there is no nested anchor', strpos(gp_reason_badge('RULE:r1', false), '<a ') === false);
 t_ok('badge: an unknown code still renders (its own text, category other, a note that the panel does not know it)', strpos(gp_reason_badge('NEW_THING'), 'NEW_THING') !== false && strpos(gp_reason_badge('NEW_THING'), 'does not know') !== false);
 t_ok('badge: a hostile code is escaped', strpos(gp_reason_badge('<script>x</script>'), '<script>') === false);
-t_ok('badge: the plain-text label (pick list, CSV) names the rule and says test mode', gp_reason_label('SH_RULE:r1') === 'Rule matched: Block <b>scrapers</b> (test mode)' && gp_reason_label('UA_SCRIPT') === 'Script or library User-Agent');
+t_ok('badge: the plain-text label (pick list, CSV) names the rule and says test mode', gp_reason_label('SH_RULE:r1') === 'Rule matched: Block <b>scrapers</b> (monitor mode)' && gp_reason_label('UA_SCRIPT') === 'Script or library User-Agent');
 // 4. The Reason filter's pick list: full names, value = code.
 $rc_o = gp_reason_options();
 t_ok('pick list: the values are the codes and the labels are the full names (rules and lists of this install included)',
@@ -5696,10 +5696,10 @@ t_ok('logs view: the Reason, Action, Token, Crawler, Monitor and Holdout filters
 	&& strpos($rc_drawer, 'gp_field_value_full($key, $v)') !== false);
 // 5. Short fields.
 t_ok('fields: full header and value labels (tok, ovr, botv, sh, hold, act); an unknown value is shown as it is',
-	gp_field_name('tok') === 'Token state' && gp_field_value('tok', 'v') === 'valid token' && gp_field_value('ovr', 'deny') === 'deny temporary decision' && gp_field_value('botv', 'bad') === 'claim refuted'
-	&& gp_field_value('sh', '1') === 'test mode' && gp_field_value('act', '403') === 'Blocked (403)' && gp_field_value('act', 'zzz') === 'zzz' && gp_field_name('nope') === 'nope'
+	gp_field_name('tok') === 'Token state' && gp_field_value('tok', 'v') === 'valid token' && gp_field_value('ovr', 'deny') === 'temporary Block override' && gp_field_value('botv', 'bad') === 'fake bot'
+	&& gp_field_value('sh', '1') === 'monitor mode' && gp_field_value('act', '403') === 'Blocked (403)' && gp_field_value('act', 'zzz') === 'zzz' && gp_field_name('nope') === 'nope'
 	&& gp_field_value_full('tok', 'm') === 'no token (m)');
-t_ok('fields: the pick list of a short field is value => label', gp_field_options('tok') === array('v' => 'valid token', 'o' => 'silent visitor ID (device id only)', 'm' => 'no token', 'b' => 'bad token') && isset(gp_field_options('act')['token_issued']));
+t_ok('fields: the pick list of a short field is value => label', gp_field_options('tok') === array('v' => 'valid token', 'o' => 'passive device ID (no challenge passed)', 'm' => 'no token', 'b' => 'bad token') && isset(gp_field_options('act')['token_issued']));
 // 6. Rendering the real log view: a row with reasons and short fields shows names and codes.
 $rc_ix = file_get_contents($rc_root . '/panel/index.php');
 t_ok('csv: the export keeps the short columns and adds a last column with the reasons spelled out', strpos($rc_ix, "array('rs_names')") !== false && strpos($rc_ix, "'gp_reason_label'") !== false);
@@ -5759,10 +5759,10 @@ t_ok('shared: the mobile-operator list includes the Iranian networks', isset(gp_
 // Quick actions.
 $tb_qa = gp_quick_actions_html('203.0.113.9', 'index.php?r=logs&act=403', 'admin');
 t_ok('quick: an admin gets Block 15 min, Browser check 1 h, CAPTCHA 1 h, Allow 1 h and Custom, with the CSRF token, the identity, the way back and a tooltip',
-	strpos($tb_qa, 'Block 15 min') !== false && strpos($tb_qa, 'Browser check 1 h') !== false && strpos($tb_qa, 'CAPTCHA 1 h') !== false && strpos($tb_qa, 'Allow 1 h') !== false && strpos($tb_qa, 'Custom...') !== false
+	strpos($tb_qa, 'Block 15 min') !== false && strpos($tb_qa, 'JS challenge 1 h') !== false && strpos($tb_qa, 'CAPTCHA 1 h') !== false && strpos($tb_qa, 'Allow 1 h') !== false && strpos($tb_qa, 'Custom...') !== false
 	&& strpos($tb_qa, 'name="csrf"') !== false && strpos($tb_qa, 'name="identity" value="203.0.113.9"') !== false && strpos($tb_qa, 'name="back" value="index.php?r=logs&amp;act=403"') !== false && strpos($tb_qa, 'tip-') !== false);
 t_ok('quick: an operator, a demo user and an empty identity get nothing (ACL: the POST is admin only)', gp_quick_actions_html('203.0.113.9', 'index.php?r=logs', 'operator') === '' && gp_quick_actions_html('203.0.113.9', 'index.php?r=logs', 'demo') === '' && gp_quick_actions_html('', 'index.php?r=logs', 'admin') === '');
-t_ok('quick: the identity is escaped and labelled address / device', strpos(gp_quick_actions_html('a"><script>', 'index.php?r=logs', 'admin'), '<script>') === false && strpos($tb_qa, 'Address') !== false && strpos(gp_quick_actions_html('devabc', 'index.php?r=logs', 'admin'), 'Device') !== false);
+t_ok('quick: the identity is escaped and labelled address / device', strpos(gp_quick_actions_html('a"><script>', 'index.php?r=logs', 'admin'), '<script>') === false && strpos($tb_qa, 'IP address') !== false && strpos(gp_quick_actions_html('devabc', 'index.php?r=logs', 'admin'), 'Device') !== false);
 t_ok('quick: the way back is only Logs, Identity or Live on this site, plain query characters (no open redirect)',
 	gp_quick_back('index.php?r=logs&act=403&act_op=not')[0] === 'logs' && gp_quick_back('index.php?r=identity&id=203.0.113.9')[1] === array('id' => '203.0.113.9') && gp_quick_back('index.php?r=live')[0] === 'live'
 	&& gp_quick_back('https://evil.example/') === null && gp_quick_back('//evil.example') === null && gp_quick_back('index.php?r=settings') === null && gp_quick_back('index.php?r=logs&x=<script>') === null && gp_quick_back("index.php?r=logs\r\nSet-Cookie: a=b") === null && gp_quick_back(array()) === null);
@@ -5788,19 +5788,19 @@ t_ok('views: the request panel and the Identity page draw quick actions for the 
 	&& strpos($tb_dw_op, 'name="override"') === false && strpos($tb_dw_op, 'data-logs="custom"') === false
 	&& strpos(t_log_detail_html(array(array('ip' => '100.64.1.1') + $tb_row), 'admin'), 'data-shared-ip="cgnat"') !== false
 	&& strpos(file_get_contents($tb_root . '/panel/views/identity.php'), "require __DIR__ . '/act_form.php'") !== false && strpos(file_get_contents($tb_root . '/panel/views/traffic_drawer.php'), "require __DIR__ . '/act_form.php'") !== false && strpos(file_get_contents($tb_root . '/panel/views/overrides.php'), 'gp_override_shared_note($new_identity)') !== false);
-t_ok('menu and page: renamed "Temporary decisions" (route unchanged), with an intro that says it expires by itself and suits dynamic mobile addresses, the precedence and the challenge rule',
-	$tb_lang['nav_overrides'] === 'Temporary decisions' && $tb_lang['ovr_title'] === 'Temporary decisions' && strpos($tb_lang['ovr_intro'], 'expires by itself') !== false && strpos($tb_lang['ovr_intro'], 'mobile') !== false
-	&& strpos($tb_lang['ovr_precedence'], 'Allow beats everything') !== false && strpos($tb_lang['ovr_rule_chal'], 'browser check') !== false);
-t_ok('overrides act at once: the page says "Temporary decisions act immediately, also in test mode.", the deny and challenge texts say so, no text still ties a deny to the block switch, OVR_DENY is a registered reason (no SH_ form is offered)',
-	$tb_lang['ovr_immediate'] === 'Temporary decisions act immediately, also in test mode.' && strpos(file_get_contents($tb_root . '/panel/views/overrides.php'), 'data-ovr-immediate') !== false
-	&& strpos($tb_lang['ovr_rule_deny'], 'at once') !== false && strpos($tb_lang['ovr_rule_deny'], 'test mode') !== false && strpos($tb_lang['ovr_rule_chal'], 'test mode') !== false
+t_ok('menu and page: renamed "Temporary overrides" (route unchanged), with an intro that says it expires by itself and suits dynamic mobile addresses, the precedence and the challenge rule',
+	$tb_lang['nav_overrides'] === 'Temporary overrides' && $tb_lang['ovr_title'] === 'Temporary overrides' && strpos($tb_lang['ovr_intro'], 'expires by itself') !== false && strpos($tb_lang['ovr_intro'], 'mobile') !== false
+	&& strpos($tb_lang['ovr_precedence'], 'Allow beats everything') !== false && strpos($tb_lang['ovr_rule_chal'], 'JS challenge') !== false);
+t_ok('overrides act at once: the page says "Temporary overrides act immediately, also in monitor mode.", the deny and challenge texts say so, no text still ties a deny to the block switch, OVR_DENY is a registered reason (no SH_ form is offered)',
+	$tb_lang['ovr_immediate'] === 'Temporary overrides act immediately, also in monitor mode.' && strpos(file_get_contents($tb_root . '/panel/views/overrides.php'), 'data-ovr-immediate') !== false
+	&& strpos($tb_lang['ovr_rule_deny'], 'at once') !== false && strpos($tb_lang['ovr_rule_deny'], 'monitor mode') !== false && strpos($tb_lang['ovr_rule_chal'], 'monitor mode') !== false
 	&& strpos($tb_lang['ovr_rule_deny'], 'follows') === false && strpos($tb_lang['ovr_precedence'], 'Pause all protection') !== false
 	&& gp_reason_parse('OVR_DENY')[3] && gp_reason_registry()['OVR_DENY'] === 'override' && !isset(gp_reason_options()['SH_OVR_DENY']));
 $tb_tips = array();
 foreach (array('ovr_identity', 'ovr_ttl', 'ovr_custom', 'ovr_retime', 'ovr_quick') as $k) { if (empty($tb_lang['tip_' . $k])) { $tb_tips[] = $k; } }
 t_ok('every new field has a ? tooltip text' . ($tb_tips ? ' (missing: ' . implode(',', $tb_tips) . ')' : ''), !$tb_tips);
 t_ok('reasons: OVR_CHALLENGE and OVR_CAPTCHA are registered (category override) and the ovr field names the two new values',
-	gp_reason_parse('OVR_CHALLENGE')[3] && gp_reason_parse('OVR_CAPTCHA')[3] && gp_reason_registry()['OVR_CAPTCHA'] === 'override' && gp_field_value('ovr', 'challenge') === 'temporary browser check' && gp_field_value('ovr', 'captcha') === 'temporary CAPTCHA');
+	gp_reason_parse('OVR_CHALLENGE')[3] && gp_reason_parse('OVR_CAPTCHA')[3] && gp_reason_registry()['OVR_CAPTCHA'] === 'override' && gp_field_value('ovr', 'challenge') === 'temporary JS challenge' && gp_field_value('ovr', 'captcha') === 'temporary CAPTCHA');
 // The handler against a live Redis, when there is one.
 $tb_conn = function_exists('gp_redis') ? gp_redis() : null;
 if ($tb_conn && gv_redis_alive($tb_conn)) {
@@ -6325,7 +6325,7 @@ t_ok('exclusions: a STAFF row (staff bypass, 2026.12.05) is hidden on Live / Log
 	gp_monitor_row_categories($mx_rows['staff'], $mxc) === array('allow')
 	&& gp_monitor_hidden($mx_rows['staff'], $mx(array('hide_panel' => true, 'hide_allow' => false, 'hide_server' => false, 'hide_exempt' => false, 'hide_crawlers' => false))) === ''
 	&& gp_monitor_hidden($mx_rows['staff'], $mx(array('hide_panel' => false, 'hide_allow' => true, 'hide_server' => false, 'hide_exempt' => false, 'hide_crawlers' => false))) === 'allow'
-	&& gp_traffic_kind($mx_rows['staff']) !== 'bot' && gp_t('mon_cat_allow') === 'allow lists and staff');
+	&& gp_traffic_kind($mx_rows['staff']) !== 'bot' && gp_t('mon_cat_allow') === 'allowlists and staff');
 $mxp = $mx(array('hide_panel' => true, 'hide_exempt' => false, 'hide_allow' => true, 'hide_server' => false, 'hide_crawlers' => false, 'allow_lists' => array('partners'), 'server_ips' => array()));
 t_ok('exclusions: with allow lists picked exactly those count (a monitor list too), the ones not picked do not; unselected categories hide nothing',
 	gp_monitor_hidden($mx_rows['allow_monitor'], $mxp) === 'allow' && gp_monitor_hidden(array('p' => '/', 'rs' => array('IPL_ALLOW:other')), $mxp) === '' && gp_monitor_hidden($mx_rows['server'], $mxp) === '' && gp_monitor_hidden($mx_rows['exempt'], $mxp) === ''
@@ -6537,9 +6537,9 @@ t_ok('log_skip_params is in Settings -> Log storage with label, help and tooltip
 	@unlink($file); putenv($prev === false ? 'GV_RULES' : 'GV_RULES=' . $prev);
 
 	// roles
-	t_ok('UA actions: the administrator gets "Block this User-Agent" and "Send this User-Agent to a browser check" links with the User-Agent in the query; the Monitoring operator, the Demo role, nobody signed in and an empty User-Agent get nothing',
+	t_ok('UA actions: the administrator gets "Block this User-Agent" and "Send this User-Agent a JS challenge" links with the User-Agent in the query; the Monitoring operator, the Demo role, nobody signed in and an empty User-Agent get nothing',
 		(function () { $a = gp_ua_actions_html('ItechoPriceUpdater/1.0', 'admin');
-			return strpos($a, '>Block this User-Agent<') !== false && strpos($a, '>Send this User-Agent to a browser check<') !== false && strpos($a, 'uaft=ItechoPriceUpdater%2F1.0') !== false && strpos($a, 'uact=block') !== false && strpos($a, 'uact=challenge') !== false
+			return strpos($a, '>Block this User-Agent<') !== false && strpos($a, '>Send this User-Agent a JS challenge<') !== false && strpos($a, 'uaft=ItechoPriceUpdater%2F1.0') !== false && strpos($a, 'uact=block') !== false && strpos($a, 'uact=challenge') !== false
 				&& gp_ua_actions_html('x/1', 'operator') === '' && gp_ua_actions_html('x/1', 'demo') === '' && gp_ua_actions_html('x/1', '') === '' && gp_ua_actions_html('', 'admin') === '' && gp_ua_actions_html('  ', 'admin') === ''
 				&& gp_acl_required('rules', 'POST') === 'admin' && gp_acl_required('rules', 'GET') === 'operator'; })());
 	t_ok('UA actions: Live (the drawer), Logs (the request details) and Identity draw them, and the rules form carries ua_token and the preview',
@@ -6774,20 +6774,20 @@ t_section('2026.12.19: the bot model\'s time-forward, recall and what-if gates (
 		t_ok('...time-forward precision shows its value, what it was measured on and the result "not enough data" (a warning badge, not ok)',
 			preg_match('#data-clf-gate="time_forward_precision" data-gate-state="no_data"><td>Precision on the later identities \(time-forward\)</td><td><span class="gp-mono">0.3333</span>'
 				. '<div class="gp-help">only 8 bot / 888 human identities after 2026-12-19</div></td><td class="gp-mono" data-l="Needs">[^<]+</td><td><span class="gp-badge gp-badge-warn">not enough data</span>#', $cand_h) === 1);
-		t_ok('...test recall 0.102 (5 of 49), humans made stricter 2 (82 decisions), and the what-if value row names both measures, each "fails"',
+		t_ok('...test recall 0.102 (5 of 49), humans made stricter 2 (82 requests), and the simulation value row names both measures, each "fails"',
 			preg_match('#data-clf-gate="test_recall" data-gate-state="fail"><td>Recall on the test identities</td><td><span class="gp-mono">0.102</span><div class="gp-help">5 of 49 bot identities caught</div>#', $cand_h) === 1
-			&& preg_match('#data-clf-gate="replay_human_ids_stricter" data-gate-state="fail">.*?<span class="gp-mono">2</span><div class="gp-help">82 of 40,?000 human-labelled decisions stricter</div>#', $cand_h) === 1
-			&& strpos($cand_h, '0 bot-labelled decisions newly caught; 0 flagged identities nothing stops now') !== false
-			&& strpos($cand_h, 'What-if test: catches what the current protection misses (bot-labelled decisions newly caught, or flagged identities nothing stops now)') !== false
+			&& preg_match('#data-clf-gate="replay_human_ids_stricter" data-gate-state="fail">.*?<span class="gp-mono">2</span><div class="gp-help">82 of 40,?000 human-labelled requests stricter</div>#', $cand_h) === 1
+			&& strpos($cand_h, '0 bot-labelled requests newly caught; 0 flagged identities nothing blocks now') !== false
+			&& strpos($cand_h, 'Simulation: catches what the current protection misses (bot-labelled requests newly caught, or flagged identities that nothing blocks now)') !== false
 			&& substr_count($cand_h, '<span class="gp-badge gp-badge-bad">fails</span>') === 4);
 		t_ok('...the what-if block counts the flagged identities nothing stops now', strpos($cand_h, 'data-clf-replay-unstopped="1"') !== false
-			&& strpos($cand_h, '0 flagged identities (not labelled human) that nothing stops now') !== false);
+			&& strpos($cand_h, '0 flagged identities (not labelled human) that nothing blocks now') !== false);
 		$clf_card = substr($h, strpos($h, 'id="model-clf"'));
 		t_ok('...the promote button is disabled, and the failing gates are named next to it (no override, no enabled promote_clf button)',
 			strpos($clf_card, 'data-promote-blocked') !== false && strpos($clf_card, 'value="promote_clf"') === false
 			&& preg_match('#<button[^>]*disabled aria-describedby="promote-why-clf" data-promote-disabled data-promote-blocked>Promote the candidate</button>#', $clf_card) === 1
 			&& strpos($clf_card, '<span class="gp-help" id="promote-why-clf" data-promote-failing>Not eligible, so it cannot be promoted. Failing gates: Precision on the later identities (time-forward) (not enough data); '
-				. 'Recall on the later identities (time-forward); Recall on the test identities; What-if test: human-labelled identities made stricter; What-if test: catches what the current protection misses') !== false);
+				. 'Recall on the later identities (time-forward); Recall on the test identities; Simulation: human-labelled identities made stricter; Simulation: catches what the current protection misses') !== false);
 		t_ok('...the anomaly model card keeps its own promote button (the gates are the bot model\'s)', strpos(substr($h, strpos($h, 'id="model-ml"'), strpos($h, 'id="model-clf"') - strpos($h, 'id="model-ml"')), 'data-promote-blocked') === false);
 		$g = gp_clf_promotion(gp_model_status());
 		t_ok('...and the server refuses it as well (a hand-made POST): the reason names the gates', $g['ok'] === false && strpos($g['reason'], 'test_recall 0.102') !== false
@@ -6894,20 +6894,20 @@ t_section('PR O1: plain words, grouped menu, design tokens');
 (function () {
 	$L = require __DIR__ . '/../panel/lang.php';
 	// The glossary: the agreed label for each old one (the keys, routes and log fields are unchanged).
-	$want = array('nav_overrides' => 'Temporary decisions', 'nav_replay' => 'What-if test', 'nav_audit' => 'Change history', 'id_title' => 'Look up a visitor', 'nav_live' => 'Live traffic',
-		'nav_logs' => 'Request log', 'nav_models' => 'Bot-detection models', 'nav_jobs' => 'Health and jobs', 'nav_update' => 'Updates', 'nav_labels' => 'Your labels', 'nav_exempt' => 'Never-check list',
-		'rules_mode_monitor' => 'Test mode', 'rules_mode_enforce' => 'Active', 'logs_wa' => 'Would be stopped', 'dash_k_would' => 'Would be stopped', 'rules_act_challenge' => 'Browser check',
-		'dash_killswitch' => 'Pause all protection', 'dash_ready_title' => 'Ready to switch on?', 'logs_holdout' => 'Control group', 'fv_tok_o' => 'silent visitor ID (device id only)',
-		'lbl_challenge_pct' => 'Check only N % of visitors', 'id_reputation' => 'Past-behaviour score', 'id_ml' => 'Unusual-behaviour score', 'id_clf' => 'Bot-model score',
-		'mdl_src_truth' => 'your labels', 'ipl_tab_feeds' => 'Auto-updated lists', 'rsn_cat_degraded' => 'Quick pass (database busy)', 'aud_title' => 'Change history',
-		'prot_test' => 'Test mode, nothing is stopped', 'prot_partial' => 'Protection is partly on', 'prot_on' => 'Protection is on', 'prot_paused' => 'Protection is paused', 'lbl_exempt_paths' => 'Never-check list: paths', 'lbl_exempt_params' => 'Never-check list: query parameters',
-		'job_n_verify' => 'Crawler check', 'job_n_snapshot' => 'Dashboard refresh', 'job_n_nightly' => 'Nightly learning', 'job_n_logrotate' => 'Log compression', 'job_n_train' => 'Weekly model training',
-		'job_n_train_clf' => 'Weekly bot-model training', 'job_n_geo' => 'GeoIP update', 'job_n_feeds' => 'List updates', 'job_n_report' => 'Weekly report');
+	$want = array('nav_overrides' => 'Temporary overrides', 'nav_replay' => 'Simulation', 'nav_audit' => 'Audit log', 'id_title' => 'Look up a visitor', 'nav_live' => 'Live traffic',
+		'nav_logs' => 'Requests', 'nav_models' => 'Bot-detection models', 'nav_jobs' => 'Health and jobs', 'nav_update' => 'Updates', 'nav_labels' => 'Your labels', 'nav_exempt' => 'Bypass list',
+		'rules_mode_monitor' => 'Monitor mode', 'rules_mode_enforce' => 'Active', 'logs_wa' => 'Would be blocked or challenged', 'dash_k_would' => 'Would be blocked or challenged', 'rules_act_challenge' => 'JS challenge',
+		'dash_killswitch' => 'Pause all protection', 'dash_ready_title' => 'Ready to activate?', 'logs_holdout' => 'Control group', 'fv_tok_o' => 'passive device ID (no challenge passed)',
+		'lbl_challenge_pct' => 'Challenge only N % of visitors', 'id_reputation' => 'Reputation score', 'id_ml' => 'Anomaly score', 'id_clf' => 'Classifier score',
+		'mdl_src_truth' => 'your labels', 'ipl_tab_feeds' => 'Feeds', 'rsn_cat_degraded' => 'Fail-open (Redis unavailable)', 'aud_title' => 'Audit log',
+		'prot_test' => 'Monitor mode, nothing is blocked', 'prot_partial' => 'Protection is partially active', 'prot_on' => 'Protection is active', 'prot_paused' => 'Protection is paused', 'lbl_exempt_paths' => 'Bypass list: paths', 'lbl_exempt_params' => 'Bypass list: query parameters',
+		'job_n_verify' => 'Bot verification', 'job_n_snapshot' => 'Overview refresh', 'job_n_nightly' => 'Nightly analysis', 'job_n_logrotate' => 'Log compression', 'job_n_train' => 'Weekly model training',
+		'job_n_train_clf' => 'Weekly bot classifier training', 'job_n_geo' => 'GeoIP update', 'job_n_feeds' => 'List updates', 'job_n_report' => 'Weekly report');
 	$bad = array();
 	foreach ($want as $k => $v) { if (!isset($L[$k]) || $L[$k] !== $v) { $bad[] = $k; } }
 	t_ok('glossary: every agreed label is in place' . ($bad ? ' (' . implode(', ', $bad) . ')' : ''), !$bad);
 	// No old word is left in a label. A technical name (enforce.block, exempt_paths, SH_RULE, analyzer-cron.sh feeds, ?r=replay) may stay: it is joined by . _ / -.
-	$old = '/(?<![\w.\/-])(Monitor only|monitor only|monitor mode|Monitor mode|kill switch|Emergency kill|Stop the guard|Audit trail|audit trail|Would act if enforced|would act if enforced|Temporary blocks|Rollout readiness|rollout readiness|Holdout|holdout|[Oo]bserve tokens?|[Rr]eplay(?! window)|Enforce\b|enforced?\b|Overrides?\b|overrides?\b(?! guard)|Shadow|[Cc]lassifier|ground truth|Degraded|degraded mode|IP feeds?|Feeds\b|Challenge\b|challenged?\b|Identity\b)(?![\w.\/-])/';
+	$old = '/(?<![\w.\/-])(Monitor only|monitor only|[Tt]est mode|kill switch|Emergency kill|Stop the guard|Audit trail|audit trail|Would act if enforced|would act if enforced|Temporary blocks|Rollout readiness|rollout readiness|Holdout|holdout|[Oo]bserve tokens?|[Rr]eplay(?! window)|Enforce\b|enforced?\b|[Dd]ecisions?\b|Shadow|[Bb]ot[- ]model|ground truth|Degraded|degraded mode|IP feeds?|[Aa]uto-updated lists?|[Bb]rowser[- ]check|Identity\b)(?![\w.\/-])/';
 	$left = array();
 	foreach ($L as $k => $v) {
 		if (!is_string($v) || strpos($k, 'tip_set_') === 0 && false) { continue; }
@@ -6915,8 +6915,8 @@ t_section('PR O1: plain words, grouped menu, design tokens');
 	}
 	t_ok('glossary: no label still uses an old word' . ($left ? ' (' . implode(', ', array_slice($left, 0, 12)) . (count($left) > 12 ? ' ...' : '') . ')' : ''), !$left);
 	// Job names: the plain name with the technical one in grey monospace next to it.
-	t_ok('jobs: a known job shows its plain name and the technical name in grey (verify -> Crawler check), an unknown one its technical name only',
-		gp_job_name_html('verify') === 'Crawler check <span class="gp-tech">verify</span>' && gp_job_name_html('train-clf') === 'Weekly bot-model training <span class="gp-tech">train-clf</span>'
+	t_ok('jobs: a known job shows its plain name and the technical name in grey (verify -> Bot verification), an unknown one its technical name only',
+		gp_job_name_html('verify') === 'Bot verification <span class="gp-tech">verify</span>' && gp_job_name_html('train-clf') === 'Weekly bot classifier training <span class="gp-tech">train-clf</span>'
 		&& gp_job_name_html('<x>') === '<span class="gp-mono">&lt;x&gt;</span>');
 	// The menu (2026.12.22): ten entries in two groups; an entry's other pages are sub-tabs on its pages. Only what the role may open; the
 	// routes are unchanged.
@@ -6985,7 +6985,7 @@ t_section('PR O1: plain words, grouped menu, design tokens');
 		return array($h, $errs);
 	};
 	list($la, $lae) = $lv('admin'); list($lo, $loe) = $lv('operator');
-	t_ok('labels page (admin): three rows (2 bots, 1 person), each links to Look up a visitor, with a confirmed Remove button (POST, CSRF)', !$lae && strpos($la, '3 labels: 2 bots, 1 people.') !== false
+	t_ok('labels page (admin): three rows (2 bots, 1 person), each links to Look up a visitor, with a confirmed Remove button (POST, CSRF)', !$lae && strpos($la, '3 labels: 2 bots, 1 humans.') !== false
 		&& substr_count($la, 'name="label" value="clear"') === 3 && substr_count($la, 'name="csrf"') === 3 && substr_count($la, 'data-confirm=') === 3 && strpos($la, 'href="index.php?r=identity&amp;id=devABCDEF12"') !== false
 		&& strpos($la, 'written in the file by hand') !== false && strpos($la, 'class="gp-tech">ground_truth_path') !== false);
 	t_ok('labels page (Monitoring operator): the same list, and no Remove button (no action button where there was none)', !$loe && substr_count($lo, 'href="index.php?r=identity&amp;id=') === 3 && strpos($lo, 'value="clear"') === false && strpos($lo, '<form') === false);
@@ -7026,9 +7026,9 @@ $o2_s0 = gp_dash_summary($o2_ov(0, 0, 0, 0, 0), 0);
 $o2_s1 = gp_dash_summary($o2_ov(12, 9, 2, 1, 1), 1);
 $o2_s2 = gp_dash_summary($o2_ov(270274, 204101, 24642, 41531, 41531), 2);
 t_ok('summary, zero: "No requests were recorded" and "Nothing needs your attention"', $o2_s0[0] === 'No requests were recorded in the last 24 hours.' && $o2_s0[1] === 'Nothing needs your attention.');
-t_ok('summary, small (under 100 requests): plain counts, no "1 in N", singular forms', $o2_s1[0] === '12 requests today. 3 of them came from bots. 1 was stopped.' && $o2_s1[1] === '1 thing needs your attention.');
-t_ok('summary, large: the mockup sentence "270,274 requests today. About 1 in 4 came from bots (66,173). 41,531 were stopped. 2 things need your attention."',
-	$o2_s2[0] === '270,274 requests today. About 1 in 4 came from bots (66,173). 41,531 were stopped.' && $o2_s2[1] === '2 things need your attention.');
+t_ok('summary, small (under 100 requests): plain counts, no "1 in N", singular forms', $o2_s1[0] === '12 requests today. 3 of them came from bots. 1 was blocked.' && $o2_s1[1] === '1 thing needs your attention.');
+t_ok('summary, large: the mockup sentence "270,274 requests today. About 1 in 4 came from bots (66,173). 41,531 were blocked. 2 things need your attention."',
+	$o2_s2[0] === '270,274 requests today. About 1 in 4 came from bots (66,173). 41,531 were blocked.' && $o2_s2[1] === '2 things need your attention.');
 t_ok('summary: the bot share in words (none, under 1 %, about 1 in N, N in 10, almost all); the Demo role gets no attention part',
 	gp_dash_bot_phrase(1000, 0, 0) === 'None came from bots.' && gp_dash_bot_phrase(10000, 50, 0.005) === 'Fewer than 1 in 100 came from bots (50).' && gp_dash_bot_phrase(1000, 700, 0.7) === 'About 7 in 10 came from bots (700).'
 	&& gp_dash_bot_phrase(1000, 990, 0.99) === 'Almost all came from bots (990).' && gp_dash_summary($o2_ov(5, 5, 0, 0, 0))[1] === '');
@@ -7038,8 +7038,8 @@ t_ok('overview from the snapshot: people = a, bots let through = m, bots stopped
 	$o2_ovk['requests'] === 120 && $o2_ovk['people'] === 100 && $o2_ovk['bots_pass'] === 2 && $o2_ovk['bots_stop'] === 18 && $o2_ovk['bots'] === 20 && $o2_ovk['stopped'] === 13 && $o2_ovk['failed'] === 1 && $o2_ovk['prev_requests'] === 100);
 list($o2_h, $o2_e) = $jh_render('dashboard', array('snapshot' => $kpi_snap));
 $o2_card = function ($h, $k) { return preg_match('~data-card="' . $k . '"[^>]*>.*?class="gp-dcard4-value">([^<]*)~s', $h, $m) ? trim($m[1]) : null; };
-t_ok('dashboard: the four cards show the snapshot numbers (120 requests, 20 from bots, 13 stopped) and the summary says the same', !$o2_e && $o2_card($o2_h, 'all') === '120' && $o2_card($o2_h, 'bots') === '20' && $o2_card($o2_h, 'stopped') === '13'
-	&& strpos($o2_h, '120 requests today. About 1 in 6 came from bots (20). 13 were stopped.') !== false && strpos($o2_h, 'href="#dash-attention"') !== false);
+t_ok('dashboard: the four cards show the snapshot numbers (120 requests, 20 from bots, 13 blocked) and the summary says the same', !$o2_e && $o2_card($o2_h, 'all') === '120' && $o2_card($o2_h, 'bots') === '20' && $o2_card($o2_h, 'stopped') === '13'
+	&& strpos($o2_h, '120 requests today. About 1 in 6 came from bots (20). 13 were blocked.') !== false && strpos($o2_h, 'href="#dash-attention"') !== false);
 t_ok('dashboard: header with the mode pill and "Pause all protection", then summary, four cards, the chart, the two columns, Needs your attention, and the old cards in a collapsed Details',
 	(function () use ($o2_h) { $last = -1; foreach (array('data-dash="mode-pill"', 'data-dash="pause"', 'id="dash-summary"', 'data-card="all"', 'data-card="checks"', 'id="dash-main"', 'id="dash-bots"', 'id="dash-networks"', 'id="dash-attention"', 'id="dash-details"', 'data-tile="requests"') as $n) { $p = strpos($o2_h, $n); if ($p === false || $p < $last) { return false; } $last = $p; } return true; })()
 	&& preg_match('~<details class="gp-ddetails[^"]*" id="dash-details">~', $o2_h) === 1);
@@ -7090,7 +7090,7 @@ $o2_ev = gp_dash_events(array(
 	array('ts' => $o2_t + 90, 'event' => 'rule_create', 'key' => 'r2', 'new' => array('mode' => 'monitor', 'name' => 'New one')),                                  // created in Test mode: no marker
 ), $o2_t - 3600, $o2_t + 86400);
 t_ok('event markers from the audit trail: a rule or list switched mode, settings saved (one per hour), protection paused / resumed, an update; nothing else, oldest first',
-	array_column($o2_ev, 1) === array('rule', 'list', 'settings', 'kill', 'update', 'kill') && $o2_ev[0][2] === 'Rule "Scrapers" set to Active' && $o2_ev[1][2] === 'List "Bad nets" set to Test mode'
+	array_column($o2_ev, 1) === array('rule', 'list', 'settings', 'kill', 'update', 'kill') && $o2_ev[0][2] === 'Rule "Scrapers" set to Active' && $o2_ev[1][2] === 'List "Bad nets" set to monitor mode'
 	&& $o2_ev[3][2] === 'Protection paused' && $o2_ev[5][2] === 'Protection resumed');
 $o2_chart = gp_dash_people_chart($kpi_snap['dash']['hours'], array(30, 40), array(array($jh_now - 1800, 'rule', 'Rule "x" set to Active')), 0, 't1', true, $jh_now);
 t_ok('chart: an event inside the range draws a marker with its label; the same hour last week is a dashed line', strpos($o2_chart, 'gp-pc-event') !== false && strpos($o2_chart, 'Rule &quot;x&quot; set to Active') !== false && strpos($o2_chart, 'gp-pc-lastweek') !== false);
@@ -7098,8 +7098,8 @@ t_ok('chart without links (the Demo page): no <a>, still the numbers', strpos(gp
 // Bot families on the page
 $o2_snapf = $kpi_snap; $o2_snapf['dash']['families'] = array(array('Chrome 120 on Windows', 900, 0, 0, 900, 412, 24940, 'Chrome/120'), array('python-requests', 300, 0, 300, 0, 3, 0, 'python-requests'), array('Googlebot <x>', 50, 50, 0, 0, 1, 15169, 'Googlebot'));
 list($o2_hf, $o2_ef) = $jh_render('dashboard', array('snapshot' => $o2_snapf));
-t_ok('biggest bots: one row per family with network name, address count, requests, a status pill (Would be stopped / Stopped / Allowed) and a Details link to the Request log filtered by its browser name',
-	!$o2_ef && substr_count($o2_hf, 'data-family=') === 3 && strpos($o2_hf, 'Hetzner') !== false && strpos($o2_hf, '412 addresses') !== false && strpos($o2_hf, 'data-status="would"') !== false && strpos($o2_hf, 'data-status="stopped"') !== false
+t_ok('biggest bots: one row per family with network name, address count, requests, a status pill (Would be stopped / Stopped / Allowed) and a Details link to Requests filtered by its User-Agent',
+	!$o2_ef && substr_count($o2_hf, 'data-family=') === 3 && strpos($o2_hf, 'Hetzner') !== false && strpos($o2_hf, '412 IPs') !== false && strpos($o2_hf, 'data-status="would"') !== false && strpos($o2_hf, 'data-status="stopped"') !== false
 	&& strpos($o2_hf, 'data-status="allowed"') !== false && strpos($o2_hf, 'href="index.php?r=logs&amp;ua=Chrome%2F120"') !== false && strpos($o2_hf, 'Googlebot &lt;x&gt;') !== false && strpos($o2_hf, 'Googlebot <x>') === false);
 // ASN names and kinds
 $o2_k = gp_asn_kinds_parse("# comment\n197207,mobile,MCI\nAS24940, Data Center ,Hetzner\n58224,home,Iran Telecom\nbroken line\n0,mobile,Zero\n12345,spaceship,\n");
@@ -7113,18 +7113,18 @@ t_ok('ASN kinds file lives under geo/ (update-protected), not in lists/ (the IP 
 // Rule sentences for every condition type
 $o2_r = function (array $c, $act = 'block') { return strip_tags(gp_rule_sentence(array_merge(array('action' => $act), $c))); };
 $o2_sent = array(
-	array($o2_r(array('ua' => array('op' => 'include', 'type' => 'contains', 'values' => array('curl')))), 'Block visitors whose browser name contains curl.'),
-	array($o2_r(array('ua' => array('op' => 'exclude', 'type' => 'contains', 'values' => array('Mozilla')))), 'Block visitors whose browser name does not contain Mozilla.'),
-	array($o2_r(array('ua' => array('op' => 'include', 'type' => 'exact', 'values' => array('A', 'B')))), 'Block visitors whose browser name is exactly A or B.'),
-	array($o2_r(array('ua' => array('op' => 'include', 'type' => 'prefix', 'values' => array('Go-http', 'okhttp', 'Java/'))), 'challenge'), 'Send visitors whose browser name starts with Go-http, okhttp or Java/ to a browser check.'),
-	array($o2_r(array('ua' => array('op' => 'include', 'type' => 'regex', 'values' => array('^x\d+$')))), 'Block visitors whose browser name matches the pattern ^x\d+$.'),
-	array($o2_r(array('ua' => array('op' => 'include', 'type' => 'contains', 'values' => array('a1', 'a2', 'a3', 'a4', 'a5')))), 'Block visitors whose browser name contains a1, a2, a3 and 2 more.'),
+	array($o2_r(array('ua' => array('op' => 'include', 'type' => 'contains', 'values' => array('curl')))), 'Block visitors whose User-Agent contains curl.'),
+	array($o2_r(array('ua' => array('op' => 'exclude', 'type' => 'contains', 'values' => array('Mozilla')))), 'Block visitors whose User-Agent does not contain Mozilla.'),
+	array($o2_r(array('ua' => array('op' => 'include', 'type' => 'exact', 'values' => array('A', 'B')))), 'Block visitors whose User-Agent is exactly A or B.'),
+	array($o2_r(array('ua' => array('op' => 'include', 'type' => 'prefix', 'values' => array('Go-http', 'okhttp', 'Java/'))), 'challenge'), 'Show a JS challenge to visitors whose User-Agent starts with Go-http, okhttp or Java/.'),
+	array($o2_r(array('ua' => array('op' => 'include', 'type' => 'regex', 'values' => array('^x\d+$')))), 'Block visitors whose User-Agent matches the pattern ^x\d+$.'),
+	array($o2_r(array('ua' => array('op' => 'include', 'type' => 'contains', 'values' => array('a1', 'a2', 'a3', 'a4', 'a5')))), 'Block visitors whose User-Agent contains a1, a2, a3 and 2 more.'),
 	array($o2_r(array('path' => array('op' => 'include', 'type' => 'prefix', 'values' => array('/wp-login.php'))), 'captcha'), 'Show a CAPTCHA to visitors on pages that start with /wp-login.php.'),
-	array($o2_r(array('path' => array('op' => 'exclude', 'type' => 'prefix', 'values' => array('/api'))), 'log'), 'Only record visitors except on pages that start with /api.'),
+	array($o2_r(array('path' => array('op' => 'exclude', 'type' => 'prefix', 'values' => array('/api'))), 'log'), 'Only log visitors except on pages that start with /api.'),
 	array($o2_r(array('country' => array('op' => 'include', 'type' => 'code', 'values' => array('US', 'DE')))), 'Block visitors from US or DE.'),
 	array($o2_r(array('country' => array('op' => 'exclude', 'type' => 'code', 'values' => array('IR')))), 'Block visitors not from IR.'),
 	array($o2_r(array('asn' => array('op' => 'include', 'type' => 'number', 'values' => array(64500)))), 'Block visitors on the network AS64500.'),
-	array($o2_r(array('ua' => array('op' => 'include', 'type' => 'contains', 'values' => array('bot')), 'asn' => array('op' => 'exclude', 'type' => 'number', 'values' => array(64501)))), 'Block visitors whose browser name contains bot and not on the network AS64501.'),
+	array($o2_r(array('ua' => array('op' => 'include', 'type' => 'contains', 'values' => array('bot')), 'asn' => array('op' => 'exclude', 'type' => 'number', 'values' => array(64501)))), 'Block visitors whose User-Agent contains bot and not on the network AS64501.'),
 	array($o2_r(array()), 'Block every visitor.'),
 );
 $o2_bad = array(); foreach ($o2_sent as $i => $p) { if ($p[0] !== $p[1]) { $o2_bad[] = $i . ': ' . $p[0]; } }
@@ -7270,9 +7270,9 @@ list($p1d, $p1de) = $lay_view('demo', 'dashboard', $p1v);
 t_ok('layout (demo): the demo banner right after the page title', !$p1de && strpos($p1d, '<h1>Some page</h1></div><div class="g-note g-warn" role="status" data-demo-banner>') !== false);
 @unlink($p1v);
 list($p1n, $p1ne) = $lay_view('operator', 'notfound', __DIR__ . '/../panel/views/notfound.php');
-t_ok('layout: the 404 page has the code, the h1, the text, a Dashboard button and links to the pages this role may open, without the sidebar, no warning',
+t_ok('layout: the 404 page has the code, the h1, the text, an Overview button and links to the pages this role may open, without the sidebar, no warning',
 	!$p1ne && strpos($p1n, '<div class="g-auth gp-error-page" data-error="404">') !== false && strpos($p1n, '<h1 class="gp-page-title">Page not found</h1>') !== false
-	&& preg_match('~<a class="g-btn g-p g-w" href="index.php\?r=dashboard">.*?Dashboard</a>~s', $p1n) === 1 && strpos($p1n, 'data-error-link') !== false
+	&& preg_match('~<a class="g-btn g-p g-w" href="index.php\?r=dashboard">.*?Overview</a>~s', $p1n) === 1 && strpos($p1n, 'data-error-link') !== false
 	&& strpos($p1n, 'id="gp-sidebar"') === false && strpos($p1n, 'data-role-banner') === false && strpos($p1n, '<main class="gp-main g-auth-card g-card" id="main" tabindex="-1">') !== false);
 $p1ix = file_get_contents(__DIR__ . '/../panel/index.php');
 t_ok('router: an unknown route answers 404 with the notfound view inside the layout (NAV-11); a known route the role may not open stays 403',
@@ -7720,9 +7720,9 @@ t_ok('UX-3: no button is allow-blue any more (blue and red stay on the badges); 
 	&& strpos($p5views['iplists'], '<a class="g-btn g-s" href="index.php?r=iplists&amp;new=1&amp;type=allow#ipl-editor">') !== false);
 $p5ob = gp_override_buttons();
 // 2026.12.13 replaced the UX-3 colours of this form (Block primary green, Allow danger red): they now follow the dashboard legend.
-t_ok('UX-3 / 2026.12.13 Temporary decisions: Block is red (danger), Browser check and CAPTCHA are neutral (outline), Allow is green (gp-btn-allow); the four values and their order are unchanged',
+t_ok('UX-3 / 2026.12.13 Temporary overrides: Block is red (danger), JS challenge and CAPTCHA are neutral (outline), Allow is green (gp-btn-allow); the four values and their order are unchanged',
 	strpos($p5ob, '<button class="gp-btn gp-btn-danger" type="submit" name="override" value="deny">Block</button>') === 0
-	&& strpos($p5ob, 'gp-btn-ghost" type="submit" name="override" value="challenge">Browser check<') !== false && strpos($p5ob, 'gp-btn-ghost" type="submit" name="override" value="captcha">CAPTCHA<') !== false
+	&& strpos($p5ob, 'gp-btn-ghost" type="submit" name="override" value="challenge">JS challenge<') !== false && strpos($p5ob, 'gp-btn-ghost" type="submit" name="override" value="captcha">CAPTCHA<') !== false
 	&& strpos($p5ob, 'gp-btn-allow" type="submit" name="override" value="allow">Allow<') !== false && strpos($p5ob, 'gp-btn-primary') === false
 	&& preg_match_all('/value="(deny|challenge|captcha|allow)"/', $p5ob, $p5obm) === 4 && $p5obm[1] === array('deny', 'challenge', 'captcha', 'allow'));
 t_ok('UX-4: the filter bar\'s Apply is a secondary button (one primary per view)', strpos((string)file_get_contents(__DIR__ . '/../panel/filters.php'), '<button class="gp-btn gp-btn-ghost" type="submit"\' . (isset($a[\'apply_id\'])') !== false);
@@ -7769,7 +7769,7 @@ $p5mv = function ($cand) {
 list($p5m0, $p5m0e) = $p2v('models', $p5mv(null));
 list($p5m1, $p5m1e) = $p2v('models', $p5mv(array('exists' => true, 'loadable' => true, 'feature_count' => 3, 'mtime' => time())));
 t_ok('UX-6 Models: plain names as headings with the id in grey; Train is the primary button; a plain subtitle and the worker note in the meta line',
-	!$p5m0e && strpos($p5m0, '>Unusual-behaviour model <span class="gp-card-sub gp-mono" data-model-id>ml</span></h2>') !== false && strpos($p5m0, '>Bot model <span class="gp-card-sub gp-mono" data-model-id>clf</span></h2>') !== false
+	!$p5m0e && strpos($p5m0, '>Anomaly model <span class="gp-card-sub gp-mono" data-model-id>ml</span></h2>') !== false && strpos($p5m0, '>Bot classifier <span class="gp-card-sub gp-mono" data-model-id>clf</span></h2>') !== false
 	&& strpos($p5m0, '<button class="gp-btn gp-btn-primary gp-btn-sm" type="submit" name="job" value="train">') !== false && strpos($p5m0, '<p class="gp-page-meta g-mut">' . gp_e(gp_t('job_needs_worker')) . '</p>') !== false);
 t_ok('UX-6 Models: Promote is secondary, and disabled with the reason when there is no candidate (aria-describedby names it)',
 	!$p5m1e && strpos($p5m0, '<button class="gp-btn gp-btn-ghost gp-btn-sm" type="button" disabled aria-describedby="promote-why-ml" data-promote-disabled>') !== false
@@ -7782,13 +7782,13 @@ $p5jv = array('jobs' => array(array('id' => 'j1', 'type' => 'geo_compile', 'stat
 	'cron_lines' => array(), 'perms' => null, 'php_env' => null, 'runs' => array(), 'errors' => array());
 list($p5j, $p5je) = $p2v('jobs', $p5jv);
 t_ok('UX-7 Health and jobs: "Start a job now" with the plain job names, "Recent jobs" with the plain name of each job',
-	!$p5je && strpos($p5j, '>Start a job now</h2>') !== false && strpos($p5j, 'id="job-recent-h">') !== false && strpos($p5j, 'Recent jobs') !== false && strpos($p5j, 'value="nightly" data-job-start>Nightly learning <span class="gp-tech">nightly</span></button>') !== false
+	!$p5je && strpos($p5j, '>Start a job now</h2>') !== false && strpos($p5j, 'id="job-recent-h">') !== false && strpos($p5j, 'Recent jobs') !== false && strpos($p5j, 'value="nightly" data-job-start>Nightly analysis <span class="gp-tech">nightly</span></button>') !== false
 	&& strpos($p5j, 'value="geo_compile" data-job-start>GeoIP compile <span class="gp-tech">geo_compile</span>') !== false && strpos($p5j, '>Type<') === false);
 $p5h1 = array('state' => 'failing', 'required' => true, 'interval' => 3600, 'last_success' => 0, 'last_failure' => time(), 'next_expected' => 0, 'runs' => 1, 'failures' => 1, 'skipped' => 0, 'duration' => 1,
 	'last_exit' => 1, 'skew' => false, 'warnings' => array(), 'notes' => array(), 'result' => null, 'last_error' => '', 'first_line' => '', 'seen' => false);
 list($p5jd, $p5jde) = $p2v('jobs', array_merge($p5jv, array('detail' => 'nightly', 'health' => array('nightly' => $p5h1))));
 t_ok('UX-7 / NAV-5: a task\'s detail is a side panel over the job list: its title names the task, with a way back that works without JavaScript',
-	!$p5jde && preg_match('~<div[^>]*id="job-detail"~', $p5jd) === 1 && preg_match('~<h2[^>]*><bdi>Nightly learning</bdi></h2>~', $p5jd) === 1
+	!$p5jde && preg_match('~<div[^>]*id="job-detail"~', $p5jd) === 1 && preg_match('~<h2[^>]*><bdi>Nightly analysis</bdi></h2>~', $p5jd) === 1
 	&& strpos($p5jd, 'href="index.php?r=jobs"') !== false && strpos($p5jd, 'data-job-back') !== false);
 
 // Config file (NAV-9, UX-5, RA-4).
@@ -7816,7 +7816,7 @@ list($p5r, $p5re) = $o2_rvx($p5rd);
 t_ok('UX-10 / NAV-5 Rules editor: a panel at the side whose title names the rule (escaped), its id in grey; one h1 (the page), ONE Preview button, ONE Cancel',
 	!$p5re && strpos($p5r, 'id="rule-editor" role="dialog" aria-labelledby="g-re-title"') !== false && strpos($p5r, '<h2 id="g-re-title" data-rules="editor-title"><bdi>Edit rule: Old &lt;scanner&gt;</bdi></h2>') !== false
 	&& substr_count($p5r, '<h1') === 1 && strpos($p5r, '<span class="gp-tech" data-rule-id>old-scanner</span>') !== false && substr_count($p5r, 'name="do" value="preview"') === 1 && substr_count($p5r, '>Cancel</a>') === 1
-	&& gp_t('rules_f_enabled') === 'Switched on');
+	&& gp_t('rules_f_enabled') === 'Active');
 t_ok('UX-10: Save comes before the preview button in the form, so Enter in a field still saves (the first submit button is the default one)',
 	strpos($p5r, '>Save</button>') !== false && strpos($p5r, '>Save</button>') < strpos($p5r, 'name="do" value="preview"'));
 t_ok('UX-4 Rules: while the editor is open, "New rule" in the header is secondary; Save is the one primary', substr_count($p5r, 'gp-btn-primary') === 1
@@ -7855,7 +7855,7 @@ t_ok('PF-5: the IP list metadata, the rules file and the snapshot are parsed onc
 // P5 full pass (axe 4.14.1 and a keyboard walk at 375 / 1280 px, light and dark, admin / operator / demo): the findings fixed.
 $p5ch = gp_dash_people_chart($kpi_snap['dash']['hours'], array(), array(), 0, 'p5d', false, $jh_now);
 t_ok('P5 axe (Demo dashboard): without links every hour is a named keyboard stop (tabindex 0, role img, the numbers as its name), so the chart that scrolls on a phone can be reached',
-	strpos($p5ch, '<a ') === false && preg_match_all('/<g class="gp-pc-hour[^"]*"[^>]* tabindex="0" role="img" aria-label="[^"]+: People /', $p5ch) === substr_count($p5ch, '<g class="gp-pc-hour') && substr_count($p5ch, '<g class="gp-pc-hour') >= 2);
+	strpos($p5ch, '<a ') === false && preg_match_all('/<g class="gp-pc-hour[^"]*"[^>]* tabindex="0" role="img" aria-label="[^"]+: Humans /', $p5ch) === substr_count($p5ch, '<g class="gp-pc-hour') && substr_count($p5ch, '<g class="gp-pc-hour') >= 2);
 $p5sf = gp_sf_panel_html('t', 'admin', 'logs', '');
 t_ok('P5 axe (saved filters): no button inside <summary> (nested-interactive); the help is a line inside the panel',
 	preg_match('~<summary class="gp-sf-sum">(?:(?!</summary>).)*<button~s', $p5sf) === 0 && strpos($p5sf, '<p class="gp-help gp-sf-help" data-sf="help">') !== false);
@@ -7949,7 +7949,7 @@ t_ok('FL-8 view: two day fields in the filter bar, a chip for each end that keep
 	&& strpos($a8h, 'data-chip="from"') !== false && strpos($a8h, 'href="index.php?r=audit&amp;actor=bob&amp;to=2026-11-06"') !== false
 	&& strpos($a8h, 'data-aud="older" rel="next" href="index.php?r=audit&amp;actor=bob&amp;from=2026-11-03&amp;to=2026-11-06&amp;before=777"') !== false
 	&& strpos($a8h, 'data-aud="newest" href="index.php?r=audit&amp;actor=bob&amp;from=2026-11-03&amp;to=2026-11-06"') !== false
-	&& strpos($a8h, 'data-aud="older-page"') !== false && strpos($a8h, 'data-aud="capped"') !== false && strpos($a8h, 'aria-label="Pages of the change history"') !== false);
+	&& strpos($a8h, 'data-aud="older-page"') !== false && strpos($a8h, 'data-aud="capped"') !== false && strpos($a8h, 'aria-label="Pages of the audit log"') !== false);
 list($a8h2, $a8he2) = $p2v('audit', array_merge($a8v, array('range' => gp_audit_range(array('from' => '"><script>x', 'to' => '2026-13-01')), 'older' => null, 'capped' => false, 'entries' => array())));
 t_ok('FL-8 view: a value that is not a day is not echoed (a warning names the field), no pager on the first page without Older',
 	!$a8he2 && strpos($a8h2, '<script>x') === false && strpos($a8h2, 'Not a day') !== false && strpos($a8h2, 'data-aud="pager"') === false);
@@ -8128,7 +8128,7 @@ t_ok('coverage card: with no signals block in the config every signal is off (th
 	array_column(gp_dash_coverage_rows(array(), array()), 2) === array(true, true, true));
 $ig_dv = (string)file_get_contents(__DIR__ . '/../panel/views/dashboard.php');
 t_ok('coverage card: the subtitle says "Share of logged requests that carry each signal\'s verdict", the view prints "(off, not used in scores)" for an off signal',
-	gp_t('dash_coverage_sub') === "Share of logged requests that carry each signal's verdict" && gp_t('dash_coverage_off') === '(off, not used in scores)'
+	gp_t('dash_coverage_sub') === "Share of logged requests that carry each signal's verdict" && gp_t('dash_coverage_off') === '(off, not used in risk scores)'
 	&& strpos($ig_dv, 'gp_dash_coverage_rows($coverage') !== false && strpos($ig_dv, "gp_t('dash_coverage_off')") !== false);
 $ig_sv = (string)file_get_contents(__DIR__ . '/../panel/views/settings.php');
 t_ok('settings: challenge.ignored_max and challenge.ignored_window sit right after "Check only N % of visitors", with labels, help (suggesting 30) and tooltips',
@@ -8138,7 +8138,7 @@ t_ok('settings: challenge.ignored_max and challenge.ignored_window sit right aft
 	&& gp_t('tip_set_challenge_ignored_max') !== 'tip_set_challenge_ignored_max' && gp_t('tip_set_challenge_ignored_window') !== 'tip_set_challenge_ignored_window');
 t_ok('reason codes: CHAL_IGNORED and its monitor-only form SH_CHAL_IGNORED are known, in the CAPTCHA category, with a name',
 	gp_reason_parse('CHAL_IGNORED')[3] === true && gp_reason_parse('SH_CHAL_IGNORED')[3] === true && gp_reason_parse('SH_CHAL_IGNORED')[2] === true
-	&& gp_reason_registry()['CHAL_IGNORED'] === 'captcha' && gp_t('rsn_CHAL_IGNORED') === 'Browser check ignored');
+	&& gp_reason_registry()['CHAL_IGNORED'] === 'captcha' && gp_t('rsn_CHAL_IGNORED') === 'JS challenge ignored');
 $bd_bad = array();
 foreach ($bd_cases as $i => $c) { if (gp_traffic_kind($c[0], $bd_acts) !== $c[1] || gp_bot_signal($c[0], $bd_acts) !== ($c[1] === 'bot')) { $bd_bad[] = $i; } }
 t_ok('bot or not (PHP): every case of the shared table gives the same answer as analyzer/wouldact.py traffic_kind' . ($bd_bad ? ' (wrong: ' . implode(',', $bd_bad) . ')' : ''), !$bd_bad);
@@ -8173,9 +8173,9 @@ t_ok('a bucket written before 2026.12.01 (no u / bs / bp) is read the old way; a
 list($bd_h, $bd_e) = $jh_render('dashboard', array('snapshot' => $bd_snap));
 t_ok('dashboard: the "From bots" card shows 60 (4 % of all requests) and "1,000 unverified (74 %), not counted as bots" with its explanation',
 	!$bd_e && preg_match('~data-card="bots".*?<p class="gp-dcard4-value">60 <span class="gp-dcard4-share">4 % of all requests</span>~s', $bd_h) === 1
-	&& strpos($bd_h, 'data-dash="unverified">1,000 unverified (74 %), not counted as bots') !== false && strpos($bd_h, 'A missing browser-check token alone is NOT a reason') !== false);
+	&& strpos($bd_h, 'data-dash="unverified">1,000 unverified (74 %), not counted as bots') !== false && strpos($bd_h, 'A missing challenge token alone is NOT a reason') !== false);
 t_ok('dashboard: "Where requests come from" splits MCI into 300 people, 1,000 unverified and 0 bots (it said 1,300 - people = bots)',
-	preg_match('~data-asn="197207".*?data-dash="net-split">300 people · 1,000 unverified · 0 bots stopped · 0 bots let through<~s', $bd_h) === 1 && strpos($bd_h, 'class="gp-dnet-unv"') !== false);
+	preg_match('~data-asn="197207".*?data-dash="net-split">300 humans · 1,000 unverified · 0 bots blocked · 0 bots allowed<~s', $bd_h) === 1 && strpos($bd_h, 'class="gp-dnet-unv"') !== false);
 t_ok('dashboard: the chart has an Unverified layer and legend entry, and "Show the numbers" an Unverified column',
 	strpos($bd_h, 'data-people="100" data-unv="500" data-pass="40" data-stop="20"') !== false && strpos($bd_h, 'gp-pc-sw-unv') !== false && strpos($bd_h, '<th class="gp-num">Unverified</th>') !== false);
 t_ok('dashboard: the Details tiles print their numbers (Requests 1,360, Blocked 10, Rate-limited 2), never "Total in the cards above"',
@@ -8187,8 +8187,8 @@ $bd_sr = $bd_snap; $bd_sr['dash']['funnel']['js'] = array('served' => 1000, 'sol
 $bd_sr['kpi']['cur']['challenge_success'] = 10.2;
 list($bd_sh, $bd_se) = $jh_render('dashboard', array('snapshot' => $bd_sr));
 t_ok('solve rate: the Browser-checked tile says requests for its number and gives the funnel\'s solve rate in visitors (61 %), not tokens per check page request (10.2 %)',
-	!$bd_se && strpos($bd_sh, 'data-dash="solve-rate">requests served a browser check or CAPTCHA<br>solve rate: <b>61 %</b> of the visitors served the check page') !== false && strpos($bd_sh, '10.2') === false
-	&& strpos($bd_sh, '610 <small>(61 % of visitors)</small>') !== false && strpos($bd_sh, 'Counts are visitors (a device, or an address without one), not requests.') !== false
+	!$bd_se && strpos($bd_sh, 'data-dash="solve-rate">requests served a JS challenge or CAPTCHA<br>solve rate: <b>61 %</b> of the visitors served the challenge page') !== false && strpos($bd_sh, '10.2') === false
+	&& strpos($bd_sh, '610 <small>(61 % of visitors)</small>') !== false && strpos($bd_sh, 'Counts are visitors (a device, or an IP address without one), not requests.') !== false
 	&& gp_dash_solve_rate(array('funnel' => array('js' => array('served' => 0, 'solved' => 0)))) === null && gp_dash_solve_rate(null) === null);
 // The bot model's next training (train-clf: weekly, optional, writes a candidate).
 $bd_wed = mktime(12, 0, 0, 12, 9, 2026);     // Wednesday 9 Dec 2026, 12:00 (PHP's time zone)
@@ -8237,13 +8237,13 @@ t_ok('network split: a 10-field entry (bots stopped last) gives people, unverifi
 $cn_snap = $bd_snap;
 $cn_snap['dash']['top']['asns'] = array(array('15169', 4404, 4404, 0, 0, 0, 0, 4404, 0, 0), array('16276', 100, 10, 30, 40, 0, 20, 80, 10, 50));
 list($cn_h, $cn_e) = $jh_render('dashboard', array('snapshot' => $cn_snap));
-t_ok('dashboard: Google LLC (4,404 allowed verified crawlers) reads "0 people · 0 unverified · 0 bots stopped · 4,404 bots let through", an all-orange bar',
-	!$cn_e && preg_match('~data-asn="15169".*?<span class="gp-dnet-stop" style="width:0.00%"></span><span class="gp-dnet-pass" style="width:100.00%"></span>.*?data-dash="net-split">0 people · 0 unverified · 0 bots stopped · 4,404 bots let through<~s', $cn_h) === 1);
-t_ok('dashboard: a data-centre network: "10 people · 10 unverified · 50 bots stopped · 30 bots let through", red 50 % and orange 30 %; the bar\'s label says the same',
-	preg_match('~data-asn="16276".*?aria-label="People vs bots: 10 people, 10 unverified, 50 bots stopped, 30 bots let through"><span class="gp-dnet-people" style="width:10.00%"></span><span class="gp-dnet-unv" style="width:10.00%"></span><span class="gp-dnet-stop" style="width:50.00%"></span><span class="gp-dnet-pass" style="width:30.00%"></span>.*?data-dash="net-split">10 people · 10 unverified · 50 bots stopped · 30 bots let through<~s', $cn_h) === 1
+t_ok('dashboard: Google LLC (4,404 allowed verified crawlers) reads "0 humans · 0 unverified · 0 bots blocked · 4,404 bots allowed", an all-orange bar',
+	!$cn_e && preg_match('~data-asn="15169".*?<span class="gp-dnet-stop" style="width:0.00%"></span><span class="gp-dnet-pass" style="width:100.00%"></span>.*?data-dash="net-split">0 humans · 0 unverified · 0 bots blocked · 4,404 bots allowed<~s', $cn_h) === 1);
+t_ok('dashboard: a data-centre network: "10 humans · 10 unverified · 50 bots blocked · 30 bots allowed", red 50 % and orange 30 %; the bar\'s label says the same',
+	preg_match('~data-asn="16276".*?aria-label="Humans vs bots: 10 humans, 10 unverified, 50 bots blocked, 30 bots allowed"><span class="gp-dnet-people" style="width:10.00%"></span><span class="gp-dnet-unv" style="width:10.00%"></span><span class="gp-dnet-stop" style="width:50.00%"></span><span class="gp-dnet-pass" style="width:30.00%"></span>.*?data-dash="net-split">10 humans · 10 unverified · 50 bots blocked · 30 bots allowed<~s', $cn_h) === 1
 	&& strpos($cn_h, 'gp-dnet-bots') === false);
 t_ok('dashboard: the networks card has the per-hour chart\'s legend (People, Unverified, Bots let through, Bots stopped; the same swatches)',
-	preg_match('~id="dash-networks".*?<ul class="gp-dlegend gp-pc-legend gp-dnet-legend" data-dash="net-legend"><li><span class="gp-dlegend-sw gp-pc-sw-people"></span>People</li><li><span class="gp-dlegend-sw gp-pc-sw-unv"></span>Unverified</li><li><span class="gp-dlegend-sw gp-pc-sw-pass"></span>Bots let through</li><li><span class="gp-dlegend-sw gp-pc-sw-stop"></span>Bots stopped</li></ul>~s', $cn_h) === 1,
+	preg_match('~id="dash-networks".*?<ul class="gp-dlegend gp-pc-legend gp-dnet-legend" data-dash="net-legend"><li><span class="gp-dlegend-sw gp-pc-sw-people"></span>Humans</li><li><span class="gp-dlegend-sw gp-pc-sw-unv"></span>Unverified</li><li><span class="gp-dlegend-sw gp-pc-sw-pass"></span>Bots allowed</li><li><span class="gp-dlegend-sw gp-pc-sw-stop"></span>Bots blocked</li></ul>~s', $cn_h) === 1,
 	gp_dash_net_legend());
 $cn_css = file_get_contents(__DIR__ . '/../panel/assets/panel.src.css');
 $cn_min = file_get_contents(__DIR__ . '/../panel/assets/panel.css');
@@ -8306,20 +8306,20 @@ $sb_sv = shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . 
 t_ok('staff: secret-values.php prints the staff key (so job error text is redacted)', strpos((string)$sb_sv, str_repeat('5a', 32)) !== false);
 @unlink($sb_path);
 t_ok('staff: the integration file lives under guard/ (a folder every installed updater accepts), and the dashboard box names staff',
-	is_file(__DIR__ . '/../guard/integrations/opencart-staff.php') && in_array('guard', gp_upd_tree(), true) && gp_t('mon_cat_allow') === 'allow lists and staff');
+	is_file(__DIR__ . '/../guard/integrations/opencart-staff.php') && in_array('guard', gp_upd_tree(), true) && gp_t('mon_cat_allow') === 'allowlists and staff');
 
 t_section('2026.12.11: the score CAPTCHA (captcha.score) in Settings, the reason codes, the dashboard and the What-if page');
 $scp_sv = (string)file_get_contents(__DIR__ . '/../panel/views/settings.php');
 t_ok('settings: captcha.score and captcha.score_mode sit right after "CAPTCHA after N unsolved browser checks" (challenge.ignored_max / _window)',
 	strpos($scp_sv, "'challenge.ignored_max', 'challenge.ignored_window', 'captcha.score', 'captcha.score_mode'") !== false);
 t_ok('settings: both have a label, a help text (0 turns it off; test mode first) and a tooltip',
-	gp_t('lbl_captcha_score') === 'CAPTCHA at effective score N (0 = off)' && gp_t('lbl_captcha_score_mode') !== 'lbl_captcha_score_mode'
+	gp_t('lbl_captcha_score') === 'CAPTCHA at effective risk score N (0 = off)' && gp_t('lbl_captcha_score_mode') !== 'lbl_captcha_score_mode'
 	&& strpos(gp_t('help_captcha_score'), '0') !== false && gp_t('help_captcha_score_mode') !== 'help_captcha_score_mode'
 	&& gp_t('tip_set_captcha_score') !== 'tip_set_captcha_score' && gp_t('tip_set_captcha_score_mode') !== 'tip_set_captcha_score_mode');
 list($scp_h, $scp_e) = $cs_render();
 t_ok('settings: the page renders a 0-100 number field and a mode select whose options read "Test mode" (log, the default) and "Active" (enforce)',
 	!$scp_e && strpos($scp_h, 'name="f[captcha.score]"') !== false && strpos($scp_h, 'name="f[captcha.score_mode]"') !== false
-	&& preg_match('~<option value="log"[^>]*>Test mode: only mark the requests \(log\)</option>~', $scp_h) === 1
+	&& preg_match('~<option value="log"[^>]*>Monitor mode: only mark the requests \(log\)</option>~', $scp_h) === 1
 	&& preg_match('~<option value="enforce"[^>]*>Active: show the CAPTCHA</option>~', $scp_h) === 1);
 t_ok('settings: an enum without option labels still shows its raw values (only captcha.score_mode has opt_ labels)',
 	preg_match('~name="f\[captcha\.charset\]".*?<option value="digits"[^>]*>digits</option>~s', $scp_h) === 1);
@@ -8406,7 +8406,7 @@ t_ok('the colour of a kind: deny red (gp-btn-danger), allow green (gp-btn-allow)
 $od_qa = gp_quick_actions_html('203.0.113.9', 'index.php?r=identity&id=203.0.113.9', 'admin');
 t_ok('quick actions (Look up a visitor, Request log, Live traffic): Block 15 min red, Browser check 1 h and CAPTCHA 1 h neutral, Allow 1 h green, Custom... neutral; values unchanged',
 	strpos($od_qa, '<button class="gp-btn gp-btn-danger gp-btn-sm" type="submit" name="quick" value="deny:900">Block 15 min</button>') !== false
-	&& strpos($od_qa, '<button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="quick" value="challenge:3600">Browser check 1 h</button>') !== false
+	&& strpos($od_qa, '<button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="quick" value="challenge:3600">JS challenge 1 h</button>') !== false
 	&& strpos($od_qa, '<button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="quick" value="captcha:3600">CAPTCHA 1 h</button>') !== false
 	&& strpos($od_qa, '<button class="gp-btn gp-btn-allow gp-btn-sm" type="submit" name="quick" value="allow:3600">Allow 1 h</button>') !== false
 	&& strpos($od_qa, '<a class="gp-btn gp-btn-ghost gp-btn-sm" href="index.php?r=overrides&amp;new=203.0.113.9#override-add">Custom...</a>') !== false);
@@ -8422,7 +8422,7 @@ $od_sel = preg_match('~<select class="gp-input[^"]*" id="f-overrides-kind" name=
 t_ok('Type filter: ONE plain select like the Request log and IP lists (Any, then the four kinds by name with their value), the chosen one selected; no text box with a pick-list button',
 	!$od_e && $od_sel !== '' && substr_count($od_sel, '<option') === 5 && strpos($od_sel, '<option value="">' . gp_e(gp_t('flt_any')) . '</option>') === 0
 	&& strpos($od_sel, '<option value="allow">Allow (allow)</option>') !== false && strpos($od_sel, '<option value="deny" selected>Block (deny)</option>') !== false
-	&& strpos($od_sel, '<option value="challenge">Browser check (challenge)</option>') !== false && strpos($od_sel, '<option value="captcha">CAPTCHA (captcha)</option>') !== false
+	&& strpos($od_sel, '<option value="challenge">JS challenge (challenge)</option>') !== false && strpos($od_sel, '<option value="captcha">CAPTCHA (captcha)</option>') !== false
 	&& strpos($od_h, 'id="f-overrides-kind-ms"') === false && strpos($od_h, 'type="text" id="f-overrides-kind"') === false && strpos($od_h, 'name="kind_op"') !== false);
 $od_row = (string)substr($od_h, (int)strpos($od_h, 'data-ovr="row-actions"'));
 $od_at = array();
@@ -8433,7 +8433,7 @@ t_ok('decision row (2026.12.23): the row itself opens the visitor; "Change time"
 	&& strpos($od_row, '<span class="gp-retime-go"><button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="override" value="retime"') !== false
 	&& strpos($od_h, 'class="gp-row-meta"') === false && strpos($od_h, 'style="display:inline"') === false);
 t_ok('decision row: Remove keeps the destructive style (gp-rowmenu-danger) and asks with the decision and the visitor named; the add form\'s buttons are Block red, Allow green in a gp-ovr-btns row',
-	preg_match('~<form method="post" action="index.php\?r=overrides" data-confirm="Remove the Block decision for 203\.0\.113\.9\?">~', $od_h) === 1
+	preg_match('~<form method="post" action="index.php\?r=overrides" data-confirm="Remove the Block override for 203\.0\.113\.9\?">~', $od_h) === 1
 	&& preg_match('~class="gp-menu-item gp-rowmenu-danger" type="submit" name="override" value="clear"~', $od_h) === 1
 	&& strpos($od_h, '<div class="gp-row-head gp-ovr-btns"><button class="gp-btn gp-btn-danger" type="submit" name="override" value="deny">Block</button>') !== false
 	&& strpos($od_h, '<button class="gp-btn gp-btn-allow" type="submit" name="override" value="allow">Allow</button>') !== false);
@@ -8530,12 +8530,12 @@ t_ok('row menu CSS (source and built): the list opens under the "…" button, De
 $mc_css = (string)file_get_contents(__DIR__ . '/../panel/assets/panel.src.css');
 $mc_min = (string)file_get_contents(__DIR__ . '/../panel/assets/panel.css');
 t_ok('Models CSS (source and built): the row names of the metrics table keep one line at 8 rem at least, its numbers one line, the false-positive lines under it; the gate table keeps readable columns '
-	. 'and stacks on a phone; the model columns side by side only when each is 33 rem wide (else stacked) and never sized to their widest table',
+	. 'and stacks on a phone; the live model above the candidate at every width (2026.12.28), never sized to its widest table',
 	strpos($mc_css, '.g-new .gp-clf-metrics td.gp-clf-metrics-name { min-width: 8rem; white-space: nowrap; }') !== false
 	&& strpos($mc_css, '.g-new .gp-clf-metrics td:not(:first-child) { white-space: nowrap; }') !== false
 	&& strpos($mc_css, '.g-new .gp-clf-fpr { margin: 8px 0 12px; padding: 0; list-style: none;') !== false
 	&& strpos($mc_css, '.g-new .gp-clf-gates td:first-child { min-width: 9rem; }') !== false && strpos($mc_css, '.g-new .gp-clf-gates tbody tr { display: grid;') !== false
-	&& strpos($mc_css, '.g-new .g-mslots { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 33rem), 1fr));') !== false && strpos($mc_css, '.g-new .g-mslots > * { min-width: 0; }') !== false
+	&& strpos($mc_css, '.g-new .g-mslots { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }') !== false && strpos($mc_css, '.g-new .g-mslots > * { min-width: 0; }') !== false
 	&& strpos($mc_min, '.g-new .gp-clf-metrics td.gp-clf-metrics-name{') !== false && strpos($mc_min, '.g-new .g-mslots>*{min-width:0}') !== false && strpos($mc_min, '.g-new .gp-clf-fpr{') !== false);
 
 // 2026.12.24: the top bar's search finds a setting too (DIRECTION.md), by key, name or several words of a name; one other word stays a browser.
@@ -8590,9 +8590,41 @@ t_ok('protection state: with the switches off, an active rule, block list, score
 $qa_forced = $qa_cfg(true, array('secret' => 'CHANGE_ME'));
 t_ok('protection state: with the secret not set, switches, rules and block lists do not count', $qa_st($qa_forced, array($qa_rule('enforce')), array(array('enabled' => true, 'mode' => 'enforce', 'type' => 'block'))) === 'test');
 $qa_unsure = gp_protection_state($qa_cfg(false), array(), array(), false, null, 1000);
-t_ok('protection state: when the temporary decisions cannot all be read, the words do not claim that nothing is stopped', $qa_unsure['state'] === 'test' && gp_protection_title($qa_unsure) === 'Test mode' && strpos(gp_protection_note($qa_unsure), 'Temporary decisions') !== false);
+t_ok('protection state: when the temporary decisions cannot all be read, the words do not claim that nothing is stopped', $qa_unsure['state'] === 'test' && gp_protection_title($qa_unsure) === 'Monitor mode' && strpos(gp_protection_note($qa_unsure), 'Temporary overrides') !== false);
 $qa_asked = 0; gp_protection_state($qa_cfg(true), array(), array(), false, function () use (&$qa_asked) { $qa_asked++; return false; });
 t_ok('protection state: Redis is only asked about temporary decisions when nothing else stops anyone', $qa_asked === 0);
+// 2026.12.28: the state says what really happens. The production settings: JS challenge for everybody, rate limiting, the score CAPTCHA
+// at the score block threshold, score blocking off. gp_protection_mode() (full view, export, demo view) has to give the same answer.
+$ps_cfg = function (array $enforce = array(), array $extra = array()) use ($qa_cfg) {
+	return $qa_cfg(true, array_replace(array('enforce' => array_replace(array('block' => false, 'challenge' => true, 'ratelimit' => true), $enforce), 'captcha' => array('score' => 60, 'score_mode' => 'enforce'), 'hard_block_score' => 60), $extra)); };
+$ps = function (array $cfg, $gd = true) { $s = gp_protection_state($cfg, array(), array(), false, false, 1000, $gd);
+	return array($s['state'], gp_protection_title($s), gp_protection_note($s), gp_protection_mode($cfg, array(), array(), false, 1000, $gd)['mode']); };
+$ps_partial = function (array $got, $note) { return $got === array('partial', 'Protection is partially active', $note, 'partial'); };
+t_ok('protection status: the production settings are "active", and the note says that high scores get a CAPTCHA while score blocking is off',
+	$ps($ps_cfg()) === array('on', 'Protection is active', 'High risk scores get a CAPTCHA; score blocking is off.', 'enforcing'));
+t_ok('protection status: score blocking handles high scores as well; with it on, no CAPTCHA is needed and nothing is said about one',
+	$ps($ps_cfg(array('block' => true), array('captcha' => array('score' => 0, 'score_mode' => 'log')))) === array('on', 'Protection is active', 'All rules and lists are active.', 'enforcing'));
+t_ok('protection status: a score CAPTCHA in log mode does not count', $ps_partial($ps($ps_cfg(array(), array('captcha' => array('score' => 60, 'score_mode' => 'log')))),
+	'High risk scores are not handled: score blocking is off and the score CAPTCHA is in monitor mode.'));
+t_ok('protection status: a CAPTCHA threshold of 0 does not count', $ps_partial($ps($ps_cfg(array(), array('captcha' => array('score' => 0, 'score_mode' => 'enforce')))),
+	'High risk scores are not handled: score blocking is off and no score CAPTCHA is set.'));
+t_ok('protection status: a CAPTCHA threshold above the score block threshold does not count; one below it does', $ps_partial($ps($ps_cfg(array(), array('captcha' => array('score' => 61, 'score_mode' => 'enforce')))),
+	'High risk scores are not handled: score blocking is off and the score CAPTCHA starts at 61, above the score block threshold 60.')
+	&& $ps($ps_cfg(array(), array('captcha' => array('score' => 40, 'score_mode' => 'enforce'))))[0] === 'on');
+t_ok('protection status: without PHP GD the CAPTCHA image cannot be drawn, so it does not count', $ps_partial($ps($ps_cfg(), false),
+	'High risk scores are not handled: score blocking is off and the CAPTCHA image cannot be drawn (PHP GD is missing).'));
+t_ok('protection status: a JS challenge for only a share of visitors is partial, and the note gives the share', $ps_partial($ps($ps_cfg(array(), array('challenge' => array('pct' => 99)))),
+	'JS challenge only for 99% of visitors.'));
+t_ok('protection status: with the JS challenge off, or rate limiting off, the note names exactly that switch', $ps_partial($ps($ps_cfg(array('challenge' => false))), 'Off: JS challenge.')
+	&& $ps_partial($ps($ps_cfg(array('ratelimit' => false))), 'Off: rate limiting.') && $ps_partial($ps($ps_cfg(array('challenge' => false, 'ratelimit' => false))), 'Off: JS challenge, rate limiting. Only the score CAPTCHA can block or challenge.'));
+$ps_bad = 0;
+foreach (array('REAL', 'CHANGE_ME') as $sec) { foreach (range(0, 7) as $bits) { foreach (array(array(0, 'enforce'), array(60, 'enforce'), array(70, 'enforce'), array(60, 'log')) as $cap) {
+	foreach (array(100, 50) as $pct) { foreach (array(array(), array($qa_rule('enforce'))) as $rl) { foreach (array(true, false) as $gd) {
+		$c = $qa_cfg(true, array('secret' => $sec, 'enforce' => array('block' => (bool)($bits & 1), 'challenge' => (bool)($bits & 2), 'ratelimit' => (bool)($bits & 4)), 'captcha' => array('score' => $cap[0], 'score_mode' => $cap[1]), 'challenge' => array('pct' => $pct), 'hard_block_score' => 60));
+		$st = gp_protection_state($c, $rl, array(), false, false, 1000, $gd)['state'];
+		if (gp_protection_mode($c, $rl, array(), false, 1000, $gd)['mode'] !== array('on' => 'enforcing', 'partial' => 'partial', 'test' => 'monitor')[$st]) { $ps_bad++; }
+} } } } } }
+t_ok('protection status: gp_protection_state() and gp_protection_mode() agree for every combination of secret, switches, CAPTCHA, share, rule and GD', $ps_bad === 0);
 // Lines of config.local.json the guard drops
 $qa_ov = tempnam(sys_get_temp_dir(), 'gpq');
 file_put_contents($qa_ov, '{"enforce":{"block":true},"enforce.blok":true,"limits.ip":"600","token_ttl":7200}');
@@ -8631,6 +8663,92 @@ $qa_tf = function ($tf) use ($qa_metrics) { $m = $qa_metrics; if ($tf !== null) 
 t_ok('models: a skipped time-forward check always says why (no reason recorded, or a model from before the check), never "skipped: ."', strpos($qa_tf(array('ok' => false, 'reason' => '')), gp_e(gp_t('mdl_tf_noreason'))) !== false
 	&& strpos($qa_tf(null), gp_e(gp_t('mdl_tf_old'))) !== false && strpos($qa_tf(array('ok' => false, 'reason' => 'too few bot identities.')), 'skipped: too few bot identities.</p>') !== false
 	&& strpos($qa_tf(array('ok' => false, 'reason' => ' . ')), 'skipped: .') === false);
+
+// ---- 2026.12.28: retired terms must not come back in a visible panel text (the glossary: docs/09-ADMIN-PANEL.md). Checked: every value of
+// panel/lang.php, the visible text of every view (tags, PHP and styles removed), the string literals of the inline scripts and the text
+// literals of the panel's PHP (the CSV header labels, the export notes). Not checked: keys, routes, config keys, reason codes, stored
+// data and the pages a site visitor sees (guard/).
+t_section('retired terms');
+$rt_terms = array(
+	'Allowed' => '/\blet (them |it |these |visitors )?in\b|\blet through\b|\bgets? through\b|reach(ed|es)? the shop/i',
+	'Challenged' => '/asked to prove/i',
+	'Blocked' => '/stopped or checked|\b(is|are|was|were|be|been|being|get|gets|got) stopped\b|\bbots? stopped\b|^stopped$/i',
+	'Verified bot' => '/\bgood bots?\b|verified crawlers?/i',
+	'Alert' => '/\bcases?\b/i',
+	'Resolved' => '/^decided$/i',
+	'Temporary override' => '/\bdecisions?\b/i',
+	'Open alerts / Action' => '/needs? your decision|what should happen/i',
+	'Snooze for N days' => '/watch (it )?for\b|only watch|\bhidden? for \d|\bhide for\b/i',
+	'JS challenge' => '/browser[- ]check|check page/i',
+	'Monitor mode / Activate' => '/\btest mode\b|only testing|\btest rules?\b|\bswitch(es|ed|ing)? (it |them |this )?on\b/i',
+	'Log only' => '/only record/i',
+	'Bypass list / Blocklist / Allowlist' => '/never[- ]check list|\bblock list|\ballow list/i',
+	'Risk / Reputation / Anomaly score, Bot classifier' => '/suspicion|past[- ]behaviour score|unusual[- ]behaviour|\bbot[- ]model\b/i',
+	'User-Agent' => '/browser name/i',
+	'IP address / URL / path' => '/(?<!IP )(?<!IPv4 )(?<!IPv6 )\baddress(es)?\b/i',
+	'Reason' => '/^why$/i',
+	'Honeypot' => '/trap link|hidden trap/i',
+	'Simulation' => '/what[- ]if/i',
+	'Audit log' => '/change history/i',
+	'the current menu name' => '/(?i:dashboard|logs page|jobs page|update page|live page|^(scoring and )?learning$|automatic feeds|auto-updated)|\bRequest log\b(?! search)/',
+	'Possible false positive / Suspected scraper' => '/real people may|looks like a scraper/i',
+	'CAPTCHA not solved by anyone / Ready to activate / Monitored rule: not enough data' => '/nobody solves|ready to switch|not known yet/i',
+	'Signs of automation / Signs of real users / Signals' => '/speaks? (for|against)/i',
+	'Site (the store only as "basket", "checkout", "product pages")' => '/\bshops?\b/i',
+	'fail-open / Fake bot / Bot IP ranges / page views' => '/quick pass|refuted|crawler (check|ranges|claim)|page visits/i',
+);
+// The documented exceptions: each is removed from a text before the check.
+$rt_except = array(
+	'~\b(case[- ](in)?sensitive|(upper|lower)([- ]and[- ]lower)?[- ]case|ignores? case)\b~i',   // letter case, not a Case
+	'Auto-updated: ',                  // the stored name of a list a feed keeps (panel/feeds.php), quoted in that feed's help
+	'Google common crawlers',          // Google's own name for that published list
+	'/^Made from (a case|an alert)/',  // recognises the note of a rule made before 2026.12.28 (panel/ready.php)
+	'~^test rules$~',                  // the internal name of a background step in panel/ready.php, never shown
+);
+$rt_found = function ($where, $text) use ($rt_terms, $rt_except) {
+	foreach ($rt_except as $x) { $text = $x[0] === '~' ? preg_replace($x, ' ', $text) : str_replace($x, ' ', $text); }
+	$text = trim($text);
+	$hits = array();
+	foreach ($rt_terms as $use => $rx) { if (preg_match($rx, $text, $m)) { $hits[] = $where . ': "' . $m[0] . '" (use: ' . $use . ')'; } }
+	return $hits;
+};
+$rt_left = array();
+foreach (require __DIR__ . '/../panel/lang.php' as $k => $v) { if (is_string($v)) { $rt_left = array_merge($rt_left, $rt_found('lang.php ' . $k, $v)); } }
+$rt_n = 0;
+foreach (array_merge(glob(__DIR__ . '/../panel/*.php'), glob(__DIR__ . '/../panel/views/*.php')) as $f) {
+	$name = basename($f);
+	if ($name === 'lang.php' || $name === 'setpass.php') { continue; }   // setpass.php is the command line, not the panel
+	$src = file_get_contents($f);
+	// Text literals with a space in PHP code; SQL is not text.
+	foreach (token_get_all($src) as $t) {
+		if (is_array($t) && $t[0] === T_CONSTANT_ENCAPSED_STRING) {
+			$v = substr($t[1], 1, -1);
+			if (strpos($v, ' ') !== false && $v[0] !== '<' && !preg_match('/\b(SELECT|FROM|WHERE|CASE WHEN)\b/', $v) && !preg_match('/^["\' ]*data-/', $v)) { $rt_n++; $rt_left = array_merge($rt_left, $rt_found($name, strip_tags($v))); }
+		}
+	}
+	// The string literals of the inline scripts.
+	preg_match_all('~<script\b[^>]*>(.*?)</script>~s', $src, $sm);
+	foreach ($sm[1] as $js) {
+		$js = preg_replace(array('~/\*.*?\*/~s', '~^\s*//.*$~m', '~<\?.*?\?>~s'), ' ', $js);
+		preg_match_all('~\'((?:[^\'\\\\\n]|\\\\.)*)\'|"((?:[^"\\\\\n]|\\\\.)*)"~', $js, $q);
+		foreach ($q[0] as $lit) {
+			$v = substr($lit, 1, -1);
+			if (preg_match('/[A-Za-z]{3,} [A-Za-z]{2,}/', $v) && !preg_match('/data-|\[|<[a-z\/]/', $v)) { $rt_n++; $rt_left = array_merge($rt_left, $rt_found($name . ' script', $v)); }
+		}
+	}
+	// The visible text of the markup: text nodes and the attributes a person reads.
+	$html = '';
+	foreach (token_get_all($src) as $t) { $html .= is_array($t) && $t[0] === T_INLINE_HTML ? $t[1] : ' '; }
+	$html = preg_replace(array('~<script\b.*?</script>~s', '~<style\b.*?</style>~s', '~<!--.*?-->~s'), ' ', $html);
+	preg_match_all('~\s(?:title|aria-label|placeholder|alt)="([^"]*)"~', $html, $am);
+	foreach (array_merge($am[1], preg_split('~<(?:[^>"\']|"[^"]*"|\'[^\']*\')*>~', $html)) as $v) {
+		if (preg_match('/[A-Za-z]{3}/', $v)) { $rt_n++; $rt_left = array_merge($rt_left, $rt_found($name, trim(preg_replace('/\s+/', ' ', $v)))); }
+	}
+}
+t_ok('retired terms: none in lang.php, the views, the scripts or the PHP text literals (' . $rt_n . ' literals outside lang.php)' . ($rt_left ? ' — ' . implode(' | ', array_slice($rt_left, 0, 15)) . (count($rt_left) > 15 ? ' ... ' . count($rt_left) : '') : ''), !$rt_left && $rt_n > 100);
+t_ok('retired terms: the check itself finds an old word in each form (a label, a sentence, a script literal) and leaves the exceptions',
+	count($rt_found('x', 'Stopped')) === 1 && count($rt_found('x', 'Let them in for 24 hours')) === 1 && count($rt_found('x', 'the Dashboard shows each Case')) === 2
+	&& $rt_found('x', 'Auto-updated: <name>') === array() && $rt_found('x', 'Google common crawlers') === array() && $rt_found('x', 'Blocked: an IP address') === array());
 
 echo "PASS " . $GP_PASS . "  FAIL " . $GP_FAIL . "  SKIP " . $GP_SKIP . "\n";
 exit($GP_FAIL === 0 ? 0 : 1);

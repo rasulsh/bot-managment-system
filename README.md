@@ -27,7 +27,7 @@ There is **no `LICENSE` file** in this repository, so no licence badge is shown;
 | 1.2 | [What you need before you start](#12-what-you-need-before-you-start) |
 | 1.3 | [Installation paths](#13-installation-paths) |
 | 1.4 | [First login and a tour of the panel](#14-first-login-and-a-tour-of-the-panel) |
-| 1.5 | [Reading the dashboard](#15-reading-the-dashboard) |
+| 1.5 | [Reading the Overview page](#15-reading-the-overview-page) |
 | 1.6 | [Safe rollout plan](#16-safe-rollout-plan) |
 | 1.7 | [Everyday tasks (recipes)](#17-everyday-tasks-recipes) |
 | 1.8 | [Good practices and common mistakes](#18-good-practices-and-common-mistakes) |
@@ -64,7 +64,7 @@ flowchart LR
     V["Visitor<br/>or bot"] --> G{"Bot Guard<br/>inside PHP, before your site"}
     G -->|"looks normal"| S["Your website<br/>unchanged"]
     G -->|"looks automated"| C["Short check page<br/>or image CAPTCHA"]
-    G -->|"on a block list or<br/>matches a block rule"| D["Access denied page"]
+    G -->|"on a blocklist or<br/>matches a block rule"| D["Access denied page"]
     C -->|"passes the check"| S
 ```
 
@@ -97,7 +97,7 @@ enforcement is forced off, so a half-finished install cannot affect your site.
 | **A short "please wait" check page** | Only once the *challenge* is enforced, on a visitor's first page (then a cookie lasts 7 days by default) | The page runs a small test in the browser and reloads by itself. It is sent with HTTP status 503. A browser with JavaScript and cookies passes in about a second; a simple script does not. |
 | **An image CAPTCHA** (type the characters shown) | Only when a rule with the action *Image CAPTCHA* matches, or an optional escalation or budget feature is on | Needs the PHP GD extension. Without it, visitors get the short check page instead. |
 | **"429 Too Many Requests"** | Only once rate limiting is enforced and a client sends far too many requests | A plain text page; it asks the client to retry after 60 seconds. |
-| **"403 Forbidden"** (access denied) | A block rule, an enforced block list or a very high suspicion score (only when the matching feature is enforced), or an operator *deny* (always, also in monitor mode) | A plain text page. |
+| **"403 Forbidden"** (access denied) | A block rule, an enforced blocklist or a very high risk score (only when the matching feature is enforced), or an operator *deny* (always, also in monitor mode) | A plain text page. |
 
 > **The check page ships in Persian.** The sample file `guard/config.php` contains
 > Persian texts (right-to-left). Change them to your language in the panel under
@@ -184,68 +184,68 @@ To restrict the panel to your own addresses, set `ip_allowlist` in
 session lasts 12 hours by default.
 
 The left menu has thirteen pages. Nothing on any page changes anything until you press a
-button, and every change is written to the **Audit** trail.
+button, and every change is written to the **Audit log**.
 
-### Dashboard
+### Overview
 *What it is for:* the one-page health and traffic summary. *Look at first:* the red and
-amber **Needs attention** box (see [1.5](#15-reading-the-dashboard)), then **Protection**
-(monitor, partly enforcing, or enforcing). *Safe to change:* nothing except the
-**kill switch** (stops the guard completely; see
+amber **Needs your attention** box (see [1.5](#15-reading-the-overview-page)), then the **protection status**
+(*Monitor mode*, *partially active* or *active*). *Safe to change:* nothing except the
+**Pause all protection** button (the kill switch: stops the guard completely; see
 [the emergency recipe](#emergency-turn-bot-guard-off-completely-and-back-on)).
 
-### Logs
+### Requests
 *What it is for:* searching what the guard did, request by request. Since 2026.12.18 one search covers **every retained day**,
 newest first, 100 rows at a time with **Load more**, without reloading the page (a SQLite index the background job keeps; without
 `pdo_sqlite` / `sqlite3`, or until it is built, the page searches one day at a time and says why). *Look at first:* filter by
 **action** (`act`): `challenge`, `403`, `429`.
 A row with **shadow** `sh = 1` is something that was *only logged*, not done.
 *Safe to change:* everything: filters and the CSV export only read. From a row you can
-open a **Quick block** (a pre-filled monitor rule).
+press **New rule from this User-Agent** (a pre-filled rule in monitor mode).
 
-### Live requests
-*What it is for:* watching requests **as they arrive**, instead of reloading Logs. It follows
+### Live traffic
+*What it is for:* watching requests **as they arrive**, instead of reloading Requests. It follows
 today's log (the last 1, 5, 15 or 60 minutes first, then every new row) or replays a fixed
 **start / end** (server time zone shown). *Controls:* refresh every 2, 5, 10 or 30 seconds or
 paused (it also pauses while the pointer is over the table and stops while the tab is hidden),
 200, 500 or 1000 rows on screen, quick toggles (**blocked, challenged, CAPTCHA, rate limited,
-monitor-only would-act, allowed, verified crawlers**) and every Logs filter with include / exclude.
+monitor-only, allowed, verified bots**) and every Requests filter with include / exclude.
 *Reading it:* rows are coloured by outcome (and always say the word), reasons are the same badges as
 in Logs; a strip shows requests per second, the count of each outcome, distinct addresses and devices
 and a per-second chart; **Top right now** lists the busiest addresses, devices, User-Agents, paths and
 countries (press one to filter). A row opens a **details drawer** (all fields, the rule or list that
-matched, the identity history, and the quick actions of *Temporary blocks & allows* for the address
+matched, the identity history, and the quick actions of *Temporary overrides* for the address
 and the device); **Watch** pins an address or device so its rows are always shown and marked;
 **Export CSV** saves the rows on screen. *Safe to change:* everything: the page only reads the log
 (no Redis, no writes). Monitoring operators and administrators only (never the Demo role); the
 quick actions are administrator only.
 
-### Identity
+### Look up a visitor
 *What it is for:* everything Bot Guard knows about **one visitor** (an IP address or a
 device id). *Look at first:* this page, whenever someone says they were blocked.
 *Safe to change:* you can add an Allow or Deny here.
 
-### Temporary blocks & allows (the *Overrides* route)
-*What it is for:* a single address or a single device, for a **limited time**: **Allow** (let
-through), **Block** (refuse), **Challenge** (the check page) or **CAPTCHA** (the image test) until
+### Temporary overrides (the `overrides` route)
+*What it is for:* a single address or a single device, for a **limited time**: **Allow**,
+**Block** (refuse), **JS challenge** or **CAPTCHA** (the image test) until
 the client holds a token. It expires by itself, which makes it the right tool for dynamic mobile
 addresses. Time presets are 5 min, 15 min, 30 min, 1 h, 6 h, 24 h, 7 d and 30 d, or your own
 number of minutes (at most 30 days); each entry shows the time left and the exact expiry, and
 can be extended, shortened or removed. *Safe to change:* yes. Adding an Allow is the five-second
-fix for a stuck customer. **Every override acts immediately, also in monitor mode** and for a client in the holdout (an operator action like a rule in enforce mode); only the kill switch stops them. **Allow beats Block, Block beats CAPTCHA,
-CAPTCHA beats Challenge**; a verified crawler keeps its pass and an enforced allow list is checked
+fix for a stuck customer. **Every override acts immediately, also in monitor mode** and for a client in the holdout (an operator action like an active rule); only **Pause all protection** stops them. **Allow beats Block, Block beats CAPTCHA,
+CAPTCHA beats JS challenge**; a verified crawler keeps its pass and an enforced allowlist is checked
 first. For an address many people share (a mobile network, carrier-grade NAT `100.64.0.0/10`) the
-page warns you: prefer a challenge and a short time. Every log row, the Identity page and the Live
-page have quick buttons (*Block 15 min*, *Challenge 1 h*, *CAPTCHA 1 h*, *Allow 1 h*, *Custom...*)
+page warns you: prefer a challenge and a short time. Every log row, *Look up a visitor* and *Live traffic*
+have quick buttons (*Block 15 min*, *JS challenge 1 h*, *CAPTCHA 1 h*, *Allow 1 h*, *Custom...*)
 for the address and the device.
 
 ### Rules
-*What it is for:* your own "if the User-Agent contains X, then block / challenge /
-CAPTCHA / only log" rules, optionally also by path, country or network. Each rule has a
-**mode** (Monitor or Enforce), an **action** and a **priority** (lower number is checked first;
+*What it is for:* your own "if the User-Agent contains X, then block / JS challenge /
+CAPTCHA / log only" rules, optionally also by path, country or network. Each rule has a
+**state** (Active, Monitor or Off), an **action** and a **priority** (lower number is checked first;
 the first matching rule wins). *Look at first:* press **Install starter set** (16 rules for
 common scraper tools, all switched off and in monitor mode), then read the **hits** and the
-**Preview impact** box. *Safe to change:* creating rules in Monitor mode is safe; switching a
-rule to Enforce asks you to look at the preview and tick an acknowledgement.
+**Preview impact** box. *Safe to change:* creating rules in Monitor mode is safe; activating a
+rule asks you to look at the preview and tick an acknowledgement.
 
 ### GeoIP
 *What it is for:* a database that guesses the **country** (and the network owner, the *ASN*) of
@@ -255,28 +255,28 @@ compiling and the lookup tester are safe. Country guesses are wrong for VPN user
 ([recipe](#use-country-rules-safely)).
 
 ### IP lists
-*What it is for:* named **allow** and **block** lists of addresses and address ranges, pasted
+*What it is for:* named **allowlists** and **blocklists** of IP addresses and ranges, pasted
 or uploaded as a file. Six tabs: **Lists**, **Editor**, **Entries**, **Feeds**, **Lookup tester**,
 **Compile**. *Look at first:* the **Lookup tester** (type an address, see which list holds it).
-*Safe to change:* start a list in Monitor mode; an Allow list is a hole by design, so keep it
+*Safe to change:* start a list in Monitor mode; an allowlist is a hole by design, so keep it
 short ([recipe](#allow-a-partner-or-payment-gateway-server)).
 
 **IP feeds (Feeds tab).** A feed keeps a provider's published IPv4 ranges up to date from an HTTPS URL
 (daily, weekly or by pressing *Update now*). Four presets are offered: **Google common crawlers** and
-**UptimeRobot** go to an **allow list** (reasonable: verified crawlers and your own uptime monitor);
+**UptimeRobot** go to an **allowlist** (reasonable: verified crawlers and your own uptime monitor);
 **ArvanCloud** and **Cloudflare** go to **Trusted CDN ranges** (`cdn_ranges`), and only if your site is
-behind that CDN. **Never put a CDN's ranges in an allow list:** if your site is behind it, every visitor
+behind that CDN. **Never put a CDN's ranges in an allowlist:** if your site is behind it, every visitor
 arrives from those addresses and the whole site would be allowed; even if it is not, anyone can send
 requests from those networks (Cloudflare Workers, WARP) and skip the guard. A feed that fails keeps
 its last good entries; an update that would remove more than half of them waits for your confirmation;
-ranges wider than /16 in an allow list wait for you to accept them for that feed. Details:
+ranges wider than /16 in an allowlist wait for you to accept them for that feed. Details:
 [Part 2, IP feeds](#ip-range-feeds).
 
-### Replay
+### Simulation
 *What it is for:* "what would have happened last week if I changed the score threshold or the
 analyzer weights?" It re-runs the guard's own decision over your recent logs and shows how
 many more requests would be challenged, blocked or limited. *Look at first:* the number of
-**humans newly restricted**. *Safe to change:* it writes nothing. It does not cover rules or IP
+human-labelled requests that would become stricter. *Safe to change:* it writes nothing. It does not cover rules or IP
 lists (use their own previews).
 
 ### Models
@@ -286,10 +286,10 @@ step. You can leave this page alone: the machine-learning signals ship switched 
 project's own review ([docs/06-KNOWN-LIMITS.md](docs/06-KNOWN-LIMITS.md#signals-from-the-analyzer-leave-them-off-for-now)) advises leaving them off.
 
 ### Settings
-*What it is for:* every operating setting, in tabs: Enforcement, Signals and weights, Rate
-limits, Tokens and challenge behaviour, Challenge page text, Holdout and outcome capture,
-Exemptions and honeypot, Network and proxies, Bots and verification, Log storage, GeoIP,
-CAPTCHA, Analyzer. *Look at first:* **Enforcement** and **Challenge page text**. *Safe to
+*What it is for:* every operating setting, in sections: Protection, Signals and weights, Rate
+limits, Tokens and JS challenge behaviour, JS challenge page text, Control group and response logging,
+Bypass list and honeypot, Network and proxies, Bots and verification, Log storage, GeoIP,
+CAPTCHA, Analyzer. *Look at first:* **Protection** and **JS challenge page text**. *Safe to
 change:* anything with a tooltip, one thing at a time; a before/after table is shown before
 saving. The secret, Redis settings and panel login are deliberately not here.
 
@@ -319,20 +319,20 @@ rolling it back. *Look at first:* the installed version and the green "writable"
 nothing changes until you review the list of files and enter your password
 ([Updating Bot Guard](#updating-bot-guard)).
 
-## 1.5 Reading the dashboard
+## 1.5 Reading the Overview page
 
 The page runs top to bottom (full layout and numbers: [docs/15-DASHBOARD.md](docs/15-DASHBOARD.md)):
 
-1. **Status strip:** protection mode (*monitor only*, *partly enforcing*, *enforcing*), the kill switch (*Stop the guard* asks *Are you sure?* inline first; *Start* needs no confirmation), open alerts (critical / warning; the first critical alert is always shown, the rest of the list opens by itself on a wide screen and is collapsed on a phone), how many jobs are healthy, the age of the snapshot and the version.
-2. **Six tiles**, each for the last 24 hours with the change against the 24 hours before and a sparkline, each a link to **Logs** with the same filter: requests, allowed, challenged (with the solve rate), blocked, rate-limited and **would act if enforced**. The last one counts requests that a monitored rule or block list, the rate limit or the score block WOULD have blocked, limited or challenged if it were enforced (a block rule always, a challenge rule when there was no valid token, a log-only rule never, the holdout never): while you are in monitor mode it is the number to watch. It does **not** count the built-in check page: in monitor mode nobody is ever served it, so nobody holds a token and every request would meet it once; that is shown under the tile ("N more only met the check page") and in Logs as *Would act if enforced: only the check page*. (Until 2026.11.42 the tile counted those too, which on a site in monitor mode is about 90 % of the requests.) The line under the tiles says how many requests the **monitoring exclusions** (Settings -> Monitoring) left out of the numbers.
+1. **Status strip:** protection status (*Monitor mode*, *Protection is partially active*, *Protection is active*), the kill switch (*Pause all protection* asks first, inline; *Resume protection* needs no confirmation), open alerts (critical / warning; the first critical alert is always shown, the rest of the list opens by itself on a wide screen and is collapsed on a phone), how many jobs are healthy, the age of the snapshot and the version.
+2. **Six tiles**, each for the last 24 hours with the change against the 24 hours before and a sparkline, each a link to **Requests** with the same filter: requests, allowed, challenged (with the solve rate), blocked, rate-limited and **would be blocked or challenged**. The last one counts requests that a monitored rule or blocklist, the rate limit or the score block WOULD have blocked, limited or challenged if it were active (a block rule always, a challenge rule when there was no valid token, a log-only rule never, the holdout never): while you are in monitor mode it is the number to watch. It does **not** count the built-in JS challenge page: in monitor mode nobody is ever served it, so nobody holds a token and every request would meet it once; that is shown under the tile ("N more only met the check page") and in Requests. (Until 2026.11.42 the tile counted those too, which on a site in monitor mode is about 90 % of the requests.) The line under the tiles says how many requests the **monitoring exclusions** (Settings -> Monitoring) left out of the numbers.
 3. **Requests per hour** (24 h, or the **7 d** tab): each column is one hour, stacked by outcome; the dashed line is the number of different addresses.
-4. **Rollout readiness** (Type: *Rule*, *IP list · block*, *IP list · allow*) lists every enabled rule and IP list that is in **Monitor** mode with its hits in 24 h and 7 d, the addresses and devices it touched and the share of hits that carried a valid token (people who passed the check). *Ready to enforce* = at least 20 hits in 7 d and under 5 % with a valid token; *Review first* = 5 % or more; *Too few hits* and *No hits in 7 d* mean there is not enough evidence. It is a hint, not a verdict. Next to it the **funnel** shows, for the check page and the image CAPTCHA, how many visitors were *served* the page, *solved* it (a token was issued, or the CAPTCHA was answered) and *passed* (made an allowed request with that token afterwards), plus how many *failed* an attempt, and the median CAPTCHA solve time. Each stage is a subset of the one before, so the numbers only go down, and the percentage is of *Served*.
-5. **Top lists** (tabs: IPs, devices, User-Agents, paths, countries, ASNs): requests, share of the 24 h total, an outcome mix bar, and a quick action (Identity and Block / allow for an address or a device, Logs and Live for the rest). Operators and administrators only; the Demo role sees only the tiles and the chart.
-6. **System** and a collapsed **More**: jobs, Redis and the enforce switches, log storage, models and classifier label progress, GeoIP and feeds, file permissions; score histograms, status codes, reasons, coverage and holdout.
+4. **Rollout readiness** (Type: *Rule*, *IP list · block*, *IP list · allow*) lists every enabled rule and IP list that is in **Monitor** mode with its hits in 24 h and 7 d, the addresses and devices it touched and the share of hits that carried a valid token (people who passed the check). *Ready to activate* = at least 20 hits in 7 d and under 5 % with a valid token; *Review first* = 5 % or more; *Too few hits* and *No hits in 7 d* mean there is not enough evidence. It is a hint, not a verdict. Next to it the **funnel** shows, for the check page and the image CAPTCHA, how many visitors were *served* the page, *solved* it (a token was issued, or the CAPTCHA was answered) and *passed* (made an allowed request with that token afterwards), plus how many *failed* an attempt, and the median CAPTCHA solve time. Each stage is a subset of the one before, so the numbers only go down, and the percentage is of *Served*.
+5. **Top lists** (tabs: IPs, devices, User-Agents, paths, countries, ASNs): requests, share of the 24 h total, an outcome mix bar, and a quick action (*Look up a visitor* and Block / Allow for an address or a device, Requests and Live traffic for the rest). Operators and administrators only; the Demo role sees only the tiles and the chart.
+6. **System** and a collapsed **More**: jobs, Redis and the protection switches, log storage, models and classifier label progress, GeoIP and feeds, file permissions; score histograms, status codes, reasons, coverage and control group.
 
 The heavy numbers come from the snapshot (the `dash` block, built by the analyzer every 15 minutes), so a card shows **Stale** when the snapshot is older than an hour. Alerts are still read live.
 
-The **Needs attention** box lists problems, **critical** (red) first, then **warning** (amber).
+The **Needs your attention** box lists problems, **critical** (red) first, then **warning** (amber).
 Whether an alert fires is decided from live checks (file reads and one cheap Redis command), not from numbers in the possibly stale snapshot. Job rows use the same
 colours plus green (ok) and grey (never ran).
 
@@ -341,14 +341,14 @@ colours plus green (ok) and grey (never ran).
 | Alert (short) | What to do |
 |---|---|
 | Guard data is reachable from the web | Move the folder outside the public web folder or fix the web-server rules; run the [exposure check](#26-installation-by-environment) |
-| Redis is unreachable (degraded mode) | Start Redis or fix `redis` settings in `guard/config.php`; meanwhile nothing is rate-limited |
-| Most requests logged in degraded mode | Same as above: Redis down or refusing writes |
+| Redis is unreachable (fail-open mode) | Start Redis or fix `redis` settings in `guard/config.php`; meanwhile nothing is rate-limited |
+| Requests allowed in fail-open mode | Same as above: Redis down or refusing writes |
 | A required job failed, or is late | Open **Jobs**, read the first error line; most often `GV_PYTHON` or missing packages ([1.9](#19-troubleshooting-by-symptom)) |
 | Panel jobs stuck in the queue | The `worker` cron job is missing or stuck: add or fix it |
 | Free disk space is below the log floor | The guard has **stopped writing logs**. Free disk space; check log rotation |
 | A GeoIP database is missing or damaged while a country rule is enabled | Upload and compile a database, or disable the rule |
 | An IP-list file is missing or corrupt, or its compile failed | **IP lists → Compile**; the guard treats the list as empty meanwhile |
-| An allow list lost an entry wider than /8 | Review the list on the Compile tab; a huge allow range would have switched the guard off for much of the internet |
+| An allowlist lost an entry wider than /8 | Review the list on the Compile tab; a huge allow range would have switched the guard off for much of the internet |
 | `guard/rules.json` is invalid | Open **Rules**; the guard ignores what it cannot read |
 | Required cron entries are missing | Add the lines shown on the **Cron setup** card, then **Jobs → Check again** |
 
@@ -360,9 +360,9 @@ rules cache is older than the rules file; the crontab could not be read.
 ### Reading the logs
 
 A log row keeps SHORT codes (`UA_SCRIPT`, `SH_RULE:12`, `IPL_BLOCK:3`, ...): they are written on every request, so they are never renamed. The panel shows the full
-name next to the code everywhere a reason appears (**Logs**, **Identity**, the dashboard lists): a badge such as *Rule matched: Block scrapers* with the code in small
-monospace beside it, the explanation as a tooltip, and a **monitor only** marker on every `SH_` code (the guard would have acted and did nothing). A rule or list id is
-resolved to its name and links to it. The Logs **Reason** filter offers the full names (the value stays the code), and the CSV export keeps the short columns and adds
+name next to the code everywhere a reason appears (**Requests**, **Look up a visitor**, the Overview lists): a badge such as *Rule matched: Block scrapers* with the code in small
+monospace beside it, the explanation as a tooltip, and a **monitor mode** marker on every `SH_` code (the guard would have acted and did nothing). A rule or list id is
+resolved to its name and links to it. The Requests **Reason** filter offers the full names (the value stays the code), and the CSV export keeps the short columns and adds
 a last column with the reasons spelled out. Every code, the other short fields (`act`, `tok`, `ovr`, `botv`, `sh`, `hold`, `cap`) and their values:
 [docs/14-REASON-CODES.md](docs/14-REASON-CODES.md).
 
@@ -391,16 +391,16 @@ your site to normal immediately.
 1. Ask the customer for their public IP address (a "what is my IP" website shows it) and roughly when it happened.
 2. Open **Identity**, paste the address and search. Read the latest rows: `act` is `403`, `429` or `challenge`, and `sh` must be `0` (a shadow row did not affect them). The **reasons** (`rs`) say why, for example `RULE:<id>`, `IPL_BLOCK:<id>` or a score reason.
 3. To let them through now: **Temporary blocks & allows → Allow**, paste the address (or the device id from Identity) and choose a **short time limit** such as 1 hour. It applies from their next request, whatever the enforcement switches say.
-4. **Exception:** if the reason is `IPL_BLOCK:<id>`, an Allow override does **not** help, because an enforced block list is decided first. Remove the address from that list, or put it in an **allow list**.
+4. **Exception:** if the reason is `IPL_BLOCK:<id>`, an Allow override does **not** help, because an enforced blocklist is decided first. Remove the address from that list, or put it in an **allowlist**.
 5. Fix the cause (disable or narrow the rule, or exempt the path) and remove the override.
 
 ### Block a bad bot by its User-Agent
 
-1. Find the User-Agent in **Logs** and press **Quick block**, or go to **Rules → New rule**.
+1. Find the User-Agent in **Requests** and press **New rule from this User-Agent**, or go to **Rules → New rule**.
 2. On the **Conditions** tab, set *User-Agent condition* (Match *include*, Type *contains* or *exact*) and the value. Avoid very short values: they also match real browsers.
 3. On the **Action** tab choose *Block (403)* and **Mode: Monitor**. Keep **Skip verified crawlers** ticked. Save.
 4. Open the rule and read **Preview impact**. Wait a few days and check the hits (they update with the snapshot job).
-5. Switch the **Mode** to *Enforce*. Tick the acknowledgement. A User-Agent is chosen by the client, so this stops lazy tools, not a program that pretends to be a browser.
+5. Switch the rule to **Active**. Tick the acknowledgement. A User-Agent is chosen by the client, so this stops lazy tools, not a program that pretends to be a browser.
 
 ### Show the image CAPTCHA to suspicious visitors and choose a level
 
@@ -418,12 +418,12 @@ Sample images from the docs (levels 1, 3 and 5):
 Machines have no browser cookie, so they would be challenged. Two routes:
 
 1. **By web address (best for gateways and webhooks).** In **Settings → Exemptions and honeypot**, add the address prefix (for example `/payment-callback/`) to **exempt paths**. *Risk:* an exempt path skips **everything**, including blocks; keep the list short, and end each entry with `/`.
-2. **By server address.** In **IP lists → New allow list**, add the partner's address (for example `192.0.2.10`), Monitor first, then Enforce. *Risk:* an allow list skips rules, scoring, limits and the challenge for those addresses. **Never allow-list a mobile operator's address range or a shared one** (everyone behind it would skip the guard).
+2. **By server address.** In **IP lists → New allowlist**, add the partner's address (for example `192.0.2.10`), Monitor first, then Enforce. *Risk:* an allowlist skips rules, scoring, limits and the challenge for those addresses. **Never allow-list a mobile operator's address range or a shared one** (everyone behind it would skip the guard).
 
 ### Never check or rate-limit your own shop staff
 
 Operators signed in to the OpenCart admin can be exempted on the storefront too. The admin then gives them a signed cookie
-(`_gvs`), and the guard lets that browser through like an allow list: no browser check, CAPTCHA or rate limit, and nothing is
+(`_gvs`), and the guard lets that browser through like an allowlist: no JS challenge, CAPTCHA or rate limit, and nothing is
 counted on the dashboard. This takes **one manual edit**. In `admin/controller/common/header.php`, at the start of `index()`, add:
 
 ```php
@@ -445,10 +445,10 @@ expires; rotate the secret if you suspect a leak.
 
 ### Block a list of addresses from a file
 
-1. **IP lists → New block list.** Give it a name, keep **Mode: Monitor**, and **paste or upload** a plain text file: one IPv4/IPv6 address or range (for example `198.51.100.0/24`) per line, `#` for comments. A **temporary entry**: add `# expires=2026-11-30` (valid through the end of that day, UTC) or `# expires=2026-11-30T14:30` (UTC, to the minute); the compile ignores an expired entry and removes its line, and the `worker` job (every minute) recompiles as soon as the earliest `expires=` time (stored as `next_expiry` in `lists/lists-status.json`) has passed, so an expired entry stops matching within about a minute; the nightly job is the safety net. A date that is not real refuses the line.
+1. **IP lists → New blocklist.** Give it a name, keep **Mode: Monitor**, and **paste or upload** a plain text file: one IPv4/IPv6 address or range (for example `198.51.100.0/24`) per line, `#` for comments. A **temporary entry**: add `# expires=2026-11-30` (valid through the end of that day, UTC) or `# expires=2026-11-30T14:30` (UTC, to the minute); the compile ignores an expired entry and removes its line, and the `worker` job (every minute) recompiles as soon as the earliest `expires=` time (stored as `next_expiry` in `lists/lists-status.json`) has passed, so an expired entry stops matching within about a minute; the nightly job is the safety net. A date that is not real refuses the line.
 2. Fix any lines the page reports (nothing is saved until you accept the valid ones). Entries covering private or your own addresses, or very wide ranges, are refused unless you tick "Keep entries the safety caps would drop" (and type the list's name to confirm).
 3. Compile (small lists compile when you save; big ones need the `worker` cron job). Use the **Lookup tester** and read the hits as `SH_IPL_BLOCK:<id>` in Logs.
-4. Switch the list to **Enforce**. Block lists go stale and addresses are reassigned: refresh them.
+4. Switch the list to **Enforce**. Blocklists go stale and addresses are reassigned: refresh them.
 5. Limits: 50 lists, 300,000 lines and 16 MiB per list text; copy bigger files into `lists/` over SFTP.
 
 ### Use country rules safely
@@ -463,7 +463,7 @@ expires; rotate the secret if you suspect a leak.
 
 There are two switches; both act from the very next request.
 
-- **Panel:** **Dashboard → Kill switch → Stop the guard** (asks for confirmation). Use *Start the guard* to turn it back on. It creates the file below.
+- **Panel:** **Overview → Pause all protection** (asks for confirmation). Use *Resume protection* to turn it back on. It creates the file below.
 - **File (works when the panel is broken).** Create an empty file named `guard.off` in the **top** install folder, next to `prepend.php` (not inside `guard/`):
 
 ```bash
@@ -525,8 +525,8 @@ or download a release ZIP. Nothing else.
 1. Open the panel, page **Update**. Check that **Install directory writable** says **Yes**. If it says **No**, the web server user cannot write the project: update over SFTP instead, or fix the ownership.
 2. Under **Upload a ZIP** choose the file and press **Upload and check**. Nothing is changed yet. A ZIP that is damaged, is not this project, contains unsafe paths or has a PHP syntax error is refused with the reason.
 3. Read the **review**: old version to new version, how many files are added, changed and removed, what changed (the changelog) and any warnings (a downgrade, the same version, a `.git` folder, a changed `requirements.txt` or cron script). Your configuration, rules, lists, logs and models are listed as **protected** and are never touched.
-4. Enter your panel password and press **Apply update**. The updater also sets the file modes itself (scripts 755, other files 644, nothing writable by group or others), so a server that had 666 modes is repaired by the update. The guard is switched off for a few seconds, the files are swapped, then the new code is checked in a fresh request. If the check fails the update rolls itself back. If the page after **Apply** is the web server's 403 instead of the result, open **Update** and press **Run the check now** (the same check, inside the panel); after more than 2 minutes the dashboard says the guard is OFF and shows the shell command `php <install-dir>/updates/verify.php <stamp>`. **Write down the recovery token** shown on the result page: it works once, for 24 hours.
-5. Look at the result page: it tells you whether a `pip_sync` job was queued (Python packages), whether the crontab needs a new line, and whether the **permission check** found anything (it lists the exact `chmod` commands). Cron lines should call the scripts through `bash` (`bash <install-dir>/scripts/analyzer-cron.sh worker`), which works even when a script has lost its execute bit. Open **Jobs** and **Dashboard** and make sure nothing turned red.
+4. Enter your panel password and press **Apply update**. The updater also sets the file modes itself (scripts 755, other files 644, nothing writable by group or others), so a server that had 666 modes is repaired by the update. The guard is switched off for a few seconds, the files are swapped, then the new code is checked in a fresh request. If the check fails the update rolls itself back. If the page after **Apply** is the web server's 403 instead of the result, open **Update** and press **Run the check now** (the same check, inside the panel); after more than 2 minutes the Overview says the guard is OFF and shows the shell command `php <install-dir>/updates/verify.php <stamp>`. **Write down the recovery token** shown on the result page: it works once, for 24 hours.
+5. Look at the result page: it tells you whether a `pip_sync` job was queued (Python packages), whether the crontab needs a new line, and whether the **permission check** found anything (it lists the exact `chmod` commands). Cron lines should call the scripts through `bash` (`bash <install-dir>/scripts/analyzer-cron.sh worker`), which works even when a script has lost its execute bit. Open **Health and jobs** and **Overview** and make sure nothing turned red.
 
 **Undo an update:** page **Update**, history, **Roll back**. If the panel itself no longer opens, use the recovery token at `<panel-address>/recover.php?token=<token>` or, with a shell, `php <install-dir>/updates/rollback.php`.
 
@@ -541,8 +541,8 @@ The first time you use this feature on an install that was set up by copying fil
 | Keep `verify`, `snapshot`, `worker`, `nightly` and log rotation running | Forget the cron jobs: without `verify` real crawlers never leave the shared budget |
 | Exempt machine-to-machine paths **before** enforcing the challenge | Leave payment callbacks, webhooks, feeds, cron URLs and uptime monitors un-exempted |
 | Exempt your admin area (staff make thousands of requests) | Put staff in the per-device hourly/daily budget |
-| Keep allow lists short and exact | **Allow-list a mobile operator's range or `100.64.0.0/10`** |
-| Keep the GeoIP database and block lists fresh | Trust a country as proof of identity |
+| Keep allowlists short and exact | **Allow-list a mobile operator's range or `100.64.0.0/10`** |
+| Keep the GeoIP database and blocklists fresh | Trust a country as proof of identity |
 | Give overrides a short time limit | Leave an Allow override forever |
 | Keep `holdout_pct` small (0–5) or 0 | Treat the holdout as a bypass |
 | Back up `guard/config.php` (it holds the secret; keep it `chmod 600`) | Commit the secret to version control |
@@ -553,9 +553,9 @@ The first time you use this feature on an install that was set up by copying fil
 | Symptom | Likely cause | What to do |
 |---|---|---|
 | **Customers keep seeing the check page** | Cookies or JavaScript are blocked in their browser; their network changes address while the page loads (the check is tied to the address, `challenge.bind_ip`); a shared address used up the per-address token limit `limits.mint` | Ask them to enable cookies; in **Logs** look for `nonce_bad`, `pow_bad` and `mint_limited`; raise `limits.mint` before lowering it; on networks that rotate addresses ask a developer about `challenge.bind_ip`; if the challenge success rate falls below ~95 %, switch the challenge back to monitor while you investigate |
-| **Google stopped crawling** | The `verify` job is not running; a block or country rule without *Skip verified crawlers*; a block list that contains crawler addresses (it is checked before the crawler pass) | Check **Jobs** for `verify`; in **Logs** search the User-Agent `Googlebot` and read `act` and the reasons; fix the rule or list; use the kill switch if urgent |
-| **Dashboard says jobs never ran** | No cron entries; wrong path; wrong `GV_PYTHON`; cron runs as another user | Open **Jobs** (the crontab check) or run `bash <install-dir>/scripts/cron-check.sh` over SSH; add the lines the **Cron setup** card shows |
-| **Dashboard numbers look frozen** | The `snapshot` cron job stopped | Check **Jobs → snapshot**; the snapshot is rewritten every 15 minutes |
+| **Google stopped crawling** | The `verify` job is not running; a block or country rule without *Skip verified crawlers*; a blocklist that contains crawler addresses (it is checked before the crawler pass) | Check **Jobs** for `verify`; in **Logs** search the User-Agent `Googlebot` and read `act` and the reasons; fix the rule or list; use the kill switch if urgent |
+| **The Overview says jobs never ran** | No cron entries; wrong path; wrong `GV_PYTHON`; cron runs as another user | Open **Jobs** (the crontab check) or run `bash <install-dir>/scripts/cron-check.sh` over SSH; add the lines the **Cron setup** card shows |
+| **Overview numbers look frozen** | The `snapshot` cron job stopped | Check **Jobs → snapshot**; the snapshot is rewritten every 15 minutes |
 | **Panel not reachable** | No login created yet (bare 404); wrong web path; `.htaccess` not honoured; your address is not in `ip_allowlist`; five wrong passwords lock the login for 15 minutes | [docs/13-PANEL-WEB-ACCESS.md, section 7](docs/13-PANEL-WEB-ACCESS.md#7-troubleshooting); a browser you already signed in from is not locked out by someone else guessing your username; clear a lock-out now with another administrator (*Users* → *Clear a login lockout*) or `php <install-dir>/panel/setpass.php --unlock-user NAME` (`--unlock-ip ADDRESS`, `--unlock-all`) |
 | **Nothing appears in the log** | `auto_prepend_file` path wrong or not reloaded yet (`.user.ini` takes up to ~5 minutes); the page came from a cache without running PHP; `logs/` not writable; disk below the floor | [docs/11-TESTING-PIPELINE.md](docs/11-TESTING-PIPELINE.md); read `logs/guard-errors.log` |
 | **CAPTCHA image missing, visitors get the check page instead** | PHP GD (with FreeType) not installed in the **web server's** PHP | Install `gd`; the dashboard shows a warning while a CAPTCHA is configured |
@@ -584,8 +584,8 @@ The first time you use this feature on an install that was set up by copying fil
 | **Shadow** | A log row marked `sh = 1`: what *would* have happened. |
 | **Holdout** | A tiny, fixed slice of visitors (0–5 %) that is measured but never blocked, to estimate what the guard misses. |
 | **Rule** | One "if conditions match, then action" entry, with its own mode and priority. |
-| **Allow list** | Addresses that skip the guard. Powerful and risky. |
-| **Block list** | Addresses that get "403 Forbidden". |
+| **Allowlist** | Addresses that skip the guard. Powerful and risky. |
+| **Blocklist** | Addresses that get "403 Forbidden". |
 | **Override** | A single-address or single-device Allow/Deny with a time limit, stored in Redis. |
 | **GeoIP** | A database that guesses the country of an address. |
 | **ASN** | The number of the network (an ISP or hosting company) that owns an address. |
@@ -616,7 +616,7 @@ flowchart TB
         GR --> CP["captcha.php<br/>image CAPTCHA, headless signals"]
         GR --> RU["rules.php<br/>access rules"]
         GR --> GE["geo.php<br/>country and ASN lookup"]
-        GR --> IL["iplist.php<br/>allow and block lists"]
+        GR --> IL["iplist.php<br/>allow and blocklists"]
         GR --> RC["redis.php<br/>raw-socket RESP client"]
         GR --> LG["log.php and outcome.php"]
     end
@@ -673,7 +673,7 @@ network round trips, "files" counts file reads that are not OPcache hits.
 |---|---|---|---|
 | 0 | **`prepend.php`**: CLI skip; PHP < 8.0 gate; **kill switch** `guard.off` (top directory) | 1 `is_file` | app runs, nothing logged |
 | 1 | **Config + facts**: `gv_cfg_load()` (defaults → `config.php` → `config.local.json`; placeholder secret forces every `enforce.*` off), `gv_facts()`, log policy | config include + 1 overlay JSON read, 0 Redis | — |
-| 1b | **Enforced IP block list** (`lists/block.bin`): applies only with a real secret, not exempt, and no enforced allow-list hit | 2 `open()`s, a binary search, 0 Redis | `403` (act `403`) |
+| 1b | **Enforced IP blocklist** (`lists/block.bin`): applies only with a real secret, not exempt, and no enforced allow-list hit | 2 `open()`s, a binary search, 0 Redis | `403` (act `403`) |
 | 2 | **Handshake intercept** (`POST` with `X-GV`): 6-part nonce → CAPTCHA handshake; else HMAC, binding, age, proof of work, then one pipeline (nonce claim `SET NX`, `allow:<ip>`, counters, escalation flag) | 1 Redis round trip | `204` token issued, `202` reload into CAPTCHA, `403` (`nonce_bad`, `nonce_replay`, `pow_bad`), `429` (`mint_limited`) or, in monitor, the app |
 | 2b | **Operator test switch** (`challenge.test_key`, needs a real secret): `?gv_test=KEY` sets a signed 10-minute cookie; the cookie shows the real check page to that browser | 0 Redis | `302`, or the check page |
 | 3 | **Exemptions**: `exempt_paths` prefixes, `exempt_params` on `exempt_params_paths` only | pure | app (act `exempt`) |
@@ -693,9 +693,9 @@ network round trips, "files" counts file reads that are not OPcache hits.
 
 **Precedence rules that follow from the order**
 
-1. Kill switch beats everything; exempt paths beat every enforcement (an exempt request skips even an operator deny and a block list).
-2. An **enforced IP allow list beats an enforced block list** (the block check at 1b is skipped), a Redis **allow override**, a rule and the challenge. An enforced allow list also makes a Redis *deny* override useless.
-3. A Redis **allow override does not beat an enforced block list** (1b runs before Redis is read) but does beat rules, scoring and counters.
+1. Kill switch beats everything; exempt paths beat every enforcement (an exempt request skips even an operator deny and a blocklist).
+2. An **enforced IP allowlist beats an enforced blocklist** (the block check at 1b is skipped), a Redis **allow override**, a rule and the challenge. An enforced allowlist also makes a Redis *deny* override useless.
+3. A Redis **allow override does not beat an enforced blocklist** (1b runs before Redis is read) but does beat rules, scoring and counters.
 4. Rule actions are operator actions: their own `mode` decides, **not** `enforce.*`, and the holdout never suppresses them. A `challenge` rule applies only to a request without a valid token; a `captcha` rule also only to HTML navigations without a level-`c` token.
 5. The holdout (`holdout_pct`, ≤ 5) suppresses the score block and the plain challenge, **never** a `429`, an operator deny or a rule.
 6. `captcha.escalate_score`, a 202 handshake and a CAPTCHA served while Redis is down are separate paths documented in [docs/02-ARCHITECTURE.md](docs/02-ARCHITECTURE.md#image-captcha-and-the-headless-signals).
@@ -875,7 +875,7 @@ non-PHP application** (Node, Python, Ruby, static hosting): it only sees request
   segment, an empty segment or an encoded slash/dot never matches. `exempt_params` entries count
   only on `exempt_params_paths` (default `/` and `/index.php`).
 - **POST** is never challenged unless `challenge.gate_post` is on; until then a token-less POST is logged as a shadow challenge, which lists the endpoints you would have to exempt.
-- **Server-to-server calls without cookies** (and HEAD checks) need an exemption or an allow list.
+- **Server-to-server calls without cookies** (and HEAD checks) need an exemption or an allowlist.
 - **CDN / reverse proxy:** set `cdn_ranges` (**IPv4 CIDRs of the proxy**; `X-Forwarded-For` is trusted only when `REMOTE_ADDR` is inside one, and then only its **last** entry). Without it every visitor looks like the proxy and shares its counters. A page served from a public cache never reaches PHP; guard responses carry `Cache-Control: no-store` and `X-LiteSpeed-Cache-Control: no-cache`. `X-Forwarded-Proto: https` is also honoured, to decide the cookie `Secure` flag.
 
 Examples (the first two are in [docs/04-CMS-INTEGRATION.md](docs/04-CMS-INTEGRATION.md); Laravel and plain PHP follow the generic rules of the same document and are **untested**):
@@ -914,7 +914,7 @@ Before this change `nightly` started in the same second as the worker lost the r
 |---|---|---|---|---|
 | `verify` | `analyzer-cron.sh verify` | `*/10 * * * *` | yes | Real crawlers stay in the shared `limits.bot_unverified` budget; fake ones are not refuted. |
 | `worker` | `analyzer-cron.sh worker` | `* * * * *` | yes (panel) | Panel-started jobs (compile GeoIP, train, promote, replay) and large IP-list compiles queue for ever. The Request log search index is not kept up to date (the worker starts its job, `logindex`, in the background each minute; the page then searches one day at a time). |
-| `snapshot` | `analyzer-cron.sh snapshot` | `*/15 * * * *` | yes (panel) | Dashboard numbers freeze. |
+| `snapshot` | `analyzer-cron.sh snapshot` | `*/15 * * * *` | yes (panel) | Overview numbers freeze. |
 | `nightly` | `analyzer-cron.sh nightly` | `17 4 * * *` | yes | Reputation and anomaly levels expire and stop refreshing. |
 | `logrotate` | `guard-logrotate.sh` | `10 3 * * *` | yes | Logs are never compressed or deleted; disk fills; logging stops at the floor. |
 | `train`, `train-clf` | `analyzer-cron.sh train` / `train-clf` | `41 5 * * 0` / `11 6 * * 0` | recommended | No new **candidate** model (cron never promotes). |
@@ -1043,9 +1043,9 @@ rename under a lock; the state of the last run is stored in the same record). Li
 - **Sync.** Each feed owns exactly one destination and **Update** replaces its entries with the fetched set, showing added / removed / unchanged. A failure
   (network, HTTP, parse, zero entries) keeps the last good entries, records the error, and raises a dashboard warning after 2 failures in a row. A fetch that
   removes **more than 50 %** of the current entries is **held** (`lists/.feedhold-<id>.txt`) until an admin applies or discards it. Manual lists are never touched.
-- **Destination "allow list".** The feed owns the IP list `feed-<id>` (type allow, named "Feed: <name>", logged as `IPL_ALLOW:feed-<id>`); it cannot be edited or
+- **Destination "allowlist".** The feed owns the IP list `feed-<id>` (type allow, named "Feed: <name>", logged as `IPL_ALLOW:feed-<id>`); it cannot be edited or
   deleted from the lists table. The compile caps of the IP lists apply: an allow entry wider than /16 is **held by the cap** (shown with samples) until an admin
-  accepts it for this feed (the list's `force` flag, audit-logged). Start in monitor mode like any allow list.
+  accepts it for this feed (the list's `force` flag, audit-logged). Start in monitor mode like any allowlist.
 - **Destination "crawler ranges"** (`bot`, 2026.12.10). A crawler operator's published list (OpenAI, Perplexity, Anthropic: the
   presets). The ranges go only to `lists/botrange-<hash of the URL>.txt`, rewritten on every good download; the guard verifies the known bots whose
   `bot_ranges` entry is that URL against it and allows nothing else by it. Wider than /16 is held by the cap, at most 2000 ranges, one list per URL.
@@ -1217,7 +1217,7 @@ overrides); `test-all.sh` ends by checking that `git status --porcelain` and the
 | `node scripts/browser-test.js chromium` (or `firefox`) | Node, Playwright, browsers | Real-browser challenge over http/https |
 | `bash scripts/panel-layout-test.sh` | Node, Playwright, Chromium | Panel layout at 1600 and 390 px, then `scripts/panel-ux-test.js` (the phone menu at 390 and 360 px, tap targets, flags, exclusions, the Logs pager, the IP list editor) |
 | `php scripts/logpage-selftest.php` | PHP | The Logs pager on a multi-megabyte day and a `.gz` day: Older / Newer chains with no gap or repeat, jump, First / Last, page sizes, filters, exclusions |
-| `php scripts/export-selftest.php` | PHP | System -> Export on a test install with planted secrets: valid JSON with every top-level key, no secret value whole or in part, masked file without the install's addresses or device ids (unmasked file with them), masking by field (a User-Agent such as Chrome/130.0.0.1 unchanged, the visitor's address and an address in a rule note masked), the 7-day window, the Change history line, admin-only route |
+| `php scripts/export-selftest.php` | PHP | System -> Export on a test install with planted secrets: valid JSON with every top-level key, no secret value whole or in part, masked file without the install's addresses or device ids (unmasked file with them), masking by field (a User-Agent such as Chrome/130.0.0.1 unchanged, the visitor's address and an address in a rule note masked), the 7-day window, the audit log line, admin-only route |
 | `bash scripts/panel-smoke.sh` (its own sample install) or `… <url> <panel> <user> <password>` (a served throw-away install, no browser part) | `curl`, `redis-server` (and Node + Playwright for the layout part) | Login, settings, overrides, kill switch, **every page per role (admin, operator, demo)**, session end on disable; throw-away install only |
 | `bash scripts/update-web-e2e.sh <url> <panel> <install-dir> <password>` | `curl`, Python 3, PHP; a **real** web server | The update flow through the real `.htaccess` rules (`recover.php` reachable, in-panel check, automatic rollback, shell check); run by the CI `webservers` job on Apache and OpenLiteSpeed |
 | `bash scripts/update-e2e.sh` | PHP, Python 3, `curl` | The in-panel updater over HTTP: upload, review, apply, health check, token, rollback, automatic rollback |
@@ -1259,7 +1259,7 @@ Full list: [docs/06-KNOWN-LIMITS.md](docs/06-KNOWN-LIMITS.md).
 - Redis must be its own instance or database on `noeviction`, with an IP literal or socket as host.
 - Degraded mode switches off limits, overrides, verdicts and nonce single-use (§2.3).
 - GeoIP and ASN are guesses; unknown matches nothing; the database is only as fresh as its last compile.
-- An allow list is a hole by design; shared (CGNAT, mobile) addresses make allow and block entries blunt.
+- An allowlist is a hole by design; shared (CGNAT, mobile) addresses make allow and block entries blunt.
 - An image CAPTCHA raises a cost and excludes some people (no audio alternative); the headless signals are heuristics.
 - The three analyzer `signals.*` ship off and are not recommended for enforcement.
 - Pages served from a public cache, and static files served by the web server, never reach PHP.

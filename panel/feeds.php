@@ -475,7 +475,7 @@ function gp_feed_sync_list(array $f, $actor, $ip, $compile = true) {
 		if (!$found) {
 			if (count($lists) >= GP_IPL_MAX_LISTS) { return 'ipl_too_many'; }
 			$lists[] = array('id' => $lid, 'idx' => $next, 'name' => 'Auto-updated: ' . $f['name'], 'type' => 'allow', 'enabled' => $f['enabled'], 'mode' => $f['mode'],
-				'force' => $f['force'], 'note' => 'Managed by the auto-updated list "' . $f['id'] . '": its entries are replaced on every update (Automatic feeds).',
+				'force' => $f['force'], 'note' => 'Managed by the feed "' . $f['id'] . '": its entries are replaced on every update (IP lists, Feeds).',
 				'created_by' => (string)$actor, 'created_at' => time(), 'updated_at' => time());
 			$next++;
 		}

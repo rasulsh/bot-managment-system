@@ -375,7 +375,7 @@ function gp_asn_kinds_seed() {
 }
 
 function gp_asn_kinds_seed_text() {
-	$t = "# Network kinds for the dashboard's \"Where requests come from\" card.\n# One network per line: AS number,kind,short name. Kinds: mobile, home, datacentre.\n";
+	$t = "# Network kinds for the Overview page's \"Top networks\" card.\n# One network per line: AS number,kind,short name. Kinds: mobile, home, datacentre.\n";
 	foreach (gp_asn_kinds_seed() as $asn => $d) { $t .= $asn . ',' . $d[0] . ',' . $d[1] . "\n"; }
 	return $t;
 }

@@ -248,7 +248,7 @@ connection, and then skips Redis for `breaker_ttl` (5 s).
   without `geo/asn.bin`, it is a link preview: the site-wide `limits.preview` budget of its
   name, then like any other client, never `BOT_FAKE`. So the preview budget is shared by
   every phone that prefetches a link and is used up quickly on a busy day; past it those
-  requests get the browser check like any visitor without a token, as before 2026.12.07.
+  requests get the JS challenge like any visitor without a token, as before 2026.12.07.
   A scraper that borrows the User-Agent shares the same budget, as for any preview name.
 - OpenAI, Perplexity and Anthropic crawlers (`bot_ranges`, 2026.12.10) are verified in the
   request path by the IP range list their operator publishes, downloaded by an auto-updated
@@ -278,7 +278,7 @@ to enforce:
   humans all solved the check, which is what the behaviour-only comparison on the
   Models page is for. Since 2026.12.19 the gates also need the time-forward check
   on at least 20 bot and 200 human later identities, recall of at least 0.30 and a
-  what-if test that makes no labelled human stricter and catches something the
+  simulation that makes no labelled human stricter and catches something the
   current protection misses; they still judge against the labels, and a human the
   labels call a bot is not seen by them. `guard/config.php` edited by hand can still switch
   `signals.clf` on; nightly then writes no verdicts from a non-eligible model.

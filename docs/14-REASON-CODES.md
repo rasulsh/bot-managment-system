@@ -10,7 +10,7 @@ names; its value is still the code.
 
 ## Monitor only: the `SH_` prefix
 
-A code that starts with `SH_` (for example `SH_RULE:<id>`, `SH_IPL_BLOCK:<id>`, `SH_403`) is the monitor-only (shadow) form: the guard would have acted, and did nothing. The panel draws a "test mode" marker on the badge.
+A code that starts with `SH_` (for example `SH_RULE:<id>`, `SH_IPL_BLOCK:<id>`, `SH_403`) is the monitor-only (shadow) form: the guard would have acted, and did nothing. The panel draws a "monitor mode" marker on the badge.
 
 ## Codes with an id
 
@@ -20,36 +20,36 @@ A code that starts with `SH_` (for example `SH_RULE:<id>`, `SH_IPL_BLOCK:<id>`, 
 
 | Code | Full name | Category | What it means |
 |---|---|---|---|
-| `SH_403` | Block (403) | Rule | A higher-priority rule would have blocked this request; a lower one that is active decided what was served. |
-| `SH_429` | Rate limit (429) | Rule | A higher-priority rule would have answered 429; a lower one that is active decided what was served. |
-| `RULE:<id>` | Rule matched | Rule | An access rule (Rules page) matched the request. Its action applies; for a test mode rule nothing is done. |
-| `SH_challenge` | Browser check | Rule | A higher-priority rule would have sent this request to a browser check; a lower one that is active decided what was served. |
-| `IPL_ALLOW:<id>` | On an allow list | IP list | The address is in an IP allow list (IP lists page). It skips the checks the list exempts. |
-| `IPL_BLOCK:<id>` | On a block list | IP list | The address is in an IP block list (IP lists page). An active list refuses the request. |
-| `BOT_ASN_UNKNOWN` | Crawler network not checkable | Bot verification | The User-Agent claims a crawler that is verified by its network (bot_asns, e.g. Meta's), but the ASN database is missing or does not know the address. No crawler pass; the request is handled like any other client. Install the ASN database (GeoIP page). |
-| `BOT_FAKE` | Crawler claim refuted | Bot verification | The User-Agent claims to be a known crawler but reverse DNS refuted it (for a crawler verified by its network, such as Meta's, the address is in another AS). The pass is revoked and the client is scored like any other (+35). A name that is also a link-preview service (preview_bots, e.g. facebookexternalhit) is not refuted by its network check: from another network the request is handled as a link preview instead. |
-| `BOT_RANGES_MISSING` | Crawler range list not available | Bot verification | The User-Agent claims a crawler that is verified by its operator's published IP ranges (bot_ranges: OpenAI, Perplexity, Anthropic), but that list was never downloaded nor pasted, or is unreadable. No crawler pass; the request is handled like any other client. See the Health warnings and Automatic feeds on the IP lists page. |
-| `BOT_UNVERIFIED` | Unverified crawler over its budget | Bot verification | A crawler claim that is not verified used up its shared budget; the request is handled like any other client. |
+| `SH_403` | Block (403) | Rule | A higher-priority rule would have blocked this request; a lower one that is active determined what was served. |
+| `SH_429` | Rate limit (429) | Rule | A higher-priority rule would have answered 429; a lower one that is active determined what was served. |
+| `RULE:<id>` | Rule matched | Rule | An access rule (Rules page) matched the request. Its action applies; for a monitored rule nothing is done. |
+| `SH_challenge` | JS challenge | Rule | A higher-priority rule would have sent this request a JS challenge; a lower one that is active determined what was served. |
+| `IPL_ALLOW:<id>` | On an allowlist | IP list | The IP address is on an IP allowlist (IP lists page). It skips the checks the list exempts. |
+| `IPL_BLOCK:<id>` | On a blocklist | IP list | The IP address is on an IP blocklist (IP lists page). An active list blocks the request. |
+| `BOT_ASN_UNKNOWN` | Bot network not checkable | Bot verification | The User-Agent claims a bot that is verified by its network (bot_asns, e.g. Meta's), but the ASN database is missing or does not know the IP address. It does not pass as a verified bot; the request is handled like any other client. Install the ASN database (GeoIP page). |
+| `BOT_FAKE` | Fake bot | Bot verification | The User-Agent claims to be a known bot but reverse DNS proved it is not (for a bot verified by its network, such as Meta's, the IP address is in another AS). The pass is revoked and the client is scored like any other (+35). A name that is also a link-preview service (preview_bots, e.g. facebookexternalhit) is not marked fake by its network check: from another network the request is handled as a link preview instead. |
+| `BOT_RANGES_MISSING` | Bot IP range list not available | Bot verification | The User-Agent claims a bot that is verified by its operator's published IP ranges (bot_ranges: OpenAI, Perplexity, Anthropic), but that list was never downloaded nor pasted, or is unreadable. It does not pass as a verified bot; the request is handled like any other client. See the health warnings and Feeds on the IP lists page. |
+| `BOT_UNVERIFIED` | Unverified bot over its limit | Bot verification | A bot claim that is not verified used up its shared limit; the request is handled like any other client. |
 | `DEV_DAY` | Device over its daily limit | Rate limit | This device sent more requests in the day than limits.device_day allows. |
 | `DEV_HOUR` | Device over its hourly limit | Rate limit | This device sent more requests in the hour than limits.device_hour allows. |
-| `CANARY` | Outside the browser-check share | Browser check | The guard would have sent this visitor to a browser check, but it is outside the browser-check share (challenge.pct), so the request was let through and only logged. |
+| `CANARY` | Outside the challenge share | JS challenge | The guard would have given this visitor a JS challenge, but the visitor is outside the challenge share (challenge.pct), so the request was allowed and only logged. |
 | `CAPT_BUDGET` | CAPTCHA budget exceeded | CAPTCHA | The client is over its per-IP CAPTCHA budget; it gets a 429 instead of another CAPTCHA. |
 | `CAPT_ESC` | Escalated to CAPTCHA | CAPTCHA | The proof of work looked headless (score at or above captcha.escalate_score), so the client gets a CAPTCHA instead of a token. |
-| `CAPT_SCORE` | CAPTCHA for a high score | CAPTCHA | The effective score reached captcha.score on a page load that would have been let through or sent to the browser check, so the client gets a CAPTCHA instead. |
-| `CHAL_IGNORED` | Browser check ignored | CAPTCHA | This address + User-Agent was sent more than challenge.ignored_max page views without a token within challenge.ignored_window and solved no browser check, so it gets a CAPTCHA. |
+| `CAPT_SCORE` | CAPTCHA for a high score | CAPTCHA | The effective risk score reached captcha.score on a page load that would have been allowed or given the JS challenge, so the client gets a CAPTCHA instead. |
+| `CHAL_IGNORED` | JS challenge ignored | CAPTCHA | This IP address + User-Agent was sent more than challenge.ignored_max page views without a token within challenge.ignored_window and passed no JS challenge, so it gets a CAPTCHA. |
 | `FEW_HDR` | Very few headers | Score signal | Fewer than five request headers; real browsers send more (+15). |
-| `HP_HIST` | Touched the honeypot before | Score signal | This client requested the hidden honeypot link earlier (+40). |
+| `HP_HIST` | Touched the honeypot before | Score signal | This client requested the honeypot link earlier (+40). |
 | `NO_AL` | No Accept-Language on a page | Score signal | A page request without an Accept-Language header; browsers always send one (+15). |
 | `NO_SF` | No Sec-Fetch headers | Score signal | A modern browser User-Agent without Sec-Fetch-* headers (+20). |
 | `UA_EMPTY` | No User-Agent | Score signal | The request has an empty User-Agent header (+40). |
 | `UA_SCRIPT` | Script or library User-Agent | Score signal | The User-Agent names a scripting client such as curl, python-requests, Go or Scrapy (+30). |
-| `CAPT_DEGRADED` | CAPTCHA served without Redis | Quick pass (database busy) | Redis is down, so attempts cannot be counted; the CAPTCHA carries a heavier proof of work per answer. |
-| `RULE_SKIP_DEGRADED` | Rule skipped, no verdict (Redis down) | Quick pass (database busy) | Redis could not be read, so the crawler verdict was unknown; a known crawler kept its pass and a rule that skips verified crawlers did not apply. |
-| `OVR_CAPTCHA` | Temporary CAPTCHA (temporary decision) | Temporary decision | An operator set a temporary CAPTCHA on this address or device: it is shown the image test until it holds a CAPTCHA-level token. |
-| `OVR_CHALLENGE` | Temporary browser check (temporary decision) | Temporary decision | An operator set a temporary browser check on this address or device: it is shown the check page until it holds a valid token. |
-| `OVR_DENY` | Temporary block (temporary decision) | Temporary decision | An operator set a temporary block on this address or device: the request is refused with a 403, whatever the protection switches say. |
-| `STAFF` | Shop staff (staff bypass) | Other | The request carried a valid staff cookie (_gvs), set by the shop admin for a signed-in operator: it was let through like an allow list, with no score, browser check, CAPTCHA or rate limit, and it is never counted on the dashboard. On a never-check path (act exempt) it only marks the row as an operator's, so the analyzer never takes a staff order for a customer's purchase. |
-| `TEST` | Test cookie | Other | The request carried the operator test cookie (Settings, test mode); it is sent to a browser check on purpose. |
+| `CAPT_DEGRADED` | CAPTCHA served without Redis | Fail-open (Redis unavailable) | Redis is down, so attempts cannot be counted; the CAPTCHA carries a heavier proof of work per answer. |
+| `RULE_SKIP_DEGRADED` | Rule skipped, no verdict (Redis down) | Fail-open (Redis unavailable) | Redis could not be read, so the bot verification verdict was unknown; a known bot kept its pass and a rule that skips verified bots did not apply. |
+| `OVR_CAPTCHA` | Temporary CAPTCHA (temporary override) | Temporary override | An operator set a temporary CAPTCHA on this IP address or device: it is shown the image test until it holds a CAPTCHA-level token. |
+| `OVR_CHALLENGE` | Temporary JS challenge (temporary override) | Temporary override | An operator set a temporary JS challenge on this IP address or device: it is shown the challenge page until it holds a valid token. |
+| `OVR_DENY` | Temporary block (temporary override) | Temporary override | An operator set a temporary block on this IP address or device: the request is blocked with a 403, whatever the protection settings say. |
+| `STAFF` | Store staff (staff bypass) | Other | The request carried a valid staff cookie (_gvs), set by the store admin for a signed-in operator: it was allowed like an allowlist entry, with no score, JS challenge, CAPTCHA or rate limit, and it is never counted on the Overview page. On a bypass path (act exempt) it only marks the row as an operator's, so the analyzer never takes a staff order for a customer's purchase. |
+| `TEST` | Test cookie | Other | The request carried the operator test cookie (set by opening the site with ?gv_test=KEY); it gets a JS challenge on purpose. |
 
 `SH_CAPT_ESC` is the monitor-only form of `CAPT_ESC` (the proof of work looked headless, but CAPTCHA escalation is not enforced).
 `SH_CHAL_IGNORED` is the monitor-only form of `CHAL_IGNORED` (too many unsolved browser checks, but the visitor is outside the browser-check share, the browser check is in test mode, or no CAPTCHA can be drawn).
@@ -62,23 +62,23 @@ A code that starts with `SH_` (for example `SH_RULE:<id>`, `SH_IPL_BLOCK:<id>`, 
 * Bot verification
 * Rate limit
 * Token
-* Browser check
+* JS challenge
 * CAPTCHA
 * Score signal
-* Quick pass (database busy)
-* Temporary decision
+* Fail-open (Redis unavailable)
+* Temporary override
 * Other
 
 ## Other short fields of a log row
 
 | Field | Full name | Values |
 |---|---|---|
-| `act` | Action taken | `allow` Allowed; `challenge` Browser-checked; `403` Blocked (403); `429` Rate limited (429); `exempt` Never-check path; `allow_bot` Verified crawler passed; `allow_preview` Link preview passed; `allow_override` Allowed by temporary decision; `404_hp` Honeypot hit (404); `token_issued` Token issued; `nonce_bad` Bad browser check nonce; `nonce_replay` Browser check nonce reused; `pow_bad` Bad proof of work; `mint_limited` Token minting limited |
-| `tok` | Token state | `v` valid token; `o` silent visitor ID (device id only); `m` no token; `b` bad token |
-| `ovr` | Operator temporary decision | `(empty)` none; `allow` allow temporary decision; `deny` deny temporary decision; `challenge` temporary browser check; `captcha` temporary CAPTCHA |
-| `botv` | Crawler verification | `(empty)` not checked; `ok` verified crawler; `bad` claim refuted |
-| `sh` | Test mode | `0` active; `1` test mode |
+| `act` | Action taken | `allow` Allowed; `challenge` Challenged; `403` Blocked (403); `429` Rate limited (429); `exempt` Bypass path; `allow_bot` Verified bot passed; `allow_preview` Link preview passed; `allow_override` Allowed by temporary override; `404_hp` Honeypot hit (404); `token_issued` Token issued; `nonce_bad` Bad JS challenge nonce; `nonce_replay` JS challenge nonce reused; `pow_bad` Bad proof of work; `mint_limited` Token minting limited |
+| `tok` | Token state | `v` valid token; `o` passive device ID (no challenge passed); `m` no token; `b` bad token |
+| `ovr` | Temporary override | `(empty)` none; `allow` temporary Allow override; `deny` temporary Block override; `challenge` temporary JS challenge; `captcha` temporary CAPTCHA |
+| `botv` | Bot verification | `(empty)` not checked; `ok` verified bot; `bad` fake bot |
+| `sh` | Monitor mode | `0` active; `1` monitor mode |
 | `hold` | Measurement control group | `0` normal; `1` control group |
 | `cap` | CAPTCHA step | `show` shown; `ok` solved; `wrong` wrong answer; `fail` failed; `exp` expired; `inv` invalid; `esc` escalated from proof of work |
 | `tl` | Token level | `c` CAPTCHA level |
-| `wa` | Would be stopped | `yes` would be stopped (a rule, list, rate limit or score block); `no_token` only the check page (no token yet) |
+| `wa` | Would be blocked or challenged | `yes` would be blocked or challenged (a rule, list, rate limit or score blocking); `no_token` only the challenge page (no token yet) |

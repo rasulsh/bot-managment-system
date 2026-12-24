@@ -2,6 +2,14 @@
 
 What changed in each release and what to do about it. Newest first.
 
+## Standard terms and the protection status (2026.12.28)
+
+* **Labels only, plus the status:** the panel uses the terms common in WAF and monitoring tools; the glossary is in
+  [docs/09](09-ADMIN-PANEL.md#panel-glossary-and-the-menu-20261228). The switch "Block" is now **Score blocking**.
+* **The status may change:** an install with the JS challenge at 100 %, rate limiting and an enforced score CAPTCHA now reads
+  "Protection is active" with score blocking off. No setting is changed by the update.
+* **Upgrade:** Update page, upload the ZIP, *Upload and check*, *Apply update*. No shell step.
+
 ## The redesign: what to do when coming from 2026.12.21 (2026.12.25)
 
 Covers 2026.12.22 to 2026.12.25. The guard and the analyzer are unchanged.
@@ -356,7 +364,7 @@ Covers 2026.12.22 to 2026.12.25. The guard and the analyzer are unchanged.
 
 ## Plain words, a grouped menu and design tokens (2026.11.45)
 
-* **What changed:** labels only. The menu has five groups (Overview, Traffic, Protection, Learning, System) and every page, button and setting uses plain words (Test mode, Active, Browser check, Pause all protection, Temporary decisions, What-if test, Change history ...). The full old -> new table is in [docs/09](09-ADMIN-PANEL.md#panel-words-and-the-menu-20261145). New page **Your labels** (`?r=labels`). New colours (design tokens), Test mode pills are amber and Active pills green.
+* **What changed:** labels only. The menu has five groups (Overview, Traffic, Protection, Learning, System) and every page, button and setting uses plain words (Test mode, Active, Browser check, Pause all protection, Temporary decisions, What-if test, Change history ...). The full old -> new table is in [docs/09](09-ADMIN-PANEL.md#panel-glossary-and-the-menu-20261228). New page **Your labels** (`?r=labels`). New colours (design tokens), Test mode pills are amber and Active pills green.
 * **Unchanged:** config keys and setting names, routes (`?r=...`; bookmarks keep working), log fields, reason codes, CLI commands, cron job names, API / JSON answers. No guard code on the request path changed, no data or Redis change.
 * **One renamed value:** the allow list an auto-updated list (feed) manages is now named `Auto-updated: <name>` instead of `Feed: <name>`; its id (`feed-<id>`, `IPL_ALLOW:feed-<id>` in the log) is unchanged. The name is rewritten at the list's next update.
 * **Upgrade:** just update (the ZIP installs with the 2026.11.44 updater; no new folder or file type). Press Ctrl+Shift+R once only if a proxy in front ignores `Cache-Control: no-store`.

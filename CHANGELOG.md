@@ -4,6 +4,28 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.28
+
+**Standard security terms, an honest protection status, stacked model cards.** Panel only: nothing under `guard/` or `analyzer/` changed.
+No setting, route, config key, log field, reason code or stored data changed, and no page a site visitor sees changed.
+
+- **One term for one idea**, the terms common in WAF and monitoring tools: Allowed, Challenged, Blocked (rate-limited requests are Blocked,
+  with the reason "Rate limit"), Verified bot, JS challenge, Active / Monitor / Off, Bypass list, Allowlist / Blocklist, Risk score,
+  Reputation score, Anomaly model, Bot classifier, Honeypot, Temporary override, Alert, Snooze, Simulation, Audit log, Models. The full
+  glossary is in [docs/09-ADMIN-PANEL.md](docs/09-ADMIN-PANEL.md#panel-glossary-and-the-menu-20261228).
+- **The "Block" switch is now "Score blocking".** It only returns 403 for a high risk score; rules and blocklists do not need it.
+- **The protection status is honest.** "Protection is active" means the JS challenge for 100 % of visitors, rate limiting, and high risk
+  scores handled by score blocking **or** by an enforced score CAPTCHA whose threshold is above 0, not above the score block threshold,
+  and whose image can be drawn. With the CAPTCHA the note says "High risk scores get a CAPTCHA; score blocking is off." Otherwise the
+  status is "Protection is partially active" and the note names what is missing. No protection setting was changed.
+- **New rules made from an alert are named `Alert: ...`.** Existing `Case: ...` rules keep their name.
+- **Models page:** the live and the candidate model are stacked at full width, live first, with the short facts in one row; long reasons
+  and gate names wrap normally.
+- **Other squeezed layouts fixed:** settings rows in a narrow card put the name above the control; a rule's name, badge and priority wrap
+  instead of running into the next column; the mode help in the rule editor uses the full width; the Block / Allow / CAPTCHA / JS challenge
+  control in the request panel and the visitor page fits narrow columns.
+- A new self-test fails when a retired term comes back in a visible panel text.
+
 ## 2026.12.27
 
 **Group cases, from production data.** Panel only: nothing under `guard/` or `analyzer/` changed.

@@ -5,6 +5,7 @@ require_once __DIR__ . '/data.php';
 require_once __DIR__ . '/rules.php';
 require_once __DIR__ . '/iplists.php';
 require_once __DIR__ . '/perms.php';
+require_once __DIR__ . '/shell.php';       // gp_protection_state(): gp_protection_mode() gives the same answer
 
 // Job health and the dashboard's critical alerts.
 //
@@ -650,21 +651,20 @@ function gp_cron_card_needed(array $jobs, array $cron) {
 	return false;
 }
 
-// The global protection summary: "monitor" | "partial" | "enforcing", from the enforce toggles and enforced rules.
-function gp_protection_mode(array $cfg, array $rules) {
-	$forced = ($cfg['secret'] ?? 'CHANGE_ME') === 'CHANGE_ME';
+// The global protection summary: "monitor" | "partial" | "enforcing". The mode is gp_protection_state()'s answer (on = enforcing,
+// partial, test = monitor), so the two cannot disagree; the pause switch is not part of it (the export carries "paused" on its own).
+function gp_protection_mode(array $cfg, array $rules, array $lists = array(), $temp = false, $now = null, $gd = null) {
+	$s = gp_protection_state($cfg, $rules, $lists, false, $temp, $now, $gd);
+	$forced = $s['forced'];
 	$tog = 0;
 	foreach (array('block', 'challenge', 'ratelimit') as $k) { if (!empty($cfg['enforce'][$k])) { $tog++; } }
 	$enforced_rules = 0;
 	foreach ($rules as $r) { if (!empty($r['enabled']) && $r['mode'] === 'enforce' && $r['action'] !== 'log') { $enforced_rules++; } }
+	$mode = array('on' => 'enforcing', 'partial' => 'partial', 'test' => 'monitor')[$s['state']];
 	// The challenge share (challenge.pct) and observe tokens, for the status strip: share is null unless the global challenge is
 	// enforced at less than 100 %; observe is whether observe tokens are being issued (never with the placeholder secret).
-	$pct = isset($cfg['challenge']['pct']) ? max(0, min(100, (int)$cfg['challenge']['pct'])) : 100;
-	$share = (!$forced && !empty($cfg['enforce']['challenge']) && $pct < 100) ? $pct : null;
 	$observe = !$forced && !empty($cfg['challenge']['observe_tokens']);
-	if ($forced) { return array('mode' => 'monitor', 'forced' => true, 'toggles' => $tog, 'enforced_rules' => $enforced_rules, 'share' => null, 'observe' => false); }
-	$mode = ($tog === 3 && $share === null) ? 'enforcing' : (($tog > 0 || $enforced_rules > 0) ? 'partial' : 'monitor');
-	return array('mode' => $mode, 'forced' => false, 'toggles' => $tog, 'enforced_rules' => $enforced_rules, 'share' => $share, 'observe' => $observe);
+	return array('mode' => $mode, 'forced' => $forced, 'toggles' => $tog, 'enforced_rules' => $enforced_rules, 'share' => $s['share'], 'observe' => $observe);
 }
 
 // Rule counts by mode and action (enabled rules only).
