@@ -8783,6 +8783,13 @@ $sm_taps = function ($nonce) use ($sm_cfg) {
 	foreach ($l['targets'] as $i) { $c = gv_shapes_center($l, $i); $out[] = (int)round($c[0]) . ',' . (int)round($c[1]); }
 	return implode(';', $out);
 };
+$sm_blank = array();
+foreach (array_keys(gv_overlay_whitelist()) as $k) {
+	if (strpos($k, 'captcha.') !== 0) { continue; }
+	$v = gp_default_config()['captcha'][substr($k, 8)] ?? null;
+	if ($v === null) { $sm_blank[] = $k; }
+}
+t_ok('settings: every CAPTCHA setting has a default the form can show, none is an empty field' . ($sm_blank ? ' (' . implode(', ', $sm_blank) . ')' : ''), !$sm_blank);
 gp_try_write(array());
 if (!gv_captcha_available()) {
 	t_skip('Try it: GD is not installed');

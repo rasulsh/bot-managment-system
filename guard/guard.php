@@ -236,13 +236,15 @@ function gv_cfg_defaults(array $cfg) {
 	$cfg['captcha']['score_mode'] = ($cfg['captcha']['score_mode'] === 'enforce') ? 'enforce' : 'log';
 	// Strong mode (2026.12.29, guard/strong.php). Off unless the owner selects it: anything but exactly 'strong' is classic.
 	$strong = array('mode' => 'classic', 'type' => 'shapes', 'pass_ttl' => 21600, 'pass_pages' => 100, 'reject_score' => 40,
-		'reject_mode' => 'log', 'pow_bits' => 19, 'group_solves' => 30);
+		'reject_mode' => 'log', 'pow_bits' => 19, 'group_solves' => 30,
+		'w_untrusted' => 30, 'w_no_pointer' => 20, 'w_fast_taps' => 20, 'w_too_quick' => 25, 'w_no_signals' => 20);
 	$cfg['captcha'] += $strong;
 	$cfg['captcha']['mode'] = ($cfg['captcha']['mode'] === 'strong') ? 'strong' : 'classic';
 	$cfg['captcha']['type'] = ($cfg['captcha']['type'] === 'text') ? 'text' : 'shapes';
 	$cfg['captcha']['reject_mode'] = ($cfg['captcha']['reject_mode'] === 'enforce') ? 'enforce' : 'log';
 	foreach (array('pass_ttl' => array(300, 604800), 'pass_pages' => array(1, 100000), 'reject_score' => array(0, 200),
-		'pow_bits' => array(0, 24), 'group_solves' => array(0, 100000)) as $k => $r) {
+		'pow_bits' => array(0, 24), 'group_solves' => array(0, 100000), 'w_untrusted' => array(0, 100), 'w_no_pointer' => array(0, 100),
+		'w_fast_taps' => array(0, 100), 'w_too_quick' => array(0, 100), 'w_no_signals' => array(0, 100)) as $k => $r) {
 		$v = $cfg['captcha'][$k];
 		$cfg['captcha'][$k] = ((is_int($v) || (is_string($v) && ctype_digit($v))) && (int)$v >= $r[0] && (int)$v <= $r[1]) ? (int)$v : $strong[$k];
 	}
