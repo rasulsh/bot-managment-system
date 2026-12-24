@@ -207,7 +207,7 @@ to get and worth little; it does not make bots impossible. A person or a paid so
   | Shape puzzle (strong mode) | Share solved |
   |---|---|
   | ready-made OCR / object detector (600 puzzles) | 0 % |
-  | OpenCV with every outline from the source code (300 puzzles) | 3.3 % |
+  | OpenCV with every outline from the source code (600 puzzles) | 3.0 % (40.6 % of single taps) |
   | small network trained on 23,408 generated shapes, 28 minutes on 4 CPUs (600 puzzles) | **76 %** (92.6 % of single taps) |
   | random taps | under 0.1 % |
 
