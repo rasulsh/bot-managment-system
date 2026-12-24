@@ -4409,7 +4409,25 @@ function ut_repo_files($dir) {
 	$out = stream_get_contents($pipes[1]);
 	fclose($pipes[1]);
 	if (proc_close($p) !== 0 || $out === '') { return null; }
-	return array_values(array_filter(explode("\0", $out), 'strlen'));
+	return ut_exported($dir, array_values(array_filter(explode("\0", $out), 'strlen')));
+}
+// What a release ZIP holds (scripts/release-zip.py, git archive): not a file marked export-ignore, nor one under a folder so marked.
+function ut_exported($dir, array $files) {
+	$paths = array();
+	foreach ($files as $f) { for ($x = $f; $x !== '.'; $x = dirname($x)) { $paths[$x] = 1; } }
+	$in = tempnam(sys_get_temp_dir(), 'gp-attr');
+	file_put_contents($in, implode("\0", array_keys($paths)) . "\0");
+	$p = proc_open(array('git', '-C', $dir, 'check-attr', '-z', '--stdin', 'export-ignore'), array(0 => array('file', $in, 'r'), 1 => array('pipe', 'w'), 2 => array('file', '/dev/null', 'w')), $pipes);
+	$out = explode("\0", (string)stream_get_contents($pipes[1]));
+	fclose($pipes[1]);
+	proc_close($p);
+	unlink($in);
+	$ignored = array();
+	for ($i = 0; $i + 2 < count($out); $i += 3) { if ($out[$i + 2] === 'set') { $ignored[$out[$i]] = 1; } }
+	return array_values(array_filter($files, function ($f) use ($ignored) {
+		for ($x = $f; $x !== '.'; $x = dirname($x)) { if (isset($ignored[$x])) { return false; } }
+		return true;
+	}));
 }
 function ut_copy_tree($src, $dst) {
 	global $UT_REPO;

@@ -753,7 +753,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 	// the Demo dashboard carries the banner and none of the sample traffic (addresses, User-Agents, paths, device ids, rule names).
 	if (OP_USER && DM_USER) {
 		const ALL = ['dashboard', 'dashboard&view=details', 'logs', 'live', 'identity&id=203.0.113.5', 'overrides', 'rules', 'geo', 'iplists', 'replay', 'models', 'settings', 'captcha_try', 'config_file', 'jobs', 'audit', 'export', 'update', 'users', 'account'];
-		const OP_DENIED = ['config_file', 'update', 'users', 'export'];
+		const OP_DENIED = ['config_file', 'update', 'users', 'export', 'captcha_try'];
 		const DM_ALLOWED = ['dashboard', 'account'];
 		const SENSITIVE = ['203.0.113.', '198.51.100.', 'curl/8.4.0', 'Mozilla/5.0', '/shop/item-', 'dev3', 'st-curl', 'UA_SCRIPT', 'python-requests', 'r=logs', 'r=identity'];
 		for (const v of VIEWS) {

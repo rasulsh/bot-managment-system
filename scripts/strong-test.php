@@ -204,7 +204,7 @@ function scenarios() {
 	// ---- what a pass is worth
 	$r = req('GET', '/shop/a', $ip, ck($pass));
 	ok('the pass opens the captcha rule, logged as CAPTCHA level', $r['status'] === 200 && ($r['row']['tl'] ?? '') === 'c' && ($r['row']['tok'] ?? '') === 'v', (string)$r['status']);
-	ok('...and the page view is counted against it', (int)redis_cmd(array('GET', 'gv:pp:' . substr(explode('.', $pass)[5], 0, 20))) === 1);
+	ok('...and the page view is counted against it', (int)redis_cmd(array('GET', gv_key('pp:') . substr(explode('.', $pass)[5], 0, 20))) === 1);
 	$r = xhr('/shop/a', $ip, ck($pass));
 	ok("the shop's own AJAX works after a solved CAPTCHA", $r['status'] === 200);
 	$r = req('GET', '/shop/a', $ip, ck($pass), UA, 'application/json');
@@ -288,24 +288,24 @@ function scenarios() {
 	ok('a payment callback (exempt_params) is as before', $r['status'] === 200 && act($r) === 'exempt', act($r));
 	$r = req('GET', '/shop/a', '203.0.113.31', array(), 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)', '*/*');
 	ok('an unverified crawler claim keeps the captcha rule: 403', $r['status'] === 403, (string)$r['status']);
-	redis_cmd(array('SET', 'gv:botok:203.0.113.32', '1', 'EX', '600'));
+	redis_cmd(array('SET', gv_key('botok:203.0.113.32'), '1', 'EX', '600'));
 	$r = req('GET', '/shop/a', '203.0.113.32', array(), 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)', '*/*');
 	ok('a verified crawler is as before', $r['status'] === 200 && act($r) === 'allow_bot', $r['status'] . ' ' . act($r));
-	redis_cmd(array('SET', 'gv:allow:203.0.113.33', '1', 'EX', '600'));
+	redis_cmd(array('SET', gv_key('allow:203.0.113.33'), '1', 'EX', '600'));
 	$r = xhr('/shop/a', '203.0.113.33');
 	ok('an operator allow is as before', $r['status'] === 200 && act($r) === 'allow_override');
-	redis_cmd(array('SET', 'gv:chal:' . $ip, 'c', 'EX', '600'));
+	redis_cmd(array('SET', gv_key('chal:') . $ip, 'c', 'EX', '600'));
 	$r = xhr('/', $ip, ck($p));
 	ok('a CAPTCHA override refuses XHR anywhere', $r['status'] === 403 && has_rs($r, 'OVR_CAPTCHA') && has_rs($r, 'CAPT_NEEDED'), rs($r));
-	redis_cmd(array('DEL', 'gv:chal:' . $ip));
+	redis_cmd(array('DEL', gv_key('chal:') . $ip));
 	$flag = gv_capflag_make(SECRET);
 	$r = xhr('/', $ip, array('Cookie' => '_gv=' . $p . '; _gvc=' . $flag));
 	ok('an escalation flag refuses XHR', $r['status'] === 403 && has_rs($r, 'CAPT_ESC'), rs($r));
 	$pass = get_pass($ip);
-	redis_cmd(array('SET', 'gv:chal:' . $ip, 'c', 'EX', '600'));
+	redis_cmd(array('SET', gv_key('chal:') . $ip, 'c', 'EX', '600'));
 	$r = xhr('/', $ip, ck($pass));
 	ok('a pass satisfies the override for XHR too', $r['status'] === 200);
-	redis_cmd(array('DEL', 'gv:chal:' . $ip));
+	redis_cmd(array('DEL', gv_key('chal:') . $ip));
 	write_config(array(), array('challenge' => array('ignored_max' => 2)));
 	for ($i = 0; $i < 2; $i++) { req('GET', '/', '203.0.113.34'); }
 	$r = xhr('/', '203.0.113.34');
@@ -362,7 +362,7 @@ function scenarios() {
 	ok('over group_solves: one more target and 2 more bits', targets_of($n) === 5 && bits_of($n) === 10, targets_of($n) . '/' . bits_of($n));
 	$w = req('POST', '/shop/a', $ip, answer_headers($n, solve($n)));
 	ok('...it is solvable and still gives a pass: nothing blocks by itself', $w['status'] === 204);
-	$keys = redis_cmd(array('KEYS', 'gv:capscale:*'));
+	$keys = redis_cmd(array('KEYS', gv_key('capscale:*')));
 	$rec = $keys ? json_decode((string)redis_cmd(array('GET', $keys[0])), true) : null;
 	ok('the group is recorded for the panel alert', is_array($rec) && $rec['n'] === 3 && $rec['limit'] === 2 && $rec['net'] === '203.0.113.0/24' && $rec['ua'] === UA, json_encode($rec));
 	$r = req('GET', '/shop/a', '198.51.100.50');

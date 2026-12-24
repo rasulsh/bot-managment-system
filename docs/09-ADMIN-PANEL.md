@@ -214,7 +214,7 @@ who steals the session.
 
 - **Settings -> CAPTCHA** starts with *CAPTCHA mode* and shows only the fields of the selected mode (level, length and character set also in strong mode
   with the text puzzle, which has its own drawing; a search shows every match). With the secret unset the mode is disabled: the guard keeps classic.
-- **Try it** (Settings -> CAPTCHA, or the Try the CAPTCHA tab under Settings; administrators only) draws real strong-mode puzzles with a key of its own,
+- **Try it** (the button on Settings -> CAPTCHA; administrators only) draws real strong-mode puzzles with a key of its own,
   so nothing there is accepted on the site or counted anywhere. It shows the success rate and median time of the last 50 tries.
 - **Funnel** (dashboard details): the image CAPTCHA lists shown, solved, passed, wrong answer, rejected as automated and failed, with the median time.
 - **Alert *CAPTCHA solved at scale*:** a browser on one network solved more than `captcha.group_solves` CAPTCHAs in an hour. It shows the numbers and

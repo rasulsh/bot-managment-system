@@ -47,7 +47,7 @@ $digits = gv_strong_digits($t);
 .g-try .gvp[dir=rtl]{direction:rtl}
 .g-try-side{flex:1 1 14rem}
 .g-try-side dl{display:grid;grid-template-columns:auto auto;gap:.3rem 1rem;justify-content:start;margin:0 0 1rem}
-.g-try-side dd{margin:0;font-weight:600}
+.g-try-side dd{margin:0;min-width:5rem;font-weight:600}
 .g-try-list{list-style:none;padding:0;margin:0 0 1rem}.g-try-list li{padding:.2rem 0}
 [data-mode="dark"] .gvp{--fg:#e8eaed;--mut:#a9b0b8;--line:#3a3f46;--card:#202327;--acc:#3b74e8;--err:#ff8a80}
 [data-mode="dark"] .gvp button.alt{color:#8ab4ff;border-color:#8ab4ff}
