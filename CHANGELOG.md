@@ -18,13 +18,20 @@ In strong mode only:
 - **Automated browsers** can be refused (`captcha.reject_score` 40, `captcha.reject_mode` `log` by default, `enforce` answers like a wrong answer):
   `CAPT_AUTOMATED` / `SH_CAPT_AUTOMATED`.
 - **A new puzzle** (`captcha.type` `shapes`, or `text`): tap four shapes in the shown order, by touch, mouse or keyboard, Persian by default, one
-  attempt per picture. The strong `text` puzzle has its own drawing (hollow, overlapping characters) that ready-made OCR almost never reads. **Proof of work** of 19 bits (`captcha.pow_bits`) computed in the background while the visitor solves.
+  attempt per picture. It is made to be easy for a person: 14 shapes with everyday names, never two that are easy to confuse in one picture, dark
+  shapes on a calm light background with nothing drawn over them. The `text` puzzle is 6 letters and digits at the difficulty of classic level 3.
+  **Proof of work** of 19 bits (`captcha.pow_bits`) computed in the background while the visitor solves.
 - **Solved at scale:** above `captcha.group_solves` (30) an hour by one User-Agent on one network, one more target and 2 more bits, and a panel alert.
   It never blocks.
-- **Panel:** the mode first in Settings -> CAPTCHA with only the fields of that mode, a *Try it* page for administrators, funnel rows for wrong and
-  rejected answers.
+- **Panel:** the mode first in Settings -> CAPTCHA with only the fields of that mode, a *Try it* page for administrators (success rate, median time,
+  misses per shape), funnel rows for wrong and rejected answers.
 
-Attack numbers are in [docs/06-KNOWN-LIMITS.md](docs/06-KNOWN-LIMITS.md#strong-captcha-mode-captchamode--strong). The puzzle is not unbreakable.
+**The shape puzzle does not stop a program written for it: a small trained network solves it, and so does a simple OpenCV script.** It stops ready-made
+OCR. What protects the shop is that a pass is short, small and bound. Numbers in
+[docs/06-KNOWN-LIMITS.md](docs/06-KNOWN-LIMITS.md#strong-captcha-mode-captchamode--strong).
+
+The classic golden test now records the GD, FreeType and libpng versions and compares image bytes only on the same versions; elsewhere it says it
+skipped that comparison and keeps every other check.
 Rolling back to 2026.12.28: visitors with a pass get one more check, without error or loop.
 
 ## 2026.12.28

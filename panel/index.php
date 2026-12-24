@@ -875,7 +875,7 @@ switch ($gp_route) {
 		$tua = (string)($_SERVER['HTTP_USER_AGENT'] ?? '');
 		if ($gp_post) {
 			if (!empty($_POST['clear'])) {
-				gp_try_write(array());
+				gp_try_clear();
 			} else {
 				$res = gp_try_check($tcfg, $tua, is_string($_POST['nonce'] ?? null) ? $_POST['nonce'] : '', is_string($_POST['answer'] ?? null) ? $_POST['answer'] : '');
 				gp_flash($res === 'ok' ? 'ok' : 'error', gp_t('try_res_' . $res));
@@ -883,7 +883,7 @@ switch ($gp_route) {
 			gp_redirect('captcha_try');
 		}
 		$tries = gp_try_list();
-		gp_render('captcha_try', array('pz' => gp_try_puzzle($tcfg, $tua), 't' => gv_strong_strings($tcfg['strings']), 'tries' => $tries, 'stats' => gp_try_stats($tries),
+		gp_render('captcha_try', array('shapes' => gp_try_shapes_read(), 'pz' => gp_try_puzzle($tcfg, $tua), 't' => gv_strong_strings($tcfg['strings']), 'tries' => $tries, 'stats' => gp_try_stats($tries),
 			'type' => $tcfg['captcha']['type'], 'mode' => $tcfg['captcha']['mode']));
 
 	case 'replay':

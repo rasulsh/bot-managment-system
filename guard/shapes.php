@@ -1,17 +1,21 @@
 <?php
 if (!defined('GV_BOOT')) { http_response_code(404); exit; }
 
-// The shape puzzle of strong mode (captcha.mode = strong, captcha.type = shapes): one picture with 8 to 10 shapes and a strip with
+// The shape puzzle of strong mode (captcha.mode = strong, captcha.type = shapes): one picture with 8 or 9 shapes and a strip with
 // 4 or 5 of them; the visitor taps those shapes in the picture, in the order of the strip. GD only, no font, no extension.
 //
-// Everything about one puzzle (which shapes, where, turned how, the textures, the noise) comes from a byte stream keyed by the
-// site secret and the nonce id (gv_shapes_rng). So the answer is never stored and never sent: the server draws the layout again
-// from the same two values to check the taps. The page carries the two pictures and nothing else about them: no coordinate, no
-// name, no alt text, no order hint; every strip is the same size.
+// It is made to be EASY FOR A PERSON: only shapes that can be named at a glance however they are turned, never two that are easy
+// to confuse in one picture, dark shapes on a calm light background, nothing drawn over them. What a solved puzzle is worth is
+// limited by the pass (guard/strong.php), not by the difficulty of the picture.
+//
+// Everything about one puzzle (which shapes, where, turned how, the colours) comes from a byte stream keyed by the site secret
+// and the nonce id (gv_shapes_rng). So the answer is never stored and never sent: the server draws the layout again from the
+// same two values to check the taps. The page carries the two pictures and nothing else about them: no coordinate, no name, no
+// alt text, no order hint; every strip is the same size.
 //
 // What this stops and what it does not (docs/06-KNOWN-LIMITS.md, the measured numbers are there): ready-made OCR cannot answer
-// it, and matching the known outlines against the picture mostly fails on the clutter, the overlap and the distortion. A model
-// trained on pictures drawn by this very code can solve it. It raises the price of a pass; it does not make one impossible.
+// it. A program written for this very code can: a trained network solves it. It raises the price of a pass; it does not make one
+// impossible.
 
 define('GV_SHAPES_W', 336);
 define('GV_SHAPES_H', 312);
@@ -57,21 +61,19 @@ function gv_shapes_rng($secret, $id, $tag) { return new GvShapesRng($secret, 'sh
 
 // --------------------------------------------------------------------------
 // The outlines. Each kind is a list of rings (the first is the outer edge, the others are holes) in a box of about
-// -1..1, y downwards. No two kinds are turns of each other.
+// -1..1, y downwards. Every kind has a name a person knows, and looks like it however it is turned.
 // --------------------------------------------------------------------------
 
-function gv_shapes_kinds() {
-	return array('circle', 'ring', 'half', 'quarter', 'pacman', 'crescent', 'ellipse', 'triangle', 'rtriangle', 'square', 'rect',
-		'rhombus', 'trapezoid', 'parallelogram', 'kite', 'pentagon', 'star4', 'star5', 'star6', 'burst', 'plus', 'tee',
-		'ell', 'uee', 'arrow', 'chevron', 'heart', 'drop', 'bolt', 'house', 'bowtie', 'frame', 'triring');
+// Kinds that could be taken for one another stand in one group; a picture holds at most one kind of each group.
+function gv_shapes_groups() {
+	return array(array('ring', 'frame'), array('star5', 'burst'), array('heart', 'drop', 'pacman'), array('crescent', 'uee'),
+		array('plus'), array('arrow'), array('bolt'), array('triangle'), array('bowtie'));
 }
 
-// Pairs a person can tell apart at a glance but a program confuses: a target often has its partner in the picture.
-function gv_shapes_lookalikes() {
-	return array(array('circle', 'ring'), array('square', 'frame'), array('triangle', 'triring'), array('pentagon', 'house'),
-		array('star5', 'star6'), array('star6', 'burst'), array('pacman', 'circle'), array('half', 'crescent'),
-		array('heart', 'drop'), array('arrow', 'chevron'), array('tee', 'plus'), array('ell', 'uee'), array('rect', 'parallelogram'),
-		array('rhombus', 'kite'), array('trapezoid', 'triangle'), array('quarter', 'rtriangle'), array('star4', 'plus'), array('bowtie', 'bolt'));
+function gv_shapes_kinds() {
+	$out = array();
+	foreach (gv_shapes_groups() as $g) { $out = array_merge($out, $g); }
+	return $out;
 }
 
 function gv_shapes_arc($cx, $cy, $r, $a0, $a1, $n) {
@@ -102,53 +104,32 @@ function gv_shapes_star($n, $outer, $inner) {
 function gv_shapes_outline($kind) {
 	$pi = M_PI;
 	switch ($kind) {
-		case 'circle':   return array(gv_shapes_regular(40, 0.92));
-		case 'ring':     return array(gv_shapes_regular(40, 0.98), gv_shapes_regular(28, 0.52));
-		case 'half':     return array(gv_shapes_arc(0, 0.45, 1.02, $pi, 2 * $pi, 28));
-		case 'quarter':  return array(array_merge(array(array(-0.7, 0.7)), gv_shapes_arc(-0.7, 0.7, 1.5, -$pi / 2, 0, 20)));
-		case 'pacman':   return array(array_merge(array(array(0, 0)), gv_shapes_arc(0, 0, 0.98, 0.75, 2 * $pi - 0.75, 32)));
-		case 'crescent': return array(array_merge(gv_shapes_arc(0, 0, 0.98, 0.9, 2 * $pi - 0.9, 30), gv_shapes_arc(0.62, 0, 0.77, 1.5 * $pi - 0.0, 0.5 * $pi, 20)));
-		case 'ellipse':
-			$p = array();
-			foreach (gv_shapes_regular(36, 1.0, 0) as $q) { $p[] = array($q[0] * 1.08, $q[1] * 0.56); }
-			return array($p);
-		case 'triangle':  return array(gv_shapes_regular(3, 1.12));
-		case 'rtriangle': return array(array(array(-0.82, -0.9), array(0.9, 0.82), array(-0.82, 0.82)));
-		case 'square':    return array(array(array(-0.76, -0.76), array(0.76, -0.76), array(0.76, 0.76), array(-0.76, 0.76)));
-		case 'rect':      return array(array(array(-1.05, -0.5), array(1.05, -0.5), array(1.05, 0.5), array(-1.05, 0.5)));
-		case 'rhombus':   return array(array(array(0, -1.12), array(0.58, 0), array(0, 1.12), array(-0.58, 0)));
-		case 'trapezoid': return array(array(array(-0.46, -0.64), array(0.46, -0.64), array(1.05, 0.64), array(-1.05, 0.64)));
-		case 'parallelogram': return array(array(array(-0.45, -0.6), array(1.12, -0.6), array(0.45, 0.6), array(-1.12, 0.6)));
-		case 'kite':      return array(array(array(0, -1.1), array(0.7, -0.42), array(0, 1.1), array(-0.7, -0.42)));
-		case 'pentagon':  return array(gv_shapes_regular(5, 0.98));
-		case 'star4':     return array(gv_shapes_star(4, 1.2, 0.36));
-		case 'star5':     return array(gv_shapes_star(5, 1.15, 0.48));
-		case 'star6':     return array(gv_shapes_star(6, 1.1, 0.58));
-		case 'burst':     return array(gv_shapes_star(10, 1.05, 0.74));
-		case 'plus':
-			$a = 0.34;
-			return array(array(array(-$a, -1), array($a, -1), array($a, -$a), array(1, -$a), array(1, $a), array($a, $a), array($a, 1), array(-$a, 1), array(-$a, $a), array(-1, $a), array(-1, -$a), array(-$a, -$a)));
-		case 'tee':       return array(array(array(-1, -0.85), array(1, -0.85), array(1, -0.25), array(0.32, -0.25), array(0.32, 0.95), array(-0.32, 0.95), array(-0.32, -0.25), array(-1, -0.25)));
-		case 'ell':       return array(array(array(-0.75, -1), array(-0.1, -1), array(-0.1, 0.35), array(0.85, 0.35), array(0.85, 1), array(-0.75, 1)));
-		case 'uee':       return array(array(array(-0.95, -0.85), array(-0.4, -0.85), array(-0.4, 0.3), array(0.4, 0.3), array(0.4, -0.85), array(0.95, -0.85), array(0.95, 0.88), array(-0.95, 0.88)));
-		case 'arrow':     return array(array(array(-1.1, -0.27), array(0.1, -0.27), array(0.1, -0.72), array(1.12, 0), array(0.1, 0.72), array(0.1, 0.27), array(-1.1, 0.27)));
-		case 'chevron':   return array(array(array(-0.75, -0.95), array(0.05, -0.95), array(0.9, 0), array(0.05, 0.95), array(-0.75, 0.95), array(0.1, 0)));
+		case 'ring':     return array(gv_shapes_regular(40, 0.98), gv_shapes_regular(28, 0.54));
+		case 'frame':    return array(array(array(-0.84, -0.84), array(0.84, -0.84), array(0.84, 0.84), array(-0.84, 0.84)),
+			array(array(-0.42, -0.42), array(0.42, -0.42), array(0.42, 0.42), array(-0.42, 0.42)));
+		case 'star5':    return array(gv_shapes_star(5, 1.18, 0.5));
+		case 'burst':    return array(gv_shapes_star(11, 1.1, 0.72));
 		case 'heart':
 			$p = array();
 			for ($i = 0; $i < 40; $i++) {
 				$t = 2 * $pi * $i / 40;
 				$x = 16 * pow(sin($t), 3);
 				$y = -(13 * cos($t) - 5 * cos(2 * $t) - 2 * cos(3 * $t) - cos(4 * $t));
-				$p[] = array($x / 16.0, ($y - 2.5) / 15.5);
+				$p[] = array($x / 15.0, ($y - 2.5) / 14.5);
 			}
 			return array($p);
-		case 'drop':      return array(array_merge(array(array(0, -1.18)), gv_shapes_arc(0, 0.34, 0.72, -0.34, $pi + 0.34, 30)));
-		case 'bolt':      return array(array(array(-0.05, -1.15), array(0.68, -1.15), array(0.18, -0.25), array(0.72, -0.25), array(-0.42, 1.18), array(-0.05, 0.2), array(-0.62, 0.2)));
-		case 'house':     return array(array(array(0, -1.05), array(1.0, -0.15), array(0.68, -0.15), array(0.68, 0.9), array(-0.68, 0.9), array(-0.68, -0.15), array(-1.0, -0.15)));
-		case 'bowtie':    return array(array(array(-1, -0.72), array(0, -0.2), array(1, -0.72), array(1, 0.72), array(0, 0.2), array(-1, 0.72)));
-		case 'frame':     return array(array(array(-0.82, -0.82), array(0.82, -0.82), array(0.82, 0.82), array(-0.82, 0.82)),
-			array(array(-0.38, -0.38), array(0.38, -0.38), array(0.38, 0.38), array(-0.38, 0.38)));
-		case 'triring':   return array(gv_shapes_regular(3, 1.2), gv_shapes_regular(3, 0.52));
+		case 'drop':     return array(array_merge(array(array(0, -1.22)), gv_shapes_arc(0, 0.34, 0.76, -0.34, $pi + 0.34, 30)));
+		case 'pacman':   return array(array_merge(array(array(0, 0)), gv_shapes_arc(0, 0, 1.0, 0.72, 2 * $pi - 0.72, 32)));
+		case 'crescent': return array(array_merge(gv_shapes_arc(0, 0, 1.08, 0.95, 2 * $pi - 0.95, 30), gv_shapes_arc(0.66, 0, 0.88, 1.5 * $pi - 0.11, 0.5 * $pi + 0.11, 22)));
+		case 'uee':      return array(array_merge(array(array(-0.95, -0.98)), gv_shapes_arc(0, 0.08, 0.95, $pi, 0, 20),
+			array(array(0.95, -0.98), array(0.38, -0.98)), gv_shapes_arc(0, 0.08, 0.38, 0, $pi, 12), array(array(-0.38, -0.98))));
+		case 'plus':
+			$a = 0.34;
+			return array(array(array(-$a, -1.05), array($a, -1.05), array($a, -$a), array(1.05, -$a), array(1.05, $a), array($a, $a), array($a, 1.05), array(-$a, 1.05), array(-$a, $a), array(-1.05, $a), array(-1.05, -$a), array(-$a, -$a)));
+		case 'arrow':    return array(array(array(-1.15, -0.3), array(0.1, -0.3), array(0.1, -0.78), array(1.18, 0), array(0.1, 0.78), array(0.1, 0.3), array(-1.15, 0.3)));
+		case 'bolt':     return array(array(array(-0.1, -1.22), array(0.78, -1.22), array(0.22, -0.3), array(0.82, -0.3), array(-0.48, 1.25), array(-0.08, 0.2), array(-0.72, 0.2)));
+		case 'triangle': return array(gv_shapes_regular(3, 1.18));
+		case 'bowtie':   return array(array(array(-1.05, -0.78), array(0, -0.2), array(1.05, -0.78), array(1.05, 0.78), array(0, 0.2), array(-1.05, 0.78)));
 	}
 	return array(gv_shapes_regular(40, 0.92));
 }
@@ -200,43 +181,33 @@ function gv_shapes_points(array $s, $field) {
 function gv_shapes_layout($secret, $id, $targets = 4) {
 	$rng = gv_shapes_rng($secret, $id, 'layout');
 	$targets = max(4, min(5, (int)$targets));
-	$count = $rng->next(8, 10);
-	$kinds = $rng->shuffle(gv_shapes_kinds());
-	$asked = array_slice($kinds, 0, $targets);
-	$scene = $asked;
-	// Look-alikes of the asked shapes first, so that the targets cannot be told apart by a rough description.
-	foreach ($rng->shuffle(gv_shapes_lookalikes()) as $pair) {
-		if (count($scene) >= $count - 2) { break; }
-		foreach (array(0, 1) as $i) {
-			if (in_array($pair[$i], $asked, true) && !in_array($pair[1 - $i], $scene, true)) { $scene[] = $pair[1 - $i]; break; }
-		}
-	}
-	foreach ($kinds as $k) {
-		if (count($scene) >= $count) { break; }
-		if (!in_array($k, $scene, true)) { $scene[] = $k; }
-	}
+	$count = $rng->next(8, 9);
+	// One kind from each of $count groups, so no picture holds two shapes a person could confuse (and none twice).
+	$scene = array();
+	foreach (array_slice($rng->shuffle(gv_shapes_groups()), 0, $count) as $g) { $scene[] = $g[$rng->next(0, count($g) - 1)]; }
+	$asked = array_slice($scene, 0, $targets);
 	$scene = $rng->shuffle($scene);
 
-	// Positions: random, with a smallest distance between centres that allows partial overlap but never hides a shape.
+	// Positions: random, with a smallest distance between centres that keeps the shapes apart.
 	$W = GV_SHAPES_W;
 	$H = GV_SHAPES_H;
 	$pos = array();
-	$min = ($count >= 10) ? 66.0 : (($count === 9) ? 70.0 : 74.0);
+	$min = ($count >= 9) ? 86.0 : 90.0;
 	for ($try = 0; count($pos) < $count; $try++) {
-		if ($try > 400) { $pos = array(); $try = 0; $min -= 3.0; }
-		$x = $rng->between(42, $W - 42);
-		$y = $rng->between(42, $H - 42);
+		if ($try > 300) { $pos = array(); $try = 0; $min -= 1.0; }
+		$x = $rng->between(44, $W - 44);
+		$y = $rng->between(44, $H - 44);
 		foreach ($pos as $p) { if (hypot($p[0] - $x, $p[1] - $y) < $min) { continue 2; } }
 		$pos[] = array($x, $y);
 	}
 	$out = array();
 	foreach ($scene as $i => $k) {
-		$out[] = array('k' => $k, 'x' => $pos[$i][0], 'y' => $pos[$i][1], 'r' => $rng->between(31, 40), 'rot' => $rng->between(0, 2 * M_PI),
-			'sx' => $rng->between(0.9, 1.1), 'sh' => $rng->between(-0.1, 0.1),
-			'w1' => $rng->between(0.02, 0.048), 'p1' => $rng->between(0, 2 * M_PI), 'w2' => $rng->between(0.01, 0.03), 'p2' => $rng->between(0, 2 * M_PI));
+		$out[] = array('k' => $k, 'x' => $pos[$i][0], 'y' => $pos[$i][1], 'r' => $rng->between(33, 37), 'rot' => $rng->between(0, 2 * M_PI),
+			'sx' => $rng->between(0.96, 1.04), 'sh' => $rng->between(-0.03, 0.03),
+			'w1' => $rng->between(0.0, 0.015), 'p1' => $rng->between(0, 2 * M_PI), 'w2' => $rng->between(0.0, 0.008), 'p2' => $rng->between(0, 2 * M_PI));
 	}
-	$field = array($rng->between(3.0, 5.0), 2 * M_PI / $rng->between(65, 120), $rng->between(0, 2 * M_PI),
-		$rng->between(3.0, 5.0), 2 * M_PI / $rng->between(65, 120), $rng->between(0, 2 * M_PI));
+	$field = array($rng->between(0.8, 1.6), 2 * M_PI / $rng->between(110, 170), $rng->between(0, 2 * M_PI),
+		$rng->between(0.8, 1.6), 2 * M_PI / $rng->between(110, 170), $rng->between(0, 2 * M_PI));
 	$want = array();
 	foreach ($asked as $k) {
 		foreach ($out as $i => $s) { if ($s['k'] === $k) { $want[] = $i; break; } }
@@ -251,8 +222,9 @@ function gv_shapes_center(array $layout, $i) {
 	return array($s['x'] + $f[0] * sin($s['y'] * $f[1] + $f[2]), $s['y'] + $f[3] * sin($s['x'] * $f[4] + $f[5]));
 }
 
-// How far from a shape's centre a tap still counts.
-function gv_shapes_hit_radius(array $s) { return max(26.0, 0.82 * $s['r']); }
+// How far from a shape's centre a tap still counts: far enough for any part of it, the tips included. A tap must also be nearer
+// to that shape than to any other.
+function gv_shapes_hit_radius(array $s) { return max(34.0, 1.2 * $s['r']); }
 
 // "x,y;x,y;x,y;x,y" (picture pixels, whole numbers) into a list of points, or false. Pure.
 function gv_shapes_parse_taps($raw) {
@@ -294,8 +266,7 @@ function gv_shapes_available() {
 		&& function_exists('imagesettile') && function_exists('imagecopyresampled');
 }
 
-// A colour of any hue with a lightness in [$lo, $hi] (0-255). Colours are drawn the same way for shapes and background;
-// $sat below 1 mutes the patchwork behind everything a little, for the eye.
+// A colour of any hue with a lightness in [$lo, $hi] (0-255). $sat below 1 mutes it.
 function gv_shapes_colour($im, GvShapesRng $rng, $lo, $hi, $sat = 1.0) {
 	$r = $rng->next(30, 225);
 	$g = $rng->next(30, 225);
@@ -309,29 +280,26 @@ function gv_shapes_colour($im, GvShapesRng $rng, $lo, $hi, $sat = 1.0) {
 	return imagecolorallocate($im, (int)max(0, min(255, $r + $d)), (int)max(0, min(255, $g + $d)), (int)max(0, min(255, $b + $d)));
 }
 
-// A small repeating texture: speckle, stripes, a grid of dots or cross-hatching.
+// A small repeating texture in one colour and a slightly darker one of the same hue: speckle, stripes or dots, quiet enough not
+// to break up the shape.
 function gv_shapes_tile(GvShapesRng $rng, $lo, $hi) {
 	$n = 8 * GV_SHAPES_SS;
 	$t = imagecreatetruecolor($n, $n);
 	$base = gv_shapes_colour($t, $rng, $lo, $hi);
 	imagefilledrectangle($t, 0, 0, $n, $n, $base);
-	$ink = gv_shapes_colour($t, $rng, max(0, $lo - 55), max(20, $hi - 55));
-	$style = $rng->next(0, 4);
+	$c = imagecolorsforindex($t, $base);
+	$ink = imagecolorallocate($t, (int)($c['red'] * 0.78), (int)($c['green'] * 0.78), (int)($c['blue'] * 0.78));
+	$style = $rng->next(0, 3);
 	$w = GV_SHAPES_SS;
 	if ($style === 0) {
-		for ($i = 0; $i < 14; $i++) { $x = $rng->next(0, $n - $w); $y = $rng->next(0, $n - $w); imagefilledrectangle($t, $x, $y, $x + $w - 1, $y + $w - 1, $ink); }
-	} elseif ($style === 1 || $style === 2) {
-		$dir = ($style === 1) ? 1 : -1;
+		for ($i = 0; $i < 10; $i++) { $x = $rng->next(0, $n - $w); $y = $rng->next(0, $n - $w); imagefilledrectangle($t, $x, $y, $x + $w - 1, $y + $w - 1, $ink); }
+	} elseif ($style === 1) {
 		for ($i = 0; $i < $n; $i++) {
-			$x = ($dir === 1) ? $i : $n - 1 - $i;
-			imagefilledrectangle($t, $x, $i, $x + $w, $i, $ink);
-			imagefilledrectangle($t, $x - $n, $i, $x - $n + $w, $i, $ink);
+			imagefilledrectangle($t, $i, $i, $i + $w, $i, $ink);
+			imagefilledrectangle($t, $i - $n, $i, $i - $n + $w, $i, $ink);
 		}
-	} elseif ($style === 3) {
-		imagefilledellipse($t, (int)($n / 2), (int)($n / 2), (int)($n / 2.4), (int)($n / 2.4), $ink);
-	} else {
-		imagefilledrectangle($t, 0, 0, $n - 1, $w - 1, $ink);
-		imagefilledrectangle($t, 0, 0, $w - 1, $n - 1, $ink);
+	} elseif ($style === 2) {
+		imagefilledellipse($t, (int)($n / 2), (int)($n / 2), (int)($n / 3), (int)($n / 3), $ink);
 	}
 	return $t;
 }
@@ -362,22 +330,11 @@ function gv_shapes_keyhole(array $rings) {
 	return $pts;
 }
 
-// The colour of an outline: very dark or very light. Clutter uses the same two ranges, so neither a colour nor a lightness
-// threshold separates the outlines of the shapes from the rest.
-function gv_shapes_edge_colour($im, GvShapesRng $rng, $dark) {
-	return $dark ? gv_shapes_colour($im, $rng, 15, 80) : gv_shapes_colour($im, $rng, 200, 250);
-}
-
-// One stroke along a ring from point $from over $len points (all of it when null), as overlapping discs and lines so that thick
-// corners stay closed. $skip: index => true for points left out: the small gaps in an outline, which a person closes without
-// noticing and a program that follows outlines does not.
-function gv_shapes_stroke($im, array $ring, $scale, $colour, $width, array $skip = array(), $from = 0, $len = null) {
+// A closed stroke along a ring, as overlapping discs and lines so that thick corners stay closed.
+function gv_shapes_stroke($im, array $ring, $scale, $colour, $width) {
 	$n = count($ring);
-	if ($len === null) { $len = $n; }
 	imagesetthickness($im, $width);
-	for ($k = 0; $k < $len; $k++) {
-		$i = ($from + $k) % $n;
-		if (isset($skip[$i])) { continue; }
+	for ($i = 0; $i < $n; $i++) {
 		$a = $ring[$i];
 		$b = $ring[($i + 1) % $n];
 		$x = (int)round($a[0] * $scale);
@@ -388,63 +345,24 @@ function gv_shapes_stroke($im, array $ring, $scale, $colour, $width, array $skip
 	imagesetthickness($im, 1);
 }
 
-// $count gaps of about 6 to 9 % of the ring each, away from one another.
-function gv_shapes_gaps(array $ring, GvShapesRng $rng, $count) {
-	$n = count($ring);
-	$skip = array();
-	$start = $rng->next(0, $n - 1);
-	for ($g = 0; $g < $count; $g++) {
-		$len = max(1, (int)round($n * $rng->between(0.045, 0.075)));
-		$at = $start + (int)round($g * $n / $count) + $rng->next(0, (int)($n / 8));
-		for ($k = 0; $k < $len; $k++) { $skip[($at + $k) % $n] = true; }
-	}
-	return $skip;
-}
-
-// Stray parts of the outlines of real kinds (at most 45 % of one), drawn like the outlines of the shapes: a program that
-// matches known outlines finds them everywhere, a person sees that they are not closed.
-function gv_shapes_fragments($im, GvShapesRng $rng, $w, $h, $count) {
+// A few faint short arcs and strokes in the background, only where they reach no shape.
+function gv_shapes_stray($im, GvShapesRng $rng, $w, $h, array $centres, $count) {
 	$S = GV_SHAPES_SS;
-	$kinds = gv_shapes_kinds();
-	for ($i = 0; $i < $count; $i++) {
-		$s = array('k' => $kinds[$rng->next(0, count($kinds) - 1)], 'x' => $rng->between(10, $w - 10), 'y' => $rng->between(10, $h - 10),
-			'r' => $rng->between(26, 40), 'rot' => $rng->between(0, 2 * M_PI), 'sx' => $rng->between(0.9, 1.1), 'sh' => $rng->between(-0.1, 0.1),
-			'w1' => $rng->between(0.015, 0.05), 'p1' => $rng->between(0, 6.28), 'w2' => $rng->between(0.01, 0.035), 'p2' => $rng->between(0, 6.28));
-		$rings = gv_shapes_points($s, null);
-		$ring = $rings[0];
-		$n = count($ring);
-		gv_shapes_stroke($im, $ring, $S, gv_shapes_edge_colour($im, $rng, $rng->next(0, 1) === 0), $rng->next(2, 4) * $S - 1,
-			array(), $rng->next(0, $n - 1), (int)round($n * $rng->between(0.22, 0.45)));
-	}
-}
-
-// Clutter: pieces of arcs, open corners and short strokes drawn like the outlines of the shapes, so that "find the closed
-// outline" is the only way to see a shape, and edge matching meets edges everywhere.
-function gv_shapes_clutter($im, GvShapesRng $rng, $w, $h, $count) {
-	$S = GV_SHAPES_SS;
-	for ($i = 0; $i < $count; $i++) {
-		$c = gv_shapes_edge_colour($im, $rng, $rng->next(0, 1) === 0);
-		$x = $rng->between(0, $w);
-		$y = $rng->between(0, $h);
-		$width = $rng->next(1, 2) * $S;
-		$kind = $rng->next(0, 2);
-		$r = $rng->between(10, 34);
-		if ($kind === 0) {
-			$a0 = $rng->between(0, 2 * M_PI);
-			$line = gv_shapes_arc($x, $y, $r, $a0, $a0 + $rng->between(1.0, 3.4), 10);
-		} elseif ($kind === 1) {
-			$a0 = $rng->between(0, 2 * M_PI);
-			$a1 = $a0 + $rng->between(0.9, 2.4);
-			$line = array(array($x + $r * cos($a0), $y + $r * sin($a0)), array($x, $y), array($x + $r * cos($a1), $y + $r * sin($a1)));
-		} else {
-			$a0 = $rng->between(0, 2 * M_PI);
-			$line = array(array($x, $y), array($x + 1.4 * $r * cos($a0), $y + 1.4 * $r * sin($a0)));
-		}
-		imagesetthickness($im, $width);
+	for ($i = 0, $try = 0; $i < $count && $try < 200; $try++) {
+		$x = $rng->between(8, $w - 8);
+		$y = $rng->between(8, $h - 8);
+		$r = $rng->between(7, 13);
+		foreach ($centres as $c) { if (hypot($c[0] - $x, $c[1] - $y) < 50 + $r) { continue 2; } }
+		$a0 = $rng->between(0, 2 * M_PI);
+		$line = $rng->next(0, 1) ? gv_shapes_arc($x, $y, $r, $a0, $a0 + $rng->between(1.2, 2.8), 10)
+			: array(array($x - $r * cos($a0), $y - $r * sin($a0)), array($x + $r * cos($a0), $y + $r * sin($a0)));
+		$col = gv_shapes_colour($im, $rng, 130, 165, 0.4);
+		imagesetthickness($im, $S + 1);
 		for ($j = 1; $j < count($line); $j++) {
-			imageline($im, (int)($line[$j - 1][0] * $S), (int)($line[$j - 1][1] * $S), (int)($line[$j][0] * $S), (int)($line[$j][1] * $S), $c);
+			imageline($im, (int)($line[$j - 1][0] * $S), (int)($line[$j - 1][1] * $S), (int)($line[$j][0] * $S), (int)($line[$j][1] * $S), $col);
 		}
 		imagesetthickness($im, 1);
+		$i++;
 	}
 }
 
@@ -472,8 +390,7 @@ function gv_shapes_scene_image($secret, $id, array $layout) {
 		$H = GV_SHAPES_H;
 		$rng = gv_shapes_rng($secret, $id, 'scene');
 		$im = imagecreatetruecolor($W * $S, $H * $S);
-		// The background: an uneven patchwork (no single background colour to cut out), then patches in the same colours and textures
-		// as the shapes.
+		// The background: a calm, light, uneven patchwork with a few soft patches.
 		$cell = 56;
 		$grid = array();
 		for ($gy = 0; ($gy - 3) * $cell < $H; $gy++) {
@@ -484,51 +401,30 @@ function gv_shapes_scene_image($secret, $id, array $layout) {
 		for ($gy = 0; isset($grid[$gy + 1]); $gy++) {
 			for ($gx = 0; isset($grid[$gy][$gx + 1]); $gx++) {
 				$q = array($grid[$gy][$gx], $grid[$gy][$gx + 1], $grid[$gy + 1][$gx + 1], $grid[$gy + 1][$gx]);
-				gv_shapes_polygon($im, gv_shapes_flat($q, $S), gv_shapes_colour($im, $rng, 115, 185, 0.55), true);
+				gv_shapes_polygon($im, gv_shapes_flat($q, $S), gv_shapes_colour($im, $rng, 212, 228, 0.22), true);
 			}
 		}
-		for ($i = 0; $i < 26; $i++) {
-			$n = $rng->next(3, 6);
-			$x = $rng->between(0, $W);
-			$y = $rng->between(0, $H);
-			$r = $rng->between(18, 62);
-			$pts = array();
-			for ($j = 0; $j < $n; $j++) {
-				$a = 2 * M_PI * ($j + $rng->between(-0.35, 0.35)) / $n;
-				$pts[] = array($x + $r * cos($a) * $rng->between(0.5, 1.2), $y + $r * sin($a) * $rng->between(0.5, 1.2));
-			}
-			if ($i % 3 === 0) {
-				$tile = gv_shapes_tile($rng, 60, 230);
-				imagesettile($im, $tile);
-				gv_shapes_polygon($im, gv_shapes_flat($pts, $S), IMG_COLOR_TILED, true);
-				imagedestroy($tile);
-			} else {
-				gv_shapes_polygon($im, gv_shapes_flat($pts, $S), gv_shapes_colour($im, $rng, 40, 240), true);
-			}
+		for ($i = 0; $i < 9; $i++) {
+			imagefilledellipse($im, $rng->next(0, $W * $S), $rng->next(0, $H * $S), $rng->next(60, 170), $rng->next(40, 130), gv_shapes_colour($im, $rng, 205, 232, 0.28));
 		}
-		gv_shapes_clutter($im, $rng, $W, $H, 20);
-		gv_shapes_fragments($im, $rng, $W, $H, 13);
-		// The shapes, in a random front-to-back order. Fill and outline are chosen per shape and independent of its kind; the
-		// outline is always far from the fill in lightness, sometimes dark, sometimes light.
-		foreach ($rng->shuffle(array_keys($layout['scene'])) as $i) {
-			$rings = gv_shapes_points($layout['scene'][$i], $layout['field']);
-			$mid = $rng->next(0, 1);
-			$lo = $mid ? 165 : 70;
-			$tile = gv_shapes_tile($rng, $lo, $lo + 50);
+		$centres = array();
+		foreach (array_keys($layout['scene']) as $i) { $centres[] = gv_shapes_center($layout, $i); }
+		gv_shapes_stray($im, $rng, $W, $H, $centres, 6);
+		// The shapes: a darker colour with a quiet texture and a dark outline all the way round. The colour says nothing about the kind.
+		foreach ($layout['scene'] as $shape) {
+			$rings = gv_shapes_points($shape, $layout['field']);
+			$tile = gv_shapes_tile($rng, 85, 150);
 			imagesettile($im, $tile);
 			gv_shapes_polygon($im, gv_shapes_flat(gv_shapes_keyhole($rings), $S), IMG_COLOR_TILED, true);
 			imagedestroy($tile);
-			$edge = gv_shapes_edge_colour($im, $rng, (bool)$mid);
-			$width = $rng->next(3, 4) * $S - 1;
-			foreach ($rings as $r => $ring) { gv_shapes_stroke($im, $ring, $S, $edge, $width, gv_shapes_gaps($ring, $rng, $r === 0 ? $rng->next(2, 3) : 1)); }
+			$edge = gv_shapes_colour($im, $rng, 22, 45, 0.7);
+			foreach ($rings as $ring) { gv_shapes_stroke($im, $ring, $S, $edge, 3 * $S); }
 		}
-		gv_shapes_fragments($im, $rng, $W, $H, 4);
-		gv_shapes_clutter($im, $rng, $W, $H, 6);
-		// Grain over everything: one pixel dots.
-		for ($i = 0; $i < 1400; $i++) {
+		// Light grain.
+		for ($i = 0; $i < 450; $i++) {
 			$x = $rng->next(0, $W * $S - 2);
 			$y = $rng->next(0, $H * $S - 2);
-			imagefilledrectangle($im, $x, $y, $x + 1, $y + 1, ($i % 2) ? 0x282828 : 0xE6E6E6);
+			imagefilledrectangle($im, $x, $y, $x + 1, $y + 1, ($i % 2) ? 0x8C8C8C : 0xF4F4F4);
 		}
 		$out = imagecreatetruecolor($W, $H);
 		imagecopyresampled($out, $im, 0, 0, 0, 0, $W, $H, $W * $S, $H * $S);
@@ -543,8 +439,8 @@ function gv_shapes_scene_image($secret, $id, array $layout) {
 	}
 }
 
-// The strip with the asked shapes: the same shapes in another style (ink outlines with a flat tint on paper) and turned another
-// way. $rtl: the first one is at the right. Returns array(bytes, mime type) like the scene.
+// The strip with the asked shapes: the same shapes in another style (dark silhouettes on light paper) and turned another way.
+// $rtl: the first one is at the right. Returns array(bytes, mime type) like the scene.
 function gv_shapes_strip_image($secret, $id, array $layout, $rtl) {
 	if (!gv_shapes_available()) { return array('', ''); }
 	try {
@@ -555,36 +451,22 @@ function gv_shapes_strip_image($secret, $id, array $layout, $rtl) {
 		$n = count($layout['targets']);
 		$cell = $W / $n;
 		$im = imagecreatetruecolor($W * $S, $H * $S);
-		imagefilledrectangle($im, 0, 0, $W * $S, $H * $S, gv_shapes_colour($im, $rng, 232, 244));
-		for ($i = 0; $i < 9; $i++) {
-			imagefilledellipse($im, $rng->next(0, $W * $S), $rng->next(0, $H * $S), $rng->next(40, 130), $rng->next(24, 90), gv_shapes_colour($im, $rng, 212, 232));
-		}
+		imagefilledrectangle($im, 0, 0, $W * $S, $H * $S, gv_shapes_colour($im, $rng, 242, 248, 0.2));
 		foreach ($layout['targets'] as $k => $idx) {
 			$src = $layout['scene'][$idx];
 			$slot = $rtl ? $n - 1 - $k : $k;
-			$s = array('k' => $src['k'], 'x' => $cell * ($slot + 0.5) + $rng->between(-3, 3), 'y' => $H / 2 + $rng->between(-3, 3),
-				'r' => min(27.0, $cell * 0.34), 'rot' => $src['rot'] + $rng->between(0.7, 5.5),
-				'sx' => $rng->between(0.93, 1.07), 'sh' => $rng->between(-0.07, 0.07),
-				'w1' => $rng->between(0.01, 0.035), 'p1' => $rng->between(0, 2 * M_PI), 'w2' => $rng->between(0.0, 0.025), 'p2' => $rng->between(0, 2 * M_PI));
-			$rings = gv_shapes_points($s, array(1.6, 2 * M_PI / 40, $rng->between(0, 6.28), 1.6, 2 * M_PI / 40, $rng->between(0, 6.28)));
-			$tile = gv_shapes_tile($rng, 140, 185);
-			imagesettile($im, $tile);
-			gv_shapes_polygon($im, gv_shapes_flat(gv_shapes_keyhole($rings), $S), IMG_COLOR_TILED, true);
-			imagedestroy($tile);
-			$ink = gv_shapes_colour($im, $rng, 20, 60);
-			foreach ($rings as $ring) { gv_shapes_stroke($im, $ring, $S, $ink, 3 * $S); }
+			$s = array('k' => $src['k'], 'x' => $cell * ($slot + 0.5) + $rng->between(-2, 2), 'y' => $H / 2 + $rng->between(-2, 2),
+				'r' => min(28.0, $cell * 0.34), 'rot' => $src['rot'] + $rng->between(0.7, 5.5),
+				'sx' => $rng->between(0.97, 1.03), 'sh' => $rng->between(-0.02, 0.02), 'w1' => 0.0, 'p1' => 0.0, 'w2' => 0.0, 'p2' => 0.0);
+			$rings = gv_shapes_points($s, null);
+			$ink = gv_shapes_colour($im, $rng, 45, 70, 0.5);
+			gv_shapes_polygon($im, gv_shapes_flat(gv_shapes_keyhole($rings), $S), $ink, true);
+			foreach ($rings as $ring) { gv_shapes_stroke($im, $ring, $S, $ink, 2 * $S); }
 		}
-		for ($i = 0; $i < 10; $i++) {
-			$c = gv_shapes_colour($im, $rng, 90, 190);
-			$x = $rng->next(0, $W * $S);
-			$y = $rng->next(0, $H * $S);
-			imagesetthickness($im, $S);
-			imageline($im, $x, $y, $x + $rng->next(-50, 50), $y + $rng->next(-50, 50), $c);
-		}
-		for ($i = 0; $i < 350; $i++) {
+		for ($i = 0; $i < 120; $i++) {
 			$x = $rng->next(0, $W * $S - 2);
 			$y = $rng->next(0, $H * $S - 2);
-			imagefilledrectangle($im, $x, $y, $x + 1, $y + 1, 0x505050);
+			imagefilledrectangle($im, $x, $y, $x + 1, $y + 1, 0x9A9A9A);
 		}
 		$out = imagecreatetruecolor($W, $H);
 		imagecopyresampled($out, $im, 0, 0, 0, 0, $W, $H, $W * $S, $H * $S);

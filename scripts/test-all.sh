@@ -132,7 +132,8 @@ run_suite() {
 		{ echo "== $name"; diff "$WORK/analyzer-before" "$WORK/analyzer-after"; } >> "$WORK/analyzer-changes"
 	fi
 	if [ "$rc" -eq 0 ]; then
-		record "$name" PASS "$(fmt_dur $((t1 - t0)))" ""
+		# A suite that passed but had to leave one of its checks out says which, on a line "SKIPPED-PART: ...".
+		record "$name" PASS "$(fmt_dur $((t1 - t0)))" "$(sed -n 's/^SKIPPED-PART: //p' "$log" | head -n 1)"
 		[ "$VERBOSE" = 1 ] && printf '%-44s ' "$name"
 		printf 'PASS     %s\n' "$(fmt_dur $((t1 - t0)))"
 	else

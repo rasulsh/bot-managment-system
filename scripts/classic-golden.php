@@ -128,6 +128,19 @@ function redis_keys() {
 	return $out;
 }
 
+// The versions that decide the bytes of a picture. PHP does not report the FreeType or libpng version, so it is read from the name
+// of the library the process has loaded (FreeType 2.13.2 is libfreetype.so.6.20.1), from /proc/self/maps. A GD that is part of PHP
+// ("bundled") changes with PHP, so then the PHP version counts too. '' in an entry means "cannot tell": never compare then.
+function image_build() {
+	$gd = function_exists('gd_info') ? gd_info() : array();
+	$maps = (string)@file_get_contents('/proc/self/maps');
+	$so = function ($lib) use ($maps) { return preg_match('/\/lib' . $lib . '\.so\.([0-9]+(?:\.[0-9]+)+)/', $maps, $m) ? $m[1] : ''; };
+	$out = 'gd ' . ($gd['GD Version'] ?? '') . ', freetype lib ' . $so('freetype') . ', libpng lib ' . $so('png16');
+	if (stripos((string)($gd['GD Version'] ?? ''), 'bundled') !== false) { $out .= ', php ' . PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION; }
+	return $out;
+}
+function same_build($a, $b) { return $a === $b && !preg_match('/(^gd |lib )(,|$)/', $b); }
+
 $RESULTS = array();
 // One step: the request, then everything it produced. $keys: also list every Redis key and value afterwards.
 function step($name, $port, $method, $path, array $headers, $keys = false) {
@@ -331,15 +344,15 @@ scenarios_degraded($PORT);
 start_server($PORT + 1, array('GV_CAPTCHA_NO_GD' => '1'));
 scenarios_nogd($PORT + 1);
 
-// The image itself, drawn with a fixed seed. The bytes depend on the GD / FreeType build, which is recorded with them.
+// The image itself, drawn with a fixed seed. The bytes depend on the GD / FreeType / libpng build, so their versions are recorded
+// with them and the bytes are compared only on the same versions; every other check runs everywhere.
 $images = array();
 for ($lv = 1; $lv <= 5; $lv++) {
 	$params = gv_captcha_params(array('captcha' => array('level' => $lv)));
 	$png = gv_captcha_image(substr('3467934', 0, $params['length']), $params, 1000 + $lv);
 	$images["level $lv"] = hash('sha256', (string)$png);
 }
-$gd = function_exists('gd_info') ? gd_info() : array();
-$build = 'php ' . PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION . ', gd ' . ($gd['GD Version'] ?? '?') . ', freetype ' . (function_exists('imagettftext') ? 'yes' : 'no');
+$build = image_build();
 
 $errors = array();
 foreach (glob($WORK . '/logs/guard-errors.log') as $f) {
@@ -404,12 +417,13 @@ foreach ($want['steps'] as $name => $w) {
 	else { echo "PASS  $name (status {$g['status']}" . (isset($g['log'][0]['act']) ? ', act ' . $g['log'][0]['act'] : '') . ")\n"; }
 }
 foreach (array_diff_key($RESULTS, $want['steps']) as $name => $x) { echo "FAIL  $name: not in the fixture\n"; $fail++; }
-if ($want['build'] === $build) {
+$same = same_build($want['build'], $build);
+if ($same) {
 	if ($want['images'] === $images) { echo "PASS  the image of every level, byte for byte\n"; }
 	else { echo "FAIL  the CAPTCHA image of a level differs\n"; $fail++; }
 } else {
-	echo "NOTE  image bytes not compared: the fixture was recorded with {$want['build']}, this is $build\n";
+	echo "SKIPPED-PART: image byte comparison skipped: the fixture was recorded with {$want['build']}, this is $build\n";
 }
 if ($want['guard_errors'] !== $errors) { echo "FAIL  guard-errors.log\n      was: " . json_encode($want['guard_errors']) . "\n      now: " . json_encode($errors) . "\n"; $fail++; }
-echo "\n" . count($want['steps']) . ' steps, ' . $fail . " failed\n";
+echo "\n" . count($want['steps']) . ' steps, ' . $fail . " failed" . ($same ? '' : ' (image byte comparison skipped: other or unknown GD / FreeType build)') . "\n";
 exit($fail ? 1 : 0);

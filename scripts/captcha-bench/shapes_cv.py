@@ -3,7 +3,11 @@
 
   python3 shapes_cv.py IMAGES_DIR OUTLINES.json [--limit N] [--jobs J]
 
-It reads no ground truth to answer; truth.jsonl is used only to count. For each puzzle:
+It reads no ground truth to answer; truth.jsonl is used only to count. The puzzle of 2026.12.29 draws dark shapes on a light,
+calm background, so the first thing such an attacker does is cut the shapes out by brightness and compare each filled area with
+every outline ("segmentation", below). The edge-matching attack on cluttered pictures is kept as --mode edges; "best" runs both
+and reports each. For each puzzle, segmentation reads the strip, cuts out the areas of the scene darker than the background,
+and taps for every asked kind the area that matches it best. The edge matching:
   1. the strip cells are identified by oriented chamfer matching of all outlines over rotation and scale;
   2. candidate shape centres in the picture come from the matching response of all asked kinds, plus closed regions of the
      edge picture;
@@ -297,6 +301,50 @@ def solve(job):
     return idx, hits == cells and pick is not None, hits, strip_ok, cells
 
 
+def solve_segment(job):
+    """Cut the dark shapes out of the light background and compare each area with every outline."""
+    path, idx, lib, truth = job
+    ml = MASKS
+    scene = cv2.imread(os.path.join(path, '%d.scene.jpg' % idx))
+    strip = cv2.imread(os.path.join(path, '%d.strip.jpg' % idx))
+    cells = len(truth['targets'])
+    strip_scores = read_strip(strip, lib, ml, cells)[::-1]        # drawn right to left
+    asked = [min(s, key=s.get) for s in strip_scores]
+    strip_ok = sum(a == truth['shapes'][i]['k'] for a, i in zip(asked, truth['targets']))
+
+    lum = cv2.cvtColor(cv2.medianBlur(scene, 3), cv2.COLOR_BGR2GRAY)
+    back = float(np.percentile(lum, 75))
+    fg = (lum < back - 45).astype(np.uint8)
+    fg = cv2.morphologyEx(fg, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    n, lab, stats, cent = cv2.connectedComponentsWithStats(fg, 8)
+    found = []
+    for i in range(1, n):
+        x, y, w, h, area = stats[i]
+        if area < 600:
+            continue
+        comp = np.pad((lab[y:y + h, x:x + w] == i).astype(np.uint8), 3)
+        comp = cv2.morphologyEx(comp, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+        sc = mask_scores(comp, ml)
+        if sc:
+            found.append(((float(cent[i][0]), float(cent[i][1])), sc))
+    pick = []
+    used = set()
+    for k in asked:
+        order = sorted((j for j in range(len(found)) if j not in used), key=lambda j: found[j][1][k] - min(found[j][1].values()))
+        if not order:
+            break
+        used.add(order[0])
+        pick.append(found[order[0]][0])
+
+    hits = 0
+    if len(pick) == cells:
+        for n_, i in enumerate(truth['targets']):
+            d = [np.hypot(pick[n_][0] - s['x'], pick[n_][1] - s['y']) for s in truth['shapes']]
+            if d[i] <= truth['shapes'][i]['hit'] and d[i] <= min(d):
+                hits += 1
+    return idx, hits == cells, hits, strip_ok, cells
+
+
 def _init(masks):
     global MASKS
     MASKS = masks
@@ -309,6 +357,7 @@ def main():
     ap.add_argument('outlines')
     ap.add_argument('--limit', type=int, default=0)
     ap.add_argument('--jobs', type=int, default=os.cpu_count())
+    ap.add_argument('--mode', choices=('segment', 'edges', 'best'), default='best')
     a = ap.parse_args()
     cv2.setNumThreads(1)
     lib = load_outlines(a.outlines)
@@ -317,18 +366,21 @@ def main():
     if a.limit:
         truth = truth[:a.limit]
     jobs = [(a.images, t['i'], lib, t) for t in truth]
-    solved = taps = strips = total = done = 0
-    with mp.Pool(a.jobs, initializer=_init, initargs=(masks,)) as pool:
-        for idx, ok, hits, strip_ok, cells in pool.imap_unordered(solve, jobs):
-            done += 1
-            solved += ok
-            taps += hits
-            strips += strip_ok
-            total += cells
-            if done % 50 == 0:
-                print('  %d/%d solved %d' % (done, len(jobs), solved), file=sys.stderr, flush=True)
-    print(json.dumps({'attack': 'opencv', 'images': done, 'solved': solved, 'solved_pct': round(100.0 * solved / done, 2),
-                      'taps_right_pct': round(100.0 * taps / total, 1), 'strip_cells_read_pct': round(100.0 * strips / total, 1)}))
+    for mode, fn in (('segment', solve_segment), ('edges', solve)):
+        if a.mode not in (mode, 'best'):
+            continue
+        solved = taps = strips = total = done = 0
+        with mp.Pool(a.jobs, initializer=_init, initargs=(masks,)) as pool:
+            for idx, ok, hits, strip_ok, cells in pool.imap_unordered(fn, jobs):
+                done += 1
+                solved += ok
+                taps += hits
+                strips += strip_ok
+                total += cells
+                if done % 100 == 0:
+                    print('  %s %d/%d solved %d' % (mode, done, len(jobs), solved), file=sys.stderr, flush=True)
+        print(json.dumps({'attack': 'opencv ' + mode, 'images': done, 'solved': solved, 'solved_pct': round(100.0 * solved / done, 2),
+                          'taps_right_pct': round(100.0 * taps / total, 1), 'strip_cells_read_pct': round(100.0 * strips / total, 1)}), flush=True)
 
 
 if __name__ == '__main__':

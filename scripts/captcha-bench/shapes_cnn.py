@@ -146,9 +146,10 @@ def main():
     net = Heat(len(kinds))
     batch = 12
     steps = a.epochs * (len(truth) // batch)
-    opt = torch.optim.AdamW(net.parameters(), 2e-3, weight_decay=1e-4)
-    sch = torch.optim.lr_scheduler.OneCycleLR(opt, 6e-3, total_steps=steps)
+    opt = torch.optim.AdamW(net.parameters(), 1e-3, weight_decay=1e-4)
+    sch = torch.optim.lr_scheduler.OneCycleLR(opt, 3e-3, total_steps=steps)
     t0 = time.time()
+    first = None
     for ep in range(a.epochs):
         net.train()
         perm = rng.permutation(len(truth))
@@ -167,10 +168,16 @@ def main():
             loss = focal(net(x), y)
             opt.zero_grad()
             loss.backward()
+            torch.nn.utils.clip_grad_norm_(net.parameters(), 5.0)
             opt.step()
             sch.step()
             total += loss.item()
-        print('heat epoch %d loss %.3f (%.0f s)' % (ep, total / (len(truth) // batch), time.time() - t0), file=sys.stderr, flush=True)
+        mean = total / (len(truth) // batch)
+        first = mean if first is None else first
+        print('heat epoch %d loss %.3f (%.0f s)' % (ep, mean, time.time() - t0), file=sys.stderr, flush=True)
+    if mean > first:
+        # A diverged network solves nothing; that says nothing about the puzzle, so report no number.
+        sys.exit('training diverged (loss %.3f after %.3f): no result' % (mean, first))
 
     # -- attack
     net.eval()

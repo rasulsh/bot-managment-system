@@ -212,10 +212,14 @@ who steals the session.
 
 ## Strong CAPTCHA mode: settings, Try it, funnel, alert (2026.12.29)
 
-- **Settings -> CAPTCHA** starts with *CAPTCHA mode* and shows only the fields of the selected mode (level, length and character set also in strong mode
-  with the text puzzle, which has its own drawing; a search shows every match). With the secret unset the mode is disabled: the guard keeps classic.
+- **Settings -> CAPTCHA** starts with *CAPTCHA mode* and shows only the fields of the selected mode (level, length, character set and the drawing
+  settings are classic only: the text puzzle of strong mode has fixed, readable settings; a search shows every match). With the secret unset the mode
+  is disabled: the guard keeps classic.
 - **Try it** (the button on Settings -> CAPTCHA; administrators only) draws real strong-mode puzzles with a key of its own,
-  so nothing there is accepted on the site or counted anywhere. It shows the success rate and median time of the last 50 tries.
+  so nothing there is accepted on the site or counted anywhere. It shows the success rate and median time of the last 50 tries, and **Misses per
+  shape**: for each shape of the puzzle, how often it was asked and how often it was not tapped (a wrong order alone is counted separately), most often
+  missed first, so that a shape people confuse can be seen. This is kept in the panel's data folder only (`captchatry*.json`); *Forget the tries*
+  clears it.
 - **Funnel** (dashboard details): the image CAPTCHA lists shown, solved, passed, wrong answer, rejected as automated and failed, with the median time.
 - **Alert *CAPTCHA solved at scale*:** a browser on one network solved more than `captcha.group_solves` CAPTCHAs in an hour. It shows the numbers and
   suggests changing the rule to Block. It never blocks by itself.

@@ -7,10 +7,10 @@ It attacks the pictures the way someone with this source code would. The picture
 
 | Script | Attack |
 |---|---|
-| `ocr.py text` | ddddocr 1.6.1 and tesseract 5.3.4 on the text CAPTCHAs: as they are, limited to the alphabet, and after a clean-up |
+| `ocr.py text` | ddddocr 1.6.1 and tesseract 5.3.4 on the text CAPTCHAs: as they are, limited to the alphabet, and after a clean-up; also after splitting the picture by the colour of each character |
 | `ocr.py shapes` | ready-made OCR cannot order shapes; ddddocr's object detector finds boxes and four are tapped at random |
-| `shapes_cv.py` | OpenCV: every outline from the source, matched over rotation and scale, with contour areas |
-| `shapes_cnn.py` | two small networks (PyTorch, CPU) trained on 2,600 generated puzzles (23,408 shapes) |
+| `shapes_cv.py` | OpenCV with every outline from the source: `segment` cuts the dark shapes out of the light background and compares areas; `edges` matches outlines over rotation and scale; `--mode best` (default) runs both |
+| `shapes_cnn.py` | two small networks (PyTorch, CPU) trained on 2,600 generated puzzles (22,088 shapes) |
 
 ## Running it
 
@@ -25,11 +25,15 @@ php $B/gen.php text classic-2 500 2
 ```
 
 ```bash
-php $B/gen.php strongtext strong-2 500 2
+php $B/gen.php strongtext strong 1000
 ```
 
 ```bash
 OMP_NUM_THREADS=1 /tmp/bench/bin/python $B/ocr.py text classic-2
+```
+
+```bash
+OMP_NUM_THREADS=1 /tmp/bench/bin/python $B/ocr.py text strong
 ```
 
 ```bash
@@ -46,31 +50,33 @@ php $B/gen.php shapes train 2600 && /tmp/bench/bin/python $B/shapes_cnn.py train
 
 ## Results (2026.12.29)
 
-| Attack, share solved per picture | Classic drawing (500 pictures) | Strong mode (1,000 pictures) |
-|---|---|---|
-| ready-made OCR, level 1 (4 digits) | 99.8 % | 0.6 % |
-| ready-made OCR, level 2 (5 digits) | 100 % | 0.1 % |
-| ready-made OCR, level 3 (5 digits) | 72 % | 0.3 % |
-| ready-made OCR, level 4 (6 letters + digits) | 0 % | 0 % |
-| ready-made OCR, level 5 (7 letters + digits) | 0 % | 0 % |
-| ready-made OCR, level 3, letters + digits, 6 characters, overlap yes | 3.8 % | 0 % |
-
-| Shape puzzle (strong mode) | Share solved |
+| Shape puzzle (strong mode), 600 puzzles | Share solved |
 |---|---|
-| ready-made OCR / object detector (600 puzzles) | 0 % |
-| OpenCV with every outline from the source code (600 puzzles) | 3.0 % (40.6 % of single taps) |
-| small network trained on 23,408 generated shapes, 28 minutes on 4 CPUs (600 puzzles) | **76 %** (92.6 % of single taps) |
+| ready-made OCR / object detector | 0 % |
+| OpenCV: cut the dark shapes out, compare them with the outlines from the source code | **81.7 %** (93.3 % of single taps) |
+| OpenCV: edge matching of every outline from the source code | **100 %** |
+| small network trained on 22,088 generated shapes, 40 minutes on 4 CPUs | **100 %** (100 % of single taps) |
 | random taps | under 0.1 % |
 
-"Ready-made OCR" is the best of ddddocr and tesseract, each as it is and after a clean-up.
+| Text CAPTCHA, share of pictures read | ready-made OCR | best of all ways tried |
+|---|---|---|
+| classic level 1 (4 digits, 500 pictures) | 99.2 % | 99.2 % |
+| classic level 2 (5 digits, 500) | 100 % | 100 % |
+| classic level 3 (5 digits, 500) | 72 % | 72 % |
+| classic level 4 (6 letters + digits, 500) | 0.2 % | 0.2 % |
+| classic level 5 (7 letters + digits, 500) | 0 % | 0 % |
+| strong mode, `captcha.type = text` (6 letters + digits, overlap yes, 1,000) | 3.5 % | 5.9 % |
+
+"Ready-made OCR" is the best of ddddocr and tesseract, each as it is and after a clean-up. "All ways tried" adds a script of our own that
+splits the picture by the colour of each character.
 
 ## What the numbers mean
 
-* **The shape puzzle is not unbreakable.** It stops ready-made OCR and the hand-written OpenCV attack, but a small network trained
-  for half an hour on a CPU solves three in four. Someone who builds that solver gets through. What limits them is what a pass is
-  worth (`captcha.pass_ttl`, `captcha.pass_pages`, one User-Agent and network), the proof of work and the budgets.
-* **The text CAPTCHA of strong mode** is read by ready-made OCR under 1 % of the time, not never: the target of 0 % is narrowly missed on
-  levels 1-3. Tighter spacing reached it but made the longer codes too hard to read. It was not tested against a model
-  trained on it; assume such a model reads it too.
-* **Readability** was judged by eye by the author of the change, not measured with people. Use *Try it* in the panel: it shows the
-  success rate and the median time.
+* **A program solves the shape puzzle**, and not only a trained network: with the outlines from the source code, an OpenCV script
+  does too. The puzzle is drawn to be easy for people (dark, clean shapes on a calm background), and that is easy for a program. There is no target
+  for these attacks any more; clutter added against them made the puzzle hard for people. What limits an attacker who writes a solver is what
+  a pass is worth (`captcha.pass_ttl`, `captcha.pass_pages`, one User-Agent and network), the proof of work and the budgets.
+* **The text CAPTCHA of strong mode** is the classic drawing at level 3 with 6 letters and digits and overlap `yes`. Ready-made OCR reads about
+  4 in 100, our colour-splitting script about 6 in 100. It was not tested against a model trained on it; assume such a model reads it.
+* **Readability** was judged by eye, not measured with people. Use *Try it* in the panel: it shows the success rate, the median time and the
+  misses per shape.

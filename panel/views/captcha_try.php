@@ -1,6 +1,7 @@
 <?php if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 // The "Try it" page of the strong CAPTCHA mode (panel/captchatry.php). In: $pz (gv_strong_puzzle() or null), $t (the page texts),
-// $tries (gp_try_list), $stats (gp_try_stats), $type (captcha.type), $mode (captcha.mode).
+// $tries (gp_try_list), $stats (gp_try_stats), $shapes (gp_try_shapes_read), $type (captcha.type), $mode (captcha.mode).
+require_once __DIR__ . '/../../guard/shapes.php';
 $digits = gv_strong_digits($t);
 ?>
 <section class="g-card g-sec" id="captcha-try">
@@ -28,6 +29,18 @@ $digits = gv_strong_digits($t);
 					<dt><?= gp_e(gp_t('try_median')) ?></dt><dd data-try="median"><?= $stats[3] === null ? '&mdash;' : gp_e(gp_num($stats[3], 1)) . ' s' ?></dd>
 					<dt><?= gp_e(gp_t('try_tries')) ?></dt><dd data-try="tries"><?= gp_num($stats[1]) ?> / <?= gp_num($stats[0]) ?></dd>
 				</dl>
+				<?php $rows = gp_try_shape_rows($shapes); ?>
+				<?php if ($rows): ?>
+				<h3 class="g-try-h"><?= gp_e(gp_t('try_shapes_title')) ?></h3>
+				<table class="g-t g-try-shapes" data-try-shapes><thead><tr><th><?= gp_e(gp_t('try_shapes_shape')) ?></th><th><?= gp_e(gp_t('try_shapes_missed')) ?></th><th><?= gp_e(gp_t('try_shapes_asked')) ?></th></tr></thead><tbody>
+				<?php foreach ($rows as $row): ?>
+					<tr data-kind="<?= gp_e($row[0]) ?>"><td><svg class="g-try-ico" viewBox="-1.35 -1.35 2.7 2.7" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="<?php
+					foreach (gv_shapes_outline($row[0]) as $ring) { foreach ($ring as $n => $pt) { echo ($n ? 'L' : 'M'), round($pt[0], 2), ' ', round($pt[1], 2); } echo 'Z'; } ?>"/></svg><?= gp_e(gp_t('shape_' . $row[0])) ?></td>
+						<td><?= gp_num($row[2]) ?></td><td><?= gp_num($row[1]) ?></td></tr>
+				<?php endforeach; ?>
+				</tbody></table>
+				<?php if ($shapes['order'] > 0): ?><p class="g-mut" data-try-order><?= gp_e(sprintf(gp_t('try_order'), gp_num($shapes['order']))) ?></p><?php endif; ?>
+				<?php endif; ?>
 				<?php if (!$tries): ?><p class="g-mut"><?= gp_e(gp_t('try_none')) ?></p><?php else: ?>
 				<ul class="g-try-list"><?php foreach (array_slice($tries, 0, 10) as $r): ?>
 					<li><span class="g-bd <?= !empty($r['ok']) ? 'g-ok' : 'g-bad' ?>"><?= gp_e(gp_t(!empty($r['ok']) ? 'try_solved' : 'try_missed')) ?></span>
@@ -48,6 +61,8 @@ $digits = gv_strong_digits($t);
 .g-try-side{flex:1 1 14rem}
 .g-try-side dl{display:grid;grid-template-columns:auto auto;gap:.3rem 1rem;justify-content:start;margin:0 0 1rem}
 .g-try-side dd{margin:0;min-width:5rem;font-weight:600}
+.g-try-h{font-size:1rem;margin:0 0 .4rem}.g-try-shapes{width:auto;margin:0 0 1rem}.g-try-shapes td,.g-try-shapes th{padding:.25rem .9rem .25rem 0;text-align:start}
+.g-try-ico{width:18px;height:18px;vertical-align:-4px;margin-inline-end:.45rem}
 .g-try-list{list-style:none;padding:0;margin:0 0 1rem}.g-try-list li{padding:.2rem 0}
 [data-mode="dark"] .gvp{--fg:#e8eaed;--mut:#a9b0b8;--line:#3a3f46;--card:#202327;--acc:#3b74e8;--err:#ff8a80}
 [data-mode="dark"] .gvp button.alt{color:#8ab4ff;border-color:#8ab4ff}

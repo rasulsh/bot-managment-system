@@ -3,7 +3,7 @@
 //
 //   php gen.php shapes OUT_DIR N [SECRET]          N shape puzzles: <i>.scene.jpg, <i>.strip.jpg and truth.jsonl
 //   php gen.php text OUT_DIR N LEVEL [k=v ...]     N text CAPTCHAs of a level (length=6 charset=alnum overlap=yes ...)
-//   php gen.php strongtext OUT_DIR N LEVEL [k=v ...]   the text CAPTCHA of strong mode (level: length and alphabet only)
+//   php gen.php strongtext OUT_DIR N               the text CAPTCHA of strong mode (its settings are fixed)
 //   php gen.php outlines FILE                      the shape outlines the source code knows, as JSON (the attacker's library)
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 define('GV_BOOT', 1);
@@ -47,10 +47,10 @@ if ($mode === 'shapes') {
 		list($k, $v) = explode('=', $kv, 2);
 		$cap[$k] = ctype_digit($v) ? (int)$v : $v;
 	}
-	$p = gv_captcha_params(array('captcha' => $cap));
+	$p = $mode === 'strongtext' ? gv_strong_text_params(array()) : gv_captcha_params(array('captcha' => $cap));
 	for ($i = 0; $i < $n; $i++) {
 		$answer = gv_captcha_answer($p['length'], $p['charset']);
-		file_put_contents("$dir/$i.png", $mode === 'strongtext' ? gv_strong_text_image($answer) : gv_captcha_image($answer, $p));
+		file_put_contents("$dir/$i.png", gv_captcha_image($answer, $p));
 		fwrite($truth, json_encode(array('i' => $i, 'answer' => $answer, 'charset' => $p['charset'])) . "\n");
 	}
 }

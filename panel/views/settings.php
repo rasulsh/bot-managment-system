@@ -127,23 +127,21 @@ $hay = function ($key) use ($lbl, $now_text) {
 	$h = $lbl($key) . ' ' . $key . ' ' . gp_t('help_' . $u) . ' ' . ($t === 'tip_set_' . $u ? '' : $t) . ' ' . $now_text($key);
 	return function_exists('mb_strtolower') ? mb_strtolower($h, 'UTF-8') : strtolower($h);
 };
-// Which rows matter for the CAPTCHA mode (captcha.mode): 'classic', 'strong', 'text' (the text CAPTCHA: classic mode, or strong mode
-// with captcha.type = text) or '' (always). The others are hidden until the mode is changed; a search shows every match.
+// Which rows matter for the CAPTCHA mode (captcha.mode): 'classic', 'strong' or '' (both). The others are hidden until the mode is
+// changed; a search shows every match.
 $cap_need = function ($key) {
 	if (strncmp($key, 'strings.sc_', 11) === 0) { return 'strong'; }
 	if (strncmp($key, 'strings.cap_', 12) === 0) { return 'classic'; }
-	if (in_array($key, array('captcha.level', 'captcha.length', 'captcha.charset'), true)) { return 'text'; }
-	// The strong text CAPTCHA has its own drawing: warp, noise and overlap only shape the classic one.
-	if (in_array($key, array('captcha.warp', 'captcha.noise', 'captcha.overlap', 'captcha.max_attempts', 'captcha.require_pow'), true)) { return 'classic'; }
+	// The text puzzle of strong mode has fixed settings: everything that shapes the picture is classic only.
+	if (in_array($key, array('captcha.level', 'captcha.length', 'captcha.charset', 'captcha.warp', 'captcha.noise', 'captcha.overlap', 'captcha.max_attempts', 'captcha.require_pow'), true)) { return 'classic'; }
 	if (in_array($key, array('captcha.type', 'captcha.pass_ttl', 'captcha.pass_pages', 'captcha.reject_mode', 'captcha.reject_score', 'captcha.pow_bits',
 		'captcha.group_solves', 'captcha.w_untrusted', 'captcha.w_no_pointer', 'captcha.w_fast_taps', 'captcha.w_too_quick', 'captcha.w_no_signals'), true)) { return 'strong'; }
 	return '';
 };
 $mode_strong = $text_of('captcha.mode') === 'strong';
-$cap_off = function ($need) use ($mode_strong, $text_of) {
+$cap_off = function ($need) use ($mode_strong) {
 	if ($need === 'strong') { return !$mode_strong; }
-	if ($need === 'classic') { return $mode_strong; }
-	return $need === 'text' && $mode_strong && $text_of('captcha.type') !== 'text';
+	return $need === 'classic' && $mode_strong;
 };
 $shown = function ($key) use ($find, $only_changed, $changed, $hay, $cap_need, $cap_off) {
 	if ($find === '' && !$only_changed && $cap_off($cap_need($key))) { return false; }

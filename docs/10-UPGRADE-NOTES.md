@@ -6,7 +6,8 @@ What changed in each release and what to do about it. Newest first.
 
 * **Nothing changes by updating:** `captcha.mode` is `classic` until you select `strong` in Settings -> CAPTCHA. Classic decisions, headers,
   cookies and pages are those of 2026.12.28.
-* **Before switching:** try the puzzle on Settings -> CAPTCHA -> *Try it* on a phone. Check that third-party GET callbacks on paths under a
+* **Before switching:** try the puzzle on Settings -> CAPTCHA -> *Try it* on a phone, and have a few other people try it; *Misses per shape* shows
+  a shape they confuse. Check that third-party GET callbacks on paths under a
   CAPTCHA rule are in the bypass list or the payment callbacks. Keep *Automated browser answers* on *Log only* for a week and read the
   `SH_CAPT_AUTOMATED` rows before choosing *Refuse*.
 * **After switching:** visitors holding a CAPTCHA token solve once more (their token counts as a browser check). The funnel on the dashboard shows

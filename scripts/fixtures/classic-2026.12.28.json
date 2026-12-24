@@ -1,5 +1,5 @@
 {
-    "build": "php 8.3, gd 2.3.3, freetype yes",
+    "build": "gd 2.3.3, freetype lib 6.20.1, libpng lib 16.43.0",
     "images": {
         "level 1": "6fbd2d1ea857191ea53fb1e7a68523b9f9451c790a6db59e710690b101c38f9b",
         "level 2": "a099980aa23e980deb9a534a63570f1811c04fd2521ed025b30bd7b85c9edc9f",

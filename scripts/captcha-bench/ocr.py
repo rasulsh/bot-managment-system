@@ -6,7 +6,8 @@
                                           object detector finds boxes, and this taps four of them at random (--seed)
 
 For text, each tool is run the ways an attacker would try it first: as it is, limited to the alphabet (it is in the source
-code), and after a simple clean-up (grey, median filter, threshold). "best" is the best single way; "any" counts an image
+code), and after a simple clean-up (grey, median filter, threshold). Two more ways are written for this code: each character has
+its own colour, so the picture is split by colour and the pieces are read again, laid apart or one by one. "best" is the best single way; "any" counts an image
 that any way read (an attacker who could tell which one is right).
 truth.jsonl is used only to count.
 """
@@ -23,7 +24,7 @@ import cv2
 import numpy as np
 
 ALPHABET = {'digits': '0123456789', 'alnum': '34679ACDEFGHJKLMNPQRTUVWXY'}
-WAYS = ('ddddocr', 'ddddocr alphabet', 'ddddocr cleaned', 'tesseract', 'tesseract cleaned')
+WAYS = ('ddddocr', 'ddddocr alphabet', 'ddddocr cleaned', 'tesseract', 'tesseract cleaned', 'split by colour, one line', 'split by colour, one by one')
 OCR = {}
 
 
@@ -52,6 +53,50 @@ def tesseract(png, charset):
     return out.stdout.decode('utf-8', 'replace')
 
 
+def split_colours(png, n):
+    """One black-on-white picture per character colour, left to right."""
+    img = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_COLOR)
+    grey = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    ys, xs = np.nonzero(grey < 108)                 # paper and patches are lighter than every character
+    if len(ys) < 50 * n:
+        return []
+    px = img[ys, xs][:, ::-1].astype(np.float32)
+    cv2.setRNGSeed(1)
+    _, lab, _ = cv2.kmeans(px, n, None, (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 20, 1.0), 4, cv2.KMEANS_PP_CENTERS)
+    label = lab.ravel()
+    pieces = []
+    for k in range(n):
+        sel = label == k
+        if sel.sum() < 30:
+            continue
+        mask = np.zeros(grey.shape, np.uint8)
+        mask[ys[sel], xs[sel]] = 255
+        mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
+        m, comp, stats, _ = cv2.connectedComponentsWithStats(mask, 8)
+        if m < 2:
+            continue
+        keep = 1 + np.nonzero(stats[1:, cv2.CC_STAT_AREA] >= max(12, 0.08 * stats[1:, cv2.CC_STAT_AREA].max()))[0]
+        mask = np.isin(comp, keep).astype(np.uint8)
+        x, y, w, h = cv2.boundingRect(mask)
+        piece = 255 - 255 * mask[:, x:x + w]
+        pieces.append((x + w / 2, piece))
+    return [p for _, p in sorted(pieces, key=lambda t: t[0])]
+
+
+def split_reads(png, reader, n):
+    pieces = split_colours(png, n)
+    if not pieces:
+        return '', ''
+    h = pieces[0].shape[0]
+    gap = np.full((h, max(2, h // 20)), 255, np.uint8)
+    line = np.hstack([x for p in pieces for x in (gap, p)] + [gap])
+    one = ''
+    for p in pieces:
+        pad = np.full((h, h // 3), 255, np.uint8)
+        one += norm(reader.classification(cv2.imencode('.png', np.hstack([pad, p, pad]))[1].tobytes()))[:1]
+    return reader.classification(cv2.imencode('.png', line)[1].tobytes()), one
+
+
 def norm(s):
     return ''.join(c for c in str(s).upper() if c.isalnum())
 
@@ -64,6 +109,7 @@ def text_job(job):
     read = (plain.classification(png), limited.classification(png), limited.classification(clean),
             tesseract(png, t['charset']), tesseract(clean, t['charset']))
     want = norm(t['answer'])
+    read += split_reads(png, limited, len(want))
     return [norm(r) == want for r in read]
 
 

@@ -242,74 +242,12 @@ function gv_strong_available(array $cfg) {
 	return gv_shapes_available();
 }
 
-// The text CAPTCHA of strong mode (captcha.type = text). Its own drawing, not the level's warp / noise / overlap: hollow glyphs
-// that touch and tilt, two curves in the glyphs' own colours through them and a two-way wave. Ready-made OCR reads almost none of
-// them (numbers in docs/06-KNOWN-LIMITS.md, scripts/captcha-bench/); a person has to look closer than at the classic one. Returns
-// PNG bytes or ''.
-function gv_strong_text_image($text, $seed = null) {
-	if (!gv_captcha_available()) { return ''; }
-	try {
-		if ($seed !== null) { mt_srand((int)$seed); }
-		$text = (string)$text;
-		$w = max(1, strlen($text)) * 22 + 52;
-		$h = 80;
-		$im = imagecreatetruecolor($w, $h);
-		$paper = imagecolorallocate($im, mt_rand(232, 248), mt_rand(232, 248), mt_rand(232, 248));
-		imagefilledrectangle($im, 0, 0, $w, $h, $paper);
-		for ($i = 0; $i < 14; $i++) {
-			imagefilledellipse($im, mt_rand(0, $w), mt_rand(0, $h), mt_rand(16, 60), mt_rand(10, 36),
-				imagecolorallocate($im, mt_rand(190, 232), mt_rand(190, 232), mt_rand(190, 232)));
-		}
-		$ink = function () use ($im) { return imagecolorallocate($im, mt_rand(10, 100), mt_rand(10, 100), mt_rand(10, 100)); };
-		for ($i = 0, $x = 24; $i < strlen($text); $i++, $x += 22) {
-			$sz = mt_rand(31, 38);
-			$ang = mt_rand(8, 28) * (mt_rand(0, 1) ? 1 : -1);
-			$gx = $x + mt_rand(-2, 2);
-			$gy = (int)($h / 2 + $sz / 2.4) + mt_rand(-7, 7);
-			// The outline: the glyph drawn all round its place in ink, then once in its place in the paper colour.
-			$col = $ink();
-			foreach (array(array(-2, 0), array(2, 0), array(0, -2), array(0, 2), array(-1, -1), array(1, 1), array(-1, 1), array(1, -1)) as $d) {
-				imagettftext($im, $sz, $ang, $gx + $d[0], $gy + $d[1], $col, GV_CAPTCHA_FONT, $text[$i]);
-			}
-			imagettftext($im, $sz, $ang, $gx, $gy, $paper, GV_CAPTCHA_FONT, $text[$i]);
-		}
-		// Curves as dark and as thick as the outlines, through the line of text.
-		for ($k = 0; $k < 2; $k++) {
-			$c = $ink();
-			$mid = mt_rand((int)($h * 0.3), (int)($h * 0.7));
-			$amp = mt_rand(6, 16);
-			$per = mt_rand(50, 130);
-			$ph = mt_rand(0, 628) / 100.0;
-			for ($cx = mt_rand(0, 20), $to = $w - mt_rand(0, 20); $cx < $to; $cx++) {
-				imagefilledellipse($im, $cx, (int)round($mid + $amp * sin(2 * M_PI * $cx / $per + $ph)), 2, 2, $c);
-			}
-		}
-		// A wave down the columns, then along the rows.
-		foreach (array(array(true, mt_rand(3, 5), mt_rand(34, 56)), array(false, 3, mt_rand(24, 40))) as $wave) {
-			list($cols, $amp, $per) = $wave;
-			$out = imagecreatetruecolor($w, $h);
-			imagefilledrectangle($out, 0, 0, $w, $h, $paper);
-			$ph = mt_rand(0, 628) / 100.0;
-			for ($j = 0, $len = $cols ? $w : $h; $j < $len; $j++) {
-				$d = (int)round($amp * sin(2 * M_PI * $j / $per + $ph));
-				if ($cols) { imagecopy($out, $im, $j, $d, $j, 0, 1, $h); } else { imagecopy($out, $im, $d, $j, 0, $j, $w, 1); }
-			}
-			imagedestroy($im);
-			$im = $out;
-		}
-		for ($i = 0; $i < 260; $i++) {
-			imagesetpixel($im, mt_rand(0, $w - 1), mt_rand(0, $h - 1), imagecolorallocate($im, mt_rand(30, 220), mt_rand(30, 220), mt_rand(30, 220)));
-		}
-		ob_start();
-		imagepng($im, null, 6);
-		$png = (string)ob_get_clean();
-		imagedestroy($im);
-		return $png;
-	} catch (\Throwable $e) {
-		if (ob_get_level() > 0) { @ob_end_clean(); }
-		gv_errlog('captcha_exception', get_class($e) . ': ' . $e->getMessage());
-		return '';
-	}
+// The text CAPTCHA of strong mode (captcha.type = text): the classic drawing with fixed settings, so that it stays readable for a
+// person whatever captcha.level says: the warp and noise of level 3, 6 letters and digits, overlap yes. Ready-made OCR reads a few
+// in a hundred (docs/06-KNOWN-LIMITS.md, scripts/captcha-bench/). Only the time limit is taken from the settings.
+function gv_strong_text_params(array $cfg) {
+	$time = isset($cfg['captcha']['time_limit']) ? $cfg['captcha']['time_limit'] : 0;
+	return gv_captcha_params(array('captcha' => array('level' => 3, 'length' => 6, 'charset' => 'alnum', 'overlap' => 'yes', 'time_limit' => $time)));
 }
 
 // Everything one puzzle needs: array(nonce, bits, kind, images..., ) or null when it cannot be drawn. $hard: the group of this
@@ -323,15 +261,15 @@ function gv_strong_puzzle(array $cfg, $secret, $ua, $bind, $bits, $hard, $degrad
 	$rtl = gv_strong_strings($cfg['strings'])['sc_dir'] === 'rtl';
 	if ($cfg['captcha']['type'] === 'text') {
 		if (!gv_captcha_available()) { return null; }
-		$p = gv_captcha_params($cfg);
+		$p = gv_strong_text_params($cfg);
 		if ($hard) { $p['length'] = min(8, $p['length'] + 1); }
 		if ($degraded) { $p['length'] = min(8, gv_captcha_degraded_length($p['length'])); }
 		$answer = gv_captcha_answer($p['length'], $p['charset']);
-		$png = gv_strong_text_image($answer);
+		$png = gv_captcha_image($answer, $p);
 		if ($png === '') { return null; }
 		$arg = gv_captcha_mac($secret, $id, gv_captcha_normalize($answer));
 		return array('kind' => 't', 'nonce' => gv_strong_nonce_make($secret, 't', $ua, $bind, $bits, $p['time'], $arg, $id), 'bits' => $bits,
-			'image' => $png, 'type' => 'image/png', 'numeric' => $p['charset'] === 'digits');
+			'image' => $png, 'type' => 'image/png', 'numeric' => false);
 	}
 	require_once __DIR__ . '/shapes.php';
 	$targets = $hard ? 5 : 4;
@@ -409,8 +347,8 @@ function gv_strong_widget(array $pz, array $t) {
 			. "<span class=\"cur\" id=\"gv-c\" hidden></span></div>\n";
 	} else {
 		$dim = @getimagesizefromstring($pz['image']);
-		$out .= '<div class="strip"><img alt="" width="' . ($dim ? (int)$dim[0] : 240) . '" height="' . ($dim ? (int)$dim[1] : 76) . '" src="data:image/png;base64,' . base64_encode($pz['image']) . "\"></div>\n"
-			. '<p><label for="gv-a" style="position:absolute;left:-9999px">' . $e($t['sc_label']) . '</label><input id="gv-a" type="text" maxlength="12" autocomplete="off" '
+		$out .= '<div class="strip"><img alt="" width="' . ($dim ? (int)$dim[0] : 158) . '" height="' . ($dim ? (int)$dim[1] : 76) . '" style="max-width:' . ($dim ? 2 * (int)$dim[0] : 316) . 'px;margin:0 auto" src="data:image/png;base64,' . base64_encode($pz['image']) . "\"></div>\n"
+			. '<p><label for="gv-a" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap">' . $e($t['sc_label']) . '</label><input id="gv-a" type="text" maxlength="12" autocomplete="off" '
 			. 'autocapitalize="characters" autocorrect="off" spellcheck="false"' . (!empty($pz['numeric']) ? ' inputmode="numeric"' : '') . "></p>\n";
 	}
 	$out .= '<p id="gv-m" role="status" aria-live="polite" hidden></p>' . "\n"

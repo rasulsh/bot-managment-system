@@ -193,25 +193,31 @@ to get and worth little; it does not make bots impossible. A person or a paid so
 - **What a solved CAPTCHA is worth:** one User-Agent on one network (the AS number, or the /24 or IPv6 /48 without GeoIP data), for
   `captcha.pass_ttl` (6 hours), `captcha.pass_pages` page views (100) and five times that in other requests. A client that rotates many addresses
   inside one AS with one User-Agent can share a pass within that budget. A visitor whose network changes (mobile to Wi-Fi) solves again.
-- **The drawing against programs** (`scripts/captcha-bench/`, at least 500 images per row; numbers of this release):
+- **A program solves the shape puzzle.** A trained network does, and so does an OpenCV script that knows the outlines from the source code.
+  The puzzle was made easy for people: dark shapes on a calm background, which is easy for a program too. More clutter cost people more than it
+  cost a serious attacker. The puzzle stops ready-made OCR and whoever will not write a solver; **the limited pass is the main defence**, with the
+  proof of work and the budgets. Where that is not enough, change the rule to Block.
+- **Against programs** (`scripts/captcha-bench/`, numbers of this release):
 
-  | Attack, share solved per picture | Classic drawing (500 pictures) | Strong mode (1,000 pictures) |
-  |---|---|---|
-  | ready-made OCR, level 1 (4 digits) | 99.8 % | 0.6 % |
-  | ready-made OCR, level 2 (5 digits) | 100 % | 0.1 % |
-  | ready-made OCR, level 3 (5 digits) | 72 % | 0.3 % |
-  | ready-made OCR, level 4 (6 letters + digits) | 0 % | 0 % |
-  | ready-made OCR, level 5 (7 letters + digits) | 0 % | 0 % |
-  | ready-made OCR, level 3, letters + digits, 6 characters, overlap yes | 3.8 % | 0 % |
-
-  | Shape puzzle (strong mode) | Share solved |
+  | Shape puzzle (strong mode), 600 puzzles | Share solved |
   |---|---|
-  | ready-made OCR / object detector (600 puzzles) | 0 % |
-  | OpenCV with every outline from the source code (600 puzzles) | 3.0 % (40.6 % of single taps) |
-  | small network trained on 23,408 generated shapes, 28 minutes on 4 CPUs (600 puzzles) | **76 %** (92.6 % of single taps) |
+  | ready-made OCR / object detector | 0 % |
+  | OpenCV: cut the dark shapes out, compare them with the outlines from the source code | **81.7 %** (93.3 % of single taps) |
+  | OpenCV: edge matching of every outline from the source code | **100 %** |
+  | small network trained on 22,088 generated shapes, 40 minutes on 4 CPUs | **100 %** (100 % of single taps) |
   | random taps | under 0.1 % |
 
-  "Ready-made OCR" is the best of ddddocr and tesseract, each as it is and after a clean-up.
+  | Text CAPTCHA, share of pictures read | ready-made OCR | best of all ways tried |
+  |---|---|---|
+  | classic level 1 (4 digits, 500 pictures) | 99.2 % | 99.2 % |
+  | classic level 2 (5 digits, 500) | 100 % | 100 % |
+  | classic level 3 (5 digits, 500) | 72 % | 72 % |
+  | classic level 4 (6 letters + digits, 500) | 0.2 % | 0.2 % |
+  | classic level 5 (7 letters + digits, 500) | 0 % | 0 % |
+  | strong mode, `captcha.type = text` (6 letters + digits, overlap yes, 1,000) | 3.5 % | 5.9 % |
+
+  "Ready-made OCR" is the best of ddddocr and tesseract, each as it is and after a clean-up. "All ways tried" adds a script of our own that
+  splits the picture by the colour of each character.
 
 - **Redis down:** the signature still holds the time, the User-Agent and the network, but pages are not counted, and a puzzle can be answered
   more than once until its time limit (with a 20-bit proof of work per answer's page). Same fail-open policy as the rest of the guard.

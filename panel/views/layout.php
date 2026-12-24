@@ -915,13 +915,13 @@ $gp_view_html = ob_get_clean();
 		var find = document.querySelector('[data-set-find]'), chip = document.querySelector('[data-set-changed]'), none = document.querySelector('[data-set-none]');
 		var onlyChanged = chip && chip.getAttribute('aria-pressed') === 'true';
 		var filtered = false;
-		// The rows that do not matter for the chosen CAPTCHA mode are hidden (data-cap: classic | strong | text); a search shows them.
-		var mode = form.querySelector('[name="f[captcha.mode]"]'), type = form.querySelector('[name="f[captcha.type]"]');
+		// The rows that do not matter for the chosen CAPTCHA mode are hidden (data-cap: classic | strong); a search shows them.
+		var mode = form.querySelector('[name="f[captcha.mode]"]');
 		var capOff = function (el) {
 			var need = el.getAttribute('data-cap');
 			if (!need || !mode) { return false; }
 			var strong = mode.value === 'strong';
-			return need === 'strong' ? !strong : (need === 'classic' ? strong : strong && !!type && type.value !== 'text');
+			return need === 'strong' ? !strong : strong;
 		};
 		var capExtras = Array.prototype.slice.call(form.querySelectorAll('[data-cap]:not([data-set-row])'));
 		var filter = function () {
@@ -960,7 +960,6 @@ $gp_view_html = ob_get_clean();
 		if (pick) { pick.addEventListener('change', leave); }
 		if (find.value !== '' || onlyChanged) { filter(); }        // the tab script above has shown one section
 		if (mode) { mode.addEventListener('change', filter); }
-		if (type) { type.addEventListener('change', filter); }
 
 		// The effect of a change, under its row, and the list of changes by the Save button.
 		var words = JSON.parse(form.getAttribute('data-set-words'));

@@ -408,12 +408,18 @@ function scenarios() {
 	$n = nonce_of($r);
 	$parts = gv_strong_nonce_parse($n);
 	ok('captcha.type = text: a strong-mode text page', is_puzzle($r) && $parts !== false && $parts[0] === 't' && strpos($r['body'], 'id="gv-a"') !== false);
-	$answer = '';
-	for ($i = 0; $i < 10000 && $parts !== false; $i++) {
-		$a = str_pad((string)$i, 4, '0', STR_PAD_LEFT);
-		if (gv_strong_answer_ok($parts, SECRET, $a)) { $answer = $a; break; }
-	}
-	$w = req('POST', '/shop/a', '203.0.113.80', answer_headers($n, $answer, 'w0.h0.t4000.i1.e0.k0'));
+	// captcha.level is 1 here (4 digits): the strong text puzzle does not follow it.
+	$size = preg_match('#data:image/png;base64,([A-Za-z0-9+/=]+)#', $r['body'], $m) ? getimagesizefromstring(base64_decode($m[1])) : false;
+	$tp = gv_strong_text_params(array('captcha' => array('level' => 1, 'length' => 3, 'charset' => 'digits', 'overlap' => 'no')));
+	ok('...6 letters and digits that overlap, with the drawing of level 3, whatever captcha.level says', $size !== false && $size[0] === 6 * 19 + 44
+		&& $tp['length'] === 6 && $tp['charset'] === 'alnum' && $tp['overlap'] === 'yes' && $tp['warp'] === 'medium' && $tp['noise'] === 'medium'
+		&& strpos($r['body'], 'inputmode="numeric"') === false, $size === false ? 'no picture' : $size[0] . 'x' . $size[1]);
+	ok('...nothing is moved off the screen (in a right-to-left page that makes it thousands of pixels wide)', strpos($r['body'], '-9999px') === false);
+	// The answer cannot be searched for (24 to the 6th), so a nonce with a known one is made the way the guard makes it.
+	$id = '00112233445566aa';
+	$typed = 'ACDE34';
+	$n = gv_strong_nonce_make(SECRET, 't', UA, '203.0.113.80', 8, 120, gv_captcha_mac(SECRET, $id, $typed), $id);
+	$w = req('POST', '/shop/a', '203.0.113.80', answer_headers($n, strtolower($typed), 'w0.h0.t4000.i1.e0.k0'));
 	ok('...the typed answer gives a pass', $w['status'] === 204 && substr_count(cookie_of($w, '_gv'), '.') === 5, (string)$w['status']);
 
 	// ---- minting is limited as before
@@ -476,6 +482,46 @@ write_config();
 write_rules();
 start_server($PORT, array());
 scenarios();
+
+// ------------------------------------------------------------------ the shape puzzle is made for people
+
+$allowed = array('ring', 'frame', 'star5', 'burst', 'heart', 'drop', 'pacman', 'crescent', 'uee', 'plus', 'arrow', 'bolt', 'triangle', 'bowtie');
+ok('the kinds are only the 14 a person can name at a glance', gv_shapes_kinds() === $allowed, implode(' ', gv_shapes_kinds()));
+$group_of = array();
+foreach (gv_shapes_groups() as $g => $kinds) { foreach ($kinds as $k) { $group_of[$k] = $g; } }
+$bad_count = $bad_group = $bad_targets = $close = $refused = $taps = 0;
+$chance = 0.0;
+for ($t = 0; $t < 1500; $t++) {
+	$targets = ($t % 5 === 0) ? 5 : 4;
+	$l = gv_shapes_layout(SECRET, sprintf('%016x', $t), $targets);
+	$n = count($l['scene']);
+	if ($n < 8 || $n > 9) { $bad_count++; }
+	$g = array();
+	foreach ($l['scene'] as $s) { $g[] = $group_of[$s['k']]; }
+	if (count(array_unique($g)) !== $n) { $bad_group++; }
+	if (count(array_unique($l['targets'])) !== $targets) { $bad_targets++; }
+	$c = array();
+	for ($i = 0; $i < $n; $i++) { $c[] = gv_shapes_center($l, $i); }
+	for ($i = 0; $i < $n; $i++) { for ($j = $i + 1; $j < $n; $j++) { if (hypot($c[$i][0] - $c[$j][0], $c[$i][1] - $c[$j][1]) < 68) { $close++; } } }
+	$p = 1.0;
+	for ($k = 0; $k < $targets; $k++) { $p /= ($n - $k); }
+	$chance = max($chance, $p);
+	// A tap on a target, four fifths of the way from its centre to its outline, counts.
+	foreach ($l['targets'] as $i) {
+		foreach (gv_shapes_points($l['scene'][$i], $l['field'])[0] as $q) {
+			$x = $c[$i][0] + 0.8 * ($q[0] - $c[$i][0]);
+			$y = $c[$i][1] + 0.8 * ($q[1] - $c[$i][1]);
+			$near = 0; $best = null;
+			foreach ($c as $j => $cc) { $d = hypot($x - $cc[0], $y - $cc[1]); if ($best === null || $d < $best) { $best = $d; $near = $j; } }
+			$taps++;
+			if ($near !== $i || $best > gv_shapes_hit_radius($l['scene'][$i])) { $refused++; }
+		}
+	}
+}
+ok('1,500 puzzles: 8 or 9 shapes, never two kinds that are easy to confuse (nor one twice), the asked ones all different', $bad_count === 0 && $bad_group === 0 && $bad_targets === 0, "$bad_count $bad_group $bad_targets");
+ok('the shapes stand apart', $close === 0, (string)$close);
+ok('guessing the order of the shapes succeeds less than once in 1,000 tries', $chance > 0 && $chance < 0.001, sprintf('%.6f', $chance));
+ok('a tap anywhere on an asked shape counts (tips of the longest ones apart)', $refused <= $taps * 0.002, "$refused of $taps");
 
 $errors = '';
 foreach (glob($WORK . '/php-*.log') as $f) {
