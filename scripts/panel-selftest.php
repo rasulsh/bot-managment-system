@@ -8704,6 +8704,8 @@ $rt_except = array(
 	'Google common crawlers',          // Google's own name for that published list
 	'/^Made from (a case|an alert)/',  // recognises the note of a rule made before 2026.12.28 (panel/ready.php)
 	'~^test rules$~',                  // the internal name of a background step in panel/ready.php, never shown
+	// analyzer/selftest.py quotes this sentence of the update confirmation; it changes together with that test.
+	'trains the unusual-behaviour model again by itself',
 );
 $rt_found = function ($where, $text) use ($rt_terms, $rt_except) {
 	foreach ($rt_except as $x) { $text = $x[0] === '~' ? preg_replace($x, ' ', $text) : str_replace($x, ' ', $text); }
