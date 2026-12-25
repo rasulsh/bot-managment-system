@@ -477,6 +477,12 @@ elif ! selected "$name" no; then :
 elif ! have redis-server; then required_missing "$name" no "redis-server not installed"
 elif ! browser_ok chromium; then required_missing "$name" no "Playwright Chromium is not installed or does not start"
 else run_suite "$name" no bash scripts/strong-browser-test.sh; fi
+name="guard pages on a phone (chromium)"
+if [ -n "$PW_NOTE" ]; then required_missing "$name" no "$PW_NOTE"
+elif ! selected "$name" no; then :
+elif ! have redis-server; then required_missing "$name" no "redis-server not installed"
+elif ! browser_ok chromium; then required_missing "$name" no "Playwright Chromium is not installed or does not start"
+else run_suite "$name" no bash scripts/guard-phone-test.sh; fi
 name="browser challenge, http and https (firefox)"
 if [ -n "$PW_NOTE" ]; then skip "$name" "$PW_NOTE ($SETUP_HINT)"
 elif ! selected "$name" no; then :
@@ -488,6 +494,13 @@ if [ -n "$PW_NOTE" ]; then required_missing "$name" no "$PW_NOTE"
 elif ! selected "$name" no; then :
 elif ! browser_ok chromium; then required_missing "$name" no "Playwright Chromium is not installed or does not start"
 else run_suite "$name" no bash scripts/panel-layout-test.sh
+fi
+name="panel tables: header fit and alignment (chromium)"
+if [ -n "$PW_NOTE" ]; then required_missing "$name" no "$PW_NOTE"
+elif ! selected "$name" no; then :
+elif ! have redis-server; then required_missing "$name" no "redis-server not installed"
+elif ! browser_ok chromium; then required_missing "$name" no "Playwright Chromium is not installed or does not start"
+else run_suite "$name" no bash scripts/panel-tables-test.sh
 fi
 name="Request log search in Chromium (index, AJAX, fallback)"
 if [ -n "$PW_NOTE" ]; then required_missing "$name" no "$PW_NOTE"

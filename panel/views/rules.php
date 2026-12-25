@@ -115,13 +115,14 @@ $does = array('block' => 'g-bad', 'challenge' => 'g-warn', 'captcha' => 'g-warn'
 				<?php if ($check): ?><span class="g-bd g-bad" title="<?= gp_e(implode('. ', $rl['people'])) ?>"><?= gp_e(gp_t('rules_check')) ?></span><?php endif; ?>
 				<?php if ($test_state !== ''): $why = $test_state === 'ready' ? $rl['bot'] : ($test_state === 'review' ? $rl['people'] : $rl['unknown']); ?><span class="g-bd <?= array('ready' => 'g-ok', 'unknown' => '', 'review' => 'g-bad')[$test_state] ?>" data-rule-ready="<?= gp_e($test_state) ?>" title="<?= gp_e(implode('. ', $why)) ?>"><?= gp_e(gp_t($test_state === 'review' ? 'rules_check' : ($test_state === 'ready' ? 'rules_ready' : 'rules_unknown'))) ?></span><?php endif; ?>
 				<?php if ($expired): ?><span class="g-bd"><?= gp_e(gp_t('rules_card_expired')) ?></span><?php endif; ?>
-				<?php // Expiry, last match and priority (RUL-01), cut from the end where the row is narrow. No raw codes in rows
+				<?php // Expiry and last match (RUL-01), cut where the row is narrow; the priority stands on its own and is never cut. No raw codes in rows
 				// (DIRECTION): the id is in the tooltip and the editor.
 				$meta = array();
 				if ((int)$r['expires_at'] !== 0) { $meta[] = sprintf(gp_t($expired ? 'rules_row_expired' : 'rules_row_until'), gmdate('Y-m-d H:i', (int)$r['expires_at']) . ' UTC'); }
 				if (!empty($h['last'])) { $meta[] = gp_t('rules_card_last') . ' ' . gp_age((int)$h['last']) . ' ' . gp_t('ago'); }
-				$meta[] = sprintf(gp_t('rules_row_priority'), (int)$r['priority']); ?>
-				<span class="g-rmeta" data-rule-meta title="<?= gp_e(implode(' · ', $meta) . ' · id ' . $r['id']) ?>"><?= gp_e(implode(' · ', $meta)) ?></span></span>
+				$prio = sprintf(gp_t('rules_row_priority'), (int)$r['priority']); ?>
+				<?php if ($meta): ?><span class="g-rmeta" data-rule-meta title="<?= gp_e(implode(' · ', $meta)) ?>"><?= gp_e(implode(' · ', $meta)) ?></span><?php endif; ?>
+				<span class="g-rprio" data-rule-priority title="<?= gp_e($prio . ' · id ' . $r['id']) ?>"><?= gp_e($prio) ?></span></span>
 				<span class="g-rwhen" data-rule-sentence title="<?= gp_e(html_entity_decode(strip_tags(gp_rule_sentence($r)), ENT_QUOTES, 'UTF-8')) ?>"><?= gp_rule_when($r) ?></span>
 			</td>
 			<td>

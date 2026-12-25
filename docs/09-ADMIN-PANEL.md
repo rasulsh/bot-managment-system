@@ -341,8 +341,8 @@ and a button back to the Overview; a page the role may not open still answers 40
   crawlers* (OR among themselves, AND with the filters). A **watched** address or device (kept in this browser only) always passes the filters
   and is marked. Refresh 2 / 5 / 10 / 30 s or paused; the polling also stops while the pointer is over the table and while the tab is hidden.
   Rows kept on screen: 200 / 500 / 1000. **Display:** rows coloured by outcome (allowed, challenged, CAPTCHA, blocked, rate limited,
-  monitor-only; the word is always printed), the reason badges of PR F, a header strip (requests, per second, count per outcome, distinct
-  addresses and devices, an inline-SVG per-second chart), **Top right now** (press an entry to add a filter), a details drawer (all fields, the
+  monitor-only; the word is always printed), the reason badges of PR F, statistic tiles (requests, per second, count per outcome, distinct
+  addresses and devices), an inline-SVG stacked chart of the selected period, **Top right now** (press an entry to add a filter), a details drawer (all fields, the
   rule or list that matched, the identity history, the quick actions of *Temporary blocks & allows* for the address and the device) and **Export CSV**
   of the rows on screen. Everything a client wrote (User-Agent, path, query) is put on the page with `textContent`, never as markup.
 - **Log explorer** — the replacement for `grep` and `jq`. Filters on date, `act`,
@@ -1208,6 +1208,17 @@ unchanged; the server still checks every value, and the browser only mirrors wha
 * **Read-only roles** (Monitoring operator, Demo): Rules and IP lists show *View* instead of *Edit*, no *New …*
   buttons, and an editor that says "Read only" instead of a greyed-out Save. *New rule from this User-Agent* (then *Quick
   block*) is not offered on *Look up a visitor* and Requests.
+
+## Live page redesign (2026.12.30)
+
+* **Order:** the control bar, the period line, the tiles, the chart, **Top right now**, the table.
+* **Tiles and chart count the whole selected period**, not only the rows on screen: the first answer also carries the older rows of the
+  period in a short form (time, result, address, device). When the answer was cut and they do not reach the start of the period, a line
+  says from when the counts start.
+* **Chart:** stacked by result with a pattern per result as well as a colour, a y axis, a grid and time labels in the panel's time zone.
+  The pointer or the arrow keys show the numbers of one bar. Open by default; open or closed is remembered per browser.
+* **Table:** a real table with a sticky header. Which columns show depends on its width (device, then score and HTTP go first; below
+  600 px a row is a small block). HTTP is left out while response logging (`capture_outcomes`) is off.
 
 ## Round 8 P7: Live traffic controls, Route / query, readable paths (2026.11.57)
 

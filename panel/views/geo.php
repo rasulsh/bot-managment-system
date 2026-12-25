@@ -24,7 +24,7 @@ $mb = function ($b) { return $b >= 1048576 ? sprintf('%.1f MiB', $b / 1048576) :
 	<table class="g-t g-stackt">
 		<thead><tr>
 			<th><?= gp_e(gp_t('geo_c_db')) ?></th><th><?= gp_e(gp_t('geo_c_source')) ?></th><th><?= gp_e(gp_t('geo_c_built')) ?></th>
-			<th><?= gp_e(gp_t('geo_c_age')) ?></th><th><?= gp_e(gp_t('geo_c_v4')) ?></th><th><?= gp_e(gp_t('geo_c_v6')) ?></th><th><?= gp_e(gp_t('tbl_actions')) ?></th>
+			<th><?= gp_e(gp_t('geo_c_age')) ?></th><th><?= gp_e(gp_t('geo_c_v4')) ?></th><th><?= gp_e(gp_t('geo_c_v6')) ?></th><th class="g-act"><?= gp_e(gp_t('tbl_actions')) ?></th>
 		</tr></thead>
 		<tbody>
 		<?php foreach (array('country' => 'geo_country', 'asn' => 'geo_asn_db') as $k => $label): $d = $st[$k]; ?>
@@ -105,7 +105,7 @@ $mb = function ($b) { return $b >= 1048576 ? sprintf('%.1f MiB', $b / 1048576) :
 	<?php if ($st['sources']): ?>
 	<div class="g-tw">
 	<table class="g-t g-stackt g-t-flush">
-		<thead><tr><th><?= gp_e(gp_t('geo_c_file')) ?></th><th><?= gp_e(gp_t('geo_c_size')) ?></th><th><?= gp_e(gp_t('geo_c_mtime')) ?></th><th><?= gp_e(gp_t('geo_c_use')) ?></th><th><?= gp_e(gp_t('tbl_actions')) ?></th></tr></thead>
+		<thead><tr><th><?= gp_e(gp_t('geo_c_file')) ?></th><th><?= gp_e(gp_t('geo_c_size')) ?></th><th><?= gp_e(gp_t('geo_c_mtime')) ?></th><th><?= gp_e(gp_t('geo_c_use')) ?></th><th class="g-act"><?= gp_e(gp_t('tbl_actions')) ?></th></tr></thead>
 		<tbody>
 		<?php foreach ($st['sources'] as $s): ?>
 		<tr>

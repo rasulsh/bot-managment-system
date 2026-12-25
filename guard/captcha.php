@@ -377,7 +377,7 @@ function gv_captcha_render($nonce, array $strings, $bits, $png, array $params) {
 		. ".gv a{color:#1a56db}.gv .e{color:#b42318}.gv .n{margin-top:1rem;font-size:.9rem;color:#8a8f96}\n</style>\n</head>\n<body>\n<div class=\"gv\">\n"
 		. '<h1>' . $e($t['cap_title']) . "</h1>\n<p>" . $e($t['cap_sub']) . "</p>\n"
 		. '<img alt="" width="' . $iw . '" height="' . $ih . '" src="data:image/png;base64,' . base64_encode($png) . "\">\n"
-		. '<form id="gv-cform" autocomplete="off"><label for="gv-ca" style="position:absolute;left:-9999px">' . $e($t['cap_label']) . '</label>'
+		. '<form id="gv-cform" autocomplete="off"><label for="gv-ca" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap">' . $e($t['cap_label']) . '</label>'
 		. '<input id="gv-ca" type="text" maxlength="12" autocapitalize="characters" autocorrect="off" spellcheck="false" '
 		. ($numeric ? 'inputmode="numeric" ' : '') . 'required><br>'
 		. '<button id="gv-cs" type="submit">' . $e($t['cap_submit']) . '</button><button id="gv-cn" type="button">' . $e($t['cap_new']) . "</button></form>\n"

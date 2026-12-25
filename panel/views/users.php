@@ -32,7 +32,7 @@ foreach ($users as $u) { if ($u['role'] === 'admin' && $u['enabled']) { $admins+
 	<?php if (!$users): ?><div class="g-emp"><?= gp_icon('users') ?><p><?= gp_e(gp_t($filter ? 'flt_no_match' : 'no_results')) ?></p></div><?php else: ?>
 	<div class="g-tw"><table class="g-t g-stackt" data-users="table">
 		<thead><tr data-sort-label="<?= gp_e(gp_t('rules_sort') . ':') ?>"><?= gp_sort_th(gp_e(gp_t('usr_username')), 'name', 'users', $sort, array('anchor' => '#users-list')) ?><?= gp_sort_th(gp_e(gp_t('usr_role')), 'role', 'users', $sort, array('anchor' => '#users-list')) ?><?= gp_sort_th(gp_e(gp_t('usr_enabled')), 'enabled', 'users', $sort, array('anchor' => '#users-list')) ?>
-			<?= gp_sort_th(gp_th_time('usr_created'), 'created', 'users', $sort, array('anchor' => '#users-list', 'first_desc' => true)) ?><?= gp_sort_th(gp_th_time('usr_last_login'), 'last', 'users', $sort, array('anchor' => '#users-list', 'first_desc' => true)) ?><th scope="col"><?= gp_e(gp_t('usr_actions')) ?><?= gp_tip('usr_actions') ?></th></tr></thead>
+			<?= gp_sort_th(gp_th_time('usr_created'), 'created', 'users', $sort, array('anchor' => '#users-list', 'first_desc' => true)) ?><?= gp_sort_th(gp_th_time('usr_last_login'), 'last', 'users', $sort, array('anchor' => '#users-list', 'first_desc' => true)) ?><th scope="col" class="g-act"><?= gp_e(gp_t('usr_actions')) ?><?= gp_tip('usr_actions') ?></th></tr></thead>
 		<tbody>
 		<?php foreach ($users as $u): $self = ($u['username'] === $me); $n = $u['username']; ?>
 		<tr>
