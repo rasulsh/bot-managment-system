@@ -362,6 +362,7 @@ t_ok('one matched visitor at the basket with a low score is a possible customer:
 $sel = $shop['case']['id']; $tab = 'open'; $done = array(); $role = 'admin'; $cases = array($shop['case']); $lx = null;
 ob_start(); require $ROOT . '/panel/views/cases.php'; $page = ob_get_clean();
 t_ok('... the warning is on the alert page, beside "Activate it"', strpos($page, 'data-case-possible') !== false && strpos($page, gp_e($shop['case']['data']['lines']['warn'])) !== false);
+t_ok('... and the title does not call it safe: it asks to check the possible customers first', strpos($page, gp_e(sprintf(gp_t('case_h_ready_warn_rule'), $shop['case']['data']['item']['name']))) !== false && strpos($page, 'looks safe') === false);
 t_ok('... and basket use is never shown as a sign of real users', strpos($page, gp_t('case_ev_people')) === false && strpos($page, gp_e($shop['case']['data']['lines']['weak'][0])) === false);
 $many = array();
 for ($i = 1; $i <= 5; $i++) { $many[] = array('ip' => '5.200.2.' . $i, 'p' => '/cart', 'sc' => 0); }

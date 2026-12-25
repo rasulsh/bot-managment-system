@@ -3575,6 +3575,8 @@ return array(
 	'case_ev_blocked' => '%s were blocked',
 	'case_h_ready_rule' => 'The monitored rule “%s” looks safe to activate',
 	'case_h_ready_list' => 'The monitored list “%s” looks safe to activate',
+	'case_h_ready_warn_rule' => 'The monitored rule “%s” can be activated, but check its possible customers first',
+	'case_h_ready_warn_list' => 'The monitored list “%s” can be activated, but check its possible customers first',
 	'case_h_unsure_rule' => 'Not enough data to say who the monitored rule “%s” would block',
 	'case_h_unsure_list' => 'Not enough data to say who the monitored list “%s” would block',
 	'case_h_review_rule' => 'The monitored rule “%s” may block real users',

@@ -158,7 +158,7 @@ if (isset($lx) && is_array($lx)) {
 		$state = (string)($d['state'] ?? 'unknown');
 		$of = $d['of'] === 'lists' ? 'list' : 'rule';
 		$lines = $d['lines']; ?>
-		<h2 class="g-h"><?= gp_e(sprintf(gp_t('case_h_' . ($state === 'unknown' ? 'unsure' : $state) . '_' . $of), $name)) ?></h2>
+		<h2 class="g-h"><?= gp_e(sprintf(gp_t('case_h_' . ($state === 'unknown' ? 'unsure' : ($state === 'ready' && ($lines['warn'] ?? '') !== '' ? 'ready_warn' : $state)) . '_' . $of), $name)) ?></h2>
 		<div class="g-evs" data-case-state="<?= gp_e($state) ?>">
 			<?php $box($state === 'ready' ? 'bad' : '', 'bot', gp_t('case_ev_bot'), $lines['bot'] ?: array(gp_t('case_ev_nobot')));
 			// Basket use is no sign of real users (2026.12.32): it is said in the warning below, never in this box.
