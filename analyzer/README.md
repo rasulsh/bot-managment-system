@@ -281,8 +281,12 @@ classes, and every count was in sessions. Now:
   campaigns cannot be held out and nothing is trained. The time-forward check
   is cut by when a campaign was first seen.
 - **Threshold on validation, numbers on test.** The operating threshold is the
-  lowest that reaches `clf_target_precision` on the validation identities; every
-  reported number comes from the test identities.
+  lowest that reaches `clf_target_precision` on the validation identities, and
+  never below 0.5: with few bot identities in validation the lowest precise cut
+  can be close to 0, and on everything validation did not hold such a cut flags
+  people. Every reported number comes from the test identities at that final
+  threshold, and so do the trial run, the 7-day simulation and the gates (the
+  behaviour-only and the time-forward model choose theirs the same way).
 - **Per identity.** A device's verdict is its highest session level (that is what
   nightly writes), so the metrics are counted per identity, the same way. The
   session-level confusion matrix is stored too.
@@ -339,7 +343,7 @@ is not eligible either. It is the result when:
   need: train the candidate again.
 
 "Flagged identities nothing stops now" (`ids_flagged_unstopped` in `replay7`):
-identities of the last 7 days at or above the candidate's threshold, not labelled
+identities of the last 7 days at or above the candidate's threshold (the unrounded probability), not labelled
 human, of which at least one decision was let through by the current protection:
 logged as allowed, no rule, IP list, rate limit, operator challenge or the score
 made it stricter, and not a holdout. They are what the candidate would add even
@@ -392,8 +396,8 @@ to the models, for the panel's Models page only. `clf_report.py` prints labels,
 scope and the "does it read the block" check without changing anything.
 
 The operating threshold is the **lowest one that reaches
-`clf_target_precision`** (default 0.98) on the validation identities — not the
-most accurate. The classes are heavily imbalanced, so accuracy is meaningless, and
+`clf_target_precision`** (default 0.98) on the validation identities, never below
+0.5 — not the most accurate. The classes are heavily imbalanced, so accuracy is meaningless, and
 the two errors do not cost the same: a false negative is one scraped page, a
 false positive is a paying customer who cannot reach the site. Every training
 run prints precision, recall, F1, PR-AUC and the confusion matrix, and says so

@@ -17,12 +17,17 @@ An analyzer and Models page release. No guard decision changes, `signals.clf` st
 - **No leakage:** train, validation, test and time-forward splits are by campaign (rule or list, User-Agent and network), one campaign
   holds at most a quarter of a class (`clf_max_campaign_share`), and the classifier has its own features, none of which reads the
   guard's decision, score or reasons.
+- **The operating threshold is never below 0.5.** With few bot identities in validation the lowest precise cut could be close to 0
+  (0.03 on one synthetic data set), and such a cut flags people. Test and time-forward numbers, the trial run, the 7-day simulation
+  and the gates all use the final threshold; the simulation now compares the unrounded probability with it (before, a threshold of
+  1.000 counted everything from 0.995).
 - **Scope:** only sessions with at least 5 requests of the client's own are learned from and scored (**Settings -> Analyzer**,
   `analyzer.clf_min_requests`). The Models page says what share of the traffic that is.
 - **Features without data** in the training window (for example the outcome features while `capture_outcomes` is off) are left out;
   every bundle stores its own feature list.
 - **Trial run** on the Models page: after each nightly run, the identities the candidate would flag, with score, main reasons,
-  requests, what your protection did and **Bot** / **Human** buttons (your ordinary labels). Nothing is blocked or written for the guard.
+  requests, what your protection did and **Bot** / **Human** buttons (your ordinary labels); 10 rows, then **Show more**. Nothing is
+  blocked or written for the guard.
 - **Models page:** why the candidate is not ready, what is missing, and how the numbers moved over the last trainings.
 - **Fix:** CAPTCHA rows lost the fields that say a CAPTCHA was shown or solved on their way into the nightly job's label step.
 - **Cost:** on a synthetic window of 2 million requests the nightly job takes about 5 minutes and 475 MB at peak (3.5 minutes and

@@ -6108,5 +6108,119 @@ else:
     finally:
         shutil.rmtree(cf_dir, ignore_errors=True)
 
+section('Bot classifier 2026.12.31: the operating threshold is never below 0.5')
+from analyzer import classifier as fl_clf
+from analyzer import model as fl_model
+from analyzer import run_nightly as fl_nightly
+from analyzer import shadow as fl_shadow
+if not fl_clf.SKLEARN_AVAILABLE:
+    skip('the threshold floor', 'scikit-learn unavailable')
+else:
+    import random as fl_random
+    import tempfile as fl_tmp
+    fl_np = fl_clf.numpy
+
+    def fl_at(y, s, cut):
+        """(precision, recall) of "score >= cut", counted by hand."""
+        flagged = [t for t, v in zip(y, s) if v >= cut]
+        return (sum(flagged) / float(len(flagged)) if flagged else 0.0), sum(flagged) / float(max(sum(y), 1))
+
+    def fl_same(c, y, s):
+        precision, recall = fl_at(y, s, c['threshold'])
+        return abs(c['precision'] - precision) < 1e-12 and abs(c['recall'] - recall) < 1e-12
+
+    # Few validation bots, every person below them: the lowest precise cut is 0.015.
+    fl_y, fl_s = [0] * 200 + [1] * 4, [0.001 + i * 0.00005 for i in range(200)] + [0.015, 0.30, 0.80, 0.99]
+    fl_c = fl_clf.choose_threshold(fl_y, fl_s, 0.98)
+    ok('floor: the lowest precise cut would be 0.015, the threshold is 0.5 and precision and recall are the ones at 0.5 (2 of 4 bots)',
+       fl_c['threshold'] == 0.5 and fl_c['precision'] == 1.0 and fl_c['recall'] == 0.5 and fl_c['reached_target'] and fl_same(fl_c, fl_y, fl_s))
+    # Precise only below the floor and again higher up: the lowest precise cut above 0.5, not 0.5 itself.
+    fl_y, fl_s = [1] * 100 + [0] * 3 + [1] * 5, [0.40] * 100 + [0.60] * 3 + [0.90] * 5
+    fl_c = fl_clf.choose_threshold(fl_y, fl_s, 0.95)
+    ok('floor: when 0.5 itself is not precise enough, the lowest cut above it that is (0.9)',
+       fl_c['threshold'] == 0.9 and fl_c['reached_target'] and fl_same(fl_c, fl_y, fl_s))
+    fl_y, fl_s = [1] * 100 + [0] * 3 + [1], [0.40] * 100 + [0.60] * 3 + [0.55]
+    fl_c = fl_clf.choose_threshold(fl_y, fl_s, 0.95)
+    ok('floor, fallback: precise only below 0.5 and nowhere above it: at or above 0.5 and reported as not reached',
+       fl_c['threshold'] >= 0.5 and fl_c['reached_target'] is False and fl_same(fl_c, fl_y, fl_s))
+    fl_c = fl_clf.choose_threshold([0, 0, 1, 1], [0.01, 0.02, 0.03, 0.04], 0.98)
+    ok('floor: every score below 0.5: the threshold is 0.5, nothing is flagged, the target is not reached',
+       fl_c == {'threshold': 0.5, 'precision': 0.0, 'recall': 0.0, 'reached_target': False})
+    fl_y, fl_s = [1, 1, 0, 0], [0.10, 0.20, 0.30, 0.70]
+    fl_c = fl_clf.choose_threshold(fl_y, fl_s, 0.98)
+    ok('floor, fallback: the most precise cut of all is below 0.5: the threshold is not', fl_c['threshold'] >= 0.5 and not fl_c['reached_target'])
+    fl_c = fl_clf.choose_threshold([0, 0, 1, 1], [0.10, 0.20, 0.90, 0.95], 0.98)
+    ok('floor: a choice above 0.5 is left where it was (0.9, the lowest precise score)', fl_c['threshold'] == 0.9)
+    fl_r = fl_random.Random(5)
+    fl_bad = []
+    for fl_n in range(400):
+        fl_y = [1] * fl_r.randint(1, 8) + [0] * fl_r.randint(1, 60)
+        fl_s = [round(fl_r.betavariate(1, fl_r.choice((1, 4, 30))), 3) if t == 0 else round(fl_r.betavariate(fl_r.choice((1, 3, 9)), 4), 3) for t in fl_y]
+        for fl_target in (0.98, 0.7, 1.01):
+            fl_c = fl_clf.choose_threshold(fl_y, fl_s, fl_target)
+            if fl_c['threshold'] < 0.5 or not fl_same(fl_c, fl_y, fl_s) or fl_c['reached_target'] != (fl_c['precision'] >= fl_target):
+                fl_bad.append((fl_n, fl_target, fl_c))
+    ok('floor: 1,200 random validation sets: never below 0.5, precision, recall and "reached" are the ones at the returned threshold', not fl_bad)
+
+    # End to end through train_report, with a stand-in model whose probability IS the first column: the full model, the
+    # behaviour-only one, the time-forward one, the stored bundle and the gates all use the floored threshold.
+    class FlModel(object):
+        def predict_proba(self, X):
+            p = fl_np.clip(fl_np.asarray(X, dtype=float)[:, 0], 0.0, 1.0)
+            return fl_np.column_stack([1.0 - p, p])
+
+    fl_X, fl_y, fl_g, fl_t = [], [], [], []
+    for i in range(400):
+        fl_X.append([0.001 + 0.00001 * i, fl_r.random()]); fl_y.append(0); fl_g.append('h%d' % i); fl_t.append(1765000000.0 + i * 1500)
+    for i in range(80):          # every bot scores above every person, most of them far below 0.5
+        fl_X.append([0.015 if i % 4 else 0.9, fl_r.random()]); fl_y.append(1); fl_g.append('b%d' % i); fl_t.append(1765000000.0 + i * 7500)
+    fl_save = fl_clf._fit
+    fl_path = os.path.join(fl_tmp.mkdtemp(prefix='gv-floor-'), 'clf')
+    try:
+        fl_clf._fit = lambda Xtr, ytr, gtr, random_state: FlModel()
+        fl_rep = fl_clf.train_report(fl_X, fl_y, fl_path, groups=fl_g, sources=['human' if t == 0 else 'honeypot' for t in fl_y],
+                                     times=fl_t, features=['lvl', 'other'])
+        fl_m = fl_rep['metrics']
+        fl_b = fl_model.load_bundle(fl_path)[0]     # load() refuses the made-up feature names
+    finally:
+        fl_clf._fit = fl_save
+    fl_tc = fl_m['test']['confusion']
+    ok('floor, training: threshold 0.5 in the bundle and the metrics, for the behaviour-only and the time-forward model too (%s, %s, %s)'
+       % (fl_m['threshold'], fl_m['behaviour_only']['threshold'], fl_m['time_forward'].get('threshold')),
+       fl_b['threshold'] == fl_m['threshold'] == fl_m['test']['threshold'] == 0.5
+       and fl_m['behaviour_only']['threshold'] == 0.5 and fl_m['time_forward']['ok'] and fl_m['time_forward']['threshold'] == 0.5)
+    ok('floor, training: the test and time-forward numbers are counted at 0.5 - only the bots at 0.9 are caught (%d of %d; recall %.3f)'
+       % (fl_tc['tp'], fl_tc['tp'] + fl_tc['fn'], fl_m['recall']),
+       fl_tc['fp'] == 0 and 0 < fl_tc['tp'] < fl_tc['fn'] and abs(fl_m['recall'] - fl_tc['tp'] / float(fl_tc['tp'] + fl_tc['fn'])) < 1e-9
+       and fl_m['time_forward']['recall'] < 0.5)
+    fl_gate = dict((g['name'], g) for g in fl_clf.gate_status(fl_m))
+    ok('floor, training: the recall gates judge the numbers at 0.5 (below 0.5 every bot would have passed them)',
+       fl_gate['test_recall']['value'] == round(fl_m['test']['recall'], 4) and fl_gate['test_recall']['ok'] is False
+       and fl_gate['time_forward_recall']['value'] == round(fl_m['time_forward']['recall'], 4) and fl_gate['time_forward_recall']['ok'] is False)
+
+    # The simulation and the trial run: a bundle that stores a lower threshold still flags at 0.5, on the unrounded probability.
+    ok('floor: a stored threshold under 0.5 is read as 0.5, a higher one is kept',
+       fl_clf.operating_threshold({'threshold': 0.015}) == 0.5 and fl_clf.operating_threshold({'threshold': 0.93}) == 0.93
+       and fl_clf.operating_threshold({}) == 0.5)
+    fl_low = {'model': FlModel(), 'threshold': 0.015, 'feature_order': ['lvl', 'other']}
+    ok('floor: probabilities() and score_many() agree on the same vectors, unrounded and as levels',
+       fl_clf.probabilities(fl_low, [[0.496, 0], [0.5, 0], [None, 'x']]) == [0.496, 0.5, None]
+       and fl_clf.score_many(fl_low, [[0.496, 0], [0.5, 0], [None, 'x']]) == [50, 50, None])
+    fl_seen = {}
+    fl_pr = fl_nightly.PromotionReplay(config_mod.load(), fl_low)
+    fl_save = (fl_nightly.score_devices, fl_nightly._labelled)
+    try:
+        fl_nightly.score_devices = lambda devices, bundle, scorer, *a, **k: [
+            devices[d].__setitem__('clf_cand', scorer(bundle, [[devices[d]['p'], 0]])[0]) for d in devices]
+        fl_nightly._labelled = lambda *a, **k: []
+        fl_pr.add(dict((d, {'sessions': [], 'p': p}) for d, p in (('a', 0.015), ('b', 0.3), ('c', 0.496), ('d', 0.5), ('e', 0.97))), {})
+        fl_sum = fl_pr.result()
+    finally:
+        fl_nightly.score_devices, fl_nightly._labelled = fl_save
+    ok('floor, simulation: a bundle that says 0.015 flags only the identities at 0.5 and 0.97, not the one at 0.496 (%s of %s; level %s)'
+       % (fl_sum['ids_flagged'], fl_sum['ids_scored'], fl_sum['threshold_level']),
+       fl_sum['ids_flagged'] == 2 and fl_sum['ids_scored'] == 5 and fl_sum['threshold_level'] == 50)
+    ok('floor, trial run: the same bundle lists from 0.5 on', fl_shadow.Shadow(config_mod.load(), fl_low, {}, lambda *a, **k: []).threshold == 0.5)
+
 print('PASS %d  FAIL %d  SKIP %d' % (PASS, FAIL, SKIP))
 sys.exit(0 if FAIL == 0 else 1)

@@ -256,7 +256,8 @@ function gp_clf_eval_html(array $m, $slot = '') {
 	}
 	$h .= '</tbody></table></div>';
 	$h .= '<ul class="gp-clf-fpr" aria-label="' . gp_e(gp_t('mdl_human_fpr')) . '" data-clf-fpr-lines>' . $fpr_lines . '</ul>';
-	$h .= '<p class="gp-help">' . gp_e(sprintf(gp_t('mdl_split_fmt'), (int)($metrics['ids_train'] ?? 0), (int)($metrics['ids_val'] ?? 0), (int)($metrics['ids_test'] ?? 0)));
+	$split = (int)($metrics['eval_version'] ?? 0) >= 3 ? 'mdl_split_campaign_fmt' : 'mdl_split_fmt';      // grouped by campaign since 2026.12.31
+	$h .= '<p class="gp-help" data-clf-split>' . gp_e(sprintf(gp_t($split), (int)($metrics['ids_train'] ?? 0), (int)($metrics['ids_val'] ?? 0), (int)($metrics['ids_test'] ?? 0)));
 	$tf = isset($metrics['time_forward']) && is_array($metrics['time_forward']) ? $metrics['time_forward'] : array();
 	$h .= ' ' . gp_e(!empty($tf['ok'])
 		? sprintf(gp_t('mdl_tf_fmt'), (string)($tf['cut'] ?? '?'), gp_num((float)($tf['precision'] ?? 0), 3), gp_num((float)($tf['recall'] ?? 0), 3), (int)(($tf['confusion']['fp'] ?? 0)), (int)($tf['human_ids'] ?? 0))
@@ -392,9 +393,10 @@ function gp_clf_protection_text(array $p) {
 }
 
 const GP_CLF_SHADOW_SHOWN = 25;        // identities drawn on the page (up to 200 are stored; at the next nightly run the judged ones sort below the rest)
+const GP_CLF_SHADOW_FIRST = 10;        // of those, visible before "Show more" (CSS only: without :has() support all are visible)
 
 // The shadow test: the identities the candidate would flag, with the Bot / Human buttons that write the ordinary labels.
-function gp_clf_shadow_html($s, $role) {
+function gp_clf_shadow_html($s, $role, $open = false) {
 	if (!is_array($s)) { return '<p class="gp-help" data-clf-shadow="none">' . gp_e(gp_t('mdl_shadow_none')) . '</p>'; }
 	$h = '<p data-clf-shadow="1">' . gp_e(sprintf(gp_t('mdl_shadow_sum'), gp_num($s['flagged']), gp_num($s['scored']), gp_num($s['flagged_new']), gp_num($s['flagged_new_unstopped']))) . '</p>'
 		. '<p class="gp-help">' . gp_e(sprintf(gp_t('mdl_shadow_at'), gp_age($s['at']) . ' ' . gp_t('ago'))) . '</p>'
@@ -413,16 +415,23 @@ function gp_clf_shadow_html($s, $role) {
 			if ($t !== '') { $reasons .= '<li>' . gp_e($t) . '</li>'; }
 		}
 		$source = (string)($r['source'] ?? '');
-		$h .= '<tr data-clf-shadow-row="' . gp_e($id) . '"><td class="g-wide"><a class="gp-mono gp-ltr" href="index.php?r=identity&amp;id=' . gp_u($id) . '">' . gp_e($id) . '</a>'
+		// A row behind "Show more" returns to the opened list after it is labelled.
+		$back = 'index.php?r=models' . ($n > GP_CLF_SHADOW_FIRST ? '&shadow=all' : '') . '#msg-models-shadow';
+		$h .= '<tr data-clf-shadow-row="' . gp_e($id) . '"' . ($n > GP_CLF_SHADOW_FIRST ? ' data-clf-extra' : '') . '><td class="g-wide"><a class="gp-mono gp-ltr" href="index.php?r=identity&amp;id=' . gp_u($id) . '">' . gp_e($id) . '</a>'
 			. '<div class="gp-help gp-ltr">' . gp_e((string)($r['ua'] ?? '')) . '</div>'
 			. ($source !== '' ? '<div class="gp-help">' . gp_e(sprintf(gp_t('mdl_shadow_known'), gp_t('mdl_known_' . preg_replace('/[^a-z_]/', '', $source)))) . '</div>' : '') . '</td>'
 			. '<td data-l="' . gp_e(gp_t('mdl_shadow_score')) . '">' . gp_e(gp_num((int)($r['score'] ?? 0))) . '</td>'
 			. '<td data-l="' . gp_e(gp_t('mdl_shadow_requests')) . '">' . gp_e(gp_num((int)($r['requests'] ?? 0))) . '</td>'
 			. '<td class="g-wide">' . ($reasons !== '' ? '<ul class="gp-help">' . $reasons . '</ul>' : '<span class="gp-help">' . gp_e(gp_t('mdl_shadow_noreason')) . '</span>') . '</td>'
 			. '<td class="g-wide"><span class="gp-help">' . gp_e(gp_clf_protection_text(isset($r['protection']) && is_array($r['protection']) ? $r['protection'] : array())) . '</span></td>'
-			. '<td class="g-wide">' . gp_label_actions_html($id, 'index.php?r=models#msg-models-shadow', $role, true) . '</td></tr>';
+			. '<td class="g-wide">' . gp_label_actions_html($id, $back, $role, true) . '</td></tr>';
 	}
 	$h .= '</tbody></table></div>';
+	$extra = min(count($s['rows']), GP_CLF_SHADOW_SHOWN) - GP_CLF_SHADOW_FIRST;
+	if ($extra > 0) {
+		$h .= '<details class="g-shadow-more" data-clf-shadow-more' . ($open ? ' open' : '') . '><summary class="gp-btn gp-btn-ghost gp-btn-sm"><span class="g-when-closed">'
+			. gp_e(sprintf(gp_t('mdl_shadow_expand'), gp_num($extra))) . '</span><span class="g-when-open">' . gp_e(gp_t('mdl_shadow_collapse')) . '</span></summary></details>';
+	}
 	if (count($s['rows']) > GP_CLF_SHADOW_SHOWN) { $h .= '<p class="gp-help">' . gp_e(sprintf(gp_t('mdl_shadow_more'), gp_num(GP_CLF_SHADOW_SHOWN), gp_num(count($s['rows'])))) . '</p>'; }
 	return $h;
 }

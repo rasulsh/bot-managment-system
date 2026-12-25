@@ -271,7 +271,9 @@ class PromotionReplay(object):
         self.cfg = cfg
         self.facts = facts
         self.since = (now or time.time()) - REPLAY_DAYS * 86400
-        self.threshold = int(round(float(bundle.get('threshold', 0.5)) * 100))
+        # Flagging compares the unrounded probability with the model's threshold: a level of 50 would include 0.495.
+        self.cut = clf_mod.operating_threshold(bundle) * 100
+        self.threshold = int(round(self.cut))
         guard = bridge.guard_config(cfg)
         self.source = guard.get('source', 'defaults')
         self.base = bridge.decision_config(guard)
@@ -289,13 +291,14 @@ class PromotionReplay(object):
         return replay_mod.row_decision(row, self.base)[1] == 'allow'
 
     def add(self, devices, ground_truth):
-        score_devices(devices, self.bundle, clf_mod.score_many, 'clf_cand', None, 0, True, None, clf=True, cfg=self.cfg)
+        unrounded = lambda bundle, vectors: [None if p is None else p * 100.0 for p in clf_mod.probabilities(bundle, vectors)]
+        score_devices(devices, self.bundle, unrounded, 'clf_cand', None, 0, True, None, clf=True, cfg=self.cfg)
         labels = {}
         for entry, label, _src in _labelled(devices, ground_truth, facts=self.facts):
             labels[entry['sessions'][0]['key']] = label
         for key, entry in devices.items():
             level = entry.get('clf_cand')
-            flagged = level is not None and level >= self.threshold
+            flagged = level is not None and level >= self.cut
             if level is not None:
                 self.sum['ids_scored'] += 1
                 if flagged:
@@ -310,7 +313,7 @@ class PromotionReplay(object):
                     if flagged and not unstopped and labels.get(key) != 0 and self._let_through(row):
                         unstopped = True
                     if level is not None and int(row.get('hold') or 0) != 1:
-                        row = dict(row, clf=level)
+                        row = dict(row, clf=int(round(level)))
                     rows.append(row)
             if unstopped:
                 self.sum['ids_flagged_unstopped'] += 1

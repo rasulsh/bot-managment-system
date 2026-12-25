@@ -145,8 +145,16 @@ function gp_label_actions_html($identity, $back, $role, $compact = false) {
 		. '<input type="hidden" name="identity" value="' . gp_e($id) . '"><input type="hidden" name="back" value="' . gp_e($back) . '">'
 		. ($compact ? '' : '<span class="gp-quick-who gp-ltr"><b>' . gp_e(gp_t($is_ip ? 'ovr_q_ip' : 'ovr_q_dev')) . '</b> <span class="gp-mono">' . gp_e($id) . '</span></span> ')
 		. '<span class="gp-badge ' . ($cur === 1 ? 'gp-badge-bad' : ($cur === 0 ? 'gp-badge-on' : 'gp-badge-off')) . '" data-label-state>' . gp_e(gp_t($cur === 1 ? 'lbl_is_bot' : ($cur === 0 ? 'lbl_is_human' : 'lbl_is_none'))) . '</span> ';
-	if ($cur !== 1) { $h .= '<button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="label" value="bot">' . gp_e(gp_t('lbl_btn_bot')) . '</button> '; }
-	if ($cur !== 0) { $h .= '<button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="label" value="human">' . gp_e(gp_t('lbl_btn_human')) . '</button> '; }
-	if ($cur !== null) { $h .= '<button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="label" value="clear">' . gp_e(gp_t('lbl_btn_clear')) . '</button> '; }
-	return $h . ($compact ? '' : gp_tip('lbl_label')) . '</form>';
+	// In a table row the two label buttons are "Bot" and "Human" on one line; their accessible name stays the full one.
+	$btn = function ($value, $key) use ($compact) {
+		$full = gp_t($key);
+		$short = $compact && $value !== 'clear';
+		return '<button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="label" value="' . $value . '"' . ($short ? ' aria-label="' . gp_e($full) . '" title="' . gp_e($full) . '"' : '') . '>'
+			. gp_e($short ? gp_t($key . '_short') : $full) . '</button> ';
+	};
+	if ($compact) { $h .= '<span class="gp-label-btns">'; }
+	if ($cur !== 1) { $h .= $btn('bot', 'lbl_btn_bot'); }
+	if ($cur !== 0) { $h .= $btn('human', 'lbl_btn_human'); }
+	if ($cur !== null) { $h .= $btn('clear', 'lbl_btn_clear'); }
+	return $h . ($compact ? '</span>' : gp_tip('lbl_label')) . '</form>';
 }

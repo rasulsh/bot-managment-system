@@ -28,8 +28,8 @@ calls everything human scores 97% and is worthless. Worse, the two errors do
 not cost the same. A false negative is one scraped page. A false positive is a
 paying customer who cannot reach the site and does not come back. So the
 operating threshold is chosen as the lowest one that still reaches a target
-precision on held-out data, and precision, recall, F1 and PR-AUC are printed on
-every training run.
+precision on held-out data, never below THRESHOLD_FLOOR (0.5), and precision,
+recall, F1 and PR-AUC at that threshold are printed on every training run.
 """
 
 from __future__ import print_function
@@ -46,8 +46,7 @@ try:
     import numpy
     import joblib
     from sklearn.ensemble import HistGradientBoostingClassifier
-    from sklearn.metrics import (average_precision_score, confusion_matrix,
-                                 precision_recall_curve)
+    from sklearn.metrics import average_precision_score, confusion_matrix
     SKLEARN_AVAILABLE = True
     SKLEARN_ERROR = ''
 except Exception as exc:                      # pragma: no cover - env dependent
@@ -64,30 +63,48 @@ def _require_sklearn():
         raise ClassifierUnavailable('scikit-learn/numpy not available: ' + SKLEARN_ERROR)
 
 
+def _pick_cut(truth, values, cuts, target_precision):
+    """The operating point among `cuts` (ascending; a score >= cut is flagged): the lowest one that reaches the target precision,
+    or, when none does, the most precise one. Precision and recall are the ones at that cut."""
+    ordered = numpy.sort(values)
+    positives = numpy.sort(values[truth == 1])
+    cuts = numpy.asarray(cuts, dtype=float)
+    flagged = len(ordered) - numpy.searchsorted(ordered, cuts, side='left')
+    hit = len(positives) - numpy.searchsorted(positives, cuts, side='left')
+    precision = hit / numpy.maximum(flagged, 1).astype(float)
+    recall = hit / float(max(len(positives), 1))
+    good = numpy.flatnonzero(precision >= target_precision)
+    index = int(good[0]) if len(good) else int(numpy.argmax(precision))
+    return {'threshold': float(cuts[index]), 'precision': float(precision[index]),
+            'recall': float(recall[index]), 'reached_target': bool(len(good))}
+
+
 def choose_threshold(y_true, scores, target_precision):
-    """Lowest probability threshold whose precision reaches the target.
+    """Lowest probability threshold, never below THRESHOLD_FLOOR, whose precision reaches the target.
 
     Lowest, not best: among the thresholds that are precise enough we want the
-    one that catches the most bots. Falls back to the most precise threshold
-    available when nothing reaches the target, and reports the precision it
-    actually achieved so the operator is never misled into enabling a signal
-    that did not meet its bar.
+    one that catches the most bots. Never below the floor: with few bot identities
+    in validation the lowest cut that is still precise there can be close to 0,
+    and on everything validation did not hold such a cut flags people. When the
+    choice falls below the floor it is made again among the floor and the scores
+    above it. Falls back to the most precise threshold (at or above the floor)
+    when nothing reaches the target, and reports the precision it actually
+    achieved so the operator is never misled into enabling a signal that did not
+    meet its bar.
     """
-    precision, recall, thresholds = precision_recall_curve(y_true, scores)
-    best = None
-    # precision_recall_curve returns len(thresholds) + 1 precision entries.
-    for index, cut in enumerate(thresholds):
-        if precision[index] >= target_precision:
-            if best is None or cut < best[0]:
-                best = (float(cut), float(precision[index]), float(recall[index]))
-    if best is not None:
-        return {'threshold': best[0], 'precision': best[1], 'recall': best[2],
-                'reached_target': True}
-    # Nothing was precise enough: take the most precise operating point there is.
-    index = int(numpy.argmax(precision[:-1])) if len(precision) > 1 else 0
-    cut = float(thresholds[index]) if len(thresholds) else 1.0
-    return {'threshold': cut, 'precision': float(precision[index]),
-            'recall': float(recall[index]), 'reached_target': False}
+    truth = numpy.asarray(y_true, dtype=int)
+    values = numpy.asarray(scores, dtype=float)
+    cuts = sorted(set(values.tolist()))
+    chosen = _pick_cut(truth, values, cuts or [1.0], target_precision)
+    if chosen['threshold'] < THRESHOLD_FLOOR:
+        above = [c for c in cuts if c > THRESHOLD_FLOOR]
+        chosen = _pick_cut(truth, values, [THRESHOLD_FLOOR] + above, target_precision)
+    return chosen
+
+
+def operating_threshold(bundle):
+    """The threshold a stored bundle flags at, never below THRESHOLD_FLOOR (a bundle written without the floor may hold a lower one)."""
+    return max(THRESHOLD_FLOOR, float((bundle or {}).get('threshold', THRESHOLD_FLOOR)))
 
 
 EVAL_VERSION = 3              # 2026.12.31: campaign split and decision-free features (2 = 2026.11.44: grouped by identity, gates).
@@ -96,6 +113,7 @@ EVAL_VERSION = 3              # 2026.12.31: campaign split and decision-free fea
 # Accept-Language), the guard's own static score and the outcome coverage. What is left is how it browses.
 BEHAVIOUR_DROP = ('script_ratio', 'few_hdr_ratio', 'no_al_ratio', 'score_mean', 'outcome_cov',
                   'hdr_script_ratio', 'hdr_few_ratio', 'hdr_no_al_ratio', 'hdr_no_sf_ratio')
+THRESHOLD_FLOOR = 0.5         # the operating threshold is never below this: under 0.5 the model itself says "more likely a person"
 FPR_CONFIDENCE = 0.95         # one-sided upper bound on the human false-positive rate
 FPR_MEANINGFUL = 0.05         # a measured human FPR means something only when its upper bound is at most this
 MIN_IDS_PER_CLASS = 3         # one campaign each for train, validation and test
@@ -641,7 +659,8 @@ def train_report(X, y, model_path, groups=None, sources=None, times=None, min_po
       given). The split is by campaign: no campaign is in two of train, validation and test, and none holds more than
       `max_campaign_share` of the identities of its class.
     * `features` names the columns of X (FEATURE_ORDER when not given). Columns without data are left out of the model.
-    * The operating threshold is chosen on the validation identities; every reported number is from the test identities.
+    * The operating threshold is chosen on the validation identities and is never below THRESHOLD_FLOOR; every reported number is
+      from the test identities, at that final threshold (the behaviour-only and the time-forward model too).
     * Classes are weighted (balanced, per identity), so 5,352 sessions of 8 scrapers do not drown 18 human sessions.
     * Gates (human / bot identities, the largest identity share, label sources, test precision and recall, time-forward precision
       and recall, and since 2026.12.19 the Replay of the last 7 days) decide whether the model is ELIGIBLE: training still writes a
@@ -828,8 +847,8 @@ def inspect(model_path, gate_cfg=None):
 SCORE_BATCH = 20000
 
 
-def score_many(bundle, vectors):
-    """score() for many vectors at once (see model.score_many): the same levels, a vector that cannot be scored is None."""
+def probabilities(bundle, vectors):
+    """The bot probability (0.0 .. 1.0) of many vectors at once; a vector that cannot be scored is None."""
     _require_sklearn()
     if bundle is None:
         raise ClassifierUnavailable('no classifier bundle loaded')
@@ -838,15 +857,24 @@ def score_many(bundle, vectors):
         chunk = vectors[i:i + SCORE_BATCH]
         try:
             matrix = numpy.asarray([list(v) for v in chunk], dtype=float)
-            for p in bundle['model'].predict_proba(matrix)[:, 1]:
-                out.append(int(max(0, min(100, round(float(p) * 100)))))
+            out.extend(float(p) for p in bundle['model'].predict_proba(matrix)[:, 1])
         except Exception:
             for v in chunk:
                 try:
-                    out.append(score(bundle, v))
+                    out.append(float(bundle['model'].predict_proba(numpy.asarray([list(v)], dtype=float))[0][1]))
                 except Exception:
                     out.append(None)
     return out
+
+
+def _level(probability):
+    """A probability as the 0..100 bot-likelihood level the guard reads."""
+    return int(max(0, min(100, round(probability * 100))))
+
+
+def score_many(bundle, vectors):
+    """score() for many vectors at once (see model.score_many): the same levels, a vector that cannot be scored is None."""
+    return [None if p is None else _level(p) for p in probabilities(bundle, vectors)]
 
 
 def score(bundle, vector):
@@ -861,8 +889,7 @@ def score(bundle, vector):
     if bundle is None:
         raise ClassifierUnavailable('no classifier bundle loaded')
     matrix = numpy.asarray([list(vector)], dtype=float)
-    probability = float(bundle['model'].predict_proba(matrix)[0][1])
-    return int(max(0, min(100, round(probability * 100))))
+    return _level(float(bundle['model'].predict_proba(matrix)[0][1]))
 
 
 def format_metrics(metrics, gate_cfg=None):
@@ -901,8 +928,8 @@ def format_metrics(metrics, gate_cfg=None):
                      % (tf.get('cut', '?'), tf.get('precision', 0.0), tf.get('recall', 0.0), (tf.get('confusion') or {}).get('fp', 0), tf.get('human_ids', 0)))
     else:
         lines.append('  time-forward check: skipped (%s)' % tf.get('reason', 'not run'))
-    lines.append('  operating threshold %.3f (chosen on validation, target precision %.2f)'
-                 % (metrics.get('threshold', 0.0), metrics.get('target_precision', 0.0)))
+    lines.append('  operating threshold %.3f (chosen on validation, never below %.1f, target precision %.2f)'
+                 % (metrics.get('threshold', 0.0), THRESHOLD_FLOOR, metrics.get('target_precision', 0.0)))
     for g in gate_status(metrics, gate_cfg):
         state = {GATE_OK: 'ok', GATE_NO_DATA: 'NO DATA'}.get(g.get('state'), 'FAIL')
         lines.append('  gate %-26s %-7s %s (needs %s)%s' % (g['name'], state, g['value'], g['need'],

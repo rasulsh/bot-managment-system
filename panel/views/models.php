@@ -97,7 +97,7 @@ $clf_gate = gp_clf_promotion($models);
 	<?php // The shadow test: what the candidate would flag. Listing it changes nothing for any visitor. ?>
 	<div class="g-mbox" id="clf-shadow"><div class="gp-card-title g-mbox-h"><?= gp_e(gp_t('mdl_shadow_title')) ?><?= gp_tip('mdl_shadow') ?></div>
 		<?= gp_msg('models-shadow') ?>
-		<?= gp_clf_shadow_html(gp_clf_shadow(), $role ?? '') ?></div>
+		<?= gp_clf_shadow_html(gp_clf_shadow(), $role ?? '', ($_GET['shadow'] ?? '') === 'all') ?></div>
 	<div class="g-mbox" id="clf-history"><div class="gp-card-title g-mbox-h"><?= gp_e(gp_t('mdl_hist_title')) ?></div>
 		<?= gp_clf_history_html(gp_clf_history()) ?></div>
 	<?php endif; ?>

@@ -315,7 +315,7 @@ identities, no identity above 10 % of the bot sessions, at least 2 bot label sou
 - **Campaigns.** Identities that matched the same rule or list, or share a User-Agent on one network (/24, IPv6 /48), are one campaign,
   and a campaign is never split between training, validation, test and time-forward. One campaign holds at most
   `clf_max_campaign_share` (0.25) of its class. Test recall is therefore recall on campaigns the model has not seen.
-- **Trial run.** After each nightly run the candidate scores every session in scope; the Models page lists what it would flag, with
+- **Trial run.** After each nightly run the candidate scores every session in scope; the Models page lists what it would flag (at or above its threshold, never below 0.5), with
   the reasons and what your protection did, and lets you label each one. Nothing reads the list but that page.
 - **Report.** `python3 analyzer/clf_report.py --config <analyzer.json> [--min-requests N] [--json]` prints identities, sessions,
   requests per session, blocked share and recall per label source, and checks whether the model reads "this session was blocked".
@@ -346,7 +346,7 @@ permissive override short-circuits the request.
 3. **Run the report weekly.** It is what turns "enable the next toggle" from a
    leap into a decision.
 4. **Enable `signals.clf` last**, and only once an ELIGIBLE classifier has been
-   promoted (2026.11.44: split by identity, threshold on validation, every gate
+   promoted (2026.11.44: split by identity, threshold on validation, never below 0.5 since 2026.12.31, every gate
    passed; the panel refuses the switch otherwise). Since 2026.12.19 the gates
    also ask for precision and recall on the later identities (time-forward),
    recall on the test identities, no human-labelled identity made stricter in

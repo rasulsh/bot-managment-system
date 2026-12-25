@@ -96,7 +96,7 @@ class Shadow(object):
 
     def __init__(self, cfg, bundle, ground_truth, labelled, facts=None):
         self.cfg, self.bundle, self.ground_truth, self.labelled, self.facts = cfg, bundle, ground_truth or {}, labelled, facts
-        self.threshold = float(bundle.get('threshold', 0.5))
+        self.threshold = clf_mod.operating_threshold(bundle)
         self.min_requests = int(bundle.get('min_requests') or cfg.get('clf_min_requests') or 1)
         self.heap, self.seq = [], 0
         self.counts = {'scored': 0, 'flagged': 0, 'flagged_new': 0, 'flagged_new_unstopped': 0}

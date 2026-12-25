@@ -8897,6 +8897,28 @@ t_section('Bot classifier 2026.12.31: scope, reasons, trial run, history');
 			&& strpos($html, 'value="index.php?r=models#msg-models-shadow"') !== false && strpos($html, 'value="bot"') !== false && strpos($html, 'value="human"') !== false
 			&& strpos($html, gp_e(sprintf(gp_t('mdl_shadow_known'), gp_t('mdl_known_owner_rule')))) !== false && strpos($html, 'IP list mine') !== false && strpos($html, '2 KB') !== false);
 		t_ok('trial run: without the right to label there are no buttons', strpos(gp_clf_shadow_html($sh, 'viewer'), 'data-label-form') === false);
+		t_ok('trial run: the buttons read "Bot" and "Human", with the full meaning as their accessible name, together in one line with "Remove label"',
+			substr_count($html, 'aria-label="Label as bot" title="Label as bot">Bot</button>') === 2 && substr_count($html, 'aria-label="Label as human" title="Label as human">Human</button>') === 2
+			&& strpos($html, '>Label as bot<') === false && substr_count($html, '<span class="gp-label-btns">') === 2
+			&& strpos(gp_label_actions_html('192.0.2.3', 'index.php?r=models', 'admin', true), '>Human</button> <button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="label" value="clear">Remove label</button> </span></form>') !== false);
+		$many = $sh;
+		$many['rows'] = array();
+		for ($i = 1; $i <= 30; $i++) { $many['rows'][] = $row('198.51.100.' . $i); }
+		$long = gp_clf_shadow_html($many, 'admin');
+		t_ok('trial run: 10 rows, then "Show more (15)" for the rest of the 25 the page lists (30 stored); without more than 10 there is no such control',
+			substr_count($long, 'data-clf-shadow-row=') === 25 && substr_count($long, ' data-clf-extra>') === 15 && strpos($long, 'data-clf-extra') > strpos($long, '198.51.100.10"')
+			&& strpos($long, '<details class="g-shadow-more" data-clf-shadow-more><summary') !== false && strpos($long, '>Show more (15)</span>') !== false && strpos($long, 'This page lists the first 25 of 30') !== false
+			&& strpos($html, 'data-clf-shadow-more') === false && strpos($html, 'data-clf-extra') === false);
+		$back = 'index.php?r=models&shadow=all#msg-models-shadow';
+		t_ok('trial run: labelling a row behind "Show more" returns to the opened list; the first ten return to the list as it was',
+			substr_count($long, 'value="' . gp_e($back) . '"') === 15 && substr_count($long, 'value="index.php?r=models#msg-models-shadow"') === 10
+			&& gp_quick_back($back) === array('models', array('shadow' => 'all'), 'models-shadow') && strpos(gp_clf_shadow_html($many, 'admin', true), 'data-clf-shadow-more open>') !== false);
+		$split = function ($version) {
+			return gp_clf_eval_html(array('eligible' => false, 'metrics' => array('eval_version' => $version, 'ids_train' => 9, 'ids_val' => 4, 'ids_test' => 3,
+				'test' => array('confusion' => array()), 'behaviour_only' => array('confusion' => array()), 'time_forward' => array('ok' => false, 'reason' => 'no timestamps'))));
+		};
+		t_ok('evaluation: a classifier trained since this release says the split is by campaign, an older one that it was by identity',
+			strpos($split(3), 'Split by campaign') !== false && strpos($split(3), 'Split by identity') === false && strpos($split(2), 'Split by identity') !== false);
 		t_ok('the label buttons may return to the Models page', gp_quick_back('index.php?r=models#msg-models-shadow') === array('models', array(), 'models-shadow')
 			&& gp_quick_back('index.php?r=models-x') === null && gp_quick_back('https://example.org/index.php?r=models') === null);
 		$train = function ($p, $bots) { return array('at' => time() - 1000 + $bots, 'bot_ids' => $bots, 'human_ids' => 900, 'precision' => $p, 'recall' => 0.5, 'tf_recall' => null, 'coverage' => 0.82, 'failed' => array('bot_ids')); };
