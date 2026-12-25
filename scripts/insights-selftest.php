@@ -358,10 +358,31 @@ t_ok('browser check on and shown to them, nobody passes: ready, "Switch it on" f
 $shop = search_scenario('shop', 'fail', array(array('ip' => '5.200.1.1', 'p' => '/cart', 'sc' => 0)));
 t_ok('one matched visitor at the basket with a low score is a possible customer: it does not block "ready", and the panel warns about it', $shop !== null && $shop['ev']['possible'] === 1
 	&& gp_dash_ready_hint($shop['hits'], '', $shop['ev'])[0] === 'ready' && said($shop['case']['data']['lines']['people'], 'basket or checkout')
-	&& $shop['case']['data']['lines']['warn'] !== '' && first_choice($shop['case']) === 'enforce');
+	&& $shop['case']['data']['lines']['warn'] !== '' && $shop['ev']['possible_ips'] === array('5.200.1.1'));
+t_ok('... so "Keep monitoring" is the preselected choice (2026.12.32), "Activate it" stays one click away', array_keys(gp_case_choices($shop['case'], 'admin')) === array('wait', 'enforce')
+	&& gp_case_choices($shop['case'], 'admin')['wait'][1] === gp_t('cc_wait_unsure_x'));
 $sel = $shop['case']['id']; $tab = 'open'; $done = array(); $role = 'admin'; $cases = array($shop['case']); $lx = null;
 ob_start(); require $ROOT . '/panel/views/cases.php'; $page = ob_get_clean();
-t_ok('... the warning is on the alert page, beside "Activate it"', strpos($page, 'data-case-possible') !== false && strpos($page, gp_e($shop['case']['data']['lines']['warn'])) !== false);
+t_ok('... the warning is on the alert page, and "Keep monitoring" is the ticked one', strpos($page, 'data-case-possible') !== false && strpos($page, gp_e($shop['case']['data']['lines']['warn'])) !== false
+	&& strpos($page, 'name="choice" value="wait" checked') !== false && substr_count($page, 'checked') === 1);
+// The link under the warning, followed as Traffic reads it: the requests of that visitor, and nobody else's.
+$followed = function ($page) {                                    // one array(addresses asked for, addresses shown) per link
+	$out = array(); $was = $_GET;
+	preg_match_all('/data-case-look>.*?<\/p>/s', $page, $p);
+	preg_match_all('/href="index\.php\?([^"]+)"/', $p[0][0] ?? '', $m);
+	foreach ($m[1] as $qs) {
+		parse_str(htmlspecialchars_decode($qs, ENT_QUOTES), $_GET);
+		$res = gp_lxs_page(gp_logs_filter_from_request(), $_GET, gp_lx_state(true))['res'];
+		$seen = array_values(array_unique(array_column($res['rows'], 'ip'))); sort($seen);
+		$ask = explode(',', $_GET['ip']); sort($ask);
+		$out[] = array($ask, $seen, $_GET['r']);
+	}
+	$_GET = $was;
+	return $out;
+};
+$got = $followed($page);
+t_ok('... its link opens the requests of that possible customer in Traffic', count($got) === 1 && $got[0] === array(array('5.200.1.1'), array('5.200.1.1'), 'logs')
+	&& strpos($page, gp_t('ready_look')) !== false);
 t_ok('... and the title does not call it safe: it asks to check the possible customers first', strpos($page, gp_e(sprintf(gp_t('case_h_ready_warn_rule'), $shop['case']['data']['item']['name']))) !== false && strpos($page, 'looks safe') === false);
 t_ok('... and basket use is never shown as a sign of real users', strpos($page, gp_t('case_ev_people')) === false && strpos($page, gp_e($shop['case']['data']['lines']['weak'][0])) === false);
 $many = array();
@@ -369,6 +390,17 @@ for ($i = 1; $i <= 5; $i++) { $many[] = array('ip' => '5.200.2.' . $i, 'p' => '/
 $lots = search_scenario('shopmany', 'fail', $many);
 t_ok('5 possible customers among 45 matched visitors are not "a few": "review"', $lots !== null && $lots['ev']['possible'] === 5
 	&& gp_dash_ready_hint($lots['hits'], '', $lots['ev'])[0] === 'review' && $lots['case']['data']['state'] === 'review');
+$many = array();
+for ($i = 1; $i <= 45; $i++) { $many[] = array('ip' => '5.200.3.' . $i, 'p' => '/cart', 'sc' => 0); }
+$many[] = array('ip' => '5.200.3.45', 'p' => '/product/again', 'sc' => 0);         // the one with most matched requests
+$big = search_scenario('shopbig', 'fail', $many);
+$sel = $big['case']['id']; $cases = array($big['case']);
+ob_start(); require $ROOT . '/panel/views/cases.php'; $page = ob_get_clean();
+$got = $followed($page);
+$linked = array(); foreach ($got as $x) { $linked = array_merge($linked, $x[0]); }
+t_ok('45 possible customers: 40 are linked, in parts of 8 that the IP filter takes whole, the busiest first, and the page says so', count($got) === 5 && count(array_unique($linked)) === 40
+	&& !array_filter($got, function ($x) { return $x[0] !== $x[1]; }) && $big['ev']['possible_ips'][0] === '5.200.3.45' && $big['ev']['possible_ips_n'] === 45
+	&& strpos($page, gp_e(sprintf(gp_t('ready_look_part'), '1', '8'))) !== false && strpos($page, gp_e(sprintf(gp_t('ready_look_capped'), '40', '45'))) !== false);
 
 $ev = array('n' => 40, 'visitors' => 40, 'ips' => 40, 'asked' => 0, 'passed' => 0, 'checked' => 0, 'check' => 'no', 'possible' => 0, 'flooders' => 0, 'flood_n' => 0, 'scored' => 40, 'hi' => 36, 'score' => 45);
 $h = array('d7' => 40, 'tok' => 0);
@@ -407,8 +439,17 @@ function scenario($name, array $rows, array $limits = array()) {
 	putenv('GV_LOGINDEX_DB=' . $dir . '/data/logindex-' . $name . '.sqlite');
 	putenv('GV_RULES=' . $dir . '/data/rules-' . $name . '.json');
 	write_days($dir . '/logs-' . $name, $rows);
-	gp_lx_run(array('budget' => 0));
+	gp_lx_run(array('budget' => 0, 'backfill' => true));              // the days before yesterday too: the main country is a week's
 	return gp_lx_state(true);
+}
+// The shop's ordinary week: a few Iranian visitors on each of the six days before, each on a network of its own (2026.12.32: the main
+// country is the one with the most networks on a typical day, so a fixture of one day would be the scraper's).
+function home_week() {
+	$rows = array();
+	for ($d = 1; $d <= 6; $d++) {
+		for ($i = 0; $i < 3; $i++) { $rows[] = row($d * 86400 + 600 + $i, array('ip' => '5.200.' . ($d * 4 + $i) . '.1', 'cc' => 'IR', 'asn' => 197207, 'p' => '/', 'ua' => 'HomeBrowser/' . $i)); }
+	}
+	return $rows;
 }
 // One visit to a product as the log holds it: the check page, the accepted answer (written before the GeoIP lookup: no cc, no asn), the
 // page, then the two calls the page makes. $aj: false = a log without the AJAX flag.
@@ -426,7 +467,7 @@ function visit($ago, $ip, $ua, $cc, $asn, $product, $aj = true) {
 }
 $LINUX = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36';
 $ISPS = array(7922, 701, 20115, 7018, 22773, 209, 6079, 11351);
-$rows = array();
+$rows = home_week();
 // The missed scraper: 400 US addresses on 8 home networks, one exact browser, a different product each.
 for ($i = 0; $i < 400; $i++) { $rows = array_merge($rows, visit(9000 - $i, '72.' . intdiv($i, 200) . '.' . ($i % 200) . '.3', $LINUX, 'US', $ISPS[$i % 8], 1000 + $i)); }
 // A campaign: 300 visitors of one Iranian mobile network open 3 products from Instagram.
@@ -442,7 +483,8 @@ t_ok('one address opening one product is one visit, whatever the check, the acce
 	$us !== null && $us['n'] === 400 && $us['ips'] === 400 && $us['pages'] === 400 && $us['shop'] === 400 && $us['product'] == 1 && $us['in'] === 400 && $us['tok'] === 400
 	&& $ir !== null && $ir['n'] === 300 && $ir['ips'] === 300 && $ir['pages'] === 3);
 t_ok('a row without an address network (the accepted answer) makes no "unknown network" group', !preg_grep('/^net:.*:0$/', array_keys($by)));
-t_ok('the shop\'s main country is the one with the most different browsers', $g['main'] === 'IR' && !isset($by['cc:' . $INSTA . ':IR']));
+t_ok('the shop\'s main country is the one with the most networks on a typical day, here chosen automatically', $g['main'] === 'IR' && $g['main_set'] === false
+	&& !isset($by['cc:' . $INSTA . ':IR']));
 t_ok('the US browser spread over 8 networks is one suspicious group for its country', $us !== null && $us['sus'] && $us['nets'] === 8);
 $cases = gp_cases(array('groups' => $g['groups'], 'main' => $g['main'], 'role' => 'admin'));
 $groupcases = array_values(array_filter($cases, function ($c) { return $c['kind'] === 'group'; }));
@@ -461,7 +503,7 @@ $sel = $sc['id']; $tab = 'open'; $done = array(); $role = 'admin'; $cases = arra
 ob_start(); require $ROOT . '/panel/views/cases.php'; $page = ob_get_clean();
 t_ok('the case page shows the exact User-Agent, the country, the networks and the main country, and counts every visit that was asked to pass the check',
 	strpos($page, gp_e(sprintf(gp_t('case_ev_checked'), '400'))) !== false && strpos($page, $LINUX) !== false && strpos($page, 'United States, 8 networks') !== false
-	&& strpos($page, gp_e(sprintf(gp_t('case_ev_abroad'), 'Iran'))) !== false);
+	&& strpos($page, gp_e(sprintf(gp_t('case_ev_abroad'), sprintf(gp_t('main_cc_auto'), 'Iran')))) !== false);
 $r = gp_case_decide($sc, 'captcha', 'admin', 'admin', '127.0.0.1');
 $made = gp_rules_state()['rules'];
 t_ok('the rule: exact User-Agent and country, CAPTCHA, test mode', $r[0] && count($made) === 1 && $made[0]['mode'] === 'monitor' && $made[0]['action'] === 'captcha'
@@ -487,7 +529,7 @@ t_ok('... also when every address opens the basket and the checkout', $all['grou
 // ---- basket use abroad, and rules that already cover a group
 $ANDROID = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36';
 $cart = function ($ago, $ip, $ua, $cc, $asn) { return row($ago, array('ip' => $ip, 'ua' => $ua, 'cc' => $cc, 'asn' => $asn, 'p' => '/index.php', 'q' => 'route=checkout/cart', 'tok' => 'v')); };
-$home = array();                                                   // Iran buys most: the main country
+$home = home_week();                                               // the shop's week: Iran, the main country
 for ($i = 0; $i < 20; $i++) { $home[] = $cart(9500 - $i, '5.7.7.' . $i, $CHROME, 'IR', 197207); }
 $de = function ($buyers) use ($ANDROID, $cart) {                   // 90 German addresses on 5 networks, one product each
 	$rows = array();
@@ -527,6 +569,41 @@ for ($i = 0; $i < 200; $i++) {
 $pois = gp_groups_compute(scenario('poison', $rows));
 t_ok('200 scripted addresses with a basket request each do not make their country the main one, and are still one alert', $pois['main'] === 'IR' && count($group_cases($pois)) === 1
 	&& $group_cases($pois)[0]['data']['cc'] === 'US');
+// 2026.12.32 (review): what costs nothing does not move the automatic choice.
+$uas = $rows;                                                      // one US address, 600 requests, each with a different User-Agent
+for ($i = 0; $i < 600; $i++) { $uas[] = row(3000 - $i, array('ip' => '72.200.0.7', 'ua' => 'Scripted/' . $i, 'cc' => 'US', 'asn' => $ISPS[0], 'p' => '/')); }
+$one_ip = gp_groups_compute(scenario('manyua', $uas));
+t_ok('one address with 600 different User-Agents does not take over the main country: the alert stays', $one_ip['main'] === 'IR' && count($group_cases($one_ip)) === 1);
+$lan = home_week();                                                // 250 addresses of one /24, on each of the last 7 days
+for ($d = 0; $d < 7; $d++) { for ($i = 0; $i < 250; $i++) { $lan[] = row($d * 86400 + 600 + $i, array('ip' => '72.201.0.' . $i, 'ua' => $ANDROID, 'cc' => 'US', 'asn' => $ISPS[0], 'p' => '/')); } }
+$one_net = gp_groups_compute(scenario('onenet', $lan));
+t_ok('one network with 250 addresses every day counts as one', $one_net['main'] === 'IR');
+$v6 = home_week();
+for ($d = 0; $d < 7; $d++) { for ($i = 0; $i < 40; $i++) { $v6[] = row($d * 86400 + 600 + $i, array('ip' => sprintf('2001:db8:7:%x::1', $i), 'ua' => $ANDROID, 'cc' => 'US', 'asn' => $ISPS[0], 'p' => '/')); } }
+for ($d = 0; $d < 7; $d++) { for ($i = 0; $i < 40; $i++) { $v6[] = row($d * 86400 + 600 + $i, array('ip' => '::ffff:72.202.0.' . $i, 'ua' => $ANDROID, 'cc' => 'US', 'asn' => $ISPS[0], 'p' => '/')); } }
+t_ok('... 40 IPv6 addresses of one /48 and 40 IPv4 addresses written as IPv6 in one /24 count as two networks, fewer than the shop\'s three a day',
+	gp_groups_compute(scenario('v6', $v6))['main'] === 'IR');
+$stopped = home_week();                                            // 200 networks every day, all blocked: nothing was served
+for ($d = 0; $d < 7; $d++) { for ($i = 0; $i < 200; $i++) { $stopped[] = row($d * 86400 + 600 + $i, array('ip' => '72.' . $i . '.0.9', 'ua' => $ANDROID, 'cc' => 'US', 'asn' => $ISPS[0], 'p' => '/', 'act' => '403')); } }
+t_ok('... nor do 200 networks a day that were all blocked: only served page views count', gp_groups_compute(scenario('stopped', $stopped))['main'] === 'IR');
+// The setting wins over all of them, and over real numbers: 200 served networks a day do move the automatic choice (the stated limit).
+$big = home_week();
+for ($d = 0; $d < 7; $d++) { for ($i = 0; $i < 200; $i++) { $big[] = row($d * 86400 + 600 + $i, array('ip' => '72.' . $i . '.0.9', 'ua' => $ANDROID, 'cc' => 'US', 'asn' => $ISPS[$i % 8], 'p' => '/product/s-' . $d . '-' . $i)); } }
+$lx_big = scenario('big', $big);
+$auto = gp_groups_compute($lx_big);
+$key_auto = gp_groups_key($lx_big);
+file_put_contents($dir . '/ov.json', json_encode(array('analyzer.main_country' => 'IR')));
+$set = gp_groups_compute($lx_big);
+$key_set = gp_groups_key($lx_big);
+t_ok('200 served networks a day move the automatic choice to their country; set in Settings, the country stays and they are one alert',
+	$auto['main'] === 'US' && $auto['main_set'] === false && !$group_cases($auto) && $set['main'] === 'IR' && $set['main_set'] === true
+	&& count($group_cases($set)) === 1 && $group_cases($set)[0]['data']['cc'] === 'US' && $key_set !== $key_auto);
+file_put_contents($dir . '/ov.json', json_encode(array('analyzer.main_country' => 'US')));
+$lx_pois = scenario('manyua2', $uas);
+$forced = gp_groups_compute($lx_pois);
+t_ok('... and it wins the other way too: set to US, no US group is made, whatever the traffic says', $forced['main'] === 'US' && $forced['main_set'] === true && !$group_cases($forced)
+	&& gp_main_country_words($forced['main'], true) === sprintf(gp_t('main_cc_set'), 'United States'));
+unlink($dir . '/ov.json');
 $rows = $home;
 for ($i = 0; $i < 400; $i++) { $rows = array_merge($rows, visit(9000 - $i, '72.' . intdiv($i, 200) . '.' . ($i % 200) . '.3', $LINUX, 'US', $ISPS[$i % 8], 1000 + $i)); }
 for ($i = 0; $i < 2; $i++) { $rows[] = $cart(100 - $i, '72.0.' . $i . '.3', $LINUX, 'US', $ISPS[$i]); }
@@ -810,8 +887,12 @@ $rows[] = row(2000, array('ip' => '203.0.113.91', 'p' => '/product/1', 'tl' => '
 $wc = gp_wrong_compute(scenario('solved', $rows));
 $cs = gp_cases(array('wrong' => $wc, 'role' => 'admin', 'rules' => array(array('id' => 'r-fl', 'name' => 'Flood', 'enabled' => true, 'mode' => 'enforce', 'action' => 'block') + gp_rule_blank())));
 $sure = null; foreach ($cs as $c) { if ($c['kind'] === 'wrong') { $sure = $c; } }
-t_ok('a visitor who solved a CAPTCHA is a confirmed one: "Possible false positive", and the rule to monitor mode is preselected', $wc['rule:r-fl']['confirmed'] === 1 && $sure !== null
-	&& $sure['title'] === gp_t('case_wrong_t') && $sure['tone'] === 'bad' && array_keys(gp_case_choices($sure, 'admin')) === array('let_test', 'allow', 'keep'));
+t_ok('a visitor who solved a CAPTCHA is a confirmed one: "Possible false positive", and "Keep the block" is still the preselected choice', $wc['rule:r-fl']['confirmed'] === 1 && $sure !== null
+	&& $sure['title'] === gp_t('case_wrong_t') && $sure['tone'] === 'bad' && array_keys(gp_case_choices($sure, 'admin')) === array('keep', 'let_test', 'allow'));
+$sel = $sure['id']; $tab = 'open'; $done = array(); $role = 'admin'; $cases = array($sure);
+ob_start(); require $ROOT . '/panel/views/cases.php'; $page = ob_get_clean();
+t_ok('... its page ticks "Keep the block" and nothing else, and says that a program can solve a CAPTCHA too', substr_count($page, 'checked') === 1
+	&& strpos($page, 'name="choice" value="keep" checked') !== false && strpos($page, gp_e(gp_t('case_ev_solvable'))) !== false && strpos($page, gp_e(sprintf(gp_t('case_ev_solved'), '1', '1'))) !== false);
 // Readiness: a rule that matched a flooder has its requests as evidence, and the flooder is no possible customer.
 $rows = array();
 for ($i = 0; $i < 40; $i++) { $rows[] = $addr(3000 - $i * 0.5, '203.0.113.92', array('act' => 'allow', 'sh' => 1, 'rs' => array('SH_RULE:r-rd'))); }

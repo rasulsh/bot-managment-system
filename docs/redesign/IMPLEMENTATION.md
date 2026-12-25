@@ -84,9 +84,9 @@ limit, or the score):
   (`/cart`, `/basket`, `/checkout` or OpenCart's `route=checkout/...`), its suspicion score stayed under 30 (at most one weak header sign)
   **and** it did not flood the basket (below). Requests stopped by an IP list are not scored, so the list's own score is not counted.
 - **None of that proves a person** (2026.12.32): a bot can send basket requests, pass the JS challenge and score 0. Only a solved CAPTCHA
-  confirms a visitor. With none the case is titled *Possible customer (not confirmed)*, lists its signs as weak and fakeable, and *Keep the
-  block* is the first and preselected choice. With at least one it is *Possible false positive*, as before. A bought or farmed CAPTCHA
-  answer would confirm a bot too.
+  confirms a visitor. With none the case is titled *Possible customer (not confirmed)* and lists its signs as weak and fakeable; with at
+  least one it is *Possible false positive*. **In both, *Keep the block* is the first and preselected choice**: a program can solve a CAPTCHA
+  too, so it is a stronger sign than the others and no proof, and the panel never chooses "allow" or "monitor mode" for the owner.
 - **Basket flooding** (`GP_FLOOD_MINUTE`, `GP_FLOOD_TEN_MINUTES`): one visitor sending at least **15** "add to basket" requests within a
   minute, or **40** within ten minutes, served or stopped. A person adds a product and then looks for the next: 15 in a minute is one every
   4 s for the whole minute, 40 in ten minutes one every 15 s for all ten; the case that started this sent about 77, several a second. These
@@ -153,10 +153,18 @@ calls a page makes (`aj` in the log, a POST, or an OpenCart route that names a m
 count only when the pages are missing: more products called for than opened, or no page at all.
 
 **Networks and countries.** A row without a network or country is looked up in the compiled GeoIP files by the background job. An address
-that is still unknown is listed as *network unknown*, never called one network and never a case. The **main country** (it has no country
-groups) is the one whose visitors use the most different User-Agents, then the one with most basket users, then the most visitors
-(2026.12.32; it was the one with most basket users, which one scraper sending basket requests could decide). Many made-up User-Agents can
-still move it. For every other country, one exact
+that is still unknown is listed as *network unknown*, never called one network and never a case.
+
+The **main country** (it has no country groups; `gp_main_country`, `ownerlabels.automatic_main_country`) is the one set in
+`analyzer.main_country`, which always wins, for the panel and the analyzer. Left empty, it is the country that brings the most different
+**small networks** (IPv4 /24, IPv6 /48) on a **typical day**: the median (the lower one) of the daily counts over the days of the last 7
+(UTC), then their sum. Only served page views count. The User-Agent and the basket are not looked at, because they cost nothing to fake
+(2026.12.32: it was the most basket users, then the most User-Agents, and one address could take either over). Many addresses of one network
+count once, and a burst on one or two days moves no median. **The limits:** someone who sends more networks than the site's own visitors
+bring, on most days of a week, moves it; so does a one-day burst while the index holds one day only; and a country whose customers share few
+addresses (mobile carriers) is counted low. Set the country to be safe from all three.
+
+For every other country, one exact
 User-Agent **across networks** is a group of its own when it meets rules 1 to 4, is spread over two or more known networks and none holds
 90% of it: a scraper spread over many home networks is then one case, not none or one per network. Its rule is *exact User-Agent + country*,
 CAPTCHA, in monitor mode. Passing the browser check is no proof of a person, and the case says so.
@@ -217,7 +225,7 @@ the export show the same answer.
 
 | Answer | When | Offered first |
 |---|---|---|
-| Ready | at least 20 matches; automation is shown; at most a few possible customers | Activate it |
+| Ready | at least 20 matches; automation is shown; at most a few possible customers | Activate it; *Keep testing* when there is any possible customer |
 | May stop people | 5 % or more of the matches had passed the check, or at least 3 possible customers who are at least 5 % of the visitors matched | Keep testing |
 | Not known | no sign either way, or no search index | Keep testing |
 | Too few | under 20 matches | Keep testing |

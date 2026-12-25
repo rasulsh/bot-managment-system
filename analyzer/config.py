@@ -72,6 +72,9 @@ DEFAULTS = {
     # default: nothing here knows anything about any particular platform.
     'path_listing': [],
     'path_detail': [],
+    # The shop's main country, two capital letters ('' = chosen automatically, analyzer/ownerlabels.py): no country group is made of it.
+    # A panel setting (Settings -> Analyzer, analyzer.main_country), so this file's value is ignored (FILE_IGNORED).
+    'main_country': '',
     # Routes that prove a placed order (label source 'purchased', analyzer/labels.py): the order success pages, which every order
     # reaches whatever it was paid with, and the page a payment gateway sends the customer's own browser back to. '*' is one route
     # segment; a row's route is its ?route=, its _route_ or its path (SEO URLs). Cart and checkout-form routes must not be listed:
@@ -306,8 +309,8 @@ def load(path=None):
             if key in overrides:
                 # Moved to the panel: a value here is not used, and saying so on every load keeps it from looking applied.
                 cfg['file_ignored'] = sorted(set(cfg.get('file_ignored', [])) | set([key]))
-                print('WARN: %s in the analyzer config file (%s) is ignored since 2026.12.12: set it in the panel, Settings -> Analyzer'
-                      % (key, path), file=sys.stderr)
+                print('WARN: %s in the analyzer config file (%s) is ignored since %s: set it in the panel, Settings -> Analyzer'
+                      % (key, path, FILE_IGNORED[key]), file=sys.stderr)
                 overrides.pop(key)
         explicit = set(overrides)
         if isinstance(overrides.get('redis'), dict):
@@ -331,8 +334,8 @@ def load(path=None):
     return validate(cfg)
 
 
-# Keys that only the panel sets: the analyzer config file's value is ignored (load() warns). purchase_routes moved there in 2026.12.12.
-FILE_IGNORED = ('purchase_routes',)
+# Keys that only the panel sets: the analyzer config file's value is ignored (load() warns). Each with the version that made it so.
+FILE_IGNORED = {'purchase_routes': '2026.12.12', 'main_country': '2026.12.32'}
 
 # Analyzer keys the admin panel may set (guard overlay analyzer.*). Paths,
 # php_bin and Redis stay file-only: they are installation, not operation.
@@ -345,7 +348,7 @@ PANEL_KEYS = {
     'clf_min_human_ids': int, 'clf_min_bot_ids': int, 'clf_max_identity_share': float,
     'clf_tf_min_bot_ids': int, 'clf_tf_min_human_ids': int, 'clf_tf_min_recall': float, 'clf_test_min_recall': float,
     'clf_replay_max_human_ids': int, 'clf_replay_min_added': int,
-    'path_listing': list, 'path_detail': list, 'purchase_routes': list, 'report_days': int, 'report_top_n': int,
+    'path_listing': list, 'path_detail': list, 'main_country': str, 'purchase_routes': list, 'report_days': int, 'report_top_n': int,
     'challenge_success_target': float, 'snapshot_days': int, 'job_ttl': int,
     'worker_max_jobs': int,
     'interval_verify': int, 'interval_worker': int, 'interval_snapshot': int, 'interval_nightly': int,
@@ -380,6 +383,8 @@ def apply_panel(cfg, settings=None):
                     print('WARN: panel setting %s: pattern %r does not compile in Python; ignored'
                           % (key, pattern), file=sys.stderr)
             value = good
+        if key == 'main_country' and not re.match(r'[A-Z]{2}\Z', value):
+            value = ''                                                   # not a country code: chosen automatically
         if key == 'purchase_routes':
             # Checked like the panel checks them (gv_overlay_validate, type routes); one bad entry is dropped, never the setting.
             value, refused = labels.clean_routes(value)

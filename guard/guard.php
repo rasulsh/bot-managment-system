@@ -610,6 +610,11 @@ function gv_overlay_whitelist() {
 		'analyzer.path_listing'     => array('regexes', 20),
 		'analyzer.path_detail'      => array('regexes', 20),
 		'analyzer.purchase_routes'  => array('routes', 20),          // 2026.12.12: routes that prove a placed order (analyzer label 'purchased')
+		'analyzer.main_country'     => array('enum', array_merge(array(''), str_split(  // 2026.12.32: the shop's main country, '' = automatic
+			'ADAEAFAGAIALAMAOAQARASATAUAWAXAZBABBBDBEBFBGBHBIBJBLBMBNBOBQBRBSBTBVBWBYBZCACCCDCFCGCHCICKCLCMCNCOCRCUCVCWCXCYCZDEDJDKDMDODZECEEEGEHERESET'
+			. 'FIFJFKFMFOFRGAGBGDGEGFGGGHGIGLGMGNGPGQGRGSGTGUGWGYHKHMHNHRHTHUIDIEILIMINIOIQIRISITJEJMJOJPKEKGKHKIKMKNKPKRKWKYKZLALBLCLILKLRLSLTLULVLY'
+			. 'MAMCMDMEMFMGMHMKMLMMMNMOMPMQMRMSMTMUMVMWMXMYMZNANCNENFNGNINLNONPNRNUNZOMPAPEPFPGPHPKPLPMPNPRPSPTPWPYQARERORSRURWSASBSCSDSESGSHSISJSKSL'
+			. 'SMSNSOSRSSSTSVSXSYSZTCTDTFTGTHTJTKTLTMTNTOTRTTTVTWTZUAUGUMUSUYUZVAVCVEVGVIVNVUWFWSXKYEYTZAZMZW', 2))),
 		'analyzer.report_days'      => array('int', 1, 90),
 		'analyzer.report_top_n'     => array('int', 1, 200),
 		'analyzer.challenge_success_target' => array('float', 0.5, 1.0),

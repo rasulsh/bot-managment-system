@@ -453,6 +453,7 @@ function gp_export_settings(array $snap, $now) {
 		'bot_asns' => $pick('bot_asns'),
 		'bot_ranges' => $pick('bot_ranges'),
 		'purchase_routes' => $pick('analyzer.purchase_routes'),
+		'main_country' => $pick('analyzer.main_country'),
 	);
 }
 

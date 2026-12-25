@@ -525,7 +525,7 @@ the Overview alert says the crontab is fine, names the job that held `analyzer/.
 **Running and stuck** (2026.12.32). One run of the **Panel job runner** can take far longer than its minute (it drains up to 4 queued jobs; a training alone
 takes minutes), and the firings meanwhile are skipped by its own lock, `analyzer/.worker.lock`. Such a skip records since when the live run holds that lock
 (`analyzer/.worker.lock.holder`, trusted only while its process is alive): the job reads **running** ("Running since 14:05 UTC" on the Jobs page), raises no
-alert, and jobs waiting behind it are not a stuck queue. After **one hour** (`GP_JOB_RUN_MAX`, 4 jobs of 15 minutes) it reads **stuck**, critical for a required
+alert, and jobs waiting behind it are not a stuck queue. **Next expected** says "after this run" meanwhile: "last success + interval" is often already past. After **one hour** (`GP_JOB_RUN_MAX`, 4 jobs of 15 minutes) it reads **stuck**, critical for a required
 job. A run that died leaves no live holder, so the job is *late* as before; so is one cron no longer starts. Other jobs skipped by their own lock work the same.
 The crontab check accepts entries prefixed with `sleep N;` / `sleep N &&` and the `PATH=`, `SHELL=` and `MAILTO=` lines. The Overview *Cron setup* card shows only when a required job
 never ran; with nothing to add it gives the reason instead of an empty box. *File permissions* shows the real age of the scan ("not scanned yet" without one).
@@ -1417,7 +1417,9 @@ Requests, *Look up a visitor* or the Rules page, this section replaces them.
   1 % of addresses doing so did; any bot can send them), and those page views are left out of the 90 % share. The alert says how many
   addresses used the basket, as a fact that can be faked. No alert is opened for a group that a CAPTCHA or block rule without a path condition already
   matches; a JS challenge rule does not count, a scripted browser passes it. Many visitors on the same few pages, such as a campaign, are not. Outside the main country the
-  same browser across several networks is also listed per country when it is suspicious. A network not in the log is looked up in the GeoIP
+  same browser across several networks is also listed per country when it is suspicious. **The site's main country** is the one set in
+  Settings -> Analyzer (`analyzer.main_country`); left empty it is chosen automatically, as the country that brings the most different small
+  networks on a typical day of the last week. The Groups view shows which is in use; set it if you know it ([details](redesign/IMPLEMENTATION.md#cases)). A network not in the log is looked up in the GeoIP
   files; an unknown one is never suspicious. Product and category pages are those whose path starts with `product` or `category`, or `route=product/...`
   (`panel.product_section` and `panel.category_section` in the config change the words).
   When product pages cannot be recognised the page says so. Needs the search index; cached for 10 minutes.
@@ -1432,8 +1434,9 @@ Requests, *Look up a visitor* or the Rules page, this section replaces them.
   the group (never before a CAPTCHA or block rule; only while the global JS challenge is on), and the alert shows the priority, or says
   which rule runs first, before the button ([details](redesign/IMPLEMENTATION.md#where-a-group-cases-rule-goes-20261227)). For a
   group, *Before you act* lists what may speak for real users (an in-app browser, baskets, cookies, ad tags); a bot can copy each of them.
-  A customer is *confirmed* only by a solved CAPTCHA; otherwise the alert is *Possible customer (not confirmed)* and *Keep the block* is
-  preselected. A visitor who floods the basket (15 `cart/add` within a minute or 40 within ten) is never one.
+  A customer is *confirmed* only by a solved CAPTCHA; otherwise the alert is *Possible customer (not confirmed)*. *Keep the block* is
+  preselected in **both**: programs solve CAPTCHAs too, so allowing or returning a rule to monitor mode is always your click. A *Ready to
+  activate* alert with any possible customer preselects *Keep monitoring* and links to their requests in Traffic (8 IPs a link, 40 at most). A visitor who floods the basket (15 `cart/add` within a minute or 40 within ten) is never one.
   *Resolved* lists the alerts resolved in the last 30 days, with **Undo**. The thresholds and their limits are in
   [redesign/IMPLEMENTATION.md](redesign/IMPLEMENTATION.md#cases).
 * **Visitor** (`?r=identity&id=...`, opened from Traffic): first *Signals* and *What blocked or challenged them* (the rule, list, limit or

@@ -20,6 +20,7 @@ The rules are read as they are now (guard/rules.json): a rule deleted or turned 
 counts.
 """
 
+import ipaddress
 import json
 import os
 import re
@@ -136,11 +137,41 @@ class _Group(object):
                 and len(self.pages) >= SUS_NEW * min(self.shop, SET_CAP))
 
 
+def small_network(ip):
+    """The /24 of an IPv4 address or the /48 of an IPv6 one (an IPv4 address written as IPv6 is IPv4); None for no address."""
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return None
+    if addr.version == 6 and addr.ipv4_mapped is not None:
+        addr = addr.ipv4_mapped
+    return (addr.version, int(addr) >> (addr.max_prefixlen - (24 if addr.version == 4 else 48)))
+
+
+def automatic_main_country(by_day):
+    """The country that brings the most different small networks on a typical day, or ''. by_day: {day: {country: set of
+    small_network}}, days counted from the epoch (UTC). Of the newest 8 days (the window's 7 x 24 h), the median (the lower one) of
+    each country's daily counts, then their sum. A burst on one or two days moves no median, many addresses of one network are one, and
+    neither the User-Agent nor the basket is looked at (2026.12.32). Mirrors panel/insights.php gp_main_country()."""
+    if not by_day:
+        return ''
+    newest = max(by_day)
+    days = [d for d in by_day if d >= newest - 7]
+    best, main = None, ''
+    for cc in sorted(set(c for d in days for c in by_day[d])):
+        counts = sorted(len(by_day[d].get(cc, ())) for d in days)
+        rank = (counts[(len(counts) - 1) // 2], sum(counts))
+        if best is None or rank > best:
+            best, main = rank, cc
+    return main
+
+
 class Facts(object):
     """What the whole window says that one identity's rows cannot: which clients solved a CAPTCHA or flooded the basket, how
     often each CAPTCHA rule was solved, and which groups are suspicious."""
 
-    def __init__(self, rule_actions=None, lists_dir=None, asn_path=None, country_path=None, sections=('product', 'category')):
+    def __init__(self, rule_actions=None, lists_dir=None, asn_path=None, country_path=None, sections=('product', 'category'),
+                 main_country=''):
         self.actions = wouldact_mod.load_rule_actions() if rule_actions is None else dict(rule_actions)
         self.lists = manual_block_lists(lists_dir)
         self.sections = tuple(sections)
@@ -148,8 +179,8 @@ class Facts(object):
         self.flooders, self._adds = set(), {}
         self.groups = {}
         self.low_solve, self.sus_net, self.sus_cc = set(), set(), set()
-        self.main_cc = ''
-        self._cc_uas, self._cc_shoppers, self._cc_ips = {}, {}, {}
+        self.main_cc, self.main_set = main_country, bool(main_country)     # set in the panel, else chosen by finish()
+        self._cc_days = {}                                                 # day -> country -> small networks of served page views
         self._geo = {}
         self._asn = self._load(asn_path or os.path.join(geo_mod.default_dir(), 'asn.bin'))
         self._cc = self._load(country_path or os.path.join(geo_mod.default_dir(), 'country.bin'))
@@ -202,11 +233,12 @@ class Facts(object):
         if not asn and not cc:
             return
         ip, uah = str(row.get('ip') or ''), str(row.get('uah') or '')
-        if cc:
-            for store, value in ((self._cc_uas, uah), (self._cc_ips, ip)) + (((self._cc_shoppers, ip),) if basket else ()):
-                seen = store.setdefault(cc, set())
+        if cc and not self.main_set and labels_mod.row_served(row):
+            net = small_network(ip)
+            if net is not None:
+                seen = self._cc_days.setdefault(int(labels_mod._ts(row) // 86400), {}).setdefault(cc, set())
                 if len(seen) < SET_CAP:
-                    seen.add(value)
+                    seen.add(net)
         section, page = _page(str(row.get('p') or ''), str(row.get('q') or ''), self.sections)
         keys = ([(uah, 'n', asn)] if asn else []) + ([(uah, 'c', cc)] if cc else [])
         for key in keys:
@@ -231,8 +263,9 @@ class Facts(object):
                              if len(shown) >= CAPTCHA_MIN_SHOWN and float(len(shown & self.solved)) / len(shown) < CAPTCHA_MAX_SOLVE_RATE)
         self.flooders = set(client for client, times in self._adds.items() if basket_flood(times))
         self._adds = {}
-        if self._cc_uas:       # the country with the most different browsers; basket use only breaks a tie (it can be faked)
-            self.main_cc = max(sorted(self._cc_uas), key=lambda c: (len(self._cc_uas[c]), len(self._cc_shoppers.get(c, ())), len(self._cc_ips[c])))
+        if not self.main_set:
+            self.main_cc = automatic_main_country(self._cc_days)
+        self._cc_days = {}
         for (uah, kind, where), g in self.groups.items():
             if not g.suspicious():
                 continue

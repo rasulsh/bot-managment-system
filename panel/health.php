@@ -129,7 +129,7 @@ function gp_job_health_one($job, array $def, $st, $marker_ts, $interval, $now, $
 		'state' => 'never', 'source' => 'none', 'status' => '', 'last_start' => 0, 'last_end' => 0, 'last_success' => 0, 'last_failure' => 0,
 		'last_exit' => 0, 'duration' => 0, 'skipped' => 0, 'runs' => 0, 'failures' => 0, 'last_error' => '', 'first_line' => '',
 		'warnings' => array(), 'result' => null, 'next_expected' => 0, 'overdue' => 0, 'skew' => false, 'seen' => false, 'corrupt' => ($st === false),
-		'lock_holder' => '', 'lock_skipped' => false, 'running_since' => 0, 'notes' => array(), 'info_only' => false, 'first_due' => 0);
+		'lock_holder' => '', 'lock_skipped' => false, 'running_since' => 0, 'in_run' => false, 'notes' => array(), 'info_only' => false, 'first_due' => 0);
 	if (is_array($st)) {
 		$h['source'] = 'status';
 		$h['status'] = (string)($st['status'] ?? '');
@@ -173,13 +173,16 @@ function gp_job_health_one($job, array $def, $st, $marker_ts, $interval, $now, $
 		if ($h[$k] > $now + 300) { $h['skew'] = true; $h[$k] = $now; }
 	}
 	$ref = $h['last_success'];
-	$h['next_expected'] = $ref > 0 ? $ref + $interval : 0;
+	// A live run (the last firing, a short while ago, found it): no next time is given while it lasts, "last success + interval" is often
+	// in the past then (2026.12.32). The pages say "after this run".
+	$h['in_run'] = $h['running_since'] > 0 && $now - $h['last_end'] <= GP_JOB_LATE_FACTOR * $interval;
+	$h['next_expected'] = $ref > 0 && !$h['in_run'] ? $ref + $interval : 0;
 	$age = $ref > 0 ? max(0, $now - $ref) : null;
 	// Failing = the last real run failed: a failure newer than the last success. (A later firing that was
 	// only skipped by the lock does not clear it.)
 	if ($h['source'] === 'status' && $h['last_failure'] > 0 && $h['last_failure'] >= $h['last_success']) {
 		$h['state'] = 'failing';
-	} elseif ($h['running_since'] > 0 && $now - $h['last_end'] <= GP_JOB_LATE_FACTOR * $interval) {
+	} elseif ($h['in_run']) {
 		// The last firing, a short while ago, found a live run of this same job holding its lock: it is working, not late. (When cron
 		// stops firing this status goes stale and when the run dies the next firing runs or records no holder: both fall through below.)
 		$h['state'] = $now - $h['running_since'] > GP_JOB_RUN_MAX ? 'stuck' : 'running';
@@ -790,7 +793,8 @@ function gp_cron_next($schedule, $now) {
 
 // When the weekly classifier training (train-clf) runs next, for the dashboard's Models card: array(kind, time, schedule). kind 'at' = the
 // crontab has the job (time from its schedule); 'due' = the crontab could not be read, the time is the last success plus the interval;
-// 'none' = the crontab was read and the job is not in it; 'unknown' = neither is known. Pure given its inputs.
+// 'none' = the crontab was read and the job is not in it; 'running' = it runs now (and the crontab could not be read); 'unknown' = neither
+// is known. Pure given its inputs.
 function gp_clf_next_training(array $jobs, array $cron, $now) {
 	$rep = is_array($cron['report'] ?? null) ? $cron['report'] : null;
 	if ($rep !== null) {
@@ -804,6 +808,7 @@ function gp_clf_next_training(array $jobs, array $cron, $now) {
 		return array('none', null, '');
 	}
 	$h = $jobs['train-clf'] ?? null;
+	if (is_array($h) && !empty($h['in_run'])) { return array('running', null, ''); }
 	if (is_array($h) && (int)($h['next_expected'] ?? 0) > 0) { return array('due', (int)$h['next_expected'], ''); }
 	return array('unknown', null, '');
 }

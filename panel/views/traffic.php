@@ -59,6 +59,8 @@ $tr_head = function () use ($view_is) { ?>
 <section class="g-card" data-tr="groups" aria-label="<?= gp_e(gp_t('tr_groups')) ?>">
 	<div class="g-tools"><?php $tr_head(); ?></div>
 	<p class="g-status"><?= gp_e(gp_t('grp_sub')) ?></p>
+	<p class="g-status" data-main-cc="<?= gp_e($groups['main'][0]) ?>"><?= gp_e(sprintf(gp_t('main_cc_now'), gp_main_country_words($groups['main'][0], $groups['main'][1]))) ?>
+		<a class="g-lnk" href="index.php?r=settings#f-analyzer-main_country"><?= gp_e(gp_t('main_cc_change')) ?></a></p>
 	<div class="g-notes"><?= gp_derived_note($derived_at ?? null, $role ?? '') ?><?php $seen = $groups['seen']; require __DIR__ . '/pages_note.php'; ?></div>
 	<?php if ($groups['list'] === null && !empty($groups['pending'])): ?>
 	<div class="g-emp"><?= gp_icon('inbox') ?><p><?= gp_e(gp_t('grp_later')) ?></p></div>

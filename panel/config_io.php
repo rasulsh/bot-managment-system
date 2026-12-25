@@ -327,7 +327,7 @@ function gp_analyzer_defaults() {
 		// 2026.12.19: the bot model's time-forward, recall and Replay gates (panel_keys.php; the guard does not know them).
 		'clf_tf_min_bot_ids' => 20, 'clf_tf_min_human_ids' => 200, 'clf_tf_min_recall' => 0.3, 'clf_test_min_recall' => 0.3,
 		'clf_replay_max_human_ids' => 0, 'clf_replay_min_added' => 1,
-		'path_listing' => array(), 'path_detail' => array(), 'purchase_routes' => array('checkout/success', 'newcheckout/success', 'payment/*/callback'),
+		'path_listing' => array(), 'path_detail' => array(), 'main_country' => '', 'purchase_routes' => array('checkout/success', 'newcheckout/success', 'payment/*/callback'),
 		'report_days' => 7, 'report_top_n' => 20,
 		'challenge_success_target' => 0.95, 'snapshot_days' => 1, 'job_ttl' => 86400, 'worker_max_jobs' => 4,
 		'interval_verify' => 10, 'interval_worker' => 1, 'interval_snapshot' => 15, 'interval_nightly' => 1440, 'interval_logrotate' => 1440,

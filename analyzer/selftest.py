@@ -128,13 +128,13 @@ saved_env = os.environ.get('GV_OVERLAY')
 try:
     with open(overlay_path, 'w', encoding='utf-8') as fh:
         fh.write('{"analyzer.window_days": 21, "analyzer.report_top_n": 5, "analyzer.window_days_typo": 1,'
-                 ' "analyzer.purchase_routes": ["checkout/success", "payment/*/callback", "order/thanks"]}')
+                 ' "analyzer.purchase_routes": ["checkout/success", "payment/*/callback", "order/thanks"], "analyzer.main_country": "TR"}')
     os.environ['GV_OVERLAY'] = overlay_path
     config_mod.bridge._REDIS_CACHE.clear()
     config_mod.bridge._PANEL_CACHE.clear()
     handle, json_path = tempfile.mkstemp(suffix='.json')
     with os.fdopen(handle, 'w', encoding='utf-8') as fh:
-        fh.write('{"window_days": 3, "report_days": 9, "purchase_routes": ["payment/*/return"]}')
+        fh.write('{"window_days": 3, "report_days": 9, "purchase_routes": ["payment/*/return"], "main_country": "US"}')
     import contextlib as _ctx_ld
     import io as _io_ld
     _ld_err = _io_ld.StringIO()
@@ -149,7 +149,8 @@ try:
         # 2026.12.12: purchase_routes is a panel setting (Settings -> Analyzer). A custom route saved there reaches the analyzer through
         # the guard's overlay check and the config dump, and labels the visitor that reached it; the analyzer file's value is ignored, loudly.
         ok('purchase_routes: a custom route saved in the panel reaches the analyzer through PHP and labels its visitor; the file\'s value is ignored with a warning',
-           via_php['purchase_routes'] == ['checkout/success', 'payment/*/callback', 'order/thanks'] and via_php.get('file_ignored') == ['purchase_routes']
+           via_php['purchase_routes'] == ['checkout/success', 'payment/*/callback', 'order/thanks']
+           and via_php.get('file_ignored') == ['main_country', 'purchase_routes'] and via_php['main_country'] == 'TR'
            and 'purchase_routes in the analyzer config file' in _ld_err.getvalue() and 'Settings -> Analyzer' in _ld_err.getvalue()
            and labels_mod.bot_label_source({'dev': 'thx1'}, {}, [dict(row(990.0, dev='thx1', p='/index.php'), q='route=checkout/checkout'),
                                             dict(row(1000.0, dev='thx1', p='/index.php'), q='route=order/thanks')], None, 1, 3.0,
@@ -5976,6 +5977,36 @@ try:
         rows = [log_row(1000 + i * 40, dev='d1', p='/product/%d' % i) for i in range(6)]
         return labels_mod.bot_label_source({'key': 'd1', 'dev': 'd1', 'ip': '10.4.0.1', 'features': {'n_req': 6.0}},
                                            {'solved_challenge': 1, 'hp_any': 0}, rows, None, 2, 90.0, owner=owner)[0]
+
+    # 2026.12.32 (review): the main country. A week of the shop's own visitors (3 Iranian networks a day), then what an attacker adds.
+    def ol_cc(extra=(), **kw):
+        facts = ol_mod.Facts(rule_actions={}, lists_dir=ol_dir, asn_path='/nonexistent', country_path='/nonexistent', **kw)
+        for day in range(7):
+            for i in range(3):
+                facts.add_row(ol_row('5.200.%d.1' % (day * 4 + i), asn=1, cc='IR', ts=1000000.0 - day * 86400, uah='home%d' % i))
+        for r_cc in extra:
+            facts.add_row(r_cc)
+        facts.finish()
+        return facts
+
+    def ol_us(ip, day=0, uah='scripted', **kw):
+        return ol_row(ip, asn=2, cc='US', ts=1000000.0 - day * 86400, uah=uah, **kw)
+
+    ok('main country (2026.12.32): one address with 600 User-Agents does not move it, nor 250 addresses of one /24 on every day',
+       ol_cc().main_cc == 'IR' and ol_cc([ol_us('72.0.0.7', uah='ua%d' % i) for i in range(600)]).main_cc == 'IR'
+       and ol_cc([ol_us('72.1.0.%d' % i, d) for d in range(7) for i in range(250)]).main_cc == 'IR')
+    ol_burst = [ol_us('72.9.%d.3' % i) for i in range(200)]
+    ol_burst += [ol_us('72.9.%d.3' % i, p='/index.php', q='route=checkout/cart') for i in range(200)]
+    ok('main country: 200 scripted addresses with baskets on one day, or 200 blocked every day, do not move it',
+       ol_cc(ol_burst).main_cc == 'IR' and ol_cc([ol_us('72.%d.0.9' % i, d, act='403') for d in range(7) for i in range(200)]).main_cc == 'IR')
+    ol_wide = [ol_us('72.%d.0.9' % i, d) for d in range(7) for i in range(200)]
+    ok('main country: 200 served networks on every day do move the automatic choice; the one set in the panel always wins',
+       ol_cc(ol_wide).main_cc == 'US' and ol_cc(ol_wide, main_country='IR').main_cc == 'IR' and ol_cc(main_country='DE').main_cc == 'DE'
+       and ol_cc(ol_wide, main_country='IR').main_set and not ol_cc().main_set)
+    ok('small networks: /24, /48 for IPv6, an IPv4 address written as IPv6 is IPv4',
+       ol_mod.small_network('10.1.2.3') == ol_mod.small_network('10.1.2.250') == ol_mod.small_network('::ffff:10.1.2.9')
+       and ol_mod.small_network('2001:db8:1:2::9') == ol_mod.small_network('2001:db8:1:ffff::1')
+       and ol_mod.small_network('2001:db8:2::1') != ol_mod.small_network('2001:db8:1::1') and ol_mod.small_network('x') is None)
 
     ok('owner rules: a solved JS check labels a person, but not one a rule matched or a suspicious group holds',
        ol_human(None) == 0 and ol_human({'matches': ['rule:blk'], 'owner_bot': False, 'no_human': True}) is None)

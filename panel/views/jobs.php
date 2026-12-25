@@ -61,7 +61,7 @@ if (isset($php_env) && is_array($php_env)) { $tiles[] = array('#web-php', gp_t('
 				<?php if ($jst === 'running' || $jst === 'stuck'): ?><span class="g-sub" data-job-since><?= gp_e(sprintf(gp_t('job_running_since'), gmdate('m-d H:i', $h['running_since']) . ' UTC')) ?></span><?php endif; ?></td>
 			<td data-l="<?= gp_e(gp_t('job_c_success')) ?>"><?= $h['last_success'] > 0 ? gp_e(gp_age($h['last_success'])) . ' ' . gp_e(gp_t('ago')) : '—' ?></td>
 			<td class="g-hm" data-l="<?= gp_e(gp_t('job_c_failure')) ?>"><?= $h['last_failure'] > 0 ? gp_e(gp_age($h['last_failure'])) . ' ' . gp_e(gp_t('ago')) : '—' ?></td>
-			<td class="g-hm" data-l="<?= gp_e(gp_t('job_c_next')) ?>"><?= $h['next_expected'] > 0 ? gp_e(gmdate('m-d H:i', $h['next_expected'])) . ' UTC' : '—' ?></td>
+			<td class="g-hm" data-l="<?= gp_e(gp_t('job_c_next')) ?>"><?= !empty($h['in_run']) ? gp_e(gp_t('job_next_after')) : ($h['next_expected'] > 0 ? gp_e(gmdate('m-d H:i', $h['next_expected'])) . ' UTC' : '—') ?></td>
 			<?php // The line that says what went wrong: a traceback ends with it, it does not start with it.
 			$jerr = preg_split('~\r\n|\r|\n~', trim((string)$h['last_error'])); $jerr = (string)($h['first_line'] !== '' && strncmp($h['first_line'], 'Traceback', 9) === 0 ? end($jerr) : $h['first_line']); ?>
 			<td class="g-wrap g-wide gp-ltr gp-mono"><?= gp_e(substr(trim($jerr), 0, 160)) ?></td>
@@ -294,7 +294,7 @@ if (isset($php_env) && is_array($php_env)) { $tiles[] = array('#web-php', gp_t('
 		<?php if ($jst === 'running' || $jst === 'stuck'): ?><div class="gp-prop" data-job-since><dt class="gp-prop-name"><?= gp_e(gp_t('job_c_state')) ?></dt><dd class="gp-prop-val"><?= gp_e(sprintf(gp_t('job_running_since'), gmdate('Y-m-d H:i:s', $h['running_since']) . ' UTC (' . gp_age($h['running_since']) . ' ' . gp_t('ago') . ')')) ?></dd></div><?php endif; ?>
 		<div class="gp-prop"><dt class="gp-prop-name"><?= gp_e(gp_t('job_c_success')) ?></dt><dd class="gp-prop-val"><?= $h['last_success'] > 0 ? gp_e(gmdate('Y-m-d H:i:s', $h['last_success'])) . ' UTC (' . gp_e(gp_age($h['last_success'])) . ' ' . gp_e(gp_t('ago')) . ')' : '—' ?></dd></div>
 		<div class="gp-prop"><dt class="gp-prop-name"><?= gp_e(gp_t('job_c_failure')) ?></dt><dd class="gp-prop-val"><?= $h['last_failure'] > 0 ? gp_e(gmdate('Y-m-d H:i:s', $h['last_failure'])) . ' UTC (' . gp_e(gp_age($h['last_failure'])) . ' ' . gp_e(gp_t('ago')) . ')' : '—' ?></dd></div>
-		<div class="gp-prop"><dt class="gp-prop-name"><?= gp_e(gp_t('job_c_next')) ?></dt><dd class="gp-prop-val"><?= $h['next_expected'] > 0 ? gp_e(gmdate('Y-m-d H:i', $h['next_expected'])) . ' UTC' : '—' ?></dd></div>
+		<div class="gp-prop"><dt class="gp-prop-name"><?= gp_e(gp_t('job_c_next')) ?></dt><dd class="gp-prop-val"><?= !empty($h['in_run']) ? gp_e(gp_t('job_next_after')) : ($h['next_expected'] > 0 ? gp_e(gmdate('Y-m-d H:i', $h['next_expected'])) . ' UTC' : '—') ?></dd></div>
 		<div class="gp-prop"><dt class="gp-prop-name"><?= gp_e(gp_t('job_c_runs')) ?></dt><dd class="gp-prop-val"><?= gp_e(gp_num($h['runs'])) ?> · <?= gp_e(gp_t('job_c_failures')) ?> <?= gp_e(gp_num($h['failures'])) ?> · <?= gp_e(gp_t('job_c_skipped')) ?> <?= gp_e(gp_num($h['skipped'])) ?> · <?= gp_e(gp_t('job_c_duration')) ?> <?= gp_e(gp_num($h['duration'])) ?> s · exit <?= gp_e((string)$h['last_exit']) ?></dd></div>
 		<?php if ($h['skew']): ?><div class="gp-prop"><dt class="gp-prop-name"><?= gp_e(gp_t('job_skew')) ?></dt><dd class="gp-prop-val"><?= gp_e(gp_t('job_skew_text')) ?></dd></div><?php endif; ?>
 	</dl>

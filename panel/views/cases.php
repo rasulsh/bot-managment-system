@@ -114,7 +114,7 @@ if (isset($lx) && is_array($lx)) {
 				$d['basket'] ? sprintf(gp_t('case_ev_basket'), gp_plural($d['basket'], 'time')) : '',
 				$d['cookie'] ? gp_t('case_ev_cookie') : '',
 				$d['score'] === null ? gp_t('case_ev_unscored') : sprintf(gp_t((int)$d['score'] === 0 ? 'case_ev_score0' : 'case_ev_score'), (int)$d['score']),
-				$sure ? '' : gp_t('case_ev_fakeable')));
+				gp_t($sure ? 'case_ev_solvable' : 'case_ev_fakeable')));
 			$box('warn', 'triangle-alert', gp_t('case_ev_stopped'), array(
 				$bn,
 				$d['visitors'] === 1 && $d['total'] === $d['n'] ? sprintf(gp_t($sure ? 'case_ev_total_one' : 'case_ev_total_maybe_one'), gp_plural($d['total'], 'request'))
@@ -137,7 +137,7 @@ if (isset($lx) && is_array($lx)) {
 					: sprintf(gp_t('case_ev_pages_aside'), (int)round(100 * $d['shop'] / max(1, $d['n'] - $d['basket_views']))),
 				empty($d['flooders']) ? '' : sprintf(gp_t('case_ev_flood'), gp_num((int)$d['flooders'])),
 				$spread ? sprintf(gp_t('case_ev_addresses_cc'), gp_num($d['ips']), gp_num($d['nets'])) : sprintf(gp_t('case_ev_addresses'), gp_num($d['ips'])),
-				$spread && ($d['main'] ?? '') !== '' ? sprintf(gp_t('case_ev_abroad'), gp_cc_name($d['main'])) : '',
+				$spread && ($d['main'] ?? '') !== '' ? sprintf(gp_t('case_ev_abroad'), gp_main_country_words($d['main'], !empty($d['main_set']))) : '',
 				sprintf(gp_t('case_ev_walk'), gp_num((int)($d['pages'] ?? 0)), gp_num((int)($d['shop'] ?? 0))),
 				$d['days'] === null ? '' : ($d['growth'] === null ? gp_t('case_ev_new') : ($d['growth'] > 0 ? sprintf(gp_t('case_ev_up'), gp_num((int)round($d['growth'] * 100))) : '')),
 				gp_t('case_ev_noverify')));
@@ -166,7 +166,17 @@ if (isset($lx) && is_array($lx)) {
 			if ($people || ($lines['warn'] ?? '') === '') { $box($people ? 'ok' : '', 'user-check', gp_t('case_ev_people'), $people ?: array(gp_t('case_ev_nopeople'))); } ?>
 		</div>
 		<?php if (($lines['warn'] ?? '') !== ''): ?>
-		<div class="g-ev g-warn g-ev-note" data-case-possible><h3><?= gp_icon('triangle-alert') ?><?= gp_e(gp_t('case_ev_maybe')) ?></h3><ul><li><?= gp_e($lines['warn']) ?></li></ul></div>
+		<div class="g-ev g-warn g-ev-note" data-case-possible><h3><?= gp_icon('triangle-alert') ?><?= gp_e(gp_t('case_ev_maybe')) ?></h3><ul><li><?= gp_e($lines['warn']) ?></li></ul>
+			<?php // Their requests in Traffic, every one of the last 7 days: the IP filter takes GP_FILTER_MAX_VALUES addresses, so one link for each such part.
+			$parts = array_chunk((array)($lines['possible_ips'] ?? array()), GP_FILTER_MAX_VALUES);
+			if ($parts): ?>
+			<p data-case-look><?php if (count($parts) > 1): ?><?= gp_e(gp_t('ready_look_parts')) ?><?php endif;
+			foreach ($parts as $n => $ips): ?>
+				<a class="g-lnk" href="index.php?<?= gp_e(http_build_query(array('r' => 'logs', 'ip' => implode(',', $ips), 'from' => date('Y-m-d', time() - 7 * 86400), 'x' => '0'))) ?>"><?= gp_e(count($parts) === 1 ? gp_t('ready_look')
+					: sprintf(gp_t('ready_look_part'), gp_num($n * GP_FILTER_MAX_VALUES + 1), gp_num($n * GP_FILTER_MAX_VALUES + count($ips)))) ?></a><?php endforeach; ?></p>
+			<?php if ((int)($lines['possible_ips_n'] ?? 0) > count((array)$lines['possible_ips'])): ?>
+			<p class="gp-help"><?= gp_e(sprintf(gp_t('ready_look_capped'), gp_num(count($lines['possible_ips'])), gp_num($lines['possible_ips_n']))) ?></p>
+			<?php endif; endif; ?></div>
 		<?php endif; ?>
 		<?php if ($state !== 'ready' && $lines['unknown']): ?>
 		<div class="g-ev g-warn g-ev-note" data-case-unknown><h3><?= gp_icon('info') ?><?= gp_e(gp_t('case_ev_unknown')) ?></h3>

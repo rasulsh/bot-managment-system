@@ -138,7 +138,8 @@ def peak_rss_mb():
 def owner_facts(cfg):
     """An empty ownerlabels.Facts with the shop's page sections (the panel's, else 'product' and 'category')."""
     panel = (bridge.dump_config(php=bridge.php_binary(cfg), config_path=cfg.get('guard_config_path') or None) or {}).get('panel') or {}
-    return ownerlabels.Facts(sections=(panel.get('product_section') or 'product', panel.get('category_section') or 'category'))
+    return ownerlabels.Facts(sections=(panel.get('product_section') or 'product', panel.get('category_section') or 'category'),
+                             main_country=cfg.get('main_country') or '')
 
 
 def build_spool(cfg, count, facts=None):
@@ -513,6 +514,7 @@ def main(argv=None):
     except OSError as exc:
         print('ERROR: cannot spool the window under %s: %s' % (ingest_mod.base_dir(cfg), exc), file=sys.stderr)
         return 2
+    print('main country: %s (%s)' % (facts.main_cc or 'not known', 'set in the panel' if facts.main_set else 'chosen automatically'))
     phases['read'] = round(time.time() - t_phase, 1)
     try:
         return run_window(args, cfg, spool, row_count, phases, facts)
@@ -814,6 +816,9 @@ def run_window(args, cfg, spool, row_count, phases, facts=None):
         # 2026.12.12: a panel setting. The run used the panel's routes (or the default), not the file's, and says so until it is moved.
         jobreport.warn('purchase_routes in the analyzer config file is ignored: set the routes in the panel, Settings -> Analyzer '
                        '(now: %s)' % ', '.join(cfg.get('purchase_routes') or []))
+    if 'main_country' in (cfg.get('file_ignored') or ()):
+        jobreport.warn('main_country in the analyzer config file is ignored: set the country in the panel, Settings -> Analyzer '
+                       '(now: %s)' % (cfg.get('main_country') or 'automatic'))
     if not model_mod.SKLEARN_AVAILABLE:
         jobreport.warn('scikit-learn is not installed for this Python: no model or classifier (check GV_PYTHON)')
     elif bundle is None:

@@ -637,6 +637,7 @@ $perms = isset($perms) && is_array($perms) ? $perms : null;
 	<div class="gp-stat-row" data-dash="clf-next" data-kind="<?= gp_e($cn[0]) ?>"><span class="gp-stat-key"><?= gp_e(gp_t('dash_clf_next')) ?></span><span class="gp-stat-val gp-help"><?php
 		if ($cn[0] === 'at') { echo gp_e(sprintf(gp_t('dash_clf_next_at'), date('D Y-m-d H:i T', (int)$cn[1]), $cn[2])); }
 		elseif ($cn[0] === 'due') { echo gp_e(sprintf(gp_t('dash_clf_next_due'), date('D Y-m-d H:i T', (int)$cn[1]))); }
+		elseif ($cn[0] === 'running') { echo gp_e(gp_t('job_next_after')); }
 		elseif ($cn[0] === 'none') { echo gp_e(gp_t('dash_clf_next_none')); }
 		else { echo gp_e(gp_t('dash_clf_next_unknown')); } ?></span></div>
 	<p class="gp-help" data-dash="clf-why"><?= gp_e(gp_t('dash_clf_why')) ?></p>

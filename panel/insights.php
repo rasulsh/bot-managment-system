@@ -193,6 +193,65 @@ function gp_group_sus(array $g) {
 		&& $g['shop'] >= GP_GROUPS_SUS_SHARE * ($g['n'] - (int)($g['basket_views'] ?? 0)) && $g['pages'] >= GP_GROUPS_SUS_NEW * $g['shop'];
 }
 
+// ------------------------------------------------------------------ the shop's main country (2026.12.32)
+
+// The country set in Settings (analyzer.main_country), in capitals, or '' for the automatic choice.
+function gp_main_country_setting() {
+	$c = gp_cfg();
+	$s = $c['analyzer']['main_country'] ?? '';
+	return is_string($s) && preg_match('/^[A-Z]{2}$/', $s) ? $s : '';
+}
+
+// For showing it: array(the country in use, '' while not known; whether it is set in Settings). The automatic one is what the last group
+// count used.
+function gp_main_country_shown(array $lx) {
+	$set = gp_main_country_setting();
+	if ($set !== '') { return array($set, true); }
+	$g = gp_groups($lx);
+	return array(is_array($g) ? (string)($g['main'] ?? '') : '', false);
+}
+// "Iran (chosen automatically)", "Iran (set in Settings)".
+function gp_main_country_words($cc, $set) {
+	return (string)$cc === '' ? gp_t('main_cc_unknown') : sprintf(gp_t($set ? 'main_cc_set' : 'main_cc_auto'), gp_cc_name($cc));
+}
+
+// array(the shop's main country ('' when not known), whether it is set in Settings). The set one always wins. The automatic one is the
+// country that brings the most different small networks (IPv4 /24, IPv6 /48; an IPv4 address written as IPv6 is IPv4) on a typical day:
+// the median (the lower one) of its daily counts over the days of the last 7 (UTC) that hold any, then the sum of them. Only served page
+// views count, and neither the User-Agent nor the basket, which cost nothing to fake: many addresses of one network are one, and a burst on
+// one or two days does not move a median. To take it over, a stranger needs more networks than the shop's own visitors bring, on most days
+// of the week. analyzer/ownerlabels.py chooses the same way.
+function gp_main_country(array $lx, $now) {
+	$set = gp_main_country_setting();
+	if ($set !== '') { return array($set, true); }
+	if (($lx['mode'] ?? '') !== 'index') { return array('', false); }
+	$db = $lx['db'];
+	$day = 86400 * 1000 * GP_LX_ID_MUL;
+	$days = array(); $count = array();
+	foreach ($db->each('SELECT DISTINCT r.id / ' . $day . " AS d, COALESCE(r.cc, '') AS cc,"
+		// The network, from the address in hex ('4' + 8 digits or '6' + 32): 24 bits of IPv4, 48 of IPv6.
+		. " CASE WHEN substr(i.ipx, 1, 1) = '4' THEN substr(i.ipx, 1, 7)"
+		. " WHEN substr(i.ipx, 1, 25) = '600000000000000000000ffff' THEN '4' || substr(i.ipx, 26, 6) ELSE substr(i.ipx, 1, 13) END AS net,"
+		. " CASE WHEN COALESCE(r.cc, '') = '' THEN i.ip ELSE '' END AS ip"
+		. ' FROM requests r JOIN ips i ON i.ip_id = r.ip_id WHERE r.id >= ? AND ' . gp_served_sql()
+		. " AND COALESCE(r.aj, 0) != 1 AND COALESCE(r.m, '') IN ('', 'GET', 'HEAD')", array(($now - 7 * 86400) * 1000 * GP_LX_ID_MUL)) as $r) {
+		$cc = (string)$r['cc'] !== '' ? (string)$r['cc'] : (string)gv_geo_country((string)$r['ip'], true);
+		if ($cc === '' || (string)$r['net'] === '') { continue; }
+		$days[(int)$r['d']] = true;
+		$count[$cc][(int)$r['d']][(string)$r['net']] = true;
+	}
+	ksort($count);
+	$main = ''; $best = null;
+	foreach ($count as $cc => $by_day) {
+		$n = array();
+		foreach ($days as $d => $_) { $n[] = isset($by_day[$d]) ? count($by_day[$d]) : 0; }
+		sort($n);
+		$rank = array($n[intdiv(count($n) - 1, 2)], array_sum($n));
+		if ($best === null || $rank > $best) { $best = $rank; $main = (string)$cc; }
+	}
+	return array($main, false);
+}
+
 // The groups of the last 24 hours from the search index, counted in page visits (gp_visits), not log rows: array('at', 'seen' => array(n,
 // product, category (visits), top), 'main' (the shop's main country, '' when not known), 'groups' => list, the most visits first) or null
 // without an index. A group is one browser on one network, or (only when suspicious) one exact User-Agent in one country other than the
@@ -202,9 +261,7 @@ function gp_group_sus(array $g) {
 // views), flooders (addresses that flooded the basket), days (visits per day of the 6 days before, null when not known), growth (a
 // ratio, null: new), sus, covered (a network group whose browser is a case of its country).
 // An address without a network or country in the log is looked up in the compiled GeoIP files. $now is for tests.
-// The shop's main country is the one whose visitors use the most different browsers (User-Agents), then the one with most basket users,
-// then the most visitors. Not decided by the basket alone (2026.12.32): one browser sending basket requests from many addresses could
-// otherwise make its own country the main one, and the main country has no country groups.
+// The shop's main country has no country groups: gp_main_country (the one set in Settings, else chosen automatically).
 function gp_groups_compute(array $lx, $now = null) {
 	if (($lx['mode'] ?? '') !== 'index') { return null; }
 	$db = $lx['db'];
@@ -215,11 +272,10 @@ function gp_groups_compute(array $lx, $now = null) {
 	$seen = array('n' => 0, 'product' => 0, 'category' => 0, 'top' => array());
 	// Per key ("ua:asn" and "ua:CC"): the numbers, the different shop pages, and for a country group its networks.
 	$acc = array(); $pages = array(); $nets = array(); $ccs = array(); $page_no = array(); $paths = array();
-	$shoppers_in = array(); $visitors_in = array(); $uas_in = array();
 	$zero = array('n' => 0, 'ips' => 0, 'product' => 0, 'category' => 0, 'in' => 0, 'checked' => 0, 'stopped' => 0, 'asked' => 0, 'good' => 0, 'tok' => 0, 'tagged' => 0,
 		'basket_views' => 0, 'shoppers' => 0, 'flooders' => 0, 'rows' => 0, 'looked' => 0);
 
-	$flush = function ($ip_id, $ua_id, array $v, $rows, $asn, $cc) use (&$seen, &$acc, &$pages, &$nets, &$ccs, &$page_no, &$shoppers_in, &$visitors_in, &$uas_in, $zero, $db) {
+	$flush = function ($ip_id, $ua_id, array $v, $rows, $asn, $cc) use (&$seen, &$acc, &$pages, &$nets, &$ccs, &$page_no, $zero, $db) {
 		$looked = 0;
 		if ($asn <= 0 || $cc === '') {
 			$ip = (string)$db->val('SELECT ip FROM ips WHERE ip_id = ?', array($ip_id));
@@ -228,11 +284,6 @@ function gp_groups_compute(array $lx, $now = null) {
 		}
 		$visits = gp_visits($v);
 		if (!$visits) { return; }
-		if ($cc !== '') {
-			$visitors_in[$cc] = ($visitors_in[$cc] ?? 0) + 1;
-			$uas_in[$cc][$ua_id] = true;
-			if (!empty($v['shop'])) { $shoppers_in[$cc] = ($shoppers_in[$cc] ?? 0) + 1; }
-		}
 		$sum = array('n' => 0, 'product' => 0, 'category' => 0, 'in' => 0, 'checked' => 0, 'stopped' => 0, 'asked' => 0, 'good' => 0, 'tok' => 0, 'tagged' => 0, 'basket_views' => 0);
 		$shop_pages = array();
 		$flood = !empty($v['adds']) && gp_basket_flood($v['adds']);
@@ -293,11 +344,7 @@ function gp_groups_compute(array $lx, $now = null) {
 		$seen['top'] = gp_top_sections($db->all('SELECT p.p AS p, COUNT(*) AS n FROM requests r JOIN paths p ON p.path_id = r.path_id WHERE r.id >= ? AND r.act NOT IN ('
 			. GP_CHECK_ACTS . ') GROUP BY r.path_id ORDER BY COUNT(*) DESC LIMIT 1000', array($d1)), 3);
 	}
-	$main = ''; $best = null;
-	foreach ($visitors_in as $c => $n) {
-		$rank = array(count($uas_in[$c]), $shoppers_in[$c] ?? 0, $n);
-		if ($best === null || $rank > $best) { $best = $rank; $main = (string)$c; }
-	}
+	list($main, $main_set) = gp_main_country($lx, $now);
 
 	$build = function ($k, $by) use (&$acc, &$pages, &$nets, &$ccs) {
 		$a = $acc[$k];
@@ -329,7 +376,7 @@ function gp_groups_compute(array $lx, $now = null) {
 		$g['sus'] = $g['asn'] > 0 && gp_group_sus($g);             // unknown is no network: it is never called one
 		if ($listed < GP_GROUPS_MAX || $g['sus']) { $list[] = $g; $listed++; }
 	}
-	$out = array('at' => $now, 'seen' => $seen, 'main' => $main, 'groups' => array());
+	$out = array('at' => $now, 'seen' => $seen, 'main' => $main, 'main_set' => $main_set, 'groups' => array());
 	if (!$list) { return $out; }
 
 	$uas = array();
@@ -389,9 +436,9 @@ function gp_derived_write($name, array $data) {
 	return true;
 }
 
-// What a stored group count was made for: another section name or another index means other numbers.
+// What a stored group count was made for: another section name, main country setting or index means other numbers.
 function gp_groups_key(array $lx) {
-	return '7|' . gp_product_section() . '|' . gp_category_section() . '|' . (string)$lx['path'];
+	return '8|' . gp_product_section() . '|' . gp_category_section() . '|' . gp_main_country_setting() . '|' . (string)$lx['path'];
 }
 
 // The groups and the stopped real people as the job last counted them: array(at (unix time the count started), seen, groups, wrong), or
@@ -817,7 +864,7 @@ function gp_cases(array $in) {
 		$out[] = array('id' => gp_case_id('group', $g['ua'] . '|' . ($cc ? 'cc:' . $g['cc'] : $g['asn'])), 'kind' => 'group', 'icon' => 'bot', 'tone' => 'bad', 'title' => gp_t('case_scraper_t'),
 			'text' => $cc ? sprintf(gp_t('case_scraper_cc_x'), gp_num($g['ips']), gp_cc_name($g['cc']), gp_num($g['nets']), gp_ua_short($g['ua']))
 				: sprintf(gp_t('case_scraper_x'), gp_num($g['ips']), gp_ua_short($g['ua']), gp_net_name($g['asn'])),
-			'when' => gp_t('case_24h'), 'href' => gp_group_url($g), 'data' => $g + array('main' => (string)($in['main'] ?? '')));
+			'when' => gp_t('case_24h'), 'href' => gp_group_url($g), 'data' => $g + array('main' => (string)($in['main'] ?? ''), 'main_set' => !empty($in['main_set'])));
 	}
 	foreach (gp_dash_attention((array)($in['alerts'] ?? array()), $role) as $a) {
 		list($al, $text, $btn) = $a;

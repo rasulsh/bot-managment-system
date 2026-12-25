@@ -25,11 +25,13 @@ define('GP_READY_HIGH', 0.8);          // share of the scored requests at GP_WRO
 define('GP_READY_TOKEN', 5.0);         // percent of requests with a passed check that asks for a look
 define('GP_READY_POSSIBLE_MIN', 3);    // possible customers that ask for a look: at least this many ...
 define('GP_READY_POSSIBLE', 0.05);     // ... and this share of the visitors it matched
+define('GP_READY_LINK_IPS', 40);       // the most addresses of possible customers kept for the alert's links to their requests
 
 // The evidence per rule and block list over the last 7 days: 'rules:<id>' / 'lists:block:<id>' => array(n (requests), visitors (an
 // address with its browser), ips, asked (visitors shown the check), passed (visitors with a passed check), checked (either), check
 // ('yes' | 'part' | 'no'), possible (possible customers among them), flooders and flood_n (visitors that flooded the basket, and their
-// matched requests), scored and hi (scored requests, those at or over the limit), score (the highest, null when none)). Null without
+// matched requests), possible_ips (the addresses of the possible customers, the most matched requests first, GP_READY_LINK_IPS at most)
+// and possible_ips_n (how many there are), scored and hi (scored requests, those at or over the limit), score (the highest, null when none)). Null without
 // the index. $now is for tests.
 function gp_ready_compute(array $lx, $now = null) {
 	if (($lx['mode'] ?? '') !== 'index') { return null; }
@@ -82,18 +84,21 @@ function gp_ready_compute(array $lx, $now = null) {
 	$flood = gp_flooders($db, $now - 7 * 86400);
 	$out = array();
 	foreach ($items as $k => $i) {
-		$asked = 0; $passed = 0; $checked = 0; $possible = 0; $flooders = 0; $flood_n = 0;
+		$asked = 0; $passed = 0; $checked = 0; $possible = 0; $flooders = 0; $flood_n = 0; $theirs = array();
 		foreach ($i['who'] as $who => $bits) {
 			if ($bits & 1) { $asked++; }
 			if ($bits & 2) { $passed++; }
 			if ($bits) { $checked++; }
 			if (isset($flood[$who])) { $flooders++; $flood_n += $i['who_n'][$who]; }
-			elseif (isset($shop[$who])) { $possible++; }
+			elseif (isset($shop[$who])) { $possible++; $ip = (int)$who; $theirs[$ip] = ($theirs[$ip] ?? 0) + $i['who_n'][$who]; }
 		}
+		arsort($theirs);
+		$their_ips = array();
+		foreach (array_slice(array_keys($theirs), 0, GP_READY_LINK_IPS) as $ip) { $their_ips[] = (string)$db->val('SELECT ip FROM ips WHERE ip_id = ?', array($ip)); }
 		$visitors = count($i['who']);
 		$out[$k] = array('n' => $i['n'], 'visitors' => $visitors, 'ips' => count($i['ip']), 'asked' => $asked, 'passed' => $passed, 'checked' => $checked,
 			'check' => $asked === 0 ? 'no' : ($checked >= GP_READY_CHECKED * $visitors ? 'yes' : 'part'),
-			'possible' => $possible, 'flooders' => $flooders, 'flood_n' => $flood_n, 'scored' => $i['scored'], 'hi' => $i['hi'], 'score' => $i['score']);
+			'possible' => $possible, 'possible_ips' => $their_ips, 'possible_ips_n' => count($theirs), 'flooders' => $flooders, 'flood_n' => $flood_n, 'scored' => $i['scored'], 'hi' => $i['hi'], 'score' => $i['score']);
 	}
 	return $out;
 }
@@ -147,7 +152,7 @@ function gp_derive(array $lx, $now = null) {
 	return $out;
 }
 
-function gp_ready_key(array $lx) { return '3|' . (string)$lx['path']; }
+function gp_ready_key(array $lx) { return '4|' . (string)$lx['path']; }
 
 // The stored evidence, as gp_derive wrote it: the items of gp_ready_compute() plus '@at' (when the count started), false while there is
 // no result yet, null without the index. A page never counts anything here.
@@ -165,7 +170,7 @@ function gp_ready_of($all, $kind, array $item) {
 	$key = $kind === 'lists' ? 'lists:' . ($item['type'] ?? '') . ':' . ($item['id'] ?? '') : 'rules:' . ($item['id'] ?? '');
 	if (!isset($all[$key]) && isset($all['@at']) && max((int)($item['created_at'] ?? 0), (int)($item['updated_at'] ?? 0)) >= $all['@at']) { return false; }
 	return $all[$key] ?? array('n' => 0, 'visitors' => 0, 'ips' => 0, 'asked' => 0, 'passed' => 0, 'checked' => 0, 'check' => 'no',
-		'possible' => 0, 'flooders' => 0, 'flood_n' => 0, 'scored' => 0, 'hi' => 0, 'score' => null);
+		'possible' => 0, 'possible_ips' => array(), 'possible_ips_n' => 0, 'flooders' => 0, 'flood_n' => 0, 'scored' => 0, 'hi' => 0, 'score' => null);
 }
 
 // The three kinds of positive evidence of automation: array(unsolved (shown the check and did not pass), script (scores), flood (the
@@ -192,7 +197,8 @@ function gp_ready_group_rule(array $r) {
 }
 
 // What speaks for what, in words: array(code (gp_dash_ready_hint), facts (the four things to know), bot (lines that speak for a bot),
-// people (lines that speak for people), weak (those of them a bot can fake: basket use), unknown (what is not known), warn (words about possible customers, '' when none)).
+// people (lines that speak for people), weak (those of them a bot can fake: basket use), unknown (what is not known), warn (words about possible customers, '' when none),
+// possible_ips and possible_ips_n (their addresses, as gp_ready_compute()).
 // $r: the snapshot's numbers, $ev: gp_ready_of().
 function gp_ready_lines(array $r, $list_type, $ev) {
 	$hint = gp_dash_ready_hint($r, $list_type, $ev);
@@ -216,6 +222,8 @@ function gp_ready_lines(array $r, $list_type, $ev) {
 	if ($ev['possible'] > 0) {
 		$out['people'][] = $out['weak'][] = sprintf(gp_t('ready_p_shop'), gp_plural($ev['possible'], 'visitor'));
 		$out['warn'] = sprintf(gp_t('ready_warn_possible'), gp_plural($ev['possible'], 'visitor'), gp_num($ev['visitors']));
+		$out['possible_ips'] = (array)($ev['possible_ips'] ?? array());
+		$out['possible_ips_n'] = (int)($ev['possible_ips_n'] ?? 0);
 	}
 	// Switching the check on can only teach something where it was not shown, or shown to too few (2026.12.24).
 	if (!$unsolved && $ev['check'] === 'no') { $out['unknown'][] = gp_t('ready_u_nocheck'); $out['learn'] = true; }
