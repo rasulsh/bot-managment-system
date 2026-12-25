@@ -87,6 +87,11 @@ DEFAULTS = {
     'clf_min_positive': 50,
     'clf_test_size': 0.25,
     'clf_target_precision': 0.98,
+    # 2026.12.31: the classifier trains on and scores only sessions of at least clf_min_requests requests of the client's own
+    # (a panel setting): one or two requests carry no behaviour, rules and alerts cover those. One campaign (a rule, an IP
+    # list, or one User-Agent on one network) holds at most clf_max_campaign_share of the identities of its class.
+    'clf_min_requests': 5,
+    'clf_max_campaign_share': 0.25,
     # 2026.11.44 gates (classifier.gate_status): below them a candidate is written but NOT ELIGIBLE: it cannot be promoted and
     # signals.clf cannot be switched on. Counted in identities (device id, else address), not sessions.
     'clf_min_human_ids': 300,
@@ -226,6 +231,10 @@ def validate(cfg):
         raise ValueError('clf_test_size must be between 0 and 1')
     if int(cfg.get('clf_min_positive', 0)) < 1:
         raise ValueError('clf_min_positive must be >= 1')
+    if int(cfg.get('clf_min_requests', 0)) < 2:
+        raise ValueError('clf_min_requests must be >= 2')
+    if not 0.0 < float(cfg.get('clf_max_campaign_share', 0)) <= 1.0:
+        raise ValueError('clf_max_campaign_share must be between 0 and 1')
     if int(cfg.get('clf_min_human_ids', 0)) < 1 or int(cfg.get('clf_min_bot_ids', 0)) < 1:
         raise ValueError('clf_min_human_ids and clf_min_bot_ids must be >= 1')
     if not 0.0 < float(cfg.get('clf_max_identity_share', 0)) <= 1.0:
@@ -332,7 +341,7 @@ FILE_IGNORED = ('purchase_routes',)
 PANEL_KEYS = {
     'window_days': int, 'session_gap_s': int, 'rep_ttl': int, 'ml_ttl': int,
     'botv_ttl': int, 'botbad_ttl': int, 'dns_canary': str, 'ml_min_train': int,
-    'contamination': float, 'clf_min_positive': int, 'clf_target_precision': float,
+    'contamination': float, 'clf_min_positive': int, 'clf_target_precision': float, 'clf_min_requests': int,
     'clf_min_human_ids': int, 'clf_min_bot_ids': int, 'clf_max_identity_share': float,
     'clf_tf_min_bot_ids': int, 'clf_tf_min_human_ids': int, 'clf_tf_min_recall': float, 'clf_test_min_recall': float,
     'clf_replay_max_human_ids': int, 'clf_replay_min_added': int,

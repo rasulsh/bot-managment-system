@@ -322,7 +322,7 @@ function gp_tail_lines($path, $max_lines, $max_bytes) {
 function gp_analyzer_defaults() {
 	return array('window_days' => 7, 'session_gap_s' => 1800, 'rep_ttl' => 1209600, 'ml_ttl' => 86400,
 		'botv_ttl' => 86400, 'botbad_ttl' => 3600, 'dns_canary' => 'www.google.com', 'ml_min_train' => 200,
-		'contamination' => 0.05, 'clf_min_positive' => 50, 'clf_target_precision' => 0.98,
+		'contamination' => 0.05, 'clf_min_positive' => 50, 'clf_target_precision' => 0.98, 'clf_min_requests' => 5,
 		'clf_min_human_ids' => 300, 'clf_min_bot_ids' => 50, 'clf_max_identity_share' => 0.1,
 		// 2026.12.19: the bot model's time-forward, recall and Replay gates (panel_keys.php; the guard does not know them).
 		'clf_tf_min_bot_ids' => 20, 'clf_tf_min_human_ids' => 200, 'clf_tf_min_recall' => 0.3, 'clf_test_min_recall' => 0.3,

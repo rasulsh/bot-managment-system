@@ -97,11 +97,11 @@ function gp_quick_specs() {
 	);
 }
 
-// A same-site place to return to after a quick action: only the Logs, Identity, Live and Dashboard pages, a short query of plain characters.
+// A same-site place to return to after a quick action: only the Logs, Identity, Live, Dashboard and Models pages, a short query of plain characters.
 // It may name the section its message goes to (#msg-<section>: the log row the action was pressed on).
 // Returns array(route, params, section or '') or null.
 function gp_quick_back($back) {
-	if (!is_string($back) || strlen($back) > 2000 || !preg_match('/^index\.php\?r=(logs|identity|live|dashboard)(?:&[A-Za-z0-9_\[\]=%.,:+~-]*)*(?:#msg-([a-z0-9-]{1,40}))?$/D', $back, $m)) { return null; }
+	if (!is_string($back) || strlen($back) > 2000 || !preg_match('/^index\.php\?r=(logs|identity|live|dashboard|models)(?:&[A-Za-z0-9_\[\]=%.,:+~-]*)*(?:#msg-([a-z0-9-]{1,40}))?$/D', $back, $m)) { return null; }
 	$q = array();
 	parse_str((string)strtok(substr($back, strlen('index.php?')), '#'), $q);
 	unset($q['r']);

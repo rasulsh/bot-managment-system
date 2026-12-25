@@ -273,10 +273,13 @@ the same numbers: the split put sessions of one identity on both sides, the
 threshold was chosen and scored on the same test set, nothing weighted the
 classes, and every count was in sessions. Now:
 
-- **Split by identity** (device id, else address), stratified by class: the
-  identities of each class are cut into train / validation / test
-  (`clf_test_size` each, 0.25: 50 / 25 / 25 %). No identity is in two parts.
-  A class with fewer than 3 identities cannot be held out and nothing is trained.
+- **Split by campaign** (2026.12.31; by identity before), stratified by class:
+  identities that matched the same rule or list, or share a User-Agent on one
+  network, are one campaign, and a campaign is in one part only: train /
+  validation / test (`clf_test_size` each, 0.25). One campaign holds at most
+  `clf_max_campaign_share` (0.25) of its class. A class with fewer than 3
+  campaigns cannot be held out and nothing is trained. The time-forward check
+  is cut by when a campaign was first seen.
 - **Threshold on validation, numbers on test.** The operating threshold is the
   lowest that reaches `clf_target_precision` on the validation identities; every
   reported number comes from the test identities.
@@ -289,12 +292,11 @@ classes, and every count was in sessions. Now:
   identities, with its one-sided 95 % Clopper-Pearson upper bound. "0 of 2" is
   "at most 78 %": the rate is called meaningless until the bound is 5 % or less
   (about 60 human identities with no false positive).
-- **Behaviour only**: a second model on the same split without `script_ratio`,
-  `few_hdr_ratio`, `no_al_ratio`, `score_mean` and `outcome_cov`, reported next
-  to the full one. If the full model is much better only because of these, it
+- **Behaviour only**: a second model on the same split without the request
+  header features (`hdr_*`), reported next to the full one. If the full model is much better only because of these, it
   mostly recognises how clients announce themselves.
-- **Time-forward**, when the labelled identities span two days or more: trained
-  on the identities first seen in the first three quarters of the span, tested on
+- **Time-forward**, when the labelled campaigns span two days or more: trained
+  on the campaigns first seen in the first three quarters of the span, tested on
   the later ones.
 
 ### Gates: eligible or not
@@ -309,7 +311,7 @@ any labelled human stricter.
 | distinct human identities (`human_ids`) | >= 300 | `clf_min_human_ids` |
 | distinct bot identities (`bot_ids`) | >= 50 | `clf_min_bot_ids` |
 | largest share of the bot sessions held by one identity (`max_identity_share`) | <= 0.10 | `clf_max_identity_share` |
-| bot label sources: honeypot, refuted claim, ground truth (`label_sources`) | >= 2 | fixed |
+| bot label sources: honeypot, refuted claim, your blocks, ground truth (`label_sources`) | >= 2 | fixed |
 | precision on the test identities (`test_precision`) | >= `clf_target_precision` (0.98) | |
 | precision on the later identities, time-forward (`time_forward_precision`), measured only when the later identities hold at least 20 bot and 200 human identities | >= `clf_target_precision` (0.98) | `clf_tf_min_bot_ids` (20), `clf_tf_min_human_ids` (200) |
 | recall on the later identities, time-forward (`time_forward_recall`) | >= 0.30 | `clf_tf_min_recall` |
@@ -365,10 +367,29 @@ promote-model clf` prints it and asks you to type `promote` (or pass `--yes`);
 the panel shows it on a confirmation step, and the worker refuses a promotion
 that was confirmed on another candidate's Replay.
 
-`HistGradientBoostingClassifier` over **the same `FEATURE_ORDER`** the Isolation
-Forest uses. That is deliberate: an unsupervised density and a supervised
-boundary are genuinely different signals on identical inputs, and adding new
-features at the same time would make it impossible to tell which change helped.
+### Scope, features and the trial run (2026.12.31)
+
+`HistGradientBoostingClassifier` over its **own features** (`CLF_FEATURES` in
+`features.py`), no longer over the Isolation Forest's `FEATURE_ORDER`: several of
+those follow from what the guard did (score, served or not), and a model given
+them learns "this session was blocked". The new ones describe the client's own
+requests (timing, pages, headers) and, for served sessions only, background
+calls and response outcomes (`resp_*`, no value otherwise; the fit hides values
+until both classes have them equally often). A feature without data or with one
+value is left out, and the bundle's `feature_order` is what it used. A bundle
+trained before still loads and scores; it is not eligible.
+
+Only sessions with at least `clf_min_requests` (5) requests of the client's own
+are trained on and scored. One or two requests show no behaviour.
+
+The label source `owner_rule` (`ownerlabels.py`) is your enforced block rules,
+manual blocklists and CAPTCHA rules hardly anybody solves; see docs/08,
+"Classifier labels".
+
+After each nightly run `shadow.py` writes what the candidate would flag to
+`.clf-shadow.json` and each training's main numbers to `.clf-history.json`, next
+to the models, for the panel's Models page only. `clf_report.py` prints labels,
+scope and the "does it read the block" check without changing anything.
 
 The operating threshold is the **lowest one that reaches
 `clf_target_precision`** (default 0.98) on the validation identities — not the
@@ -398,6 +419,7 @@ they have no stable device id, so their data is sound in aggregate only.
 |-----|---------|
 | `clf_path` | Where the classifier bundle is persisted. Git-ignored. |
 | `clf_min_positive` | Refuse to train below this many bot-labelled sessions. |
+| `clf_min_requests`, `clf_max_campaign_share` | 2026.12.31. Sessions below this many requests are out of scope (5); the largest share of a class one campaign may hold (0.25). |
 | `clf_test_size` | Held-out fraction for the metrics. |
 | `clf_target_precision` | Precision the operating threshold must reach (on validation; the test precision is a gate). |
 | `clf_min_human_ids`, `clf_min_bot_ids`, `clf_max_identity_share` | The identity gates (300, 50, 0.10). Below them a candidate is not eligible. |

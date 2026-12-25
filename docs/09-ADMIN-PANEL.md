@@ -724,6 +724,8 @@ analyzer/.cron-check*
 analyzer/.perm-check*
 analyzer/.lastrun-*
 analyzer/.laststats-*
+analyzer/.clf-shadow.json*
+analyzer/.clf-history.json*
 analyzer/.rule-hits.json
 analyzer/.venv/
 analyzer/venv/
@@ -1110,7 +1112,10 @@ them to the analyzer in its `analyzer` block. Nothing under `guard/` changed.
 
 ## The classifier on the Models page (2026.11.44)
 
-- **Labels** by identity and by session, per class (bot, human) and per source (honeypot, refuted crawler claim, operator ground truth; for humans: solved the check and came back, completed a purchase (2026.12.09), or operator ground truth). Since 2026.12.12 the purchase row is split by route, one row per entry of Settings -> Analyzer -> *Purchase routes* ("by route: `checkout/success`", identities and sessions, 0 for a route nobody reached); a buyer counts under every route it reached.
+- **Why the candidate is or is not ready** (2026.12.31): one sentence per gate it does not pass, with what was measured and what is missing, and the share of the traffic it looks at (sessions of at least `clf_min_requests` requests). The label bar counts only those sessions.
+- **Trial run** (2026.12.31): the identities the candidate would flag (the analyzer keeps the first 200, the page draws 25): those nothing else labelled and your protection let through first. Each with score, requests, up to three main reasons, what your protection did, a link to its requests and, for administrators, the **Bot** / **Human** buttons that write the ordinary labels (audit-logged, back to this list). A line counts how many of the previously unlabelled ones you confirmed or rejected. Nothing here blocks or challenges anyone. Read from `analyzer/.clf-shadow.json`.
+- **The last trainings** (2026.12.31): bot and human identities, precision, recall, recall on newer campaigns, share of requests covered and the gates not passed, up to 20 trainings (`analyzer/.clf-history.json`).
+- **Labels** by identity and by session, per class (bot, human) and per source (honeypot, refuted crawler claim, your block rules and lists, operator ground truth; for humans: solved the check and came back, completed a purchase (2026.12.09), or operator ground truth). Since 2026.12.12 the purchase row is split by route, one row per entry of Settings -> Analyzer -> *Purchase routes* ("by route: `checkout/success`", identities and sessions, 0 for a route nobody reached); a buyer counts under every route it reached.
 - For the live and the candidate classifier: **Eligible** or not (`?` explains), the **gates** line by line (human identities, bot identities, the largest share of bot sessions held by one identity, bot label sources, test precision; the first three are Settings -> Analyzer; since 2026.12.19 also the time-forward, recall and simulation gates, see below), the **confusion matrix of the test identities**, the **human false-positive rate with its 95 % upper bound** (marked meaningless while the bound is above 5 %), the **behaviour-only** model next to the full one, the time-forward check. A classifier trained before 2026.11.44 shows one line: ungrouped split, retrain.
 - **Layout (2026.12.20).** The metrics table (*Full model* / *Behaviour only*: precision, recall, tn / fp / fn / tp) has four columns;
   the human false-positive rate is one line per row under it ("Full model: 0 of 888 human identities, at most 0.3 %", the `?` next to

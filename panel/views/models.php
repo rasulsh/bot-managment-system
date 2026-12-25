@@ -32,6 +32,9 @@ $clf_gate = gp_clf_promotion($models);
 	<?php endif; ?>
 
 	<?php if ($kind === 'clf'): ?>
+	<?php // 2026.12.31: why the candidate is not ready, in plain words, and what part of the traffic the model looks at. ?>
+	<div class="g-mbox" id="clf-why"><div class="gp-card-title g-mbox-h"><?= gp_e(gp_t('mdl_why_title')) ?></div>
+		<?= gp_clf_why_html($cand, gp_clf_scope()) ?></div>
 	<div class="g-mbox" id="clf-labels"><div class="gp-card-title g-mbox-h"><?= gp_e(gp_t('mdl_labels_title')) ?><?= gp_tip('mdl_labels') ?></div>
 		<?= gp_clf_labels_html(isset($clf_labels) ? $clf_labels : null) ?></div>
 	<?php endif; ?>
@@ -89,6 +92,15 @@ $clf_gate = gp_clf_promotion($models);
 		</div>
 		<?php endforeach; ?>
 	</div>
+
+	<?php if ($kind === 'clf'): ?>
+	<?php // The shadow test: what the candidate would flag. Listing it changes nothing for any visitor. ?>
+	<div class="g-mbox" id="clf-shadow"><div class="gp-card-title g-mbox-h"><?= gp_e(gp_t('mdl_shadow_title')) ?><?= gp_tip('mdl_shadow') ?></div>
+		<?= gp_msg('models-shadow') ?>
+		<?= gp_clf_shadow_html(gp_clf_shadow(), $role ?? '') ?></div>
+	<div class="g-mbox" id="clf-history"><div class="gp-card-title g-mbox-h"><?= gp_e(gp_t('mdl_hist_title')) ?></div>
+		<?= gp_clf_history_html(gp_clf_history()) ?></div>
+	<?php endif; ?>
 
 	<?php if ($kind === 'clf' && $confirm_clf): ?>
 	<div class="g-mbox g-mbox-warn" id="clf-confirm">

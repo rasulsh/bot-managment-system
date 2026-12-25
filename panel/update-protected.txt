@@ -47,6 +47,8 @@ analyzer/.cron-check*
 analyzer/.perm-check*
 analyzer/.lastrun-*
 analyzer/.laststats-*
+analyzer/.clf-shadow.json*
+analyzer/.clf-history.json*
 analyzer/.rule-hits.json
 analyzer/.venv/
 analyzer/venv/

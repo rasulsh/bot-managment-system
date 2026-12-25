@@ -95,6 +95,7 @@ def load_ground_truth(path):
 
 SOURCE_GROUND_TRUTH = 'ground_truth'
 SOURCE_HONEYPOT = 'honeypot'
+SOURCE_OWNER = 'owner_rule'           # matched the owner's enforced block, manual block list or unsolved CAPTCHA rule (ownerlabels.py)
 SOURCE_REFUTED = 'refuted_claim'
 
 # Link-preview fetchers (the guard's preview_bots, 2026.12.15). A refuted claim (botv bad, BOT_FAKE) of a name that is ALSO one of these
@@ -365,10 +366,11 @@ def purchased(session, rows, patterns=None):
 
 
 def bot_label_source(session, labels, rows, ground_truth=None, session_count=1,
-                     median_dwell=None, purchase_routes=None, preview_bots=None):
+                     median_dwell=None, purchase_routes=None, preview_bots=None, owner=None):
     """(label, source): label is 1 (bot), 0 (human) or None (excluded from training); source says which rule decided it:
     'ground_truth' (the operator), 'honeypot', 'refuted_claim' (the guard refuted a known-bot claim: reverse DNS, or the network
-    check of bot_asns / bot_ranges; never for a name in preview_bots, 2026.12.15), 'human', 'purchased' (placed an order,
+    check of bot_asns / bot_ranges; never for a name in preview_bots, 2026.12.15), 'owner_rule' (ownerlabels.Facts.about), 'human',
+    'purchased' (placed an order,
     2026.12.09), or None.
 
     session: a session dict from logs.sessionize
@@ -380,6 +382,7 @@ def bot_label_source(session, labels, rows, ground_truth=None, session_count=1,
     purchase_routes: the purchase routes for rows that still carry their query (default DEFAULT_PURCHASE_ROUTES; the nightly job
                      marks its rows with the configured ones, mark_purchase)
     preview_bots: the link-preview names whose refuted claims are no label (default: the configured ones, configure_preview_bots)
+    owner: ownerlabels.Facts.about() of the identity's rows: {'owner_bot', 'no_human'}; None = no owner blocks are considered
     """
     session = session or {}
     labels = labels or {}
@@ -402,6 +405,12 @@ def bot_label_source(session, labels, rows, ground_truth=None, session_count=1,
         if is_refuted_claim(row, preview_bots):
             return 1, SOURCE_REFUTED
 
+    # Positive: the owner's own block (an enforced block rule, a manual block list, a CAPTCHA rule nobody solves) and no sign of
+    # a customer. Never a feed or a monitored rule.
+    owner = owner or {}
+    if owner.get('owner_bot'):
+        return 1, SOURCE_OWNER
+
     # Negative: evidence of a person. Solved the handshake, browsed for a
     # while, came back more than once, and never announced itself as a client
     # library. challenge_unsolved is deliberately absent from this test.
@@ -416,7 +425,8 @@ def bot_label_source(session, labels, rows, ground_truth=None, session_count=1,
     if (int(labels.get('solved_challenge') or 0) == 1
             and float(median_dwell) >= MIN_HUMAN_DWELL_S
             and int(session_count) >= MIN_HUMAN_SESSIONS
-            and script_ratio == 0.0):
+            and script_ratio == 0.0
+            and not owner.get('no_human')):      # a solved JS check proves a browser, not a person: not for a blocked or suspicious one
         return 0, SOURCE_HUMAN
 
     # Negative: a placed order. The customer's browser went through checkout and reached the order success page, or a payment

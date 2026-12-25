@@ -2966,7 +2966,7 @@ $cl_none = gp_clf_labels(array());
 $cl = gp_clf_labels(array('clf_labels' => array('positives' => 0, 'humans' => 3, 'needed' => 50, 'sources' => array('honeypot' => 0, 'refuted_claim' => 0, 'ground_truth' => 0))));
 $cl2 = gp_clf_labels(array('clf_labels' => array('positives' => '17', 'needed' => 0, 'sources' => array('honeypot' => 12, 'refuted_claim' => 5, 'evil' => 99))));
 t_ok('gp_clf_labels: null before the first nightly run that records it; whole numbers; unknown sources dropped; needed is at least 1', $cl_none === null && $cl['positives'] === 0 && $cl['needed'] === 50 && $cl['humans'] === 3
-	&& $cl2['positives'] === 17 && $cl2['needed'] === 1 && $cl2['sources'] === array('honeypot' => 12, 'refuted_claim' => 5, 'ground_truth' => 0) && gp_clf_labels(array('clf_labels' => 'x')) === null);
+	&& $cl2['positives'] === 17 && $cl2['needed'] === 1 && $cl2['sources'] === array('honeypot' => 12, 'refuted_claim' => 5, 'owner_rule' => 0, 'ground_truth' => 0) && gp_clf_labels(array('clf_labels' => 'x')) === null);
 $clh = gp_clf_labels_html($cl);
 t_ok('the label block says "0 / 50 positives", names the three sources with their counts, and links to the docs section', strpos($clh, '0 / 50') !== false && strpos($clh, 'positives') !== false
 	&& strpos($clh, 'honeypot hits') !== false && strpos($clh, 'fake bot claims') !== false && strpos($clh, 'your labels') !== false && strpos($clh, 'data-clf-labels="0/50"') !== false
@@ -6738,7 +6738,7 @@ t_section('2026.12.19: the bot model\'s time-forward, recall and what-if gates (
 	$new = array('time_forward_precision', 'time_forward_recall', 'test_recall', 'replay_human_ids_stricter', 'replay_adds_value');
 	// The production candidate of 2026-12-21 (test precision 1.000, recall 0.102 = 5 of 49; time-forward precision 0.333, recall 0.250, 4 of 888
 	// humans flagged; 7-day what-if: 0 bot-labelled decisions newly stricter, 82 human-labelled stricter from 2 identities) and a good one.
-	$good = array('eval_version' => 2, 'precision' => 1.0, 'recall' => 30 / 49, 'reached_target' => true, 'target_precision' => 0.98, 'threshold' => 0.71,
+	$good = array('eval_version' => 3, 'precision' => 1.0, 'recall' => 30 / 49, 'reached_target' => true, 'target_precision' => 0.98, 'threshold' => 0.71,
 		'gate_values' => array('human_ids' => 3550, 'bot_ids' => 196, 'max_identity_share' => 0.04, 'label_sources' => 2),
 		'labels' => array('bot' => array('ids' => 196, 'sessions' => 1900), 'human' => array('ids' => 3550, 'sessions' => 9000)),
 		'ids_train' => 1873, 'ids_val' => 936, 'ids_test' => 937,
@@ -8852,6 +8852,65 @@ foreach ($sm_cases as $c) { if ($c['id'] === 'captcha_scale') { $sm_case = $c; }
 t_ok('solved at scale: an alert with the numbers, none without such a group', $sm_case !== null && $sm_case['title'] === 'CAPTCHA solved at scale' && strpos($sm_case['text'], '45') !== false
 	&& strpos($sm_case['text'], '30') !== false && !array_filter(gp_cases(array('role' => 'admin')), function ($c) { return $c['id'] === 'captcha_scale'; }));
 t_ok('solved at scale: it suggests Block and offers no action that blocks: only snoozing', array_keys(gp_case_choices($sm_case, 'admin')) === array('later') && strpos(gp_t('case_scale_do'), 'Block') !== false);
+
+// ---- 2026.12.31: the bot classifier on the Models page: what it looks at, why a candidate is not ready, the trial run and the history
+t_section('Bot classifier 2026.12.31: scope, reasons, trial run, history');
+(function () {
+	$dir = sys_get_temp_dir() . '/gp-clf31-' . getmypid();
+	@mkdir($dir, 0775, true);
+	$prev = array('GV_ANALYZER_DIR' => getenv('GV_ANALYZER_DIR'), 'GV_GROUND_TRUTH' => getenv('GV_GROUND_TRUTH'));
+	putenv('GV_ANALYZER_DIR=' . $dir);
+	putenv('GV_GROUND_TRUTH=' . $dir . '/ground-truth.txt');
+	try {
+		t_ok('no scope, no trial run and no history before the first nightly run that writes them', gp_clf_scope(array()) === null && gp_clf_shadow() === null && gp_clf_history() === array());
+		$labels = gp_clf_labels(array('clf_labels' => array('positives' => 120, 'needed' => 50, 'sources' => array('owner_rule' => 100)), 'clf_scope' => array('bot_sessions_in' => 12)));
+		t_ok('the label bar counts the bot sessions long enough to train on, not all of them', $labels['in_scope'] === 12 && strpos(gp_clf_labels_html($labels), 'data-clf-labels="12/50"') !== false
+			&& $labels['sources']['owner_rule'] === 100);
+		$scope = gp_clf_scope(array('clf_scope' => array('min_requests' => 5, 'requests' => 1000, 'requests_in' => 820, 'identities' => 900, 'identities_in' => 270)));
+		$why = gp_clf_why_html(array('exists' => true, 'eligible' => false, 'metrics' => array('gate_values' => array('bot_ids' => 12),
+			'test' => array('bot_ids' => 23, 'confusion' => array('tp' => 7, 'fp' => 1))), 'gates' => array(
+			array('name' => 'bot_ids', 'ok' => false, 'state' => 'fail', 'value' => 12, 'need' => '>= 50'),
+			array('name' => 'human_ids', 'ok' => true, 'state' => 'ok', 'value' => 900, 'need' => '>= 300'),
+			array('name' => 'test_recall', 'ok' => false, 'state' => 'fail', 'value' => 0.3, 'need' => '>= 0.30'))), $scope);
+		t_ok('why not ready: each failing gate is a sentence with what is missing; a passed gate is not listed; the scope says what share is looked at',
+			strpos($why, 'data-clf-why="not-ready"') !== false && strpos($why, gp_e(sprintf(gp_t('mdl_why_bot_ids'), '50', '12', '38'))) !== false
+			&& strpos($why, 'data-clf-why-gate="test_recall"') !== false && strpos($why, gp_e(sprintf(gp_t('mdl_why_recall'), '7', '23', '30'))) !== false
+			&& strpos($why, 'data-clf-why-gate="human_ids"') === false && strpos($why, '82 % of requests') !== false);
+		t_ok('why: no candidate and a ready one each say so', strpos(gp_clf_why_html(null, null), 'data-clf-why="none"') !== false
+			&& strpos(gp_clf_why_html(array('exists' => true, 'eligible' => true), null), 'data-clf-why="ready"') !== false);
+		$row = function ($id, array $more = array()) {
+			return array_merge(array('id' => $id, 'score' => 100, 'requests' => 7, 'sessions' => 1, 'ua' => 'Mozilla <script>x</script>', 'source' => '',
+				'reasons' => array(array('feature' => 'resp_bytes_mean', 'value' => 2048, 'typical' => null), array('feature' => '<b>', 'value' => 1, 'typical' => 1)),
+				'protection' => array('allowed' => 7, 'rules' => array('RULE:r<1>', 'IPL_BLOCK:mine'))), $more);
+		};
+		file_put_contents($dir . '/.clf-shadow.json', json_encode(array('at' => time() - 60, 'trained_at' => time() - 120, 'min_requests' => 5, 'scored' => 40, 'flagged' => 3,
+			'flagged_new' => 2, 'flagged_new_unstopped' => 2, 'rows' => array($row('192.0.2.1'), $row('"><svg onload=1>'), $row('192.0.2.2', array('source' => 'owner_rule'))),
+			'seen' => array('192.0.2.1' => array('source' => ''), '192.0.2.3' => array('source' => ''), '192.0.2.4' => array('source' => ''), '192.0.2.2' => array('source' => 'owner_rule')))));
+		gp_gt_set('192.0.2.3', 1, 'tester', '127.0.0.1');
+		gp_gt_set('192.0.2.4', 0, 'tester', '127.0.0.1');
+		$sh = gp_clf_shadow();
+		t_ok('trial run: a row whose identity is not an address or a device id is dropped; confirmed / rejected / unanswered count only what nothing else had labelled',
+			count($sh['rows']) === 2 && $sh['confirmed'] === 1 && $sh['rejected'] === 1 && $sh['open'] === 1 && $sh['flagged'] === 3);
+		$html = gp_clf_shadow_html($sh, 'admin');
+		t_ok('trial run: everything from the file is escaped; Bot and Human are the ordinary label forms returning to this list; a known label is named',
+			strpos($html, '<script>x') === false && strpos($html, '<svg') === false && strpos($html, 'r<1>') === false && substr_count($html, 'action="index.php?r=identity"') === 2
+			&& strpos($html, 'value="index.php?r=models#msg-models-shadow"') !== false && strpos($html, 'value="bot"') !== false && strpos($html, 'value="human"') !== false
+			&& strpos($html, gp_e(sprintf(gp_t('mdl_shadow_known'), gp_t('mdl_known_owner_rule')))) !== false && strpos($html, 'IP list mine') !== false && strpos($html, '2 KB') !== false);
+		t_ok('trial run: without the right to label there are no buttons', strpos(gp_clf_shadow_html($sh, 'viewer'), 'data-label-form') === false);
+		t_ok('the label buttons may return to the Models page', gp_quick_back('index.php?r=models#msg-models-shadow') === array('models', array(), 'models-shadow')
+			&& gp_quick_back('index.php?r=models-x') === null && gp_quick_back('https://example.org/index.php?r=models') === null);
+		$train = function ($p, $bots) { return array('at' => time() - 1000 + $bots, 'bot_ids' => $bots, 'human_ids' => 900, 'precision' => $p, 'recall' => 0.5, 'tf_recall' => null, 'coverage' => 0.82, 'failed' => array('bot_ids')); };
+		file_put_contents($dir . '/.clf-history.json', json_encode(array('trainings' => array($train(0.7, 12), $train(0.9, 40), 'junk'))));
+		$hist = gp_clf_history_html(gp_clf_history());
+		t_ok('history: the last trainings with how precision, recall and the bot identities moved', strpos($hist, gp_e(sprintf(gp_t('mdl_hist_trend'), '2', '70 %', '90 %', '50 %', '50 %', '12', '40'))) !== false
+			&& substr_count($hist, '<tr>') === 3);
+		t_ok('the new setting is a panel key with the analyzer\'s default', gp_overlay_panel_keys()['analyzer.clf_min_requests'] === array('int', 2, 1000));
+	} finally {
+		foreach ($prev as $k => $v) { putenv($v === false ? $k : $k . '=' . $v); }
+		foreach ((array)glob($dir . '/{,.}*', GLOB_BRACE) as $f) { if (is_file($f)) { @unlink($f); } }
+		@rmdir($dir);
+	}
+})();
 
 echo "PASS " . $GP_PASS . "  FAIL " . $GP_FAIL . "  SKIP " . $GP_SKIP . "\n";
 exit($GP_FAIL === 0 ? 0 : 1);

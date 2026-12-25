@@ -925,6 +925,8 @@ def build(rows, cfg, guard_cfg=None):
         'bot_verify': read_stats(cfg, 'run_verify'),
         # How far the supervised classifier is from enough labels (written by every nightly run): positives of clf_min_positive, by source.
         'clf_labels': read_stats(cfg, 'run_nightly').get('clf_labels'),
+        # 2026.12.31: how much of the traffic the classifier looks at.
+        'clf_scope': read_stats(cfg, 'run_nightly').get('clf_scope'),
     }
     if guard_cfg:
         payload['guard'] = guard_cfg

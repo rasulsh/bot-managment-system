@@ -4,6 +4,32 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.31
+
+**The bot classifier gets usable labels, is tested on campaigns it has not seen, and can be watched on a trial run before it is eligible.**
+An analyzer and Models page release. No guard decision changes, `signals.clf` stays off and no promotion gate is lowered.
+**A classifier trained before this release is not eligible: it is trained again by the next training** (its bundle still loads).
+
+- **New bot label source, your own blocks** (`owner_rule`): an identity that matched an enforced block rule, an entry of a manual IP
+  blocklist, or a CAPTCHA rule solved by under 5 % of those shown it, and that never solved a CAPTCHA and never used the basket or
+  checkout. Feeds and monitored rules never count, your labels always win, and an identity that matches such a rule or belongs to a
+  suspicious group is no longer labelled human just because it passed the JS challenge.
+- **No leakage:** train, validation, test and time-forward splits are by campaign (rule or list, User-Agent and network), one campaign
+  holds at most a quarter of a class (`clf_max_campaign_share`), and the classifier has its own features, none of which reads the
+  guard's decision, score or reasons.
+- **Scope:** only sessions with at least 5 requests of the client's own are learned from and scored (**Settings -> Analyzer**,
+  `analyzer.clf_min_requests`). The Models page says what share of the traffic that is.
+- **Features without data** in the training window (for example the outcome features while `capture_outcomes` is off) are left out;
+  every bundle stores its own feature list.
+- **Trial run** on the Models page: after each nightly run, the identities the candidate would flag, with score, main reasons,
+  requests, what your protection did and **Bot** / **Human** buttons (your ordinary labels). Nothing is blocked or written for the guard.
+- **Models page:** why the candidate is not ready, what is missing, and how the numbers moved over the last trainings.
+- **Fix:** CAPTCHA rows lost the fields that say a CAPTCHA was shown or solved on their way into the nightly job's label step.
+- **Cost:** on a synthetic window of 2 million requests the nightly job takes about 5 minutes and 475 MB at peak (3.5 minutes and
+  427 MB before).
+- **Report:** `python3 analyzer/clf_report.py --config <analyzer.json>` prints, per label source, identities, sessions, requests per
+  session, share of blocked rows and recall, and checks whether the model reads "this session was blocked". It changes nothing.
+
 ## 2026.12.30
 
 **The Live page is redesigned: an aligned table, a readable chart and statistics.** A panel release, plus one fix to the classic CAPTCHA page.

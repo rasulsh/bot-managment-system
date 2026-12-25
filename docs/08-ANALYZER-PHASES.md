@@ -248,8 +248,8 @@ override that never expires is a config change in disguise.
 
 The supervised classifier trains only when the nightly run has at least `clf_min_positive` (default **50**) bot-labelled *sessions* and at least one human-labelled one. Until then
 nightly says `Classifier: skipped: 0 bot-labelled sessions ...`: that is **normal on a new install**, it is shown as an informational note (not "did nothing useful") as long as the
-rest of nightly did its work, and the Models page and the dashboard details show the progress: `labels: 0 / 50 positives — sources: honeypot hits, refuted crawler claims, operator ground truth`.
-A positive must be independent of the guard's own decisions (see `analyzer/labels.py` for why *challenge unsolved* is never a label). There are three sources:
+rest of nightly did its work, and the Models page and the dashboard details show the progress: `labels: 0 / 50 positives — sources: honeypot hits, refuted crawler claims, your blocks, operator ground truth`.
+A positive never comes from what the guard merely did to a visitor (see `analyzer/labels.py` for why *challenge unsolved* is never a label). There are four sources:
 
 1. **Honeypot hits.** A link no human can see. Put an invisible link to the guard's honeypot path in your pages, for example
    `<a href="/old-archive" rel="nofollow" tabindex="-1" aria-hidden="true" style="position: absolute;left: 0;top: 0;width: 1px;height: 1px;overflow: hidden;clip-path: inset(50%); white-space: nowrap;">archive</a>` (the path is `honeypot_path`, default `/old-archive`; it must
@@ -261,11 +261,19 @@ A positive must be independent of the guard's own decisions (see `analyzer/label
    `preview_bots` (`facebookexternalhit`) is **not** a label (2026.12.15): the guard treats such a request as a link preview, and the label builder skips the rows logged
    before that with `botv` `bad` for it (the Instagram and Facebook apps prefetching a shared link on the phone). It reads the names from the guard's configuration
    (`scripts/config-dump.php`), or uses the shipped list.
-3. **Operator ground truth.** A text file, `analyzer/ground-truth.txt` (the config key `ground_truth_path`, or `--ground-truth FILE` on `run_nightly.py`), one `identity,label` per line, `1` = bot and `0` = human, `#` comments
+3. **Your own blocks** (`owner_rule`, 2026.12.31). An identity that matched an **enforced** access rule whose action is *block*, an entry
+   of a **manual** IP blocklist, or an enforced CAPTCHA rule that was shown to at least 20 clients and solved by fewer than 5 % of them,
+   **and** that never solved a CAPTCHA and never used the basket or checkout (nor did another request from its address and
+   User-Agent). Lists kept by a feed and monitored rules or lists never count; requests with `STAFF` or an allow override are not
+   labelled. The rules are read as they are now (`guard/rules.json`). This is your decision that the traffic is unwanted, so check
+   your block rules: a rule that blocks a whole country teaches the classifier that its visitors are bots.
+4. **Operator ground truth.** A text file, `analyzer/ground-truth.txt` (the config key `ground_truth_path`, or `--ground-truth FILE` on `run_nightly.py`), one `identity,label` per line, `1` = bot and `0` = human, `#` comments
    allowed. The identity is a device id or an address. The usual way: run a scraper you control against a staging copy, then list its device ids / addresses as `1`. Ground truth wins over every inferred label.
 
 Humans are labelled only on strong evidence, from two inferred sources (plus the operator's ground truth). **Solved the check, came back, browsed:** solved the handshake, browsed at least 20 s,
-came back more than once, never looked like a script library. **Completed a purchase** (2026.12.09, source `purchased`; the order success pages since 2026.12.12): the identity's browser navigated (a GET page view,
+came back more than once, never looked like a script library, and (2026.12.31) neither matched one of your blocks above nor belongs
+to a *suspicious group* (one User-Agent on one network, or in one foreign country, walking the catalogue from many addresses with
+hardly a basket; the Traffic page's rule): a solved JS challenge proves a browser, not a person. **Completed a purchase** (2026.12.09, source `purchased`; the order success pages since 2026.12.12): the identity's browser navigated (a GET page view,
 `nav` 1) to a route in **Settings -> Analyzer -> Purchase routes** (`analyzer.purchase_routes`, one route pattern per line, `*` = one whole route segment). The default is
 `checkout/success`, `newcheckout/success` and `payment/*/callback`: the order success page, which every placed order reaches whatever it was paid with, and the page a payment
 gateway sends the customer back to. In OpenCart 2.0.3.1 every built-in payment method ends on `checkout/success`: bank transfer, cheque, cash on delivery and free checkout through
@@ -295,6 +303,23 @@ A quiet site may show humans before it shows positives. **Operator ground truth 
 get human labels (with observe tokens on, list device ids). The Models page counts every label twice: in **identities** (the unit of the 2026.11.44 gates: 300 human and 50 bot
 identities, no identity above 10 % of the bot sessions, at least 2 bot label sources) and in **sessions** (the unit of `clf_min_positive`). Lowering `clf_min_positive` makes the first classifier cheaper and worse; leaving the signal off
 (`signals.clf`, the default) means a classifier that is still waiting changes nothing about enforcement.
+
+### What the classifier learns and how it is tested (2026.12.31)
+
+- **Scope.** Only sessions with at least `analyzer.clf_min_requests` (5) requests of the client's own are training material and are
+  scored. A scraper that reads one page per address shows no behaviour to learn: rules and alerts are for it.
+- **Features.** Timing, the pages asked for and the request headers; when a session was served, also background calls and (with
+  `capture_outcomes`) the responses. No score, reason code, action or token state. A response feature has no value for a blocked
+  session, and the fitting step hides values until both classes have them equally often, so "no value" does not mean "bot". A feature
+  without data in the window, or the same everywhere, is left out; the bundle stores the list it used.
+- **Campaigns.** Identities that matched the same rule or list, or share a User-Agent on one network (/24, IPv6 /48), are one campaign,
+  and a campaign is never split between training, validation, test and time-forward. One campaign holds at most
+  `clf_max_campaign_share` (0.25) of its class. Test recall is therefore recall on campaigns the model has not seen.
+- **Trial run.** After each nightly run the candidate scores every session in scope; the Models page lists what it would flag, with
+  the reasons and what your protection did, and lets you label each one. Nothing reads the list but that page.
+- **Report.** `python3 analyzer/clf_report.py --config <analyzer.json> [--min-requests N] [--json]` prints identities, sessions,
+  requests per session, blocked share and recall per label source, and checks whether the model reads "this session was blocked".
+  It reads the logs and changes nothing.
 
 ### New config keys
 
