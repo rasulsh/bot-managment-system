@@ -210,8 +210,8 @@ paused (it also pauses while the pointer is over the table and stops while the t
 200, 500 or 1000 rows on screen, quick toggles (**blocked, challenged, CAPTCHA, rate limited,
 monitor-only, allowed, verified bots**) and every Requests filter with include / exclude.
 *Reading it:* rows are coloured by outcome (and always say the word), reasons are the same badges as
-in Logs; a strip shows requests per second, the count of each outcome, distinct addresses and devices
-and a per-second chart; **Top right now** lists the busiest addresses, devices, User-Agents, paths and
+in Logs; tiles show requests per second, the count of each outcome, distinct addresses and devices,
+with a chart of the selected period by result; **Top right now** lists the busiest addresses, devices, User-Agents, paths and
 countries (press one to filter). A row opens a **details drawer** (all fields, the rule or list that
 matched, the identity history, and the quick actions of *Temporary overrides* for the address
 and the device); **Watch** pins an address or device so its rows are always shown and marked;
@@ -1216,6 +1216,8 @@ overrides); `test-all.sh` ends by checking that `git status --porcelain` and the
 | `bash scripts/identity-check.sh <url>`, `bash scripts/monitor-check.sh` | dev router | Allowed paths are byte-identical with the guard on and off; monitor mode is inert |
 | `node scripts/browser-test.js chromium` (or `firefox`) | Node, Playwright, browsers | Real-browser challenge over http/https |
 | `bash scripts/panel-layout-test.sh` | Node, Playwright, Chromium | Panel layout at 1600 and 390 px, then `scripts/panel-ux-test.js` (the phone menu at 390 and 360 px, tap targets, flags, exclusions, the Logs pager, the IP list editor) |
+| `bash scripts/panel-tables-test.sh` | Node, Playwright, Chromium (redis-server for one table) | Every panel table at 1024 to 1920 px: each header fits its column on one line and is aligned like its cells, response logging off and on; phones at 360 and 390 px |
+| `bash scripts/guard-phone-test.sh` | Node, Playwright, Chromium, redis-server | The guard's CAPTCHA, check and block pages on Pixel and iPhone sizes, right-to-left and left-to-right |
 | `php scripts/logpage-selftest.php` | PHP | The Logs pager on a multi-megabyte day and a `.gz` day: Older / Newer chains with no gap or repeat, jump, First / Last, page sizes, filters, exclusions |
 | `php scripts/export-selftest.php` | PHP | System -> Export on a test install with planted secrets: valid JSON with every top-level key, no secret value whole or in part, masked file without the install's addresses or device ids (unmasked file with them), masking by field (a User-Agent such as Chrome/130.0.0.1 unchanged, the visitor's address and an address in a rule note masked), the 7-day window, the audit log line, admin-only route |
 | `bash scripts/panel-smoke.sh` (its own sample install) or `… <url> <panel> <user> <password>` (a served throw-away install, no browser part) | `curl`, `redis-server` (and Node + Playwright for the layout part) | Login, settings, overrides, kill switch, **every page per role (admin, operator, demo)**, session end on disable; throw-away install only |

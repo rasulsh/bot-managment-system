@@ -142,7 +142,8 @@ function gp_live_poll_raw(array $cursor, $until = 0, $max_rows = GP_LIVE_MAX_ROW
 }
 
 // The first load of "live": the last $minutes minutes (at most $max_rows rows), read backwards from the end of the newest file
-// (and the one before it when the window crosses midnight). Returns array(rows, outcomes, cursor, capped).
+// (and the one before it when the window crosses midnight). Returns array(rows, outcomes, cursor, capped, older): `older` are the
+// rows of the period that the $max_rows limit left out (oldest first), so the numbers and the chart can still count them.
 //
 // $pass (FL-5, 2026.11.53): the page's filter, applied while reading, so the rows kept are the newest $max_rows that MATCH, not the
 // newest $max_rows read (a rare match used to fall out before the filter ran). callable(row with its outcome as _out) => true (keep
@@ -152,7 +153,7 @@ function gp_live_initial($minutes, $max_rows = 300, $now = null, $pass = null) {
 	$now = $now === null ? microtime(true) : (float)$now;
 	$cut = $now - max(1, (int)$minutes) * 60;
 	$dates = gp_live_dates();
-	if (!$dates) { return array(array(), array(), gp_live_cursor_format(date('Ymd'), 0), false); }
+	if (!$dates) { return array(array(), array(), gp_live_cursor_format(date('Ymd'), 0), false, array()); }
 	$all = array();
 	$outcomes = array();
 	$cursor = null;
@@ -207,8 +208,9 @@ function gp_live_initial($minutes, $max_rows = 300, $now = null, $pass = null) {
 		if (!isset($all[$i]['_count']) || $all[$i]['_count']) { $n++; }
 		if ($n > $max_rows) { $from = $i + 1; break; }
 	}
+	$older = array_slice($all, 0, $from);
 	$all = array_map(function ($row) { unset($row['_count']); return $row; }, array_slice($all, $from));
-	return array($all, $outcomes, $cursor ?? gp_live_cursor_format($dates[count($dates) - 1], 0), $capped);
+	return array($all, $outcomes, $cursor ?? gp_live_cursor_format($dates[count($dates) - 1], 0), $capped, $older);
 }
 
 // The byte offset of a line start at, or just before, the first line whose time stamp is >= $ts in one file (a binary search; the
@@ -325,6 +327,7 @@ function gp_live_answer(array $req) {
 	$info = array('bytes' => 0, 'file' => '', 'done' => false);
 	$more = false;
 	$capped = false;
+	$older = array();
 	$first = $cursor === null;
 	if ($mode === 'window') {
 		if ($start <= 0 || $end <= $start || $end - $start > 86400 * 2) { return array('ok' => false, 'error' => 'window', 'rows' => array()); }
@@ -341,7 +344,7 @@ function gp_live_answer(array $req) {
 			if ($mctx0 !== null && gp_monitor_hidden($row, $mctx0) !== '') { return 'keep'; }
 			return gp_live_row_passes($row, $filter, $show, $watch);
 		};
-		list($rows, $outcomes, $next, $capped) = gp_live_initial(isset($req['minutes']) ? (int)$req['minutes'] : 5, 300, null, $pass);
+		list($rows, $outcomes, $next, $capped, $older) = gp_live_initial(isset($req['minutes']) ? (int)$req['minutes'] : 5, 300, null, $pass);
 	} else {
 		list($rows, $outcomes, $next, $more, $info) = gp_live_poll_raw($cursor);
 	}
@@ -367,11 +370,20 @@ function gp_live_answer(array $req) {
 		foreach ((array)($row['rs'] ?? array()) as $code) { if (is_string($code) && !isset($reasons[$code])) { $reasons[$code] = gp_live_reason_out($code); } }
 		$out[] = $out_row;
 	}
+	// The rows of the period that are not sent to the table: only what the numbers and the chart count, as [time, class, address,
+	// device] (the class is its place in gp_live_classes()). They passed the filter while being read; the hidden ones are counted.
+	$classes = array_flip(gp_live_classes());
+	$compact = array();
+	foreach ($older as $row) {
+		$watched = $watch && (in_array((string)($row['ip'] ?? ''), $watch, true) || in_array((string)($row['dev'] ?? ''), $watch, true));
+		if ($mctx !== null && !$watched && ($why = gp_monitor_hidden($row, $mctx)) !== '') { $hidden++; $hidden_by[$why] = ($hidden_by[$why] ?? 0) + 1; continue; }
+		$compact[] = array(round((float)($row['ts'] ?? 0), 3), $classes[gp_live_class($row)], (string)($row['ip'] ?? ''), (string)($row['dev'] ?? ''));
+	}
 	// The operator label (bot / human) of every identity in these rows, so the details drawer can show it without another request.
 	$gt = function_exists('gp_gt_read') ? gp_gt_read() : array();
 	$labels = array();
 	if ($gt) { foreach ($out as $o) { foreach (array('ip', 'dev') as $k) { $v = (string)($o[$k] ?? ''); if ($v !== '' && isset($gt[$v])) { $labels[$v] = $gt[$v]; } } } }
-	return array('ok' => true, 'rows' => $out, 'outcomes' => $outcomes, 'labels' => $labels, 'cursor' => $next, 'more' => $more, 'done' => !empty($info['done']),
+	return array('ok' => true, 'rows' => $out, 'older' => $compact, 'period' => $mode === 'window' ? array($start, $end) : null, 'outcomes' => $outcomes, 'labels' => $labels, 'cursor' => $next, 'more' => $more, 'done' => !empty($info['done']),
 		'now' => round(microtime(true), 3), 'scanned' => $scanned, 'bytes' => (int)$info['bytes'], 'file' => $info['file'], 'reasons' => $reasons,
 		'first' => $first, 'hidden' => $hidden, 'hidden_by' => $hidden_by, 'capped' => $capped ? 1 : 0,
 		// The address searched for is inside log_skip_ips: its requests are never written, so the page says so instead of waiting.

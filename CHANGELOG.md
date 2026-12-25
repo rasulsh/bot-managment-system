@@ -4,6 +4,26 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.30
+
+**The Live page is redesigned: an aligned table, a readable chart and statistics.** A panel release, plus one fix to the classic CAPTCHA page.
+No setting changes and nothing to do after updating.
+
+- **Table:** header and rows share the same columns, every header fits on one line and is aligned like its values, the header stays
+  in view while you scroll, and the time zone is written once above the table. Request and Route / query get the free width. The HTTP
+  column is hidden while response logging is off.
+- **Numbers:** tiles for Requests, Per second, Allowed, Challenged, CAPTCHA, Blocked, Rate limited, IPs and Devices (Monitor only when
+  above 0), over the whole selected period.
+- **Chart:** stacked by result, open by default and collapsible, with a y axis, grid, time labels in the panel's time zone and a tooltip
+  (pointer or keyboard). It covers the selected period (5 s per bar for 5 minutes, 60 s for an hour) and says so when the loaded rows do
+  not reach that far back.
+- **Top right now** is a card of short lists above the table: open on a desktop, closed on a phone or tablet. Open or closed is
+  remembered per browser. New rows no longer move what you are reading.
+- **Other tables:** headers no longer wrap or misalign (readiness, IP lists, Actions columns), and on Rules the priority stays visible
+  beside a long rule name.
+- **Classic CAPTCHA page fix:** with `strings.dir` = `rtl` the hidden field label made the page about 10,000 px wide, and it showed blank
+  on Android Chrome.
+
 ## 2026.12.29
 
 **A strong CAPTCHA mode.** New setting `captcha.mode`: `classic` (default, exactly the behaviour of 2026.12.28) or `strong`. Updating changes nothing

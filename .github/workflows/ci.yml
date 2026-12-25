@@ -249,6 +249,11 @@ jobs:
         run: |
           export NODE_PATH="$RUNNER_TEMP/pw/node_modules"
           bash scripts/panel-layout-test.sh
+      - name: every panel table (headers fit their columns, header and cells aligned, 1024 to 1920 px and phones) and the guard's pages on a phone
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/pw/node_modules"
+          bash scripts/panel-tables-test.sh
+          bash scripts/guard-phone-test.sh
       - name: Request log search in a real browser (index across all days, AJAX, Load more, cancel, Details from the JSONL row, fallback, login and role checks)
         run: |
           export NODE_PATH="$RUNNER_TEMP/pw/node_modules"

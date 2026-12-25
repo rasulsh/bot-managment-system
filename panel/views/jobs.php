@@ -322,7 +322,7 @@ if (isset($php_env) && is_array($php_env)) { $tiles[] = array('#web-php', gp_t('
 	<?= gp_msg('jobs-detail') ?>
 	<?php if ($runs): ?>
 	<h3 class="g-h3"><?= gp_e(gp_t('job_recent_runs')) ?></h3>
-	<div class="g-tw"><table class="g-t">
+	<div class="g-tw"><table class="g-t" data-job-runs>
 		<thead><tr><th><?= gp_th_time('job_c_when', true) ?></th><th><?= gp_e(gp_t('job_c_state')) ?></th><th>exit</th><th><?= gp_e(gp_t('job_c_duration')) ?></th><th><?= gp_e(gp_t('job_c_error')) ?></th></tr></thead>
 		<tbody><?php foreach ($runs as $r): ?>
 		<tr><td class="gp-mono"><?= gp_e(gmdate('m-d H:i:s', (int)($r['end'] ?? 0))) ?></td><td><?= gp_e((string)($r['status'] ?? '')) ?></td><td class="gp-mono"><?= gp_e((string)($r['exit'] ?? '')) ?></td>

@@ -5949,6 +5949,10 @@ list($lv_r, , $lv_c) = gp_live_initial(5, 300, $lv_now);
 t_ok('initial: the last N minutes only (rows 50..99 here), oldest first, the cursor before the half line', count($lv_r) === 50 && $lv_r[0]['rid'] === sprintf('%012x', 50) && $lv_r[49]['rid'] === sprintf('%012x', 99) && $lv_c === '20010101.' . strlen($lv_txt));
 list($lv_r) = gp_live_initial(60, 30, $lv_now);
 t_ok('initial: the row cap keeps the NEWEST rows', count($lv_r) === 30 && $lv_r[29]['rid'] === sprintf('%012x', 99));
+list($lv_r, , , , $lv_old) = gp_live_initial(60, 30, $lv_now);
+list($lv_all) = gp_live_initial(60, 100000, $lv_now);
+t_ok('initial: the rows the limit leaves out are returned too (oldest first), so the numbers and the chart can count the whole period',
+	count($lv_old) === count($lv_all) - count($lv_r) && count($lv_old) > 0 && array_merge($lv_old, $lv_r) == $lv_all);
 @unlink($lv_f('20010101'));
 file_put_contents($lv_f('20010101'), $lv_row(1, array('ts' => $lv_now - 100)) . $lv_row(2, array('ts' => $lv_now - 50)));
 file_put_contents($lv_f('20010102'), $lv_row(3, array('ts' => $lv_now - 10)));
@@ -8079,11 +8083,14 @@ t_ok('Live: two different names, two places: "Clear filters" in the filter panel
 	&& strpos(substr($p7lv, $p7at('live-ctl-panel')), 'data-fbar-reset>Clear filters</a>') !== false && preg_match('/id="live-clear"[^>]*>Clear screen</', $p7lv) === 1);
 t_ok('Live: the filter panel has no phone drawer of its own (no "Filters" drawer button, so the script leaves it a plain panel), and the saved filters sit in it',
 	strpos($p7lv, 'data-fbar-open') === false && $p7at('sf-live') > $p7at('live-ctl-panel'));
-$p7tbl = strpos($p7lv, 'class="g-card gp-live-table"');
-t_ok('Live: Top right now is a collapsed panel (details, closed) above the table, not a side column; the table head has Route / query after Request',
-	preg_match('/<details class="g-card gp-live-top" id="live-top"[^>]*>/', $p7lv, $p7m) === 1 && strpos($p7m[0], ' open') === false
-	&& $p7tbl !== false && $p7at('live-top') < $p7tbl && $p7at('live-toplists') > $p7at('live-top')
-	&& strpos($p7lv, '>' . gp_t('logs_rq') . '</span>') > strpos($p7lv, '>' . gp_t('logs_request') . '</span>'));
+$p7tbl = strpos($p7lv, 'class="g-card gp-live-table');
+t_ok('Live: the numbers, the chart (open) and "Top right now" (a card of short lists) are above the table, and the table head has Route / query after Request, with the time zone once above it',
+	preg_match('/<details class="g-card gp-live-chartbox" id="live-chartbox" open>/', $p7lv) === 1 && preg_match('/<details class="g-card gp-live-top" id="live-top"[^>]* open>/', $p7lv) === 1
+	&& $p7tbl !== false && $p7at('live-stats') < $p7at('live-chartbox') && $p7at('live-chartbox') < $p7at('live-top') && $p7at('live-top') < $p7tbl && $p7at('live-toplists') > $p7at('live-top')
+	&& strpos($p7lv, '>' . gp_t('logs_rq') . '</th>') > strpos($p7lv, '>' . gp_t('logs_request') . '</th>')
+	&& strpos($p7lv, '>' . gp_t('logs_time') . '</th>') !== false && substr_count($p7lv, sprintf(gp_t('live_times_in'), gp_tz_label())) === 1 && substr_count($p7lv, 'gp-th-tz') === 0);
+t_ok('Live: nine columns (data-col), no HTTP column while response logging is off', substr_count($p7lv, '<th scope="col" data-col=') === 9
+	&& (strpos($p7lv, 'gp-live-table gp-live-nohttp') !== false) === empty(gp_effective_config()['capture_outcomes']));
 $p7ls = (string)file_get_contents(__DIR__ . '/../panel/views/live.php');
 t_ok('Live script: the panel is closed by default and remembered per browser (gp_live_ctl in localStorage, wrapped in try/catch); Clear screen keeps the cursor; Esc and a click outside close the menu',
 	strpos($p7ls, "localStorage.setItem('gp_live_ctl', open ? 'open' : 'closed')") !== false && strpos($p7ls, "setCtl(ctlSaved === 'open', false);") !== false

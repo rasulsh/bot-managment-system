@@ -1,7 +1,8 @@
 <?php
 // Test tooling for scripts/strong-browser-test.js (the strong CAPTCHA mode in a real browser).
 //
-//   php scripts/strong-browser-setup.php write WORK REDIS_PORT [POW_BITS]   write the test config and rules into WORK
+//   php scripts/strong-browser-setup.php write WORK REDIS_PORT [POW_BITS] [MODE] [DIR]   write the test config and rules into WORK
+//                                                  (MODE strong or classic; DIR rtl or ltr sets the pages' direction)
 //   php scripts/strong-browser-setup.php solve NONCE                         the right taps of a shape puzzle
 //
 // The test knows the secret, so it can "read" a puzzle the way no visitor's browser can: from the nonce id.
@@ -42,11 +43,12 @@ if (($argv[1] ?? '') === 'write' && !empty($argv[2])) {
 		'enforce' => array('block' => true, 'challenge' => true, 'ratelimit' => false),
 		'cdn_ranges' => array('127.0.0.1/32'),
 		'challenge' => array('pow_bits' => 8, 'bind_ip' => true),
-		'captcha' => array('mode' => 'strong', 'pow_bits' => (int)($argv[4] ?? 8), 'ip_budget' => 10000, 'group_solves' => 0),
+		'captcha' => array('mode' => ($argv[5] ?? '') === 'classic' ? 'classic' : 'strong', 'pow_bits' => (int)($argv[4] ?? 8), 'ip_budget' => 10000, 'group_solves' => 0),
 	);
+	if (in_array($argv[6] ?? '', array('rtl', 'ltr'), true)) { $c['strings'] = array('dir' => $argv[6], 'sc_dir' => $argv[6]); }
 	file_put_contents($WORK . '/config.php', "<?php\nif (!defined('GV_BOOT')) { http_response_code(404); exit; }\nreturn " . var_export($c, true) . ";\n");
 	write_rules();
 	exit(0);
 }
-fwrite(STDERR, "Usage: php scripts/strong-browser-setup.php write WORK REDIS_PORT [POW_BITS] | solve NONCE\n");
+fwrite(STDERR, "Usage: php scripts/strong-browser-setup.php write WORK REDIS_PORT [POW_BITS] [MODE] [DIR] | solve NONCE\n");
 exit(2);

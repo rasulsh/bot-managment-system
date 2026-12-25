@@ -596,6 +596,7 @@ svg.g-i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColo
 .g-rname a { flex: 0 1 auto; min-width: 8ch; max-width: 100%; }
 .g-rname .g-bd { flex: none; }
 .g-rmeta { flex: 1 1 0; min-width: min(11ch, 100%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--ui-t3); }
+.g-rprio { flex: none; white-space: nowrap; font-size: 11.5px; color: var(--ui-t3); }   /* never cut, however long the name is */
 .g-rwhen { display: block; font-size: 12.5px; color: var(--ui-t3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .g-rwhen * { display: inline; white-space: nowrap; }
 .g-rtable tr.g-r-off .g-rname a, .g-rtable tr.g-r-off td.g-num { color: var(--ui-t3); }
@@ -899,7 +900,7 @@ html.g-dw-open { overflow: hidden; }
 .g-t td.g-main-cell > a, .g-t td.g-main-cell > b, .g-t td.g-main-cell > strong { font-weight: 500; color: var(--ui-t1); overflow-wrap: anywhere; }
 .g-t td.g-main-cell > a:hover { color: var(--ui-brand-t); }
 .g-sub { display: block; font-size: 12.5px; color: var(--ui-t3); overflow-wrap: anywhere; font-weight: 400; }
-.g-t td.g-act { text-align: right; }
+.g-t td.g-act, .g-t th.g-act { text-align: right; }   /* a header has the alignment of its values */
 .g-t td.g-act > form { display: inline; margin: 0; }
 .g-t td.g-act > * + * { margin-left: 6px; }
 .g-t tbody tr.g-r-off td { color: var(--ui-t3); }
@@ -1112,95 +1113,128 @@ html.g-dw-open { overflow: hidden; }
 .g-new .gp-live-menu-panel .gp-input { width: 100%; }
 .g-new .gp-live-menu-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .g-new .gp-live-act-i { display: inline-flex; align-items: center; gap: 4px; }
-/* The numbers are one line above the table (rows visible without scrolling: BRIEF section 7); the chart opens under them. */
 /* Tight spacing above the table: every line here is a request row less on the first screen. */
 .g-new .g-lv.g-stack > * + * { margin-top: 8px; }
 .g-new .gp-live-ctl .g-tools { padding-top: 8px; padding-bottom: 8px; }
 .g-new .gp-live-ctl .g-chips:has(> ul[hidden]) { display: none; }
-.g-new .gp-live-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 6px 22px; }
-.g-new .gp-live-stats { display: flex; flex: 1 1 260px; flex-wrap: wrap; gap: 2px 16px; min-width: 0; }
-.g-new .gp-live-stat { display: flex; flex-direction: row-reverse; align-items: baseline; gap: 5px; min-width: 0; }
-.g-new .gp-live-stat-v { font-size: 14px; line-height: 20px; font-weight: 600; color: var(--ui-t1); }
-.g-new .gp-live-strip > .gp-live-quiet { display: none; }
-.g-new .gp-live-chartbox > summary { cursor: pointer; font-size: 12.5px; }
-.g-new .gp-live-chartbox[open] { flex-basis: 100%; }
-.g-new .gp-live-stat-k { font-size: 12px; line-height: 16px; color: var(--ui-t3); }
-.g-new .gp-live-chart { min-width: 0; }
-.g-new .gp-live-svg { display: block; max-width: 100%; height: auto; }
-.g-new .gp-live-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; font-size: 12px; color: var(--ui-t3); }
-.g-new .gp-live-legend-i { display: inline-flex; align-items: center; gap: 5px; }
-.g-new .gp-live-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex: none; }
-.gp-lc-allowed, .gp-lb-allowed { --lc: #12b76a; }
-.gp-lc-challenged, .gp-lb-challenged { --lc: #f79009; }
-.gp-lc-captcha, .gp-lb-captcha { --lc: #465fff; }
-.gp-lc-blocked, .gp-lb-blocked { --lc: #f04438; }
-.gp-lc-ratelimited, .gp-lb-ratelimited { --lc: #9e77ed; }
-.gp-lc-monitor, .gp-lb-monitor { --lc: #98a2b3; }
-.g-new .gp-live-dot { background: var(--lc, transparent); }
+/* The numbers of the selected period, as tiles. */
+.g-new .gp-live-periodline { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 8px 0 0; min-height: 18px; font-size: 12.5px; line-height: 18px; color: var(--ui-t3); }
+.g-new .gp-live-periodline + .gp-live-stats { margin-top: 4px; }
+.g-new #live-cover { color: var(--ui-warn); }
+.g-new .gp-live-stats { display: flex; flex-wrap: wrap; gap: 6px; }
+.g-new .gp-live-stats > .gp-live-stat { flex: 1 1 0; min-width: max-content; }
+@media (max-width: 1279.98px) { .g-new .gp-live-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); } .g-new .gp-live-stats > .gp-live-stat { min-width: 0; } }
+.g-new .gp-live-stat { min-width: 0; padding: 5px 9px; border: 1px solid var(--ui-line); border-radius: 12px; background: var(--ui-card); }
+.g-new .gp-live-stat-k { display: flex; align-items: center; gap: 4px; font-size: 11.5px; line-height: 16px; color: var(--ui-t3); white-space: nowrap; }
+.g-new .gp-live-stat-v { font-size: 18px; line-height: 24px; font-weight: 600; color: var(--ui-t1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.g-new .gp-live-sw { flex: none; }
+/* One colour per result, the same as on the Overview, and one texture per result (views/live.php) so colour is not the only sign. */
+.g-new .gp-live-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+.gp-lc-allowed, .gp-lf-allowed, .gp-live-r-allowed { --lc: rgb(var(--gp-chart-ok)); }
+.gp-lc-challenged, .gp-lf-challenged, .gp-live-r-challenged { --lc: rgb(var(--gp-chart-warn)); }
+.gp-lc-captcha, .gp-lf-captcha, .gp-live-r-captcha { --lc: rgb(var(--gp-chart-info)); }
+.gp-lc-blocked, .gp-lf-blocked, .gp-live-r-blocked { --lc: rgb(var(--gp-chart-bad)); }
+.gp-lc-ratelimited, .gp-lf-ratelimited, .gp-live-r-ratelimited { --lc: rgb(var(--gp-chart-accent)); }
+.gp-lc-monitor, .gp-lf-monitor, .gp-live-r-monitor { --lc: rgb(var(--gp-chart-neutral)); }
+.g-new .gp-lf-allowed, .g-new .gp-lf-challenged, .g-new .gp-lf-captcha, .g-new .gp-lf-blocked, .g-new .gp-lf-ratelimited, .g-new .gp-lf-monitor { fill: var(--lc); }
+.g-new .gp-lf-ink { fill: #fff; fill-opacity: 0.55; }
+[data-mode="dark"] .g-new .gp-lf-ink { fill: #0c111d; fill-opacity: 0.5; }
+.g-new .gp-live-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--lc, transparent); }
 .g-new .gp-lc-crawler { border: 1px solid var(--ui-t1); }
-.g-new .gp-live-svg rect { fill: var(--lc); }
-.g-new .gp-lb-axis { stroke: var(--ui-line); stroke-width: 1; }
-.g-new .gp-lb-txt { fill: var(--ui-t3); font-size: 10px; }
-.g-new .gp-live-table { min-width: 0; overflow-x: auto; }
-.g-new .gp-live-table > .gp-live-head, .g-new .gp-live-table > .gp-live-rows { min-width: 960px; }
-.g-new .gp-live-row { display: grid; grid-template-columns: 82px 150px minmax(0, 1.2fr) minmax(0, 0.8fr) 154px 76px minmax(0, 1.5fr) 44px 50px; align-items: center; min-height: 41px; border-bottom: 1px solid var(--ui-line2); border-left: 3px solid transparent; font-size: 13px; color: var(--ui-t1); }
-.g-new .gp-live-rows > .gp-live-row:last-child { border-bottom: 0; }
-.g-new .gp-live-row > * { min-width: 0; padding: 3px 8px; overflow-wrap: anywhere; }
-.g-new .gp-live-head { background: var(--ui-bg); font-size: 12.5px; font-weight: 500; color: var(--ui-t3); min-height: 34px; }
-.g-new .gp-live-row > .gp-live-score, .g-new .gp-live-row > .gp-live-st { text-align: right; }
-.g-new .gp-live-row > .gp-live-open { align-self: stretch; text-align: left; border: 0; background: none; font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; cursor: pointer; }
-.g-new .gp-live-row > .gp-live-open:hover { color: var(--ui-brand-t); }
-.g-new .gp-live-quiet { margin: 0; color: var(--ui-t3); font-size: 13px; }
-.g-new .gp-live-row:not(.gp-live-head) { cursor: pointer; }
-.g-new .gp-live-row:not(.gp-live-head):hover { background: var(--ui-hover); }
-.g-new .gp-live-r-allowed:not(.gp-live-head) { border-left-color: #12b76a; }
-.g-new .gp-live-r-challenged { border-left-color: #f79009; }
-.g-new .gp-live-r-captcha { border-left-color: #465fff; }
-.g-new .gp-live-r-blocked { border-left-color: #f04438; }
-.g-new .gp-live-r-ratelimited { border-left-color: #9e77ed; }
-.g-new .gp-live-r-monitor { border-left: 3px dashed #98a2b3; }
-.g-new .gp-live-act, .g-new .gp-live-rs { display: flex; flex-wrap: wrap; gap: 4px; }
-/* One line per row (the full values are in the row's panel). */
-.g-new .gp-live-rows .gp-live-row > :is(.gp-live-act, .gp-live-req, .gp-live-ip, .gp-live-rs) { flex-wrap: nowrap; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.g-new .gp-live-rows .gp-live-path { overflow-wrap: normal; }
-.g-new .gp-live-time, .g-new .gp-live-dev, .g-new .gp-live-rq { font-size: 12px; color: var(--ui-t3); white-space: nowrap; }
+/* The chart and "Top right now": two cards, open unless closed in this browser. */
+.g-new :is(.gp-live-chartbox, .gp-live-top) > summary { list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: center; padding: 8px 22px; }
+.g-new :is(.gp-live-chartbox, .gp-live-top) > summary::-webkit-details-marker { display: none; }
+.g-new :is(.gp-live-chartbox, .gp-live-top) > summary::after { content: ''; width: 7px; height: 7px; border: solid var(--ui-t3); border-width: 0 2px 2px 0; transform: rotate(-45deg); margin-left: auto; flex: none; }
+.g-new :is(.gp-live-chartbox, .gp-live-top)[open] > summary::after { transform: rotate(45deg); }
+.g-new :is(.gp-live-chartbox, .gp-live-top) > summary .gp-card-title { font-size: 15px; font-weight: 600; color: var(--ui-t1); }
+.g-new :is(.gp-live-chartbox, .gp-live-top) > summary .gp-help { margin: 0; display: inline; }
+.g-new .gp-live-chart { position: relative; min-width: 0; margin: 0 22px; padding-bottom: 10px; border-radius: 8px; }
+.g-new .gp-live-chart:focus-visible { outline: 2px solid var(--color-brand-500); outline-offset: 2px; }
+.g-new .gp-live-plot { position: relative; min-height: 202px; touch-action: pan-y; }
+.g-new .gp-live-svg { display: block; max-width: 100%; }
+.g-new .gp-lb-grid { stroke: var(--ui-line); stroke-width: 1; stroke-dasharray: 3 3; }
+.g-new .gp-lb-axis { stroke: var(--ui-ghost); stroke-width: 1; }
+.g-new .gp-lb-txt { fill: var(--ui-t3); font-size: 11px; }
+.g-new .gp-lb-mark { fill: var(--ui-t3); fill-opacity: 0.12; }
+.g-new .gp-live-quiet { margin: 0; color: var(--ui-t3); font-size: 13px; text-align: center; }
+.g-new .gp-live-plot > .gp-live-quiet { position: absolute; inset: 84px 0 auto; }
+.g-new .gp-live-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; font-size: 12px; color: var(--ui-t3); }
+.g-new .gp-live-legend-i { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.g-new .gp-live-legend-i b { color: var(--ui-t1); }
+.g-new .gp-live-tip { position: absolute; top: 20px; z-index: 6; min-width: 170px; padding: 8px 10px; border: 1px solid var(--ui-line); border-radius: 10px; background: var(--ui-card); box-shadow: var(--ui-sh-l); font-size: 12px; line-height: 18px; color: var(--ui-t2); pointer-events: none; }
+.g-new .gp-live-tip-h { font-weight: 600; color: var(--ui-t1); margin-bottom: 2px; }
+.g-new .gp-live-tip-r { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.g-new .gp-live-tip-r b { color: var(--ui-t1); }
+.g-new .gp-live-tip-t { grid-template-columns: minmax(0, 1fr) auto; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--ui-line2); }
+.g-new .gp-live-toplists { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px 16px; padding: 0 22px 10px; }
+@media (max-width: 1279.98px) { .g-new .gp-live-toplists { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.g-new .gp-live-top-sec { min-width: 0; min-height: 130px; }
+.g-new .gp-live-top-sec > .gp-label { margin: 0 0 2px; padding: 0 6px; font-size: 12px; color: var(--ui-t3); }
+.g-new .gp-live-top-sec > .gp-help { padding: 0 6px; }
+.g-new .gp-live-top-i { display: flex; width: 100%; min-height: 22px; align-items: center; justify-content: space-between; gap: 8px; border: 0; border-radius: 6px; background: none; padding: 0 6px; font: inherit; font-size: 12.5px; color: var(--ui-t1); cursor: pointer; text-align: left; }
+.g-new .gp-live-top-i:hover { background: var(--ui-hover); }
+.g-new .gp-live-top-v { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-new .gp-live-top-n { flex: none; font-weight: 600; color: var(--ui-t3); }
+/* The requests: a table in the style of Traffic > Requests. The header cells set the columns (fixed layout), so header and rows share
+   them; Request and Route / query take what is left. Columns are dropped by the width the table has, not by the window's. */
+.g-new .gp-live-table { min-width: 0; container: gp-live / inline-size; }
+.g-new .gp-live-tz { margin: 0; padding: 8px 22px; font-size: 12.5px; color: var(--ui-t3); }
+.g-new .gp-live-grid { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 13px; color: var(--ui-t1); }
+.g-new .gp-live-grid th { position: sticky; top: 72px; z-index: 5; padding: 9px 8px; border-block: 1px solid var(--ui-line2); background: var(--ui-bg); font-size: 12.5px; font-weight: 500; color: var(--ui-t3); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.g-new .gp-live-grid td { height: 41px; padding: 0 8px; border-bottom: 1px solid var(--ui-line2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+.g-new .gp-live-grid :is(th, td):first-child { padding-left: 19px; border-left: 3px solid transparent; }
+.g-new .gp-live-grid :is(th, td):is(:last-child, [data-col="st"], .gp-live-st) { padding-right: 16px; }
+.g-new .gp-live-grid td:first-child { border-left: 3px solid var(--lc, transparent); }
+.g-new .gp-live-grid .gp-live-r-monitor > td:first-child { border-left-style: dashed; }
+.g-new .gp-live-grid .g-num { text-align: right; }
+.g-new .gp-live-grid tbody tr:last-child td { border-bottom: 0; }
+.g-new .gp-live-grid tbody tr { cursor: pointer; }
+.g-new .gp-live-grid tbody tr:is(:hover, :focus-within) { background: var(--ui-hover); }
+.g-new .gp-live-grid th[data-col="time"] { width: 92px; }
+.g-new .gp-live-grid th[data-col="act"] { width: 132px; }
+.g-new .gp-live-grid th[data-col="ip"] { width: 164px; }
+.g-new .gp-live-grid th[data-col="dev"] { width: 108px; }
+.g-new .gp-live-grid th[data-col="rs"] { width: 200px; }
+.g-new .gp-live-grid th[data-col="score"] { width: 92px; }
+.g-new .gp-live-grid th[data-col="st"] { width: 72px; }
+.g-new .gp-live-nohttp :is(th[data-col="st"], .gp-live-st) { display: none; }
+.g-new .gp-live-nohttp .gp-live-grid :is(th[data-col="score"], .gp-live-score) { padding-right: 16px; }
+.g-new .gp-live-grid .gp-live-open { display: block; width: 100%; min-height: 40px; padding: 0; border: 0; background: none; font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; text-align: left; color: var(--ui-t3); white-space: nowrap; cursor: pointer; }
+.g-new .gp-live-grid .gp-live-open:hover { color: var(--ui-brand-t); text-decoration: underline; }
+.g-new .gp-live-grid .gp-live-open:focus-visible { outline: 2px solid var(--color-brand-500); outline-offset: -2px; border-radius: 6px; }
+.g-new .gp-live-dev { font-size: 12px; color: var(--ui-t3); }
+.g-new .gp-live-grid .gp-live-st .gp-badge { padding-left: 6px; padding-right: 6px; }
+.g-new .gp-live-rq { font-size: 12.5px; color: var(--ui-t3); white-space: nowrap; }
 .g-new .gp-rq { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none; border: 0; padding: 0; font: inherit; color: var(--ui-t1); text-align: left; cursor: pointer; }
-.g-new .gp-live-rq.gp-rq { padding: 5px 8px; font-size: 12.5px; }
+.g-new .gp-live-rq.gp-rq { padding: 6px 0; font-size: 12.5px; }
+.g-new .gp-live-rqc:has(> [aria-expanded="true"]) { white-space: normal; }
 .g-new .gp-rq[aria-expanded="true"] { white-space: normal; overflow-wrap: anywhere; }
 .g-new .gp-rq-rest { color: var(--ui-t3); }
 .g-new .gp-log-method { font-weight: 500; color: var(--ui-t3); font-size: 11.5px; }
-.g-new .gp-live-path { overflow-wrap: anywhere; }
+.g-new .gp-live-ip { font-size: 12.5px; }
+.g-new .gp-live-ip .gp-cc { background: none; padding: 0; font-size: 11.5px; color: var(--ui-t3); }
 .g-new .gp-cc { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; vertical-align: middle; }
 .gp-badge.gp-live-b-allowed { background: var(--ui-ok-s); color: var(--ui-ok); }
-.gp-badge.gp-live-b-challenged, .gp-badge.gp-live-b-ratelimited { background: var(--ui-warn-s); color: var(--ui-warn); }
-.gp-badge.gp-live-b-captcha { background: var(--ui-brand-s); color: var(--ui-brand-t); }
+.gp-badge.gp-live-b-challenged { background: var(--ui-warn-s); color: var(--ui-warn); }
+.gp-badge.gp-live-b-captcha { background: #ecfdff; color: #0e7090; }
+[data-mode="dark"] .gp-badge.gp-live-b-captcha { background: rgba(6, 182, 212, 0.16); color: #67e3f9; }
 .gp-badge.gp-live-b-blocked { background: var(--ui-bad-s); color: var(--ui-bad); }
+.gp-badge.gp-live-b-ratelimited { background: var(--ui-pur-s); color: var(--ui-pur); }
 .gp-badge.gp-live-b-monitor { background: var(--ui-soft); color: var(--ui-t3); }
-.g-new .gp-live-act .gp-badge, .g-new .gp-live-rs .gp-badge { white-space: normal; border-radius: 8px; }
+.g-new .gp-live-act .gp-badge, .g-new .gp-live-rs .gp-badge { border-radius: 8px; }
+.g-new .gp-live-act .gp-live-wb { margin-left: 4px; }
 .g-new .gp-live-act .gp-reason-code { color: var(--ui-t3); }
 .g-new .gp-reason { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; text-align: left; }
 .g-new .gp-reason-code { font-family: var(--font-mono, monospace); font-size: 10.5px; font-weight: 400; overflow-wrap: anywhere; }
 .g-new .gp-reason-mon { border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; font-size: 10px; text-transform: uppercase; }
 .g-new .gp-reason-link { text-decoration: underline; }
 .g-new .gp-reason-gone { text-decoration: line-through; }
-.g-new .gp-live-watched { box-shadow: inset 0 0 0 2px var(--color-brand-500); }
+.g-new .gp-live-watched > td { box-shadow: inset 0 2px 0 var(--color-brand-500), inset 0 -2px 0 var(--color-brand-500); }
 .g-new .gp-live-new { animation: g-flash 1.6s ease-out; }
 @keyframes g-flash { from { background: var(--ui-brand-s); } to { background: transparent; } }
 @media (prefers-reduced-motion: reduce) { .g-new .gp-live-new { animation: none; } }
 .g-new .gp-live-empty { padding: 28px 22px; margin: 0; text-align: center; color: var(--ui-t3); }
 .g-new .gp-live-table > .g-note { margin: 12px 22px; }
-.g-new .gp-live-top > summary { cursor: pointer; padding: 6px 22px; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
-.g-new .gp-live-top > summary .gp-card-title { font-size: 16px; font-weight: 600; color: var(--ui-t1); }
-.g-new .gp-live-top > summary .gp-help { margin: 0; display: inline; }
-.g-new .gp-live-top > summary { list-style: none; align-items: center; }
-.g-new .gp-live-top > summary::-webkit-details-marker { display: none; }
-.g-new .gp-live-top > summary::after { content: ''; width: 7px; height: 7px; border: solid var(--ui-t3); border-width: 0 2px 2px 0; transform: rotate(-45deg); margin-left: auto; flex: none; }
-.g-new .gp-live-top[open] > summary::after { transform: rotate(45deg); }
-.g-new .gp-live-toplists { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 8px 24px; padding: 0 22px 16px; }
-.g-new .gp-live-top-i { display: flex; width: 100%; min-height: 34px; align-items: center; justify-content: space-between; gap: 8px; border: 0; border-radius: 8px; background: none; padding: 0 8px; font: inherit; font-size: 12.5px; color: var(--ui-t1); cursor: pointer; text-align: left; }
-.g-new .gp-live-top-i:hover { background: var(--ui-hover); }
-.g-new .gp-live-top-v { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.g-new .gp-live-top-n { flex: none; font-weight: 600; color: var(--ui-t3); }
 .g-new #live-drawer { position: fixed; inset: 0 0 0 auto; width: 480px; max-width: 100vw; z-index: 1060; overflow: auto; background: var(--ui-card); border-left: 1px solid var(--ui-line); box-shadow: var(--ui-sh-l); padding: 0 22px 24px; }
 .g-new #live-drawer .gp-drawer-head { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 0 12px; margin-bottom: 14px; background: var(--ui-card); border-bottom: 1px solid var(--ui-line); }
 .g-new #live-drawer h2 { font-size: 18px; font-weight: 600; }
@@ -1214,49 +1248,87 @@ html.g-dw-open { overflow: hidden; }
 .g-new #live-drawer .gp-prop-name { font-size: 12.5px; margin: 0; }
 .g-new #live-drawer .gp-prop-val { margin: 0; font-size: 12.5px; white-space: pre-wrap; }
 .g-new #live-drawer .gp-prop-key { font-size: 10.5px; color: var(--ui-ghost); }
-.g-new .gp-live-row .gp-live-act .gp-reason-code, .g-new .gp-live-row .gp-live-rs .gp-reason-code { display: none; }
-.g-new .gp-live-row .gp-reason-rest { display: none; }
-.g-new .gp-live-rs { flex-wrap: nowrap; align-items: center; min-width: 0; }
-.g-new .gp-live-row .gp-live-rs .gp-reason { flex-wrap: nowrap; min-width: 0; white-space: nowrap; overflow: hidden; }
-.g-new .gp-live-row .gp-reason-link { overflow: hidden; text-overflow: ellipsis; }
+/* One line per row (the full values are in the row's panel). */
+.g-new .gp-live-grid .gp-live-act .gp-reason-code, .g-new .gp-live-grid .gp-live-rs .gp-reason-code { display: none; }
+.g-new .gp-live-grid .gp-reason-rest { display: none; }
+.g-new .gp-live-rsw { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; min-width: 0; }
+.g-new .gp-live-grid .gp-live-rs .gp-reason { flex-wrap: nowrap; max-width: 100%; min-width: 0; white-space: nowrap; overflow: hidden; }
+.g-new .gp-live-grid .gp-live-rs :is(.gp-reason-name, .gp-reason-link) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .g-new .gp-live-more { flex: none; font-size: 11.5px; color: var(--ui-t3); }
-.g-new .gp-live-ip { white-space: nowrap; font-size: 12.5px; }
-.g-new .gp-live-ip .gp-cc { background: none; padding: 0; font-size: 11.5px; color: var(--ui-t3); }
-.g-new .gp-live-main { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
+@container gp-live (max-width: 1239.98px) {
+  .g-new .gp-live-grid :is(th, td):first-child { padding-left: 9px; }
+  .g-new .gp-live-grid :is(th, td):is(:last-child, [data-col="st"], .gp-live-st) { padding-right: 10px; }
+  .g-new .gp-live-grid th[data-col="time"] { width: 76px; }
+  .g-new .gp-live-grid th[data-col="act"] { width: 116px; }
+  .g-new .gp-live-grid th[data-col="ip"] { width: 150px; }
+  .g-new .gp-live-grid th[data-col="dev"] { width: 100px; }
+  .g-new .gp-live-grid .gp-live-dev { font-size: 11.5px; }
+  .g-new .gp-live-grid th[data-col="rs"] { width: 164px; }
+  .g-new .gp-live-grid th[data-col="score"] { width: 86px; }
+  .g-new .gp-live-grid th[data-col="st"] { width: 66px; }
+  .g-new .gp-live-grid .gp-live-wb { display: none; }
+  /* No room for the words: a test-mode rule's reason has a dashed outline (its title says so). */
+  .g-new .gp-live-grid .gp-reason-mon { display: none; }
+  .g-new .gp-live-grid .gp-reason:has(> .gp-reason-mon) { border: 1px dashed currentColor; }
+  .g-new .gp-live-tz { padding-left: 12px; }
+}
+@container gp-live (max-width: 1099.98px) {
+  .g-new .gp-live-grid :is(th[data-col="dev"], .gp-live-dev) { display: none; }
+  .g-new .gp-live-grid th[data-col="rs"] { width: 144px; }
+  .g-new .gp-live-grid th[data-col="ip"] { width: 146px; }
+}
+@container gp-live (max-width: 879.98px) {
+  .g-new .gp-live-grid :is(th[data-col="score"], th[data-col="st"], .gp-live-score, .gp-live-st) { display: none; }
+  .g-new .gp-live-grid th[data-col="time"] { width: 72px; }
+  .g-new .gp-live-grid th[data-col="act"] { width: 110px; }
+  .g-new .gp-live-grid th[data-col="ip"] { width: 130px; }
+  .g-new .gp-live-grid th[data-col="rs"] { width: 112px; }
+  .g-new .gp-live-grid .gp-live-ip .gp-flag ~ .gp-cc-code { display: none; }
+}
+/* A phone: every request is a small block of three lines. */
+@container gp-live (max-width: 599.98px) {
+  .g-new .gp-live-grid, .g-new .gp-live-grid tbody { display: block; }
+  .g-new .gp-live-grid thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .g-new .gp-live-grid tbody tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "time act st" "req req rq" "ip ip rs"; gap: 0 4px; padding: 3px 6px; border-bottom: 1px solid var(--ui-line2); border-left: 3px solid var(--lc, transparent); }
+  .g-new .gp-live-grid tbody tr.gp-live-r-monitor { border-left-style: dashed; }
+  .g-new .gp-live-grid tbody tr:last-child { border-bottom: 0; }
+  .g-new .gp-live-grid tbody td, .g-new .gp-live-grid tbody td:first-child { display: block; height: auto; min-width: 0; padding: 2px 6px; border: 0; align-self: center; }
+  .g-new .gp-live-grid .gp-live-tcell { grid-area: time; }
+  .g-new .gp-live-grid .gp-live-act { grid-area: act; }
+  .g-new .gp-live-grid .gp-live-req { grid-area: req; }
+  .g-new .gp-live-grid .gp-live-rqc { grid-area: rq; max-width: 140px; text-align: right; }
+  .g-new .gp-live-grid .gp-live-ip { grid-area: ip; }
+  .g-new .gp-live-grid .gp-live-rs { grid-area: rs; max-width: 170px; }
+  .g-new .gp-live-grid .gp-live-st { grid-area: st; display: block; }
+  .g-new .gp-live-nohttp .gp-live-grid .gp-live-st { display: none; }
+  .g-new .gp-live-grid .gp-live-rqc:has(> .gp-log-none), .g-new .gp-live-grid :is(.gp-live-dev, .gp-live-score) { display: none; }
+  .g-new .gp-live-watched { box-shadow: inset 0 0 0 2px var(--color-brand-500); }
+  .g-new .gp-live-watched > td { box-shadow: none; }
+  /* 40 px to press without making the block taller. */
+  .g-new .gp-live-grid .gp-live-open, .g-new .gp-live-grid .gp-live-rq { margin-block: -8px; }
+  .g-new .gp-live-tz { padding-left: 14px; }
+}
 @media (max-width: 700px) {
   .g-new .gp-live-slim-end { margin-left: 0; width: 100%; }
-  .g-new .gp-live-watchbar, .g-new .gp-live-ctl-panel, .g-new .gp-live-strip, .g-new .gp-live-top > summary, .g-new .gp-live-toplists { padding-left: 16px; padding-right: 16px; }
+  .g-new .gp-live-watchbar, .g-new .gp-live-ctl-panel, .g-new :is(.gp-live-chartbox, .gp-live-top) > summary, .g-new .gp-live-toplists { padding-left: 16px; padding-right: 16px; }
+  .g-new .gp-live-chart { margin: 0 12px; }
   .g-new .gp-live-menu { position: static; }
   .g-new .gp-live-ctl { position: relative; }
   .g-new .gp-live-menu-panel { left: 12px; right: 12px; width: auto; top: auto; }
-  .g-new .gp-live-table > .gp-live-head { display: none; }
-  .g-new .gp-live-table > .gp-live-rows { min-width: 0; }
-  .g-new .gp-live-row { min-height: 41px; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "time act st" "req req rq" "ip ip rs"; gap: 0 4px; padding: 1px 4px; }
-  .g-new .gp-live-row > * { padding: 1px 6px; }
   .g-new .gp-live-ctl .g-tools { padding-left: 12px; padding-right: 12px; gap: 6px 8px; }
   .g-new .gp-live-ctl .g-tools > h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .g-new .gp-live-stats { flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; }
-  .g-new .gp-live-stat { flex: none; }
-  .g-new .gp-live-strip { flex-wrap: nowrap; }
-  .g-new .gp-live-chartbox[open] { flex-basis: 100%; }
-  .g-new .gp-live-strip:has(> .gp-live-chartbox[open]) { flex-wrap: wrap; }
-  .g-new .gp-live-row > .gp-live-time { grid-area: time; }
-  .g-new .gp-live-row > .gp-live-act { grid-area: act; }
-  .g-new .gp-live-row > .gp-live-req { grid-area: req; }
-  .g-new .gp-live-row > .gp-live-ip { grid-area: ip; font-size: 12.5px; }
-  .g-new .gp-live-row > .gp-live-rs { grid-area: rs; }
-  .g-new .gp-live-row > .gp-live-st { grid-area: st; }
-  .g-new .gp-live-row > .gp-live-rq { grid-area: rq; max-width: 130px; text-align: right; }
-  .g-new .gp-live-row > .gp-live-rq.gp-log-none, .g-new .gp-live-row > .gp-live-dev, .g-new .gp-live-row > .gp-live-score { display: none; }
+  .g-new .gp-live-grid th { top: 62px; }
+  .g-new .gp-live-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .g-new .gp-live-stat { padding: 3px 8px; }
+  .g-new .gp-live-stat-v { font-size: 16px; line-height: 20px; }
+  .g-new .gp-live-toplists { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .g-new #live-drawer { width: 100%; padding: 0 16px 24px; }
   .g-new #live-drawer .gp-prop { grid-template-columns: minmax(0, 1fr); }
 }
-.g-new .gp-live-head > span { white-space: nowrap; }
-.g-new .gp-live-head > span:first-child { white-space: normal; }
 /* Controls are at least 40 px high (direction 40 to 42): the gp-* form controls always, the small ones where a finger presses them. */
 .g-new :is(.gp-btn, input.gp-input, select.gp-input, .gp-ms-toggle) { min-height: 40px; }
 .g-new .gp-btn-sm { min-height: 34px; }
-@media (max-width: 1023px) { .g-new :is(.gp-btn-sm, .gp-ms-toggle, .gp-live-open, .g-btn) { min-height: 40px; } .g-new .gp-ms-toggle { min-width: 40px; } .g-new .gp-live-row > .gp-live-open { min-height: 40px; } }
+@media (max-width: 1023px) { .g-new :is(.gp-btn-sm, .gp-ms-toggle, .gp-live-open, .g-btn) { min-height: 40px; } .g-new .gp-ms-toggle { min-width: 40px; } }
 .g-new input[type=file]::file-selector-button { font: inherit; font-weight: 500; cursor: pointer; margin-right: 10px; padding: 3px 12px; border: 1px solid var(--ui-line); border-radius: 8px; background: var(--ui-soft); color: var(--ui-t1); }
 .g-new .gp-text-warn { color: var(--ui-warn, #b45309); }
 /* Change history: one line per entry; the row opens the exact record. */
@@ -1586,7 +1658,7 @@ html.g-dw-open { overflow: hidden; }
 .g-new .gp-dtable { width: 100%; }
 .g-new .gp-dtable th { vertical-align: bottom; }
 .g-new .gp-dready th { white-space: nowrap; }
-@media (min-width: 1024px) and (max-width: 1179px) { .g-new .gp-dready th { white-space: normal; } }   /* a small desktop: two-line headers rather than a sideways scroll */
+@media (min-width: 1024px) and (max-width: 1179px) { .g-new .gp-dready :is(th, td) { padding-left: 6px; padding-right: 6px; } }   /* a small desktop: tighter cells, the headers stay on one line */
 .g-new .gp-dready .gp-dgroup { text-align: center; }
 .g-new .gp-dready .gp-dname .gp-badge { display: block; width: max-content; margin-top: 4px; }
 .g-new .gp-dname { min-width: 7rem; overflow-wrap: anywhere; }
@@ -1823,27 +1895,18 @@ html.gp-sidebar-open, html.gp-sidebar-open body { overflow: hidden; }
 
 /* Live below the desktop widths: what can be pressed stays 40 px high (the tight rows above are for the mouse). */
 @media (max-width: 1023px) {
-  .g-new .gp-live-rows .gp-live-row > .gp-live-rq { min-height: 40px; margin-block: -8px; }
-  .g-new .gp-live-chartbox > summary { display: inline-flex; align-items: center; min-height: 40px; min-width: 56px; }
-  .g-new .gp-live-top > summary { min-height: 44px; }
-  .g-new .gp-live-strip { padding-top: 0; padding-bottom: 0; }
+  .g-new .gp-live-grid .gp-live-rq { min-height: 40px; }
+  .g-new :is(.gp-live-chartbox, .gp-live-top) > summary { min-height: 44px; }
+  .g-new .gp-live-top-i { min-height: 40px; }
+  .g-new .gp-live-top-sec { min-height: 220px; }
 }
 .g-new th .g-sort-also { margin-left: 8px; font-weight: 400; text-decoration: underline; text-underline-offset: 2px; }
 @media (max-width: 1023px) { .g-new th .g-sort-also { display: inline-flex; align-items: center; min-height: 40px; } }
 
-/* Live on a desktop: 41 px rows (DIRECTION), and 16 of them on 1440x900, so what is above the table is tight. The numbers and
-   "Top right now" make one card of two lines. */
+/* Live on a desktop: what is above the table is tight, so that rows are on the first screen. */
 @media (min-width: 1024px) {
   .g-new .g-lv.g-stack { margin-top: -14px; }
-  .g-new .g-lv.g-stack > * + * { margin-top: 6px; }
   .g-new .gp-live-ctl .g-tools { padding-top: 3px; padding-bottom: 3px; }
-  .g-new .gp-live-strip { padding-top: 5px; padding-bottom: 5px; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
-  .g-new .g-lv.g-stack > .gp-live-strip + .gp-live-main { margin-top: -1px; }
-  .g-new .gp-live-main { gap: 6px; }
-  .g-new .gp-live-main > .gp-live-top { border-top-left-radius: 0; border-top-right-radius: 0; }
-  .g-new .gp-live-top > summary { padding-top: 3px; padding-bottom: 3px; }
-  .g-new .gp-live-head { min-height: 30px; }
-  .g-new .gp-live-head > span:first-child { white-space: nowrap; padding-left: 4px; padding-right: 0; font-size: 12px; }
 }
 
 /* A long rule or list name wraps inside a request's panel and page instead of scrolling it sideways. */
@@ -1871,11 +1934,6 @@ html.gp-sidebar-open, html.gp-sidebar-open body { overflow: hidden; }
   .g-new [data-users="table"] :is(th, td), .g-new [data-geo="db-table"] :is(th, td) { white-space: normal; padding-left: 8px; padding-right: 8px; }
   .g-new [data-users="table"] td, .g-new [data-geo="db-table"] td { overflow-wrap: break-word; }
 }
-@media (min-width: 701px) and (max-width: 1279.98px) {
-  .g-new .gp-live-table > .gp-live-head, .g-new .gp-live-table > .gp-live-rows { min-width: 0; }
-  .g-new .gp-live-table .gp-live-row { grid-template-columns: 74px 132px minmax(0, 1.2fr) minmax(0, 0.8fr) 138px minmax(0, 1fr); }
-  .g-new .gp-live-table .gp-live-row > :is(.gp-live-dev, .gp-live-score, .gp-live-st), .g-new .gp-live-table .gp-live-head > span:is(:nth-child(6), :nth-child(8), :nth-child(9)) { display: none; }
-}
 /* The groups table (Overview, Traffic > Groups) gives up name width before it scrolls. */
 @media (min-width: 701px) and (max-width: 1400px) { .g-groups td .g-rb { max-width: 165px; } .g-groups td .g-mut { max-width: 140px; } }
 @media (min-width: 701px) and (max-width: 1279.98px) {
@@ -1884,7 +1942,7 @@ html.gp-sidebar-open, html.gp-sidebar-open body { overflow: hidden; }
   .g-groups td .g-rb { max-width: 130px; } .g-groups td .g-mut { display: block; margin-left: 0; max-width: 150px; }
 }
 /* IP lists: the table and its three tabs fit a tablet and a 360 px phone. */
-@media (min-width: 701px) and (max-width: 1279.98px) { .g-new [data-ipl="lists-table"] :is(th, td) { padding-left: 7px; padding-right: 7px; } .g-new [data-ipl="lists-table"] th { white-space: normal; } }
+@media (min-width: 701px) and (max-width: 1279.98px) { .g-new [data-ipl="lists-table"] :is(th, td) { padding-left: 7px; padding-right: 7px; } .g-new [data-ipl="lists-table"] th { white-space: nowrap; } }
 @media (max-width: 380px) { .g-new .g-seg[data-ipl="parts"] > * { padding-left: 8px; padding-right: 8px; } }
 /* Decisions, "Change time" open: the button stays beside the row menu, the form goes under it, and nothing overlaps. */
 .g-new .gp-ovr-acts .g-retime[open] { order: -1; flex: 1 1 0; min-width: 0; }
@@ -1896,8 +1954,6 @@ html.gp-sidebar-open, html.gp-sidebar-open body { overflow: hidden; }
 /* Config file, "keys and ranges": a long list of choices wraps. The full view's readiness table fits a tablet. */
 .g-new [data-cfg="keys"] td { white-space: normal; overflow-wrap: anywhere; height: auto; padding-block: 8px; }
 @media (min-width: 701px) and (max-width: 900px) { .g-new #dash-ready .g-t :is(th, td) { white-space: normal; padding-left: 6px; padding-right: 6px; } }
-/* A number far out of range stays on the Live row's one line. */
-@media (min-width: 701px) { .g-new .gp-live-rows .gp-live-row > .gp-live-score { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
 /* Just under the tablet width (701 to 767 px): the last tables that still scrolled. */
 @media (min-width: 701px) and (max-width: 767.98px) {
   .g-new [data-users="table"] :is(th, td), .g-new [data-geo="db-table"] :is(th, td) { padding-left: 4px; padding-right: 4px; font-size: 12.5px; }

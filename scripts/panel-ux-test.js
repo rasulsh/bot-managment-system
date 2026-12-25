@@ -1013,7 +1013,8 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		});
 		check(T('Live: the controls start as one slim bar (filter panel and View settings closed, "Filters (1)" for the IP filter with its chip), the table starts within the first screen, no sideways scroll'),
 			m0.panelHidden && m0.exp === 'false' && !m0.menuOpen && m0.chips === 1 && m0.fn === '1' && m0.tableTop < m0.vh && m0.over <= 1, JSON.stringify(m0));
-		check(T('Live: Top right now is a closed panel above the table, as wide as the table (no side column)'), !m0.topOpen && m0.topAbove && Math.abs(m0.topW - m0.tableW) <= 2 && m0.tableW >= m0.mainW - 2, JSON.stringify(m0));
+		check(T('Live: Top right now is a card above the table, as wide as the table (no side column), open on a desktop and closed on a phone or tablet'),
+			m0.topOpen === (pv.w >= 1024) && m0.topAbove && Math.abs(m0.topW - m0.tableW) <= 2 && m0.tableW >= m0.mainW - 2, JSON.stringify(m0));
 		check(T('Live: Route / query shows the route first, then the rest; Persian route, path and query are readable; an encoded right-to-left override stays encoded'),
 			m0.rq.indexOf('newcheckout/payment/confirm order_id=12&lang=fa') >= 0 && m0.rq.indexOf('محصولات/کفش') >= 0 && m0.rq.indexOf('q=سلام&page=2') >= 0
 			&& m0.paths.some((p) => /\/جستجو$/.test(p)) && m0.paths.some((p) => /\/a%E2%80%AEtxt\.exe$/.test(p)) && !m0.paths.some((p) => /‮/.test(p)), JSON.stringify([m0.rq, m0.paths]));
@@ -1023,14 +1024,15 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		if (pv.w >= 1280) {
 			const g = await page.evaluate(() => {
 				const head = document.querySelector('.gp-live-head'), rows = Array.from(document.querySelectorAll('#live-rows .gp-live-row'));
-				const hs = Array.from(head.children), lefts = (el) => Array.from(el.children).map((c) => Math.round(c.getBoundingClientRect().left));
+				const shown = (el) => Array.from(el.cells).filter((c) => c.offsetWidth > 0), lefts = (el) => shown(el).map((c) => Math.round(c.getBoundingClientRect().left));
 				const sc = rows[0].querySelector('.gp-live-score'), st = rows[0].querySelector('.gp-live-st');
-				return { shown: getComputedStyle(head).display !== 'none', n: hs.length, low: Math.min(...rows.map((r) => Math.round(r.getBoundingClientRect().height))),
+				return { shown: head.getBoundingClientRect().height > 20, n: head.cells.length, cols: shown(head).map((c) => c.textContent), low: Math.min(...rows.map((r) => Math.round(r.getBoundingClientRect().height))),
+					high: Math.max(...rows.map((r) => Math.round(r.getBoundingClientRect().height))), sticky: getComputedStyle(head.cells[0]).position,
 					// every column starts where its header does; the time is the row's button (no column of buttons)
-					same: rows.every((r) => JSON.stringify(lefts(r)) === JSON.stringify(lefts(head)) && r.firstElementChild.matches('button.gp-live-open')), num: [sc, st].map((e) => e ? getComputedStyle(e).textAlign : 'none') };
+					same: rows.every((r) => JSON.stringify(lefts(r)) === JSON.stringify(lefts(head)) && !!r.cells[0].querySelector('button.gp-live-open')), num: [sc, st].map((e) => e ? getComputedStyle(e).textAlign : 'none') };
 			});
-			check(T('Live table: the header shows, each column lines up in every row, rows are at least 41 px high, score and HTTP are right-aligned'),
-				g.shown && g.n === 9 && g.same && g.low >= 41 && g.num.every((a) => a === 'end' || a === 'right'), JSON.stringify(g));
+			check(T('Live table: a sticky header, each column lines up in every row, rows are one even height of at least 41 px, score and HTTP are right-aligned, no HTTP column without response logging'),
+				g.shown && g.sticky === 'sticky' && g.n === 9 && g.same && g.low >= 41 && g.high - g.low <= 1 && g.num.every((a) => a === 'end' || a === 'right') && g.cols.indexOf('HTTP') < 0 && g.cols.indexOf('Risk score') >= 0, JSON.stringify(g));
 		}
 		// a long Route / query is one line; a press shows it whole and does not open the row's details
 		const rqb = page.locator('#live-rows .gp-rq').first();
