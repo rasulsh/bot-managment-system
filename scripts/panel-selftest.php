@@ -285,6 +285,11 @@ $cases = array(
 	array('analyzer.purchase_routes', array('checkout//success'), false),
 	array('analyzer.purchase_routes', 'checkout/success', false),
 	array('analyzer.purchase_routes', array_fill(0, 21, 'a/b'), false),
+	array('analyzer.main_country', '', true),
+	array('analyzer.main_country', 'IR', true),
+	array('analyzer.main_country', 'ir', false),
+	array('analyzer.main_country', 'ZZ', false),
+	array('analyzer.main_country', 'IRN', false),
 	// File-only (Category A): never reachable through the overlay.
 	array('secret', 'x', false),
 	array('holdout_salt', 'x', false),
@@ -2934,6 +2939,39 @@ t_ok('a real failure still wins over skips; an optional job that was only skippe
 	&& !array_filter(gp_health_alerts(array_merge($healthy, array('jobs' => array('train' => gp_job_health_one('train', gp_job_defs()['train'], $sk_st, 0, 604800, $jh_now))))), function ($x) { return strpos($x['id'], 'job_skipped_') === 0; }));
 list($h_sk, $e_sk) = $jh_render('jobs', array('jobs' => array_merge($healthy['jobs'], array('nightly' => $sk_h))), array('health' => array_merge($healthy['jobs'], array('nightly' => $sk_h)), 'detail' => '', 'runs' => array(), 'errors' => array(), 'perms' => null, 'php_env' => null));
 t_ok('the Jobs page shows the state "skipped by lock" for it', !$e_sk && strpos($h_sk, 'skipped by lock') !== false);
+
+// --- 2026.12.32: a long run of the job runner is not "late". The firings it blocks record since when it holds its lock.
+$rn_st = array('mode' => 'worker', 'status' => 'skipped', 'last_start' => $jh_now - 30, 'last_end' => $jh_now - 30, 'last_success' => $jh_now - 900, 'last_failure' => 0, 'skipped' => 14, 'runs' => 9, 'running_since' => $jh_now - 900);
+$rn = function (array $f = array()) use ($rn_st, $jh_now) { return gp_job_health_one('worker', gp_job_defs()['worker'], $f + $rn_st, 0, 60, $jh_now); };
+$rn_alerts = function (array $h) use ($healthy) { return array_values(array_filter(gp_health_alerts(array_merge($healthy, array('jobs' => array('worker' => $h)))), function ($x) { return strpos($x['id'], 'job_') === 0; })); };
+t_ok('a job runner that has been at one job for 15 minutes is "running", healthy, with no alert', $rn()['state'] === 'running' && $rn()['running_since'] === $jh_now - 900
+	&& gp_job_class($rn()) === 'ok' && !$rn_alerts($rn()) && gp_job_badge('running') === 'gp-badge-on');
+$rn_stuck = $rn(array('running_since' => $jh_now - GP_JOB_RUN_MAX - 60));
+t_ok('... after an hour of it: "stuck", a critical alert that says since when', $rn_stuck['state'] === 'stuck' && gp_job_class($rn_stuck) === 'bad' && $rn_alerts($rn_stuck)[0]['id'] === 'job_stuck_worker'
+	&& $rn_alerts($rn_stuck)[0]['level'] === 'critical' && strpos($rn_alerts($rn_stuck)[0]['detail'], 'Running since') !== false && gp_case_words('job_stuck_worker') !== null
+	&& $rn(array('running_since' => $jh_now - GP_JOB_RUN_MAX + 60))['state'] === 'running');
+$rn_dead = $rn(array('last_end' => $jh_now - 600, 'last_start' => $jh_now - 600));
+t_ok('... when cron stops firing it is "late" again, and the alert names the job runner\'s own lock file', $rn_dead['state'] === 'late' && $rn_alerts($rn_dead)[0]['level'] === 'critical'
+	&& $rn_alerts($rn_dead)[0]['key'] === 'al_job_late_lock' && strpos(gp_t('al_job_late_lock'), 'analyzer/.worker.lock') !== false && strpos(gp_t('al_job_skipped'), 'analyzer/.worker.lock') !== false);
+t_ok('... a skipped firing that found no live run is "late" as before, and a failure still wins', $rn(array('running_since' => 0))['state'] === 'late' && $rn(array('last_failure' => $jh_now - 500))['state'] === 'failing');
+list($h_rn, $e_rn) = $jh_render('jobs', array('jobs' => array_merge($healthy['jobs'], array('worker' => $rn()))), array('health' => array_merge($healthy['jobs'], array('worker' => $rn())), 'detail' => 'worker', 'runs' => array(), 'errors' => array(), 'perms' => null, 'php_env' => null));
+t_ok('the Jobs page shows "Running since ..." in the table and beside the job', !$e_rn && substr_count($h_rn, 'data-job-since') === 2 && strpos($h_rn, 'Running since ' . gmdate('m-d H:i', $jh_now - 900) . ' UTC') !== false);
+// Last success + interval is 14 minutes ago by now: no time is shown while the run lasts.
+t_ok('... its "Next expected" says "after this run" in both places, never a time in the past', !$e_rn && $rn()['next_expected'] === 0 && $rn()['in_run'] && substr_count($h_rn, '>after this run<') === 2
+	&& strpos($h_rn, gmdate('m-d H:i', $jh_now - 840) . ' UTC') === false && strpos($h_rn, gmdate('Y-m-d H:i', $jh_now - 840) . ' UTC') === false);
+t_ok('... also when the run before failed, or the run is stuck; a dead run\'s time stays', $rn(array('last_failure' => $jh_now - 500))['next_expected'] === 0 && $rn(array('last_failure' => $jh_now - 500))['in_run']
+	&& $rn_stuck['next_expected'] === 0 && $rn_stuck['in_run'] && $rn_dead['next_expected'] === $jh_now - 840 && !$rn_dead['in_run']
+	&& gp_clf_next_training(array('train-clf' => array('in_run' => true, 'next_expected' => 0)), array('mode' => 'none', 'report' => null), $jh_now) === array('running', null, ''));
+if (gp_redis()) {
+	$rn_c = gp_redis();
+	$rn_env = json_encode(array('id' => 'rn1', 'type' => 'snapshot', 'requested_at' => time() - 900));
+	gv_redis_cmd($rn_c, array('RPUSH', gp_key('jobs'), $rn_env));
+	t_ok('jobs that wait behind a running job runner are not a stuck queue; without a live run they are',
+		gp_queue_health(null, array('worker' => $rn()))['stuck'] === false && gp_queue_health(null, array('worker' => $rn_dead))['stuck'] === true && gp_queue_health()['stuck'] === true);
+	gv_redis_cmd($rn_c, array('LREM', gp_key('jobs'), '0', $rn_env));
+} else {
+	t_skip('a running job runner keeps the queue from counting as stuck', 'no Redis');
+}
 // the dashboard "Cron setup" card: no crontab line missing = a reason, never an empty code box
 list($h_cc0, $e_cc0) = $jh_render('dashboard', array(), array('cron_card' => true, 'cron_lines' => array()));
 $cc0 = ($i0 = strpos($h_cc0, 'id="cron-setup"')) !== false ? substr($h_cc0, $i0, (($j0 = strpos($h_cc0, '<section aria-label=', $i0)) === false ? 3000 : $j0 - $i0)) : '';
@@ -4100,7 +4138,7 @@ t_ok('main chart and legend: the six outcome colours are the shared chart tokens
 t_ok('sparkline: a polyline with a label, nothing for fewer than two points', strpos(gp_dash_spark(array(1, 3, 2), 'ok', 'Requests'), '<polyline') !== false && strpos(gp_dash_spark(array(1, 3, 2), 'ok', 'Requests'), 'aria-label="Requests: 1 - 2"') !== false && gp_dash_spark(array(5), 'ok', 'x') === '');
 t_ok('outcome mix bar: widths add up, the words are in the title, an empty row draws no segment', strpos(gp_dash_mixbar(array('k', 10, 5, 3, 1, 1, 0)), 'width:50.00%') !== false && strpos(gp_dash_mixbar(array('k', 10, 5, 3, 1, 1, 0)), 'Blocked 1') !== false && strpos(gp_dash_mixbar(array('k', 0, 0, 0, 0, 0, 0)), '<span style') === false);
 // What the search index says about who a rule matched (panel/ready.php): here, shown the browser check and nobody passed.
-$dv_ev = array('n' => 60, 'visitors' => 40, 'ips' => 40, 'asked' => 40, 'passed' => 0, 'checked' => 40, 'check' => 'yes', 'shoppers' => 0, 'scored' => 60, 'hi' => 0, 'score' => 0);
+$dv_ev = array('n' => 60, 'visitors' => 40, 'ips' => 40, 'asked' => 40, 'passed' => 0, 'checked' => 40, 'check' => 'yes', 'possible' => 0, 'possible_ips' => array(), 'possible_ips_n' => 0, 'flooders' => 0, 'flood_n' => 0, 'scored' => 60, 'hi' => 0, 'score' => 0);
 t_ok('ready-to-enforce hint: no hits, too few, many valid-token hits; ready only with evidence of automation, a missing cookie alone is not known (2026.12.23)',
 	gp_dash_ready_hint(array('d7' => 0))[0] === 'none' && gp_dash_ready_hint(array('d7' => 19, 'tok' => 0))[0] === 'more' && gp_dash_ready_hint(array('d7' => 50, 'tok' => 5.0), '', $dv_ev)[0] === 'review'
 	&& gp_dash_ready_hint(array('d7' => 50, 'tok' => 4.9), '', $dv_ev)[0] === 'ready' && gp_dash_ready_hint(array('d7' => 20, 'tok' => 0), '', $dv_ev)[0] === 'ready'
@@ -4148,6 +4186,14 @@ $dv_rules = array(array('id' => 'r1', 'name' => 'Scrapers <b>', 'enabled' => tru
 	array('id' => 'r3', 'name' => 'Enforced one', 'enabled' => true, 'mode' => 'enforce', 'action' => 'block'), array('id' => 'r4', 'name' => 'Disabled rule x', 'enabled' => false, 'mode' => 'monitor', 'action' => 'block'));
 $dv_lists = array(array('id' => 'l1', 'name' => 'Bad nets', 'enabled' => true, 'type' => 'block', 'mode' => 'monitor'), array('id' => 'l2', 'name' => 'Enforced list', 'enabled' => true, 'type' => 'block', 'mode' => 'enforce'));
 $dv_snap = $kpi_snap; $dv_snap['dash']['readiness'] = array('rules' => array('r1' => array('h24' => 30, 'd7' => 90, 'ips' => 12, 'devs' => 11, 'tok' => 12.5), 'r2' => array('h24' => 2, 'd7' => 4, 'ips' => 1, 'devs' => 1, 'tok' => 0.0)), 'lists' => array('block:l1' => array('h24' => 40, 'd7' => 200, 'ips' => 40, 'devs' => 38, 'tok' => 0.5)));
+// "Who is the busiest client?" says the dates when its first and last request are on different days.
+$bc = function ($first, $last) use ($jh_render, $kpi_snap) {
+	list($h) = $jh_render('dashboard', array('snapshot' => $kpi_snap + array('identify' => array('ip' => '203.0.113.5', 'n' => 4, 'first' => $first, 'last' => $last, 'uas' => array(), 'paths' => array()))));
+	return preg_match('~data-ident-seen>([^<]*)<~', $h, $m) ? $m[1] : '';
+};
+$bc_noon = strtotime(date('Y-m-d') . ' 13:15');
+t_ok('busiest client: a range over two days shows the dates ("seen 13:15-13:15" for 24 h said nothing), one day only the times',
+	$bc($bc_noon - 86400, $bc_noon) === date('m-d H:i', $bc_noon - 86400) . '&ndash;' . date('m-d H:i', $bc_noon) && $bc($bc_noon - 3600, $bc_noon) === '12:15&ndash;13:15');
 list($dv_hm, $dv_em) = $jh_render('dashboard', array('snapshot' => $dv_snap), array('rules' => $dv_rules, 'iplists' => $dv_lists, 'protection' => gp_protection_mode(gv_cfg_defaults(array()), $dv_rules), 'rsum' => gp_rules_summary($dv_rules), 'ready_ev' => array('rules:r1' => $dv_ev, 'lists:block:l1' => $dv_ev)));
 t_ok('rollout readiness, all-monitor install: one row per ENABLED monitor-mode rule and list (not the enforced or disabled ones), hits 24 h / 7 d, addresses, devices, valid-token share, and the hint',
 	!$dv_em && substr_count($dv_hm, 'data-ready="') === 3 && strpos($dv_hm, 'Enforced one') === false && strpos($dv_hm, 'Enforced list') === false && strpos($dv_hm, 'Disabled rule x') === false
@@ -6704,6 +6750,20 @@ t_section('2026.11.44 (PR N): classifier gates refuse signals.clf; promotion is 
 			&& strpos(gp_t('tip_set_analyzer_purchase_routes'), 'checkout step earlier in the label window') !== false
 			&& gp_settings_field_text('analyzer.purchase_routes', $s['purchase_routes']) === "checkout/success\nnewcheckout/success\npayment/*/callback"
 			&& gp_settings_parse_field('routes', "checkout/success\r\n\r\n /order/thanks/ \n")[1] === array('checkout/success', '/order/thanks/'));
+		$mc_render = function () {
+			$cfg = gp_effective_config(); $overlay = array(); $errors = array(); $pending = array(); $diff = array(); $route = 'settings';
+			$errs = array(); set_error_handler(function ($no, $str) use (&$errs) { $errs[] = $str; return true; });
+			ob_start(); require __DIR__ . '/../panel/views/settings.php'; $h = ob_get_clean(); restore_error_handler(); return array($h, $errs);
+		};
+		list($mc_h, $mc_e) = $mc_render();
+		t_ok('main country (2026.12.32): a list of countries by name on the Analyzer tab, "Automatic" first and selected, with what is in use now', !$mc_e
+			&& preg_match('~<select[^>]*id="f-analyzer-main_country"[^>]*>\s*<option value="" selected>Automatic</option>~', $mc_h) === 1
+			&& strpos($mc_h, '<option value="IR" >Iran (IR)</option>') !== false && strpos($mc_h, 'In use now: not decided yet (chosen automatically)') !== false
+			&& gp_overlay_msg('not_allowed', 'analyzer.main_country') === gp_t('verr_not_allowed__analyzer_main_country'));
+		t_ok('main country: saved, it reaches the guard\'s config and the panel as set; emptied, it is automatic again',
+			gp_config_save(array('analyzer.main_country' => 'IR'), 'tester', '203.0.113.9')['ok'] && gv_cfg_load()['analyzer']['main_country'] === 'IR'
+			&& gp_main_country_setting() === 'IR' && gp_main_country_words('IR', true) === 'Iran (set in Settings)' && strpos($mc_render()[0], 'In use now: Iran (set in Settings)') !== false
+			&& gp_config_save(array('analyzer.main_country' => ''), 'tester', '203.0.113.9')['ok'] && gp_main_country_setting() === '');
 		t_ok('purchase routes: a bad pattern is refused by name with a message that says how to write one',
 			gp_overlay_msg('bad_route', 'analyzer.purchase_routes') === gp_t('verr_bad_route') && strpos(gp_t('verr_bad_route'), 'route=') !== false
 			&& gp_config_save(array('analyzer.purchase_routes' => array('checkout/success', '*')), 'tester', '203.0.113.9')['errors']['analyzer.purchase_routes'] === 'bad_route');

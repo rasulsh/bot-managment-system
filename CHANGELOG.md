@@ -4,6 +4,36 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.32
+
+**Basket and checkout requests no longer clear anyone.** Any bot can send them, and some add to the basket on purpose. A panel and
+analyzer release: under `guard/` only the validation entry of the new setting is added, and no request is treated differently.
+
+- **Suspicious groups:** basket use no longer silences a group. Until now 2 of 200 scraper addresses sending one basket request each were
+  enough. The alert says how many addresses used the basket and that a bot can send those requests. At most 4 group alerts, as before.
+  **You may see new alerts** for groups that open only a different product each and use the basket; the rule they offer starts in monitor mode.
+- **The site's main country** (it has no country groups) can be set: **Settings -> Analyzer -> Site's main country**, two letters, empty =
+  automatic. The panel and the analyzer use the same one; the Groups view and the alert say which and whether it was set. The automatic choice
+  was the country with most basket users, which one scraper could decide. It is now the one that brings the most different networks (/24,
+  IPv6 /48) on a typical day of the last week, from served page views only: User-Agents and basket requests no longer count.
+  **Set it if you know it**: enough real addresses, sustained for days, can still move the automatic choice.
+- **Basket flooding** is a sign of automation: 15 `cart/add` requests from one visitor within a minute, or 40 within ten.
+- **Possible customer (not confirmed):** the alert for a blocked visitor says this when the only evidence is basket use, a token or a low
+  score, and is not raised for a basket flooder. It is *Possible false positive* only when a visitor solved a CAPTCHA. **Keep the block** is
+  preselected in every case: a program can solve a CAPTCHA too, and the alert says so. The text under it no longer says "These were bots":
+  nothing changes and the alert is snoozed for 7 days.
+- **Classifier labels:** a basket or checkout request no longer removes a label from your own block rules; a solved CAPTCHA or a served
+  order excludes the identity from training instead. `purchased` now needs requests the shop actually answered (challenged and blocked
+  requests gave it before) and the basket is no checkout step. A served `checkout/checkout` followed by `checkout/success` can still fake it.
+  Retrain the bot classifier at the next training to use the new labels.
+- **Ready to activate:** possible customers are counted on their own with a warning; fewer than 3, or under 5 % of the visitors matched, no
+  longer block *Ready*. A rule whose requests come 80 % from basket flooders is ready on that evidence. With any possible customer,
+  **Keep monitoring** is preselected instead of *Activate it*, and the alert links to their requests.
+- **Panel job runner:** while a job is really running the Jobs page says **Running since ...** and no alert is raised. After one hour it is
+  **stuck** (critical); a dead or missing run is *late* as before. **Next expected** says "after this run" meanwhile, not a time already past.
+  The lock named in the texts is the right one, `analyzer/.worker.lock`.
+- **Who is the busiest client?** shows the dates when first and last seen are on different days.
+
 ## 2026.12.31
 
 **The bot classifier gets usable labels, is tested on campaigns it has not seen, and can be watched on a trial run before it is eligible.**

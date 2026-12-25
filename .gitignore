@@ -11,6 +11,7 @@ analyzer/model.joblib
 analyzer/*.csv
 analyzer/*.lock
 analyzer/.*.lock
+analyzer/.*.lock.holder
 __pycache__/
 *.pyc
 

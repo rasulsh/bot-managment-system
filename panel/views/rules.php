@@ -113,7 +113,7 @@ $does = array('block' => 'g-bad', 'challenge' => 'g-warn', 'captcha' => 'g-warn'
 			<td class="g-rn">
 				<span class="g-rname"><a href="index.php?r=rules&amp;edit=<?= gp_u($r['id']) ?>#rule-editor" title="<?= gp_e(gp_t($can_edit ? 'rules_edit' : 'rules_view')) ?>"><bdi><?= gp_e($name) ?></bdi></a>
 				<?php if ($check): ?><span class="g-bd g-bad" title="<?= gp_e(implode('. ', $rl['people'])) ?>"><?= gp_e(gp_t('rules_check')) ?></span><?php endif; ?>
-				<?php if ($test_state !== ''): $why = $test_state === 'ready' ? $rl['bot'] : ($test_state === 'review' ? $rl['people'] : $rl['unknown']); ?><span class="g-bd <?= array('ready' => 'g-ok', 'unknown' => '', 'review' => 'g-bad')[$test_state] ?>" data-rule-ready="<?= gp_e($test_state) ?>" title="<?= gp_e(implode('. ', $why)) ?>"><?= gp_e(gp_t($test_state === 'review' ? 'rules_check' : ($test_state === 'ready' ? 'rules_ready' : 'rules_unknown'))) ?></span><?php endif; ?>
+				<?php if ($test_state !== ''): $why = $test_state === 'ready' ? $rl['bot'] : ($test_state === 'review' ? $rl['people'] : $rl['unknown']); ?><span class="g-bd <?= array('ready' => 'g-ok', 'unknown' => '', 'review' => 'g-bad')[$test_state] ?>" data-rule-ready="<?= gp_e($test_state) ?>" title="<?= gp_e(implode('. ', $test_state === 'ready' && $rl['warn'] !== '' ? array_merge($why, array($rl['warn'])) : $why)) ?>"><?= gp_e(gp_t($test_state === 'review' ? 'rules_check' : ($test_state === 'ready' ? 'rules_ready' : 'rules_unknown'))) ?></span><?php endif; ?>
 				<?php if ($expired): ?><span class="g-bd"><?= gp_e(gp_t('rules_card_expired')) ?></span><?php endif; ?>
 				<?php // Expiry and last match (RUL-01), cut where the row is narrow; the priority stands on its own and is never cut. No raw codes in rows
 				// (DIRECTION): the id is in the tooltip and the editor.
@@ -261,6 +261,7 @@ $does = array('block' => 'g-bad', 'challenge' => 'g-warn', 'captcha' => 'g-warn'
 		$el = gp_ready_lines($ready[$saved['id']], '', gp_ready_of($ready_ev, 'rules', $saved)); ?>
 	<details class="g-more g-revidence" data-rules="evidence"<?= ($saved['mode'] ?? '') !== 'enforce' ? ' open' : '' ?>>
 		<summary><?= gp_e(gp_t('case_ev_seen')) ?> · <?= gp_e($el['label']) ?></summary>
+		<?php if ($el['warn'] !== ''): ?><p class="gp-note" data-ready-warn><?= gp_icon('triangle-alert') ?> <?= gp_e($el['warn']) ?></p><?php endif; ?>
 		<?php foreach (array('bot' => 'case_ev_bot', 'people' => 'case_ev_people', 'unknown' => 'case_ev_unknown', 'facts' => '') as $ek => $et): if (!$el[$ek]) { continue; } ?>
 		<?php if ($et !== ''): ?><h3><?= gp_e(gp_t($et)) ?></h3><?php endif; ?>
 		<ul class="g-evl<?= $ek === 'facts' ? ' g-mut' : '' ?>"><?php foreach ($el[$ek] as $l): ?><li><?= gp_e($l) ?></li><?php endforeach; ?></ul>

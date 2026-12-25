@@ -77,12 +77,21 @@ A case is something that needs a decision. At most one case per rule, list or li
 the recommended one first; every decision is shown under *Resolved* with **Undo**, and the confirmation message has an Undo too (as does a
 temporary decision taken in the request panel or on the visitor view).
 
-**Possible false positive** (one case per thing that did the blocking: a rule, a blocklist, a rate limit, or the score):
+**Possible false positive** / **Possible customer (not confirmed)** (one case per thing that did the blocking: a rule, a blocklist, a rate
+limit, or the score):
 
-- A *visitor* is an address with its browser. It looks like a **customer** only when in the last 24 hours it opened the basket or the checkout
-  (`/cart`, `/basket`, `/checkout` or OpenCart's `route=checkout/...`) **and** its suspicion score stayed under 30 (at most one weak header
-  sign). A valid cookie is not enough, because a scraper that solved the JS challenge holds one too. Requests stopped by an IP list are not
-  scored, so the list's own score is not counted.
+- A *visitor* is an address with its browser. It **may be a customer** only when in the last 24 hours it opened the basket or the checkout
+  (`/cart`, `/basket`, `/checkout` or OpenCart's `route=checkout/...`), its suspicion score stayed under 30 (at most one weak header sign)
+  **and** it did not flood the basket (below). Requests stopped by an IP list are not scored, so the list's own score is not counted.
+- **None of that proves a person** (2026.12.32): a bot can send basket requests, pass the JS challenge and score 0. Only a solved CAPTCHA
+  confirms a visitor. With none the case is titled *Possible customer (not confirmed)* and lists its signs as weak and fakeable; with at
+  least one it is *Possible false positive*. **In both, *Keep the block* is the first and preselected choice**: a program can solve a CAPTCHA
+  too, so it is a stronger sign than the others and no proof, and the panel never chooses "allow" or "monitor mode" for the owner.
+- **Basket flooding** (`GP_FLOOD_MINUTE`, `GP_FLOOD_TEN_MINUTES`): one visitor sending at least **15** "add to basket" requests within a
+  minute, or **40** within ten minutes, served or stopped. A person adds a product and then looks for the next: 15 in a minute is one every
+  4 s for the whole minute, 40 in ten minutes one every 15 s for all ten; the case that started this sent about 77, several a second. These
+  are chosen by reasoning and that one case, not measured on a shop. A flooder is no possible customer anywhere (cases, readiness,
+  classifier labels) and its signs say *Speaks for a bot*. A bot that spreads the requests over addresses or User-Agents stays under it.
 - The basket or checkout counts **only when the page was served** (let in, or a check or block only being tested): a request that was only
   challenged or blocked shows nothing about who sent it. A visitor who ignored 10 or more checks and passed none (`GP_WRONG_IGNORED`) is not
   called a customer, and is not one for *Ready to switch on* either.
@@ -90,7 +99,7 @@ temporary decision taken in the request panel or on the visitor view).
   decision (a block set by hand) is not a mistake of a rule and never opens one. A rule or list that is already off or in monitor mode opens none.
 - The case shows the signs: how often the basket and checkout were opened, the cookie, the highest score, what else was stopped, and the
   newest requests.
-- After a decision only requests made after it count. *Keep the block* hides the case for 7 days.
+- After a decision only requests made after it count. *Keep the block* changes nothing and hides the case for 7 days.
 
 The numbers are constants in `panel/insights.php` (`GP_WRONG_MIN`, `GP_WRONG_MAX_SCORE`).
 
@@ -106,15 +115,33 @@ A **group** is one browser (the exact User-Agent) on one network in the last 24 
 Traffic > Groups) when all of these hold:
 
 1. at least **50 addresses**;
-2. at least **90%** of its page visits are to product or category pages;
+2. at least **50 product or category page views**, and at least **90%** of its page visits, basket and checkout pages left out, are such pages;
 3. it is **not a verified crawler**;
 4. it **walks the catalogue**: distinct shop pages are at least **80%** of its shop visits (`GP_GROUPS_SUS_NEW`), so it nearly always opens
-   a page it has not opened before. Two addresses that differ only in tracking parameters (`fbclid`, `utm_*`, ...) are one page;
-5. under **1%** of its addresses were served the basket or checkout (`GP_GROUPS_SUS_BUYERS`), in every country and for country groups too.
-   Visitors of one big network, or customers behind a VPN who share a common browser, each open other products like a walk; but some of them
-   go on to the basket.
+   a page it has not opened before. Two addresses that differ only in tracking parameters (`fbclid`, `utm_*`, ...) are one page.
 
-At most 4 cases, and only while requests are still let in. A group that a rule already covers opens none: the rule is switched on and not
+**Basket and checkout requests silence no group** (2026.12.32). Until then a group was not suspicious as soon as 1% of its addresses had
+opened the basket or checkout, so 2 of 200 scraper addresses sending one request each ended the alert. The share is now only a fact on the
+case, with the note that a bot can send those requests. Real customers behind one VPN exit do not open the home page, search and the same
+popular products less often than others, so rules 2 and 4 keep them out; a crowd that opens nothing but a different product each cannot
+be told from a scraper by anything the log holds, and does alert.
+
+| 120 VPN addresses on 5 networks, or 200 scraper addresses (synthetic) | before | after |
+|---|---|---|
+| Scraper, no basket | alert | alert |
+| Scraper, 2 addresses send one `cart/add` | country alert lost | alert |
+| Scraper, 10% open the basket page | country alert lost | alert |
+| Scraper, every address uses the basket or checkout | **no alert** | alert |
+| Shoppers: home, category, popular products; 10% basket, or none | none | none |
+| Ad campaign to 5 products, 5% basket | none | none |
+| Home, search and 2 rare products each; 10% basket | none | none |
+| One unique product each and nothing else; no basket | alert | alert |
+| One unique product each and nothing else; 10% basket | none | **alert** |
+| 3 rare products, basket and checkout each, nothing else | none | **alert** |
+
+The last two are the price: real visitors who look like that now open a case. It only proposes a test-mode rule.
+
+At most 4 cases (so many groups never mean a flood of alerts), and only while requests are still let in. A group that a rule already covers opens none: the rule is switched on and not
 expired, in either mode, its action is CAPTCHA or block, it has no path condition, and the guard's own matching takes this User-Agent from
 this country and network. A rule with a network condition never covers a whole country group. A **browser-check** rule does not cover
 (2026.12.27): a scripted browser passes the check, and a group behind such a rule would be let in with nobody told. Nor does a *log* rule.
@@ -126,8 +153,18 @@ calls a page makes (`aj` in the log, a POST, or an OpenCart route that names a m
 count only when the pages are missing: more products called for than opened, or no page at all.
 
 **Networks and countries.** A row without a network or country is looked up in the compiled GeoIP files by the background job. An address
-that is still unknown is listed as *network unknown*, never called one network and never a case. The **main country** is the one whose
-addresses were served the basket or checkout most (without any, the one with most addresses). For every other country, one exact
+that is still unknown is listed as *network unknown*, never called one network and never a case.
+
+The **main country** (it has no country groups; `gp_main_country`, `ownerlabels.automatic_main_country`) is the one set in
+`analyzer.main_country`, which always wins, for the panel and the analyzer. Left empty, it is the country that brings the most different
+**small networks** (IPv4 /24, IPv6 /48) on a **typical day**: the median (the lower one) of the daily counts over the days of the last 7
+(UTC), then their sum. Only served page views count. The User-Agent and the basket are not looked at, because they cost nothing to fake
+(2026.12.32: it was the most basket users, then the most User-Agents, and one address could take either over). Many addresses of one network
+count once, and a burst on one or two days moves no median. **The limits:** someone who sends more networks than the site's own visitors
+bring, on most days of a week, moves it; so does a one-day burst while the index holds one day only; and a country whose customers share few
+addresses (mobile carriers) is counted low. Set the country to be safe from all three.
+
+For every other country, one exact
 User-Agent **across networks** is a group of its own when it meets rules 1 to 4, is spread over two or more known networks and none holds
 90% of it: a scraper spread over many home networks is then one case, not none or one per network. Its rule is *exact User-Agent + country*,
 CAPTCHA, in monitor mode. Passing the browser check is no proof of a person, and the case says so.
@@ -153,7 +190,8 @@ browser check.
 
 **Limits.** The rule misses a scraper that reads the same pages again and again (a price monitor, a second full pass) or that walks a small
 catalogue in random order; the request limits and the group list are what remain for those. It can be wrong the other way about ads that send
-every visitor to a different product, and it misses a scraper that also opens the basket from 1% of its addresses. That is why a case only proposes:
+every visitor to a different product. A scraper that also opens the home page or other non-shop pages for over a tenth of its visits is not
+caught either. That is why a case only proposes:
 
 * a rule made from a group case **starts in monitor mode** and stops nobody; the choice says how many requests and addresses of the last 24 hours
   it would have matched. Switching it on is a second decision, on the *Rules* page or in its *Ready to switch on* case;
@@ -187,13 +225,18 @@ the export show the same answer.
 
 | Answer | When | Offered first |
 |---|---|---|
-| Ready | at least 20 matches; automation is shown; nothing signs of real users | Activate it |
-| May stop people | 5 % or more of the matches had passed the check, or a visitor with a score under 30 opened the basket or checkout | Keep testing |
+| Ready | at least 20 matches; automation is shown; at most a few possible customers | Activate it; *Keep testing* when there is any possible customer |
+| May stop people | 5 % or more of the matches had passed the check, or at least 3 possible customers who are at least 5 % of the visitors matched | Keep testing |
 | Not known | no sign either way, or no search index | Keep testing |
 | Too few | under 20 matches | Keep testing |
 
 **Automation is shown** when the JS challenge was shown to at least 10 of the visitors it matched, they are at least 80% of them and under
-5% passed; or when at least 80% of its scored requests are at 30 or more. A visitor without a cookie who was never asked for one (the check
+5% passed; or when at least 80% of its scored requests are at 30 or more; or when at least 80% of its requests come from visitors that
+flooded the basket. A **possible customer** (2026.12.32) is a visitor that was served the basket or checkout, scored under 30, did not
+ignore 10 checks and did not flood. They are counted on their own, and because a bot can send those requests, one or two of them no longer
+block *Ready*: from 3 who are also 5 % of the visitors matched (`GP_READY_POSSIBLE_MIN`, `GP_READY_POSSIBLE`) the rule looks like it
+matches ordinary traffic. Below that the case, Rules, `view=details` and the export carry a warning that real customers may be among them.
+A visitor without a cookie who was never asked for one (the check
 off or in monitor mode) counts for nothing: that is true of every real visitor too.
 
 **Search visitors.** Sixty people from a search engine with one product page each look like a scraper to the group rule: many addresses, one

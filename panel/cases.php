@@ -16,11 +16,13 @@ function gp_case_choices(array $case, $role) {
 	$allow = gp_acl_allows($role, 'overrides', 'POST');
 	switch ($case['kind']) {
 		case 'wrong':
+			// Keeping the block comes first, so it is preselected, in every case (2026.12.32): basket use, a token and a low score are free to
+			// fake, and a program can solve a CAPTCHA too. Allowing or returning a rule to monitor mode is never chosen for the owner.
+			$out['keep'] = array(gp_t('cc_keep'), gp_t('cc_keep_x'), gp_t('cc_keep'));
 			$by = (string)$d['by'];
 			if (strncmp($by, 'rule:', 5) === 0) { $out['let_test'] = array(gp_t('cc_let_test_rule'), gp_t('cc_let_test_x'), gp_t('cb_undo_block')); }
 			elseif (strncmp($by, 'list:', 5) === 0 && gp_case_list_editable(substr($by, 5))) { $out['let_test'] = array(gp_t('cc_let_test_list'), gp_t('cc_let_test_x'), gp_t('cb_undo_block')); }
 			if ($allow) { $out['allow'] = array(gp_t('cc_allow'), gp_t(isset($out['let_test']) ? 'cc_allow_x' : 'cc_allow_x_limit'), gp_t('cb_allow')); }
-			$out['keep'] = array(gp_t('cc_keep'), gp_t('cc_keep_x'), gp_t('cc_keep'));
 			break;
 		case 'group':
 			// A rule that names one exact browser on one network; without both, the Rules page is the place. It only ever starts in test
@@ -37,10 +39,12 @@ function gp_case_choices(array $case, $role) {
 		case 'ready':
 			$sure = ($d['state'] ?? '') === 'ready';
 			if ($d['of'] === 'rules' || gp_case_list_editable((string)($d['item']['id'] ?? ''))) { $out['enforce'] = array(gp_t('cc_enforce'), gp_t('cc_enforce_x'), gp_t('cc_enforce')); }
-			$out['wait'] = array(gp_t('cc_wait'), gp_t($sure ? 'cc_wait_x' : 'cc_wait_unsure_x'), gp_t('cb_hide7'));
-			// Without proof that it matches only automated traffic, and for a rule that names an app's browser (it may stop the app's visitors),
-			// keeping it in test is the recommended choice.
-			if (!$sure || gp_case_rule_inapp((array)($d['item'] ?? array())) !== '') { $out = array('wait' => $out['wait']) + $out; }
+			// Without proof that it matches only automated traffic, with possible customers among what it matched (2026.12.32: the title
+			// says to check them first), and for a rule that names an app's browser (it may stop the app's visitors), keeping it in
+			// monitor mode is the preselected choice.
+			$first = !$sure || (string)($d['lines']['warn'] ?? '') !== '' || gp_case_rule_inapp((array)($d['item'] ?? array())) !== '';
+			$out['wait'] = array(gp_t('cc_wait'), gp_t($first ? 'cc_wait_unsure_x' : 'cc_wait_x'), gp_t('cb_hide7'));
+			if ($first) { $out = array('wait' => $out['wait']) + $out; }
 			break;
 		case 'captcha':
 			$out['hide'] = array(gp_t('cc_bots_only'), gp_t('cc_hide7_x'), gp_t('cb_hide7'));
@@ -73,11 +77,18 @@ function gp_case_group_notes(array $g, $refs = null) {
 	}
 	$app = gp_ua_inapp((string)$g['ua']);
 	if ($app !== '') { $out[] = sprintf(gp_t('case_note_app'), $app); }
-	if (!empty($g['shoppers'])) { $out[] = sprintf(gp_t('case_note_shoppers'), gp_num((int)$g['shoppers'])); }
+	// Basket use is a fact about the group, never a reason to think it is one of customers: any bot can send those requests.
+	if (!empty($g['shoppers'])) { $out[] = sprintf(gp_t('case_note_shoppers'), gp_num((int)$g['shoppers']), gp_num((int)$g['ips']), gp_pct_small($g['shoppers'], $g['ips'])); }
 	// Passing the browser check proves nothing about a group that walks the catalogue: a scripted browser passes it too.
 	if (!empty($g['tok'])) { $out[] = sprintf(gp_t('case_note_cookie'), gp_num((int)$g['tok']), gp_num((int)$g['n'])); }
 	if (!empty($g['tagged']) && !empty($g['shop']) && $g['tagged'] >= 0.1 * $g['shop']) { $out[] = sprintf(gp_t('case_note_ads'), (int)round(100 * $g['tagged'] / $g['shop'])); }
 	return $out;
+}
+
+// A share as whole percent, never "0" for something that is there.
+function gp_pct_small($part, $of) {
+	$p = 100 * (int)$part / max(1, (int)$of);
+	return $p > 0 && $p < 1 ? '<1' : gp_num((int)round($p));
 }
 
 // A list an online feed keeps is changed through its feed, not here.

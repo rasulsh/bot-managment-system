@@ -41,7 +41,7 @@ $groups = array(
 		'analyzer.ml_min_train', 'analyzer.contamination', 'analyzer.clf_min_positive', 'analyzer.clf_min_requests', 'analyzer.clf_target_precision',
 		'analyzer.clf_min_human_ids', 'analyzer.clf_min_bot_ids', 'analyzer.clf_max_identity_share',
 		'analyzer.clf_tf_min_bot_ids', 'analyzer.clf_tf_min_human_ids', 'analyzer.clf_tf_min_recall', 'analyzer.clf_test_min_recall',
-		'analyzer.clf_replay_max_human_ids', 'analyzer.clf_replay_min_added', 'analyzer.purchase_routes',
+		'analyzer.clf_replay_max_human_ids', 'analyzer.clf_replay_min_added', 'analyzer.purchase_routes', 'analyzer.main_country',
 		'analyzer.report_days', 'analyzer.report_top_n', 'analyzer.challenge_success_target', 'analyzer.snapshot_days',
 		'analyzer.job_ttl', 'analyzer.worker_max_jobs', 'analyzer.path_listing', 'analyzer.path_detail',
 		'analyzer.interval_verify', 'analyzer.interval_worker', 'analyzer.interval_snapshot', 'analyzer.interval_nightly', 'analyzer.interval_logrotate', 'analyzer.interval_train', 'analyzer.interval_train_clf', 'analyzer.interval_geo', 'analyzer.interval_feeds', 'analyzer.interval_report')),
@@ -173,6 +173,9 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 			<?php if (array_key_exists($key, $overlay)): ?><span class="g-bd g-blu"><?= gp_e(gp_t('set_changed_badge')) ?></span><?php endif; ?>
 			</div>
 			<div class="gp-help g-set-hint"><?= gp_e($first) ?></div>
+			<?php if ($key === 'analyzer.main_country'): list($mc, $mc_set) = gp_main_country_shown(gp_lx_state()); ?>
+			<p class="gp-help" data-main-cc="<?= gp_e($mc) ?>"><?= gp_e(sprintf(gp_t('main_cc_in_use'), gp_main_country_words($mc, $mc_set))) ?></p>
+			<?php endif; ?>
 			<?php if ($key === 'exempt_paths' && ($raw = gp_paths_unencoded(gp_lines_to_list((string)$orig_of($key))))): ?><p class="g-note g-warn" data-never="unencoded"><?= gp_e(sprintf(gp_t('nv_path_encoded'), implode(', ', array_slice($raw, 0, 4)))) ?></p><?php endif; ?>
 			<div class="gp-set-meta">
 				<details class="g-set-more"><summary><?= gp_e(gp_t('set_more')) ?></summary><div class="g-set-full">
@@ -209,10 +212,17 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 				value="<?= gp_e($text) ?>">
 		<?php elseif ($type === 'enum'): ?>
 			<select class="g-inp" id="<?= gp_e($id) ?>" name="<?= gp_e($name) ?>"<?= isset($forced_off[$key]) ? ' disabled aria-describedby="set-secret-unset-cap"' : '' ?>>
-				<?php foreach ($spec[1] as $opt):
-					// An option may have words of its own (opt_<key>_<value> in lang.php); the value saved is always the option itself.
-					$ok = 'opt_' . $u . '_' . $opt; $ot = gp_t($ok); ?>
-				<option value="<?= gp_e($opt) ?>" <?= $text === (string)$opt ? 'selected' : '' ?>><?= gp_e($ot === $ok ? (string)$opt : $ot) ?></option>
+				<?php $opts = array();
+				// An option may have words of its own (opt_<key>_<value> in lang.php); the value saved is always the option itself.
+				foreach ($spec[1] as $opt) { $ok = 'opt_' . $u . '_' . $opt; $ot = gp_t($ok); $opts[(string)$opt] = $ot === $ok ? (string)$opt : $ot; }
+				if ($key === 'analyzer.main_country') {          // countries by name, "Automatic" first
+					$names = array();
+					foreach ($spec[1] as $opt) { if ($opt !== '') { $names[$opt] = gp_cc_name($opt) . ' (' . $opt . ')'; } }
+					asort($names, SORT_FLAG_CASE | SORT_STRING);
+					$opts = array('' => gp_t('main_cc_auto_option')) + $names;
+				}
+				foreach ($opts as $opt => $words): ?>
+				<option value="<?= gp_e((string)$opt) ?>" <?= $text === (string)$opt ? 'selected' : '' ?>><?= gp_e($words) ?></option>
 				<?php endforeach; ?>
 			</select>
 		<?php elseif ($is_list): ?>

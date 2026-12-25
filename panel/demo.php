@@ -51,8 +51,8 @@ function gp_demo_model(array $in = array()) {
 	$ok = 0; $bad = 0;
 	foreach ((array)$jobs as $h) {
 		$state = isset($h['state']) ? $h['state'] : '';
-		if ($state === 'ok') { $ok++; }
-		elseif (in_array($state, array('failing', 'late', 'warning'), true) || ($state === 'skipped' && !empty($h['required'])) || ($state === 'never' && !empty($h['required']))) { $bad++; }
+		if ($state === 'ok' || $state === 'running') { $ok++; }
+		elseif (in_array($state, array('failing', 'late', 'stuck', 'warning'), true) || ($state === 'skipped' && !empty($h['required'])) || ($state === 'never' && !empty($h['required']))) { $bad++; }
 	}
 	// The main chart: hourly COUNTS only (an hour, five outcome counts, a distinct-address count). Nothing else from the dash block is read.
 	$chart = array('h24' => array(), 'd7' => array());

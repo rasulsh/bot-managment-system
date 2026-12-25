@@ -907,7 +907,8 @@ recorded as `skipped (lock busy after N s)` (status `skipped`, `lock_holder` nam
 the job **skipped by lock**, not "never ran". The `worker` (every minute) does not take the lock in the wrapper: `analyzer/worker.py` takes it
 only around a job that writes models or verdicts (`verify`, `nightly`, `train`, `train_clf`, `promote_ml`, `promote_clf`), waits up to
 `GV_WORKER_LOCK_WAIT` seconds (default 45), and puts the job back on the queue when the lock stays busy; an empty queue or a read-only job
-(snapshot, replay, GeoIP / IP list compile, pip sync) takes none. `.write.lock.holder` (`<mode> <pid> <start>`) names the holder while it runs.
+(snapshot, replay, GeoIP / IP list compile, pip sync) takes none. `.write.lock.holder` (`<mode> <pid> <start>`) names the holder while it runs, and `.worker.lock.holder` (the same form) says since when the
+panel job runner has held its own lock `.worker.lock`, so that a long job shows as *running*, not *late*.
 Before this change `nightly` started in the same second as the worker lost the race and was skipped almost every night.
 
 | Job | Command | Schedule | Required | If it does not run |

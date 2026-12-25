@@ -151,7 +151,7 @@ function gp_cases_now($role, &$lx = null, &$at = null) {
 	$ready = gp_ready_evidence($lx);
 	$at = gp_derived_at($gl, $ready);
 	return gp_cases(array('snapshot' => $hin['snapshot'], 'alerts' => gp_health_alerts($hin), 'groups' => is_array($gl) ? $gl['groups'] : null,
-		'seen' => is_array($gl) ? ($gl['seen'] ?? null) : null, 'main' => is_array($gl) ? (string)($gl['main'] ?? '') : '', 'wrong' => is_array($gl) ? ($gl['wrong'] ?? null) : null,
+		'seen' => is_array($gl) ? ($gl['seen'] ?? null) : null, 'main' => is_array($gl) ? (string)($gl['main'] ?? '') : '', 'main_set' => !empty($gl['main_set']), 'wrong' => is_array($gl) ? ($gl['wrong'] ?? null) : null,
 		'ready' => $ready, 'rules' => gp_rules_state()['rules'], 'lists' => gp_iplists_state()['lists'], 'role' => $role, 'done' => gp_cases_done(),
 		'scale' => $hin['captcha_scale'] ?? array()));
 }
@@ -363,7 +363,7 @@ switch ($gp_route) {
 			$ready = gp_ready_evidence($lx);
 			$derived_at = gp_derived_at($gl, $ready);
 			$cases = gp_cases(array('snapshot' => $hin['snapshot'], 'alerts' => $alerts, 'groups' => $groups, 'seen' => $seen,
-				'main' => is_array($gl) ? (string)($gl['main'] ?? '') : '', 'wrong' => is_array($gl) ? ($gl['wrong'] ?? null) : null, 'ready' => $ready, 'rules' => $hrules['rules'], 'lists' => $hlists, 'role' => $gp_role,
+				'main' => is_array($gl) ? (string)($gl['main'] ?? '') : '', 'main_set' => !empty($gl['main_set']), 'wrong' => is_array($gl) ? ($gl['wrong'] ?? null) : null, 'ready' => $ready, 'rules' => $hrules['rules'], 'lists' => $hlists, 'role' => $gp_role,
 				'done' => gp_cases_done(), 'scale' => $hin['captcha_scale'] ?? array()));
 			if ($derived_at !== 0) { gp_cases_remember($gp_role, count($cases)); }
 			gp_render('overview', array(
@@ -476,7 +476,7 @@ switch ($gp_route) {
 		if (($_GET['view'] ?? '') === 'groups') {
 			$gl = gp_groups($lx);
 			gp_render('traffic', array('groups' => array('list' => is_array($gl) && $gl['groups'] !== null ? gp_groups_fastest($gl['groups'], GP_GROUPS_MAX) : null,
-				'seen' => is_array($gl) ? ($gl['seen'] ?? null) : null, 'pending' => is_array($gl) && $gl['groups'] === null), 'lx' => $lx,
+				'seen' => is_array($gl) ? ($gl['seen'] ?? null) : null, 'pending' => is_array($gl) && $gl['groups'] === null, 'main' => gp_main_country_shown($lx)), 'lx' => $lx,
 				'derived_at' => gp_derived_at($gl, null)));
 		}
 		$lx_day = (($_GET['view'] ?? '') === 'day') || isset($_GET['pos']) || isset($_GET['first']) || isset($_GET['cursor']);
@@ -1276,7 +1276,7 @@ switch ($gp_route) {
 		$jhealth = gp_job_health();
 		$jcron = gp_cron_check();
 		gp_render('jobs', array('jobs' => gp_job_list(), 'redis_up' => gp_redis_up(), 'health' => $jhealth, 'detail' => $jdetail,
-			'queue' => gp_queue_health(), 'cron' => $jcron, 'cron_lines' => gp_cron_setup_lines($jhealth, $jcron), 'perms' => gp_perm_scan(), 'php_env' => gp_php_env(),
+			'queue' => gp_queue_health(null, $jhealth), 'cron' => $jcron, 'cron_lines' => gp_cron_setup_lines($jhealth, $jcron), 'perms' => gp_perm_scan(), 'php_env' => gp_php_env(),
 			'runs' => $jdetail !== '' ? gp_job_runs($jdetail) : array(), 'errors' => $jdetail !== '' ? gp_job_error_blocks($jdetail) : array(),
 			'lxc' => gp_lx_card()));
 }

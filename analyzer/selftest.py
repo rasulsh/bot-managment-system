@@ -128,13 +128,13 @@ saved_env = os.environ.get('GV_OVERLAY')
 try:
     with open(overlay_path, 'w', encoding='utf-8') as fh:
         fh.write('{"analyzer.window_days": 21, "analyzer.report_top_n": 5, "analyzer.window_days_typo": 1,'
-                 ' "analyzer.purchase_routes": ["checkout/success", "payment/*/callback", "order/thanks"]}')
+                 ' "analyzer.purchase_routes": ["checkout/success", "payment/*/callback", "order/thanks"], "analyzer.main_country": "TR"}')
     os.environ['GV_OVERLAY'] = overlay_path
     config_mod.bridge._REDIS_CACHE.clear()
     config_mod.bridge._PANEL_CACHE.clear()
     handle, json_path = tempfile.mkstemp(suffix='.json')
     with os.fdopen(handle, 'w', encoding='utf-8') as fh:
-        fh.write('{"window_days": 3, "report_days": 9, "purchase_routes": ["payment/*/return"]}')
+        fh.write('{"window_days": 3, "report_days": 9, "purchase_routes": ["payment/*/return"], "main_country": "US"}')
     import contextlib as _ctx_ld
     import io as _io_ld
     _ld_err = _io_ld.StringIO()
@@ -149,7 +149,8 @@ try:
         # 2026.12.12: purchase_routes is a panel setting (Settings -> Analyzer). A custom route saved there reaches the analyzer through
         # the guard's overlay check and the config dump, and labels the visitor that reached it; the analyzer file's value is ignored, loudly.
         ok('purchase_routes: a custom route saved in the panel reaches the analyzer through PHP and labels its visitor; the file\'s value is ignored with a warning',
-           via_php['purchase_routes'] == ['checkout/success', 'payment/*/callback', 'order/thanks'] and via_php.get('file_ignored') == ['purchase_routes']
+           via_php['purchase_routes'] == ['checkout/success', 'payment/*/callback', 'order/thanks']
+           and via_php.get('file_ignored') == ['main_country', 'purchase_routes'] and via_php['main_country'] == 'TR'
            and 'purchase_routes in the analyzer config file' in _ld_err.getvalue() and 'Settings -> Analyzer' in _ld_err.getvalue()
            and labels_mod.bot_label_source({'dev': 'thx1'}, {}, [dict(row(990.0, dev='thx1', p='/index.php'), q='route=checkout/checkout'),
                                             dict(row(1000.0, dev='thx1', p='/index.php'), q='route=order/thanks')], None, 1, 3.0,
@@ -3886,7 +3887,7 @@ ok('purchased: an address (no device) only when it also browsed the shop; a gate
    and labels_nt.bot_label_source({'dev': '', 'ip': '198.51.100.41'}, {}, [_buy(), _buy()], None, 1, 3.0) == (None, None))
 ok('purchased: the operator ground truth still wins (a purchase never overrides a 1)', labels_nt.bot_label_source({'dev': 'pb8'}, {}, [_buy('pb8')], {'pb8': 1}) == (1, 'ground_truth'))
 ok('purchased: purchase_routes replaces the default; mark_purchase sets buy and drops the query, and a marked row needs no query',
-   labels_nt.bot_label_source({'dev': 'pb9'}, {}, [dict(row(990.0, dev='pb9', p='/index.php'), q='route=checkout/cart'), _buy('pb9', q='route=checkout/success')],
+   labels_nt.bot_label_source({'dev': 'pb9'}, {}, [dict(row(990.0, dev='pb9', p='/index.php'), q='route=checkout/checkout'), _buy('pb9', q='route=checkout/success')],
                               None, 1, 3.0, ['checkout/success']) == (0, 'purchased')
    and labels_nt.mark_purchase(_buy('pb9')).get('buy') == labels_nt.DEFAULT_PURCHASE_ROUTES.index('payment/*/callback') + 1
    and 'q' not in labels_nt.mark_purchase(_buy('pb9'))
@@ -3903,6 +3904,23 @@ def _pg(dev='', q='', p='/index.php', act='allow', nav=1, rs=None, ts=1000.0):
     r = row(ts, dev=dev, p=p, act=act, nav=nav, rs=rs)
     r['q'] = q
     return r
+# 2026.12.32: what a client can fake by requesting pages.
+def _fake(dev, act='allow', sh=0, step='route=checkout/checkout'):
+    rows = [_pg(dev, q=step, act=act, ts=990.0), _pg(dev, q='route=checkout/success', act=act)]
+    for r in rows:
+        r['sh'] = sh
+    return rows
+ok('purchased (2026.12.32): challenged or blocked checkout and success requests are no order; served ones, and monitor mode (sh=1), still count',
+   all(labels_nt.bot_label_source({'dev': 'f1'}, {}, _fake('f1', act=a), None, 1, 3.0) == (None, None) for a in ('challenge', '403', '429', '404_hp'))
+   and labels_nt.bot_label_source({'dev': 'f1'}, {}, _fake('f1', act='403', sh=1), None, 1, 3.0) == (0, 'purchased'))
+ok('purchased (2026.12.32): an "add to basket" request is no checkout step, so it and the success page are no order',
+   labels_nt.bot_label_source({'dev': 'f2'}, {}, _fake('f2', step='route=checkout/cart/add'), None, 1, 3.0) == (None, None))
+ok('purchased (2026.12.32): the known limit: a client the shop serves can still fake an order with the checkout page and then the success page',
+   labels_nt.bot_label_source({'dev': 'f3'}, {}, _fake('f3'), None, 1, 3.0) == (0, 'purchased'))
+ok('purchased (2026.12.32): an order from a blocked, suspicious or flooding identity labels nobody human; with a block rule it is a conflict (no label), unless it flooded',
+   labels_nt.bot_label_source({'dev': 'f4'}, {}, _fake('f4'), None, 1, 3.0, owner={'owner_bot': False, 'no_human': True, 'flooder': False}) == (None, None)
+   and labels_nt.bot_label_source({'dev': 'f4'}, {}, _fake('f4'), None, 1, 3.0, owner={'owner_bot': True, 'no_human': True, 'flooder': False}) == (None, None)
+   and labels_nt.bot_label_source({'dev': 'f4'}, {}, _fake('f4'), None, 1, 3.0, owner={'owner_bot': True, 'no_human': True, 'flooder': True}) == (1, 'owner_rule'))
 _cod = [_pg('cod1', q='route=product/product&product_id=42', ts=900.0), _pg('cod1', q='route=checkout/cart', ts=910.0),
         _pg('cod1', q='route=checkout/checkout', ts=920.0), _pg('cod1', q='route=payment/cod/confirm', nav=0, act='exempt', ts=930.0),
         _pg('cod1', q='route=checkout/success', ts=931.0)]
@@ -3916,8 +3934,8 @@ ok('purchased (2026.12.12): the one-page checkout success page (newcheckout/succ
 ok('purchased (2026.12.12): the success page alone (opened directly, no checkout step) is not labelled',
    labels_nt.bot_label_source({'dev': 'sa1', 'features': {'script_ratio': 0.0}}, {}, [_pg('sa1', p='/laptops', ts=990.0), _pg('sa1', q='route=checkout/success')], None, 1, 3.0) == (None, None)
    and labels_nt.bot_label_source({'dev': 'sa2'}, {}, [_pg('sa2', q='route=newcheckout/success')], None, 1, 3.0) == (None, None))
-ok('purchased (2026.12.12): a checkout step, then the success page, is labelled (the cart page, the checkout form, or an exempt payment XHR)',
-   labels_nt.bot_label_source({'dev': 'cs1'}, {}, [_pg('cs1', q='route=checkout/cart', ts=990.0), _pg('cs1', q='route=checkout/success')], None, 1, 3.0) == (0, 'purchased')
+ok('purchased (2026.12.32): a checkout step, then the success page, is labelled (the checkout form or an exempt payment XHR), not the basket page',
+   labels_nt.bot_label_source({'dev': 'cs1'}, {}, [_pg('cs1', q='route=checkout/cart', ts=990.0), _pg('cs1', q='route=checkout/success')], None, 1, 3.0) == (None, None)
    and labels_nt.bot_label_source({'dev': 'cs2'}, {}, [_pg('cs2', q='route=checkout/checkout', ts=990.0), _pg('cs2', q='route=checkout/success')], None, 1, 3.0) == (0, 'purchased')
    and labels_nt.bot_label_source({'dev': 'cs3'}, {}, [_pg('cs3', q='route=payment/bank_transfer/confirm', nav=0, act='exempt', ts=999.5),
                                                        _pg('cs3', q='route=checkout/success')], None, 1, 3.0) == (0, 'purchased'))
@@ -3929,17 +3947,18 @@ ok('purchased (2026.12.12): a success page is never its own checkout step (reloa
    and labels_nt.bot_label_source({'dev': 'cs7'}, {}, [_pg('cs7', q='route=checkout/success', nav=0, ts=990.0), _pg('cs7', q='route=checkout/success')], None, 1, 3.0) == (None, None)
    and labels_nt.bot_label_source({'dev': 'cs8'}, {}, [_pg('cs8', q='route=newcheckout/success', ts=990.0), _pg('cs8', q='route=checkout/success')], None, 1, 3.0) == (None, None))
 ok('purchased (2026.12.12): a checkout step days earlier in the label window (another session) still counts; a route that only looks like one does not',
-   labels_nt.bot_label_source({'dev': 'cs9'}, {}, [_pg('cs9', q='route=checkout/cart', ts=1000.0 - 3 * 86400), _pg('cs9', q='route=checkout/success')], None, 2, 3.0) == (0, 'purchased')
+   labels_nt.bot_label_source({'dev': 'cs9'}, {}, [_pg('cs9', q='route=checkout/checkout', ts=1000.0 - 3 * 86400), _pg('cs9', q='route=checkout/success')], None, 2, 3.0) == (0, 'purchased')
    and labels_nt.bot_label_source({'dev': 'cs10'}, {}, [_pg('cs10', q='route=checkout', ts=990.0), _pg('cs10', q='route=checkoutx/cart', ts=991.0),
                                                         _pg('cs10', q='route=product/checkout', ts=992.0), _pg('cs10', q='route=checkout/success')], None, 1, 3.0) == (None, None))
 ok('purchased (2026.12.12): the gateway callback alone (no checkout step logged) is still labelled, as in 2026.12.09',
    labels_nt.bot_label_source({'dev': 'cb0'}, {}, [_pg('cb0', q='route=payment/snapp_financing/callback&authority=***', act='exempt')], None, 1, 3.0) == (0, 'purchased'))
 ok('checkout steps: checkout/..., newcheckout/..., payment/... (two segments or more); a gateway-return pattern counts alone, every other purchase route needs a step',
-   all(labels_nt.is_checkout_step_route(r) for r in ('checkout/cart', 'checkout/cart/add', 'newcheckout/payment/confirm', 'payment/cod/confirm'))
-   and not any(labels_nt.is_checkout_step_route(r) for r in ('checkout', 'checkout/', 'product/product', 'account/order', 'checkoutx/cart', ''))
+   all(labels_nt.is_checkout_step_route(r) for r in ('checkout/checkout', 'checkout/confirm', 'newcheckout/payment/confirm', 'payment/cod/confirm'))
+   and not any(labels_nt.is_checkout_step_route(r) for r in ('checkout', 'checkout/', 'product/product', 'account/order', 'checkoutx/cart', '',
+                                                             'checkout/cart', 'checkout/cart/add', 'checkout/cart.add', 'newcheckout/cart'))
    and not labels_nt.needs_checkout_step('payment/*/callback') and not labels_nt.needs_checkout_step('/payment/*/return')
    and labels_nt.needs_checkout_step('checkout/success') and labels_nt.needs_checkout_step('order-complete') and labels_nt.needs_checkout_step('*/callback'))
-_mk = [labels_nt.mark_purchase(r) for r in (_pg('mk1', q='route=checkout/cart', ts=990.0), _pg('mk1', q='route=checkout/success'), _pg('mk1', q='route=product/product', ts=995.0),
+_mk = [labels_nt.mark_purchase(r) for r in (_pg('mk1', q='route=checkout/checkout', ts=990.0), _pg('mk1', q='route=checkout/success'), _pg('mk1', q='route=product/product', ts=995.0),
                                             _pg('mk1', q='route=payment/x/callback', act='exempt', ts=1001.0))]
 ok('mark_purchase: a checkout step gets cks, a success page buy + bst, a gateway return buy and cks, anything else nothing; the query goes; the marks label like the raw rows',
    [dict((k, r[k]) for k in ('buy', 'bst', 'cks') if k in r) for r in _mk] == [{'cks': 1}, {'buy': 1, 'bst': 1}, {}, {'buy': 3, 'cks': 1}]
@@ -3963,7 +3982,7 @@ ok('purchased (2026.12.12): the success page as an XHR (nav 0), a scripted clien
 ok('purchased (2026.12.12): an address that only fetched the success page is not labelled; after a shop page and a checkout step, it is',
    labels_nt.bot_label_source({'dev': '', 'ip': '198.51.100.70'}, {}, [_pg(q='route=checkout/success')], None, 1, 3.0) == (None, None)
    and labels_nt.bot_label_source({'dev': '', 'ip': '198.51.100.71'}, {}, [_pg(q='route=checkout/success'), _pg(q='route=checkout/success')], None, 1, 3.0) == (None, None)
-   and labels_nt.bot_label_source({'dev': '', 'ip': '198.51.100.72'}, {}, [_pg(p='/laptops', ts=980.0), _pg(q='route=checkout/cart', ts=990.0), _pg(q='route=checkout/success')],
+   and labels_nt.bot_label_source({'dev': '', 'ip': '198.51.100.72'}, {}, [_pg(p='/laptops', ts=980.0), _pg(q='route=checkout/checkout', ts=990.0), _pg(q='route=checkout/success')],
                                   None, 1, 3.0) == (0, 'purchased'))
 ok('row_routes: the query\'s route, its _route_, the decoded path (SEO URLs); the bare front controller is no route',
    labels_nt.row_routes(_pg(q='route=checkout%2Fsuccess')) == ['checkout/success']
@@ -3982,7 +4001,7 @@ ok('purchase routes: account and affiliate sign-up and the gift-certificate page
 ok('purchase_proofs: the routes an identity proves, each once, by index (a success page only after a step); a row without its query proves nothing unless it is marked',
    labels_nt.purchase_proofs([_pg(q='route=payment/x/callback', ts=990.0), _pg(q='route=checkout/success'), _pg(q='route=checkout/success', ts=1005.0)]) == [0, 2]
    and labels_nt.purchase_proofs([_pg(q='route=checkout/success', ts=980.0), _pg(q='route=payment/x/callback', ts=990.0)]) == [2]
-   and labels_nt.purchase_proofs([labels_nt.mark_purchase(_pg(q='route=newcheckout/cart', ts=990.0)), labels_nt.mark_purchase(_pg(q='route=newcheckout/success'))]) == [1]
+   and labels_nt.purchase_proofs([labels_nt.mark_purchase(_pg(q='route=newcheckout/checkout', ts=990.0)), labels_nt.mark_purchase(_pg(q='route=newcheckout/success'))]) == [1]
    and labels_nt.purchase_proofs([{'p': '/checkout/success', 'nav': 1}]) == []
    and labels_nt.mark_purchase(_pg(q='route=checkout/success', nav=0)).get('buy') is None)
 _cr_good, _cr_bad = labels_nt.clean_routes([' /checkout/success/ ', 'payment/*/callback', 'checkout/success', '%D8%B3%D9%84%D8%A7%D9%85', '*', '*/*', 'pay*/x',
@@ -4116,7 +4135,7 @@ ok('nightly (2026.12.12): the purchase row is split by route, in the order of th
 # 2026.12.12: orders paid without an online gateway reach only the success page. A whole nightly run with the panel's routes (a custom
 # one added) counts each buyer once in the purchase row and under every route it reached.
 nt_rows6 = [_nt_buy(nt_now - 240, 'cod1', '198.51.100.70', 'b00000000010', q='route=product/product&product_id=40', act='allow', p='/index.php'),
-            _nt_buy(nt_now - 235, 'cod1', '198.51.100.70', 'b00000000010', q='route=checkout/cart', act='allow'),
+            _nt_buy(nt_now - 235, 'cod1', '198.51.100.70', 'b00000000010', q='route=checkout/checkout', act='allow'),
             _nt_buy(nt_now - 230, 'cod1', '198.51.100.70', 'b00000000010', q='route=checkout/success', act='allow')]   # COD: success page only
 nt_rows6 += [_nt_buy(nt_now - 225, 'cb2', '198.51.100.71', 'b00000000011', q='route=payment/zarinpal/callback&authority=***')]  # callback only
 nt_rows6 += [_nt_buy(nt_now - 220, 'both1', '198.51.100.72', 'b00000000012'),
@@ -5946,14 +5965,48 @@ try:
     ok('owner rules: a monitored rule or list, a feed\'s list, a solvable CAPTCHA rule and a challenge rule give no label',
        all(ol_label('10.9.1.%d' % i, [code])[0] == (None, None)
            for i, code in enumerate(('SH_RULE:blk', 'SH_IPL_BLOCK:mine', 'IPL_BLOCK:feed-x', 'RULE:cap-ok', 'RULE:ch'))))
-    ok('owner rules: a client that solved a CAPTCHA or used the basket is not labelled a bot, though a rule matched it',
-       ol_label('10.2.0.1', ['RULE:blk'])[0] == (None, None) and ol_label('10.3.0.1', ['RULE:blk'])[0] == (None, None))
+    ok('owner rules: a client that solved a CAPTCHA is not labelled a bot, though a rule matched it (the evidence conflicts)',
+       ol_label('10.2.0.1', ['RULE:blk'])[0] == (None, None))
+    ok('owner rules (2026.12.32): basket and checkout requests do not remove the bot label',
+       ol_label('10.3.0.1', ['RULE:blk'])[0] == (1, labels_mod.SOURCE_OWNER)
+       and ol_label('10.3.0.2', ['RULE:blk'], p='/index.php', q='route=checkout/cart/add', act='403', m='POST')[0] == (1, labels_mod.SOURCE_OWNER)
+       and ol_label('10.3.0.3', ['RULE:blk'], p='/index.php', q='route=checkout/checkout')[0] == (1, labels_mod.SOURCE_OWNER))
     ok('owner rules: your own label wins over a match', ol_label('10.9.2.1', ['RULE:blk'], gt={'10.9.2.1': 0})[0] == (0, labels_mod.SOURCE_GROUND_TRUTH))
 
     def ol_human(owner):
         rows = [log_row(1000 + i * 40, dev='d1', p='/product/%d' % i) for i in range(6)]
         return labels_mod.bot_label_source({'key': 'd1', 'dev': 'd1', 'ip': '10.4.0.1', 'features': {'n_req': 6.0}},
                                            {'solved_challenge': 1, 'hp_any': 0}, rows, None, 2, 90.0, owner=owner)[0]
+
+    # 2026.12.32 (review): the main country. A week of the shop's own visitors (3 Iranian networks a day), then what an attacker adds.
+    def ol_cc(extra=(), **kw):
+        facts = ol_mod.Facts(rule_actions={}, lists_dir=ol_dir, asn_path='/nonexistent', country_path='/nonexistent', **kw)
+        for day in range(7):
+            for i in range(3):
+                facts.add_row(ol_row('5.200.%d.1' % (day * 4 + i), asn=1, cc='IR', ts=1000000.0 - day * 86400, uah='home%d' % i))
+        for r_cc in extra:
+            facts.add_row(r_cc)
+        facts.finish()
+        return facts
+
+    def ol_us(ip, day=0, uah='scripted', **kw):
+        return ol_row(ip, asn=2, cc='US', ts=1000000.0 - day * 86400, uah=uah, **kw)
+
+    ok('main country (2026.12.32): one address with 600 User-Agents does not move it, nor 250 addresses of one /24 on every day',
+       ol_cc().main_cc == 'IR' and ol_cc([ol_us('72.0.0.7', uah='ua%d' % i) for i in range(600)]).main_cc == 'IR'
+       and ol_cc([ol_us('72.1.0.%d' % i, d) for d in range(7) for i in range(250)]).main_cc == 'IR')
+    ol_burst = [ol_us('72.9.%d.3' % i) for i in range(200)]
+    ol_burst += [ol_us('72.9.%d.3' % i, p='/index.php', q='route=checkout/cart') for i in range(200)]
+    ok('main country: 200 scripted addresses with baskets on one day, or 200 blocked every day, do not move it',
+       ol_cc(ol_burst).main_cc == 'IR' and ol_cc([ol_us('72.%d.0.9' % i, d, act='403') for d in range(7) for i in range(200)]).main_cc == 'IR')
+    ol_wide = [ol_us('72.%d.0.9' % i, d) for d in range(7) for i in range(200)]
+    ok('main country: 200 served networks on every day do move the automatic choice; the one set in the panel always wins',
+       ol_cc(ol_wide).main_cc == 'US' and ol_cc(ol_wide, main_country='IR').main_cc == 'IR' and ol_cc(main_country='DE').main_cc == 'DE'
+       and ol_cc(ol_wide, main_country='IR').main_set and not ol_cc().main_set)
+    ok('small networks: /24, /48 for IPv6, an IPv4 address written as IPv6 is IPv4',
+       ol_mod.small_network('10.1.2.3') == ol_mod.small_network('10.1.2.250') == ol_mod.small_network('::ffff:10.1.2.9')
+       and ol_mod.small_network('2001:db8:1:2::9') == ol_mod.small_network('2001:db8:1:ffff::1')
+       and ol_mod.small_network('2001:db8:2::1') != ol_mod.small_network('2001:db8:1::1') and ol_mod.small_network('x') is None)
 
     ok('owner rules: a solved JS check labels a person, but not one a rule matched or a suspicious group holds',
        ol_human(None) == 0 and ol_human({'matches': ['rule:blk'], 'owner_bot': False, 'no_human': True}) is None)
@@ -5962,9 +6015,41 @@ try:
     for ol_i in range(80):
         ol_sus.add_row(ol_row('10.5.%d.1' % ol_i, asn=64999, cc='DE', p='/product/%d' % ol_i, uah='susuasusuasu'))
     ol_sus.finish()
-    ok('suspicious group: one User-Agent on one network walking many product pages from many addresses with no basket is never labelled human',
+    ok('suspicious group: one User-Agent on one network walking many product pages from many addresses is never labelled human',
        ol_sus.about([ol_row('10.5.3.1', asn=64999, cc='DE', uah='susuasusuasu')])['no_human']
        and not ol_sus.about([ol_row('10.6.0.1', asn=1, cc='DE', uah='susuasusuasu')])['no_human'])
+
+    ol_fake = ol_mod.Facts(rule_actions={}, lists_dir=ol_dir, asn_path='/nonexistent', country_path='/nonexistent')
+    for ol_i in range(80):          # every address also opens the basket page and adds to it
+        ol_ip = '10.5.%d.1' % ol_i
+        ol_fake.add_row(ol_row(ol_ip, asn=64999, cc='DE', p='/product/%d' % ol_i, uah='susuasusuasu'))
+        ol_fake.add_row(ol_row(ol_ip, asn=64999, cc='DE', p='/index.php', q='route=checkout/cart', uah='susuasusuasu'))
+        ol_fake.add_row(ol_row(ol_ip, asn=64999, cc='DE', p='/index.php', q='route=checkout/cart/add', m='POST', aj=1, uah='susuasusuasu'))
+    ol_fake.finish()
+    ok('suspicious group (2026.12.32): faked basket requests from every address do not clear it',
+       ol_fake.about([ol_row('10.5.3.1', asn=64999, cc='DE', uah='susuasusuasu')])['no_human'] and not ol_fake.flooders)
+
+    def ol_adds(ip, n, step, start=1000.0):
+        return [ol_row(ip, ts=start + i * step, p='/index.php', q='route=checkout/cart/add', m='POST', aj=1) for i in range(n)]
+
+    ol_fl = ol_mod.Facts(rule_actions=ol_rules, lists_dir=ol_dir, asn_path='/nonexistent', country_path='/nonexistent')
+    ol_cases = {'10.7.0.1': (15, 4.0), '10.7.0.2': (14, 4.0), '10.7.0.3': (15, 5.0), '10.7.0.4': (40, 15.0), '10.7.0.5': (39, 15.0),
+                '10.7.0.6': (77, 0.3)}
+    for ol_ip, (ol_n, ol_step) in ol_cases.items():
+        for r_ol in ol_adds(ol_ip, ol_n, ol_step):
+            ol_fl.add_row(r_ol)
+    ol_fl.finish()
+    ok('basket flood (2026.12.32): 15 add requests within a minute, or 40 within ten, from one visitor; one request fewer or slower is none',
+       sorted(c.split('|')[0] for c in ol_fl.flooders) == ['10.7.0.1', '10.7.0.4', '10.7.0.6'])
+    ok('basket flood: it is never a sign of a customer: a flooder is labelled no human, keeps its bot label, and alone gets none',
+       ol_fl.about([ol_row('10.7.0.6')])['no_human'] and ol_fl.about([ol_row('10.7.0.6')])['flooder']
+       and not ol_fl.about([ol_row('10.7.0.6')])['owner_bot'] and ol_fl.about([ol_row('10.7.0.6', ['RULE:blk'])])['owner_bot']
+       and not ol_fl.about([ol_row('10.7.0.2')])['no_human'])
+    ok('basket flood: cart/add by route, _route_ or path; the basket page, a remove and a look-alike word are no add',
+       all(ol_mod.cart_add({'p': p, 'q': q}) for p, q in (('/index.php', 'route=checkout/cart/add'), ('/index.php', '_route_=checkout/cart/add'),
+                                                          ('/index.php', 'route=checkout%2Fcart.add'), ('/cart/add', ''), ('/basket/add/12', '')))
+       and not any(ol_mod.cart_add({'p': p, 'q': q}) for p, q in (('/index.php', 'route=checkout/cart'), ('/index.php', 'route=checkout/cart/remove'),
+                                                                  ('/cart', ''), ('/product/cart-adapter', ''), ('/index.php', 'search=cart/add'))))
 finally:
     shutil.rmtree(ol_dir, ignore_errors=True)
 

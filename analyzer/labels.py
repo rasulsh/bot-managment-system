@@ -51,13 +51,17 @@ MIN_HUMAN_SESSIONS = 2      # one session is not a browsing history
 # The success page proves nothing by itself: OpenCart renders checkout/success without an order, so a client can open it directly. A
 # success route therefore counts only when the same identity reached a checkout step EARLIER in the label window (CHECKOUT_STEP_PREFIXES:
 # any checkout/..., newcheckout/... or payment/... request, page view or XHR, exempt rows included now that they carry dev, but never a
-# success route itself). A gateway return (a pattern under payment/, like payment/*/callback) is itself a payment step and counts on its
+# success route itself and, since 2026.12.32, never the basket: checkout/cart and checkout/cart/add are requests any bot sends).
+# Since 2026.12.32 both count only when the request was SERVED (row_served): a challenged or blocked request shows no page. This is
+# still not proof of an order, because a client the shop serves can request the two pages in that order: the log cannot tell, so the
+# identities that other evidence speaks against are not labelled (ownerlabels.Facts.about). A gateway return (a pattern under payment/, like payment/*/callback) is itself a payment step and counts on its
 # own, as in 2026.12.09.
 DEFAULT_PURCHASE_ROUTES = ('checkout/success', 'newcheckout/success', 'payment/*/callback')
 CHECKOUT_STEP_PREFIXES = ('checkout', 'newcheckout', 'payment')
 GATEWAY_PREFIX = 'payment'
 MAX_PURCHASE_ROUTES = 20          # the panel's limit (gv_overlay_validate, type routes)
 MAX_PURCHASE_ROUTE_LEN = 200
+SERVED_ACTS = ('allow', 'allow_preview', 'allow_override', 'exempt')       # panel/insights.php gp_served
 
 
 def load_ground_truth(path):
@@ -228,17 +232,30 @@ def needs_checkout_step(pattern):
 
 
 def is_checkout_step_route(route):
-    """Whether a route is a checkout step: under checkout/, newcheckout/ or payment/ (at least one segment after it). Pure."""
+    """Whether a route is a checkout step: under checkout/, newcheckout/ or payment/ (at least one segment after it), but not the
+    basket (checkout/cart, checkout/cart/add, checkout/cart.add). Pure."""
     segs = str(route or '').strip('/').split('/')
-    return len(segs) >= 2 and segs[0] in CHECKOUT_STEP_PREFIXES and all(segs[1:])
+    if len(segs) < 2 or segs[0] not in CHECKOUT_STEP_PREFIXES or not all(segs[1:]):
+        return False
+    return segs[1].split('.')[0].split('|')[0].lower() not in ('cart', 'basket')
+
+
+def row_served(row):
+    """Whether the client got the page it asked for: let through, or challenged / stopped in monitor mode only (sh = 1). Pure."""
+    act = str(row.get('act') or '')
+    try:
+        shadow = int(row.get('sh') or 0)
+    except (TypeError, ValueError):
+        shadow = 0
+    return act in SERVED_ACTS or (shadow == 1 and act in ('challenge', '403', '429'))
 
 
 def row_marks(row, patterns=None):
     """(proof, needs_step, step) for one decision row:
-    proof       the index of the purchase route the row proves (a page navigation to it), or -1;
+    proof       the index of the purchase route the row proves (a served page navigation to it), or -1;
     needs_step  that route is a success page, so it counts only after an earlier checkout step (needs_checkout_step);
-    step        the row is a checkout step (any request, page view or XHR, exempt or not, under checkout/, newcheckout/ or payment/),
-                and none of its routes is a success route (a success page, reloaded or fetched as an XHR, is never its own step).
+    step        the row is a served checkout step (page view or XHR, exempt or not, under checkout/, newcheckout/ or payment/,
+                not the basket), and none of its routes is a success route (a success page, reloaded or fetched as an XHR, is never its own step).
     A row the nightly spool marked carries the marks (mark_purchase: buy = 1 + the index, bst = needs a step, cks = a step) and no
     query; a row without its query and without marks proves nothing and is no step, as in 2026.12.09: its kept path is never matched
     against other patterns than the ones it was marked with (the spool keeps the path, and the replay reads no query). Pure."""
@@ -248,7 +265,7 @@ def row_marks(row, patterns=None):
         except (TypeError, ValueError):
             proof = -1
         return max(proof, -1), proof >= 0 and bool(row.get('bst')), bool(row.get('cks'))
-    if 'q' not in row:
+    if 'q' not in row or not row_served(row):
         return -1, False, False
     patterns = DEFAULT_PURCHASE_ROUTES if patterns is None else patterns
     proof = purchase_route_index(row, patterns)
@@ -362,7 +379,7 @@ def purchased(session, rows, patterns=None):
         return False
     if (session or {}).get('dev'):
         return True
-    return any(not is_purchase_row(r, patterns) and str(r.get('act') or '') != 'exempt' for r in rows)
+    return any(not is_purchase_row(r, patterns) and str(r.get('act') or '') != 'exempt' and row_served(r) for r in rows)
 
 
 def bot_label_source(session, labels, rows, ground_truth=None, session_count=1,
@@ -382,7 +399,8 @@ def bot_label_source(session, labels, rows, ground_truth=None, session_count=1,
     purchase_routes: the purchase routes for rows that still carry their query (default DEFAULT_PURCHASE_ROUTES; the nightly job
                      marks its rows with the configured ones, mark_purchase)
     preview_bots: the link-preview names whose refuted claims are no label (default: the configured ones, configure_preview_bots)
-    owner: ownerlabels.Facts.about() of the identity's rows: {'owner_bot', 'no_human'}; None = no owner blocks are considered
+    owner: ownerlabels.Facts.about() of the identity's rows: {'owner_bot', 'no_human', 'flooder'}; None = no owner blocks are
+           considered
     """
     session = session or {}
     labels = labels or {}
@@ -406,9 +424,12 @@ def bot_label_source(session, labels, rows, ground_truth=None, session_count=1,
             return 1, SOURCE_REFUTED
 
     # Positive: the owner's own block (an enforced block rule, a manual block list, a CAPTCHA rule nobody solves) and no sign of
-    # a customer. Never a feed or a monitored rule.
+    # a customer. Never a feed or a monitored rule. A placed order from the same identity contradicts the block: the evidence
+    # conflicts, so it gets neither label (a basket flood leaves no conflict).
     owner = owner or {}
     if owner.get('owner_bot'):
+        if not owner.get('flooder') and purchased(session, rows, purchase_routes):
+            return None, None
         return 1, SOURCE_OWNER
 
     # Negative: evidence of a person. Solved the handshake, browsed for a
@@ -433,7 +454,7 @@ def bot_label_source(session, labels, rows, ground_truth=None, session_count=1,
     # gateway and came back: one visit is enough, so the session-count and dwell rules do not apply. The bot sources above come
     # first, so a device with a honeypot hit or a refuted crawler claim stays a bot whatever it bought; STAFF rows (an operator's
     # order) never count.
-    if script_ratio == 0.0 and purchased(session, rows, purchase_routes):
+    if script_ratio == 0.0 and not owner.get('no_human') and purchased(session, rows, purchase_routes):
         return 0, SOURCE_PURCHASED
 
     # Everything else, including challenge_unsolved on its own.
