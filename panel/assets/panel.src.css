@@ -1795,6 +1795,16 @@ html.g-dw-open { overflow: hidden; }
 .g-new .g-mbox-warn { background: var(--ui-warn-s); border-color: transparent; margin-top: 12px; }
 .g-new .g-mbox-h { font-size: 13px; font-weight: 600; color: var(--ui-t2); margin-bottom: 8px; }
 .g-new #clf-labels.g-mbox { margin-bottom: 14px; scroll-margin-top: 90px; }
+/* 2026.12.31: the classifier's full-width boxes keep the same 14 px as the live / candidate slots. */
+.g-new #clf-why.g-mbox { margin-bottom: 14px; }
+.g-new #clf-shadow.g-mbox, .g-new #clf-history.g-mbox { margin-top: 14px; }
+/* The trial run: 10 rows, the rest behind "Show more" (without :has() every row is visible). Bot / Human / Remove label on one line. */
+.g-new #clf-shadow:not(:has(details[data-clf-shadow-more][open])) tr[data-clf-extra] { display: none; }
+.g-new .g-shadow-more { margin-top: 10px; }
+.g-new .g-shadow-more > summary { display: inline-flex; align-items: center; cursor: pointer; list-style: none; }
+.g-new .g-shadow-more > summary::-webkit-details-marker { display: none; }
+.g-new .g-shadow-more:not([open]) .g-when-open, .g-new .g-shadow-more[open] .g-when-closed { display: none; }
+.g-new .gp-label-btns { display: inline-flex; flex-wrap: nowrap; gap: 6px; white-space: nowrap; margin-top: 4px; }
 .g-new .g-mslots { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
 .g-new .g-mslots > * { min-width: 0; }
 .g-new .g-mslots .gp-help + .gp-help { margin-top: 2px; }

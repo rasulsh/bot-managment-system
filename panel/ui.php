@@ -133,19 +133,22 @@ function gp_docs_link($file, $anchor, $label_key) {
 // The classifier's label progress as markup, one block (Models page and dashboard details). Empty string when nothing is recorded yet.
 function gp_clf_labels_html($l) {
 	if (!is_array($l)) { return '<p class="gp-help">' . gp_e(gp_t('mdl_labels_none')) . '</p>'; }
-	$done = $l['positives'] >= $l['needed'];
-	$pct = (int)min(100, round(100 * $l['positives'] / max(1, $l['needed'])));
+	$have = $l['in_scope'] ?? $l['positives'];      // what a training gets (2026.12.31)
+	$done = $have >= $l['needed'];
+	$pct = (int)min(100, round(100 * $have / max(1, $l['needed'])));
 	$h = '<div class="gp-stat-row"><span class="gp-stat-key">' . gp_e(gp_t('mdl_labels')) . '</span>'
-		. '<span class="gp-stat-val"><span class="gp-badge ' . ($done ? 'gp-badge-on' : 'gp-badge-info') . '" data-clf-labels="' . (int)$l['positives'] . '/' . (int)$l['needed'] . '">'
-		. gp_e(gp_num($l['positives']) . ' / ' . gp_num($l['needed'])) . ' ' . gp_e(gp_t('mdl_labels_positives')) . '</span> <span class="gp-help">(' . gp_e((string)$pct) . '%)</span></span></div>'
+		. '<span class="gp-stat-val"><span class="gp-badge ' . ($done ? 'gp-badge-on' : 'gp-badge-info') . '" data-clf-labels="' . (int)$have . '/' . (int)$l['needed'] . '">'
+		. gp_e(gp_num($have) . ' / ' . gp_num($l['needed'])) . ' ' . gp_e(gp_t('mdl_labels_positives')) . '</span> <span class="gp-help">(' . gp_e((string)$pct) . '%)</span></span></div>'
 		. '<p class="gp-help">' . gp_e(gp_t('mdl_labels_sources')) . ': ' . gp_e(gp_t('mdl_src_honeypot')) . ' <strong>' . gp_e(gp_num($l['sources']['honeypot'])) . '</strong>, '
-		. gp_e(gp_t('mdl_src_refuted')) . ' <strong>' . gp_e(gp_num($l['sources']['refuted_claim'])) . '</strong>, ' . gp_e(gp_t('mdl_src_truth')) . ' <strong>' . gp_e(gp_num($l['sources']['ground_truth'])) . '</strong>. '
+		. gp_e(gp_t('mdl_src_refuted')) . ' <strong>' . gp_e(gp_num($l['sources']['refuted_claim'])) . '</strong>, '
+		. gp_e(gp_t('mdl_src_owner')) . ' <strong>' . gp_e(gp_num($l['sources']['owner_rule'] ?? 0)) . '</strong>, ' . gp_e(gp_t('mdl_src_truth')) . ' <strong>' . gp_e(gp_num($l['sources']['ground_truth'])) . '</strong>. '
 		. gp_e(gp_t('mdl_labels_humans')) . ': ' . gp_e(gp_num($l['humans'])) . '. ' . gp_docs_link('08-ANALYZER-PHASES.md', 'classifier-labels-how-each-source-is-set-up', 'mdl_labels_howto') . ' <span class="gp-mono gp-ltr">(docs/08-ANALYZER-PHASES.md, "Classifier labels")</span></p>';
 	// Identities next to sessions, per class and per source (2026.11.44): the gates count identities.
 	if (!empty($l['has_ids'])) {
 		$rows = array(
 			array(gp_t('mdl_lbl_bot') . ' - ' . gp_t('mdl_src_honeypot'), $l['sources_ids']['honeypot'], $l['sources']['honeypot']),
 			array(gp_t('mdl_lbl_bot') . ' - ' . gp_t('mdl_src_refuted'), $l['sources_ids']['refuted_claim'], $l['sources']['refuted_claim']),
+			array(gp_t('mdl_lbl_bot') . ' - ' . gp_t('mdl_src_owner'), $l['sources_ids']['owner_rule'] ?? 0, $l['sources']['owner_rule'] ?? 0),
 			array(gp_t('mdl_lbl_bot') . ' - ' . gp_t('mdl_src_truth'), $l['sources_ids']['ground_truth'], $l['sources']['ground_truth']),
 			array(gp_t('mdl_lbl_bot'), $l['positive_ids'], $l['positives']),
 			array(gp_t('mdl_lbl_human') . ' - ' . gp_t('mdl_src_handshake'), $l['human_sources_ids']['human'], $l['human_sources']['human']),
@@ -215,6 +218,20 @@ function gp_clf_eval_html(array $m, $slot = '') {
 		$h .= '</tbody></table></div>';
 	}
 	if ((int)($metrics['eval_version'] ?? 0) < 2) { return $h; }
+	// 2026.12.31: the campaigns behind the numbers, and the features this bundle left out.
+	$camp = isset($metrics['campaigns']) && is_array($metrics['campaigns']) ? $metrics['campaigns'] : array();
+	if (isset($camp['bot']['campaigns'], $camp['human']['campaigns'])) {
+		$h .= '<p class="gp-help" data-clf-campaigns="1">' . gp_e(sprintf(gp_t('mdl_campaigns_fmt'), gp_num((int)$camp['bot']['campaigns']),
+			gp_num(100 * (float)($camp['bot']['largest_share'] ?? 0), 0), gp_num((int)$camp['human']['campaigns']))) . '</p>';
+	}
+	if (!empty($metrics['left_out']) && is_array($metrics['left_out'])) {
+		$left = array();
+		foreach ($metrics['left_out'] as $f => $why) {
+			$label = gp_t('mdl_f_' . $f);
+			$left[] = ($label === 'mdl_f_' . $f ? (string)$f : $label) . ' (' . gp_t('mdl_left_' . preg_replace('/[^a-z_]/', '', (string)$why)) . ')';
+		}
+		$h .= '<p class="gp-help" data-clf-left-out="1">' . gp_e(sprintf(gp_t('mdl_left_fmt'), implode('; ', $left))) . '</p>';
+	}
 	$parts = array('test' => gp_t('mdl_full_model'), 'behaviour_only' => gp_t('mdl_behaviour_only'));
 	// 2026.12.20: the table sits in its own box that scrolls sideways (a keyboard-focusable, named region, as on the GeoIP page) and the
 	// row names keep one line at a sensible width (gp-clf-metrics): in a column narrower than the table they were squeezed to one letter
@@ -239,7 +256,8 @@ function gp_clf_eval_html(array $m, $slot = '') {
 	}
 	$h .= '</tbody></table></div>';
 	$h .= '<ul class="gp-clf-fpr" aria-label="' . gp_e(gp_t('mdl_human_fpr')) . '" data-clf-fpr-lines>' . $fpr_lines . '</ul>';
-	$h .= '<p class="gp-help">' . gp_e(sprintf(gp_t('mdl_split_fmt'), (int)($metrics['ids_train'] ?? 0), (int)($metrics['ids_val'] ?? 0), (int)($metrics['ids_test'] ?? 0)));
+	$split = (int)($metrics['eval_version'] ?? 0) >= 3 ? 'mdl_split_campaign_fmt' : 'mdl_split_fmt';      // grouped by campaign since 2026.12.31
+	$h .= '<p class="gp-help" data-clf-split>' . gp_e(sprintf(gp_t($split), (int)($metrics['ids_train'] ?? 0), (int)($metrics['ids_val'] ?? 0), (int)($metrics['ids_test'] ?? 0)));
 	$tf = isset($metrics['time_forward']) && is_array($metrics['time_forward']) ? $metrics['time_forward'] : array();
 	$h .= ' ' . gp_e(!empty($tf['ok'])
 		? sprintf(gp_t('mdl_tf_fmt'), (string)($tf['cut'] ?? '?'), gp_num((float)($tf['precision'] ?? 0), 3), gp_num((float)($tf['recall'] ?? 0), 3), (int)(($tf['confusion']['fp'] ?? 0)), (int)($tf['human_ids'] ?? 0))
@@ -263,6 +281,182 @@ function gp_clf_replay_html($r) {
 		// 2026.12.19: flagged identities (not labelled human) that no rule, IP list, rate limit or score stopped (a Replay before: absent).
 		. (array_key_exists('ids_flagged_unstopped', $r) ? '<li data-clf-replay-unstopped="1">' . gp_e(sprintf(gp_t('mdl_replay_unstopped'), gp_num((int)$r['ids_flagged_unstopped']))) . '</li>' : '')
 		. '</ul></div>';
+}
+
+// Why the candidate is not ready, one plain sentence per gate it does not pass, with what is missing. $gates: the snapshot's gate
+// lines (they say what is needed); $metrics: the candidate's stored numbers. '' for an eligible candidate.
+function gp_clf_why_sentences(array $cand) {
+	$metrics = isset($cand['metrics']) && is_array($cand['metrics']) ? $cand['metrics'] : array();
+	$values = isset($metrics['gate_values']) && is_array($metrics['gate_values']) ? $metrics['gate_values'] : array();
+	$test = isset($metrics['test']) && is_array($metrics['test']) ? $metrics['test'] : array();
+	$tf = isset($metrics['time_forward']) && is_array($metrics['time_forward']) ? $metrics['time_forward'] : array();
+	$replay = isset($metrics['replay7']) && is_array($metrics['replay7']) ? $metrics['replay7'] : array();
+	$pct = function ($v) { return gp_num(100 * (float)$v, 0); };
+	$out = array();
+	foreach (isset($cand['gates']) && is_array($cand['gates']) ? $cand['gates'] : array() as $g) {
+		$state = gp_clf_gate_state($g);
+		if ($state === 'ok') { continue; }
+		$name = (string)($g['name'] ?? '');
+		preg_match_all('/\d+(?:\.\d+)?/', (string)($g['need'] ?? ''), $m);
+		$need = array_map('floatval', $m[0]);
+		$need0 = $need ? $need[0] : 0.0;
+		$text = '';
+		if ($name === 'human_ids' || $name === 'bot_ids') {
+			$have = (int)($values[$name] ?? 0);
+			$text = sprintf(gp_t('mdl_why_' . $name), gp_num((int)$need0), gp_num($have), gp_num(max(0, (int)$need0 - $have)));
+		} elseif ($name === 'max_identity_share') {
+			$text = sprintf(gp_t('mdl_why_share'), $pct($values['max_identity_share'] ?? 1), $pct($need0));
+		} elseif ($name === 'label_sources') {
+			$text = sprintf(gp_t('mdl_why_sources'), gp_num((int)($values['label_sources'] ?? 0)), gp_num((int)$need0));
+		} elseif ($name === 'test_precision') {
+			$c = isset($test['confusion']) && is_array($test['confusion']) ? $test['confusion'] : array();
+			$text = sprintf(gp_t('mdl_why_precision'), gp_num((int)($c['tp'] ?? 0)), gp_num((int)($c['tp'] ?? 0) + (int)($c['fp'] ?? 0)), $pct($need0));
+		} elseif ($name === 'time_forward_precision' || $name === 'time_forward_recall') {
+			if (empty($tf['ok'])) {
+				$text = gp_t('mdl_why_tf_none');
+			} elseif ($state === 'no_data') {
+				$text = sprintf(gp_t('mdl_why_tf_few'), gp_num((int)($tf['bot_ids'] ?? 0)), gp_num((int)($tf['human_ids'] ?? 0)),
+					gp_num((int)($need[1] ?? 0)), gp_num((int)($need[2] ?? 0)));
+			} elseif ($name === 'time_forward_precision') {
+				$text = sprintf(gp_t('mdl_why_tf_precision'), $pct($tf['precision'] ?? 0), $pct($need0));
+			} else {
+				$text = sprintf(gp_t('mdl_why_tf_recall'), gp_num((int)($tf['confusion']['tp'] ?? 0)), gp_num((int)($tf['bot_ids'] ?? 0)), $pct($need0));
+			}
+		} elseif ($name === 'test_recall') {
+			$text = sprintf(gp_t('mdl_why_recall'), gp_num((int)($test['confusion']['tp'] ?? 0)), gp_num((int)($test['bot_ids'] ?? 0)), $pct($need0));
+		} elseif ($name === 'replay_human_ids_stricter') {
+			$text = $state === 'no_data' ? gp_t('mdl_why_replay_none') : sprintf(gp_t('mdl_why_replay_humans'), gp_num((int)($replay['human_ids_stricter'] ?? 0)));
+		} elseif ($name === 'replay_adds_value') {
+			$text = $state === 'no_data' ? gp_t('mdl_why_replay_none') : gp_t('mdl_why_replay_nothing');
+		} elseif ($name === 'evaluation') {
+			$text = gp_t('mdl_why_old');
+		}
+		if ($text === '' || in_array($text, $out, true)) { continue; }
+		$out[$name] = $text;
+	}
+	return $out;
+}
+
+// The box above the classifier's models: why the candidate is not ready, and what part of the traffic it looks at. $cand: the
+// snapshot's candidate entry or null.
+function gp_clf_why_html($cand, $scope) {
+	$h = '';
+	if (!is_array($cand) || empty($cand['exists'])) {
+		$h .= '<p class="gp-help" data-clf-why="none">' . gp_e(gp_t('mdl_why_nocand')) . '</p>';
+	} elseif (!empty($cand['eligible'])) {
+		$h .= '<p data-clf-why="ready">' . gp_e(gp_t('mdl_why_ready')) . '</p>';
+	} else {
+		$items = '';
+		foreach (gp_clf_why_sentences($cand) as $name => $text) { $items .= '<li data-clf-why-gate="' . gp_e($name) . '">' . gp_e($text) . '</li>'; }
+		$h .= '<p data-clf-why="not-ready">' . gp_e(gp_t($items !== '' ? 'mdl_why_intro' : 'mdl_not_eligible')) . '</p>' . ($items !== '' ? '<ul class="gp-help">' . $items . '</ul>' : '');
+	}
+	if (is_array($scope)) {
+		$h .= '<p class="gp-help" data-clf-scope="1">' . gp_e(sprintf(gp_t('mdl_scope_fmt'), gp_num($scope['min_requests']),
+			gp_num(100 * $scope['requests_in'] / max(1, $scope['requests']), 0), gp_num($scope['identities_in']), gp_num($scope['identities']))) . '</p>';
+	}
+	return $h;
+}
+
+// One main reason of a flagged identity in words: what it did, and what is typical of a person.
+function gp_clf_reason_text(array $r) {
+	$f = (string)($r['feature'] ?? '');
+	if (!preg_match('/^[a-z_]{2,40}$/D', $f)) { return ''; }
+	$label = gp_t('mdl_f_' . $f);
+	if ($label === 'mdl_f_' . $f) { $label = $f; }
+	$fmt = function ($v) use ($f) {
+		if (!is_int($v) && !is_float($v)) { return gp_t('mdl_f_none'); }
+		if (substr($f, -6) === '_ratio') { return gp_num(100 * $v, 0) . ' %'; }
+		if ($f === 'resp_bytes_mean') { return gp_num($v / 1024, 0) . ' KB'; }
+		if (substr($f, 0, 7) === 'req_gap' || $f === 'req_dur_s') { return gp_num($v, 1) . ' s'; }
+		return gp_num($v, 0);
+	};
+	return sprintf(gp_t('mdl_f_fmt'), $label, $fmt($r['value'] ?? null), $fmt($r['typical'] ?? null));
+}
+
+// What the current protection did with a listed identity's requests.
+function gp_clf_protection_text(array $p) {
+	$parts = array();
+	foreach (array('allowed', 'challenged', 'captcha', 'blocked', 'limited', 'honeypot') as $k) {
+		if ((int)($p[$k] ?? 0) > 0) { $parts[] = sprintf(gp_t('mdl_prot_' . $k), gp_num((int)$p[$k])); }
+	}
+	$out = implode(', ', $parts);
+	foreach (array('rules' => 'mdl_prot_rules', 'monitored' => 'mdl_prot_monitored') as $k => $key) {
+		$names = array_filter(isset($p[$k]) && is_array($p[$k]) ? $p[$k] : array(), 'is_string');
+		if ($names) {
+			$names = array_map(function ($name) {
+				return preg_match('/^(RULE|IPL_BLOCK):(.+)$/D', $name, $m) ? sprintf(gp_t($m[1] === 'RULE' ? 'mdl_prot_rule' : 'mdl_prot_list'), $m[2]) : $name;
+			}, $names);
+			$out .= ($out !== '' ? '. ' : '') . sprintf(gp_t($key), implode(', ', $names));
+		}
+	}
+	return $out;
+}
+
+const GP_CLF_SHADOW_SHOWN = 25;        // identities drawn on the page (up to 200 are stored; at the next nightly run the judged ones sort below the rest)
+const GP_CLF_SHADOW_FIRST = 10;        // of those, visible before "Show more" (CSS only: without :has() support all are visible)
+
+// The shadow test: the identities the candidate would flag, with the Bot / Human buttons that write the ordinary labels.
+function gp_clf_shadow_html($s, $role, $open = false) {
+	if (!is_array($s)) { return '<p class="gp-help" data-clf-shadow="none">' . gp_e(gp_t('mdl_shadow_none')) . '</p>'; }
+	$h = '<p data-clf-shadow="1">' . gp_e(sprintf(gp_t('mdl_shadow_sum'), gp_num($s['flagged']), gp_num($s['scored']), gp_num($s['flagged_new']), gp_num($s['flagged_new_unstopped']))) . '</p>'
+		. '<p class="gp-help">' . gp_e(sprintf(gp_t('mdl_shadow_at'), gp_age($s['at']) . ' ' . gp_t('ago'))) . '</p>'
+		. '<p data-clf-shadow-counts="' . (int)$s['confirmed'] . '/' . (int)$s['rejected'] . '">' . gp_e(sprintf(gp_t('mdl_shadow_counts'), gp_num($s['confirmed']), gp_num($s['rejected']), gp_num($s['open']))) . '</p>';
+	if (!$s['rows']) { return $h . '<p class="gp-help">' . gp_e(gp_t('mdl_shadow_empty')) . '</p>'; }
+	$h .= '<div class="gp-table-wrap" tabindex="0" role="region" aria-label="' . gp_e(gp_t('mdl_shadow_title')) . '"><table class="gp-table g-t g-stackt" data-clf-shadow-table="1"><thead><tr>'
+		. '<th>' . gp_e(gp_t('mdl_shadow_who')) . '</th><th>' . gp_e(gp_t('mdl_shadow_score')) . '</th><th>' . gp_e(gp_t('mdl_shadow_requests')) . '</th><th>'
+		. gp_e(gp_t('mdl_shadow_reasons')) . '</th><th>' . gp_e(gp_t('mdl_shadow_prot')) . '</th><th>' . gp_e(gp_t('mdl_shadow_judge')) . '</th></tr></thead><tbody>';
+	$n = 0;
+	foreach ($s['rows'] as $r) {
+		if (++$n > GP_CLF_SHADOW_SHOWN) { break; }
+		$id = gp_gt_identity($r['id']);
+		$reasons = '';
+		foreach (isset($r['reasons']) && is_array($r['reasons']) ? $r['reasons'] : array() as $why) {
+			$t = is_array($why) ? gp_clf_reason_text($why) : '';
+			if ($t !== '') { $reasons .= '<li>' . gp_e($t) . '</li>'; }
+		}
+		$source = (string)($r['source'] ?? '');
+		// A row behind "Show more" returns to the opened list after it is labelled.
+		$back = 'index.php?r=models' . ($n > GP_CLF_SHADOW_FIRST ? '&shadow=all' : '') . '#msg-models-shadow';
+		$h .= '<tr data-clf-shadow-row="' . gp_e($id) . '"' . ($n > GP_CLF_SHADOW_FIRST ? ' data-clf-extra' : '') . '><td class="g-wide"><a class="gp-mono gp-ltr" href="index.php?r=identity&amp;id=' . gp_u($id) . '">' . gp_e($id) . '</a>'
+			. '<div class="gp-help gp-ltr">' . gp_e((string)($r['ua'] ?? '')) . '</div>'
+			. ($source !== '' ? '<div class="gp-help">' . gp_e(sprintf(gp_t('mdl_shadow_known'), gp_t('mdl_known_' . preg_replace('/[^a-z_]/', '', $source)))) . '</div>' : '') . '</td>'
+			. '<td data-l="' . gp_e(gp_t('mdl_shadow_score')) . '">' . gp_e(gp_num((int)($r['score'] ?? 0))) . '</td>'
+			. '<td data-l="' . gp_e(gp_t('mdl_shadow_requests')) . '">' . gp_e(gp_num((int)($r['requests'] ?? 0))) . '</td>'
+			. '<td class="g-wide">' . ($reasons !== '' ? '<ul class="gp-help">' . $reasons . '</ul>' : '<span class="gp-help">' . gp_e(gp_t('mdl_shadow_noreason')) . '</span>') . '</td>'
+			. '<td class="g-wide"><span class="gp-help">' . gp_e(gp_clf_protection_text(isset($r['protection']) && is_array($r['protection']) ? $r['protection'] : array())) . '</span></td>'
+			. '<td class="g-wide">' . gp_label_actions_html($id, $back, $role, true) . '</td></tr>';
+	}
+	$h .= '</tbody></table></div>';
+	$extra = min(count($s['rows']), GP_CLF_SHADOW_SHOWN) - GP_CLF_SHADOW_FIRST;
+	if ($extra > 0) {
+		$h .= '<details class="g-shadow-more" data-clf-shadow-more' . ($open ? ' open' : '') . '><summary class="gp-btn gp-btn-ghost gp-btn-sm"><span class="g-when-closed">'
+			. gp_e(sprintf(gp_t('mdl_shadow_expand'), gp_num($extra))) . '</span><span class="g-when-open">' . gp_e(gp_t('mdl_shadow_collapse')) . '</span></summary></details>';
+	}
+	if (count($s['rows']) > GP_CLF_SHADOW_SHOWN) { $h .= '<p class="gp-help">' . gp_e(sprintf(gp_t('mdl_shadow_more'), gp_num(GP_CLF_SHADOW_SHOWN), gp_num(count($s['rows'])))) . '</p>'; }
+	return $h;
+}
+
+// How the main numbers moved over the last trainings (newest first in the table).
+function gp_clf_history_html(array $history) {
+	if (!$history) { return '<p class="gp-help" data-clf-history="none">' . gp_e(gp_t('mdl_hist_none')) . '</p>'; }
+	$pct = function ($v) { return is_int($v) || is_float($v) ? gp_num(100 * $v, 0) . ' %' : '—'; };
+	$first = $history[0];
+	$last = $history[count($history) - 1];
+	$h = '';
+	if (count($history) > 1) {
+		$h .= '<p data-clf-history-trend="1">' . gp_e(sprintf(gp_t('mdl_hist_trend'), gp_num(count($history)), $pct($first['precision'] ?? null), $pct($last['precision'] ?? null),
+			$pct($first['recall'] ?? null), $pct($last['recall'] ?? null), gp_num((int)($first['bot_ids'] ?? 0)), gp_num((int)($last['bot_ids'] ?? 0)))) . '</p>';
+	}
+	$h .= '<div class="gp-table-wrap" tabindex="0" role="region" aria-label="' . gp_e(gp_t('mdl_hist_title')) . '"><table class="gp-table g-t" data-clf-history="1"><thead><tr><th>' . gp_e(gp_t('mdl_hist_when'))
+		. '</th><th>' . gp_e(gp_t('mdl_hist_bots')) . '</th><th>' . gp_e(gp_t('mdl_hist_humans')) . '</th><th>' . gp_e(gp_t('mdl_precision')) . '</th><th>' . gp_e(gp_t('mdl_recall'))
+		. '</th><th>' . gp_e(gp_t('mdl_hist_tf')) . '</th><th>' . gp_e(gp_t('mdl_hist_cov')) . '</th><th>' . gp_e(gp_t('mdl_hist_failed')) . '</th></tr></thead><tbody>';
+	foreach (array_reverse($history) as $t) {
+		$failed = count(isset($t['failed']) && is_array($t['failed']) ? $t['failed'] : array());
+		$h .= '<tr><td>' . gp_e(gp_datetime((int)$t['at'])) . '</td><td>' . gp_e(gp_num((int)($t['bot_ids'] ?? 0))) . '</td><td>' . gp_e(gp_num((int)($t['human_ids'] ?? 0)))
+			. '</td><td>' . gp_e($pct($t['precision'] ?? null)) . '</td><td>' . gp_e($pct($t['recall'] ?? null)) . '</td><td>' . gp_e($pct($t['tf_recall'] ?? null))
+			. '</td><td>' . gp_e($pct($t['coverage'] ?? null)) . '</td><td>' . gp_e($failed === 0 ? gp_t('mdl_eligible_yes') : gp_num($failed)) . '</td></tr>';
+	}
+	return $h . '</tbody></table></div>';
 }
 
 // A background job by its plain name, with the technical name (the cron argument, the log field) in small grey monospace next to it, so

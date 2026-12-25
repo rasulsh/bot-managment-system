@@ -4,15 +4,22 @@ Same discipline as model.py: guarded import, persisted bundle, deterministic
 scoring, never invoked in the request path. The guard reads one integer from
 Redis and knows nothing about any of this.
 
-WHY A SECOND MODEL ON THE SAME FEATURES
----------------------------------------
-Feature vectors come from features.FEATURE_ORDER, unchanged. That is
-deliberate. An Isolation Forest learns a density - "how unusual is this?" - and
-a gradient-boosted classifier learns a boundary - "which side of the labelled
-examples does this fall on?". On identical inputs those are genuinely different
-signals, and either can be right when the other is wrong. Adding new features
-at the same time would make it impossible to tell whether an improvement came
-from the new model or the new inputs.
+ITS OWN FEATURES (2026.12.31)
+-----------------------------
+An Isolation Forest learns a density - "how unusual is this?" - and a
+gradient-boosted classifier learns a boundary - "which side of the labelled
+examples does this fall on?". Since the owner's own blocks label bots
+(analyzer/ownerlabels.py), most bot examples are clients the guard blocked, so
+the classifier no longer takes the anomaly model's inputs: with them it learned
+"this session was blocked". It takes features.CLF_FEATURES, which describe what
+the client sent and, only where it was served, what it got back.
+
+HOW IT IS EVALUATED
+-------------------
+One rule, one IP list, or one User-Agent on one network is one CAMPAIGN. No
+campaign is in two of train, validation, test and the time-forward parts, and no
+campaign holds more than a share of the identities of its class. Numbers are
+still counted per identity.
 
 WHY PRECISION, NOT ACCURACY
 ---------------------------
@@ -21,23 +28,25 @@ calls everything human scores 97% and is worthless. Worse, the two errors do
 not cost the same. A false negative is one scraped page. A false positive is a
 paying customer who cannot reach the site and does not come back. So the
 operating threshold is chosen as the lowest one that still reaches a target
-precision on held-out data, and precision, recall, F1 and PR-AUC are printed on
-every training run.
+precision on held-out data, never below THRESHOLD_FLOOR (0.5), and precision,
+recall, F1 and PR-AUC at that threshold are printed on every training run.
 """
 
 from __future__ import print_function
 
+import hashlib
+import ipaddress
 import os
+import time
 
 from analyzer import fsmode
-from analyzer.features import FEATURE_ORDER
+from analyzer.features import CLF_OUTCOME_FEATURES, CLF_RESPONSE_FEATURES, FEATURE_ORDER, KNOWN_FEATURES
 
 try:
     import numpy
     import joblib
     from sklearn.ensemble import HistGradientBoostingClassifier
-    from sklearn.metrics import (average_precision_score, confusion_matrix,
-                                 precision_recall_curve)
+    from sklearn.metrics import average_precision_score, confusion_matrix
     SKLEARN_AVAILABLE = True
     SKLEARN_ERROR = ''
 except Exception as exc:                      # pragma: no cover - env dependent
@@ -54,39 +63,63 @@ def _require_sklearn():
         raise ClassifierUnavailable('scikit-learn/numpy not available: ' + SKLEARN_ERROR)
 
 
+def _pick_cut(truth, values, cuts, target_precision):
+    """The operating point among `cuts` (ascending; a score >= cut is flagged): the lowest one that reaches the target precision,
+    or, when none does, the most precise one. Precision and recall are the ones at that cut."""
+    ordered = numpy.sort(values)
+    positives = numpy.sort(values[truth == 1])
+    cuts = numpy.asarray(cuts, dtype=float)
+    flagged = len(ordered) - numpy.searchsorted(ordered, cuts, side='left')
+    hit = len(positives) - numpy.searchsorted(positives, cuts, side='left')
+    precision = hit / numpy.maximum(flagged, 1).astype(float)
+    recall = hit / float(max(len(positives), 1))
+    good = numpy.flatnonzero(precision >= target_precision)
+    index = int(good[0]) if len(good) else int(numpy.argmax(precision))
+    return {'threshold': float(cuts[index]), 'precision': float(precision[index]),
+            'recall': float(recall[index]), 'reached_target': bool(len(good))}
+
+
 def choose_threshold(y_true, scores, target_precision):
-    """Lowest probability threshold whose precision reaches the target.
+    """Lowest probability threshold, never below THRESHOLD_FLOOR, whose precision reaches the target.
 
     Lowest, not best: among the thresholds that are precise enough we want the
-    one that catches the most bots. Falls back to the most precise threshold
-    available when nothing reaches the target, and reports the precision it
-    actually achieved so the operator is never misled into enabling a signal
-    that did not meet its bar.
+    one that catches the most bots. Never below the floor: with few bot identities
+    in validation the lowest cut that is still precise there can be close to 0,
+    and on everything validation did not hold such a cut flags people. When the
+    choice falls below the floor it is made again among the floor and the scores
+    above it. Falls back to the most precise threshold (at or above the floor)
+    when nothing reaches the target, and reports the precision it actually
+    achieved so the operator is never misled into enabling a signal that did not
+    meet its bar.
     """
-    precision, recall, thresholds = precision_recall_curve(y_true, scores)
-    best = None
-    # precision_recall_curve returns len(thresholds) + 1 precision entries.
-    for index, cut in enumerate(thresholds):
-        if precision[index] >= target_precision:
-            if best is None or cut < best[0]:
-                best = (float(cut), float(precision[index]), float(recall[index]))
-    if best is not None:
-        return {'threshold': best[0], 'precision': best[1], 'recall': best[2],
-                'reached_target': True}
-    # Nothing was precise enough: take the most precise operating point there is.
-    index = int(numpy.argmax(precision[:-1])) if len(precision) > 1 else 0
-    cut = float(thresholds[index]) if len(thresholds) else 1.0
-    return {'threshold': cut, 'precision': float(precision[index]),
-            'recall': float(recall[index]), 'reached_target': False}
+    truth = numpy.asarray(y_true, dtype=int)
+    values = numpy.asarray(scores, dtype=float)
+    cuts = sorted(set(values.tolist()))
+    chosen = _pick_cut(truth, values, cuts or [1.0], target_precision)
+    if chosen['threshold'] < THRESHOLD_FLOOR:
+        above = [c for c in cuts if c > THRESHOLD_FLOOR]
+        chosen = _pick_cut(truth, values, [THRESHOLD_FLOOR] + above, target_precision)
+    return chosen
 
 
-EVAL_VERSION = 2              # 2026.11.44: grouped three-way split, class weights, gates. A bundle without it is never eligible.
+def operating_threshold(bundle):
+    """The threshold a stored bundle flags at, never below THRESHOLD_FLOOR (a bundle written without the floor may hold a lower one)."""
+    return max(THRESHOLD_FLOOR, float((bundle or {}).get('threshold', THRESHOLD_FLOOR)))
+
+
+EVAL_VERSION = 3              # 2026.12.31: campaign split and decision-free features (2 = 2026.11.44: grouped by identity, gates).
+                              # A bundle below it still loads and scores, but is never eligible.
 # The features a "behaviour only" model leaves out: everything that says how a client announces itself (script UA, few headers, no
 # Accept-Language), the guard's own static score and the outcome coverage. What is left is how it browses.
-BEHAVIOUR_DROP = ('script_ratio', 'few_hdr_ratio', 'no_al_ratio', 'score_mean', 'outcome_cov')
+BEHAVIOUR_DROP = ('script_ratio', 'few_hdr_ratio', 'no_al_ratio', 'score_mean', 'outcome_cov',
+                  'hdr_script_ratio', 'hdr_few_ratio', 'hdr_no_al_ratio', 'hdr_no_sf_ratio')
+THRESHOLD_FLOOR = 0.5         # the operating threshold is never below this: under 0.5 the model itself says "more likely a person"
 FPR_CONFIDENCE = 0.95         # one-sided upper bound on the human false-positive rate
 FPR_MEANINGFUL = 0.05         # a measured human FPR means something only when its upper bound is at most this
-MIN_IDS_PER_CLASS = 3         # one identity each for train, validation and test
+MIN_IDS_PER_CLASS = 3         # one campaign each for train, validation and test
+MIN_IDS_WITH_DATA = 10        # a response feature is used only when this many identities of EACH class have a value for it
+CAMPAIGN_FLOOR = 5            # the cap on one campaign never goes below this many identities
+LINKS_PER_IDENTITY = 8        # how many (User-Agent, network) pairs of one identity can tie it to a campaign
 
 
 def default_gate_cfg():
@@ -183,6 +216,168 @@ def balanced_weights(y, groups):
     return w * (len(y) / total) if total else w + 1.0
 
 
+def network_of(ip):
+    """The network an address belongs to: /24, or /48 for IPv6."""
+    ip = str(ip or '')
+    if ':' not in ip:
+        return ip.rsplit('.', 1)[0]
+    try:
+        return str(ipaddress.ip_network(u'%s/48' % ip, strict=False).network_address)
+    except ValueError:
+        return ip
+
+
+def identity_links(rows, label, matches=()):
+    """What ties one labelled identity to others of its campaign: its (User-Agent, network) pairs and, for a bot, the rules and
+    IP lists it matched (ownerlabels.Facts.matches)."""
+    out = set()
+    for row in rows:
+        out.add('u:%s|%s' % (row.get('uah') or '', network_of(row.get('ip'))))
+        if len(out) >= LINKS_PER_IDENTITY:
+            break
+    if int(label) == 1:
+        out.update('m:%s' % m for m in matches or ())
+    return tuple(sorted(out))
+
+
+def assign_campaigns(ids, y, links):
+    """A campaign name per sample: identities of one class that share a link, directly or through others, are one campaign."""
+    parent = {}
+
+    def find(a):
+        while parent.setdefault(a, a) != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+
+    first = {}
+    for ident, label, mine in zip(ids, y, links):
+        node = (int(label), str(ident))
+        find(node)
+        for link in mine or ():
+            other = first.setdefault((int(label), link), node)
+            a, b = find(node), find(other)
+            if a != b:
+                parent[max(a, b)] = min(a, b)
+    return ['%d:%s' % find((int(label), str(ident))) for ident, label in zip(ids, y)]
+
+
+def campaign_cap(sizes, share):
+    """The most identities one campaign may bring so that none holds more than `share` of its class (with fewer than 1 / share
+    campaigns, an equal share each); never below CAMPAIGN_FLOOR."""
+    if not sizes:
+        return 0
+    share = max(float(share), 1.0 / len(sizes))
+    cap = max(sizes)
+    while True:
+        lower = max(CAMPAIGN_FLOOR, int(share * sum(min(n, cap) for n in sizes) + 1e-9))
+        if lower >= cap:
+            return cap
+        cap = lower
+
+
+def cap_campaigns(ids, y, campaigns, share):
+    """(keep, info): keep[i] False for the samples of the identities a campaign brought beyond its cap (the same ones on every
+    run: chosen by a hash of the identity); info = {class: {campaigns, identities, largest_share, left_out}}."""
+    members = {0: {}, 1: {}}
+    for ident, label, camp in zip(ids, y, campaigns):
+        members[int(label)].setdefault(camp, set()).add(str(ident))
+    dropped, info = set(), {}
+    for cls, name in ((0, 'human'), (1, 'bot')):
+        cap = campaign_cap([len(v) for v in members[cls].values()], share)
+        kept, left = [], 0
+        for camp, who in members[cls].items():
+            ordered = sorted(who, key=lambda g: hashlib.sha1(g.encode('utf-8', 'replace')).hexdigest())
+            dropped.update((cls, g) for g in ordered[cap:])
+            left += max(0, len(ordered) - cap)
+            kept.append(min(len(ordered), cap))
+        total = sum(kept)
+        info[name] = {'campaigns': len(kept), 'identities': total, 'left_out': left,
+                      'largest_share': round(float(max(kept)) / total, 4) if total else 0.0}
+    return [(int(label), str(ident)) not in dropped for ident, label in zip(ids, y)], info
+
+
+# ---------------------------------------------------------------------------------------------------- features
+
+def select_features(X, y, ids, names):
+    """(used names, {left out name: why}). 'no_data': no value in the training window (e.g. outcomes not captured); 'constant':
+    the same value everywhere; 'blocked': a response feature that too few identities of one class have, because they were
+    blocked (using it would tell the model who was blocked)."""
+    ids = numpy.asarray(ids)
+    used, left = [], {}
+    for i, name in enumerate(names):
+        col = X[:, i]
+        have = ~numpy.isnan(col)
+        if not have.any():
+            left[name] = 'no_data'
+        elif col[have].min() == col[have].max():
+            left[name] = 'constant'
+        elif name in CLF_RESPONSE_FEATURES and min(len(set(ids[have & (y == cls)].tolist())) for cls in (0, 1)) < MIN_IDS_WITH_DATA:
+            left[name] = 'blocked'
+        else:
+            used.append(name)
+    return used, left
+
+
+def hide_to_match(X, y, ids, names):
+    """A copy of X for FITTING in which both classes have response values equally often: the class that has them more often
+    loses them for part of its identities (fixed by a hash of the identity). "No value" then tells the model nothing about the
+    class, so a client the guard blocked is not scored as a bot for being blocked. Validation and test stay as they are."""
+    out = X.copy()
+    weight = balanced_weights(y, ids)
+    for block in (['resp_ajax_ratio'], list(CLF_OUTCOME_FEATURES)):
+        cols = [names.index(n) for n in block if n in names]
+        if not cols:
+            continue
+        have = ~numpy.isnan(X[:, cols]).all(axis=1)
+        total = [weight[y == cls].sum() for cls in (0, 1)]
+        if not total[0] or not total[1]:
+            continue
+        held = [weight[have & (y == cls)].sum() for cls in (0, 1)]
+        rate = [held[0] / total[0], held[1] / total[1]]
+        high = 0 if rate[0] > rate[1] else 1
+        excess = held[high] - rate[1 - high] * total[high]
+        if excess <= 1e-9:
+            continue
+        per = {}
+        for i in numpy.flatnonzero(have & (y == high)):
+            per.setdefault(str(ids[i]), []).append(int(i))
+        for g in sorted(per, key=lambda g: hashlib.sha1((block[0] + '|' + g).encode('utf-8', 'replace')).hexdigest()):
+            mass = weight[per[g]].sum()
+            if excess < mass / 2.0:
+                break
+            out[numpy.ix_(per[g], cols)] = numpy.nan
+            excess -= mass
+    return out
+
+
+def explain(bundle, vector, top=3):
+    """The features that push this vector's score up the most: each is replaced by the typical human value and the drop
+    measured. [{feature, value, typical, drop}], value None for "no value"."""
+    _require_sklearn()
+    names = list(bundle.get('feature_order') or [])
+    typical = bundle.get('typical') or {}
+    base = list(vector)
+    variants, who = [base], []
+    for i, name in enumerate(names):
+        t = typical.get(name)
+        if t is None or base[i] == t:
+            continue
+        changed = list(base)
+        changed[i] = t
+        variants.append(changed)
+        who.append((i, name, t))
+    scores = bundle['model'].predict_proba(numpy.asarray(variants, dtype=float))[:, 1]
+    out = []
+    for (i, name, t), p in zip(who, scores[1:]):
+        drop = float(scores[0] - p)
+        if drop >= 0.01:
+            value = None if base[i] != base[i] else round(float(base[i]), 4)
+            out.append({'feature': name, 'value': value, 'typical': round(float(t), 4), 'drop': round(drop, 3)})
+    out.sort(key=lambda r: (-r['drop'], r['feature']))
+    return out[:top]
+
+
 def identity_scores(scores, y, groups):
     """(ids, y_id, score_id): one row per identity, its score the HIGHEST over its sessions, which is what the nightly job writes
     as the device's verdict (run_nightly.score_devices). Metrics are counted per identity for the same reason."""
@@ -231,9 +426,9 @@ def _evaluate(model, X, y, groups, threshold):
     }
 
 
-def _fit_and_score(matrix, target, groups, split, target_precision, random_state):
+def _fit_and_score(matrix, target, groups, split, target_precision, random_state, names):
     tr, va, te = split
-    model = _fit(matrix[tr], target[tr], groups[tr], random_state)
+    model = _fit(hide_to_match(matrix[tr], target[tr], groups[tr], names), target[tr], groups[tr], random_state)
     _ids, yv, sv = identity_scores(model.predict_proba(matrix[va])[:, 1], target[va], groups[va])
     chosen = choose_threshold(yv, sv, float(target_precision))
     test = _evaluate(model, matrix[te], target[te], groups[te], chosen['threshold'])
@@ -354,7 +549,7 @@ def _replay_gates(r, cfg):
 
 def gate_status(metrics, gate_cfg=None):
     """The gates, line by line, for stored metrics against the current settings: list of {name, ok, state, value, need[, detail]}.
-    A bundle trained before 2026.11.44 (no EVAL_VERSION) fails one line that says so, whatever its stored precision.
+    A bundle trained before the current EVAL_VERSION fails one line that says so, whatever its stored precision.
 
     Identity gates (human_ids, bot_ids, max_identity_share, label_sources) and test_precision since 2026.11.44; since 2026.12.19 also
     time_forward_precision, time_forward_recall, test_recall, replay_human_ids_stricter and replay_adds_value. A candidate is eligible
@@ -362,8 +557,10 @@ def gate_status(metrics, gate_cfg=None):
     cfg = dict(default_gate_cfg())
     cfg.update({k: v for k, v in (gate_cfg or {}).items() if k in cfg and v is not None})
     metrics = metrics if isinstance(metrics, dict) else {}
-    if int(metrics.get('eval_version') or 0) < EVAL_VERSION:
-        return [_gate('evaluation', False, 'ungrouped split (before 2026.11.44)', 'grouped train / validation / test split: retrain')]
+    version = int(metrics.get('eval_version') or 0)
+    if version < EVAL_VERSION:
+        return [_gate('evaluation', False, 'ungrouped split (before 2026.11.44)' if version < 2 else 'split by identity (before 2026.12.31)',
+                      'train / validation / test split grouped by campaign: retrain')]
     g = metrics.get('gate_values') or {}
     test = metrics.get('test') or {}
     tc = test.get('confusion') or {}
@@ -416,11 +613,12 @@ def refresh_eligibility(model_path, gate_cfg=None):
     return ok, failed
 
 
-def _time_forward(matrix, target, groups, times, target_precision, random_state):
-    """Train on the identities seen first, test on the ones that appeared later (the last quarter of the time span). Skipped with
-    a reason when the window spans less than two days or a part lacks identities of a class."""
+def _time_forward(matrix, target, ids, times, target_precision, random_state, campaigns, names):
+    """Train on the campaigns seen first, test on the ones that appeared later (the last quarter of the time span). Skipped with
+    a reason when the window spans less than two days or a part lacks campaigns of a class."""
     if times is None:
         return {'ok': False, 'reason': 'no timestamps'}
+    groups = campaigns
     first = {}
     for t, g in zip(times, groups):
         g = str(g)
@@ -430,35 +628,39 @@ def _time_forward(matrix, target, groups, times, target_precision, random_state)
         return {'ok': False, 'reason': 'no timestamps'}
     lo, hi = min(first.values()), max(first.values())
     if hi - lo < 2 * 86400:
-        return {'ok': False, 'reason': 'the labelled identities span less than two days'}
+        return {'ok': False, 'reason': 'the labelled campaigns span less than two days'}
     cut = lo + 0.75 * (hi - lo)
     early = numpy.asarray([first.get(str(g), lo) < cut for g in groups])
     late = ~early
     if late.sum() == 0:
-        return {'ok': False, 'reason': 'no later identities'}
+        return {'ok': False, 'reason': 'no campaign started later than the others'}
     split = grouped_split(target[early], groups[early], val_size=0.25, test_size=0.0001, random_state=random_state)
     if split is None or len(set(target[late].tolist())) < 2:
-        return {'ok': False, 'reason': 'not enough identities of each class before and after %s' % _day(cut)}
+        return {'ok': False, 'reason': 'not enough campaigns of each class before and after %s' % _day(cut)}
     idx_early = numpy.flatnonzero(early)
     tr = idx_early[numpy.concatenate([split[0], split[2]])]
     va = idx_early[split[1]]
-    model, test = _fit_and_score(matrix, target, groups, (tr, va, numpy.flatnonzero(late)), target_precision, random_state)
+    _model, test = _fit_and_score(matrix, target, ids, (tr, va, numpy.flatnonzero(late)), target_precision, random_state, names)
     test['ok'] = True
     test['cut'] = _day(cut)
     return test
 
 
 def _day(ts):
-    import time as _time
-    return _time.strftime('%Y-%m-%d', _time.gmtime(ts))
+    return time.strftime('%Y-%m-%d', time.gmtime(ts))
 
 
 def train_report(X, y, model_path, groups=None, sources=None, times=None, min_positive=50, test_size=0.25,
-                 target_precision=0.98, gate_cfg=None, random_state=0):
+                 target_precision=0.98, gate_cfg=None, random_state=0, features=None, campaigns=None, max_campaign_share=1.0,
+                 min_requests=None):
     """Fit, evaluate honestly, and persist. Returns {written, reason, metrics}.
 
-    * The split is by identity (device id, else address): no identity is in two of train, validation and test.
-    * The operating threshold is chosen on the validation identities; every reported number is from the test identities.
+    * `groups` names the identity of each sample, `campaigns` its campaign (assign_campaigns; the identity itself when not
+      given). The split is by campaign: no campaign is in two of train, validation and test, and none holds more than
+      `max_campaign_share` of the identities of its class.
+    * `features` names the columns of X (FEATURE_ORDER when not given). Columns without data are left out of the model.
+    * The operating threshold is chosen on the validation identities and is never below THRESHOLD_FLOOR; every reported number is
+      from the test identities, at that final threshold (the behaviour-only and the time-forward model too).
     * Classes are weighted (balanced, per identity), so 5,352 sessions of 8 scrapers do not drown 18 human sessions.
     * Gates (human / bot identities, the largest identity share, label sources, test precision and recall, time-forward precision
       and recall, and since 2026.12.19 the Replay of the last 7 days) decide whether the model is ELIGIBLE: training still writes a
@@ -483,29 +685,59 @@ def train_report(X, y, model_path, groups=None, sources=None, times=None, min_po
     if negatives == 0 or positives == 0:
         return {'written': False, 'reason': 'one class is missing (%d bot, %d human sessions)' % (positives, negatives), 'metrics': None}
 
+    features = list(FEATURE_ORDER) if features is None else list(features)
     matrix = numpy.asarray(X, dtype=float)
-    if matrix.ndim != 2 or matrix.shape[1] != len(FEATURE_ORDER):
-        raise ValueError('training vectors must have %d columns' % len(FEATURE_ORDER))
+    if matrix.ndim != 2 or matrix.shape[1] != len(features):
+        raise ValueError('training vectors must have %d columns' % len(features))
     target = numpy.asarray(y, dtype=int)
     garr = numpy.asarray([str(g) for g in groups])
+    campaigns = [str(c) for c in (garr if campaigns is None else campaigns)]
+    if len(campaigns) != len(y):
+        raise ValueError('campaigns and y must have the same length')
 
-    split = grouped_split(target, garr, val_size=test_size, test_size=test_size, random_state=random_state)
+    keep, camp_info = cap_campaigns(garr, target, campaigns, max_campaign_share)
+    keep = numpy.asarray(keep, dtype=bool)
+    matrix, target, garr = matrix[keep], target[keep], garr[keep]
+    carr = numpy.asarray(campaigns)[keep]
+    sources = None if sources is None else [v for v, k in zip(sources, keep) if k]
+    times = None if times is None else [v for v, k in zip(times, keep) if k]
+    positives = int((target == 1).sum())
+    negatives = int(len(target) - positives)
+
+    split = grouped_split(target, carr, val_size=test_size, test_size=test_size, random_state=random_state)
     values = gate_values(target, garr, sources)
     if split is None:
         return {'written': False, 'metrics': None,
-                'reason': 'too few identities to hold any out: %d human and %d bot identities (needs %d of each)'
-                          % (values['human_ids'], values['bot_ids'], MIN_IDS_PER_CLASS)}
+                'reason': 'too few identities to hold any out: %d human and %d bot identities in %d and %d campaigns (needs %d '
+                          'campaigns of each)' % (values['human_ids'], values['bot_ids'], camp_info['human']['campaigns'],
+                                                  camp_info['bot']['campaigns'], MIN_IDS_PER_CLASS)}
 
-    model, test = _fit_and_score(matrix, target, garr, split, target_precision, random_state)
+    used, left_out = select_features(matrix, target, garr, features)
+    if not used:
+        return {'written': False, 'metrics': None, 'reason': 'no feature has data that tells anything in this window'}
+    matrix = matrix[:, [features.index(n) for n in used]]
 
-    keep = [i for i, name in enumerate(FEATURE_ORDER) if name not in BEHAVIOUR_DROP]
-    _bmodel, behaviour = _fit_and_score(matrix[:, keep], target, garr, split, target_precision, random_state)
-    behaviour['features'] = [FEATURE_ORDER[i] for i in keep]
+    model, test = _fit_and_score(matrix, target, garr, split, target_precision, random_state, used)
+
+    plain = [i for i, name in enumerate(used) if name not in BEHAVIOUR_DROP]
+    _bmodel, behaviour = _fit_and_score(matrix[:, plain], target, garr, split, target_precision, random_state, [used[i] for i in plain])
+    behaviour['features'] = [used[i] for i in plain]
+    typical = {}
+    for i, name in enumerate(used):
+        col = matrix[target == 0, i]
+        col = col[~numpy.isnan(col)]
+        if len(col):
+            typical[name] = float(numpy.median(col))
 
     tr, va, te = split
     metrics = {
         'eval_version': EVAL_VERSION,
-        'split': 'grouped by identity, stratified; threshold on validation, metrics on test',
+        'split': 'grouped by campaign, stratified; threshold on validation, metrics on test',
+        'campaigns': camp_info,
+        'campaigns_test': {'bot': int(len(set(carr[te][target[te] == 1].tolist()))), 'human': int(len(set(carr[te][target[te] == 0].tolist())))},
+        'features': used,
+        'left_out': left_out,
+        'min_requests': min_requests,
         'n_train': int(len(tr)), 'n_val': int(len(va)), 'n_test': int(len(te)),
         'ids_train': int(len(set(garr[tr].tolist()))), 'ids_val': int(len(set(garr[va].tolist()))), 'ids_test': int(len(set(garr[te].tolist()))),
         'n_positive': int(positives), 'n_negative': int(negatives),
@@ -513,7 +745,7 @@ def train_report(X, y, model_path, groups=None, sources=None, times=None, min_po
         'gate_values': values,
         'test': test,
         'behaviour_only': behaviour,
-        'time_forward': _time_forward(matrix, target, garr, times, target_precision, random_state),
+        'time_forward': _time_forward(matrix, target, garr, times, target_precision, random_state, carr, used),
         'class_weight': 'balanced per identity',
         'target_precision': float(target_precision),
         # The flat keys older readers (the job result, format_metrics, the panel) know, from the TEST identities.
@@ -526,8 +758,9 @@ def train_report(X, y, model_path, groups=None, sources=None, times=None, min_po
     metrics['not_eligible'] = failed
 
     from analyzer.model import _dump_atomic
-    _dump_atomic({'model': model, 'feature_order': list(FEATURE_ORDER), 'threshold': test['threshold'], 'metrics': metrics,
-                  'trained_at': None, 'eval_version': EVAL_VERSION}, model_path)
+    _dump_atomic({'model': model, 'feature_order': used, 'threshold': test['threshold'], 'metrics': metrics,
+                  'trained_at': time.time(), 'eval_version': EVAL_VERSION, 'left_out': left_out, 'typical': typical,
+                  'min_requests': min_requests}, model_path)
     return {'written': True, 'reason': '', 'metrics': metrics}
 
 
@@ -553,6 +786,11 @@ def set_metrics(model_path, extra):
     return True
 
 
+def _known_features(names):
+    """A bundle carries its own feature list (2026.12.31); an older one carries features.FEATURE_ORDER. Both load."""
+    return isinstance(names, list) and bool(names) and all(n in KNOWN_FEATURES for n in names)
+
+
 def load(model_path):
     """Return the persisted bundle, or None when there is nothing usable."""
     if not SKLEARN_AVAILABLE:
@@ -563,8 +801,8 @@ def load(model_path):
         return None
     if not isinstance(bundle, dict):
         return None
-    if bundle.get('feature_order') != list(FEATURE_ORDER):
-        return None                # feature set changed: the model is stale
+    if not _known_features(bundle.get('feature_order')):
+        return None                # it names a feature this analyzer cannot compute: the model is stale
     if 'model' not in bundle:
         return None
     return bundle
@@ -596,11 +834,9 @@ def inspect(model_path, gate_cfg=None):
         return out
     out['feature_order'] = bundle.get('feature_order')
     out['metrics'] = bundle.get('metrics') if isinstance(bundle.get('metrics'), dict) else None
-    if out['feature_order'] != list(FEATURE_ORDER):
+    if not _known_features(out['feature_order']):
         out['stale'] = True
-        out['error'] = ('feature order mismatch: bundle has %d features, the '
-                        'analyzer now has %d'
-                        % (len(out['feature_order'] or []), len(FEATURE_ORDER)))
+        out['error'] = 'feature mismatch: the bundle names features this analyzer cannot compute'
         return out
     out['loadable'] = True
     out['gates'] = gate_status(out['metrics'], gate_cfg)
@@ -611,8 +847,8 @@ def inspect(model_path, gate_cfg=None):
 SCORE_BATCH = 20000
 
 
-def score_many(bundle, vectors):
-    """score() for many vectors at once (see model.score_many): the same levels, a vector that cannot be scored is None."""
+def probabilities(bundle, vectors):
+    """The bot probability (0.0 .. 1.0) of many vectors at once; a vector that cannot be scored is None."""
     _require_sklearn()
     if bundle is None:
         raise ClassifierUnavailable('no classifier bundle loaded')
@@ -621,15 +857,24 @@ def score_many(bundle, vectors):
         chunk = vectors[i:i + SCORE_BATCH]
         try:
             matrix = numpy.asarray([list(v) for v in chunk], dtype=float)
-            for p in bundle['model'].predict_proba(matrix)[:, 1]:
-                out.append(int(max(0, min(100, round(float(p) * 100)))))
+            out.extend(float(p) for p in bundle['model'].predict_proba(matrix)[:, 1])
         except Exception:
             for v in chunk:
                 try:
-                    out.append(score(bundle, v))
+                    out.append(float(bundle['model'].predict_proba(numpy.asarray([list(v)], dtype=float))[0][1]))
                 except Exception:
                     out.append(None)
     return out
+
+
+def _level(probability):
+    """A probability as the 0..100 bot-likelihood level the guard reads."""
+    return int(max(0, min(100, round(probability * 100))))
+
+
+def score_many(bundle, vectors):
+    """score() for many vectors at once (see model.score_many): the same levels, a vector that cannot be scored is None."""
+    return [None if p is None else _level(p) for p in probabilities(bundle, vectors)]
 
 
 def score(bundle, vector):
@@ -644,8 +889,7 @@ def score(bundle, vector):
     if bundle is None:
         raise ClassifierUnavailable('no classifier bundle loaded')
     matrix = numpy.asarray([list(vector)], dtype=float)
-    probability = float(bundle['model'].predict_proba(matrix)[0][1])
-    return int(max(0, min(100, round(probability * 100))))
+    return _level(float(bundle['model'].predict_proba(matrix)[0][1]))
 
 
 def format_metrics(metrics, gate_cfg=None):
@@ -654,7 +898,7 @@ def format_metrics(metrics, gate_cfg=None):
         return 'No stored metrics.'
     lines = []
     if int(metrics.get('eval_version') or 0) < EVAL_VERSION:
-        lines.append('  trained before 2026.11.44 on a split that was not grouped by identity: its numbers do not mean anything.')
+        lines.append('  trained before 2026.12.31 on a split that was not grouped by campaign: its numbers do not mean what they say.')
         lines.append('  NOT ELIGIBLE: retrain (run_nightly.py --train-clf --candidate) and promote an eligible candidate.')
         return '\n'.join(lines)
     lab = metrics.get('labels') or {}
@@ -662,8 +906,14 @@ def format_metrics(metrics, gate_cfg=None):
         part = lab.get(side) or {}
         src = ', '.join('%s %d ids / %d sessions' % (k, v.get('ids', 0), v.get('sessions', 0)) for k, v in sorted((part.get('sources') or {}).items()))
         lines.append('  %-5s %d identities, %d sessions (%s)' % (side, part.get('ids', 0), part.get('sessions', 0), src or 'none'))
-    lines.append('  split by identity: train %d / validation %d / test %d identities'
+    lines.append('  split by campaign: train %d / validation %d / test %d identities'
                  % (metrics.get('ids_train', 0), metrics.get('ids_val', 0), metrics.get('ids_test', 0)))
+    for side in ('bot', 'human'):
+        c = (metrics.get('campaigns') or {}).get(side) or {}
+        lines.append('  %-5s %d campaigns, the largest holds %.0f %% of the identities (%d left out by the cap)'
+                     % (side, c.get('campaigns', 0), 100 * c.get('largest_share', 0.0), c.get('left_out', 0)))
+    if metrics.get('left_out'):
+        lines.append('  features left out: %s' % ', '.join('%s (%s)' % kv for kv in sorted(metrics['left_out'].items())))
     for title, part in (('full model', metrics.get('test') or {}), ('behaviour only', metrics.get('behaviour_only') or {})):
         c = part.get('confusion') or {}
         lines.append('  %s, test identities: precision %.3f recall %.3f F1 %.3f PR-AUC %.3f; tn=%d fp=%d fn=%d tp=%d'
@@ -678,8 +928,8 @@ def format_metrics(metrics, gate_cfg=None):
                      % (tf.get('cut', '?'), tf.get('precision', 0.0), tf.get('recall', 0.0), (tf.get('confusion') or {}).get('fp', 0), tf.get('human_ids', 0)))
     else:
         lines.append('  time-forward check: skipped (%s)' % tf.get('reason', 'not run'))
-    lines.append('  operating threshold %.3f (chosen on validation, target precision %.2f)'
-                 % (metrics.get('threshold', 0.0), metrics.get('target_precision', 0.0)))
+    lines.append('  operating threshold %.3f (chosen on validation, never below %.1f, target precision %.2f)'
+                 % (metrics.get('threshold', 0.0), THRESHOLD_FLOOR, metrics.get('target_precision', 0.0)))
     for g in gate_status(metrics, gate_cfg):
         state = {GATE_OK: 'ok', GATE_NO_DATA: 'NO DATA'}.get(g.get('state'), 'FAIL')
         lines.append('  gate %-26s %-7s %s (needs %s)%s' % (g['name'], state, g['value'], g['need'],

@@ -18,6 +18,7 @@ if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 
 function gp_overlay_panel_keys() {
 	return array(
+		'analyzer.clf_min_requests'         => array('int', 2, 1000),
 		'analyzer.clf_tf_min_bot_ids'       => array('int', 1, 100000),
 		'analyzer.clf_tf_min_human_ids'     => array('int', 1, 1000000),
 		'analyzer.clf_tf_min_recall'        => array('float', 0.01, 1.0),

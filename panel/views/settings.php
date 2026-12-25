@@ -38,7 +38,7 @@ $groups = array(
 		'captcha.w_untrusted', 'captcha.w_no_pointer', 'captcha.w_fast_taps', 'captcha.w_too_quick', 'captcha.w_no_signals')),
 	'analyzer' => array('set_group_analyzer', 'set_group_analyzer_sub', array('analyzer.window_days', 'analyzer.session_gap_s',
 		'analyzer.rep_ttl', 'analyzer.ml_ttl', 'analyzer.botv_ttl', 'analyzer.botbad_ttl', 'analyzer.dns_canary',
-		'analyzer.ml_min_train', 'analyzer.contamination', 'analyzer.clf_min_positive', 'analyzer.clf_target_precision',
+		'analyzer.ml_min_train', 'analyzer.contamination', 'analyzer.clf_min_positive', 'analyzer.clf_min_requests', 'analyzer.clf_target_precision',
 		'analyzer.clf_min_human_ids', 'analyzer.clf_min_bot_ids', 'analyzer.clf_max_identity_share',
 		'analyzer.clf_tf_min_bot_ids', 'analyzer.clf_tf_min_human_ids', 'analyzer.clf_tf_min_recall', 'analyzer.clf_test_min_recall',
 		'analyzer.clf_replay_max_human_ids', 'analyzer.clf_replay_min_added', 'analyzer.purchase_routes',

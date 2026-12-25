@@ -67,6 +67,9 @@ def row(ts, dev='', ip='10.0.0.1', uah='aaaaaaaaaaaa', p='/', nav=1, sc=0,
             'ovr': ovr, 'act': act, 'sh': sh, 'ms': 1.0}
 
 
+log_row = row             # later sections reuse the name `row` for their own variables
+
+
 # ---------------------------------------------------------------------------
 section('Configuration')
 
@@ -1862,8 +1865,13 @@ else:
 
     clf_bundle = clf_mod.load(clf_path)
     ok('the trained classifier loads', clf_bundle is not None)
-    ok('the bundle records FEATURE_ORDER',
-       clf_bundle['feature_order'] == list(features_mod.FEATURE_ORDER))
+    ok('the bundle records its own feature list (2026.12.31): the columns that tell something, the others named with why',
+       set(clf_bundle['feature_order']) < set(features_mod.FEATURE_ORDER)
+       and set(clf_bundle['feature_order']) | set(clf_bundle['left_out']) == set(features_mod.FEATURE_ORDER)
+       and set(clf_bundle['left_out'].values()) <= set(['constant', 'no_data']))
+
+    def own(vector):
+        return [vector[features_mod.FEATURE_ORDER.index(n)] for n in clf_bundle['feature_order']]
     ok('the bundle carries an operating threshold',
        0.0 <= float(clf_bundle['threshold']) <= 1.0)
 
@@ -1880,13 +1888,13 @@ else:
     ok('the metrics block renders as English',
        'precision' in clf_mod.format_metrics(metrics))
 
-    bot_level = clf_mod.score(clf_bundle, bot_vector())
-    human_level = clf_mod.score(clf_bundle, human_vector())
+    bot_level = clf_mod.score(clf_bundle, own(bot_vector()))
+    human_level = clf_mod.score(clf_bundle, own(human_vector()))
     ok('levels are integers inside 0..100',
        isinstance(bot_level, int) and 0 <= bot_level <= 100 and 0 <= human_level <= 100)
     ok('a bot-shaped vector scores above a human-shaped one (%d > %d)'
        % (bot_level, human_level), bot_level > human_level)
-    probe = bot_vector()
+    probe = own(bot_vector())
     ok('scoring the same vector twice is deterministic',
        clf_mod.score(clf_bundle, probe) == clf_mod.score(clf_bundle, probe))
     ok('loading a missing classifier returns None',
@@ -4055,7 +4063,7 @@ ok('...it is an informational note with the progress: 0 / 50 positives and the t
    and 'honeypot hits 0' in notes_nt[0] and 'refuted crawler claims 0' in notes_nt[0] and 'operator ground truth 0' in notes_nt[0])
 st_nt = snapshot_hs.read_stats(cfg_nt_used, 'run_nightly')
 ok('nightly records the label progress (positives, humans, needed, sources) for the panel, also when nothing was trained', st_nt.get('clf_labels', {}).get('needed') == 50
-   and st_nt['clf_labels']['positives'] == 0 and set(st_nt['clf_labels']['sources']) == set(['honeypot', 'refuted_claim', 'ground_truth']))
+   and st_nt['clf_labels']['positives'] == 0 and set(st_nt['clf_labels']['sources']) == set(['honeypot', 'refuted_claim', 'owner_rule', 'ground_truth']))
 # with real positives from each source the counts add up and move toward the target
 nt_rows2 = []
 for i in range(12):
@@ -4652,7 +4660,7 @@ for ig_k, ig_e in ig_old_dev.items():
         ig_old_rep[ig_e['dev']] = reputation_mod.device_reputation(ig_e['features'], reputation_mod.aggregate_labels(ig_e['labels']), ig_c5['rep_clamp'])
 ig_old_progress = ig_nightly.label_progress(ig_old_dev, ig_gt, ig_c5['clf_min_positive'])
 ig_old_vectors = ig_nightly.collect_clean_vectors(ig_old_dev)
-ig_old_X, ig_old_y = ig_nightly.collect_training_set(ig_old_dev, ig_gt)
+ig_old_X, ig_old_y = ig_nightly.collect_training_set(ig_old_dev, ig_gt, ig_c5['clf_min_requests'], ig_c5['path_listing'], ig_c5['path_detail'])
 ig_count = [0]
 ig_spool = ig_nightly.build_spool(ig_c5, ig_count)
 ig_new_rep = {}
@@ -4661,7 +4669,9 @@ ig_first = ig_nightly.first_pass(ig_spool, ig_c5, ig_gt, ig_ml, ig_clf, lambda e
 ok('nightly buckets: every identity lands in exactly one bucket, so reputations equal the single-pass run (%d devices)' % len(ig_old_rep), len(ig_old_rep) > 20 and ig_new_rep == ig_old_rep)
 ok('nightly buckets: label progress (positives, humans, sources) is the same', ig_first['progress'] == ig_old_progress and ig_old_progress['positives'] > 0)
 ok('nightly buckets: under the cap the training sets are every session in the original order (anomaly vectors and classifier X, y)',
-   ig_ml.result() == ig_old_vectors and [p[0] for p in ig_clf.result()] == ig_old_X and [p[1] for p in ig_clf.result()] == ig_old_y and len(ig_old_vectors) > 50)
+   # (repr: a feature without data is NaN, which never equals itself)
+   ig_ml.result() == ig_old_vectors and repr([p[0] for p in ig_clf.result()]) == repr(ig_old_X) and [p[1] for p in ig_clf.result()] == ig_old_y
+   and len(ig_old_vectors) > 50)
 ok('nightly buckets: the row and session counts match', ig_count[0] == sum(1 for _ in logs_mod.read_lines(ig_c5['log_dir'], 3)) and ig_first['sessions'] == sum(len(e['sessions']) for e in ig_old_dev.values()))
 ig_small = ig_nightly.Reservoir(40)
 ig_nightly.first_pass(ig_spool, ig_c5, ig_gt, ig_small, None, lambda e, v: None)
@@ -5210,7 +5220,8 @@ if hn_clf.SKLEARN_AVAILABLE:
         hn_gt_lines.append('%s,0' % dev)
         for k in range(6):
             ts = hn_now - 86400 * (1 + i % 3) + k * 40 + hn_rr.random()
-            hn_rows.append({'ts': ts, 'ip': '10.1.0.%d' % i, 'dev': dev, 'uah': 'aaaaaaaaaaaa', 'p': '/product/%d' % hn_rr.randint(1, 900), 'sc': 0, 'esc': 0,
+            # (each on a network of its own: identities of one network and User-Agent are one campaign, 2026.12.31)
+            hn_rows.append({'ts': ts, 'ip': '10.1.%d.1' % i, 'dev': dev, 'uah': 'aaaaaaaaaaaa', 'p': '/product/%d' % hn_rr.randint(1, 900), 'sc': 0, 'esc': 0,
                             'nav': 1, 'gate': 1, 'act': 'allow', 'sh': 1, 'hold': 0, 'tok': 'o', 'm': 'GET', 'rid': 'h%d%d' % (i, k)})
     for i in range(10):
         dev = 'bd%021d' % i
@@ -5218,7 +5229,7 @@ if hn_clf.SKLEARN_AVAILABLE:
             hn_gt_lines.append('%s,1' % dev)
         for k in range(8):
             ts = hn_now - 86400 * (1 + i % 3) + k * 2 + hn_rr.random()
-            row = {'ts': ts, 'ip': '10.2.0.%d' % i, 'dev': dev, 'uah': 'bbbbbbbbbbbb', 'p': '/category/%d' % k, 'sc': 30, 'esc': 30, 'nav': 1, 'gate': 1,
+            row = {'ts': ts, 'ip': '10.2.%d.1' % i, 'dev': dev, 'uah': 'bbbbbbbbbbbb', 'p': '/category/%d' % k, 'sc': 30, 'esc': 30, 'nav': 1, 'gate': 1,
                    'act': 'allow', 'sh': 1, 'hold': 0, 'tok': 'o', 'm': 'GET', 'rid': 'b%d%d' % (i, k)}
             if k == 0 and i % 2 == 0:
                 row.update({'p': '/old-archive', 'hp': 1, 'act': '404_hp'})
@@ -5531,7 +5542,7 @@ if pg_clf.SKLEARN_AVAILABLE:
     pg_save = (pg_nightly.score_devices, pg_nightly._labelled)
     try:
         pg_nightly.score_devices = lambda devices, *a, **k: [devices[d].__setitem__('clf_cand', pg_levels[d]) for d in devices]
-        pg_nightly._labelled = lambda devices, gt, routes=None: ((devices[d], lab, 'test') for d, lab in pg_labels.items() if d in devices)
+        pg_nightly._labelled = lambda devices, gt, routes=None, facts=None: ((devices[d], lab, 'test') for d, lab in pg_labels.items() if d in devices)
         pg_pr = pg_nightly.PromotionReplay(pg_cfg, {'threshold': 0.5})
         pg_pr.base = pg_bridge.decision_config(dict(pg_bridge.FALLBACK))
         pg_pr.cand = pg_bridge.decision_config(dict(pg_bridge.FALLBACK), {'signals.clf': True})
@@ -5890,6 +5901,326 @@ try:
 finally:
     labels_mod.configure_preview_bots(lb_saved)
     shutil.rmtree(lb_dir, ignore_errors=True)
+
+# ---------------------------------------------------------------------------
+section('Bot classifier 2026.12.31: owner-rule labels')
+
+import json as ol_json
+from analyzer import ownerlabels as ol_mod
+
+ol_dir = tempfile.mkdtemp(prefix='gv-selftest-ol-')
+try:
+    with open(os.path.join(ol_dir, 'lists.json'), 'w') as fh:
+        ol_json.dump({'v': 1, 'lists': [{'id': 'mine', 'name': 'Mine', 'type': 'block', 'idx': 1, 'mode': 'enforce', 'enabled': True},
+                                        {'id': 'feed-x', 'name': 'Feed', 'type': 'block', 'idx': 2, 'mode': 'enforce', 'enabled': True},
+                                        {'id': 'ok', 'name': 'Allow', 'type': 'allow', 'idx': 3, 'mode': 'enforce', 'enabled': True}]}, fh)
+    ok('owner rules: only block lists an operator keeps by hand count, never a feed\'s list or an allow list',
+       ol_mod.manual_block_lists(ol_dir) == set(['mine']))
+    ol_rules = {'blk': 'block', 'cap-low': 'captcha', 'cap-ok': 'captcha', 'ch': 'challenge'}
+    ol_facts = ol_mod.Facts(rule_actions=ol_rules, lists_dir=ol_dir, asn_path='/nonexistent', country_path='/nonexistent')
+
+    def ol_row(ip, rs=(), **kw):
+        base = log_row(1000, ip=ip, rs=list(rs))
+        base.update(kw)
+        return base
+
+    for ol_i in range(30):          # a CAPTCHA nobody solves, and one half of its visitors solve
+        ol_facts.add_row(ol_row('10.1.0.%d' % ol_i, ['RULE:cap-low'], cap='show', act='challenge'))
+        ol_facts.add_row(ol_row('10.2.0.%d' % ol_i, ['RULE:cap-ok'], cap='show', act='challenge'))
+        if ol_i % 2:
+            ol_facts.add_row(ol_row('10.2.0.%d' % ol_i, cap='ok', act='token_issued', m='POST', aj=1))
+    ol_facts.add_row(ol_row('10.3.0.1', p='/index.php', q='route=checkout/cart'))
+    ol_facts.finish()
+    ok('owner rules: a CAPTCHA rule solved by under 5 % of those it was shown to counts, one that people solve does not',
+       ol_facts.low_solve == set(['cap-low']))
+
+    def ol_label(ip, rs=(), gt=None, **kw):
+        rows = [ol_row(ip, rs, **kw)]
+        owner = ol_facts.about(rows)
+        return labels_mod.bot_label_source({'key': ip, 'dev': '', 'ip': ip, 'features': {'n_req': 1.0}},
+                                           {'solved_challenge': 0, 'hp_any': 0}, rows, gt, owner=owner), owner
+
+    ok('owner rules: an enforced block rule, a manual list and a low-solve CAPTCHA rule label a bot (owner_rule)',
+       all(ol_label('10.9.0.%d' % i, [code], act='403')[0] == (1, labels_mod.SOURCE_OWNER)
+           for i, code in enumerate(('RULE:blk', 'IPL_BLOCK:mine', 'RULE:cap-low'))))
+    ok('owner rules: a monitored rule or list, a feed\'s list, a solvable CAPTCHA rule and a challenge rule give no label',
+       all(ol_label('10.9.1.%d' % i, [code])[0] == (None, None)
+           for i, code in enumerate(('SH_RULE:blk', 'SH_IPL_BLOCK:mine', 'IPL_BLOCK:feed-x', 'RULE:cap-ok', 'RULE:ch'))))
+    ok('owner rules: a client that solved a CAPTCHA or used the basket is not labelled a bot, though a rule matched it',
+       ol_label('10.2.0.1', ['RULE:blk'])[0] == (None, None) and ol_label('10.3.0.1', ['RULE:blk'])[0] == (None, None))
+    ok('owner rules: your own label wins over a match', ol_label('10.9.2.1', ['RULE:blk'], gt={'10.9.2.1': 0})[0] == (0, labels_mod.SOURCE_GROUND_TRUTH))
+
+    def ol_human(owner):
+        rows = [log_row(1000 + i * 40, dev='d1', p='/product/%d' % i) for i in range(6)]
+        return labels_mod.bot_label_source({'key': 'd1', 'dev': 'd1', 'ip': '10.4.0.1', 'features': {'n_req': 6.0}},
+                                           {'solved_challenge': 1, 'hp_any': 0}, rows, None, 2, 90.0, owner=owner)[0]
+
+    ok('owner rules: a solved JS check labels a person, but not one a rule matched or a suspicious group holds',
+       ol_human(None) == 0 and ol_human({'matches': ['rule:blk'], 'owner_bot': False, 'no_human': True}) is None)
+
+    ol_sus = ol_mod.Facts(rule_actions={}, lists_dir=ol_dir, asn_path='/nonexistent', country_path='/nonexistent')
+    for ol_i in range(80):
+        ol_sus.add_row(ol_row('10.5.%d.1' % ol_i, asn=64999, cc='DE', p='/product/%d' % ol_i, uah='susuasusuasu'))
+    ol_sus.finish()
+    ok('suspicious group: one User-Agent on one network walking many product pages from many addresses with no basket is never labelled human',
+       ol_sus.about([ol_row('10.5.3.1', asn=64999, cc='DE', uah='susuasusuasu')])['no_human']
+       and not ol_sus.about([ol_row('10.6.0.1', asn=1, cc='DE', uah='susuasusuasu')])['no_human'])
+finally:
+    shutil.rmtree(ol_dir, ignore_errors=True)
+
+# ---------------------------------------------------------------------------
+section('Bot classifier 2026.12.31: campaigns, decision-free features, scope')
+
+from analyzer import classifier as cf_mod
+
+ok('networks: /24, /48 for IPv6', cf_mod.network_of('10.1.2.3') == '10.1.2' and cf_mod.network_of('2001:db8:1:2::9') == '2001:db8:1::')
+cf_links = [cf_mod.identity_links([{'uah': u, 'ip': ip}], label, m) for u, ip, label, m in (
+    ('u1', '10.1.1.1', 1, ['rule:a']), ('u2', '10.2.2.2', 1, ['rule:a']), ('u2', '10.2.2.9', 1, []), ('u3', '10.3.3.3', 1, []),
+    ('u3', '10.3.3.4', 0, []))]
+cf_camp = cf_mod.assign_campaigns(['a', 'b', 'c', 'd', 'e'], [1, 1, 1, 1, 0], cf_links)
+ok('campaigns: the same rule, or the same User-Agent on one network, directly or through others, is one campaign; classes are apart',
+   cf_camp[0] == cf_camp[1] == cf_camp[2] and cf_camp[3] != cf_camp[0] and cf_camp[4] != cf_camp[3])
+ok('campaign cap: one huge campaign is cut to its share; with two campaigns each may hold half; never below the floor',
+   cf_mod.campaign_cap([3000] + [1] * 100, 0.25) <= 34 and cf_mod.campaign_cap([3000, 40], 0.25) == 40
+   and cf_mod.campaign_cap([3000, 1], 0.25) == cf_mod.CAMPAIGN_FLOOR and cf_mod.campaign_cap([7, 7, 7, 7], 0.25) == 7)
+
+
+def cf_session(rows):
+    return {'key': 'k', 'is_device': True, 'rows': rows}
+
+
+cf_served = [dict(log_row(100 + 30 * i, dev='d', p='/product/%d' % i), _out={'st': 200, 'by': 5000}) for i in range(6)]
+cf_served += [dict(log_row(101, dev='d', p='/index.php'), aj=1), log_row(99, dev='d', act='token_issued'), dict(log_row(98, dev='d', act='challenge'), cap='show')]
+cf_f = features_mod.model_features(cf_session(cf_served))
+ok('scope counts the client\'s own requests only: not the check or CAPTCHA answers, not the calls a page made (7 of 9 rows)',
+   len(features_mod.own_requests(cf_session(cf_served))) == 7 and cf_f['req_n'] == 7.0)
+cf_blocked = [dict(log_row(100 + 30 * i, dev='d', p='/product/%d' % i, act='403', sc=0, rs=['IPL_BLOCK:x'])) for i in range(6)]
+cf_b = features_mod.model_features(cf_session(cf_blocked))
+ok('a blocked client has no response features (no value, not zero); a served one has them',
+   all(cf_b[n] != cf_b[n] for n in features_mod.CLF_RESPONSE_FEATURES) and cf_f['resp_bytes_mean'] == 5000.0 and cf_f['resp_ajax_ratio'] > 0)
+cf_scored = [dict(r, sc=90, rs=['BOT_FAKE', 'HP_HIST']) for r in cf_served]
+ok('the classifier\'s features do not read the guard\'s score or its reasons',
+   repr(features_mod.model_features(cf_session(cf_scored))) == repr(cf_f)
+   and not set(features_mod.CLF_FEATURES) & set(features_mod.FEATURE_ORDER))
+
+if not cf_mod.SKLEARN_AVAILABLE:
+    skip('bot classifier 2026.12.31: training, older bundles, shadow test', 'scikit-learn not installed: ' + cf_mod.SKLEARN_ERROR)
+else:
+    import importlib.util as cf_ilu
+    import io as cf_io
+    import contextlib as cf_ctx
+    import numpy as cf_np
+    import time as cf_time
+    from analyzer import clf_report as cf_report
+    from analyzer import run_nightly as cf_nightly
+    from analyzer import shadow as cf_shadow
+
+    cf_hid = cf_np.full((200, 1), 0.5)
+    cf_hy = cf_np.asarray([0] * 100 + [1] * 100)
+    cf_ids = ['i%d' % i for i in range(200)]
+    cf_hid[100:160, 0] = cf_np.nan          # 40 % of the bots have a value, every person has one
+    cf_out = cf_mod.hide_to_match(cf_hid, cf_hy, cf_ids, ['resp_ajax_ratio'])
+    ok('fitting hides response values until both classes have them equally often (60 of 100 people), so "no value" says nothing',
+       abs(int(cf_np.isnan(cf_out[:100, 0]).sum()) - 60) <= 1 and int(cf_np.isnan(cf_out[100:, 0]).sum()) == 60 and not cf_np.isnan(cf_hid[:100]).any())
+    cf_sel = cf_np.asarray([[1.0, cf_np.nan, 3.0, float(i)] for i in range(40)])
+    ok('features without data (outcomes not captured) and constant ones are left out, by name',
+       cf_mod.select_features(cf_sel, cf_np.asarray([0, 1] * 20), ['s%d' % i for i in range(40)],
+                              ['req_n', 'resp_notfound_ratio', 'req_dur_s', 'req_gap_mean'])
+       == (['req_gap_mean'], {'req_n': 'constant', 'resp_notfound_ratio': 'no_data', 'req_dur_s': 'constant'}))
+
+    cf_dir = tempfile.mkdtemp(prefix='gv-selftest-clf31-')
+    try:
+        # A bundle from before this release: FEATURE_ORDER, eval_version 2, no scope. It loads and scores; it is not eligible.
+        cf_old = os.path.join(cf_dir, 'old.joblib')
+        cf_r = random.Random(5)
+        cf_X = [[cf_r.gauss(0 if i < 60 else 3, 1) for _ in features_mod.FEATURE_ORDER] for i in range(120)]
+        cf_mod.train(cf_X, [0] * 60 + [1] * 60, cf_old, min_positive=10)
+        cf_bundle = cf_mod.load(cf_old)
+        from analyzer.model import _dump_atomic as cf_dump
+        for cf_k in ('left_out', 'typical', 'min_requests'):
+            cf_bundle.pop(cf_k)
+        cf_bundle['eval_version'] = 2
+        cf_bundle['metrics']['eval_version'] = 2
+        cf_dump(cf_bundle, cf_old)
+        cf_i = cf_mod.inspect(cf_old)
+        cf_dev = cf_nightly.build_device_view(logs_mod.sessionize([log_row(100 + i, dev='old1', p='/p%d' % i) for i in range(8)]
+                                                                  + [log_row(100 + i, dev='old2', p='/p%d' % i) for i in range(2)], 1800), cfg)
+        cf_nightly.score_devices(cf_dev, cf_mod.load(cf_old), cf_mod.score_many, 'clf', None, 0, True, None, clf=True, cfg=cfg)
+        ok('an older bundle (the 17 old features) still loads and scores sessions in scope, and is not eligible: trained by identity',
+           cf_i['loadable'] and not cf_i['eligible'] and 'by identity' in cf_i['not_eligible'][0]
+           and 0 <= cf_dev['old1']['clf'] <= 100 and 'clf' not in cf_dev['old2'])
+
+        # The synthetic shop (scripts/gen-clf-fixture.py), a small one, through the whole nightly job.
+        cf_spec = cf_ilu.spec_from_file_location('gen_clf_fixture', os.path.join(REPO, 'scripts', 'gen-clf-fixture.py'))
+        cf_gen = cf_ilu.module_from_spec(cf_spec)
+        cf_spec.loader.exec_module(cf_gen)
+        cf_g = cf_gen.build(cf_dir, scale=0.3, seed=3)
+        cf_env = dict((k, os.environ.get(k)) for k in ('GV_RULES', 'GV_LISTS_DIR'))
+        os.environ['GV_RULES'] = os.path.join(cf_dir, 'rules.json')
+        os.environ['GV_LISTS_DIR'] = os.path.join(cf_dir, 'lists')
+        try:
+            cf_json = os.path.join(cf_dir, 'analyzer.json')
+            cf_cfg = config_mod.load(cf_json)
+            with cf_ctx.redirect_stdout(cf_io.StringIO()) as cf_text, cf_ctx.redirect_stderr(cf_io.StringIO()):
+                cf_rc = cf_nightly.main(['--config', cf_json, '--train-clf', '--candidate'])
+            cf_info = cf_mod.inspect(cf_cfg['clf_candidate_path'])
+            cf_m = cf_info.get('metrics') or {}
+            cf_cand = cf_mod.load(cf_cfg['clf_candidate_path'])
+            ok('nightly on the synthetic shop: a candidate is trained with its own features, campaigns and scope (rc %s)' % cf_rc,
+               cf_rc == 0 and cf_cand is not None and set(cf_cand['feature_order']) <= set(features_mod.CLF_FEATURES)
+               and cf_cand['min_requests'] == 5 and cf_m.get('split', '').startswith('grouped by campaign')
+               and cf_m.get('campaigns', {}).get('bot', {}).get('largest_share', 1) <= 0.5)
+            ok('the owner\'s blocks are a label source', cf_m.get('labels', {}).get('bot', {}).get('sources', {}).get('owner_rule', {}).get('ids', 0) > 0)
+            cf_sc = cf_m.get('scope') or {}
+            ok('the scope says what share of the traffic the model covers: one-page visitors are outside it',
+               0 < cf_sc.get('identities_in', 0) < cf_sc.get('identities', 0) * 0.6 and 0 < cf_sc.get('requests_in', 0) < cf_sc.get('requests', 0))
+            cf_s = cf_shadow.read_state(cf_cfg, cf_shadow.SHADOW_FILE)
+            cf_h = cf_shadow.read_state(cf_cfg, cf_shadow.HISTORY_FILE)
+            ok('shadow test: the flagged identities are stored with score, requests, reasons and what protection did; one training in the history',
+               cf_s.get('rows') and cf_s['trained_at'] == int(cf_cand['trained_at']) and len(cf_h.get('trainings') or []) == 1
+               and all(r['score'] >= 0 and r['requests'] >= 5 and isinstance(r['reasons'], list) and r['protection']['allowed'] >= 0 and r['id']
+                       for r in cf_s['rows']))
+            ok('shadow test: no verdict reaches Redis or the guard (the nightly job wrote 0 clf verdicts and says so)',
+               'clf verdicts written: 0' in cf_text.getvalue() and 'nothing is affected' in cf_text.getvalue())
+            cf_truth = dict((k, v[0]) for k, v in cf_g.truth.items())
+            cf_humans = [r for r in cf_s['rows'] if cf_truth.get(r['id']) == 'human']
+            ok('shadow test on the synthetic shop flags no customer (%d of %d listed)' % (len(cf_humans), len(cf_s['rows'])), len(cf_humans) == 0)
+            cf_data = cf_report.run(dict(cf_cfg, model_path=os.path.join(cf_dir, 'report', 'm.joblib')), {})
+            cf_lk = cf_data['leakage']
+            ok('leak check: people presented as blocked are not flagged more often than as they are (%s of %s against %s of %s)'
+               % (cf_lk['twins_flagged'], cf_lk['twins_scored'], cf_lk['humans_flagged'], cf_lk['humans_scored']),
+               cf_lk['twins_scored'] > 100 and cf_lk['twins_flagged'] <= cf_lk['humans_flagged'] + max(2, cf_lk['humans_scored'] // 100))
+            os.unlink(cf_cfg['clf_candidate_path'])
+            with cf_ctx.redirect_stdout(cf_io.StringIO()), cf_ctx.redirect_stderr(cf_io.StringIO()):
+                cf_nightly.main(['--config', cf_json])
+            # (a fresh install retrains when there is no model at all, so the list is the new candidate's)
+            cf_s2 = cf_shadow.read_state(cf_cfg, cf_shadow.SHADOW_FILE)
+            cf_shadow.clear(cf_cfg)
+            cf_s3 = cf_shadow.read_state(cf_cfg, cf_shadow.SHADOW_FILE)
+            ok('shadow test: without a candidate the list is emptied; who was listed before is remembered',
+               cf_s3.get('rows') == [] and set(cf_s3.get('seen') or {}) == set(cf_s2.get('seen') or {}) and cf_s3['seen'])
+        finally:
+            for cf_k, cf_v in cf_env.items():
+                if cf_v is None:
+                    os.environ.pop(cf_k, None)
+                else:
+                    os.environ[cf_k] = cf_v
+    finally:
+        shutil.rmtree(cf_dir, ignore_errors=True)
+
+section('Bot classifier 2026.12.31: the operating threshold is never below 0.5')
+from analyzer import classifier as fl_clf
+from analyzer import model as fl_model
+from analyzer import run_nightly as fl_nightly
+from analyzer import shadow as fl_shadow
+if not fl_clf.SKLEARN_AVAILABLE:
+    skip('the threshold floor', 'scikit-learn unavailable')
+else:
+    import random as fl_random
+    import tempfile as fl_tmp
+    fl_np = fl_clf.numpy
+
+    def fl_at(y, s, cut):
+        """(precision, recall) of "score >= cut", counted by hand."""
+        flagged = [t for t, v in zip(y, s) if v >= cut]
+        return (sum(flagged) / float(len(flagged)) if flagged else 0.0), sum(flagged) / float(max(sum(y), 1))
+
+    def fl_same(c, y, s):
+        precision, recall = fl_at(y, s, c['threshold'])
+        return abs(c['precision'] - precision) < 1e-12 and abs(c['recall'] - recall) < 1e-12
+
+    # Few validation bots, every person below them: the lowest precise cut is 0.015.
+    fl_y, fl_s = [0] * 200 + [1] * 4, [0.001 + i * 0.00005 for i in range(200)] + [0.015, 0.30, 0.80, 0.99]
+    fl_c = fl_clf.choose_threshold(fl_y, fl_s, 0.98)
+    ok('floor: the lowest precise cut would be 0.015, the threshold is 0.5 and precision and recall are the ones at 0.5 (2 of 4 bots)',
+       fl_c['threshold'] == 0.5 and fl_c['precision'] == 1.0 and fl_c['recall'] == 0.5 and fl_c['reached_target'] and fl_same(fl_c, fl_y, fl_s))
+    # Precise only below the floor and again higher up: the lowest precise cut above 0.5, not 0.5 itself.
+    fl_y, fl_s = [1] * 100 + [0] * 3 + [1] * 5, [0.40] * 100 + [0.60] * 3 + [0.90] * 5
+    fl_c = fl_clf.choose_threshold(fl_y, fl_s, 0.95)
+    ok('floor: when 0.5 itself is not precise enough, the lowest cut above it that is (0.9)',
+       fl_c['threshold'] == 0.9 and fl_c['reached_target'] and fl_same(fl_c, fl_y, fl_s))
+    fl_y, fl_s = [1] * 100 + [0] * 3 + [1], [0.40] * 100 + [0.60] * 3 + [0.55]
+    fl_c = fl_clf.choose_threshold(fl_y, fl_s, 0.95)
+    ok('floor, fallback: precise only below 0.5 and nowhere above it: at or above 0.5 and reported as not reached',
+       fl_c['threshold'] >= 0.5 and fl_c['reached_target'] is False and fl_same(fl_c, fl_y, fl_s))
+    fl_c = fl_clf.choose_threshold([0, 0, 1, 1], [0.01, 0.02, 0.03, 0.04], 0.98)
+    ok('floor: every score below 0.5: the threshold is 0.5, nothing is flagged, the target is not reached',
+       fl_c == {'threshold': 0.5, 'precision': 0.0, 'recall': 0.0, 'reached_target': False})
+    fl_y, fl_s = [1, 1, 0, 0], [0.10, 0.20, 0.30, 0.70]
+    fl_c = fl_clf.choose_threshold(fl_y, fl_s, 0.98)
+    ok('floor, fallback: the most precise cut of all is below 0.5: the threshold is not', fl_c['threshold'] >= 0.5 and not fl_c['reached_target'])
+    fl_c = fl_clf.choose_threshold([0, 0, 1, 1], [0.10, 0.20, 0.90, 0.95], 0.98)
+    ok('floor: a choice above 0.5 is left where it was (0.9, the lowest precise score)', fl_c['threshold'] == 0.9)
+    fl_r = fl_random.Random(5)
+    fl_bad = []
+    for fl_n in range(400):
+        fl_y = [1] * fl_r.randint(1, 8) + [0] * fl_r.randint(1, 60)
+        fl_s = [round(fl_r.betavariate(1, fl_r.choice((1, 4, 30))), 3) if t == 0 else round(fl_r.betavariate(fl_r.choice((1, 3, 9)), 4), 3) for t in fl_y]
+        for fl_target in (0.98, 0.7, 1.01):
+            fl_c = fl_clf.choose_threshold(fl_y, fl_s, fl_target)
+            if fl_c['threshold'] < 0.5 or not fl_same(fl_c, fl_y, fl_s) or fl_c['reached_target'] != (fl_c['precision'] >= fl_target):
+                fl_bad.append((fl_n, fl_target, fl_c))
+    ok('floor: 1,200 random validation sets: never below 0.5, precision, recall and "reached" are the ones at the returned threshold', not fl_bad)
+
+    # End to end through train_report, with a stand-in model whose probability IS the first column: the full model, the
+    # behaviour-only one, the time-forward one, the stored bundle and the gates all use the floored threshold.
+    class FlModel(object):
+        def predict_proba(self, X):
+            p = fl_np.clip(fl_np.asarray(X, dtype=float)[:, 0], 0.0, 1.0)
+            return fl_np.column_stack([1.0 - p, p])
+
+    fl_X, fl_y, fl_g, fl_t = [], [], [], []
+    for i in range(400):
+        fl_X.append([0.001 + 0.00001 * i, fl_r.random()]); fl_y.append(0); fl_g.append('h%d' % i); fl_t.append(1765000000.0 + i * 1500)
+    for i in range(80):          # every bot scores above every person, most of them far below 0.5
+        fl_X.append([0.015 if i % 4 else 0.9, fl_r.random()]); fl_y.append(1); fl_g.append('b%d' % i); fl_t.append(1765000000.0 + i * 7500)
+    fl_save = fl_clf._fit
+    fl_path = os.path.join(fl_tmp.mkdtemp(prefix='gv-floor-'), 'clf')
+    try:
+        fl_clf._fit = lambda Xtr, ytr, gtr, random_state: FlModel()
+        fl_rep = fl_clf.train_report(fl_X, fl_y, fl_path, groups=fl_g, sources=['human' if t == 0 else 'honeypot' for t in fl_y],
+                                     times=fl_t, features=['lvl', 'other'])
+        fl_m = fl_rep['metrics']
+        fl_b = fl_model.load_bundle(fl_path)[0]     # load() refuses the made-up feature names
+    finally:
+        fl_clf._fit = fl_save
+    fl_tc = fl_m['test']['confusion']
+    ok('floor, training: threshold 0.5 in the bundle and the metrics, for the behaviour-only and the time-forward model too (%s, %s, %s)'
+       % (fl_m['threshold'], fl_m['behaviour_only']['threshold'], fl_m['time_forward'].get('threshold')),
+       fl_b['threshold'] == fl_m['threshold'] == fl_m['test']['threshold'] == 0.5
+       and fl_m['behaviour_only']['threshold'] == 0.5 and fl_m['time_forward']['ok'] and fl_m['time_forward']['threshold'] == 0.5)
+    ok('floor, training: the test and time-forward numbers are counted at 0.5 - only the bots at 0.9 are caught (%d of %d; recall %.3f)'
+       % (fl_tc['tp'], fl_tc['tp'] + fl_tc['fn'], fl_m['recall']),
+       fl_tc['fp'] == 0 and 0 < fl_tc['tp'] < fl_tc['fn'] and abs(fl_m['recall'] - fl_tc['tp'] / float(fl_tc['tp'] + fl_tc['fn'])) < 1e-9
+       and fl_m['time_forward']['recall'] < 0.5)
+    fl_gate = dict((g['name'], g) for g in fl_clf.gate_status(fl_m))
+    ok('floor, training: the recall gates judge the numbers at 0.5 (below 0.5 every bot would have passed them)',
+       fl_gate['test_recall']['value'] == round(fl_m['test']['recall'], 4) and fl_gate['test_recall']['ok'] is False
+       and fl_gate['time_forward_recall']['value'] == round(fl_m['time_forward']['recall'], 4) and fl_gate['time_forward_recall']['ok'] is False)
+
+    # The simulation and the trial run: a bundle that stores a lower threshold still flags at 0.5, on the unrounded probability.
+    ok('floor: a stored threshold under 0.5 is read as 0.5, a higher one is kept',
+       fl_clf.operating_threshold({'threshold': 0.015}) == 0.5 and fl_clf.operating_threshold({'threshold': 0.93}) == 0.93
+       and fl_clf.operating_threshold({}) == 0.5)
+    fl_low = {'model': FlModel(), 'threshold': 0.015, 'feature_order': ['lvl', 'other']}
+    ok('floor: probabilities() and score_many() agree on the same vectors, unrounded and as levels',
+       fl_clf.probabilities(fl_low, [[0.496, 0], [0.5, 0], [None, 'x']]) == [0.496, 0.5, None]
+       and fl_clf.score_many(fl_low, [[0.496, 0], [0.5, 0], [None, 'x']]) == [50, 50, None])
+    fl_seen = {}
+    fl_pr = fl_nightly.PromotionReplay(config_mod.load(), fl_low)
+    fl_save = (fl_nightly.score_devices, fl_nightly._labelled)
+    try:
+        fl_nightly.score_devices = lambda devices, bundle, scorer, *a, **k: [
+            devices[d].__setitem__('clf_cand', scorer(bundle, [[devices[d]['p'], 0]])[0]) for d in devices]
+        fl_nightly._labelled = lambda *a, **k: []
+        fl_pr.add(dict((d, {'sessions': [], 'p': p}) for d, p in (('a', 0.015), ('b', 0.3), ('c', 0.496), ('d', 0.5), ('e', 0.97))), {})
+        fl_sum = fl_pr.result()
+    finally:
+        fl_nightly.score_devices, fl_nightly._labelled = fl_save
+    ok('floor, simulation: a bundle that says 0.015 flags only the identities at 0.5 and 0.97, not the one at 0.496 (%s of %s; level %s)'
+       % (fl_sum['ids_flagged'], fl_sum['ids_scored'], fl_sum['threshold_level']),
+       fl_sum['ids_flagged'] == 2 and fl_sum['ids_scored'] == 5 and fl_sum['threshold_level'] == 50)
+    ok('floor, trial run: the same bundle lists from 0.5 on', fl_shadow.Shadow(config_mod.load(), fl_low, {}, lambda *a, **k: []).threshold == 0.5)
 
 print('PASS %d  FAIL %d  SKIP %d' % (PASS, FAIL, SKIP))
 sys.exit(0 if FAIL == 0 else 1)

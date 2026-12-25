@@ -182,16 +182,71 @@ function gp_clf_labels(?array $snapshot = null) {
 			$routes[] = array('route' => $route, 'ids' => max(0, (int)$ids), 'sessions' => is_array($rss) ? max(0, (int)($rss[$route] ?? 0)) : 0);
 		}
 	}
-	return array('positives' => max(0, (int)$l['positives']), 'humans' => max(0, (int)($l['humans'] ?? 0)), 'needed' => max(1, (int)$l['needed']),
-		'sources' => array('honeypot' => max(0, (int)($src['honeypot'] ?? 0)), 'refuted_claim' => max(0, (int)($src['refuted_claim'] ?? 0)), 'ground_truth' => max(0, (int)($src['ground_truth'] ?? 0))),
+	// 2026.12.31: the classifier trains only on sessions of at least clf_min_requests requests, so the bar counts those.
+	$sc = isset($snapshot['clf_scope']) && is_array($snapshot['clf_scope']) ? $snapshot['clf_scope'] : array();
+	return array('in_scope' => isset($sc['bot_sessions_in']) ? max(0, (int)$sc['bot_sessions_in']) : null,
+		'positives' => max(0, (int)$l['positives']), 'humans' => max(0, (int)($l['humans'] ?? 0)), 'needed' => max(1, (int)$l['needed']),
+		'sources' => array('honeypot' => max(0, (int)($src['honeypot'] ?? 0)), 'refuted_claim' => max(0, (int)($src['refuted_claim'] ?? 0)),
+			// 'owner_rule' (2026.12.31): matched your own block rules or block lists; 0 in a snapshot written before.
+			'owner_rule' => max(0, (int)($src['owner_rule'] ?? 0)), 'ground_truth' => max(0, (int)($src['ground_truth'] ?? 0))),
 		// 2026.11.44: identities next to sessions (written by run_nightly from this release; absent before, shown as unknown).
 		'has_ids' => isset($l['human_identities']),
 		'positive_ids' => max(0, (int)($l['positive_identities'] ?? 0)), 'human_ids' => max(0, (int)($l['human_identities'] ?? 0)),
-		'sources_ids' => array('honeypot' => $n($sid, 'honeypot'), 'refuted_claim' => $n($sid, 'refuted_claim'), 'ground_truth' => $n($sid, 'ground_truth')),
+		'sources_ids' => array('honeypot' => $n($sid, 'honeypot'), 'refuted_claim' => $n($sid, 'refuted_claim'), 'owner_rule' => $n($sid, 'owner_rule'), 'ground_truth' => $n($sid, 'ground_truth')),
 		// 'purchased' (2026.12.09): completed a purchase; 0 in a snapshot written before.
 		'human_sources' => array('human' => $n($hs, 'human'), 'purchased' => $n($hs, 'purchased'), 'ground_truth' => $n($hs, 'ground_truth')),
 		'human_sources_ids' => array('human' => $n($hid, 'human'), 'purchased' => $n($hid, 'purchased'), 'ground_truth' => $n($hid, 'ground_truth')),
 		'purchase_routes' => $routes);
+}
+
+// How much of the traffic the bot classifier looks at (2026.12.31): sessions of at least min_requests requests. null before the first
+// nightly run that counts it.
+function gp_clf_scope(?array $snapshot = null) {
+	$snapshot = $snapshot === null ? gp_snapshot() : $snapshot;
+	$s = isset($snapshot['clf_scope']) && is_array($snapshot['clf_scope']) ? $snapshot['clf_scope'] : null;
+	if ($s === null || empty($s['requests'])) { return null; }
+	$out = array();
+	foreach (array('min_requests', 'sessions', 'sessions_in', 'requests', 'requests_in', 'identities', 'identities_in') as $k) { $out[$k] = max(0, (int)($s[$k] ?? 0)); }
+	return $out;
+}
+
+// A small JSON file the analyzer writes next to snapshot.json for one page (analyzer/shadow.py); null when absent or not readable.
+function gp_analyzer_json($name) {
+	$path = gp_analyzer_dir() . '/' . $name;
+	if (!is_file($path) || (int)@filesize($path) > 4194304) { return null; }
+	$data = json_decode((string)@file_get_contents($path), true);
+	return is_array($data) ? $data : null;
+}
+
+// The classifier's shadow test (2026.12.31): the identities the candidate would flag. Nothing here affects a visitor. null when no
+// nightly run has stored a list. 'confirmed' / 'rejected' / 'open' count the identities ever listed that nothing had labelled when
+// they were first listed, by your label for them now.
+function gp_clf_shadow() {
+	$d = gp_analyzer_json('.clf-shadow.json');
+	if ($d === null || empty($d['trained_at'])) { return null; }
+	$out = array('at' => (int)($d['at'] ?? 0), 'trained_at' => (int)$d['trained_at'], 'min_requests' => (int)($d['min_requests'] ?? 0),
+		'rows' => array(), 'confirmed' => 0, 'rejected' => 0, 'open' => 0);
+	foreach (array('scored', 'flagged', 'flagged_new', 'flagged_new_unstopped') as $k) { $out[$k] = max(0, (int)($d[$k] ?? 0)); }
+	foreach ((isset($d['rows']) && is_array($d['rows'])) ? array_slice($d['rows'], 0, 200) : array() as $r) {
+		if (!is_array($r) || !is_string($r['id'] ?? null) || gp_gt_identity($r['id']) === '') { continue; }
+		$out['rows'][] = $r;
+	}
+	foreach ((isset($d['seen']) && is_array($d['seen'])) ? $d['seen'] : array() as $id => $seen) {
+		if (!is_array($seen) || (string)($seen['source'] ?? '') !== '') { continue; }
+		$label = gp_gt_get((string)$id);
+		$out[$label === 1 ? 'confirmed' : ($label === 0 ? 'rejected' : 'open')]++;
+	}
+	return $out;
+}
+
+// The main numbers of the last trainings, oldest first (at most 20).
+function gp_clf_history() {
+	$d = gp_analyzer_json('.clf-history.json');
+	$out = array();
+	foreach (($d !== null && isset($d['trainings']) && is_array($d['trainings'])) ? array_slice($d['trainings'], -20) : array() as $t) {
+		if (is_array($t) && !empty($t['at'])) { $out[] = $t; }
+	}
+	return $out;
 }
 
 // The result of one gate line of the snapshot: 'ok', 'fail' or 'no_data' ("not enough data", 2026.12.19). ok decides: only an ok gate

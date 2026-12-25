@@ -12,6 +12,8 @@ features (they encode outcomes the guard produced, not client behaviour).
 
 import re
 
+from analyzer import logs as logs_mod
+
 FEATURE_ORDER = [
     'n_req',
     'dur_s',
@@ -244,6 +246,141 @@ def clf_features(features, session):
 def clf_vector(features, session):
     """feature_vector() of clf_features(): the classifier's input for one session."""
     return feature_vector(clf_features(features, session))
+
+
+# ------------------------------------------------------------------------------------------- the classifier's own inputs (2026.12.31)
+# The anomaly model and the reputation keep FEATURE_ORDER. The SUPERVISED classifier has its own list, built so that it cannot
+# read what the guard decided:
+#   * request features describe what the CLIENT sent (timing, pages, headers). The handshake and CAPTCHA answers, the calls a page
+#     made (aj) and the honeypot request are left out, and so are the guard's score and reasons;
+#   * response features (srv_*) exist only for requests that were SERVED. A client that was blocked has none (NaN, not 0), and
+#     training hides them from some identities of the other class so that "no value" says nothing about the class
+#     (classifier.hide_to_match).
+# The old names (FEATURE_ORDER) are still computed for a bundle trained before this release.
+CLF_REQUEST_FEATURES = [
+    'req_n',
+    'req_dur_s',
+    'req_gap_mean',
+    'req_gap_std',
+    'req_gap_min',
+    'req_path_uniq_ratio',
+    'req_detail_no_listing_ratio',
+    'hdr_script_ratio',
+    'hdr_few_ratio',
+    'hdr_no_al_ratio',
+    'hdr_no_sf_ratio',
+]
+CLF_OUTCOME_FEATURES = ['resp_notfound_ratio', 'resp_err_ratio', 'resp_srv_err_ratio', 'resp_bytes_mean']
+CLF_RESPONSE_FEATURES = ['resp_ajax_ratio'] + CLF_OUTCOME_FEATURES
+CLF_FEATURES = CLF_REQUEST_FEATURES + CLF_RESPONSE_FEATURES
+KNOWN_FEATURES = frozenset(FEATURE_ORDER) | frozenset(CLF_FEATURES)
+
+NOT_SERVED_ACTS = ('403', '429', 'challenge')
+HANDSHAKE_ACTS = ('token_issued',) + logs_mod.HANDSHAKE_REJECTIONS
+SCRIPT_UAS = ('python-requests', 'python-urllib', 'curl/', 'wget/', 'go-http-client', 'scrapy', 'okhttp', 'libwww', 'httpclient',
+              'java/', 'node-fetch', 'axios/')                  # guard.php gv_score()
+MODERN_UA = re.compile(r'(?:Chrome|Firefox|Edg)/(\d+)', re.IGNORECASE)  # guard.php gv_ua_modern_major()
+NAN = float('nan')
+
+
+def _int(value):
+    try:
+        return int(value or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def is_handshake_row(row):
+    """A check-page or CAPTCHA answer: what the guard asked for, not a request of the client's own."""
+    return str(row.get('act') or '') in HANDSHAKE_ACTS or str(row.get('cap') or 'show') != 'show'
+
+
+def is_own_request(row):
+    return not is_handshake_row(row) and _int(row.get('aj')) != 1 and not is_honeypot_row(row)
+
+
+def own_requests(session):
+    """The requests of one session the classifier counts and describes."""
+    return [r for r in (session.get('rows') or []) if is_own_request(r)]
+
+
+def was_served(row):
+    return _int(row.get('sh')) == 1 or str(row.get('act') or '') not in NOT_SERVED_ACTS
+
+
+def _is_script(row):
+    ua = row.get('ua')
+    if ua is None:
+        return _has_reason(row, 'UA_SCRIPT')
+    ua = str(ua).lower()
+    return any(s in ua for s in SCRIPT_UAS)
+
+
+def _few_headers(row):
+    return _int(row.get('hc')) < 5 if row.get('hc') is not None else _has_reason(row, 'FEW_HDR')
+
+
+def _no_accept_language(row):
+    if row.get('al') is None:
+        return _has_reason(row, 'NO_AL')
+    return _int(row.get('nav')) == 1 and not _int(row.get('al'))
+
+
+def _no_fetch_metadata(row):
+    if row.get('sf') is None or row.get('ua') is None:
+        return _has_reason(row, 'NO_SF')
+    hit = MODERN_UA.search(str(row.get('ua')))
+    return bool(hit and int(hit.group(1)[:6]) >= 80 and not row.get('sf'))
+
+
+def model_features(session, path_listing=None, path_detail=None):
+    """{name: value} over CLF_FEATURES for one session. A response feature without data is NaN."""
+    rows = own_requests(session)
+    out = dict((name, NAN) for name in CLF_RESPONSE_FEATURES)
+    stamps = []
+    for row in rows:
+        try:
+            stamps.append(float(row.get('ts', 0)))
+        except (TypeError, ValueError):
+            stamps.append(0.0)
+    stamps.sort()
+    gaps = [stamps[i + 1] - stamps[i] for i in range(len(stamps) - 1)]
+    n = float(len(rows) or 1)
+    out.update({
+        'req_n': float(len(rows)),
+        'req_dur_s': float(stamps[-1] - stamps[0]) if stamps else 0.0,
+        'req_gap_mean': _mean(gaps),
+        'req_gap_std': _std(gaps),
+        'req_gap_min': float(min(gaps)) if gaps else 0.0,
+        'req_path_uniq_ratio': len(set(str(r.get('p') or '') for r in rows)) / n,
+        'req_detail_no_listing_ratio': detail_no_listing_ratio(rows, path_listing, path_detail),
+        'hdr_script_ratio': sum(1 for r in rows if _is_script(r)) / n,
+        'hdr_few_ratio': sum(1 for r in rows if _few_headers(r)) / n,
+        'hdr_no_al_ratio': sum(1 for r in rows if _no_accept_language(r)) / n,
+        'hdr_no_sf_ratio': sum(1 for r in rows if _no_fetch_metadata(r)) / n,
+    })
+    served = [r for r in (session.get('rows') or []) if not is_handshake_row(r) and not is_honeypot_row(r) and was_served(r)]
+    if served:
+        out['resp_ajax_ratio'] = sum(1 for r in served if _int(r.get('aj')) == 1) / float(len(served))
+        seen = outcome_features([r for r in served if _int(r.get('aj')) != 1])    # pages: background calls are counted above
+        if seen['outcome_cov'] > 0:
+            out['resp_notfound_ratio'] = seen['notfound_ratio']
+            out['resp_err_ratio'] = seen['err_ratio']
+            out['resp_srv_err_ratio'] = seen['srv_err_ratio']
+        if seen['bytes_n'] > 0:
+            out['resp_bytes_mean'] = seen['bytes_mean']
+    return out
+
+
+def model_inputs(session, names, path_listing=None, path_detail=None, features=None):
+    """The classifier's input vector for one session, in the order a bundle lists its features. `features`: the session's
+    session_features() when the caller has them (only an older bundle needs them)."""
+    values = {}
+    if any(name in KNOWN_FEATURES and name not in CLF_FEATURES for name in names):
+        values.update(clf_features(features if features is not None else session_features(session, path_listing, path_detail), session))
+    if any(name in CLF_FEATURES for name in names):
+        values.update(model_features(session, path_listing, path_detail))
+    return [float(values.get(name, 0.0)) for name in names]
 
 
 def feature_vector(features):
