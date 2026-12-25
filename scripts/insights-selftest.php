@@ -829,6 +829,98 @@ t_ok('... and its page says what that can mean', strpos($page, 'data-case-nowron
 $old = $snap(0); unset($old['kpi']);
 t_ok('... without page counts it speaks of visitors only', strpos($cap($old)['text'], '20 visitors') !== false && strpos($cap($old)['text'], 'pages') === false);
 
+// ------------------------------------------------------------------ order confirmation (2026.12.33): the shop's marks of a verified payment
+require_once $ROOT . '/panel/confirm.php';
+$mark = function ($ago, $who, array $f = array()) {
+	global $NOW;
+	return array('o' => 1, 'paid' => 1, 'ts' => round($NOW - $ago, 3), 'of' => $f['of'] ?? 'no-such-request', 'who' => $who)
+		+ ($who === 'browser' ? array('ip' => $f['ip'], 'dev' => $f['dev'] ?? '', 'ua' => $f['ua'], 'uah' => 'x') : array());
+};
+$fx = json_decode((string)file_get_contents(__DIR__ . '/fixtures/confirm-attribution.json'), true);
+$rows = array();
+foreach ($fx['rows'] as $r) { $rows[] = row($r['ago'], array('ip' => $r['ip'], 'ua' => $fx['ua'][$r['ua']], 'dev' => $r['dev'])); }
+foreach ($fx['marks'] as $m) {
+	$rows[] = $mark($m['ago'], $m['who'], $m['who'] === 'browser' ? array('ip' => $m['ip'], 'dev' => $m['dev'], 'ua' => $fx['ua'][$m['ua']]) : array());
+}
+$lx = scenario('confirmfx', $rows);
+$read = gp_marks();
+$set = gp_marks_set($read['marks'], $lx['db']);
+$wrong = array();
+foreach ($fx['rows'] as $r) {
+	if (gp_marks_confirms($set, $r['dev'], $r['ip'], $fx['ua'][$r['ua']], $NOW - $r['ago']) !== $r['expect']) { $wrong[] = $r['why']; }
+}
+t_ok('confirmed customers: every case of fixtures/confirm-attribution.json, as the analyzer answers it' . ($wrong ? ': wrong: ' . implode('; ', $wrong) : ''),
+	!$wrong && count($read['marks']) === count($fx['marks']) && $read['complete']);
+t_ok('... the mark lines are no requests in the search index', (int)$lx['db']->all('SELECT COUNT(*) AS n FROM requests', array())[0]['n'] === count($fx['rows']));
+
+// A block that stops a confirmed customer.
+$UAP = 'Mozilla/5.0 (Linux; Android 14) Chrome/130 Mobile';
+$deny = function ($ago, $ip, array $f = array()) use ($PRODUCT) { return row($ago, $f + array('ip' => $ip, 'p' => $PRODUCT, 'act' => '403', 'rs' => array('RULE:r-paid'))); };
+$rows = array();
+// The customer: a verified payment, then blocked ONCE, with a high score and no basket. And one whose stopped request has no device id.
+$rows[] = row(5000, array('ip' => '203.0.113.120', 'ua' => $UAP, 'dev' => 'dv-paid', 'tok' => 'v', 'rid' => 'c0ffee000001'));
+$rows[] = $mark(5000, 'browser', array('ip' => '203.0.113.120', 'dev' => 'dv-paid', 'ua' => $UAP, 'of' => 'c0ffee000001'));
+$rows[] = $deny(4000, '203.0.113.120', array('ua' => $UAP, 'dev' => 'dv-paid', 'tok' => 'v', 'sc' => 90));
+$rows[] = $mark(3000, 'browser', array('ip' => '203.0.113.121', 'ua' => $UAP));
+$rows[] = $deny(2000, '203.0.113.121', array('ua' => $UAP, 'rs' => array('RULE:r-paid2')));
+// A faker who opened the success page and was blocked once: nothing. A CAPTCHA solver blocked often: likely, not confirmed.
+$rows[] = row(2500, array('ip' => '203.0.113.122', 'ua' => $UAP, 'p' => '/index.php', 'q' => 'route=checkout/success'));
+$rows[] = $deny(2400, '203.0.113.122', array('ua' => $UAP, 'rs' => array('RULE:r-fake')));
+$rows[] = row(2300, array('ip' => '203.0.113.123', 'p' => '/cart', 'tl' => 'c', 'tok' => 'v', 'dev' => 'dv-cap'));
+for ($i = 0; $i < 6; $i++) { $rows[] = $deny(2200 - $i, '203.0.113.123', array('dev' => 'dv-cap', 'tok' => 'v', 'rs' => array('RULE:r-cap'))); }
+// A gateway and a staff order name no visitor.
+$rows[] = row(1500, array('ip' => '203.0.113.130', 'ua' => 'PayGateway/1.0', 'act' => 'exempt', 'rid' => 'c0ffee000002'));
+$rows[] = $mark(1500, 'server', array('of' => 'c0ffee000002'));
+$rows[] = $deny(1400, '203.0.113.130', array('ua' => 'PayGateway/1.0', 'rs' => array('RULE:r-gw')));
+$rows[] = $mark(200000, 'staff');
+$lx = scenario('confirmed', $rows);
+$w = gp_wrong_compute($lx);
+t_ok('one stopped request of a confirmed customer raises the alert, whatever the score; those blockers come first',
+	count($w) === 3 && array_keys($w)[2] === 'rule:r-cap' && isset($w['rule:r-paid'], $w['rule:r-paid2']));
+t_ok('... confirmed by device id, or by address and browser when the request had none', isset($w['rule:r-paid']) && $w['rule:r-paid']['paid'] === 1 && $w['rule:r-paid']['paid_n'] === 1
+	&& $w['rule:r-paid']['ips'] === array('203.0.113.120') && isset($w['rule:r-paid2']) && $w['rule:r-paid2']['paid'] === 1);
+t_ok('... a faked success page, a gateway and a solved CAPTCHA confirm nobody', !isset($w['rule:r-fake']) && !isset($w['rule:r-gw']) && $w['rule:r-cap']['paid'] === 0 && $w['rule:r-cap']['confirmed'] === 1);
+$rules = array();
+foreach (array('r-paid', 'r-paid2', 'r-cap') as $id) { $rules[] = array('id' => $id, 'name' => $id, 'enabled' => true, 'mode' => 'enforce', 'action' => 'block') + gp_rule_blank(); }
+$cs = array();
+foreach (gp_cases(array('wrong' => $w, 'role' => 'admin', 'rules' => $rules)) as $c) { if ($c['kind'] === 'wrong') { $cs[$c['data']['by']] = $c; } }
+$pc = $cs['rule:r-paid'] ?? null; $cc = $cs['rule:r-cap'] ?? null;
+t_ok('... the case is a "Possible false positive" about a confirmed customer, "Keep the block" still preselected; keeping an earlier weaker one does not hide it', $pc !== null && $cc !== null
+	&& $pc['title'] === gp_t('case_wrong_t') && $pc['tone'] === 'bad' && strpos($pc['text'], 'a confirmed customer blocked 1 time') !== false
+	&& array_keys(gp_case_choices($pc, 'admin'))[0] === 'keep' && $pc['id'] !== gp_case_id('wrong', 'rule:r-paid') && $cc['id'] === gp_case_id('wrong', 'rule:r-cap'));
+$view = function ($c) use ($ROOT) { $sel = $c['id']; $tab = 'open'; $done = array(); $role = 'admin'; $cases = array($c); ob_start(); require $ROOT . '/panel/views/cases.php'; return ob_get_clean(); };
+$page = $view($pc);
+t_ok('... its page says "Confirmed customer" and ticks "Keep the block" only', strpos($page, 'data-case-proof="paid"') !== false && strpos($page, gp_e(gp_t('case_ev_confirmed'))) !== false
+	&& strpos($page, gp_e(gp_t('case_ev_customer'))) === false && substr_count($page, 'checked') === 1 && strpos($page, 'name="choice" value="keep" checked') !== false);
+$page = $view($cc);
+t_ok('... a solved CAPTCHA alone stays "Likely customer"', strpos($page, 'data-case-proof="confirmed"') !== false && strpos($page, gp_e(gp_t('case_ev_customer'))) !== false
+	&& strpos($page, gp_e(gp_t('case_ev_confirmed'))) === false);
+$sg = function (array $r) use ($lx) { $s = gp_confirm_signs(array($r), $lx); return $s ? $s[0][2] : ''; };
+t_ok('the request pages: the customer is named, the gateway call says no visitor was marked, the faker gets nothing',
+	$sg(array('rid' => 'x', 'dev' => 'dv-paid', 'ip' => '203.0.113.120', 'ua' => $UAP, 'ts' => $NOW - 4000)) === gp_t('sign_paid')
+	&& $sg(array('rid' => 'c0ffee000002', 'dev' => '', 'ip' => '203.0.113.130', 'ua' => 'PayGateway/1.0', 'ts' => $NOW - 1500)) === gp_t('sign_paid_server')
+	&& $sg(array('rid' => 'y', 'dev' => '', 'ip' => '203.0.113.122', 'ua' => $UAP, 'ts' => $NOW - 2500)) === '');
+$sum = gp_marks_summary($NOW);
+t_ok('Health: the marks of 24 h by where they came from, and the last one', $sum['n24'] === array('browser' => 2, 'server' => 1, 'staff' => 0) && $sum['customers'] === 2
+	&& $sum['last'] === (int)($NOW - 1500) && $sum['complete']);
+file_put_contents($dir . '/logs-confirmed/guard-' . date('Ymd') . '.jsonl', json_encode($mark(1, 'staff')) . "\n" . '{"o":1,"paid":1', FILE_APPEND);
+clearstatcache();
+$sum = gp_marks_summary($NOW);
+t_ok('... a file that grew is read on from where it was left, a line still being written waits', $sum['n24'] === array('browser' => 2, 'server' => 1, 'staff' => 1) && $sum['last'] === (int)($NOW - 1));
+$jobs_page = function ($confirm) use ($ROOT) { $health = array(); $role = 'admin'; $redis_up = true; ob_start(); require $ROOT . '/panel/views/jobs.php'; return ob_get_clean(); };
+$none = array('n24' => array('browser' => 0, 'server' => 0, 'staff' => 0), 'last' => 0, 'customers' => 0, 'complete' => true);
+$server_only = array('n24' => array('browser' => 0, 'server' => 3, 'staff' => 0), 'last' => (int)$NOW, 'customers' => 0, 'complete' => true);
+t_ok('Health: "Connected" with its counts, "Server calls only", "Not connected" with what to do', strpos($jobs_page($sum), 'data-confirm="on"') !== false && strpos($jobs_page($sum), 'data-confirm-n24="4"') !== false
+	&& strpos($jobs_page($server_only), 'data-confirm="server"') !== false && strpos($jobs_page($none), 'data-confirm="off"') !== false && strpos($jobs_page($none), gp_e(gp_t('oc_note_off'))) !== false);
+$labels = function ($confirm) {
+	$s = array('clf_labels' => array('positives' => 1, 'humans' => 2, 'needed' => 50, 'human_identities' => 2, 'positive_identities' => 1) + ($confirm === null ? array() : array('confirm' => $confirm)));
+	return gp_clf_labels_html(gp_clf_labels($s));
+};
+t_ok('Models: not connected (also for a snapshot written before), server marks only, connected', strpos($labels(null), 'data-clf-confirm="off"') !== false
+	&& strpos($labels(array('connected' => false, 'server' => 2)), 'data-clf-confirm="server"') !== false
+	&& strpos($labels(array('connected' => true, 'browser' => 7)), 'data-clf-confirm="on"') !== false && strpos($labels(array('connected' => true, 'browser' => 7)), gp_e(gp_t('mdl_src_confirmed'))) !== false
+	&& strpos($labels(null), gp_e(gp_t('mdl_src_confirmed'))) === false);
+
 // Back to the first fixture for anything that follows.
 putenv('GV_CONFIG=' . $dir . '/cfg.php'); putenv('GV_LOGINDEX_DB=' . $dir . '/data/logindex.sqlite'); putenv('GV_RULES=' . $dir . '/data/rules.json');
 

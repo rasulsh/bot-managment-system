@@ -6054,6 +6054,100 @@ finally:
     shutil.rmtree(ol_dir, ignore_errors=True)
 
 # ---------------------------------------------------------------------------
+section('Order confirmation (2026.12.33): the shop\'s marks of a verified payment')
+
+import hashlib as cm_hashlib
+from analyzer import confirm as cm_mod
+
+cm_dir = tempfile.mkdtemp(prefix='gv-selftest-cm-')
+try:
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'scripts', 'fixtures', 'confirm-attribution.json')) as fh:
+        cm_fx = ol_json.load(fh)
+
+    def cm_uah(ua):
+        return cm_hashlib.md5(ua.encode('utf-8')).hexdigest()[:12]
+
+    def cm_row(spec, now=2000000.0, **kw):
+        ua = cm_fx['ua'].get(spec.get('ua', ''), '')
+        base = log_row(now - spec['ago'], ip=spec.get('ip', ''), dev=spec.get('dev', ''))
+        base.update({'ua': ua, 'uah': cm_uah(ua)})
+        base.update(kw)
+        return base
+
+    def cm_mark(spec, now=2000000.0):
+        mark = {'o': 1, 'paid': 1, 'ts': now - spec['ago'], 'of': 'r%d' % int(spec['ago']), 'who': spec['who']}
+        if spec['who'] == 'browser':
+            ua = cm_fx['ua'][spec['ua']]
+            mark.update({'ip': spec['ip'], 'dev': spec['dev'], 'ua': ua, 'uah': cm_uah(ua)})
+        return mark
+
+    cm_marks = cm_mod.Marks([cm_mark(m) for m in cm_fx['marks']])
+    cm_rows = [cm_row(r) for r in cm_fx['rows']]
+    for r_cm in cm_rows:
+        cm_marks.add_row(r_cm)
+    cm_marks.finish()
+    cm_wrong = [spec['why'] for spec, r_cm in zip(cm_fx['rows'], cm_rows) if cm_marks.confirmed([r_cm]) != spec['expect']]
+    ok('attribution: every case of scripts/fixtures/confirm-attribution.json (the panel reads the same file)%s'
+       % (': wrong: ' + '; '.join(cm_wrong) if cm_wrong else ''), not cm_wrong and len(cm_rows) >= 15)
+    ok('attribution: connected only with a browser mark; counted by who',
+       cm_marks.connected and cm_marks.counts == {'browser': 4, 'server': 1, 'staff': 1}
+       and not cm_mod.Marks([cm_mark(m) for m in cm_fx['marks'] if m['who'] != 'browser']).connected and not cm_mod.Marks().connected)
+
+    cm_day = logs_mod.day_of()
+    with open(os.path.join(cm_dir, 'guard-%s.jsonl' % cm_day.strftime('%Y%m%d')), 'w') as fh:
+        fh.write(ol_json.dumps(dict(log_row(1000), q='x="paid":1&o=1')) + '\n')   # a request that spells the key out is no mark
+        fh.write('{"o":1,"rid":"r1","ts":1000,"st":200}\n')
+        fh.write(ol_json.dumps({'o': 1, 'paid': 1, 'ts': 1000, 'of': 'r1', 'who': 'server'}, separators=(',', ':')) + '\n')
+        fh.write('{"o":1,"paid":1,"ts":1000,"who":"browser"')                       # a torn last line
+    cm_read = cm_mod.read_marks(cm_dir, 3)
+    ok('read_marks: the mark lines only, a broken line skipped', len(cm_read) == 1 and cm_read[0]['who'] == 'server')
+    ok('a mark line is no decision row for the analyzer (o=1)', not [r for r in logs_mod.read_lines(cm_dir, 3) if r.get('paid')])
+
+    # The labels.
+    def cm_log(ts, **kw):
+        return dict(log_row(ts), **kw)
+
+    def cm_facts(marks):
+        facts = ol_mod.Facts(rule_actions={'blk': 'block'}, lists_dir=cm_dir, asn_path='/nonexistent', country_path='/nonexistent')
+        facts.set_marks(marks)
+        facts.finish()
+        return facts
+
+    def cm_label(facts, dev, rows=None, solved=0, hp=0, script=0.0, gt=None):
+        rows = rows if rows is not None else [cm_log(1000, dev=dev, p='/product/1')]
+        for r_cm in rows:
+            facts.add_row(r_cm)
+        facts.finish()
+        return labels_mod.bot_label_source({'key': dev, 'dev': dev, 'ip': '10.8.0.1', 'features': {'n_req': 4.0, 'script_ratio': script}},
+                                           {'solved_challenge': solved, 'hp_any': hp}, rows, gt, 1, 5.0, owner=facts.about(rows))
+
+    def cm_success(dev, rs=(), **kw):       # a faked order: a checkout page, then the success page, by GET
+        return [cm_log(1000, dev=dev, p='/index.php', q='route=checkout/checkout', nav=1, rs=list(rs), **kw),
+                cm_log(1030, dev=dev, p='/index.php', q='route=checkout/success', nav=1, rs=list(rs), **kw)]
+
+    cm_on = [{'o': 1, 'paid': 1, 'ts': 1050.0, 'who': 'browser', 'ip': '10.8.0.9', 'dev': d, 'ua': 'x', 'uah': 'x'}
+             for d in ('d-buyer', 'd-blocked', 'd-staff', 'd-hp', 'd-script')]
+    cm_server = [{'o': 1, 'paid': 1, 'ts': 1050.0, 'who': 'server'}]
+    ok('labels: without marks a success page after a checkout step still labels "purchased", as before',
+       cm_label(cm_facts([]), 'd-faker', cm_success('d-faker')) == (0, labels_mod.SOURCE_PURCHASED)
+       and cm_label(cm_facts(cm_server), 'd-faker', cm_success('d-faker')) == (0, labels_mod.SOURCE_PURCHASED))
+    ok('labels: with marks the faked success page labels nobody; a marked device is "purchased" with no purchase page at all',
+       cm_label(cm_facts(cm_on), 'd-faker', cm_success('d-faker')) == (None, None)
+       and cm_label(cm_facts(cm_on), 'd-faker', [cm_log(1000, dev='d-faker', p='/index.php', q='route=payment/x/callback', nav=1)]) == (None, None)
+       and cm_label(cm_facts(cm_on), 'd-buyer') == (0, labels_mod.SOURCE_PURCHASED))
+    ok('labels: a confirmed customer who matches a block rule is left out, never labelled a bot',
+       cm_label(cm_facts(cm_on), 'd-blocked', [cm_log(1000, dev='d-blocked', rs=['RULE:blk'], act='403')]) == (None, None))
+    ok('labels: a blocked visitor who only faked the success pages is a bot when the shop is connected',
+       cm_label(cm_facts(cm_on), 'd-faker', cm_success('d-faker', rs=['RULE:blk'])) == (1, labels_mod.SOURCE_OWNER))
+    ok('labels: a mark never outweighs a honeypot hit or your own label, never labels staff or a scripted client',
+       cm_label(cm_facts(cm_on), 'd-hp', hp=1) == (1, labels_mod.SOURCE_HONEYPOT)
+       and cm_label(cm_facts(cm_on), 'd-buyer', gt={'d-buyer': 1}) == (1, labels_mod.SOURCE_GROUND_TRUTH)
+       and cm_label(cm_facts(cm_on), 'd-staff', [cm_log(1000, dev='d-staff', rs=['STAFF'])]) == (None, None)
+       and cm_label(cm_facts(cm_on), 'd-script', script=1.0) == (None, None))
+finally:
+    shutil.rmtree(cm_dir, ignore_errors=True)
+
+# ---------------------------------------------------------------------------
 section('Bot classifier 2026.12.31: campaigns, decision-free features, scope')
 
 from analyzer import classifier as cf_mod

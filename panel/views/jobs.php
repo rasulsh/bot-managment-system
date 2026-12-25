@@ -26,6 +26,13 @@ if (isset($lxc) && is_array($lxc)) {
 $cron_bad = 0;
 if (is_array($cron['report'])) { foreach ((array)$cron['report']['jobs'] as $cj) { if (in_array($cj['severity'] ?? 'ok', array('warning', 'critical'), true)) { $cron_bad++; } } }
 $tiles[] = array('#cron-check', gp_t('cron_check_title'), !is_array($cron['report']) ? gp_t('job_tile_unread') : ($cron_bad ? sprintf(gp_t('job_tile_bad'), gp_num($cron_bad)) : gp_t('job_tile_ok_cron')), !is_array($cron['report']) || $cron_bad ? 'g-warn-t' : 'g-ok-t');
+// Order confirmation (2026.12.33): whether the shop's gv_confirm_customer() marks arrive (gp_marks_summary).
+$confirm = isset($confirm) && is_array($confirm) ? $confirm : null;
+if ($confirm !== null) {
+	$cf_24 = array_sum($confirm['n24']);
+	$cf_state = $confirm['customers'] > 0 ? 'on' : ($confirm['last'] > 0 ? 'server' : 'off');
+	$tiles[] = array('#confirm', gp_t('oc_title'), $cf_state === 'off' ? gp_t('oc_state_off') : sprintf(gp_t('oc_tile'), gp_num($cf_24)), $cf_state === 'on' ? 'g-ok-t' : ($cf_state === 'server' ? 'g-warn-t' : ''));
+}
 $perm_bad = isset($perms) && is_array($perms) && (gp_perm_has_issues($perms) || !empty($perms['unreadable']) || !empty($perms['truncated']));   // a partial scan is never "all good"
 if (isset($perms) && is_array($perms)) {
 	$tiles[] = array('#perms', gp_t('perm_title'), $perm_bad ? gp_t('job_tile_look') : ((int)($perms['time'] ?? 0) > 0 ? gp_t('perm_ok') : gp_t('perm_not_scanned')), $perm_bad ? 'g-warn-t' : '');
@@ -41,7 +48,7 @@ if (isset($php_env) && is_array($php_env)) { $tiles[] = array('#web-php', gp_t('
 <section class="g-card g-sec" aria-labelledby="job-h">
 	<div class="g-ch"><h1 id="job-h"><?= gp_e(gp_t('job_title')) ?></h1><span class="g-mut"><?= gp_e(gp_t('job_needs_worker')) ?></span></div>
 	<div class="g-body"><div class="g-facts" data-jobs="tiles">
-		<?php $tile_ic = array('#job-health' => 'heart-pulse', '#job-recent' => 'layers', '#jobs-logindex' => 'database', '#cron-check' => 'clock', '#perms' => 'shield-check', '#web-php' => 'server');
+		<?php $tile_ic = array('#job-health' => 'heart-pulse', '#job-recent' => 'layers', '#jobs-logindex' => 'database', '#cron-check' => 'clock', '#perms' => 'shield-check', '#web-php' => 'server', '#confirm' => 'user-check');
 		$tile_tone = array('g-bad-t' => 'g-bad', 'g-warn-t' => 'g-warn');
 		foreach ($tiles as $t): ?><a class="g-fact" href="<?= gp_e($t[0]) ?>"><span class="g-ic <?= $tile_tone[$t[3]] ?? '' ?>"><?= gp_icon($tile_ic[$t[0]] ?? 'activity') ?></span><span class="g-k-l"><?= gp_e($t[1]) ?></span><span class="g-k-v <?= gp_e($t[3]) ?>"><?= gp_e($t[2]) ?></span></a><?php endforeach; ?>
 	</div></div>
@@ -70,6 +77,23 @@ if (isset($php_env) && is_array($php_env)) { $tiles[] = array('#web-php', gp_t('
 		</tbody>
 	</table></div>
 </section>
+
+<?php if ($confirm !== null): ?>
+<section class="g-card g-sec" id="confirm" aria-labelledby="confirm-h" data-confirm="<?= gp_e($cf_state) ?>">
+	<div class="g-ch"><h2 id="confirm-h"><?= gp_e(gp_t('oc_title')) ?></h2><span class="g-bd <?= $cf_state === 'on' ? 'g-ok' : ($cf_state === 'server' ? 'g-warn' : '') ?>"><?= gp_e(gp_t('oc_state_' . $cf_state)) ?></span></div>
+	<div class="g-body">
+		<p class="g-mut"><?= gp_e(gp_t('oc_help')) ?></p>
+		<div class="gp-stat-row" data-confirm-n24="<?= (int)$cf_24 ?>"><span class="gp-stat-key"><?= gp_e(gp_t('oc_n24')) ?></span><span class="gp-stat-val"><?= gp_e(sprintf(gp_t('oc_n24_v'),
+			gp_num($cf_24), gp_num($confirm['n24']['browser']), gp_num($confirm['n24']['server']), gp_num($confirm['n24']['staff']))) ?></span></div>
+		<div class="gp-stat-row" data-confirm-last="<?= (int)$confirm['last'] ?>"><span class="gp-stat-key"><?= gp_e(gp_t('oc_last')) ?></span><span class="gp-stat-val"><?= gp_e($confirm['last'] > 0
+			? sprintf(gp_t('oc_last_v'), date('Y-m-d H:i:s', $confirm['last']) . ' ' . gp_tz_label(), gp_age($confirm['last']))
+			: sprintf(gp_t('oc_none'), GP_MARKS_DAYS)) ?></span></div>
+		<?php if ($cf_state !== 'on'): ?><p class="g-note<?= $cf_state === 'server' ? ' g-warn' : '' ?>" data-confirm-note><?= gp_icon('info') ?><span><?= gp_e(gp_t('oc_note_' . $cf_state)) ?></span></p><?php endif; ?>
+		<?php if (!$confirm['complete']): ?><p class="g-mut"><?= gp_e(gp_t('oc_partial')) ?></p><?php endif; ?>
+		<p class="gp-help"><?= gp_docs_link('16-ORDER-CONFIRMATION.md', '', 'oc_guide') ?> <span class="gp-mono gp-ltr">(docs/16-ORDER-CONFIRMATION.md)</span></p>
+	</div>
+</section>
+<?php endif; ?>
 
 <section class="g-card g-sec" id="job-start" aria-labelledby="job-start-h">
 	<div class="g-ch"><h2 id="job-start-h"><?= gp_e(gp_t('job_start_title')) ?></h2><span class="g-mut"><?= gp_e(gp_t('job_start_help')) ?></span></div>

@@ -264,7 +264,7 @@ sees (JS challenge, CAPTCHA, block page) are not part of this.
 | **Snooze for 1 day / N days** | Later, Watch for one more day, Only watch, Hide for N days | | Hide an alert for a while |
 | **Allow for 24 hours** | Let them in for 24 hours | | |
 | **Temporary override** | Temporary decision | `overrides` | Block, allow, challenge or CAPTCHA one IP or device for a while |
-| **Possible false positive** | Real people may be blocked | | A visitor the rule stopped solved a CAPTCHA |
+| **Possible false positive** | Real people may be blocked | | A visitor the rule stopped solved a CAPTCHA, or is a confirmed customer (2026.12.33) |
 | **Possible customer (not confirmed)** | | | Only basket use, a token or a low score, which a bot can all have |
 | **Suspected scraper** | Looks like a scraper | | |
 | **CAPTCHA not solved by anyone** | Nobody solves the CAPTCHA | | |
@@ -539,6 +539,20 @@ jobs started from the panel (they now record exit code, duration, warnings and t
 shows the captured error text (secrets redacted, shown escaped), the last runs from `logs/jobs.log`, and **Mark this error as
 seen** (audit-logged: it silences the alert for that failure; a newer failure raises it again). `proc_open` is used in exactly
 one place, with an argv array, to run `scripts/cron-check.sh`.
+
+## Order confirmation (2026.12.33)
+
+The shop's PHP can mark a payment it has verified with `gv_confirm_customer()` ([16-ORDER-CONFIRMATION.md](16-ORDER-CONFIRMATION.md)). The
+panel reads these marks from the daily logs of the last 30 days (kept in `marks.json` in the panel's data, read again only where a file grew).
+
+* **Health and jobs, card Order confirmation:** *Connected* (a visitor was marked), *Server calls only* or *Not connected*; the marks of the
+  last 24 hours (from a customer's browser, from a server, from staff) and the time of the last one.
+* **Cases:** a block that stopped a confirmed customer is a *Possible false positive* with the evidence *Confirmed customer*, listed before
+  the others, raised for a single stopped request, whatever their score or basket use; *Keep the block* stays preselected. A solved CAPTCHA
+  without a mark stays *Likely customer*. A case you kept earlier comes back when a confirmed customer is stopped.
+* **Visitor page and request details:** the sign *Confirmed customer: your shop verified a payment*, or a note that the payment of this request
+  was sent by a server or by staff.
+* **Models:** says whether order confirmation is connected for the classifier's labels.
 
 ## Layout, tabs, tooltips and filters
 

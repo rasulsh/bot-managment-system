@@ -1278,7 +1278,7 @@ switch ($gp_route) {
 		gp_render('jobs', array('jobs' => gp_job_list(), 'redis_up' => gp_redis_up(), 'health' => $jhealth, 'detail' => $jdetail,
 			'queue' => gp_queue_health(null, $jhealth), 'cron' => $jcron, 'cron_lines' => gp_cron_setup_lines($jhealth, $jcron), 'perms' => gp_perm_scan(), 'php_env' => gp_php_env(),
 			'runs' => $jdetail !== '' ? gp_job_runs($jdetail) : array(), 'errors' => $jdetail !== '' ? gp_job_error_blocks($jdetail) : array(),
-			'lxc' => gp_lx_card()));
+			'lxc' => gp_lx_card(), 'confirm' => gp_marks_summary()));
 }
 
 // Unknown route: an honest 404, inside the layout (ui-audit NAV-11). Rendering the dashboard under a 404 status both masked the status

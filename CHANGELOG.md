@@ -4,6 +4,22 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.33
+
+**Your shop can tell Bot Guard that a payment was verified.** A bot can send any request, the order success page included; it cannot make
+your payment gateway confirm a payment. **Nothing changes until your shop calls the new function**, and it never changes a decision.
+
+- **`gv_confirm_customer()`:** call it in your shop's PHP after the gateway verified a payment on the server
+  (`if (function_exists('gv_confirm_customer')) { gv_confirm_customer(); }`). It takes nothing, marks only the running request with one line in
+  the guard's log, never prints or throws, and no request, header, cookie or URL can set the mark. A gateway's server-to-server call marks no
+  visitor, so its address never counts as a customer. Guide for OpenCart 2.0.3.1: [docs/16](docs/16-ORDER-CONFIRMATION.md).
+- **Confirmed customer:** a block that stops one raises the strongest *Possible false positive* alert, even for one request; *Keep the block*
+  stays preselected. A solved CAPTCHA stays *Likely customer*.
+- **Classifier labels:** while the shop sends marks, "completed a purchase" comes only from them, not from requests for the checkout and
+  success pages, and a confirmed customer who matches a block rule is excluded instead of labelled a bot. Without marks nothing changes, and
+  the Models page says order confirmation is not connected.
+- **Health and jobs → Order confirmation:** whether marks arrive, the time of the last one and the count of the last 24 hours.
+
 ## 2026.12.32
 
 **Basket and checkout requests no longer clear anyone.** Any bot can send them, and some add to the basket on purpose. A panel and

@@ -443,6 +443,19 @@ The full steps (OCMOD refresh, https, how to check it) are in [docs/04-CMS-INTEG
 secret** (every operator loses the bypass until their next admin page view). *Risk:* a copied cookie skips the guard until it
 expires; rotate the secret if you suspect a leak.
 
+### Tell Bot Guard which visitors really paid
+
+A bot can open your order success page; it cannot make your payment gateway confirm a payment. After your shop's PHP has verified a
+payment with the gateway, add this line:
+
+```php
+if (function_exists('gv_confirm_customer')) { gv_confirm_customer(); }
+```
+
+It changes no decision. The panel then warns you when a rule blocks a confirmed customer, and the bot classifier learns "completed a
+purchase" from these marks only. Where the line goes in OpenCart 2.0.3.1, and which visitor is marked:
+[docs/16-ORDER-CONFIRMATION.md](docs/16-ORDER-CONFIRMATION.md).
+
 ### Block a list of addresses from a file
 
 1. **IP lists → New blocklist.** Give it a name, keep **Mode: Monitor**, and **paste or upload** a plain text file: one IPv4/IPv6 address or range (for example `198.51.100.0/24`) per line, `#` for comments. A **temporary entry**: add `# expires=2026-11-30` (valid through the end of that day, UTC) or `# expires=2026-11-30T14:30` (UTC, to the minute); the compile ignores an expired entry and removes its line, and the `worker` job (every minute) recompiles as soon as the earliest `expires=` time (stored as `next_expiry` in `lists/lists-status.json`) has passed, so an expired entry stops matching within about a minute; the nightly job is the safety net. A date that is not real refuses the line.

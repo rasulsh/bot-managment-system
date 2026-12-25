@@ -26,6 +26,7 @@ if __name__ == '__main__':
 
 from analyzer import classifier as clf_mod
 from analyzer import config as config_mod
+from analyzer import confirm as confirm_mod
 from analyzer import fsmode
 from analyzer import ingest as ingest_mod
 from analyzer import features as features_mod
@@ -147,6 +148,8 @@ def build_spool(cfg, count, facts=None):
     (ownerlabels.Facts) sees every row with its query, for the labels that need the whole window."""
     spool = Spool(ingest_mod.base_dir(cfg))
     try:
+        if facts is not None:       # the shop's verified payments (analyzer/confirm.py), read before the rows they are matched to
+            facts.set_marks(confirm_mod.read_marks(cfg['log_dir'], cfg['window_days']))
         routes = cfg.get('purchase_routes', labels_mod.DEFAULT_PURCHASE_ROUTES)
         for row in logs_mod.read_lines(cfg['log_dir'], cfg['window_days'], fields=logs_mod.NIGHTLY_FIELDS + ('q',)):
             count[0] += 1
@@ -553,6 +556,12 @@ def first_pass(spool, cfg, ground_truth, ml_sample, clf_sample, on_rep, facts=No
     this run). Returns the label progress (additive over buckets), the counts and the number of sessions."""
     routes = cfg.get('purchase_routes', labels_mod.DEFAULT_PURCHASE_ROUTES)
     progress = new_progress(cfg['clf_min_positive'], routes)
+    connected = False
+    if facts is not None:       # order confirmation (the Models page says whether it is connected, and from where the marks come)
+        connected = facts.marks.connected
+        progress['confirm'] = dict(facts.marks.counts, connected=connected)
+        if connected:           # 'purchased' comes from the marks: no route proved anything, so no per-route rows
+            progress['purchase_routes_ids'], progress['purchase_routes_sessions'] = {}, {}
     scope = new_scope(cfg['clf_min_requests'])
     holdout_skipped = device_keys = session_count = ip_identities = 0
     for rows in spool.buckets():
@@ -579,7 +588,7 @@ def first_pass(spool, cfg, ground_truth, ml_sample, clf_sample, on_rep, facts=No
                         ml_sample.add((key, i), features_mod.feature_vector(feats))
         for entry, label, source in _labelled(devices, ground_truth, routes, facts):
             count_label(progress, label, source, len(entry['features']))
-            if source == labels_mod.SOURCE_PURCHASED:
+            if source == labels_mod.SOURCE_PURCHASED and not connected:
                 count_purchase_routes(progress, entry, routes, len(entry['features']))
             # Only sessions in scope are training material.
             key = entry['sessions'][0]['key']

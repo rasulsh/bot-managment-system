@@ -25,6 +25,7 @@ import json
 import os
 import re
 
+from analyzer import confirm as confirm_mod
 from analyzer import geo as geo_mod
 from analyzer import iplist as iplist_mod
 from analyzer import labels as labels_mod
@@ -176,6 +177,7 @@ class Facts(object):
         self.lists = manual_block_lists(lists_dir)
         self.sections = tuple(sections)
         self.solved, self.shown = set(), {}
+        self.marks = confirm_mod.Marks()                                   # set_marks(): the shop's verified payments
         self.flooders, self._adds = set(), {}
         self.groups = {}
         self.low_solve, self.sus_net, self.sus_cc = set(), set(), set()
@@ -212,8 +214,13 @@ class Facts(object):
                 self._geo[ip] = hit
         return asn or hit[0], cc or hit[1]
 
+    def set_marks(self, rows):
+        """The window's mark lines (confirm.read_marks), before the first add_row."""
+        self.marks = confirm_mod.Marks(rows)
+
     def add_row(self, row):
         """One row of the window, WITH its query (before labels.mark_purchase drops it)."""
+        self.marks.add_row(row)
         client = client_of(row)
         if row.get('cap') == 'ok' or row.get('tl') == 'c':
             self.solved.add(client)
@@ -259,6 +266,7 @@ class Facts(object):
                 g.nets[asn] = g.nets.get(asn, 0) + 1
 
     def finish(self):
+        self.marks.finish()
         self.low_solve = set(rid for rid, shown in self.shown.items()
                              if len(shown) >= CAPTCHA_MIN_SHOWN and float(len(shown & self.solved)) / len(shown) < CAPTCHA_MAX_SOLVE_RATE)
         self.flooders = set(client for client, times in self._adds.items() if basket_flood(times))
@@ -309,11 +317,14 @@ class Facts(object):
         return False
 
     def about(self, rows):
-        """What labels.bot_label_source needs to know about one identity: {'matches', 'owner_bot', 'no_human', 'flooder'}."""
+        """What labels.bot_label_source needs to know about one identity: {'matches', 'owner_bot', 'no_human', 'flooder',
+        'connected' (the shop sends marks), 'confirmed' (and this identity is a confirmed customer)}."""
         flooder = any(client_of(r) in self.flooders for r in rows)
         matches = self.matches(rows)
         trusted = any(str(r.get('ovr') or '') == 'allow' or 'STAFF' in (r.get('rs') or ()) for r in rows)
         return {'matches': matches,
                 'owner_bot': bool(matches) and not trusted and not self.engaged(rows),
                 'no_human': bool(matches) or flooder or self.suspicious(rows),
-                'flooder': flooder}
+                'flooder': flooder,
+                'connected': self.marks.connected,
+                'confirmed': self.marks.connected and self.marks.confirmed(rows)}

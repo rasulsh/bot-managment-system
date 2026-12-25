@@ -196,7 +196,10 @@ function gp_clf_labels(?array $snapshot = null) {
 		// 'purchased' (2026.12.09): completed a purchase; 0 in a snapshot written before.
 		'human_sources' => array('human' => $n($hs, 'human'), 'purchased' => $n($hs, 'purchased'), 'ground_truth' => $n($hs, 'ground_truth')),
 		'human_sources_ids' => array('human' => $n($hid, 'human'), 'purchased' => $n($hid, 'purchased'), 'ground_truth' => $n($hid, 'ground_truth')),
-		'purchase_routes' => $routes);
+		'purchase_routes' => $routes,
+		// 2026.12.33: the shop's marks of a verified payment in the training window (null in a snapshot written before: none were used).
+		'confirm' => is_array($l['confirm'] ?? null) ? array('connected' => !empty($l['confirm']['connected']),
+			'browser' => $n($l['confirm'], 'browser'), 'server' => $n($l['confirm'], 'server'), 'staff' => $n($l['confirm'], 'staff')) : null);
 }
 
 // How much of the traffic the bot classifier looks at (2026.12.31): sessions of at least min_requests requests. null before the first

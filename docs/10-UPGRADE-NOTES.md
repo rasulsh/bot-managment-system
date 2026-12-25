@@ -2,6 +2,17 @@
 
 What changed in each release and what to do about it. Newest first.
 
+## Order confirmation (2026.12.33)
+
+* **Nothing changes by updating.** The guard has a new function, `gv_confirm_customer()`, that does nothing until your shop calls it, and it
+  never changes a decision. Without a call every response and log line is that of 2026.12.32.
+* **To use it:** add one line to your payment gateway's callback, after its server-side verification:
+  [docs/16](16-ORDER-CONFIRMATION.md). Then look at *Health and jobs → Order confirmation*.
+* **Classifier:** once a visitor mark is in the training window, "completed a purchase" comes only from marks. Retrain at the next training.
+* **Upgrade:** Update page, upload the ZIP, *Upload and check*, *Apply update*. No shell step.
+* **Rollback to 2026.12.32:** keep the line in the shop (it is behind `function_exists`); the older guard has no such function, and the older
+  panel and analyzer ignore the marks already in the log.
+
 ## Strong CAPTCHA mode (2026.12.29)
 
 * **Nothing changes by updating:** `captcha.mode` is `classic` until you select `strong` in Settings -> CAPTCHA. Classic decisions, headers,

@@ -27,10 +27,10 @@ function gv_log_policy($set = null) {
 // May a line be written to $log_dir now? False for a skipped path, and while
 // the disk is below the free-space floor. Below the floor the guard keeps
 // deciding and the site keeps answering; only logging pauses, with a throttled
-// note in guard-errors.log. disk_free_space() is one statfs() call.
-function gv_log_allowed($log_dir) {
+// note in guard-errors.log. disk_free_space() is one statfs() call. $any_path: the free-space floor only (gv_confirm_customer).
+function gv_log_allowed($log_dir, $any_path = false) {
 	$p = gv_log_policy();
-	if (!empty($p['skip'])) { return false; }
+	if (!$any_path && !empty($p['skip'])) { return false; }
 	if ((int)$p['min_free'] > 0) {
 		$free = @disk_free_space($log_dir);
 		if ($free !== false && $free < (int)$p['min_free'] * 1048576) {

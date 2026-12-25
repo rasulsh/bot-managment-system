@@ -1,5 +1,6 @@
 <?php
 if (!defined('GP_BOOT')) { http_response_code(404); exit; }
+require_once __DIR__ . '/confirm.php';
 
 // What Overview and Traffic's Groups view show (2026.12.22): groups of one browser on one network from the search index, the cases
 // that need a decision, and the hourly series. Counting the groups over a big index takes seconds, so a page never does it (2026.12.24):
@@ -438,7 +439,7 @@ function gp_derived_write($name, array $data) {
 
 // What a stored group count was made for: another section name, main country setting or index means other numbers.
 function gp_groups_key(array $lx) {
-	return '8|' . gp_product_section() . '|' . gp_category_section() . '|' . gp_main_country_setting() . '|' . (string)$lx['path'];
+	return '9|' . gp_product_section() . '|' . gp_category_section() . '|' . gp_main_country_setting() . '|' . (string)$lx['path'];
 }
 
 // The groups and the stopped real people as the job last counted them: array(at (unix time the count started), seen, groups, wrong), or
@@ -602,15 +603,20 @@ function gp_captcha_solvers($db, array $ip_ids, $from) {
 	return $out;
 }
 
-// Stopped visitors of the last 24 h who may be customers, by what stopped them. A visitor is an address with its browser; it may be a
+// Stopped visitors of the last 24 h who may be customers, by what stopped them. A CONFIRMED customer (the shop marked a verified payment,
+// panel/confirm.php) needs none of what follows: every stopped request of theirs counts, one is enough for a case, and those cases come
+// first ('paid' => confirmed visitors). For the others: a visitor is an address with its browser; it may be a
 // customer when it was served the basket or the checkout (gp_served: a page that was only checked or blocked counts for nothing), its
 // suspicion score stayed under GP_WRONG_MAX_SCORE, it did not ignore GP_WRONG_IGNORED checks without passing one, and it did not flood
 // the basket (gp_flooders). A valid cookie alone is not enough: a scraper that solved the browser check holds one too. None of this is
-// proof: a bot can send basket requests, pass the check and score 0. Only a solved CAPTCHA counts as confirming ('confirmed').
+// proof: a bot can send basket requests, pass the check and score 0. Of these weaker signs only a solved CAPTCHA counts ('confirmed',
+// shown as a likely customer).
 // $since: blocker => unix time, for blockers already decided (only later requests count). Returns blocker => array(n, total (all it
-// stopped), visitors, confirmed (of those, visitors who solved a CAPTCHA), ips (up to 10), basket, checkout (their pages), cookie
-// (bool), score (the highest, null when never scored), last, rows (up to 5 newest: id, ts, ip, p, q)), most requests first; only
-// blockers with at least GP_WRONG_MIN. Null without the index.
+// stopped), visitors, confirmed (of those, visitors who solved a CAPTCHA), paid (of those, confirmed customers), paid_n (their stopped
+// requests; theirs come first in ips and rows), ips (up to 10), basket, checkout (their pages), cookie
+// (bool), score (the highest, null when never scored), last, rows (up to 5 newest: id, ts, ip, p, q)), blockers that stopped confirmed
+// customers first, then most requests first; only blockers that stopped a confirmed customer or at least GP_WRONG_MIN requests. Null
+// without the index.
 function gp_wrong_compute(array $lx, array $since = array(), $now = null) {
 	if (($lx['mode'] ?? '') !== 'index') { return null; }
 	$db = $lx['db'];
@@ -630,19 +636,19 @@ function gp_wrong_compute(array $lx, array $since = array(), $now = null) {
 		$people[(int)$v['ip'] . ':' . (int)$v['ua']] = array('b' => (int)$v['b'], 'c' => (int)$v['c'], 'tok' => (int)$v['tok'] > 0,
 			'sc' => $v['sc'] === null ? null : (int)$v['sc'], 'ip' => (int)$v['ip']);
 	}
-	if (!$people) { return array(); }
+	list($paid_rows, $paid) = gp_wrong_confirmed($db, $d1, $now);      // id => stopped row of a confirmed customer, visitor => true
+	if (!$people && !$paid_rows) { return array(); }
 	$ips = array();
 	foreach ($people as $v) { $ips[$v['ip']] = true; }
-	foreach (gp_ignored_checks($db, array_keys($ips), $d1) as $key => $unused) { unset($people[$key]); }
-	$solved = gp_captcha_solvers($db, array_keys($ips), $d1);
+	foreach ($ips ? gp_ignored_checks($db, array_keys($ips), $d1) : array() as $key => $unused) { unset($people[$key]); }
+	$solved = $ips ? gp_captcha_solvers($db, array_keys($ips), $d1) : array();
 	$stopped = array();
 	foreach (array_chunk(array_keys($ips), 400) as $chunk) {
 		$marks = implode(',', array_fill(0, count($chunk), '?'));
-		foreach ($db->all("SELECT r.id AS id, r.ts AS ts, r.ip_id AS ip_id, r.ua_id AS ua_id, r.act AS act, r.rs AS rs, r.sc AS sc, r.tok AS tok, p.p AS p, r.q AS q, i.ip AS ip
-			FROM requests r LEFT JOIN paths p ON p.path_id = r.path_id LEFT JOIN ips i ON i.ip_id = r.ip_id
-			WHERE r.ip_id IN ($marks) AND r.id >= ? AND r.act IN ('403', '429') ORDER BY r.id DESC LIMIT 5000", array_merge($chunk, array($d1))) as $r) {
+		foreach ($db->all(gp_wrong_stopped_sql() . " WHERE r.ip_id IN ($marks) AND r.id >= ? AND r.act IN ('403', '429') ORDER BY r.id DESC LIMIT 5000",
+			array_merge($chunk, array($d1))) as $r) {
 			$key = (int)$r['ip_id'] . ':' . (int)$r['ua_id'];
-			if (!isset($people[$key])) { continue; }
+			if (!isset($people[$key]) || isset($paid_rows[(string)$r['id']])) { continue; }
 			$by = gp_blocker($r['act'], $r['rs']);
 			if ($by === '') { continue; }
 			// Scored rows of the stopped pages count too: a high score means a script, whatever it asked for.
@@ -650,22 +656,39 @@ function gp_wrong_compute(array $lx, array $since = array(), $now = null) {
 				if ((int)$r['sc'] >= GP_WRONG_MAX_SCORE) { $people[$key]['out'] = true; }
 				else { $people[$key]['sc'] = max((int)$people[$key]['sc'], (int)$r['sc']); }
 			}
-			$stopped[] = array($by, $key, $r);
+			$stopped[] = array($by, $key, $r, false);
 		}
 	}
+	// A confirmed customer's stopped requests count whatever the score, the pages or the checks say.
+	foreach ($paid_rows as $r) {
+		$by = gp_blocker($r['act'], $r['rs']);
+		if ($by === '') { continue; }
+		$key = (int)$r['ip_id'] . ':' . (int)$r['ua_id'];
+		if (!isset($people[$key])) { $people[$key] = array('b' => 0, 'c' => 0, 'tok' => false, 'sc' => null, 'ip' => (int)$r['ip_id']); }
+		if (strncmp($by, 'list:', 5) !== 0) { $people[$key]['sc'] = max((int)$people[$key]['sc'], (int)$r['sc']); }
+		$stopped[] = array($by, $key, $r, true);
+	}
+	usort($stopped, function ($a, $b) { return (int)$b[2]['id'] <=> (int)$a[2]['id']; });
 	$out = array();
 	foreach ($stopped as $s) {
-		list($by, $key, $r) = $s;
+		list($by, $key, $r, $is_paid) = $s;
 		$ts = intdiv((int)$r['ts'], 1000);
-		if (!empty($people[$key]['out']) || $ts <= (int)($since[$by] ?? 0)) { continue; }
-		if (!isset($out[$by])) { $out[$by] = array('n' => 0, 'total' => 0, 'who' => array(), 'ips' => array(), 'last' => 0, 'rows' => array()); }
+		if ((!$is_paid && !empty($people[$key]['out'])) || $ts <= (int)($since[$by] ?? 0)) { continue; }
+		if (!isset($out[$by])) { $out[$by] = array('n' => 0, 'total' => 0, 'who' => array(), 'paid' => array(), 'paid_n' => 0, 'ips' => array(), 'paid_ips' => array(), 'last' => 0, 'rows' => array(), 'paid_rows' => array()); }
 		$out[$by]['n']++;
 		$out[$by]['who'][$key] = true;
 		$out[$by]['ips'][(string)$r['ip']] = true;
 		$out[$by]['last'] = max($out[$by]['last'], $ts);
-		if (count($out[$by]['rows']) < 5) { $out[$by]['rows'][] = array('id' => (string)$r['id'], 'ts' => $ts, 'ip' => (string)$r['ip'], 'p' => (string)$r['p'], 'q' => (string)$r['q']); }
+		$row = array('id' => (string)$r['id'], 'ts' => $ts, 'ip' => (string)$r['ip'], 'p' => (string)$r['p'], 'q' => (string)$r['q']);
+		if (count($out[$by]['rows']) < 5) { $out[$by]['rows'][] = $row; }
+		if ($is_paid) {
+			$out[$by]['paid'][$key] = true;
+			$out[$by]['paid_n']++;
+			$out[$by]['paid_ips'][(string)$r['ip']] = true;
+			if (count($out[$by]['paid_rows']) < 5) { $out[$by]['paid_rows'][] = $row; }
+		}
 	}
-	foreach ($out as $by => $o) { if ($o['n'] < GP_WRONG_MIN) { unset($out[$by]); } }
+	foreach ($out as $by => $o) { if (!$o['paid'] && $o['n'] < GP_WRONG_MIN) { unset($out[$by]); } }
 	if (!$out) { return array(); }
 	foreach ($db->all("SELECT act, rs, COUNT(*) AS n FROM requests WHERE id >= ? AND act IN ('403', '429') GROUP BY act, rs", array($d1)) as $t) {
 		$by = gp_blocker($t['act'], $t['rs']);
@@ -679,11 +702,48 @@ function gp_wrong_compute(array $lx, array $since = array(), $now = null) {
 			$b += $v['b']; $c += $v['c']; $tok = $tok || $v['tok'];
 			if ($v['sc'] !== null) { $sc = max((int)$sc, $v['sc']); }
 		}
-		$out[$by] = array('n' => $o['n'], 'total' => $o['total'], 'visitors' => count($o['who']), 'confirmed' => $confirmed, 'ips' => array_slice(array_keys($o['ips']), 0, 10),
-			'basket' => $b, 'checkout' => $c, 'cookie' => $tok, 'score' => $sc, 'last' => $o['last'], 'rows' => $o['rows']);
+		// With a confirmed customer, their addresses and requests are the ones shown first.
+		$shown = $o['paid_rows'];
+		foreach ($o['rows'] as $row) {
+			if (count($shown) < 5 && !in_array($row, $shown, true)) { $shown[] = $row; }
+		}
+		$out[$by] = array('n' => $o['n'], 'total' => $o['total'], 'visitors' => count($o['who']), 'confirmed' => $confirmed, 'paid' => count($o['paid']), 'paid_n' => $o['paid_n'],
+			'ips' => array_slice(array_keys($o['paid_ips'] + $o['ips']), 0, 10), 'basket' => $b, 'checkout' => $c, 'cookie' => $tok, 'score' => $sc, 'last' => $o['last'], 'rows' => $shown);
 	}
-	uasort($out, function ($a, $b) { return $b['n'] - $a['n']; });
+	uasort($out, function ($a, $b) { return array(min(1, $b['paid']), $b['n']) <=> array(min(1, $a['paid']), $a['n']); });
 	return $out;
+}
+
+// The columns of a stopped request, for gp_wrong_compute.
+function gp_wrong_stopped_sql() {
+	return 'SELECT r.id AS id, r.ts AS ts, r.ip_id AS ip_id, r.ua_id AS ua_id, r.act AS act, r.rs AS rs, r.sc AS sc, r.tok AS tok, r.dev AS dev, p.p AS p, r.q AS q, i.ip AS ip'
+		. ' FROM requests r LEFT JOIN paths p ON p.path_id = r.path_id LEFT JOIN ips i ON i.ip_id = r.ip_id';
+}
+
+// The stopped requests (403 / 429, since id $from) of confirmed customers: array(id => row, "ip_id:ua_id" => true).
+function gp_wrong_confirmed($db, $from, $now) {
+	$marks = gp_marks($now, 10.0);                       // the background job: it may read older days
+	if (!$marks['marks']) { return array(array(), array()); }
+	$set = gp_marks_set($marks['marks'], $db);
+	$found = array();
+	foreach (array_chunk(array_map('strval', array_keys($set['devs'])), 400) as $chunk) {
+		$in = implode(',', array_fill(0, count($chunk), '?'));
+		foreach ($db->all(gp_wrong_stopped_sql() . " WHERE r.dev IN ($in) AND r.id >= ? AND r.act IN ('403', '429') ORDER BY r.id DESC LIMIT 2000",
+			array_merge($chunk, array($from))) as $r) { $found[(string)$r['id']] = $r; }
+	}
+	// Requests without a device id (an IP list answers before the token is read): by the mark's address and browser.
+	$ips = array();
+	foreach (array_keys($set['who']) as $who) { $ips[(string)strstr($who, "\0", true)] = true; }
+	foreach (array_chunk(array_map('strval', array_keys($ips)), 400) as $chunk) {
+		$in = implode(',', array_fill(0, count($chunk), '?'));
+		foreach ($db->all('SELECT x.*, u.ua AS ua FROM (' . gp_wrong_stopped_sql() . " WHERE r.ip_id IN (SELECT ip_id FROM ips WHERE ip IN ($in)) AND r.dev IS NULL"
+			. " AND r.id >= ? AND r.act IN ('403', '429') ORDER BY r.id DESC LIMIT 5000) x JOIN ua u ON u.ua_id = x.ua_id", array_merge($chunk, array($from))) as $r) {
+			if (gp_marks_confirms($set, '', $r['ip'], $r['ua'], intdiv((int)$r['ts'], 1000))) { $found[(string)$r['id']] = $r; }
+		}
+	}
+	$who = array();
+	foreach ($found as $r) { $who[(int)$r['ip_id'] . ':' . (int)$r['ua_id']] = true; }
+	return array($found, $who);
 }
 
 // The name of what stopped somebody: 'Rule "Scrapers"', 'IP list "Bad ranges"', 'The limit per hour'.
@@ -845,10 +905,13 @@ function gp_cases(array $in) {
 	foreach ((array)($in['wrong'] ?? array()) as $by => $w) {
 		$item = gp_blocker_item($by, $rules, $lists);
 		if ($item === null && (strncmp($by, 'rule:', 5) === 0 || strncmp($by, 'list:', 5) === 0)) { continue; }   // already off or in test mode
-		$sure = !empty($w['confirmed']);       // else: only basket use, a token and a low score, which a bot can all have
-		$key = ($sure ? 'case_wrong_' : 'case_maybe_') . ($w['visitors'] === 1 ? 'one' : 'many');
-		$out[] = array('id' => gp_case_id('wrong', $by), 'kind' => 'wrong', 'icon' => 'user-check', 'tone' => $sure ? 'bad' : 'warn', 'title' => gp_t($sure ? 'case_wrong_t' : 'case_maybe_t'),
-			'text' => sprintf(gp_t($key), gp_blocker_name($by, $rules, $lists), gp_plural($w['n'], 'time'), gp_num($w['visitors'])),
+		$paid = (int)($w['paid'] ?? 0);        // confirmed customers: the shop marked their payment
+		$sure = $paid || !empty($w['confirmed']);       // else: only basket use, a token and a low score, which a bot can all have
+		$count = $paid ? $paid : $w['visitors'];
+		$times = $paid ? (int)$w['paid_n'] : $w['n'];
+		$key = ($paid ? 'case_paid_' : ($sure ? 'case_wrong_' : 'case_maybe_')) . ($count === 1 ? 'one' : 'many');
+		$out[] = array('id' => gp_case_id('wrong', ($paid ? 'paid|' : '') . $by), 'kind' => 'wrong', 'icon' => 'user-check', 'tone' => $sure ? 'bad' : 'warn', 'title' => gp_t($sure ? 'case_wrong_t' : 'case_maybe_t'),
+			'text' => sprintf(gp_t($key), gp_blocker_name($by, $rules, $lists), gp_plural($times, 'time'), gp_num($count)),
 			'when' => sprintf(gp_t('case_ago'), gp_age($w['last'])), 'href' => 'index.php?r=logs&act=403%2C429&ip=' . rawurlencode(implode(',', array_slice($w['ips'], 0, 5))),
 			'data' => $w + array('by' => $by, 'item' => $item));
 	}
