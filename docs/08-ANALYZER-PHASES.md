@@ -263,17 +263,19 @@ A positive never comes from what the guard merely did to a visitor (see `analyze
    (`scripts/config-dump.php`), or uses the shipped list.
 3. **Your own blocks** (`owner_rule`, 2026.12.31). An identity that matched an **enforced** access rule whose action is *block*, an entry
    of a **manual** IP blocklist, or an enforced CAPTCHA rule that was shown to at least 20 clients and solved by fewer than 5 % of them,
-   **and** that never solved a CAPTCHA and never used the basket or checkout (nor did another request from its address and
-   User-Agent). Lists kept by a feed and monitored rules or lists never count; requests with `STAFF` or an allow override are not
+   **and** that never solved a CAPTCHA (nor did another request from its address and User-Agent). Basket and checkout requests do not remove
+   this label (2026.12.32): any bot can send them. An identity that matched and solved a CAPTCHA, or has a served order (below) without
+   flooding the basket, is **excluded** from both classes rather than labelled human. Lists kept by a feed and monitored rules or lists never count; requests with `STAFF` or an allow override are not
    labelled. The rules are read as they are now (`guard/rules.json`). This is your decision that the traffic is unwanted, so check
    your block rules: a rule that blocks a whole country teaches the classifier that its visitors are bots.
 4. **Operator ground truth.** A text file, `analyzer/ground-truth.txt` (the config key `ground_truth_path`, or `--ground-truth FILE` on `run_nightly.py`), one `identity,label` per line, `1` = bot and `0` = human, `#` comments
    allowed. The identity is a device id or an address. The usual way: run a scraper you control against a staging copy, then list its device ids / addresses as `1`. Ground truth wins over every inferred label.
 
 Humans are labelled only on strong evidence, from two inferred sources (plus the operator's ground truth). **Solved the check, came back, browsed:** solved the handshake, browsed at least 20 s,
-came back more than once, never looked like a script library, and (2026.12.31) neither matched one of your blocks above nor belongs
-to a *suspicious group* (one User-Agent on one network, or in one foreign country, walking the catalogue from many addresses with
-hardly a basket; the Traffic page's rule): a solved JS challenge proves a browser, not a person. **Completed a purchase** (2026.12.09, source `purchased`; the order success pages since 2026.12.12): the identity's browser navigated (a GET page view,
+came back more than once, never looked like a script library, and (2026.12.31) neither matched one of your blocks above, nor belongs
+to a *suspicious group* (one User-Agent on one network, or in one foreign country, walking the catalogue from many addresses; the Traffic
+page's rule, in which basket use counts for nothing since 2026.12.32), nor flooded the basket (15 `cart/add` within a minute or 40 within
+ten; `analyzer/ownerlabels.py`): a solved JS challenge proves a browser, not a person. **Completed a purchase** (2026.12.09, source `purchased`; the order success pages since 2026.12.12): the identity's browser navigated (a GET page view,
 `nav` 1) to a route in **Settings -> Analyzer -> Purchase routes** (`analyzer.purchase_routes`, one route pattern per line, `*` = one whole route segment). The default is
 `checkout/success`, `newcheckout/success` and `payment/*/callback`: the order success page, which every placed order reaches whatever it was paid with, and the page a payment
 gateway sends the customer back to. In OpenCart 2.0.3.1 every built-in payment method ends on `checkout/success`: bank transfer, cheque, cash on delivery and free checkout through
@@ -282,11 +284,15 @@ order paid without an online gateway (bank transfer, cheque, COD, crypto, free c
 other `*/success` pages are not orders and are not listed: `account/success` and `affiliate/success` (an account was created) and `account/voucher/success` (a gift certificate
 was put in the cart). Add your checkout's own success route if it differs. **A success page needs an earlier checkout step:** OpenCart renders
 `checkout/success` without an order, so a client can open it directly. A success route (every purchase route except a gateway return under `payment/`) counts only
-when the same identity reached a checkout step **earlier in the same label window**: any request to a `checkout/...`, `newcheckout/...` or `payment/...` route (two
-segments or more), a page view or an XHR, exempt rows included (they carry `dev` since 2026.12.09). A success route itself is never a step, so reloading the success
+when the same identity reached a checkout step **earlier in the same label window**: a request to a `checkout/...`, `newcheckout/...` or `payment/...` route (two
+segments or more; `checkout/cart*` and `cart/add` are no step, 2026.12.32), a page view or an XHR, that the shop answered (let in, exempt
+included; a challenged or blocked request proves nothing). The success page itself must be served too. An address without a device id also
+needs a served row that is neither exempt nor a purchase page: it browsed the shop itself. A success route itself is never a step, so reloading the success
 page, or fetching it as an XHR first, proves nothing. A gateway return (`payment/*/callback`, or any pattern you add under `payment/`) is itself a payment step and counts
 on its own, as in 2026.12.09. The steps are matched by route (`?route=`, `_route_`, path), so a checkout whose steps live under other routes never makes its success
-page count; with `log_sample.exempt` below 1 some exempt `payment/...` steps are not logged, but the cart and checkout pages still are. One visit is enough: the 2-session / 20 s rule does not apply, which is what lets one-page customers
+page count. **This can still be faked:** a client the shop serves can request `checkout/checkout` and then `checkout/success` (two GETs, no
+order) and is labelled human; the log cannot tell that from an order, only an order confirmation from the shop could. A gateway callback
+counts on its own for the same reason. One visit is enough: the 2-session / 20 s rule does not apply, which is what lets one-page customers
 stop looking like bots. Cart and checkout-form routes (`checkout/cart*`, `checkout/checkout`, `newcheckout/*` but its success page, the confirm click `newcheckout/payment/confirm`)
 never count, because bots reach them: never list them. A row's route is read from the logged query (`?route=...` on the front controller), from its `_route_` and from the request
 path (percent-decoded, without its slashes): a shop with SEO URLs rewrites `/<path>` to `index.php?_route_=<path>`, so a friendly success page is matched by its path

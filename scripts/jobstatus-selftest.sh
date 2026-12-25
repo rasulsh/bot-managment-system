@@ -208,6 +208,26 @@ ok "a garbage GV_LOCK_WAIT falls back to the 900 s default and still runs when t
 sleep 0.5
 FAKE_MODE=ok bash "$CRON" worker > /dev/null 2>&1
 ok "two workers never overlap: a second worker firing is skipped by its own lock" "$(yes_if [ "$(status worker status)" = skipped ])"
+ok "...a lock held by something that left no holder record reports no running job (running_since 0)" "$(yes_if [ "$(status worker running_since)" = 0 ])"
+wait 2>/dev/null
+
+# A long job in the worker: the firings it blocks say since when it runs.
+printf '#!/usr/bin/env bash\nif [ "$1" = "-c" ]; then exit 0; fi\nsleep 4\n' > "$WORK/slow-python"; chmod +x "$WORK/slow-python"
+t0=$(date +%s)
+GV_PYTHON="$WORK/slow-python" bash "$CRON" worker > /dev/null 2>&1 &
+WPID=$!
+for _ in $(seq 1 50); do grep -q '^worker ' "$LK/.worker.lock.holder" 2>/dev/null && break; sleep 0.1; done
+sleep 1
+FAKE_MODE=ok bash "$CRON" worker > /dev/null 2>&1
+rs="$(status worker running_since)"
+ok "a firing skipped because a worker is really running records when that run started (running_since $rs)" "$(yes_if [ "$(status worker status)" = skipped ] && [ "$rs" -ge "$t0" ] && [ "$rs" -le $((t0 + 2)) ])"
+wait "$WPID" 2>/dev/null
+ok "...and the run itself ends ok, with running_since 0" "$(yes_if [ "$(status worker status)" = ok ] && [ "$(status worker running_since)" = 0 ])"
+( exec 9>"$LK/.worker.lock"; flock -n 9; sleep 2 ) > /dev/null 2>&1 &
+printf 'worker 999999999 %s\n' "$t0" > "$LK/.worker.lock.holder"
+sleep 0.5
+FAKE_MODE=ok bash "$CRON" worker > /dev/null 2>&1
+ok "a holder record of a process that is gone is not a running job (running_since 0)" "$(yes_if [ "$(status worker status)" = skipped ] && [ "$(status worker running_since)" = 0 ])"
 wait 2>/dev/null
 
 echo "== informational notes (GV_JOB_INFO) are not warnings"

@@ -26,6 +26,10 @@ require_once __DIR__ . '/shell.php';       // gp_protection_state(): gp_protecti
 // (neutral); neutral jobs are counted in neither the healthy nor the unhealthy number (gp_job_class).
 
 define('GP_JOB_LATE_FACTOR', 2);
+// How long one run of a job may hold its lock before it counts as stuck (seconds). A long run is normal: the panel job runner drains up to
+// 4 queued jobs per firing, a training or nightly run takes minutes (the wrapper lets other runs wait 900 s for one), and the next
+// firings are skipped meanwhile. 4 jobs of 15 minutes is one hour; a run older than that is not doing ordinary work.
+define('GP_JOB_RUN_MAX', 3600);
 define('GP_QUEUE_STUCK_S', 300);
 
 // The jobs: name => array(label key, marker for the old heartbeat, required, interval setting key).
@@ -93,7 +97,8 @@ function gp_job_warning_is_info($text) {
 function gp_job_class(array $h) {
 	$state = (string)($h['state'] ?? '');
 	if ($state === 'ok') { return 'ok'; }
-	if (in_array($state, array('failing', 'late', 'warning'), true)) { return 'bad'; }
+	if ($state === 'running') { return 'ok'; }
+	if (in_array($state, array('failing', 'late', 'stuck', 'warning'), true)) { return 'bad'; }
 	if (in_array($state, array('never', 'skipped'), true) && !empty($h['required'])) { return 'bad'; }
 	return 'neutral';
 }
@@ -124,7 +129,7 @@ function gp_job_health_one($job, array $def, $st, $marker_ts, $interval, $now, $
 		'state' => 'never', 'source' => 'none', 'status' => '', 'last_start' => 0, 'last_end' => 0, 'last_success' => 0, 'last_failure' => 0,
 		'last_exit' => 0, 'duration' => 0, 'skipped' => 0, 'runs' => 0, 'failures' => 0, 'last_error' => '', 'first_line' => '',
 		'warnings' => array(), 'result' => null, 'next_expected' => 0, 'overdue' => 0, 'skew' => false, 'seen' => false, 'corrupt' => ($st === false),
-		'lock_holder' => '', 'lock_skipped' => false, 'notes' => array(), 'info_only' => false, 'first_due' => 0);
+		'lock_holder' => '', 'lock_skipped' => false, 'running_since' => 0, 'notes' => array(), 'info_only' => false, 'first_due' => 0);
 	if (is_array($st)) {
 		$h['source'] = 'status';
 		$h['status'] = (string)($st['status'] ?? '');
@@ -136,6 +141,7 @@ function gp_job_health_one($job, array $def, $st, $marker_ts, $interval, $now, $
 		$h['lock_skipped'] = ($h['status'] === 'skipped');
 		$h['lock_holder'] = (isset($st['lock_holder']) && is_string($st['lock_holder']) && preg_match('/^[a-z][a-z0-9-]{0,20}$/', $st['lock_holder'])) ? $st['lock_holder'] : '';
 		$h['first_line'] = strtok($h['last_error'], "\n") ?: '';
+		if ($h['lock_skipped'] && isset($st['running_since']) && is_numeric($st['running_since'])) { $h['running_since'] = max(0, min($now, (int)$st['running_since'])); }
 		$h['notes'] = (isset($st['notes']) && is_array($st['notes'])) ? array_slice(array_values(array_filter($st['notes'], 'is_string')), 0, 5) : array();     // informational, never an alert
 		$h['warnings'] = (isset($st['warnings']) && is_array($st['warnings'])) ? array_values(array_filter($st['warnings'], 'is_string')) : array();
 		// A warning that only says "the classifier is waiting for labels" (an older analyzer wrote it as one) is a note.
@@ -173,6 +179,10 @@ function gp_job_health_one($job, array $def, $st, $marker_ts, $interval, $now, $
 	// only skipped by the lock does not clear it.)
 	if ($h['source'] === 'status' && $h['last_failure'] > 0 && $h['last_failure'] >= $h['last_success']) {
 		$h['state'] = 'failing';
+	} elseif ($h['running_since'] > 0 && $now - $h['last_end'] <= GP_JOB_LATE_FACTOR * $interval) {
+		// The last firing, a short while ago, found a live run of this same job holding its lock: it is working, not late. (When cron
+		// stops firing this status goes stale and when the run dies the next firing runs or records no holder: both fall through below.)
+		$h['state'] = $now - $h['running_since'] > GP_JOB_RUN_MAX ? 'stuck' : 'running';
 	} elseif ($age === null && $h['status'] === 'skipped' && $h['skipped'] > 0 && $h['runs'] === 0) {
 		$h['state'] = 'skipped';               // the job DID start from cron, but every firing found the lock busy: not "never ran, check the crontab"
 	} elseif ($age === null) {
@@ -239,7 +249,8 @@ function gp_jobs_mark_seen($job, $actor, $ip) {
 // ---------------------------------------------------------------- the queue
 
 // Length and age of the oldest queued panel job. The worker pops from the tail (RPOP), so the oldest is the last element.
-function gp_queue_health($now = null) {
+// $jobs (gp_job_health, when the caller has it): jobs that wait behind a run of the job runner that is really working are not stuck.
+function gp_queue_health($now = null, ?array $jobs = null) {
 	$now = $now === null ? time() : (int)$now;
 	$out = array('redis' => false, 'length' => 0, 'oldest_age' => null, 'stuck' => false);
 	$conn = gp_redis();
@@ -252,7 +263,7 @@ function gp_queue_health($now = null) {
 		$env = is_string($raw) ? json_decode($raw, true) : null;
 		if (is_array($env) && isset($env['requested_at']) && is_numeric($env['requested_at'])) {
 			$out['oldest_age'] = max(0, $now - (int)$env['requested_at']);
-			$out['stuck'] = $out['oldest_age'] > GP_QUEUE_STUCK_S;
+			$out['stuck'] = $out['oldest_age'] > GP_QUEUE_STUCK_S && ($jobs['worker']['state'] ?? '') !== 'running';
 		}
 	}
 	return $out;
@@ -509,7 +520,7 @@ function gp_health_inputs($now = null) {
 	$def = gp_degraded_recent(900, $now);
 	return array(
 		'now' => $now, 'exposed' => gp_exposure_warning(), 'data_exposure' => gp_data_exposure_probe($now), 'redis_up' => gp_redis_up(), 'degraded' => $def,
-		'guard_errors' => gp_recent_guard_errors(3600, $now), 'jobs' => gp_job_health($now), 'queue' => gp_queue_health($now),
+		'guard_errors' => gp_recent_guard_errors(3600, $now), 'jobs' => ($jobs = gp_job_health($now)), 'queue' => gp_queue_health($now, $jobs),
 		'storage' => gp_log_storage($now), 'snapshot' => $snap, 'geo_warn' => gp_geo_dashboard_warnings(), 'geo_rules' => gp_geo_rules_need($rs['rules']),
 		'rules_state' => $rs['state'], 'rules_enabled' => count(array_filter($rs['rules'], function ($r) { return !empty($r['enabled']); })), 'rules_cache_stale' => gp_rules_cache_stale(),
 		'overlay_ignored' => gp_overlay_ignored(),
@@ -582,6 +593,7 @@ function gp_health_alerts(array $in) {
 	}
 	foreach ((array)($in['jobs'] ?? array()) as $job => $h) {
 		if ($h['state'] === 'failing' && !$h['seen']) { $add('job_failing_' . $job, $h['required'] ? 'critical' : 'warning', 'al_job_failing', $job . ((string)$h['first_line'] !== '' ? ': ' . $h['first_line'] : ''), 'jobs&job=' . $job); }
+		elseif ($h['state'] === 'stuck') { $add('job_stuck_' . $job, $h['required'] ? 'critical' : 'warning', 'al_job_stuck', $job . ', ' . sprintf(gp_t('job_running_since'), gmdate('m-d H:i', $h['running_since']) . ' UTC'), 'jobs&job=' . $job); }
 		elseif ($h['state'] === 'late') { $add('job_late_' . $job, $h['required'] ? 'critical' : 'warning', $h['lock_skipped'] ? 'al_job_late_lock' : 'al_job_late', $job . ($h['lock_skipped'] && $h['lock_holder'] !== '' ? ' (' . $h['lock_holder'] . ')' : ''), 'jobs&job=' . $job); }
 		elseif ($h['state'] === 'skipped' && $h['required']) { $add('job_skipped_' . $job, 'warning', 'al_job_skipped', $job . ($h['lock_holder'] !== '' ? ' (' . $h['lock_holder'] . ')' : ''), 'jobs&job=' . $job); }
 		elseif ($h['state'] === 'warning') {
@@ -712,7 +724,7 @@ function gp_kpi_change($cur, $prev) {
 }
 
 function gp_job_badge($state) {
-	return array('ok' => 'gp-badge-on', 'warning' => 'gp-badge-warn', 'late' => 'gp-badge-bad', 'failing' => 'gp-badge-bad', 'skipped' => 'gp-badge-warn', 'never' => 'gp-badge-off', 'pending' => 'gp-badge-off', 'unscheduled' => 'gp-badge-off')[$state] ?? 'gp-badge-off';
+	return array('ok' => 'gp-badge-on', 'warning' => 'gp-badge-warn', 'late' => 'gp-badge-bad', 'failing' => 'gp-badge-bad', 'running' => 'gp-badge-on', 'stuck' => 'gp-badge-bad', 'skipped' => 'gp-badge-warn', 'never' => 'gp-badge-off', 'pending' => 'gp-badge-off', 'unscheduled' => 'gp-badge-off')[$state] ?? 'gp-badge-off';
 }
 
 // The documented crontab: job => array(schedule, mode argument, script). Mirrors scripts/cron_check.py.

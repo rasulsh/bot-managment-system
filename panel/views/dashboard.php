@@ -426,6 +426,7 @@ $rr_quiet = array_values(array_filter($rrows, function ($r) { return (int)$r['h'
 			<td class="gp-num" data-l="<?= gp_e(gp_t('dash_rd_tok')) ?>"><?= ((int)$rw['h']['d7'] > 0 && $hint[0] !== 'allow') ? gp_e(gp_num((float)$rw['h']['tok'], 1)) . '%' : '—' ?></td>
 			<td class="g-wide g-wrap"><span class="gp-badge <?= gp_dash_ready_badge($hint[0]) ?>"><?= gp_e($hint[1]) ?></span>
 				<?php if ($why): ?><span class="gp-help" data-ready-why><?= gp_e(implode('. ', $why)) ?></span><?php endif; ?>
+				<?php if ($rl['warn'] !== '' && $rl['code'] === 'ready'): ?><span class="gp-help" data-ready-warn><?= gp_icon('triangle-alert') ?><?= gp_e($rl['warn']) ?></span><?php endif; ?>
 				<?php if ($rl['facts'] && $rl['code'] !== 'allow'): ?><details class="gp-help" data-ready-facts><summary><?= gp_e(gp_t('case_ev_seen')) ?></summary><?= gp_e(implode('. ', $rl['facts'])) ?></details><?php endif; ?></td>
 		</tr>
 		<?php endforeach; ?>
@@ -508,7 +509,8 @@ foreach ($kinds as $k => $lab) { $tl_tabs[$k] = gp_t($lab); }
 			· <?= gp_e(gp_num((int)$idn['n'])) ?> <?= gp_e(gp_t('dash_k_requests')) ?><?= $total_req > 0 ? ' (' . gp_e(gp_num(100.0 * (int)$idn['n'] / $total_req, 1)) . '%)' : '' ?>
 			<?php if (!empty($idn['cc'])): ?>· <?= gp_flag_html((string)$idn['cc']) ?><?php endif; ?>
 			<?php if (!empty($idn['asn'])): ?>· <a href="index.php?r=logs&amp;asn=<?= gp_u((string)$idn['asn']) ?>">AS<?= gp_e((string)(int)$idn['asn']) ?></a><?php endif; ?>
-			<?php if (!empty($idn['first']) && !empty($idn['last'])): ?>· <?= gp_e(gp_t('dash_ident_seen')) ?> <span class="gp-mono"><?= gp_e(date('H:i', (int)$idn['first'])) ?>&ndash;<?= gp_e(date('H:i', (int)$idn['last'])) ?></span><?php endif; ?>
+			<?php if (!empty($idn['first']) && !empty($idn['last'])): // the dates too when they differ: 24 h of traffic read "13:15–13:15"
+				$idf = date('Y-m-d', (int)$idn['first']) !== date('Y-m-d', (int)$idn['last']) ? 'm-d H:i' : 'H:i'; ?>· <?= gp_e(gp_t('dash_ident_seen')) ?> <span class="gp-mono" data-ident-seen><?= gp_e(date($idf, (int)$idn['first'])) ?>&ndash;<?= gp_e(date($idf, (int)$idn['last'])) ?></span><?php endif; ?>
 			<div class="gp-help"><?= gp_e(gp_t('dash_ident_ua')) ?>:
 				<?php foreach ((array)($idn['uas'] ?? array()) as $ua): ?><span class="gp-mono gp-ltr gp-ident-ua"><?= gp_e(gv_cut((string)$ua[0], 90)) ?></span> (<?= gp_e(gp_num((int)$ua[1])) ?>) <?php endforeach; ?></div>
 			<div class="gp-help"><?= gp_e(gp_t('dash_ident_paths')) ?>:
@@ -557,7 +559,8 @@ $perms = isset($perms) && is_array($perms) ? $perms : null;
 	<div class="gp-stat-row"><span class="gp-stat-key"><a href="index.php?r=jobs&amp;job=<?= gp_u($jn) ?>"><?= gp_job_name_html($jn) ?></a></span>
 		<?php $jst = gp_dash_job_state($jn, $h, $cron); ?>
 		<span class="gp-stat-val"><span class="gp-badge <?= gp_job_badge($jst) ?>" data-job-state="<?= gp_e($jst) ?>"><?= gp_e(gp_t('job_s_' . $jst)) ?></span>
-			<span class="gp-mono"><?= $h['last_success'] > 0 ? gp_e(gp_age($h['last_success'])) : '—' ?></span></span></div>
+			<?php if ($jst === 'running' || $jst === 'stuck'): ?><span class="gp-mono" data-job-since><?= gp_e(sprintf(gp_t('job_running_since'), gmdate('H:i', $h['running_since']) . ' UTC')) ?></span><?php
+			else: ?><span class="gp-mono"><?= $h['last_success'] > 0 ? gp_e(gp_age($h['last_success'])) : '—' ?></span><?php endif; ?></span></div>
 	<?php endforeach; ?>
 	<p class="gp-help"><?= gp_e(gp_t('job_queue')) ?>: <span class="gp-mono"><?= gp_num((int)$queue['length']) ?></span><?= $queue['oldest_age'] !== null ? ' · ' . gp_e(gp_t('job_oldest')) . ' ' . gp_e(gp_age(time() - (int)$queue['oldest_age'])) : '' ?></p>
 	</div>

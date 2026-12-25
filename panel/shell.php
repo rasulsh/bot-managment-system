@@ -152,7 +152,8 @@ function gp_row_signs(array $row) {
 		else { $signs[] = array('g-bad', gp_t('sign_bot'), $text, $i['explain'], $code); }
 	}
 	if ((string)($row['botv'] ?? '') === 'ok') { $signs[] = array('g-blu', gp_t('sign_crawler'), gp_t('why_verified'), '', ''); }
-	if ((string)($row['tok'] ?? '') === 'v') { $signs[] = array('g-ok', gp_t('sign_person'), gp_t('sign_cookie'), '', ''); }
+	// A passed JS challenge is not proof of a person (automated browsers pass it); a solved CAPTCHA is the only sign that is.
+	if ((string)($row['tok'] ?? '') === 'v') { $signs[] = array('', gp_t('sign_weak'), gp_t('sign_cookie'), gp_t('sign_weak_token_x'), ''); }
 	if ((string)($row['cap'] ?? '') === 'ok') { $signs[] = array('g-ok', gp_t('sign_person'), gp_t('sign_captcha'), '', ''); }
 	return $signs;
 }

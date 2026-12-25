@@ -1276,7 +1276,7 @@ switch ($gp_route) {
 		$jhealth = gp_job_health();
 		$jcron = gp_cron_check();
 		gp_render('jobs', array('jobs' => gp_job_list(), 'redis_up' => gp_redis_up(), 'health' => $jhealth, 'detail' => $jdetail,
-			'queue' => gp_queue_health(), 'cron' => $jcron, 'cron_lines' => gp_cron_setup_lines($jhealth, $jcron), 'perms' => gp_perm_scan(), 'php_env' => gp_php_env(),
+			'queue' => gp_queue_health(null, $jhealth), 'cron' => $jcron, 'cron_lines' => gp_cron_setup_lines($jhealth, $jcron), 'perms' => gp_perm_scan(), 'php_env' => gp_php_env(),
 			'runs' => $jdetail !== '' ? gp_job_runs($jdetail) : array(), 'errors' => $jdetail !== '' ? gp_job_error_blocks($jdetail) : array(),
 			'lxc' => gp_lx_card()));
 }

@@ -4,6 +4,29 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.32
+
+**Basket and checkout requests no longer clear anyone.** Any bot can send them, and some add to the basket on purpose. A panel and
+analyzer release: nothing under `guard/` changes.
+
+- **Suspicious groups:** basket use no longer silences a group. Until now 2 of 200 scraper addresses sending one basket request each were
+  enough. The alert says how many addresses used the basket and that a bot can send those requests. The main country (which has no country
+  groups) is now the one with the most different User-Agents, not the one with most basket users. At most 4 group alerts, as before.
+  **You may see new alerts** for groups that open only a different product each and use the basket; the rule they offer starts in monitor mode.
+- **Basket flooding** is a sign of automation: 15 `cart/add` requests from one visitor within a minute, or 40 within ten.
+- **Possible customer (not confirmed):** the alert for a blocked visitor says this when the only evidence is basket use, a token or a low
+  score, preselects **Keep the block**, and is not raised for a basket flooder. It is *Possible false positive* only when a visitor solved a
+  CAPTCHA. The text under **Keep the block** no longer says "These were bots": nothing changes and the alert is snoozed for 7 days.
+- **Classifier labels:** a basket or checkout request no longer removes a label from your own block rules; a solved CAPTCHA or a served
+  order excludes the identity from training instead. `purchased` now needs requests the shop actually answered (challenged and blocked
+  requests gave it before) and the basket is no checkout step. A served `checkout/checkout` followed by `checkout/success` can still fake it.
+  Retrain the bot classifier at the next training to use the new labels.
+- **Ready to activate:** possible customers are counted on their own with a warning; fewer than 3, or under 5 % of the visitors matched, no
+  longer block *Ready*. A rule whose requests come 80 % from basket flooders is ready on that evidence.
+- **Panel job runner:** while a job is really running the Jobs page says **Running since ...** and no alert is raised. After one hour it is
+  **stuck** (critical); a dead or missing run is *late* as before. The lock named in the texts is the right one, `analyzer/.worker.lock`.
+- **Who is the busiest client?** shows the dates when first and last seen are on different days.
+
 ## 2026.12.31
 
 **The bot classifier gets usable labels, is tested on campaigns it has not seen, and can be watched on a trial run before it is eligible.**

@@ -141,7 +141,10 @@ run_job() {
 			"$MODE" "$WRITE_LOCK.holder" ${JS_LOWPRIO[@]+"${JS_LOWPRIO[@]}"} "$PYTHON" "$ROOT/$SCRIPT" ${ARGS[@]+"${ARGS[@]}"}
 		return $?
 	fi
-	flock -n -E 99 "$LOCK" ${JS_LOWPRIO[@]+"${JS_LOWPRIO[@]}"} "$PYTHON" "$ROOT/$SCRIPT" ${ARGS[@]+"${ARGS[@]}"}
+	# The same holder record as above, in this mode's own "<lock>.holder": the firings that are skipped while this run lasts put its
+	# start time into the job status, so the panel can say "running since ..." instead of "late".
+	flock -n -E 99 "$LOCK" bash -c 'printf "%s %s %s\n" "$1" "$$" "$(date +%s)" > "$2" 2>/dev/null; shift 2; exec "$@"' _ \
+		"$MODE" "$LOCK.holder" ${JS_LOWPRIO[@]+"${JS_LOWPRIO[@]}"} "$PYTHON" "$ROOT/$SCRIPT" ${ARGS[@]+"${ARGS[@]}"}
 }
 
 js_exec run_job
@@ -154,6 +157,7 @@ if [ "$status" -eq 99 ]; then
 		js_skipped "$LOCK_WAIT" "$holder"
 	else
 		echo "Another $MODE run is already in progress; skipping this firing."
+		JS_RUNNING_SINCE="$(js_holder_since "$LOCK.holder" "$MODE")"
 		js_skipped
 	fi
 	JS_EXIT=0

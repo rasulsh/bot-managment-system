@@ -37,6 +37,7 @@ JS_NOTE=""            # a reason set by the wrapper itself (preflight failure ..
 JS_EXTRA_RESULT=""    # a result JSON object the wrapper itself produced (logrotate)
 JS_WARN_EXTRA=""      # wrapper-level warning text
 JS_LOCK_HOLDER=""     # who held the lock a skipped run found (e.g. "worker"), when known
+JS_RUNNING_SINCE=""   # a skipped run of a mode with its own lock: when the run that holds it started (unix time), when that run is alive
 JS_PYTHON_DESC=""     # "<python> (source: environment|crontab|venv|default)", recorded as "python" in the status file
 JS_LOWPRIO=()         # the command prefix that runs a job at idle priority (js_lowprio_detect)
 JS_LOWPRIO_DESC="none"   # which of nice / ionice it holds, recorded as "lowprio" in the status file
@@ -112,7 +113,7 @@ js_state_write() {   # last_success last_failure skipped runs failures
 js_tidy_modes() {
 	[ -d "$JS_STATUS_DIR" ] || return 0
 	find "$JS_STATUS_DIR" -maxdepth 1 -type f -user "$(id -u)" -perm /022 \
-		\( -name '.jobstatus-*' -o -name '.jobstate-*' -o -name '.lastrun-*' -o -name '.laststats-*' -o -name '.write.lock*' -o -name '.cron-check*' -o -name '.perm-check*' \) \
+		\( -name '.jobstatus-*' -o -name '.jobstate-*' -o -name '.lastrun-*' -o -name '.laststats-*' -o -name '.write.lock*' -o -name '.*.lock.holder' -o -name '.cron-check*' -o -name '.perm-check*' \) \
 		-exec chmod go-w {} + 2>/dev/null
 	return 0
 }
@@ -233,6 +234,18 @@ js_lock_holder() {
 	return 0
 }
 
+# When the run of <mode> that holds a lock started, from the holder file: prints the unix time when that process is alive, else nothing.
+js_holder_since() {
+	local f="$1" want="$2" mode pid start
+	[ -r "$f" ] || return 0
+	read -r mode pid start _ < "$f" 2>/dev/null || return 0
+	[ "$mode" = "$want" ] || return 0
+	case "$pid" in ''|*[!0-9]*) return 0 ;; esac
+	case "$start" in ''|*[!0-9]*) return 0 ;; esac
+	kill -0 "$pid" 2>/dev/null && printf '%s' "$start"
+	return 0
+}
+
 # A run that found another run holding the lock: not a failure, but not invisible.
 #   js_skipped [waited-seconds] [holder-mode]
 # With no argument (a `flock -n` mode) the note says another run holds the lock; with the seconds waited (a mode that WAITS for the
@@ -319,10 +332,10 @@ EOF
 	done <<EOF
 $notes
 EOF
-	printf '{"v":1,"mode":"%s","status":"%s","last_start":%s,"last_end":%s,"last_success":%s,"last_failure":%s,"last_exit":%s,"duration":%s,"skipped":%s,"runs":%s,"failures":%s,"last_error":"%s","warnings":[%s],"result_json":"%s","python":"%s","lock_holder":"%s","notes":[%s],"lowprio":"%s"}\n' \
+	printf '{"v":1,"mode":"%s","status":"%s","last_start":%s,"last_end":%s,"last_success":%s,"last_failure":%s,"last_exit":%s,"duration":%s,"skipped":%s,"runs":%s,"failures":%s,"last_error":"%s","warnings":[%s],"result_json":"%s","python":"%s","lock_holder":"%s","notes":[%s],"lowprio":"%s","running_since":%s}\n' \
 		"$JS_MODE" "$status" "$JS_START" "$end" "$ls" "$lf" "$rc" "$dur" "$skipped" "$runs" "$failures" \
 		"$(printf '%s' "$err_text" | js_esc)" "$wj" "$(printf '%s' "$result" | js_redact | head -c 2000 | js_esc)" "$(printf '%s' "${JS_PYTHON_DESC:-${PYTHON:-}}" | js_esc)" \
-		"$(printf '%s' "$JS_LOCK_HOLDER" | js_esc)" "$nj" "$JS_LOWPRIO_DESC" \
+		"$(printf '%s' "$JS_LOCK_HOLDER" | js_esc)" "$nj" "$JS_LOWPRIO_DESC" "${JS_RUNNING_SINCE:-0}" \
 		> "$f.tmp$$" 2>/dev/null && mv -f "$f.tmp$$" "$f" 2>/dev/null
 
 	# jobs.log: one line per run; jobs-errors.log: the full stderr of a failure.

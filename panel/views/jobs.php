@@ -13,9 +13,9 @@ $cron_lines = isset($cron_lines) && is_array($cron_lines) ? $cron_lines : array(
 $jobs = isset($jobs) && is_array($jobs) ? $jobs : array();
 $states = array();
 foreach ($health as $jn => $h) { $states[$jn] = gp_dash_job_state($jn, $h, $cron); }
-$n_bad = count(array_intersect($states, array('late', 'failing')));
+$n_bad = count(array_intersect($states, array('late', 'failing', 'stuck')));
 $n_warn = count(array_intersect($states, array('warning', 'skipped')));
-$n_ok = count(array_intersect($states, array('ok')));
+$n_ok = count(array_intersect($states, array('ok', 'running')));
 $tiles = array();
 $tiles[] = array('#job-health', gp_t('job_tile_jobs'), $n_bad ? sprintf(gp_t('job_tile_bad'), gp_num($n_bad)) : ($n_warn ? sprintf(gp_t('job_tile_warn'), gp_num($n_warn)) : gp_t($n_ok ? 'job_tile_ok' : 'job_tile_none')), $n_bad ? 'g-bad-t' : ($n_warn ? 'g-warn-t' : ($n_ok ? 'g-ok-t' : '')));
 $tiles[] = array('#job-recent', gp_t('job_queue'), !empty($queue['stuck']) ? gp_t('job_tile_stuck') : sprintf(gp_t('job_tile_queue'), gp_num((int)$queue['length'])), !empty($queue['stuck']) ? 'g-bad-t' : '');
@@ -57,7 +57,8 @@ if (isset($php_env) && is_array($php_env)) { $tiles[] = array('#web-php', gp_t('
 		<tr data-row class="<?= $detail === $jn ? 'g-on' : '' ?>">
 			<td class="g-main-cell"><a class="g-rb" href="index.php?r=jobs&amp;job=<?= gp_u($jn) ?>#job-detail"><?= gp_job_name_html($jn) ?></a>
 				<span class="g-sub"><?= gp_e(gp_t($h['required'] ? 'job_required' : 'job_recommended')) ?> · <?= gp_e(gp_t('job_every')) ?> <?= gp_e(gp_num((int)($h['interval'] / 60))) ?> min</span></td>
-			<td><span class="gp-badge <?= gp_job_badge($jst) ?>"><?= gp_e(gp_t('job_s_' . $jst)) ?></span><?= $h['seen'] ? ' <span class="g-mut">' . gp_e(gp_t('job_seen')) . '</span>' : '' ?></td>
+			<td><span class="gp-badge <?= gp_job_badge($jst) ?>"><?= gp_e(gp_t('job_s_' . $jst)) ?></span><?= $h['seen'] ? ' <span class="g-mut">' . gp_e(gp_t('job_seen')) . '</span>' : '' ?>
+				<?php if ($jst === 'running' || $jst === 'stuck'): ?><span class="g-sub" data-job-since><?= gp_e(sprintf(gp_t('job_running_since'), gmdate('m-d H:i', $h['running_since']) . ' UTC')) ?></span><?php endif; ?></td>
 			<td data-l="<?= gp_e(gp_t('job_c_success')) ?>"><?= $h['last_success'] > 0 ? gp_e(gp_age($h['last_success'])) . ' ' . gp_e(gp_t('ago')) : '—' ?></td>
 			<td class="g-hm" data-l="<?= gp_e(gp_t('job_c_failure')) ?>"><?= $h['last_failure'] > 0 ? gp_e(gp_age($h['last_failure'])) . ' ' . gp_e(gp_t('ago')) : '—' ?></td>
 			<td class="g-hm" data-l="<?= gp_e(gp_t('job_c_next')) ?>"><?= $h['next_expected'] > 0 ? gp_e(gmdate('m-d H:i', $h['next_expected'])) . ' UTC' : '—' ?></td>
@@ -290,6 +291,7 @@ if (isset($php_env) && is_array($php_env)) { $tiles[] = array('#web-php', gp_t('
 <?php if ($detail !== '' && isset($health[$detail])): $h = $health[$detail]; $jst = $states[$detail]; ?>
 <?= gp_drawer_begin('job-detail', gp_job_name($detail), 'index.php?r=jobs', '<span class="gp-badge ' . gp_job_badge($jst) . '">' . gp_e(gp_t('job_s_' . $jst)) . '</span> <span class="gp-tech">' . gp_e($detail) . '</span>') ?>
 	<dl class="gp-props">
+		<?php if ($jst === 'running' || $jst === 'stuck'): ?><div class="gp-prop" data-job-since><dt class="gp-prop-name"><?= gp_e(gp_t('job_c_state')) ?></dt><dd class="gp-prop-val"><?= gp_e(sprintf(gp_t('job_running_since'), gmdate('Y-m-d H:i:s', $h['running_since']) . ' UTC (' . gp_age($h['running_since']) . ' ' . gp_t('ago') . ')')) ?></dd></div><?php endif; ?>
 		<div class="gp-prop"><dt class="gp-prop-name"><?= gp_e(gp_t('job_c_success')) ?></dt><dd class="gp-prop-val"><?= $h['last_success'] > 0 ? gp_e(gmdate('Y-m-d H:i:s', $h['last_success'])) . ' UTC (' . gp_e(gp_age($h['last_success'])) . ' ' . gp_e(gp_t('ago')) . ')' : '—' ?></dd></div>
 		<div class="gp-prop"><dt class="gp-prop-name"><?= gp_e(gp_t('job_c_failure')) ?></dt><dd class="gp-prop-val"><?= $h['last_failure'] > 0 ? gp_e(gmdate('Y-m-d H:i:s', $h['last_failure'])) . ' UTC (' . gp_e(gp_age($h['last_failure'])) . ' ' . gp_e(gp_t('ago')) . ')' : '—' ?></dd></div>
 		<div class="gp-prop"><dt class="gp-prop-name"><?= gp_e(gp_t('job_c_next')) ?></dt><dd class="gp-prop-val"><?= $h['next_expected'] > 0 ? gp_e(gmdate('Y-m-d H:i', $h['next_expected'])) . ' UTC' : '—' ?></dd></div>

@@ -220,7 +220,15 @@ $case = null;
 foreach ($cs as $c) { if ($c['kind'] === 'wrong' && $c['data']['by'] === 'rule:r-scr') { $case = $c; } }
 t_ok('the case names the rule and shows its signs', $case !== null && strpos($case['text'], 'Rule r-scr') !== false);
 $ch = gp_case_choices($case, 'admin');
-t_ok('the recommended choice is to put the rule in test mode', array_keys($ch) === array('let_test', 'allow', 'keep') && !gp_case_choices($case, 'operator'));
+t_ok('only basket use speaks for this visitor: "Possible customer (not confirmed)", and "Keep the block" is the preselected choice',
+	array_keys($ch) === array('keep', 'let_test', 'allow') && !gp_case_choices($case, 'operator') && $case['data']['confirmed'] === 0
+	&& $case['title'] === gp_t('case_maybe_t') && $case['tone'] === 'warn' && strpos($case['text'], 'possible customer (not confirmed)') !== false);
+t_ok('... its "Keep the block" says what it does, not that the visitors were bots', $ch['keep'][1] === gp_t('cc_keep_x') && stripos($ch['keep'][1], 'bots') === false
+	&& stripos($ch['keep'][1], 'snoozed for 7 days') !== false);
+$sel = $case['id']; $tab = 'open'; $done = array(); $role = 'admin'; $cases = array($case);
+ob_start(); require $ROOT . '/panel/views/cases.php'; $page = ob_get_clean();
+t_ok('... the alert page says so too: not confirmed, what can be faked, "Keep the block" ticked, no "Likely customer"', strpos($page, 'data-case-proof="unconfirmed"') !== false
+	&& strpos($page, gp_e(gp_t('case_ev_fakeable'))) !== false && strpos($page, 'name="choice" value="keep" checked') !== false && strpos($page, gp_t('case_ev_customer')) === false);
 $r = gp_case_decide($case, 'let_test', 'admin', 'admin', '127.0.0.1');
 $peek = gp_override_peek('allow', '203.0.113.10');
 t_ok('deciding puts the rule in test mode and lets the customer in for 24 hours', $r[0] && rule_of('r-scr')['mode'] === 'monitor' && $peek[0] === 'allow' && $peek[1] > 86000);
@@ -250,8 +258,14 @@ t_ok('a visitor: what stopped them is the rule, with its name, a link to it and 
 t_ok('a visitor: a role that may not open the rule gets its name without a link', gp_stoppers($vrows, 'demo')[0]['href'] === '');
 $sg = gp_visitor_signs($vrows);
 $sg_text = implode(' | ', array_map(function ($x) { return $x[2] . ' ' . $x[4]; }, $sg));
-t_ok('a visitor: the valid cookie, the solved CAPTCHA and the checkout speak for a person; the rule that stopped them is not repeated as a sign',
-	count($sg) === 3 && count(array_filter($sg, function ($x) { return $x[0] === 'g-ok'; })) === 3 && strpos($sg_text, gp_t('sign_cookie') . ' 2') !== false && strpos($sg_text, 'r-scr') === false);
+t_ok('a visitor: only the solved CAPTCHA speaks for a person; the valid cookie and the checkout are weak signs, listed after it; the rule that stopped them is not repeated as a sign',
+	count($sg) === 3 && $sg[0][0] === 'g-ok' && $sg[0][2] === gp_t('sign_captcha') && $sg[1][0] === '' && $sg[1][1] === gp_t('sign_weak') && $sg[2][0] === ''
+	&& strpos($sg_text, gp_t('sign_cookie') . ' 2') !== false && strpos($sg_text, 'r-scr') === false);
+$adds = array();
+for ($i = 0; $i < 20; $i++) { $adds[] = $vr('allow', array(), array('ts' => $NOW + $i, 'p' => '/index.php', 'q' => 'route=checkout/cart/add', 'm' => 'POST', 'ip' => '203.0.113.9', 'ua' => 'x')); }
+$fs = gp_visitor_signs($adds);
+t_ok('a visitor who floods the basket: a sign of automation, never a sign of a person', $fs[0][0] === 'g-bad' && $fs[0][2] === sprintf(gp_t('sign_flood'), '20')
+	&& !array_filter($fs, function ($x) { return $x[0] === 'g-ok'; }));
 t_ok('a visitor: a checkout that was only stopped or checked is no sign of a person',
 	!preg_grep('/checkout/i', array_column(gp_visitor_signs(array($vr('403', array(), array('p' => '/checkout')), $vr('challenge', array(), array('p' => '/checkout')))), 2)));
 $others = gp_stoppers(array($vr('429', array()), $vr('429', array('DEV_DAY')), $vr('challenge', array()), $vr('403', array('IPL_BLOCK:gone')), $vr('403', array('OVR_DENY'))), 'admin');
@@ -342,10 +356,20 @@ t_ok('browser check on and shown to them, nobody passes: ready, "Switch it on" f
 	&& $fail['case'] !== null && $fail['case']['data']['state'] === 'ready' && first_choice($fail['case']) === 'enforce' && said($fail['case']['data']['lines']['bot'], 'none passed'));
 
 $shop = search_scenario('shop', 'fail', array(array('ip' => '5.200.1.1', 'p' => '/cart', 'sc' => 0)));
-t_ok('one matched visitor at the basket with a low score: "review", whatever the check says', $shop !== null && $shop['ev']['shoppers'] === 1
-	&& gp_dash_ready_hint($shop['hits'], '', $shop['ev'])[0] === 'review' && said($shop['case']['data']['lines']['people'], 'basket or checkout'));
+t_ok('one matched visitor at the basket with a low score is a possible customer: it does not block "ready", and the panel warns about it', $shop !== null && $shop['ev']['possible'] === 1
+	&& gp_dash_ready_hint($shop['hits'], '', $shop['ev'])[0] === 'ready' && said($shop['case']['data']['lines']['people'], 'basket or checkout')
+	&& $shop['case']['data']['lines']['warn'] !== '' && first_choice($shop['case']) === 'enforce');
+$sel = $shop['case']['id']; $tab = 'open'; $done = array(); $role = 'admin'; $cases = array($shop['case']); $lx = null;
+ob_start(); require $ROOT . '/panel/views/cases.php'; $page = ob_get_clean();
+t_ok('... the warning is on the alert page, beside "Activate it"', strpos($page, 'data-case-possible') !== false && strpos($page, gp_e($shop['case']['data']['lines']['warn'])) !== false);
+t_ok('... and basket use is never shown as a sign of real users', strpos($page, gp_t('case_ev_people')) === false && strpos($page, gp_e($shop['case']['data']['lines']['weak'][0])) === false);
+$many = array();
+for ($i = 1; $i <= 5; $i++) { $many[] = array('ip' => '5.200.2.' . $i, 'p' => '/cart', 'sc' => 0); }
+$lots = search_scenario('shopmany', 'fail', $many);
+t_ok('5 possible customers among 45 matched visitors are not "a few": "review"', $lots !== null && $lots['ev']['possible'] === 5
+	&& gp_dash_ready_hint($lots['hits'], '', $lots['ev'])[0] === 'review' && $lots['case']['data']['state'] === 'review');
 
-$ev = array('n' => 40, 'visitors' => 40, 'ips' => 40, 'asked' => 0, 'passed' => 0, 'checked' => 0, 'check' => 'no', 'shoppers' => 0, 'scored' => 40, 'hi' => 36, 'score' => 45);
+$ev = array('n' => 40, 'visitors' => 40, 'ips' => 40, 'asked' => 0, 'passed' => 0, 'checked' => 0, 'check' => 'no', 'possible' => 0, 'flooders' => 0, 'flood_n' => 0, 'scored' => 40, 'hi' => 36, 'score' => 45);
 $h = array('d7' => 40, 'tok' => 0);
 t_ok('requests that lack what a real browser sends are evidence on their own', gp_dash_ready_hint($h, '', $ev)[0] === 'ready'
 	&& gp_dash_ready_hint($h, '', array('hi' => 31) + $ev)[0] === 'unknown');
@@ -354,8 +378,16 @@ t_ok('the check counts only when it was shown to enough of them', gp_dash_ready_
 	&& gp_dash_ready_hint($h, '', array('asked' => GP_READY_MIN_ASKED - 1) + $ask)[0] === 'unknown'
 	&& gp_dash_ready_hint($h, '', array('check' => 'part', 'asked' => 12, 'checked' => 12) + $ask)[0] === 'unknown'
 	&& gp_dash_ready_hint($h, '', array('passed' => 2) + $ask)[0] === 'unknown');
+t_ok('possible customers ask for a look only from ' . GP_READY_POSSIBLE_MIN . ' and ' . (100 * GP_READY_POSSIBLE) . ' % of the visitors',
+	gp_dash_ready_hint($h, '', array('possible' => 2) + $ev)[0] === 'ready' && gp_dash_ready_hint($h, '', array('possible' => 3) + $ev)[0] === 'review'
+	&& gp_dash_ready_hint($h, '', array('possible' => 3, 'visitors' => 61) + $ev)[0] === 'ready');
+t_ok('a rule whose requests come from basket flooders has positive evidence of automation; a few flooded requests are not enough',
+	gp_dash_ready_hint($h, '', array('hi' => 0, 'flooders' => 1, 'flood_n' => 32) + $ev)[0] === 'ready'
+	&& gp_dash_ready_hint($h, '', array('hi' => 0, 'flooders' => 1, 'flood_n' => 31) + $ev)[0] === 'unknown'
+	&& said(gp_ready_lines($h, '', array('hi' => 0, 'flooders' => 1, 'flood_n' => 36) + $ev)['bot'], 'flooded the basket'));
 
 // Back to the first fixture for anything that follows.
+putenv('GV_CONFIG=' . $dir . '/cfg.php'); putenv('GV_LOGINDEX_DB=' . $dir . '/data/logindex.sqlite'); putenv('GV_RULES=' . $dir . '/data/rules.json');
 putenv('GV_CONFIG=' . $dir . '/cfg.php'); putenv('GV_LOGINDEX_DB=' . $dir . '/data/logindex.sqlite'); putenv('GV_RULES=' . $dir . '/data/rules.json');
 
 // ------------------------------------------------------------------ 2026.12.26: page visits, networks, countries
@@ -409,7 +441,7 @@ t_ok('one address opening one product is one visit, whatever the check, the acce
 	$us !== null && $us['n'] === 400 && $us['ips'] === 400 && $us['pages'] === 400 && $us['shop'] === 400 && $us['product'] == 1 && $us['in'] === 400 && $us['tok'] === 400
 	&& $ir !== null && $ir['n'] === 300 && $ir['ips'] === 300 && $ir['pages'] === 3);
 t_ok('a row without an address network (the accepted answer) makes no "unknown network" group', !preg_grep('/^net:.*:0$/', array_keys($by)));
-t_ok('the shop\'s main country is the one served the basket and checkout', $g['main'] === 'IR' && !isset($by['cc:' . $INSTA . ':IR']));
+t_ok('the shop\'s main country is the one with the most different browsers', $g['main'] === 'IR' && !isset($by['cc:' . $INSTA . ':IR']));
 t_ok('the US browser spread over 8 networks is one suspicious group for its country', $us !== null && $us['sus'] && $us['nets'] === 8);
 $cases = gp_cases(array('groups' => $g['groups'], 'main' => $g['main'], 'role' => 'admin'));
 $groupcases = array_values(array_filter($cases, function ($c) { return $c['kind'] === 'group'; }));
@@ -437,16 +469,21 @@ t_ok('... and the group (nor its networks) is not asked about again', !array_fil
 $gl = gp_group_of($lx, $INSTA, 197207);
 t_ok('the request panel counts page visits too, and says nothing about an unknown network', $gl !== null && $gl['n'] === 300 && $gl['ips'] === 300 && gp_group_of($lx, $INSTA, 0) === null);
 
-// Visitors of one network at home, each on another product: that looks like a walk, but shoppers go on to the basket.
+// Visitors of one network at home, each on another product: a walk. Basket requests do not change that: any bot sends them.
 $rows = array();
 for ($i = 0; $i < 80; $i++) { $rows = array_merge($rows, visit(6000 - $i, '5.4.' . $i . '.3', $CHROME, 'IR', 197207, 4000 + $i)); }
 $g = gp_groups_compute(scenario('walk', $rows));
 for ($i = 0; $i < 2; $i++) { $rows[] = row(5000 - $i, array('ip' => '5.4.' . $i . '.3', 'ua' => $CHROME, 'cc' => 'IR', 'asn' => 197207, 'p' => '/index.php', 'q' => 'route=checkout/cart', 'tok' => 'v')); }
 $buy = gp_groups_compute(scenario('buyers', $rows));
-t_ok('a main-country network whose visitors go on to the basket is no catalogue walk; with none doing so it is', $g['main'] === 'IR' && $g['groups'][0]['sus']
-	&& $buy['groups'][0]['shoppers'] === 2 && !$buy['groups'][0]['sus']);
+t_ok('a walk on a main-country network stays suspicious when 2 of its addresses use the basket, and the alert says how many did', $g['main'] === 'IR' && $g['groups'][0]['sus']
+	&& $buy['groups'][0]['shoppers'] === 2 && $buy['groups'][0]['sus'] && said(gp_case_group_notes($buy['groups'][0]), '2 of 80 IPs (3%)')
+	&& said(gp_case_group_notes($buy['groups'][0]), 'A bot can send these requests'));
+for ($i = 2; $i < 80; $i++) { $rows[] = row(5000 - $i, array('ip' => '5.4.' . $i . '.3', 'ua' => $CHROME, 'cc' => 'IR', 'asn' => 197207, 'p' => '/index.php', 'q' => 'route=checkout/cart')); }
+for ($i = 0; $i < 80; $i++) { $rows[] = row(4800 - $i, array('ip' => '5.4.' . $i . '.3', 'ua' => $CHROME, 'cc' => 'IR', 'asn' => 197207, 'p' => '/index.php', 'q' => 'route=checkout/checkout')); }
+$all = gp_groups_compute(scenario('allfake', $rows));
+t_ok('... also when every address opens the basket and the checkout', $all['groups'][0]['shoppers'] === 80 && $all['groups'][0]['basket_views'] === 160 && $all['groups'][0]['sus']);
 
-// ---- the shopper exception abroad, and rules that already cover a group
+// ---- basket use abroad, and rules that already cover a group
 $ANDROID = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36';
 $cart = function ($ago, $ip, $ua, $cc, $asn) { return row($ago, array('ip' => $ip, 'ua' => $ua, 'cc' => $cc, 'asn' => $asn, 'p' => '/index.php', 'q' => 'route=checkout/cart', 'tok' => 'v')); };
 $home = array();                                                   // Iran buys most: the main country
@@ -462,14 +499,33 @@ $group_cases = function (array $g, array $rules = array()) {
 };
 $none = gp_groups_compute(scenario('de0', array_merge($home, $de(0))));
 $some = gp_groups_compute(scenario('de9', array_merge($home, $de(9))));
-t_ok('90 German addresses on 5 networks with 9 at the basket are shoppers (a VPN), no case; with none at the basket they are one', $some['main'] === 'IR'
-	&& !$group_cases($some) && !array_filter($some['groups'], function ($x) { return $x['sus']; }) && count($group_cases($none)) === 1 && $group_cases($none)[0]['data']['by'] === 'cc');
+t_ok('90 German addresses on 5 networks, one product each: one alert, with 9 of them at the basket or with none', $some['main'] === 'IR'
+	&& count($group_cases($some)) === 1 && $group_cases($some)[0]['data']['shoppers'] === 9 && count($group_cases($none)) === 1 && $group_cases($none)[0]['data']['by'] === 'cc');
 $rows = $home;                                                     // one network abroad
 for ($i = 0; $i < 60; $i++) { $rows = array_merge($rows, visit(8000 - $i * 6, '72.5.' . $i . '.3', $ANDROID, 'US', $ISPS[0], 7000 + $i)); }
 $none = gp_groups_compute(scenario('net0', $rows));
 $rows[] = $cart(100, '72.5.1.3', $ANDROID, 'US', $ISPS[0]);
 $some = gp_groups_compute(scenario('net1', $rows));
-t_ok('a network abroad follows the same exception (1 of 60 addresses at the basket)', count($group_cases($none)) === 1 && !$group_cases($some));
+t_ok('a network abroad: 1 basket request in 60 addresses no longer silences it', count($group_cases($none)) === 1 && count($group_cases($some)) === 1);
+// Customers behind one VPN: they open the home page, search and the same popular products, and a few use the basket. No alert.
+$rows = $home;
+for ($i = 0; $i < 90; $i++) {
+	$ip = '45.2.' . $i . '.3'; $net = 61000 + $i % 5;
+	foreach (array('/', '/product/popular-' . ($i % 12), '/product/popular-' . (($i * 7) % 12)) as $n => $path) { $rows[] = row(8000 - $i * 6 - $n, array('ip' => $ip, 'ua' => $ANDROID, 'cc' => 'DE', 'asn' => $net, 'p' => $path)); }
+}
+$vpn = gp_groups_compute(scenario('vpn', $rows));
+t_ok('customers behind one VPN who open the home page and popular products raise no alert', !$group_cases($vpn) && !array_filter($vpn['groups'], function ($x) { return $x['sus']; }));
+// The main country cannot be taken over with basket requests: one scripted browser from 200 US addresses uses the basket everywhere.
+$rows = $home;
+foreach (array($INSTA, $LINUX, 'Third/1.0') as $n => $ua) { $rows[] = row(9000, array('ip' => '5.8.8.' . $n, 'ua' => $ua, 'cc' => 'IR', 'asn' => 197207, 'p' => '/')); }
+for ($i = 0; $i < 200; $i++) {
+	$ip = '72.9.' . $i . '.3';
+	$rows = array_merge($rows, visit(8000 - $i * 6, $ip, $ANDROID, 'US', $ISPS[$i % 8], 9000 + $i));
+	$rows[] = $cart(7000 - $i, $ip, $ANDROID, 'US', $ISPS[$i % 8]);
+}
+$pois = gp_groups_compute(scenario('poison', $rows));
+t_ok('200 scripted addresses with a basket request each do not make their country the main one, and are still one alert', $pois['main'] === 'IR' && count($group_cases($pois)) === 1
+	&& $group_cases($pois)[0]['data']['cc'] === 'US');
 $rows = $home;
 for ($i = 0; $i < 400; $i++) { $rows = array_merge($rows, visit(9000 - $i, '72.' . intdiv($i, 200) . '.' . ($i % 200) . '.3', $LINUX, 'US', $ISPS[$i % 8], 1000 + $i)); }
 for ($i = 0; $i < 2; $i++) { $rows[] = $cart(100 - $i, '72.0.' . $i . '.3', $LINUX, 'US', $ISPS[$i]); }
@@ -723,11 +779,45 @@ t_ok('a result is called old only after GP_DERIVED_OLD', gp_derived_age(time() -
 
 // ------------------------------------------------------------------ "switch the browser check on" only where it could teach something
 $learn = function ($ev) { return gp_ready_lines(array('d7' => 40, 'tok' => 0), '', $ev)['learn']; };
-$base = array('n' => 40, 'visitors' => 40, 'ips' => 40, 'passed' => 0, 'shoppers' => 0, 'scored' => 40, 'hi' => 0, 'score' => 5);
+$base = array('n' => 40, 'visitors' => 40, 'ips' => 40, 'passed' => 0, 'possible' => 0, 'flooders' => 0, 'flood_n' => 0, 'scored' => 40, 'hi' => 0, 'score' => 5);
 t_ok('the advice to switch the check on: shown to nobody or too few yes; shown to all of them no',
 	$learn(array('asked' => 0, 'checked' => 0, 'check' => 'no') + $base) === true && $learn(array('asked' => 3, 'checked' => 3, 'check' => 'yes') + $base) === true
 	&& $learn(array('asked' => 40, 'checked' => 40, 'check' => 'yes', 'passed' => 40) + $base) === false && $learn(false) === false && $learn(null) === false);
 t_ok('an IP list switch carries an Undo like a rule switch', gp_undo_valid(gp_undo('iplists', array('do' => 'set', 'id' => 'l1', 'enabled' => '1', 'mode' => 'monitor'))) !== null);
+
+// ------------------------------------------------------------------ 2026.12.32: faked basket requests
+$addr = function ($ago, $ip, array $f = array()) { return row($ago, $f + array('ip' => $ip, 'p' => '/index.php', 'q' => 'route=checkout/cart/add', 'm' => 'POST', 'aj' => 1, 'nav' => 0, 'sc' => 0)); };
+t_ok('cart/add by route, _route_ or path; the basket page, a remove and a look-alike search are no add',
+	gp_cart_add('/index.php', 'route=checkout/cart/add') && gp_cart_add('/index.php', '_route_=checkout/cart/add') && gp_cart_add('/index.php', 'route=checkout%2Fcart.add')
+	&& gp_cart_add('/cart/add', '') && gp_cart_add('/basket/add/12', '') && !gp_cart_add('/index.php', 'route=checkout/cart') && !gp_cart_add('/index.php', 'route=checkout/cart/remove')
+	&& !gp_cart_add('/cart', '') && !gp_cart_add('/product/cart-adapter', '') && !gp_cart_add('/index.php', 'search=cart/add'));
+$every = function ($n, $step) { $t = array(); for ($i = 0; $i < $n; $i++) { $t[] = 1000 + $i * $step; } return $t; };
+t_ok('a flood is 15 add requests within a minute or 40 within ten: one fewer, or slower, is none', gp_basket_flood($every(15, 4)) && !gp_basket_flood($every(14, 4))
+	&& !gp_basket_flood($every(15, 5)) && gp_basket_flood($every(40, 15)) && !gp_basket_flood($every(39, 15)) && !gp_basket_flood($every(40, 16)) && gp_basket_flood(array_reverse($every(77, 0.3))));
+// The production case: one address, about 77 add requests at several per second, then blocked. And a person who added 3 things.
+$rows = array();
+for ($i = 0; $i < 77; $i++) { $rows[] = $addr(4000 - $i * 0.3, '203.0.113.90'); }
+for ($i = 0; $i < 3; $i++) { $rows[] = $addr(4000 - $i * 90, '203.0.113.91'); }
+foreach (array('203.0.113.90', '203.0.113.91') as $ip) { for ($i = 0; $i < 4; $i++) { $rows[] = row(3000 - $i, array('ip' => $ip, 'p' => '/product/1', 'act' => '403', 'sc' => 5, 'rs' => array('RULE:r-fl'))); } }
+$lx = scenario('flood', $rows);
+$wf = gp_wrong_compute($lx);
+t_ok('77 add requests in 23 seconds and then blocked: no "possible customer" alert for it; the visitor with 3 adds has one', $wf['rule:r-fl']['visitors'] === 1 && $wf['rule:r-fl']['ips'] === array('203.0.113.91')
+	&& $wf['rule:r-fl']['confirmed'] === 0);
+t_ok('the flood is counted per visitor over every request', array_values(gp_flooders($lx['db'], time() - 86400)) === array(77));
+// The same visitor, confirmed: it also solved a CAPTCHA.
+$rows[] = row(2000, array('ip' => '203.0.113.91', 'p' => '/product/1', 'tl' => 'c', 'tok' => 'v', 'sc' => 5));
+$wc = gp_wrong_compute(scenario('solved', $rows));
+$cs = gp_cases(array('wrong' => $wc, 'role' => 'admin', 'rules' => array(array('id' => 'r-fl', 'name' => 'Flood', 'enabled' => true, 'mode' => 'enforce', 'action' => 'block') + gp_rule_blank())));
+$sure = null; foreach ($cs as $c) { if ($c['kind'] === 'wrong') { $sure = $c; } }
+t_ok('a visitor who solved a CAPTCHA is a confirmed one: "Possible false positive", and the rule to monitor mode is preselected', $wc['rule:r-fl']['confirmed'] === 1 && $sure !== null
+	&& $sure['title'] === gp_t('case_wrong_t') && $sure['tone'] === 'bad' && array_keys(gp_case_choices($sure, 'admin')) === array('let_test', 'allow', 'keep'));
+// Readiness: a rule that matched a flooder has its requests as evidence, and the flooder is no possible customer.
+$rows = array();
+for ($i = 0; $i < 40; $i++) { $rows[] = $addr(3000 - $i * 0.5, '203.0.113.92', array('act' => 'allow', 'sh' => 1, 'rs' => array('SH_RULE:r-rd'))); }
+for ($i = 0; $i < 3; $i++) { $rows[] = row(2000 - $i, array('ip' => '203.0.113.93', 'p' => '/cart', 'sc' => 0, 'sh' => 1, 'rs' => array('SH_RULE:r-rd'))); }
+$rd = gp_ready_compute(scenario('readyfl', $rows));
+$item = gp_ready_of($rd + array('@at' => time()), 'rules', array('id' => 'r-rd', 'updated_at' => 0));
+t_ok('readiness counts a flooder apart from the possible customers', ($item['flooders'] ?? 0) === 1 && ($item['flood_n'] ?? 0) === 40 && ($item['possible'] ?? 0) === 1 && ($item['visitors'] ?? 0) === 2);
 
 echo "PASS " . $PASS . "  FAIL " . $FAIL . "\n";
 exit($FAIL === 0 ? 0 : 1);

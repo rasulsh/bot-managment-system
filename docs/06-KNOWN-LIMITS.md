@@ -261,6 +261,11 @@ to get and worth little; it does not make bots impossible. A person or a paid so
   `analyzer/.write.lock`; if a long job (a big training run) holds it longer they are recorded as *skipped (lock busy after N s)* and
   run at their next firing, so one night's nightly can be missed when training overlaps it. The worker puts a write job back on the queue
   when the lock stays busy for 45 s (`GV_WORKER_LOCK_WAIT`); it runs at the next minute that finds the lock free.
+- **Who is a customer cannot be read from the log** (2026.12.32). Basket and checkout requests, a passed JS challenge and a low score can all
+  come from a bot; only a solved CAPTCHA confirms a visitor, and CAPTCHA answers can be bought. So real customers who use the basket and match
+  one of your block rules are now learned as **bot** by the classifier; a crowd behind one VPN that opens only different products raises a
+  group alert; a flooder that changes address or User-Agent stays under the flood limits; and a fake order (`checkout/checkout`, then
+  `checkout/success`) from a client the shop serves still counts as a purchase.
 - **Without the `verify` cron job** real crawlers stay in the shared `limits.bot_unverified` budget for ever (the dashboard calls
   `verify` required and alerts when it is missing or late).
 - The panel's crontab check sees the crontab of the user PHP runs as. On a host where PHP runs as another user than the cron

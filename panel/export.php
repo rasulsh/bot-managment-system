@@ -360,8 +360,9 @@ function gp_export_verdict(array $h, $list_type, $ev) {
 	$out = array('verdict' => $l['code'], 'verdict_text' => $l['label'], 'speaks_for_bot' => $l['bot'], 'speaks_for_people' => $l['people'], 'not_known' => $l['unknown']);
 	if (is_array($ev) && $l['code'] !== 'allow') {       // false: not worked out yet (gp_ready_of)
 		$out['matched_7d'] = array('requests' => $ev['n'], 'visitors' => $ev['visitors'], 'addresses' => $ev['ips'], 'browser_check' => $ev['check'],
-			'visitors_shown_the_check' => $ev['asked'], 'visitors_with_a_passed_check' => $ev['passed'], 'visitors_at_basket_or_checkout' => $ev['shoppers'],
+			'visitors_shown_the_check' => $ev['asked'], 'visitors_with_a_passed_check' => $ev['passed'], 'possible_customers' => $ev['possible'], 'basket_flood_visitors' => $ev['flooders'],
 			'highest_score' => $ev['score'], 'requests_scored_30_or_more' => $ev['hi'], 'requests_scored' => $ev['scored']);
+		if ($l['warn'] !== '') { $out['warning'] = $l['warn']; }
 	}
 	return $out;
 }

@@ -21,6 +21,9 @@ function gp_case_choices(array $case, $role) {
 			elseif (strncmp($by, 'list:', 5) === 0 && gp_case_list_editable(substr($by, 5))) { $out['let_test'] = array(gp_t('cc_let_test_list'), gp_t('cc_let_test_x'), gp_t('cb_undo_block')); }
 			if ($allow) { $out['allow'] = array(gp_t('cc_allow'), gp_t(isset($out['let_test']) ? 'cc_allow_x' : 'cc_allow_x_limit'), gp_t('cb_allow')); }
 			$out['keep'] = array(gp_t('cc_keep'), gp_t('cc_keep_x'), gp_t('cc_keep'));
+			// Nobody confirmed to be a customer (basket use, a token or a low score only, which a bot can all have): keeping the block is
+			// the preselected choice (2026.12.32).
+			if (empty($d['confirmed'])) { $out = array('keep' => $out['keep']) + $out; }
 			break;
 		case 'group':
 			// A rule that names one exact browser on one network; without both, the Rules page is the place. It only ever starts in test
@@ -73,11 +76,18 @@ function gp_case_group_notes(array $g, $refs = null) {
 	}
 	$app = gp_ua_inapp((string)$g['ua']);
 	if ($app !== '') { $out[] = sprintf(gp_t('case_note_app'), $app); }
-	if (!empty($g['shoppers'])) { $out[] = sprintf(gp_t('case_note_shoppers'), gp_num((int)$g['shoppers'])); }
+	// Basket use is a fact about the group, never a reason to think it is one of customers: any bot can send those requests.
+	if (!empty($g['shoppers'])) { $out[] = sprintf(gp_t('case_note_shoppers'), gp_num((int)$g['shoppers']), gp_num((int)$g['ips']), gp_pct_small($g['shoppers'], $g['ips'])); }
 	// Passing the browser check proves nothing about a group that walks the catalogue: a scripted browser passes it too.
 	if (!empty($g['tok'])) { $out[] = sprintf(gp_t('case_note_cookie'), gp_num((int)$g['tok']), gp_num((int)$g['n'])); }
 	if (!empty($g['tagged']) && !empty($g['shop']) && $g['tagged'] >= 0.1 * $g['shop']) { $out[] = sprintf(gp_t('case_note_ads'), (int)round(100 * $g['tagged'] / $g['shop'])); }
 	return $out;
+}
+
+// A share as whole percent, never "0" for something that is there.
+function gp_pct_small($part, $of) {
+	$p = 100 * (int)$part / max(1, (int)$of);
+	return $p > 0 && $p < 1 ? '<1' : gp_num((int)round($p));
 }
 
 // A list an online feed keeps is changed through its feed, not here.

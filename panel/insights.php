@@ -9,10 +9,14 @@ if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 define('GP_GROUPS_TTL', 600);           // the job counts again once a result is this old (seconds)
 define('GP_DERIVED_OLD', 1800);         // from this age on, pages say how old the numbers are
 define('GP_GROUPS_MIN', 20);            // a group with fewer page visits in 24 h is not listed
-define('GP_GROUPS_SUS_ADDRESSES', 50);  // suspicious: at least this many addresses ...
-define('GP_GROUPS_SUS_SHARE', 0.9);     // ... and this share of its visits on product and category pages, and not a verified crawler ...
+define('GP_GROUPS_SUS_ADDRESSES', 50);  // suspicious: at least this many addresses and product or category page views ...
+define('GP_GROUPS_SUS_SHARE', 0.9);     // ... this share of its page views, basket and checkout aside, on those pages, and not a verified crawler ...
 define('GP_GROUPS_SUS_NEW', 0.8);       // ... and it walks the catalogue: this share of those visits opened a page the group had not opened yet
-define('GP_GROUPS_SUS_BUYERS', 0.01);   // ... and under this share of its addresses got the basket or checkout: else they are shoppers
+// Basket flooding (2026.12.32): one visitor (address and browser) sending this many "add to basket" requests within a minute or within
+// ten minutes. A person adds a product, then looks for the next one: 15 in a minute is one every 4 s for the whole minute, 40 in ten
+// minutes one every 15 s for all ten. The case that started this sent about 77, several a second. A sign of automation, never of a customer.
+define('GP_FLOOD_MINUTE', 15);
+define('GP_FLOOD_TEN_MINUTES', 40);
 define('GP_GROUPS_MAX', 100);
 define('GP_PAGES_MIN_N', 100);          // under this many page visits in 24 h nothing is said about whether product pages are recognised
 define('GP_PAGES_MIN_SHARE', 0.01);     // fewer product pages than this share of all visits: they are not recognised
@@ -100,9 +104,44 @@ define('GP_V_STOPPED', 4);
 define('GP_V_TOK', 8);     // with a valid cookie
 define('GP_V_GOOD', 16);   // a verified crawler
 define('GP_V_TAGGED', 32); // an advertising or sharing tag
+define('GP_V_SHOP', 64);   // a basket or checkout page
 define('GP_V_AD', '/(^|&)(fbclid|gclid|igshid|igsh|yclid|ttclid|msclkid|utm_[a-z]+)=/');
 
-// Add one request of one visitor to $v (array('open' => section => page => flags, 'call' => the same, 'shop' => bool), empty to start).
+// Whether a request adds to the basket: OpenCart's checkout/cart/add (cart.add and cart|add in later versions) by route= or _route_,
+// or an address ending in /cart/add or /basket/add.
+function gp_cart_add($p, $q) {
+	if (preg_match('/(?:^|&)(?:_route_|route)=([^&]*)/', (string)$q, $x) && preg_match('~(^|/)(cart|basket)[/.|]add$~i', trim(rawurldecode($x[1]), '/'))) { return true; }
+	return (bool)preg_match('~/(cart|basket)/add(/|$)~i', rawurldecode((string)$p));
+}
+
+// Whether one visitor's "add to basket" requests at these unix times (in any order) are a flood (GP_FLOOD_MINUTE, GP_FLOOD_TEN_MINUTES).
+function gp_basket_flood(array $times) {
+	sort($times, SORT_NUMERIC);
+	$n = count($times);
+	foreach (array(array(GP_FLOOD_MINUTE, 60), array(GP_FLOOD_TEN_MINUTES, 600)) as $limit) {
+		for ($i = $limit[0] - 1; $i < $n; $i++) { if ($times[$i] - $times[$i - $limit[0] + 1] <= $limit[1]) { return true; } }
+	}
+	return false;
+}
+
+// The visitors that flooded the basket since $from (unix time): 'ip_id:ua_id' => their "add to basket" requests since then. Every such
+// request counts, served or stopped: sending them is the sign.
+function gp_flooders($db, $from) {
+	$out = array(); $cur = null; $times = array();
+	$close = function ($key, array $times) use (&$out) { if ($key !== null && gp_basket_flood($times)) { $out[$key] = count($times); } };
+	foreach ($db->each("SELECT r.ip_id AS ip, r.ua_id AS ua, r.ts AS ts, r.q AS q, p.p AS p FROM requests r LEFT JOIN paths p ON p.path_id = r.path_id
+			WHERE r.id >= ? AND (r.q LIKE '%cart%' OR r.q LIKE '%basket%' OR p.p LIKE '%cart%' OR p.p LIKE '%basket%') ORDER BY +r.ip_id, +r.ua_id", array((int)$from * 1000 * GP_LX_ID_MUL)) as $r) {
+		if (!gp_cart_add($r['p'], $r['q'])) { continue; }
+		$key = (int)$r['ip'] . ':' . (int)$r['ua'];
+		if ($key !== $cur) { $close($cur, $times); $cur = $key; $times = array(); }
+		$times[] = (int)$r['ts'] / 1000;
+	}
+	$close($cur, $times);
+	return $out;
+}
+
+// Add one request of one visitor to $v (array('open' => section => page => flags, 'call' => the same, 'shop' => bool, 'adds' => times of
+// its "add to basket" requests), empty to start).
 // $sec: array(product section, category section).
 function gp_visit_add(array &$v, array $r, array $sec) {
 	static $result = null;
@@ -115,7 +154,10 @@ function gp_visit_add(array &$v, array $r, array $sec) {
 	if ((string)$r['tok'] === 'v') { $flags |= GP_V_TOK; }
 	if ($act === 'allow_bot' || (string)$r['botv'] === 'ok') { $flags |= GP_V_GOOD; }
 	if ($q !== '' && preg_match(GP_V_AD, $q)) { $flags |= GP_V_TAGGED; }
-	if (empty($v['shop']) && gp_served($act, $r['sh']) && gp_shop_page($p, $q) !== '') { $v['shop'] = true; }
+	$shop = gp_shop_page($p, $q) !== '';
+	if ($shop) { $flags |= GP_V_SHOP; }
+	if (empty($v['shop']) && $shop && gp_served($act, $r['sh'])) { $v['shop'] = true; }
+	if (isset($r['ts']) && gp_cart_add($p, $q)) { $v['adds'][] = (int)$r['ts'] / 1000; }
 	$bag = gp_is_call((string)$r['m'], $q, $r['aj']) ? 'call' : 'open';
 	$section = gp_page_section($p, $q, $sec[0], $sec[1]);
 	$page = gp_page_key($p, $q);
@@ -137,16 +179,18 @@ function gp_visits(array $v) {
 }
 
 // The columns gp_visit_add reads, over requests r and paths p ($aj: the index has the AJAX flag).
-function gp_visit_columns($db) { return 'r.m AS m, r.q AS q, r.act AS act, r.tok AS tok, r.botv AS botv, r.sh AS sh, ' . (gp_lx_has_aj($db) ? 'r.aj AS aj' : 'NULL AS aj'); }
+function gp_visit_columns($db) { return 'r.ts AS ts, r.m AS m, r.q AS q, r.act AS act, r.tok AS tok, r.botv AS botv, r.sh AS sh, ' . (gp_lx_has_aj($db) ? 'r.aj AS aj' : 'NULL AS aj'); }
 
 // ------------------------------------------------------------------ groups
 
-// Suspicious: many addresses on shop pages, and it keeps opening pages it has not opened yet (visitors of one campaign do not), it is
-// not a verified crawler, and hardly any of its addresses go on to the basket. Shoppers on one network, or customers behind a VPN who
-// share a common browser, each open other products too, like a walk through the catalogue; but some of them buy.
+// Suspicious: many addresses on shop pages, it keeps opening pages it has not opened yet (visitors of one campaign do not), and it is
+// not a verified crawler. Basket and checkout requests clear nobody (2026.12.32): any bot can send them, and until then a walk was not
+// suspicious as soon as 1 % of its addresses had. So they are also left out of the share of product and category pages: one basket page
+// per address would otherwise bring that share under the limit. Real customers are not caught by this because they open the home page,
+// the search and the same popular products; how many used the basket is said on the alert, as a fact that can be faked.
 function gp_group_sus(array $g) {
-	return $g['good'] === 0 && $g['ips'] >= GP_GROUPS_SUS_ADDRESSES && $g['product'] + $g['category'] >= GP_GROUPS_SUS_SHARE
-		&& $g['shop'] > 0 && $g['pages'] >= GP_GROUPS_SUS_NEW * $g['shop'] && $g['shoppers'] < GP_GROUPS_SUS_BUYERS * $g['ips'];
+	return $g['good'] === 0 && $g['ips'] >= GP_GROUPS_SUS_ADDRESSES && $g['shop'] >= GP_GROUPS_SUS_ADDRESSES
+		&& $g['shop'] >= GP_GROUPS_SUS_SHARE * ($g['n'] - (int)($g['basket_views'] ?? 0)) && $g['pages'] >= GP_GROUPS_SUS_NEW * $g['shop'];
 }
 
 // The groups of the last 24 hours from the search index, counted in page visits (gp_visits), not log rows: array('at', 'seen' => array(n,
@@ -154,10 +198,13 @@ function gp_group_sus(array $g) {
 // without an index. A group is one browser on one network, or (only when suspicious) one exact User-Agent in one country other than the
 // main one, across networks: 'by' => 'net' | 'cc', ua, asn (0: not known, and then never suspicious), cc, nets (networks of a 'cc' group),
 // n (visits), ips, product and category (shares 0..1), in, checked, stopped, good, tok (visits with a valid cookie), tagged, shop (product
-// and category visits), pages (different ones), shoppers (addresses served the basket or checkout), days (visits per day of the 6 days
-// before, null when not known), growth (a ratio, null: new), sus, covered (a network group whose browser is a case of its country).
+// and category visits), pages (different ones), shoppers (addresses served the basket or checkout), basket_views (basket and checkout page
+// views), flooders (addresses that flooded the basket), days (visits per day of the 6 days before, null when not known), growth (a
+// ratio, null: new), sus, covered (a network group whose browser is a case of its country).
 // An address without a network or country in the log is looked up in the compiled GeoIP files. $now is for tests.
-// The shop's main country is the one whose addresses were served the basket or checkout most; without any, the one with most addresses.
+// The shop's main country is the one whose visitors use the most different browsers (User-Agents), then the one with most basket users,
+// then the most visitors. Not decided by the basket alone (2026.12.32): one browser sending basket requests from many addresses could
+// otherwise make its own country the main one, and the main country has no country groups.
 function gp_groups_compute(array $lx, $now = null) {
 	if (($lx['mode'] ?? '') !== 'index') { return null; }
 	$db = $lx['db'];
@@ -168,11 +215,11 @@ function gp_groups_compute(array $lx, $now = null) {
 	$seen = array('n' => 0, 'product' => 0, 'category' => 0, 'top' => array());
 	// Per key ("ua:asn" and "ua:CC"): the numbers, the different shop pages, and for a country group its networks.
 	$acc = array(); $pages = array(); $nets = array(); $ccs = array(); $page_no = array(); $paths = array();
-	$shoppers_in = array(); $visitors_in = array();
+	$shoppers_in = array(); $visitors_in = array(); $uas_in = array();
 	$zero = array('n' => 0, 'ips' => 0, 'product' => 0, 'category' => 0, 'in' => 0, 'checked' => 0, 'stopped' => 0, 'asked' => 0, 'good' => 0, 'tok' => 0, 'tagged' => 0,
-		'shoppers' => 0, 'rows' => 0, 'looked' => 0);
+		'basket_views' => 0, 'shoppers' => 0, 'flooders' => 0, 'rows' => 0, 'looked' => 0);
 
-	$flush = function ($ip_id, $ua_id, array $v, $rows, $asn, $cc) use (&$seen, &$acc, &$pages, &$nets, &$ccs, &$page_no, &$shoppers_in, &$visitors_in, $zero, $db) {
+	$flush = function ($ip_id, $ua_id, array $v, $rows, $asn, $cc) use (&$seen, &$acc, &$pages, &$nets, &$ccs, &$page_no, &$shoppers_in, &$visitors_in, &$uas_in, $zero, $db) {
 		$looked = 0;
 		if ($asn <= 0 || $cc === '') {
 			$ip = (string)$db->val('SELECT ip FROM ips WHERE ip_id = ?', array($ip_id));
@@ -183,10 +230,12 @@ function gp_groups_compute(array $lx, $now = null) {
 		if (!$visits) { return; }
 		if ($cc !== '') {
 			$visitors_in[$cc] = ($visitors_in[$cc] ?? 0) + 1;
+			$uas_in[$cc][$ua_id] = true;
 			if (!empty($v['shop'])) { $shoppers_in[$cc] = ($shoppers_in[$cc] ?? 0) + 1; }
 		}
-		$sum = array('n' => 0, 'product' => 0, 'category' => 0, 'in' => 0, 'checked' => 0, 'stopped' => 0, 'asked' => 0, 'good' => 0, 'tok' => 0, 'tagged' => 0);
+		$sum = array('n' => 0, 'product' => 0, 'category' => 0, 'in' => 0, 'checked' => 0, 'stopped' => 0, 'asked' => 0, 'good' => 0, 'tok' => 0, 'tagged' => 0, 'basket_views' => 0);
 		$shop_pages = array();
+		$flood = !empty($v['adds']) && gp_basket_flood($v['adds']);
 		foreach ($visits as $x) {
 			list($section, $page, $f) = $x;
 			$sum['n']++;
@@ -194,7 +243,7 @@ function gp_groups_compute(array $lx, $now = null) {
 				$sum[$section]++;
 				if (!isset($page_no[$page])) { $page_no[$page] = count($page_no); }
 				$shop_pages[] = $page_no[$page];
-			}
+			} elseif ($f & GP_V_SHOP) { $sum['basket_views']++; }
 			if ($f & GP_V_IN) { $sum['in']++; } elseif ($f & GP_V_STOPPED) { $sum['stopped']++; } elseif ($f & GP_V_CHECKED) { $sum['checked']++; }
 			if ($f & GP_V_CHECKED) { $sum['asked']++; }                  // also a visit that passed and got in
 			if ($f & GP_V_GOOD) { $sum['good']++; }
@@ -215,6 +264,7 @@ function gp_groups_compute(array $lx, $now = null) {
 			$acc[$k]['rows'] += $rows;
 			$acc[$k]['looked'] += $looked;
 			if (!empty($v['shop'])) { $acc[$k]['shoppers']++; }
+			if ($flood) { $acc[$k]['flooders']++; }
 			foreach ($shop_pages as $no) { $pages[$k][$no] = true; }
 		}
 	};
@@ -243,9 +293,11 @@ function gp_groups_compute(array $lx, $now = null) {
 		$seen['top'] = gp_top_sections($db->all('SELECT p.p AS p, COUNT(*) AS n FROM requests r JOIN paths p ON p.path_id = r.path_id WHERE r.id >= ? AND r.act NOT IN ('
 			. GP_CHECK_ACTS . ') GROUP BY r.path_id ORDER BY COUNT(*) DESC LIMIT 1000', array($d1)), 3);
 	}
-	$most = $shoppers_in ? $shoppers_in : $visitors_in;
-	arsort($most);
-	$main = (string)key($most);
+	$main = ''; $best = null;
+	foreach ($visitors_in as $c => $n) {
+		$rank = array(count($uas_in[$c]), $shoppers_in[$c] ?? 0, $n);
+		if ($best === null || $rank > $best) { $best = $rank; $main = (string)$c; }
+	}
 
 	$build = function ($k, $by) use (&$acc, &$pages, &$nets, &$ccs) {
 		$a = $acc[$k];
@@ -254,7 +306,7 @@ function gp_groups_compute(array $lx, $now = null) {
 			'n' => $a['n'], 'ips' => $a['ips'], 'product' => $a['product'] / $a['n'], 'category' => $a['category'] / $a['n'], 'in' => $a['in'],
 			'checked' => $a['checked'], 'stopped' => $a['stopped'], 'asked' => $a['asked'], 'good' => $a['good'], 'tok' => $a['tok'], 'tagged' => $a['tagged'],
 			'shop' => $a['product'] + $a['category'], 'pages' => isset($pages[$k]) ? count($pages[$k]) : 0, 'shoppers' => $a['shoppers'],
-			'days' => null, 'growth' => null, 'sus' => false, 'covered' => false, 'mix' => array(), 'k' => $k);
+			'basket_views' => $a['basket_views'], 'flooders' => $a['flooders'], 'days' => null, 'growth' => null, 'sus' => false, 'covered' => false, 'mix' => array(), 'k' => $k);
 		if ($by === 'net' && !empty($ccs[$k])) { arsort($ccs[$k]); $g['cc'] = (string)key($ccs[$k]); }
 		if ($by === 'cc') { $g['nets'] = isset($nets[$k]) ? count($nets[$k]) : 0; }
 		return $g;
@@ -339,7 +391,7 @@ function gp_derived_write($name, array $data) {
 
 // What a stored group count was made for: another section name or another index means other numbers.
 function gp_groups_key(array $lx) {
-	return '6|' . gp_product_section() . '|' . gp_category_section() . '|' . (string)$lx['path'];
+	return '7|' . gp_product_section() . '|' . gp_category_section() . '|' . (string)$lx['path'];
 }
 
 // The groups and the stopped real people as the job last counted them: array(at (unix time the count started), seen, groups, wrong), or
@@ -492,12 +544,25 @@ function gp_ignored_checks($db, array $ip_ids, $from) {
 	return $out;
 }
 
-// Stopped visitors of the last 24 h who look like customers, by what stopped them. A visitor is an address with its browser; it looks like
-// a customer when it was served the basket or the checkout (gp_served: a page that was only checked or blocked counts for nothing), its
-// suspicion score stayed under GP_WRONG_MAX_SCORE, and it did not ignore GP_WRONG_IGNORED checks without passing one. A valid cookie
-// alone is not enough: a scraper that solved the browser check holds one too. $since: blocker => unix time, for blockers already decided (only
-// later requests count). Returns blocker => array(n, total (all it stopped), visitors, ips (up to 10), basket, checkout (their pages),
-// cookie (bool), score (the highest, null when never scored), last, rows (up to 5 newest: id, ts, ip, p, q)), most requests first; only
+// The visitors among these addresses who solved a CAPTCHA since $from (a request that carried the CAPTCHA-level token): 'ip_id:ua_id' => true.
+function gp_captcha_solvers($db, array $ip_ids, $from) {
+	$out = array();
+	foreach (array_chunk($ip_ids, 400) as $chunk) {
+		$marks = implode(',', array_fill(0, count($chunk), '?'));
+		foreach ($db->all("SELECT ip_id AS ip, ua_id AS ua FROM requests WHERE ip_id IN ($marks) AND id >= ? AND tl = 'c' GROUP BY ip_id, ua_id",
+			array_merge($chunk, array((int)$from))) as $r) { $out[(int)$r['ip'] . ':' . (int)$r['ua']] = true; }
+	}
+	return $out;
+}
+
+// Stopped visitors of the last 24 h who may be customers, by what stopped them. A visitor is an address with its browser; it may be a
+// customer when it was served the basket or the checkout (gp_served: a page that was only checked or blocked counts for nothing), its
+// suspicion score stayed under GP_WRONG_MAX_SCORE, it did not ignore GP_WRONG_IGNORED checks without passing one, and it did not flood
+// the basket (gp_flooders). A valid cookie alone is not enough: a scraper that solved the browser check holds one too. None of this is
+// proof: a bot can send basket requests, pass the check and score 0. Only a solved CAPTCHA counts as confirming ('confirmed').
+// $since: blocker => unix time, for blockers already decided (only later requests count). Returns blocker => array(n, total (all it
+// stopped), visitors, confirmed (of those, visitors who solved a CAPTCHA), ips (up to 10), basket, checkout (their pages), cookie
+// (bool), score (the highest, null when never scored), last, rows (up to 5 newest: id, ts, ip, p, q)), most requests first; only
 // blockers with at least GP_WRONG_MIN. Null without the index.
 function gp_wrong_compute(array $lx, array $since = array(), $now = null) {
 	if (($lx['mode'] ?? '') !== 'index') { return null; }
@@ -512,8 +577,9 @@ function gp_wrong_compute(array $lx, array $since = array(), $now = null) {
 		FROM requests r LEFT JOIN paths p ON p.path_id = r.path_id WHERE r.id >= ? AND $served AND ($basket OR $checkout)
 		GROUP BY r.ip_id, r.ua_id LIMIT 20000", array($d1));
 	$people = array();
+	$flood = $shop ? gp_flooders($db, $now - 86400) : array();
 	foreach ($shop as $v) {
-		if ($v['sc'] !== null && (int)$v['sc'] >= GP_WRONG_MAX_SCORE) { continue; }
+		if (($v['sc'] !== null && (int)$v['sc'] >= GP_WRONG_MAX_SCORE) || isset($flood[(int)$v['ip'] . ':' . (int)$v['ua']])) { continue; }
 		$people[(int)$v['ip'] . ':' . (int)$v['ua']] = array('b' => (int)$v['b'], 'c' => (int)$v['c'], 'tok' => (int)$v['tok'] > 0,
 			'sc' => $v['sc'] === null ? null : (int)$v['sc'], 'ip' => (int)$v['ip']);
 	}
@@ -521,6 +587,7 @@ function gp_wrong_compute(array $lx, array $since = array(), $now = null) {
 	$ips = array();
 	foreach ($people as $v) { $ips[$v['ip']] = true; }
 	foreach (gp_ignored_checks($db, array_keys($ips), $d1) as $key => $unused) { unset($people[$key]); }
+	$solved = gp_captcha_solvers($db, array_keys($ips), $d1);
 	$stopped = array();
 	foreach (array_chunk(array_keys($ips), 400) as $chunk) {
 		$marks = implode(',', array_fill(0, count($chunk), '?'));
@@ -558,13 +625,14 @@ function gp_wrong_compute(array $lx, array $since = array(), $now = null) {
 		if (isset($out[$by])) { $out[$by]['total'] += (int)$t['n']; }
 	}
 	foreach ($out as $by => $o) {
-		$b = 0; $c = 0; $tok = false; $sc = null;
+		$b = 0; $c = 0; $tok = false; $sc = null; $confirmed = 0;
 		foreach (array_keys($o['who']) as $key) {
 			$v = $people[$key];
+			if (isset($solved[$key])) { $confirmed++; }
 			$b += $v['b']; $c += $v['c']; $tok = $tok || $v['tok'];
 			if ($v['sc'] !== null) { $sc = max((int)$sc, $v['sc']); }
 		}
-		$out[$by] = array('n' => $o['n'], 'total' => $o['total'], 'visitors' => count($o['who']), 'ips' => array_slice(array_keys($o['ips']), 0, 10),
+		$out[$by] = array('n' => $o['n'], 'total' => $o['total'], 'visitors' => count($o['who']), 'confirmed' => $confirmed, 'ips' => array_slice(array_keys($o['ips']), 0, 10),
 			'basket' => $b, 'checkout' => $c, 'cookie' => $tok, 'score' => $sc, 'last' => $o['last'], 'rows' => $o['rows']);
 	}
 	uasort($out, function ($a, $b) { return $b['n'] - $a['n']; });
@@ -642,9 +710,10 @@ function gp_shop_page($p, $q) {
 }
 
 // What speaks for what over a visitor's requests: gp_row_signs counted (list of array(badge class, word, text, explanation, n)), with
-// the basket and checkout as signs of a person. A rule, list, limit or decision that acted is not a sign: gp_stoppers names it.
+// the basket and checkout as weak signs (a bot can send those requests) and a flooded basket as a sign of a bot. Signs of a person first,
+// weak signs last. A rule, list, limit or decision that acted is not a sign: gp_stoppers names it.
 function gp_visitor_signs(array $rows) {
-	$out = array(); $shop = array('checkout' => 0, 'basket' => 0);
+	$out = array(); $shop = array('checkout' => 0, 'basket' => 0); $adds = array();
 	foreach ($rows as $row) {
 		foreach (gp_row_signs($row) as $s) {
 			if ($s[4] !== '') {
@@ -657,12 +726,19 @@ function gp_visitor_signs(array $rows) {
 		}
 		$page = gp_served((string)($row['act'] ?? ''), $row['sh'] ?? 0) ? gp_shop_page($row['p'] ?? '', $row['q'] ?? '') : '';
 		if ($page !== '') { $shop[$page]++; }
+		if (isset($row['ts']) && gp_cart_add($row['p'] ?? '', $row['q'] ?? '')) { $adds[($row['ip'] ?? '') . '|' . ($row['ua'] ?? '')][] = (float)$row['ts']; }
 	}
 	foreach ($shop as $page => $n) {
-		if ($n > 0) { $out[$page] = array('g-ok', gp_t('sign_person'), sprintf(gp_t($page === 'checkout' ? 'case_ev_checkout' : 'case_ev_basket'), gp_plural($n, 'time')), '', 0); }
+		if ($n > 0) { $out[$page] = array('', gp_t('sign_weak'), sprintf(gp_t($page === 'checkout' ? 'case_ev_checkout' : 'case_ev_basket'), gp_plural($n, 'time')), gp_t('sign_weak_x'), 0); }
 	}
-	// Signs of a person first: they are what decides whether a block was a mistake.
-	uasort($out, function ($a, $b) { return ($a[0] === 'g-ok' ? 0 : 1) - ($b[0] === 'g-ok' ? 0 : 1); });
+	foreach ($adds as $times) {
+		if (!gp_basket_flood($times)) { continue; }
+		$out['flood'] = array('g-bad', gp_t('sign_bot'), sprintf(gp_t('sign_flood'), gp_num(count($times))), sprintf(gp_t('sign_flood_x'), GP_FLOOD_MINUTE, GP_FLOOD_TEN_MINUTES), 0);
+		break;
+	}
+	// Signs of a person first: they are what decides whether a block was a mistake. Weak signs last.
+	$order = function ($s) { return $s[0] === 'g-ok' ? 0 : ($s[0] === '' ? 2 : 1); };
+	uasort($out, function ($a, $b) use ($order) { return $order($a) - $order($b); });
 	return array_values($out);
 }
 
@@ -722,8 +798,10 @@ function gp_cases(array $in) {
 	foreach ((array)($in['wrong'] ?? array()) as $by => $w) {
 		$item = gp_blocker_item($by, $rules, $lists);
 		if ($item === null && (strncmp($by, 'rule:', 5) === 0 || strncmp($by, 'list:', 5) === 0)) { continue; }   // already off or in test mode
-		$out[] = array('id' => gp_case_id('wrong', $by), 'kind' => 'wrong', 'icon' => 'user-check', 'tone' => 'bad', 'title' => gp_t('case_wrong_t'),
-			'text' => sprintf(gp_t($w['visitors'] === 1 ? 'case_wrong_one' : 'case_wrong_many'), gp_blocker_name($by, $rules, $lists), gp_plural($w['n'], 'time'), gp_num($w['visitors'])),
+		$sure = !empty($w['confirmed']);       // else: only basket use, a token and a low score, which a bot can all have
+		$key = ($sure ? 'case_wrong_' : 'case_maybe_') . ($w['visitors'] === 1 ? 'one' : 'many');
+		$out[] = array('id' => gp_case_id('wrong', $by), 'kind' => 'wrong', 'icon' => 'user-check', 'tone' => $sure ? 'bad' : 'warn', 'title' => gp_t($sure ? 'case_wrong_t' : 'case_maybe_t'),
+			'text' => sprintf(gp_t($key), gp_blocker_name($by, $rules, $lists), gp_plural($w['n'], 'time'), gp_num($w['visitors'])),
 			'when' => sprintf(gp_t('case_ago'), gp_age($w['last'])), 'href' => 'index.php?r=logs&act=403%2C429&ip=' . rawurlencode(implode(',', array_slice($w['ips'], 0, 5))),
 			'data' => $w + array('by' => $by, 'item' => $item));
 	}
@@ -809,7 +887,7 @@ function gp_cases(array $in) {
 // A problem of the health check as a case: a short title and one plain line, by the alert's id, or null for one without words of its own
 // (the alert's own sentence is shown then). Paths, job ids and other details stay on the page the case opens.
 function gp_case_words($id) {
-	foreach (array('job_failing_' => 'job_fail', 'job_late_' => 'job_late', 'job_skipped_' => 'job_skip', 'job_warning_' => 'job_idle', 'job_never_' => 'job_never') as $prefix => $k) {
+	foreach (array('job_failing_' => 'job_fail', 'job_late_' => 'job_late', 'job_skipped_' => 'job_skip', 'job_stuck_' => 'job_stuck', 'job_warning_' => 'job_idle', 'job_never_' => 'job_never') as $prefix => $k) {
 		if (strncmp($id, $prefix, strlen($prefix)) !== 0) { continue; }
 		$job = substr($id, strlen($prefix));
 		$defs = gp_job_defs();
