@@ -1,0 +1,5 @@
+# Left out of the release ZIP (GitHub's "Download ZIP" and git archive, and scripts/release-zip.py).
+# The attack benchmark is development only and never part of an install.
+/scripts/captcha-bench export-ignore
+# This file too: the updater of 2026.12.28 and older refuses a ZIP with a file of this name.
+/.gitattributes export-ignore

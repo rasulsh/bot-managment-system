@@ -5,6 +5,7 @@
 //   php scripts/decision-parity.php --emit
 //   php scripts/decision-parity.php --emit-share    (gv_served and the challenge share)
 //   php scripts/decision-parity.php --emit-score    (gv_score_captcha: captcha.score, on top of gv_served)
+//   php scripts/decision-parity.php --emit-strong   (gv_captcha_needed and its served action: captcha.mode = strong)
 //
 // The decision logic exists in two languages: gv_effective_score/gv_decide in
 // PHP, and analyzer/decision.py in Python. That duplication is a maintenance
@@ -20,11 +21,13 @@ require __DIR__ . '/../guard/guard.php';
 $gv_emit = false;
 $gv_emit_share = false;
 $gv_emit_score = false;
+$gv_emit_strong = false;
 if (isset($argv) && is_array($argv)) {
 	foreach ($argv as $gv_a) {
 		if ($gv_a === '--emit') { $gv_emit = true; }
 		if ($gv_a === '--emit-share') { $gv_emit = true; $gv_emit_share = true; }
 		if ($gv_a === '--emit-score') { $gv_emit = true; $gv_emit_score = true; }
+		if ($gv_a === '--emit-strong') { $gv_emit = true; $gv_emit_strong = true; }
 		if ($gv_a === '--help' || $gv_a === '-h') {
 			fwrite(STDERR, "Usage: php scripts/decision-parity.php --emit\n");
 			exit(0);
@@ -34,6 +37,22 @@ if (isset($argv) && is_array($argv)) {
 if (!$gv_emit) {
 	fwrite(STDERR, "Usage: php scripts/decision-parity.php --emit\n");
 	exit(2);
+}
+
+if ($gv_emit_strong) {
+	// Strong CAPTCHA mode: every input of gv_captcha_needed, and what it does to every served action.
+	$out = array('needed' => array(), 'served' => array());
+	foreach (array(false, true) as $st) { foreach (array(false, true) as $gate) { foreach (array('GET', 'HEAD', 'POST') as $m) {
+		foreach (array(false, true) as $nav) { foreach (array('', 'c') as $tl) { foreach (array(false, true) as $why) { foreach (array(false, true) as $cok) {
+			$out['needed'][] = array('strong' => $st, 'gate' => $gate, 'method' => $m, 'nav' => $nav, 'tl' => $tl, 'why' => $why, 'cap_ok' => $cok,
+				'r' => (bool)gv_captcha_needed($st, $gate, $m, $nav, $tl, $why, $cok));
+		} } } }
+	} } }
+	foreach (array('allow', 'challenge', '403', '429', 'captcha') as $sv) { foreach (array(false, true) as $need) {
+		$out['served'][] = array('served' => $sv, 'needed' => $need, 'r' => gv_captcha_needed_served($sv, $need));
+	} }
+	echo json_encode($out) . "\n";
+	exit(0);
 }
 
 if ($gv_emit_score) {

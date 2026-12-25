@@ -186,6 +186,18 @@ if (isset($lx) && is_array($lx)) {
 		<p><a class="g-lnk" href="<?= gp_e($picked['href']) ?>"><?= gp_e(gp_t('case_captcha_more')) ?></a></p>
 	</div>
 	<?php break;
+	case 'scale': ?>
+		<h2 class="g-h"><?= gp_e(gp_t('case_scale_t')) ?></h2>
+		<p class="g-mut"><?= gp_e(gp_t('case_scale_h')) ?></p>
+		<div class="g-tw" data-case-scale><table class="g-t"><thead><tr><th><?= gp_e(gp_t('case_scale_c_n')) ?></th><th><?= gp_e(gp_t('case_scale_c_net')) ?></th><th><?= gp_e(gp_t('case_scale_c_ua')) ?></th></tr></thead><tbody>
+			<?php foreach ((array)$d['groups'] as $g): ?>
+			<tr><td><?= gp_num((int)$g['n']) ?></td><td><bdi class="g-ltr"><?= gp_e($g['net']) ?></bdi></td><td><bdi class="g-ltr"><?= gp_e($g['ua']) ?></bdi></td></tr>
+			<?php endforeach; ?>
+		</tbody></table></div>
+		<div class="g-ev g-warn g-ev-note"><h3><?= gp_icon('info') ?><?= gp_e(gp_t('case_scale_do_h')) ?></h3><ul><li><?= gp_e(gp_t('case_scale_do')) ?></li></ul></div>
+		<p><a class="g-lnk" href="index.php?r=rules"><?= gp_e(gp_t('case_scale_rules')) ?></a></p>
+	</div>
+	<?php break;
 	case 'pages': ?>
 		<h2 class="g-h"><?= gp_e(gp_t('pages_unknown_t')) ?></h2>
 		<?php $seen = $d['seen']; require __DIR__ . '/pages_note.php'; ?>

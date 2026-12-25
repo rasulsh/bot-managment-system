@@ -100,6 +100,19 @@ def score_captcha(esc, served_act, nav, tl, cap_ok, hold, crawler, threshold, mo
     return 'CAPT_SCORE' if (mode == 'enforce' and int(hold) != 1) else 'SH_CAPT_SCORE'
 
 
+def captcha_needed(strong, gate, method, nav, tl, why, cap_ok):
+    """Mirror of gv_captcha_needed (captcha.mode = strong, 2026.12.29): whether a request that cannot be shown a CAPTCHA page
+    (not an HTML navigation) is refused for one that applies to it (why: an enforced captcha rule, a CAPTCHA override, an
+    escalation or ignored checks). tl 'c' = a valid CAPTCHA pass."""
+    return bool(strong and gate and tl != 'c' and method in ('GET', 'HEAD') and not nav and why and cap_ok)
+
+
+def captcha_needed_served(served_act, needed):
+    """Mirror of gv_captcha_needed_served: the refusal (reason CAPT_NEEDED, logged as a challenge) takes the place of an allow or
+    a browser check; a 403 or a 429 stays what it is."""
+    return 'challenge' if needed and served_act in ('allow', 'challenge') else served_act
+
+
 def share_ident(dev, ip, uah):
     """Mirror of gv_share_ident: the device id when there is one, else address + User-Agent hash (the log's uah)."""
     return ('d:' + str(dev)) if dev else ('i:' + str(ip or '') + '|' + str(uah or ''))

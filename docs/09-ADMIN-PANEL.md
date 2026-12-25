@@ -210,6 +210,20 @@ who steals the session.
 | Log deletion, audit deletion | Append-only by design. Rotation is `scripts/guard-logrotate.sh`. |
 | Arbitrary jobs | The queue accepts exactly ten named types — `verify`, `nightly`, `train`, `train_clf`, `replay_full`, `promote_ml`, `promote_clf`, `snapshot`, `geo_compile`, `iplist_compile` (`gp_job_types()` in `panel/jobs.php`, `HANDLERS` in `analyzer/worker.py`). Queued training always writes to `--candidate`, so a job fired from a browser can never make the guard more permissive while nobody is watching. |
 
+## Strong CAPTCHA mode: settings, Try it, funnel, alert (2026.12.29)
+
+- **Settings -> CAPTCHA** starts with *CAPTCHA mode* and shows only the fields of the selected mode (level, length, character set and the drawing
+  settings are classic only: the text puzzle of strong mode has fixed, readable settings; a search shows every match). With the secret unset the mode
+  is disabled: the guard keeps classic.
+- **Try it** (the button on Settings -> CAPTCHA; administrators only) draws real strong-mode puzzles with a key of its own,
+  so nothing there is accepted on the site or counted anywhere. It shows the success rate and median time of the last 50 tries, and **Misses per
+  shape**: for each shape of the puzzle, how often it was asked and how often it was not tapped (a wrong order alone is counted separately), most often
+  missed first, so that a shape people confuse can be seen. This is kept in the panel's data folder only (`captchatry*.json`); *Forget the tries*
+  clears it.
+- **Funnel** (dashboard details): the image CAPTCHA lists shown, solved, passed, wrong answer, rejected as automated and failed, with the median time.
+- **Alert *CAPTCHA solved at scale*:** a browser on one network solved more than `captcha.group_solves` CAPTCHAs in an hour. It shows the numbers and
+  suggests changing the rule to Block. It never blocks by itself.
+
 ## Panel glossary and the menu (2026.12.28)
 
 The panel uses the terms common in WAF and monitoring tools: **one term for one idea, everywhere**, in short sentences. Only **labels**

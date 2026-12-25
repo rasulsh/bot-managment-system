@@ -115,6 +115,12 @@ def row_served(row, cfg, share_key=''):
     page = method in ('GET', 'HEAD') or bool(cfg.get('gate_post'))
     pct = int(cfg.get('challenge_pct', 100))
     enforce = cfg.get('enforce') or {}
+    # Strong CAPTCHA mode: a request refused for a CAPTCHA it could not be shown (a rule or an operator's decision, not the score
+    # replayed here) stays refused, whatever the challenge share, unless the candidate blocks or limits it.
+    rs = row.get('rs') if isinstance(row.get('rs'), list) else []
+    if 'CAPT_NEEDED' in rs:
+        a = decision.served(esc, over, gate, tok, cfg['hard_block_score'], ovr, enforce, int(row.get('hold') or 0), page, True)
+        return decision.captcha_needed_served(a, True)
     inside = True
     if pct < 100:
         a = decision.served(esc, over, gate, tok, cfg['hard_block_score'], ovr, enforce, int(row.get('hold') or 0), page, True)

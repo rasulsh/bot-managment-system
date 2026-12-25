@@ -256,7 +256,7 @@ def kpi_counts(rows):
                 solve_times.append(float(row.get('ct')))
             except (TypeError, ValueError):
                 pass
-        elif cap in ('wrong', 'fail', 'inv'):
+        elif cap in ('wrong', 'fail', 'inv', 'auto'):
             out['captcha_failed'] += 1
         elif cap == 'exp':
             out['captcha_expired'] += 1
@@ -450,13 +450,16 @@ def funnel_by_level(rows):
       solved  = served visitors with a LATER accepted answer: a token was issued (js: act token_issued, or a monitor-only issue)
                 or the CAPTCHA was answered correctly (cap = ok);
       passed  = solved visitors with a LATER allowed request carrying a valid token (tok = v).
-    failed = served visitors with a refused attempt (js: nonce_bad and the other rejections; captcha: wrong, fail, inv, exp);
+    failed = served visitors with a refused attempt (js: nonce_bad and the other rejections; captcha: wrong, fail, inv, auto, exp);
     it is not a stage of the chain, only a count of those served. median_s = median seconds a solved CAPTCHA took.
+    Of the failed, captcha also counts wrong = served visitors with a wrong answer and auto = those refused as automated (strong
+    mode). A request refused for a CAPTCHA it could not be shown (CAPT_NEEDED) is no page and counts nowhere here.
     """
     levels = ('js', 'captcha')
     served = dict((lv, {}) for lv in levels)      # key -> first served ts
     solved = dict((lv, {}) for lv in levels)      # key -> first solved ts after being served
     failed = dict((lv, set()) for lv in levels)
+    wrong, auto = set(), set()
     times = []
     ordered = sorted(rows, key=_row_ts)
     for row in ordered:
@@ -466,7 +469,8 @@ def funnel_by_level(rows):
         ts = _row_ts(row)
         act = str(row.get('act') or '')
         cap = str(row.get('cap') or '')
-        if cap == 'show' or (act == 'challenge' and int(row.get('sh') or 0) != 1 and cap == ''):
+        rs = row.get('rs') if isinstance(row.get('rs'), list) else []
+        if cap == 'show' or (act == 'challenge' and int(row.get('sh') or 0) != 1 and cap == '' and 'CAPT_NEEDED' not in rs):
             lv = 'captcha' if cap == 'show' else 'js'
             if _find(served[lv], row) is None and len(served[lv]) < 20000:
                 served[lv][ids[0]] = ts
@@ -478,10 +482,14 @@ def funnel_by_level(rows):
                     times.append(float(row.get('ct')))
                 except (TypeError, ValueError):
                     pass
-        elif cap in ('wrong', 'fail', 'inv', 'exp'):
+        elif cap in ('wrong', 'fail', 'inv', 'auto', 'exp'):
             k = _find(served['captcha'], row)
             if k is not None:
                 failed['captcha'].add(k)
+                if cap == 'wrong':
+                    wrong.add(k)
+                elif cap == 'auto':
+                    auto.add(k)
         if logs_mod.token_was_issued(row):
             k = _find(served['js'], row)
             if k is not None and ts >= served['js'][k] and k not in solved['js']:
@@ -502,6 +510,8 @@ def funnel_by_level(rows):
     out = {}
     for lv in levels:
         out[lv] = {'served': len(served[lv]), 'solved': len(solved[lv]), 'passed': len(passed[lv]), 'failed': len(failed[lv]), 'median_s': None}
+    out['captcha']['wrong'] = len(wrong)
+    out['captcha']['auto'] = len(auto)
     times.sort()
     if times:
         mid = len(times) // 2

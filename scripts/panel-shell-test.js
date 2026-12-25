@@ -29,7 +29,7 @@ const ORIGIN = new URL(BASE).origin;
 // Every page of the menu, the sub-pages and the filtered views the other browser tests open, and an unknown route (404).
 const PAGES = ['dashboard', 'dashboard&view=details', 'dashboard&view=cases', 'live&minutes=60', 'logs', 'logs&act=403,429&act_op=not&ua=curl&ua_op=not&cc=ir', 'identity&id=203.0.113.5', 'overrides',
 	'rules', 'rules&new=1', 'iplists', 'iplists&new=1&type=block', 'iplists&test=1&ip=203.0.113.7', 'iplists&new_feed=1&preset=cloudflare', 'geo',
-	'models', 'replay', 'labels', 'jobs', 'jobs&job=verify', 'update', 'settings', 'config_file', 'users', 'audit', 'export', 'account', 'no-such-page'];
+	'models', 'replay', 'labels', 'jobs', 'jobs&job=verify', 'update', 'settings', 'captcha_try', 'config_file', 'users', 'audit', 'export', 'account', 'no-such-page'];
 const VIEWS = [{ w: 1440, h: 900 }, { w: 390, h: 844 }];
 const SHEET = /^assets\/panel\.css\?v=[^"]+-[0-9a-f]{8}$/;
 const sheetsOk = (links) => links.length === 1 && SHEET.test(links[0]);

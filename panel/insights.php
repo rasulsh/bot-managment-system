@@ -765,6 +765,16 @@ function gp_cases(array $in) {
 		$out[] = array('id' => 'captcha_unsolved', 'kind' => 'captcha', 'icon' => 'puzzle', 'tone' => 'warn', 'title' => gp_t('case_captcha_t'),
 			'text' => $text, 'when' => gp_t('case_24h'), 'href' => 'index.php?r=dashboard&view=details#dash-funnel', 'data' => $f);
 	}
+	// Strong mode: CAPTCHAs solved at scale. The numbers, and the suggestion to block: nothing blocks by itself.
+	$scale = (array)($in['scale'] ?? array());
+	if ($scale) {
+		$s = $scale[0];
+		$net = preg_match('/^AS(\d+)$/', $s['net'], $m) && function_exists('gp_net_name') ? gp_net_name((int)$m[1]) : $s['net'];
+		$text = sprintf(gp_t('case_scale_x'), gp_num($s['n']), gp_ua_short($s['ua']), $net, gp_num($s['limit']));
+		if (count($scale) > 1) { $text .= ' ' . sprintf(gp_t('case_scale_more'), gp_num(count($scale) - 1)); }
+		$out[] = array('id' => 'captcha_scale', 'kind' => 'scale', 'icon' => 'puzzle', 'tone' => 'bad', 'title' => gp_t('case_scale_t'),
+			'text' => $text, 'when' => gp_t('case_now'), 'href' => 'index.php?r=rules', 'data' => array('groups' => $scale));
+	}
 	$out = array_merge($out, $later);
 	// Test-mode rules and lists that have caught enough to be decided on. "Ready to switch on" only with positive evidence of automation
 	// (panel/ready.php); otherwise the case says what is not known and keeping it in test is the choice. One that looks to stop people is a

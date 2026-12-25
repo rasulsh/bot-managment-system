@@ -11,7 +11,7 @@
 // Redis (scripts/bench-gv-run.sh starts a throw-away one).
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 
-$opt = getopt('', array('n::', 'rules::', 'values::', 'redis-port::', 'regex::', 'geo-rules::', 'geo-ranges::', 'geo-log::', 'geo-ua::', 'lookup::', 'match::', 'lists::', 'list-lookup::', 'list-types::', 'cap-gen::', 'cap-match::', 'cap-rules::', 'esc::', 'tok::', 'observe::', 'pct::'));
+$opt = getopt('', array('n::', 'rules::', 'values::', 'redis-port::', 'regex::', 'geo-rules::', 'geo-ranges::', 'geo-log::', 'geo-ua::', 'lookup::', 'match::', 'lists::', 'list-lookup::', 'list-types::', 'cap-gen::', 'cap-match::', 'cap-rules::', 'esc::', 'tok::', 'observe::', 'pct::', 'strong::'));
 $n      = isset($opt['n']) ? (int)$opt['n'] : 3000;
 $nrules = isset($opt['rules']) ? (int)$opt['rules'] : 0;
 $nvals  = isset($opt['values']) ? (int)$opt['values'] : 5;
@@ -40,6 +40,7 @@ $cap_match = isset($opt['cap-match']);
 $list_types = (isset($opt['list-types']) && $opt['list-types'] === 'block') ? array('block' => 9) : array('allow' => 7, 'block' => 9);   // --list-types=block: only a block file
 $esc_on = isset($opt['esc']);        // --esc: escalation enforced (enforce.challenge on, captcha.escalate_score 60): the request also reads cesc:<ip+UA>
 $match_only = isset($opt['match']);
+$strong = isset($opt['strong']);      // --strong: captcha.mode = strong (2026.12.29); with --cap-match the client holds a strong-mode pass
 // Observe tokens and the challenge share (2026.11.43). --tok=p (default: a real token), --tok=none (no cookie: in monitor mode
 // the shadow-allow path, where an observe token is issued), --tok=o (an observe token). --observe turns
 // challenge.observe_tokens on. --pct=N turns enforce.challenge on with challenge.pct N (use N=0 with --tok=none so the request
@@ -58,6 +59,7 @@ file_put_contents($tmp . '/config.php', "<?php\nif (!defined('GV_BOOT')) { exit;
 	. "\$c['redis']['port'] = $port; \$c['redis']['timeout'] = 0.5; \$c['log_dir'] = " . var_export($tmp . '/logs', true) . ";\n"
 	. "\$c['limits'] = array_merge(\$c['limits'], array('window' => 3600, 'device' => 1000000, 'ip_ua' => 1000000, 'ip' => 1000000, 'device_hour' => 1000000, 'device_day' => 1000000));\n"
 	. ($geolog ? "\$c['geo'] = array('log' => true);\n" : '')
+	. ($strong ? "\$c['captcha']['mode'] = 'strong'; \$c['captcha']['pass_pages'] = 100000;\n" : '')
 	. ($esc_on ? "\$c['enforce']['challenge'] = true; \$c['captcha']['escalate_score'] = 60;\n" : '')
 	. ($observe ? "\$c['challenge']['observe_tokens'] = true;\n" : '')
 	. ($pct_opt !== null ? "\$c['enforce']['challenge'] = true; \$c['challenge']['pct'] = " . (int)$pct_opt . ";\n" : '')
@@ -230,6 +232,10 @@ if ($lookup_only) {
 
 $_COOKIE = array('_gv' => gv_tok_make($cfg['secret'], '', ($cap_match && function_exists('gv_tok_parse')) ? 'c' : ($tok_kind === 'o' ? 'o' : 'p')));
 if ($tok_kind === 'none') { $_COOKIE = array(); }
+if ($strong && $cap_match) {
+	require_once __DIR__ . '/../guard/strong.php';
+	$_COOKIE = array('_gv' => gv_pass_make($cfg['secret'], str_repeat('a', 24), $ua, '203.0.113.1'));
+}
 $bench_cmds = function () use ($cfg) {
 	$c = gv_redis_connect($cfg['redis'], sys_get_temp_dir());
 	$r = $c ? gv_redis_cmd($c, array('INFO', 'stats')) : false;
@@ -253,7 +259,7 @@ $cmds1 = $bench_cmds();
 $per_req = ($cmds0 >= 0 && $cmds1 >= 0) ? ($cmds1 - $cmds0 - 1) / ($n + 300) : -1;      // -1: the INFO command of the second read itself
 sort($samples);
 $pct = function ($p) use ($samples) { return $samples[(int)min(count($samples) - 1, floor($p * count($samples)))]; };
-printf("tok=%s%s%s ", $tok_kind, $observe ? ' observe' : '', $pct_opt !== null ? ' pct=' . $pct_opt : '');
+printf("tok=%s%s%s%s ", $strong ? "strong " : "", $tok_kind, $observe ? ' observe' : '', $pct_opt !== null ? ' pct=' . $pct_opt : '');
 printf("rules=%d%s%s%s values=%d%s n=%d  p50=%.0fus  p99=%.0fus  max=%.0fus  redis cmds/req=%.1f  (php %s)\n", $nrules, $ngeo ? ' geo' . ($geoua ? '+ua' : '') : '', $geolog ? ' geo.log' : '', $lists_spec ? ' iplists=' . $lists_spec[0] . '+' . $lists_spec[1] . (count($list_types) === 1 ? ' block-only' : ' allow+block') : '' . ($cap_match ? ' captcha-rule-matches(c-token)' : ($cap_rules ? ' captcha-rules' : '')), $nvals, $regex ? ' regex' : '', count($samples),
 	$pct(0.5), $pct(0.99), end($samples), $per_req, PHP_VERSION);
 $bench_cleanup();

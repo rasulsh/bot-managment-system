@@ -582,6 +582,7 @@ function gp_export_reports(array $snap, $window, $now, array $cfg, array $rules,
 		$funnel[$name] = array('served' => $served, 'solved' => (int)($f['solved'] ?? 0), 'passed' => (int)($f['passed'] ?? 0), 'failed' => (int)($f['failed'] ?? 0),
 			'solve_rate_pct' => $served > 0 ? round(100.0 * (int)($f['solved'] ?? 0) / $served, 1) : null);
 		if (array_key_exists('median_s', $f)) { $funnel[$name]['median_solve_seconds'] = $f['median_s']; }
+		foreach (array('wrong' => 'wrong_answer', 'auto' => 'rejected_as_automated') as $k => $n) { if (array_key_exists($k, $f)) { $funnel[$name][$n] = (int)$f[$k]; } }
 	}
 	$out['funnel'] = $funnel;
 	// The top lists.

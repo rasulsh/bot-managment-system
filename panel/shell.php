@@ -25,7 +25,7 @@ function gp_nav_model() {
 		'learning'  => array('nav_learning', 'brain', 'manage', array('models' => array('nav_models'), 'replay' => array('nav_replay'), 'labels' => array('nav_labels'))),
 		'health'    => array('nav_health', 'heart-pulse', 'manage', array('jobs' => array('nav_jobs'), 'geo' => array('nav_geo'), 'update' => array('nav_update'),
 			'audit' => array('nav_audit'), 'export' => array('nav_export'))),
-		'settings'  => array('nav_settings', 'settings', 'manage', array('settings' => array('nav_settings'), 'config_file' => array('nav_config_file'),
+		'settings'  => array('nav_settings', 'settings', 'manage', array('settings' => array('nav_settings'), 'captcha_try' => array('nav_captcha_try'), 'config_file' => array('nav_config_file'),
 			'exempt' => array('nav_exempt', 'index.php?r=settings#set-paths', 'settings'))),
 		'users'     => array('nav_users', 'users', 'manage', array('users' => array('nav_users'), 'account' => array('nav_account'))),
 	);

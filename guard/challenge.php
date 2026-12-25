@@ -37,9 +37,12 @@ function gv_tok_make($secret, $nonce_id = '', $level = 'p', $dev = '') {
 function gv_tok_parse($t, $secret, $ttl) {
 	$x = explode('.', (string)$t);
 	$n = count($x);
-	if ($n !== 3 && $n !== 4) return false;
+	// Six parts with 's' is a strong-mode pass (guard/strong.php). Here it is worth a browser check ('p'): what makes it a pass is
+	// checked by gv_pass_read, so when its time, pages, browser or network no longer fit, the visitor simply goes on as 'p'.
+	$pass = ($n === 6 && $x[2] === 's');
+	if ($n !== 3 && $n !== 4 && !$pass) return false;
 	if ($n === 4 && $x[2] !== 'c' && $x[2] !== 'o') return false;
-	$body = ($n === 4) ? $x[0] . '.' . $x[1] . '.' . $x[2] : $x[0] . '.' . $x[1];
+	$body = implode('.', array_slice($x, 0, $n - 1));
 	if (!hash_equals(hash_hmac('sha256', $body, $secret), $x[$n - 1])) return false;
 	if ((time() - (int)$x[1]) >= $ttl) return false;
 	return array($x[0], $n === 4 ? $x[2] : 'p');

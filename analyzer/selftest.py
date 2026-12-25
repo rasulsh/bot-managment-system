@@ -1060,6 +1060,40 @@ ok('Replay reads the method (m): a POST is a page request only with gate_post', 
 
 from analyzer import wouldact as bd_wa_pre
 from analyzer import snapshot as sc_snap_pre
+from analyzer import replay as sc_rp_pre
+
+section('2026.12.29: strong CAPTCHA mode in the decision mirror, Replay, the funnel and the bot signals')
+if php_bin and os.path.isfile(PARITY_SCRIPT):
+    try:
+        st_m = json_parity.loads(subprocess.check_output([php_bin, PARITY_SCRIPT, '--emit-strong'], stderr=subprocess.PIPE).decode('utf-8', 'replace'))
+    except Exception as exc:
+        st_m = None
+        skip('strong CAPTCHA parity against PHP', 'could not run the emitter: %s' % exc)
+    if st_m is not None:
+        ok('gv_captcha_needed == decision.captcha_needed on every case (%d)' % len(st_m['needed']), len(st_m['needed']) == 192 and all(
+            decision.captcha_needed(c['strong'], c['gate'], c['method'], c['nav'], c['tl'], c['why'], c['cap_ok']) == c['r'] for c in st_m['needed']))
+        ok('...and both answers occur, never without strong mode, never for a POST, a page navigation or a valid pass',
+           any(c['r'] for c in st_m['needed']) and not any(c['r'] and (not c['strong'] or c['method'] == 'POST' or c['nav'] or c['tl'] == 'c') for c in st_m['needed']))
+        ok('gv_captcha_needed_served == decision.captcha_needed_served: an allow or a browser check becomes the refusal, a 403 or a 429 stays',
+           all(decision.captcha_needed_served(c['served'], c['needed']) == c['r'] for c in st_m['served']))
+
+st_cfg = {'hard_block_score': 60, 'ml_weight': 0.4, 'clf_weight': 0.5, 'signals': {}, 'enforce': {'block': True, 'challenge': True, 'ratelimit': True}, 'challenge_pct': 100}
+st_row = {'act': 'challenge', 'sc': 0, 'gate': 1, 'nav': 0, 'm': 'GET', 'tok': 'v', 'rs': ['RULE:r1', 'CAPT_NEEDED']}
+ok('replay: a request refused with CAPT_NEEDED stays refused in the served view; the same row without the reason would be allowed',
+   sc_rp_pre.row_served(st_row, st_cfg) == 'challenge' and sc_rp_pre.row_served(dict(st_row, rs=['RULE:r1']), st_cfg) == 'allow'
+   and sc_rp_pre.row_served(dict(st_row, sc=90), st_cfg) == '403')
+st_rows = [
+    {'ts': 1, 'ip': '192.0.2.1', 'act': 'challenge', 'cap': '', 'rs': ['CAPT_NEEDED']},
+    {'ts': 2, 'ip': '192.0.2.2', 'act': 'challenge', 'cap': 'show'},
+    {'ts': 3, 'ip': '192.0.2.2', 'act': 'nonce_bad', 'cap': 'wrong'},
+    {'ts': 4, 'ip': '192.0.2.3', 'act': 'challenge', 'cap': 'show'},
+    {'ts': 5, 'ip': '192.0.2.3', 'act': 'nonce_bad', 'cap': 'auto'},
+]
+st_fn = sc_snap_pre.funnel_by_level(st_rows)
+ok('funnel: CAPT_NEEDED is no check page; the CAPTCHA counts its wrong answers and the ones rejected as automated',
+   st_fn['js']['served'] == 0 and st_fn['captcha']['served'] == 2 and st_fn['captcha']['wrong'] == 1 and st_fn['captcha']['auto'] == 1 and st_fn['captcha']['failed'] == 2)
+ok('...an answer rejected as automated counts as failed in the KPIs and is a bot signal',
+   sc_snap_pre.kpi_counts(st_rows)['captcha_failed'] == 2 and bd_wa_pre.bot_signal({'act': 'nonce_bad', 'cap': 'auto'}, {}))
 
 section('2026.12.11: the score CAPTCHA (captcha.score) in the decision mirror and Replay')
 # gv_score_captcha, case by case against PHP: on its own, and on top of gv_served the way the guard and both replays call it.
@@ -4290,7 +4324,7 @@ dv_f2 = dv_snap.funnel_by_level([
     {'ts': 1, 'act': 'challenge', 'ip': '8.8.8.2'}, {'ts': 2, 'act': 'nonce_bad', 'ip': '8.8.8.2'},
     {'ts': 2, 'cap': 'ok', 'ct': 1, 'dev': 'ghost', 'ip': '7.7.7.7', 'act': 'allow'}, {'ts': 2, 'act': 'token_issued', 'dev': 'ghost2', 'ip': '7.7.7.8'}])
 ok('funnel: served -> solved -> passed count distinct visitors, each stage a subset of the one before (a solve or a pass with no served page is not counted)',
-   dv_f2['captcha'] == {'served': 4, 'solved': 2, 'passed': 1, 'failed': 2, 'median_s': 6.0} and dv_f2['js'] == {'served': 2, 'solved': 1, 'passed': 1, 'failed': 1, 'median_s': None})
+   dv_f2['captcha'] == {'served': 4, 'solved': 2, 'passed': 1, 'failed': 2, 'median_s': 6.0, 'wrong': 1, 'auto': 0} and dv_f2['js'] == {'served': 2, 'solved': 1, 'passed': 1, 'failed': 1, 'median_s': None})
 dv_guard = [   # image CAPTCHA rows with the fields the guard really writes (guard/captcha.php, guard.php gv_log_row)
     {'ts': 100.0, 'ip': '192.0.2.7', 'dev': '', 'act': 'challenge', 'cap': 'show', 'tok': 'm', 'sh': 0, 'rs': ['RULE:st-curl']},
     {'ts': 108.0, 'ip': '192.0.2.7', 'dev': 'newdev99', 'act': 'token_issued', 'cap': 'ok', 'ct': 8, 'tl': 'c', 'tok': 'v', 'sh': 0},
@@ -4299,7 +4333,7 @@ dv_guard = [   # image CAPTCHA rows with the fields the guard really writes (gua
     {'ts': 109.0, 'ip': '192.0.2.8', 'dev': '', 'act': 'nonce_bad', 'cap': 'wrong', 'tok': 'm', 'sh': 0}]
 dv_fg = dv_snap.funnel_by_level(dv_guard)
 ok('funnel: a CAPTCHA solved as the guard writes it (a token_issued row with cap ok and the NEW device id) is Solved, its later request with the token is Passed, a wrong answer is Failed',
-   dv_fg['captcha'] == {'served': 2, 'solved': 1, 'passed': 1, 'failed': 1, 'median_s': 8.0} and dv_fg['js'] == {'served': 0, 'solved': 0, 'passed': 0, 'failed': 0, 'median_s': None})
+   dv_fg['captcha'] == {'served': 2, 'solved': 1, 'passed': 1, 'failed': 1, 'median_s': 8.0, 'wrong': 1, 'auto': 0} and dv_fg['js'] == {'served': 0, 'solved': 0, 'passed': 0, 'failed': 0, 'median_s': None})
 ok('funnel: a solve at the same time as the served page counts, one BEFORE it does not; a pass must come after the solve',
    dv_snap.funnel_by_level([{'ts': 5, 'act': 'challenge', 'ip': '1.1.1.1'}, {'ts': 4, 'act': 'token_issued', 'ip': '1.1.1.1'}])['js']['solved'] == 0
    and dv_snap.funnel_by_level([{'ts': 5, 'act': 'challenge', 'ip': '1.1.1.1'}, {'ts': 5, 'act': 'token_issued', 'ip': '1.1.1.1'}])['js']['solved'] == 1

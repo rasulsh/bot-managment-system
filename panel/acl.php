@@ -29,6 +29,7 @@ if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 //   models       operator  admin
 //   settings     operator  admin
 //   captcha_preview operator admin (the sample image of the CAPTCHA settings: a GET that renders what is typed, saves nothing)
+//   captcha_try  admin     admin   (solve real strong-mode puzzles with a key of its own; nothing a visitor sees or a report counts)
 //   jobs         operator  admin   (check again, mark seen, start a job)
 //   audit        operator  admin
 //   labels       operator  admin   (Your labels: the list of operator labels; removing one is a POST)
@@ -57,6 +58,7 @@ function gp_acl_map() {
 		'models'      => array('GET' => 'operator', 'POST' => 'admin'),
 		'settings'    => array('GET' => 'operator', 'POST' => 'admin'),
 		'captcha_preview' => array('GET' => 'operator', 'POST' => 'admin'),
+		'captcha_try' => array('GET' => 'admin',    'POST' => 'admin'),
 		'jobs'        => array('GET' => 'operator', 'POST' => 'admin'),
 		'audit'       => array('GET' => 'operator', 'POST' => 'admin'),
 		'labels'      => array('GET' => 'operator', 'POST' => 'admin'),

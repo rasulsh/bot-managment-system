@@ -179,10 +179,62 @@ connection, and then skips Redis for `breaker_ttl` (5 s).
   token is issued; an operator can also `DEL gv:cesc:<md5>`.
 - **`captcha.device_budget` is a bypass of the hourly / daily device budgets for anyone who can solve an image** (including a solving
   service). It is off by default; the per-IP budget still caps the number of images.
-- A request that is not an HTML page (an XMLHttpRequest, `Accept: application/json`, an image) is never shown a CAPTCHA and keeps the normal flow:
-  a scraper that asks for JSON is not stopped by a `captcha` rule (the proof-of-work challenge and the rate limits still apply to it).
+- **Classic mode** (the default): a request that is not an HTML page (an XMLHttpRequest, `Accept: application/json`, an image) is never shown a
+  CAPTCHA and keeps the normal flow: a scraper that asks for JSON is not stopped by a `captcha` rule (the proof-of-work challenge and the rate limits
+  still apply to it). Strong mode closes this (below).
 - The tokens of this release are not valid for older guard code: rolling back leaves visitors with a CAPTCHA-level cookie that the old code
   treats as invalid (they get the challenge once and a normal token).
+
+## Strong CAPTCHA mode (`captcha.mode = strong`)
+
+**No CAPTCHA is unbreakable**, and the code (with the drawing method) is assumed to be known to the attacker. Strong mode makes a pass expensive
+to get and worth little; it does not make bots impossible. A person or a paid solving service solves it like anyone else.
+
+- **What a solved CAPTCHA is worth:** one User-Agent on one network (the AS number, or the /24 or IPv6 /48 without GeoIP data), for
+  `captcha.pass_ttl` (6 hours), `captcha.pass_pages` page views (100) and five times that in other requests. A client that rotates many addresses
+  inside one AS with one User-Agent can share a pass within that budget. A visitor whose network changes (mobile to Wi-Fi) solves again.
+- **A program solves the shape puzzle.** A trained network does, and so does an OpenCV script that knows the outlines from the source code.
+  The puzzle was made easy for people: dark shapes on a calm background, which is easy for a program too. More clutter cost people more than it
+  cost a serious attacker. The puzzle stops ready-made OCR and whoever will not write a solver; **the limited pass is the main defence**, with the
+  proof of work and the budgets. Where that is not enough, change the rule to Block.
+- **Against programs** (`scripts/captcha-bench/`, numbers of this release):
+
+  | Shape puzzle (strong mode), 600 puzzles | Share solved |
+  |---|---|
+  | ready-made OCR / object detector | 0 % |
+  | OpenCV: cut the dark shapes out, compare them with the outlines from the source code | **81.7 %** (93.3 % of single taps) |
+  | OpenCV: edge matching of every outline from the source code | **100 %** |
+  | small network trained on 22,088 generated shapes, 40 minutes on 4 CPUs | **100 %** (100 % of single taps) |
+  | random taps | under 0.1 % |
+
+  | Text CAPTCHA, share of pictures read | ready-made OCR | best of all ways tried |
+  |---|---|---|
+  | classic level 1 (4 digits, 500 pictures) | 99.2 % | 99.2 % |
+  | classic level 2 (5 digits, 500) | 100 % | 100 % |
+  | classic level 3 (5 digits, 500) | 72 % | 72 % |
+  | classic level 4 (6 letters + digits, 500) | 0.2 % | 0.2 % |
+  | classic level 5 (7 letters + digits, 500) | 0 % | 0 % |
+  | strong mode, `captcha.type = text` (6 letters + digits, overlap yes, 1,000) | 3.5 % | 5.9 % |
+
+  "Ready-made OCR" is the best of ddddocr and tesseract, each as it is and after a clean-up. "All ways tried" adds a script of our own that
+  splits the picture by the colour of each character.
+
+- **Redis down:** the signature still holds the time, the User-Agent and the network, but pages are not counted, and a puzzle can be answered
+  more than once until its time limit (with a 20-bit proof of work per answer's page). Same fail-open policy as the rest of the guard.
+- **Signals of automation** are reported by the client, so a program that knows the code can send clean ones. They catch off-the-shelf
+  automation only. The server-side time check (an answer faster than a person) cannot be faked, but a program can simply wait.
+- **Requests that are not pages** (XHR, `fetch()`, `Accept: application/json`, images served through PHP) under a CAPTCHA rule, override,
+  escalation or ignored-check decision get a short 403 (`CAPT_NEEDED`) until the client holds a valid pass. The shop's own same-origin AJAX carries
+  the pass cookie. A GET callback of a third party on such a path must be in the bypass list or the payment callbacks. POST requests, the bypass
+  list, allowlists, verified bots and payment callbacks behave as before; so does the score CAPTCHA (`captcha.score`), which only applies to page loads.
+- **Accessibility.** The shape puzzle needs sight. It works by touch, mouse or keyboard (arrow keys and Enter), not with a screen reader, and there
+  is no audio alternative. Put a way to reach you in the support message (`strings.sc_help`). `captcha.type = text` has the same limits as classic.
+- **Cookies blocked:** the page says so and stops asking; no loop.
+- **GD missing:** the proof-of-work challenge, as in classic mode; requests that are not pages are not refused.
+- **Rollback to 2026.12.28:** that release does not read a strong-mode pass cookie, so a visitor gets one browser check (or, under a CAPTCHA rule,
+  one classic CAPTCHA) and then a token of the old shape; an open strong-mode page that is answered after the rollback shows "failed" and reloads into
+  the classic page. No error page and no loop. The `captcha.mode` and other new keys stay in `guard/config.local.json`; 2026.12.28 ignores them and
+  its dashboard says that part of the file is ignored until you remove them.
 
 ## Panel filters, tabs and tooltips
 

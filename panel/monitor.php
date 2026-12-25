@@ -62,7 +62,7 @@ function gp_bot_signal(array $row, ?array $acts = null) {
 	$acts = $acts === null ? gp_rule_actions() : $acts;
 	if (gp_would_act($row, $acts)) { return true; }
 	if (in_array((string)($row['act'] ?? ''), array('403', '404_hp', '429', 'mint_limited', 'nonce_bad', 'nonce_replay', 'pow_bad', 'allow_bot', 'allow_preview'), true)) { return true; }
-	if (in_array((string)($row['cap'] ?? ''), array('show', 'esc', 'wrong', 'fail', 'inv', 'exp'), true)) { return true; }
+	if (in_array((string)($row['cap'] ?? ''), array('show', 'esc', 'wrong', 'fail', 'inv', 'auto', 'exp'), true)) { return true; }
 	if ((int)($row['hp'] ?? 0) === 1 || in_array((string)($row['botv'] ?? ''), array('ok', 'bad'), true)) { return true; }
 	foreach ((isset($row['rs']) && is_array($row['rs'])) ? $row['rs'] : array() as $reason) {
 		if (!is_string($reason)) { continue; }
