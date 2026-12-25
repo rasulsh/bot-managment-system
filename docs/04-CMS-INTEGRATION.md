@@ -203,6 +203,12 @@ Notes:
   **Rotate secret**.
 * To undo, remove the lines again (and press Refresh under Modifications).
 
+#### Tell the guard about verified payments (2026.12.33)
+
+One line in your payment gateway's callback, after the server-side verification, marks a **confirmed customer**, the one sign of a
+customer that no request can fake: `if (function_exists('gv_confirm_customer')) { gv_confirm_customer(); }`. It changes no decision.
+Where it goes, and which visitor gets the mark: [16-ORDER-CONFIRMATION.md](16-ORDER-CONFIRMATION.md).
+
 ### Magento
 
 ```php

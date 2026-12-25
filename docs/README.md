@@ -35,6 +35,7 @@ summarises and links to these files.
 | [13-PANEL-WEB-ACCESS.md](13-PANEL-WEB-ACCESS.md) | Making the panel reachable: symlink, permissions, Apache, LiteSpeed, troubleshooting, what was verified | [1.4](../README.md#14-first-login-and-a-tour-of-the-panel), [2.6](../README.md#26-installation-by-environment) |
 | [15-DASHBOARD.md](15-DASHBOARD.md) | The dashboard layout: grid spans per card at desktop, tablet and phone widths, chart and colour rules, the `dash` snapshot block, empty states | [1.5](../README.md#15-reading-the-overview-page) |
 | [14-REASON-CODES.md](14-REASON-CODES.md) | Every log reason code and short field (`act`, `tok`, `ovr`, `botv`, `sh`, ...) with its full name and meaning; generated from the panel's registry | [1.5](../README.md#reading-the-logs) |
+| [16-ORDER-CONFIRMATION.md](16-ORDER-CONFIRMATION.md) | `gv_confirm_customer()`: your shop tells the guard a payment was verified; where the line goes in OpenCart 2.0.3.1, which visitor is marked, what the panel and the classifier do with it | |
 | [CODE-REVIEW.md](CODE-REVIEW.md) | Performance and workflow review notes | |
 | [../ROLLOUT.md](../ROLLOUT.md) | The operational, day-by-day rollout checklist | [1.6](../README.md#16-safe-rollout-plan) |
 

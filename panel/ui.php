@@ -143,6 +143,11 @@ function gp_clf_labels_html($l) {
 		. gp_e(gp_t('mdl_src_refuted')) . ' <strong>' . gp_e(gp_num($l['sources']['refuted_claim'])) . '</strong>, '
 		. gp_e(gp_t('mdl_src_owner')) . ' <strong>' . gp_e(gp_num($l['sources']['owner_rule'] ?? 0)) . '</strong>, ' . gp_e(gp_t('mdl_src_truth')) . ' <strong>' . gp_e(gp_num($l['sources']['ground_truth'])) . '</strong>. '
 		. gp_e(gp_t('mdl_labels_humans')) . ': ' . gp_e(gp_num($l['humans'])) . '. ' . gp_docs_link('08-ANALYZER-PHASES.md', 'classifier-labels-how-each-source-is-set-up', 'mdl_labels_howto') . ' <span class="gp-mono gp-ltr">(docs/08-ANALYZER-PHASES.md, "Classifier labels")</span></p>';
+	// Whether "completed a purchase" comes from the shop's own marks (2026.12.33) or still from the pages a browser requested.
+	$cf = is_array($l['confirm'] ?? null) ? $l['confirm'] : array('connected' => false, 'browser' => 0, 'server' => 0, 'staff' => 0);
+	$cfk = $cf['connected'] ? 'on' : ($cf['server'] + $cf['staff'] > 0 ? 'server' : 'off');
+	$h .= '<p class="gp-help" data-clf-confirm="' . $cfk . '">' . gp_e(sprintf(gp_t('mdl_oc_' . $cfk), gp_num($cfk === 'on' ? $cf['browser'] : $cf['server'] + $cf['staff'])))
+		. ' ' . gp_docs_link('16-ORDER-CONFIRMATION.md', '', 'oc_guide') . '</p>';
 	// Identities next to sessions, per class and per source (2026.11.44): the gates count identities.
 	if (!empty($l['has_ids'])) {
 		$rows = array(
@@ -152,7 +157,7 @@ function gp_clf_labels_html($l) {
 			array(gp_t('mdl_lbl_bot') . ' - ' . gp_t('mdl_src_truth'), $l['sources_ids']['ground_truth'], $l['sources']['ground_truth']),
 			array(gp_t('mdl_lbl_bot'), $l['positive_ids'], $l['positives']),
 			array(gp_t('mdl_lbl_human') . ' - ' . gp_t('mdl_src_handshake'), $l['human_sources_ids']['human'], $l['human_sources']['human']),
-			array(gp_t('mdl_lbl_human') . ' - ' . gp_t('mdl_src_purchased'), $l['human_sources_ids']['purchased'] ?? 0, $l['human_sources']['purchased'] ?? 0, 'purchased'),
+			array(gp_t('mdl_lbl_human') . ' - ' . gp_t($cfk === 'on' ? 'mdl_src_confirmed' : 'mdl_src_purchased'), $l['human_sources_ids']['purchased'] ?? 0, $l['human_sources']['purchased'] ?? 0, 'purchased'),
 			array(gp_t('mdl_lbl_human') . ' - ' . gp_t('mdl_src_truth'), $l['human_sources_ids']['ground_truth'], $l['human_sources']['ground_truth']),
 			array(gp_t('mdl_lbl_human'), $l['human_ids'], $l['humans']),
 		);

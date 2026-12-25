@@ -1,0 +1,29 @@
+{
+  "about": "Which requests belong to a confirmed customer. Read by analyzer/selftest.py (analyzer/confirm.py) and scripts/insights-selftest.php (panel/confirm.php on a real search index): both must answer 'expect' for every row. 'ago' is seconds before now; U1 and U2 are two User-Agents.",
+  "ua": {"U1": "Mozilla/5.0 (Linux; Android 14) Chrome/126.0.0.0 Mobile", "U2": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) Safari/604.1"},
+  "marks": [
+    {"ago": 1000, "who": "browser", "ip": "198.51.100.1", "ua": "U1", "dev": "d-a"},
+    {"ago": 1000, "who": "browser", "ip": "198.51.100.3", "ua": "U1", "dev": ""},
+    {"ago": 1000, "who": "browser", "ip": "198.51.100.4", "ua": "U1", "dev": ""},
+    {"ago": 1000, "who": "browser", "ip": "198.51.100.5", "ua": "U1", "dev": ""},
+    {"ago": 1000, "who": "server"},
+    {"ago": 1000, "who": "staff"}
+  ],
+  "rows": [
+    {"ago": 900, "ip": "198.51.100.1", "ua": "U1", "dev": "d-a", "expect": true, "why": "the marked device"},
+    {"ago": 800, "ip": "198.51.100.9", "ua": "U2", "dev": "d-a", "expect": true, "why": "the marked device on another network"},
+    {"ago": 700, "ip": "198.51.100.1", "ua": "U1", "dev": "d-x", "expect": false, "why": "another device behind the same address"},
+    {"ago": 1500, "ip": "198.51.100.1", "ua": "U1", "dev": "", "expect": true, "why": "same address and User-Agent, no device id"},
+    {"ago": 600, "ip": "198.51.100.1", "ua": "U2", "dev": "", "expect": false, "why": "another User-Agent"},
+    {"ago": 600, "ip": "198.51.100.2", "ua": "U1", "dev": "", "expect": false, "why": "another address"},
+    {"ago": 91000, "ip": "198.51.100.1", "ua": "U1", "dev": "", "expect": false, "why": "more than 24 h before the mark"},
+    {"ago": 1600, "ip": "198.51.100.3", "ua": "U1", "dev": "d-b", "expect": true, "why": "the one device this address and browser used in the hour before a mark without one"},
+    {"ago": 500, "ip": "198.51.100.33", "ua": "U1", "dev": "d-b", "expect": true, "why": "...and that device afterwards, anywhere"},
+    {"ago": 1600, "ip": "198.51.100.4", "ua": "U1", "dev": "d-c1", "expect": false, "why": "two devices before the mark: neither is taken"},
+    {"ago": 1700, "ip": "198.51.100.4", "ua": "U1", "dev": "d-c2", "expect": false, "why": "two devices before the mark: neither is taken"},
+    {"ago": 1100, "ip": "198.51.100.4", "ua": "U1", "dev": "", "expect": true, "why": "...the requests without a device id still are"},
+    {"ago": 5000, "ip": "198.51.100.5", "ua": "U1", "dev": "d-d", "expect": false, "why": "more than an hour before the mark"},
+    {"ago": 400, "ip": "198.51.100.5", "ua": "U1", "dev": "d-e", "expect": false, "why": "a device first seen after the mark"},
+    {"ago": 900, "ip": "198.51.100.6", "ua": "U1", "dev": "", "expect": false, "why": "server and staff marks name no visitor"}
+  ]
+}

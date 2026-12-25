@@ -103,22 +103,25 @@ if (isset($lx) && is_array($lx)) {
 	case 'wrong':
 		$names = array('rules' => gp_rules_state()['rules'], 'lists' => gp_iplists_state()['lists']);
 		$bn = gp_blocker_name($d['by'], $names['rules'], $names['lists']);
-		$sure = !empty($d['confirmed']);
-		$h = ($sure ? 'case_h_wrong' : 'case_h_maybe') . ($d['visitors'] === 1 ? '_one' : ''); ?>
+		$paid = (int)($d['paid'] ?? 0);       // confirmed customers (the shop's mark); a solved CAPTCHA alone stays "likely"
+		$sure = $paid || !empty($d['confirmed']);
+		$h = ($paid ? 'case_h_paid' : ($sure ? 'case_h_wrong' : 'case_h_maybe')) . (($paid ? $paid : $d['visitors']) === 1 ? '_one' : ''); ?>
 		<h2 class="g-h"><?= gp_e(sprintf(gp_t($h), $bn)) ?></h2>
 		<p class="g-mut"><bdi class="g-ltr"><?= gp_e(implode(', ', array_slice($d['ips'], 0, 3))) ?></bdi><?= count($d['ips']) > 3 ? ' …' : '' ?></p>
-		<div class="g-evs" data-case-proof="<?= $sure ? 'confirmed' : 'unconfirmed' ?>">
-			<?php $box($sure ? 'ok' : '', 'user-check', gp_t($sure ? 'case_ev_customer' : 'case_ev_maybe'), array(
-				$sure ? sprintf(gp_t('case_ev_solved'), gp_num((int)$d['confirmed']), gp_num((int)$d['visitors'])) : '',
+		<div class="g-evs" data-case-proof="<?= $paid ? 'paid' : ($sure ? 'confirmed' : 'unconfirmed') ?>">
+			<?php $box($sure ? 'ok' : '', 'user-check', gp_t($paid ? 'case_ev_confirmed' : ($sure ? 'case_ev_customer' : 'case_ev_maybe')), array(
+				$paid ? sprintf(gp_t('case_ev_paid'), gp_num($paid), gp_num((int)$d['visitors'])) : '',
+				!empty($d['confirmed']) ? sprintf(gp_t('case_ev_solved'), gp_num((int)$d['confirmed']), gp_num((int)$d['visitors'])) : '',
 				$d['checkout'] ? sprintf(gp_t('case_ev_checkout'), gp_plural($d['checkout'], 'time')) : '',
 				$d['basket'] ? sprintf(gp_t('case_ev_basket'), gp_plural($d['basket'], 'time')) : '',
 				$d['cookie'] ? gp_t('case_ev_cookie') : '',
 				$d['score'] === null ? gp_t('case_ev_unscored') : sprintf(gp_t((int)$d['score'] === 0 ? 'case_ev_score0' : 'case_ev_score'), (int)$d['score']),
-				gp_t($sure ? 'case_ev_solvable' : 'case_ev_fakeable')));
+				gp_t($paid ? 'case_ev_paid_proof' : ($sure ? 'case_ev_solvable' : 'case_ev_fakeable'))));
 			$box('warn', 'triangle-alert', gp_t('case_ev_stopped'), array(
 				$bn,
-				$d['visitors'] === 1 && $d['total'] === $d['n'] ? sprintf(gp_t($sure ? 'case_ev_total_one' : 'case_ev_total_maybe_one'), gp_plural($d['total'], 'request'))
-					: sprintf(gp_t($sure ? 'case_ev_total' : 'case_ev_total_maybe'), gp_plural($d['total'], 'request'), gp_num($d['n'])),
+				$paid ? sprintf(gp_t('case_ev_total_paid'), gp_plural($d['total'], 'request'), gp_num((int)$d['paid_n']))
+					: ($d['visitors'] === 1 && $d['total'] === $d['n'] ? sprintf(gp_t($sure ? 'case_ev_total_one' : 'case_ev_total_maybe_one'), gp_plural($d['total'], 'request'))
+						: sprintf(gp_t($sure ? 'case_ev_total' : 'case_ev_total_maybe'), gp_plural($d['total'], 'request'), gp_num($d['n']))),
 				is_array($d['item'] ?? null) && (string)($d['item']['note'] ?? '') !== '' ? sprintf(gp_t('case_ev_note'), (string)$d['item']['note']) : '')); ?>
 		</div>
 	</div>

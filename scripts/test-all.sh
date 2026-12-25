@@ -396,6 +396,7 @@ e2e_needs_redis() {   # e2e_needs_redis NAME SCRIPT
 e2e_needs_redis "rules end to end" scripts/rules-e2e.sh
 e2e_needs_redis "pipeline end to end" scripts/e2e-pipeline.sh
 e2e_needs_redis "observe tokens end to end" scripts/observe-e2e.sh
+e2e_needs_redis "order confirmation end to end" scripts/confirm-selftest.sh
 # captcha.mode (2026.12.29): classic answers exactly as 2026.12.28 did, and the strong mode through the real request flow.
 for suite in "classic CAPTCHA golden (2026.12.28):scripts/classic-golden.sh" "strong CAPTCHA request flow:scripts/strong-test.sh"; do
 	if have redis-server && [ "$HAVE_PHP8" = 1 ]; then run_suite "${suite%%:*}" no bash "${suite#*:}"

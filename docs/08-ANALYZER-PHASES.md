@@ -291,8 +291,14 @@ needs a served row that is neither exempt nor a purchase page: it browsed the sh
 page, or fetching it as an XHR first, proves nothing. A gateway return (`payment/*/callback`, or any pattern you add under `payment/`) is itself a payment step and counts
 on its own, as in 2026.12.09. The steps are matched by route (`?route=`, `_route_`, path), so a checkout whose steps live under other routes never makes its success
 page count. **This can still be faked:** a client the shop serves can request `checkout/checkout` and then `checkout/success` (two GETs, no
-order) and is labelled human; the log cannot tell that from an order, only an order confirmation from the shop could. A gateway callback
-counts on its own for the same reason. One visit is enough: the 2-session / 20 s rule does not apply, which is what lets one-page customers
+order) and is labelled human; the log cannot tell that from an order, only an order confirmation from the shop can (below). A gateway callback
+counts on its own for the same reason. **Order confirmation (2026.12.33).** When your shop calls `gv_confirm_customer()` after verifying a payment
+([16-ORDER-CONFIRMATION.md](16-ORDER-CONFIRMATION.md)) and the label window holds at least one mark of a visitor's browser, `purchased` comes
+**only** from those marks: no page request labels anybody, and the Models card shows no per-route rows. A confirmed customer who matches one of
+your blocks is excluded from training, never labelled a bot; a honeypot hit, a refuted crawler claim and your own ground truth still win, and
+`STAFF` identities and scripted clients are never labelled human. A visitor is matched by the mark's device id, or by its address and User-Agent
+on requests without a device id for 24 hours around it. Marks from a server (a gateway's own call) name no visitor; with only those, or none,
+the page rule of this paragraph still applies and the Models page says order confirmation is not connected. One visit is enough: the 2-session / 20 s rule does not apply, which is what lets one-page customers
 stop looking like bots. Cart and checkout-form routes (`checkout/cart*`, `checkout/checkout`, `newcheckout/*` but its success page, the confirm click `newcheckout/payment/confirm`)
 never count, because bots reach them: never list them. A row's route is read from the logged query (`?route=...` on the front controller), from its `_route_` and from the request
 path (percent-decoded, without its slashes): a shop with SEO URLs rewrites `/<path>` to `index.php?_route_=<path>`, so a friendly success page is matched by its path

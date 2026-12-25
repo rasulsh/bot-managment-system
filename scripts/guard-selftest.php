@@ -2463,6 +2463,35 @@ t_ok('integration: the file parses and uses no syntax newer than PHP 5.4 (no ??,
 	&& !preg_match('/\?\?|function\s+\w+\s*\([^)]*\b(int|string|array|bool)\s+\$|\bfn\s*\(|\):\s*\w+\s*\{/', file_get_contents($sint)));
 
 // --------------------------------------------------------------------------
+// scripts/confirm-selftest.sh runs gv_confirm_customer() through real requests; here: whose request it is, and what is written.
+t_section('order confirmation (2026.12.33): gv_confirm_customer()');
+$cu = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0.0.0 Safari/537.36';
+$cf = function (array $o = array()) use ($cu) { return $o + array('ip' => '203.0.113.7', 'ua' => $cu, 'accept' => 'text/html,application/xhtml+xml', 'al' => 'en', 'rid' => 'abc123'); };
+$cs = function (array $o = array()) { return $o + array('rs' => array(), 'bot' => '', 'dev' => ''); };
+t_ok('who: a token holder is the visitor\'s browser, whatever the headers (a POST return included)', gv_confirm_who($cf(array('accept' => '*/*', 'al' => '')), $cs(array('dev' => 'd1'))) === 'browser');
+t_ok('who: without a token, only a request that loads a page as a browser does (Mozilla/, text/html, a language)', gv_confirm_who($cf(), $cs()) === 'browser'
+	&& gv_confirm_who($cf(array('al' => '')), $cs()) === 'server' && gv_confirm_who($cf(array('accept' => '*/*')), $cs()) === 'server'
+	&& gv_confirm_who($cf(array('ua' => 'PayPal IPN')), $cs()) === 'server' && gv_confirm_who($cf(array('ua' => '')), $cs()) === 'server');
+t_ok('who: a crawler is nobody\'s customer, also on an exempt request where the guard did not look for one', gv_confirm_who($cf(), $cs(array('bot' => 'googlebot', 'dev' => 'd1'))) === 'server'
+	&& gv_confirm_who($cf(array('ua' => 'Mozilla/5.0 (compatible; Googlebot/2.1)')), $cs(), array('googlebot')) === 'server');
+t_ok('who: a signed-in operator is staff, not a customer', gv_confirm_who($cf(), $cs(array('rs' => array('STAFF'), 'dev' => 'd1'))) === 'staff');
+$row = gv_confirm_row($cf(), $cs(array('dev' => 'd1')));
+t_ok('row: a browser mark names the visitor and the request; o=1 so no reader takes it for a decision, and no rid', array_keys($row) === array('o', 'paid', 'ts', 'of', 'who', 'ip', 'dev', 'ua', 'uah')
+	&& $row['o'] === 1 && $row['of'] === 'abc123' && $row['ip'] === '203.0.113.7' && $row['dev'] === 'd1' && $row['uah'] === substr(md5($cu), 0, 12));
+t_ok('row: a server or staff mark holds no address, User-Agent or device id', array_keys(gv_confirm_row($cf(array('al' => '')), $cs())) === array('o', 'paid', 'ts', 'of', 'who')
+	&& array_keys(gv_confirm_row($cf(), $cs(array('rs' => array('STAFF'), 'dev' => 'd1')))) === array('o', 'paid', 'ts', 'of', 'who'));
+$cd = sys_get_temp_dir() . '/gv-confirm-' . getmypid();
+@mkdir($cd);
+ob_start(); gv_confirm_customer(); $co = ob_get_clean();
+t_ok('without a guarded request the call does nothing and prints nothing', $co === '' && glob($cd . '/*') === array() && gv_confirm_context() === null);
+gv_confirm_context(array('f' => $cf(), 'st' => $cs(array('dev' => 'd1')), 'log' => $cd));
+ob_start(); gv_confirm_customer(); gv_confirm_customer(); $co = ob_get_clean();
+$lines = (array)@file($cd . '/guard-' . date('Ymd') . '.jsonl', FILE_IGNORE_NEW_LINES);
+t_ok('one line per request, however often it is called, and nothing printed', $co === '' && count($lines) === 1 && (json_decode($lines[0], true)['who'] ?? '') === 'browser');
+array_map('unlink', (array)glob($cd . '/*'));
+@rmdir($cd);
+
+// --------------------------------------------------------------------------
 echo "\n";
 echo "PASS " . $GV_PASS . "  FAIL " . $GV_FAIL . "  SKIP " . $GV_SKIP . "\n";
 exit($GV_FAIL === 0 ? 0 : 1);

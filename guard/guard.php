@@ -14,6 +14,7 @@ require_once __DIR__ . '/geo.php';
 require_once __DIR__ . '/iplist.php';
 require_once __DIR__ . '/captcha.php';
 require_once __DIR__ . '/rules.php';
+require_once __DIR__ . '/confirm.php';
 
 // --------------------------------------------------------------------------
 // Configuration
@@ -1595,6 +1596,7 @@ function gv_exempt_log_state(array $st, array $f, array $cfg, $staff) {
 
 // Emit the single log line for this request.
 function gv_emit(array $f, array $st, $act, $sh, $t0, $log_dir) {
+	gv_confirm_context(array('f' => $f, 'st' => $st, 'log' => $log_dir));     // for gv_confirm_customer(); read by nothing else
 	gv_log(gv_log_row($f, $st, $act, $sh, $t0), $log_dir);
 }
 

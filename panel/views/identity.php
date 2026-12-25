@@ -55,7 +55,7 @@ $label = gp_gt_get($identity);
 <?php endif; ?>
 
 <?php // The evidence first: what speaks for what, and what stopped this visitor, over the requests listed below.
-$signs = gp_visitor_signs($rows);
+$signs = array_merge(gp_confirm_signs($rows, gp_lx_state()), gp_visitor_signs($rows));
 $stoppers = gp_stoppers($rows, $role ?? '');
 if ($rows): ?>
 <section class="g-card g-pad g-vwhy" data-id="why">

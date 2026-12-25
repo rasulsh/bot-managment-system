@@ -26,7 +26,7 @@ $act_back = $back . '#msg-log-' . (int)($row['_id'] ?? ($ix !== '' ? $ix : ($row
 // Both identities of the request can be acted on: its address and, when there is one, its device id.
 $whos = array_filter(array('ovr_q_ip' => $ip, 'ovr_q_dev' => $dev), 'strlen');
 
-$signs = gp_row_signs($row);              // what speaks for what
+$signs = array_merge(gp_confirm_signs(array($row), $lx ?? null), gp_row_signs($row));   // what speaks for what
 
 $facts = array(
 	array(gp_t('logs_time'), date('Y-m-d H:i:s', $ts) . ' ' . gp_tz_label()),

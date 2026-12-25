@@ -38,7 +38,10 @@ except ImportError:            # Python 2
 MIN_HUMAN_DWELL_S = 20.0    # median session dwell that reads as a real visit
 MIN_HUMAN_SESSIONS = 2      # one session is not a browsing history
 
-# A placed order (2026.12.09; the success pages since 2026.12.12). The routes whose page the customer's OWN browser reaches once the
+# A placed order. SINCE 2026.12.33, WHILE THE SHOP SENDS MARKS OF VERIFIED PAYMENTS (gv_confirm_customer(), analyzer/confirm.py), the
+# label comes only from those marks and nothing below is used: a page request can be faked, the shop's own PHP cannot. Without marks:
+#
+# (2026.12.09; the success pages since 2026.12.12). The routes whose page the customer's OWN browser reaches once the
 # order is placed: the order success page, which every order reaches whatever it was paid with (OpenCart 2.0.3.1 sends every built-in
 # payment method there: bank transfer, cheque, cash on delivery and free checkout through their confirm step, the gateways through
 # their return URL; newcheckout/success is the same page of the one-page checkout module), and the page a payment gateway returns the
@@ -399,8 +402,9 @@ def bot_label_source(session, labels, rows, ground_truth=None, session_count=1,
     purchase_routes: the purchase routes for rows that still carry their query (default DEFAULT_PURCHASE_ROUTES; the nightly job
                      marks its rows with the configured ones, mark_purchase)
     preview_bots: the link-preview names whose refuted claims are no label (default: the configured ones, configure_preview_bots)
-    owner: ownerlabels.Facts.about() of the identity's rows: {'owner_bot', 'no_human', 'flooder'}; None = no owner blocks are
-           considered
+    owner: ownerlabels.Facts.about() of the identity's rows: {'owner_bot', 'no_human', 'flooder', 'connected', 'confirmed'};
+           None = no owner blocks are considered and no order confirmation. While the shop sends marks ('connected',
+           analyzer/confirm.py), 'purchased' comes only from them, never from the checkout and success page requests.
     """
     session = session or {}
     labels = labels or {}
@@ -427,8 +431,12 @@ def bot_label_source(session, labels, rows, ground_truth=None, session_count=1,
     # a customer. Never a feed or a monitored rule. A placed order from the same identity contradicts the block: the evidence
     # conflicts, so it gets neither label (a basket flood leaves no conflict).
     owner = owner or {}
+    connected = bool(owner.get('connected'))
     if owner.get('owner_bot'):
-        if not owner.get('flooder') and purchased(session, rows, purchase_routes):
+        # A confirmed customer who matches a block is evidence that the block is wrong: never a bot label.
+        if owner.get('confirmed'):
+            return None, None
+        if not connected and not owner.get('flooder') and purchased(session, rows, purchase_routes):
             return None, None
         return 1, SOURCE_OWNER
 
@@ -450,12 +458,17 @@ def bot_label_source(session, labels, rows, ground_truth=None, session_count=1,
             and not owner.get('no_human')):      # a solved JS check proves a browser, not a person: not for a blocked or suspicious one
         return 0, SOURCE_HUMAN
 
-    # Negative: a placed order. The customer's browser went through checkout and reached the order success page, or a payment
-    # gateway and came back: one visit is enough, so the session-count and dwell rules do not apply. The bot sources above come
-    # first, so a device with a honeypot hit or a refuted crawler claim stays a bot whatever it bought; STAFF rows (an operator's
-    # order) never count.
-    if script_ratio == 0.0 and not owner.get('no_human') and purchased(session, rows, purchase_routes):
-        return 0, SOURCE_PURCHASED
+    # Negative: a placed order. With order confirmation connected, only the shop's own mark of a verified payment counts. Without it:
+    # the customer's browser went through checkout and reached the order success page, or a payment gateway and came back. One visit
+    # is enough either way, so the session-count and dwell rules do not apply. The bot sources above come first, so a device with a
+    # honeypot hit or a refuted crawler claim stays a bot whatever it bought; STAFF rows (an operator's order) never count.
+    if script_ratio == 0.0 and not owner.get('no_human'):
+        if connected:
+            bought = bool(owner.get('confirmed')) and not any(_is_staff(r) for r in rows)
+        else:
+            bought = purchased(session, rows, purchase_routes)
+        if bought:
+            return 0, SOURCE_PURCHASED
 
     # Everything else, including challenge_unsolved on its own.
     return None, None
