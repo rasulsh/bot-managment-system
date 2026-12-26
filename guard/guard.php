@@ -134,7 +134,7 @@ function gv_cfg_defaults(array $cfg) {
 	$cfg['signals'] = array_merge($signals, $cfg['signals']);
 	$limits = array('window' => 300, 'device' => 150, 'ip_ua' => 400, 'ip' => 1200, 'bot' => 600,
 		'mint' => 300, 'device_hour' => 400, 'device_day' => 1500, 'preview' => 20,
-		'bot_unverified' => 300);
+		'bot_unverified' => 300, 'v6_mint_prefix' => 64);
 	if (!isset($cfg['limits']) || !is_array($cfg['limits'])) { $cfg['limits'] = array(); }
 	$cfg['limits'] = array_merge($limits, $cfg['limits']);
 	// Challenge hardening. pow_bits is the proof-of-work difficulty (0 disables it);
@@ -194,6 +194,7 @@ function gv_cfg_defaults(array $cfg) {
 		$cur = isset($cfg['limits'][$k]) ? $cfg['limits'][$k] : $v;
 		$cfg['limits'][$k] = ((is_int($cur) || (is_string($cur) && ctype_digit($cur))) && (int)$cur >= 1) ? (int)$cur : $v;
 	}
+	if (!in_array($cfg['limits']['v6_mint_prefix'], array(48, 56, 64), true)) { $cfg['limits']['v6_mint_prefix'] = 64; }
 	foreach (array('token_ttl' => 604800, 'nonce_ttl' => 120, 'honeypot_ip_ttl' => 3600) as $k => $v) {
 		$cur = isset($cfg[$k]) ? $cfg[$k] : $v;
 		$cfg[$k] = ((is_int($cur) || (is_string($cur) && ctype_digit($cur))) && (int)$cur >= 1) ? (int)$cur : $v;
@@ -432,7 +433,8 @@ function gv_panel_data_cleanup($dir, $old, $ver, $migrated_by) {
 // the whitelist. There is no UI for them and no overlay path to them.
 // --------------------------------------------------------------------------
 
-// Overlay whitelist: dotted key => (type, min, max). Anything not listed here
+// Overlay whitelist: dotted key => (type, min, max). An int may have a step after the max:
+// (int, 48, 64, 8) takes 48, 56 and 64 only. Anything not listed here
 // is discarded on read and refused on write. A list type has (type, the most
 // entries); a map of lists (params, suffixes) has (type, the most names, the
 // most values of one name). The panel's "Too many entries (max N)." reads N
@@ -455,6 +457,7 @@ function gv_overlay_whitelist() {
 		'limits.ip'          => array('int', 1, 100000),
 		'limits.bot'         => array('int', 1, 100000),
 		'limits.mint'        => array('int', 1, 100000),
+		'limits.v6_mint_prefix' => array('int', 48, 64, 8),
 		'limits.device_hour' => array('int', 1, 1000000),
 		'limits.device_day'  => array('int', 1, 1000000),
 		'limits.preview'     => array('int', 1, 100000),
@@ -662,6 +665,7 @@ function gv_overlay_validate($key, $value) {
 	if ($type === 'int') {
 		if (is_bool($value) || !is_int($value)) { return array(false, 'not_int'); }
 		if ($value < $spec[1] || $value > $spec[2]) { return array(false, 'out_of_range'); }
+		if (isset($spec[3]) && ($value - $spec[1]) % $spec[3] !== 0) { return array(false, 'not_allowed'); }
 		return array(true, $value);
 	}
 	if ($type === 'float') {
@@ -861,6 +865,68 @@ function gv_overlay_validate($key, $value) {
 	return array(false, 'unknown_type');
 }
 
+// Whether a CAPTCHA is configured at all: an enabled enforced rule with the action captcha, an escalation score above 0,
+// or CAPTCHA instead of the device 429. Pure; not used on the request path (the panel and gv_config_risks).
+function gv_captcha_configured(array $cfg, array $rules) {
+	$c = isset($cfg['captcha']) && is_array($cfg['captcha']) ? $cfg['captcha'] : array();
+	if (!empty($c['escalate_score']) || !empty($c['device_budget'])) { return true; }
+	$now = time();
+	foreach ($rules as $r) { if (gv_rule_live($r, $now) && $r['action'] === 'captcha' && $r['mode'] === 'enforce') { return true; } }
+	return false;
+}
+
+// Settings that are valid but dangerous, for the panel (Dashboard, Settings) and scripts/config-audit.php; never called on the
+// request path, and nothing is refused because of it. Pure. $rules: the access rules (a captcha rule makes captcha.level matter).
+// Returns a list of array(code, level critical|warning|info, detail); the detail never holds a secret. A key that is not in $cfg raises
+// nothing, so a part of a config can be asked on its own (Settings asks one field at a time).
+function gv_config_risks(array $cfg, array $rules = array()) {
+	$out = array();
+	$add = function ($code, $level, array $what) use (&$out) {
+		$out[] = array($code, $level, implode(', ', array_slice($what, 0, 5)) . (count($what) > 5 ? ' (+' . (count($what) - 5) . ')' : ''));
+	};
+	// A wide proxy range lets everybody inside it name its own client address (X-Forwarded-For). Only IPv4 entries count (gv_cidr_match).
+	$wide = array();
+	foreach (array('cdn_ranges', 'cdn_ranges_feed') as $k) {
+		foreach ((array)($cfg[$k] ?? array()) as $cidr) {
+			if (is_string($cidr) && preg_match('~^[\d.]+/(\d{1,2})\z~', $cidr, $m) && (int)$m[1] < 16) { $wide[] = $cidr; }
+		}
+	}
+	if ($wide) { $add('cdn_wide', 'warning', $wide); }
+	// Exemptions are prefixes: feed/ hands out the whole catalogue, and "p" covers product/ as well as payment/.
+	$catalog = array(); $short = array();
+	foreach ((array)($cfg['exempt_params'] ?? array()) as $name => $values) {
+		foreach ((array)$values as $v) {
+			if (!is_scalar($v) || (string)$v === '') { continue; }      // an empty value exempts nothing (gv_is_exempt)
+			$v = (string)$v;
+			if (strlen($v) < 4) { $short[] = $name . ': ' . $v; }
+			if ($name !== 'route') { continue; }
+			foreach (array('feed/', 'product/', 'category/', 'common/home', 'information/') as $page) {
+				if (strncmp($v, $page, min(strlen($v), strlen($page))) === 0) { $catalog[] = 'route: ' . $v; break; }
+			}
+		}
+	}
+	foreach ((array)($cfg['exempt_paths'] ?? array()) as $p) {
+		if (is_scalar($p) && (string)$p !== '' && strlen((string)$p) < 5) { $short[] = (string)$p; }
+	}
+	if ($catalog) { $add('exempt_catalog', 'critical', $catalog); }
+	if ($short) { $add('exempt_short', 'warning', $short); }
+	$ch = (array)($cfg['challenge'] ?? array());
+	$en = (array)($cfg['enforce'] ?? array());
+	$ca = (array)($cfg['captcha'] ?? array());
+	if (!empty($ch['trust_headers'])) { $add('trust_headers_on', 'critical', array('challenge.trust_headers')); }
+	if ((int)($cfg['holdout_pct'] ?? 0) > 0) { $add('holdout_on', 'warning', array('holdout_pct ' . (int)$cfg['holdout_pct'])); }
+	if (is_string($cfg['secret'] ?? null) && $cfg['secret'] !== '' && $cfg['secret'] !== 'CHANGE_ME'
+		&& empty($en['block']) && empty($en['challenge']) && empty($en['ratelimit'])) {
+		$add('enforce_all_off', 'warning', array('enforce.block', 'enforce.challenge', 'enforce.ratelimit'));
+	}
+	// Besides what gv_captcha_configured() knows, the score CAPTCHA and the ignored check also serve one when enforced.
+	$served = gv_captcha_configured($cfg, $rules) || (gv_score_captcha_on($cfg) && ($ca['score_mode'] ?? '') === 'enforce')
+		|| (gv_ignored_on($cfg) && !empty($en['challenge']));
+	if ($served && ($ca['mode'] ?? '') === 'classic' && (int)($ca['level'] ?? 4) < 4) { $add('captcha_weak', 'warning', array('captcha.level ' . (int)$ca['level'])); }
+	if (!empty($en['challenge']) && empty($ch['gate_post'])) { $add('gate_post_off', 'info', array('challenge.gate_post')); }
+	return $out;
+}
+
 // True when an array has any non-sequential key, i.e. it is a map not a list.
 function gv_is_assoc(array $value) {
 	$i = 0;
@@ -1029,6 +1095,17 @@ function gv_ip_net($ip) {
 	if ($bin === false || strlen($bin) !== 16) { return $ip; }
 	$net = @inet_ntop(substr($bin, 0, 8) . "\0\0\0\0\0\0\0\0");
 	return is_string($net) ? $net . '/64' : $ip;
+}
+
+// The network the token mint counter (mint:) and the per-IP CAPTCHA budget (cpi:) are keyed by, and nothing else: f['ipn'], or
+// for an IPv6 client its wider /56 or /48 when limits.v6_mint_prefix says so (a subscriber with a routed /48 has 65,536 /64s).
+function gv_mint_net(array $f, array $cfg) {
+	$bits = $cfg['limits']['v6_mint_prefix'];
+	if ($bits === 64 || strpos($f['ip'], ':') === false) { return $f['ipn']; }
+	$bin = @inet_pton($f['ip']);
+	if ($bin === false || strlen($bin) !== 16) { return $f['ipn']; }
+	$net = @inet_ntop(str_pad(substr($bin, 0, intdiv($bits, 8)), 16, "\0"));
+	return is_string($net) ? $net . '/' . $bits : $f['ipn'];
 }
 
 // Count request headers: getallheaders() when the SAPI provides it, else the
@@ -2160,7 +2237,7 @@ function gv_run($t0) {
 		$mint_at = -1;                                // only a request that could become a token counts
 		if ($parsed && $pow_ok) {
 			$mint_at = count($items);
-			$items[] = array(gv_key('mint:' . $f['ipn']), $window);
+			$items[] = array(gv_key('mint:' . gv_mint_net($f, $cfg)), $window);
 		}
 		$counts = gv_bump_many($conn, $items, $extra, $reads);
 		$st['ciu'] = $counts[0];
@@ -2175,7 +2252,7 @@ function gv_run($t0) {
 		$mint_refused = ($mint_n > (int)$cfg['limits']['mint']) && !$allowed_ip
 			&& !empty($cfg['enforce']['ratelimit']);
 		if ($mint_at >= 0 && ($replay || $mint_refused) && gv_redis_alive($conn)) {
-			gv_redis_cmd($conn, array('DECR', gv_key('mint:' . $f['ipn'])));
+			gv_redis_cmd($conn, array('DECR', gv_key('mint:' . gv_mint_net($f, $cfg))));
 		}
 		// With the ignored-check counter on, the connection stays open until it is known whether a token is issued (it is reset
 		// there, one command on that path only); every other exit leaves it to PHP to close.
@@ -2438,7 +2515,7 @@ function gv_run($t0) {
 		$other = ($strong && $gate && ($f['method'] === 'GET' || $f['method'] === 'HEAD') && !gv_is_nav($f));
 		$esc_read = ((int)$cfg['captcha']['escalate_score'] > 0 && !empty($cfg['enforce']['challenge']) && $gate && $tl !== 'c' && (gv_is_nav($f) || $other));
 		$cap_cand = ($f['capck'] !== '' || ($rule !== null && $rule['action'] === 'captcha') || !empty($cfg['captcha']['device_budget']) || $esc_read);
-		if ($cap_cand) { $reads['capb'] = array('GET', gv_key('cpi:' . $f['ipn'])); }
+		if ($cap_cand) { $reads['capb'] = array('GET', gv_key('cpi:' . gv_mint_net($f, $cfg))); }
 		if ($esc_read) { $reads['cesc'] = array('GET', gv_cesc_key($f)); }
 		// The ignored-check counter (challenge.ignored_max > 0): a token-less page navigation the check applies to reads how many
 		// came before it (here) and adds itself (in the counters below). Over the maximum, the page is a CAPTCHA, so the CAPTCHA
@@ -2446,7 +2523,7 @@ function gv_run($t0) {
 		$ign_cand = (gv_ignored_on($cfg) && $gate && $tok !== 'v' && gv_gate_enforced($f, !empty($cfg['challenge']['gate_post'])) && gv_is_nav($f));
 		if ($ign_cand) {
 			$reads['chi'] = array('GET', gv_ignored_key($f));
-			if (!$cap_cand) { $cap_cand = true; $reads['capb'] = array('GET', gv_key('cpi:' . $f['ipn'])); }
+			if (!$cap_cand) { $cap_cand = true; $reads['capb'] = array('GET', gv_key('cpi:' . gv_mint_net($f, $cfg))); }
 		}
 		if ($other && $tok !== 'v' && gv_ignored_on($cfg)) { $reads['chi'] = array('GET', gv_ignored_key($f)); }
 		// The score CAPTCHA (captcha.score > 0): a gated page navigation without a CAPTCHA-level token may need the CAPTCHA once its
@@ -2455,7 +2532,7 @@ function gv_run($t0) {
 		$scs_cand = (gv_score_captcha_on($cfg) && $gate && $tl !== 'c' && gv_is_nav($f));
 		if ($scs_cand && !$cap_cand && $cfg['captcha']['score_mode'] === 'enforce') {
 			$cap_cand = true;
-			$reads['capb'] = array('GET', gv_key('cpi:' . $f['ipn']));
+			$reads['capb'] = array('GET', gv_key('cpi:' . gv_mint_net($f, $cfg)));
 		}
 	}
 	$val = array();                               // label => reply; empty = no signal
@@ -2721,7 +2798,7 @@ function gv_run($t0) {
 			$st['rs'][] = ($st['ovr'] === 'captcha' ? 'OVR_CAPTCHA' : 'OVR_CHALLENGE');
 			if ($ra[0] === '' || ($ra[1] === 'challenge' && $oa[1] === 'captcha')) { $ra = $oa; }
 			if ($ra[1] === 'captcha' && !$cap_cand && gv_redis_alive($conn)) {
-				$capb_x = gv_redis_cmd($conn, array('GET', gv_key('cpi:' . $f['ipn'])));
+				$capb_x = gv_redis_cmd($conn, array('GET', gv_key('cpi:' . gv_mint_net($f, $cfg))));
 			}
 		}
 	}
@@ -2774,7 +2851,7 @@ function gv_run($t0) {
 			$cb = $rv('capb');
 			if ($cb === false) { $cb = $capb_x; }
 			if (is_numeric($cb) && (int)$cb >= (int)$cfg['captcha']['ip_budget']) { $cap_over = true; }
-			else { $items[] = array(gv_key('cpi:' . $f['ipn']), (int)$cfg['captcha']['ip_window']); }
+			else { $items[] = array(gv_key('cpi:' . gv_mint_net($f, $cfg)), (int)$cfg['captcha']['ip_window']); }
 		}
 		// A page view (or another request) on a pass is counted against it; static files that reach PHP are not.
 		if ($pass !== null && $gate && ($f['method'] === 'GET' || $f['method'] === 'HEAD') && !gv_is_static_path($f['path'])) {

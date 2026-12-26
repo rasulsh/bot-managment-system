@@ -382,6 +382,15 @@ function gp_redis_noeviction() {
 	return null;
 }
 
+// Redis memory in use as a whole percent of maxmemory (rounded down); null when maxmemory is 0 (no limit) or unknown (INFO not allowed).
+function gp_redis_memory_pct() {
+	$conn = gp_redis();
+	if (!$conn) { return null; }
+	$r = gv_redis_cmd($conn, array('INFO', 'memory'));
+	if (!is_string($r) || !preg_match('/^used_memory:(\d+)/m', $r, $u) || !preg_match('/^maxmemory:(\d+)/m', $r, $m) || (int)$m[1] <= 0) { return null; }
+	return (int)floor((int)$u[1] * 100 / (int)$m[1]);
+}
+
 // Rows of the last $window seconds that were written in degraded mode (rd=1): array(rows, degraded).
 function gp_degraded_recent($window = 900, $now = null) {
 	$now = $now === null ? time() : (int)$now;
@@ -528,7 +537,8 @@ function gp_health_inputs($now = null) {
 		'rules_state' => $rs['state'], 'rules_enabled' => count(array_filter($rs['rules'], function ($r) { return !empty($r['enabled']); })), 'rules_cache_stale' => gp_rules_cache_stale(),
 		'overlay_ignored' => gp_overlay_ignored(),
 		'secret_default' => (!isset($cfg['secret']) || $cfg['secret'] === 'CHANGE_ME'), 'salt_default' => (!isset($cfg['holdout_salt']) || $cfg['holdout_salt'] === 'CHANGE_ME_TOO'),
-		'noeviction' => gp_redis_noeviction(), 'cron' => gp_cron_check($now), 'tz_offset' => (int)date('Z', $now),
+		// Memory first: a server that refuses CONFIG (NOPERM) ends the connection.
+		'redis_memory_pct' => gp_redis_memory_pct(), 'noeviction' => gp_redis_noeviction(), 'config_risks' => gv_config_risks($cfg, $rs['rules']), 'cron' => gp_cron_check($now), 'tz_offset' => (int)date('Z', $now),
 		'geo_used' => ($geo_st = gp_geo_status($now)) && ($geo_st['country'] !== null || $geo_st['asn'] !== null),
 		'iplist_warn' => gp_iplists_health($now),
 		'update_warn' => function_exists('gp_upd_health') ? gp_upd_health($now) : array(),
@@ -573,11 +583,15 @@ function gp_captcha_scale() {
 // Whether a CAPTCHA is configured at all: an enabled enforced rule with the action captcha, an escalation score above 0,
 // or CAPTCHA instead of the device 429.
 function gp_captcha_needed(array $cfg, array $rules) {
-	$c = isset($cfg['captcha']) && is_array($cfg['captcha']) ? $cfg['captcha'] : array();
-	if (!empty($c['escalate_score']) || !empty($c['device_budget'])) { return true; }
-	$now = time();
-	foreach ($rules as $r) { if (gv_rule_live($r, $now) && $r['action'] === 'captcha' && $r['mode'] === 'enforce') { return true; } }
-	return false;
+	return gv_captcha_configured($cfg, $rules);
+}
+
+// Where on the Settings page the value behind a gv_config_risks() code is edited (trust_headers: the list of file-only settings).
+function gp_config_risk_anchor($code, $detail) {
+	if ($code === 'exempt_short' && strncmp($detail, '/', 1) === 0) { return 'f-exempt_paths'; }       // only paths are short
+	$map = array('cdn_wide' => 'f-cdn_ranges', 'exempt_catalog' => 'f-exempt_params', 'exempt_short' => 'f-exempt_params', 'holdout_on' => 'f-holdout_pct',
+		'enforce_all_off' => 'f-enforce-block', 'captcha_weak' => 'f-captcha-level', 'gate_post_off' => 'f-challenge-gate_post');
+	return $map[$code] ?? 'set-file-only';
 }
 
 // The critical-alert list from gathered inputs. PURE: every decision is here, so every case is testable.
@@ -660,6 +674,13 @@ function gp_health_alerts(array $in) {
 	if (!empty($in['secret_default'])) { $add('secret_default', 'warning', 'al_secret_default', '', 'config_file'); }
 	elseif (!empty($in['salt_default'])) { $add('salt_default', 'warning', 'al_salt_default', '', 'config_file'); }
 	if (array_key_exists('noeviction', $in) && $in['noeviction'] === false) { $add('evictable', 'warning', 'al_evictable', '', 'dashboard&view=details#dash-sys-redis'); }
+	// With noeviction a full Redis refuses the counter writes, and every rate limit then silently reads 0.
+	$mem = $in['redis_memory_pct'] ?? null;
+	if ($mem !== null && $mem >= 70) { $add('redis_memory', $mem >= 90 ? 'critical' : 'warning', 'al_redis_memory', $mem . ' %', 'dashboard&view=details#dash-sys-redis'); }
+	// Dangerous settings (gv_config_risks). The alerts have no level under warning, so an info risk shows as one.
+	foreach ((array)($in['config_risks'] ?? array()) as $r) {
+		$add('cfg_' . $r[0], $r[1] === 'critical' ? 'critical' : 'warning', 'al_cfg_' . $r[0], $r[2], 'settings#' . gp_config_risk_anchor($r[0], $r[2]));
+	}
 	$c = isset($in['cron']) ? $in['cron'] : array('mode' => 'none');
 	if ($c['mode'] === 'none') { $add('cron_unknown', 'warning', 'al_cron_unknown', '', 'jobs'); }
 	elseif (is_array($c['report'])) {

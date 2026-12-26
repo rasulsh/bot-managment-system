@@ -82,6 +82,10 @@ return array(
 		                                      // Generous on purpose: a carrier address is shared
 		                                      // by many new visitors, and anyone on it could
 		                                      // otherwise use the budget up and lock them out
+		'v6_mint_prefix' => 64,               // 64, 56 or 48: the IPv6 network that shares one 'mint'
+		                                      // and one CAPTCHA-page budget. A wider one stops a client
+		                                      // with a routed /48 from having 65,536 of them, but lets
+		                                      // one hostile subscriber use up its neighbours' budget
 		'device_hour' => 400,                 // requests per device token per hour and per
 		'device_day'  => 1500,                // day (fixed windows). These catch the scraper
 		                                      // that paces itself under 'device' and keeps
@@ -96,7 +100,8 @@ return array(
 	'challenge'        => array(
 		'pow_bits' => 16,                     // proof-of-work difficulty, 0-24; 0 disables
 		                                      // (~65k SHA-256 attempts at 16, well under a
-		                                      // second in a current browser)
+		                                      // second in a current browser). The panel and rules stop
+		                                      // at 22 on purpose: above it an old phone takes too long
 		'bind_ip'  => true,                   // tie a nonce to the IP it was issued to; set
 		                                      // false on networks that rotate IPs mid-page-load
 		'gate_post' => false,                 // false: a token-less POST is served and logged as a

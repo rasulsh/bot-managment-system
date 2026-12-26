@@ -988,6 +988,7 @@ Key settings (defaults from `gv_cfg_defaults()`; full table with ranges in [docs
 | `limits.window` | `300` s | Fixed window of the short counters. |
 | `limits.device` / `ip_ua` / `ip` / `bot` | `150` / `400` / `1200` / `600` | Per window. |
 | `limits.device_hour` / `device_day` | `400` / `1500` | Per device token. |
+| `limits.v6_mint_prefix` | `64` | IPv6 network (64, 56 or 48) that shares one `mint` and one CAPTCHA page budget. |
 | `limits.mint` / `preview` / `bot_unverified` | `300` / `20` / `300` | Tokens per address, preview fetcher budget, unverified crawler budget. |
 | `challenge.pow_bits` | `16` | Proof-of-work bits (the guard clamps to 0–24; the overlay and rule field accept up to 22; rule field is 0 or 12–22). |
 | `challenge.bind_ip` / `gate_post` / `trust_headers` / `test_key` | `true` / `false` / `false` / `''` | See [§2.12](#212-security-model). |
