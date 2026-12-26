@@ -4,6 +4,24 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.34
+
+**Bot Guard now tells you about settings that are valid but dangerous.** Nothing is refused or changed because of it, and no request is
+treated differently: with the settings you have today every decision, status and log row stays the same.
+
+- **Configuration risks:** a CDN / proxy range wider than /16, a bypass entry that opens catalogue pages (`route: feed/`, `product/`, or a
+  prefix of one such as `p`), a bypass entry too short to be meant, `challenge.trust_headers`, a control group that is on, all three
+  protection switches off, a classic CAPTCHA below level 4 while one can be served, and (for information) `challenge.gate_post` off while the
+  challenge is on. **You may see new alerts on the dashboard**; each links to its setting. Settings and the bypass list also show the
+  warning next to the field; the save still succeeds.
+- **`php scripts/config-audit.php`** prints the same list over SSH: one line per risk, exit code 2 for a critical one, 1 for warnings, 0 for
+  none. Read-only, and it never prints a secret. Run it after every config change and every update.
+- **Redis memory:** an alert from 70 % of `maxmemory` (critical from 90 %). With the required `noeviction` policy a full Redis refuses
+  counter writes, and every rate limit then silently reads 0.
+- **`limits.v6_mint_prefix`** (new, default 64 = as before): 56 or 48 makes a whole IPv6 /56 or /48 share one token budget and one CAPTCHA
+  page budget. Everything else stays per /64. The trade-off is in [docs/06](docs/06-KNOWN-LIMITS.md).
+- **Docs:** never exempt `feed/`; the panel's limit of 22 for `pow_bits` is deliberate (a file value of 23 or 24 still works).
+
 ## 2026.12.33
 
 **Your shop can tell Bot Guard that a payment was verified.** A bot can send any request, the order success page included; it cannot make

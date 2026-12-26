@@ -20,6 +20,11 @@ collected here so that nobody has to find it out in production.
 - `limits.mint` caps tokens per address (per /64 for IPv6). On a carrier address
   shared by many people it is deliberately generous (300 per window): a low value
   lets one client use the budget up and lock new visitors out for the window.
+- **IPv6 and `limits.v6_mint_prefix`.** A client with a routed /48 has 65,536 different /64s, each with its own token
+  budget (`limits.mint`) and CAPTCHA page budget (`captcha.ip_budget`). `limits.v6_mint_prefix` 56 or 48 (default 64)
+  counts these two budgets, and nothing else, on the wider network. The trade-off: one hostile subscriber can then use
+  up the budget of its neighbours in the same /56 or /48, who get no new token until the window ends. Some providers
+  hand each customer only a /64, so set it only when you see tokens being collected from many /64s of one network.
 
 ## Redis
 
@@ -60,6 +65,9 @@ connection, and then skips Redis for `breaker_ttl` (5 s).
 - `exempt_paths` is a prefix match on the raw path: `/admin` also covers
   `/administrator`. End entries with `/` when you mean a directory.
 - An exempt request skips everything, including an operator deny.
+- `exempt_params` values are prefixes too. **Never exempt `route: feed/`** (or a shorter prefix such as `fe`): OpenCart's
+  sitemap and product feeds live there and expose the whole catalogue to anyone, without a token or a limit. Exempt the
+  one full route a partner needs. `php scripts/config-audit.php` and the dashboard report such a value as critical.
 - Server-to-server GETs (feeds, price APIs, gateway callbacks made by GET, cron
   URLs, uptime monitors, including HEAD checks) have no cookie and must be exempt
   before `enforce.challenge` is switched on.
@@ -276,7 +284,8 @@ to get and worth little; it does not make bots impossible. A person or a paid so
 - "Late" is judged against the interval you set in Settings > Analyzer, not against the real crontab. If you change the crontab,
   change the interval too.
 - The dashboard alerts read live files and one cheap Redis command each; a slow disk or Redis makes the dashboard slower, never
-  wrong. `CONFIG GET` can be forbidden on a hosted Redis: "noeviction not set" is then unknown, and no alert is raised.
+  wrong. `CONFIG GET` can be forbidden on a hosted Redis: "noeviction not set" is then unknown, and no alert is raised. The same
+  holds for `INFO` and the memory alert (warning from 70 % of `maxmemory`, critical from 90 %).
 - **The free-disk floor only reports by default.** The disk is shared with the whole cPanel server: a full disk caused by backups or
   another site must never make the log rotation delete the training history. Below `log_min_free_mb` the guard stops writing logs
   and `guard-logrotate.sh` records a warning (status, `jobs.log`, dashboard alert) and deletes nothing for that reason. Deleting is

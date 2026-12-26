@@ -416,7 +416,7 @@ function gv_captcha_serve(array $cfg, array $f, $bits, $degraded = false) {
 // path only: one extra command, on a response that is a CAPTCHA page anyway).
 function gv_captcha_count_page(array $cfg, array $f, $log) {
 	$conn = gv_redis_connect($cfg['redis'], $log);
-	if (gv_redis_alive($conn)) { gv_bump($conn, gv_key('cpi:' . $f['ipn']), (int)$cfg['captcha']['ip_window']); }
+	if (gv_redis_alive($conn)) { gv_bump($conn, gv_key('cpi:' . gv_mint_net($f, $cfg)), (int)$cfg['captcha']['ip_window']); }
 	gv_redis_close($conn);
 }
 
@@ -463,7 +463,7 @@ function gv_captcha_handshake(array $cfg, array $f, array $st, $t0, $log) {
 		array(gv_key('ca:' . $p[1]), $p[3] + 60),                 // attempts at THIS nonce: every answer counts
 	);
 	$mint_at = -1;
-	if ($correct) { $mint_at = count($items); $items[] = array(gv_key('mint:' . $f['ipn']), $window); }
+	if ($correct) { $mint_at = count($items); $items[] = array(gv_key('mint:' . gv_mint_net($f, $cfg)), $window); }
 	$counts = gv_bump_many($conn, $items, $extra, $reads);
 	$st['ciu'] = $counts[0];
 	$st['ci'] = $counts[1];
@@ -473,7 +473,7 @@ function gv_captcha_handshake(array $cfg, array $f, array $st, $t0, $log) {
 	$mint_n = ($mint_at >= 0) ? $counts[$mint_at] : 0;
 	$mint_refused = ($mint_n > (int)$cfg['limits']['mint']) && !$allowed_ip && !empty($cfg['enforce']['ratelimit']);
 	if ($mint_at >= 0 && ($replay || $mint_refused || $tries > $max) && gv_redis_alive($conn)) {
-		gv_redis_cmd($conn, array('DECR', gv_key('mint:' . $f['ipn'])));
+		gv_redis_cmd($conn, array('DECR', gv_key('mint:' . gv_mint_net($f, $cfg))));
 	}
 	// A level-c token is about to be issued: the escalation flag of this ip + UA has done its job (one command, on this
 	// success path only; the cookie flag is cleared below). Not before: a refused answer must not lift the flag.

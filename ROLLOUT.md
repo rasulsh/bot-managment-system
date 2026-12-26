@@ -120,6 +120,15 @@ in **Settings** (or a line in `guard/config.php`).
    `jq -r 'select(.act=="429" and (.rs|index("DEV_DAY") or index("DEV_HOUR")))|[.dev,.cdh,.cdd,.p]|@tsv' logs/guard-*.jsonl | sort | uniq -c | sort -rn | head -30`.
    Staff in the shop's admin panel belong in `exempt_paths`, not in this list.
 
+**After every config change and every update** (panel or file), run this on the server:
+
+```bash
+php scripts/config-audit.php
+```
+
+It is read-only and lists settings that are valid but dangerous (`LEVEL code detail`); exit code 0 = nothing to do, 1 =
+warnings, 2 = a critical one: fix it before going on. The dashboard shows the same list.
+
 **Before any threshold change:** run it through **Replay** with the proposed
 value (or `python3 analyzer/replay.py --set <key>=<value>`). The panel's replay
 runs the guard's own scoring and decision functions, so the preview and the live

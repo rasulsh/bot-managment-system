@@ -23,6 +23,7 @@ $nv_keys = array('exempt_paths' => array('lbl_exempt_paths', 'nv_paths', '/check
 				<textarea id="<?= gp_e($fid) ?>" class="gp-textarea gp-ltr" name="f[<?= gp_e($k) ?>]" rows="<?= min(12, max(4, substr_count($text, "\n") + 2)) ?>" spellcheck="false" placeholder="<?= gp_e($d[2]) ?>"><?= gp_e($text) ?></textarea>
 				<span class="gp-help"><?= gp_e(gp_t('help_' . $k)) ?></span>
 				<?php if ($k === 'exempt_paths' && ($raw = gp_paths_unencoded(gp_lines_to_list($text)))): ?><p class="g-note g-warn" data-never="unencoded"><?= gp_e(sprintf(gp_t('nv_path_encoded'), implode(', ', array_slice($raw, 0, 4)))) ?></p><?php endif; ?>
+				<?= gp_config_risk_notes($k, gp_effective_value(gp_effective_config(), $k)) ?>
 			</div>
 		<?php endforeach; ?>
 		</div>

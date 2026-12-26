@@ -538,7 +538,7 @@ function gv_strong_handshake(array $cfg, array $f, array $st, $t0, $log) {
 		array(gv_key('ri:' . $f['ipn']), $window),
 	);
 	if ($pass) {
-		$items[] = array(gv_key('mint:' . $f['ipn']), $window);
+		$items[] = array(gv_key('mint:' . gv_mint_net($f, $cfg)), $window);
 		$items[] = array(gv_key('cs:' . $group), 3600);
 	}
 	$counts = gv_bump_many($conn, $items, $extra, $reads);
@@ -548,7 +548,7 @@ function gv_strong_handshake(array $cfg, array $f, array $st, $t0, $log) {
 	$replay = ($reads[1] === null);
 	$mint_refused = $pass && !$replay && $counts[2] > (int)$cfg['limits']['mint'] && !$allowed_ip && !empty($cfg['enforce']['ratelimit']);
 	if ($pass && ($replay || $mint_refused) && gv_redis_alive($conn)) {
-		gv_redis_cmd($conn, array('DECR', gv_key('mint:' . $f['ipn'])));
+		gv_redis_cmd($conn, array('DECR', gv_key('mint:' . gv_mint_net($f, $cfg))));
 		gv_redis_cmd($conn, array('DECR', gv_key('cs:' . $group)));
 	}
 	$issue = $pass && !$replay && !$mint_refused;

@@ -441,6 +441,9 @@ Now, and only now, turn on enforcement — one toggle, then wait days, then the 
    The limits ship deliberately generous (CGNAT reality); tighten them only with
    replay evidence.
 
+After every config change and every update, run `php scripts/config-audit.php` on the server: it lists settings that are
+valid but dangerous, and exits with 2 when one is critical. It changes nothing.
+
 After each toggle, watch the dashboard and the identity page. When a customer
 reports being blocked, open their identity page, see which signal caught them, and
 if they are real, set an `allow` override (`ctl.py allow <id> --ttl 3600` or the

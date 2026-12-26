@@ -318,7 +318,7 @@ with the rule's `pow_bits`.
   204 = token level c; 422 = wrong, attempts left; 403 = out of attempts or a replay; 429 = minting limit. Log rows reuse the
   handshake actions (`token_issued`, `nonce_bad`, `pow_bad`, `nonce_replay`, `mint_limited`) and carry `cap` = `ok | wrong | fail |
   exp | inv | esc`, `ct` (seconds to solve) and `tl`.
-* **The per-IP CAPTCHA budget** (`captcha.ip_budget` pages per `captcha.ip_window` s, per address / IPv6 /64, key `cpi:<ipn>`) is *read*
+* **The per-IP CAPTCHA budget** (`captcha.ip_budget` pages per `captcha.ip_window` s, per address / IPv6 /64 or `limits.v6_mint_prefix`, key `cpi:<ip net>`) is *read*
   in the single pipeline of GETs (only for a request that may need a CAPTCHA) and *counted* in the single pipeline of counters, in the
   same round trip as the other counters. A client already over its budget gets a **429 with no Redis work for the CAPTCHA at all**: no
   page, no nonce, no key, the counter does not move (`CAPT_BUDGET` on the row). A reload or the "New image" button is just another page

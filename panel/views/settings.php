@@ -15,7 +15,7 @@ $groups = array(
 	'enforce'  => array('set_group_enforce', '', array('enforce.block', 'enforce.challenge', 'challenge.pct', 'challenge.ignored_max', 'challenge.ignored_window', 'captcha.score', 'captcha.score_mode', 'enforce.ratelimit', 'challenge.gate_post')),
 	'signals'  => array('set_group_signals', '', array('signals.reputation', 'signals.ml', 'signals.clf', 'hard_block_score', 'ml_weight', 'clf_weight')),
 	'limits'   => array('set_group_limits', '', array('limits.window', 'limits.device', 'limits.ip_ua', 'limits.ip', 'limits.bot',
-		'limits.mint', 'limits.device_hour', 'limits.device_day', 'limits.preview', 'limits.bot_unverified')),
+		'limits.mint', 'limits.v6_mint_prefix', 'limits.device_hour', 'limits.device_day', 'limits.preview', 'limits.bot_unverified')),
 	'tokens'   => array('set_group_tokens', '', array('challenge.pow_bits', 'token_ttl', 'nonce_ttl', 'challenge.bind_ip', 'challenge.observe_tokens')),
 	'strings'  => array('set_group_strings', 'set_group_strings_sub', array('strings.lang', 'strings.dir', 'strings.title', 'strings.sub',
 		'strings.noscript', 'strings.failed', 'strings.nocookie', 'strings.retry', 'strings.cap_title', 'strings.cap_sub', 'strings.cap_label', 'strings.cap_submit',
@@ -150,7 +150,7 @@ $shown = function ($key) use ($find, $only_changed, $changed, $hay, $cap_need, $
 };
 
 // Render one row. The control follows the whitelist type.
-$field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lbl, $forced_off, $changed, $def_text, $short, $hay, $shown, $reset_ask, $cap_need) {
+$field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lbl, $forced_off, $changed, $def_text, $short, $hay, $shown, $reset_ask, $cap_need, $cfg) {
 	$spec = $rules[$key];
 	$type = $spec[0];
 	$text = $text_of($key);
@@ -177,6 +177,7 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 			<p class="gp-help" data-main-cc="<?= gp_e($mc) ?>"><?= gp_e(sprintf(gp_t('main_cc_in_use'), gp_main_country_words($mc, $mc_set))) ?></p>
 			<?php endif; ?>
 			<?php if ($key === 'exempt_paths' && ($raw = gp_paths_unencoded(gp_lines_to_list((string)$orig_of($key))))): ?><p class="g-note g-warn" data-never="unencoded"><?= gp_e(sprintf(gp_t('nv_path_encoded'), implode(', ', array_slice($raw, 0, 4)))) ?></p><?php endif; ?>
+			<?php if (in_array($key, array('cdn_ranges', 'cdn_ranges_feed', 'exempt_params', 'exempt_paths'), true)) { echo gp_config_risk_notes($key, gp_effective_value($cfg, $key)); } ?>
 			<div class="gp-set-meta">
 				<details class="g-set-more"><summary><?= gp_e(gp_t('set_more')) ?></summary><div class="g-set-full">
 					<p><?= gp_e($help) ?></p>
@@ -207,7 +208,7 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 		<?php elseif ($type === 'int' || $type === 'float'): ?>
 			<input class="g-inp" type="number" id="<?= gp_e($id) ?>" name="<?= gp_e($name) ?>"
 				inputmode="<?= $type === 'int' ? 'numeric' : 'decimal' ?>"
-				step="<?= $type === 'int' ? '1' : 'any' ?>"
+				step="<?= $type === 'int' ? (int)($spec[3] ?? 1) : 'any' ?>"
 				min="<?= gp_e((string)$spec[1]) ?>" max="<?= gp_e((string)$spec[2]) ?>"
 				value="<?= gp_e($text) ?>">
 		<?php elseif ($type === 'enum'): ?>

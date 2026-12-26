@@ -1187,6 +1187,25 @@ t_ok('form parsing: numbers, lists, name: values maps and trimmed text are typed
 t_ok('form parsing: a bool without its "present" marker is not touched', !isset($sm['enforce.block']));
 $_POST = array();
 
+// A dangerous value is saved, and the page then says so next to the field (gp_alert), and only there.
+t_clear_overlay();
+$cr_view = function () {
+	$cfg = gp_effective_config(); $overlay = gp_overlay_current(); $errors = array(); $conflicts = array(); $posted = null; $route = 'settings';
+	ob_start(); require __DIR__ . '/../panel/views/settings.php'; $h = ob_get_clean();
+	$o = array();
+	foreach (array('cdn_ranges', 'exempt_params', 'exempt_paths') as $k) {
+		$row = substr($h, strpos($h, 'name="orig[' . $k . ']"'), strpos($h, 'id="f-' . $k . '"') - strpos($h, 'name="orig[' . $k . ']"'));
+		$o[$k] = substr_count($row, 'gp-flash-warn');
+	}
+	return array($o, substr_count($h, 'gp-flash-warn'));
+};
+$cr_v0 = $cr_view();
+$cr_s = gp_config_save(array('cdn_ranges' => array('10.0.0.0/8'), 'exempt_params' => array('route' => array('p')), 'exempt_paths' => array('/api')), 'tester', '127.0.0.1');
+$cr_v1 = $cr_view();
+t_ok('Settings: a wide proxy range and too short bypass entries are saved, and each field then shows its warning; nothing without them',
+	$cr_v0 === array(array('cdn_ranges' => 0, 'exempt_params' => 0, 'exempt_paths' => 0), 0) && $cr_s['ok'] && gp_overlay_current()['cdn_ranges'] === array('10.0.0.0/8')
+	&& $cr_v1 === array(array('cdn_ranges' => 1, 'exempt_params' => 2, 'exempt_paths' => 1), 4));
+
 // F-1 (2026.11.49): the form posts the text each field showed (orig[key]); only the fields changed on the page are saved, so a page
 // opened before somebody else's save no longer writes the old values back. A field changed on both sides is refused by name.
 t_clear_overlay();
@@ -2719,6 +2738,23 @@ t_ok('alert (PR 1): an invalid rules file is critical, a stale rules cache is a 
 	&& $al_level(array('rules_enabled' => 3, 'rules_cache_stale' => true), 'rules_cache_stale') === 'warning' && $al_ids(array('rules_enabled' => 0, 'rules_cache_stale' => true)) === array());
 t_ok('alert: secret and holdout_salt still at their placeholders (one alert, the secret first)', $al_ids(array('secret_default' => true, 'salt_default' => true)) === array('secret_default') && $al_ids(array('salt_default' => true)) === array('salt_default'));
 t_ok('alert: Redis not on noeviction; unknown (CONFIG not allowed) raises nothing', $al_ids(array('noeviction' => false)) === array('evictable') && $al_ids(array('noeviction' => null)) === array());
+t_ok('alert: Redis memory: nothing at 69 %, without maxmemory or unknown (null); a warning from 70 %, critical from 90 %, the percentage as detail',
+	$al_ids(array('redis_memory_pct' => 69)) === array() && $al_ids(array('redis_memory_pct' => null)) === array()
+	&& $al_level(array('redis_memory_pct' => 70), 'redis_memory') === 'warning' && $al_level(array('redis_memory_pct' => 89), 'redis_memory') === 'warning'
+	&& $al_level(array('redis_memory_pct' => 90), 'redis_memory') === 'critical' && $al(array('redis_memory_pct' => 90))[0]['detail'] === '90 %');
+// Dangerous settings (gv_config_risks): each code is one alert, with words, linked to the row of the setting on the Settings page.
+$cr_cfg = array('secret' => 'x', 'enforce' => array('block' => false, 'challenge' => false, 'ratelimit' => false), 'cdn_ranges' => array('10.0.0.0/8'), 'exempt_params' => array('route' => array('feed/')), 'exempt_paths' => array('/api'),
+	'holdout_pct' => 1, 'challenge' => array('trust_headers' => true), 'captcha' => array('mode' => 'classic', 'level' => 2, 'device_budget' => true));
+$cr_all = array_merge(gv_config_risks($cr_cfg), gv_config_risks(array('enforce' => array('challenge' => true))));
+$cr_al = array(); foreach ($al(array('config_risks' => $cr_all)) as $a) { $cr_al[$a['id']] = $a; }
+t_ok('alert: every config risk is an alert of its own (critical stays critical, an info is a warning: the lowest level), and none without a risk',
+	array_map(function ($a) { return $a['level']; }, $cr_al) === array('cfg_exempt_catalog' => 'critical', 'cfg_trust_headers_on' => 'critical', 'cfg_cdn_wide' => 'warning', 'cfg_exempt_short' => 'warning',
+		'cfg_holdout_on' => 'warning', 'cfg_enforce_all_off' => 'warning', 'cfg_captcha_weak' => 'warning', 'cfg_gate_post_off' => 'warning') && $al_ids(array('config_risks' => array())) === array());
+t_ok('alert: ...each has its words and links to a row that exists on the Settings page', (function () use ($cr_al) {
+	$rows = array('settings#set-file-only'); foreach (array_keys(gp_overlay_whitelist()) as $k) { $rows[] = 'settings#f-' . str_replace('.', '-', $k); }
+	foreach ($cr_al as $a) { if (gp_t($a['key']) === $a['key'] || !in_array($a['link'], $rows, true)) { return false; } }
+	return $cr_al['cfg_exempt_short']['link'] === 'settings#f-exempt_paths' && $cr_al['cfg_cdn_wide']['link'] === 'settings#f-cdn_ranges' && $cr_al['cfg_trust_headers_on']['link'] === 'settings#set-file-only';
+})());
 t_ok('alert: crontab missing a required entry is critical; disabled / wrong path / wrong schedule are warnings; GV_PYTHON bad or unset is a warning; unreadable crontab is a warning', (function () use ($al, $al_level, $cron_ok) {
 	$mk = function ($jobs, $py = null) use ($cron_ok) { $c = $cron_ok; $c['report']['jobs'] = $jobs; if ($py) { $c['report']['gv_python'] = $py; } return array('cron' => $c); };
 	return $al_level($mk(array(array('job' => 'worker', 'state' => 'missing', 'severity' => 'critical', 'required' => true))), 'cron_missing') === 'critical'

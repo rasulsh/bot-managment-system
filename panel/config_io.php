@@ -931,6 +931,13 @@ function gp_overlay_msg($code, $key = '') {
 	return $text;
 }
 
+// The warnings of one field of the config in force ($key, e.g. cdn_ranges), as gp_alert() notices to show next to it. A warning never blocks a save.
+function gp_config_risk_notes($key, $value) {
+	$h = '';
+	foreach (gv_config_risks(array($key => $value)) as $r) { $h .= gp_alert('warn', gp_t('al_cfg_' . $r[0]) . ': ' . $r[2]); }
+	return $h;
+}
+
 // The overlay types that hold a list (one entry per line in Settings), and those that hold a map of lists ("name: value, value").
 function gp_overlay_list_types() {
 	return array('paths', 'exactpaths', 'bots', 'cidrs4', 'routes', 'regexes', 'ips', 'names', 'params', 'suffixes');

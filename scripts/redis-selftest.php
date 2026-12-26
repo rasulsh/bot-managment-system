@@ -625,6 +625,25 @@ t_ok('panel: ...and not visible to the other install', gp_attempts_get('bucketx'
 putenv('GV_CONFIG');
 gp_redis(true);
 
+// The memory headroom of the dashboard alert, against the real INFO reply.
+require_once __DIR__ . '/../panel/health.php';
+t_panel_as('', 'mem');
+gv_redis_cmd($cx, array('CONFIG', 'SET', 'maxmemory', '0'));
+$mem0 = gp_redis_memory_pct();
+gv_redis_cmd($cx, array('CONFIG', 'SET', 'maxmemory', '1073741824'));
+$mem1 = gp_redis_memory_pct();
+gv_redis_cmd($cx, array('CONFIG', 'SET', 'maxmemory', '1'));
+$mem2 = gp_redis_memory_pct();
+gv_redis_cmd($cx, array('CONFIG', 'SET', 'maxmemory', '0'));
+t_ok('panel: Redis memory in percent of maxmemory; null without a limit', $mem0 === null && is_int($mem1) && $mem1 >= 0 && $mem1 < 10 && is_int($mem2) && $mem2 > 100);
+gv_redis_cmd($cx, array('ACL', 'SETUSER', 'noinfo', 'on', '>pw', '~*', '+@all', '-info'));
+$memc = $T_DIR . '/panelcfg-noinfo.php';
+file_put_contents($memc, '<?php if (!defined("GV_BOOT")) { exit; } return ' . var_export(t_cfg(array('username' => 'noinfo', 'password' => 'pw'), array('log_dir' => $T_DIR . '/pnl-noinfo')), true) . ';');
+putenv('GV_CONFIG=' . $memc);
+gp_redis(true);
+t_ok('panel: ...and null (unknown) when INFO is not allowed or Redis is down', is_resource(gp_redis()) && gp_redis_memory_pct() === null);
+gv_redis_cmd($cx, array('ACL', 'DELUSER', 'noinfo'));
+
 // Login limiter must stay fail-closed to the file when Redis is down.
 t_panel_as('', 'down');
 $dead = $T_DIR . '/panelcfg-dead.php';
@@ -803,6 +822,53 @@ $hit = 0;
 for ($i = 0; $i < 6; $i++) { $nx = gv_nonce_make('rt-secret', $UA, '198.51.100.9', 10); $hit = t_post($cfgM2, $nx, t_solve($nx), $UA)['code']; }
 t_ok('refusals at the limit are given back: the counter stays at the limit', $hit === 429
 	&& (int)gv_redis_cmd($cx, array('GET', 'gv:mint:198.51.100.9')) === 5);
+
+t_section('Handshake: limits.v6_mint_prefix');
+
+// Two addresses in different /64s of one /56, a third in another /56 of the same /48. Each of the three handshakes (proof of work, classic and
+// strong CAPTCHA) counts a token on the network of the setting and gives it back on the same key when the nonce is replayed.
+$vm_ip = array('2001:db8:5:101::9', '2001:db8:5:1ff::9', '2001:db8:5:200::9');
+$vm_keys = function ($pat) use ($cx) { $o = array(); foreach ((array)gv_redis_cmd($cx, array('KEYS', $pat)) as $k) { $o[$k] = (int)gv_redis_cmd($cx, array('GET', $k)); } ksort($o); return $o; };
+$vm_nonce = array(
+	'proof of work' => array('classic', function ($ip) use ($UA) { return array(gv_nonce_make('rt-secret', $UA, $ip, 0), ''); }),
+	'classic CAPTCHA' => array('classic', function ($ip) use ($UA) { return array(gv_captcha_nonce_make('rt-secret', $UA, $ip, 0, 120, '12345'), '12345'); }),
+	'strong CAPTCHA' => array('strong', function ($ip) use ($UA) { $id = bin2hex(random_bytes(8)); return array(gv_strong_nonce_make('rt-secret', 't', $UA, $ip, 0, 120, gv_captcha_mac('rt-secret', $id, gv_captcha_normalize('ABC234')), $id), 'ABC234'); }),
+);
+foreach ($vm_nonce as $vm_name => $vm) {
+	foreach (array('absent' => array('gv:mint:2001:db8:5:101::/64' => 1, 'gv:mint:2001:db8:5:1ff::/64' => 1, 'gv:mint:2001:db8:5:200::/64' => 1),
+		64 => array('gv:mint:2001:db8:5:101::/64' => 1, 'gv:mint:2001:db8:5:1ff::/64' => 1, 'gv:mint:2001:db8:5:200::/64' => 1),
+		56 => array('gv:mint:2001:db8:5:100::/56' => 2, 'gv:mint:2001:db8:5:200::/56' => 1),
+		48 => array('gv:mint:2001:db8:5::/48' => 3)) as $vm_p => $vm_want) {
+		gv_redis_cmd($cx, array('FLUSHALL'));
+		$vm_l = array('mint' => 100, 'ip' => 100000, 'ip_ua' => 100000);
+		if ($vm_p !== 'absent') { $vm_l['v6_mint_prefix'] = $vm_p; }
+		$vm_cfg = t_cfg(array(), array('log_dir' => t_mkdir_log('mint-v6'), 'challenge' => array('pow_bits' => 0), 'captcha' => array('mode' => $vm[0]), 'limits' => $vm_l));
+		$vm_post = function ($ip, $n) use ($vm_cfg, $UA) { return t_probe($vm_cfg, array('REQUEST_METHOD' => 'POST', 'HTTP_USER_AGENT' => $UA, 'HTTP_X_GV' => $n[0], 'HTTP_X_GV_A' => $n[1], 'REMOTE_ADDR' => $ip))['code']; };
+		$vm_codes = array();
+		foreach ($vm_ip as $ip) { $n = $vm[1]($ip); $vm_codes[] = $vm_post($ip, $n); }
+		$vm_got = $vm_keys('gv:mint:*');
+		$vm_ri = $vm_keys('gv:ri:*');
+		$vm_re = $vm_post($vm_ip[2], $n);
+		t_ok($vm_name . ', v6_mint_prefix ' . $vm_p . ': mint keys ' . implode(' ', array_keys($vm_want)) . ', ri: keys per /64, a replay gives its count back',
+			$vm_codes === array(204, 204, 204) && $vm_got === $vm_want && $vm_re === 403 && $vm_keys('gv:mint:*') === $vm_want
+			&& array_keys($vm_ri) === array('gv:ri:2001:db8:5:101::/64', 'gv:ri:2001:db8:5:1ff::/64', 'gv:ri:2001:db8:5:200::/64'));
+		if ($vm_p === 'absent') { continue; }
+		gv_redis_cmd($cx, array('FLUSHALL'));
+		$vm_post('198.51.100.9', $vm[1]('198.51.100.9'));
+		t_ok('...and an IPv4 address keeps its key', $vm_keys('gv:mint:*') === array('gv:mint:198.51.100.9' => 1));
+	}
+}
+// The CAPTCHA page budget: counted and read on the same key. A budget of 1 page is used up by a neighbour only when it shares the key.
+foreach (array(64 => array(503, 503), 56 => array(503, 429), 48 => array(503, 429)) as $vm_p => $vm_want) {
+	gv_redis_cmd($cx, array('FLUSHALL'));
+	$vm_cfg = t_cfg(array(), array('log_dir' => t_mkdir_log('cpi-v6'), 'captcha' => array('score' => 1, 'score_mode' => 'enforce', 'ip_budget' => 1), 'limits' => array('v6_mint_prefix' => $vm_p)));
+	$vm_codes = array();
+	foreach (array_slice($vm_ip, 0, 2) as $ip) { $vm_codes[] = t_probe($vm_cfg, array('HTTP_USER_AGENT' => $UA, 'HTTP_ACCEPT' => 'text/html', 'REMOTE_ADDR' => $ip))['code']; }
+	$vm_k = array_keys($vm_keys('gv:cpi:*'));
+	t_ok('CAPTCHA page budget, v6_mint_prefix ' . $vm_p . ': ' . implode(' ', $vm_k), $vm_codes === $vm_want
+		&& $vm_k === array(64 => array('gv:cpi:2001:db8:5:101::/64', 'gv:cpi:2001:db8:5:1ff::/64'), 56 => array('gv:cpi:2001:db8:5:100::/56'), 48 => array('gv:cpi:2001:db8:5::/48'))[$vm_p]);
+}
+gv_redis_cmd($cx, array('FLUSHALL'));
 
 t_section('Handshake: Redis down');
 

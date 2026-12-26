@@ -2492,6 +2492,94 @@ array_map('unlink', (array)glob($cd . '/*'));
 @rmdir($cd);
 
 // --------------------------------------------------------------------------
+t_section('Dangerous settings: gv_config_risks and scripts/config-audit.php');
+
+// The codes a config raises, on top of a config with a real secret and block enforced (which alone raises nothing).
+$cr = function (array $over, array $rules = array()) {
+	$c = gv_cfg_defaults(array_replace_recursive(array('secret' => 'a-real-secret', 'enforce' => array('block' => true)), $over));
+	$o = array(); foreach (gv_config_risks($c, $rules) as $r) { $o[$r[0]] = $r[1]; }
+	return $o;
+};
+t_ok('risks: a config with a real secret and one switch on raises nothing', $cr(array()) === array());
+t_ok('cdn_wide: /15 warns (manual or from a feed), /16 does not; an IPv6 entry matches nobody and is not judged',
+	$cr(array('cdn_ranges' => array('203.0.0.0/15'))) === array('cdn_wide' => 'warning') && $cr(array('cdn_ranges_feed' => array('10.0.0.0/8'))) === array('cdn_wide' => 'warning')
+	&& $cr(array('cdn_ranges' => array('203.0.0.0/16', '203.0.113.7', '2001:db8::/8'), 'cdn_ranges_feed' => array('198.51.100.0/24'))) === array());
+$cr_ex = function ($v) use ($cr) { return array_keys($cr(array('exempt_params' => array('route' => array($v))))); };
+t_ok('exempt_catalog: a value that opens a catalogue route, or is a prefix of one, is critical',
+	$cr(array('exempt_params' => array('route' => array('feed/')))) === array('exempt_catalog' => 'critical')
+	&& !array_filter(array('feed/google_sitemap', 'product/', 'product', 'product/product', 'category/', 'common/', 'common/home', 'information/contact'), function ($v) use ($cr_ex) { return $cr_ex($v) !== array('exempt_catalog'); })
+	&& $cr_ex('p') === array('exempt_catalog', 'exempt_short') && $cr_ex('fe') === array('exempt_catalog', 'exempt_short'));
+t_ok('exempt_catalog: a payment or api route, a similar name and another parameter raise nothing',
+	!array_filter(array('payment/zarinpal/callback', 'payment/', 'api/', 'feeds/x', 'common/header'), function ($v) use ($cr_ex) { return $cr_ex($v) !== array(); })
+	&& $cr(array('exempt_params' => array('path' => array('feed/')))) === array());
+t_ok('exempt_short: a value under 4 characters or a path under 5 warns; 4 and 5 do not; an empty value exempts nothing',
+	$cr(array('exempt_params' => array('do' => array('abc')))) === array('exempt_short' => 'warning') && $cr(array('exempt_params' => array('do' => array('abcd', '')))) === array()
+	&& $cr(array('exempt_paths' => array('/api'))) === array('exempt_short' => 'warning') && $cr(array('exempt_paths' => array('/api/'))) === array());
+t_ok('trust_headers_on: critical when on, nothing when off', $cr(array('challenge' => array('trust_headers' => true))) === array('trust_headers_on' => 'critical')
+	&& $cr(array('challenge' => array('trust_headers' => false))) === array());
+t_ok('holdout_on: 1 warns, 0 does not', $cr(array('holdout_pct' => 1)) === array('holdout_on' => 'warning') && $cr(array('holdout_pct' => 0)) === array());
+t_ok('enforce_all_off: only with a real secret and all three switches off', $cr(array('enforce' => array('block' => false))) === array('enforce_all_off' => 'warning')
+	&& $cr(array('enforce' => array('block' => false, 'ratelimit' => true))) === array() && $cr(array('secret' => 'CHANGE_ME', 'enforce' => array('block' => false))) === array());
+$cr_rule = array('enabled' => true, 'expires_at' => 0, 'action' => 'captcha', 'mode' => 'enforce');
+$cr_cap = function (array $cap, array $over = array(), array $rules = array()) use ($cr) { return $cr(array_merge(array('captcha' => $cap), $over), $rules); };
+$cr_on = array('enforce' => array('challenge' => true), 'challenge' => array('gate_post' => true));
+t_ok('captcha_weak: classic below level 4, once a CAPTCHA can be served (rule, escalation, device budget, enforced score, ignored check)',
+	$cr_cap(array('level' => 3), array(), array($cr_rule)) === array('captcha_weak' => 'warning') && $cr_cap(array('level' => 3, 'escalate_score' => 60)) === array('captcha_weak' => 'warning')
+	&& $cr_cap(array('device_budget' => true)) === array('captcha_weak' => 'warning') && $cr_cap(array('score' => 50, 'score_mode' => 'enforce')) === array('captcha_weak' => 'warning')
+	&& $cr(array_replace_recursive($cr_on, array('challenge' => array('ignored_max' => 30)))) === array('captcha_weak' => 'warning'));
+t_ok('captcha_weak: not at level 4, in strong mode, or while no CAPTCHA can be served (no rule, a monitor or switched-off rule, a logged score)',
+	$cr_cap(array('level' => 4), array(), array($cr_rule)) === array() && $cr_cap(array('level' => 3, 'mode' => 'strong'), array(), array($cr_rule)) === array() && $cr_cap(array('level' => 3)) === array()
+	&& $cr_cap(array('level' => 3), array(), array(array_merge($cr_rule, array('mode' => 'monitor')), array_merge($cr_rule, array('enabled' => false)))) === array()
+	&& $cr_cap(array('score' => 50)) === array() && $cr(array('challenge' => array('ignored_max' => 30))) === array());
+t_ok('gate_post_off: info while the challenge is enforced and gate_post is off', $cr(array('enforce' => array('challenge' => true))) === array('gate_post_off' => 'info')
+	&& $cr($cr_on) === array());
+$cr_full = function ($file, $secret) { $c = require $file; $c['secret'] = $secret; return array_map(function ($r) { return $r[0] . ':' . $r[1]; }, gv_config_risks(gv_cfg_defaults($c))); };
+t_ok('the shipped guard/config.php with a real secret raises exactly enforce_all_off; scripts/config.dev.php exactly holdout_on and gate_post_off',
+	$cr_full(__DIR__ . '/../guard/config.php', 'a-real-secret') === array('enforce_all_off:warning')
+	&& $cr_full(__DIR__ . '/config.dev.php', 'dev-only-secret') === array('holdout_on:warning', 'gate_post_off:info'));
+t_ok('hand-edited nonsense (not a list, nested, null) raises nothing and no warning', gv_config_risks(array('cdn_ranges' => null, 'exempt_params' => array('route' => array(array('x'), null)), 'exempt_paths' => 'x/y/z', 'captcha' => 5)) === array());
+t_ok('a warning never blocks a save: a /8 in cdn_ranges and a one-character exempt_params value are still accepted',
+	gv_overlay_validate('cdn_ranges', array('10.0.0.0/8')) === array(true, array('10.0.0.0/8')) && gv_overlay_validate('exempt_params', array('route' => array('p'))) === array(true, array('route' => array('p'))));
+
+$ca_dir = sys_get_temp_dir() . '/gv-audit-' . getmypid();
+@mkdir($ca_dir);
+$ca_run = function ($php) use ($ca_dir) {
+	file_put_contents($ca_dir . '/c.php', $php);
+	$env = array('GV_CONFIG' => $ca_dir . '/c.php', 'GV_OVERLAY' => $ca_dir . '/none.json', 'GV_RULES' => $ca_dir . '/none-rules.json', 'PATH' => (string)getenv('PATH'));
+	$p = proc_open(array(PHP_BINARY, __DIR__ . '/config-audit.php'), array(1 => array('pipe', 'w'), 2 => array('pipe', 'w')), $io, null, $env);
+	$o = stream_get_contents($io[1]); $e = stream_get_contents($io[2]);
+	return array(proc_close($p), $o, $e);
+};
+$ca_cfg = function (array $over) { return '<?php return ' . var_export(array_replace_recursive(array('secret' => 'dev-only-secret', 'holdout_salt' => 'salt-7781', 'redis' => array('password' => 'redis-pw-5512', 'username' => 'redis-user-19'),
+	'enforce' => array('block' => true)), $over), true) . ';'; };
+$ca0 = $ca_run($ca_cfg(array()));
+$ca0i = $ca_run($ca_cfg(array('enforce' => array('challenge' => true))));
+$ca1 = $ca_run($ca_cfg(array('cdn_ranges' => array('10.0.0.0/8'))));
+$ca2 = $ca_run($ca_cfg(array('exempt_params' => array('route' => array("fe\ned/", 'feed/')), 'holdout_pct' => 2)));
+$cau = $ca_run($ca_cfg(array('secret' => 'CHANGE_ME')));
+$cax = $ca_run('<?php return array("secret" => "dev-only-secret" "x");');
+t_ok('config-audit: no risk = the OK line and exit 0; INFO only = exit 0', $ca0 === array(0, "OK no configuration risks\n", '') && $ca0i === array(0, "INFO gate_post_off challenge.gate_post\n", ''));
+t_ok('config-audit: warnings only = exit 1', $ca1 === array(1, "WARNING cdn_wide 10.0.0.0/8\n", ''));
+t_ok('config-audit: a critical risk = exit 2, one line per risk whatever a value holds', $ca2 === array(2, "CRITICAL exempt_catalog route: feed/\nWARNING holdout_on holdout_pct 2\n", ''));
+t_ok('config-audit: an unconfigured secret is not "OK" (exit 1); a file that does not parse is exit 3 without quoting it', $cau[0] === 1 && strpos($cau[1], 'WARNING secret_default ') === 0
+	&& $cax[0] === 3 && $cax[1] === '' && strpos($cax[2], 'ERROR ') === 0);
+$ca_all = json_encode(array($ca0, $ca0i, $ca1, $ca2, $cau, $cax));
+t_ok('config-audit: no secret, salt or Redis credential in stdout or stderr', !array_filter(array('dev-only-secret', 'salt-7781', 'redis-pw-5512', 'redis-user-19'), function ($s) use ($ca_all) { return strpos($ca_all, $s) !== false; }));
+array_map('unlink', (array)glob($ca_dir . '/*'));
+@rmdir($ca_dir);
+
+// --------------------------------------------------------------------------
+t_section('limits.v6_mint_prefix');
+
+$mp = function ($ip, $bits = null) { $c = gv_cfg_defaults($bits === null ? array() : array('limits' => array('v6_mint_prefix' => $bits))); return gv_mint_net(array('ip' => $ip, 'ipn' => gv_ip_net($ip)), $c); };
+t_ok('default and 64: exactly gv_ip_net()', $mp('2001:db8:5:1ff::9') === '2001:db8:5:1ff::/64' && $mp('2001:db8:5:1ff::9', 64) === gv_ip_net('2001:db8:5:1ff::9'));
+t_ok('56 and 48: the wider network', $mp('2001:db8:5:1ff::9', 56) === '2001:db8:5:100::/56' && $mp('2001:db8:5:1ff::9', '56') === '2001:db8:5:100::/56' && $mp('2001:db8:5:1ff::9', 48) === '2001:db8:5::/48');
+t_ok('IPv4 and what is no address are unchanged in all three', !array_filter(array(48, 56, 64), function ($b) use ($mp) { return $mp('198.51.100.9', $b) !== '198.51.100.9' || $mp('', $b) !== '' || $mp('not:an:ip', $b) !== 'not:an:ip'; }));
+t_ok('config.php: any other value is 64', !array_filter(array(47, 52, 63, 65, 0, '56x', null, true, 128), function ($b) { return gv_cfg_defaults(array('limits' => array('v6_mint_prefix' => $b)))['limits']['v6_mint_prefix'] !== 64; }));
+t_ok('overlay: 48, 56 and 64 only', !array_filter(array(48, 56, 64), function ($b) { return gv_overlay_validate('limits.v6_mint_prefix', $b) !== array(true, $b); })
+	&& !array_filter(array(47, 52, 63, 65, '56x', '56', 56.0, true, null), function ($b) { return gv_overlay_validate('limits.v6_mint_prefix', $b)[0] !== false; }));
+
+// --------------------------------------------------------------------------
 echo "\n";
 echo "PASS " . $GV_PASS . "  FAIL " . $GV_FAIL . "  SKIP " . $GV_SKIP . "\n";
 exit($GV_FAIL === 0 ? 0 : 1);
