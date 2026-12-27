@@ -141,7 +141,7 @@ if (isset($lx) && is_array($lx)) {
 				empty($d['flooders']) ? '' : sprintf(gp_t('case_ev_flood'), gp_num((int)$d['flooders'])),
 				$spread ? sprintf(gp_t('case_ev_addresses_cc'), gp_num($d['ips']), gp_num($d['nets'])) : sprintf(gp_t('case_ev_addresses'), gp_num($d['ips'])),
 				$spread && ($d['main'] ?? '') !== '' ? sprintf(gp_t('case_ev_abroad'), gp_main_country_words($d['main'], !empty($d['main_set']))) : '',
-				sprintf(gp_t('case_ev_walk'), gp_num((int)($d['pages'] ?? 0)), gp_num((int)($d['shop'] ?? 0))),
+				sprintf(gp_t('case_ev_walk'), gp_num((int)($d['pages'] ?? 0)), gp_num((int)($d['shop'] ?? 0))), gp_group_sign_words($d),
 				$d['days'] === null ? '' : ($d['growth'] === null ? gp_t('case_ev_new') : ($d['growth'] > 0 ? sprintf(gp_t('case_ev_up'), gp_num((int)round($d['growth'] * 100))) : '')),
 				gp_t('case_ev_noverify')));
 			$box('warn', 'shield-check', gp_t('case_ev_today'), array(

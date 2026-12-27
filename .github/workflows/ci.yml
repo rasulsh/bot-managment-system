@@ -108,6 +108,8 @@ jobs:
         run: php -d display_errors=1 -d error_reporting=-1 scripts/redis-selftest.php
       - name: Overview, Groups and Cases (product pages recognised or said not to be, wrong-block thresholds, rule states, decide and Undo)
         run: php -d display_errors=1 -d error_reporting=-1 scripts/insights-selftest.php
+      - name: IP feed download (the real function against a TLS server on this machine)
+        run: php -d display_errors=1 -d error_reporting=-1 scripts/feed-transport-selftest.php
       - name: Autopilot (its decisions, limits, undo and preview on a production-like week of logs)
         run: php -d display_errors=1 -d error_reporting=-1 scripts/autopilot-selftest.php
       - name: the Block / allow menu (what is in force, warnings, the permanent block, every Undo)

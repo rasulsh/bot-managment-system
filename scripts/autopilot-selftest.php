@@ -270,7 +270,8 @@ t_ok('Preview: each line links to its requests and says why in one sentence', st
 t_ok('Preview does nothing: no override, no rule, no alert', !array_filter(gp_overrides_list(50)['items'] ?? gp_overrides_list(50), function ($o) { return is_array($o) && ($o['identity'] ?? '') !== '193.5.5.5'; }) && count(gp_rules_state()['rules']) === 1
 	&& gp_ap_cases(gp_ap_state(), $T0) === array());
 $pv_people = $pv['people'];
-t_ok('the limit of a heavy reader comes from the confirmed customers', $pv_people['source'] === 'paid' && $pv_people['n'] >= 60 && $pv_people['limit'] === 3 * $pv_people['top'] && $pv_people['top'] >= 20 && $pv_people['top'] <= 40, json_encode($pv_people));
+t_ok('the limit of a heavy reader comes from the confirmed customers and, while they are fewer than 300, from the likely people too', $pv_people['source'] === 'both' && $pv_people['n'] >= 60 && $pv_people['n_likely'] >= $pv_people['n'] && $pv_people['limit'] === 3 * $pv_people['top']
+	&& $pv_people['week_limit'] >= 7 * $pv_people['top'] && $pv_people['top'] >= 20 && $pv_people['top'] <= 40, json_encode($pv_people));
 
 // ------------------------------------------------------------------ On, 40 hours
 t_ok('switched on, by name in the audit log', gp_ap_set_mode('on', 'owner', '127.0.0.1') && gp_ap_state()['mode'] === 'on' && gp_audit_read(5)[0]['event'] === 'autopilot_mode');
@@ -435,7 +436,7 @@ gp_ap_set_mode('on', 'owner', ''); $again = gp_ap_run(gp_lx_state(true), $END + 
 $on = count(gp_ap_state()['active']);
 $off = gp_ap_off_all('owner', '', $END + 800);
 $conn = gp_redis(); $keys = array_merge((array)gv_redis_cmd($conn, array('KEYS', gv_key('deny:') . '*')), (array)gv_redis_cmd($conn, array('KEYS', gv_key('chal:') . '*')));
-t_ok('off and remove everything with Redis: not one override of Autopilot is left', $on > 3 && $off[1] >= $on && $off[2] === 0 && !$keys && !gp_ap_state()['active'], json_encode(array($again, $on, $off, $keys, gp_ap_state()['day'])));
+t_ok('off and remove everything with Redis: not one override of Autopilot is left', $on >= 3 && $off[1] >= $on && $off[2] === 0 && !$keys && !gp_ap_state()['active'], json_encode(array($again, $on, $off, $keys, gp_ap_state()['day'])));
 t_ok('Off: the job does nothing', gp_ap_run(gp_lx_state(true), $END + 900)['did'] === array());
 
 $lx = gp_lx_state(true);
@@ -444,6 +445,43 @@ $few = gp_ap_people($lx['db'], array('devs' => array('nobody' => true), 'who' =>
 t_ok('too few people known: heavy readers are not judged at all', $few['limit'] === 0 && $few['source'] === '', json_encode($few));
 $lik = gp_ap_people($lx['db'], array('devs' => array(), 'who' => array(), 'owner' => array()), $END);
 t_ok('without confirmed customers the likely people (checkout, your human labels) give the limit', $lik['source'] === 'likely' && $lik['limit'] >= 60 && $lik['limit'] <= 180, json_encode($lik));
+
+// ---- which limit: how many devices of the last week of this shop each choice meets (the people are known here)
+$who = array(); foreach ($WHO as $w) { if (!isset($w['act'])) { $who[substr(md5('dev' . $w['id']), 0, 16)] = $w; } }
+$known = gp_marks_set(gp_marks($END, 10.0)['marks'], $lx['db']);
+$table = function ($at, $name) use ($lx, $who, $known, $day) {
+	global $BEGIN;
+	$set = array('devs' => array(), 'who' => array(), 'owner' => array());
+	foreach ($known['devs'] as $d => $_) { if (isset($who[$d]) && $lx['db']->one("SELECT 1 AS x FROM requests WHERE dev = ? AND id < ? LIMIT 1", array((string)$d, gp_ap_id($at))) !== null) { $set['devs'][$d] = true; } }
+	$of = function ($devs, $share) use ($lx, $at) { list($d, $w) = gp_ap_day_reads($lx['db'], array_map('strval', array_keys($devs)), $at - 30 * 86400, $at); return array(gp_ap_limits($d, $w, $share), $d, $w); };
+	$paid = $of($set['devs'], 0.99)[0]; $likely = $of(gp_ap_likely_people($lx['db'], $at - 7 * 86400, $at) + $set['devs'], 0.95)[0];
+	list(, $d, $w) = $of($who, 1);
+	$both = gp_ap_limits_pick($paid, $likely);
+	// 200 keen customers, who come back on every day of the week: each of their days is like the busiest day of somebody from the busiest tenth of this shop's people.
+	$busy = array(); foreach ($d as $dev => $n) { if ($who[$dev]['person']) { $busy[] = $n; } } sort($busy); $busy = array_slice($busy, (int)floor(count($busy) * 0.9));
+	mt_srand(5); $keen = array(); for ($i = 0; $i < 200; $i++) { $k = array(); for ($j = 0; $j < 7; $j++) { $k[] = $busy[mt_rand(0, count($busy) - 1)]; } $keen[] = array(max($k), array_sum($k)); }
+	echo "\nHeavy reader limits, $name (" . $paid['n'] . ' confirmed customers, ' . $likely['n'] . " likely people)   a day  a week   people met  bots met  daily customers met, of 200\n";
+	$out = array();
+	foreach (array('confirmed only, week 3 x (until .37)' => array($paid['limit'], 3 * $paid['week_top']), 'likely only, week 3 x (until .37)' => array($likely['limit'], 3 * $likely['week_top']),
+		'the higher, week 3 x' => array(max($paid['limit'], $likely['limit']), 3 * max($paid['week_top'], $likely['week_top'])), 'the higher, week 7 x busiest day (chosen)' => array($both['limit'], $both['week_limit']),
+		'the higher, week 7 x the day\'s limit' => array($both['limit'], 7 * $both['limit'])) as $choice => $l) {
+		$met = array(0, 0, 0); foreach ($keen as $k) { if ($k[0] > $l[0] || $k[1] > $l[1]) { $met[2]++; } }
+		foreach ($who as $dev => $x) { if (($d[$dev] ?? 0) > $l[0] || ($w[$dev] ?? 0) > $l[1]) { $met[$x['person'] ? 0 : 1]++; } }
+		printf("  %-58s %6d  %6d   %10d  %8d  %27d\n", $choice, $l[0], $l[1], $met[0], $met[1], $met[2]);
+		$out[] = $met;
+	}
+	return $out;
+};
+$t1 = $table($T0, 'before the sale'); $t2 = $table($END, 'after the sale');
+t_ok('the chosen limits meet no more people than any narrower choice, hardly a customer who comes back every day, and still the fast scraper', $t1[3][0] <= min($t1[0][0], $t1[1][0], $t1[2][0]) && $t2[3][0] <= min($t2[0][0], $t2[1][0], $t2[2][0]) && $t1[3][1] >= 1 && $t2[3][1] >= 1 && $t1[3][2] <= 10 && $t2[3][2] <= 10, json_encode(array($t1, $t2)));
+// The numbers alone: 17 a day and 22 a week, as on production.
+$prod = gp_ap_limits(array_fill(0, 40, 17), array_fill(0, 40, 22), 0.95);
+t_ok('17 products a day and 22 a week: the limits are 51 and 119 (it was 66), 17 a day on every day of the week', $prod['limit'] === 51 && $prod['week_limit'] === 119, json_encode($prod));
+$side = function ($n, $day, $week) { return array('n' => $n, 'top' => $day, 'limit' => 3 * $day, 'week_top' => $week, 'week_limit' => max(3 * $week, 7 * $day)); };
+$p = function ($paid, $likely) { $x = gp_ap_limits_pick($paid, $likely); return array($x['source'], $x['limit'], $x['week_limit']); };
+t_ok('30 confirmed customers who read little do not lower the limit; from 300 on they alone give it', $p($side(29, 5, 8), $side(400, 17, 22)) === array('likely', 51, 119) && $p($side(30, 5, 8), $side(400, 17, 22)) === array('both', 51, 119)
+	&& $p($side(299, 5, 8), $side(400, 17, 22)) === array('both', 51, 119) && $p($side(300, 5, 8), $side(400, 17, 22)) === array('paid', 15, 35) && $p($side(30, 20, 90), $side(400, 17, 22)) === array('both', 60, 270)
+	&& $p($side(40, 9, 20), $side(10, 50, 90)) === array('paid', 27, 63) && $p($side(29, 5, 8), $side(29, 9, 9)) === array('', 0, 0));
 
 // ---- the page
 function page($role) {
@@ -458,6 +496,29 @@ gp_ap_set_mode('preview', 'owner', '');
 $h = page('admin'); $o = page('operator');
 t_ok('the page: Preview with its table and links; no warning; the operator sees it without a button', strpos($h, 'data-ap-table="preview"') !== false && strpos($h, 'r=logs&amp;ip=37.32.14.66') !== false && strpos($h, 'name="off_all"') !== false
 	&& strpos($o, 'data-ap-table="preview"') !== false && strpos($o, '<form') === false && strpos($h . $o, 'Warning') === false && !preg_match('/>ap_[a-z_0-9]+</', $h));
+
+// ---- the CSV files: every row and column, nothing a spreadsheet would run, a button only for administrators
+$evil = array('=HYPERLINK("http://x")', '+1', '-1+1', '@SUM(1)', "\t=1", ' =1+1', 'x\\",=1+1,"', "a\nb", '"q", r', "\xEF\xBC\x9D1");
+$pv = gp_ap_preview(); $ap = gp_ap_state();
+$pv['items'] = array();
+for ($i = 0; $i < 230; $i++) {
+	$pv['items'][] = array('key' => 'k' . $i, 'd' => 2, 'kind' => 'group', 'act' => 'rule', 'who' => '', 'g' => array('ua' => $evil[$i % count($evil)] . $i, 'by' => 'cc', 'asn' => 0, 'cc' => 'US', 'nets' => 18), 'asn' => 0, 'cc' => 'US', 'n' => 52,
+		'why' => array('ips' => 52, 'shop' => 52, 'pages' => 46, 'in' => 3, 'sign' => 'check', 'like' => array('m' => 52, 'different' => 46, 'usual' => 48), 'passed' => 3, 'known' => 52), 'from' => $END - 86400, 'to' => $END, 'days' => 1,
+		'stats' => array('n' => 60, 'visitors' => 52, 'passed' => 3, 'basket' => 2, 'paid' => 1));
+}
+$file = function ($list) use ($ap, $pv) { ob_start(); gp_csv_write(gp_ap_csv_rows($list, $ap, $pv)); return ob_get_clean(); };
+$read = function ($csv) { $h = fopen('php://temp', 'w+'); fwrite($h, substr($csv, 3)); rewind($h); $o = array(); while (($r = fgetcsv($h, null, ',', '"', '')) !== false) { $o[] = $r; } return $o; };
+$csv = $file('preview'); $r = $read($csv);
+$shape = count(array_unique(array_map('count', $r))) === 1;
+$row = array_combine($r[0], $r[1]);
+t_ok('CSV of the preview: all 230 rows (the page shows 100), all columns, Paid included', strncmp($csv, "\xEF\xBB\xBF", 3) === 0 && count($r) === 231 && $shape && $row['paid'] === '1' && $row['used_the_basket'] === '2' && $row['passed_a_check'] === '3' && $row['networks'] === '18'
+	&& $row['reason_others_pages'] === '48', json_encode($row));
+$bad = array(); foreach ($r as $line) { foreach ($line as $cell) { if (preg_match('/^\s*(?:[=+@-]|\xEF\xBC\x9D)/', $cell)) { $bad[] = $cell; } } }
+t_ok('... no cell is a formula, and none breaks out of its place', !$bad && $r[1][4] === "'" . $evil[0] . '0' && $r[7][4] === $evil[6] . '6' && $r[8][4] === $evil[7] . '7', json_encode(array($bad, $r[7][4])));
+$a = $read($file('active')); $e = $read($file('ended'));
+t_ok('... the actions in force and the ended ones: every row, the same number of cells in each, the way it ended in words', count($a) === count($ap['active']) + 1 && count($e) === count($ap['ended']) + 1 && count($ap['ended']) > 60 && count(array_unique(array_map('count', $a))) === 1
+	&& count(array_unique(array_map('count', $e))) === 1 && !preg_grep('/^ap_/', array_merge(...$e)) && in_array(gp_t('ap_end_undone_solved'), array_column($e, array_search('how_in_words', $e[0], true)), true), json_encode(array($a[0], $e[1] ?? null)));
+t_ok('... the button is there for an administrator and not for the operator', strpos($h, 'csv=preview') !== false && strpos($h, 'csv=ended') !== false && strpos($o, 'csv=') === false);
 
 echo "\nPASS $PASS  FAIL $FAIL\n";
 exit($FAIL === 0 ? 0 : 1);

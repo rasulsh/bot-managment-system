@@ -1227,6 +1227,16 @@ switch ($gp_route) {
 			'web_url' => 'recover.php'));
 
 	case 'autopilot':
+		// 2026.12.38: a list as CSV. Everybody who can open the page can read the list; the file is for administrators only.
+		if (!$gp_post && isset($_GET['csv'])) {
+			if (!gp_acl_allows($gp_role, 'autopilot', 'POST')) {
+				gp_audit_append(array('event' => 'acl_denied', 'actor' => $gp_user, 'ip' => $gp_ip, 'key' => 'autopilot', 'old' => null, 'new' => array('method' => 'GET', 'action' => 'csv', 'role' => $gp_role)));
+				http_response_code(403);
+				gp_render('forbidden');
+			}
+			if (in_array($_GET['csv'], gp_ap_csv_lists(), true)) { gp_ap_export_csv($_GET['csv']); }
+			gp_redirect('autopilot');
+		}
 		// 2026.12.36: one setting, Undo of one action, and "turn off and remove everything" (panel/autopilot.php; admin only, audit-logged).
 		if ($gp_post) {
 			if (isset($_POST['off_all'])) {
@@ -1334,8 +1344,8 @@ gp_render('notfound');
 // Stream the current page as CSV - only the rows the log view is showing, not
 // the whole filter. The export link label and its title say so (logs_export /
 // logs_export_hint); a full-filter streaming export is out of scope under the
-// existing scan-byte caps. Values are quoted and CSV-escaped by fputcsv;
-// nothing here is interpolated into HTML.
+// existing scan-byte caps. gp_csv_write quotes the values and
+// neutralises formulas; nothing here is interpolated into HTML.
 function gp_logs_export_csv(array $rows) {
 	if (!headers_sent()) {
 		header('Content-Type: text/csv; charset=utf-8');
@@ -1345,13 +1355,11 @@ function gp_logs_export_csv(array $rows) {
 		// Content-Type set above is preserved because the helper never sets one.
 		gp_hardening_headers();
 	}
-	$out = fopen('php://output', 'w');
-	fwrite($out, "\xEF\xBB\xBF");     // BOM so spreadsheets read UTF-8
 	$cols = array('ts', 'rid', 'ip', 'dev', 'm', 'p', 'q', 'act', 'sh', 'hold', 'ovr',
 		'tok', 'sc', 'esc', 'rs', 'rep', 'ml', 'clf', 'botv', 'cc', 'asn', 'st', 'by', 'dur');
 	// The short codes stay the columns (scripts and old exports depend on them); the last column spells the reasons out
 	// (docs/14-REASON-CODES.md lists every code).
-	fputcsv($out, array_merge($cols, array('rs_names')));
+	$lines = array(array_merge($cols, array('rs_names')));
 	foreach ($rows as $row) {
 		$line = array();
 		foreach ($cols as $col) {
@@ -1364,16 +1372,18 @@ function gp_logs_export_csv(array $rows) {
 			}
 		}
 		$line[] = implode(' | ', array_map('gp_reason_label', isset($row['rs']) && is_array($row['rs']) ? array_values(array_filter($row['rs'], 'is_string')) : array()));
-		// A cell that starts with = + - @ is a formula to a spreadsheet, and the
-		// path and query columns are whatever a visitor typed. Neutralise it.
-		foreach ($line as $i => $cell) {
-			if (is_string($cell) && $cell !== '' && strpos("=+-@\t\r", $cell[0]) !== false) {
-				$line[$i] = "'" . $cell;
-			}
-		}
-		fputcsv($out, $line);
+		$lines[] = $line;
 	}
-	fclose($out);
+	gp_csv_write($lines);
+	exit;
+}
+
+// One list of the Autopilot page as a file (the route has checked that this is an administrator).
+function gp_ap_export_csv($list) {
+	header('Content-Type: text/csv; charset=utf-8');
+	header('Content-Disposition: attachment; filename="autopilot-' . $list . '-' . date('Ymd-Hi') . '.csv"');
+	gp_hardening_headers();
+	gp_csv_write(gp_ap_csv_rows($list, gp_ap_state(), gp_ap_preview()));
 	exit;
 }
 

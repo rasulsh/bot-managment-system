@@ -277,8 +277,8 @@ A **verified crawler** has no label at all, and is left out of training, the tri
 
 Humans are labelled only on strong evidence, from two inferred sources (plus the operator's ground truth). **Solved the check, came back, browsed:** solved the handshake, browsed at least 20 s,
 came back more than once, never looked like a script library, and (2026.12.31) neither matched one of your blocks above, nor belongs
-to a *suspicious group* (one User-Agent on one network, or in one foreign country, walking the catalogue from many addresses; the Traffic
-page's rule, in which basket use counts for nothing since 2026.12.32), nor flooded the basket (15 `cart/add` within a minute or 40 within
+to a *suspicious group* (one User-Agent on one network, or in one foreign country, reading far more different pages than the other visitors do, or hardly ever
+passing the check; the Groups page's rule, compared with the other visitors of the window since 2026.12.38, in which basket use counts for nothing since 2026.12.32), nor flooded the basket (15 `cart/add` within a minute or 40 within
 ten; `analyzer/ownerlabels.py`): a solved JS challenge proves a browser, not a person. **Completed a purchase** (2026.12.09, source `purchased`; the order success pages since 2026.12.12): the identity's browser navigated (a GET page view,
 `nav` 1) to a route in **Settings -> Analyzer -> Purchase routes** (`analyzer.purchase_routes`, one route pattern per line, `*` = one whole route segment). The default is
 `checkout/success`, `newcheckout/success` and `payment/*/callback`: the order success page, which every placed order reaches whatever it was paid with, and the page a payment

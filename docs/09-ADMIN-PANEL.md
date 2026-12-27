@@ -483,6 +483,9 @@ invalid lines, HTTP status, bytes, duration, format), the error and the number o
 A failed fetch keeps the last good entries and is tried again the next day, whatever the schedule; the Overview warns after 2 failures in a row, and while an update is held. The destination cannot be changed after creation.
 The managed allowlist is shown in the Lists tab with its own name and cannot be edited there. The Settings -> Network group shows `cdn_ranges_feed` (filled by feeds; the next update replaces a hand edit).
 
+**"The server refused the version of HTTP"** (426): until 2026.12.38 the panel asked over HTTP/1.0, which `crawler.torob.com` refuses. It now speaks HTTP/1.1. A site that wants something newer still needs
+*Paste or upload a list*. **"The answer was cut off or damaged"**: the download was shorter than announced or its chunks were broken; nothing of it is used and the last good entries stay.
+
 **A server that cannot reach the site** (`crawler.torob.com` answers only from inside Iran): open the URL in a browser that can, save or copy the answer, and use *Paste or upload a list* on the
 row of the feed (allowlist and crawler range feeds). It is checked like a download and shown as added / removed / unchanged; nothing changes until *Apply*. Set the schedule to *Manual*, or the
 daily attempt fails and the Overview warns. Save the feed first: the form is on its row.
@@ -1448,10 +1451,10 @@ Requests, *Look up a visitor* or the Rules page, this section replaces them.
   count. *Health, funnel and jobs* (`&view=details`) is the previous dashboard.
 * **Groups** (`?r=logs&view=groups`): page visits of the last 24 hours by visitors with the same browser and network, compared with the six
   days before. One address opening one product is one visit; the JS challenge's own requests and the page's AJAX calls add none. A group of
-  50 or more addresses whose visits are at least 90 % product and category pages **and that keeps opening pages it has not opened before** (at
-  least 80 % of those visits are different pages) is marked *Suspicious*. Basket and checkout requests clear no group (2026.12.32: until then
-  1 % of addresses doing so did; any bot can send them), and those page views are left out of the 90 % share. The alert says how many
-  addresses used the basket, as a fact that can be faked. A suspicious group that is **Already stopped** (2026.12.35: in 24 hours fewer than 20 of its page views, and at most 5 %, were
+  50 or more addresses whose visits are at least 90 % product and category pages is compared with your other visitors who passed the check, at the same number of page
+  views (2026.12.38). When it opens **clearly more different pages** than they do, or when **hardly anybody of it passes the check**, it is marked *Suspicious*. Basket and checkout requests clear no group (2026.12.32: until then
+  1 % of addresses doing so did; any bot can send them), and those page views are left out of the 90 % share. Without enough other visitors to compare
+  with, no group is suspicious. The alert says how it differs from them and how many addresses used the basket, as a fact that can be faked. A suspicious group that is **Already stopped** (2026.12.35: in 24 hours fewer than 20 of its page views, and at most 5 %, were
   allowed) says so and opens no alert; it is one again as soon as more get through ([why these limits](redesign/IMPLEMENTATION.md#the-scraper-rule)). No alert is opened for a group that a CAPTCHA or block rule without a path condition already
   matches; a JS challenge rule does not count, a scripted browser passes it. Many visitors on the same few pages, such as a campaign, are not. Outside the main country the
   same browser across several networks is also listed per country when it is suspicious. **The site's main country** is the one set in

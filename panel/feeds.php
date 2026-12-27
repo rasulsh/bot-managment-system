@@ -24,6 +24,7 @@ require_once __DIR__ . '/iplists.php';
 
 define('GP_FEED_MAX', 20);
 define('GP_FEED_MAX_BYTES', 5242880);       // the largest body that is read
+define('GP_FEED_OVERHEAD', 65536);         // read on top of that at most: the headers and what chunks add
 define('GP_FEED_MAX_REDIRECTS', 3);
 define('GP_FEED_CONNECT_TIMEOUT', 8);
 define('GP_FEED_TOTAL_TIMEOUT', 25);
@@ -273,42 +274,118 @@ function gp_feed_resolve($host) {
 	return array_values(array_unique($out));
 }
 
-// One HTTPS GET to a pinned address (the address that passed the check is the one connected to: no second DNS lookup to rebind),
-// HTTP/1.0 so the body is never chunked, no compression, the body read up to $max bytes. Returns array(status, location, body, error).
+// The body of an HTTP/1.1 answer, read piece by piece. $s: array(mode ('chunked' | 'length' | 'close'), left (bytes still to come of the chunk or
+// of the whole body), buf (raw bytes not used yet), body, step (chunked: 'size' | 'data' | 'crlf' | 'trailer')). Returns '' (more is needed), 'done', 'broken'
+// (not what the standard allows: RFC 9112, section 7.1) or 'too_big' (the decoded body is over $max bytes).
+function gp_feed_body_add(array &$s, $raw, $max) {
+	if ($s['mode'] !== 'chunked') {
+		$s['body'] .= $s['mode'] === 'length' ? substr($raw, 0, max(0, $s['left'] - strlen($s['body']))) : $raw;
+		if (strlen($s['body']) > $max) { return 'too_big'; }
+		return $s['mode'] === 'length' && strlen($s['body']) >= $s['left'] ? 'done' : '';
+	}
+	$s['buf'] .= $raw;
+	$at = 0;                                          // how much of buf is used up
+	$end = '';
+	while ($end === '') {
+		if ($s['step'] === 'data') {
+			$part = substr($s['buf'], $at, $s['left']);
+			$at += strlen($part); $s['left'] -= strlen($part); $s['body'] .= $part;
+			if ($s['left'] > 0) { break; }
+			$s['step'] = 'crlf';
+		}
+		if ($s['step'] === 'crlf') {
+			if (strlen($s['buf']) - $at < 2) { break; }
+			if (substr($s['buf'], $at, 2) !== "\r\n") { $end = 'broken'; break; }
+			$at += 2; $s['step'] = 'size';
+		}
+		$eol = strpos($s['buf'], "\r\n", $at);
+		if ($eol === false) { if (strlen($s['buf']) - $at > 8192) { $end = 'broken'; } break; }
+		$line = substr($s['buf'], $at, $eol - $at);
+		$at = $eol + 2;
+		if ($s['step'] === 'trailer') {                   // header lines after the last chunk; they are read and not used
+			if ($line === '') { $end = 'done'; } elseif (!preg_match('/^[!#$%&\'*+.^_`|~0-9A-Za-z-]+:/', $line)) { $end = 'broken'; }
+			continue;
+		}
+		if (!preg_match('/^([0-9A-Fa-f]+)[ \t]*(;.*)?$/D', $line, $m)) { $end = 'broken'; break; }      // ";name=value": a chunk extension, ignored
+		$hex = ltrim($m[1], '0');
+		if ($hex === '') { $s['step'] = 'trailer'; continue; }
+		if (strlen($hex) > 7 || strlen($s['body']) + hexdec($hex) > $max) { $end = 'too_big'; break; }
+		$s['left'] = (int)hexdec($hex); $s['step'] = 'data';
+	}
+	$s['buf'] = (string)substr($s['buf'], $at);
+	return $end;
+}
+
+// How the body of an answer is delimited, from its header lines: the state gp_feed_body_add starts with, or null when the headers contradict
+// themselves or name a coding that was not asked for.
+function gp_feed_body_start($head) {
+	$s = array('mode' => 'close', 'left' => 0, 'buf' => '', 'body' => '', 'step' => 'size');
+	$of = function ($name) use ($head) { return preg_match_all('/^' . $name . ':[ \t]*(.*?)[ \t]*\r?$/mi', $head, $m) ? strtolower(implode(',', $m[1])) : null; };
+	if (!in_array((string)$of('Content-Encoding'), array('', 'identity'), true)) { return null; }
+	$te = $of('Transfer-Encoding');
+	if ($te !== null) { $s['mode'] = 'chunked'; return $te === 'chunked' ? $s : null; }
+	$len = $of('Content-Length');
+	if ($len === null) { return $s; }
+	$len = array_values(array_unique(array_map('trim', explode(',', $len))));
+	if (count($len) !== 1 || !preg_match('/^\d{1,18}$/D', $len[0])) { return null; }
+	$s['mode'] = 'length'; $s['left'] = (int)$len[0];
+	return $s;
+}
+
+// One HTTPS GET to a pinned address (the address that passed the check is the one connected to: no second DNS lookup to rebind), over
+// HTTP/1.1 (2026.12.38: a server may refuse HTTP/1.0 with 426, crawler.torob.com does), one request per connection, no compression. Returns
+// array(status, location, body, error). The body is given only when all of it is there: a chunked body without its end, one shorter than its
+// Content-Length and one that breaks the rules are the error 'broken', never a shorter list. Only a server that sends neither can end early
+// without it being noticed; HTTP has no sign for that. The decoded body may have $max bytes; everything that is read, $max plus GP_FEED_OVERHEAD.
 function gp_feed_transport($ip, $port, $host, $path, $max, $deadline) {
 	if (isset($GLOBALS['gp_feed_transport']) && is_callable($GLOBALS['gp_feed_transport'])) { return call_user_func($GLOBALS['gp_feed_transport'], $ip, $port, $host, $path, $max, $deadline); }
 	$ctx = stream_context_create(array('ssl' => array('peer_name' => $host, 'SNI_enabled' => true, 'SNI_server_name' => $host, 'verify_peer' => true, 'verify_peer_name' => true, 'allow_self_signed' => false)));
 	$target = (strpos($ip, ':') !== false ? '[' . $ip . ']' : $ip) . ':' . (int)$port;
 	$errno = 0; $errstr = '';
-	$fp = @stream_socket_client('ssl://' . $target, $errno, $errstr, GP_FEED_CONNECT_TIMEOUT, STREAM_CLIENT_CONNECT, $ctx);
-	if (!$fp) { return array(0, '', '', (stripos($errstr, 'certificate') !== false || stripos($errstr, 'SSL') !== false) ? 'tls' : 'connect'); }
-	stream_set_timeout($fp, GP_FEED_CONNECT_TIMEOUT);
+	$why = '';                                               // a refused certificate is only in the warnings, and not in the last one
+	set_error_handler(function ($no, $text) use (&$why) { $why .= $text . "\n"; return true; });
+	try { $fp = stream_socket_client('ssl://' . $target, $errno, $errstr, GP_FEED_CONNECT_TIMEOUT, STREAM_CLIENT_CONNECT, $ctx); }
+	finally { restore_error_handler(); }
+	if (!$fp) {
+		return array(0, '', '', preg_match('/certificate|SSL operation|peer name|Peer cert/i', $errstr . ' ' . $why) ? 'tls' : 'connect');
+	}
 	$ver = defined('GP_VERSION_STRING') ? GP_VERSION_STRING : (function_exists('gp_upd_version') ? gp_upd_version() : '');
-	$req = "GET " . $path . " HTTP/1.0\r\nHost: " . $host . ($port != 443 ? ':' . (int)$port : '') . "\r\nUser-Agent: BotGuard-IP-feed/" . ($ver !== '' ? $ver : '1') . " (+admin panel; IPv4 range fetch)\r\nAccept: */*\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n";
+	$req = "GET " . $path . " HTTP/1.1\r\nHost: " . $host . ($port != 443 ? ':' . (int)$port : '') . "\r\nUser-Agent: BotGuard-IP-feed/" . ($ver !== '' ? $ver : '1') . " (+admin panel; IPv4 range fetch)\r\nAccept: */*\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n";
 	if (@fwrite($fp, $req) === false) { fclose($fp); return array(0, '', '', 'connect'); }
-	$raw = '';
-	$timed_out = false;
-	while (!feof($fp)) {
+	$head = ''; $status = 0; $loc = ''; $body = null; $read = 0;
+	$end = '';
+	while ($end === '') {
+		$left = $deadline - microtime(true);
+		if ($left <= 0) { $end = 'timeout'; break; }
+		stream_set_timeout($fp, (int)min(GP_FEED_CONNECT_TIMEOUT, $left), (int)(fmod(min(GP_FEED_CONNECT_TIMEOUT, $left), 1) * 1000000));
 		$chunk = @fread($fp, 65536);
 		if ($chunk === false || $chunk === '') {
-			$meta = stream_get_meta_data($fp);
-			if (!empty($meta['timed_out'])) { $timed_out = true; }
-			break;
+			if (!empty(stream_get_meta_data($fp)['timed_out'])) { $end = 'timeout'; }
+			elseif ($chunk === false || feof($fp)) { $end = $body === null ? 'connect' : ($body['mode'] === 'close' ? 'done' : 'broken'); }
+			else { usleep(5000); }
+			continue;
 		}
-		$raw .= $chunk;
-		if (strlen($raw) > $max + 16384) { fclose($fp); return array(0, '', '', 'too_big'); }
-		if (microtime(true) > $deadline) { $timed_out = true; break; }
+		$read += strlen($chunk);
+		if ($read > $max + GP_FEED_OVERHEAD) { $end = 'too_big'; break; }
+		if ($body === null) {
+			$head .= $chunk;
+			while (($cut = strpos($head, "\r\n\r\n")) !== false) {
+				if (!preg_match('#^HTTP/1\.\d (\d{3})(?: |\r|$)#', $head, $m)) { $end = 'connect'; break; }
+				$chunk = substr($head, $cut + 4); $head = substr($head, 0, $cut);
+				if ($m[1][0] !== '1' || $m[1] === '101') { $status = (int)$m[1]; break; }
+				$head = $chunk;                               // 100 Continue, 103 Early Hints: the answer itself is still to come
+			}
+			if ($status === 0) { if ($end === '' && strlen($head) > 16384) { $end = 'too_big'; } continue; }
+			$loc = preg_match('/^Location:\s*(\S+)/mi', $head, $lm) ? $lm[1] : '';
+			if ($status !== 200) { $end = 'done'; break; }        // a redirect or an error: its body says nothing
+			$body = gp_feed_body_start($head);
+			if ($body === null) { $end = 'broken'; break; }
+			if ($body['mode'] === 'length' && $body['left'] > $max) { $end = 'too_big'; break; }
+		}
+		$end = gp_feed_body_add($body, $chunk, $max);
 	}
 	fclose($fp);
-	$cut = strpos($raw, "\r\n\r\n");
-	if ($cut === false) { return array(0, '', '', $timed_out ? 'timeout' : 'connect'); }
-	$head = substr($raw, 0, $cut);
-	$body = substr($raw, $cut + 4);
-	if (!preg_match('#^HTTP/\d\.\d\s+(\d{3})#', $head, $m)) { return array(0, '', '', 'connect'); }
-	$loc = preg_match('/^Location:\s*(\S+)/mi', $head, $lm) ? $lm[1] : '';
-	if ($timed_out) { return array((int)$m[1], $loc, $body, 'timeout'); }
-	if (strlen($body) > $max) { return array((int)$m[1], $loc, '', 'too_big'); }
-	return array((int)$m[1], $loc, $body, '');
+	return $end === 'done' ? array($status, $loc, $body === null ? '' : $body['body'], '') : array($status, $loc, '', $end);
 }
 
 // Resolve a Location against the URL it came from (absolute, scheme-relative, absolute path or relative). '' if it cannot be.
@@ -876,6 +953,7 @@ function gp_bot_ranges_health(array $cfg, ?array $feeds = null, $now = null) {
 function gp_feed_error_text($error) {
 	$error = (string)$error;
 	if ($error === '') { return ''; }
+	if ($error === 'http: 426') { return gp_t('feed_err_http_426'); }
 	$parts = explode(': ', $error, 2);
 	$key = 'feed_err_' . $parts[0];
 	$t = gp_t($key);

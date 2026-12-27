@@ -12,7 +12,15 @@ define('GP_DERIVED_OLD', 1800);         // from this age on, pages say how old t
 define('GP_GROUPS_MIN', 20);            // a group with fewer page visits in 24 h is not listed
 define('GP_GROUPS_SUS_ADDRESSES', 50);  // suspicious: at least this many addresses and product or category page views ...
 define('GP_GROUPS_SUS_SHARE', 0.9);     // ... this share of its page views, basket and checkout aside, on those pages, and not a verified crawler ...
-define('GP_GROUPS_SUS_NEW', 0.8);       // ... and it walks the catalogue: this share of those visits opened a page the group had not opened yet
+// ... and what it opens is compared with the shop's other visitors at the SAME number of page views (2026.12.38, gp_group_sus):
+define('GP_GROUPS_SUS_REPEATS', 0.5);   // it opened a page again at most this share as often as they do ...
+define('GP_GROUPS_SUS_CHANCE', 0.001);  // ... and chance would do that to a group of them this rarely,
+define('GP_GROUPS_SUS_CHANCE_ODD', 0.005); // or this rarely when its pages per address or its passed checks are not theirs either
+define('GP_GROUPS_SUS_PASSED', 0.2);    // hardly anybody passes: at most this share of its addresses whose answer to the check is known
+define('GP_GROUPS_SUS_FEW', 0.5);       // ... unless it opened at most this share of the different pages they do: the visitors of a campaign
+define('GP_BASE_VISITORS', 50);         // the baseline: at least this many other visitors who passed the check ...
+define('GP_BASE_VIEWS', 200);           // ... with at least this many product and category page views; with fewer nothing is suspicious
+define('GP_BASE_PER_VISITOR', 30);      // one visitor counts with at most this many page views, on both sides of the comparison
 // Basket flooding (2026.12.32): one visitor (address and browser) sending this many "add to basket" requests within a minute or within
 // ten minutes. A person adds a product, then looks for the next one: 15 in a minute is one every 4 s for the whole minute, 40 in ten
 // minutes one every 15 s for all ten. The case that started this sent about 77, several a second. A sign of automation, never of a customer.
@@ -193,14 +201,100 @@ function gp_visit_columns($db) { return 'r.ts AS ts, r.m AS m, r.q AS q, r.act A
 
 // ------------------------------------------------------------------ groups
 
-// Suspicious: many addresses on shop pages, it keeps opening pages it has not opened yet (visitors of one campaign do not), and it is
-// not a verified crawler. Basket and checkout requests clear nobody (2026.12.32): any bot can send them, and until then a walk was not
-// suspicious as soon as 1 % of its addresses had. So they are also left out of the share of product and category pages: one basket page
-// per address would otherwise bring that share under the limit. Real customers are not caught by this because they open the home page,
-// the search and the same popular products; how many used the basket is said on the alert, as a fact that can be faked.
-function gp_group_sus(array $g) {
+// Large enough to be judged: many addresses, nearly only product and category pages, and not a verified crawler. Basket and checkout
+// requests clear nobody (2026.12.32): any bot can send them, and until then a walk was not suspicious as soon as 1 % of its addresses had.
+// So they are also left out of the share of product and category pages: one basket page per address would otherwise bring that share under
+// the limit. How many used the basket is said on the alert, as a fact that can be faked.
+function gp_group_large(array $g) {
 	return $g['good'] === 0 && $g['ips'] >= GP_GROUPS_SUS_ADDRESSES && $g['shop'] >= GP_GROUPS_SUS_ADDRESSES
-		&& $g['shop'] >= GP_GROUPS_SUS_SHARE * ($g['n'] - (int)($g['basket_views'] ?? 0)) && $g['pages'] >= GP_GROUPS_SUS_NEW * $g['shop'];
+		&& $g['shop'] >= GP_GROUPS_SUS_SHARE * ($g['n'] - (int)($g['basket_views'] ?? 0));
+}
+
+// How many different pages are expected among $m page views taken at random from these. $freq: times opened => number of pages opened that often.
+// Exact (drawing without putting back), so nothing here is random and the same day always gives the same answer.
+function gp_expected_pages(array $freq, $m) {
+	$n = 0;
+	foreach ($freq as $times => $pages) { $n += $times * $pages; }
+	if ($m >= $n) { return (float)array_sum($freq); }
+	$out = 0.0;
+	foreach ($freq as $times => $pages) {
+		$none = 1.0;                                  // the chance that a page opened $times times is not among them
+		for ($i = 0; $i < $times && $none > 1e-12; $i++) { $none *= max(0, $n - $m - $i) / ($n - $i); }
+		$out += $pages * (1 - $none);
+	}
+	return $out;
+}
+
+// The chance of at most $r repeats where $mean are expected. Repeats are counts (Poisson); $own (0..1) widens that for the error of the
+// baseline itself, which is only a sample too (a negative binomial with the variance $mean * (1 + $own)).
+function gp_repeats_chance($r, $mean, $own) {
+	if ($mean <= 0) { return 1.0; }
+	$own = max(0.001, $own);
+	$k = $mean / $own;
+	$log = -$k * log(1 + $own);
+	$sum = exp($log);
+	for ($i = 1; $i <= $r; $i++) { $log += log(($k + $i - 1) / $i * $own / (1 + $own)); $sum += exp($log); }
+	return min(1.0, $sum);
+}
+
+// A group next to the shop's other visitors ($base: gp_groups_baseline), both at the same number of page views $m: array(m, different (pages
+// the group opened in as many), usual (what the others do), chance (gp_repeats_chance), more (clearly more different pages than they),
+// fewer (at most half as many, as the visitors of a campaign)), or null when either side is too small to say.
+function gp_group_compare(array $g, ?array $base) {
+	$freq = (array)($g['freq'] ?? array());
+	$n = 0;
+	foreach ($freq as $times => $pages) { $n += $times * $pages; }
+	if ($base === null || $n < 1) { return null; }
+	// At most half of the baseline: a sample as large as all of it would say nothing about how much such samples differ.
+	$m = min($n, intdiv((int)$base['views'], 2));
+	$own = $m / $base['views'];
+	$got = gp_expected_pages($freq, $m); $usual = gp_expected_pages($base['freq'], $m);
+	$r = $m - $got; $mean = $m - $usual;
+	$passed = (int)$g['passed']; $known = $passed + (int)$g['failed'];
+	$odd = $g['shop'] / max(1, $g['ips']) <= $base['each'] / 2 || (2 * $known >= $g['ips'] && 2 * $passed < $known);
+	$chance = gp_repeats_chance((int)ceil($r - 1e-6), $mean, $own);
+	return array('m' => $m, 'different' => (int)round($got), 'usual' => (int)round($usual), 'chance' => $chance,
+		'more' => $r <= GP_GROUPS_SUS_REPEATS * $mean && $chance <= ($odd ? GP_GROUPS_SUS_CHANCE_ODD : GP_GROUPS_SUS_CHANCE),
+		'fewer' => $got <= GP_GROUPS_SUS_FEW * $usual);
+}
+
+// Why a group is suspicious, '' when it is not (2026.12.38). Until then a group that opened 80 % different pages was; but in a small sample
+// nearly every page is a new one for people too, so ordinary shoppers with a few hundred page views were called suspicious. Now a large
+// group is compared with the shop's other visitors who passed the check:
+//   'walk'   it opens clearly more different pages than they do in as many page views. The proof needed is a little smaller when it also has
+//            half their pages per address or less, or when less than half of it passed the check. Passing the check clears nobody: a real
+//            browser can be a bot;
+//   'check'  hardly anybody of those who were asked passes the check, and it does not stay on a few pages as the visitors of a campaign do.
+// Without enough other visitors to compare with nothing is suspicious. analyzer/ownerlabels.py decides the same way.
+function gp_group_sus(array $g, ?array $base) {
+	if (!gp_group_large($g) || ($c = gp_group_compare($g, $base)) === null) { return ''; }
+	if ($c['more']) { return 'walk'; }
+	$known = (int)$g['passed'] + (int)$g['failed'];
+	return !$c['fewer'] && 2 * $known >= $g['ips'] && (int)$g['passed'] <= GP_GROUPS_SUS_PASSED * $known ? 'check' : '';
+}
+
+// How the shop's other visitors read: array(visitors, views, each (page views per visitor), freq (times opened => pages)), or null when
+// there are too few. $people: visitors who passed the check, as array(their group keys, their page numbers, packed); $skip: keys of the
+// groups that are judged, as key => true. None of those is part of the baseline, suspicious or not, so no group moves the line it is
+// measured by; and of any other group at most GP_GROUPS_SUS_ADDRESSES visitors count.
+function gp_groups_baseline(array $people, array $skip) {
+	$visitors = 0; $views = 0; $seen = array(); $of = array();
+	uksort($people, function ($a, $b) { return array(crc32($a), $a) <=> array(crc32($b), $b); });      // no order that means anything
+	foreach ($people as $x) {
+		foreach ($x[0] as $k) { if (isset($skip[$k])) { continue 2; } }
+		if (($of[$x[0][0]] = ($of[$x[0][0]] ?? 0) + 1) > GP_GROUPS_SUS_ADDRESSES) { continue; }
+		$visitors++;
+		foreach (unpack('V*', $x[1]) as $no) { $views++; $seen[$no] = ($seen[$no] ?? 0) + 1; }
+	}
+	if ($visitors < GP_BASE_VISITORS || $views < GP_BASE_VIEWS) { return null; }
+	return array('visitors' => $visitors, 'views' => $views, 'each' => $views / $visitors, 'freq' => array_count_values($seen));
+}
+
+// What makes a group suspicious, in words: how it differs from the shop's other visitors. $w: sign, like, passed, known (or a group).
+function gp_group_sign_words(array $w) {
+	$known = (int)($w['known'] ?? (int)($w['passed'] ?? 0) + (int)($w['failed'] ?? 0));
+	if (($w['sign'] ?? '') === 'check') { return sprintf(gp_t('grp_sign_check'), gp_num((int)$w['passed']), gp_num($known)); }
+	return is_array($w['like'] ?? null) ? sprintf(gp_t('grp_sign_walk'), gp_num($w['like']['m']), gp_num($w['like']['different']), gp_num($w['like']['usual'])) : '';
 }
 
 // A suspicious group whose page views are nearly all stopped already (GP_GROUPS_LEAK_MAX, GP_GROUPS_LEAK_SHARE): shown as "Already stopped"
@@ -274,10 +368,12 @@ function gp_main_country(array $lx, $now) {
 // main one, across networks: 'by' => 'net' | 'cc', ua, asn (0: not known, and then never suspicious), cc, nets (networks of a 'cc' group),
 // n (visits), ips, product and category (shares 0..1), in (got the page, gp_served), checked, stopped, good, tok (visits with a valid cookie), tagged, shop (product
 // and category visits), pages (different ones), shoppers (addresses served the basket or checkout), basket_views (basket and checkout page
-// views), flooders (addresses that flooded the basket), days (visits per day of the 6 days before, null when not known), growth (a
+// views), passed (visitors with a valid cookie or an accepted answer), failed (asked, and never passed), sign (gp_group_sus) and like (gp_group_compare:
+// m, different, usual) of a suspicious one, flooders (addresses that flooded the basket), days (visits per day of the 6 days before, null when not known), growth (a
 // ratio, null: new), sus, covered (a network group whose browser is a case of its country; not one that gets through while the country group as
 // a whole is stopped, which is its own case).
 // An address without a network or country in the log is looked up in the compiled GeoIP files. $now is for tests.
+// 'base': how many other visitors and page views the groups were compared with, or null: too few, and then none is suspicious.
 // The shop's main country has no country groups: gp_main_country (the one set in Settings, else chosen automatically).
 // $opt (Autopilot's look at a day that is over): end (nothing from that unix time on), main (the main country, already known).
 function gp_groups_compute(array $lx, $now = null, array $opt = array()) {
@@ -292,9 +388,10 @@ function gp_groups_compute(array $lx, $now = null, array $opt = array()) {
 	// Per key ("ua:asn" and "ua:CC"): the numbers, the different shop pages, and for a country group its networks.
 	$acc = array(); $pages = array(); $nets = array(); $ccs = array(); $page_no = array(); $paths = array();
 	$zero = array('n' => 0, 'ips' => 0, 'product' => 0, 'category' => 0, 'in' => 0, 'checked' => 0, 'stopped' => 0, 'asked' => 0, 'good' => 0, 'tok' => 0, 'tagged' => 0,
-		'basket_views' => 0, 'shoppers' => 0, 'flooders' => 0, 'rows' => 0, 'looked' => 0);
+		'basket_views' => 0, 'shoppers' => 0, 'flooders' => 0, 'passed' => 0, 'failed' => 0, 'rows' => 0, 'looked' => 0);
+	$people = array();                                             // the visitors a group can be compared with (gp_groups_baseline)
 
-	$flush = function ($ip_id, $ua_id, array $v, $rows, $asn, $cc) use (&$seen, &$acc, &$pages, &$nets, &$ccs, &$page_no, $zero, $db) {
+	$flush = function ($ip_id, $ua_id, array $v, $rows, $asn, $cc) use (&$seen, &$acc, &$pages, &$nets, &$ccs, &$page_no, &$people, $zero, $db) {
 		$looked = 0;
 		if ($asn <= 0 || $cc === '') {
 			$ip = (string)$db->val('SELECT ip FROM ips WHERE ip_id = ?', array($ip_id));
@@ -304,7 +401,7 @@ function gp_groups_compute(array $lx, $now = null, array $opt = array()) {
 		$visits = gp_visits($v);
 		if (!$visits) { return; }
 		$sum = array('n' => 0, 'product' => 0, 'category' => 0, 'in' => 0, 'checked' => 0, 'stopped' => 0, 'asked' => 0, 'good' => 0, 'tok' => 0, 'tagged' => 0, 'basket_views' => 0);
-		$shop_pages = array();
+		$shop_pages = array(); $plain = array();                       // $plain: not opened from an advertisement
 		$flood = !empty($v['adds']) && gp_basket_flood($v['adds']);
 		foreach ($visits as $x) {
 			list($section, $page, $f) = $x;
@@ -313,6 +410,7 @@ function gp_groups_compute(array $lx, $now = null, array $opt = array()) {
 				$sum[$section]++;
 				if (!isset($page_no[$page])) { $page_no[$page] = count($page_no); }
 				$shop_pages[] = $page_no[$page];
+				if (!($f & GP_V_TAGGED)) { $plain[] = $page_no[$page]; }
 			} elseif ($f & GP_V_SHOP) { $sum['basket_views']++; }
 			if ($f & GP_V_IN) { $sum['in']++; } elseif ($f & GP_V_STOPPED) { $sum['stopped']++; } elseif ($f & GP_V_CHECKED) { $sum['checked']++; }
 			if ($f & GP_V_CHECKED) { $sum['asked']++; }                  // also a visit that passed and got in
@@ -321,12 +419,23 @@ function gp_groups_compute(array $lx, $now = null, array $opt = array()) {
 			if ($f & GP_V_TAGGED) { $sum['tagged']++; }
 		}
 		$seen['n'] += $sum['n']; $seen['product'] += $sum['product']; $seen['category'] += $sum['category'];
+		$passed = !empty($v['passed']) || $sum['tok'] > 0;
+		$failed = !$passed && $sum['asked'] > 0;
+		// Which of a heavy reader's pages count is chosen by address and page, so that two readers do not get the same ones.
+		$some = function (array $list) use ($ip_id) {
+			if (count($list) <= GP_BASE_PER_VISITOR) { return $list; }
+			usort($list, function ($a, $b) use ($ip_id) { return array(crc32($ip_id . ':' . $a), $a) <=> array(crc32($ip_id . ':' . $b), $b); });
+			return array_slice($list, 0, GP_BASE_PER_VISITOR);
+		};
+		$count = array_fill_keys($some($shop_pages), 1);
 		$keys = array($ua_id . ':' . $asn);
 		if ($cc !== '') {
 			$keys[] = $k = $ua_id . ':' . $cc;
 			if ($asn > 0) { $nets[$k][$asn] = ($nets[$k][$asn] ?? 0) + $sum['n']; }
 			$ccs[$keys[0]][$cc] = ($ccs[$keys[0]][$cc] ?? 0) + 1;
 		}
+		// An advertised product is opened far more often than people choose it by themselves, so it is not in what the groups are compared with.
+		if ($passed && $plain && $sum['good'] === 0 && !$flood) { $people[$ip_id . ':' . $ua_id] = array($keys, pack('V*', ...$some($plain))); }
 		foreach ($keys as $k) {
 			if (!isset($acc[$k])) { $acc[$k] = $zero; }
 			foreach ($sum as $name => $n) { $acc[$k][$name] += $n; }
@@ -335,20 +444,22 @@ function gp_groups_compute(array $lx, $now = null, array $opt = array()) {
 			$acc[$k]['looked'] += $looked;
 			if (!empty($v['shop'])) { $acc[$k]['shoppers']++; }
 			if ($flood) { $acc[$k]['flooders']++; }
-			foreach ($shop_pages as $no) { $pages[$k][$no] = true; }
+			if ($passed) { $acc[$k]['passed']++; } elseif ($failed) { $acc[$k]['failed']++; }
+			foreach ($shop_pages as $no) { $pages[$k][$no] = ($pages[$k][$no] ?? 0) + ($count[$no] ?? 0); }
 		}
 	};
 
 	// One visitor (address and browser) after another. The "+" keeps SQLite on the time range instead of the address index.
 	$cur = null; $v = array(); $rows = 0; $asn = 0; $cc = '';
 	foreach ($db->each('SELECT r.ip_id AS ip_id, r.ua_id AS ua_id, r.path_id AS path_id, r.asn AS asn, r.cc AS cc, ' . gp_visit_columns($db)
-		. ' FROM requests r WHERE r.id >= ? AND r.id < ? AND r.act NOT IN (' . GP_CHECK_ACTS . ') ORDER BY +r.ip_id, +r.ua_id', array($d1, $end)) as $r) {
+		. ' FROM requests r WHERE r.id >= ? AND r.id < ? AND (r.act NOT IN (' . GP_CHECK_ACTS . ") OR r.act = 'token_issued') ORDER BY +r.ip_id, +r.ua_id", array($d1, $end)) as $r) {
 		$key = $r['ip_id'] . ':' . $r['ua_id'];
 		if ($cur !== null && $cur[0] !== $key) {
 			$flush($cur[1], $cur[2], $v, $rows, $asn, $cc);
 			$v = array(); $rows = 0; $asn = 0; $cc = '';
 		}
 		$cur = array($key, (int)$r['ip_id'], (int)$r['ua_id']);
+		if ($r['act'] === 'token_issued') { $v['passed'] = true; continue; }        // no page view, but it says who passed the check
 		$pid = (int)$r['path_id'];
 		if (!isset($paths[$pid])) { $paths[$pid] = (string)$db->val('SELECT p FROM paths WHERE path_id = ?', array($pid)); }
 		$r['p'] = $paths[$pid];
@@ -372,9 +483,29 @@ function gp_groups_compute(array $lx, $now = null, array $opt = array()) {
 			'n' => $a['n'], 'ips' => $a['ips'], 'product' => $a['product'] / $a['n'], 'category' => $a['category'] / $a['n'], 'in' => $a['in'],
 			'checked' => $a['checked'], 'stopped' => $a['stopped'], 'asked' => $a['asked'], 'good' => $a['good'], 'tok' => $a['tok'], 'tagged' => $a['tagged'],
 			'shop' => $a['product'] + $a['category'], 'pages' => isset($pages[$k]) ? count($pages[$k]) : 0, 'shoppers' => $a['shoppers'],
-			'basket_views' => $a['basket_views'], 'flooders' => $a['flooders'], 'days' => null, 'growth' => null, 'sus' => false, 'covered' => false, 'mix' => array(), 'k' => $k);
+			'basket_views' => $a['basket_views'], 'flooders' => $a['flooders'], 'passed' => $a['passed'], 'failed' => $a['failed'],
+			'days' => null, 'growth' => null, 'sus' => false, 'sign' => '', 'like' => null, 'covered' => false, 'mix' => array(), 'k' => $k,
+			'freq' => isset($pages[$k]) ? array_count_values(array_filter($pages[$k])) : array());
 		if ($by === 'net' && !empty($ccs[$k])) { arsort($ccs[$k]); $g['cc'] = (string)key($ccs[$k]); }
 		if ($by === 'cc') { $g['nets'] = isset($nets[$k]) ? count($nets[$k]) : 0; }
+		return $g;
+	};
+	// Whether these are the visitors of a group that is judged: on a known network, or outside the main country and spread over several
+	// networks, none of them holding nearly all of it (then the network's own group says it).
+	$judged = function ($k) use (&$acc, &$nets, $main) {
+		$where = substr($k, strpos($k, ':') + 1);
+		if (ctype_digit($where)) { return (int)$where > 0; }
+		return $where !== $main && $acc[$k]['ips'] >= GP_GROUPS_SUS_ADDRESSES && !empty($nets[$k]) && count($nets[$k]) >= 2
+			&& max($nets[$k]) < GP_GROUPS_SUS_SHARE * array_sum($nets[$k]);
+	};
+	$skip = array();
+	foreach ($acc as $k => $a) { if ($judged($k) && gp_group_large(array('shop' => $a['product'] + $a['category']) + $a)) { $skip[$k] = true; } }
+	$base = $skip ? gp_groups_baseline($people, $skip) : null;
+	$people = array();
+	$judge = function (array $g) use ($base) {
+		$g['sign'] = gp_group_sus($g, $base);
+		$g['sus'] = $g['sign'] !== '';
+		if ($g['sus']) { $g['like'] = array_intersect_key(gp_group_compare($g, $base), array('m' => 1, 'different' => 1, 'usual' => 1)); }
 		return $g;
 	};
 	// The busiest network groups (and every suspicious one), then the suspicious country groups.
@@ -382,20 +513,16 @@ function gp_groups_compute(array $lx, $now = null, array $opt = array()) {
 	$list = array(); $listed = 0;
 	foreach ($acc as $k => $a) {
 		if ($a['n'] < GP_GROUPS_MIN) { break; }
-		$where = substr($k, strpos($k, ':') + 1);
-		if (!ctype_digit($where)) {
-			// Spread over several networks, none of them holding nearly all of it (then the network's own group says it).
-			if ($where === $main || $a['ips'] < GP_GROUPS_SUS_ADDRESSES || empty($nets[$k]) || count($nets[$k]) < 2
-				|| max($nets[$k]) >= GP_GROUPS_SUS_SHARE * array_sum($nets[$k])) { continue; }
-			$g = $build($k, 'cc');
-			if (gp_group_sus($g)) { $g['sus'] = true; $list[] = $g; }
+		if (!ctype_digit(substr($k, strpos($k, ':') + 1))) {
+			if (isset($skip[$k]) && ($g = $judge($build($k, 'cc')))['sus']) { $list[] = $g; }
 			continue;
 		}
 		$g = $build($k, 'net');
-		$g['sus'] = $g['asn'] > 0 && gp_group_sus($g);             // unknown is no network: it is never called one
+		if (isset($skip[$k])) { $g = $judge($g); }                   // an unknown network is no network: it is never called suspicious
 		if ($listed < GP_GROUPS_MAX || $g['sus']) { $list[] = $g; $listed++; }
 	}
-	$out = array('at' => $now, 'seen' => $seen, 'main' => $main, 'main_set' => $main_set, 'groups' => array());
+	$out = array('at' => $now, 'seen' => $seen, 'main' => $main, 'main_set' => $main_set,
+		'base' => $base === null ? null : array('visitors' => $base['visitors'], 'views' => $base['views']), 'groups' => array());
 	if (!$list) { return $out; }
 
 	$uas = array();
@@ -433,7 +560,7 @@ function gp_groups_compute(array $lx, $now = null, array $opt = array()) {
 		if ($g['by'] === 'cc' && !isset($spread[$g['k']])) { continue; }
 		// The networks of a country group, or the countries of a network group: a case's rule is ordered by them (gp_group_some_match).
 		if ($g['sus']) { $g['mix'] = array_keys(($g['by'] === 'cc' ? $nets[$g['k']] ?? array() : $ccs[$g['k']] ?? array())); }
-		unset($g['ua_id'], $g['k']);
+		unset($g['ua_id'], $g['k'], $g['freq']);
 		$out['groups'][] = $g;
 	}
 	return $out;
@@ -458,7 +585,7 @@ function gp_derived_write($name, array $data) {
 
 // What a stored group count was made for: another section name, main country setting or index means other numbers.
 function gp_groups_key(array $lx) {
-	return '10|' . gp_product_section() . '|' . gp_category_section() . '|' . gp_main_country_setting() . '|' . (string)$lx['path'];
+	return '11|' . gp_product_section() . '|' . gp_category_section() . '|' . gp_main_country_setting() . '|' . (string)$lx['path'];
 }
 
 // The groups and the stopped real people as the job last counted them: array(at (unix time the count started), seen, groups, wrong), or

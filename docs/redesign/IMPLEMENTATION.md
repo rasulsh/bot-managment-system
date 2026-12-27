@@ -117,13 +117,36 @@ Traffic > Groups) when all of these hold:
 1. at least **50 addresses**;
 2. at least **50 product or category page views**, and at least **90%** of its page visits, basket and checkout pages left out, are such pages;
 3. it is **not a verified crawler**;
-4. it **walks the catalogue**: distinct shop pages are at least **80%** of its shop visits (`GP_GROUPS_SUS_NEW`), so it nearly always opens
-   a page it has not opened before. Two addresses that differ only in tracking parameters (`fbclid`, `utm_*`, ...) are one page.
+4. **it does not read like the shop's other visitors** (2026.12.38), in one of two ways:
+   * **it walks the catalogue:** in the same number of page views it opens a page a second time at most **half** as often as they do, and chance would do that to a group of ordinary visitors in at most
+     **1 of 1,000** cases. 5 of 1,000 are enough when it also has half their pages per address or less, or when less than half of it passed the check;
+   * **it hardly ever passes the check:** the answer of at least half of its addresses is known, at most **20 %** of those passed, and it did not stay on a few pages as the visitors of a campaign do (at most
+     half as many different pages as others open).
+
+Two addresses that differ only in tracking parameters (`fbclid`, `utm_*`, ...) are one page.
+
+**What it is compared with** (`gp_groups_baseline()`): the visitors of the same day who passed the check. Verified crawlers, basket floods and pages opened from an advertisement do not count, nobody of a group
+that is large enough to be judged does (suspicious or not), any other group counts with at most 50 visitors, and one visitor with at most 30 pages. So no group moves the line it is measured by. With fewer than
+**50 such visitors or 200 page views** there is nothing to compare with, and no group is suspicious. The two sides are compared at the same number of page views by the exact expected number of different pages
+in a sample (rarefaction, `gp_expected_pages()`), so the size of the group does not matter and the same day always gives the same answer.
+
+**Why not a fixed share of different pages.** Until 2026.12.37 it was 80 % (`GP_GROUPS_SUS_NEW`). In a small sample nearly every page is a new one for people too: of ordinary shoppers on 6,000 products with
+220 page views, 95 % of the groups were over it. Now 1 of 7,980 simulated groups is (300 to 50,000 products, 50 to 5,000 page views; at most 0.25 % for one shop and size; `scripts/insights-selftest.php`).
+
+**Passing the check clears nobody:** a real browser can be a bot. What the comparison cannot see:
+
+* **a small walk by browsers that pass the check.** It is caught from about 50 page views on 1,000 products, 70 on 6,000 and 120 to 140 on 50,000 with 1,000 visitors to compare with. With fewer visitors, or where
+  hardly any product is more popular than another, it needs more, up to several hundred;
+* a group that passes the check and opens the popular pages as often as people do;
+* any group while the shop has too few other visitors to compare with;
+* a group that does not pass, but was never shown the check, unless it walks.
+
+`analyzer/ownerlabels.py` applies the same rule to the classifier's training window.
 
 **Basket and checkout requests silence no group** (2026.12.32). Until then a group was not suspicious as soon as 1% of its addresses had
 opened the basket or checkout, so 2 of 200 scraper addresses sending one request each ended the alert. The share is now only a fact on the
-case, with the note that a bot can send those requests. Real customers behind one VPN exit do not open the home page, search and the same
-popular products less often than others, so rules 2 and 4 keep them out; a crowd that opens nothing but a different product each cannot
+case, with the note that a bot can send those requests. Real customers behind one VPN exit open the home page, search and the same
+popular products as often as others, so rules 2 and 4 keep them out; a crowd that opens nothing but a different product each cannot
 be told from a scraper by anything the log holds, and does alert.
 
 | 120 VPN addresses on 5 networks, or 200 scraper addresses (synthetic) | before | after |
