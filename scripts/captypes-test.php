@@ -129,7 +129,11 @@ final class Client {
 	function get($path, $accept = HTML) { return $this->send('GET', $path, array(), '', $accept); }
 	function xhr($path) { return $this->send('GET', $path, array('X-Requested-With' => 'XMLHttpRequest'), '', '*/*'); }
 }
-function pow_of($s, $bits) { for ($c = 0; ; $c++) { if (gv_pow_ok($s, (string)$c, $bits)) { return (string)$c; } } }
+// No page asks for more than 24 bits: more means that a helper read the wrong field of a nonce, and the search would never end.
+function pow_of($s, $bits) {
+	if ($bits < 0 || $bits > 24) { fwrite(STDERR, "ERROR: proof of work of $bits bits asked for (nonce " . substr($s, 0, 80) . ")\n"); exit(2); }
+	for ($c = 0; ; $c++) { if (gv_pow_ok($s, (string)$c, $bits)) { return (string)$c; } }
+}
 
 // Which page is this? array(type shown, fallback for, flag, nonce)
 function shown(array $r) {
@@ -291,7 +295,8 @@ $cases = array(
 	'an answer that is too long' => array($n, str_repeat('a', 9000), 403),
 );
 foreach ($cases as $name => $x) { $r = ext_post($c, '/ts', $x[0], $x[1]); ok("$name: refused", $r['status'] === $x[2], why($r)); }
-$r = $c->send('POST', '/ts', array('X-GV' => $n, 'X-GV-P' => '999999999'), $good);
+$bad = 0; while (gv_pow_ok($n, (string)$bad, (int)explode('.', $n)[4])) { $bad++; }   // at this low difficulty a fixed number is right now and then
+$r = $c->send('POST', '/ts', array('X-GV' => $n, 'X-GV-P' => (string)$bad), $good);
 ok('no proof of work: refused', $r['status'] === 403 && $r['row']['act'] === 'pow_bad', why($r));
 ok('none of these caused an outgoing call', count(calls()) === $n0);
 $r = ext_post($c, '/ts', $n, $good);
@@ -344,8 +349,10 @@ foreach (array('garbage', '500') as $how) {
 	ok("Google answers \"$how\" to one visitor: never a pass, and no reason to stop using the service for everybody", $r['status'] === 202 && has_rs($r, 'CAPT_FB_DOWN') && !isset($c->jar['_gvp']) && rget('cxd:g') === null
 		&& shown((new Client('5.4.2.9'))->get('/gg'))[0] === 'recaptcha', why($r));
 	ok("$how: that visitor gets the built-in puzzle with the short pass, once, and is in", visit($c, '/gg') === 'shapes(recaptchab) > page' && visit($c, '/gg') === 'page');
-	$one('/gg', $how, '5.4.2.1');
-	ok("$how: the same address again changes nothing for others", rget('cxd:g') === null);
+	// That address is shown the puzzle now; a bot that kept service pages from before can still send their answers.
+	$again = array();
+	for ($i = 0; $i < 3; $i++) { $n = gv_ct_nonce_make(SECRET, 'recaptcha', UA, '5.4.2.1', 4); $again[] = ext_post(new Client('5.4.2.1'), '/gg', $n, ext_answer($n, $how))['status']; }
+	ok("$how: the same address again and again changes nothing for others", $again === array(202, 202, 202) && rget('cxd:g') === null, json_encode($again));
 	$one('/gg', $how, '5.4.2.2'); $one('/gg', $how, '5.4.2.3');
 	ok("$how: at the third network the service is paused, with an alert", rget('cxd:g') === 'down' && is_array(json_decode((string)rget('cxe:g'), true)) && visit(new Client('5.4.2.8'), '/gg') === 'shapes(recaptchaf) > page');
 }
