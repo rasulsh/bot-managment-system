@@ -4,6 +4,27 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.37
+
+**IP feeds: Torob, a monthly schedule, single addresses in JSON, and paste or upload for an allowlist.** The guard does not change: every
+decision, status and log line is that of 2026.12.36.
+
+- **New preset "Torob"** (`https://crawler.torob.com/ips-v4.json`, allowlist, weekly). The site answers only from inside Iran; a server
+  elsewhere uses *Paste or upload a list*.
+- **Paste or upload a list** now works for an allowlist feed too, not only for crawler range lists. It is checked like a download and held with
+  added / removed / unchanged until you press *Apply*. It says so when the list would remove more than half of the entries in force, and how many
+  entries are wider than /16: those stay out of force until you accept them for that feed, as after a download.
+- **Fixed: single addresses in JSON were dropped.** `{"ips": ["1.2.3.4"]}` gave no entry. They now count under a key that names addresses (`ip`,
+  `ips`, `ipv4`, `prefixes`, `addresses`, `cidrs` ...), in a document that is just an array of addresses, and in an array of addresses with at least
+  one range in it. A version number such as `1.2.3.4` anywhere else is never taken.
+- **New schedule "monthly"** next to daily and weekly. A monthly crawler range list is called old after 37 days instead of 30, so it does not
+  warn before each update.
+- **A failed weekly or monthly fetch is tried again the next day**, not a week or a month later. The last good entries stay in force, as before.
+- **For developers: `scripts/test-all.sh` runs several suites at a time** (`--jobs N`, default: the number of cores, at least 2; `--jobs 1`: one after
+  another). Every suite has its own copy of the checkout, ports, temporary directory and Redis; nine of them used to share four ports. "panel
+  layout" and "panel tables" are split into parts, each on its own copy of the panel. Same table, order and exit code, and no check removed. The
+  "unchanged" rows name the suite that wrote. `TEST_ALL_HTTP_PORT` is gone: the HTTP matrix has its own port.
+
 ## 2026.12.36
 
 **Autopilot: Bot Guard decides, acts, checks itself and undoes its own mistakes.** One setting (Off / Preview / On), one page. **After the update it is

@@ -18,6 +18,10 @@ if (!BASE || !USER || !PASS) { console.error('Usage: node panel-layout-test.js B
 const ROOT = BASE.replace(/\/$/, '') + '/' + (PANEL || '/panel').replace(/^\/|\/$/g, '') + '/index.php';
 const ORIGIN = new URL(BASE).origin;
 const VIEWS = [{ name: 'desktop', width: 1600, height: 1000 }, { name: 'mobile', width: 390, height: 844 }];
+// TEST_VIEWS (scripts/panel-layout-test.sh --part): run only these parts, comma separated: desktop, mobile, roles. Unset: all of them.
+const PARTS = ['desktop', 'mobile', 'roles'];
+const ONLY = process.env.TEST_VIEWS ? process.env.TEST_VIEWS.split(',') : PARTS;
+if (ONLY.some((o) => PARTS.indexOf(o) < 0)) { console.error('TEST_VIEWS: ' + ONLY.join(',') + ' (known: ' + PARTS.join(', ') + ')'); process.exit(2); }
 const PAGES = ['dashboard', 'dashboard&view=details', 'logs', 'logs&act=403,429&act_op=not&ua=curl&ua_op=not&cc=ir', 'identity&id=203.0.113.5', 'overrides', 'overrides&new=100.64.0.5', 'live&minutes=60', 'autopilot', 'rules', 'rules&new=1', 'rules&edit=ZZ',
 	'geo', 'geo&test=1&ip=203.0.113.7', 'iplists', 'iplists&new=1&type=block', 'iplists&test=1&ip=203.0.113.7', 'iplists&new_feed=1&preset=cloudflare#ipl-feeds', 'replay', 'models', 'settings', 'captcha_try', 'config_file', 'jobs', 'jobs&job=verify', 'audit&event=config&event_op=not', 'export', 'update', 'users', 'users&role=admin&role_op=not&q=lay', 'account'];
 let failed = 0;
@@ -41,7 +45,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 
 (async () => {
 	const browser = await chromium.launch();
-	for (const v of VIEWS) {
+	for (const v of VIEWS.filter((x) => ONLY.includes(x.name))) {
 		const ctx = await browser.newContext({ viewport: { width: v.width, height: v.height }, ignoreHTTPSErrors: true, deviceScaleFactor: 1 });
 		const page = await ctx.newPage();
 		const problems = [];
@@ -727,7 +731,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 		check(v.name + ' feeds: the feed drawer opens, the preset fills the form (name, URL, allow-list destination), the CDN warning is visible',
 			(await page.locator('#ipl-feed-editor input[name=name]').inputValue()) === 'UptimeRobot' && /uptimerobot\.com/.test(await page.locator('#ipl-feed-editor input[name=url]').inputValue())
 			&& (await page.locator('#ipl-feed-editor select[name=dest]').inputValue()) === 'allow' && (await page.locator('#ipl-feed-editor [data-feed-warning]').innerText()).indexOf('CDN') >= 0);
-		check(v.name + ' feeds: every field of the feed form has a tooltip (?) and the ten presets are offered (four IP lists, six crawler range lists)', (await page.locator('#ipl-feed-editor .gp-tip').count()) >= 8 && (await page.locator('a[href*="preset="]').count()) === 10
+		check(v.name + ' feeds: every field of the feed form has a tooltip (?) and the eleven presets are offered (five IP lists, six crawler range lists)', (await page.locator('#ipl-feed-editor .gp-tip').count()) >= 8 && (await page.locator('a[href*="preset="]').count()) === 11
 			&& (await page.locator('a[href*="preset=ai-"]').count()) === 6);
 		await page.fill('#ipl-feed-editor input[name=name]', 'SSRF check');
 		await page.fill('#ipl-feed-editor input[name=url]', 'https://127.0.0.1/ips.txt');
@@ -750,7 +754,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 
 	// ---- one sign-in per role: every page the role may see answers 200 without horizontal scroll, every other page 403;
 	// the Demo dashboard carries the banner and none of the sample traffic (addresses, User-Agents, paths, device ids, rule names).
-	if (OP_USER && DM_USER) {
+	if (OP_USER && DM_USER && ONLY.includes('roles')) {
 		const ALL = ['dashboard', 'dashboard&view=details', 'logs', 'live', 'autopilot', 'identity&id=203.0.113.5', 'overrides', 'rules', 'geo', 'iplists', 'replay', 'models', 'settings', 'captcha_try', 'config_file', 'jobs', 'audit', 'export', 'update', 'users', 'account'];
 		const OP_DENIED = ['config_file', 'update', 'users', 'export', 'captcha_try'];
 		const DM_ALLOWED = ['dashboard', 'account'];

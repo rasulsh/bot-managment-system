@@ -25,7 +25,7 @@ class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 http.server.HTTPServer(('127.0.0.1', int(sys.argv[1])), H).serve_forever()
 PY
-PORT="${HARNESS_SELFTEST_PORT:-8198}"
+PORT="${HARNESS_SELFTEST_PORT:-${GV_TEST_PORT:-8198}}"
 python3 "$WORK/s.py" "$PORT" & PID=$!
 for _ in $(seq 1 30); do curl -s -o /dev/null "http://127.0.0.1:$PORT/" && break; sleep 0.1; done
 out="$(bash "$REPO/scripts/guard-test.sh" "http://127.0.0.1:$PORT" 2>&1)"; rc=$?
@@ -48,7 +48,7 @@ ok "rules-e2e.sh saves and restores guard.off the same way" "$(yes_if [ $? -eq 0
 # monitor-check.sh gives up with an error when its server never answers (it used to sleep 1 second and carry on).
 cp "$REPO/scripts/monitor-check.sh" "$REPO/scripts/guard-test.sh" "$REPO/scripts/dev-router.php" "$REPO/scripts/config.dev.php" "$T/scripts/"
 mkdir -p "$T/bin"; printf '#!/bin/sh\nexit 1\n' > "$T/bin/php"; chmod +x "$T/bin/php"      # a php that dies at once: the server never comes up
-mout="$(PATH="$T/bin:$PATH" bash "$T/scripts/monitor-check.sh" 8196 2>&1)"; mrc=$?
+mout="$(PATH="$T/bin:$PATH" bash "$T/scripts/monitor-check.sh" "$((${GV_TEST_PORT:-8195} + 1))" 2>&1)"; mrc=$?
 ok "monitor-check.sh fails with an error when its test server does not come up" "$(grep -q 'test server did not start' <<<"$mout" && [ "$mrc" -ne 0 ] && echo 1 || echo 0)"
 
 # The row "analyzer/ in the checkout unchanged by the suites" of test-all.sh (scripts/lib-treestate.sh). In a fresh checkout the first
@@ -104,7 +104,9 @@ printf '__pycache__/\n*.pyc\n/test-results/\n' > "$F/.gitignore"
 printf 'X = 1\n' > "$F/analyzer/mod.py"; printf 'Y = 2\n' > "$F/analyzer/sub/other.py"
 git -C "$F" init -q && git -C "$F" add -A
 touch -d "$OLD" "$F/analyzer/mod.py" "$F/analyzer/sub" "$F/analyzer"
-fresh_run() { (cd "$F" && env "$@" bash scripts/test-all.sh --quick --only '^(python compileall|analyzer/ in the checkout unchanged by the suites)$') > "$WORK/fresh.out" 2>&1; }
+cp -a "$F" "$WORK/fresh3"          # the same fresh tree again, for --jobs 3 below
+FRESH_JOBS=1
+fresh_run() { (cd "$F" && env "$@" bash scripts/test-all.sh --jobs "$FRESH_JOBS" --quick --only '^(python compileall|analyzer/ in the checkout unchanged by the suites)$') > "$WORK/fresh.out" 2>&1; }
 row() {   # row NAME: PASS, FAIL or SKIPPED, from the summary of the last fresh_run
 	awk -v n="$1" 'index($0, n "  ") == 1 { r = substr($0, length(n) + 1); split(r, f, " "); print f[1]; exit }' "$F/test-results/summary.txt"
 }
@@ -123,6 +125,93 @@ fresh_run PATH="$F/bin:$PATH"; frc=$?
 flog="$F/test-results/logs/analyzer__in_the_checkout_unchanged_by_the_suites.log"
 ok "...and a suite there that edits a tracked .py file (same size and time) FAILs the row, naming the suite and the file" \
 	"$([ "$frc" -ne 0 ] && grep -qx 'X = 2' "$F/analyzer/mod.py" && [ "$(row "$AROW")" = FAIL ] && grep -qx '== python compileall' "$flog" && grep -q '^> mod\.py f sha256 ' "$flog" && echo 1 || echo 0)"
+
+# The same with several suites at a time: each runs in its own copy of the checkout, and the row still names the suite that wrote there.
+# The checkout itself is untouched.
+F="$WORK/fresh3"; FRESH_JOBS=3; fresh_run; frc=$?
+ok "test-all.sh --jobs 3 in a fresh tree: both rows PASS and the checkout has no __pycache__/ (the suite ran in a copy)" \
+	"$([ "$frc" -eq 0 ] && [ ! -d "$F/analyzer/__pycache__" ] && [ "$(row 'python compileall')" = PASS ] && [ "$(row "$AROW")" = PASS ] && echo 1 || echo 0)"
+[ "$frc" -eq 0 ] || sed 's/^/    | /' "$WORK/fresh.out"
+fresh_run PATH="$WORK/fresh/bin:$PATH"; frc=$?
+flog="$F/test-results/logs/analyzer__in_the_checkout_unchanged_by_the_suites.log"
+ok "...a suite there that edits a tracked .py file FAILs the row, naming the suite and the file; the checkout keeps its content" \
+	"$([ "$frc" -ne 0 ] && grep -qx 'X = 1' "$F/analyzer/mod.py" && [ "$(row "$AROW")" = FAIL ] && grep -qx '== python compileall' "$flog" && grep -q '^> mod\.py f sha256 ' "$flog" && echo 1 || echo 0)"
+
+# The runner of test-all.sh on suites of its own (its list of suites replaced by the ones below): at most N at a time and really at the same
+# time, the shared Redis for one at a time, "alone" alone and last; each job its own ports and temporary directory; the table in the order of
+# the list with one row for a split suite; a failed part, a killed suite and a suite that writes into the checkout named; --jobs 1 one by one.
+cat > "$WORK/suites" <<'SUITES'
+job() {   # job NAME SECONDS COMMAND: notes its start and end with the time, its ports and its temporary directory
+	local rc
+	echo "start $1 $(now_ms) $GV_TEST_PORT $TMPDIR" >> "$FX_EVENTS"; sleep "$2"; eval "$3"; rc=$?; echo "end $1 $(now_ms)" >> "$FX_EVENTS"; return "$rc"
+}
+run_suite "first" yes job first 0.6 'touch "$TMPDIR/mine"; [ "$(ls "$TMPDIR")" = mine ]'
+run_suite -l alone "timing" yes job timing 0.4 true
+skip "left out" "not installed"
+run_suite -l redis -w 9 "shared one" yes job shared1 0.5 true
+run_suite -l redis -w 9 "shared two" yes job shared2 0.5 'echo "SKIPPED-PART: half of it"'
+for p in a b c; do run_suite -w 7 -p "$p" "split" yes job "split-$p" 0.4 "echo part-$p; [ '$p' != \"\$FX_BAD\" ]"; done
+run_suite "writer" yes job writer 0.4 '[ -z "$FX_WRITE" ] || { echo x > new-file; echo y > logs/x.log; echo z >> analyzer/mod.py; }'
+run_suite "killed" yes job killed 0.2 '[ -z "$FX_KILL" ] || kill -9 -- "-$(ps -o pgid= -p "$BASHPID" | tr -d " ")"'
+SUITES
+from="$(grep -n '^# ---- lint$' "$REPO/scripts/test-all.sh" | cut -d: -f1)"; to="$(grep -n '^run_jobs$' "$REPO/scripts/test-all.sh" | cut -d: -f1)"
+RUNS=0
+runner() {   # runner "VAR=value ..." OPTIONS: a run in a new tree ($F) of the suites above
+	local vars="$1"; shift
+	RUNS=$((RUNS + 1)); F="$WORK/run$RUNS"; EVENTS="$F.events"; : > "$EVENTS"
+	mkdir -p "$F/scripts" "$F/analyzer" "$F/logs"
+	cp "$REPO/scripts/lib-treestate.sh" "$F/scripts/"; cp "$REPO/VERSION" "$F/"
+	printf '/test-results/\nlogs/\n' > "$F/.gitignore"; printf 'X = 1\n' > "$F/analyzer/mod.py"
+	{ head -n "$from" "$REPO/scripts/test-all.sh"; cat "$WORK/suites"; tail -n "+$to" "$REPO/scripts/test-all.sh"; } > "$F/scripts/test-all.sh"
+	git -C "$F" init -q && git -C "$F" add -A
+	# shellcheck disable=SC2086  # none, one or more assignments
+	(cd "$F" && env FX_EVENTS="$EVENTS" FX_BAD= FX_WRITE= FX_KILL= $vars bash scripts/test-all.sh "$@") > "$F.out" 2>&1
+}
+names() { sed -n '/^---/,/^$/p' "$F/test-results/summary.txt" | sed '1d;$d' | sed 's/  .*//' | tr '\n' '|'; }
+WANT='first|timing|left out|shared one|shared two|split|writer|killed|working tree unchanged by the suites|analyzer/ in the checkout unchanged by the suites|'
+cat > "$WORK/overlap.py" <<'PY'
+# The most jobs at one time; 1 when the two that use the shared Redis overlapped; 1 when anything overlapped or followed "timing".
+import sys
+ev = [line.split() for line in open(sys.argv[1])]
+s = {e[1]: int(e[2]) for e in ev if e[0] == 'start'}
+e = {x[1]: int(x[2]) for x in ev if x[0] == 'end'}
+others = [n for n in s if n != 'timing']
+print(max(sum(1 for n in s if s[n] <= t < e[n]) for t in s.values()),
+      int(s['shared1'] < e['shared2'] and s['shared2'] < e['shared1']),
+      int(s['timing'] < max(e[n] for n in others)))
+PY
+overlap() { python3 -I "$WORK/overlap.py" "$EVENTS"; }
+runner "" --jobs 3; rrc=$?; seen="$(overlap)"
+ok "test-all.sh --jobs 3: three jobs at a time, never more; the shared Redis one at a time; a suite that measures time alone, after the others ($seen)" "$(yes_if [ "$rrc $seen" = '0 3 0 0' ])"
+[ "$rrc" -eq 0 ] || sed 's/^/    | /' "$F.out"
+ok "...the table has every row once, in the order of the list, and the note of a part left out" \
+	"$([ "$(names)" = "$WANT" ] && grep -qE '^shared two +PASS +[0-9.]+s +half of it$' "$F/test-results/summary.txt" && grep -qE '^left out +SKIPPED +- +not installed$' "$F/test-results/summary.txt" && echo 1 || echo 0)"
+ok "...the three parts of a split suite are one row and one log, in order" "$(yes_if [ "$(grep -E '^(== |part-)' "$F/test-results/logs/split.log" | sed 's/:.*//' | tr '\n' ' ')" = '== a part-a == b part-b == c part-c ' ])"
+ok "...every job has its own block of ports and its own temporary directory" \
+	"$(yes_if [ "$(awk '$1 == "start" { if (($4 - 20000) % 30) bad = 1; p[$4] = 1; t[$5] = 1; n++ } END { print length(p) == n && length(t) == n && !bad ? "yes" : "no" }' "$EVENTS")" = yes ])"
+ok "...and nothing is left in the checkout but test-results/" "$(yes_if [ -z "$(git -C "$F" status --porcelain | grep -v '^A ')" ])"
+runner "" --jobs 1; rrc=$?
+ok "test-all.sh --jobs 1: one job at a time in the order of the list, the same table" \
+	"$([ "$rrc" -eq 0 ] && [ "$(names)" = "$WANT" ] && [ "$(awk '$1 == "start" { printf "%s ", $2 }' "$EVENTS")" = 'first timing shared1 shared2 split-a split-b split-c writer killed ' ] && [ "$(overlap | cut -d' ' -f1)" = 1 ] && echo 1 || echo 0)"
+runner FX_BAD=b --jobs 3; rrc=$?
+ok "a failed part FAILs the row of its suite and is named; exit code 1, no other row fails" \
+	"$([ "$rrc" -eq 1 ] && grep -qE '^split +FAIL +[0-9.]+s +exit 1 in b, log: ' "$F/test-results/summary.txt" && grep -q '^Totals: 8 PASS, 1 FAIL, 1 SKIPPED' "$F/test-results/summary.txt" && echo 1 || echo 0)"
+runner FX_KILL=1 --jobs 3; rrc=$?
+ok "a suite that is killed is a FAIL, not a hang" "$([ "$rrc" -eq 1 ] && grep -qE '^killed +FAIL ' "$F/test-results/summary.txt" && grep -q '^Totals: 8 PASS, 1 FAIL, 1 SKIPPED' "$F/test-results/summary.txt" && echo 1 || echo 0)"
+for n in 3 1; do
+	runner FX_WRITE=1 --jobs "$n"; rrc=$?
+	wt="$F/test-results/logs/working_tree_unchanged_by_the_suites.log"; at="$F/test-results/logs/analyzer__in_the_checkout_unchanged_by_the_suites.log"
+	ok "--jobs $n: a suite that writes into the working tree, logs/ and analyzer/ FAILs both \"unchanged\" rows, which name that suite only" \
+		"$([ "$rrc" -eq 1 ] && [ "$(grep -h '^== ' "$wt" "$at" | tr '\n' ' ')" = '== writer == writer == writer ' ] && grep -q '^> ?? new-file$' "$wt" && grep -q '^> !! logs/' "$wt" && grep -q '^> mod\.py f sha256 ' "$at" \
+			&& grep -q '^Totals: 7 PASS, 2 FAIL, 1 SKIPPED' "$F/test-results/summary.txt" && echo 1 || echo 0)"
+done
+bad=""
+for a in "--jobs 0" "--jobs x" "--jobs" "--jobs=-1" "--jobs=" "-j 1.5"; do
+	# shellcheck disable=SC2086  # an option and its value
+	(cd "$F" && bash scripts/test-all.sh $a) > /dev/null 2>&1; [ $? -eq 2 ] || bad="$bad [$a]"
+done
+ok "--jobs without a whole number from 1 up is a usage error (exit 2)${bad:+: not$bad}" "$(yes_if [ -z "$bad" ])"
+F="$WORK/fresh"
 
 # The previous release of "update from previous release" (update-prev-e2e.sh --print-prev, which also names test-all.sh's row): the newest
 # commit whose VERSION is LOWER than this tree's. A branch that lowered its VERSION (2026.12.11 -> 2026.12.08, merged first) still has the
@@ -159,7 +248,7 @@ ok "test-all.sh: a 3 MB release ZIP is a WARNING row with its size, the run has 
 size_run; src=$?
 ok "...and a small one is a PASS row (0 WARNING)" "$([ "$src" -eq 0 ] && [ "$(row "$ZROW")" = PASS ] && grep -q ', 0 WARNING' "$F/test-results/summary.txt" && echo 1 || echo 0)"
 if bash "$REPO/scripts/update-prev-e2e.sh" --print-prev >/dev/null 2>&1; then
-	UPD_OUT="$(RELEASE_ZIP_PAD_BYTES=1200000 UPDATE_PREV_E2E_PORT="${HARNESS_UPDATE_PORT:-8157}" bash "$REPO/scripts/update-prev-e2e.sh" 2>&1)"; urc=$?
+	UPD_OUT="$(RELEASE_ZIP_PAD_BYTES=1200000 UPDATE_PREV_E2E_PORT="${HARNESS_UPDATE_PORT:-$((${GV_TEST_PORT:-8155} + 2))}" bash "$REPO/scripts/update-prev-e2e.sh" 2>&1)"; urc=$?
 	zb="$(sed -n 's/^release ZIP: \([0-9]*\) bytes$/\1/p' <<<"$UPD_OUT")"
 	ok "update-prev-e2e.sh: a release ZIP over 3 MB ($zb bytes) is staged and applied by the previous release's updater (32M upload limits) and only WARNs" \
 		"$([ "$urc" -eq 0 ] && [ "${zb:-0}" -gt 3145728 ] && grep -q '^PASS .*updater and staged$' <<<"$UPD_OUT" && grep -q '^PASS .*passes the health check in a fresh request' <<<"$UPD_OUT" \

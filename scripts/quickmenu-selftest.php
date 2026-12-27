@@ -11,7 +11,7 @@ define('GV_NO_AUTORUN', 1);
 $ROOT = dirname(__DIR__);
 $dir = sys_get_temp_dir() . '/gp-quickmenu-' . getmypid();
 foreach (array($dir, $dir . '/logs', $dir . '/data', $dir . '/analyzer', $dir . '/geo', $dir . '/lists') as $d) { @mkdir($d); }
-$REDIS_PORT = 63894;
+$REDIS_PORT = (int)(getenv('GV_TEST_PORT') ?: 63884) + 10;      // scripts/test-all.sh gives every suite its own ports
 file_put_contents($dir . '/cfg.php', "<?php if (!defined('GV_BOOT')) { exit; }\n\$c = require " . var_export($ROOT . '/scripts/config.dev.php', true) . "; \$c['log_dir'] = "
 	. var_export($dir . '/logs', true) . "; \$c['log_retention_days'] = 30; \$c['panel_data_dir'] = " . var_export($dir . '/data', true)
 	. "; \$c['analyzer']['main_country'] = 'IR'; \$c['redis'] = array('host' => '127.0.0.1', 'port' => " . $REDIS_PORT . ", 'timeout' => 0.5, 'breaker_ttl' => 1); return \$c;\n");

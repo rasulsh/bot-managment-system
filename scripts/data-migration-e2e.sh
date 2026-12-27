@@ -5,7 +5,7 @@
 #   bash scripts/data-migration-e2e.sh
 set -uo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PORT="${DATA_MIGRATION_PORT:-8213}"
+PORT="${DATA_MIGRATION_PORT:-${GV_TEST_PORT:-8213}}"
 WORK="$(mktemp -d)"
 PID=""
 cleanup() { [ -n "$PID" ] && kill "$PID" 2>/dev/null; rm -rf "$WORK"; }
@@ -18,6 +18,7 @@ T="$WORK/t"; mkdir -p "$T"
 # shellcheck source=scripts/lib-treecopy.sh
 source "$REPO/scripts/lib-treecopy.sh"
 copy_tree "$REPO" "$T" node_modules/ || { echo "ERROR: could not copy the tree"; exit 2; }
+test_redis_port "$T" || exit 2
 rm -rf "$T/data"                                      # the repository and the release ZIP carry no data/ folder: the panel creates it
 ok "the tree has no data/ folder before the first request (as in the release ZIP)" "$([ ! -e "$T/data" ] && echo 1 || echo 0)"
 (cd "$T" && printf 'admin\nmigrate-pass-12345\nmigrate-pass-12345\n' | php panel/setpass.php >/dev/null 2>&1)

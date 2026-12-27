@@ -23,6 +23,8 @@ function t_section($name) { echo "\n-- $name\n"; }
 // ---- scaffolding ---------------------------------------------------------
 
 $T_DIR = sys_get_temp_dir() . '/gv-redis-selftest-' . getmypid();
+// Redis instances on $P to $P + 3; nothing listens on $P + 6, + 7 and + 9. scripts/test-all.sh gives every suite its own ports.
+$P = (int)(getenv('GV_TEST_PORT') ?: 63790) + 10;
 @mkdir($T_DIR, 0775, true);
 $T_PIDS = array();
 $T_AUDIT_PATH = gv_panel_data_path('audit.jsonl');
@@ -74,7 +76,7 @@ function t_redis_start($port, array $extra = array(), $sock = '') {
 }
 
 function t_cfg(array $redis = array(), array $over = array()) {
-	global $T_DIR;
+	global $T_DIR, $P;
 	$d = array(
 		'secret' => 'rt-secret', 'cookie_name' => '_gv', 'token_ttl' => 604800, 'nonce_ttl' => 120,
 		'enforce' => array('block' => true, 'challenge' => true, 'ratelimit' => true),
@@ -83,7 +85,7 @@ function t_cfg(array $redis = array(), array $over = array()) {
 		'limits' => array('window' => 60, 'device' => 1000, 'ip_ua' => 1000, 'ip' => 1000, 'bot' => 1000),
 		'honeypot_path' => '/old-archive', 'exempt_paths' => array(), 'known_bots' => array('googlebot'),
 		'log_dir' => $T_DIR . '/logs',
-		'redis' => array_merge(array('host' => '127.0.0.1', 'port' => 63800, 'timeout' => 0.05,
+		'redis' => array_merge(array('host' => '127.0.0.1', 'port' => $P, 'timeout' => 0.05,
 			'breaker_ttl' => 5), $redis),
 	);
 	return array_replace_recursive($d, $over);
@@ -132,13 +134,13 @@ function t_rm_logs() {
 
 // ---- servers --------------------------------------------------------------
 
-$plain = t_redis_start(63800);
+$plain = t_redis_start($P);
 if (!$plain) {
 	t_skip('redis suite', 'redis-server not available');
 	echo "\nPASS $GV_PASS  FAIL $GV_FAIL  SKIP $GV_SKIP\n";
 	exit(0);
 }
-$R = array('host' => '127.0.0.1', 'port' => 63800);
+$R = array('host' => '127.0.0.1', 'port' => $P);
 $cx = gv_redis_connect($R + array('timeout' => 0.2));
 gv_redis_cmd($cx, array('FLUSHALL'));
 
@@ -269,7 +271,7 @@ gv_redis_cmd($cx, array('SET', 'gv:allow:' . $devq, '1', 'EX', '60'));
 $paths['allow_override'] = t_probe(t_cfg(), t_nav(), array('_gv' => $tokq));
 gv_redis_cmd($cx, array('DEL', 'gv:allow:' . $devq));
 $paths['monitor allow (challenge would fire)'] = t_probe(t_cfg(array(), array('enforce' => array('block' => false, 'challenge' => false, 'ratelimit' => false))), t_nav());
-$paths['Redis down'] = t_probe(t_cfg(array('port' => 63996), array('log_dir' => $T_DIR . '/q-down')), t_nav(), array('_gv' => $tokq));
+$paths['Redis down'] = t_probe(t_cfg(array('port' => $P + 6), array('log_dir' => $T_DIR . '/q-down')), t_nav(), array('_gv' => $tokq));
 $paths['config unreadable (fail-open)'] = t_probe(array('redis' => 'not-an-array', 'secret' => 'x', 'log_dir' => $T_DIR . '/q-bad'), t_nav());
 foreach ($paths as $label => $res) {
 	t_ok("zero bytes of guard output: $label", $res['bytes'] === 0 && $res['code'] === false);
@@ -342,7 +344,7 @@ t_section('Black hole and refused port (full request)');
 $cfgH = t_cfg(array('port' => $hole_port), array('log_dir' => $T_DIR . '/hole'));
 @mkdir($T_DIR . '/hole');
 $tok = gv_tok_make('rt-secret');
-$base = t_probe(t_cfg(array('port' => 63800), array('log_dir' => $T_DIR . '/ok')), t_nav(), array('_gv' => $tok));
+$base = t_probe(t_cfg(array('port' => $P), array('log_dir' => $T_DIR . '/ok')), t_nav(), array('_gv' => $tok));
 $p1 = t_probe($cfgH, t_nav(), array('_gv' => $tok));
 $row = t_lastrow($cfgH);
 t_ok('black hole: the request pays about one timeout, not N (' . $p1['ms'] . ' ms)', $p1['ms'] < 400);
@@ -363,7 +365,7 @@ t_ok('the error log names the failure', is_file($T_DIR . '/hole/guard-errors.log
 	&& strpos(file_get_contents($T_DIR . '/hole/guard-errors.log'), 'redis_timeout') !== false);
 fclose($hole);
 
-$dead_port = 63999;
+$dead_port = $P + 9;
 $cfgD = t_cfg(array('port' => $dead_port), array('log_dir' => $T_DIR . '/dead'));
 $p = t_probe($cfgD, t_nav(), array('_gv' => $tok));
 $row = t_lastrow($cfgD);
@@ -425,17 +427,17 @@ $major = (int)$ver;
 echo "\n(redis-server $ver)\n";
 
 // What does this server really say to AUTH when no password is configured?
-$raw = @stream_socket_client('tcp://127.0.0.1:63800', $en, $es, 1);
+$raw = @stream_socket_client('tcp://127.0.0.1:' . $P, $en, $es, 1);
 fwrite($raw, gv_resp_encode(array('AUTH', 'whatever')));
 echo "(observed reply to AUTH without a configured password: " . trim((string)fgets($raw)) . ")\n";
 fclose($raw);
 
-$auth = t_redis_start(63801, array('--requirepass', 's3cret'));
-$acl  = t_redis_start(63802);
+$auth = t_redis_start($P + 1, array('--requirepass', 's3cret'));
+$acl  = t_redis_start($P + 2);
 $sock = $T_DIR . '/redis.sock';
-$unix = t_redis_start(63803, array(), $sock);
+$unix = t_redis_start($P + 3, array(), $sock);
 if ($acl && $major >= 6) {
-	$ac = gv_redis_connect(array('port' => 63802, 'timeout' => 0.2));
+	$ac = gv_redis_connect(array('port' => $P + 2, 'timeout' => 0.2));
 	gv_redis_cmd($ac, array('ACL', 'SETUSER', 'gvuser', 'on', '>aclpass', '~*', '+@all'));
 	gv_redis_close($ac);
 }
@@ -446,10 +448,10 @@ function t_mkdir_log($name) { global $T_DIR; $d = $T_DIR . '/' . $name; @mkdir($
 t_section('Authentication modes');
 
 $LD = t_mkdir_log('auth1');
-$c = gv_redis_connect(array('port' => 63800, 'timeout' => 0.2), $LD);
+$c = gv_redis_connect(array('port' => $P, 'timeout' => 0.2), $LD);
 t_ok('no auth server, no password: works exactly as before', $c && gv_redis_cmd($c, array('PING')) === 'PONG');
 gv_redis_rt(true); gv_redis_close($c);
-$c = gv_redis_connect(array('port' => 63800, 'timeout' => 0.2), $LD);
+$c = gv_redis_connect(array('port' => $P, 'timeout' => 0.2), $LD);
 t_ok('no password and db 0: the handshake costs zero round trips', gv_redis_rt() === 0);
 gv_redis_close($c);
 
@@ -457,20 +459,20 @@ if (!$auth) { t_skip('requirepass matrix', 'could not start a second redis'); }
 else {
 	$LD = t_mkdir_log('auth2');
 	gv_redis_rt(true);
-	$c = gv_redis_connect(array('port' => 63801, 'timeout' => 0.2, 'password' => 's3cret'), $LD);
+	$c = gv_redis_connect(array('port' => $P + 1, 'timeout' => 0.2, 'password' => 's3cret'), $LD);
 	t_ok('requirepass + correct password: works', $c && gv_redis_cmd($c, array('PING')) === 'PONG');
 	t_ok('AUTH costs exactly one extra round trip', gv_redis_rt() === 2);
 	gv_redis_close($c);
 
 	$LD = t_mkdir_log('auth3');
-	$c = gv_redis_connect(array('port' => 63801, 'timeout' => 0.2, 'password' => 'WRONG-pass'), $LD);
+	$c = gv_redis_connect(array('port' => $P + 1, 'timeout' => 0.2, 'password' => 'WRONG-pass'), $LD);
 	t_ok('requirepass + wrong password: degraded (no connection)', $c === false);
 	t_ok('wrong password arms the breaker', is_file($LD . '/.redis-down'));
 	t_ok('wrong password is logged as redis_auth', strpos((string)@file_get_contents($LD . '/guard-errors.log'), 'redis_auth') !== false);
 	t_ok('the password never appears in the error log', strpos((string)@file_get_contents($LD . '/guard-errors.log'), 'WRONG-pass') === false);
 
 	$LD = t_mkdir_log('auth4');
-	$c = gv_redis_connect(array('port' => 63801, 'timeout' => 0.2), $LD);
+	$c = gv_redis_connect(array('port' => $P + 1, 'timeout' => 0.2), $LD);
 	$r = $c ? gv_redis_cmd($c, array('GET', 'x')) : false;
 	t_ok('requirepass + no password: the first command fails and the connection dies', $r === false && !gv_redis_alive($c));
 	t_ok('requirepass + no password is logged as redis_auth', strpos((string)@file_get_contents($LD . '/guard-errors.log'), 'redis_auth') !== false);
@@ -478,13 +480,13 @@ else {
 	// Full requests: the site must keep working (200, zero guard output, rd=1).
 	$tok = gv_tok_make('rt-secret');
 	foreach (array('wrong password' => array('password' => 'nope'), 'no password' => array()) as $label => $extra) {
-		$cfgA = t_cfg(array('port' => 63801) + $extra, array('log_dir' => t_mkdir_log('auth-' . md5($label))));
+		$cfgA = t_cfg(array('port' => $P + 1) + $extra, array('log_dir' => t_mkdir_log('auth-' . md5($label))));
 		$p = t_probe($cfgA, t_nav(), array('_gv' => $tok));
 		$row = t_lastrow($cfgA);
 		t_ok("requirepass + $label: the request is allowed, untouched and logged rd=1",
 			$p['bytes'] === 0 && $row['act'] === 'allow' && $row['rd'] === 1);
 	}
-	$cfgA = t_cfg(array('port' => 63801, 'password' => 's3cret'), array('log_dir' => t_mkdir_log('auth-ok')));
+	$cfgA = t_cfg(array('port' => $P + 1, 'password' => 's3cret'), array('log_dir' => t_mkdir_log('auth-ok')));
 	$p = t_probe($cfgA, t_nav(), array('_gv' => $tok));
 	$row = t_lastrow($cfgA);
 	t_ok('requirepass + correct password: a full request counts (rd=0, ci=1), 3 round trips incl. AUTH',
@@ -492,7 +494,7 @@ else {
 }
 
 $LD = t_mkdir_log('auth5');
-$c = gv_redis_connect(array('port' => 63800, 'timeout' => 0.2, 'password' => 'unneeded'), $LD);
+$c = gv_redis_connect(array('port' => $P, 'timeout' => 0.2, 'password' => 'unneeded'), $LD);
 t_ok('no auth server + password set: still works', $c && gv_redis_cmd($c, array('PING')) === 'PONG');
 t_ok('...and the mismatch is noted once in the error log',
 	strpos((string)@file_get_contents($LD . '/guard-errors.log'), 'redis_auth_unneeded') !== false);
@@ -501,10 +503,10 @@ gv_redis_close($c);
 
 if ($acl && $major >= 6) {
 	$LD = t_mkdir_log('acl');
-	$c = gv_redis_connect(array('port' => 63802, 'timeout' => 0.2, 'username' => 'gvuser', 'password' => 'aclpass'), $LD);
+	$c = gv_redis_connect(array('port' => $P + 2, 'timeout' => 0.2, 'username' => 'gvuser', 'password' => 'aclpass'), $LD);
 	t_ok('ACL user + password: works', $c && gv_redis_cmd($c, array('SET', 'acl:k', '1')) === 'OK');
 	gv_redis_close($c);
-	$c = gv_redis_connect(array('port' => 63802, 'timeout' => 0.2, 'username' => 'gvuser', 'password' => 'bad'), $LD);
+	$c = gv_redis_connect(array('port' => $P + 2, 'timeout' => 0.2, 'username' => 'gvuser', 'password' => 'bad'), $LD);
 	t_ok('ACL user + wrong password: degraded', $c === false);
 } else {
 	t_skip('ACL user', 'needs Redis >= 6 (found ' . $ver . ')');
@@ -525,14 +527,14 @@ if ($unix) {
 }
 
 $LD = t_mkdir_log('db');
-$c = gv_redis_connect(array('port' => 63800, 'timeout' => 0.2, 'db' => 1), $LD);
+$c = gv_redis_connect(array('port' => $P, 'timeout' => 0.2, 'db' => 1), $LD);
 gv_redis_cmd($c, array('SET', 'dbtest:k', 'in-db-1'));
 gv_redis_close($c);
-$c0 = gv_redis_connect(array('port' => 63800, 'timeout' => 0.2), $LD);
-$c1 = gv_redis_connect(array('port' => 63800, 'timeout' => 0.2, 'db' => 1), $LD);
+$c0 = gv_redis_connect(array('port' => $P, 'timeout' => 0.2), $LD);
+$c1 = gv_redis_connect(array('port' => $P, 'timeout' => 0.2, 'db' => 1), $LD);
 t_ok('db = 1: keys land in db 1 and not in db 0', gv_r_get($c1, 'dbtest:k') === 'in-db-1' && gv_r_get($c0, 'dbtest:k') === null);
 gv_redis_close($c0); gv_redis_close($c1);
-$c = gv_redis_connect(array('port' => 63800, 'timeout' => 0.2, 'db' => 9999), $LD);
+$c = gv_redis_connect(array('port' => $P, 'timeout' => 0.2, 'db' => 9999), $LD);
 t_ok('an impossible db is a failed connection, not a fatal', $c === false);
 
 // --------------------------------------------------------------------------
@@ -548,7 +550,7 @@ foreach (array('has space', 'glob*', 'q?', 'br[ack]', str_repeat('x', 33), "new\
 }
 $LD = t_mkdir_log('prefix-bad');
 t_ok('an invalid prefix makes Redis unavailable rather than being altered',
-	gv_redis_connect(array('port' => 63800, 'prefix' => 'bad prefix'), $LD) === false);
+	gv_redis_connect(array('port' => $P, 'prefix' => 'bad prefix'), $LD) === false);
 t_ok('...and is reported in the error log', strpos((string)@file_get_contents($LD . '/guard-errors.log'), 'redis_prefix') !== false);
 gv_redis_prefix('');
 
@@ -872,7 +874,7 @@ gv_redis_cmd($cx, array('FLUSHALL'));
 
 t_section('Handshake: Redis down');
 
-$cfgD2 = t_cfg(array('port' => 63997), array('log_dir' => t_mkdir_log('hs-down'), 'challenge' => array('pow_bits' => 10)));
+$cfgD2 = t_cfg(array('port' => $P + 7), array('log_dir' => t_mkdir_log('hs-down'), 'challenge' => array('pow_bits' => 10)));
 $nd = gv_nonce_make('rt-secret', $UA, '198.51.100.9', 10);
 $cd = t_solve($nd);
 $p1 = t_post($cfgD2, $nd, $cd, $UA);
@@ -1053,7 +1055,7 @@ $p = t_probe($cfgG, array('HTTP_USER_AGENT' => 'TelegramBot (like TwitterBot)', 
 	'HTTP_HOST' => 'x', 'REMOTE_ADDR' => '203.0.113.99'));
 $row = t_lastrow($cfgG);
 t_ok('an operator deny on the address beats the preview pass', $p['code'] === 403 && $row['act'] === '403' && $row['ovr'] === 'deny');
-$cfgPD = t_cfg(array('port' => 63997), array('log_dir' => t_mkdir_log('prev-down'), 'preview_bots' => array('telegrambot')));
+$cfgPD = t_cfg(array('port' => $P + 7), array('log_dir' => t_mkdir_log('prev-down'), 'preview_bots' => array('telegrambot')));
 $p = t_probe($cfgPD, array('HTTP_USER_AGENT' => 'TelegramBot (like TwitterBot)', 'HTTP_ACCEPT' => 'text/html', 'HTTP_HOST' => 'x'));
 $row = t_lastrow($cfgPD);
 t_ok('Redis down: no preview pass, the stateless challenge still applies', $p['code'] === 503 && $row['act'] === 'challenge' && $row['rd'] === 1);
@@ -1178,7 +1180,7 @@ t_ok('...and does not draw on it', gv_redis_cmd($cx, array('GET', 'gv:rbu:google
 gv_redis_cmd($cx, array('SET', 'gv:deny:66.249.66.1', '1', 'EX', '60'));
 $p = t_probe($cfgK, $gb('66.249.66.1'));
 t_ok('an operator deny beats the bot pass', $p['code'] === 403 && t_lastrow($cfgK)['ovr'] === 'deny');
-$cfgKD = t_cfg(array('port' => 63997), array('log_dir' => t_mkdir_log('botpass-down'), 'known_bots' => array('googlebot')));
+$cfgKD = t_cfg(array('port' => $P + 7), array('log_dir' => t_mkdir_log('botpass-down'), 'known_bots' => array('googlebot')));
 $p = t_probe($cfgKD, $gb('198.51.100.9'));
 t_ok('Redis down: the crawler pass stays open (documented)', $p['bytes'] === 0 && t_lastrow($cfgKD)['act'] === 'allow_bot');
 

@@ -195,12 +195,12 @@ def geo_in_use(root):
 
 
 def feeds_scheduled(root):
-    """Whether an enabled IP feed has a schedule (daily / weekly): only then is the `feeds` job recommended."""
+    """Whether an enabled IP feed has a schedule (daily / weekly / monthly): only then is the `feeds` job recommended."""
     d = os.environ.get('GV_LISTS_DIR') or os.path.join(root, 'lists')
     try:
         with open(os.path.join(d, 'feeds.json')) as fh:
             data = json.load(fh)
-        return any(isinstance(f, dict) and f.get('enabled') and f.get('schedule') in ('daily', 'weekly') for f in data.get('feeds', []))
+        return any(isinstance(f, dict) and f.get('enabled') and f.get('schedule') in ('daily', 'weekly', 'monthly') for f in data.get('feeds', []))
     except (OSError, ValueError, AttributeError):
         return False
 

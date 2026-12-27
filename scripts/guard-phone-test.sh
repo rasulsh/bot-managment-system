@@ -10,8 +10,8 @@ set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PHP_BIN="${GV_PHP:-php}"
-PORT="${GUARDP_PORT:-8163}"          # four servers: this port and the three after it
-RPORT="${GUARDP_REDIS_PORT:-6409}"
+PORT="${GUARDP_PORT:-${GV_TEST_PORT:-8163}}"          # four servers: this port and the three after it
+RPORT="${GUARDP_REDIS_PORT:-$((${GV_TEST_PORT:-6399} + 10))}"
 SHOTS="${1:-}"
 
 for need in "$PHP_BIN" redis-server redis-cli node tar; do

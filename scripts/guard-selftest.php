@@ -646,7 +646,7 @@ foreach ($sc_files as $sc_f) {
 t_ok('every script names the SAPI (or GV_BOOT) in its first lines: ' . count($sc_files) . ' files' . ($sc_unguarded ? ', unguarded: ' . implode(' ', $sc_unguarded) : ''), !$sc_unguarded);
 $sc_docs = dirname(__DIR__) . '/docs/14-REASON-CODES.md';
 $sc_before = array(filemtime($sc_docs), md5_file($sc_docs));
-$sc_port = 18700 + (getmypid() % 200);
+$sc_port = (int)(getenv('GV_TEST_PORT') ?: 18700 + (getmypid() % 200));      // scripts/test-all.sh gives every suite its own ports
 $sc_srv = proc_open(array(PHP_BINARY, '-S', '127.0.0.1:' . $sc_port, '-t', __DIR__), array(1 => array('file', '/dev/null', 'w'), 2 => array('file', '/dev/null', 'w')), $sc_pipes);
 $sc_up = false;
 for ($i = 0; $i < 30 && is_resource($sc_srv); $i++) {
@@ -763,7 +763,7 @@ t_ok('gv_resp_encode handles three arguments',
 t_section('Redis degraded mode');
 
 $t = microtime(true);
-$conn = gv_redis_connect(array('host' => '127.0.0.1', 'port' => 63999, 'timeout' => 0.05, 'breaker_ttl' => 0));
+$conn = gv_redis_connect(array('host' => '127.0.0.1', 'port' => (int)(getenv('GV_TEST_PORT') ?: 63983) + 16, 'timeout' => 0.05, 'breaker_ttl' => 0));
 $took = microtime(true) - $t;
 t_ok('connect to a closed port returns false', $conn === false);
 t_ok('connect to a closed port fails in under 0.2 s (took '
@@ -1723,7 +1723,7 @@ $redis_bin = trim((string)@shell_exec('command -v redis-server 2>/dev/null'));
 if ($redis_bin === '') {
 	t_skip('redis INCR/EXPIRE roundtrip', 'redis-server not installed in this environment');
 } else {
-	$port = 63790;
+	$port = (int)(getenv('GV_TEST_PORT') ?: 63780) + 10;
 	$pid  = sys_get_temp_dir() . '/gv-selftest-redis-' . getmypid() . '.pid';
 	@shell_exec(escapeshellarg($redis_bin) . ' --port ' . $port . ' --bind 127.0.0.1'
 		. ' --save "" --appendonly no --daemonize yes --pidfile ' . escapeshellarg($pid)
@@ -2351,7 +2351,7 @@ file_put_contents($sdir . '/www/late.php', '<?php error_reporting(E_ALL); ini_se
 	. ' $r = gv_staff_mark(42);'
 	. ' echo " sent=" . (headers_sent() ? 1 : 0) . " r=" . var_export($r, true) . " errs=" . count($GLOBALS["gv_errs"])'
 	. ' . " ck=" . count(preg_grep("/^Set-Cookie/i", headers_list()));');
-$sport = 18000 + getmypid() % 1000;
+$sport = getenv('GV_TEST_PORT') ? (int)getenv('GV_TEST_PORT') + 1 : 18000 + getmypid() % 1000;
 $sproc = proc_open(array(PHP_BINARY, '-n', '-S', '127.0.0.1:' . $sport, '-t', $sdir . '/www'), array(0 => array('pipe', 'r'), 1 => array('file', '/dev/null', 'w'), 2 => array('file', '/dev/null', 'w')), $spipes);
 $sget = function ($q) use ($sport) {
 	for ($i = 0; $i < 50; $i++) {

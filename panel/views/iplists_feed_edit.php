@@ -47,7 +47,7 @@ $new_f = ($fe_form['id'] === '' || empty($fe_form['created_at']));
 		<?php $gp_ctl = ob_get_clean(); ?><?= gp_field($gp_fid, gp_t('feed_f_mode'), $gp_ctl, array('tip' => 'feed_mode')) ?>
 		<?php $gp_fid = gp_fid(); ob_start(); ?>
 			<select id="<?= gp_e($gp_fid) ?>" class="gp-input g-inp" name="schedule">
-				<?php foreach (array('manual', 'daily', 'weekly') as $sk): ?><option value="<?= gp_e($sk) ?>"<?= $fe_form['schedule'] === $sk ? ' selected' : '' ?>><?= gp_e(gp_t('feed_sched_' . $sk)) ?></option><?php endforeach; ?>
+				<?php foreach (explode(',', GP_FEED_SCHEDULES) as $sk): ?><option value="<?= gp_e($sk) ?>"<?= $fe_form['schedule'] === $sk ? ' selected' : '' ?>><?= gp_e(gp_t('feed_sched_' . $sk)) ?></option><?php endforeach; ?>
 			</select>
 			<span class="gp-help"><?= gp_e(gp_t('feed_schedule_help')) ?></span>
 		<?php $gp_ctl = ob_get_clean(); ?><?= gp_field($gp_fid, gp_t('feed_f_schedule'), $gp_ctl, array('tip' => 'feed_schedule')) ?>

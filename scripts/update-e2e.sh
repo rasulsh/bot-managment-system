@@ -11,7 +11,7 @@
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PHP_BIN="${GV_PHP:-php}"
-PORT="${UPDATE_E2E_PORT:-8153}"
+PORT="${UPDATE_E2E_PORT:-${GV_TEST_PORT:-8153}}"
 for need in "$PHP_BIN" python3 curl tar; do
 	command -v "$need" >/dev/null 2>&1 || { echo "ERROR: '$need' is required." >&2; exit 2; }
 done
@@ -25,6 +25,7 @@ mkdir "$INST"
 # shellcheck source=scripts/lib-treecopy.sh
 source "$ROOT/scripts/lib-treecopy.sh"
 copy_tree "$ROOT" "$INST" node_modules/ updates/pending/ || { echo "ERROR: could not copy the tree"; exit 2; }
+test_redis_port "$INST" || exit 2
 rm -rf "$INST"/updates/2* "$INST"/updates/*.php "$INST"/updates/*.json "$INST/guard.off"
 echo "2026.01.01" > "$INST/VERSION"
 PASSWORD="update-e2e-pass-12345"

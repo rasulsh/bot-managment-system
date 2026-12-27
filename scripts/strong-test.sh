@@ -7,8 +7,8 @@ set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PHP_BIN="${GV_PHP:-php}"
-PORT="${STRONG_PORT:-8157}"
-RPORT="${STRONG_REDIS_PORT:-6407}"
+PORT="${STRONG_PORT:-${GV_TEST_PORT:-8157}}"
+RPORT="${STRONG_REDIS_PORT:-$((${GV_TEST_PORT:-6397} + 10))}"
 
 for need in "$PHP_BIN" redis-server redis-cli tar; do
 	command -v "$need" >/dev/null 2>&1 || { echo "ERROR: '$need' is required." >&2; exit 2; }

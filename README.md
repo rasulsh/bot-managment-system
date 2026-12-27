@@ -261,8 +261,9 @@ or uploaded as a file. Six tabs: **Lists**, **Editor**, **Entries**, **Feeds**, 
 short ([recipe](#allow-a-partner-or-payment-gateway-server)).
 
 **IP feeds (Feeds tab).** A feed keeps a provider's published IPv4 ranges up to date from an HTTPS URL
-(daily, weekly or by pressing *Update now*). Four presets are offered: **Google common crawlers** and
-**UptimeRobot** go to an **allowlist** (reasonable: verified crawlers and your own uptime monitor);
+(daily, weekly, monthly or by pressing *Update now*). Five presets are offered: **Google common crawlers**,
+**UptimeRobot** and **Torob** go to an **allowlist** (reasonable: verified crawlers, your own uptime monitor and a
+price comparison site; Torob answers only from inside Iran, so a server elsewhere pastes or uploads its list);
 **ArvanCloud** and **Cloudflare** go to **Trusted CDN ranges** (`cdn_ranges`), and only if your site is
 behind that CDN. **Never put a CDN's ranges in an allowlist:** if your site is behind it, every visitor
 arrives from those addresses and the whole site would be allowed; even if it is not, anyone can send
@@ -957,7 +958,7 @@ GV_PYTHON=<python-binary>
 10 3   * * * bash <install-dir>/scripts/guard-logrotate.sh
 # Only with GeoIP rules:
 23 3   1 * * bash <install-dir>/scripts/analyzer-cron.sh geo       >/dev/null 2>&1
-# Only when an IP feed has a daily or weekly schedule (PHP only, no Python needed):
+# Only when an IP feed has a daily, weekly or monthly schedule (PHP only, no Python needed):
 27 3   * * * bash <install-dir>/scripts/analyzer-cron.sh feeds     >/dev/null 2>&1
 ```
 
@@ -1057,25 +1058,30 @@ rename under a lock; the state of the last run is stored in the same record). Li
   lookup to rebind). Plain PHP streams over TLS with certificate and host-name verification: no cURL and no `allow_url_fopen` needed. Recorded per run: HTTP
   status, bytes, duration, redirects, entries found, IPv6 dropped, invalid lines.
 - **Parse (IPv4 only).** `auto` detects: a body starting with `{` or `[` is JSON (Google's `prefixes[].ipv4Prefix` when present, otherwise every string
-  that is an IPv4 CIDR), anything else is text (one address or CIDR per line, `#` comments, blank lines, bare addresses become /32). IPv6 entries are dropped
+  that is an IPv4 CIDR, and a bare address where the document says that it is one: under a key such as `ip`, `ips`, `ipv4`, `prefixes`, `addresses` or
+  `cidrs`, in a document that is just an array of addresses, or in an array of addresses with at least one range in it; a version number like `1.2.3.4`
+  anywhere else is never taken), anything else is text (one address or CIDR per line, `#` comments, blank lines, bare addresses become /32). IPv6 entries are dropped
   silently and counted. `0.0.0.0/0` is always dropped. A body with no IPv4 entry is a failure.
 - **Sync.** Each feed owns exactly one destination and **Update** replaces its entries with the fetched set, showing added / removed / unchanged. A failure
   (network, HTTP, parse, zero entries) keeps the last good entries, records the error, and raises a dashboard warning after 2 failures in a row. A fetch that
   removes **more than 50 %** of the current entries is **held** (`lists/.feedhold-<id>.txt`) until an admin applies or discards it. Manual lists are never touched.
 - **Destination "allowlist".** The feed owns the IP list `feed-<id>` (type allow, named "Feed: <name>", logged as `IPL_ALLOW:feed-<id>`); it cannot be edited or
   deleted from the lists table. The compile caps of the IP lists apply: an allow entry wider than /16 is **held by the cap** (shown with samples) until an admin
-  accepts it for this feed (the list's `force` flag, audit-logged). Start in monitor mode like any allowlist.
+  accepts it for this feed (the list's `force` flag, audit-logged). Start in monitor mode like any allowlist. **Paste or upload a list** (on the row,
+  2026.12.37) is for a server that cannot reach the site: what the URL serves, or one address or CIDR per line, checked like a download and held with
+  added / removed / unchanged (and a note when it removes more than half of the entries in force) until *Apply*. Set such a feed to *Manual*.
 - **Destination "crawler ranges"** (`bot`, 2026.12.10). A crawler operator's published list (OpenAI, Perplexity, Anthropic: the
   presets). The ranges go only to `lists/botrange-<hash of the URL>.txt`, rewritten on every good download; the guard verifies the known bots whose
   `bot_ranges` entry is that URL against it and allows nothing else by it. Wider than /16 is held by the cap, at most 2000 ranges, one list per URL.
   **Paste or upload a list** (on the row) does the same by hand for a server that cannot download it: the operator's JSON or one CIDR per line, the
   same checks, held with added / removed / unchanged until *Apply*. The row shows the source (download / manual) and the last good update. A list keeps
-  working at any age (older than 30 days: a warning on the row and the Health page); missing or disabled: those crawlers get no pass and Health warns.
+  working at any age (older than 30 days, 37 for a monthly one: a warning on the row and the Health page); missing or disabled: those crawlers get no pass and Health warns.
 - **Destination "trusted CDN ranges".** The ranges are merged into the overlay key `cdn_ranges_feed` (whitelisted `cidrs4`: /8 to /32, at most 100 in total
   across all CDN feeds). The guard trusts `cdn_ranges` plus `cdn_ranges_feed` for `X-Forwarded-For`; the manual `cdn_ranges` are never read or written by a feed.
   Disabling or deleting a feed removes only its share.
-- **Schedule.** Manual, daily or weekly. `analyzer-cron.sh feeds` (hands over to `feeds-cron.sh`, PHP only, own job status `analyzer/.jobstatus-feeds.json`) fetches
-  what is due (a daily feed about 20 h after its last run, a weekly one about 6.8 days); `php scripts/feeds-sync.php --id <feed>` runs one now, `--list` shows
+- **Schedule.** Manual, daily, weekly or monthly. `analyzer-cron.sh feeds` (hands over to `feeds-cron.sh`, PHP only, own job status `analyzer/.jobstatus-feeds.json`) fetches
+  what is due (a daily feed about 20 h after its last run, a weekly one about 6.8 days, a monthly one about 29.8 days; after a failed fetch
+  every one of them about 20 h, so the next day); `php scripts/feeds-sync.php --id <feed>` runs one now, `--list` shows
   them. The job exits 1 when a feed failed. `cron-check.sh` recommends the entry (a warning, never an error) only when an enabled feed has a schedule; the expected
   interval is the Settings key `analyzer.interval_feeds` (default 1440 minutes).
 - **Access.** Admin only (every IP list POST is). Audited as `iplist` events with the key `feed:<id>`.
@@ -1213,15 +1219,21 @@ mod_php not installed" or "PHP 8.0 not installed"). A SKIPPED suite is not a pas
 (shellcheck, PHP lint and self-tests on the installed PHP 8.x, the analyzer self-test on Python 3.11, the Chromium
 browser tests) FAIL instead of skipping when their tool is missing, with the hint "run scripts/setup-dev.sh". The exit code is 0 only
 when no suite failed. The table is also written to `test-results/summary.txt`, each suite's output to
-`test-results/logs/` (both git-ignored). `-v` streams the output, `--only REGEX` runs a subset.
+`test-results/logs/` (both git-ignored). `-v` prints each suite's output, `--only REGEX` runs a subset.
+
+**Several suites run at a time:** `--jobs N` (default: the number of cores, at least 2; `--jobs 1`: one after another). Every suite runs in
+its own copy of the checkout, taken when the run starts, with its own block of free ports (`GV_TEST_PORT`), its own temporary directory and,
+where it needs one, its own Redis. The panel and the analyzer self-tests share the Redis on 6379, one at a time. The suites that
+measure time (guard, redis, logs index, job status, one writer) run alone after the others, and the two "unchanged" checks last. The two longest browser suites are split into parts,
+each on its own install, and stay one row each; `bash scripts/panel-layout-test.sh --list` names the parts and `--part NAME` runs one.
 
 Tests never write into the repository tree (temporary directories only, `GV_*` environment
-overrides); `test-all.sh` ends by checking that `git status --porcelain` and the ignored files in
-`logs/` are the same as before the run.
+overrides); `test-all.sh` ends by checking that `git status --porcelain`, the ignored files in `logs/` and
+`analyzer/` are the same before and after every suite, and names the suite that changed them.
 
 | Command | Needs | Checks |
 |---|---|---|
-| `bash scripts/test-all.sh [--quick]` | `bash`; whatever the suites below need (each missing tool makes its suite SKIPPED) | Every suite below that can run here, one summary table (`test-results/summary.txt`) |
+| `bash scripts/test-all.sh [--quick] [--jobs N]` | `bash`; whatever the suites below need (each missing tool makes its suite SKIPPED) | Every suite below that can run here, one summary table (`test-results/summary.txt`) |
 | `php scripts/guard-selftest.php` | PHP | Guard unit tests (scoring, decision, rules, lists, CAPTCHA); Redis cases skip without Redis |
 | `php scripts/panel-selftest.php` | PHP (Redis for some) | Panel auth, config I/O, readers, views, language keys |
 | `php scripts/redis-selftest.php` | PHP, `redis-server` (starts its own instances) | Round trips, fail-fast, breaker, auth, ACL, socket, db, prefix |

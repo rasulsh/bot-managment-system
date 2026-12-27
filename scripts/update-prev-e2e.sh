@@ -17,7 +17,7 @@
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PHP_BIN="${GV_PHP:-php}"
-PORT="${UPDATE_PREV_E2E_PORT:-8156}"
+PORT="${UPDATE_PREV_E2E_PORT:-${GV_TEST_PORT:-8156}}"
 command -v git >/dev/null 2>&1 || { echo "ERROR: 'git' is required." >&2; exit 2; }
 cd "$ROOT" || exit 2
 NEW_VERSION="$(tr -d '[:space:]' < VERSION)"
@@ -56,6 +56,9 @@ trap cleanup EXIT
 INST="$WORK/inst"
 mkdir "$INST"
 git archive "$PREV_REF" | tar -xf - -C "$INST"
+# shellcheck source=scripts/lib-treecopy.sh
+source "$ROOT/scripts/lib-treecopy.sh"
+test_redis_port "$INST" || exit 2
 PASSWORD="update-prev-e2e-pass-12345"
 (cd "$INST" && printf 'admin\n%s\n%s\n' "$PASSWORD" "$PASSWORD" | "$PHP_BIN" panel/setpass.php >/dev/null 2>&1)
 echo '{"mode":"monitor"}' > "$INST/guard/config.local.json"

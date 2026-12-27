@@ -16,6 +16,10 @@ if (!BASE || !USER || !PASS) { console.error('Usage: node panel-tables-test.js B
 const ROOT = BASE.replace(/\/$/, '') + '/' + (PANEL || '/panel').replace(/^\/|\/$/g, '') + '/index.php';
 const WIDTHS = [1024, 1280, 1440, 1650, 1920];
 const PHONES = [360, 390];
+// TEST_VIEWS (scripts/panel-tables-test.sh --part): run only these parts, comma separated: desktop, phones. Unset: all of them.
+const PARTS = ['desktop', 'phones'];
+const ONLY = process.env.TEST_VIEWS ? process.env.TEST_VIEWS.split(',') : PARTS;
+if (ONLY.some((o) => PARTS.indexOf(o) < 0)) { console.error('TEST_VIEWS: ' + ONLY.join(',') + ' (known: ' + PARTS.join(', ') + ')'); process.exit(2); }
 const PAGES = ['dashboard', 'dashboard&view=details', 'dashboard&view=cases', 'logs', 'logs&view=groups', 'identity&id=203.0.113.5', 'live&minutes=60', 'rules', 'geo',
 	'geo&test=1&ip=203.0.113.7', 'iplists', 'iplists&test=1&ip=203.0.113.7', 'iplists&list=hosting-ranges', 'iplists&new_feed=1&preset=cloudflare#ipl-feeds', 'replay&run=1&days=2',
 	'autopilot', 'models', 'settings', 'captcha_try', 'config_file', 'jobs', 'jobs&job=verify', 'labels', 'update', 'users', 'audit', 'overrides', 'export', 'account'];
@@ -171,6 +175,7 @@ function measure(expect) {
 		if (p.indexOf('live') === 0) { await page.waitForSelector('#live-rows .gp-live-row', { timeout: 8000 }).catch(() => {}); }
 		await page.waitForTimeout(150);
 	};
+	if (ONLY.includes('desktop')) {
 	for (const p of PAGES) {
 		await open(p);
 		await each(p, sweep);
@@ -216,8 +221,10 @@ function measure(expect) {
 		check(tag + ' Rules ' + w + ' px: every priority is shown whole, the long-named rule included', pr.length >= 7 && pr.every((p) => p.ok) && pr.some((p) => /987/.test(p.text)), JSON.stringify(pr));
 	}
 
+	} // desktop
+
 	// ---- phones: 360 and 390 px, light and dark
-	for (const scheme of ['light', 'dark']) {
+	for (const scheme of ONLY.includes('phones') ? ['light', 'dark'] : []) {
 		await page.emulateMedia({ colorScheme: scheme });
 		for (const w of PHONES) {
 			for (const p of PAGES) {
@@ -237,6 +244,6 @@ function measure(expect) {
 	}
 	check(tag + ': no script error', errors.length === 0, errors.slice(0, 3).join(' | '));
 	await browser.close();
-	console.log((failed ? 'FAILED' : 'OK') + ': panel table test (' + tag + '), ' + passed + ' passed, ' + failed + ' failed');
+	console.log((failed ? 'FAILED' : 'OK') + ': panel table test (' + tag + '; ' + ONLY.join(', ') + '), ' + passed + ' passed, ' + failed + ' failed');
 	process.exit(failed ? 1 : 0);
 })();

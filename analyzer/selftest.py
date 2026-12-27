@@ -2234,7 +2234,8 @@ def rcfg(**redis_over):
 if not _redis_bin or not redis_io.REDIS_AVAILABLE:
     skip('python redis matrix', 'redis-server or redis-py not available')
 else:
-    P_PLAIN, P_AUTH, P_ACL, P_UNIX = 63810, 63811, 63812, 63813
+    _rp = int(os.environ.get('GV_TEST_PORT') or 63800) + 10      # scripts/test-all.sh gives every suite its own ports
+    P_PLAIN, P_AUTH, P_ACL, P_UNIX = _rp, _rp + 1, _rp + 2, _rp + 3
     sock_path = os.path.join(_rtmp, 'py.sock')
     up = [start_redis(P_PLAIN), start_redis(P_AUTH, ['--requirepass', 's3cret']),
           start_redis(P_ACL), start_redis(P_UNIX, sock=sock_path)]
@@ -3295,6 +3296,9 @@ ok('cron-check: feeds that are manual or disabled do not need the job', cron_che
 with open(os.path.join(fd_tmp, 'lists', 'feeds.json'), 'w') as fh:
     json.dump({'v': 1, 'feeds': [{'id': 'c', 'enabled': True, 'schedule': 'weekly'}]}, fh)
 ok('cron-check: an enabled daily or weekly feed makes the job recommended', cron_check.feeds_scheduled(fd_tmp) is True)
+with open(os.path.join(fd_tmp, 'lists', 'feeds.json'), 'w') as fh:
+    json.dump({'v': 1, 'feeds': [{'id': 'd', 'enabled': True, 'schedule': 'monthly'}]}, fh)
+ok('cron-check: ...and so does a monthly one', cron_check.feeds_scheduled(fd_tmp) is True)
 fd_miss = cron_check.evaluate(CC_FULL, CC_ROOT, geo_used=False, feeds_used=True)
 ok('cron-check: a missing feeds entry is a WARNING (not a problem), the report names the line to add', cc_state(fd_miss, 'feeds')['state'] == 'missing' and cc_state(fd_miss, 'feeds')['severity'] == 'warning'
    and fd_miss['problems'] == 0 and 'analyzer-cron.sh feeds' in cc_state(fd_miss, 'feeds')['install_line'] and 'WARNING  feeds' in cron_check.render(fd_miss))
