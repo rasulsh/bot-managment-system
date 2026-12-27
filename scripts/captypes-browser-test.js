@@ -57,7 +57,7 @@ async function solveShapes(page) {
 				await page.waitForResponse((r) => r.request().method() === 'POST' && r.url().startsWith(BASE), { timeout: 30000 }).then((r) => check('Turnstile, for real: the widget loads, answers, and our server asked Cloudflare (its test key returns no binding, so it is refused: 422)', r.status() === 422, String(r.status())));
 				await shot(page, 'live-turnstile-1440');
 			}
-			check(path + ': no error in the browser', errors.filter((e) => !/Private Access Token|status of 401|preload/.test(e)).length === 0, errors.join(' | ').slice(0, 600));
+			check(path + ': no error in the browser', errors.filter((e) => !/Private Access Token|requestStorageAccess|status of 401|preload/.test(e)).length === 0, errors.join(' | ').slice(0, 600));
 			await ctx.close();
 		}
 		await browser.close();

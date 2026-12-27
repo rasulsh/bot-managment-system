@@ -1685,6 +1685,7 @@ function gv_log_row(array $f, array $st, $act, $sh, $t0) {
 	if (!empty($st['cap']) && !empty($st['cfb'])) { $row['cfb'] = (string)$st['cfb']; }
 	if (isset($st['ct'])) { $row['ct'] = (int)$st['ct']; }
 	if (!empty($st['tt'])) { $row['tt'] = (string)$st['tt']; }
+	if (!empty($st['cta'])) { $row['cta'] = (string)$st['cta']; }          // the type a temporary decision asks this client for
 	if (!empty($st['tl'])) { $row['tl'] = (string)$st['tl']; }
 	// ot = 1: this response set an observe token (challenge.observe_tokens). The row itself still has the token state the request
 	// CAME with (tok m or b); the visitor's next requests carry tok o and the new device id.
@@ -2842,7 +2843,7 @@ function gv_run($t0) {
 			$type = $type === '' ? $ct['default'] : $type;
 			return gv_ct_plan($cfg, $type, $later, $ct_alive, is_string($rv('cxd_' . $type)), gv_ct_flag_for($rv('cxf'), $type));
 		};
-		if ($st['ovr'] === 'captcha') { $oneed = gv_ct_named($ct, gv_ct_override_type($st['dev'] !== '' ? $rv('chal_dev') : null, $rv('chal_ip'))); }
+		if ($st['ovr'] === 'captcha') { $oneed = gv_ct_named($ct, gv_ct_override_type($st['dev'] !== '' ? $rv('chal_dev') : null, $rv('chal_ip'))); if ($oneed !== '') { $st['cta'] = gv_ct_codes()[$oneed]; } }
 		if ($rule !== null && $rule['action'] === 'captcha') {
 			$rneed = gv_ct_named($ct, $rule['captcha_type'] ?? '');
 			$rlater = ($rneed !== '' && ($rule['captcha_else'] ?? '') === 'later');

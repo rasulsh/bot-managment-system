@@ -168,6 +168,19 @@ All keys are panel-tunable (Settings -> CAPTCHA, overlay keys). A level 1-5 pres
 | `captcha.w_webdriver` 40, `w_ua_headless` 40, `w_ua_mismatch` 25, `w_no_languages` 15, `w_no_chrome` 20, `w_no_plugins` 10, `w_webgl_soft` 15, `w_screen_zero` 20, `w_notification` 15, `w_too_fast` 20, `w_no_input` 20, `w_ua_spoof` 25 | | Weight (0-100) of each headless signal; 0 switches it off. |
 | `strings.cap_title`, `cap_sub`, `cap_label`, `cap_submit`, `cap_new`, `cap_wrong`, `cap_failed`, `cap_expired` | English / Persian defaults | The CAPTCHA page texts (escaped, any language, RTL follows `strings.dir`). |
 
+Several types (2026.12.39; the first two rows are set on the page *CAPTCHA types*):
+
+| Key | Default | Meaning |
+|---|---|---|
+| `captcha.on_classic`, `on_shapes`, `on_text`, `on_arcaptcha`, `on_turnstile`, `on_recaptcha` | false | Types in use besides the default. A service counts only when its keys passed the test. |
+| `captcha.default` | empty | An outside service as the default; empty = the built-in type of `captcha.mode` and `captcha.type`. |
+| `captcha.fallback_ttl` / `fallback_pages` / `fallback_max` | 900 / 10 / 20 | The pass of a browser that says a service does not load: seconds, page views, and such claims per address an hour. |
+| `captcha.ext_pause` | 5 | Minutes a service that does not work is left alone. |
+| `captcha.ext_calls` | 5 | Calls to outside services at the same time. |
+| `strings.ex_sub`, `ex_loading`, `ex_other`, `ex_switch`, `ex_later_title`, `ex_later`, `ex_retry` | Persian texts | The page with an outside service, and "try again later". |
+
+Keys: `guard/captcha.keys.php` (`GV_CAPTCHA_KEYS` in tests), written by the panel. Rule fields: `captcha_type`, `captcha_else` (`later`; empty = built-in puzzle).
+
 Rule action: `captcha` (rules cache like the others). Files: `guard/captcha-font.ttf` + `guard/captcha-font.LICENSE.txt` (DejaVu Sans Mono Bold, free
 Bitstream Vera / public-domain licence). Test knob: `GV_CAPTCHA_NO_GD=1` makes the guard behave as if GD were missing.
 

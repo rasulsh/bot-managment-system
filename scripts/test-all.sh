@@ -536,6 +536,12 @@ for i in "${!PHP_VERS[@]}"; do
 	else
 		required_missing "autopilot self-test (PHP $v)" yes "redis-server not installed"
 	fi
+	# 2026.12.39: the CAPTCHA types in the panel: keys, numbers, who solved one and carried on, and what an old solve still says.
+	if have redis-server; then
+		run_suite -w 8 "CAPTCHA types panel self-test (PHP $v)" yes php_selftest "$b" scripts/captypes-panel-selftest.php
+	else
+		required_missing "CAPTCHA types panel self-test (PHP $v)" yes "redis-server not installed"
+	fi
 	# 2026.12.36: the Block / allow menu: what is in force, warnings, the permanent block and every Undo.
 	if have redis-server; then
 		run_suite -w 8 "block / allow menu self-test (PHP $v)" yes php_selftest "$b" scripts/quickmenu-selftest.php
@@ -622,7 +628,7 @@ e2e_needs_redis "pipeline end to end" scripts/e2e-pipeline.sh
 e2e_needs_redis "observe tokens end to end" scripts/observe-e2e.sh
 e2e_needs_redis "order confirmation end to end" scripts/confirm-selftest.sh
 # captcha.mode (2026.12.29): classic answers exactly as 2026.12.28 did, and the strong mode through the real request flow.
-for suite in "classic CAPTCHA golden (2026.12.28):scripts/classic-golden.sh" "strong CAPTCHA request flow:scripts/strong-test.sh"; do
+for suite in "classic CAPTCHA golden (2026.12.28):scripts/classic-golden.sh" "strong CAPTCHA request flow:scripts/strong-test.sh" "CAPTCHA types request flow, rollback:scripts/captypes-test.sh"; do
 	if have redis-server && [ "$HAVE_PHP8" = 1 ]; then run_suite "${suite%%:*}" no bash "${suite#*:}"
 	else required_missing "${suite%%:*}" no "needs PHP 8.x and redis-server"; fi
 done
@@ -698,6 +704,15 @@ elif ! selected "$name" no; then :
 elif ! have redis-server; then required_missing "$name" no "redis-server not installed"
 elif ! browser_ok chromium; then required_missing "$name" no "Playwright Chromium is not installed or does not start"
 else run_suite -w 85 "$name" no bash scripts/strong-browser-test.sh; fi
+# 2026.12.39: several types at once, with stand-ins for ARCaptcha, Turnstile and reCAPTCHA: the visitor's pages, and the panel's.
+for suite in "CAPTCHA types in the browser (chromium):scripts/captypes-browser-test.sh" "CAPTCHA types in the panel (chromium, 1440 / 360 px):scripts/captypes-panel-test.sh"; do
+	name="${suite%:*}"
+	if [ -n "$PW_NOTE" ]; then required_missing "$name" no "$PW_NOTE"
+	elif ! selected "$name" no; then :
+	elif ! have redis-server; then required_missing "$name" no "redis-server not installed"
+	elif ! browser_ok chromium; then required_missing "$name" no "Playwright Chromium is not installed or does not start"
+	else run_suite -w 45 "$name" no bash "${suite##*:}"; fi
+done
 # The bank page on another site: a cross-site POST without the token cookie, and the session flag of docs/16-ORDER-CONFIRMATION.md.
 name="order confirmation in the browser (chromium)"
 if [ -n "$PW_NOTE" ]; then required_missing "$name" no "$PW_NOTE"

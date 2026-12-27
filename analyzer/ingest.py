@@ -57,6 +57,7 @@ FUTURE_SLACK_S = 86400           # a row stamped further ahead than this is garb
 # hour_buckets, readiness). A missing key and a null are the same to every reader.
 ROW_FIELDS = ('ts', 'ip', 'dev', 'act', 'sh', 'hold', 'rd', 'rs', 'sc', 'esc', 'rep', 'ml', 'clf', 'hp', 'cap', 'ct',
               'cc', 'asn', 'ua', 'p', 'tok', 'tl', 'botv', 'rid', 'ot',   # ot: 2026.11.43, rows stored before simply lack it
+              'cty', 'cfb', 'tt',   # the CAPTCHA types (2026.12.39)
               'bot')   # bot (the known_bots name the guard matched): 2026.12.02, for the crawler name of snapshot.families
 HIT_FIELDS = ('ts', 'ip', 'dev', 'tok', 'rs')
 

@@ -1498,7 +1498,7 @@ ob_start(); require __DIR__ . '/../panel/views/settings.php'; $set_html = ob_get
 $set_dom = t_dom_findings($set_html);
 t_dom_ok('settings view: a hostile config value is escaped', $set_dom['scripts'] === 0 && strpos($set_html, '&quot;&gt;&lt;script&gt;') !== false);
 t_ok('settings view: every whitelisted key has a field', (function () use ($set_html) {
-	foreach (array_keys(gp_overlay_whitelist()) as $k) { if (strpos($set_html, 'name="f[' . $k . ']"') === false) { return false; } }
+	foreach (array_diff(array_keys(gp_overlay_whitelist()), gp_ct_page_keys()) as $k) { if (strpos($set_html, 'name="f[' . $k . ']"') === false) { return false; } }
 	return true; })());
 t_ok('settings view: a rejected value is shown as typed, with a message naming the range',
 	strpos($set_html, 'name="f[nonce_ttl]"') !== false && preg_match('/name="f\[nonce_ttl\]"[^>]*value="5"|value="5"[^>]*name="f\[nonce_ttl\]"/s', $set_html) === 1
@@ -3618,7 +3618,7 @@ t_ok('shadow: the Overrides page says the deny has no effect, names the list and
 list($sd_h2, $sd_e2) = $sd_over(array());
 t_ok('shadow: no warning when no deny is covered', !$sd_e2 && strpos($sd_h2, 'data-shadow') === false);
 $sd_src = file_get_contents(__DIR__ . '/../panel/index.php');
-t_ok('shadow: creating a deny override flashes the warning (the handler calls the check)', strpos($sd_src, "\$sh = gp_iplists_deny_shadow(array(gp_identity_canon(\$identity)));") !== false && strpos($sd_src, "\$action === 'deny' || \$action === 'challenge' || \$action === 'captcha'") !== false && strpos((require __DIR__ . '/../panel/lang.php')['ovr_deny_shadowed'], '%s') !== false);
+t_ok('shadow: creating a deny override flashes the warning (the handler calls the check)', strpos($sd_src, "\$sh = gp_iplists_deny_shadow(array(gp_identity_canon(\$identity)));") !== false && strpos($sd_src, "if (\$action !== 'allow') {\n\t\t\t\t\$sh = gp_iplists_deny_shadow") !== false && strpos((require __DIR__ . '/../panel/lang.php')['ovr_deny_shadowed'], '%s') !== false);
 foreach (array('shadow-allow', 'shadow-monitor') as $d) { gp_iplists_delete($d, 'tester', '1.1.1.1'); }
 t_ok('shadow: the test lists are gone again', gp_iplists_state()['lists'] === array());
 
@@ -4213,7 +4213,7 @@ t_ok('alert: GD missing while a CAPTCHA is configured: a warning that opens Sett
 // Settings
 $cs_keys = array_values(array_filter(array_keys(gv_overlay_whitelist()), function ($k) { return strncmp($k, 'captcha.', 8) === 0 || strncmp($k, 'strings.cap_', 12) === 0; }));
 $cs_src = file_get_contents(__DIR__ . '/../panel/views/settings.php');
-t_ok('settings: every captcha.* and strings.cap_* key is on the Settings page (' . count($cs_keys) . ' keys)', !array_filter($cs_keys, function ($k) use ($cs_src) { return strpos($cs_src, "'" . $k . "'") === false; }) && count($cs_keys) >= 33);
+t_ok('settings: every captcha.* and strings.cap_* key is on the Settings page (' . count($cs_keys) . ' keys)', !array_filter($cs_keys, function ($k) use ($cs_src) { return strpos($cs_src, "'" . $k . "'") === false && !in_array($k, gp_ct_page_keys(), true); }) && count($cs_keys) >= 33);
 $cs_render = function () {
 	$cfg = gp_effective_config(); $overlay = array(); $errors = array(); $pending = array(); $diff = array(); $route = 'settings';
 	$errs = array(); set_error_handler(function ($no, $str) use (&$errs) { $errs[] = $str; return true; });
@@ -5476,7 +5476,7 @@ $routes = array_values(array_unique(array_merge($mm[1], array('logout'))));
 $expect = array(   // route => array(GET min role, POST min role)   (the decision table, written out independently of acl.php)
 	'dashboard' => array('demo', 'admin'), 'account' => array('demo', 'admin'), 'logout' => array('demo', 'demo'), 'logs' => array('operator', 'admin'), 'live' => array('operator', 'admin'), 'identity' => array('operator', 'admin'),
 	'overrides' => array('operator', 'admin'), 'rules' => array('operator', 'admin'), 'geo' => array('operator', 'admin'), 'iplists' => array('operator', 'admin'), 'replay' => array('operator', 'admin'),
-	'models' => array('operator', 'admin'), 'settings' => array('operator', 'admin'), 'captcha_preview' => array('operator', 'admin'), 'captcha_try' => array('admin', 'admin'), 'jobs' => array('operator', 'admin'), 'audit' => array('operator', 'admin'), 'labels' => array('operator', 'admin'), 'autopilot' => array('operator', 'admin'),
+	'models' => array('operator', 'admin'), 'settings' => array('operator', 'admin'), 'captcha_preview' => array('operator', 'admin'), 'captcha_try' => array('admin', 'admin'), 'captcha' => array('operator', 'admin'), 'captcha_reach' => array('admin', 'admin'), 'jobs' => array('operator', 'admin'), 'audit' => array('operator', 'admin'), 'labels' => array('operator', 'admin'), 'autopilot' => array('operator', 'admin'),
 	'config_file' => array('admin', 'admin'), 'update' => array('admin', 'admin'), 'users' => array('admin', 'admin'),
 	'export' => array('admin', 'admin'));   // 2026.12.16: System -> Export, the download and the page, administrators only
 $rank = array('' => 0, 'demo' => 1, 'operator' => 2, 'admin' => 3);
@@ -5507,7 +5507,7 @@ t_ok('ACL: the operator can POST nothing except logout, its own password and its
 t_ok('ACL: admin only is the default (unknown route, unknown method, unlisted POST action)', gp_acl_required('brand_new_route', 'GET') === 'admin' && gp_acl_required('logs', 'DELETE') === 'operator'
 	&& !gp_acl_allows('operator', 'brand_new_route', 'GET') && !gp_acl_allows('demo', 'brand_new_route', 'POST') && gp_acl_allows('admin', 'brand_new_route', 'GET') && gp_acl_required('account', 'POST', 'other') === 'admin');
 t_ok('ACL: demo sees only the dashboard (aggregate view) and My account; operator sees every page except Config, Update, Users and Export',
-	gp_acl_nav('demo') === array('dashboard', 'account') && array_values(array_diff(gp_acl_nav('admin'), gp_acl_nav('operator'))) === array('captcha_try', 'config_file', 'update', 'users', 'export') && array_diff(gp_acl_nav('operator'), gp_acl_nav('admin')) === array());
+	gp_acl_nav('demo') === array('dashboard', 'account') && array_values(array_diff(gp_acl_nav('admin'), gp_acl_nav('operator'))) === array('captcha_try', 'captcha_reach', 'config_file', 'update', 'users', 'export') && array_diff(gp_acl_nav('operator'), gp_acl_nav('admin')) === array());
 $gate = strpos($ui_src, '!gp_acl_allows($gp_role, $gp_route');
 t_ok('ACL: the check sits in the router after the session check and before CSRF and every handler; a denial is HTTP 403 plus an acl_denied audit line',
 	$gate !== false && $gate > strpos($ui_src, 'if ($gp_user === null)') && $gate < strpos($ui_src, "if (\$gp_post && !gp_csrf_check(") && $gate < strpos($ui_src, 'switch ($gp_route)')
@@ -7159,7 +7159,7 @@ t_section('PR O1: plain words, grouped menu, design tokens');
 	t_ok('menu (admin): two groups in order with the eleven entries in the agreed order, and every page of the panel reachable under one of them, no warning', !$ea
 		&& $mg[1] === array(gp_t('nav_g_protect'), gp_t('nav_g_manage'))
 		&& $mk[1] === array('overview', 'cases', 'autopilot', 'traffic', 'rules', 'iplists', 'decisions', 'learning', 'health', 'settings', 'users')
-		&& $pages === array('dashboard', 'cases', 'autopilot', 'logs', 'live', 'identity', 'rules', 'iplists', 'overrides', 'models', 'replay', 'labels', 'jobs', 'geo', 'update', 'audit', 'export', 'settings', 'captcha_try', 'config_file', 'exempt', 'users', 'account'));
+		&& $pages === array('dashboard', 'cases', 'autopilot', 'logs', 'live', 'identity', 'rules', 'iplists', 'overrides', 'models', 'replay', 'labels', 'jobs', 'geo', 'update', 'audit', 'export', 'settings', 'captcha', 'captcha_try', 'captcha_reach', 'config_file', 'exempt', 'users', 'account'));
 	preg_match_all('~<li><a class="g-nav"[^>]*>(<svg class="g-i[^"]*"[^>]*>.*?</svg>)~s', $side, $mi);
 	t_ok('menu: every item has its own icon (NAV-10)', count($mi[1]) === 11 && count(array_unique($mi[1])) === 11);
 	list($hs, $es) = $lay('admin', 'config_file');
@@ -7930,8 +7930,8 @@ $p5views = array();
 foreach (glob(__DIR__ . '/../panel/views/*.php') as $p5f) { $p5views[basename($p5f, '.php')] = (string)file_get_contents($p5f); }
 $p5raw = array();
 // Every page draws its own title; checked below, one h1 per rendered page.
-foreach ($p5views as $p5n => $p5s) { if (preg_match('/<h1\b/', $p5s) && !in_array($p5n, array('login', 'layout', 'error_page', 'overview', 'traffic', 'cases', 'identity', 'rules', 'iplists', 'overrides', 'jobs', 'geo', 'update', 'audit', 'export', 'live', 'settings', 'config_file', 'users', 'account', 'dashboard', 'demo', 'autopilot', 'models', 'replay', 'labels', 'quickmenu'), true)) { $p5raw[] = $p5n; } }
-foreach (array('dashboard', 'demo', 'models', 'replay', 'labels', 'autopilot', 'quickmenu') as $p5n) { if (substr_count($p5views[$p5n], '<h1>') !== 1) { $p5raw[] = $p5n . ' (h1 count)'; } }
+foreach ($p5views as $p5n => $p5s) { if (preg_match('/<h1\b/', $p5s) && !in_array($p5n, array('login', 'layout', 'error_page', 'overview', 'traffic', 'cases', 'identity', 'rules', 'iplists', 'overrides', 'jobs', 'geo', 'update', 'audit', 'export', 'live', 'settings', 'config_file', 'users', 'account', 'dashboard', 'demo', 'autopilot', 'models', 'replay', 'labels', 'quickmenu', 'captcha', 'captcha_reach'), true)) { $p5raw[] = $p5n; } }
+foreach (array('dashboard', 'demo', 'models', 'replay', 'labels', 'autopilot', 'quickmenu', 'captcha', 'captcha_reach') as $p5n) { if (substr_count($p5views[$p5n], '<h1>') !== 1) { $p5raw[] = $p5n . ' (h1 count)'; } }
 t_ok('shell: one <h1> per page, in the views that are pages' . ($p5raw ? ' (' . implode(', ', $p5raw) . ')' : ''),
 	!$p5raw && strpos($p5views['login'], '<h1 class="gp-login-title">') !== false && strpos($p5views['error_page'], '<h1 class="gp-page-title">') !== false);
 t_ok('shell: 404 and 403 draw the error page (error_page.php)',

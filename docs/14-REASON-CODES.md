@@ -36,6 +36,14 @@ A code that starts with `SH_` (for example `SH_RULE:<id>`, `SH_IPL_BLOCK:<id>`, 
 | `CAPT_AUTOMATED` | Rejected as automated | CAPTCHA | Strong CAPTCHA mode: the headless score of the answer reached captcha.reject_score, so it was refused like a wrong answer (Automated browser answers: Refuse). |
 | `CAPT_BUDGET` | CAPTCHA budget exceeded | CAPTCHA | The client is over its per-IP CAPTCHA budget; it gets a 429 instead of another CAPTCHA. |
 | `CAPT_ESC` | Escalated to CAPTCHA | CAPTCHA | The proof of work looked headless (score at or above captcha.escalate_score), so the client gets a CAPTCHA instead of a token. |
+| `CAPT_FB_BROWSER` | Browser says the service does not load | CAPTCHA | The visitor's browser said that the script of the service did not load. A program can say that too, so the built-in puzzle gives a short pass with few pages. |
+| `CAPT_FB_BUSY` | Too many CAPTCHA checks at once | CAPTCHA | The limit of simultaneous calls to outside services (captcha.ext_calls) was reached, so this visitor gets the built-in puzzle. |
+| `CAPT_FB_DOWN` | CAPTCHA service did not answer | CAPTCHA | The outside service could not be reached from this server or did not answer in time, so the answer was not accepted and the visitor gets the built-in puzzle. The service is not called for some minutes. |
+| `CAPT_FB_KEYS` | CAPTCHA service refused the keys | CAPTCHA | The service does not accept the stored keys. Test them on the CAPTCHA types page. The visitor gets the built-in puzzle. |
+| `CAPT_FB_LIMIT` | Too many "does not load" | CAPTCHA | This IP address said too often that the service does not load (captcha.fallback_max), so it does not get the built-in puzzle for it any more. |
+| `CAPT_FB_QUOTA` | CAPTCHA service over its quota | CAPTCHA | The service says its quota is used up. Its answer does not count, whatever it says; the visitor gets the built-in puzzle. |
+| `CAPT_HOST` | CAPTCHA solved on another site | CAPTCHA | The service says that this answer was solved on a site that is not one of your host names. It was refused. |
+| `CAPT_LATER` | Asked to try again later | CAPTCHA | The service does not work and the rule says not to give a built-in puzzle in its place. |
 | `CAPT_NEEDED` | CAPTCHA needed, not a page | CAPTCHA | Strong CAPTCHA mode: a CAPTCHA applies, but the request is not an HTML page (XHR, fetch, JSON), so none can be shown and the client holds no valid pass. It gets a short 403. |
 | `CAPT_SCORE` | CAPTCHA for a high score | CAPTCHA | The effective risk score reached captcha.score on a page load that would have been allowed or given the JS challenge, so the client gets a CAPTCHA instead. |
 | `CHAL_IGNORED` | JS challenge ignored | CAPTCHA | This IP address + User-Agent was sent more than challenge.ignored_max page views without a token within challenge.ignored_window and passed no JS challenge, so it gets a CAPTCHA. |
@@ -82,6 +90,8 @@ A code that starts with `SH_` (for example `SH_RULE:<id>`, `SH_IPL_BLOCK:<id>`, 
 | `botv` | Bot verification | `(empty)` not checked; `ok` verified bot; `bad` fake bot |
 | `sh` | Monitor mode | `0` active; `1` monitor mode |
 | `hold` | Measurement control group | `0` normal; `1` control group |
-| `cap` | CAPTCHA step | `show` shown; `ok` solved; `wrong` wrong answer; `fail` failed; `exp` expired; `inv` invalid; `esc` escalated from proof of work; `auto` rejected as automated |
+| `cap` | CAPTCHA step | `show` shown; `ok` solved; `wrong` wrong answer; `fail` failed; `exp` expired; `inv` invalid; `esc` escalated from proof of work; `auto` rejected as automated; `fb` service not available in this browser; `later` asked to try again later |
+| `cty` | CAPTCHA type | `classic` Classic text; `shapes` Strong shapes; `text` Strong text; `arcaptcha` ARCaptcha; `turnstile` Cloudflare Turnstile; `recaptcha` Google reCAPTCHA v2 |
+| `cfb` | Built-in puzzle instead | `f` the service did not work; `b` the browser said it does not load |
 | `tl` | Token level | `c` CAPTCHA level |
 | `wa` | Would be blocked or challenged | `yes` would be blocked or challenged (a rule, list, rate limit or score blocking); `no_token` only the challenge page (no token yet) |

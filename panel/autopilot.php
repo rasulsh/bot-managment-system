@@ -1,6 +1,8 @@
 <?php
 if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 
+require_once __DIR__ . '/captypes.php';
+
 // Autopilot (2026.12.36): the system decides, acts, checks itself and undoes its own mistakes. One setting (off | preview | on), one page
 // (views/autopilot.php), run by the Request log index job (scripts/logindex.php) after it has counted the groups. The guard is not
 // involved: everything Autopilot does is a temporary override in Redis or an access rule with an expiry, both of which the guard has read
@@ -154,7 +156,7 @@ function gp_ap_products(array $rows, array $sec) {
 }
 
 function gp_ap_rows_sql($db) {
-	return 'SELECT r.id AS id, r.dev AS dev, r.ip_id AS ip_id, r.ua_id AS ua_id, r.asn AS asn, r.tl AS tl, p.p AS p, ' . gp_visit_columns($db)
+	return 'SELECT r.id AS id, r.dev AS dev, r.ip_id AS ip_id, r.ua_id AS ua_id, r.asn AS asn, r.cc AS cc, r.tl AS tl, ' . (gp_lx_has_cty($db) ? 'r.tt' : 'NULL') . ' AS tt, p.p AS p, ' . gp_visit_columns($db)
 		. ' FROM requests r LEFT JOIN paths p ON p.path_id = r.path_id';
 }
 
@@ -370,11 +372,13 @@ function gp_ap_decide_readers($db, array $cx, $from, $to, $live, array &$out, ca
 		if (isset($cx['active'][$key])) { continue; }
 		if (isset($cx['set']['devs'][$dev])) { $leave($dev, 'paid', 'reader'); continue; }
 		if (($cx['no_repeat'][$key] ?? 0) > $cx['now']) { $leave($dev, 'undone', 'reader'); continue; }
-		if (isset($cx['rested'][$key])) { continue; }                 // it solved it; what is left of it here is its old device id
-		// It solved a CAPTCHA: left alone. The token says so on each of its requests; in strong mode only while the pass lasts, so any one of the week counts.
-		if ($db->one("SELECT 1 AS x FROM requests WHERE dev = ? AND id >= ? AND tl = 'c' LIMIT 1", array($dev, gp_ap_id($to - GP_AP_REST))) !== null) { $leave($dev, 'solved', 'reader'); continue; }
 		$last = end($rows);
 		$ip = (string)$db->val('SELECT ip FROM ips WHERE ip_id = ?', array((int)$last['ip_id']));
+		// Asked for one type of CAPTCHA by name (2026.12.39): what it solved before then says nothing about it.
+		$asked = gp_ct_asked($cx['rules'], $dev, $ip, function () use ($db, $last) { return $db->val('SELECT ua FROM ua WHERE ua_id = ?', array((int)$last['ua_id'])); }, (int)$last['asn'], (string)($last['cc'] ?? ''), $cx['now']);
+		if ($asked === '' && isset($cx['rested'][$key])) { continue; }                 // it solved it; what is left of it here is its old device id
+		// It solved a CAPTCHA: left alone. The token says so on each of its requests; in strong mode only while the pass lasts, so any one of the week counts.
+		if ($db->one("SELECT 1 AS x FROM requests r WHERE dev = ? AND id >= ? AND " . gp_ct_solved_sql($asked) . " LIMIT 1", array($dev, gp_ap_id($to - GP_AP_REST))) !== null) { $leave($dev, 'solved', 'reader'); continue; }
 		$why = gp_ap_ip_safe($ip) ?: (gp_ap_owner_safe($dev) ?: gp_ap_owner_safe($ip)) ?: gp_ap_rows_safe($db, 'r.dev = ? AND r.id >= ? AND r.id < ?', array($dev, $a, $b));
 		if ($why !== '') { $leave($dev, $why, 'reader'); continue; }
 		$out['do'][] = array('key' => $key, 'd' => 3, 'kind' => 'reader', 'act' => 'captcha', 'who' => $dev, 'ip' => $ip, 'ip_id' => (int)$last['ip_id'], 'ua_id' => (int)$last['ua_id'],
@@ -385,11 +389,16 @@ function gp_ap_decide_readers($db, array $cx, $from, $to, $live, array &$out, ca
 	// reader: its cookies do not overlap in time and hardly any product page comes twice. People who share an address do both.
 	foreach ($db->all("SELECT r.ip_id AS ip_id, r.ua_id AS ua_id, COUNT(DISTINCT r.dev) AS devs $base GROUP BY r.ip_id, r.ua_id HAVING COUNT(*) > ? AND COUNT(DISTINCT r.dev) >= ?
 			ORDER BY COUNT(*) DESC LIMIT 1000", array($a, $b, $limit, GP_AP_DROP_COOKIES)) as $c) {
-		$rows = array(); $span = array(); $by = array();
+		$rows = array(); $span = array(); $by = array(); $asked = null;
 		foreach ($db->each(gp_ap_rows_sql($db) . " WHERE r.ip_id = ? AND +r.ua_id = ? AND r.id >= ? AND r.id < ? AND r.tok = 'v' AND r.dev IS NOT NULL ORDER BY r.id LIMIT 100000",
 			array((int)$c['ip_id'], (int)$c['ua_id'], $a, $b)) as $r) {
 			$dev = (string)$r['dev'];
-			if (isset($readers[$dev]) || (string)$r['tl'] === 'c') { continue; }      // decided above, or it solved a CAPTCHA
+			if (isset($readers[$dev])) { continue; }                                    // decided above
+			if ((string)$r['tl'] === 'c') {                                              // it solved a CAPTCHA, of the type it is asked for if one is named
+				$asked = $asked ?? gp_ct_asked($cx['rules'], '', (string)$db->val('SELECT ip FROM ips WHERE ip_id = ?', array((int)$c['ip_id'])),
+					(string)$db->val('SELECT ua FROM ua WHERE ua_id = ?', array((int)$c['ua_id'])), (int)$r['asn'], (string)($r['cc'] ?? ''), $cx['now']);
+				if ($asked === '' || gp_ct_solved_tt($asked, $r['tt'])) { continue; }
+			}
 			$rows[] = $r; $by[$dev][] = $r;
 			$span[$dev] = array($span[$dev][0] ?? (int)$r['ts'], (int)$r['ts']);
 		}
@@ -551,13 +560,25 @@ function gp_ap_effect($db, array $a, array $cx, $now) {
 	}
 	$soon = gp_ap_id($now - ($rule ? 86400 : 21600));
 	$v = array(); $last = 0; $first = array();
+	// While several types are in use a visitor keeps its device id when it solves one, so the solve itself says it (2026.12.39).
+	$types = gp_lx_has_cty($db) ? "group_concat(DISTINCT r.tt) AS tts, SUM(r.cap = 'ok') AS oks" : 'NULL AS tts, 0 AS oks';
+	$asked = array(); $multi = gp_ct_state()['multi'];
+	$counts = function (array $r) use (&$asked, $cx, $db, $now, $multi) {
+		if (!$multi) { return true; }
+		$k = $r['ip'] . ':' . $r['ua'] . ':' . $r['dev'];
+		$asked[$k] = $asked[$k] ?? gp_ct_asked($cx['rules'], (string)$r['dev'], (string)$db->val('SELECT ip FROM ips WHERE ip_id = ?', array((int)$r['ip'])),
+			(string)$db->val('SELECT ua FROM ua WHERE ua_id = ?', array((int)$r['ua'])), (int)$r['asn'], (string)$r['cc'], $now);
+		return $asked[$k] === '' || gp_ct_solved_tt($asked[$k], $r['tts']);
+	};
+	$self = array();
 	foreach ($db->each("SELECT r.ip_id AS ip, r.ua_id AS ua, COALESCE(r.dev, '') AS dev, SUM(instr(r.rs, ?) > 0 AND COALESCE(r.sh, 0) = 0) AS hit, SUM(instr(r.rs, ?) > 0 AND COALESCE(r.sh, 0) = 0 AND r.id >= ?) AS rec,
-			SUM(instr(r.rs, ?) > 0 AND r.tok = 'v') AS tok, SUM(r.tl = 'c') AS tl, MIN(CASE WHEN r.tl = 'c' THEN r.id END) AS c0, MAX(r.id) AS last FROM requests r WHERE $where GROUP BY r.ip_id, r.ua_id, r.dev", array_merge(array("\x1f" . $code . "\x1f", "\x1f" . $code . "\x1f", $soon, "\x1f" . $code . "\x1f"), $args)) as $r) {
+			SUM(instr(r.rs, ?) > 0 AND r.tok = 'v') AS tok, SUM(r.tl = 'c') AS tl, MIN(CASE WHEN r.tl = 'c' THEN r.id END) AS c0, MAX(r.id) AS last, MAX(r.asn) AS asn, MAX(r.cc) AS cc,
+			$types FROM requests r WHERE $where GROUP BY r.ip_id, r.ua_id, r.dev", array_merge(array("\x1f" . $code . "\x1f", "\x1f" . $code . "\x1f", $soon, "\x1f" . $code . "\x1f"), $args)) as $r) {
 		$k = $r['ip'] . ':' . $r['ua'];
 		$out['hits'] += (int)$r['hit']; $out['recent'] += (int)$r['rec']; $out['token'] += (int)$r['tok'];
 		$v[$k]['hit'] = ($v[$k]['hit'] ?? 0) + (int)$r['hit'];
 		if ((int)$r['hit'] > 0) { $v[$k]['by'][(string)$r['dev']] = (int)$r['hit']; if ((string)$r['dev'] !== '' && isset($cx['set']['devs'][(string)$r['dev']])) { $out['paid'] = true; } }
-		if ((int)$r['tl'] > 0) { $v[$k]['ok'][(string)$r['dev']] = true; $first[(string)$r['dev']] = (int)$r['c0']; }
+		if ((int)$r['tl'] > 0 && $counts($r)) { $v[$k]['ok'][(string)$r['dev']] = true; $first[(string)$r['dev']] = (int)$r['c0']; if ((int)$r['oks'] > 0) { $self[(string)$r['dev']] = true; } }
 		if ((string)$r['dev'] === $a['who']) { $last = (int)$r['last']; }
 	}
 	if (!$v) { return $out; }
@@ -565,8 +586,8 @@ function gp_ap_effect($db, array $a, array $cx, $now) {
 		// Others may have the same browser behind the same address. This device solved it when a device that did not exist before goes on
 		// with a CAPTCHA-level token and this one is not seen any more.
 		foreach ($v as $k => $x) {
-			$v[$k]['ok'] = array_filter($x['ok'] ?? array(), function ($_, $dev) use ($first, $last, $db, $a) {
-				return (string)$dev !== '' && $first[$dev] > $last && $db->one('SELECT 1 AS x FROM requests WHERE dev = ? AND id < ? LIMIT 1', array((string)$dev, gp_ap_id($a['made']))) === null;
+			$v[$k]['ok'] = array_filter($x['ok'] ?? array(), function ($_, $dev) use ($first, $last, $db, $a, $self) {
+				return ((string)$dev === (string)$a['who'] && isset($self[$dev])) || (string)$dev !== '' && $first[$dev] > $last && $db->one('SELECT 1 AS x FROM requests WHERE dev = ? AND id < ? LIMIT 1', array((string)$dev, gp_ap_id($a['made']))) === null;
 			}, ARRAY_FILTER_USE_BOTH);
 		}
 	}

@@ -4,7 +4,7 @@
 // captypes-test.sh. The test knows the secret, so it can solve the built-in puzzles from the nonce.
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 
-$opt = getopt('', array('root:', 'redis-port:', 'http-port:', 'standin-port:', 'work:'));
+$opt = getopt('', array('root:', 'redis-port:', 'http-port:', 'standin-port:', 'work:', 'prev:'));
 $ROOT = rtrim((string)($opt['root'] ?? dirname(__DIR__)), '/');
 $RPORT = (int)($opt['redis-port'] ?? 6431);
 $PORT = (int)($opt['http-port'] ?? 8181);
@@ -468,6 +468,47 @@ visit($c, '/ts'); visit($c, '/gg');
 $t = gv_tok_parse($c->jar['_gv'], SECRET, 86400);
 ok('the token cookie has a shape the older release reads', is_array($t) && count(explode('.', $c->jar['_gv'])) === 6);
 ok('the older override reading ignores a typed value', gv_override_from(null, null, null, null, 'c:u') === 'captcha');
+
+$PREV = rtrim((string)($opt['prev'] ?? ''), '/');
+if ($PREV !== '' && is_file($PREV . '/guard/guard.php')) {
+	head('The previous release itself, on what this version left behind, and back');
+	// The settings the panel writes, the rules with a type, the overrides, the cookies: all as they are after a rollback. $ROOT is where start_server serves from.
+	$new_root = $ROOT; $ROOT = $PREV; start_server($PORT + 2, array()); $ROOT = $new_root;
+	write_config();
+	file_put_contents($WORK . '/overlay.json', json_encode(array('captcha.default' => 'turnstile', 'captcha.on_turnstile' => true, 'captcha.on_shapes' => true, 'captcha.fallback_pages' => 12, 'strings.ex_sub' => 'x')));
+	write_keys();
+	flush_redis();
+	$ov = shown((new Client('5.9.1.9'))->get('/any'));
+	ok('the settings file is in force here', $ov[0] === 'turnstile', json_encode($ov));
+	$c = new Client('5.9.1.1');
+	$v = visit($c, '/ts') . ' | ' . visit($c, '/sh');
+	ok('a customer who solved two types here', $v === 'turnstile > page | shapes > page' && isset($c->jar['_gvp']), $v);
+	redis_cmd(array('SET', gv_key('chal:5.9.1.2'), 'c:u', 'EX', '600'));
+	$c->port = $PORT + 2;
+	$codes = array(); foreach (array('/page', '/ts', '/sh', '/any', '/chk') as $p) { $x = $c->get($p); $codes[$p] = $x['status'] . (strpos($x['head'], 'Set-Cookie: _gvp') !== false ? '!' : ''); }
+	ok('after the rollback the customer keeps the token: ordinary pages and a browser check rule open at once', $codes['/page'] === '200' && $codes['/chk'] === '200', json_encode($codes));
+	ok('...a CAPTCHA rule asks once, with the CAPTCHA that release has (classic mode), and then every one of them is open: no loop, nobody locked out', $codes['/ts'] === '503' && visit($c, '/ts') === 'classic > page' && $c->get('/sh')['status'] === 200 && $c->get('/any')['status'] === 200 && $c->get('/page')['status'] === 200, json_encode($codes));
+	$d = new Client('5.9.1.3'); $d->port = $PORT + 2;
+	$r = $d->get('/ts');
+	ok('a rule with a type still works there, with the CAPTCHA that release has', shown($r)[0] === 'classic' && has_rs($r, 'RULE:r-ts'), why($r));
+	ok('...and a new visitor solves it and gets in: nobody is locked out', classic_solve($d, '/ts')['status'] === 204 && $d->get('/ts')['status'] === 200 && $d->get('/page')['status'] === 200);
+	$e = new Client('5.9.1.2'); $e->port = $PORT + 2;
+	$r = $e->get('/page');
+	ok('an override with a type is ignored or a CAPTCHA there, never an error', in_array($r['status'], array(200, 403, 503), true) && in_array(shown($r)[0], array('page', 'check', 'classic'), true), why($r));
+	$d->port = null; $c->port = null;
+	ok('and forward again: the token of the older release opens what names no type, and a rule of one type asks for it', $d->get('/cl')['status'] !== 0 && visit($d, '/chk') === 'page' && visit($d, '/ts') === 'turnstile > page' && $d->get('/ts')['status'] === 200);
+	$v = visit($c, '/ts') . ' | ' . visit($c, '/ts');
+	ok('...the customer who solved one there (a new device token) solves the named type once more, and no loop', $v === 'turnstile > page | page', $v);
+	write_config(array('mode' => 'strong'));
+	$g = new Client('5.9.1.4'); $v = visit($g, '/ts'); $g->port = $PORT + 2;
+	ok('with strong mode as the built-in setting the older release takes the pass as its own: nothing is asked again', $v === 'turnstile > page' && $g->get('/ts')['status'] === 200 && $g->get('/any')['status'] === 200, $v . ' ' . why($g->get('/ts')));
+	write_config(ALL_ON);
+	$g->port = null;
+	ok('...one who solved nothing there is asked nothing', $g->get('/ts')['status'] === 200, why($g->get('/ts')));
+	$log = (string)@file_get_contents($WORK . '/php-' . ($PORT + 2) . '.log') . (string)@file_get_contents($WORK . '/logs/guard-errors.log');
+	ok('no PHP warning or error in the older release', !preg_match('/PHP (Warning|Notice|Deprecated|Fatal|Parse)|<b>(Warning|Fatal)/', $log), substr($log, -500));
+	@unlink($WORK . '/overlay.json');
+}
 
 // ------------------------------------------------------------------
 head('Redis down');

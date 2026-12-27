@@ -30,6 +30,8 @@ if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 //   settings     operator  admin
 //   captcha_preview operator admin (the sample image of the CAPTCHA settings: a GET that renders what is typed, saves nothing)
 //   captcha_try  admin     admin   (solve real strong-mode puzzles with a key of its own; nothing a visitor sees or a report counts)
+//   captcha      operator  admin   (CAPTCHA types: which are in use, keys of the outside services, numbers; a secret key is never shown)
+//   captcha_reach admin    admin   (does each service load on this network, and from this server)
 //   jobs         operator  admin   (check again, mark seen, start a job)
 //   audit        operator  admin
 //   autopilot    operator  admin   (what Autopilot did or would do; the setting, Undo and "turn off and remove everything" are POSTs)
@@ -60,6 +62,8 @@ function gp_acl_map() {
 		'settings'    => array('GET' => 'operator', 'POST' => 'admin'),
 		'captcha_preview' => array('GET' => 'operator', 'POST' => 'admin'),
 		'captcha_try' => array('GET' => 'admin',    'POST' => 'admin'),
+		'captcha'     => array('GET' => 'operator', 'POST' => 'admin'),
+		'captcha_reach' => array('GET' => 'admin',  'POST' => 'admin'),
 		'jobs'        => array('GET' => 'operator', 'POST' => 'admin'),
 		'audit'       => array('GET' => 'operator', 'POST' => 'admin'),
 		'autopilot'   => array('GET' => 'operator', 'POST' => 'admin'),

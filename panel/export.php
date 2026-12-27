@@ -59,6 +59,7 @@ function gp_export_secret_values() {
 	$add($cfg['redis']['password'] ?? '');
 	$add($cfg['challenge']['test_key'] ?? '');
 	if (function_exists('gv_staff_key_read')) { $add(gv_staff_key_read()); }
+	if (function_exists('gv_ct_keys_read')) { foreach (gv_ct_keys_read() as $k) { $add($k['secret'] ?? ''); } }          // the outside CAPTCHA services
 	$pc = function_exists('gp_panel_config') ? gp_panel_config() : null;
 	if (is_array($pc)) { foreach (array('password_hash', 'session_secret', 'password') as $k) { $add($pc[$k] ?? ''); } }
 	if (function_exists('gp_users_state')) {

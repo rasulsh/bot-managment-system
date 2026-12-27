@@ -45,7 +45,7 @@ $fields = array('ts' => array(gp_t('logs_time'), 'time'), 'm' => array(gp_t('log
 	'hp' => array(gp_t('id_honeypot'), 'bool'), 'cc' => array(gp_t('geo_cc'), ''), 'asn' => array(gp_t('geo_asn'), ''), 'sc' => array(gp_t('logs_sc'), ''),
 	'esc' => array(gp_t('logs_esc'), ''), 'rep' => array(gp_t('id_reputation'), ''), 'ml' => array(gp_t('id_ml'), ''), 'clf' => array(gp_t('id_clf'), ''),
 	'act' => array(gp_field_name('act'), 'fld'), 'sh' => array(gp_field_name('sh'), 'fld'), 'hold' => array(gp_field_name('hold'), 'fld'), 'ovr' => array(gp_field_name('ovr'), 'fld'),
-	'cap' => array(gp_field_name('cap'), 'fld'), 'tl' => array(gp_field_name('tl'), 'fld'), 'cd' => array(gp_t('logs_c_cd'), ''), 'cdh' => array(gp_t('logs_c_cdh'), ''),
+	'cap' => array(gp_field_name('cap'), 'fld'), 'cty' => array(gp_field_name('cty'), 'fld'), 'cfb' => array(gp_field_name('cfb'), 'fld'), 'tt' => array(gp_t('fld_tt'), ''), 'tl' => array(gp_field_name('tl'), 'fld'), 'cd' => array(gp_t('logs_c_cd'), ''), 'cdh' => array(gp_t('logs_c_cdh'), ''),
 	'cdd' => array(gp_t('logs_c_cdd'), ''), 'ciu' => array(gp_t('logs_c_ciu'), ''), 'ci' => array(gp_t('logs_c_ci'), ''), 'rd' => array(gp_t('logs_c_rd'), 'bool'),
 	'ms' => array(gp_t('logs_c_ms'), ''), 'v' => array(gp_t('logs_c_v'), ''), 'rid' => array(gp_t('logs_rid'), ''));
 ?>

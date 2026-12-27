@@ -742,10 +742,20 @@ function gp_ignored_checks($db, array $ip_ids, $from) {
 // The visitors among these addresses who solved a CAPTCHA since $from (a request that carried the CAPTCHA-level token): 'ip_id:ua_id' => true.
 function gp_captcha_solvers($db, array $ip_ids, $from) {
 	$out = array();
+	$multi = function_exists('gp_ct_asked') && gp_ct_state()['multi'];
+	$rules = $multi ? gp_rules_state()['rules'] : array();
 	foreach (array_chunk($ip_ids, 400) as $chunk) {
 		$marks = implode(',', array_fill(0, count($chunk), '?'));
-		foreach ($db->all("SELECT ip_id AS ip, ua_id AS ua FROM requests WHERE ip_id IN ($marks) AND id >= ? AND tl = 'c' GROUP BY ip_id, ua_id",
-			array_merge($chunk, array((int)$from))) as $r) { $out[(int)$r['ip'] . ':' . (int)$r['ua']] = true; }
+		$tts = gp_lx_has_cty($db) ? 'group_concat(DISTINCT tt)' : 'NULL';
+		foreach ($db->all("SELECT ip_id AS ip, ua_id AS ua, $tts AS tts, MAX(dev) AS dev, MAX(asn) AS asn, MAX(cc) AS cc FROM requests WHERE ip_id IN ($marks) AND id >= ? AND tl = 'c' GROUP BY ip_id, ua_id",
+			array_merge($chunk, array((int)$from))) as $r) {
+			// Asked for one type by name: only that one says "a person" (2026.12.39, panel/captypes.php).
+			if ($multi) {
+				$t = gp_ct_asked($rules, (string)$r['dev'], (string)$db->val('SELECT ip FROM ips WHERE ip_id = ?', array((int)$r['ip'])), (string)$db->val('SELECT ua FROM ua WHERE ua_id = ?', array((int)$r['ua'])), (int)$r['asn'], (string)$r['cc'], time());
+				if ($t !== '' && !gp_ct_solved_tt($t, $r['tts'])) { continue; }
+			}
+			$out[(int)$r['ip'] . ':' . (int)$r['ua']] = true;
+		}
 	}
 	return $out;
 }
@@ -1167,7 +1177,7 @@ function gp_case_words($id) {
 		'clf_ineligible' => 'model', 'captcha_gd' => 'gd', 'overlay_ignored' => 'overlay', 'secret_default' => 'secret', 'salt_default' => 'salt', 'login_global' => 'login');
 	$k = $map[$id] ?? '';
 	if ($k === '') {
-		foreach (array('geo_' => 'geo', 'perm_' => 'perm', 'update_' => 'update', 'iplist_' => 'iplist', 'rules_' => 'rules', 'cron_' => 'cron', 'gv_python' => 'cron',
+		foreach (array('geo_' => 'geo', 'perm_' => 'perm', 'update_' => 'update', 'iplist_' => 'iplist', 'rules_' => 'rules', 'cron_' => 'cron', 'gv_python' => 'cron', 'captcha_svc_' => 'capsvc', 'captcha_type_off' => 'captype',
 			'feed_' => 'feed', 'bot_ranges_' => 'ranges') as $prefix => $kind) {
 			if (strncmp($id, $prefix, strlen($prefix)) === 0) { $k = $kind; break; }
 		}

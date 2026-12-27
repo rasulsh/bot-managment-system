@@ -25,6 +25,8 @@ day's hourly summary keeps the actions that were in force when it was written.
 import json
 import os
 
+from analyzer import decision
+
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 SERVED_ACTS = ('403', '429', 'challenge')
@@ -32,12 +34,29 @@ REJECT_ACTS = {'nonce_bad': '403', 'nonce_replay': '403', 'pow_bad': '403', 'min
 
 # Set by configure(); None = not configured (rule rows are then not counted: nothing is known about their action).
 _ACTS = None
+# The CAPTCHA types in use (set_types, from scripts/config-dump.php); None = not known. A rule that names another one asks for the default.
+_TYPES = None
+CAPTCHA_CODES = {'classic': 'c', 'shapes': 's', 'text': 't', 'arcaptcha': 'a', 'turnstile': 'u', 'recaptcha': 'g'}   # guard/captypes.php gv_ct_codes
 _CACHE = {'path': None, 'stamp': None, 'acts': None}
 
 
 def rules_path():
     env = os.environ.get('GV_RULES')
     return env if env else os.path.join(REPO_ROOT, 'guard', 'rules.json')
+
+
+def set_types(types):
+    global _TYPES
+    _TYPES = set(str(t) for t in types)
+
+
+def rule_action_word(rule):
+    """The action of a rule. A CAPTCHA rule that names a type in use (2026.12.39) is 'captcha:<type>', with ':later' when it never takes a
+    fallback; the same words as panel/monitor.php gp_rule_action_word()."""
+    kind = rule.get('captcha_type')
+    if rule['action'] != 'captcha' or not kind or kind not in CAPTCHA_CODES or (_TYPES is not None and kind not in _TYPES):
+        return rule['action']
+    return 'captcha:' + kind + (':later' if rule.get('captcha_else') == 'later' else '')
 
 
 def load_rule_actions(path=None):
@@ -47,7 +66,7 @@ def load_rule_actions(path=None):
         st = os.stat(path)
     except OSError:
         return {}
-    stamp = (st.st_mtime, st.st_size)
+    stamp = (st.st_mtime, st.st_size, None if _TYPES is None else tuple(sorted(_TYPES)))
     if _CACHE['path'] == path and _CACHE['stamp'] == stamp:
         return _CACHE['acts']
     acts = {}
@@ -56,7 +75,7 @@ def load_rule_actions(path=None):
             data = json.loads(handle.read().decode('utf-8', 'replace'))
         for rule in (data.get('rules') or []) if isinstance(data, dict) else []:
             if isinstance(rule, dict) and isinstance(rule.get('id'), str) and isinstance(rule.get('action'), str):
-                acts[rule['id']] = rule['action']
+                acts[rule['id']] = rule_action_word(rule)
     except (OSError, ValueError):
         acts = {}
     _CACHE.update(path=path, stamp=stamp, acts=acts)
@@ -94,6 +113,24 @@ def load_rule_ua_tokens(path=None):
     except (OSError, ValueError):
         out = {}
     _UA_CACHE.update(path=path, stamp=stamp, tokens=out)
+    return out
+
+
+def typed_client_rules(path=None):
+    """{rule id: code} of the enforced CAPTCHA rules that name a type in use and are about a client (a User-Agent, network or country
+    condition), not about a page. Never raises."""
+    try:
+        with open(path or rules_path(), 'rb') as handle:
+            data = json.loads(handle.read().decode('utf-8', 'replace'))
+    except (OSError, ValueError):
+        return {}
+    out = {}
+    for rule in (data.get('rules') or []) if isinstance(data, dict) else []:
+        if not isinstance(rule, dict) or not isinstance(rule.get('action'), str) or rule.get('mode') != 'enforce' or not rule.get('enabled', True):
+            continue
+        word = rule_action_word(rule)
+        if word.startswith('captcha:') and (rule.get('ua') or rule.get('asn') or rule.get('country')):
+            out[str(rule.get('id'))] = CAPTCHA_CODES[word.split(':')[1]]
     return out
 
 
@@ -169,7 +206,7 @@ def would_act(row, acts=None):
 # separate and neutral number. Everything else is a person.
 
 BOT_ACTS = ('403', '404_hp', '429', 'mint_limited', 'nonce_bad', 'nonce_replay', 'pow_bad', 'allow_bot', 'allow_preview')
-BOT_CAPS = ('show', 'esc', 'wrong', 'fail', 'inv', 'auto', 'exp')
+BOT_CAPS = ('show', 'esc', 'wrong', 'fail', 'inv', 'auto', 'exp', 'fb', 'later')
 # CHAL_IGNORED / SH_CHAL_IGNORED (2026.12.04): more than challenge.ignored_max check pages served to one address + User-Agent, none solved.
 # CAPT_SCORE / SH_CAPT_SCORE (2026.12.11): the effective score reached captcha.score (served, or only logged in log mode / the holdout).
 BOT_REASONS = ('CAPT_ESC', 'SH_CAPT_ESC', 'BOT_FAKE', 'CHAL_IGNORED', 'SH_CHAL_IGNORED', 'CAPT_SCORE', 'SH_CAPT_SCORE')
@@ -184,6 +221,12 @@ def rule_applies(action, row):
         return tok != 'v'
     if action == 'captcha':
         return not (tok == 'v' and str(row.get('tl') or '') == 'c')
+    if str(action or '').startswith('captcha:'):
+        # Of one type (2026.12.39): only that type counts. tt is not logged while one type is in use.
+        if tok != 'v' or str(row.get('tl') or '') != 'c':
+            return True
+        part = action.split(':')
+        return bool(row.get('tt')) and not decision.captcha_type_ok(str(row['tt']), CAPTCHA_CODES.get(part[1], '?'), len(part) > 2)
     return False
 
 

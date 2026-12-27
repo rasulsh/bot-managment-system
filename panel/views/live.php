@@ -37,9 +37,9 @@ $cfg = array(
 	'labelText' => array('bot' => gp_t('lbl_is_bot'), 'human' => gp_t('lbl_is_human'), 'none' => gp_t('lbl_is_none'), 'btnBot' => gp_t('lbl_btn_bot'), 'btnHuman' => gp_t('lbl_btn_human'), 'btnClear' => gp_t('lbl_btn_clear'), 'title' => gp_t('lbl_title'), 'tip' => gp_t('lbl_help')),
 	'quickWho' => array('ip' => gp_t('ovr_q_ip'), 'dev' => gp_t('ovr_q_dev')),
 	'fieldNames' => array('act' => gp_field_name('act'), 'tok' => gp_field_name('tok'), 'ovr' => gp_field_name('ovr'), 'botv' => gp_field_name('botv'), 'sh' => gp_field_name('sh'),
-		'hold' => gp_field_name('hold'), 'cap' => gp_field_name('cap'), 'tl' => gp_field_name('tl')),
+		'hold' => gp_field_name('hold'), 'cap' => gp_field_name('cap'), 'cty' => gp_field_name('cty'), 'cfb' => gp_field_name('cfb'), 'tt' => gp_t('fld_tt'), 'tl' => gp_field_name('tl')),
 	'actNames' => (function () { $o = array(); foreach (array('allow', 'challenge', '403', '429', 'exempt', 'allow_bot', 'allow_preview', 'allow_override', '404_hp', 'token_issued', 'nonce_bad', 'nonce_replay', 'pow_bad', 'mint_limited') as $a) { $o[$a] = gp_field_value('act', $a); } return $o; })(),
-	'valueNames' => array('tok' => gp_field_options('tok'), 'botv' => gp_field_options('botv'), 'sh' => gp_field_options('sh'), 'hold' => gp_field_options('hold'), 'cap' => gp_field_options('cap'),
+	'valueNames' => array('tok' => gp_field_options('tok'), 'botv' => gp_field_options('botv'), 'sh' => gp_field_options('sh'), 'hold' => gp_field_options('hold'), 'cap' => gp_field_options('cap'), 'cty' => gp_field_options('cty'), 'cfb' => gp_field_options('cfb'),
 		'ovr' => array('allow' => gp_field_value('ovr', 'allow'), 'deny' => gp_field_value('ovr', 'deny'), 'challenge' => gp_field_value('ovr', 'challenge'), 'captcha' => gp_field_value('ovr', 'captcha'))),
 );
 ?>
@@ -717,7 +717,7 @@ echo gp_sf_panel_html($user ?? '', $role ?? '', 'live', http_build_query(gp_filt
 	}
 
 	// ---- the details drawer, quick actions, watch
-	var FIELD_ORDER = ['ts', 'rid', 'ip', 'dev', 'm', 'p', 'q', 'ua', 'act', 'sh', 'hold', 'ovr', 'tok', 'tl', 'sc', 'esc', 'rep', 'ml', 'clf', 'botv', 'bot', 'cc', 'asn', 'cap', 'ct', 'hs', 'hf', 'gate', 'nav', 'aj', 'hc', 'sf', 'al', 'ref', 'cd', 'cdh', 'cdd', 'ciu', 'ci', 'rd', 'hp', 'st', 'by', 'dur', 'ms', 'v', 'uah'];
+	var FIELD_ORDER = ['ts', 'rid', 'ip', 'dev', 'm', 'p', 'q', 'ua', 'act', 'sh', 'hold', 'ovr', 'tok', 'tl', 'sc', 'esc', 'rep', 'ml', 'clf', 'botv', 'bot', 'cc', 'asn', 'cap', 'cty', 'cfb', 'tt', 'ct', 'hs', 'hf', 'gate', 'nav', 'aj', 'hc', 'sf', 'al', 'ref', 'cd', 'cdh', 'cdd', 'ciu', 'ci', 'rd', 'hp', 'st', 'by', 'dur', 'ms', 'v', 'uah'];
 	var NAMES = { ts: L.logs_time, ip: L.logs_ip, dev: L.logs_device, m: L.logs_method, p: L.logs_path, q: L.logs_query, ua: L.logs_ua, sc: L.logs_sc, esc: L.logs_esc, rep: L.id_reputation, ml: L.id_ml, clf: L.id_clf, cc: L.geo_cc, asn: L.geo_asn, ref: L.logs_referer, st: L.logs_status, by: L.logs_bytes, dur: L.logs_duration + ' (ms)', rid: L.logs_rid };
 	function fieldName(k) { return cfg.fieldNames[k] || NAMES[k] || k; }
 	function fieldValue(k, v) {

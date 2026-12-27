@@ -287,7 +287,7 @@ REPLAY_FIELDS = SESSION_FIELDS + ('gate', 'ovr', 'ua', 'm', 'tl')
 # The nightly job spools these: the session fields plus what a replayed decision reads (the classifier's promotion Replay, 2026.11.44),
 # and what the classifier's labels and features read (2026.12.31): cap / tl (a solved CAPTCHA), aj (a call a page made, not a request
 # of the client's own), al / hc / ua (request headers), asn / cc (suspicious groups).
-NIGHTLY_FIELDS = SESSION_FIELDS + ('gate', 'ovr', 'm', 'cap', 'tl', 'aj', 'al', 'hc', 'sf', 'ua', 'asn', 'cc')
+NIGHTLY_FIELDS = SESSION_FIELDS + ('gate', 'ovr', 'm', 'cap', 'cty', 'cfb', 'tt', 'cta', 'tl', 'aj', 'al', 'hc', 'sf', 'ua', 'asn', 'cc')
 REPORT_FIELDS = REPLAY_FIELDS + ('ms', 'rd', 'q', 'cc', 'asn')
 _NO_REASONS = ()
 _INTERNED = ('ip', 'dev', 'uah', 'p', 'act', 'tok', 'botv', 'ua', 'bot', 'cc')

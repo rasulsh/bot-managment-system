@@ -27,6 +27,8 @@ $ovr_can = gp_acl_allows($role ?? 'admin', 'overrides', 'POST');     // a read-o
 				<span class="gp-help"><?= gp_e(gp_t('ovr_identity_help')) ?></span>
 			<?php $gp_ctl = ob_get_clean(); ?><?= gp_field($gp_fid, gp_t('ovr_identity'), $gp_ctl, array('tip' => 'ovr_identity')) ?>
 			<div class="gp-field"><?= gp_override_ttl_fields(3600) ?></div>
+			<?php $ct_sel = gp_override_type_select('ctype', '', isset($new_ctype) ? (string)$new_ctype : '');
+			if ($ct_sel !== ''): ?><div class="gp-field" data-ovr="ctype"><label class="gp-label"><?= gp_e(gp_t('ct_type')) ?><?= $ct_sel ?></label><span class="gp-help"><?= gp_e(gp_t('ct_ovr_help')) ?></span></div><?php endif; ?>
 		</div>
 		<div class="gp-row-head gp-ovr-btns"><?= gp_override_buttons() ?></div>
 	</form>
@@ -59,10 +61,10 @@ $ovr_can = gp_acl_allows($role ?? 'admin', 'overrides', 'POST');     // a read-o
 	<?php else: ?>
 	<ul class="g-decs">
 		<?php $kind_cls = array('allow' => 'g-ok', 'deny' => 'g-bad', 'challenge' => 'g-warn', 'captcha' => 'g-blu');
-		foreach ($items as $item): $kind = isset($kind_cls[$item['kind']]) ? $item['kind'] : 'deny'; ?>
+		foreach ($items as $item): $kind = isset($kind_cls[gp_override_base($item['kind'])]) ? gp_override_base($item['kind']) : 'deny'; ?>
 		<li class="g-dec" data-decision="<?= gp_e($item['identity']) ?>">
 			<a class="g-dec-h" href="index.php?r=identity&amp;id=<?= gp_u($item['identity']) ?>">
-				<span class="g-bd <?= $kind_cls[$kind] ?>"><?= gp_e(gp_t('ovr_k_' . $kind)) ?></span>
+				<span class="g-bd <?= $kind_cls[$kind] ?>"><?= gp_e(gp_override_kind_label($kind === 'captcha' ? $item['kind'] : $kind)) ?></span><?php if (gp_ct_off(gp_override_type($item['kind']))): ?> <span class="g-bd g-warn" data-ct-off><?= gp_e(gp_t('ct_off_badge')) ?></span><?php endif; ?>
 				<span class="g-dec-who"><b class="gp-mono gp-ltr"><?= gp_e($item['identity']) ?></b>
 					<span class="g-sub"><?= gp_e(gp_override_expires_text($item['ttl'])) ?></span></span>
 			</a>

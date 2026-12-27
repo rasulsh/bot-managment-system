@@ -550,6 +550,9 @@ function gp_health_inputs($now = null) {
 		'captcha_gd_needed' => gp_captcha_needed($cfg, $rs['rules']),
 		'captcha_gd' => gv_cap_drawable($cfg),
 		// Strong mode: groups (one User-Agent on one network) that solved more than captcha.group_solves CAPTCHAs in an hour.
+		// Outside CAPTCHA services that failed, and rules that name a type that is not in use (2026.12.39, panel/captypes.php).
+		'captcha_trouble' => function_exists('gp_ct_trouble') ? gp_ct_trouble() : array(),
+		'captcha_unusable' => function_exists('gp_ct_unusable') ? gp_ct_unusable($rs['rules']) : array(),
 		'captcha_scale' => $cfg['captcha']['mode'] === 'strong' ? gp_captcha_scale() : array(),
 		// signals.clf on while the live classifier is not eligible (2026.11.44: every classifier trained before it): the nightly job
 		// writes no clf verdicts, so the signal adds nothing; promote an eligible candidate or switch it off.
@@ -641,6 +644,8 @@ function gp_health_alerts(array $in) {
 	// runs in the web server's PHP, like the guard (a CLI PHP can differ: check the web server's phpinfo if this looks wrong).
 	if (!empty($in['clf_ineligible_on'])) { $add('clf_ineligible', 'warning', 'al_clf_ineligible', '', 'models'); }
 	if (!empty($in['captcha_gd_needed']) && empty($in['captcha_gd'])) { $add('captcha_gd', 'warning', 'al_captcha_gd', '', 'settings'); }
+	foreach ((array)($in['captcha_trouble'] ?? array()) as $t => $x) { $add('captcha_svc_' . $t, 'warning', 'al_captcha_svc', gp_ct_label($t) . ': ' . $x['r'] . ($x['why'] !== '' && $x['why'] !== $x['r'] ? ' (' . $x['why'] . ')' : ''), 'captcha'); }
+	if (!empty($in['captcha_unusable'])) { $add('captcha_type_off', 'warning', 'al_captcha_unusable', implode(', ', array_map(function ($r) { return $r['name']; }, array_slice($in['captcha_unusable'], 0, 5))), 'captcha'); }
 	foreach (gp_php_env_warnings(isset($in['php_env']) && is_array($in['php_env']) ? $in['php_env'] : array()) as $code) { $add($code, 'warning', 'al_' . $code, '', 'jobs'); }
 	// IP feeds: a feed that failed twice in a row keeps its last good entries but is going stale; a held update waits for an admin.
 	$fh = isset($in['feeds']) && is_array($in['feeds']) ? $in['feeds'] : array();

@@ -113,6 +113,15 @@ def captcha_needed_served(served_act, needed):
     return 'challenge' if needed and served_act in ('allow', 'challenge') else served_act
 
 
+def captcha_type_ok(codes, code, later):
+    """Mirror of gv_ct_satisfied (several CAPTCHA types, 2026.12.39) on the logged codes (tt, 's,uf'): whether the solved types satisfy a
+    request for one (code '' = any). uf / ub = the built-in puzzle in place of u; later: the rule takes no such puzzle."""
+    have = [c for c in str(codes or '').split(',') if c]
+    if code == '':
+        return bool(have)
+    return code in have or (not later and (code + 'f' in have or code + 'b' in have))
+
+
 def share_ident(dev, ip, uah):
     """Mirror of gv_share_ident: the device id when there is one, else address + User-Agent hash (the log's uah)."""
     return ('d:' + str(dev)) if dev else ('i:' + str(ip or '') + '|' + str(uah or ''))

@@ -52,6 +52,14 @@ function gp_reason_registry() {
 		'CAPT_AUTOMATED'     => 'captcha',
 		'SH_CAPT_AUTOMATED'  => 'captcha',
 		'CAPT_DEGRADED'      => 'degraded',
+		'CAPT_FB_DOWN'       => 'captcha',     // an outside CAPTCHA service (2026.12.39)
+		'CAPT_FB_BUSY'       => 'captcha',
+		'CAPT_FB_QUOTA'      => 'captcha',
+		'CAPT_FB_KEYS'       => 'captcha',
+		'CAPT_FB_BROWSER'    => 'captcha',
+		'CAPT_FB_LIMIT'      => 'captcha',
+		'CAPT_LATER'         => 'captcha',
+		'CAPT_HOST'          => 'captcha',
 		'CANARY'             => 'challenge',   // only as SH_CANARY: outside the challenge share (challenge.pct)
 		'UA_EMPTY'           => 'signal',
 		'UA_SCRIPT'          => 'signal',
@@ -204,7 +212,9 @@ function gp_field_registry() {
 		'sh'   => array('fld_sh', array('0' => 'fv_sh_0', '1' => 'fv_sh_1')),
 		'hold' => array('fld_hold', array('0' => 'fv_hold_0', '1' => 'fv_hold_1')),
 		'cap'  => array('fld_cap', array('show' => 'fv_cap_show', 'ok' => 'fv_cap_ok', 'wrong' => 'fv_cap_wrong', 'fail' => 'fv_cap_fail',
-			'exp' => 'fv_cap_exp', 'inv' => 'fv_cap_inv', 'esc' => 'fv_cap_esc', 'auto' => 'fv_cap_auto')),
+			'exp' => 'fv_cap_exp', 'inv' => 'fv_cap_inv', 'esc' => 'fv_cap_esc', 'auto' => 'fv_cap_auto', 'fb' => 'fv_cap_fb', 'later' => 'fv_cap_later')),
+		'cty'  => array('fld_cty', array('classic' => 'ct_t_classic', 'shapes' => 'ct_t_shapes', 'text' => 'ct_t_text', 'arcaptcha' => 'ct_t_arcaptcha', 'turnstile' => 'ct_t_turnstile', 'recaptcha' => 'ct_t_recaptcha')),
+		'cfb'  => array('fld_cfb', array('f' => 'fv_cfb_f', 'b' => 'fv_cfb_b')),
 		'tl'   => array('fld_tl', array('c' => 'fv_tl_c')),
 		'wa'   => array('fld_wa', array('yes' => 'fv_wa_yes', 'no_token' => 'fv_wa_no_token')),
 	);

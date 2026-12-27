@@ -163,7 +163,7 @@ function gp_quick_do(array $post, $user, $ip) {
 	}
 	if ($do === 'drop') {                                        // remove the override of one kind; Undo puts it back with the time it had left
 		$kind = $s('kind');
-		$prev = in_array($kind, gp_override_kinds(), true) ? gp_override_peek($kind, $id) : null;
+		$prev = gp_override_kind_ok($kind) ? gp_override_peek($kind, $id) : null;
 		if ($prev === null || $prev[0] === '') { return array('msgs' => array(array('warn', gp_t('ovr_gone'), null)), 'open' => ''); }
 		if (!is_int(gv_redis_cmd(gp_redis(), array('DEL', gp_override_key($prev[0], $id)[0])))) { return $fail(gp_t('err_generic')); }
 		gp_temp_stops_forget();
@@ -171,11 +171,11 @@ function gp_quick_do(array $post, $user, $ip) {
 		return array('msgs' => array(array('ok', gp_t('ovr_cleared'), gp_undo('overrides', $again + array('do' => 'undo', 'kind' => $prev[0], 'prev_kind' => $prev[0], 'prev_ttl' => $prev[1])))), 'open' => '');
 	}
 	if ($do === 'custom') {
-		$kind = $s('kind');
+		$kind = gp_override_kind_post($s('kind'), $s('ctype'));
 		$n = $s('n');
 		$unit = array('minute' => 60, 'hour' => 3600, 'day' => 86400)[$s('unit')] ?? 0;
 		$ttl = ctype_digit($n) && strlen($n) <= 5 ? (int)$n * $unit : 0;
-		if (!in_array($kind, gp_override_kinds(), true)) { return $fail(gp_t('err_generic'), 'custom'); }
+		if ($kind === '') { return $fail(gp_t($s('ctype') !== '' ? 'ct_not_usable' : 'err_generic'), $s('kind') === 'captcha' && $s('ctype') !== '' ? 'captcha' : 'custom'); }
 		if ($ttl < GP_OVERRIDE_MIN_TTL || $ttl > GP_OVERRIDE_MAX_TTL) { return $fail(gp_t('ovr_bad_ttl'), 'custom'); }
 	} else {
 		$spec = gp_quick_specs()[$s('quick')] ?? null;            // the kind and the time come from the table, never from the request
@@ -184,15 +184,16 @@ function gp_quick_do(array $post, $user, $ip) {
 	}
 	$prev = gp_override_peek($kind, $id);
 	if (!gp_override_set($kind, $id, $ttl)) { return $fail(gp_t('err_generic')); }
-	gp_audit_append(array('event' => 'override_' . $kind, 'actor' => $user, 'ip' => $ip, 'key' => $id, 'old' => null, 'new' => array('ttl' => $ttl, 'via' => 'quick')));
+	gp_audit_append(array('event' => 'override_' . gp_override_base($kind), 'actor' => $user, 'ip' => $ip, 'key' => $id, 'old' => null, 'new' => array('ttl' => $ttl, 'via' => 'quick')
+		+ (gp_override_type($kind) !== '' ? array('captcha' => gp_override_type($kind)) : array())));
 	$undo = $prev === null ? null : gp_undo('overrides', $again + array('do' => 'undo', 'kind' => $kind, 'prev_kind' => $prev[0], 'prev_ttl' => $prev[1]));
-	$msgs = array(array('ok', sprintf(gp_t('qm_done_' . $kind), gp_override_ttl_label($ttl)), $undo));
+	$msgs = array(array('ok', gp_override_type($kind) !== '' ? sprintf(gp_t('qm_done_captcha_t'), gp_ct_label(gp_override_type($kind)), gp_override_ttl_label($ttl)) : sprintf(gp_t('qm_done_' . $kind), gp_override_ttl_label($ttl)), $undo));
 	$state = gp_quick_state($id);
 	foreach ($state as $i) {
 		// A list is read before any override: an active allowlist makes a block useless, an active blocklist an allow.
 		if ($i['k'] === 'list' && $i['acts'] && $i['type'] === ($kind === 'allow' ? 'block' : 'allow')) { $msgs[] = array('warn', sprintf(gp_t($kind === 'allow' ? 'qm_n_blocked' : 'qm_n_allowed'), $i['name']), null); break; }
 	}
-	$shared = $kind === 'allow' || $kind === 'captcha' || $kind === 'challenge' ? null : gp_override_shared_ip($id);
+	$shared = $kind !== 'deny' ? null : gp_override_shared_ip($id);
 	if ($shared !== null) { $msgs[] = array('warn', str_replace('%s', $shared[1], gp_t('ovr_shared_' . $shared[0])) . ' ' . gp_t('ovr_shared_advice'), null); }
 	return array('msgs' => array_merge($msgs, gp_quick_paused()), 'open' => '');
 }
@@ -319,7 +320,7 @@ function gp_quick_actions_html($identity, $back, $role, array $o = array()) {
 		foreach ($state as $i) {
 			if ($i['k'] === 'ovr') {
 				$h .= '<div class="g-qm-is" data-qm-is="' . gp_e($i['kind']) . '"><div>' . gp_override_badge($i['kind']) . ' <span>' . gp_e(gp_override_expires_text($i['ttl']) . ($i['autopilot'] ? '. ' . gp_t('qm_by_autopilot') : '')) . '</span></div>'
-					. $form . '<input type="hidden" name="kind" value="' . gp_e($i['kind']) . '"><button type="submit" class="g-btn g-s" name="do" value="drop">' . gp_e(gp_t('qm_drop_' . $i['kind'])) . '</button></form></div>';
+					. $form . '<input type="hidden" name="kind" value="' . gp_e($i['kind']) . '"><button type="submit" class="g-btn g-s" name="do" value="drop">' . gp_e(gp_t('qm_drop_' . gp_override_base($i['kind']))) . '</button></form></div>';
 				continue;
 			}
 			$h .= '<div class="g-qm-is" data-qm-is="list" data-qm-list="' . gp_e($i['id']) . '"><div><span class="gp-badge ' . ($i['acts'] ? ($i['type'] === 'block' ? 'gp-badge-bad' : 'gp-badge-on') : 'gp-badge-off') . '">'
@@ -342,7 +343,7 @@ function gp_quick_actions_html($identity, $back, $role, array $o = array()) {
 	$row = function ($k) use ($sp, $redis) { return gp_quick_row(gp_t($sp[$k][2]), gp_t($sp[$k][3]), 'name="quick" value="' . gp_e($k) . '"' . ($redis ? '' : ' disabled'), $sp[$k][0] === 'deny' ? 'g-qm-deny' : ($sp[$k][0] === 'allow' ? 'g-qm-allow' : '')); };
 	$h .= '<div class="g-qm-g" role="group" aria-labelledby="g-qm-b"><h3 id="g-qm-b">' . gp_e(gp_t('id_deny')) . '</h3>' . $form . $row('deny:900') . $row('deny:86400') . $row('deny:604800') . '</form>';
 	if ($is_ip && !$on_block) { $h .= gp_quick_perm_html($form, gp_quick_warnings($f), (string)($o['user'] ?? ''), $open === 'perm'); }
-	$h .= '</div><div class="g-qm-g" role="group" aria-labelledby="g-qm-c"><h3 id="g-qm-c">' . gp_e(gp_t('qm_g_check')) . '</h3>' . $form . $row('challenge:3600') . $row('captcha:3600') . '</form></div>'
+	$h .= '</div><div class="g-qm-g" role="group" aria-labelledby="g-qm-c"><h3 id="g-qm-c">' . gp_e(gp_t('qm_g_check')) . '</h3>' . $form . $row('challenge:3600') . $row('captcha:3600') . '</form>' . gp_quick_captcha_html($form, $redis, $open === 'captcha') . '</div>'
 		. '<div class="g-qm-g" role="group" aria-labelledby="g-qm-a"><h3 id="g-qm-a">' . gp_e(gp_t('id_allow')) . '</h3>' . $form . $row('allow:3600') . '</form></div>'
 		. '<div class="g-qm-g">';
 	$h .= '<details class="g-qm-d" name="g-qm-step" data-qm-step="custom"' . ($open === 'custom' ? ' open' : '') . '><summary class="g-qm-o"><b>' . gp_e(gp_t('qm_o_custom')) . '</b><span>' . gp_e(gp_t('qm_o_custom_h')) . '</span></summary>'
@@ -351,6 +352,17 @@ function gp_quick_actions_html($identity, $back, $role, array $o = array()) {
 	$h .= '</select><input class="g-inp gp-ltr" type="number" name="n" min="1" max="43200" value="2" inputmode="numeric" required aria-label="' . gp_e(gp_t('qm_how_long')) . '"><select class="g-inp" name="unit" aria-label="' . gp_e(gp_t('qm_unit')) . '">';
 	foreach (array('minute', 'hour', 'day') as $u) { $h .= '<option value="' . $u . '"' . ($u === 'hour' ? ' selected' : '') . '>' . gp_e(gp_t('unit_' . $u . '_n')) . '</option>'; }
 	return $h . '</select></div><button type="submit" class="g-btn g-p g-s" name="do" value="custom"' . ($redis ? '' : ' disabled') . '>' . gp_e(gp_t('qm_apply')) . '</button></form></details></div>' . ($fold ? '</details>' : '') . '</div></div>';
+}
+
+// "CAPTCHA of another type": which one and how long. Only while more than one type is in use (2026.12.39).
+function gp_quick_captcha_html($form, $redis, $open) {
+	$types = gp_override_type_select();
+	if ($types === '') { return ''; }
+	$h = '<details class="g-qm-d" name="g-qm-step" data-qm-step="captcha"' . ($open ? ' open' : '') . '><summary class="g-qm-o"><b>' . gp_e(gp_t('qm_o_captype')) . '</b><span>' . gp_e(gp_t('qm_o_captype_h')) . '</span></summary>'
+		. $form . '<input type="hidden" name="kind" value="captcha"><div class="g-qm-f">' . $types
+		. '<input class="g-inp gp-ltr" type="number" name="n" min="1" max="43200" value="1" inputmode="numeric" required aria-label="' . gp_e(gp_t('qm_how_long')) . '"><select class="g-inp" name="unit" aria-label="' . gp_e(gp_t('qm_unit')) . '">';
+	foreach (array('minute', 'hour', 'day') as $u) { $h .= '<option value="' . $u . '"' . ($u === 'day' ? ' selected' : '') . '>' . gp_e(gp_t('unit_' . $u . '_n')) . '</option>'; }
+	return $h . '</select></div><button type="submit" class="g-btn g-p g-s" name="do" value="custom"' . ($redis ? '' : ' disabled') . '>' . gp_e(gp_t('qm_apply')) . '</button></form></details>';
 }
 
 // "Permanently": which blocklist, what to know first, and the button.

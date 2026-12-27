@@ -291,6 +291,7 @@ function gp_lxs_row(array $r, array $cache, array $days) {
 	if ($r['cc'] !== null) { $row['cc'] = (string)$r['cc']; }
 	if ($r['asn'] !== null) { $row['asn'] = (int)$r['asn']; }
 	if ($r['tl'] !== null) { $row['tl'] = (string)$r['tl']; }
+	foreach (array('cap', 'cty', 'cfb', 'tt') as $k) { if (isset($r[$k])) { $row[$k] = (string)$r[$k]; } }
 	$row['_out'] = $r['st'] !== null ? array('st' => (int)$r['st']) : null;
 	$row['_id'] = (int)$r['id'];
 	$row['_s'] = (int)$r['off'];
@@ -326,7 +327,7 @@ function gp_lx_search($db, array $f, array $opt = array()) {
 	$days = array();
 	foreach ($db->all('SELECT file_id, day FROM files') as $r) { $days[(int)$r['file_id']] = (string)$r['day']; }
 	$where = gp_lxs_from($plan);
-	$sel = 'SELECT r.id, r.ts, r.file_id, r.off, r.rid, r.ip_id, r.dev, r.ua_id, r.path_id, r.m, r.q, r.act, r.rs, r.sc, r.esc, r.st, r.cc, r.asn, r.tok, r.botv, r.ovr, r.sh, r.hold, r.tl ';
+	$sel = 'SELECT r.id, r.ts, r.file_id, r.off, r.rid, r.ip_id, r.dev, r.ua_id, r.path_id, r.m, r.q, r.act, r.rs, r.sc, r.esc, r.st, r.cc, r.asn, r.tok, r.botv, r.ovr, r.sh, r.hold, r.tl' . (gp_lx_has_cty($db) ? ', r.cap, r.cty, r.cfb, r.tt ' : ' ');
 	$check = !$out['exact'];
 	$cache = array('ip' => array(), 'ua' => array(), 'p' => array());
 	$win = GP_LXS_W0;

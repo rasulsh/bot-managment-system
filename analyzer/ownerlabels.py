@@ -83,6 +83,26 @@ def client_of(row):
     return '%s|%s' % (row.get('ip') or '', row.get('uah') or '')
 
 
+def solved_codes(row):
+    """The codes of the CAPTCHA types a row proves solved: what its pass holds (tt), and the type just solved. 'u' also for the built-in
+    puzzle that this server gave in place of u ('uf'), not for one the browser asked for ('ub')."""
+    out = set(c[0] for c in str(row.get('tt') or '').split(',') if len(c) == 1 or c[1:] == 'f')
+    if row.get('cap') == 'ok' and row.get('cfb') != 'b' and row.get('cty') in wouldact_mod.CAPTCHA_CODES:
+        out.add(wouldact_mod.CAPTCHA_CODES[row['cty']])
+    return out
+
+
+def asked_type(row, typed):
+    """The code of the CAPTCHA type this client is asked for by name: by an enforced rule about it (typed: rule id -> code), or by a
+    temporary decision (cta). '' = none."""
+    if row.get('cta'):
+        return str(row['cta'])
+    for reason in row.get('rs') or ():
+        if isinstance(reason, str) and reason.startswith('RULE:') and reason[5:] in typed:
+            return typed[reason[5:]]
+    return ''
+
+
 def uses_basket(row):
     """Whether the request is the basket, the checkout or a payment page (by route, _route_ or path)."""
     p, q = str(row.get('p') or ''), str(row.get('q') or '')
@@ -285,12 +305,14 @@ class Facts(object):
     often each CAPTCHA rule was solved, and which groups are suspicious."""
 
     def __init__(self, rule_actions=None, lists_dir=None, asn_path=None, country_path=None, sections=('product', 'category'),
-                 main_country='', one_ua=None):
+                 main_country='', one_ua=None, rule_types=None):
         self.actions = wouldact_mod.load_rule_actions() if rule_actions is None else dict(rule_actions)
         self.one_ua = wouldact_mod.one_ua_rules() if one_ua is None else set(one_ua)      # rules that name one exact User-Agent
         self.lists = manual_block_lists(lists_dir)
         self.sections = tuple(sections)
         self.solved, self.shown = set(), {}
+        self.typed = wouldact_mod.typed_client_rules() if rule_types is None else dict(rule_types)   # rules about a client that name a CAPTCHA type
+        self.types, self.asked = {}, {}                                    # client -> solved codes; client -> codes of the types it is asked for
         self.marks = confirm_mod.Marks()                                   # set_marks(): the shop's verified payments
         self.flooders, self._adds = set(), {}
         self.groups, self._clients = {}, {}
@@ -338,6 +360,10 @@ class Facts(object):
         client = client_of(row)
         if row.get('cap') == 'ok' or row.get('tl') == 'c':
             self.solved.add(client)
+            self.types.setdefault(client, set()).update(solved_codes(row))
+        asked = asked_type(row, self.typed)
+        if asked:
+            self.asked.setdefault(client, set()).add(asked)
         basket = uses_basket(row)
         if row.get('tok') == 'v' or row.get('act') == 'token_issued':       # who passed the check; the answer itself is no page view
             c = self._client(client, row)
@@ -350,7 +376,7 @@ class Facts(object):
         rs = row.get('rs')
         if rs and row.get('cap') == 'show':
             for reason in rs:
-                if isinstance(reason, str) and reason.startswith('RULE:') and self.actions.get(reason[5:]) == 'captcha':
+                if isinstance(reason, str) and reason.startswith('RULE:') and str(self.actions.get(reason[5:]) or '').startswith('captcha'):
                     self.shown.setdefault(reason[5:], set()).add(client)
         if int(row.get('aj') or 0) == 1 or row.get('m') not in (None, 'GET', 'HEAD') or int(row.get('hp') or 0) == 1:
             return
@@ -426,6 +452,9 @@ class Facts(object):
 
     def finish(self):
         self.marks.finish()
+        # Once a rule or a temporary decision asks a client for one type, its solves of other types say nothing (2026.12.39): that is the bot
+        # which learned them. A puzzle given because the browser said "it does not load" is no solve of the type either.
+        self.solved = set(c for c in self.solved if c not in self.asked or self.asked[c] & self.types.get(c, set()))
         self.low_solve = set(rid for rid, shown in self.shown.items()
                              if len(shown) >= CAPTCHA_MIN_SHOWN and float(len(shown & self.solved)) / len(shown) < CAPTCHA_MAX_SOLVE_RATE)
         self.flooders = set(client for client, times in self._adds.items() if basket_flood(times))
@@ -449,7 +478,7 @@ class Facts(object):
                 if reason.startswith('RULE:'):
                     rid = reason[5:]
                     action = self.actions.get(rid)
-                    if action == 'block' or (action == 'captcha' and rid in self.low_solve):
+                    if action == 'block' or (str(action or '').startswith('captcha') and rid in self.low_solve):
                         out.add('rule:' + rid)
                 elif reason.startswith('IPL_BLOCK:') and reason[10:] in self.lists:
                     out.add('list:' + reason[10:])
@@ -457,7 +486,11 @@ class Facts(object):
 
     def engaged(self, rows):
         """Solved a CAPTCHA: by its own rows or by its address and User-Agent. Nothing a bot can simply request counts."""
-        return any(row.get('cap') == 'ok' or row.get('tl') == 'c' or client_of(row) in self.solved for row in rows)
+        for row in rows:
+            client = client_of(row)
+            if client in self.solved or (client not in self.asked and (row.get('cap') == 'ok' or row.get('tl') == 'c')):
+                return True
+        return False
 
     def suspicious(self, rows):
         if not self.sus_net and not self.sus_cc:

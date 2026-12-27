@@ -31,7 +31,7 @@ define('GP_BOOT', 1);
 $root = dirname(__DIR__);
 require_once $root . '/guard/guard.php';
 foreach (array('config_io', 'auth', 'data', 'filters', 'ui', 'shell', 'monitor', 'logpage', 'logindex', 'logsearch', 'insights', 'ready', 'rules', 'overrides', 'labels', 'iplists', 'feeds', 'geo', 'dash', 'cases', 'confirm',
-	'autopilot') as $lib) { require_once $root . '/panel/' . $lib . '.php'; }
+	'autopilot', 'captypes') as $lib) { require_once $root . '/panel/' . $lib . '.php'; }
 $GP_LANG = require $root . '/panel/lang.php';
 if (!function_exists('gp_t')) {
 	function gp_t($key) { global $GP_LANG; return isset($GP_LANG[$key]) ? $GP_LANG[$key] : $key; }
@@ -75,6 +75,9 @@ $derive = function () {
 	$a = gp_ap_run(gp_lx_state(true));
 	if ($a['error'] !== '') { echo 'GV_JOB_WARN: Autopilot: ' . $a['error'] . "\n"; }
 	elseif ($a['did']) { echo 'Autopilot (' . $a['mode'] . '): ' . implode(', ', $a['did']) . ' in ' . $a['seconds'] . " s\n"; }
+	// 2026.12.39: the numbers of the CAPTCHA types, and who solved one and carried on like a bot (panel/captypes.php).
+	try { $c = gp_ct_run(gp_lx_state(true)); if ($c !== '') { echo 'CAPTCHA types: ' . $c . "\n"; } }
+	catch (\Throwable $e) { echo 'GV_JOB_WARN: CAPTCHA types: ' . substr(get_class($e) . ': ' . $e->getMessage(), 0, 300) . "\n"; }
 };
 
 switch ($cmd) {

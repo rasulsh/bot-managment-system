@@ -276,7 +276,7 @@ an enabled flag and a text of IPv4 / IPv6 addresses and CIDRs, one per line.
 `guard/captcha.php` (image, nonce, scoring, page, the answer handshake), `guard/challenge.php` (token levels, the page script),
 `guard/rules.php` (the action). **Self-hosted**: the image is drawn with PHP GD (the only extension this project allows, and optional)
 with a shipped open-licensed font (`guard/captcha-font.ttf`, DejaVu Sans Mono Bold, licence next to it) and sent inside the page as a
-data URI (no extra public URL to hammer, `Cache-Control: no-store`). No external service: reCAPTCHA, hCaptcha and Turnstile are
+data URI (no extra public URL to hammer, `Cache-Control: no-store`). No external service by default (since 2026.12.39 the owner can add some, see below): reCAPTCHA, hCaptcha and Turnstile are
 unreliable from Iran and leak visitors to third parties. Without GD every `captcha` action falls back to the proof-of-work challenge
 with the rule's `pow_bits`.
 
@@ -336,6 +336,24 @@ with the rule's `pow_bits`.
 * **What it is and is not.** The CAPTCHA, the signals and the proof of work raise the cost of automation. They do not make headless
   browsers impossible (stealth plugins, OCR, paid solving services). What limits volume is the per-IP CAPTCHA budget, the device budgets
   and the proof of work.
+
+### Several CAPTCHA types (2026.12.39)
+
+`guard/captypes.php`, loaded for CAPTCHA work only. It is active while more than one type is usable or the default is an outside service; otherwise none of it runs. Codes: `c` classic,
+`s` shapes, `t` text, `a` ARCaptcha, `u` Turnstile, `g` reCAPTCHA.
+
+* **Which type:** override (`chal:<device>` before `chal:<ip>`, value `c:<code>`), then the rule (`captcha_type`), then `captcha.default` or the built-in default (`captcha.mode` + `captcha.type`).
+  A name that is not usable now means the default. Score, escalation and device-budget CAPTCHAs use the default and accept any pass.
+* **The pass:** the second cookie `_gvp` holds one stamp per solved type: its code, whether it was a fallback, the time and an id, signed and bound to the device id, the User-Agent and the network. Each
+  stamp has its own page budget (`pp:<id>` / `po:<id>`), and a page view counts against all of them. The device id stays when a type is added, so types add up and no page asks in a loop. The token cookie
+  keeps the shapes of 2026.12.38.
+* **An outside answer** arrives as a POST with our nonce. Order: signature, binding and age, proof of work, the single-use claim in Redis, the limits; only then one HTTPS call (3 s in all, `captcha.ext_calls`
+  at a time over all services). Checked: success without an error, the host name (Turnstile, Google), `cdata` and `action` (Turnstile: bound to our nonce), the time of the solve, and that this answer was not used before.
+  The visitor's address is not sent. ARCaptcha returns neither host name nor binding.
+* **Not available:** no answer, a wrong kind of answer, a quota or a key error sets `cxd:<code>` for `captcha.ext_pause` minutes. Visitors get the strong built-in puzzle, whose solve is stamped as a fallback for that type
+  (`f`: this server saw it; `b`: the browser said so, short pass). A rule with `captcha_else: later` accepts no fallback stamp and shows "try again later". Without Redis no service is used.
+* **Policy:** only the page with a service has its own `Content-Security-Policy`, which allows that service alone.
+* **Log keys:** `cty` the type, `cfb` `f` or `b`, `tt` the types the pass holds, `cta` the type a temporary override asks for.
 
 ### Redis contract (request path)
 

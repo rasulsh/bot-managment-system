@@ -51,6 +51,13 @@ if ($gv_emit_strong) {
 	foreach (array('allow', 'challenge', '403', '429', 'captcha') as $sv) { foreach (array(false, true) as $need) {
 		$out['served'][] = array('served' => $sv, 'needed' => $need, 'r' => gv_captcha_needed_served($sv, $need));
 	} }
+	// Several types (2026.12.39): every set of up to three stamps against every type, with and without fallbacks accepted.
+	require_once __DIR__ . '/../guard/captypes.php';
+	$sts = array(); foreach (array('s', 'u', 'g') as $c) { foreach (array('', 'f', 'b') as $fb) { $sts[] = array('c' => $c, 'fb' => $fb, 't' => 1, 'id' => 'x'); } }
+	$sets = array(array()); foreach ($sts as $i => $a) { $sets[] = array($a); foreach ($sts as $j => $b) { if ($j > $i) { $sets[] = array($a, $b); } } }
+	foreach ($sets as $s) { foreach (array('', 'shapes', 'turnstile', 'text') as $t) { foreach (array(false, true) as $l) {
+		$out['types'][] = array('tt' => gv_ct_log_codes($s), 'code' => $t === '' ? '' : gv_ct_codes()[$t], 'later' => $l, 'r' => gv_ct_satisfied($s, $t, $l));
+	} } }
 	echo json_encode($out) . "\n";
 	exit(0);
 }

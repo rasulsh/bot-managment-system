@@ -1,0 +1,135 @@
+<?php if (!defined('GP_BOOT')) { http_response_code(404); exit; }
+// CAPTCHA types (2026.12.39, panel/captypes.php): which types are in use and which one is the default, the keys of the outside services with
+// their real test, how each type and each rule does, and who solved one and carried on like a bot. The Monitoring operator sees everything
+// but the keys form and changes nothing. In: $st (gp_ct_state), $counted (gp_ct_counted), $trouble (gp_ct_trouble), $unusable, $rules.
+$can = gp_acl_allows($role ?? '', 'captcha', 'POST');
+$csrf = '<input type="hidden" name="csrf" value="' . gp_e(gp_csrf_token()) . '">';
+$cfg = gp_cfg(); $keys = $st['keys'];
+$ready = function ($t) use ($keys) { return !gv_ct_is_ext($t) || (isset($keys[$t]) && gv_ct_keys_ready($keys[$t])); };
+$cell = function ($key, $v, $cls = '') { return '<td' . ($cls !== '' ? ' class="' . $cls . '"' : '') . ' data-l="' . gp_e(gp_t($key)) . '">' . $v . '</td>'; };
+$th = function (array $ks) { foreach ($ks as $k) { echo '<th scope="col">' . ($k === '' ? '<span class="sr-only">' . gp_e(gp_t('ct_c_do')) . '</span>' : gp_e(gp_t($k))) . '</th>'; } };
+$n = function ($v) { return $v ? gp_num($v) : '<span class="g-mut">0</span>'; };
+$sec = function ($v) { return $v === null ? '<span class="g-mut">&mdash;</span>' : gp_e(gp_num($v, 0)) . ' s'; };
+$stats = $counted['stats'] ?? array('types' => array(), 'rules' => array(), 'capped' => false);
+$rname = array(); foreach ($rules as $r) { $rname[$r['id']] = $r['name']; }
+?>
+<div class="g-title"><h1><?= gp_e(gp_t('nav_captcha')) ?></h1><span class="g-mut"><?= gp_e(gp_t('ct_sub')) ?></span></div>
+<!--gp-after-header-->
+<div class="g-stack">
+<?= gp_msg('captcha') ?>
+<?php foreach ($trouble as $t => $x): ?>
+<div class="g-note g-warn" role="status" data-ct-trouble="<?= gp_e($t . ':' . $x['r']) ?>"><?= gp_icon('triangle-alert') ?><span><?= gp_e(sprintf(gp_t('ct_trouble_' . $x['r']), gp_ct_label($t), $x['why'], gp_age($x['t']))) ?><?= $x['paused'] > 0 ? ' ' . gp_e(sprintf(gp_t('ct_paused'), gp_num((int)ceil($x['paused'] / 60)))) : '' ?></span></div>
+<?php endforeach; ?>
+<?php if ($unusable): ?>
+<div class="g-note g-warn" role="status" data-ct-unusable="<?= count($unusable) ?>"><?= gp_icon('triangle-alert') ?><span><?= gp_e(gp_t('ct_unusable')) ?>
+	<?php foreach ($unusable as $r): ?><a class="g-lnk" href="index.php?r=rules&amp;edit=<?= gp_u($r['id']) ?>#rule-editor"><?= gp_e($r['name']) ?></a> (<?= gp_e(gp_ct_label($r['captcha_type'])) ?>) <?php endforeach; ?></span></div>
+<?php endif; ?>
+
+<section class="g-card g-sec" id="ct-types" data-ct-multi="<?= $st['multi'] ? 1 : 0 ?>">
+	<div class="g-ch"><h2><?= gp_e(gp_t('ct_types_t')) ?></h2></div>
+	<form method="post" action="index.php?r=captcha"><?= $csrf ?>
+	<div class="gp-table-wrap" tabindex="0" role="region" aria-label="<?= gp_e(gp_t('ct_types_t')) ?>"><table class="g-t g-stackt">
+		<thead><tr><?php $th(array('ct_type', 'ct_c_on', 'ct_c_default', 'ct_c_note', '')); ?></tr></thead>
+		<tbody><?php foreach (gv_ct_codes() as $t => $_): $ok = $ready($t); $on = isset($st['on'][$t]); $dis = $can && $ok ? '' : ' disabled'; ?>
+		<tr data-ct-type="<?= gp_e($t) ?>">
+			<td class="g-main-cell"><b><?= gp_e(gp_ct_label($t)) ?></b><div class="g-mut"><?= gp_e(gp_t(gv_ct_is_ext($t) ? 'ct_ext' : 'ct_built')) ?></div></td>
+			<?= $cell('ct_c_on', '<input type="checkbox" name="on[]" value="' . gp_e($t) . '"' . ($on ? ' checked' : '') . $dis . ' aria-label="' . gp_e(sprintf(gp_t('ct_use'), gp_ct_label($t))) . '">') ?>
+			<?= $cell('ct_c_default', '<input type="radio" name="default" value="' . gp_e($t) . '"' . ($st['default'] === $t ? ' checked' : '') . $dis . ' aria-label="' . gp_e(sprintf(gp_t('ct_use_default'), gp_ct_label($t))) . '">') ?>
+			<?= $cell('ct_c_note', gp_e(gp_t('ct_x_' . $t)) . ($ok ? '' : ' <a class="g-lnk" href="#ct-' . gp_e($t) . '">' . gp_e(gp_t(isset($keys[$t]) && $keys[$t]['secret'] !== '' ? 'ct_need_test' : 'ct_need_keys')) . '</a>'), 'g-wide g-wrap') ?>
+			<td class="g-act"><?php if (gp_acl_allows($role ?? '', 'captcha_try', 'GET') && (!gv_ct_is_ext($t) || ($keys[$t]['secret'] ?? '') !== '')): ?><a class="g-btn g-s" data-ct-try="<?= gp_e($t) ?>" href="index.php?r=captcha_try&amp;type=<?= gp_e($t) ?>" aria-label="<?= gp_e(gp_t('try_open') . ': ' . gp_ct_label($t)) ?>"><?= gp_e(gp_t('try_open')) ?></a><?php endif; ?></td>
+		</tr>
+		<?php endforeach; ?></tbody></table></div>
+	<div class="g-body" style="padding-top:14px">
+		<p class="g-mut"><?= gp_e(gp_t('ct_choice')) ?></p>
+		<p class="g-mut"><?= gp_e(sprintf(gp_t('ct_fallback'), gp_ct_label($cfg['captcha']['type']))) ?></p>
+		<?php if ($can): ?><button class="g-btn g-p g-formgo" type="submit" name="do" value="types"><?= gp_e(gp_t('save')) ?></button><?php endif; ?>
+		<a class="g-lnk" style="margin-inline-start:10px" href="index.php?r=settings#set-captcha"><?= gp_e(gp_t('ct_more_settings')) ?></a>
+	</div>
+	</form>
+</section>
+
+<section class="g-card g-sec" id="ct-keys">
+	<div class="g-ch"><h2><?= gp_e(gp_t('ct_keys_t')) ?></h2><?php if (gp_acl_allows($role ?? '', 'captcha_reach', 'GET')): ?><span class="g-r"><a class="g-btn g-s" href="index.php?r=captcha_reach" data-ct-reach><?= gp_e(gp_t('nav_captcha_reach')) ?></a></span><?php endif; ?></div>
+	<div class="g-body">
+	<p class="g-mut"><?= gp_e(gp_t('ct_keys_x')) ?></p>
+	<?php foreach (gp_ct_ext() as $t): $k = $keys[$t] ?? array('site' => '', 'secret' => '', 'hosts' => array(), 'ok' => 0); $has = $k['secret'] !== ''; ?>
+	<details class="g-fold" id="ct-<?= gp_e($t) ?>" data-ct-keys="<?= $k['ok'] ? 'ok' : ($has ? 'untested' : 'none') ?>"<?= !empty($open) && $open === $t ? ' open' : '' ?>>
+		<summary><?= gp_e(gp_ct_label($t)) ?> <span class="g-bd <?= $k['ok'] ? 'g-ok' : ($has ? 'g-org' : '') ?>"><?= gp_e($k['ok'] ? sprintf(gp_t('ct_k_ok'), date('Y-m-d H:i', $k['ok'])) : gp_t($has ? 'ct_k_untested' : 'ct_k_none')) ?></span></summary>
+		<p class="g-mut"><?= gp_e(gp_t('ct_kx_' . $t)) ?></p>
+		<?php if ($can): ?>
+		<form method="post" action="index.php?r=captcha" class="gp-form" data-gp-form autocomplete="off"><?= $csrf ?><input type="hidden" name="type" value="<?= gp_e($t) ?>">
+			<?php $f1 = gp_fid(); $f2 = gp_fid(); $f3 = gp_fid(); $a = ' class="g-inp gp-ltr" type="text" autocomplete="off" spellcheck="false" autocapitalize="off" dir="ltr"'; ?>
+			<?= gp_field($f1, gp_t('ct_f_site'), '<input id="' . gp_e($f1) . '"' . $a . ' name="site" maxlength="200" required value="' . gp_e($k['site']) . '">') ?>
+			<?= gp_field($f2, gp_t('ct_f_secret'), '<input id="' . gp_e($f2) . '" class="g-inp gp-ltr" type="password" name="secret" maxlength="200" autocomplete="new-password" dir="ltr" value=""' . ($has ? '' : ' required') . '>', array('help' => gp_t($has ? 'ct_h_secret_set' : 'ct_h_secret'))) ?>
+			<?= gp_field($f3, gp_t('ct_f_hosts'), '<input id="' . gp_e($f3) . '"' . $a . ' name="hosts" maxlength="2000" required value="' . gp_e($k['hosts'] ? implode(', ', $k['hosts']) : gp_ct_this_host()) . '">', array('help' => gp_t('ct_h_hosts'))) ?>
+			<div class="gp-row-head">
+				<button class="g-btn g-p g-formgo" type="submit" name="do" value="keys"><?= gp_e(gp_t('ct_keys_save')) ?></button>
+				<?php if ($has): ?><a class="g-btn" href="index.php?r=captcha_try&amp;type=<?= gp_e($t) ?>" data-ct-test="<?= gp_e($t) ?>"><?= gp_e(gp_t('ct_test')) ?></a><?php endif; ?>
+			</div>
+		</form>
+		<?php if ($has): ?><form method="post" action="index.php?r=captcha" style="margin-top:10px"><?= $csrf ?><input type="hidden" name="type" value="<?= gp_e($t) ?>">
+			<?= gp_sure('<button class="g-btn g-s g-danger" type="submit" name="do" value="keys_remove">' . gp_e(gp_t('ct_keys_remove')) . '</button>', sprintf(gp_t('ct_keys_remove_sure'), gp_ct_label($t)), gp_t('ct_keys_remove'), 'g-btn g-s g-danger') ?></form><?php endif; ?>
+		<?php endif; ?>
+		<?= gp_msg('ct-' . $t) ?>
+	</details>
+	<?php endforeach; ?>
+	</div>
+</section>
+
+<section class="g-card g-sec" id="ct-carried" data-ct-carried="<?= count($counted['items'] ?? array()) ?>">
+	<div class="g-ch"><h2><?= gp_e(gp_t('ct_car_t')) ?><?php if (!empty($counted['items'])): ?> <span class="g-count"><?= gp_num(count($counted['items'])) ?></span><?php endif; ?></h2>
+		<span class="g-r g-mut"><?= $counted ? gp_e(sprintf(gp_t('ap_pv_at'), gp_age($counted['at']))) : '' ?></span></div>
+	<?php $pp = $counted['people'] ?? null; ?>
+	<?php if (!$counted): ?><div class="g-emp"><span class="g-ic g-blu"><?= gp_icon('clock') ?></span><p><?= gp_e(gp_t('ct_car_wait')) ?></p></div>
+	<?php elseif (is_array($pp) && $pp['limit'] <= 0): ?><div class="g-emp"><span class="g-ic g-blu"><?= gp_icon('clock') ?></span><p><?= gp_e(gp_t('ct_car_few')) ?></p></div>
+	<?php elseif (!$counted['items']): ?><div class="g-emp"><span class="g-ic g-ok"><?= gp_icon('check') ?></span><p><?= gp_e(gp_t('ct_car_none')) ?></p></div>
+	<?php else: ?>
+	<p class="g-body g-mut"><?= gp_e(sprintf(gp_t('ct_car_x'), gp_num($pp['limit']), gp_num($pp['week_limit']))) ?></p>
+	<div class="gp-table-wrap" tabindex="0" role="region" aria-label="<?= gp_e(gp_t('ct_car_t')) ?>"><table class="g-t g-stackt">
+		<thead><tr><?php $th($can ? array('ap_c_who', 'ct_c_solved_t', 'ap_c_why', 'ct_c_last', '') : array('ap_c_who', 'ct_c_solved_t', 'ap_c_why', 'ct_c_last')); ?></tr></thead>
+		<tbody><?php foreach ($counted['items'] as $it): list($name, $sub) = gp_ap_who($it); $w = $it['why'];
+			$url = gp_ap_url($it, $counted['at'] - GP_CT_DAYS * 86400); $give = $can ? gp_ct_give_url($it, $st) : ''; ?>
+		<tr data-ct-item="<?= gp_e($it['kind']) ?>">
+			<td class="g-main-cell"><a class="g-lnk" href="<?= gp_e($url) ?>"><bdi class="g-ltr" style="overflow-wrap:anywhere"><?= gp_e($name) ?></bdi></a><div class="g-mut"><?= gp_e($sub) ?></div></td>
+			<?= $cell('ct_c_solved_t', gp_e(implode(', ', array_map('gp_ct_label', $it['types'])))) ?>
+			<td class="g-wide g-wrap"><?= gp_e(sprintf(gp_t($it['kind'] === 'reader' ? (empty($w['week']) ? 'ct_why_day' : 'ct_why_week') : 'ct_why_' . $it['kind']), gp_num($w['pages']), gp_num($w['limit']), gp_num($w['devs']))) ?></td>
+			<?= $cell('ct_c_last', gp_e(gp_age($it['last']))) ?>
+			<?php if ($can): ?><td class="g-act"><?php if ($it['asked'] !== ''): ?><span class="g-bd g-blu" data-ct-given><?= gp_e(sprintf(gp_t('ct_given'), gp_ct_label($it['asked']))) ?></span><?php endif; ?>
+				<?php if ($give !== ''): ?><a class="g-btn g-s" data-ct-give href="<?= gp_e($give) ?>" aria-label="<?= gp_e(gp_t('ct_give') . ': ' . $name) ?>"><?= gp_e(gp_t('ct_give')) ?></a>
+				<?php elseif ($it['asked'] === ''): ?><a class="g-lnk" href="#ct-types"><?= gp_e(gp_t('ct_give_none')) ?></a><?php endif; ?></td><?php endif; ?>
+		</tr>
+		<?php endforeach; ?></tbody></table></div>
+	<?php endif; ?>
+</section>
+
+<?php $row = function (array $c) use ($cell, $n, $sec) {
+	return $cell('ct_c_shown', $n($c['shown'])) . $cell('ct_c_solved', $n($c['solved']) . ($c['shown'] > 0 && $c['solved'] > 0 ? ' <span class="g-mut">(' . gp_e(gp_num(min(100, 100 * $c['solved'] / $c['shown']), 0)) . ' %)</span>' : ''))
+		. $cell('ct_c_failed', $n($c['failed'])) . $cell('ct_c_fb', $n($c['fb']) . ($c['fb_ok'] > 0 ? ' <span class="g-mut">(' . gp_e(sprintf(gp_t('ct_fb_ok'), gp_num($c['fb_ok']))) . ')</span>' : '')) . $cell('ct_c_sec', $sec($c['sec'])); }; ?>
+<section class="g-card g-sec" id="ct-stats">
+	<div class="g-ch"><h2><?= gp_e(gp_t('ct_st_t')) ?></h2><span class="g-r g-mut"><?= $counted ? gp_e(sprintf(gp_t('ap_pv_at'), gp_age($counted['at']))) : '' ?></span></div>
+	<?php if (!$stats['types']): ?><div class="g-emp"><p><?= gp_e(gp_t('ct_st_none')) ?></p></div>
+	<?php else: ?>
+	<div class="gp-table-wrap" tabindex="0" role="region" aria-label="<?= gp_e(gp_t('ct_st_t')) ?>"><table class="g-t g-stackt" data-ct-table="types">
+		<thead><tr><?php $th(array('ct_type', 'ct_c_shown', 'ct_c_solved', 'ct_c_failed', 'ct_c_fb', 'ct_c_sec')); ?></tr></thead>
+		<tbody><?php foreach (gv_ct_codes() as $t => $_): if (!isset($stats['types'][$t])) { continue; } ?>
+		<tr data-ct-stat="<?= gp_e($t) ?>"><td class="g-main-cell"><b><?= gp_e(gp_ct_label($t)) ?></b></td><?= $row($stats['types'][$t]) ?></tr>
+		<?php endforeach; ?></tbody></table></div>
+	<h3 class="g-body" style="margin:18px 0 6px;font-size:15px"><?= gp_e(gp_t('ct_st_rules')) ?></h3>
+	<div class="gp-table-wrap" tabindex="0" role="region" aria-label="<?= gp_e(gp_t('ct_st_rules')) ?>"><table class="g-t g-stackt" data-ct-table="rules">
+		<thead><tr><?php $th(array('ct_c_rule', 'ct_type', 'ct_c_shown', 'ct_c_solved', 'ct_c_failed', 'ct_c_fb', 'ct_c_sec')); ?></tr></thead>
+		<tbody><?php foreach ($stats['rules'] as $r => $ts): foreach ($ts as $t => $c): $r = (string)$r; ?>
+		<tr data-ct-rule="<?= gp_e($r) ?>"><td class="g-main-cell"><?php if (isset($rname[$r])): ?><a class="g-lnk" href="index.php?r=rules&amp;edit=<?= gp_u($r) ?>#rule-editor"><?= gp_e($rname[$r]) ?></a><?php else: ?><?= gp_e(gp_t($r === '' ? 'ct_r_settings' : ($r === 'override' ? 'ct_r_override' : 'ct_r_gone'))) ?><?php endif; ?></td>
+			<?= $cell('ct_type', gp_e(gp_ct_label($t))) ?><?= $row($c) ?></tr>
+		<?php endforeach; endforeach; ?></tbody></table></div>
+	<p class="g-card-foot"><?= gp_e(gp_t('ct_st_x')) ?><?= $stats['capped'] ? ' ' . gp_e(sprintf(gp_t('ct_st_capped'), gp_num(GP_CT_ROWS))) : '' ?></p>
+	<?php endif; ?>
+</section>
+</div>
+<script>
+// A link to one service opens its form; the default is always on.
+(function () {
+	function open() { var d = document.querySelector(location.hash.slice(0, 4) === '#ct-' ? location.hash : '#-none'); if (d && d.tagName === 'DETAILS') { d.open = true; } }
+	addEventListener('hashchange', open); open();
+	document.querySelectorAll('#ct-types input[name=default]').forEach(function (r) { r.addEventListener('change', function () { r.closest('tr').querySelector('[type=checkbox]').checked = true; }); });
+})();
+</script>

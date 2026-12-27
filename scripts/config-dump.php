@@ -116,6 +116,10 @@ $gv_flags = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE;
 if (defined('JSON_PRETTY_PRINT')) { $gv_flags |= JSON_PRETTY_PRINT; }
 // What the binary that ran this is: the analyzer warns when it is not the command-line build.
 $gv_cfg['php_timezone'] = date_default_timezone_get();       // the zone date('Ymd') names the daily log files in (guard/log.php)
+// The CAPTCHA types that can be chosen now, [] while one type is in use (2026.12.39): the analyzer cannot see whether keys passed their test.
+require_once __DIR__ . '/../guard/captypes.php';
+$gv_ct = gv_ct_state($gv_cfg_all);
+$gv_cfg['captcha_types'] = $gv_ct['multi'] ? array_keys($gv_ct['on']) : array();
 $gv_cfg['_php'] = array('sapi' => PHP_SAPI, 'version' => PHP_VERSION, 'binary' => (string)PHP_BINARY);
 $gv_json = json_encode($gv_cfg, $gv_flags);
 if ($gv_json === false) {

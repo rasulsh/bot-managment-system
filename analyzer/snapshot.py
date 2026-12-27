@@ -330,7 +330,7 @@ def outcome_class(row):
     if act in ('429', 'mint_limited'):
         return 'r'
     if act == 'challenge':
-        return 'p' if str(row.get('cap') or '') in ('show', 'esc') else 'c'
+        return 'p' if str(row.get('cap') or '') in ('show', 'esc', 'fb', 'later') else 'c'
     if act in ('nonce_bad', 'nonce_replay', 'pow_bad'):
         return 'c'
     return 'a'

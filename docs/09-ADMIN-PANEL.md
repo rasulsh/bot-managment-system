@@ -224,6 +224,21 @@ who steals the session.
 - **Alert *CAPTCHA solved at scale*:** a browser on one network solved more than `captcha.group_solves` CAPTCHAs in an hour. It shows the numbers and
   suggests changing the rule to Block. It never blocks by itself.
 
+## CAPTCHA types (2026.12.39)
+
+Settings -> **CAPTCHA types** (`?r=captcha`; operators read it, administrators change it):
+
+- **Types in use:** on or off, the default, and *Try it* for each. An outside service can be ticked only after its keys passed a real test.
+- **Keys of the outside services:** the secret key is write-only. *Test the keys* shows the service as a visitor sees it; solving it once is the test (success, host name, binding). New keys have to pass again.
+- **Solved it and carried on like a bot:** counted by the index job every half hour over 7 days, with Autopilot's limits. Confirmed customers, verified bots, staff and allowed clients are never in it. *Give it another
+  CAPTCHA* opens the rule editor (a group) or the override form (a device or an address), filled in with a type the client has not solved. Nothing is saved before you save it.
+- **The last 7 days:** shown, solved, failed, built-in puzzle instead and the median time, for each type and each rule.
+
+**CAPTCHA reachability** (`?r=captcha_reach`, administrators): loads each script in a frame of its own and times it; every visit is kept with the network it came from. *Test from the server* calls the addresses that check answers.
+
+The Rules editor has *CAPTCHA type* and *If it is not available* while the action is CAPTCHA, the Block / allow menu has *CAPTCHA of another type* with a duration. Alerts: a service that does not answer, is over its quota, refuses
+the keys or does not load for many browsers; a rule that names a type not in use.
+
 ## Panel glossary and the menu (2026.12.28)
 
 The panel uses the terms common in WAF and monitoring tools: **one term for one idea, everywhere**, in short sentences. Only **labels**
@@ -699,7 +714,7 @@ Read-only roles can use this form.
 | `logs` | operator (CSV export and share links included) | admin |
 | `live` | operator (the page and its JSON poll are GET reads of the log) | admin (none used) |
 | `identity` | operator | admin (quick block, mark seen) |
-| `overrides`, `rules`, `geo`, `iplists`, `replay`, `models`, `settings`, `jobs`, `audit`, `captcha_preview` | operator (the test and lookup boxes, exports and the CAPTCHA sample are GET reads) | admin |
+| `overrides`, `rules`, `geo`, `iplists`, `replay`, `models`, `settings`, `jobs`, `audit`, `captcha_preview`, `captcha` | operator (the test and lookup boxes, exports and the CAPTCHA sample are GET reads) | admin |
 | `config_file` | admin (raw overlay editor) | admin |
 | `update` | admin | admin |
 | `users` | admin | admin |
@@ -742,6 +757,7 @@ inside the ZIP is read too and a file protected by either is skipped). On top of
 guard/config.php
 guard/config.local.json*
 guard/staff.key.php*
+guard/captcha.keys.php*
 guard/config-backups/
 guard/rules.json*
 guard/rules.cache.php*

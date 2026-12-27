@@ -1080,6 +1080,8 @@ if php_bin and os.path.isfile(PARITY_SCRIPT):
            any(c['r'] for c in st_m['needed']) and not any(c['r'] and (not c['strong'] or c['method'] == 'POST' or c['nav'] or c['tl'] == 'c') for c in st_m['needed']))
         ok('gv_captcha_needed_served == decision.captcha_needed_served: an allow or a browser check becomes the refusal, a 403 or a 429 stays',
            all(decision.captcha_needed_served(c['served'], c['needed']) == c['r'] for c in st_m['served']))
+        ok('gv_ct_satisfied == decision.captcha_type_ok on every case (%d), and both answers occur' % len(st_m['types']), len(st_m['types']) == 368
+           and all(decision.captcha_type_ok(c['tt'], c['code'], c['later']) == c['r'] for c in st_m['types']) and len(set(c['r'] for c in st_m['types'])) == 2)
 
 st_cfg = {'hard_block_score': 60, 'ml_weight': 0.4, 'clf_weight': 0.5, 'signals': {}, 'enforce': {'block': True, 'challenge': True, 'ratelimit': True}, 'challenge_pct': 100}
 st_row = {'act': 'challenge', 'sc': 0, 'gate': 1, 'nav': 0, 'm': 'GET', 'tok': 'v', 'rs': ['RULE:r1', 'CAPT_NEEDED']}
@@ -4309,13 +4311,18 @@ ok('would act: 1000 requests of an install in monitor mode (900 without a token,
    wa_k['would_act'] == 0 and wa_k['no_token'] == 900 and wa_k['requests'] == 1000 and wa_k['allowed'] == 1000)
 ok('would act: the hourly chart has no monitor-only layer for them (900 allowed, 100 allowed): "m" is 0',
    sum(b['m'] for b in dv_snap.hour_buckets(wa_mon, dv_now, 2)) == 0 and sum(b['a'] for b in dv_snap.hour_buckets(wa_mon, dv_now, 2)) == 1000)
-wa_acts = {'blk': 'block', 'chl': 'challenge', 'cap': 'captcha', 'lg': 'log'}
+wa_acts = {'blk': 'block', 'chl': 'challenge', 'cap': 'captcha', 'lg': 'log', 'cu': 'captcha:turnstile', 'cl': 'captcha:turnstile:later'}
 wa_cases = [
     ('a monitored block rule matched (token or not): acts', {'act': 'allow', 'sh': 0, 'tok': 'v', 'rs': ['SH_RULE:blk']}, True),
     ('a monitored challenge rule, no token: acts', {'act': 'challenge', 'sh': 1, 'tok': 'm', 'rs': ['SH_RULE:chl']}, True),
     ('a monitored challenge rule, valid token: does not act', {'act': 'allow', 'sh': 0, 'tok': 'v', 'rs': ['SH_RULE:chl']}, False),
     ('a monitored CAPTCHA rule, JS-level token: acts; CAPTCHA-level token: does not', {'act': 'allow', 'sh': 0, 'tok': 'v', 'tl': '', 'rs': ['SH_RULE:cap']}, True),
     ('a monitored CAPTCHA rule, CAPTCHA-level token: does not act', {'act': 'allow', 'sh': 0, 'tok': 'v', 'tl': 'c', 'rs': ['SH_RULE:cap']}, False),
+    ('a monitored CAPTCHA rule of one type, that type solved: does not act', {'act': 'allow', 'sh': 0, 'tok': 'v', 'tl': 'c', 'tt': 's,u', 'rs': ['SH_RULE:cu']}, False),
+    ('...another type solved: acts', {'act': 'allow', 'sh': 0, 'tok': 'v', 'tl': 'c', 'tt': 's', 'rs': ['SH_RULE:cu']}, True),
+    ('...the built-in puzzle in its place: does not act', {'act': 'allow', 'sh': 0, 'tok': 'v', 'tl': 'c', 'tt': 'uf', 'rs': ['SH_RULE:cu']}, False),
+    ('...but acts for a rule that says "try again later"', {'act': 'allow', 'sh': 0, 'tok': 'v', 'tl': 'c', 'tt': 'uf', 'rs': ['SH_RULE:cl']}, True),
+    ('...a pass from before several types were in use (no tt): does not act', {'act': 'allow', 'sh': 0, 'tok': 'v', 'tl': 'c', 'rs': ['SH_RULE:cu']}, False),
     ('a log-only rule never acts', {'act': 'challenge', 'sh': 1, 'tok': 'm', 'rs': ['SH_RULE:lg']}, False),
     ('a rule that was deleted does not act', {'act': 'challenge', 'sh': 1, 'tok': 'm', 'rs': ['SH_RULE:gone']}, False),
     ('a monitored block list: acts even with a valid token', {'act': 'allow', 'sh': 0, 'tok': 'v', 'rs': ['SH_IPL_BLOCK:l1']}, True),

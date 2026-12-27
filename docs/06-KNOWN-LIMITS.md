@@ -249,6 +249,17 @@ to get and worth little; it does not make bots impossible. A person or a paid so
   the classic page. No error page and no loop. The `captcha.mode` and other new keys stay in `guard/config.local.json`; 2026.12.28 ignores them and
   its dashboard says that part of the file is ignored until you remove them.
 
+## Several CAPTCHA types and outside services (2026.12.39)
+
+- **ARCaptcha says neither on which site nor for which page an answer was solved.** A solving service can solve it on another page with your site key. Our own nonce, proof of work and single use still
+  apply. Google returns the host name but no binding to our page; Turnstile returns both.
+- **"The script does not load" is a claim of the browser.** A bot can make it and then gets the strong built-in puzzle. For a bot that already beats that puzzle, choose *ask to try again later* in the rule.
+- **"Try again later" also stops people** while the service is down or blocked in their network. Use it for a rule about one bot, not for a page everybody opens.
+- **A rule for one browser on one network meets everybody with that browser there.** Look at the impact preview before you save.
+- **Turnstile and reCAPTCHA see your visitors:** the script comes from Cloudflare or Google, which get their address and browser. This server does not send the address.
+- **Statistics:** a solved row does not name its rule. It is counted for the rule that last showed that browser on that address this type.
+- **An old solve stops counting** only for a client named by a temporary override, or by an active rule with a User-Agent, network or country condition. A rule about a page names no client.
+
 ## Panel filters, tabs and tooltips
 
 - Filters scan the day's log from the end. A filtered page of a plain (not `.gz`) day streams on through the file for

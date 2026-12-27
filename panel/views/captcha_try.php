@@ -2,12 +2,27 @@
 // The "Try it" page of the strong CAPTCHA mode (panel/captchatry.php). In: $pz (gv_strong_puzzle() or null), $t (the page texts),
 // $tries (gp_try_list), $stats (gp_try_stats), $shapes (gp_try_shapes_read), $type (captcha.type), $mode (captcha.mode).
 require_once __DIR__ . '/../../guard/shapes.php';
-$digits = gv_strong_digits($t);
-?>
+$try_type = isset($try_type) ? (string)$try_type : '';
+$pick = '';
+foreach (array('classic', 'shapes', 'text') as $k) { $pick .= '<a class="g-btn g-s" href="index.php?r=captcha_try&amp;type=' . $k . '"' . ($try_type === $k ? ' aria-current="page"' : '') . '>' . gp_e(gp_ct_label($k)) . '</a> '; }
+if ($try_type === 'classic'): ?>
+<section class="g-card g-sec" id="captcha-try">
+	<div class="g-body"><p><?= $pick ?></p>
+		<?php if ($classic === null): ?><p class="gp-note" data-try-nogd><?= gp_e(gp_t('cap_gd_missing')) ?></p><?php else: ?>
+		<form method="post" action="index.php?r=captcha_try" class="gp-form" data-allow id="try-classic"><input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>"><input type="hidden" name="type" value="classic"><input type="hidden" name="nonce" value="<?= gp_e($classic[0]) ?>">
+			<img class="g-cap" alt="" width="240" height="76" src="<?= gp_e($classic[1]) ?>">
+			<?php $f = gp_fid(); ?><?= gp_field($f, gp_t('try_type_it'), '<input id="' . gp_e($f) . '" class="g-inp gp-ltr" type="text" name="answer" autocomplete="off" autocapitalize="characters" spellcheck="false" dir="ltr" maxlength="20" required>') ?>
+			<div class="gp-row-head"><button class="g-btn g-p g-formgo" type="submit"><?= gp_e(gp_t('try_check')) ?></button> <a class="g-btn" href="index.php?r=captcha_try&amp;type=classic"><?= gp_e(gp_t('cap_preview_btn')) ?></a></div>
+		</form><?php endif; ?>
+	</div>
+</section>
+<?php return; endif;
+$digits = gv_strong_digits($t); ?>
 <section class="g-card g-sec" id="captcha-try">
 	<div class="g-body">
 		<p class="gp-help"><?= gp_e(gp_t('try_intro')) ?></p>
 		<p class="gp-help" data-try-mode><?= gp_e(sprintf(gp_t('try_now'), gp_t('opt_captcha_mode_' . $mode), gp_t('opt_captcha_type_' . $type))) ?> <a class="g-lnk" href="index.php?r=settings#set-captcha"><?= gp_e(gp_t('nav_settings')) ?></a></p>
+		<p data-try-pick><?= $pick ?></p>
 		<div class="g-try">
 			<?php if ($pz === null): ?>
 			<p class="gp-note" data-try-nogd><?= gp_e(gp_t('cap_gd_missing')) ?></p>
@@ -19,6 +34,7 @@ $digits = gv_strong_digits($t);
 			</div>
 			<form method="post" action="index.php?r=captcha_try" id="try-form" data-allow>
 				<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
+				<input type="hidden" name="type" value="<?= gp_e($try_type) ?>">
 				<input type="hidden" name="nonce" value="<?= gp_e($pz['nonce']) ?>">
 				<input type="hidden" name="answer" value="">
 			</form>
@@ -80,7 +96,7 @@ $digits = gv_strong_digits($t);
 		go.disabled = true; P.lock(); form.submit();
 	};
 	go.addEventListener('click', send);
-	document.getElementById('gv-n').addEventListener('click', function () { location.href = 'index.php?r=captcha_try'; });
+	document.getElementById('gv-n').addEventListener('click', function () { location.href = 'index.php?r=captcha_try<?= $try_type !== '' ? '&type=' . gp_e($try_type) : '' ?>'; });
 	var inp = document.getElementById('gv-a');
 	if (inp) { inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); send(); } }); }
 })();
