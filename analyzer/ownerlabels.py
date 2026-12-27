@@ -33,6 +33,7 @@ from analyzer import wouldact as wouldact_mod
 
 CAPTCHA_MAX_SOLVE_RATE = 0.05
 CAPTCHA_MIN_SHOWN = 20          # fewer clients shown a rule's CAPTCHA: its solve rate says nothing, the rule gives no label
+AUTOPILOT_RULE = 'rule:ap-'     # panel/autopilot.php gp_ap_rule_make()
 FEED_PREFIX = 'feed-'           # panel/feeds.php gp_feed_list_id()
 
 # panel/insights.php: GP_GROUPS_SUS_ADDRESSES, _SHARE, _NEW and GP_FLOOD_MINUTE, _TEN_MINUTES
@@ -172,8 +173,9 @@ class Facts(object):
     often each CAPTCHA rule was solved, and which groups are suspicious."""
 
     def __init__(self, rule_actions=None, lists_dir=None, asn_path=None, country_path=None, sections=('product', 'category'),
-                 main_country=''):
+                 main_country='', one_ua=None):
         self.actions = wouldact_mod.load_rule_actions() if rule_actions is None else dict(rule_actions)
+        self.one_ua = wouldact_mod.one_ua_rules() if one_ua is None else set(one_ua)      # rules that name one exact User-Agent
         self.lists = manual_block_lists(lists_dir)
         self.sections = tuple(sections)
         self.solved, self.shown = set(), {}
@@ -317,13 +319,16 @@ class Facts(object):
         return False
 
     def about(self, rows):
-        """What labels.bot_label_source needs to know about one identity: {'matches', 'owner_bot', 'no_human', 'flooder',
-        'connected' (the shop sends marks), 'confirmed' (and this identity is a confirmed customer)}."""
+        """What labels.bot_label_source needs to know about one identity: {'matches', 'campaign' (the matched
+        rules that name one exact User-Agent, for classifier.identity_links), 'owner_bot', 'no_human', 'flooder', 'connected' (the shop sends marks), 'confirmed' (and this identity is a confirmed customer)}."""
         flooder = any(client_of(r) in self.flooders for r in rows)
         matches = self.matches(rows)
         trusted = any(str(r.get('ovr') or '') == 'allow' or 'STAFF' in (r.get('rs') or ()) for r in rows)
+        # A rule Autopilot made is not the owner's judgement: what it met becomes a label once it has held (labels.load_autopilot).
+        owned = [m for m in matches if not m.startswith(AUTOPILOT_RULE)]
         return {'matches': matches,
-                'owner_bot': bool(matches) and not trusted and not self.engaged(rows),
+                'campaign': [m for m in matches if m.startswith('rule:') and m[5:] in self.one_ua],
+                'owner_bot': bool(owned) and not trusted and not self.engaged(rows),
                 'no_human': bool(matches) or flooder or self.suspicious(rows),
                 'flooder': flooder,
                 'connected': self.marks.connected,

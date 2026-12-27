@@ -225,6 +225,7 @@ function gp_replay_scan_day($date, array $baseline, array $candidate, $base_hard
 			continue;
 		}
 		// A temporary challenge / CAPTCHA override is an operator action, not a decision of the scoring being replayed.
+		if ((string)($row['botv'] ?? '') === 'ok') { $result['skipped']++; continue; }                 // 2026.12.36: no simulation is about a verified crawler
 		if (in_array((string)($row['ovr'] ?? ''), array('challenge', 'captcha'), true)) { $result['skipped']++; continue; }
 		$sc  = (int)($row['sc'] ?? 0);
 		$rep = (int)($row['rep'] ?? 0);

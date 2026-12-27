@@ -46,6 +46,7 @@ require_once __DIR__ . '/export.php';
 require_once __DIR__ . '/shell.php';
 require_once __DIR__ . '/insights.php';
 require_once __DIR__ . '/cases.php';
+require_once __DIR__ . '/autopilot.php';
 require_once __DIR__ . '/captchatry.php';
 
 $GP_LANG = require __DIR__ . '/lang.php';
@@ -153,7 +154,7 @@ function gp_cases_now($role, &$lx = null, &$at = null) {
 	return gp_cases(array('snapshot' => $hin['snapshot'], 'alerts' => gp_health_alerts($hin), 'groups' => is_array($gl) ? $gl['groups'] : null,
 		'seen' => is_array($gl) ? ($gl['seen'] ?? null) : null, 'main' => is_array($gl) ? (string)($gl['main'] ?? '') : '', 'main_set' => !empty($gl['main_set']), 'wrong' => is_array($gl) ? ($gl['wrong'] ?? null) : null,
 		'ready' => $ready, 'rules' => gp_rules_state()['rules'], 'lists' => gp_iplists_state()['lists'], 'role' => $role, 'done' => gp_cases_done(),
-		'scale' => $hin['captcha_scale'] ?? array()));
+		'scale' => $hin['captcha_scale'] ?? array(), 'autopilot' => gp_ap_state()));
 }
 
 // Persist any pending flashes into a short-lived signed cookie (gp_flash_encode
@@ -364,7 +365,7 @@ switch ($gp_route) {
 			$derived_at = gp_derived_at($gl, $ready);
 			$cases = gp_cases(array('snapshot' => $hin['snapshot'], 'alerts' => $alerts, 'groups' => $groups, 'seen' => $seen,
 				'main' => is_array($gl) ? (string)($gl['main'] ?? '') : '', 'main_set' => !empty($gl['main_set']), 'wrong' => is_array($gl) ? ($gl['wrong'] ?? null) : null, 'ready' => $ready, 'rules' => $hrules['rules'], 'lists' => $hlists, 'role' => $gp_role,
-				'done' => gp_cases_done(), 'scale' => $hin['captcha_scale'] ?? array()));
+				'done' => gp_cases_done(), 'scale' => $hin['captcha_scale'] ?? array(), 'autopilot' => gp_ap_state()));
 			if ($derived_at !== 0) { gp_cases_remember($gp_role, count($cases)); }
 			gp_render('overview', array(
 				'snapshot' => $hin['snapshot'], 'cases' => $cases, 'groups' => $groups, 'seen' => $seen, 'derived_at' => $derived_at,
@@ -1204,6 +1205,26 @@ switch ($gp_route) {
 		gp_render('update', array('env' => gp_upd_environment(), 'version' => gp_upd_version(), 'plan' => $upd_plan, 'history' => gp_upd_history(10),
 			'res' => $upd_res, 'ts' => $upd_ts, 'm' => $upd_m, 'token' => $upd_token, 'cron_lines' => $upd_lines, 'perms' => $upd_perms,
 			'web_url' => 'recover.php'));
+
+	case 'autopilot':
+		// 2026.12.36: one setting, Undo of one action, and "turn off and remove everything" (panel/autopilot.php; admin only, audit-logged).
+		if ($gp_post) {
+			if (isset($_POST['off_all'])) {
+				list($ok, $n, $wait) = gp_ap_off_all($gp_user, $gp_ip);
+				gp_flash($ok ? ($wait ? 'error' : 'ok') : 'error', $ok ? sprintf(gp_t($wait ? 'ap_off_wait' : 'ap_off_done'), gp_num($n), gp_num($wait)) : gp_t('ap_write_failed'), 'autopilot');
+			} elseif (isset($_POST['undo'])) {
+				$r = gp_ap_undo(is_string($_POST['key'] ?? null) ? $_POST['key'] : '', $gp_user, $gp_ip);
+				gp_flash($r === 'ok' ? 'ok' : 'error', gp_t('ap_undo_' . $r), 'autopilot');
+			} else {
+				$m = is_string($_POST['mode'] ?? null) ? $_POST['mode'] : '';
+				$ok = gp_ap_set_mode($m, $gp_user, $gp_ip);
+				gp_flash($ok ? 'ok' : 'error', $ok ? sprintf(gp_t('ap_mode_set'), gp_t('ap_mode_' . $m)) : gp_t('ap_write_failed'), 'autopilot');
+			}
+			gp_redirect('autopilot');
+		}
+		$ap_bf = gp_lx_status()['backfill']['state'] ?? '';
+		gp_render('autopilot', array('ap' => gp_ap_state(), 'pv' => gp_ap_preview(), 'no_index' => (gp_lx_state()['mode'] ?? '') !== 'index',
+			'indexing' => $ap_bf === 'running' || !empty(gp_lx_request_get()['backfill'])));
 
 	case 'labels':
 		// Your labels (2026.11.45): the operator labels of panel/labels.php as one list. Removing one is the same write as "Remove label"

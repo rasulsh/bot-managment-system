@@ -456,6 +456,11 @@ It changes no decision. The panel then warns you when a rule blocks a confirmed 
 purchase" from these marks only. Where the line goes in OpenCart 2.0.3.1, and which visitor is marked:
 [docs/16-ORDER-CONFIRMATION.md](docs/16-ORDER-CONFIRMATION.md).
 
+### Let Autopilot do the daily work
+
+Open *Autopilot* in the panel. It starts in Preview and shows what it would have blocked or asked for a CAPTCHA over the last 7 days, and how many of those
+visitors paid. When you agree, choose *On*: [docs/17-AUTOPILOT.md](docs/17-AUTOPILOT.md).
+
 ### Block a list of addresses from a file
 
 1. **IP lists → New blocklist.** Give it a name, keep **Mode: Monitor**, and **paste or upload** a plain text file: one IPv4/IPv6 address or range (for example `198.51.100.0/24`) per line, `#` for comments. A **temporary entry**: add `# expires=2026-11-30` (valid through the end of that day, UTC) or `# expires=2026-11-30T14:30` (UTC, to the minute); the compile ignores an expired entry and removes its line, and the `worker` job (every minute) recompiles as soon as the earliest `expires=` time (stored as `next_expiry` in `lists/lists-status.json`) has passed, so an expired entry stops matching within about a minute; the nightly job is the safety net. A date that is not real refuses the line.

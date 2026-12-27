@@ -40,6 +40,7 @@ analyzer/*.candidate
 analyzer/*.csv
 analyzer/snapshot.json*
 analyzer/ground-truth.txt
+analyzer/.autopilot-labels.json*
 analyzer/reports/
 analyzer/.jobstatus-*
 analyzer/.jobstate-*

@@ -318,6 +318,12 @@ for i in "${!PHP_VERS[@]}"; do
 	else
 		required_missing "insights self-test (PHP $v)" yes "redis-server not installed"
 	fi
+	# 2026.12.36: Autopilot on a production-like week of logs, with a table of the bots it caught and the people it touched.
+	if have redis-server; then
+		run_suite "autopilot self-test (PHP $v)" yes php_selftest "$b" scripts/autopilot-selftest.php
+	else
+		required_missing "autopilot self-test (PHP $v)" yes "redis-server not installed"
+	fi
 	if have redis-server; then
 		run_suite "redis self-test (PHP $v)" yes php_selftest "$b" scripts/redis-selftest.php
 	else

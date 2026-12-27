@@ -243,10 +243,14 @@ function gp_lx_request_take() {
 	@unlink($tmp);
 	return is_array($r) ? $r : array();
 }
-function gp_lx_request_set($what, $actor) {
+// $days: a backfill of only the newest so many days (Autopilot's look at the last week); one for every kept day includes it.
+function gp_lx_request_set($what, $actor, $days = 0) {
 	$r = gp_lx_request_get();
-	if ($what === 'rebuild') { $r['rebuild'] = true; $r['backfill'] = true; }
-	elseif ($what === 'backfill') { $r['backfill'] = true; }
+	if ($what === 'rebuild') { $r['rebuild'] = true; $r['backfill'] = true; unset($r['days']); }
+	elseif ($what === 'backfill') {
+		if ($days > 0 && empty($r['backfill'])) { $r['days'] = (int)$days; } elseif ($days <= 0) { unset($r['days']); }
+		$r['backfill'] = true;
+	}
 	elseif ($what === 'cancel') { $r = array('cancel' => true); }
 	$r['by'] = (string)$actor; $r['at'] = time();
 	return gp_lx_json_write(gp_lx_request_path(), $r);
@@ -838,8 +842,9 @@ function gp_lx_retention(array &$cx) {
 }
 
 // The days the backfill still has to read: retained days older than scope_from that have a file, newest first.
-function gp_lx_backfill_todo(array $cx, $scope_from) {
+function gp_lx_backfill_todo(array $cx, $scope_from, $days = 0) {
 	$keep = gp_lx_retention_days();
+	if ($days > 0) { $keep = min($keep, $days - 1); }
 	$out = array();
 	foreach (gp_lx_log_days($cx['dir']) as $d) {
 		if ($d < $scope_from && gp_lx_day_age($d, $cx['today']) <= $keep) { $out[] = $d; }
@@ -942,15 +947,18 @@ function gp_lx_run(array $opt = array()) {
 		// 3. The backfill: older retained days, newest first, one day at a time; each finished day joins the kept-up-to-date range.
 		if ($want_backfill && $caught_up) {
 			$bf = $status['backfill'];
+			$days = (int)($req['days'] ?? 0);              // 0: every kept day
+			if (($bf['state'] ?? '') === 'running') { $days = empty($req['backfill']) && empty($opt['backfill']) ? (int)($bf['days'] ?? 0) : ((int)($bf['days'] ?? 0) > 0 ? $days : 0); }
 			if (($bf['state'] ?? '') !== 'running') {
-				$todo = gp_lx_backfill_todo($cx, $scope_from);
+				$todo = gp_lx_backfill_todo($cx, $scope_from, $days);
 				$tb = 0; foreach ($todo as $d) { $tb += gp_lx_day_disk_bytes($cx['dir'], $d); }
 				$bf = array('state' => 'running', 'started' => time(), 'by' => (string)($req['by'] ?? 'cli'), 'days_total' => count($todo), 'days_done' => 0,
 					'bytes_total' => $tb, 'bytes_done' => 0, 'rows' => 0, 'busy_s' => 0.0, 'eta_s' => null, 'day' => '');
 			}
+			$bf['days'] = $days;
 			$rows0 = $cx['rows']; $busy0 = $cx['busy']; $wall0 = microtime(true);
 			while (!gp_lx_over($cx)) {
-				$todo = gp_lx_backfill_todo($cx, (string)gp_lx_meta($db, 'scope_from'));
+				$todo = gp_lx_backfill_todo($cx, (string)gp_lx_meta($db, 'scope_from'), $days);
 				if (!$todo) { $bf['state'] = 'done'; $bf['finished'] = time(); $bf['day'] = ''; break; }
 				$d = $todo[0];
 				$bf['day'] = $d;

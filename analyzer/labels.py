@@ -24,6 +24,7 @@ evidence of a bot.
 
 from __future__ import print_function
 
+import json
 import os
 import sys
 import unicodedata
@@ -100,7 +101,39 @@ def load_ground_truth(path):
     return truth
 
 
+AUTOPILOT_FILE = '.autopilot-labels.json'
+
+
+class Truth(dict):
+    """The operator's labels ({identity: 0|1}), and in `autopilot` what Autopilot's results say, in the same form."""
+    autopilot = {}
+
+
+def load_autopilot(path):
+    """{identity: 0|1} from the file panel/autopilot.php writes: 1 = met an action that held for a day without a sign of a person,
+    0 = met one that was undone. {} when missing or unreadable. Never raises."""
+    out = {}
+    try:
+        with open(path, 'r') as handle:
+            data = json.load(handle).get('labels')
+        for key, item in data.items():
+            if key and isinstance(item, list) and item and item[0] in (0, 1):
+                out[str(key)] = int(item[0])
+    except (OSError, ValueError, AttributeError):
+        return {}
+    return out
+
+
+def load_truth(path):
+    """The operator's label file and, from the same directory, Autopilot's results."""
+    truth = Truth(load_ground_truth(path))
+    if path:
+        truth.autopilot = load_autopilot(os.path.join(os.path.dirname(os.path.abspath(path)), AUTOPILOT_FILE))
+    return truth
+
+
 SOURCE_GROUND_TRUTH = 'ground_truth'
+SOURCE_AUTOPILOT = 'autopilot'        # what Autopilot did and how it ended (load_autopilot, 2026.12.36)
 SOURCE_HONEYPOT = 'honeypot'
 SOURCE_OWNER = 'owner_rule'           # matched the owner's enforced block, manual block list or unsolved CAPTCHA rule (ownerlabels.py)
 SOURCE_REFUTED = 'refuted_claim'
@@ -147,6 +180,12 @@ def is_refuted_claim(row, preview_bots=None):
         return False
     names = _preview_bots if preview_bots is None else clean_preview_bots(preview_bots)
     return str(row.get('bot') or '').strip().lower() not in names
+def is_verified_crawler(row):
+    """A search engine or another crawler the guard verified: neither a scraper nor a person, so it is left out of training, the
+    trial run and every simulation (2026.12.36)."""
+    return str(row.get('botv') or '') == 'ok' or str(row.get('act') or '') == 'allow_bot'
+
+
 SOURCE_HUMAN = 'human'
 SOURCE_PURCHASED = 'purchased'
 
@@ -389,7 +428,7 @@ def bot_label_source(session, labels, rows, ground_truth=None, session_count=1,
                      median_dwell=None, purchase_routes=None, preview_bots=None, owner=None):
     """(label, source): label is 1 (bot), 0 (human) or None (excluded from training); source says which rule decided it:
     'ground_truth' (the operator), 'honeypot', 'refuted_claim' (the guard refuted a known-bot claim: reverse DNS, or the network
-    check of bot_asns / bot_ranges; never for a name in preview_bots, 2026.12.15), 'owner_rule' (ownerlabels.Facts.about), 'human',
+    check of bot_asns / bot_ranges; never for a name in preview_bots, 2026.12.15), 'autopilot' (Autopilot's result, load_autopilot), 'owner_rule' (ownerlabels.Facts.about), 'human',
     'purchased' (placed an order,
     2026.12.09), or None.
 
@@ -409,7 +448,7 @@ def bot_label_source(session, labels, rows, ground_truth=None, session_count=1,
     session = session or {}
     labels = labels or {}
     rows = rows or []
-    ground_truth = ground_truth or {}
+    ground_truth = {} if ground_truth is None else ground_truth
 
     # Operator ground truth wins over everything inferred.
     for identity in (session.get('dev') or '', session.get('key') or '',
@@ -426,6 +465,12 @@ def bot_label_source(session, labels, rows, ground_truth=None, session_count=1,
     for row in rows:
         if is_refuted_claim(row, preview_bots):
             return 1, SOURCE_REFUTED
+
+    # Either: what Autopilot did about it and how that ended. A confirmed customer is never a bot because of it.
+    results = getattr(ground_truth, 'autopilot', None) or {}
+    for identity in (session.get('dev') or '', session.get('key') or ''):
+        if identity and identity in results and not (results[identity] == 1 and (owner or {}).get('confirmed')):
+            return results[identity], SOURCE_AUTOPILOT
 
     # Positive: the owner's own block (an enforced block rule, a manual block list, a CAPTCHA rule nobody solves) and no sign of
     # a customer. Never a feed or a monitored rule. A placed order from the same identity contradicts the block: the evidence

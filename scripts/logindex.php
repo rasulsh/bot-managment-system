@@ -30,7 +30,8 @@ define('GV_NO_AUTORUN', 1);
 define('GP_BOOT', 1);
 $root = dirname(__DIR__);
 require_once $root . '/guard/guard.php';
-foreach (array('config_io', 'auth', 'data', 'filters', 'ui', 'shell', 'monitor', 'logpage', 'logindex', 'logsearch', 'insights', 'ready') as $lib) { require_once $root . '/panel/' . $lib . '.php'; }
+foreach (array('config_io', 'auth', 'data', 'filters', 'ui', 'shell', 'monitor', 'logpage', 'logindex', 'logsearch', 'insights', 'ready', 'rules', 'overrides', 'labels', 'iplists', 'feeds', 'geo', 'dash', 'cases', 'confirm',
+	'autopilot') as $lib) { require_once $root . '/panel/' . $lib . '.php'; }
 $GP_LANG = require $root . '/panel/lang.php';
 if (!function_exists('gp_t')) {
 	function gp_t($key) { global $GP_LANG; return isset($GP_LANG[$key]) ? $GP_LANG[$key] : $key; }
@@ -70,6 +71,10 @@ $derive = function () {
 	$d = gp_derive(gp_lx_state(true));
 	if ($d['error'] !== '') { echo 'GV_JOB_WARN: groups and test rules not worked out: ' . $d['error'] . "\n"; }
 	elseif ($d['ran']) { echo implode(' and ', $d['ran']) . ' worked out in ' . $d['seconds'] . " s\n"; }
+	// 2026.12.36: Autopilot decides on those groups and supervises what it did (panel/autopilot.php).
+	$a = gp_ap_run(gp_lx_state(true));
+	if ($a['error'] !== '') { echo 'GV_JOB_WARN: Autopilot: ' . $a['error'] . "\n"; }
+	elseif ($a['did']) { echo 'Autopilot (' . $a['mode'] . '): ' . implode(', ', $a['did']) . ' in ' . $a['seconds'] . " s\n"; }
 };
 
 switch ($cmd) {

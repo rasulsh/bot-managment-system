@@ -16,8 +16,10 @@ the client sent and, only where it was served, what it got back.
 
 HOW IT IS EVALUATED
 -------------------
-One rule, one IP list, or one User-Agent on one network is one CAMPAIGN. No
-campaign is in two of train, validation, test and the time-forward parts, and no
+One User-Agent on one network is one CAMPAIGN, and so is whatever matched an
+access rule that names one exact User-Agent. An IP list, a manual label or a
+broad rule is not (2026.12.36): it names many different bots, and tying them
+together turned 2,409 labelled bots of a real shop into 18. No campaign is in two of train, validation, test and the time-forward parts, and no
 campaign holds more than a share of the identities of its class. Numbers are
 still counted per identity.
 
@@ -228,8 +230,8 @@ def network_of(ip):
 
 
 def identity_links(rows, label, matches=()):
-    """What ties one labelled identity to others of its campaign: its (User-Agent, network) pairs and, for a bot, the rules and
-    IP lists it matched (ownerlabels.Facts.matches)."""
+    """What ties one labelled identity to others of its campaign: its (User-Agent, network) pairs and, for a bot, the rules it
+    matched that name one exact User-Agent (`matches`: ownerlabels.Facts.about()['campaign'], never an IP list or a broad rule)."""
     out = set()
     for row in rows:
         out.add('u:%s|%s' % (row.get('uah') or '', network_of(row.get('ip'))))

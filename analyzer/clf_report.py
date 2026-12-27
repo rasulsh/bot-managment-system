@@ -70,7 +70,7 @@ def collect(spool, cfg, ground_truth, facts=None):
             if not sessions:
                 continue
             all_rows = [r for s in entry['sessions'] for r in s['rows']]
-            links = clf_mod.identity_links(all_rows, label, (entry.get('owner') or {}).get('matches') or ())
+            links = clf_mod.identity_links(all_rows, label, (entry.get('owner') or {}).get('campaign') or ())
             out.append({'id': key, 'label': label, 'source': source, 'links': links, 'sessions': sessions})
     out.sort(key=lambda r: r['id'])
     camps = clf_mod.assign_campaigns([r['id'] for r in out], [r['label'] for r in out], [r['links'] for r in out])
@@ -272,7 +272,7 @@ def main(argv=None):
     work = tempfile.mkdtemp(prefix='clf-report-')
     try:
         cfg = dict(cfg, model_path=os.path.join(work, 'model.joblib'))
-        data = run(cfg, labels_mod.load_ground_truth(args.ground_truth or cfg.get('ground_truth_path')))
+        data = run(cfg, labels_mod.load_truth(args.ground_truth or cfg.get('ground_truth_path')))
     finally:
         shutil.rmtree(work, ignore_errors=True)
     print(json.dumps(data, indent=1) if args.json else text(data))

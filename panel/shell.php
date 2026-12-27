@@ -12,12 +12,13 @@ function gp_icon($name, $class = '') {
 	return '<svg class="g-i' . ($class !== '' ? ' ' . gp_e($class) : '') . '" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' . $icons[$name] . '</svg>';
 }
 
-// The ten menu entries. Each: id => array(label key, icon, section, pages) with pages = route => array(label key, href or null, ACL route).
+// The menu entries. Each: id => array(label key, icon, section, pages) with pages = route => array(label key, href or null, ACL route).
 // A page that is not allowed for the role is left out; an entry with no page left is left out; the entry links to its first page.
 function gp_nav_model() {
 	return array(
 		'overview'  => array('nav_overview', 'layout-dashboard', 'protect', array('dashboard' => array('nav_overview'))),
 		'cases'     => array('nav_cases', 'inbox', 'protect', array('cases' => array('nav_cases', 'index.php?r=dashboard&view=cases', 'jobs'))),
+		'autopilot' => array('nav_autopilot', 'play', 'protect', array('autopilot' => array('nav_autopilot'))),
 		'traffic'   => array('nav_traffic', 'activity', 'protect', array('logs' => array('nav_requests'), 'live' => array('nav_live'), 'identity' => array('id_title'))),
 		'rules'     => array('nav_rules', 'shield-check', 'protect', array('rules' => array('nav_rules'))),
 		'iplists'   => array('nav_iplists', 'list-filter', 'protect', array('iplists' => array('nav_iplists'))),

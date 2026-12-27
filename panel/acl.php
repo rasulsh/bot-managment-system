@@ -32,6 +32,7 @@ if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 //   captcha_try  admin     admin   (solve real strong-mode puzzles with a key of its own; nothing a visitor sees or a report counts)
 //   jobs         operator  admin   (check again, mark seen, start a job)
 //   audit        operator  admin
+//   autopilot    operator  admin   (what Autopilot did or would do; the setting, Undo and "turn off and remove everything" are POSTs)
 //   labels       operator  admin   (Your labels: the list of operator labels; removing one is a POST)
 //   config_file  admin     admin   (raw overlay editor)
 //   update       admin     admin
@@ -61,6 +62,7 @@ function gp_acl_map() {
 		'captcha_try' => array('GET' => 'admin',    'POST' => 'admin'),
 		'jobs'        => array('GET' => 'operator', 'POST' => 'admin'),
 		'audit'       => array('GET' => 'operator', 'POST' => 'admin'),
+		'autopilot'   => array('GET' => 'operator', 'POST' => 'admin'),
 		'labels'      => array('GET' => 'operator', 'POST' => 'admin'),
 		'config_file' => array('GET' => 'admin',    'POST' => 'admin'),
 		'update'      => array('GET' => 'admin',    'POST' => 'admin'),

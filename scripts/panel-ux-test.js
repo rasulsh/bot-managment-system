@@ -5,7 +5,7 @@
 //
 // Run by scripts/panel-layout-test.sh after the layout test, against the same throw-away panel. Checks, at 390 px and 360 px (phones) and
 // 1600 px (desktop), light and dark:
-//   * the menu (2026.12.22): a sidebar with ten entries (slides in from the header's menu button on a phone, where a bottom bar has the four
+//   * the menu (2026.12.22): a sidebar with eleven entries (slides in from the header's menu button on a phone, where a bottom bar has the four
 //     daily ones), every page of the old menu still reachable from it (tabs under the header, the Traffic filter panel), tap targets of at
 //     least 40 px, inside the screen; no page of the menu has horizontal scroll or a clipped button / table;
 //   * interactive elements of every page are at least 40 px high on a phone;
@@ -22,13 +22,13 @@ if (!BASE || !USER || !PASS) { console.error('Usage: node panel-ux-test.js BASE_
 const ROOT = BASE.replace(/\/$/, '') + '/' + (PANEL || '/panel').replace(/^\/|\/$/g, '') + '/index.php';
 const ORIGIN = new URL(BASE).origin;
 const VIEWS = [{ name: 'phone390', width: 390, height: 844, phone: true }, { name: 'phone360', width: 360, height: 740, phone: true }, { name: 'desktop', width: 1600, height: 1000, phone: false }];
-// The menu (2026.12.22, the redesign): ten entries in two groups. A page with more than one tab under it shows the tabs below the header;
+// The menu (2026.12.22, the redesign; Autopilot 2026.12.36): eleven entries in two groups. A page with more than one tab under it shows the tabs below the header;
 // Live and Look up a visitor are links of the Traffic filter panel. Every page of the 2026.11.50 menu must stay reachable.
-const MENU = ['overview', 'cases', 'traffic', 'rules', 'iplists', 'decisions', 'learning', 'health', 'settings', 'users'];
+const MENU = ['overview', 'cases', 'autopilot', 'traffic', 'rules', 'iplists', 'decisions', 'learning', 'health', 'settings', 'users'];
 const GROUPS = ['Protect', 'Manage'];
-const ALL_PAGES = ['dashboard', 'live', 'logs', 'identity', 'rules', 'iplists', 'overrides', 'exempt', 'geo', 'models', 'replay', 'labels', 'settings', 'captcha_try', 'config_file', 'jobs', 'update', 'audit', 'export', 'users', 'account'];
+const ALL_PAGES = ['dashboard', 'live', 'logs', 'identity', 'rules', 'iplists', 'overrides', 'exempt', 'geo', 'autopilot', 'models', 'replay', 'labels', 'settings', 'captcha_try', 'config_file', 'jobs', 'update', 'audit', 'export', 'users', 'account'];
 const BOTTOM = ['index.php?r=dashboard', 'index.php?r=dashboard&view=cases', 'index.php?r=logs', 'index.php?r=rules'];
-const PAGES = ['dashboard', 'logs', 'live&minutes=60', 'identity&id=203.0.113.5', 'overrides', 'rules', 'rules&new=1', 'geo', 'iplists', 'iplists&edit=hosting-ranges', 'iplists&list=hosting-ranges', 'replay', 'models', 'labels', 'settings', 'captcha_try', 'config_file', 'jobs', 'audit', 'export', 'update', 'users', 'account'];
+const PAGES = ['dashboard', 'logs', 'live&minutes=60', 'identity&id=203.0.113.5', 'overrides', 'rules', 'rules&new=1', 'geo', 'iplists', 'iplists&edit=hosting-ranges', 'iplists&list=hosting-ranges', 'replay', 'autopilot', 'models', 'labels', 'settings', 'captcha_try', 'config_file', 'jobs', 'audit', 'export', 'update', 'users', 'account'];
 let failed = 0;
 // The rows of Traffic (the request table; a message row after an action is not a request).
 const ROWS = '[data-logs=rows] > tr:not(.g-msgrow)';
@@ -118,7 +118,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 			check(T('on Settings the sidebar marks Settings (NAV-8)'), await page.evaluate(() => document.querySelector('#gp-sidebar a[data-nav=settings]').getAttribute('aria-current') === 'page'));
 		} else {
 			check(T('the side menu is shown beside the content (no bottom bar)'), bar.sideVisible && !bar.vis && bar.sideKeys.length === MENU.length);
-			check(T('the side menu has two groups with headings, the ten entries in the agreed order'), JSON.stringify(bar.sideGroups) === JSON.stringify(GROUPS) && JSON.stringify(bar.sideKeys) === JSON.stringify(MENU), JSON.stringify([bar.sideGroups, bar.sideKeys]));
+			check(T('the side menu has two groups with headings, the eleven entries in the agreed order'), JSON.stringify(bar.sideGroups) === JSON.stringify(GROUPS) && JSON.stringify(bar.sideKeys) === JSON.stringify(MENU), JSON.stringify([bar.sideGroups, bar.sideKeys]));
 			// every page of the old menu: an entry of the sidebar, a tab under an entry, a link of the Traffic page (its filter panel, the Live
 			// button), the user menu (My account), the Settings page (the config file, Try the CAPTCHA) or the IP lists page (the bypass list)
 			const reach = new Set();

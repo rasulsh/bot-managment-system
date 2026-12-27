@@ -279,12 +279,14 @@ function gp_main_country(array $lx, $now) {
 // a whole is stopped, which is its own case).
 // An address without a network or country in the log is looked up in the compiled GeoIP files. $now is for tests.
 // The shop's main country has no country groups: gp_main_country (the one set in Settings, else chosen automatically).
-function gp_groups_compute(array $lx, $now = null) {
+// $opt (Autopilot's look at a day that is over): end (nothing from that unix time on), main (the main country, already known).
+function gp_groups_compute(array $lx, $now = null, array $opt = array()) {
 	if (($lx['mode'] ?? '') !== 'index') { return null; }
 	$db = $lx['db'];
 	$now = $now === null ? time() : (int)$now;
 	$d1 = ($now - 86400) * 1000 * GP_LX_ID_MUL;
 	$d7 = ($now - 7 * 86400) * 1000 * GP_LX_ID_MUL;
+	$end = isset($opt['end']) ? (int)$opt['end'] * 1000 * GP_LX_ID_MUL : PHP_INT_MAX;
 	$sec = array(gp_product_section(), gp_category_section());
 	$seen = array('n' => 0, 'product' => 0, 'category' => 0, 'top' => array());
 	// Per key ("ua:asn" and "ua:CC"): the numbers, the different shop pages, and for a country group its networks.
@@ -340,7 +342,7 @@ function gp_groups_compute(array $lx, $now = null) {
 	// One visitor (address and browser) after another. The "+" keeps SQLite on the time range instead of the address index.
 	$cur = null; $v = array(); $rows = 0; $asn = 0; $cc = '';
 	foreach ($db->each('SELECT r.ip_id AS ip_id, r.ua_id AS ua_id, r.path_id AS path_id, r.asn AS asn, r.cc AS cc, ' . gp_visit_columns($db)
-		. ' FROM requests r WHERE r.id >= ? AND r.act NOT IN (' . GP_CHECK_ACTS . ') ORDER BY +r.ip_id, +r.ua_id', array($d1)) as $r) {
+		. ' FROM requests r WHERE r.id >= ? AND r.id < ? AND r.act NOT IN (' . GP_CHECK_ACTS . ') ORDER BY +r.ip_id, +r.ua_id', array($d1, $end)) as $r) {
 		$key = $r['ip_id'] . ':' . $r['ua_id'];
 		if ($cur !== null && $cur[0] !== $key) {
 			$flush($cur[1], $cur[2], $v, $rows, $asn, $cc);
@@ -358,10 +360,10 @@ function gp_groups_compute(array $lx, $now = null) {
 	if ($cur !== null) { $flush($cur[1], $cur[2], $v, $rows, $asn, $cc); }
 
 	if (gp_pages_recognised($seen) === false) {
-		$seen['top'] = gp_top_sections($db->all('SELECT p.p AS p, COUNT(*) AS n FROM requests r JOIN paths p ON p.path_id = r.path_id WHERE r.id >= ? AND r.act NOT IN ('
-			. GP_CHECK_ACTS . ') GROUP BY r.path_id ORDER BY COUNT(*) DESC LIMIT 1000', array($d1)), 3);
+		$seen['top'] = gp_top_sections($db->all('SELECT p.p AS p, COUNT(*) AS n FROM requests r JOIN paths p ON p.path_id = r.path_id WHERE r.id >= ? AND r.id < ? AND r.act NOT IN ('
+			. GP_CHECK_ACTS . ') GROUP BY r.path_id ORDER BY COUNT(*) DESC LIMIT 1000', array($d1, $end)), 3);
 	}
-	list($main, $main_set) = gp_main_country($lx, $now);
+	list($main, $main_set) = isset($opt['main']) ? array((string)$opt['main'], false) : gp_main_country($lx, $now);
 
 	$build = function ($k, $by) use (&$acc, &$pages, &$nets, &$ccs) {
 		$a = $acc[$k];
@@ -1013,6 +1015,12 @@ function gp_cases(array $in) {
 	}
 	usort($ready, function ($a, $b) { return (($b['data']['state'] === 'ready') <=> ($a['data']['state'] === 'ready')) ?: ($b['d7'] - $a['d7']); });
 	$all = array_merge($out, $ready);
+	// 2026.12.36: nothing is asked about what Autopilot handles; it has two alerts of its own (gp_ap_cases).
+	if (is_array($in['autopilot'] ?? null)) {
+		$t = (int)($in['now'] ?? time());
+		if (gp_ap_working($in['autopilot'], $t)) { $all = array_values(array_filter($all, function ($c) use ($in) { return !gp_ap_handles($c, $in['autopilot']); })); }
+		$all = array_merge(gp_ap_cases($in['autopilot'], $t), $all);
+	}
 	$done = (array)($in['done'] ?? array());
 	$now = (int)($in['now'] ?? time());
 	return array_values(array_filter($all, function ($c) use ($done, $now) { return (int)($done[$c['id']]['hide_until'] ?? 0) <= $now; }));

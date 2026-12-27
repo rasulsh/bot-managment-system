@@ -4,6 +4,25 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.36
+
+**Autopilot: Bot Guard decides, acts, checks itself and undoes its own mistakes.** One setting (Off / Preview / On), one page. **After the update it is
+in Preview and acts on nothing**; the page shows what it would have done over the last 7 days. The guard does not change. All of it:
+[docs/17-AUTOPILOT.md](docs/17-AUTOPILOT.md).
+
+- **Three decisions.** An address that keeps opening pages and where nobody passes the check: a block for 24 hours, or a CAPTCHA on mobile and home networks and
+  where people pass. A suspicious group that gets pages: a CAPTCHA rule for that exact User-Agent and network or country, for 7 days. A device that reads
+  far more different products than your own customers do: a CAPTCHA; one solve and it is left alone for 7 days. The first two are renewed while it goes on.
+- **It does not touch** verified crawlers, the bypass and allow lists, staff, confirmed customers, or any rule, list or override of yours. At most 50 new actions a day.
+- **It undoes an action by itself** when it met a confirmed customer or when a real share of its visitors solve the CAPTCHA, does not repeat it for 30
+  days, and raises an alert only then. **Turn off and remove everything** is one button.
+- **Fewer alerts and questions.** With Autopilot on, what it handles raises no alert. The trial run on *Models* no longer asks you to judge its findings: Autopilot's results, those that held and those
+  that were undone, are labels for the classifier. Your own labels still win.
+- **Fixed: the bot classifier threw away nearly all its labelled bots.** All bots on one IP list, one manual label or one broad rule counted as one campaign, and a campaign may hold at
+  most a quarter of its class: 2,409 labelled bots became 18. A campaign is now the same User-Agent on one network, or a rule that names one exact User-Agent. A campaign is still
+  never split between training and test, and no gate is lower.
+- **Fixed: the trial run listed a verified Googlebot.** Verified crawlers are left out of training, trial runs, the check before a promotion and *Simulation*. The old list stays until the next nightly run.
+
 ## 2026.12.35
 
 **Fewer alerts that need nothing from you, and no "Ready to activate" for a rule that matched a customer.** Only the panel and the docs change:

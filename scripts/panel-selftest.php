@@ -3051,7 +3051,7 @@ $cl_none = gp_clf_labels(array());
 $cl = gp_clf_labels(array('clf_labels' => array('positives' => 0, 'humans' => 3, 'needed' => 50, 'sources' => array('honeypot' => 0, 'refuted_claim' => 0, 'ground_truth' => 0))));
 $cl2 = gp_clf_labels(array('clf_labels' => array('positives' => '17', 'needed' => 0, 'sources' => array('honeypot' => 12, 'refuted_claim' => 5, 'evil' => 99))));
 t_ok('gp_clf_labels: null before the first nightly run that records it; whole numbers; unknown sources dropped; needed is at least 1', $cl_none === null && $cl['positives'] === 0 && $cl['needed'] === 50 && $cl['humans'] === 3
-	&& $cl2['positives'] === 17 && $cl2['needed'] === 1 && $cl2['sources'] === array('honeypot' => 12, 'refuted_claim' => 5, 'owner_rule' => 0, 'ground_truth' => 0) && gp_clf_labels(array('clf_labels' => 'x')) === null);
+	&& $cl2['positives'] === 17 && $cl2['needed'] === 1 && $cl2['sources'] === array('honeypot' => 12, 'refuted_claim' => 5, 'autopilot' => 0, 'owner_rule' => 0, 'ground_truth' => 0) && gp_clf_labels(array('clf_labels' => 'x')) === null);
 $clh = gp_clf_labels_html($cl);
 t_ok('the label block says "0 / 50 positives", names the three sources with their counts, and links to the docs section', strpos($clh, '0 / 50') !== false && strpos($clh, 'positives') !== false
 	&& strpos($clh, 'honeypot hits') !== false && strpos($clh, 'fake bot claims') !== false && strpos($clh, 'your labels') !== false && strpos($clh, 'data-clf-labels="0/50"') !== false
@@ -5384,7 +5384,7 @@ $routes = array_values(array_unique(array_merge($mm[1], array('logout'))));
 $expect = array(   // route => array(GET min role, POST min role)   (the decision table, written out independently of acl.php)
 	'dashboard' => array('demo', 'admin'), 'account' => array('demo', 'admin'), 'logout' => array('demo', 'demo'), 'logs' => array('operator', 'admin'), 'live' => array('operator', 'admin'), 'identity' => array('operator', 'admin'),
 	'overrides' => array('operator', 'admin'), 'rules' => array('operator', 'admin'), 'geo' => array('operator', 'admin'), 'iplists' => array('operator', 'admin'), 'replay' => array('operator', 'admin'),
-	'models' => array('operator', 'admin'), 'settings' => array('operator', 'admin'), 'captcha_preview' => array('operator', 'admin'), 'captcha_try' => array('admin', 'admin'), 'jobs' => array('operator', 'admin'), 'audit' => array('operator', 'admin'), 'labels' => array('operator', 'admin'),
+	'models' => array('operator', 'admin'), 'settings' => array('operator', 'admin'), 'captcha_preview' => array('operator', 'admin'), 'captcha_try' => array('admin', 'admin'), 'jobs' => array('operator', 'admin'), 'audit' => array('operator', 'admin'), 'labels' => array('operator', 'admin'), 'autopilot' => array('operator', 'admin'),
 	'config_file' => array('admin', 'admin'), 'update' => array('admin', 'admin'), 'users' => array('admin', 'admin'),
 	'export' => array('admin', 'admin'));   // 2026.12.16: System -> Export, the download and the page, administrators only
 $rank = array('' => 0, 'demo' => 1, 'operator' => 2, 'admin' => 3);
@@ -6779,7 +6779,7 @@ t_section('2026.11.44 (PR N): classifier gates refuse signals.clf; promotion is 
 		t_ok('Models page: under "completed a purchase", one row per route with its identities and sessions, a route nobody reached included, and the note that a buyer counts under every route it reached',
 			$at !== false && strpos($html_r, 'data-clf-purchase-route="checkout/success"', $at) !== false
 			&& preg_match('#<tr data-clf-purchase-route="checkout/success"><td[^>]*><span class="gp-help">by route:</span> <code class="gp-mono gp-ltr" dir="ltr">checkout/success</code></td><td class="gp-num">1,100</td><td class="gp-num">4,000</td></tr>'
-				. '<tr data-clf-purchase-route="newcheckout/success">.*?<td class="gp-num">0</td><td class="gp-num">0</td></tr><tr data-clf-purchase-route="payment/\\*/callback">.*?<td class="gp-num">140</td><td class="gp-num">330</td></tr><tr><td>Human - your labels</td>#', $html_r) === 1
+				. '<tr data-clf-purchase-route="newcheckout/success">.*?<td class="gp-num">0</td><td class="gp-num">0</td></tr><tr data-clf-purchase-route="payment/\\*/callback">.*?<td class="gp-num">140</td><td class="gp-num">330</td></tr><tr><td>Human - Autopilot</td>.*?</tr><tr><td>Human - your labels</td>#', $html_r) === 1
 			&& strpos($html_r, 'data-clf-routes-note="1"') !== false && strpos($html, 'data-clf-purchase-route') === false && strpos($html, 'data-clf-routes-note') === false);
 		$clf_labels['purchase_routes'] = array(array('route' => '<b>x</b>', 'ids' => 1, 'sessions' => 1));
 		ob_start(); require __DIR__ . '/../panel/views/models.php'; $html_x = ob_get_clean();
@@ -7047,7 +7047,7 @@ t_section('PR O1: plain words, grouped menu, design tokens');
 	t_ok('jobs: a known job shows its plain name and the technical name in grey (verify -> Bot verification), an unknown one its technical name only',
 		gp_job_name_html('verify') === 'Bot verification <span class="gp-tech">verify</span>' && gp_job_name_html('train-clf') === 'Weekly bot classifier training <span class="gp-tech">train-clf</span>'
 		&& gp_job_name_html('<x>') === '<span class="gp-mono">&lt;x&gt;</span>');
-	// The menu (2026.12.22): ten entries in two groups; an entry's other pages are sub-tabs on its pages. Only what the role may open; the
+	// The menu (2026.12.22; Autopilot 2026.12.36): eleven entries in two groups; an entry's other pages are sub-tabs on its pages. Only what the role may open; the
 	// routes are unchanged.
 	$lay = function ($role, $route) {
 		$errs = array(); set_error_handler(function ($no, $str) use (&$errs) { $errs[] = $str; return true; });
@@ -7060,15 +7060,15 @@ t_section('PR O1: plain words, grouped menu, design tokens');
 	list($ha, $ea) = $lay('admin', 'dashboard');
 	$side = $side_of($ha);
 	t_ok('menu: the side menu is div#gp-sidebar > nav > grouped lists of links', $side !== '' && strpos($side, '<nav aria-label="') !== false
-		&& substr_count($side, '<li><a class="g-nav"') === 10 && substr_count($side, ' aria-current="page"') === 1);
+		&& substr_count($side, '<li><a class="g-nav"') === 11 && substr_count($side, ' aria-current="page"') === 1);
 	preg_match_all('/data-nav="([a-z_]+)"/', $side, $mk); preg_match_all('/<h6 class="g-h6"[^>]*>([^<]+)</', $side, $mg);
 	$pages = array(); foreach (gp_nav_for('admin', '') as $e) { $pages = array_merge($pages, array_keys($e['pages'])); }
-	t_ok('menu (admin): two groups in order with the ten entries in the agreed order, and every page of the panel reachable under one of them, no warning', !$ea
+	t_ok('menu (admin): two groups in order with the eleven entries in the agreed order, and every page of the panel reachable under one of them, no warning', !$ea
 		&& $mg[1] === array(gp_t('nav_g_protect'), gp_t('nav_g_manage'))
-		&& $mk[1] === array('overview', 'cases', 'traffic', 'rules', 'iplists', 'decisions', 'learning', 'health', 'settings', 'users')
-		&& $pages === array('dashboard', 'cases', 'logs', 'live', 'identity', 'rules', 'iplists', 'overrides', 'models', 'replay', 'labels', 'jobs', 'geo', 'update', 'audit', 'export', 'settings', 'captcha_try', 'config_file', 'exempt', 'users', 'account'));
+		&& $mk[1] === array('overview', 'cases', 'autopilot', 'traffic', 'rules', 'iplists', 'decisions', 'learning', 'health', 'settings', 'users')
+		&& $pages === array('dashboard', 'cases', 'autopilot', 'logs', 'live', 'identity', 'rules', 'iplists', 'overrides', 'models', 'replay', 'labels', 'jobs', 'geo', 'update', 'audit', 'export', 'settings', 'captcha_try', 'config_file', 'exempt', 'users', 'account'));
 	preg_match_all('~<li><a class="g-nav"[^>]*>(<svg class="g-i[^"]*"[^>]*>.*?</svg>)~s', $side, $mi);
-	t_ok('menu: every item has its own icon (NAV-10)', count($mi[1]) === 10 && count(array_unique($mi[1])) === 10);
+	t_ok('menu: every item has its own icon (NAV-10)', count($mi[1]) === 11 && count(array_unique($mi[1])) === 11);
 	list($hs, $es) = $lay('admin', 'config_file');
 	$p_src = function ($f) { return (string)file_get_contents(__DIR__ . '/../panel/views/' . $f . '.php'); };
 	t_ok('menu: the config file is reached from the Settings page and leads back (no strip on those pages)', strpos($p_src('settings'), 'href="index.php?r=config_file"') !== false
@@ -7821,8 +7821,8 @@ $p5views = array();
 foreach (glob(__DIR__ . '/../panel/views/*.php') as $p5f) { $p5views[basename($p5f, '.php')] = (string)file_get_contents($p5f); }
 $p5raw = array();
 // Every page draws its own title; checked below, one h1 per rendered page.
-foreach ($p5views as $p5n => $p5s) { if (preg_match('/<h1\b/', $p5s) && !in_array($p5n, array('login', 'layout', 'error_page', 'overview', 'traffic', 'cases', 'identity', 'rules', 'iplists', 'overrides', 'jobs', 'geo', 'update', 'audit', 'export', 'live', 'settings', 'config_file', 'users', 'account', 'dashboard', 'demo', 'models', 'replay', 'labels'), true)) { $p5raw[] = $p5n; } }
-foreach (array('dashboard', 'demo', 'models', 'replay', 'labels') as $p5n) { if (substr_count($p5views[$p5n], '<h1>') !== 1) { $p5raw[] = $p5n . ' (h1 count)'; } }
+foreach ($p5views as $p5n => $p5s) { if (preg_match('/<h1\b/', $p5s) && !in_array($p5n, array('login', 'layout', 'error_page', 'overview', 'traffic', 'cases', 'identity', 'rules', 'iplists', 'overrides', 'jobs', 'geo', 'update', 'audit', 'export', 'live', 'settings', 'config_file', 'users', 'account', 'dashboard', 'demo', 'autopilot', 'models', 'replay', 'labels'), true)) { $p5raw[] = $p5n; } }
+foreach (array('dashboard', 'demo', 'models', 'replay', 'labels', 'autopilot') as $p5n) { if (substr_count($p5views[$p5n], '<h1>') !== 1) { $p5raw[] = $p5n . ' (h1 count)'; } }
 t_ok('shell: one <h1> per page, in the views that are pages' . ($p5raw ? ' (' . implode(', ', $p5raw) . ')' : ''),
 	!$p5raw && strpos($p5views['login'], '<h1 class="gp-login-title">') !== false && strpos($p5views['error_page'], '<h1 class="gp-page-title">') !== false);
 t_ok('shell: 404 and 403 draw the error page (error_page.php)',
@@ -8996,18 +8996,15 @@ t_section('Bot classifier 2026.12.31: scope, reasons, trial run, history');
 		gp_gt_set('192.0.2.3', 1, 'tester', '127.0.0.1');
 		gp_gt_set('192.0.2.4', 0, 'tester', '127.0.0.1');
 		$sh = gp_clf_shadow();
-		t_ok('trial run: a row whose identity is not an address or a device id is dropped; confirmed / rejected / unanswered count only what nothing else had labelled',
-			count($sh['rows']) === 2 && $sh['confirmed'] === 1 && $sh['rejected'] === 1 && $sh['open'] === 1 && $sh['flagged'] === 3);
+		t_ok('trial run: a row whose identity is not an address or a device id is dropped', count($sh['rows']) === 2 && $sh['flagged'] === 3);
 		$html = gp_clf_shadow_html($sh, 'admin');
-		t_ok('trial run: everything from the file is escaped; Bot and Human are the ordinary label forms returning to this list; a known label is named',
-			strpos($html, '<script>x') === false && strpos($html, '<svg') === false && strpos($html, 'r<1>') === false && substr_count($html, 'action="index.php?r=identity"') === 2
-			&& strpos($html, 'value="index.php?r=models#msg-models-shadow"') !== false && strpos($html, 'value="bot"') !== false && strpos($html, 'value="human"') !== false
+		t_ok('trial run: everything from the file is escaped; it asks for no answer (2026.12.36); a known label is named',
+			strpos($html, '<script>x') === false && strpos($html, '<svg') === false && strpos($html, 'r<1>') === false && strpos($html, '<form') === false && strpos($html, 'data-clf-shadow-noask') !== false
 			&& strpos($html, gp_e(sprintf(gp_t('mdl_shadow_known'), gp_t('mdl_known_owner_rule')))) !== false && strpos($html, 'IP list mine') !== false && strpos($html, '2 KB') !== false);
-		t_ok('trial run: without the right to label there are no buttons', strpos(gp_clf_shadow_html($sh, 'viewer'), 'data-label-form') === false);
-		t_ok('trial run: the buttons read "Bot" and "Human", with the full meaning as their accessible name, together in one line with "Remove label"',
-			substr_count($html, 'aria-label="Label as bot" title="Label as bot">Bot</button>') === 2 && substr_count($html, 'aria-label="Label as human" title="Label as human">Human</button>') === 2
-			&& strpos($html, '>Label as bot<') === false && substr_count($html, '<span class="gp-label-btns">') === 2
-			&& strpos(gp_label_actions_html('192.0.2.3', 'index.php?r=models', 'admin', true), '>Human</button> <button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="label" value="clear">Remove label</button> </span></form>') !== false);
+		$btn = gp_label_actions_html('192.0.2.3', 'index.php?r=models', 'admin', true);
+		t_ok('compact label buttons read "Bot" and "Human", with the full meaning as their accessible name, together in one line with "Remove label"',
+			strpos($btn, '>Label as bot<') === false
+			&& strpos($btn, '>Human</button> <button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="label" value="clear">Remove label</button> </span></form>') !== false);
 		$many = $sh;
 		$many['rows'] = array();
 		for ($i = 1; $i <= 30; $i++) { $many['rows'][] = $row('198.51.100.' . $i); }
@@ -9016,10 +9013,7 @@ t_section('Bot classifier 2026.12.31: scope, reasons, trial run, history');
 			substr_count($long, 'data-clf-shadow-row=') === 25 && substr_count($long, ' data-clf-extra>') === 15 && strpos($long, 'data-clf-extra') > strpos($long, '198.51.100.10"')
 			&& strpos($long, '<details class="g-shadow-more" data-clf-shadow-more><summary') !== false && strpos($long, '>Show more (15)</span>') !== false && strpos($long, 'This page lists the first 25 of 30') !== false
 			&& strpos($html, 'data-clf-shadow-more') === false && strpos($html, 'data-clf-extra') === false);
-		$back = 'index.php?r=models&shadow=all#msg-models-shadow';
-		t_ok('trial run: labelling a row behind "Show more" returns to the opened list; the first ten return to the list as it was',
-			substr_count($long, 'value="' . gp_e($back) . '"') === 15 && substr_count($long, 'value="index.php?r=models#msg-models-shadow"') === 10
-			&& gp_quick_back($back) === array('models', array('shadow' => 'all'), 'models-shadow') && strpos(gp_clf_shadow_html($many, 'admin', true), 'data-clf-shadow-more open>') !== false);
+		t_ok('trial run: ?shadow=all opens the rest', strpos(gp_clf_shadow_html($many, 'admin', true), 'data-clf-shadow-more open>') !== false);
 		$split = function ($version) {
 			return gp_clf_eval_html(array('eligible' => false, 'metrics' => array('eval_version' => $version, 'ids_train' => 9, 'ids_val' => 4, 'ids_test' => 3,
 				'test' => array('confusion' => array()), 'behaviour_only' => array('confusion' => array()), 'time_forward' => array('ok' => false, 'reason' => 'no timestamps'))));

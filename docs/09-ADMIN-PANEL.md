@@ -541,6 +541,12 @@ shows the captured error text (secrets redacted, shown escaped), the last runs f
 seen** (audit-logged: it silences the alert for that failure; a newer failure raises it again). `proc_open` is used in exactly
 one place, with an argv array, to run `scripts/cron-check.sh`.
 
+## Autopilot (2026.12.36)
+
+One setting (*Off* / *Preview* / *On*) and one page, `?r=autopilot`. It lists what Autopilot did, why in one sentence, when it ends, and *Undo*; in Preview, what it would have done over the last 7 days, with links
+to the requests. The Monitoring operator sees the page and changes nothing. The logic is in `panel/autopilot.php`, run by the search index job after the groups are counted. Everything else:
+[17-AUTOPILOT.md](17-AUTOPILOT.md).
+
 ## Order confirmation (2026.12.33)
 
 The shop's PHP can mark a payment it has verified with `gv_confirm_customer()` ([16-ORDER-CONFIRMATION.md](16-ORDER-CONFIRMATION.md)). The
@@ -741,6 +747,7 @@ analyzer/*.candidate
 analyzer/*.csv
 analyzer/snapshot.json*
 analyzer/ground-truth.txt
+analyzer/.autopilot-labels.json*
 analyzer/reports/
 analyzer/.jobstatus-*
 analyzer/.jobstate-*
