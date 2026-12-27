@@ -154,7 +154,7 @@ function gp_quick_do(array $post, $user, $ip) {
 	$id = gp_identity_canon($s('identity'));
 	if ($id === '' || strlen($id) > 128 || !preg_match('/^[A-Za-z0-9._:-]+$/', $id)) { return $fail(gp_t('ovr_err_identity')); }
 	$do = $s('do');
-	$again = array('from' => 'quick', 'menu' => '1', 'identity' => $id) + ($s('back') !== '' && strlen($s('back')) <= 300 ? array('back' => $s('back')) : array());
+	$again = array('from' => 'quick', 'menu' => '1', 'identity' => $id) + (strlen($s('back')) <= 300 && gp_quick_back($s('back')) !== null ? array('back' => $s('back')) : array());
 	if (in_array($do, array('perm', 'unlist', 'relist', 'unperm'), true)) { $r = gp_quick_do_list($do, $s, $id, $again, $user, $ip); gp_quick_fresh(); return $r; }
 	if (!gp_redis()) { return $fail(gp_t('ovr_err_redis')); }
 	if ($do === 'undo') {

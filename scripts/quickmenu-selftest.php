@@ -204,6 +204,8 @@ $h = $menu('203.0.113.40', $r);
 t_ok('after an action the menu has the message with Undo (a form that comes back to the menu) and folds the rest', strpos($h, 'data-qm-msg') !== false && strpos($h, 'Blocked for 15 minutes.') !== false && preg_match('~data-undo>.*name="menu" value="1".*name="do" value="undo"~s', $h) === 1 && strpos($h, 'data-qm-now') === false && strpos($h, 'data-qm-more') !== false);
 $v = gp_undo_valid($r['msgs'][0][2]);
 t_ok('the Undo is one the panel accepts', $v !== null && strpos($h, 'name="back" value="' . gp_e($BACK) . '"') !== false);
+$r = gp_quick_do(array('identity' => '203.0.113.41', 'quick' => 'deny:900', 'back' => 'https://evil.example/'), 'owner', $ME);
+t_ok('a way back to another site is not carried into the Undo', $r['msgs'][0][0] === 'ok' && !isset($r['msgs'][0][2]['f']['back']));
 redis_stop();
 $h = $menu('203.0.113.12'); $r = $do(array('identity' => '203.0.113.12', 'quick' => 'deny:900'));
 $r2 = $do(array('identity' => '203.0.113.50', 'do' => 'perm', 'list' => 'by-hand', 'sure' => '1'));
