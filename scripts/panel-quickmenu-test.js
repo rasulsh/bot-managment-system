@@ -45,11 +45,13 @@ const clear = (g) => g.b <= g.rt + 1 || g.t >= g.rb - 1;
 		const links = page.locator('#dash-top table[data-top=ips] a[data-qm]'), n = await links.count();
 		check(N + 'every row has the button', n >= 5, String(n));
 		// Every row, with the row at the top, in the middle and at the bottom of the window.
+		let free = -1;        // the last row whose address has no override yet: the sample's time of day decides which addresses are in the list
 		for (let i = 0; i < n; i++) {
 			for (const block of (i === 0 || i === n - 1) ? ['start', 'center', 'end'] : ['center']) {
 				await links.nth(i).evaluate((e, b) => { e.scrollIntoView({ block: b }); if (b === 'start') { scrollBy(0, -90); } if (b === 'end') { scrollBy(0, 80); } }, block);
 				const y0 = await y();
 				await links.nth(i).click(); await ready(page);
+				if (!(await page.locator('#g-qm [data-qm-is]').count())) { free = i; }
 				const g = await geo(page), at = N + 'row ' + (i + 1) + ' of ' + n + ' (' + block + '): ';
 				check(at + 'the whole menu is on screen, its last choice can be reached', whole(g), JSON.stringify(g));
 				check(at + 'it does not cover its own row', clear(g) && g.rt >= g.bar - 1 - (phone ? 0 : 200), JSON.stringify(g));
@@ -62,8 +64,9 @@ const clear = (g) => g.b <= g.rt + 1 || g.t >= g.rb - 1;
 			}
 		}
 
-		// Keyboard only, on the last row.
-		const last = links.nth(n - 1), id = await last.getAttribute('data-qm');
+		// Keyboard only, on the last row that has no override (one that has one offers to remove it first, and folds the choices).
+		check(N + 'a row without an override is there', free >= 0);
+		const last = links.nth(free), id = await last.getAttribute('data-qm');
 		await last.evaluate((e) => { e.scrollIntoView({ block: 'center' }); e.focus({ preventScroll: true }); });
 		const y1 = await y();
 		await page.keyboard.press('Enter'); await ready(page);
