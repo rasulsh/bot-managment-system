@@ -18,6 +18,7 @@ __pycache__/
 # Phase 3 artefacts: derived from real traffic, never committed.
 analyzer/clf.joblib
 analyzer/ground-truth.txt
+analyzer/.autopilot-labels.json*
 analyzer/reports/
 # Generated HTML reports (analyzer/report.py --html) are never committed; a repo-wide *.html rule used to hide any legitimate HTML file too.
 analyzer/*.html

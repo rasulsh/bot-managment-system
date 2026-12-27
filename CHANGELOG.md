@@ -4,6 +4,32 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.36
+
+**Autopilot: Bot Guard decides, acts, checks itself and undoes its own mistakes.** One setting (Off / Preview / On), one page. **After the update it is
+in Preview and acts on nothing**; the page shows what it would have done over the last 7 days. The guard does not change. All of it:
+[docs/17-AUTOPILOT.md](docs/17-AUTOPILOT.md).
+
+- **Three decisions.** An address that keeps opening pages and where nobody passes the check: a CAPTCHA for 24 hours,
+  and a block only on a network known to be a data centre where nobody passed all week. A suspicious group that gets pages: a CAPTCHA rule for that exact User-Agent and network or country, for 7 days. A device that reads
+  far more different products than your own customers do: a CAPTCHA; one solve and it is left alone for 7 days. The first two are renewed while it goes on.
+- **More networks are known.** Twelve large Iranian internet providers (Shatel, Respina, Pishgaman, Asiatech, Mobinnet and others) are in `geo/asn-kinds.txt`. An existing file gets them once, at its end;
+  your lines do not change.
+- **It does not touch** verified crawlers, the bypass and allow lists, staff, confirmed customers, or any rule, list or override of yours. At most 50 new actions a day.
+- **It undoes an action by itself** when it met a confirmed customer or when a real share of its visitors solve the CAPTCHA, does not repeat it for 30
+  days, and raises an alert only then. **Turn off and remove everything** is one button.
+- **Fewer alerts and questions.** With Autopilot on, what it handles raises no alert. The trial run on *Models* no longer asks you to judge its findings: Autopilot's results, those that held and those
+  that were undone, are labels for the classifier. Your own labels still win.
+- **Fixed: the bot classifier threw away nearly all its labelled bots.** All bots on one IP list, one manual label or one broad rule counted as one campaign, and a campaign may hold at
+  most a quarter of its class: 2,409 labelled bots became 18. A campaign is now the same User-Agent on one network, or a rule that names one exact User-Agent. A campaign is still
+  never split between training and test, and no gate is lower.
+- **Fixed: the trial run listed a verified Googlebot.** Verified crawlers are left out of training, trial runs, the check before a promotion and *Simulation*. The old list stays until the next nightly run.
+- **New "Block / allow" menu** on *Overview > Top lists* and in *Live traffic*. One choice per row, each explained: block for 15 minutes, 24 hours, 7 days or **permanently**, check with a
+  JS challenge or a CAPTCHA, allow, or a duration of your own. The top shows the network, the country and the last 24 hours. The answer comes in the same place, with Undo, and the page
+  does not move. A popover next to the row on a wide screen, a sheet on a phone; it is never cut off and never covers its own row.
+- **Permanently** puts an IP address on a blocklist you pick (the last choice is remembered), or on a new one, with the safety caps and the audit log of *IP lists*. The menu warns first when the IP address is
+  on a mobile or shared network, or when visitors on it passed the check or paid. One that is already blocked, on a list or under an override says so and offers to remove that instead.
+
 ## 2026.12.35
 
 **Fewer alerts that need nothing from you, and no "Ready to activate" for a rule that matched a customer.** Only the panel and the docs change:

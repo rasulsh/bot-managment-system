@@ -212,6 +212,7 @@ def build_device_view(sessions, cfg):
             'labels': [],
             'sessions': [],
             'holdout': False,
+            'crawler': False,
         })
         entry['features'].append(feats)
         entry['labels'].append(labels)
@@ -224,6 +225,8 @@ def build_device_view(sessions, cfg):
         if any(int(r.get('hold') or 0) == 1 and int(r.get('sh') or 0) == 1
                for r in (session.get('rows') or [])):
             entry['holdout'] = True
+        if any(labels_mod.is_verified_crawler(r) for r in (session.get('rows') or [])):
+            entry['crawler'] = True
     return devices
 
 
@@ -233,9 +236,9 @@ _median = labels_mod.median
 def _labelled(devices, ground_truth, routes=None, facts=None):
     """Yield (entry, label, source) for every labelled identity. `routes`: the purchase routes, for rows that still carry their
     query (the spool's rows carry the `buy` mark instead, labels.mark_purchase). `facts` (ownerlabels.Facts) adds the source
-    'owner_rule' and keeps blocked and suspicious identities out of 'human'; entry['owner'] receives what it says."""
+    'owner_rule' and keeps blocked and suspicious identities out of 'human'; entry['owner'] receives what it says. A verified crawler has no label."""
     for entry in devices.values():
-        if entry.get('holdout'):
+        if entry.get('holdout') or entry.get('crawler'):
             continue
         rows = []
         for session in entry['sessions']:
@@ -301,6 +304,8 @@ class PromotionReplay(object):
         for entry, label, _src in _labelled(devices, ground_truth, facts=self.facts):
             labels[entry['sessions'][0]['key']] = label
         for key, entry in devices.items():
+            if entry.get('crawler'):
+                continue
             level = entry.get('clf_cand')
             flagged = level is not None and level >= self.cut
             if level is not None:
@@ -359,12 +364,12 @@ def new_progress(needed, routes=None):
     (2026.12.12) the 'purchased' identities and their sessions per purchase route, in the configured order, a route nobody reached
     included (purchase_routes_ids / purchase_routes_sessions)."""
     routes = list(labels_mod.DEFAULT_PURCHASE_ROUTES if routes is None else routes)
-    bot_sources = (labels_mod.SOURCE_HONEYPOT, labels_mod.SOURCE_REFUTED, labels_mod.SOURCE_OWNER, labels_mod.SOURCE_GROUND_TRUTH)
+    bot_sources = (labels_mod.SOURCE_HONEYPOT, labels_mod.SOURCE_REFUTED, labels_mod.SOURCE_AUTOPILOT, labels_mod.SOURCE_OWNER, labels_mod.SOURCE_GROUND_TRUTH)
     return {'positives': 0, 'humans': 0, 'needed': int(needed), 'positive_identities': 0, 'human_identities': 0,
             'sources': dict((s, 0) for s in bot_sources),
             'sources_ids': dict((s, 0) for s in bot_sources),
-            'human_sources': {labels_mod.SOURCE_HUMAN: 0, labels_mod.SOURCE_PURCHASED: 0, labels_mod.SOURCE_GROUND_TRUTH: 0},
-            'human_sources_ids': {labels_mod.SOURCE_HUMAN: 0, labels_mod.SOURCE_PURCHASED: 0, labels_mod.SOURCE_GROUND_TRUTH: 0},
+            'human_sources': {labels_mod.SOURCE_AUTOPILOT: 0, labels_mod.SOURCE_HUMAN: 0, labels_mod.SOURCE_PURCHASED: 0, labels_mod.SOURCE_GROUND_TRUTH: 0},
+            'human_sources_ids': {labels_mod.SOURCE_AUTOPILOT: 0, labels_mod.SOURCE_HUMAN: 0, labels_mod.SOURCE_PURCHASED: 0, labels_mod.SOURCE_GROUND_TRUTH: 0},
             'purchase_routes_ids': dict((r, 0) for r in routes), 'purchase_routes_sessions': dict((r, 0) for r in routes)}
 
 
@@ -405,9 +410,9 @@ def label_note(progress, scope=None):
     """One line for the job status and the Models page: where the classifier's labels stand. `scope` (first_pass): how many of
     the labelled sessions are long enough to train on."""
     src = progress['sources']
-    return ('classifier waiting for labels: %d / %d positives (honeypot hits %d, refuted crawler claims %d, your blocks %d, operator ground truth %d), '
+    return ('classifier waiting for labels: %d / %d positives (honeypot hits %d, refuted crawler claims %d, Autopilot results %d, your blocks %d, operator ground truth %d), '
             '%d human-labelled sessions'
-            % (progress['positives'], progress['needed'], src.get('honeypot', 0), src.get('refuted_claim', 0), src.get('owner_rule', 0),
+            % (progress['positives'], progress['needed'], src.get('honeypot', 0), src.get('refuted_claim', 0), src.get('autopilot', 0), src.get('owner_rule', 0),
                src.get('ground_truth', 0), progress['humans'])
             + ('' if not scope else '; %d positives are in sessions of at least %d requests, which is what it trains on'
                % (scope['bot_sessions_in'], scope['min_requests'])))
@@ -583,6 +588,8 @@ def first_pass(spool, cfg, ground_truth, ml_sample, clf_sample, on_rep, facts=No
             on_rep(entry, reputation_mod.device_reputation(entry['features'], labels, cfg['rep_clamp']))
         if ml_sample is not None:
             for key, entry in devices.items():
+                if entry.get('crawler'):
+                    continue
                 for i, (feats, labels) in enumerate(zip(entry['features'], entry['labels'])):
                     if model_mod.is_clean_session(labels, feats):
                         ml_sample.add((key, i), features_mod.feature_vector(feats))
@@ -600,7 +607,7 @@ def first_pass(spool, cfg, ground_truth, ml_sample, clf_sample, on_rep, facts=No
             scope[side + '_identities_in'] += 1
             if clf_sample is not None:
                 rows = [r for sess in entry['sessions'] for r in (sess.get('rows') or [])]
-                links = clf_mod.identity_links(rows, label, (entry.get('owner') or {}).get('matches') or ())
+                links = clf_mod.identity_links(rows, label, (entry.get('owner') or {}).get('campaign') or ())
                 for i, sess in enumerate(sessions_in):
                     ts = float((sess.get('rows') or [{}])[0].get('ts') or 0)
                     vector = features_mod.model_inputs(sess, features_mod.CLF_FEATURES, cfg.get('path_listing'), cfg.get('path_detail'))
@@ -643,7 +650,7 @@ def run_window(args, cfg, spool, row_count, phases, facts=None):
         print('The live anomaly model cannot be used (%s): training a new one now.' % model_mod.inspect(cfg['model_path'])['error'])
     if clf_unusable and not args.candidate:
         print('The live classifier cannot be used (%s): a candidate is trained when there are enough labels; promote it by hand.' % clf_mod.inspect(cfg['clf_path'])['error'])
-    ground_truth = labels_mod.load_ground_truth(
+    ground_truth = labels_mod.load_truth(
         args.ground_truth or cfg.get('ground_truth_path'))
 
     # --- pass 1: per bucket: sessions, features, labels -> reputation, label progress, training samples ------------

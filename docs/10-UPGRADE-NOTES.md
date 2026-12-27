@@ -2,6 +2,15 @@
 
 What changed in each release and what to do about it. Newest first.
 
+## Autopilot (2026.12.36)
+
+* **The guard does not change**, and after the update nothing acts by itself: Autopilot starts in **Preview**. Look at *Autopilot* in the menu after some minutes, and choose *On* when you agree with
+  what it shows ([docs/17](17-AUTOPILOT.md)).
+* **The job reads up to 7 days of logs once.** When the search index holds fewer days, Autopilot asks for the days up to a week, and the index file grows by them (see [the index](09-ADMIN-PANEL.md#request-log-search-index-20261218)).
+* **The bot classifier** is trained on many more bots from the next nightly run on. Its gates are the same. The trial run may list a verified crawler until then.
+* **Upgrade:** Update page, upload the ZIP, *Upload and check*, *Apply update*. No shell step, no new cron job.
+* **Rollback to 2026.12.35:** press *Turn off and remove everything* on the Autopilot page **first**. The older version does not know Autopilot, so what it made would stay until it expires: overrides within 24 hours (devices: 7 days), rules within 7 days.
+
 ## Fewer alerts, confirmed customers and "Ready to activate" (2026.12.35)
 
 * **The guard does not change:** every decision, status and log line is that of 2026.12.34.

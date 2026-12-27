@@ -213,7 +213,7 @@ def replay_rows(rows, base_cfg, cand_cfg, identity_labels=None, share_key=''):
 
     for row in rows:
         act = baseline_action(row)
-        if act in NON_DECISION_ACTS:
+        if act in NON_DECISION_ACTS or labels_mod.is_verified_crawler(row):       # 2026.12.36: no simulation is about a verified crawler
             result['skipped_non_decision'] += 1
             continue
         if act not in ACTIONS:
@@ -281,9 +281,11 @@ def _is_more_restrictive(before, after):
 
 def identity_label_map(sessions, ground_truth=None):
     """Label every session key as bot (1), human (0) or unknown (absent)."""
-    ground_truth = ground_truth or {}
+    ground_truth = {} if ground_truth is None else ground_truth
     per_key = {}
     for session in sessions:
+        if any(labels_mod.is_verified_crawler(r) for r in session.get('rows') or []):
+            continue
         key = session['key']
         per_key.setdefault(key, []).append(session)
 
@@ -494,7 +496,7 @@ def main(argv=None):
     rows = list(logs_mod.read_lines(cfg['log_dir'], cfg['window_days'], fields=logs_mod.REPLAY_FIELDS))
     sessions = logs_mod.sessionize(rows, cfg['session_gap_s'])
 
-    ground_truth = labels_mod.load_ground_truth(
+    ground_truth = labels_mod.load_truth(
         args.ground_truth or cfg.get('ground_truth_path'))
     identity_labels = identity_label_map(sessions, ground_truth)
 

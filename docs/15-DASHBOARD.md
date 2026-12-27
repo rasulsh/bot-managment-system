@@ -57,8 +57,11 @@ the same row it still counts.
 **Network names and kinds:** the name is the short name of `geo/asn-kinds.txt`, else the organisation from the GeoIP ASN database
 (`geo/asn-names.json`, written by the GeoIP compile), else `AS12345`. `geo/asn-kinds.txt` is a text file you edit, one network per line,
 `AS number,kind,short name`, kinds `mobile`, `home`, `datacentre`; `#` starts a comment. The panel writes it with the seed list the first
-time it is missing (MCI, Irancell, Rightel mobile; Iran Telecom home; Hetzner, OVH, DigitalOcean, Amazon, Microsoft, Google Cloud,
-ArvanCloud data centre). `geo/` is kept by the updater, so your edits survive updates.
+time it is missing (MCI, Irancell, Rightel, Shatel Mobile mobile; Iran Telecom, Shatel, Respina, Negintel, Zi-Tel, Fanap Telecom, Pishgaman, Pars
+Online, Asiatech, Mobinnet, Sabanet home; Hetzner, OVH, DigitalOcean, Amazon, Microsoft, Google Cloud,
+ArvanCloud data centre). `geo/` is kept by the updater, so your edits survive updates. A file from
+before 2026.12.36 gets the providers added in that version once, at its end; none of its lines is changed. The kinds also decide what
+[Autopilot](17-AUTOPILOT.md) does with a stubborn address: it blocks only in a data centre.
 
 ## 15.1 Grid and breakpoints
 

@@ -204,6 +204,12 @@ $gp_view_html = ob_get_clean();
 		<button type="button" class="g-btn g-p" data-yes></button>
 	</div>
 </dialog>
+<?php if (gp_acl_allows($role ?? '', 'overrides', 'POST')): ?>
+<dialog class="g-qmd" id="g-qm" aria-labelledby="g-qm-t" data-err="<?= gp_e(gp_t('qm_err')) ?>" data-page="<?= gp_e(gp_t('qm_err_page')) ?>">
+	<button type="button" class="g-qm-x" data-qm-close aria-label="<?= gp_e(gp_t('close')) ?>"><?= gp_icon('x') ?></button>
+	<div class="g-qm-b" data-qm-body></div>
+</dialog>
+<?php endif; ?>
 <?php endif; ?>
 
 <script>
@@ -473,6 +479,133 @@ $gp_view_html = ob_get_clean();
 			if (f.requestSubmit) { f.requestSubmit(b || undefined); } else { HTMLFormElement.prototype.submit.call(f); }
 			f.gpSure = false;
 		});
+	})();
+	// The "Block / allow" menu (2026.12.36, panel/quickmenu.php). The button is a link to the menu as a page; here the same menu opens over the
+	// page: next to its row on a wide screen, from the bottom on a phone. It is a modal <dialog>, so nothing can cut it off, Tab stays in
+	// it, Esc closes it and the focus goes back to the button. It never covers the row it belongs to. An action is sent from here and its
+	// answer (the message with Undo) replaces the menu, so the page neither reloads nor moves.
+	(function () {
+		var dlg = document.getElementById('g-qm');
+		if (!dlg || typeof dlg.showModal !== 'function' || !window.fetch) { return; }
+		var body = dlg.querySelector('[data-qm-body]'), opener = null, side = '', moved = null, turn = 0;
+		var sheet = window.matchMedia('(max-width: 767px)');
+		var GAP = 6, EDGE = 8;
+		var anchor = function () { return (opener.closest && opener.closest('tr')) || opener; };
+		var limit = function (px) { dlg.style.setProperty('--qm-max', Math.max(180, Math.floor(px)) + 'px'); };
+		var place = function () {
+			if (!dlg.open || !opener) { return; }
+			var a = anchor().getBoundingClientRect(), H = window.innerHeight, W = document.documentElement.clientWidth, top = document.querySelector('.g-top');
+			dlg.classList.toggle('g-qmd-sheet', sheet.matches);
+			dlg.style.top = dlg.style.left = '';
+			if (sheet.matches) {
+				// The row stays in view above the sheet. Near the end of the page there is nothing left to scroll: room is added, and all of
+				// it is put back when the menu closes.
+				var bar = top ? top.getBoundingClientRect().bottom : 0, tall = Math.min(a.height, H * 0.35);
+				limit(H - bar - tall - 2 * EDGE);
+				var end = H - dlg.offsetHeight - EDGE;
+				if (a.top + tall > end || a.top < bar) {
+					if (!moved) { moved = [window.pageYOffset, document.body.style.paddingBottom]; }
+					var by = a.top < bar ? a.top - bar - EDGE : a.top + tall - end;
+					var room = document.documentElement.scrollHeight - H - window.pageYOffset;
+					if (by > room) { document.body.style.paddingBottom = (parseFloat(window.getComputedStyle(document.body).paddingBottom) + by - room) + 'px'; }
+					window.scrollBy({ top: by, left: 0, behavior: 'instant' });
+				}
+				return;
+			}
+			var at = opener.getBoundingClientRect();
+			var up = Math.min(Math.max(a.top, 0), H) - GAP - EDGE, down = H - Math.min(Math.max(a.bottom, 0), H) - GAP - EDGE;
+			limit(H);
+			var h = dlg.offsetHeight;
+			if (!side || h > (side === 'up' ? up : down)) { side = h <= down ? 'down' : (h <= up ? 'up' : (down >= up ? 'down' : 'up')); }
+			limit(side === 'up' ? up : down);
+			h = dlg.offsetHeight;
+			dlg.style.left = Math.max(EDGE, Math.min(at.right - dlg.offsetWidth, W - dlg.offsetWidth - EDGE)) + 'px';
+			dlg.style.top = (side === 'up' ? a.top - GAP - h : Math.max(EDGE, a.bottom + GAP)) + 'px';
+		};
+		var picker = function () {                 // the name of a new list is asked for only when "a new list" is picked
+			var pick = body.querySelector('[data-qm-pick]'), name = body.querySelector('[data-qm-new]');
+			if (!pick || !name) { return; }
+			var show = function () { name.hidden = pick.value !== '+'; place(); };
+			pick.addEventListener('change', function () { show(); if (!name.hidden) { name.querySelector('input').focus(); } });
+			show();
+		};
+		var fill = function (html, focus) {
+			body.innerHTML = html;
+			picker();
+			place();
+			var t = body.querySelector(focus) || body.querySelector('#g-qm-t');
+			if (t) { t.focus({ preventScroll: true }); }
+		};
+		// Text of our own in place of an answer that did not come: with a link to the same menu as a page.
+		var failed = function () {
+			body.textContent = '';
+			var p = document.createElement('p'), a = document.createElement('a');
+			p.className = 'g-qm-w'; p.setAttribute('role', 'alert'); p.id = 'g-qm-t'; p.tabIndex = -1; p.textContent = dlg.getAttribute('data-err') + ' ';
+			a.href = opener.href; a.className = 'g-lnk'; a.textContent = dlg.getAttribute('data-page');
+			p.appendChild(a); body.appendChild(p); place(); p.focus({ preventScroll: true });
+		};
+		var load = function (url, opt, focus) {
+			var mine = ++turn, page = opener.href;
+			opt.credentials = 'same-origin';
+			dlg.setAttribute('aria-busy', 'true');
+			fetch(url, opt).then(function (r) { return r.text(); }).then(function (html) {
+				if (mine !== turn || !dlg.open) { return; }
+				if (html.indexOf('<div class="g-qm" data-qm-root=') !== 0) { window.location.href = page; return; }      // signed out, or another page: go there
+				fill(html, focus);
+			}).catch(function () { if (mine === turn && dlg.open) { failed(); } }).then(function () { if (mine === turn) { dlg.removeAttribute('aria-busy'); } });
+		};
+		document.addEventListener('click', function (e) {
+			var b = e.target.closest ? e.target.closest('a[data-qm]') : null;
+			if (!b || e.ctrlKey || e.metaKey || e.shiftKey || e.button) { return; }
+			e.preventDefault();
+			opener = b; side = ''; moved = null;
+			dlg.removeAttribute('inert');              // the Live drawer makes the rest of the page inert while it covers it
+			body.innerHTML = '<div class="g-qm-wait"><h2 id="g-qm-t" class="gp-mono gp-ltr" tabindex="-1"></h2><span></span><span></span><span></span></div>';
+			document.getElementById('g-qm-t').textContent = b.getAttribute('data-qm');
+			anchor().classList.add('g-qm-row');
+			dlg.showModal();
+			place();
+			document.getElementById('g-qm-t').focus({ preventScroll: true });
+			load(b.href + '&part=1', {}, '#g-qm-t');
+		});
+		document.addEventListener('keydown', function (e) {       // the button is a link: Space opens it too
+			if (e.key === ' ' && e.target.matches && e.target.matches('a[data-qm]')) { e.preventDefault(); e.target.click(); }
+		});
+		dlg.addEventListener('submit', function (e) {
+			var f = e.target, b = e.submitter;
+			e.preventDefault();
+			if (dlg.getAttribute('aria-busy') === 'true') { return; }
+			var data = new URLSearchParams();
+			new FormData(f).forEach(function (v, k) { data.append(k, v); });
+			if (b && b.name) { data.append(b.name, b.value); }
+			data.append('part', '1');
+			load(f.getAttribute('action'), { method: 'POST', body: data }, '[data-qm-msg]');
+		});
+		dlg.addEventListener('keydown', function (e) {
+			if (['ArrowDown', 'ArrowUp', 'Home', 'End'].indexOf(e.key) < 0 || /^(INPUT|SELECT)$/.test(e.target.tagName)) { return; }
+			var all = Array.prototype.filter.call(body.querySelectorAll('.g-qm-o, .g-qm-is .g-btn, .g-qm-more > summary, .gp-undo .g-btn, .g-qm-go'), function (x) { return x.getClientRects().length && !x.disabled; });
+			if (!all.length) { return; }
+			var i = all.indexOf(document.activeElement);
+			i = e.key === 'Home' ? 0 : (e.key === 'End' ? all.length - 1 : (e.key === 'ArrowDown' ? Math.min(all.length - 1, i + 1) : Math.max(0, i - 1)));
+			e.preventDefault();
+			all[i].focus();
+		});
+		body.addEventListener('toggle', function (e) {
+			place();
+			if (e.target.open && e.target.scrollIntoView) { e.target.scrollIntoView({ block: 'nearest' }); }
+		}, true);
+		dlg.querySelector('[data-qm-close]').addEventListener('click', function () { dlg.close(); });
+		dlg.addEventListener('click', function (e) { if (e.target === dlg) { dlg.close(); } });
+		dlg.addEventListener('close', function () {
+			turn++;
+			dlg.removeAttribute('aria-busy');
+			body.textContent = '';
+			if (moved) { document.body.style.paddingBottom = moved[1]; window.scrollTo({ top: moved[0], left: window.pageXOffset, behavior: 'instant' }); moved = null; }
+			if (opener) { anchor().classList.remove('g-qm-row'); }
+			if (opener && document.contains(opener)) { opener.focus({ preventScroll: true }); }
+		});
+		window.addEventListener('resize', place);
+		window.addEventListener('scroll', function () { if (!sheet.matches) { place(); } }, { passive: true });
 	})();
 	// One form behaviour everywhere (2026.11.51, Round 8 P2). Every POST form in the page body:
 	//  - locks while it is being sent (ui-audit F-13): the pressed button is disabled and a second press is ignored. A form a confirm

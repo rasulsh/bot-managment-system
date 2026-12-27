@@ -345,7 +345,7 @@ and a button back to the Overview; a page the role may not open still answers 40
   Rows kept on screen: 200 / 500 / 1000. **Display:** rows coloured by outcome (allowed, challenged, CAPTCHA, blocked, rate limited,
   monitor-only; the word is always printed), the reason badges of PR F, statistic tiles (requests, per second, count per outcome, distinct
   addresses and devices), an inline-SVG stacked chart of the selected period, **Top right now** (press an entry to add a filter), a details drawer (all fields, the
-  rule or list that matched, the identity history, the quick actions of *Temporary blocks & allows* for the address and the device) and **Export CSV**
+  rule or list that matched, the identity history, the **Block / allow** menu for the address and the device) and **Export CSV**
   of the rows on screen. Everything a client wrote (User-Agent, path, query) is put on the page with `textContent`, never as markup.
 - **Log explorer** — the replacement for `grep` and `jq`. Filters on date, `act`,
   `sh`, `hold`, `ovr`, `tok`, device, IP, path substring, reason, response status
@@ -364,10 +364,18 @@ and a button back to the Overview; a page the role may not open still answers 40
   every entry shows the time left and the absolute expiry (UTC) and can be **extended, shortened** (*Set time left*) or removed. For an
   address in `100.64.0.0/10` or in a known mobile network (ASN from the compiled GeoIP ASN database when there is one: MCI, Irancell,
   Rightel and a few large carriers; a hint, not a complete list) the page and the result message warn that many users share the address.
-  **Quick actions** (*Block 15 min*, *JS challenge 1 h*, *CAPTCHA 1 h*, *Allow 1 h*, *Custom...*) are in the details of every log row and
-  on the Identity page, for the address and for the device (admin only; the POST is the admin-only Overrides route, CSRF-checked and
-  audited with `via: quick`); they return to the page they were pressed on. Since 2026.12.13 the decision buttons (the form and the
-  quick actions) take the colours of the Overview legend: *Block* red, *Allow* green, *JS challenge*, *CAPTCHA* and *Custom...*
+  **The Block / allow menu** (since 2026.12.36; administrators only; on *Overview > Top lists* and in the details of a *Live traffic* row, for an IP address
+  or a device): its title is the IP address or device, under it network, country and the result of the last 24 hours. *Block* 15 minutes, 24 hours, 7 days or
+  *Permanently*; *Check* with a JS challenge or a CAPTCHA for 1 hour; *Allow* 1 hour; *Custom duration* up to 30 days. A popover next to the row on a
+  wide screen, a sheet at the bottom of a phone; without JavaScript the same menu is a page (`?r=overrides&act=`). The answer comes in the same place, with
+  Undo; every change is CSRF-checked and in the audit log (temporary ones with `via: quick`).
+  *Permanently* puts the IP address on a blocklist of yours (never on a feed's list), or on a new one that is active at once; the last choice is kept per user in
+  `data/panel/quick-list.json`. It uses the code of the *IP lists* page: same safety caps, history and audit events. A list that is off or in monitor mode does
+  not block, and the menu says so. Undo removes the entry, and the list too if the menu made it and it is empty. Before a permanent block the menu warns, and
+  asks once more, when the IP address is on a mobile or shared network, when a visitor on it passed the check in the last 7 days or a customer on it paid in
+  the last 30, and when the search index cannot answer that. What is in force already (an override, a list entry, a range or a feed that holds the IP address) is
+  shown first, with a button that removes it where that is possible; the other choices are then folded.
+  Since 2026.12.13 the form's buttons take the colours of the Overview legend: *Block* red, *Allow* green, *JS challenge* and *CAPTCHA*
   neutral; *Remove* stays red. A decision's row is one line of controls (*Look up a visitor*, the duration and the minutes, *Set time
   left* with its help, *Remove*) that wraps whole controls on a narrow screen, and the list's *Type* filter is one select (*Any*,
   *Allow*, *Block*, *JS challenge*, *CAPTCHA*). Audit events: `override_allow`, `override_deny`,
@@ -540,6 +548,12 @@ jobs started from the panel (they now record exit code, duration, warnings and t
 shows the captured error text (secrets redacted, shown escaped), the last runs from `logs/jobs.log`, and **Mark this error as
 seen** (audit-logged: it silences the alert for that failure; a newer failure raises it again). `proc_open` is used in exactly
 one place, with an argv array, to run `scripts/cron-check.sh`.
+
+## Autopilot (2026.12.36)
+
+One setting (*Off* / *Preview* / *On*) and one page, `?r=autopilot`. It lists what Autopilot did, why in one sentence, when it ends, and *Undo*; in Preview, what it would have done over the last 7 days, with links
+to the requests. The Monitoring operator sees the page and changes nothing. The logic is in `panel/autopilot.php`, run by the search index job after the groups are counted. Everything else:
+[17-AUTOPILOT.md](17-AUTOPILOT.md).
 
 ## Order confirmation (2026.12.33)
 
@@ -741,6 +755,7 @@ analyzer/*.candidate
 analyzer/*.csv
 analyzer/snapshot.json*
 analyzer/ground-truth.txt
+analyzer/.autopilot-labels.json*
 analyzer/reports/
 analyzer/.jobstatus-*
 analyzer/.jobstate-*

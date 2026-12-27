@@ -97,6 +97,22 @@ def load_rule_ua_tokens(path=None):
     return out
 
 
+def one_ua_rules(path=None):
+    """The ids of the access rules that name one exact User-Agent: what they match is one campaign (classifier.identity_links).
+    Never raises."""
+    try:
+        with open(path or rules_path(), 'rb') as handle:
+            data = json.loads(handle.read().decode('utf-8', 'replace'))
+    except (OSError, ValueError):
+        return set()
+    out = set()
+    for rule in (data.get('rules') or []) if isinstance(data, dict) else []:
+        ua = rule.get('ua') if isinstance(rule, dict) else None
+        if isinstance(ua, dict) and ua.get('op') == 'include' and ua.get('type') == 'exact' and len(ua.get('values') or []) == 1:
+            out.add(str(rule.get('id')))
+    return out
+
+
 def configure(acts=None):
     """Use these rule actions from now on (None: read rules.json). Returns them."""
     global _ACTS

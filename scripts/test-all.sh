@@ -318,6 +318,18 @@ for i in "${!PHP_VERS[@]}"; do
 	else
 		required_missing "insights self-test (PHP $v)" yes "redis-server not installed"
 	fi
+	# 2026.12.36: Autopilot on a production-like week of logs, with a table of the bots it caught and the people it touched.
+	if have redis-server; then
+		run_suite "autopilot self-test (PHP $v)" yes php_selftest "$b" scripts/autopilot-selftest.php
+	else
+		required_missing "autopilot self-test (PHP $v)" yes "redis-server not installed"
+	fi
+	# 2026.12.36: the Block / allow menu: what is in force, warnings, the permanent block and every Undo.
+	if have redis-server; then
+		run_suite "block / allow menu self-test (PHP $v)" yes php_selftest "$b" scripts/quickmenu-selftest.php
+	else
+		required_missing "block / allow menu self-test (PHP $v)" yes "redis-server not installed"
+	fi
 	if have redis-server; then
 		run_suite "redis self-test (PHP $v)" yes php_selftest "$b" scripts/redis-selftest.php
 	else
@@ -515,6 +527,13 @@ elif ! selected "$name" no; then :
 elif ! have redis-server; then required_missing "$name" no "redis-server not installed"
 elif ! browser_ok chromium; then required_missing "$name" no "Playwright Chromium is not installed or does not start"
 else run_suite "$name" no bash scripts/panel-tables-test.sh
+fi
+name="Block / allow menu in Chromium (1440 / 360 px, no script)"
+if [ -n "$PW_NOTE" ]; then required_missing "$name" no "$PW_NOTE"
+elif ! selected "$name" no; then :
+elif ! have redis-server; then required_missing "$name" no "redis-server not installed"
+elif ! browser_ok chromium; then required_missing "$name" no "Playwright Chromium is not installed or does not start"
+else run_suite "$name" no bash scripts/panel-quickmenu-test.sh
 fi
 name="Request log search in Chromium (index, AJAX, fallback)"
 if [ -n "$PW_NOTE" ]; then required_missing "$name" no "$PW_NOTE"

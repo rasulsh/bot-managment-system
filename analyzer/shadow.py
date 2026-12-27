@@ -2,7 +2,7 @@
 
 After each nightly run the CANDIDATE (not yet eligible, or not yet promoted) scores every identity of the window, and the ones
 at or above its threshold are stored in analyzer/.clf-shadow.json for the Models page: score, main reasons, requests and what the
-current protection did with them. The operator answers with the ordinary Bot / Human labels (analyzer/ground-truth.txt). Nothing
+current protection did with them. It asks the operator for nothing (2026.12.36); a label on a visitor's page still counts. Nothing
 else happens: no verdict is written to Redis, nothing reaches the guard, no visitor is affected.
 
 analyzer/.clf-history.json keeps the main numbers of the last trainings, so that the page can say how they moved.
@@ -95,7 +95,7 @@ class Shadow(object):
     """Accumulated bucket by bucket in the nightly job's second pass. `labelled` is run_nightly._labelled."""
 
     def __init__(self, cfg, bundle, ground_truth, labelled, facts=None):
-        self.cfg, self.bundle, self.ground_truth, self.labelled, self.facts = cfg, bundle, ground_truth or {}, labelled, facts
+        self.cfg, self.bundle, self.ground_truth, self.labelled, self.facts = cfg, bundle, {} if ground_truth is None else ground_truth, labelled, facts
         self.threshold = clf_mod.operating_threshold(bundle)
         self.min_requests = int(bundle.get('min_requests') or cfg.get('clf_min_requests') or 1)
         self.heap, self.seq = [], 0
@@ -108,6 +108,8 @@ class Shadow(object):
             known[entry['sessions'][0]['key']] = (label, source)
         vectors, owners = [], []
         for key, entry in devices.items():
+            if entry.get('crawler'):
+                continue                  # a verified crawler is no finding
             if entry.get('holdout'):
                 continue                  # holdout data is aggregate-only, never per identity
             for feats, session in zip(entry['features'], entry['sessions']):

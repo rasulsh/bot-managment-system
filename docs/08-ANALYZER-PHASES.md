@@ -249,7 +249,7 @@ override that never expires is a config change in disguise.
 The supervised classifier trains only when the nightly run has at least `clf_min_positive` (default **50**) bot-labelled *sessions* and at least one human-labelled one. Until then
 nightly says `Classifier: skipped: 0 bot-labelled sessions ...`: that is **normal on a new install**, it is shown as an informational note (not "did nothing useful") as long as the
 rest of nightly did its work, and the Models page and the dashboard details show the progress: `labels: 0 / 50 positives — sources: honeypot hits, refuted crawler claims, your blocks, operator ground truth`.
-A positive never comes from what the guard merely did to a visitor (see `analyzer/labels.py` for why *challenge unsolved* is never a label). There are four sources:
+A positive never comes from what the guard merely did to a visitor (see `analyzer/labels.py` for why *challenge unsolved* is never a label). There are five sources:
 
 1. **Honeypot hits.** A link no human can see. Put an invisible link to the guard's honeypot path in your pages, for example
    `<a href="/old-archive" rel="nofollow" tabindex="-1" aria-hidden="true" style="position: absolute;left: 0;top: 0;width: 1px;height: 1px;overflow: hidden;clip-path: inset(50%); white-space: nowrap;">archive</a>` (the path is `honeypot_path`, default `/old-archive`; it must
@@ -270,6 +270,10 @@ A positive never comes from what the guard merely did to a visitor (see `analyze
    your block rules: a rule that blocks a whole country teaches the classifier that its visitors are bots.
 4. **Operator ground truth.** A text file, `analyzer/ground-truth.txt` (the config key `ground_truth_path`, or `--ground-truth FILE` on `run_nightly.py`), one `identity,label` per line, `1` = bot and `0` = human, `#` comments
    allowed. The identity is a device id or an address. The usual way: run a scraper you control against a staging copy, then list its device ids / addresses as `1`. Ground truth wins over every inferred label.
+5. **Autopilot** (2026.12.36, [17-AUTOPILOT.md](17-AUTOPILOT.md#alerts-and-labels)). The visitors of an action that stood for a day without one of them solving the CAPTCHA are bots; those who solved it in an action that was undone are human. Kept in
+   `analyzer/.autopilot-labels.json`. Your own label, a honeypot hit and a refuted crawler claim win over it, and a confirmed customer is never labelled a bot by it. A rule Autopilot made (`ap-...`) is not one of *your blocks*.
+
+A **verified crawler** has no label at all, and is left out of training, the trial run, the check before a promotion and *Simulation* (2026.12.36).
 
 Humans are labelled only on strong evidence, from two inferred sources (plus the operator's ground truth). **Solved the check, came back, browsed:** solved the handshake, browsed at least 20 s,
 came back more than once, never looked like a script library, and (2026.12.31) neither matched one of your blocks above, nor belongs
@@ -324,11 +328,11 @@ identities, no identity above 10 % of the bot sessions, at least 2 bot label sou
   `capture_outcomes`) the responses. No score, reason code, action or token state. A response feature has no value for a blocked
   session, and the fitting step hides values until both classes have them equally often, so "no value" does not mean "bot". A feature
   without data in the window, or the same everywhere, is left out; the bundle stores the list it used.
-- **Campaigns.** Identities that matched the same rule or list, or share a User-Agent on one network (/24, IPv6 /48), are one campaign,
+- **Campaigns.** Identities that share a User-Agent on one network (/24, IPv6 /48), or matched the same rule that names **one exact User-Agent**, are one campaign (an IP list, a manual label or a broader rule is none: 2026.12.36),
   and a campaign is never split between training, validation, test and time-forward. One campaign holds at most
   `clf_max_campaign_share` (0.25) of its class. Test recall is therefore recall on campaigns the model has not seen.
 - **Trial run.** After each nightly run the candidate scores every session in scope; the Models page lists what it would flag (at or above its threshold, never below 0.5), with
-  the reasons and what your protection did, and lets you label each one. Nothing reads the list but that page.
+  the reasons and what your protection did. It asks for no judgement (2026.12.36). Nothing reads the list but that page.
 - **Report.** `python3 analyzer/clf_report.py --config <analyzer.json> [--min-requests N] [--json]` prints identities, sessions,
   requests per session, blocked share and recall per label source, and checks whether the model reads "this session was blocked".
   It reads the logs and changes nothing.

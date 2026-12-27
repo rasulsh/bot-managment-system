@@ -4082,7 +4082,7 @@ ok('...it is an informational note with the progress: 0 / 50 positives and the t
    and 'honeypot hits 0' in notes_nt[0] and 'refuted crawler claims 0' in notes_nt[0] and 'operator ground truth 0' in notes_nt[0])
 st_nt = snapshot_hs.read_stats(cfg_nt_used, 'run_nightly')
 ok('nightly records the label progress (positives, humans, needed, sources) for the panel, also when nothing was trained', st_nt.get('clf_labels', {}).get('needed') == 50
-   and st_nt['clf_labels']['positives'] == 0 and set(st_nt['clf_labels']['sources']) == set(['honeypot', 'refuted_claim', 'owner_rule', 'ground_truth']))
+   and st_nt['clf_labels']['positives'] == 0 and set(st_nt['clf_labels']['sources']) == set(['honeypot', 'refuted_claim', 'autopilot', 'owner_rule', 'ground_truth']))
 # with real positives from each source the counts add up and move toward the target
 nt_rows2 = []
 for i in range(12):
@@ -6157,11 +6157,83 @@ cf_links = [cf_mod.identity_links([{'uah': u, 'ip': ip}], label, m) for u, ip, l
     ('u1', '10.1.1.1', 1, ['rule:a']), ('u2', '10.2.2.2', 1, ['rule:a']), ('u2', '10.2.2.9', 1, []), ('u3', '10.3.3.3', 1, []),
     ('u3', '10.3.3.4', 0, []))]
 cf_camp = cf_mod.assign_campaigns(['a', 'b', 'c', 'd', 'e'], [1, 1, 1, 1, 0], cf_links)
-ok('campaigns: the same rule, or the same User-Agent on one network, directly or through others, is one campaign; classes are apart',
+ok('campaigns: the same rule that names one exact User-Agent, or the same User-Agent on one network, directly or through others, is one campaign; classes are apart',
    cf_camp[0] == cf_camp[1] == cf_camp[2] and cf_camp[3] != cf_camp[0] and cf_camp[4] != cf_camp[3])
 ok('campaign cap: one huge campaign is cut to its share; with two campaigns each may hold half; never below the floor',
    cf_mod.campaign_cap([3000] + [1] * 100, 0.25) <= 34 and cf_mod.campaign_cap([3000, 40], 0.25) == 40
    and cf_mod.campaign_cap([3000, 1], 0.25) == cf_mod.CAMPAIGN_FLOOR and cf_mod.campaign_cap([7, 7, 7, 7], 0.25) == 7)
+
+# 2026.12.36: an IP list, a manual label or a broad rule is no campaign (2,409 labelled bots of a real shop had become 18), and a verified
+# crawler is in no training, trial run or simulation.
+from analyzer import ownerlabels as ap_owner, wouldact as ap_would, shadow as ap_shadow, replay as ap_replay
+ap_row = lambda ts, **more: dict({'v': 5, 'ts': ts, 'ip': '10.0.0.1', 'dev': '', 'ua': 'x', 'uah': 'a' * 12, 'm': 'GET', 'p': '/', 'aj': 0, 'nav': 1, 'gate': 0,
+                                 'tok': 'v', 'sc': 0, 'esc': 0, 'rs': [], 'hp': 0, 'act': 'allow', 'sh': 0, 'hold': 0, 'botv': '', 'bot': '', 'rep': 0, 'ml': -1, 'clf': -1}, **more)
+ap_dir = tempfile.mkdtemp(prefix='gv-ap-')
+with open(os.path.join(ap_dir, 'rules.json'), 'w') as fh:
+    json.dump({'rules': [
+        {'id': 'one', 'action': 'block', 'ua': {'op': 'include', 'type': 'exact', 'values': ['Bot/1']}},
+        {'id': 'two', 'action': 'block', 'ua': {'op': 'include', 'type': 'exact', 'values': ['Bot/1', 'Bot/2']}},
+        {'id': 'not', 'action': 'block', 'ua': {'op': 'exclude', 'type': 'exact', 'values': ['Bot/1']}},
+        {'id': 'part', 'action': 'block', 'ua': {'op': 'include', 'type': 'contains', 'values': ['Bot']}},
+        {'id': 'net', 'action': 'block', 'ua': None, 'asn': {'op': 'include', 'values': ['64500']}}, 'junk', {'id': 'x', 'ua': 'text'}]}, fh)
+ok('campaigns: only a rule that names one exact User-Agent ties identities together; a missing file names none',
+   ap_would.one_ua_rules(os.path.join(ap_dir, 'rules.json')) == set(['one']) and ap_would.one_ua_rules(os.path.join(ap_dir, 'none.json')) == set())
+ap_facts = ap_owner.Facts(rule_actions={'one': 'block', 'net': 'block', 'ap-1': 'captcha'}, lists_dir=ap_dir, one_ua=['one'])
+ap_facts.lists = set(['mine'])
+ap_facts.low_solve = set(['ap-1'])
+ap_about = lambda *rs: ap_facts.about([ap_row(1.0, dev='', ip='203.0.113.7', act='403', rs=list(rs))])
+ok('what one identity matched: the list and the network rule still label it, but only the exact rule is a campaign',
+   ap_about('IPL_BLOCK:mine', 'RULE:net', 'RULE:one')['campaign'] == ['rule:one'] and ap_about('IPL_BLOCK:mine')['campaign'] == []
+   and ap_about('IPL_BLOCK:mine')['owner_bot'] and ap_about('RULE:net')['owner_bot'])
+ok('a rule Autopilot made is not the owner\'s judgement: no owner_rule label from it, and no human one either',
+   not ap_about('RULE:ap-1')['owner_bot'] and ap_about('RULE:ap-1')['no_human'])
+ap_ids = ['bot%d' % i for i in range(172)]
+ap_links = [cf_mod.identity_links([{'uah': 'ua%d' % i, 'ip': '10.%d.%d.9' % (i // 250, i)}], 1, ap_about('IPL_BLOCK:mine')['campaign']) for i in range(172)]
+ap_camp = cf_mod.assign_campaigns(ap_ids, [1] * 172, ap_links)
+ap_keep, ap_info = cf_mod.cap_campaigns(ap_ids, [1] * 172, ap_camp, 0.25)
+ok('172 different bots of one IP list stay 172 identities in 172 campaigns (they were 7 of one)', len(set(ap_camp)) == 172 and sum(ap_keep) == 172)
+ok('the leakage protection stays: the same User-Agent on one network is one campaign, whatever matched it',
+   len(set(cf_mod.assign_campaigns(['a', 'b'], [1, 1], [cf_mod.identity_links([{'uah': 'u', 'ip': '10.0.0.%d' % n}], 1, []) for n in (1, 2)]))) == 1)
+
+ap_ses = lambda ident, rows: logs_mod.sessionize([ap_row(1000.0 + i * 20, dev=ident, ip='203.0.113.50', **r) for i, r in enumerate(rows)], 1800)
+from analyzer import run_nightly as ap_nightly
+ap_cfg = config_mod.load()
+ap_view = ap_nightly.build_device_view(ap_ses('dev-crawl', [{'act': 'allow', 'bot': 'googlebot', 'botv': ''}, {'act': 'allow_bot', 'bot': 'googlebot', 'botv': 'ok'}] * 4)
+                                       + ap_ses('dev-plain', [{'act': 'allow'}] * 8), ap_cfg)
+ap_truth = labels_mod.Truth({'dev-crawl': 1, 'dev-plain': 1})
+ok('a verified crawler has no label, not even one set by hand; the other visitor keeps its own',
+   ap_view['dev-crawl']['crawler'] and not ap_view['dev-plain']['crawler'] and [e['dev'] for e, _l, _s in ap_nightly._labelled(ap_view, ap_truth)] == ['dev-plain'])
+
+
+class ApModel(object):
+    def predict_proba(self, x):
+        return cf_mod.numpy.tile([0.1, 0.9], (len(x), 1))
+
+
+if cf_mod.SKLEARN_AVAILABLE:
+    ap_bundle = {'model': ApModel(), 'threshold': 0.5, 'min_requests': 2, 'feature_order': list(features_mod.CLF_FEATURES)}
+    ap_sh = ap_shadow.Shadow(ap_cfg, ap_bundle, ap_truth, ap_nightly._labelled)
+    ap_sh.add(ap_view)
+    ok('the trial run does not list a verified Googlebot', ap_sh.counts['scored'] == 1 and [r[2]['id'] for r in ap_sh.heap] == ['dev-plain'])
+    ap_pr = ap_nightly.PromotionReplay(ap_cfg, ap_bundle, now=1500.0)
+    ap_pr.add(ap_view, ap_truth)
+    ok('nor does the simulation before a promotion count it', ap_pr.result()['ids_scored'] == 1 and ap_pr.result()['considered'] == 8)
+ap_rows = [ap_row(1.0, act='429', bot='googlebot', botv='ok'), ap_row(2.0, act='allow')]
+ok('Simulation: a verified crawler is skipped whatever was done with it, and has no label',
+   ap_replay.replay_rows(ap_rows, ap_nightly.bridge.decision_config(dict(ap_nightly.bridge.FALLBACK)), ap_nightly.bridge.decision_config(dict(ap_nightly.bridge.FALLBACK)))['considered'] == 1
+   and ap_replay.identity_label_map(ap_ses('dev-crawl', [{'act': 'allow_bot', 'botv': 'ok'}] * 3), {'dev-crawl': 1}) == {})
+
+with open(os.path.join(ap_dir, labels_mod.AUTOPILOT_FILE), 'w') as fh:
+    json.dump({'v': 1, 'labels': {'dev-a': [1, 'grp:x@1', 5], 'dev-b': [0, 'dev:y@1', 5], '203.0.113.9|abc': [1, 'ip:z@1', 5], 'bad': [7, '', 0], 'bad2': 'x'}}, fh)
+with open(os.path.join(ap_dir, 'ground-truth.txt'), 'w') as fh:
+    fh.write('dev-a,0\n')
+ap_t = labels_mod.load_truth(os.path.join(ap_dir, 'ground-truth.txt'))
+ap_src = lambda ident, hp=0, owner=None: labels_mod.bot_label_source({'dev': ident, 'key': ident, 'ip': '203.0.113.9'}, {'hp_any': hp}, [], ap_t, owner=owner)
+ok('Autopilot\'s results are labels of their own source; the owner\'s label and the honeypot win over them; a confirmed customer is no bot because of one',
+   ap_t == {'dev-a': 0} and ap_t.autopilot == {'dev-a': 1, 'dev-b': 0, '203.0.113.9|abc': 1} and ap_src('dev-a') == (0, 'ground_truth') and ap_src('dev-b') == (0, 'autopilot')
+   and ap_src('dev-b', hp=1) == (1, 'honeypot') and ap_src('203.0.113.9|abc') == (1, 'autopilot') and ap_src('203.0.113.9|abc', owner={'confirmed': True}) == (None, None)
+   and labels_mod.load_autopilot(os.path.join(ap_dir, 'none')) == {})
+shutil.rmtree(ap_dir)
 
 
 def cf_session(rows):

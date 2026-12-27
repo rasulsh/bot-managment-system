@@ -27,7 +27,7 @@ $chip_labels = array_map(function ($d) { return gp_t($d[0]); }, $flt) + gp_qfilt
 foreach (gp_log_range_defs() as $rk => $rd) { $chip_labels[$rk] = gp_t($rd[0]); }
 $cfg = array(
 	'tzOffset' => (int)date('Z'), 'labels' => $labels, 'canQuick' => $can_quick, 'csrf' => $can_quick ? gp_csrf_token() : '',
-	'quick' => array_map(function ($k, $spec) { return array('key' => $k, 'label' => gp_t($spec[2])); }, array_keys(gp_quick_specs()), array_values(gp_quick_specs())),
+	'quickText' => gp_t('dash_qa_actions'),
 	'flags' => array('names' => gp_country_names()),
 	'canLabel' => gp_acl_allows($role ?? '', 'identity', 'POST'),
 	'chipLabels' => $chip_labels, 'chipKinds' => array_map(function ($d) { return $d[1]; }, $flt) + array_map(function ($d) { return 'range'; }, gp_log_range_defs()),
@@ -35,7 +35,7 @@ $cfg = array(
 	'canUa' => gp_ua_actions_allowed($role ?? ''),
 	'uaText' => array('title' => gp_t('ua_title'), 'block' => gp_t('ua_block'), 'challenge' => gp_t('ua_challenge')),
 	'labelText' => array('bot' => gp_t('lbl_is_bot'), 'human' => gp_t('lbl_is_human'), 'none' => gp_t('lbl_is_none'), 'btnBot' => gp_t('lbl_btn_bot'), 'btnHuman' => gp_t('lbl_btn_human'), 'btnClear' => gp_t('lbl_btn_clear'), 'title' => gp_t('lbl_title'), 'tip' => gp_t('lbl_help')),
-	'quickWho' => array('ip' => gp_t('ovr_q_ip'), 'dev' => gp_t('ovr_q_dev'), 'custom' => gp_t('ovr_q_custom')),
+	'quickWho' => array('ip' => gp_t('ovr_q_ip'), 'dev' => gp_t('ovr_q_dev')),
 	'fieldNames' => array('act' => gp_field_name('act'), 'tok' => gp_field_name('tok'), 'ovr' => gp_field_name('ovr'), 'botv' => gp_field_name('botv'), 'sh' => gp_field_name('sh'),
 		'hold' => gp_field_name('hold'), 'cap' => gp_field_name('cap'), 'tl' => gp_field_name('tl')),
 	'actNames' => (function () { $o = array(); foreach (array('allow', 'challenge', '403', '429', 'exempt', 'allow_bot', 'allow_preview', 'allow_override', '404_hp', 'token_issued', 'nonce_bad', 'nonce_replay', 'pow_bad', 'mint_limited') as $a) { $o[$a] = gp_field_value('act', $a); } return $o; })(),
@@ -739,14 +739,14 @@ echo gp_sf_panel_html($user ?? '', $role ?? '', 'live', http_build_query(gp_filt
 		if (cur === 0 || cur === 1) { var c = el('button', 'gp-btn gp-btn-ghost gp-btn-sm', T.btnClear); c.type = 'submit'; c.name = 'label'; c.value = 'clear'; f.appendChild(c); }
 		return f;
 	}
-	function quickForm(identity, who) {
-		var f = el('form', 'gp-quick'); f.method = 'post'; f.action = 'index.php?r=overrides';
-		[['csrf', cfg.csrf], ['identity', identity], ['from', 'quick'], ['back', backUrl()]].forEach(function (p) { var i = document.createElement('input'); i.type = 'hidden'; i.name = p[0]; i.value = p[1]; f.appendChild(i); });
-		var w = el('span', 'gp-quick-who gp-ltr'); w.appendChild(el('b', '', who + ' ')); w.appendChild(el('span', 'gp-mono', identity)); f.appendChild(w);
-		cfg.quick.forEach(function (q) { var b = el('button', 'gp-btn gp-btn-ghost gp-btn-sm', q.label); b.type = 'submit'; b.name = 'quick'; b.value = q.key; f.appendChild(b); });
-		var c = el('a', 'gp-btn gp-btn-ghost gp-btn-sm', cfg.quickWho.custom); c.href = 'index.php?r=overrides&new=' + encodeURIComponent(identity) + '#override-add'; f.appendChild(c);
-		return f;
+	// "Block / allow": the menu of panel/quickmenu.php, opened by the script of the layout (without it the link is the same menu as a page).
+	function quickLink(identity, who) {
+		var a = el('a', 'gp-btn gp-btn-ghost gp-btn-sm gp-qa', who + ': ' + cfg.quickText);
+		a.href = 'index.php?r=overrides&act=' + encodeURIComponent(identity) + '&back=' + encodeURIComponent(backUrl());
+		a.setAttribute('data-qm', identity); a.setAttribute('role', 'button'); a.setAttribute('aria-haspopup', 'dialog');
+		return a;
 	}
+
 	function openDrawer(r) {
 		st.selected = r; var body = $('live-drawer-body'); body.textContent = '';
 		var head = el('div', 'gp-live-d-head'); head.appendChild(el('span', 'gp-badge gp-live-b-' + r.cls, clsWord(r.cls))); head.appendChild(el('code', 'gp-reason-code', r.act)); body.appendChild(head);
@@ -768,7 +768,7 @@ echo gp_sf_panel_html($user ?? '', $role ?? '', 'live', http_build_query(gp_filt
 			body.appendChild(uaw);
 		}
 		if (cfg.canLabel) { body.appendChild(el('h3', 'gp-log-sec-title', cfg.labelText.title)); if (r.ip) { body.appendChild(labelForm(r.ip, cfg.quickWho.ip)); } if (r.dev) { body.appendChild(labelForm(r.dev, cfg.quickWho.dev)); } var how = el('details', 'g-more'); how.appendChild(el('summary', '', L.live_label_how)); how.appendChild(el('p', 'gp-help', cfg.labelText.tip)); body.appendChild(how); }
-		if (cfg.canQuick) { body.appendChild(el('h3', 'gp-log-sec-title', L.live_quick)); if (r.ip) { body.appendChild(quickForm(r.ip, cfg.quickWho.ip)); } if (r.dev) { body.appendChild(quickForm(r.dev, cfg.quickWho.dev)); } }
+		if (cfg.canQuick) { body.appendChild(el('h3', 'gp-log-sec-title', L.live_quick)); var qw = el('div', 'gp-quick'); if (r.ip) { qw.appendChild(quickLink(r.ip, cfg.quickWho.ip)); } if (r.dev) { qw.appendChild(quickLink(r.dev, cfg.quickWho.dev)); } body.appendChild(qw); }
 		body.appendChild(el('h3', 'gp-log-sec-title', L.live_fields));
 		var dl = el('dl', 'gp-props');
 		var rqv = routeQuery(r.p, r.q);

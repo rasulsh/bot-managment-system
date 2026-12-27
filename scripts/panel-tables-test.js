@@ -18,7 +18,7 @@ const WIDTHS = [1024, 1280, 1440, 1650, 1920];
 const PHONES = [360, 390];
 const PAGES = ['dashboard', 'dashboard&view=details', 'dashboard&view=cases', 'logs', 'logs&view=groups', 'identity&id=203.0.113.5', 'live&minutes=60', 'rules', 'geo',
 	'geo&test=1&ip=203.0.113.7', 'iplists', 'iplists&test=1&ip=203.0.113.7', 'iplists&list=hosting-ranges', 'iplists&new_feed=1&preset=cloudflare#ipl-feeds', 'replay&run=1&days=2',
-	'models', 'settings', 'captcha_try', 'config_file', 'jobs', 'jobs&job=verify', 'labels', 'update', 'users', 'audit', 'overrides', 'export', 'account'];
+	'autopilot', 'models', 'settings', 'captcha_try', 'config_file', 'jobs', 'jobs&job=verify', 'labels', 'update', 'users', 'audit', 'overrides', 'export', 'account'];
 // Every one of these must be found with its header shown (desktop widths), so that no table is skipped without anyone noticing.
 const EXPECT = ['[data-dash=hour-table]', '[data-dash=families]', '.gp-dready', '[data-top]', '.g-vrows', '[data-logs=table]', '[data-tr=groups-table]', '.gp-live-grid',
 	'.g-rtable', '[data-ipl=lists-table]', '[data-ipl=feeds-table]', '[data-cfg=keys]', '[data-try-shapes]', '[data-labels-table]', '[data-clf-label-table]', '[data-clf-gates]', '[data-clf-confusion]', '[data-case-rows]', '[data-job-runs]',

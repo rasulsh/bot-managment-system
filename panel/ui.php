@@ -64,6 +64,7 @@ function gp_post_section($route, array $post) {
 	$s = function ($k) use ($post) { return isset($post[$k]) && is_string($post[$k]) ? $post[$k] : ''; };
 	switch ((string)$route) {
 		case 'dashboard': return 'killswitch';
+		case 'autopilot': return 'autopilot';
 		case 'identity': return 'identity-override';
 		case 'overrides': return $s('from') === 'quick' ? '' : ($s('override') === 'clear' ? 'override-list' : ($s('from') === 'list' ? 'ovr-' . gp_row_key($s('identity')) : 'override-add'));
 		case 'rules': return in_array($s('do'), array('save', 'preview'), true) ? 'rule-editor' : ($s('do') === 'discard_invalid' ? 'rules-file' : 'rules-list');
@@ -141,6 +142,7 @@ function gp_clf_labels_html($l) {
 		. gp_e(gp_num($have) . ' / ' . gp_num($l['needed'])) . ' ' . gp_e(gp_t('mdl_labels_positives')) . '</span> <span class="gp-help">(' . gp_e((string)$pct) . '%)</span></span></div>'
 		. '<p class="gp-help">' . gp_e(gp_t('mdl_labels_sources')) . ': ' . gp_e(gp_t('mdl_src_honeypot')) . ' <strong>' . gp_e(gp_num($l['sources']['honeypot'])) . '</strong>, '
 		. gp_e(gp_t('mdl_src_refuted')) . ' <strong>' . gp_e(gp_num($l['sources']['refuted_claim'])) . '</strong>, '
+		. gp_e(gp_t('nav_autopilot')) . ' <strong>' . gp_e(gp_num($l['sources']['autopilot'] ?? 0)) . '</strong>, '
 		. gp_e(gp_t('mdl_src_owner')) . ' <strong>' . gp_e(gp_num($l['sources']['owner_rule'] ?? 0)) . '</strong>, ' . gp_e(gp_t('mdl_src_truth')) . ' <strong>' . gp_e(gp_num($l['sources']['ground_truth'])) . '</strong>. '
 		. gp_e(gp_t('mdl_labels_humans')) . ': ' . gp_e(gp_num($l['humans'])) . '. ' . gp_docs_link('08-ANALYZER-PHASES.md', 'classifier-labels-how-each-source-is-set-up', 'mdl_labels_howto') . ' <span class="gp-mono gp-ltr">(docs/08-ANALYZER-PHASES.md, "Classifier labels")</span></p>';
 	// Whether "completed a purchase" comes from the shop's own marks (2026.12.33) or still from the pages a browser requested.
@@ -153,11 +155,13 @@ function gp_clf_labels_html($l) {
 		$rows = array(
 			array(gp_t('mdl_lbl_bot') . ' - ' . gp_t('mdl_src_honeypot'), $l['sources_ids']['honeypot'], $l['sources']['honeypot']),
 			array(gp_t('mdl_lbl_bot') . ' - ' . gp_t('mdl_src_refuted'), $l['sources_ids']['refuted_claim'], $l['sources']['refuted_claim']),
+			array(gp_t('mdl_lbl_bot') . ' - ' . gp_t('nav_autopilot'), $l['sources_ids']['autopilot'] ?? 0, $l['sources']['autopilot'] ?? 0),
 			array(gp_t('mdl_lbl_bot') . ' - ' . gp_t('mdl_src_owner'), $l['sources_ids']['owner_rule'] ?? 0, $l['sources']['owner_rule'] ?? 0),
 			array(gp_t('mdl_lbl_bot') . ' - ' . gp_t('mdl_src_truth'), $l['sources_ids']['ground_truth'], $l['sources']['ground_truth']),
 			array(gp_t('mdl_lbl_bot'), $l['positive_ids'], $l['positives']),
 			array(gp_t('mdl_lbl_human') . ' - ' . gp_t('mdl_src_handshake'), $l['human_sources_ids']['human'], $l['human_sources']['human']),
 			array(gp_t('mdl_lbl_human') . ' - ' . gp_t($cfk === 'on' ? 'mdl_src_confirmed' : 'mdl_src_purchased'), $l['human_sources_ids']['purchased'] ?? 0, $l['human_sources']['purchased'] ?? 0, 'purchased'),
+			array(gp_t('mdl_lbl_human') . ' - ' . gp_t('nav_autopilot'), $l['human_sources_ids']['autopilot'] ?? 0, $l['human_sources']['autopilot'] ?? 0),
 			array(gp_t('mdl_lbl_human') . ' - ' . gp_t('mdl_src_truth'), $l['human_sources_ids']['ground_truth'], $l['human_sources']['ground_truth']),
 			array(gp_t('mdl_lbl_human'), $l['human_ids'], $l['humans']),
 		);
@@ -405,11 +409,11 @@ function gp_clf_shadow_html($s, $role, $open = false) {
 	if (!is_array($s)) { return '<p class="gp-help" data-clf-shadow="none">' . gp_e(gp_t('mdl_shadow_none')) . '</p>'; }
 	$h = '<p data-clf-shadow="1">' . gp_e(sprintf(gp_t('mdl_shadow_sum'), gp_num($s['flagged']), gp_num($s['scored']), gp_num($s['flagged_new']), gp_num($s['flagged_new_unstopped']))) . '</p>'
 		. '<p class="gp-help">' . gp_e(sprintf(gp_t('mdl_shadow_at'), gp_age($s['at']) . ' ' . gp_t('ago'))) . '</p>'
-		. '<p data-clf-shadow-counts="' . (int)$s['confirmed'] . '/' . (int)$s['rejected'] . '">' . gp_e(sprintf(gp_t('mdl_shadow_counts'), gp_num($s['confirmed']), gp_num($s['rejected']), gp_num($s['open']))) . '</p>';
+		. '<p class="gp-help" data-clf-shadow-noask>' . gp_e(gp_t('mdl_shadow_noask')) . '</p>';
 	if (!$s['rows']) { return $h . '<p class="gp-help">' . gp_e(gp_t('mdl_shadow_empty')) . '</p>'; }
 	$h .= '<div class="gp-table-wrap" tabindex="0" role="region" aria-label="' . gp_e(gp_t('mdl_shadow_title')) . '"><table class="gp-table g-t g-stackt" data-clf-shadow-table="1"><thead><tr>'
 		. '<th>' . gp_e(gp_t('mdl_shadow_who')) . '</th><th>' . gp_e(gp_t('mdl_shadow_score')) . '</th><th>' . gp_e(gp_t('mdl_shadow_requests')) . '</th><th>'
-		. gp_e(gp_t('mdl_shadow_reasons')) . '</th><th>' . gp_e(gp_t('mdl_shadow_prot')) . '</th><th>' . gp_e(gp_t('mdl_shadow_judge')) . '</th></tr></thead><tbody>';
+		. gp_e(gp_t('mdl_shadow_reasons')) . '</th><th>' . gp_e(gp_t('mdl_shadow_prot')) . '</th></tr></thead><tbody>';
 	$n = 0;
 	foreach ($s['rows'] as $r) {
 		if (++$n > GP_CLF_SHADOW_SHOWN) { break; }
@@ -420,16 +424,13 @@ function gp_clf_shadow_html($s, $role, $open = false) {
 			if ($t !== '') { $reasons .= '<li>' . gp_e($t) . '</li>'; }
 		}
 		$source = (string)($r['source'] ?? '');
-		// A row behind "Show more" returns to the opened list after it is labelled.
-		$back = 'index.php?r=models' . ($n > GP_CLF_SHADOW_FIRST ? '&shadow=all' : '') . '#msg-models-shadow';
 		$h .= '<tr data-clf-shadow-row="' . gp_e($id) . '"' . ($n > GP_CLF_SHADOW_FIRST ? ' data-clf-extra' : '') . '><td class="g-wide"><a class="gp-mono gp-ltr" href="index.php?r=identity&amp;id=' . gp_u($id) . '">' . gp_e($id) . '</a>'
 			. '<div class="gp-help gp-ltr">' . gp_e((string)($r['ua'] ?? '')) . '</div>'
 			. ($source !== '' ? '<div class="gp-help">' . gp_e(sprintf(gp_t('mdl_shadow_known'), gp_t('mdl_known_' . preg_replace('/[^a-z_]/', '', $source)))) . '</div>' : '') . '</td>'
 			. '<td data-l="' . gp_e(gp_t('mdl_shadow_score')) . '">' . gp_e(gp_num((int)($r['score'] ?? 0))) . '</td>'
 			. '<td data-l="' . gp_e(gp_t('mdl_shadow_requests')) . '">' . gp_e(gp_num((int)($r['requests'] ?? 0))) . '</td>'
 			. '<td class="g-wide">' . ($reasons !== '' ? '<ul class="gp-help">' . $reasons . '</ul>' : '<span class="gp-help">' . gp_e(gp_t('mdl_shadow_noreason')) . '</span>') . '</td>'
-			. '<td class="g-wide"><span class="gp-help">' . gp_e(gp_clf_protection_text(isset($r['protection']) && is_array($r['protection']) ? $r['protection'] : array())) . '</span></td>'
-			. '<td class="g-wide">' . gp_label_actions_html($id, $back, $role, true) . '</td></tr>';
+			. '<td class="g-wide"><span class="gp-help">' . gp_e(gp_clf_protection_text(isset($r['protection']) && is_array($r['protection']) ? $r['protection'] : array())) . '</span></td></tr>';
 	}
 	$h .= '</tbody></table></div>';
 	$extra = min(count($s['rows']), GP_CLF_SHADOW_SHOWN) - GP_CLF_SHADOW_FIRST;

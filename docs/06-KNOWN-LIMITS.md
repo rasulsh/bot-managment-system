@@ -60,6 +60,11 @@ reason at most once a minute per reason. Watch that file.
 The breaker arms after two timeouts within ten seconds, or one refused
 connection, and then skips Redis for `breaker_ttl` (5 s).
 
+## Autopilot
+
+[Autopilot](17-AUTOPILOT.md#when-a-scraper-drops-its-cookies) does not act on a scraper that drops its cookies behind a **mobile** address, or that changes its address with every cookie and is no group. A scraper that solves CAPTCHAs is taken for a person.
+Without 30 confirmed or likely customers it does not judge heavy readers at all.
+
 ## Exemptions
 
 - `exempt_paths` is a prefix match on the raw path: `/admin` also covers

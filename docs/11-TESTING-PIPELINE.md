@@ -88,6 +88,8 @@ The dashboard is rendered with no snapshot, a stale snapshot, everything healthy
 ```bash
 php scripts/panel-selftest.php        # filter parser / matchers (every operator), chips, tabs markup, tooltip texts for every field, CSS
 bash scripts/panel-layout-test.sh     # real browser (Playwright): every page at 1600 px and 390 px, tabs, tooltips, chips
+php scripts/quickmenu-selftest.php    # the Block / allow menu: what is in force, warnings, permanent block, every Undo, Redis down
+bash scripts/panel-quickmenu-test.sh  # the same menu in a real browser at 1440 and 360 px: every row, keyboard, focus, no script
 bash scripts/panel-smoke.sh <url> <panel-path> <user> <pass>   # also runs the layout test when node + playwright exist
 ```
 

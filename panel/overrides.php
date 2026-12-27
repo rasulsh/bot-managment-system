@@ -87,16 +87,6 @@ function gp_override_expires_text($ttl, $now = null) {
 	return sprintf(gp_t('ovr_left'), $left, gmdate('Y-m-d H:i', $now + $s));
 }
 
-// Quick actions: key => array(kind, seconds, lang key of the button).
-function gp_quick_specs() {
-	return array(
-		'deny:900'       => array('deny', 900, 'ovr_q_block15'),
-		'challenge:3600' => array('challenge', 3600, 'ovr_q_chal1h'),
-		'captcha:3600'   => array('captcha', 3600, 'ovr_q_cap1h'),
-		'allow:3600'     => array('allow', 3600, 'ovr_q_allow1h'),
-	);
-}
-
 // A same-site place to return to after a quick action: only the Logs, Identity, Live, Dashboard and Models pages, a short query of plain characters.
 // It may name the section its message goes to (#msg-<section>: the log row the action was pressed on).
 // Returns array(route, params, section or '') or null.
@@ -107,22 +97,6 @@ function gp_quick_back($back) {
 	unset($q['r']);
 	foreach ($q as $k => $v) { if (!is_string($v)) { unset($q[$k]); } }
 	return array($m[1], $q, isset($m[2]) ? $m[2] : '');
-}
-
-// The quick actions of one identity (an address or a device id) as a small form. $back is the page to return to. Admin only: the
-// buttons are not drawn for anyone else (the POST is admin-only in the ACL map as well).
-function gp_quick_actions_html($identity, $back, $role) {
-	if (!gp_acl_allows($role, 'overrides', 'POST') || (string)$identity === '') { return ''; }
-	$is_ip = filter_var($identity, FILTER_VALIDATE_IP) !== false;
-	$h = '<form method="post" action="index.php?r=overrides" class="gp-quick"><input type="hidden" name="csrf" value="' . gp_e(gp_csrf_token()) . '">'
-		. '<input type="hidden" name="identity" value="' . gp_e($identity) . '"><input type="hidden" name="from" value="quick">'
-		. '<input type="hidden" name="back" value="' . gp_e($back) . '">'
-		. '<span class="gp-quick-who gp-ltr"><b>' . gp_e(gp_t($is_ip ? 'ovr_q_ip' : 'ovr_q_dev')) . '</b> <span class="gp-mono">' . gp_e($identity) . '</span></span>';
-	foreach (gp_quick_specs() as $key => $spec) {
-		$h .= '<button class="gp-btn ' . gp_override_btn_class($spec[0]) . ' gp-btn-sm" type="submit" name="quick" value="' . gp_e($key) . '">' . gp_e(gp_t($spec[2])) . '</button>';
-	}
-	return $h . '<a class="gp-btn gp-btn-ghost gp-btn-sm" href="index.php?r=overrides&amp;new=' . gp_u($identity) . '#override-add' . '">' . gp_e(gp_t('ovr_q_custom')) . '</a>'
-		. gp_tip('ovr_quick') . '</form>';
 }
 
 // Mobile networks whose addresses are shared by very many people at once (carrier-grade NAT). Not exhaustive: a hint, not a verdict.

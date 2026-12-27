@@ -203,7 +203,8 @@ positives.
 
 **Positives**, all independent of the guard's own gating: a honeypot hit, a
 `botv == 'bad'` refutation (reverse DNS, or the guard's network check of
-`bot_asns` / `bot_ranges`), or an identity in the operator ground truth. A
+`bot_asns` / `bot_ranges`), an identity in the operator ground truth, or a
+result of Autopilot that held (2026.12.36, `.autopilot-labels.json`). A
 refuted claim of a name in the guard's `preview_bots` (`facebookexternalhit`)
 is never a positive (2026.12.15): it is a phone prefetching a shared link, and
 the guard now treats it as a link preview. `config.load()` reads those names
@@ -211,7 +212,8 @@ from the guard (`scripts/config-dump.php`) and hands them to
 `labels.configure_preview_bots`; without the dump the shipped five apply.
 **Negatives** require positive evidence of a person: solved the
 handshake, real median dwell, more than one session in the window, and no
-scripted user agent. **Everything else is excluded from training entirely.**
+scripted user agent. **Everything else is excluded from training entirely**,
+and so is every verified crawler.
 
 `challenge_unsolved` is deliberately not a label. It records that the guard
 served a gate and got no answer — the guard's own decision handed back as
@@ -274,8 +276,9 @@ threshold was chosen and scored on the same test set, nothing weighted the
 classes, and every count was in sessions. Now:
 
 - **Split by campaign** (2026.12.31; by identity before), stratified by class:
-  identities that matched the same rule or list, or share a User-Agent on one
-  network, are one campaign, and a campaign is in one part only: train /
+  identities that share a User-Agent on one network, or matched the same rule
+  that names one exact User-Agent, are one campaign (2026.12.36: an IP list, a
+  manual label or a broader rule ties nobody together), and a campaign is in one part only: train /
   validation / test (`clf_test_size` each, 0.25). One campaign holds at most
   `clf_max_campaign_share` (0.25) of its class. A class with fewer than 3
   campaigns cannot be held out and nothing is trained. The time-forward check

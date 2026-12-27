@@ -531,7 +531,7 @@ foreach ($kinds as $k => $lab) { $tl_tabs[$k] = gp_t($lab); }
 				<td class="gp-dqa">
 					<?php if (in_array($k, array('ips', 'devices'), true)): ?>
 						<a class="gp-btn gp-btn-ghost gp-btn-sm" href="index.php?r=identity&amp;id=<?= gp_u($key) ?>"><?= gp_e(gp_t('dash_qa_identity')) ?></a>
-						<?php if ($can_act): ?><details class="gp-qa"><summary class="gp-btn gp-btn-ghost gp-btn-sm"><?= gp_e(gp_t('dash_qa_actions')) ?></summary><?= gp_quick_actions_html($key, 'index.php?r=dashboard&view=details', $role ?? 'admin') ?></details><?php endif; ?>
+						<?= $can_act ? gp_quick_button_html($key, 'index.php?r=dashboard&view=details', $role ?? 'admin') : '' ?>
 					<?php else: ?>
 						<a class="gp-btn gp-btn-ghost gp-btn-sm" href="<?= gp_dash_top_link($k, $key) ?>"><?= gp_e(gp_t('nav_logs')) ?></a>
 						<a class="gp-btn gp-btn-ghost gp-btn-sm" href="<?= str_replace('r=logs', 'r=live', gp_dash_top_link($k, $key)) ?>&amp;minutes=60"><?= gp_e(gp_t('nav_live')) ?></a>

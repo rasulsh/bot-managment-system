@@ -188,14 +188,15 @@ function gp_clf_labels(?array $snapshot = null) {
 		'positives' => max(0, (int)$l['positives']), 'humans' => max(0, (int)($l['humans'] ?? 0)), 'needed' => max(1, (int)$l['needed']),
 		'sources' => array('honeypot' => max(0, (int)($src['honeypot'] ?? 0)), 'refuted_claim' => max(0, (int)($src['refuted_claim'] ?? 0)),
 			// 'owner_rule' (2026.12.31): matched your own block rules or block lists; 0 in a snapshot written before.
+			'autopilot' => max(0, (int)($src['autopilot'] ?? 0)),
 			'owner_rule' => max(0, (int)($src['owner_rule'] ?? 0)), 'ground_truth' => max(0, (int)($src['ground_truth'] ?? 0))),
 		// 2026.11.44: identities next to sessions (written by run_nightly from this release; absent before, shown as unknown).
 		'has_ids' => isset($l['human_identities']),
 		'positive_ids' => max(0, (int)($l['positive_identities'] ?? 0)), 'human_ids' => max(0, (int)($l['human_identities'] ?? 0)),
-		'sources_ids' => array('honeypot' => $n($sid, 'honeypot'), 'refuted_claim' => $n($sid, 'refuted_claim'), 'owner_rule' => $n($sid, 'owner_rule'), 'ground_truth' => $n($sid, 'ground_truth')),
+		'sources_ids' => array('honeypot' => $n($sid, 'honeypot'), 'refuted_claim' => $n($sid, 'refuted_claim'), 'autopilot' => $n($sid, 'autopilot'), 'owner_rule' => $n($sid, 'owner_rule'), 'ground_truth' => $n($sid, 'ground_truth')),
 		// 'purchased' (2026.12.09): completed a purchase; 0 in a snapshot written before.
-		'human_sources' => array('human' => $n($hs, 'human'), 'purchased' => $n($hs, 'purchased'), 'ground_truth' => $n($hs, 'ground_truth')),
-		'human_sources_ids' => array('human' => $n($hid, 'human'), 'purchased' => $n($hid, 'purchased'), 'ground_truth' => $n($hid, 'ground_truth')),
+		'human_sources' => array('human' => $n($hs, 'human'), 'autopilot' => $n($hs, 'autopilot'), 'purchased' => $n($hs, 'purchased'), 'ground_truth' => $n($hs, 'ground_truth')),
+		'human_sources_ids' => array('human' => $n($hid, 'human'), 'autopilot' => $n($hid, 'autopilot'), 'purchased' => $n($hid, 'purchased'), 'ground_truth' => $n($hid, 'ground_truth')),
 		'purchase_routes' => $routes,
 		// 2026.12.33: the shop's marks of a verified payment in the training window (null in a snapshot written before: none were used).
 		'confirm' => is_array($l['confirm'] ?? null) ? array('connected' => !empty($l['confirm']['connected']),
@@ -228,16 +229,11 @@ function gp_clf_shadow() {
 	$d = gp_analyzer_json('.clf-shadow.json');
 	if ($d === null || empty($d['trained_at'])) { return null; }
 	$out = array('at' => (int)($d['at'] ?? 0), 'trained_at' => (int)$d['trained_at'], 'min_requests' => (int)($d['min_requests'] ?? 0),
-		'rows' => array(), 'confirmed' => 0, 'rejected' => 0, 'open' => 0);
+		'rows' => array());
 	foreach (array('scored', 'flagged', 'flagged_new', 'flagged_new_unstopped') as $k) { $out[$k] = max(0, (int)($d[$k] ?? 0)); }
 	foreach ((isset($d['rows']) && is_array($d['rows'])) ? array_slice($d['rows'], 0, 200) : array() as $r) {
 		if (!is_array($r) || !is_string($r['id'] ?? null) || gp_gt_identity($r['id']) === '') { continue; }
 		$out['rows'][] = $r;
-	}
-	foreach ((isset($d['seen']) && is_array($d['seen'])) ? $d['seen'] : array() as $id => $seen) {
-		if (!is_array($seen) || (string)($seen['source'] ?? '') !== '') { continue; }
-		$label = gp_gt_get((string)$id);
-		$out[$label === 1 ? 'confirmed' : ($label === 0 ? 'rejected' : 'open')]++;
 	}
 	return $out;
 }

@@ -766,6 +766,7 @@ require_once __DIR__ . '/../panel/dash.php';
 require_once __DIR__ . '/../panel/demo.php';
 require_once __DIR__ . '/../panel/reasons.php';
 require_once __DIR__ . '/../panel/overrides.php';
+require_once __DIR__ . '/../panel/quickmenu.php';
 require_once __DIR__ . '/../panel/live.php';
 require_once __DIR__ . '/../panel/logpage.php';
 require_once __DIR__ . '/../panel/logindex.php';      // 2026.12.18: the Request log's search index (the views use its helpers)
@@ -3051,7 +3052,7 @@ $cl_none = gp_clf_labels(array());
 $cl = gp_clf_labels(array('clf_labels' => array('positives' => 0, 'humans' => 3, 'needed' => 50, 'sources' => array('honeypot' => 0, 'refuted_claim' => 0, 'ground_truth' => 0))));
 $cl2 = gp_clf_labels(array('clf_labels' => array('positives' => '17', 'needed' => 0, 'sources' => array('honeypot' => 12, 'refuted_claim' => 5, 'evil' => 99))));
 t_ok('gp_clf_labels: null before the first nightly run that records it; whole numbers; unknown sources dropped; needed is at least 1', $cl_none === null && $cl['positives'] === 0 && $cl['needed'] === 50 && $cl['humans'] === 3
-	&& $cl2['positives'] === 17 && $cl2['needed'] === 1 && $cl2['sources'] === array('honeypot' => 12, 'refuted_claim' => 5, 'owner_rule' => 0, 'ground_truth' => 0) && gp_clf_labels(array('clf_labels' => 'x')) === null);
+	&& $cl2['positives'] === 17 && $cl2['needed'] === 1 && $cl2['sources'] === array('honeypot' => 12, 'refuted_claim' => 5, 'autopilot' => 0, 'owner_rule' => 0, 'ground_truth' => 0) && gp_clf_labels(array('clf_labels' => 'x')) === null);
 $clh = gp_clf_labels_html($cl);
 t_ok('the label block says "0 / 50 positives", names the three sources with their counts, and links to the docs section', strpos($clh, '0 / 50') !== false && strpos($clh, 'positives') !== false
 	&& strpos($clh, 'honeypot hits') !== false && strpos($clh, 'fake bot claims') !== false && strpos($clh, 'your labels') !== false && strpos($clh, 'data-clf-labels="0/50"') !== false
@@ -5384,7 +5385,7 @@ $routes = array_values(array_unique(array_merge($mm[1], array('logout'))));
 $expect = array(   // route => array(GET min role, POST min role)   (the decision table, written out independently of acl.php)
 	'dashboard' => array('demo', 'admin'), 'account' => array('demo', 'admin'), 'logout' => array('demo', 'demo'), 'logs' => array('operator', 'admin'), 'live' => array('operator', 'admin'), 'identity' => array('operator', 'admin'),
 	'overrides' => array('operator', 'admin'), 'rules' => array('operator', 'admin'), 'geo' => array('operator', 'admin'), 'iplists' => array('operator', 'admin'), 'replay' => array('operator', 'admin'),
-	'models' => array('operator', 'admin'), 'settings' => array('operator', 'admin'), 'captcha_preview' => array('operator', 'admin'), 'captcha_try' => array('admin', 'admin'), 'jobs' => array('operator', 'admin'), 'audit' => array('operator', 'admin'), 'labels' => array('operator', 'admin'),
+	'models' => array('operator', 'admin'), 'settings' => array('operator', 'admin'), 'captcha_preview' => array('operator', 'admin'), 'captcha_try' => array('admin', 'admin'), 'jobs' => array('operator', 'admin'), 'audit' => array('operator', 'admin'), 'labels' => array('operator', 'admin'), 'autopilot' => array('operator', 'admin'),
 	'config_file' => array('admin', 'admin'), 'update' => array('admin', 'admin'), 'users' => array('admin', 'admin'),
 	'export' => array('admin', 'admin'));   // 2026.12.16: System -> Export, the download and the page, administrators only
 $rank = array('' => 0, 'demo' => 1, 'operator' => 2, 'admin' => 3);
@@ -5729,6 +5730,7 @@ $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
 t_section('Reason codes: registry, scan of emitted codes, badges, pick list, short fields (PR F)');
 require_once __DIR__ . '/../panel/reasons.php';
 require_once __DIR__ . '/../panel/overrides.php';
+foreach (array('iplists', 'feeds', 'flags', 'dash', 'logindex', 'insights', 'autopilot', 'quickmenu') as $qm_f) { require_once __DIR__ . '/../panel/' . $qm_f . '.php'; }
 $rc_root = dirname(__DIR__);
 // 1. Every reason code the guard, analyzer and panel can emit is in the registry. The codes are collected from the SOURCE, not listed here.
 $rc_found = array();
@@ -5868,10 +5870,10 @@ t_ok('shared: the note names the range and advises a challenge and a short time;
 	strpos(gp_override_shared_note('100.64.1.1'), 'carrier-grade NAT') !== false && strpos(gp_override_shared_note('100.64.1.1'), 'short time') !== false && gp_override_shared_note('203.0.113.5') === '');
 t_ok('shared: the mobile-operator list includes the Iranian networks', isset(gp_mobile_asns()[197207], gp_mobile_asns()[44244], gp_mobile_asns()[57218]) && gp_mobile_asns() === gp_ipl_mobile_asns());
 // Quick actions.
-$tb_qa = gp_quick_actions_html('203.0.113.9', 'index.php?r=logs&act=403', 'admin');
-t_ok('quick: an admin gets Block 15 min, Browser check 1 h, CAPTCHA 1 h, Allow 1 h and Custom, with the CSRF token, the identity, the way back and a tooltip',
-	strpos($tb_qa, 'Block 15 min') !== false && strpos($tb_qa, 'JS challenge 1 h') !== false && strpos($tb_qa, 'CAPTCHA 1 h') !== false && strpos($tb_qa, 'Allow 1 h') !== false && strpos($tb_qa, 'Custom...') !== false
-	&& strpos($tb_qa, 'name="csrf"') !== false && strpos($tb_qa, 'name="identity" value="203.0.113.9"') !== false && strpos($tb_qa, 'name="back" value="index.php?r=logs&amp;act=403"') !== false && strpos($tb_qa, 'tip-') !== false);
+$tb_qa = gp_quick_actions_html('203.0.113.9', 'index.php?r=logs&act=403', 'admin', array('redis' => true, 'state' => array(), 'facts' => array('known' => false) + gp_quick_facts('203.0.113.9')));
+t_ok('quick: an admin gets Block, Check, Allow and Custom duration, with the CSRF token, the identity and the way back (all of the menu: scripts/quickmenu-selftest.php)',
+	strpos($tb_qa, 'value="deny:900"') !== false && strpos($tb_qa, 'value="challenge:3600"') !== false && strpos($tb_qa, 'value="captcha:3600"') !== false && strpos($tb_qa, 'value="allow:3600"') !== false && strpos($tb_qa, 'data-qm-step="custom"') !== false
+	&& strpos($tb_qa, 'name="csrf"') !== false && strpos($tb_qa, 'name="identity" value="203.0.113.9"') !== false && strpos($tb_qa, 'name="back" value="index.php?r=logs&amp;act=403"') !== false);
 t_ok('quick: an operator, a demo user and an empty identity get nothing (ACL: the POST is admin only)', gp_quick_actions_html('203.0.113.9', 'index.php?r=logs', 'operator') === '' && gp_quick_actions_html('203.0.113.9', 'index.php?r=logs', 'demo') === '' && gp_quick_actions_html('', 'index.php?r=logs', 'admin') === '');
 t_ok('quick: the identity is escaped and labelled address / device', strpos(gp_quick_actions_html('a"><script>', 'index.php?r=logs', 'admin'), '<script>') === false && strpos($tb_qa, 'IP address') !== false && strpos(gp_quick_actions_html('devabc', 'index.php?r=logs', 'admin'), 'Device') !== false);
 t_ok('quick: the way back is only Logs, Identity or Live on this site, plain query characters (no open redirect)',
@@ -5886,8 +5888,8 @@ t_ok('quick: the way back carries the filter, the position and the row of the me
 t_ok('quick: the POST goes to the admin-only Overrides route; its message lands at the top of the page it was pressed on (no section)',
 	gp_acl_required('overrides', 'POST') === 'admin' && gp_post_section('overrides', array('from' => 'quick', 'quick' => 'deny:900')) === '' && gp_post_section('overrides', array('override' => 'clear')) === 'override-list');
 $tb_src = file_get_contents($tb_root . '/panel/index.php');
-t_ok('quick: the handler maps a button to a kind and a time from a fixed table (never from the request), audits it, and returns to the page', strpos($tb_src, "\$specs = gp_quick_specs();") !== false && strpos($tb_src, "'via' => \$via") !== false && strpos($tb_src, 'gp_quick_back($_POST') !== false
-	&& gp_quick_specs()['deny:900'] === array('deny', 900, 'ovr_q_block15') && gp_quick_specs()['challenge:3600'][0] === 'challenge');
+t_ok('quick: a button is a kind and a time from a fixed table (never from the request), and the route needs a POST with a CSRF token', gp_quick_specs()['deny:900'][0] === 'deny' && gp_quick_specs()['deny:900'][1] === 900 && gp_quick_specs()['challenge:3600'][0] === 'challenge'
+	&& strpos($tb_src, 'gp_quick_do($_POST') !== false && strpos((string)file_get_contents($tb_root . '/panel/quickmenu.php'), 'gp_quick_specs()[$s(\'quick\')]') !== false);
 $tb_row = array('_s' => 7, 'rid' => 'r7', 'ts' => time(), 'ip' => '203.0.113.9', 'dev' => 'devabc99', 'act' => 'allow', 'ua' => 'x/1', 'p' => '/');
 $tb_dw = t_log_detail_html(array($tb_row), 'admin', array('list_url' => 'index.php?r=logs&act=403'));
 $tb_dw_op = t_log_detail_html(array($tb_row), 'operator');
@@ -5908,7 +5910,7 @@ t_ok('overrides act at once: the page says "Temporary overrides act immediately,
 	&& strpos($tb_lang['ovr_rule_deny'], 'follows') === false && strpos($tb_lang['ovr_precedence'], 'Pause all protection') !== false
 	&& gp_reason_parse('OVR_DENY')[3] && gp_reason_registry()['OVR_DENY'] === 'override' && !isset(gp_reason_options()['SH_OVR_DENY']));
 $tb_tips = array();
-foreach (array('ovr_identity', 'ovr_ttl', 'ovr_custom', 'ovr_retime', 'ovr_quick') as $k) { if (empty($tb_lang['tip_' . $k])) { $tb_tips[] = $k; } }
+foreach (array('ovr_identity', 'ovr_ttl', 'ovr_custom', 'ovr_retime') as $k) { if (empty($tb_lang['tip_' . $k])) { $tb_tips[] = $k; } }
 t_ok('every new field has a ? tooltip text' . ($tb_tips ? ' (missing: ' . implode(',', $tb_tips) . ')' : ''), !$tb_tips);
 t_ok('reasons: OVR_CHALLENGE and OVR_CAPTCHA are registered (category override) and the ovr field names the two new values',
 	gp_reason_parse('OVR_CHALLENGE')[3] && gp_reason_parse('OVR_CAPTCHA')[3] && gp_reason_registry()['OVR_CAPTCHA'] === 'override' && gp_field_value('ovr', 'challenge') === 'temporary JS challenge' && gp_field_value('ovr', 'captcha') === 'temporary CAPTCHA');
@@ -6146,8 +6148,8 @@ t_ok('view: the controls the spec asks for exist (window, interval 2/5/10/30/pau
 	strpos($lv_view, 'name="mode"') !== false && strpos($lv_view, 'name="interval_s"') !== false && strpos($lv_view, "array(200, 500, 1000)") !== false && strpos($lv_view, 'name="start"') !== false && strpos($lv_view, 'name="end"') !== false
 	&& strpos($lv_view, 'id="live-export"') !== false && strpos($lv_view, 'id="live-drawer"') !== false && strpos($lv_view, 'id="live-chart"') !== false && strpos($lv_view, 'live-watchbar') !== false
 	&& substr_count($lv_view, 'data-live-show') >= 1 && strpos($lv_view, 'gp_live_classes()') !== false && strpos($lv_view, 'visibilitychange') !== false && strpos($lv_view, 'mouseenter') !== false);
-t_ok('view: the quick actions of PR G are drawn for admins in the drawer (address and device), posting to the Overrides route with from=quick and a way back to Live',
-	strpos($lv_view, "'from', 'quick'") !== false && strpos($lv_view, "'index.php?r=overrides'") !== false && strpos($lv_view, 'cfg.canQuick') !== false && gp_quick_back('index.php?r=live&mode=live&act=403')[0] === 'live');
+t_ok('view: the drawer has the Block / allow button for admins (IP address and device), a link to the menu on the Overrides route with a way back to Live',
+	strpos($lv_view, "'data-qm'") !== false && strpos($lv_view, 'index.php?r=overrides&act=') !== false && strpos($lv_view, 'cfg.canQuick') !== false && gp_quick_back('index.php?r=live&mode=live&act=403')[0] === 'live');
 t_ok('nav: Live is in the menu under Traffic (hidden from demo by the same ACL check)', isset(gp_nav_for('operator', 'logs')['traffic']['pages']['live']) && !isset(gp_nav_for('demo', 'dashboard')['traffic'])
 	&& strpos(t_shell('admin', 'live'), 'data-nav="traffic" aria-current="page"') !== false && strpos((string)file_get_contents(__DIR__ . '/../panel/views/live.php'), 'r=logs') !== false && strpos(t_traffic_html(array()), 'href="index.php?r=live" data-nav="live"') !== false
 	&& !empty($tb_lang) && $tb_lang['nav_live'] === 'Live traffic');
@@ -6779,7 +6781,7 @@ t_section('2026.11.44 (PR N): classifier gates refuse signals.clf; promotion is 
 		t_ok('Models page: under "completed a purchase", one row per route with its identities and sessions, a route nobody reached included, and the note that a buyer counts under every route it reached',
 			$at !== false && strpos($html_r, 'data-clf-purchase-route="checkout/success"', $at) !== false
 			&& preg_match('#<tr data-clf-purchase-route="checkout/success"><td[^>]*><span class="gp-help">by route:</span> <code class="gp-mono gp-ltr" dir="ltr">checkout/success</code></td><td class="gp-num">1,100</td><td class="gp-num">4,000</td></tr>'
-				. '<tr data-clf-purchase-route="newcheckout/success">.*?<td class="gp-num">0</td><td class="gp-num">0</td></tr><tr data-clf-purchase-route="payment/\\*/callback">.*?<td class="gp-num">140</td><td class="gp-num">330</td></tr><tr><td>Human - your labels</td>#', $html_r) === 1
+				. '<tr data-clf-purchase-route="newcheckout/success">.*?<td class="gp-num">0</td><td class="gp-num">0</td></tr><tr data-clf-purchase-route="payment/\\*/callback">.*?<td class="gp-num">140</td><td class="gp-num">330</td></tr><tr><td>Human - Autopilot</td>.*?</tr><tr><td>Human - your labels</td>#', $html_r) === 1
 			&& strpos($html_r, 'data-clf-routes-note="1"') !== false && strpos($html, 'data-clf-purchase-route') === false && strpos($html, 'data-clf-routes-note') === false);
 		$clf_labels['purchase_routes'] = array(array('route' => '<b>x</b>', 'ids' => 1, 'sessions' => 1));
 		ob_start(); require __DIR__ . '/../panel/views/models.php'; $html_x = ob_get_clean();
@@ -7047,7 +7049,7 @@ t_section('PR O1: plain words, grouped menu, design tokens');
 	t_ok('jobs: a known job shows its plain name and the technical name in grey (verify -> Bot verification), an unknown one its technical name only',
 		gp_job_name_html('verify') === 'Bot verification <span class="gp-tech">verify</span>' && gp_job_name_html('train-clf') === 'Weekly bot classifier training <span class="gp-tech">train-clf</span>'
 		&& gp_job_name_html('<x>') === '<span class="gp-mono">&lt;x&gt;</span>');
-	// The menu (2026.12.22): ten entries in two groups; an entry's other pages are sub-tabs on its pages. Only what the role may open; the
+	// The menu (2026.12.22; Autopilot 2026.12.36): eleven entries in two groups; an entry's other pages are sub-tabs on its pages. Only what the role may open; the
 	// routes are unchanged.
 	$lay = function ($role, $route) {
 		$errs = array(); set_error_handler(function ($no, $str) use (&$errs) { $errs[] = $str; return true; });
@@ -7060,15 +7062,15 @@ t_section('PR O1: plain words, grouped menu, design tokens');
 	list($ha, $ea) = $lay('admin', 'dashboard');
 	$side = $side_of($ha);
 	t_ok('menu: the side menu is div#gp-sidebar > nav > grouped lists of links', $side !== '' && strpos($side, '<nav aria-label="') !== false
-		&& substr_count($side, '<li><a class="g-nav"') === 10 && substr_count($side, ' aria-current="page"') === 1);
+		&& substr_count($side, '<li><a class="g-nav"') === 11 && substr_count($side, ' aria-current="page"') === 1);
 	preg_match_all('/data-nav="([a-z_]+)"/', $side, $mk); preg_match_all('/<h6 class="g-h6"[^>]*>([^<]+)</', $side, $mg);
 	$pages = array(); foreach (gp_nav_for('admin', '') as $e) { $pages = array_merge($pages, array_keys($e['pages'])); }
-	t_ok('menu (admin): two groups in order with the ten entries in the agreed order, and every page of the panel reachable under one of them, no warning', !$ea
+	t_ok('menu (admin): two groups in order with the eleven entries in the agreed order, and every page of the panel reachable under one of them, no warning', !$ea
 		&& $mg[1] === array(gp_t('nav_g_protect'), gp_t('nav_g_manage'))
-		&& $mk[1] === array('overview', 'cases', 'traffic', 'rules', 'iplists', 'decisions', 'learning', 'health', 'settings', 'users')
-		&& $pages === array('dashboard', 'cases', 'logs', 'live', 'identity', 'rules', 'iplists', 'overrides', 'models', 'replay', 'labels', 'jobs', 'geo', 'update', 'audit', 'export', 'settings', 'captcha_try', 'config_file', 'exempt', 'users', 'account'));
+		&& $mk[1] === array('overview', 'cases', 'autopilot', 'traffic', 'rules', 'iplists', 'decisions', 'learning', 'health', 'settings', 'users')
+		&& $pages === array('dashboard', 'cases', 'autopilot', 'logs', 'live', 'identity', 'rules', 'iplists', 'overrides', 'models', 'replay', 'labels', 'jobs', 'geo', 'update', 'audit', 'export', 'settings', 'captcha_try', 'config_file', 'exempt', 'users', 'account'));
 	preg_match_all('~<li><a class="g-nav"[^>]*>(<svg class="g-i[^"]*"[^>]*>.*?</svg>)~s', $side, $mi);
-	t_ok('menu: every item has its own icon (NAV-10)', count($mi[1]) === 10 && count(array_unique($mi[1])) === 10);
+	t_ok('menu: every item has its own icon (NAV-10)', count($mi[1]) === 11 && count(array_unique($mi[1])) === 11);
 	list($hs, $es) = $lay('admin', 'config_file');
 	$p_src = function ($f) { return (string)file_get_contents(__DIR__ . '/../panel/views/' . $f . '.php'); };
 	t_ok('menu: the config file is reached from the Settings page and leads back (no strip on those pages)', strpos($p_src('settings'), 'href="index.php?r=config_file"') !== false
@@ -7236,8 +7238,24 @@ t_ok('ASN kinds file: AS number,kind,short name; comments and broken lines skipp
 	$o2_k === array(197207 => array('mobile', 'MCI'), 24940 => array('datacentre', 'Hetzner'), 58224 => array('home', 'Iran Telecom'), 12345 => array('', '')));
 t_ok('ASN name fallback: the short name from the file, then the GeoIP organisation, then "AS12345"', gp_asn_info(197207, array('197207' => 'Mobile Communication Company of Iran PLC'), $o2_k) === array('MCI', 'mobile', 'Mobile Communication Company of Iran PLC')
 	&& gp_asn_info(3320, array('3320' => 'Deutsche Telekom AG'), $o2_k) === array('Deutsche Telekom AG', '', 'Deutsche Telekom AG') && gp_asn_info(64500, array(), $o2_k) === array('AS64500', '', ''));
-t_ok('ASN seed list: the eleven networks of the brief, and the seed text parses back to it', count(gp_asn_kinds_seed()) === 11 && gp_asn_kinds_parse(gp_asn_kinds_seed_text()) === gp_asn_kinds_seed()
+t_ok('ASN seed list: the eleven networks of the brief and the twelve Iranian providers of 2026.12.36, and the seed text parses back to it', count(gp_asn_kinds_seed()) === 23 && count(gp_asn_kinds_new()) === 12 && gp_asn_kinds_seed()[31549] === array('home', 'Shatel') && gp_asn_kinds_parse(gp_asn_kinds_seed_text()) === gp_asn_kinds_seed()
 	&& gp_asn_kinds_seed()[202468] === array('datacentre', 'ArvanCloud') && gp_asn_kinds_seed()[44244] === array('mobile', 'Irancell'));
+// A file from before 2026.12.36 gets the new networks once, and nothing of the owner's changes.
+$o2_g0 = getenv('GV_GEO_DIR'); $o2_gd = sys_get_temp_dir() . '/gp-kinds-' . getmypid(); mkdir($o2_gd); putenv('GV_GEO_DIR=' . $o2_gd);
+$o2_own = "# mine\n197207,mobile,My MCI\nAS31549 , datacenter , Shatel servers\n64500,home,Office\n16322,,";      // no newline at the end; 24940 was deleted
+file_put_contents($o2_gd . '/asn-kinds.txt', $o2_own);
+$o2_r1 = gp_asn_kinds(true); $o2_t1 = (string)file_get_contents($o2_gd . '/asn-kinds.txt');
+t_ok('ASN kinds: an existing file gets the new networks at its end; the owner\'s lines stay as they are and win', strncmp($o2_t1, $o2_own . "\n#", strlen($o2_own) + 2) === 0 && $o2_r1[31549] === array('datacentre', 'Shatel servers') && $o2_r1[16322] === array('', '')
+	&& $o2_r1[197207][1] === 'My MCI' && $o2_r1[42337] === array('home', 'Respina') && $o2_r1[34369][0] === 'mobile' && !isset($o2_r1[24940]) && count($o2_r1) === 4 + 10 && preg_match_all('/^(AS)?31549\b/m', $o2_t1) === 1, $o2_t1);
+file_put_contents($o2_gd . '/asn-kinds.txt', str_replace("42337,home,Respina\n", '', $o2_t1));
+$o2_r2 = gp_asn_kinds(true);
+t_ok('ASN kinds: only once: a line the owner deletes afterwards does not come back', !isset($o2_r2[42337]) && (string)file_get_contents($o2_gd . '/asn-kinds.txt') === str_replace("42337,home,Respina\n", '', $o2_t1));
+unlink($o2_gd . '/asn-kinds.txt'); $o2_r3 = gp_asn_kinds(true); $o2_t3 = (string)file_get_contents($o2_gd . '/asn-kinds.txt'); $o2_r4 = gp_asn_kinds(true);
+t_ok('ASN kinds: a new file has all of them, and is not added to again', $o2_r3 === gp_asn_kinds_seed() && $o2_r4 == $o2_r3 && (string)file_get_contents($o2_gd . '/asn-kinds.txt') === $o2_t3 && gp_asn_kinds_add($o2_t3) === '');
+unlink($o2_gd . '/asn-kinds.txt'); file_put_contents($o2_gd . '/asn-kinds.txt', $o2_own . "\n" . str_repeat('#' . str_repeat('x', 99) . "\n", 2700));
+$o2_n = filesize($o2_gd . '/asn-kinds.txt'); $o2_r5 = gp_asn_kinds(true); clearstatcache();
+t_ok('ASN kinds: a file that cannot be added to is left alone, and the new networks count all the same', $o2_r5[42337] === array('home', 'Respina') && $o2_r5[31549][0] === 'datacentre' && filesize($o2_gd . '/asn-kinds.txt') === $o2_n);
+unlink($o2_gd . '/asn-kinds.txt'); rmdir($o2_gd); putenv($o2_g0 === false ? 'GV_GEO_DIR' : 'GV_GEO_DIR=' . $o2_g0); gp_asn_kinds(true);
 t_ok('ASN kinds file lives under geo/ (update-protected), not in lists/ (the IP list files)', substr(gp_asn_kinds_path(), -20) === '/geo/asn-kinds.txt' || basename(dirname(gp_asn_kinds_path())) === basename(gv_geo_dir()));
 // Rule sentences for every condition type
 $o2_r = function (array $c, $act = 'block') { return strip_tags(gp_rule_sentence(array_merge(array('action' => $act), $c))); };
@@ -7791,7 +7809,7 @@ t_ok('TB-6: numbers are right-aligned with tabular digits; RA-9 the reason code 
 // Live rows.
 $p4live = (string)file_get_contents(__DIR__ . '/../panel/views/live.php');
 t_ok('RA-12 Live: each row has a real button, its time (aria-haspopup=dialog, named with the time, method, path and address); rows are not role=button any more',
-	strpos($p4live, 'gp-live-open') !== false && strpos($p4live, "aria-haspopup', 'dialog'") !== false && strpos($p4live, "setAttribute('role', 'button')") === false);
+	strpos($p4live, 'gp-live-open') !== false && strpos($p4live, "aria-haspopup', 'dialog'") !== false && substr_count($p4live, "setAttribute('role', 'button')") === substr_count($p4live, "a.setAttribute('data-qm', identity); a.setAttribute('role', 'button')"));      // the Block / allow link is one
 t_ok('RA-13 Live: a full-width drawer is a modal (aria-modal=true, the rest of the page inert) and focus returns to the row\'s button',
 	strpos($p4live, "setAttribute('aria-modal'") !== false && strpos($p4live, 'data-live-inert') !== false && strpos($p4live, "c.setAttribute('inert', '')") !== false && strpos($p4live, "c.removeAttribute('inert')") !== false);
 // Dashboard.
@@ -7821,8 +7839,8 @@ $p5views = array();
 foreach (glob(__DIR__ . '/../panel/views/*.php') as $p5f) { $p5views[basename($p5f, '.php')] = (string)file_get_contents($p5f); }
 $p5raw = array();
 // Every page draws its own title; checked below, one h1 per rendered page.
-foreach ($p5views as $p5n => $p5s) { if (preg_match('/<h1\b/', $p5s) && !in_array($p5n, array('login', 'layout', 'error_page', 'overview', 'traffic', 'cases', 'identity', 'rules', 'iplists', 'overrides', 'jobs', 'geo', 'update', 'audit', 'export', 'live', 'settings', 'config_file', 'users', 'account', 'dashboard', 'demo', 'models', 'replay', 'labels'), true)) { $p5raw[] = $p5n; } }
-foreach (array('dashboard', 'demo', 'models', 'replay', 'labels') as $p5n) { if (substr_count($p5views[$p5n], '<h1>') !== 1) { $p5raw[] = $p5n . ' (h1 count)'; } }
+foreach ($p5views as $p5n => $p5s) { if (preg_match('/<h1\b/', $p5s) && !in_array($p5n, array('login', 'layout', 'error_page', 'overview', 'traffic', 'cases', 'identity', 'rules', 'iplists', 'overrides', 'jobs', 'geo', 'update', 'audit', 'export', 'live', 'settings', 'config_file', 'users', 'account', 'dashboard', 'demo', 'autopilot', 'models', 'replay', 'labels', 'quickmenu'), true)) { $p5raw[] = $p5n; } }
+foreach (array('dashboard', 'demo', 'models', 'replay', 'labels', 'autopilot', 'quickmenu') as $p5n) { if (substr_count($p5views[$p5n], '<h1>') !== 1) { $p5raw[] = $p5n . ' (h1 count)'; } }
 t_ok('shell: one <h1> per page, in the views that are pages' . ($p5raw ? ' (' . implode(', ', $p5raw) . ')' : ''),
 	!$p5raw && strpos($p5views['login'], '<h1 class="gp-login-title">') !== false && strpos($p5views['error_page'], '<h1 class="gp-page-title">') !== false);
 t_ok('shell: 404 and 403 draw the error page (error_page.php)',
@@ -8535,13 +8553,9 @@ t_section('2026.12.13: Temporary decisions and Look up a visitor: the decision r
 t_ok('the colour of a kind: deny red (gp-btn-danger), allow green (gp-btn-allow), challenge and captcha neutral (gp-btn-ghost); the small form buttons all carry gp-btn-sm',
 	gp_override_btn_class('deny') === 'gp-btn-danger' && gp_override_btn_class('allow') === 'gp-btn-allow' && gp_override_btn_class('challenge') === 'gp-btn-ghost' && gp_override_btn_class('captcha') === 'gp-btn-ghost'
 	&& substr_count(gp_override_buttons(true), ' gp-btn-sm"') === 4 && strpos(gp_override_buttons(true), '<button class="gp-btn gp-btn-allow gp-btn-sm" type="submit" name="override" value="allow">Allow</button>') !== false);
-$od_qa = gp_quick_actions_html('203.0.113.9', 'index.php?r=identity&id=203.0.113.9', 'admin');
-t_ok('quick actions (Look up a visitor, Request log, Live traffic): Block 15 min red, Browser check 1 h and CAPTCHA 1 h neutral, Allow 1 h green, Custom... neutral; values unchanged',
-	strpos($od_qa, '<button class="gp-btn gp-btn-danger gp-btn-sm" type="submit" name="quick" value="deny:900">Block 15 min</button>') !== false
-	&& strpos($od_qa, '<button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="quick" value="challenge:3600">JS challenge 1 h</button>') !== false
-	&& strpos($od_qa, '<button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="quick" value="captcha:3600">CAPTCHA 1 h</button>') !== false
-	&& strpos($od_qa, '<button class="gp-btn gp-btn-allow gp-btn-sm" type="submit" name="quick" value="allow:3600">Allow 1 h</button>') !== false
-	&& strpos($od_qa, '<a class="gp-btn gp-btn-ghost gp-btn-sm" href="index.php?r=overrides&amp;new=203.0.113.9#override-add">Custom...</a>') !== false);
+$od_qa = gp_quick_actions_html('203.0.113.9', 'index.php?r=identity&id=203.0.113.9', 'admin', array('redis' => true, 'state' => array()));
+t_ok('the Block / allow menu: blocks red, checks neutral, allow green',
+	preg_match('~class="g-qm-o g-qm-deny"[^>]*value="deny:900"~', $od_qa) === 1 && preg_match('~class="g-qm-o"[^>]*value="challenge:3600"~', $od_qa) === 1 && preg_match('~class="g-qm-o"[^>]*value="captcha:3600"~', $od_qa) === 1 && preg_match('~class="g-qm-o g-qm-allow"[^>]*value="allow:3600"~', $od_qa) === 1);
 $od_tc = gp_override_ttl_fields(3600, 'ttl', true);
 $od_tf = gp_override_ttl_fields(3600);
 t_ok('time pair: the row\'s pair is one gp-ttl-compact group; the minutes box sits in a plain label (gp-ttl-min, not a spaced gp-field that put it 6 px below the select); both boxes keep their names',
@@ -8996,18 +9010,15 @@ t_section('Bot classifier 2026.12.31: scope, reasons, trial run, history');
 		gp_gt_set('192.0.2.3', 1, 'tester', '127.0.0.1');
 		gp_gt_set('192.0.2.4', 0, 'tester', '127.0.0.1');
 		$sh = gp_clf_shadow();
-		t_ok('trial run: a row whose identity is not an address or a device id is dropped; confirmed / rejected / unanswered count only what nothing else had labelled',
-			count($sh['rows']) === 2 && $sh['confirmed'] === 1 && $sh['rejected'] === 1 && $sh['open'] === 1 && $sh['flagged'] === 3);
+		t_ok('trial run: a row whose identity is not an address or a device id is dropped', count($sh['rows']) === 2 && $sh['flagged'] === 3);
 		$html = gp_clf_shadow_html($sh, 'admin');
-		t_ok('trial run: everything from the file is escaped; Bot and Human are the ordinary label forms returning to this list; a known label is named',
-			strpos($html, '<script>x') === false && strpos($html, '<svg') === false && strpos($html, 'r<1>') === false && substr_count($html, 'action="index.php?r=identity"') === 2
-			&& strpos($html, 'value="index.php?r=models#msg-models-shadow"') !== false && strpos($html, 'value="bot"') !== false && strpos($html, 'value="human"') !== false
+		t_ok('trial run: everything from the file is escaped; it asks for no answer (2026.12.36); a known label is named',
+			strpos($html, '<script>x') === false && strpos($html, '<svg') === false && strpos($html, 'r<1>') === false && strpos($html, '<form') === false && strpos($html, 'data-clf-shadow-noask') !== false
 			&& strpos($html, gp_e(sprintf(gp_t('mdl_shadow_known'), gp_t('mdl_known_owner_rule')))) !== false && strpos($html, 'IP list mine') !== false && strpos($html, '2 KB') !== false);
-		t_ok('trial run: without the right to label there are no buttons', strpos(gp_clf_shadow_html($sh, 'viewer'), 'data-label-form') === false);
-		t_ok('trial run: the buttons read "Bot" and "Human", with the full meaning as their accessible name, together in one line with "Remove label"',
-			substr_count($html, 'aria-label="Label as bot" title="Label as bot">Bot</button>') === 2 && substr_count($html, 'aria-label="Label as human" title="Label as human">Human</button>') === 2
-			&& strpos($html, '>Label as bot<') === false && substr_count($html, '<span class="gp-label-btns">') === 2
-			&& strpos(gp_label_actions_html('192.0.2.3', 'index.php?r=models', 'admin', true), '>Human</button> <button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="label" value="clear">Remove label</button> </span></form>') !== false);
+		$btn = gp_label_actions_html('192.0.2.3', 'index.php?r=models', 'admin', true);
+		t_ok('compact label buttons read "Bot" and "Human", with the full meaning as their accessible name, together in one line with "Remove label"',
+			strpos($btn, '>Label as bot<') === false
+			&& strpos($btn, '>Human</button> <button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="label" value="clear">Remove label</button> </span></form>') !== false);
 		$many = $sh;
 		$many['rows'] = array();
 		for ($i = 1; $i <= 30; $i++) { $many['rows'][] = $row('198.51.100.' . $i); }
@@ -9016,10 +9027,7 @@ t_section('Bot classifier 2026.12.31: scope, reasons, trial run, history');
 			substr_count($long, 'data-clf-shadow-row=') === 25 && substr_count($long, ' data-clf-extra>') === 15 && strpos($long, 'data-clf-extra') > strpos($long, '198.51.100.10"')
 			&& strpos($long, '<details class="g-shadow-more" data-clf-shadow-more><summary') !== false && strpos($long, '>Show more (15)</span>') !== false && strpos($long, 'This page lists the first 25 of 30') !== false
 			&& strpos($html, 'data-clf-shadow-more') === false && strpos($html, 'data-clf-extra') === false);
-		$back = 'index.php?r=models&shadow=all#msg-models-shadow';
-		t_ok('trial run: labelling a row behind "Show more" returns to the opened list; the first ten return to the list as it was',
-			substr_count($long, 'value="' . gp_e($back) . '"') === 15 && substr_count($long, 'value="index.php?r=models#msg-models-shadow"') === 10
-			&& gp_quick_back($back) === array('models', array('shadow' => 'all'), 'models-shadow') && strpos(gp_clf_shadow_html($many, 'admin', true), 'data-clf-shadow-more open>') !== false);
+		t_ok('trial run: ?shadow=all opens the rest', strpos(gp_clf_shadow_html($many, 'admin', true), 'data-clf-shadow-more open>') !== false);
 		$split = function ($version) {
 			return gp_clf_eval_html(array('eligible' => false, 'metrics' => array('eval_version' => $version, 'ids_train' => 9, 'ids_val' => 4, 'ids_test' => 3,
 				'test' => array('confusion' => array()), 'behaviour_only' => array('confusion' => array()), 'time_forward' => array('ok' => false, 'reason' => 'no timestamps'))));
