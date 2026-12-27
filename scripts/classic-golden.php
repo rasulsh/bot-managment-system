@@ -97,6 +97,8 @@ function log_rows() {
 	}
 	foreach ($out as &$r) {
 		unset($r['ts'], $r['rid'], $r['ms']);
+		// 2026.12.39: every CAPTCHA row names its type. The only change to a log row; the response, the cookies and the Redis commands are compared as always.
+		if (isset($r['cty'])) { if ($r['cty'] !== 'classic') { $r['cty'] = 'WRONG'; } else { unset($r['cty']); } }
 		if (!empty($r['dev'])) { $r['dev'] = '<DEV>'; }
 		if (isset($r['ct'])) { $r['ct'] = '<SECONDS>'; }
 	}
