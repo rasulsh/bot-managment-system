@@ -22,6 +22,11 @@ in Preview and acts on nothing**; the page shows what it would have done over th
   most a quarter of its class: 2,409 labelled bots became 18. A campaign is now the same User-Agent on one network, or a rule that names one exact User-Agent. A campaign is still
   never split between training and test, and no gate is lower.
 - **Fixed: the trial run listed a verified Googlebot.** Verified crawlers are left out of training, trial runs, the check before a promotion and *Simulation*. The old list stays until the next nightly run.
+- **New "Block / allow" menu** on *Overview > Top lists* and in *Live traffic*. One choice per row, each explained: block for 15 minutes, 24 hours, 7 days or **permanently**, check with a
+  JS challenge or a CAPTCHA, allow, or a duration of your own. The top shows the network, the country and the last 24 hours. The answer comes in the same place, with Undo, and the page
+  does not move. A popover next to the row on a wide screen, a sheet on a phone; it is never cut off and never covers its own row.
+- **Permanently** puts an IP address on a blocklist you pick (the last choice is remembered), or on a new one, with the safety caps and the audit log of *IP lists*. The menu warns first when the IP address is
+  on a mobile or shared network, or when visitors on it passed the check or paid. One that is already blocked, on a list or under an override says so and offers to remove that instead.
 
 ## 2026.12.35
 

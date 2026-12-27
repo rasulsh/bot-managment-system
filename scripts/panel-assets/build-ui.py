@@ -24,7 +24,7 @@ SOURCES = ['panel/views/layout.php', 'panel/views/overview.php', 'panel/views/tr
            'panel/views/settings.php', 'panel/views/config_file.php',
            'panel/views/users.php', 'panel/views/account.php',
            'panel/views/login.php', 'panel/views/theme_switch.php',
-           'panel/views/dashboard.php', 'panel/views/demo.php', 'panel/views/models.php', 'panel/views/replay.php', 'panel/views/labels.php', 'panel/views/autopilot.php',
+           'panel/views/dashboard.php', 'panel/views/demo.php', 'panel/views/models.php', 'panel/views/replay.php', 'panel/views/labels.php', 'panel/views/autopilot.php', 'panel/views/quickmenu.php', 'panel/quickmenu.php',
            'panel/views/error_page.php', 'panel/dash.php', 'panel/data.php', 'panel/ui.php']
 
 

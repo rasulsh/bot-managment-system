@@ -47,6 +47,7 @@ require_once __DIR__ . '/shell.php';
 require_once __DIR__ . '/insights.php';
 require_once __DIR__ . '/cases.php';
 require_once __DIR__ . '/autopilot.php';
+require_once __DIR__ . '/quickmenu.php';
 require_once __DIR__ . '/captchatry.php';
 
 $GP_LANG = require __DIR__ . '/lang.php';
@@ -581,6 +582,25 @@ switch ($gp_route) {
 		));
 
 	case 'overrides':
+		// The "Block / allow" menu (panel/quickmenu.php): the menu alone for the script (part=1), or as a page. An action answers with the menu
+		// and its message, so the result is where the button was pressed.
+		$qact = $gp_post ? (isset($_POST['menu']) ? $_POST['identity'] ?? '' : null) : ($_GET['act'] ?? null);
+		if (is_string($qact) && gp_acl_allows($gp_role, 'overrides', 'POST')) {
+			$qsrc = $gp_post ? $_POST : $_GET;
+			$qback = is_string($qsrc['back'] ?? null) && gp_quick_back($qsrc['back']) !== null ? $qsrc['back'] : '';
+			$qid = gp_identity_canon(trim($qact));
+			$qdid = $gp_post ? gp_quick_do($_POST, $gp_user, $gp_ip) : array('msgs' => array(), 'open' => '');
+			$qhtml = strlen($qid) <= 128 && preg_match('/^[A-Za-z0-9._:-]+$/', $qid) ? gp_quick_actions_html($qid, $qback, $gp_role, $qdid + array('user' => $gp_user)) : '';
+			if ($qhtml !== '' && ($qsrc['part'] ?? '') === '1') {
+				gp_hardening_headers();
+				header('Content-Type: text/html; charset=utf-8');
+				echo $qhtml;
+				exit;
+			}
+			if ($qhtml !== '') { gp_render('quickmenu', array('menu' => $qhtml, 'back' => $qback)); }
+			gp_flash('error', gp_t('ovr_err_identity'));
+			gp_redirect('overrides');
+		}
 		if ($gp_post) {
 			// A quick action returns to the page it was pressed on (Logs, Identity, Live), its message to the log row it was pressed on.
 			$qb = (($_POST['from'] ?? '') === 'quick') ? gp_quick_back($_POST['back'] ?? '') : null;
@@ -1364,19 +1384,11 @@ function gp_handle_override_post($user, $ip) {
 	$action = (string)($_POST['override'] ?? '');
 	$identity = trim((string)($_POST['identity'] ?? ''));
 	$ttl = gp_override_ttl_from_post($_POST);
-	// A quick action (a log row, the identity page): one button = one kind and one time.
-	$quick = isset($_POST['quick']) && is_string($_POST['quick']) ? $_POST['quick'] : '';
-	// A quick action (from=quick: a log row's panel or a quick button) leaves the section to the caller: the row it was pressed on (F-22).
-	$sec = ($quick === '' && !in_array($_POST['from'] ?? '', array('list', 'quick'), true)) ? 'override-add' : null;
-	$keep = ($quick === '' && $action !== 'clear' && $action !== 'retime') ? substr($identity, 0, 128) : null;
+	// An action of a log row's panel or of the visitor page (from=quick) leaves the section to the caller: the row it was pressed on (F-22).
+	$sec = (!in_array($_POST['from'] ?? '', array('list', 'quick'), true)) ? 'override-add' : null;
+	$keep = ($action !== 'clear' && $action !== 'retime') ? substr($identity, 0, 128) : null;
 	if ($identity === '') { gp_flash('error', gp_t('ovr_err_empty'), $sec); return $keep; }
-	if ($quick !== '') {
-		$specs = gp_quick_specs();
-		if (!isset($specs[$quick])) { gp_flash('error', gp_t('err_generic')); return null; }
-		$action = $specs[$quick][0];
-		$ttl = $specs[$quick][1];
-	}
-	$via = $quick !== '' ? 'quick' : (string)($_POST['from'] ?? '');
+	$via = (string)($_POST['from'] ?? '');
 	$canon = gp_identity_canon($identity);
 	if (strlen($canon) > 128 || !preg_match('/^[A-Za-z0-9._:-]+$/', $canon)) { gp_flash('error', gp_t('ovr_err_identity'), $sec); return $keep; }
 	if (!gp_redis()) { gp_flash('error', gp_t('ovr_err_redis'), $sec); return $keep; }

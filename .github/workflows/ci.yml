@@ -110,6 +110,8 @@ jobs:
         run: php -d display_errors=1 -d error_reporting=-1 scripts/insights-selftest.php
       - name: Autopilot (its decisions, limits, undo and preview on a production-like week of logs)
         run: php -d display_errors=1 -d error_reporting=-1 scripts/autopilot-selftest.php
+      - name: the Block / allow menu (what is in force, warnings, the permanent block, every Undo)
+        run: php -d display_errors=1 -d error_reporting=-1 scripts/quickmenu-selftest.php
       - name: log rotation self-test (compression, retention, size cap, settings from config)
         run: bash scripts/logrotate-selftest.sh
       - name: test harness self-test (the HTTP matrix fails on a wrong row, guard.off is preserved, the monitor check waits for its server)
@@ -256,6 +258,7 @@ jobs:
           export NODE_PATH="$RUNNER_TEMP/pw/node_modules"
           bash scripts/panel-tables-test.sh
           bash scripts/guard-phone-test.sh
+          bash scripts/panel-quickmenu-test.sh
       - name: Request log search in a real browser (index across all days, AJAX, Load more, cancel, Details from the JSONL row, fallback, login and role checks)
         run: |
           export NODE_PATH="$RUNNER_TEMP/pw/node_modules"

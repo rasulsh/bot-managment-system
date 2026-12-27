@@ -766,6 +766,7 @@ require_once __DIR__ . '/../panel/dash.php';
 require_once __DIR__ . '/../panel/demo.php';
 require_once __DIR__ . '/../panel/reasons.php';
 require_once __DIR__ . '/../panel/overrides.php';
+require_once __DIR__ . '/../panel/quickmenu.php';
 require_once __DIR__ . '/../panel/live.php';
 require_once __DIR__ . '/../panel/logpage.php';
 require_once __DIR__ . '/../panel/logindex.php';      // 2026.12.18: the Request log's search index (the views use its helpers)
@@ -5729,6 +5730,7 @@ $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
 t_section('Reason codes: registry, scan of emitted codes, badges, pick list, short fields (PR F)');
 require_once __DIR__ . '/../panel/reasons.php';
 require_once __DIR__ . '/../panel/overrides.php';
+foreach (array('iplists', 'feeds', 'flags', 'dash', 'logindex', 'insights', 'autopilot', 'quickmenu') as $qm_f) { require_once __DIR__ . '/../panel/' . $qm_f . '.php'; }
 $rc_root = dirname(__DIR__);
 // 1. Every reason code the guard, analyzer and panel can emit is in the registry. The codes are collected from the SOURCE, not listed here.
 $rc_found = array();
@@ -5868,10 +5870,10 @@ t_ok('shared: the note names the range and advises a challenge and a short time;
 	strpos(gp_override_shared_note('100.64.1.1'), 'carrier-grade NAT') !== false && strpos(gp_override_shared_note('100.64.1.1'), 'short time') !== false && gp_override_shared_note('203.0.113.5') === '');
 t_ok('shared: the mobile-operator list includes the Iranian networks', isset(gp_mobile_asns()[197207], gp_mobile_asns()[44244], gp_mobile_asns()[57218]) && gp_mobile_asns() === gp_ipl_mobile_asns());
 // Quick actions.
-$tb_qa = gp_quick_actions_html('203.0.113.9', 'index.php?r=logs&act=403', 'admin');
-t_ok('quick: an admin gets Block 15 min, Browser check 1 h, CAPTCHA 1 h, Allow 1 h and Custom, with the CSRF token, the identity, the way back and a tooltip',
-	strpos($tb_qa, 'Block 15 min') !== false && strpos($tb_qa, 'JS challenge 1 h') !== false && strpos($tb_qa, 'CAPTCHA 1 h') !== false && strpos($tb_qa, 'Allow 1 h') !== false && strpos($tb_qa, 'Custom...') !== false
-	&& strpos($tb_qa, 'name="csrf"') !== false && strpos($tb_qa, 'name="identity" value="203.0.113.9"') !== false && strpos($tb_qa, 'name="back" value="index.php?r=logs&amp;act=403"') !== false && strpos($tb_qa, 'tip-') !== false);
+$tb_qa = gp_quick_actions_html('203.0.113.9', 'index.php?r=logs&act=403', 'admin', array('redis' => true, 'state' => array(), 'facts' => array('known' => false) + gp_quick_facts('203.0.113.9')));
+t_ok('quick: an admin gets Block, Check, Allow and Custom duration, with the CSRF token, the identity and the way back (all of the menu: scripts/quickmenu-selftest.php)',
+	strpos($tb_qa, 'value="deny:900"') !== false && strpos($tb_qa, 'value="challenge:3600"') !== false && strpos($tb_qa, 'value="captcha:3600"') !== false && strpos($tb_qa, 'value="allow:3600"') !== false && strpos($tb_qa, 'data-qm-step="custom"') !== false
+	&& strpos($tb_qa, 'name="csrf"') !== false && strpos($tb_qa, 'name="identity" value="203.0.113.9"') !== false && strpos($tb_qa, 'name="back" value="index.php?r=logs&amp;act=403"') !== false);
 t_ok('quick: an operator, a demo user and an empty identity get nothing (ACL: the POST is admin only)', gp_quick_actions_html('203.0.113.9', 'index.php?r=logs', 'operator') === '' && gp_quick_actions_html('203.0.113.9', 'index.php?r=logs', 'demo') === '' && gp_quick_actions_html('', 'index.php?r=logs', 'admin') === '');
 t_ok('quick: the identity is escaped and labelled address / device', strpos(gp_quick_actions_html('a"><script>', 'index.php?r=logs', 'admin'), '<script>') === false && strpos($tb_qa, 'IP address') !== false && strpos(gp_quick_actions_html('devabc', 'index.php?r=logs', 'admin'), 'Device') !== false);
 t_ok('quick: the way back is only Logs, Identity or Live on this site, plain query characters (no open redirect)',
@@ -5886,8 +5888,8 @@ t_ok('quick: the way back carries the filter, the position and the row of the me
 t_ok('quick: the POST goes to the admin-only Overrides route; its message lands at the top of the page it was pressed on (no section)',
 	gp_acl_required('overrides', 'POST') === 'admin' && gp_post_section('overrides', array('from' => 'quick', 'quick' => 'deny:900')) === '' && gp_post_section('overrides', array('override' => 'clear')) === 'override-list');
 $tb_src = file_get_contents($tb_root . '/panel/index.php');
-t_ok('quick: the handler maps a button to a kind and a time from a fixed table (never from the request), audits it, and returns to the page', strpos($tb_src, "\$specs = gp_quick_specs();") !== false && strpos($tb_src, "'via' => \$via") !== false && strpos($tb_src, 'gp_quick_back($_POST') !== false
-	&& gp_quick_specs()['deny:900'] === array('deny', 900, 'ovr_q_block15') && gp_quick_specs()['challenge:3600'][0] === 'challenge');
+t_ok('quick: a button is a kind and a time from a fixed table (never from the request), and the route needs a POST with a CSRF token', gp_quick_specs()['deny:900'][0] === 'deny' && gp_quick_specs()['deny:900'][1] === 900 && gp_quick_specs()['challenge:3600'][0] === 'challenge'
+	&& strpos($tb_src, 'gp_quick_do($_POST') !== false && strpos((string)file_get_contents($tb_root . '/panel/quickmenu.php'), 'gp_quick_specs()[$s(\'quick\')]') !== false);
 $tb_row = array('_s' => 7, 'rid' => 'r7', 'ts' => time(), 'ip' => '203.0.113.9', 'dev' => 'devabc99', 'act' => 'allow', 'ua' => 'x/1', 'p' => '/');
 $tb_dw = t_log_detail_html(array($tb_row), 'admin', array('list_url' => 'index.php?r=logs&act=403'));
 $tb_dw_op = t_log_detail_html(array($tb_row), 'operator');
@@ -5908,7 +5910,7 @@ t_ok('overrides act at once: the page says "Temporary overrides act immediately,
 	&& strpos($tb_lang['ovr_rule_deny'], 'follows') === false && strpos($tb_lang['ovr_precedence'], 'Pause all protection') !== false
 	&& gp_reason_parse('OVR_DENY')[3] && gp_reason_registry()['OVR_DENY'] === 'override' && !isset(gp_reason_options()['SH_OVR_DENY']));
 $tb_tips = array();
-foreach (array('ovr_identity', 'ovr_ttl', 'ovr_custom', 'ovr_retime', 'ovr_quick') as $k) { if (empty($tb_lang['tip_' . $k])) { $tb_tips[] = $k; } }
+foreach (array('ovr_identity', 'ovr_ttl', 'ovr_custom', 'ovr_retime') as $k) { if (empty($tb_lang['tip_' . $k])) { $tb_tips[] = $k; } }
 t_ok('every new field has a ? tooltip text' . ($tb_tips ? ' (missing: ' . implode(',', $tb_tips) . ')' : ''), !$tb_tips);
 t_ok('reasons: OVR_CHALLENGE and OVR_CAPTCHA are registered (category override) and the ovr field names the two new values',
 	gp_reason_parse('OVR_CHALLENGE')[3] && gp_reason_parse('OVR_CAPTCHA')[3] && gp_reason_registry()['OVR_CAPTCHA'] === 'override' && gp_field_value('ovr', 'challenge') === 'temporary JS challenge' && gp_field_value('ovr', 'captcha') === 'temporary CAPTCHA');
@@ -6146,8 +6148,8 @@ t_ok('view: the controls the spec asks for exist (window, interval 2/5/10/30/pau
 	strpos($lv_view, 'name="mode"') !== false && strpos($lv_view, 'name="interval_s"') !== false && strpos($lv_view, "array(200, 500, 1000)") !== false && strpos($lv_view, 'name="start"') !== false && strpos($lv_view, 'name="end"') !== false
 	&& strpos($lv_view, 'id="live-export"') !== false && strpos($lv_view, 'id="live-drawer"') !== false && strpos($lv_view, 'id="live-chart"') !== false && strpos($lv_view, 'live-watchbar') !== false
 	&& substr_count($lv_view, 'data-live-show') >= 1 && strpos($lv_view, 'gp_live_classes()') !== false && strpos($lv_view, 'visibilitychange') !== false && strpos($lv_view, 'mouseenter') !== false);
-t_ok('view: the quick actions of PR G are drawn for admins in the drawer (address and device), posting to the Overrides route with from=quick and a way back to Live',
-	strpos($lv_view, "'from', 'quick'") !== false && strpos($lv_view, "'index.php?r=overrides'") !== false && strpos($lv_view, 'cfg.canQuick') !== false && gp_quick_back('index.php?r=live&mode=live&act=403')[0] === 'live');
+t_ok('view: the drawer has the Block / allow button for admins (IP address and device), a link to the menu on the Overrides route with a way back to Live',
+	strpos($lv_view, "'data-qm'") !== false && strpos($lv_view, 'index.php?r=overrides&act=') !== false && strpos($lv_view, 'cfg.canQuick') !== false && gp_quick_back('index.php?r=live&mode=live&act=403')[0] === 'live');
 t_ok('nav: Live is in the menu under Traffic (hidden from demo by the same ACL check)', isset(gp_nav_for('operator', 'logs')['traffic']['pages']['live']) && !isset(gp_nav_for('demo', 'dashboard')['traffic'])
 	&& strpos(t_shell('admin', 'live'), 'data-nav="traffic" aria-current="page"') !== false && strpos((string)file_get_contents(__DIR__ . '/../panel/views/live.php'), 'r=logs') !== false && strpos(t_traffic_html(array()), 'href="index.php?r=live" data-nav="live"') !== false
 	&& !empty($tb_lang) && $tb_lang['nav_live'] === 'Live traffic');
@@ -7791,7 +7793,7 @@ t_ok('TB-6: numbers are right-aligned with tabular digits; RA-9 the reason code 
 // Live rows.
 $p4live = (string)file_get_contents(__DIR__ . '/../panel/views/live.php');
 t_ok('RA-12 Live: each row has a real button, its time (aria-haspopup=dialog, named with the time, method, path and address); rows are not role=button any more',
-	strpos($p4live, 'gp-live-open') !== false && strpos($p4live, "aria-haspopup', 'dialog'") !== false && strpos($p4live, "setAttribute('role', 'button')") === false);
+	strpos($p4live, 'gp-live-open') !== false && strpos($p4live, "aria-haspopup', 'dialog'") !== false && substr_count($p4live, "setAttribute('role', 'button')") === substr_count($p4live, "a.setAttribute('data-qm', identity); a.setAttribute('role', 'button')"));      // the Block / allow link is one
 t_ok('RA-13 Live: a full-width drawer is a modal (aria-modal=true, the rest of the page inert) and focus returns to the row\'s button',
 	strpos($p4live, "setAttribute('aria-modal'") !== false && strpos($p4live, 'data-live-inert') !== false && strpos($p4live, "c.setAttribute('inert', '')") !== false && strpos($p4live, "c.removeAttribute('inert')") !== false);
 // Dashboard.
@@ -7821,8 +7823,8 @@ $p5views = array();
 foreach (glob(__DIR__ . '/../panel/views/*.php') as $p5f) { $p5views[basename($p5f, '.php')] = (string)file_get_contents($p5f); }
 $p5raw = array();
 // Every page draws its own title; checked below, one h1 per rendered page.
-foreach ($p5views as $p5n => $p5s) { if (preg_match('/<h1\b/', $p5s) && !in_array($p5n, array('login', 'layout', 'error_page', 'overview', 'traffic', 'cases', 'identity', 'rules', 'iplists', 'overrides', 'jobs', 'geo', 'update', 'audit', 'export', 'live', 'settings', 'config_file', 'users', 'account', 'dashboard', 'demo', 'autopilot', 'models', 'replay', 'labels'), true)) { $p5raw[] = $p5n; } }
-foreach (array('dashboard', 'demo', 'models', 'replay', 'labels', 'autopilot') as $p5n) { if (substr_count($p5views[$p5n], '<h1>') !== 1) { $p5raw[] = $p5n . ' (h1 count)'; } }
+foreach ($p5views as $p5n => $p5s) { if (preg_match('/<h1\b/', $p5s) && !in_array($p5n, array('login', 'layout', 'error_page', 'overview', 'traffic', 'cases', 'identity', 'rules', 'iplists', 'overrides', 'jobs', 'geo', 'update', 'audit', 'export', 'live', 'settings', 'config_file', 'users', 'account', 'dashboard', 'demo', 'autopilot', 'models', 'replay', 'labels', 'quickmenu'), true)) { $p5raw[] = $p5n; } }
+foreach (array('dashboard', 'demo', 'models', 'replay', 'labels', 'autopilot', 'quickmenu') as $p5n) { if (substr_count($p5views[$p5n], '<h1>') !== 1) { $p5raw[] = $p5n . ' (h1 count)'; } }
 t_ok('shell: one <h1> per page, in the views that are pages' . ($p5raw ? ' (' . implode(', ', $p5raw) . ')' : ''),
 	!$p5raw && strpos($p5views['login'], '<h1 class="gp-login-title">') !== false && strpos($p5views['error_page'], '<h1 class="gp-page-title">') !== false);
 t_ok('shell: 404 and 403 draw the error page (error_page.php)',
@@ -8535,13 +8537,9 @@ t_section('2026.12.13: Temporary decisions and Look up a visitor: the decision r
 t_ok('the colour of a kind: deny red (gp-btn-danger), allow green (gp-btn-allow), challenge and captcha neutral (gp-btn-ghost); the small form buttons all carry gp-btn-sm',
 	gp_override_btn_class('deny') === 'gp-btn-danger' && gp_override_btn_class('allow') === 'gp-btn-allow' && gp_override_btn_class('challenge') === 'gp-btn-ghost' && gp_override_btn_class('captcha') === 'gp-btn-ghost'
 	&& substr_count(gp_override_buttons(true), ' gp-btn-sm"') === 4 && strpos(gp_override_buttons(true), '<button class="gp-btn gp-btn-allow gp-btn-sm" type="submit" name="override" value="allow">Allow</button>') !== false);
-$od_qa = gp_quick_actions_html('203.0.113.9', 'index.php?r=identity&id=203.0.113.9', 'admin');
-t_ok('quick actions (Look up a visitor, Request log, Live traffic): Block 15 min red, Browser check 1 h and CAPTCHA 1 h neutral, Allow 1 h green, Custom... neutral; values unchanged',
-	strpos($od_qa, '<button class="gp-btn gp-btn-danger gp-btn-sm" type="submit" name="quick" value="deny:900">Block 15 min</button>') !== false
-	&& strpos($od_qa, '<button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="quick" value="challenge:3600">JS challenge 1 h</button>') !== false
-	&& strpos($od_qa, '<button class="gp-btn gp-btn-ghost gp-btn-sm" type="submit" name="quick" value="captcha:3600">CAPTCHA 1 h</button>') !== false
-	&& strpos($od_qa, '<button class="gp-btn gp-btn-allow gp-btn-sm" type="submit" name="quick" value="allow:3600">Allow 1 h</button>') !== false
-	&& strpos($od_qa, '<a class="gp-btn gp-btn-ghost gp-btn-sm" href="index.php?r=overrides&amp;new=203.0.113.9#override-add">Custom...</a>') !== false);
+$od_qa = gp_quick_actions_html('203.0.113.9', 'index.php?r=identity&id=203.0.113.9', 'admin', array('redis' => true, 'state' => array()));
+t_ok('the Block / allow menu: blocks red, checks neutral, allow green',
+	preg_match('~class="g-qm-o g-qm-deny"[^>]*value="deny:900"~', $od_qa) === 1 && preg_match('~class="g-qm-o"[^>]*value="challenge:3600"~', $od_qa) === 1 && preg_match('~class="g-qm-o"[^>]*value="captcha:3600"~', $od_qa) === 1 && preg_match('~class="g-qm-o g-qm-allow"[^>]*value="allow:3600"~', $od_qa) === 1);
 $od_tc = gp_override_ttl_fields(3600, 'ttl', true);
 $od_tf = gp_override_ttl_fields(3600);
 t_ok('time pair: the row\'s pair is one gp-ttl-compact group; the minutes box sits in a plain label (gp-ttl-min, not a spaced gp-field that put it 6 px below the select); both boxes keep their names',
