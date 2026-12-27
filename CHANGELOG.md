@@ -4,6 +4,30 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.35
+
+**Fewer alerts that need nothing from you, and no "Ready to activate" for a rule that matched a customer.** Only the panel and the docs change:
+the guard, every decision and the log are those of 2026.12.34. The numbers on *Groups* and *Ready to activate?* are counted anew by the first run
+of the index job after the update; until then they say so.
+
+- **`challenge.gate_post` off is no alert any more.** It is the recommended default and an information-level risk, but it showed as a warning on
+  Overview, in Alerts and in the counters, and came back every day. Information-level risks now appear only next to their setting and in
+  `php scripts/config-audit.php`. Critical risks and warnings are alerts as before.
+- **A scraper that is already stopped raises no alert.** While fewer than 20 of a suspicious group's page views in 24 hours, and at most 5 %,
+  were allowed, *Groups* and *Overview* say **Already stopped** instead of *Suspicious*. As soon as more get through it is an alert again: from 3 of 55 page
+  views, from 20 of 466, and from 20 of 10,000 (a 0.2 % leak). Why these limits: [docs/redesign/IMPLEMENTATION.md](docs/redesign/IMPLEMENTATION.md#the-scraper-rule).
+- **A challenge or block in monitor mode counts as "allowed" for groups**, because the visitor got the page. **You may see a new alert** for a
+  suspicious group that is only "challenged" in monitor mode; until now it raised none.
+- **"Ready to activate" looks at confirmed customers.** A monitored rule or blocklist that matched one (`gv_confirm_customer()`, last 7 days) says
+  *Review first*, however much speaks for automation. The alert, *Details* and the rule editor name the customers and link to their requests.
+  The export has only their number. Nothing changes for a shop that does not confirm its payments.
+- **Details, card Models:** the *Sessions* column of the label table ran out of the card into the next one. The table now stays inside the card
+  at every width, with five-digit numbers too.
+- **Order confirmation for gateways that come back with a POST** ([docs/16](docs/16-ORDER-CONFIRMATION.md#gateways-that-come-back-with-a-post)): browsers do not
+  send the guard's cookie on a cross-site POST, so a call in the callback marks the customer without a device id. The guide now recommends to set
+  a flag in the session there and to make the call on the success page. **If your bank posts the customer back, move your line**; a line in the
+  callback keeps working as before. A new browser test with a bank page on another site shows the difference.
+
 ## 2026.12.34
 
 **Bot Guard now tells you about settings that are valid but dangerous.** Nothing is refused or changed because of it, and no request is

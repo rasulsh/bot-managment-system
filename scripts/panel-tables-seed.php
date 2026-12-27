@@ -63,12 +63,14 @@ if (!is_file(gp_log_dir() . '/jobs.log')) {
 		. json_encode(array('mode' => 'verify', 'end' => time() - 30, 'status' => 'failed', 'exit' => 1, 'duration' => 4, 'error' => 'sample error')) . "\n");
 }
 
-// The classifier's label counts, as the nightly run records them (the labels table on Models and Your labels).
+// The classifier's label counts, as the nightly run records them (the labels table on Models, Your labels and Details), with the five-digit
+// numbers and the purchase routes of a busy shop: the widest the table gets.
 $snap = json_decode((string)file_get_contents(gp_snapshot_path()), true);
-$per = array('honeypot' => 4, 'refuted_claim' => 3, 'ground_truth' => 2);
-$people = array('human' => 20, 'purchased' => 8, 'ground_truth' => 2);
-$snap['clf_labels'] = array('positives' => 9, 'humans' => 30, 'needed' => 50, 'sources' => $per, 'sources_ids' => $per, 'positive_identities' => 9,
-	'human_identities' => 30, 'human_sources' => $people, 'human_sources_ids' => $people);
+$per = array('honeypot' => 48211, 'refuted_claim' => 30177, 'ground_truth' => 20164, 'owner_rule' => 61422);
+$people = array('human' => 88412, 'purchased' => 21904, 'ground_truth' => 10233);
+$routes = array('checkout/success' => 21904, 'newcheckout/success' => 18230, 'payment/*/callback' => 10417);
+$snap['clf_labels'] = array('positives' => 61422, 'humans' => 99120, 'needed' => 50, 'sources' => $per, 'sources_ids' => $per, 'positive_identities' => 58331,
+	'human_identities' => 91407, 'human_sources' => $people, 'human_sources_ids' => $people, 'purchase_routes_ids' => $routes, 'purchase_routes_sessions' => $routes);
 file_put_contents(gp_snapshot_path(), json_encode($snap));
 
 // A likely customer who is stopped at the checkout by the enforced rule: the case with its "stopped requests" rows.

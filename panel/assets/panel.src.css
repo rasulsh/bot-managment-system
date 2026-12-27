@@ -969,6 +969,13 @@ html.g-dw-open { overflow: hidden; }
 .g-t th[aria-sort="descending"] .gp-sort::after { content: " \2193"; }
 .g-t th.gp-num { text-align: right; }
 .g-t td.gp-num { text-align: right; }
+/* The label counts (Details > Models, Models, Your labels) stand in cards down to 309 px wide (2026.12.35): the label and a route code wrap, the
+   two number columns keep their width, so the table never ends outside its card. */
+.g-t[data-clf-label-table] { width: 100%; }
+.g-t[data-clf-label-table] th, .g-t[data-clf-label-table] td { padding-inline: 6px; }
+.g-t[data-clf-label-table] td { height: auto; padding-block: 8px; line-height: 1.4; }
+.g-t[data-clf-label-table] td:first-child { white-space: normal; overflow-wrap: anywhere; }
+.g-t[data-clf-label-table] .g-lblr { padding-inline-start: 18px; }
 .g-new .g-addmenu > summary { width: auto; padding: 0 14px; min-height: 40px; border-color: var(--ui-line); background: var(--ui-card); box-shadow: var(--ui-sh); }
 .g-new .g-addmenu .gp-rowmenu-list { max-height: 60vh; overflow: auto; }
 .g-hold { margin: 8px 0; flex-wrap: wrap; }

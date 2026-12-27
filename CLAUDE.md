@@ -31,7 +31,7 @@ no suite failed; a SKIPPED suite never counts as a pass, and a WARNING never cou
 **Required suites** FAIL, not SKIP, when their tool or packages are missing, with the hint "run
 scripts/setup-dev.sh": shellcheck, `php -l` and the PHP self-tests on the installed PHP 8.x (including the Redis
 self-test and the reason-code docs check), the analyzer self-test on Python 3.11, and the Chromium browser tests (the
-browser challenge and the panel layout / UX test). Every other suite may be SKIPPED, with its reason.
+browser challenge, the order confirmation with a bank page on another site, and the panel layout / UX test). Every other suite may be SKIPPED, with its reason.
 
 ## Rule for every pull request
 

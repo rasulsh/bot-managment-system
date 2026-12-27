@@ -478,6 +478,19 @@ elif ! selected "$name" no; then :
 elif ! have redis-server; then required_missing "$name" no "redis-server not installed"
 elif ! browser_ok chromium; then required_missing "$name" no "Playwright Chromium is not installed or does not start"
 else run_suite "$name" no bash scripts/strong-browser-test.sh; fi
+# The bank page on another site: a cross-site POST without the token cookie, and the session flag of docs/16-ORDER-CONFIRMATION.md.
+name="order confirmation in the browser (chromium)"
+if [ -n "$PW_NOTE" ]; then required_missing "$name" no "$PW_NOTE"
+elif ! selected "$name" no; then :
+elif ! have redis-server; then required_missing "$name" no "redis-server not installed"
+elif ! browser_ok chromium; then required_missing "$name" no "Playwright Chromium is not installed or does not start"
+else run_suite "$name" no bash scripts/confirm-browser-test.sh chromium; fi
+name="order confirmation in the browser (firefox)"
+if [ -n "$PW_NOTE" ]; then skip "$name" "$PW_NOTE ($SETUP_HINT)"
+elif ! selected "$name" no; then :
+elif ! have redis-server; then skip "$name" "redis-server not installed"
+elif ! browser_ok firefox; then skip "$name" "Playwright Firefox is not installed ($SETUP_HINT)"
+else run_suite "$name" no bash scripts/confirm-browser-test.sh firefox; fi
 name="guard pages on a phone (chromium)"
 if [ -n "$PW_NOTE" ]; then required_missing "$name" no "$PW_NOTE"
 elif ! selected "$name" no; then :

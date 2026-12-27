@@ -938,6 +938,16 @@ function gp_config_risk_notes($key, $value) {
 	return $h;
 }
 
+// The info-level risks (gv_config_risks) of the config in force that belong to one row of Settings ($row: its id, f-challenge-gate_post), as
+// gp_alert() notices. This and scripts/config-audit.php are the only places that show them: they are no alerts (gp_health_alerts).
+function gp_config_risk_info(array $cfg, $row) {
+	$h = '';
+	foreach (gv_config_risks($cfg) as $r) {
+		if ($r[1] === 'info' && gp_config_risk_anchor($r[0], $r[2]) === $row) { $h .= gp_alert('info', gp_t('al_cfg_' . $r[0])); }
+	}
+	return $h;
+}
+
 // The overlay types that hold a list (one entry per line in Settings), and those that hold a map of lists ("name: value, value").
 function gp_overlay_list_types() {
 	return array('paths', 'exactpaths', 'bots', 'cidrs4', 'routes', 'regexes', 'ips', 'names', 'params', 'suffixes');

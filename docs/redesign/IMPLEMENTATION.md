@@ -141,7 +141,34 @@ be told from a scraper by anything the log holds, and does alert.
 
 The last two are the price: real visitors who look like that now open a case. It only proposes a test-mode rule.
 
-At most 4 cases (so many groups never mean a flood of alerts), and only while requests are still let in. A group that a rule already covers opens none: the rule is switched on and not
+**Already stopped is no case** (2026.12.35). A suspicious group opens no case while **fewer than 20** of its page views in 24 hours got the page
+**and** those are **at most 5 %** of all of them (`GP_GROUPS_LEAK_MAX`, `GP_GROUPS_LEAK_SHARE`, `gp_group_stopped()`); Traffic > Groups and Overview then
+say *Already stopped* instead of *Suspicious*. Before, one page view let in was enough for a case, so 437 addresses with 466 page views of
+which 465 were stopped opened one every day. Both limits must hold, because each fails alone:
+
+- **5 %** is the limit the panel already uses for "nearly none passed the check" (`GP_READY_PASSED`), so the same traffic is not called stopped in one
+  place and getting through in another. It decides for small groups: the smallest suspicious group has 50 page views, where 2 may pass and 3
+  open the case.
+- **20** decides for large ones, where a share hides a real leak: 5 % of 10,000 page views is 500 catalogue pages a day. 20 is the number from
+  which the panel lists page views as a group at all (`GP_GROUPS_MIN`): what gets through is then a group of its own.
+
+| Page views in 24 h | let in | before | after |
+|---|---|---|---|
+| 466 (the reported group) | 1 (0.2 %) | case | already stopped |
+| 466 | 19 (4.1 %) | case | already stopped |
+| 466 | 20 (4.3 %) | case | case |
+| 55 | 2 (3.6 %) | case | already stopped |
+| 55 | 3 (5.5 %) | case | case |
+| 10,000 | 19 (0.19 %) | case | already stopped |
+| 10,000 | 20 (0.2 %) | case | case |
+
+*Let in* means the visitor got the page: allowed, or a check or block **in monitor mode only**, which stops nobody (until 2026.12.35 such a page
+view counted as checked, and a group that was only "checked" in monitor mode opened no case at all). A page that was stopped when opened but
+served to a `POST` for the same address counts as let in too. The count is made every 10 minutes over the last 24 hours, so a new leak
+opens the case within minutes, and a group stopped by a new rule keeps its case until its earlier page views are a day old. A country group that is
+stopped as a whole does not hide one network of it that gets through. Groups that are stopped do not use up one of the 4 cases below.
+
+At most 4 cases (so many groups never mean a flood of alerts). A group that a rule already covers opens none: the rule is switched on and not
 expired, in either mode, its action is CAPTCHA or block, it has no path condition, and the guard's own matching takes this User-Agent from
 this country and network. A rule with a network condition never covers a whole country group. A **browser-check** rule does not cover
 (2026.12.27): a scripted browser passes the check, and a group behind such a rule would be let in with nobody told. Nor does a *log* rule.
@@ -226,8 +253,8 @@ the export show the same answer.
 | Answer | When | Offered first |
 |---|---|---|
 | Ready | at least 20 matches; automation is shown; at most a few possible customers | Activate it; *Keep testing* when there is any possible customer |
-| May stop people | 5 % or more of the matches had passed the check, or at least 3 possible customers who are at least 5 % of the visitors matched | Keep testing |
-| Not known | no sign either way, or no search index | Keep testing |
+| May stop people | **a confirmed customer among what it matched**, or 5 % or more of the matches had passed the check, or at least 3 possible customers who are at least 5 % of the visitors matched | Keep testing |
+| Not known | no sign either way, no search index, or the payment marks are not all read yet | Keep testing |
 | Too few | under 20 matches | Keep testing |
 
 **Automation is shown** when the JS challenge was shown to at least 10 of the visitors it matched, they are at least 80% of them and under
@@ -238,6 +265,16 @@ block *Ready*: from 3 who are also 5 % of the visitors matched (`GP_READY_POSSIB
 matches ordinary traffic. Below that the case, Rules, `view=details` and the export carry a warning that real customers may be among them.
 A visitor without a cookie who was never asked for one (the check
 off or in monitor mode) counts for nothing: that is true of every real visitor too.
+
+**Confirmed customers** (2026.12.35). When the shop marks its verified payments (`gv_confirm_customer()`,
+[docs/16](../16-ORDER-CONFIRMATION.md)), a rule or blocklist in monitor mode that matched **one** such customer in the last 7 days is never *Ready*, whatever
+else speaks for automation: activating it would stop somebody who has paid. The case (*Monitored rule matched a customer*, *Keep monitoring*
+preselected), `view=details` and the rule editor name them: the device id, or the address when the mark has none, the browser, the number of
+matches, and a link to their requests in Traffic. The ten with the most matches are named, all are counted. A visitor is recognised as
+everywhere else (`panel/confirm.php`: by device id for 30 days after a payment, without one by address and browser within 24 hours of it),
+and every matched request is looked at, not a sample. A confirmed customer is not counted as a possible one as well. The count is made every
+10 minutes, so a customer matched since the last one is not in it yet. While old payment marks are still being read (the first run on a big log), the answer is *Not known*. For an
+active rule nothing changes: one that stops a confirmed customer has its own case. The export holds only their number (`confirmed_customers`).
 
 **Search visitors.** Sixty people from a search engine with one product page each look like a scraper to the group rule: many addresses, one
 browser, pages not opened before. No signal in the data separates them for certain (the referrer and every header are written by the

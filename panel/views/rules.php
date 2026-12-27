@@ -105,7 +105,11 @@ $does = array('block' => 'g-bad', 'challenge' => 'g-warn', 'captcha' => 'g-warn'
 			$chip = gp_rules_chip_of($r);
 			$expired = ((int)$r['expires_at'] !== 0 && (int)$r['expires_at'] <= $now);
 			// An active rule that looks to stop people is flagged; a rule in test mode says where it stands (the same answer as its case).
-			$rl = ($chip === 'active' || $chip === 'test') && !$expired && $rd !== null ? gp_ready_lines($rd, '', gp_ready_of($ready_ev, 'rules', $r)) : null;
+			// A confirmed customer counts for a rule in monitor mode only: an active one that stops them has its own alert (gp_wrong_compute), and
+			// one they only passed, such as a JS challenge, is no reason to look.
+			$rev = gp_ready_of($ready_ev, 'rules', $r);
+			if ($chip === 'active' && is_array($rev)) { $rev = array('paid' => 0) + $rev; }
+			$rl = ($chip === 'active' || $chip === 'test') && !$expired && $rd !== null ? gp_ready_lines($rd, '', $rev) : null;
 			$check = $chip === 'active' && $rl !== null && $rl['code'] === 'review';
 			$test_state = $chip === 'test' && $rl !== null && in_array($rl['code'], array('ready', 'unknown', 'review'), true) ? $rl['code'] : '';
 			?>
@@ -261,6 +265,7 @@ $does = array('block' => 'g-bad', 'challenge' => 'g-warn', 'captcha' => 'g-warn'
 		$el = gp_ready_lines($ready[$saved['id']], '', gp_ready_of($ready_ev, 'rules', $saved)); ?>
 	<details class="g-more g-revidence" data-rules="evidence"<?= ($saved['mode'] ?? '') !== 'enforce' ? ' open' : '' ?>>
 		<summary><?= gp_e(gp_t('case_ev_seen')) ?> · <?= gp_e($el['label']) ?></summary>
+		<?php if ($el['paid'] > 0): ?><h3><?= gp_e(gp_t('case_ev_confirmed')) ?></h3><?= gp_ready_customers_html($el) ?><?php endif; ?>
 		<?php if ($el['warn'] !== ''): ?><p class="gp-note" data-ready-warn><?= gp_icon('triangle-alert') ?> <?= gp_e($el['warn']) ?></p><?php endif; ?>
 		<?php foreach (array('bot' => 'case_ev_bot', 'people' => 'case_ev_people', 'unknown' => 'case_ev_unknown', 'facts' => '') as $ek => $et): if (!$el[$ek]) { continue; } ?>
 		<?php if ($et !== ''): ?><h3><?= gp_e(gp_t($et)) ?></h3><?php endif; ?>

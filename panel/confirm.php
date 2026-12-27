@@ -110,10 +110,10 @@ function gp_marks($now = null, $budget = 3.0) {
 	return array('marks' => $marks, 'complete' => $complete);
 }
 
-// The visitors the browser marks name, ready to be asked: array(devs => device => true, who => "ip\0ua" => mark times). $db (the search
-// index, or null) gives a mark without a device id the one device seen before it.
+// The visitors the browser marks name, ready to be asked: array(devs => device => true, who => "ip\0ua" => mark times, owner => "ip\0ua" =>
+// the devices of its marks). $db (the search index, or null) gives a mark without a device id the one device seen before it.
 function gp_marks_set(array $marks, $db = null) {
-	$set = array('devs' => array(), 'who' => array());
+	$set = array('devs' => array(), 'who' => array(), 'owner' => array());
 	foreach ($marks as $m) {
 		if (($m['who'] ?? '') !== 'browser') { continue; }
 		$dev = (string)$m['dev'];
@@ -124,7 +124,10 @@ function gp_marks_set(array $marks, $db = null) {
 			if (count($found) === 1) { $dev = (string)$found[0]['dev']; }
 		}
 		if ($dev !== '') { $set['devs'][$dev] = true; }
-		if ((string)$m['ip'] !== '') { $set['who'][$m['ip'] . "\0" . $m['ua']][] = (float)$m['ts']; }
+		if ((string)$m['ip'] !== '') {
+			$set['who'][$m['ip'] . "\0" . $m['ua']][] = (float)$m['ts'];
+			if ($dev !== '') { $set['owner'][$m['ip'] . "\0" . $m['ua']][$dev] = true; }
+		}
 	}
 	return $set;
 }

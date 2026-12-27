@@ -69,6 +69,9 @@ $tr_head = function () use ($view_is) { ?>
 	<?php elseif (!$groups['list']): ?>
 	<div class="g-emp"><?= gp_icon('inbox') ?><p><?= gp_e(gp_t('grp_none')) ?></p></div>
 	<?php else: ?>
+	<?php if (array_filter($groups['list'], 'gp_group_stopped')): // what "Already stopped" means, and when it is an alert again ?>
+	<p class="g-status" data-groups-stopped><?= gp_e(sprintf(gp_t('grp_stopped_note'), GP_GROUPS_LEAK_MAX, gp_num(100 * GP_GROUPS_LEAK_SHARE))) ?></p>
+	<?php endif; ?>
 	<?php $glist = $groups['list']; require __DIR__ . '/traffic_groups.php'; ?>
 	<?php endif; ?>
 </section>

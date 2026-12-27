@@ -5,7 +5,8 @@
 //   clearly when product pages are not recognised; wrong-block cases only above the thresholds; the chart without the running hour;
 //   On / Test / Off of a rule; deciding a case and Undo; Undo of a temporary decision and the Undo a message carries;
 //   2026.12.26: page visits instead of log rows, networks looked up in the GeoIP tables, a browser spread over a country, who is a likely
-//   customer, the limit named by its window, CAPTCHA pages and wrong answers.
+//   customer, the limit named by its window, CAPTCHA pages and wrong answers;
+//   2026.12.35: groups that are already stopped, both limits in both directions; confirmed customers matched by a monitored rule.
 //   php scripts/insights-selftest.php
 if (PHP_SAPI !== 'cli') { exit; }
 if (PHP_VERSION_ID < 80000) { fwrite(STDERR, 'Bot Guard requires PHP 8.0 or newer (found ' . PHP_VERSION . ").\n"); exit(1); }
@@ -667,6 +668,71 @@ $stopped = $g;
 foreach ($stopped['groups'] as &$x) { $x['in'] = 0; } unset($x);
 t_ok('a suspicious group with no visit let in still opens no case', $stopped['groups'][0]['sus'] && !$group_cases($stopped, array($linux, $dc)));
 
+// ---- 2026.12.35: a group that is already stopped is no alert, and is one again as soon as a meaningful number gets through
+// $n page views from $ips addresses on one network abroad; $in of them got the page, the others the check ($how: the fields of those rows).
+$walk = function ($name, $n, $ips, $in, array $how = array('act' => 'challenge', 'tok' => 'm')) use ($home, $win) {
+	$rows = $home;
+	for ($i = 0; $i < $n; $i++) {
+		$rows[] = row(80000 - $i % 70000, ($i < $in ? array('act' => 'allow') : $how) + array('ip' => '64.' . (3 + intdiv($i % $ips, 40000)) . '.' . (intdiv($i % $ips, 200) % 200) . '.' . ($i % $ips % 200),
+			'ua' => $win(159), 'cc' => 'US', 'asn' => 7922, 'p' => '/product/w-' . $i));
+	}
+	return gp_groups_compute(scenario($name, $rows));
+};
+$only = function (array $g) use ($win) { foreach ($g['groups'] as $x) { if ($x['ua'] === $win(159)) { return $x; } } return null; };
+$table = function (array $g) use ($ROOT) { $glist = $g['groups']; ob_start(); require $ROOT . '/panel/views/traffic_groups.php'; return ob_get_clean(); };
+$g = $walk('stopped1', 466, 437, 1);
+$x = $only($g);
+t_ok('the reported group (437 IPs, 466 page views, 465 stopped, 1 allowed) is suspicious and already stopped: no alert', $x !== null && $x['sus'] && $x['ips'] === 437 && $x['n'] === 466
+	&& $x['in'] === 1 && gp_group_stopped($x) && !$group_cases($g));
+$html = $table($g);
+t_ok('... the Groups page says "Already stopped" with the numbers, not "Suspicious", and shows no red growth', strpos($html, 'data-group-stopped') !== false && strpos($html, '>' . gp_t('grp_stopped') . '<') !== false
+	&& strpos($html, gp_e(sprintf(gp_t('grp_stopped_x'), '1', '466'))) !== false && strpos($html, '>' . gp_t('grp_sus') . '<') === false && strpos($html, 'g-up') === false);
+$at = array();
+foreach (array(19, 20) as $in) { $g = $walk('leak' . $in, 466, 437, $in); $at[$in] = array(gp_group_stopped($only($g)), count($group_cases($g))); }
+t_ok('... with 19 page views let in it is still stopped (4 %), with 20 it is an alert', $at === array(19 => array(true, 0), 20 => array(false, 1)));
+$at = array();
+foreach (array(2, 3) as $in) { $g = $walk('small' . $in, 55, 55, $in); $at[$in] = array(gp_group_stopped($only($g)), count($group_cases($g))); }
+t_ok('a small group (55 page views): 2 let in are under 5 %, 3 are an alert', $at === array(2 => array(true, 0), 3 => array(false, 1)));
+$at = array();
+foreach (array(19, 20) as $in) { $g = $walk('large' . $in, 10000, 9000, $in); $at[$in] = array(gp_group_stopped($only($g)), count($group_cases($g))); }
+t_ok('a very large group (10,000 page views): a leak of 0.2 % (20 page views) is an alert, 19 are not', $at === array(19 => array(true, 0), 20 => array(false, 1)));
+$g = $walk('leak20', 466, 437, 20);
+$html = $table($g);
+t_ok('... the group that leaks is "Suspicious" on the Groups page', strpos($html, '>' . gp_t('grp_sus') . '<') !== false && strpos($html, 'data-group-stopped') === false);
+$g = $walk('blocked', 466, 437, 1, array('act' => '403', 'rs' => array('RULE:x')));
+t_ok('blocked page views are stopped like challenged ones', gp_group_stopped($only($g)) && !$group_cases($g));
+$g = $walk('shadow', 466, 437, 0, array('act' => 'challenge', 'tok' => 'm', 'sh' => 1));
+$x = $only($g);
+t_ok('a check in monitor mode stops nobody: every page view got the page, so the group is an alert', $x['in'] === 466 && $x['asked'] === 0 && !gp_group_stopped($x) && count($group_cases($g)) === 1
+	&& gp_group_result($x)[0] === gp_result('allow')[0]);
+// Every page is stopped when opened, and fetched all the same with a POST to the same address.
+$rows = $home;
+for ($i = 0; $i < 100; $i++) {
+	$f = array('ip' => '64.9.' . $i . '.3', 'ua' => $win(159), 'cc' => 'US', 'asn' => 7922, 'p' => '/product/post-' . $i);
+	$rows[] = row(5000 - $i, array('act' => 'challenge', 'tok' => 'm') + $f);
+	$rows[] = row(4990 - $i, array('act' => 'challenge', 'tok' => 'm', 'sh' => 1, 'm' => 'POST', 'nav' => 0) + $f);
+}
+$g = gp_groups_compute(scenario('postleak', $rows));
+t_ok('pages stopped on GET but served to a POST for the same address got through', $only($g)['n'] === 100 && $only($g)['in'] === 100 && count($group_cases($g)) === 1);
+// Five busier groups that are stopped take none of the four places of the alerts.
+$x = $only($walk('stopped1', 466, 437, 1));
+$many = array('main' => 'IR', 'groups' => array());
+for ($i = 0; $i < 5; $i++) { $many['groups'][] = array('ua' => $win(100 + $i), 'n' => 900 - $i) + $x; }
+$many['groups'][] = array('ua' => $win(140), 'n' => 200, 'in' => 150) + $x;
+$c = $group_cases($many);
+t_ok('stopped groups take no place from one that gets through, and it comes first on Overview', count($c) === 1 && $c[0]['data']['ua'] === $win(140) && gp_groups_fastest($many['groups'], 3)[0]['ua'] === $win(140));
+// One browser across a country, stopped as a whole, while one of its networks gets through: that network is the alert.
+$rows = $home;
+for ($i = 0; $i < 700; $i++) {
+	$rows[] = row(9000 - $i, array('ip' => '64.' . (20 + intdiv($i, 200)) . '.' . ($i % 200) . '.3', 'ua' => $win(159), 'cc' => 'US', 'asn' => $i < 60 ? 7018 : $ISPS[$i % 3], 'p' => '/product/cc-' . $i)
+		+ ($i < 15 ? array('act' => 'allow') : array('act' => 'challenge', 'tok' => 'm')));
+}
+$g = gp_groups_compute(scenario('ccstop', $rows));
+$c = $group_cases($g);
+$whole = array_values(array_filter($g['groups'], function ($x) { return $x['by'] === 'cc'; }));
+t_ok('a country group that is stopped does not hide one network of it that gets through (15 of 60)', count($whole) === 1 && gp_group_stopped($whole[0]) && count($c) === 1
+	&& $c[0]['data']['by'] === 'net' && $c[0]['data']['asn'] === 7018);
+
 // Chrome 151 spread over US networks, half of it in 16509.
 $rows = $home;
 for ($i = 0; $i < 120; $i++) { $rows = array_merge($rows, visit(9000 - $i * 6, '64.2.' . $i . '.3', $win(151), 'US', $i % 2 ? 16509 : 7922, 9000 + $i)); }
@@ -895,6 +961,72 @@ t_ok('... its page says "Confirmed customer" and ticks "Keep the block" only', s
 $page = $view($cc);
 t_ok('... a solved CAPTCHA alone stays "Likely customer"', strpos($page, 'data-case-proof="confirmed"') !== false && strpos($page, gp_e(gp_t('case_ev_customer'))) !== false
 	&& strpos($page, gp_e(gp_t('case_ev_confirmed'))) === false);
+// ---- 2026.12.35: a monitored rule that matched a confirmed customer is never "ready", and says who they are
+// 60 visitors that were shown the check and did not pass (which alone is "ready"), and what $extra adds.
+$judge = function ($name, array $extra, $id = 'r-mon', $kind = 'rules') use ($PRODUCT, $UAP) {
+	$code = $kind === 'lists' ? 'SH_IPL_BLOCK:' . $id : 'SH_RULE:' . $id;
+	$rows = array();
+	for ($i = 0; $i < 60; $i++) { $rows[] = row(7000 - $i, array('ip' => '198.51.100.' . $i, 'ua' => 'Walker/1.0', 'p' => $PRODUCT . '-' . $i, 'act' => 'challenge', 'rs' => array($code))); }
+	foreach ($extra as $r) { $rows[] = $r; }
+	$lx = scenario($name, $rows);
+	$ev = gp_ready_compute($lx);
+	$hits = array('h24' => 60, 'd7' => 60, 'ips' => 60, 'devs' => 0, 'tok' => 0.0);
+	$item = array('id' => $id, 'name' => 'Old Chrome', 'enabled' => true, 'mode' => 'monitor', 'action' => 'block', 'type' => 'block') + ($kind === 'rules' ? gp_rule_blank() : array());
+	$in = array('snapshot' => array('dash' => array('readiness' => array('rules' => array($id => $hits), 'lists' => array('block:' . $id => $hits)))), 'ready' => $ev, 'role' => 'admin', $kind => array($item));
+	$case = null;
+	foreach (gp_cases($in) as $c) { if ($c['kind'] === 'ready') { $case = $c; } }
+	$one = gp_ready_of($ev, $kind, $item);
+	return array('ev' => $one, 'case' => $case, 'hint' => gp_dash_ready_hint($hits, $kind === 'lists' ? 'block' : '', $one)[0], 'in' => $in, 'hits' => $hits);
+};
+$hit = function ($ago, array $f, $id = 'r-mon') use ($PRODUCT, $UAP) { return row($ago, $f + array('ip' => '203.0.113.140', 'ua' => $UAP, 'p' => $PRODUCT, 'rs' => array('SH_RULE:' . $id), 'tok' => 'v')); };
+$j0 = $judge('paid0', array());
+t_ok('without a customer the monitored rule is "Ready to activate"', $j0['hint'] === 'ready' && $j0['case'] !== null && $j0['case']['title'] === gp_t('case_ready_t') && $j0['ev']['paid'] === 0);
+$dev = 'dv-named00000001';
+$paid2 = array($mark(9 * 86400, 'browser', array('ip' => '203.0.113.99', 'dev' => $dev, 'ua' => $UAP)),        // paid nine days ago, matched today from another address
+	$hit(3000, array('dev' => $dev)), $hit(2900, array('dev' => $dev, 'ip' => '203.0.113.141')),
+	$mark(2000, 'browser', array('ip' => '203.0.113.150', 'ua' => $UAP)), $hit(2500, array('ip' => '203.0.113.150', 'tok' => 'n')));
+$j = $judge('paid1', $paid2);
+$cu = $j['ev']['customers'];
+t_ok('one that matched confirmed customers is "Review first", whatever else speaks for automation', $j['hint'] === 'review' && $j['ev']['paid'] === 2 && $j['ev']['asked'] === 60 && $j['ev']['passed'] === 2);
+t_ok('... each is named: by device id, or by address when the mark has none, with the number of matches', count($cu) === 2 && $cu[0]['dev'] === $dev && $cu[0]['n'] === 2 && $cu[0]['bare'] === 0
+	&& count($cu[0]['ips']) === 2 && $cu[1]['dev'] === '' && $cu[1]['ips'] === array('203.0.113.150') && $cu[1]['n'] === 1 && $cu[1]['bare'] === 1 && $cu[1]['ua'] === $UAP);
+$c = $j['case'];
+t_ok('... the alert stays, says so, and preselects "Keep monitoring"', $c !== null && $c['data']['state'] === 'review' && $c['title'] === gp_t('case_paidrule_t') && $c['id'] === $j0['case']['id']
+	&& strpos($c['text'], '2 confirmed customers') !== false && first_choice($c) === 'wait');
+$page = $view($c);
+t_ok('... its page names them and links to their requests of the last 7 days', strpos($page, 'data-ready-customers="2"') !== false && strpos($page, $dev) !== false && strpos($page, '203.0.113.150') !== false
+	&& strpos($page, gp_e('index.php?r=logs&from=' . date('Y-m-d', time() - 7 * 86400) . '&x=0&dev=' . $dev)) !== false && strpos($page, gp_e('&ip=203.0.113.150&ua=' . urlencode($UAP))) !== false
+	&& stripos($page, 'looks safe to activate') === false && strpos($page, gp_e(gp_t('case_ready_t'))) === false);
+// Who does not count: a customer outside the rule, a request without a device id a week after the payment, a gateway's mark.
+$j = $judge('paidno', array($mark(3000, 'browser', array('ip' => '203.0.113.160', 'dev' => 'dv-other', 'ua' => $UAP)), row(2000, array('ip' => '203.0.113.160', 'ua' => $UAP, 'dev' => 'dv-other')),
+	$mark(5 * 86400, 'browser', array('ip' => '203.0.113.161', 'ua' => $UAP)), $hit(2000, array('ip' => '203.0.113.161')), $mark(1000, 'server')));
+t_ok('a customer the rule did not match, another visitor on the same address days later and a gateway keep nothing back', $j['hint'] === 'ready' && $j['ev']['paid'] === 0);
+// One customer, some requests with the device id and some without, two payments a few hours apart: one name, every request once, two links.
+$j = $judge('paidboth', array($mark(9000, 'browser', array('ip' => '203.0.113.170', 'dev' => 'dv-both', 'ua' => $UAP)), $mark(1000, 'browser', array('ip' => '203.0.113.170', 'dev' => 'dv-both', 'ua' => $UAP)),
+	$hit(5000, array('ip' => '203.0.113.170', 'dev' => 'dv-both')), $hit(5100, array('ip' => '203.0.113.170', 'tok' => 'n'))));
+$cu = $j['ev']['customers'];
+t_ok('a customer seen with and without the device id is one customer, no request counted twice, with a link for each part', $j['ev']['paid'] === 1 && $cu[0]['n'] === 2 && $cu[0]['bare'] === 1
+	&& count(gp_ready_customer_links($cu[0])) === 2 && strpos($j['case']['text'], 'matched a confirmed customer') !== false);
+// A confirmed customer who used the basket is not a "possible" one as well.
+$j = $judge('paidshop', array($mark(3000, 'browser', array('ip' => '203.0.113.180', 'dev' => 'dv-shop', 'ua' => $UAP)), row(3100, array('ip' => '203.0.113.180', 'ua' => $UAP, 'dev' => 'dv-shop', 'p' => '/cart', 'sc' => 0)),
+	$hit(3200, array('ip' => '203.0.113.180', 'dev' => 'dv-shop', 'sc' => 0))));
+t_ok('a confirmed customer is not counted again as a possible one', $j['ev']['paid'] === 1 && $j['ev']['possible'] === 0 && $j['hint'] === 'review');
+// More customers than are named.
+$rows = array();
+for ($i = 0; $i < GP_READY_CUSTOMERS + 3; $i++) { $rows[] = $mark(3000 + $i, 'browser', array('ip' => '203.0.113.' . (190 + $i), 'dev' => 'dv-many' . $i, 'ua' => $UAP)); $rows[] = $hit(2000 + $i, array('ip' => '203.0.113.' . (190 + $i), 'dev' => 'dv-many' . $i)); }
+$j = $judge('paidmany', $rows);
+t_ok('every customer is counted, the first ten are named and the rest are said', $j['ev']['paid'] === GP_READY_CUSTOMERS + 3 && count($j['ev']['customers']) === GP_READY_CUSTOMERS
+	&& strpos($view($j['case']), gp_e(sprintf(gp_t('ready_paid_more'), '3'))) !== false);
+// A block list, and a rule with too few matches to be judged at all.
+$j = $judge('paidlist', array($mark(3000, 'browser', array('ip' => '203.0.113.140', 'dev' => 'dv-list', 'ua' => $UAP)), $hit(2000, array('dev' => 'dv-list', 'rs' => array('SH_IPL_BLOCK:l-mon')))), 'l-mon', 'lists');
+t_ok('the same for a monitored block list', $j['hint'] === 'review' && $j['case'] !== null && strpos($j['case']['text'], 'List Old Chrome matched a confirmed customer') === 0
+	&& gp_dash_ready_hint($j['hits'], 'allow', $j['ev'])[0] === 'allow');
+t_ok('with 1 match in 7 days it is "Review first" in the table too, without an alert', gp_dash_ready_hint(array('d7' => 1), '', $j['ev'])[0] === 'review'
+	&& !array_filter(gp_cases(array('snapshot' => array('dash' => array('readiness' => array('lists' => array('block:l-mon' => array('h24' => 1, 'd7' => 1)))))) + $j['in']), function ($c) { return $c['kind'] === 'ready'; }));
+// The old marks are not all read yet: not known, never ready.
+t_ok('while payment marks are still being read nothing is ready', gp_dash_ready_hint($j0['hits'], '', array('paid_open' => true) + $j0['ev'])[0] === 'unknown'
+	&& in_array(gp_t('ready_u_marks'), gp_ready_lines($j0['hits'], '', array('paid_open' => true) + $j0['ev'])['unknown'], true));
+$lx = scenario('confirmed', array());                              // back to the marks of the request pages below
 $sg = function (array $r) use ($lx) { $s = gp_confirm_signs(array($r), $lx); return $s ? $s[0][2] : ''; };
 t_ok('the request pages: the customer is named, the gateway call says no visitor was marked, the faker gets nothing',
 	$sg(array('rid' => 'x', 'dev' => 'dv-paid', 'ip' => '203.0.113.120', 'ua' => $UAP, 'ts' => $NOW - 4000)) === gp_t('sign_paid')
