@@ -6757,7 +6757,7 @@ t_section('2026.11.44 (PR N): classifier gates refuse signals.clf; promotion is 
 		ob_start(); require __DIR__ . '/../panel/views/models.php'; $html = ob_get_clean();
 		t_ok('Models page: label counts by identity and by session, per class and source', strpos($html, 'data-clf-label-table="1"') !== false && strpos($html, '>8<') !== false && strpos($html, '5,352') !== false);
 		t_ok('Models page: the human source "completed a purchase" (2026.12.09) has its row with identities and sessions',
-			strpos($html, '<td>Human - completed a purchase</td><td>1,234</td><td>4,321</td>') !== false);
+			strpos($html, '<td>Human - completed a purchase</td><td class="gp-num">1,234</td><td class="gp-num">4,321</td>') !== false);
 		$pl = gp_clf_labels(array('clf_labels' => array('positives' => 1, 'needed' => 50, 'human_identities' => 3,
 			'human_sources' => array('human' => 2, 'purchased' => 7), 'human_sources_ids' => array('human' => 1, 'purchased' => 2))));
 		$pl_old = gp_clf_labels(array('clf_labels' => array('positives' => 1, 'needed' => 50, 'human_sources' => array('human' => 2))));
@@ -6778,8 +6778,8 @@ t_section('2026.11.44 (PR N): classifier gates refuse signals.clf; promotion is 
 		$at = strpos($html_r, '<td>Human - completed a purchase</td>');
 		t_ok('Models page: under "completed a purchase", one row per route with its identities and sessions, a route nobody reached included, and the note that a buyer counts under every route it reached',
 			$at !== false && strpos($html_r, 'data-clf-purchase-route="checkout/success"', $at) !== false
-			&& preg_match('#<tr data-clf-purchase-route="checkout/success"><td[^>]*><span class="gp-help">by route:</span> <code class="gp-mono gp-ltr" dir="ltr">checkout/success</code></td><td>1,100</td><td>4,000</td></tr>'
-				. '<tr data-clf-purchase-route="newcheckout/success">.*?<td>0</td><td>0</td></tr><tr data-clf-purchase-route="payment/\\*/callback">.*?<td>140</td><td>330</td></tr><tr><td>Human - your labels</td>#', $html_r) === 1
+			&& preg_match('#<tr data-clf-purchase-route="checkout/success"><td[^>]*><span class="gp-help">by route:</span> <code class="gp-mono gp-ltr" dir="ltr">checkout/success</code></td><td class="gp-num">1,100</td><td class="gp-num">4,000</td></tr>'
+				. '<tr data-clf-purchase-route="newcheckout/success">.*?<td class="gp-num">0</td><td class="gp-num">0</td></tr><tr data-clf-purchase-route="payment/\\*/callback">.*?<td class="gp-num">140</td><td class="gp-num">330</td></tr><tr><td>Human - your labels</td>#', $html_r) === 1
 			&& strpos($html_r, 'data-clf-routes-note="1"') !== false && strpos($html, 'data-clf-purchase-route') === false && strpos($html, 'data-clf-routes-note') === false);
 		$clf_labels['purchase_routes'] = array(array('route' => '<b>x</b>', 'ids' => 1, 'sessions' => 1));
 		ob_start(); require __DIR__ . '/../panel/views/models.php'; $html_x = ob_get_clean();
