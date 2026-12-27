@@ -8,7 +8,7 @@ if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 //
 // The three decisions (gp_ap_decide):
 //   1 stubborn   an address that keeps opening pages, is shown the check again and again and never passes it, with no visitor who holds a
-//                valid token: a block for 24 h; a CAPTCHA instead on a mobile or home network, and on an unknown one where somebody passed before
+//                valid token: a CAPTCHA for 24 h, and a block only on a network known to be a data centre where nobody passed all week
 //   2 group      a suspicious group (gp_group_sus) that gets pages: a CAPTCHA rule for that exact User-Agent on that network or in that
 //                country, for 7 days
 //   3 reader     a device that passed the check and reads far more different product pages than the shop's own people: a CAPTCHA for that
@@ -324,9 +324,10 @@ function gp_ap_decide_stubborn($db, array $cx, $from, $to, $live, array &$out, c
 		if ($why !== '') { $leave($ip, $why, 'stubborn'); continue; }
 		$asn = (int)$r['asn'] ?: (int)gv_geo_asn($ip, true);
 		$net = gp_ap_net_kind($asn, $ip);
-		// Many people may share the address (a VPN, a company): a block only where nobody has passed the check all week.
+		// A block cannot find out that it is wrong: a new visitor has no token, and a blocked one cannot get one. So it is only for a network known
+		// to be a data centre, where nobody has passed the check all week (a VPN, a company). Everybody else can solve a CAPTCHA.
 		$seen = !in_array($net, array('mobile', 'home'), true) && $db->one("SELECT 1 AS x FROM requests WHERE ip_id = ? AND id >= ? AND id < ? AND tok = 'v' LIMIT 1", array($id, gp_ap_id($to - 7 * 86400), $b)) !== null;
-		$out['do'][] = array('key' => $key, 'd' => 1, 'kind' => 'stubborn', 'act' => $net === 'mobile' || $net === 'home' || $seen ? 'captcha' : 'deny', 'who' => $ip, 'asn' => $asn,
+		$out['do'][] = array('key' => $key, 'd' => 1, 'kind' => 'stubborn', 'act' => $net === 'datacentre' && !$seen ? 'deny' : 'captcha', 'who' => $ip, 'asn' => $asn,
 			'cc' => (string)($r['cc'] ?? '') ?: (string)gv_geo_country($ip, true), 'n' => (int)$r['n'], 'why' => array('checks' => (int)$c['chk'], 'uas' => (int)$r['uas'], 'net' => $seen ? 'seen' : $net));
 	}
 }
@@ -671,9 +672,10 @@ function gp_ap_check($db, array &$st, array $cx, array $effects, $now) {
 			}
 		}
 		$put(false);
-		// 5. It goes on: renewed.
+		// 5. It goes on: renewed. Not a block on a network that is no longer known as a data centre (geo/asn-kinds.txt was corrected): it ends, and
+		// the next decision there is a CAPTCHA.
 		$left = $a['until'] - $now;
-		if ($st['mode'] === 'on' && $a['kind'] !== 'reader' && $e['recent'] >= GP_AP_GOES_ON && $left < ($a['act'] === 'rule' ? 86400 : 7200)) {
+		if (($a['act'] !== 'deny' || gp_ap_net_kind($a['asn'], $a['who']) === 'datacentre') && $st['mode'] === 'on' && $a['kind'] !== 'reader' && $e['recent'] >= GP_AP_GOES_ON && $left < ($a['act'] === 'rule' ? 86400 : 7200)) {
 			if ($a['act'] === 'rule') {
 				$r = gp_ap_rule_change($a['rule'], $a['sig'], function ($x) use ($now) { $x['expires_at'] = $now + GP_AP_RULE_TTL; $x['updated_at'] = $now; return $x; });
 				if (is_array($r)) { $a['sig'] = gp_ap_rule_sig($r); $a['until'] = (int)$r['expires_at']; $a['renewed']++; }
@@ -984,7 +986,7 @@ function gp_ap_why(array $a) {
 	$w = $a['why'];
 	switch ($a['kind']) {
 		case 'stubborn': return sprintf(gp_t($w['uas'] === 1 ? 'ap_why_stubborn_1' : 'ap_why_stubborn'), gp_num($w['checks']), gp_num($w['uas']))
-			. ($a['act'] === 'captcha' ? ' ' . gp_t('ap_why_net_' . (in_array($w['net'], array('mobile', 'home'), true) ? $w['net'] : 'seen')) : '');
+			. ($a['act'] === 'captcha' ? ' ' . gp_t('ap_why_net_' . (array('mobile' => 'mobile', 'home' => 'home', '' => 'unknown')[$w['net']] ?? 'seen')) : '');
 		case 'group': return sprintf(gp_t('ap_why_group'), gp_num($w['ips']), gp_num($w['shop']), gp_num($w['pages']), gp_num($w['in']));
 		case 'dropper': return sprintf(gp_t('ap_why_dropper'), gp_num($w['pages']), gp_num($w['cookies']), gp_num($w['top']));
 	}

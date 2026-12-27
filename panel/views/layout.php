@@ -531,7 +531,6 @@ $gp_view_html = ob_get_clean();
 		};
 		var fill = function (html, focus) {
 			body.innerHTML = html;
-			body.scrollTop = 0;
 			picker();
 			place();
 			var t = body.querySelector(focus) || body.querySelector('#g-qm-t');

@@ -5,7 +5,8 @@
 // what was undone.
 //   people   confirmed customers (the limit of decision 3 comes from them), twelve customers behind one mobile address, people on a VPN
 //            in a data centre next to a bot there, a sale day with heavy shoppers, people behind a home address a bot also uses, an in-app
-//            browser campaign that looks like a scraper group, an office behind a blocked address, a person who really reads that much
+//            browser campaign that looks like a scraper group, an office behind a blocked address, a person who really reads that much, new
+//            people without a token behind a stubborn address of a home provider and of a network nobody knows
 //   bots     two stubborn addresses (3,500 requests a day, four rotating User-Agents), the same on a mobile and a home network, a group on
 //            90 addresses, a scraper with a real browser, a slow one that stays under the day's limit, one that drops its cookies (at home,
 //            and behind a mobile address)
@@ -119,8 +120,8 @@ $walk = function ($base) { return function ($n) use ($base) { return product($ba
 $list = function ($n) { return product(5000 + $n % 400); };                    // the same product list again and again
 $every(who('bot-vpn1', false, 'VPN', '88.99.1.1', 'Mozilla/5.0 vpnbot', 24940, 'DE', 'n', 0), $day(1), $END, 200, $list);
 $every(who('bot-vpn2', false, 'VPN', '88.99.1.2', 'Mozilla/5.0 vpnbot', 24940, 'DE', 'n', 0), $day(4), $END, 200, $list);
-// The two stubborn addresses of the shop, 3,500 requests a day each, four rotating User-Agents; and the same on a mobile and a home network.
-foreach (array('37.32.14.66' => 201001, '95.38.191.247' => 201002, '5.121.7.7' => 44244, '2.176.7.7' => 58224) as $ip => $asn) {
+// The two stubborn addresses of the shop (both ArvanCloud, a data centre), 3,500 requests a day each, four rotating User-Agents; and the same on a mobile and a home network.
+foreach (array('37.32.14.66' => 202468, '95.38.191.247' => 202468, '5.121.7.7' => 44244, '2.176.7.7' => 58224) as $ip => $asn) {
 	for ($u = 0; $u < 4; $u++) {
 		$every(who('stub' . $ip . $u, false, 'stubborn', $ip, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/' . (120 + $u) . '.0.0.0', $asn, 'IR', 'n', 0), $day(4) + $u * 7, $END, $asn > 201000 ? 100 : 180, $list);
 	}
@@ -128,6 +129,12 @@ foreach (array('37.32.14.66' => 201001, '95.38.191.247' => 201002, '5.121.7.7' =
 // A home address with a stubborn bot, and, from hour 6 on, five people who had not been there before.
 $every(who('bot-home', false, 'shared home address', '2.177.8.8', 'Mozilla/5.0 homebot', 58224, 'IR', 'n', 0), $day(4), $END, 170, $list);
 for ($i = 0; $i < 5; $i++) { visit(who('fam' . $i, true, 'shared home address', '2.177.8.8', $i % 2 ? $IPHONE . ' v' . $i : $CHROME . ' v' . $i, 58224, 'IR', 'v', 1), $T0 + (6 + 5 * $i) * 3600, 6, false); }
+// The same with people who have never been there and so have no token, from hour 8 on: at a home provider (Shatel), and on a network whose kind
+// is not known. A block would lock them out for good: they cannot get a token, so nothing would ever show that it is wrong.
+foreach (array('85.15.1.1' => 31549, '85.15.99.9' => 201501) as $ip => $asn) {
+	$every(who('bot' . $ip, false, 'new people, no token', $ip, 'Mozilla/5.0 newbot', $asn, 'IR', 'n', 0), $day(4), $END, 170, $list);
+	for ($i = 0; $i < 6; $i++) { visit(who('new' . $ip . $i, true, 'new people, no token', $ip, $i % 2 ? $IPHONE . ' n' . $i : $CHROME . ' n' . $i, $asn, 'IR', 'n', 1), $T0 + (8 + 5 * $i) * 3600, 6, false); }
+}
 // A scraper group: one User-Agent on 90 addresses of one network, new product pages each time.
 for ($i = 0; $i < 90; $i++) { $every(who('grp' . $i, false, 'scraper group', '45.140.' . $i . '.5', 'Mozilla/5.0 (X11; Linux x86_64) Chrome/119.0.0.0 grp', 201100, 'NL', 'm', 0), $day(4) + $i * 60, $END, 5400, $walk(10000 + $i * 100)); }
 // People from an advertisement in an in-app browser: many addresses, one User-Agent, each on another product; half of them would solve a CAPTCHA.
@@ -144,10 +151,10 @@ foreach (array('drop-home' => array('2.178.3.3', 58224), 'drop-mob' => array('5.
 		for ($j = 0; $j < 40 && $t < $END; $j++) { ev($t, $id, product(($name === 'drop-home' ? 40000 : 50000) + $k * 40 + $j)); $t += mt_rand(60, 160); }
 	}
 }
-// An office behind one address a bot also uses: blocked, then five colleagues come in the morning. A person who really reads that much. A second
+// An office whose traffic leaves through a data centre, by an address a bot also uses: blocked, then five colleagues come in the morning. A person who really reads that much. A second
 // scraper group, with one customer who has the same browser on that network, and pays.
-$every(who('bot-office', false, 'office address', '91.98.4.4', 'Mozilla/5.0 officebot', 201500, 'IR', 'n', 0), $day(4), $END, 170, $list);
-for ($i = 0; $i < 5; $i++) { $id = who('office' . $i, true, 'office address', '91.98.4.4', $CHROME . ' o' . $i, 201500, 'IR', 'v', 1); visit($id, $T0 + (8 + 2 * $i) * 3600, 4, false); visit($id, $T0 + (9 + 2 * $i) * 3600 + 900, 4, false); }
+$every(who('bot-office', false, 'office address', '91.98.4.4', 'Mozilla/5.0 officebot', 24940, 'IR', 'n', 0), $day(4), $END, 170, $list);
+for ($i = 0; $i < 5; $i++) { $id = who('office' . $i, true, 'office address', '91.98.4.4', $CHROME . ' o' . $i, 24940, 'IR', 'v', 1); visit($id, $T0 + (8 + 2 * $i) * 3600, 4, false); visit($id, $T0 + (9 + 2 * $i) * 3600 + 900, 4, false); }
 $every(who('reader', true, 'real heavy reader', '31.8.1.1', $CHROME . ' r', 58224, 'IR', 'v', 1), $T0 + 2 * 3600, $END, 150, $walk(80000));
 for ($i = 0; $i < 60; $i++) { $every(who('grq' . $i, false, 'scraper group 2', '45.150.' . $i . '.5', 'Mozilla/5.0 (X11; Linux x86_64) Chrome/118.0.0.0 grq', 201102, 'DE', 'm', 0), $day(4) + $i * 60, $END, 5400, $walk(100000 + $i * 100)); }
 visit(who('grqcust', true, 'customer in a group', '45.150.200.7', 'Mozilla/5.0 (X11; Linux x86_64) Chrome/118.0.0.0 grq', 201102, 'DE', 'v', 1), $T0 + 10 * 3600 + 600, 4, true);
@@ -216,6 +223,7 @@ function answer($ts, $id, $p, $q) {
 		return;
 	}
 	$put($w['tok'] === 'n' ? array('act' => 'challenge') : array());
+	if ($w['tok'] === 'n' && $w['person']) { $w['tok'] = 'v'; $w['dev'] = substr(md5('dev' . $id), 0, 16); $ts += 3; $put(array('act' => 'token_issued')); $ts += 1; $put(array()); }      // a real browser passes the check
 }
 function play($step) {
 	global $EVENTS, $LOG, $dir, $BEGIN, $STEP, $MARKS, $WHO;
@@ -256,6 +264,7 @@ t_ok('Preview: the two stubborn addresses would be blocked, none of their visito
 	&& $x['stats']['basket'] === 0 && $x['stats']['paid'] === 0 && $x['days'] >= 2 && ($items['95.38.191.247']['act'] ?? '') === 'deny', json_encode($x));
 t_ok('Preview: on a mobile and a home network it is a CAPTCHA, and where a person passed this week too', ($items['5.121.7.7']['act'] ?? '') === 'captcha' && ($items['2.176.7.7']['act'] ?? '') === 'captcha' && ($items['88.99.1.2']['act'] ?? '') === 'captcha'
 	&& $items['88.99.1.2']['why']['net'] === 'seen');
+t_ok('Preview: on a network whose kind is not known it is a CAPTCHA too, and the page says why', ($items['85.15.99.9']['act'] ?? '') === 'captcha' && ($items['85.15.1.1']['act'] ?? '') === 'captcha' && strpos(gp_ap_why($items['85.15.99.9']), 'It is not known what kind of network this is, so a CAPTCHA') !== false);
 t_ok('Preview leaves alone what the owner allows now, although the log of those days does not say so', !isset($items['193.5.5.5']), json_encode($items['193.5.5.5'] ?? null));
 t_ok('Preview: each line links to its requests and says why in one sentence', strpos(gp_ap_url($x, $x['from']), 'r=logs&ip=37.32.14.66&from=') !== false && strpos(gp_ap_why($x), 'User-Agents and nobody there passed it.') !== false);
 t_ok('Preview does nothing: no override, no rule, no alert', !array_filter(gp_overrides_list(50)['items'] ?? gp_overrides_list(50), function ($o) { return is_array($o) && ($o['identity'] ?? '') !== '193.5.5.5'; }) && count(gp_rules_state()['rules']) === 1
@@ -297,6 +306,14 @@ t_ok('1 stubborn: the VPN address with people on it is not touched', !isset($by[
 $fam = $ended['2.177.8.8'][0] ?? null;
 t_ok('1 stubborn: people turn up behind a home address and solve the CAPTCHA: undone, and not repeated', $fam !== null && $fam['end'] === 'undone' && $fam['reason'] === 'solved' && !isset($by['2.177.8.8']) && ($st['no_repeat']['ip:2.177.8.8'] ?? 0) > $END + 25 * 86400
 	&& count($ended['2.177.8.8']) === 1, json_encode($fam));
+foreach (array('85.15.1.1' => 'home', '85.15.99.9' => '') as $ip => $net) {
+	$x = $ended[$ip][0] ?? null; $met6 = array(); $gone6 = array();
+	for ($i = 0; $i < 6; $i++) { $met6[] = $TOUCHED['new' . $ip . $i]['ip'] ?? ''; if ($WHO['new' . $ip . $i]['gone']) { $gone6[] = $i; } }
+	t_ok("1 stubborn: six new people without a token behind $ip (" . ($net === '' ? 'a network nobody knows' : 'a home provider') . '): a CAPTCHA, never a block; nobody is locked out, and it is undone once they solve it', !in_array('deny', $met6, true) && !$gone6
+		&& $x !== null && $x['act'] === 'captcha' && empty($x['soft']) && $x['why']['net'] === $net && $x['end'] === 'undone' && $x['reason'] === 'solved' && !isset($by[$ip]), json_encode(array($met6, $gone6, $x)));
+}
+t_ok('1 stubborn: a block is only on a network known as a data centre', !array_filter(array_merge(array_values($st['active']), $st['ended']), function ($a) { return ($a['act'] === 'deny' || !empty($a['soft'])) && gp_ap_net_kind($a['asn'], $a['who']) !== 'datacentre'; })
+	&& gp_ap_net_kind(31549, '85.15.1.1') === 'home' && gp_ap_net_kind(0, '85.15.1.1') === '');
 $grp = null; $ad = $ended[$INSTA][0] ?? null;
 foreach ($by as $k => $a) { if (strpos($k, 'grp') !== false) { $grp = $a; } }
 $rule = $grp ? gp_ap_rule_find($grp['rule']) : null;
@@ -330,7 +347,7 @@ t_ok('2 group: one confirmed customer among those asked undoes the rule', $gq !=
 
 // ---- alerts
 $cs = gp_ap_cases($st, $END);
-t_ok('one alert for what was undone, none for anything else', count($cs) === 1 && strpos($cs[0]['id'], 'ap_undone_') === 0 && strpos($cs[0]['text'], '4 actions were undone') === 0, json_encode($cs));
+t_ok('one alert for what was undone, none for anything else', count($cs) === 1 && strpos($cs[0]['id'], 'ap_undone_') === 0 && strpos($cs[0]['text'], '6 actions were undone') === 0, json_encode($cs));
 $gl = gp_groups(gp_lx_state(true));
 $in = array('groups' => $gl['groups'], 'wrong' => $gl['wrong'], 'role' => 'admin', 'rules' => gp_rules_state()['rules'], 'now' => $END, 'snapshot' => array('dash' => array('funnel' => array('captcha' => array('served' => 100, 'solved' => 0)))));
 $kinds = function ($ap) use ($in) { return array_count_values(array_column(gp_cases($in + array('autopilot' => $ap)), 'kind')); };
@@ -387,6 +404,16 @@ gp_ap_run($lx, $END + 200);
 $st = gp_ap_state();
 $kept = array(); foreach ($st['ended'] as $a) { if ($a['end'] === 'removed' && $a['reason'] === 'changed') { $kept[$a['who'] ?: $a['rule']] = true; } }
 t_ok('what the owner changed is the owner\'s: Autopilot lets go of it', isset($kept[$grp['rule']], $kept['95.38.191.247']) && gp_ap_rule_find($grp['rule'])['name'] === 'Kept by me', json_encode($kept));
+// A block near its end is renewed while the network is known as a data centre, and not any more when the owner has corrected that.
+$near = function ($asn, $now) use ($lx) {
+	gp_ap_tx(function (&$s) use ($asn, $now) { $s['active']['ip:37.32.14.66']['asn'] = $asn; $s['active']['ip:37.32.14.66']['until'] = $now + 3600; return true; });
+	pass_time(130);
+	gp_override_retime('deny', '37.32.14.66', 3600);
+	$n = gp_ap_state()['active']['ip:37.32.14.66']['renewed']; gp_ap_run($lx, $now);
+	return (gp_ap_state()['active']['ip:37.32.14.66']['renewed'] ?? -1) - $n;
+};
+$near = array($near(201501, $END + 330), $near(202468, $END + 460));
+t_ok('1 stubborn: a block is not renewed on a network that is not known as a data centre any more', $near === array(0, 1), json_encode($near));
 // The daily limit.
 $many = array(); for ($i = 0; $i < 70; $i++) { $many[] = array('key' => 'ip:203.0.113.' . $i, 'd' => 1, 'kind' => 'stubborn', 'act' => 'captcha', 'who' => '198.18.7.' . $i, 'asn' => 0, 'cc' => '', 'n' => 1, 'why' => array('checks' => 200, 'uas' => 1, 'net' => 'home')); }
 gp_ap_tx(function (&$s) use ($many, $cx, $END) { $s['day'] = array('d' => date('Ymd', $END), 'n' => 0, 'left' => 0); return gp_ap_apply($s, array('do' => $many, 'left' => array()), $cx, 1, $END); });

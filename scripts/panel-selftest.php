@@ -7238,8 +7238,24 @@ t_ok('ASN kinds file: AS number,kind,short name; comments and broken lines skipp
 	$o2_k === array(197207 => array('mobile', 'MCI'), 24940 => array('datacentre', 'Hetzner'), 58224 => array('home', 'Iran Telecom'), 12345 => array('', '')));
 t_ok('ASN name fallback: the short name from the file, then the GeoIP organisation, then "AS12345"', gp_asn_info(197207, array('197207' => 'Mobile Communication Company of Iran PLC'), $o2_k) === array('MCI', 'mobile', 'Mobile Communication Company of Iran PLC')
 	&& gp_asn_info(3320, array('3320' => 'Deutsche Telekom AG'), $o2_k) === array('Deutsche Telekom AG', '', 'Deutsche Telekom AG') && gp_asn_info(64500, array(), $o2_k) === array('AS64500', '', ''));
-t_ok('ASN seed list: the eleven networks of the brief, and the seed text parses back to it', count(gp_asn_kinds_seed()) === 11 && gp_asn_kinds_parse(gp_asn_kinds_seed_text()) === gp_asn_kinds_seed()
+t_ok('ASN seed list: the eleven networks of the brief and the twelve Iranian providers of 2026.12.36, and the seed text parses back to it', count(gp_asn_kinds_seed()) === 23 && count(gp_asn_kinds_new()) === 12 && gp_asn_kinds_seed()[31549] === array('home', 'Shatel') && gp_asn_kinds_parse(gp_asn_kinds_seed_text()) === gp_asn_kinds_seed()
 	&& gp_asn_kinds_seed()[202468] === array('datacentre', 'ArvanCloud') && gp_asn_kinds_seed()[44244] === array('mobile', 'Irancell'));
+// A file from before 2026.12.36 gets the new networks once, and nothing of the owner's changes.
+$o2_g0 = getenv('GV_GEO_DIR'); $o2_gd = sys_get_temp_dir() . '/gp-kinds-' . getmypid(); mkdir($o2_gd); putenv('GV_GEO_DIR=' . $o2_gd);
+$o2_own = "# mine\n197207,mobile,My MCI\nAS31549 , datacenter , Shatel servers\n64500,home,Office\n16322,,";      // no newline at the end; 24940 was deleted
+file_put_contents($o2_gd . '/asn-kinds.txt', $o2_own);
+$o2_r1 = gp_asn_kinds(true); $o2_t1 = (string)file_get_contents($o2_gd . '/asn-kinds.txt');
+t_ok('ASN kinds: an existing file gets the new networks at its end; the owner\'s lines stay as they are and win', strncmp($o2_t1, $o2_own . "\n#", strlen($o2_own) + 2) === 0 && $o2_r1[31549] === array('datacentre', 'Shatel servers') && $o2_r1[16322] === array('', '')
+	&& $o2_r1[197207][1] === 'My MCI' && $o2_r1[42337] === array('home', 'Respina') && $o2_r1[34369][0] === 'mobile' && !isset($o2_r1[24940]) && count($o2_r1) === 4 + 10 && preg_match_all('/^(AS)?31549\b/m', $o2_t1) === 1, $o2_t1);
+file_put_contents($o2_gd . '/asn-kinds.txt', str_replace("42337,home,Respina\n", '', $o2_t1));
+$o2_r2 = gp_asn_kinds(true);
+t_ok('ASN kinds: only once: a line the owner deletes afterwards does not come back', !isset($o2_r2[42337]) && (string)file_get_contents($o2_gd . '/asn-kinds.txt') === str_replace("42337,home,Respina\n", '', $o2_t1));
+unlink($o2_gd . '/asn-kinds.txt'); $o2_r3 = gp_asn_kinds(true); $o2_t3 = (string)file_get_contents($o2_gd . '/asn-kinds.txt'); $o2_r4 = gp_asn_kinds(true);
+t_ok('ASN kinds: a new file has all of them, and is not added to again', $o2_r3 === gp_asn_kinds_seed() && $o2_r4 == $o2_r3 && (string)file_get_contents($o2_gd . '/asn-kinds.txt') === $o2_t3 && gp_asn_kinds_add($o2_t3) === '');
+unlink($o2_gd . '/asn-kinds.txt'); file_put_contents($o2_gd . '/asn-kinds.txt', $o2_own . "\n" . str_repeat('#' . str_repeat('x', 99) . "\n", 2700));
+$o2_n = filesize($o2_gd . '/asn-kinds.txt'); $o2_r5 = gp_asn_kinds(true); clearstatcache();
+t_ok('ASN kinds: a file that cannot be added to is left alone, and the new networks count all the same', $o2_r5[42337] === array('home', 'Respina') && $o2_r5[31549][0] === 'datacentre' && filesize($o2_gd . '/asn-kinds.txt') === $o2_n);
+unlink($o2_gd . '/asn-kinds.txt'); rmdir($o2_gd); putenv($o2_g0 === false ? 'GV_GEO_DIR' : 'GV_GEO_DIR=' . $o2_g0); gp_asn_kinds(true);
 t_ok('ASN kinds file lives under geo/ (update-protected), not in lists/ (the IP list files)', substr(gp_asn_kinds_path(), -20) === '/geo/asn-kinds.txt' || basename(dirname(gp_asn_kinds_path())) === basename(gv_geo_dir()));
 // Rule sentences for every condition type
 $o2_r = function (array $c, $act = 'block') { return strip_tags(gp_rule_sentence(array_merge(array('action' => $act), $c))); };

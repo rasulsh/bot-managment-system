@@ -4172,6 +4172,7 @@ return array(
 	'ap_why_stubborn_1' => 'It was shown the check %1$s times in 24 hours and nobody there passed it.',
 	'ap_why_net_mobile' => 'A mobile network: many people can share the IP address, so a CAPTCHA instead of a block.',
 	'ap_why_net_home' => 'A home network, so a CAPTCHA instead of a block.',
+	'ap_why_net_unknown' => 'It is not known what kind of network this is, so a CAPTCHA instead of a block.',
 	'ap_why_net_seen' => 'Somebody passed the check from there this week, so a CAPTCHA instead of a block.',
 	'ap_why_group' => '%1$s IP addresses with this one browser opened product and category pages %2$s times, %3$s of them different; %4$s got the page.',
 	'ap_why_reader' => 'It read %1$s different product pages %2$s; %3$s read up to %4$s, and the limit is %5$s.',

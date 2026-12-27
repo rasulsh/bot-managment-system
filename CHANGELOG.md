@@ -10,9 +10,11 @@ Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTE
 in Preview and acts on nothing**; the page shows what it would have done over the last 7 days. The guard does not change. All of it:
 [docs/17-AUTOPILOT.md](docs/17-AUTOPILOT.md).
 
-- **Three decisions.** An address that keeps opening pages and where nobody passes the check: a block for 24 hours, or a CAPTCHA on mobile and home networks and
-  where people pass. A suspicious group that gets pages: a CAPTCHA rule for that exact User-Agent and network or country, for 7 days. A device that reads
+- **Three decisions.** An address that keeps opening pages and where nobody passes the check: a CAPTCHA for 24 hours,
+  and a block only on a network known to be a data centre where nobody passed all week. A suspicious group that gets pages: a CAPTCHA rule for that exact User-Agent and network or country, for 7 days. A device that reads
   far more different products than your own customers do: a CAPTCHA; one solve and it is left alone for 7 days. The first two are renewed while it goes on.
+- **More networks are known.** Twelve large Iranian internet providers (Shatel, Respina, Pishgaman, Asiatech, Mobinnet and others) are in `geo/asn-kinds.txt`. An existing file gets them once, at its end;
+  your lines do not change.
 - **It does not touch** verified crawlers, the bypass and allow lists, staff, confirmed customers, or any rule, list or override of yours. At most 50 new actions a day.
 - **It undoes an action by itself** when it met a confirmed customer or when a real share of its visitors solve the CAPTCHA, does not repeat it for 30
   days, and raises an alert only then. **Turn off and remove everything** is one button.

@@ -302,7 +302,7 @@ function gp_quick_actions_html($identity, $back, $role, array $o = array()) {
 		foreach (array('allowed' => 'ok', 'challenged' => 'warn', 'blocked' => 'bad', 'limited' => 'info') as $k => $c) { if ($f[$k] > 0) { $parts[] = '<span class="g-qm-' . $c . '">' . gp_e(gp_num($f[$k]) . ' ' . gp_t('qm_r_' . $k)) . '</span>'; } }
 		$h .= gp_e(sprintf(gp_t($f['n'] === 1 ? 'qm_day_1' : 'qm_day_n'), gp_num($f['n']))) . ' ' . implode(', ', $parts);
 	}
-	$h .= '</p></div>';
+	$h .= '</p></div><div class="g-qm-s" data-qm-scroll>';            // the title stays; only what is below it scrolls
 
 	// The answer of the action just made, with its Undo.
 	if ($msgs) {
@@ -350,7 +350,7 @@ function gp_quick_actions_html($identity, $back, $role, array $o = array()) {
 	foreach (gp_override_kinds() as $k) { $h .= '<option value="' . $k . '"' . ($k === 'challenge' ? ' selected' : '') . '>' . gp_e(gp_t('ovr_k_' . $k)) . '</option>'; }
 	$h .= '</select><input class="g-inp gp-ltr" type="number" name="n" min="1" max="43200" value="2" inputmode="numeric" required aria-label="' . gp_e(gp_t('qm_how_long')) . '"><select class="g-inp" name="unit" aria-label="' . gp_e(gp_t('qm_unit')) . '">';
 	foreach (array('minute', 'hour', 'day') as $u) { $h .= '<option value="' . $u . '"' . ($u === 'hour' ? ' selected' : '') . '>' . gp_e(gp_t('unit_' . $u . '_n')) . '</option>'; }
-	return $h . '</select></div><button type="submit" class="g-btn g-p g-s" name="do" value="custom"' . ($redis ? '' : ' disabled') . '>' . gp_e(gp_t('qm_apply')) . '</button></form></details></div>' . ($fold ? '</details>' : '') . '</div>';
+	return $h . '</select></div><button type="submit" class="g-btn g-p g-s" name="do" value="custom"' . ($redis ? '' : ' disabled') . '>' . gp_e(gp_t('qm_apply')) . '</button></form></details></div>' . ($fold ? '</details>' : '') . '</div></div>';
 }
 
 // "Permanently": which blocklist, what to know first, and the button.

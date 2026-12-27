@@ -367,19 +367,50 @@ function gp_dash_check_state(array $cfg, array $pm) {
 // ---------------------------------------------------------------------------- networks: names and kinds
 // Names come from the GeoIP ASN database (geo/asn-names.json, written by the GeoIP build); kinds and short names from a small text file the
 // operator can edit, geo/asn-kinds.txt ("AS number,kind,short name"). The file lives next to the GeoIP data, which updates never touch; when
-// it is missing the panel writes the seed below once (best effort) and uses the seed meanwhile. Unknown networks show as "AS12345".
+// it is missing the panel writes the seed below once (best effort) and uses the seed meanwhile. A file from before 2026.12.36 gets the networks
+// added then, once, at its end. Unknown networks show as "AS12345".
 
 function gp_asn_kinds_seed() {
 	return array(197207 => array('mobile', 'MCI'), 44244 => array('mobile', 'Irancell'), 57218 => array('mobile', 'Rightel'),
 		58224 => array('home', 'Iran Telecom'), 24940 => array('datacentre', 'Hetzner'), 16276 => array('datacentre', 'OVH'),
 		14061 => array('datacentre', 'DigitalOcean'), 16509 => array('datacentre', 'Amazon'), 8075 => array('datacentre', 'Microsoft'),
-		396982 => array('datacentre', 'Google Cloud'), 202468 => array('datacentre', 'ArvanCloud'));
+		396982 => array('datacentre', 'Google Cloud'), 202468 => array('datacentre', 'ArvanCloud')) + gp_asn_kinds_new();
+}
+
+// The large Iranian internet providers, added in 2026.12.36. Each AS number was checked on 2026-12-27 in the RIPE database (the holder is behind
+// it), in RIPEstat (it announces addresses), and most of them in APNIC's estimate of users per network. A provider that also hosts servers
+// (Asiatech, Respina) is "home": customers are behind it.
+function gp_asn_kinds_new() {
+	return array(
+		34369 => array('mobile', 'Shatel Mobile'),       // AS-SHATELMOBILE, Aria Shatel PJSC
+		31549 => array('home', 'Shatel'),                // RASANA, Aria Shatel PJSC
+		42337 => array('home', 'Respina'),               // RESPINA-AS, Respina Networks & Beyond PJSC
+		56548 => array('home', 'Negintel'),              // negintel-as, Negin Ertebatate Ava Company PJS
+		206065 => array('home', 'Zi-Tel'),               // FDI (as-zitel), Tose'h Fanavari Ertebabat Pasargad Arian Co. PJS
+		24631 => array('home', 'Fanap Telecom'),         // FANAPTELECOM-FCP, the same company
+		201540 => array('home', 'Pishgaman South'),      // PJCO, Pishgaman Toseeh Fanavari Etelaat Va Ertebatat Jonoub
+		49100 => array('home', 'Pishgaman'),             // IR-THR-PTE, Pishgaman Toseeh Ertebatat Company
+		16322 => array('home', 'Pars Online'),           // PARSONLINE, Parsan Lin Co. PJS
+		43754 => array('home', 'Asiatech'),              // ASIATECH, Asiatech Data Transmission company
+		50810 => array('home', 'Mobinnet'),              // Mobinnet-AS, Mobin Net Communication Company
+		39501 => array('home', 'Sabanet'),               // NGSAS-NedaGostarSaba, Parvaresh Dadeha Co.
+	);
 }
 
 function gp_asn_kinds_seed_text() {
 	$t = "# Network kinds for the Overview page's \"Top networks\" card.\n# One network per line: AS number,kind,short name. Kinds: mobile, home, datacentre.\n";
-	foreach (gp_asn_kinds_seed() as $asn => $d) { $t .= $asn . ',' . $d[0] . ',' . $d[1] . "\n"; }
-	return $t;
+	foreach (array_diff_key(gp_asn_kinds_seed(), gp_asn_kinds_new()) as $asn => $d) { $t .= $asn . ',' . $d[0] . ',' . $d[1] . "\n"; }
+	return $t . gp_asn_kinds_add($t);
+}
+
+// What a kinds file lacks: the networks added in 2026.12.36 that it does not name, under a line that says they were added ('' when that line is
+// there already). So it happens once: a line the owner changes or deletes afterwards stays as they left it. Pure.
+function gp_asn_kinds_add($text) {
+	$mark = '# Added by the update to 2026.12.36 (once: change or delete these lines as you like, but keep this one).';
+	if (strpos($text, $mark) !== false) { return ''; }
+	$t = $mark . "\n";
+	foreach (array_diff_key(gp_asn_kinds_new(), gp_asn_kinds_parse($text)) as $asn => $d) { $t .= $asn . ',' . $d[0] . ',' . $d[1] . "\n"; }
+	return ($text !== '' && !in_array(substr($text, -1), array("\n", "\r"), true) ? "\n" : '') . $t;
 }
 
 function gp_asn_kinds_path() { return gv_geo_dir() . '/asn-kinds.txt'; }
@@ -415,7 +446,19 @@ function gp_asn_kinds($forget = false) {
 	$path = gp_asn_kinds_path();
 	if (is_file($path)) {
 		$t = @file_get_contents($path, false, null, 0, 262144);
-		return $cache = ($t === false ? gp_asn_kinds_seed() : gp_asn_kinds_parse($t));
+		if ($t === false) { return $cache = gp_asn_kinds_seed(); }
+		$add = gp_asn_kinds_add($t);
+		if ($add !== '') {                                       // appended, never rewritten; when that is not possible they count all the same
+			$fh = strlen($t) < 262144 && is_writable($path) ? @fopen($path, 'r+b') : false;
+			if ($fh && flock($fh, LOCK_EX)) {
+				$t = (string)stream_get_contents($fh);              // as it is now: another process may have been first
+				$add = gp_asn_kinds_add($t);
+				if ($add !== '') { fseek($fh, 0, SEEK_END); fwrite($fh, $add); fflush($fh); }
+				flock($fh, LOCK_UN);
+			}
+			if ($fh) { fclose($fh); }
+		}
+		return $cache = gp_asn_kinds_parse($t . $add);
 	}
 	if (is_dir(dirname($path)) && is_writable(dirname($path))) { @file_put_contents($path, gp_asn_kinds_seed_text(), LOCK_EX); }
 	return $cache = gp_asn_kinds_seed();

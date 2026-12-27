@@ -26,7 +26,7 @@ const geo = (page) => page.evaluate(() => {
 	const last = Array.from(body.querySelectorAll('.g-qm-o, .g-qm-more > summary')).filter((x) => x.checkVisibility()).pop();
 	last.scrollIntoView({ block: 'nearest' });
 	const l = last.getBoundingClientRect(), hit = document.elementFromPoint(l.left + 20, l.top + l.height / 2);
-	body.scrollTop = 0;
+	const sc = body.querySelector('[data-qm-scroll]'); sc.scrollTop = 0;
 	return { id: id, l: r.left, t: r.top, r: r.right, b: r.bottom, W: document.documentElement.clientWidth, H: innerHeight, rt: row.top, rb: row.bottom, bar: bar, last: !!hit && last.contains(hit), y: Math.round(pageYOffset), side: document.documentElement.scrollWidth <= innerWidth };
 });
 const whole = (g) => g.l >= -1 && g.t >= -1 && g.r <= g.W + 1 && g.b <= g.H + 1 && g.last && g.side;
@@ -88,6 +88,21 @@ const clear = (g) => g.b <= g.rt + 1 || g.t >= g.rb - 1;
 		const name = page.locator('#g-qm [data-qm-new]');
 		check(N + 'permanently: the list is picked first; no name is asked for', (await page.locator('#g-qm [data-qm-pick]').isVisible()) && !(await name.isVisible()));
 		if (SHOTS) { await page.waitForTimeout(100); await page.screenshot({ path: SHOTS + '/menu-' + w + '-perm.png' }); }
+		// The title stays whole and in place while the choices scroll under it.
+		const heads = await page.evaluate(() => {
+			const d = document.getElementById('g-qm'), h = d.querySelector('.g-qm-h'), s = d.querySelector('[data-qm-scroll]'), out = [];
+			const look = () => {
+				const t = document.getElementById('g-qm-t').getBoundingClientRect(), p = d.querySelector('[data-qm-day]').getBoundingClientRect(), r = d.getBoundingClientRect(), o = s.getBoundingClientRect();
+				const seen = (b, y) => { const e = document.elementFromPoint(b.left + 20, y); return !!e && h.contains(e); };
+				out.push({ top: Math.round(t.top - r.top), whole: t.top >= r.top && seen(t, t.top + 2) && seen(t, t.bottom - 2) && seen(p, p.top + 2) && seen(p, p.bottom - 2), under: o.top >= h.getBoundingClientRect().bottom - 1, close: d.querySelector('[data-qm-close]').contains(document.elementFromPoint(r.right - 24, r.top + 24)) });
+			};
+			look(); s.scrollTop = Math.round((s.scrollHeight - s.clientHeight) / 2); look(); s.scrollTop = s.scrollHeight; look();
+			const max = s.scrollTop; s.scrollTop = 0;
+			d.querySelector('[data-qm-body]').scrollTop = 50;
+			return { out: out, max: max, other: d.querySelector('[data-qm-body]').scrollTop + d.scrollTop };
+		});
+		check(N + 'permanently: the choices scroll, the title above them stays whole and in place', heads.max > 0 && heads.other === 0 && heads.out.every((o) => o.whole && o.under && o.close && o.top === heads.out[0].top), JSON.stringify(heads));
+		if (SHOTS) { await page.evaluate(() => { const s = document.querySelector('#g-qm [data-qm-scroll]'); s.scrollTop = s.scrollHeight; }); await page.waitForTimeout(100); await page.screenshot({ path: SHOTS + '/menu-' + w + '-perm-scrolled.png' }); await page.evaluate(() => { document.querySelector('#g-qm [data-qm-scroll]').scrollTop = 0; }); }
 		await page.selectOption('#g-qm [data-qm-pick]', '+');
 		check(N + 'permanently: "a new list" asks for its name', (await name.isVisible()) && await page.evaluate(() => document.activeElement.name === 'name'));
 		await page.fill('#g-qm input[name=name]', 'By hand ' + w);

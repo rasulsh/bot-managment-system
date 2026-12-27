@@ -17,10 +17,21 @@ expiry. The guard itself does not change, and nothing is added to a request.
 They are made about every 10 minutes, over the last 24 hours, with the numbers at the top of `panel/autopilot.php`.
 
 **1. Stubborn address.** An address that was shown the check at least 200 times, in at least 3 different hours, and where nobody passed it: no
-request held a valid token. It gets a **block for 24 hours**, renewed while it goes on. It gets a **CAPTCHA instead of a block** when
+request held a valid token. It gets a **CAPTCHA for 24 hours**, renewed while it goes on. It gets a **block instead** only when both are true:
 
-* the network is a mobile or a home network (many people can share the address), or
-* somebody passed the check from that address in the last 7 days (a VPN, an office).
+* the network is **known to be a data centre**, and
+* nobody passed the check from that address in the last 7 days (a VPN, an office).
+
+So a mobile network, a home network and **a network whose kind is not known** always get the CAPTCHA. The reason: a block cannot find out that it is wrong. A new customer has no
+token, and a blocked one cannot get one, so nothing would ever show that people use the address. A CAPTCHA lets them in, and undoes itself when enough of them solve it.
+
+The kinds come from `geo/asn-kinds.txt`, one network per line: `AS number,kind,short name`, with the kinds `mobile`, `home` and `datacentre`. It starts with the large hosting companies, the
+Iranian mobile networks and the large Iranian internet providers; a file that was there before 2026.12.36 gets the new ones added once, at its end, and your lines stay as they are. Add a hosting
+company there to have its stubborn addresses blocked. When you correct a network that was wrongly a data centre, a block there is not renewed any more: it ends within 24 hours. Without the GeoIP network
+database the network of an address is known only when the guard logged it; otherwise it is a CAPTCHA.
+
+What is left: **people behind a data centre address that is already blocked** (a VPN they start to use) who have never been there before cannot open the site until you press *Undo*. If one of them still
+has a valid token from elsewhere, the block becomes a CAPTCHA at once.
 
 **2. Suspicious group that gets pages.** The groups of the *Traffic* page that would raise the alert "Suspected scraper": one User-Agent on one network, or in
 one foreign country, that walks the catalogue from 50 addresses or more. It gets a **CAPTCHA rule** for exactly that User-Agent and network or country, for
@@ -92,11 +103,11 @@ Every action is in the audit log with the actor `autopilot`.
 
 ## Measured
 
-`scripts/autopilot-selftest.php` plays a week of logs of a shop and then 40 hours with Autopilot on, in which every request is answered from what it has set. Of 101,000 requests:
+`scripts/autopilot-selftest.php` plays a week of logs of a shop and then 40 hours with Autopilot on, in which every request is answered from what it has set. Of 107,000 requests:
 
 | Decision | Actions | Bots caught (addresses) | People touched | Undone |
 |---|---|---|---|---|
-| Stubborn address | 7 | 7 | 5 (two behind a home address, three in an office, all sharing it with a bot) | 2 |
+| Stubborn address | 9 | 9 | 9 (two behind a home address, four new people without a token at a home provider and on an unknown network, three in an office), all sharing it with a bot | 4 |
 | Suspicious group | 3 | 150 | 11 or so from an advertisement in one app, 1 customer who paid after the CAPTCHA | 2 |
 | Heavy reader | 5 | 4 | 1, who really reads that much: one CAPTCHA, then left alone | 0 |
 
