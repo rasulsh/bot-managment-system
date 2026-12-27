@@ -677,8 +677,10 @@ function gp_health_alerts(array $in) {
 	// With noeviction a full Redis refuses the counter writes, and every rate limit then silently reads 0.
 	$mem = $in['redis_memory_pct'] ?? null;
 	if ($mem !== null && $mem >= 70) { $add('redis_memory', $mem >= 90 ? 'critical' : 'warning', 'al_redis_memory', $mem . ' %', 'dashboard&view=details#dash-sys-redis'); }
-	// Dangerous settings (gv_config_risks). The alerts have no level under warning, so an info risk shows as one.
+	// Dangerous settings (gv_config_risks). An info risk is a recommended value with a note, so it is no alert (2026.12.35): it stands next to
+	// its setting (gp_config_risk_info) and in scripts/config-audit.php, and is counted nowhere.
 	foreach ((array)($in['config_risks'] ?? array()) as $r) {
+		if ($r[1] === 'info') { continue; }
 		$add('cfg_' . $r[0], $r[1] === 'critical' ? 'critical' : 'warning', 'al_cfg_' . $r[0], $r[2], 'settings#' . gp_config_risk_anchor($r[0], $r[2]));
 	}
 	$c = isset($in['cron']) ? $in['cron'] : array('mode' => 'none');

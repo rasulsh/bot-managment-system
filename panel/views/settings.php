@@ -177,7 +177,8 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 			<p class="gp-help" data-main-cc="<?= gp_e($mc) ?>"><?= gp_e(sprintf(gp_t('main_cc_in_use'), gp_main_country_words($mc, $mc_set))) ?></p>
 			<?php endif; ?>
 			<?php if ($key === 'exempt_paths' && ($raw = gp_paths_unencoded(gp_lines_to_list((string)$orig_of($key))))): ?><p class="g-note g-warn" data-never="unencoded"><?= gp_e(sprintf(gp_t('nv_path_encoded'), implode(', ', array_slice($raw, 0, 4)))) ?></p><?php endif; ?>
-			<?php if (in_array($key, array('cdn_ranges', 'cdn_ranges_feed', 'exempt_params', 'exempt_paths'), true)) { echo gp_config_risk_notes($key, gp_effective_value($cfg, $key)); } ?>
+			<?php if (in_array($key, array('cdn_ranges', 'cdn_ranges_feed', 'exempt_params', 'exempt_paths'), true)) { echo gp_config_risk_notes($key, gp_effective_value($cfg, $key)); }
+			echo gp_config_risk_info($cfg, $id); ?>
 			<div class="gp-set-meta">
 				<details class="g-set-more"><summary><?= gp_e(gp_t('set_more')) ?></summary><div class="g-set-full">
 					<p><?= gp_e($help) ?></p>

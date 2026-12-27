@@ -2747,9 +2747,20 @@ $cr_cfg = array('secret' => 'x', 'enforce' => array('block' => false, 'challenge
 	'holdout_pct' => 1, 'challenge' => array('trust_headers' => true), 'captcha' => array('mode' => 'classic', 'level' => 2, 'device_budget' => true));
 $cr_all = array_merge(gv_config_risks($cr_cfg), gv_config_risks(array('enforce' => array('challenge' => true))));
 $cr_al = array(); foreach ($al(array('config_risks' => $cr_all)) as $a) { $cr_al[$a['id']] = $a; }
-t_ok('alert: every config risk is an alert of its own (critical stays critical, an info is a warning: the lowest level), and none without a risk',
+t_ok('alert: every config risk is an alert of its own (critical stays critical), and none without a risk; an info risk is no alert (2026.12.35)',
 	array_map(function ($a) { return $a['level']; }, $cr_al) === array('cfg_exempt_catalog' => 'critical', 'cfg_trust_headers_on' => 'critical', 'cfg_cdn_wide' => 'warning', 'cfg_exempt_short' => 'warning',
-		'cfg_holdout_on' => 'warning', 'cfg_enforce_all_off' => 'warning', 'cfg_captcha_weak' => 'warning', 'cfg_gate_post_off' => 'warning') && $al_ids(array('config_risks' => array())) === array());
+		'cfg_holdout_on' => 'warning', 'cfg_enforce_all_off' => 'warning', 'cfg_captcha_weak' => 'warning') && $al_ids(array('config_risks' => array())) === array()
+	&& in_array(array('gate_post_off', 'info', 'challenge.gate_post'), $cr_all, true));
+t_ok('an info risk alone: no alert, none of the counters (Details, the strip, Overview and the menu count the alerts), and the words next to its setting only', (function () use ($al) {
+	$on = array('enforce' => array('challenge' => true));
+	$a = $al(array('config_risks' => gv_config_risks($on)));
+	$cases = gp_cases(array('alerts' => $a, 'role' => 'admin'));
+	$words = gp_t('al_cfg_gate_post_off');
+	return $a === array() && $cases === array() && gp_dash_attention($a, 'admin') === array() && gp_dash_strip_counts($a, array())['warning'] === 0
+		&& strpos(gp_config_risk_info($on, 'f-challenge-gate_post'), gp_e($words)) !== false && gp_config_risk_info($on, 'f-enforce-challenge') === ''
+		&& gp_config_risk_info($on + array('challenge' => array('gate_post' => true)), 'f-challenge-gate_post') === ''
+		&& gp_config_risk_info(array('holdout_pct' => 1), 'f-holdout_pct') === '';
+})());
 t_ok('alert: ...each has its words and links to a row that exists on the Settings page', (function () use ($cr_al) {
 	$rows = array('settings#set-file-only'); foreach (array_keys(gp_overlay_whitelist()) as $k) { $rows[] = 'settings#f-' . str_replace('.', '-', $k); }
 	foreach ($cr_al as $a) { if (gp_t($a['key']) === $a['key'] || !in_array($a['link'], $rows, true)) { return false; } }
@@ -6746,7 +6757,7 @@ t_section('2026.11.44 (PR N): classifier gates refuse signals.clf; promotion is 
 		ob_start(); require __DIR__ . '/../panel/views/models.php'; $html = ob_get_clean();
 		t_ok('Models page: label counts by identity and by session, per class and source', strpos($html, 'data-clf-label-table="1"') !== false && strpos($html, '>8<') !== false && strpos($html, '5,352') !== false);
 		t_ok('Models page: the human source "completed a purchase" (2026.12.09) has its row with identities and sessions',
-			strpos($html, '<td>Human - completed a purchase</td><td>1,234</td><td>4,321</td>') !== false);
+			strpos($html, '<td>Human - completed a purchase</td><td class="gp-num">1,234</td><td class="gp-num">4,321</td>') !== false);
 		$pl = gp_clf_labels(array('clf_labels' => array('positives' => 1, 'needed' => 50, 'human_identities' => 3,
 			'human_sources' => array('human' => 2, 'purchased' => 7), 'human_sources_ids' => array('human' => 1, 'purchased' => 2))));
 		$pl_old = gp_clf_labels(array('clf_labels' => array('positives' => 1, 'needed' => 50, 'human_sources' => array('human' => 2))));
@@ -6767,8 +6778,8 @@ t_section('2026.11.44 (PR N): classifier gates refuse signals.clf; promotion is 
 		$at = strpos($html_r, '<td>Human - completed a purchase</td>');
 		t_ok('Models page: under "completed a purchase", one row per route with its identities and sessions, a route nobody reached included, and the note that a buyer counts under every route it reached',
 			$at !== false && strpos($html_r, 'data-clf-purchase-route="checkout/success"', $at) !== false
-			&& preg_match('#<tr data-clf-purchase-route="checkout/success"><td[^>]*><span class="gp-help">by route:</span> <code class="gp-mono gp-ltr" dir="ltr">checkout/success</code></td><td>1,100</td><td>4,000</td></tr>'
-				. '<tr data-clf-purchase-route="newcheckout/success">.*?<td>0</td><td>0</td></tr><tr data-clf-purchase-route="payment/\\*/callback">.*?<td>140</td><td>330</td></tr><tr><td>Human - your labels</td>#', $html_r) === 1
+			&& preg_match('#<tr data-clf-purchase-route="checkout/success"><td[^>]*><span class="gp-help">by route:</span> <code class="gp-mono gp-ltr" dir="ltr">checkout/success</code></td><td class="gp-num">1,100</td><td class="gp-num">4,000</td></tr>'
+				. '<tr data-clf-purchase-route="newcheckout/success">.*?<td class="gp-num">0</td><td class="gp-num">0</td></tr><tr data-clf-purchase-route="payment/\\*/callback">.*?<td class="gp-num">140</td><td class="gp-num">330</td></tr><tr><td>Human - your labels</td>#', $html_r) === 1
 			&& strpos($html_r, 'data-clf-routes-note="1"') !== false && strpos($html, 'data-clf-purchase-route') === false && strpos($html, 'data-clf-routes-note') === false);
 		$clf_labels['purchase_routes'] = array(array('route' => '<b>x</b>', 'ids' => 1, 'sessions' => 1));
 		ob_start(); require __DIR__ . '/../panel/views/models.php'; $html_x = ob_get_clean();

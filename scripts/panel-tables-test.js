@@ -4,6 +4,8 @@
 //
 //   node scripts/panel-tables-test.js <BASE_URL> <panel-path> <user> <password> <response logging 0|1>
 //
+// Each table also ends inside its card, or inside a box in it that scrolls.
+//
 // Widths 1024, 1280, 1440, 1650 and 1920 px; phones 360 and 390 px, light and dark (no sideways page scroll, headers that
 // are shown still fit). Also: the Live table's columns by width, the time zone label shown once, and the Rules page's
 // priority beside a long rule name.
@@ -115,6 +117,15 @@ function measure(expect) {
 			});
 			Object.values(bad).forEach((m) => issues.push('"' + name + '": ' + m));
 		});
+		// The table ends inside its card (2026.12.35), or inside a box in it that scrolls or cuts: never over the next card.
+		const tr = t.getBoundingClientRect();
+		for (let e = t.parentElement; e && e !== document.body; e = e.parentElement) {
+			if (getComputedStyle(e).overflowX !== 'visible') { break; }
+			if (!e.matches('.g-card, .gp-card, .g-mbox')) { continue; }
+			const cr = e.getBoundingClientRect(), out = Math.max(tr.right - cr.right, cr.left - tr.left);
+			if (out > 1) { issues.push('the table ends ' + Math.round(out) + ' px outside its card (' + Math.round(cr.width) + ' px)'); }
+			break;
+		}
 		tables.push({ key: key, matches: matches, issues: issues });
 	});
 	return tables;
@@ -218,7 +229,7 @@ function measure(expect) {
 				check(tag + ' phone ' + w + ' px ' + scheme + ' ' + p + ': no sideways page scroll', over <= 1, over + ' px');
 				const tables = await page.evaluate(measure, EXPECT);
 				tables.forEach((t) => {
-					const fit = t.issues.filter((i) => /wider than its column|more than one line/.test(i));
+					const fit = t.issues.filter((i) => /wider than its column|more than one line|outside its card/.test(i));
 					check(tag + ' phone ' + w + ' px ' + scheme + ' ' + p + ', table ' + t.key, fit.length === 0, fit.slice(0, 6).join('; '));
 				});
 			}

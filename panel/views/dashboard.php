@@ -426,6 +426,7 @@ $rr_quiet = array_values(array_filter($rrows, function ($r) { return (int)$r['h'
 			<td class="gp-num" data-l="<?= gp_e(gp_t('dash_rd_tok')) ?>"><?= ((int)$rw['h']['d7'] > 0 && $hint[0] !== 'allow') ? gp_e(gp_num((float)$rw['h']['tok'], 1)) . '%' : '—' ?></td>
 			<td class="g-wide g-wrap"><span class="gp-badge <?= gp_dash_ready_badge($hint[0]) ?>"><?= gp_e($hint[1]) ?></span>
 				<?php if ($why): ?><span class="gp-help" data-ready-why><?= gp_e(implode('. ', $why)) ?></span><?php endif; ?>
+				<?= gp_ready_customers_html($rl) ?>
 				<?php if ($rl['warn'] !== '' && $rl['code'] === 'ready'): ?><span class="gp-help" data-ready-warn><?= gp_icon('triangle-alert') ?><?= gp_e($rl['warn']) ?></span><?php endif; ?>
 				<?php if ($rl['facts'] && $rl['code'] !== 'allow'): ?><details class="gp-help" data-ready-facts><summary><?= gp_e(gp_t('case_ev_seen')) ?></summary><?= gp_e(implode('. ', $rl['facts'])) ?></details><?php endif; ?></td>
 		</tr>

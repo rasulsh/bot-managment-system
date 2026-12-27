@@ -161,13 +161,17 @@ if (isset($lx) && is_array($lx)) {
 		$state = (string)($d['state'] ?? 'unknown');
 		$of = $d['of'] === 'lists' ? 'list' : 'rule';
 		$lines = $d['lines']; ?>
-		<h2 class="g-h"><?= gp_e(sprintf(gp_t('case_h_' . ($state === 'unknown' ? 'unsure' : ($state === 'ready' && ($lines['warn'] ?? '') !== '' ? 'ready_warn' : $state)) . '_' . $of), $name)) ?></h2>
+		<h2 class="g-h"><?= gp_e(sprintf(gp_t('case_h_' . (!empty($lines['paid']) ? 'paid' . ($lines['paid'] === 1 ? '_one' : '') : ($state === 'unknown' ? 'unsure' : ($state === 'ready' && ($lines['warn'] ?? '') !== '' ? 'ready_warn' : $state))) . '_' . $of), $name)) ?></h2>
 		<div class="g-evs" data-case-state="<?= gp_e($state) ?>">
 			<?php $box($state === 'ready' ? 'bad' : '', 'bot', gp_t('case_ev_bot'), $lines['bot'] ?: array(gp_t('case_ev_nobot')));
 			// Basket use is no sign of real users (2026.12.32): it is said in the warning below, never in this box.
 			$people = array_values(array_diff($lines['people'], (array)($lines['weak'] ?? array())));
 			if ($people || ($lines['warn'] ?? '') === '') { $box($people ? 'ok' : '', 'user-check', gp_t('case_ev_people'), $people ?: array(gp_t('case_ev_nopeople'))); } ?>
 		</div>
+		<?php // The shop confirmed their payment: who they are, and their requests.
+		if (!empty($lines['paid'])): ?>
+		<div class="g-ev g-ok g-ev-note" data-case-customers><h3><?= gp_icon('user-check') ?><?= gp_e(gp_t('case_ev_confirmed')) ?></h3><?= gp_ready_customers_html($lines) ?></div>
+		<?php endif; ?>
 		<?php if (($lines['warn'] ?? '') !== ''): ?>
 		<div class="g-ev g-warn g-ev-note" data-case-possible><h3><?= gp_icon('triangle-alert') ?><?= gp_e(gp_t('case_ev_maybe')) ?></h3><ul><li><?= gp_e($lines['warn']) ?></li></ul>
 			<?php // Their requests in Traffic, every one of the last 7 days: the IP filter takes GP_FILTER_MAX_VALUES addresses, so one link for each such part.

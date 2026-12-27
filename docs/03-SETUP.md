@@ -442,7 +442,8 @@ Now, and only now, turn on enforcement — one toggle, then wait days, then the 
    replay evidence.
 
 After every config change and every update, run `php scripts/config-audit.php` on the server: it lists settings that are
-valid but dangerous, and exits with 2 when one is critical. It changes nothing.
+valid but dangerous, and exits with 2 when one is critical. It changes nothing. The panel shows critical risks and warnings as alerts; an `INFO` line (such as
+`gate_post_off`, the recommended default) appears only here and next to its setting.
 
 After each toggle, watch the dashboard and the identity page. When a customer
 reports being blocked, open their identity page, see which signal caught them, and

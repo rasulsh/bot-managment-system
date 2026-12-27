@@ -2,6 +2,17 @@
 
 What changed in each release and what to do about it. Newest first.
 
+## Fewer alerts, confirmed customers and "Ready to activate" (2026.12.35)
+
+* **The guard does not change:** every decision, status and log line is that of 2026.12.34.
+* **Alerts go away by themselves:** the one about `challenge.gate_post`, and "Suspected scraper" for groups that are already stopped. A suspicious group
+  that is only challenged in monitor mode may raise a new one.
+* **If your shop calls `gv_confirm_customer()` in a callback that your bank opens with a `POST`:** change to the session flag,
+  [docs/16](16-ORDER-CONFIRMATION.md#gateways-that-come-back-with-a-post). Nothing breaks if you do not.
+* **Upgrade:** Update page, upload the ZIP, *Upload and check*, *Apply update*. No shell step. Groups and readiness fill in with the next run of the
+  index job (`logindex-cron.sh`), within minutes.
+* **Rollback to 2026.12.34:** nothing to undo; the older panel counts its own numbers again.
+
 ## Order confirmation (2026.12.33)
 
 * **Nothing changes by updating.** The guard has a new function, `gv_confirm_customer()`, that does nothing until your shop calls it, and it

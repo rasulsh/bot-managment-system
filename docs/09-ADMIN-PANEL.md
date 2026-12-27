@@ -268,7 +268,8 @@ sees (JS challenge, CAPTCHA, block page) are not part of this.
 | **Possible customer (not confirmed)** | | | Only basket use, a token or a low score, which a bot can all have |
 | **Suspected scraper** | Looks like a scraper | | |
 | **CAPTCHA not solved by anyone** | Nobody solves the CAPTCHA | | |
-| **Ready to activate** | Ready to switch on | | A monitored rule with enough evidence |
+| **Ready to activate** | Ready to switch on | | A monitored rule with enough evidence that matched no confirmed customer (2026.12.35) |
+| **Already stopped** | | | A suspicious group whose page views are nearly all challenged or blocked: no alert (2026.12.35) |
 | **Monitored rule: not enough data** | Test rule: not known yet | | |
 | **Signs of automation**, **Signs of real users**, **Signals** | Speaks for a bot, Speaks for people, What speaks for what | | |
 | **Site** | Shop | | "Store" stays for the basket, checkout and product pages |
@@ -550,6 +551,8 @@ panel reads these marks from the daily logs of the last 30 days (kept in `marks.
 * **Cases:** a block that stopped a confirmed customer is a *Possible false positive* with the evidence *Confirmed customer*, listed before
   the others, raised for a single stopped request, whatever their score or basket use; *Keep the block* stays preselected. A solved CAPTCHA
   without a mark stays *Likely customer*. A case you kept earlier comes back when a confirmed customer is stopped.
+* **Monitored rules and lists (2026.12.35):** one that matched a confirmed customer in the last 7 days is never *Ready to activate*; the alert, *Details* and
+  the rule editor name them and link to their requests.
 * **Visitor page and request details:** the sign *Confirmed customer: your shop verified a payment*, or a note that the payment of this request
   was sent by a server or by staff.
 * **Models:** says whether order confirmation is connected for the classifier's labels.
@@ -1429,7 +1432,8 @@ Requests, *Look up a visitor* or the Rules page, this section replaces them.
   50 or more addresses whose visits are at least 90 % product and category pages **and that keeps opening pages it has not opened before** (at
   least 80 % of those visits are different pages) is marked *Suspicious*. Basket and checkout requests clear no group (2026.12.32: until then
   1 % of addresses doing so did; any bot can send them), and those page views are left out of the 90 % share. The alert says how many
-  addresses used the basket, as a fact that can be faked. No alert is opened for a group that a CAPTCHA or block rule without a path condition already
+  addresses used the basket, as a fact that can be faked. A suspicious group that is **Already stopped** (2026.12.35: in 24 hours fewer than 20 of its page views, and at most 5 %, were
+  allowed) says so and opens no alert; it is one again as soon as more get through ([why these limits](redesign/IMPLEMENTATION.md#the-scraper-rule)). No alert is opened for a group that a CAPTCHA or block rule without a path condition already
   matches; a JS challenge rule does not count, a scripted browser passes it. Many visitors on the same few pages, such as a campaign, are not. Outside the main country the
   same browser across several networks is also listed per country when it is suspicious. **The site's main country** is the one set in
   Settings -> Analyzer (`analyzer.main_country`); left empty it is chosen automatically, as the country that brings the most different small
@@ -1451,6 +1455,7 @@ Requests, *Look up a visitor* or the Rules page, this section replaces them.
   A customer is *confirmed* only by a solved CAPTCHA; otherwise the alert is *Possible customer (not confirmed)*. *Keep the block* is
   preselected in **both**: programs solve CAPTCHAs too, so allowing or returning a rule to monitor mode is always your click. A *Ready to
   activate* alert with any possible customer preselects *Keep monitoring* and links to their requests in Traffic (8 IPs a link, 40 at most). A visitor who floods the basket (15 `cart/add` within a minute or 40 within ten) is never one.
+  A monitored rule that matched a **confirmed** customer is never *Ready to activate*: the alert names the customers and links to their requests (2026.12.35).
   *Resolved* lists the alerts resolved in the last 30 days, with **Undo**. The thresholds and their limits are in
   [redesign/IMPLEMENTATION.md](redesign/IMPLEMENTATION.md#cases).
 * **Visitor** (`?r=identity&id=...`, opened from Traffic): first *Signals* and *What blocked or challenged them* (the rule, list, limit or
