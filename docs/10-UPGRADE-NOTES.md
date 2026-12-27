@@ -2,6 +2,17 @@
 
 What changed in each release and what to do about it. Newest first.
 
+## IP feeds: Torob, monthly, paste for an allowlist (2026.12.37)
+
+* **The guard does not change**: every decision, status and log line is that of 2026.12.36. Your feeds, their entries and their schedules stay as they are.
+* **To allow Torob's crawler:** IP lists -> Auto-updated lists -> preset *Torob*. A server inside Iran fetches it weekly. A server that cannot reach
+  `crawler.torob.com` sets the schedule to *Manual* and uses *Paste or upload a list* on the feed's row.
+* **A feed with "any JSON" or auto-detect may gain entries** at its next update when its JSON lists single addresses next to ranges: they were dropped before.
+  The row shows how many were added.
+* **A weekly feed that fails is tried again the next day**, so one that has been failing shows more failures in a row than before.
+* **Upgrade:** Update page, upload the ZIP, *Upload and check*, *Apply update*. No shell step, no new cron job.
+* **Rollback to 2026.12.36:** set monthly feeds to *Weekly* first; the older panel does not know "monthly" and refuses the feed file.
+
 ## Autopilot (2026.12.36)
 
 * **The guard does not change**, and after the update nothing acts by itself: Autopilot starts in **Preview**. Look at *Autopilot* in the menu after some minutes, and choose *On* when you agree with

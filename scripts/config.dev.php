@@ -62,8 +62,9 @@ return array(
 	'known_bots'       => array('googlebot', 'adsbot-google', 'bingbot'),
 	'preview_bots'     => array('telegrambot', 'whatsapp'),
 	'cdn_ranges'       => array(),
-	'redis'            => array('host' => '127.0.0.1', 'port' => 6379,
-	                            'timeout' => 0.05),
+	// GV_TEST_REDIS_PORT: scripts/test-all.sh gives a suite its own Redis there, with a roomier timeout, as other suites run beside it.
+	'redis'            => array('host' => '127.0.0.1', 'port' => (int)(getenv('GV_TEST_REDIS_PORT') ?: 6379),
+	                            'timeout' => getenv('GV_TEST_REDIS_PORT') ? 0.5 : 0.05),
 	'log_dir'          => sys_get_temp_dir() . '/gv-logs',
 	'strings'          => array(
 		'lang'     => 'en',

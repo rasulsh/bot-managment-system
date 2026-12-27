@@ -16,8 +16,8 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PHP_BIN="${GV_PHP:-php}"
 export PHP_CLI_SERVER_WORKERS="${PHP_CLI_SERVER_WORKERS:-2}"
-PORT="${OBSERVE_E2E_PORT:-8141}"
-RPORT="${OBSERVE_E2E_REDIS_PORT:-6394}"
+PORT="${OBSERVE_E2E_PORT:-${GV_TEST_PORT:-8141}}"
+RPORT="${OBSERVE_E2E_REDIS_PORT:-$((${GV_TEST_PORT:-6384} + 10))}"
 WORK="$(mktemp -d)"
 UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'
 GBOT='Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'

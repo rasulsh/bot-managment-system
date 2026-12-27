@@ -9,9 +9,9 @@ set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PHP_BIN="${GV_PHP:-php}"
-PORT="${STRONGB_PORT:-8158}"
-SPORT="${STRONGB_SLOW_PORT:-8159}"
-RPORT="${STRONGB_REDIS_PORT:-6408}"
+PORT="${STRONGB_PORT:-${GV_TEST_PORT:-8158}}"
+SPORT="${STRONGB_SLOW_PORT:-$((${GV_TEST_PORT:-8158} + 1))}"
+RPORT="${STRONGB_REDIS_PORT:-$((${GV_TEST_PORT:-6398} + 10))}"
 SHOTS="${1:-}"
 
 for need in "$PHP_BIN" redis-server redis-cli node tar; do

@@ -425,7 +425,7 @@ and a button back to the Overview; a page the role may not open still answers 40
   it says so and resolves the logged addresses in the current database, or says it cannot evaluate when there is
   no database - it never shows a bare zero. The Logs page filters by country (`cc`) and ASN (`asn`) and the CSV
   export has both columns.
-- **IP feeds** (IP lists -> **Feeds** tab) — provider ranges (Google crawlers, UptimeRobot, ArvanCloud, Cloudflare presets) fetched from an HTTPS URL into a managed allowlist or into the trusted CDN ranges; see [IP feeds](#ip-feeds) below.
+- **IP feeds** (IP lists -> **Feeds** tab) — provider ranges (Google crawlers, UptimeRobot, ArvanCloud, Cloudflare, Torob presets) fetched from an HTTPS URL into a managed allowlist or into the trusted CDN ranges; see [IP feeds](#ip-feeds) below.
 - **IP lists** — named allow / blocklists of addresses and CIDRs, kept as files and compiled into one range file per type
   that the guard searches without Redis (see [02-ARCHITECTURE.md](02-ARCHITECTURE.md#ip-allow--block-lists)). The single-address
   overrides on the Temporary blocks & allows page stay as they are. An entry may carry `# expires=2026-11-30` (end of that day, UTC) or `# expires=2026-11-30T14:30`: the compile (panel and `iplist.py`) ignores an expired entry and removes its line, the Entries tab shows the expiry, and the `worker` job (every minute) recompiles as soon as the earliest expiry stored in `lists/lists-status.json` (`next_expiry`) has passed, so an expired entry stops matching within about a minute (one small file read per run when nothing is pending); the nightly job is the safety net. Tabs: **Lists** (table with type, mode, enabled, entry and address counts,
@@ -467,9 +467,9 @@ and a button back to the Overview; a page the role may not open still answers 40
 ## IP feeds
 
 IP lists -> **Feeds** (admin only). A feed has a name, an HTTPS URL, a format (auto-detect, plain text, Google JSON, any JSON), a **destination**, a mode (for an
-allowlist), a schedule (manual, daily, weekly), enabled, a note and, for an allowlist, "accept entries wider than /16 (this feed only)". Every field has a `?` tooltip.
-The four presets fill the form with the recommended destination: Google common crawlers and UptimeRobot -> allowlist; ArvanCloud and Cloudflare -> trusted CDN ranges.
-Every preset URL (these four and the six crawler range lists) is in one list, `GP_FEED_PRESET_URLS` in `panel/feeds.php`, https only, checked against each
+allowlist), a schedule (manual, daily, weekly, monthly), enabled, a note and, for an allowlist, "accept entries wider than /16 (this feed only)". Every field has a `?` tooltip.
+The five presets fill the form with the recommended destination: Google common crawlers, UptimeRobot and Torob (weekly) -> allowlist; ArvanCloud and Cloudflare -> trusted CDN ranges.
+Every preset URL (these five and the six crawler range lists) is in one list, `GP_FEED_PRESET_URLS` in `panel/feeds.php`, https only, checked against each
 operator's documentation when it changes (2026.12.14: Google's crawler list moved to `/static/crawling/ipranges/`, UptimeRobot's to `cdn.uptimerobot.com`).
 A preset only fills the form of a new feed: a feed added before keeps the URL it was saved with; edit its URL when the operator moves the list.
 
@@ -480,10 +480,14 @@ For a CDN the site sits behind use *Trusted CDN ranges* (it only decides whose `
 The table shows per feed: destination (and the managed list `feed-<id>`), schedule, last run and last good run, the result (added / removed / unchanged, entries, IPv6 dropped,
 invalid lines, HTTP status, bytes, duration, format), the error and the number of failures in a row, a **held** update (with *Apply the held update* / *Discard it*) and entries
 **held by the cap** (with samples and *Accept them for this feed*). *Update now* fetches in the request (up to about 25 s). Results appear in the row's own section.
-A failed fetch keeps the last good entries; the Overview warns after 2 failures in a row, and while an update is held. The destination cannot be changed after creation.
+A failed fetch keeps the last good entries and is tried again the next day, whatever the schedule; the Overview warns after 2 failures in a row, and while an update is held. The destination cannot be changed after creation.
 The managed allowlist is shown in the Lists tab with its own name and cannot be edited there. The Settings -> Network group shows `cdn_ranges_feed` (filled by feeds; the next update replaces a hand edit).
 
-Crontab: `27 3 * * * bash <install-dir>/scripts/analyzer-cron.sh feeds` (PHP only). Without it only **Update now** fetches. See README Part 2, *IP range feeds*, for the fetch rules (SSRF guard, redirects, size cap), parsing and the hold / cap semantics.
+**A server that cannot reach the site** (`crawler.torob.com` answers only from inside Iran): open the URL in a browser that can, save or copy the answer, and use *Paste or upload a list* on the
+row of the feed (allowlist and crawler range feeds). It is checked like a download and shown as added / removed / unchanged; nothing changes until *Apply*. Set the schedule to *Manual*, or the
+daily attempt fails and the Overview warns. Save the feed first: the form is on its row.
+
+Crontab: `27 3 * * * bash <install-dir>/scripts/analyzer-cron.sh feeds` (PHP only; once a day is right for every schedule). Without it only **Update now** fetches. See README Part 2, *IP range feeds*, for the fetch rules (SSRF guard, redirects, size cap), parsing and the hold / cap semantics.
 
 ## Dashboard, job health and alerts
 

@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Every table of the panel in a real browser: header fit and header / cell alignment (scripts/panel-tables-test.js).
 #
-#   bash scripts/panel-tables-test.sh
+#   bash scripts/panel-tables-test.sh                every part, one after another, each on its own install
+#   bash scripts/panel-tables-test.sh --part NAME    one part (scripts/test-all.sh runs several at a time)
+#   bash scripts/panel-tables-test.sh --list         the names of the parts: desktop-0 and desktop-1 (every table at five widths, Live,
+#                                                    Rules; response logging off / on), phones-0 and phones-1 (360 and 390 px)
 #
 # A throw-away install with the sample data (scripts/lib-sample-data.sh) plus scripts/panel-tables-seed.php, served with PHP's
 # built-in server with date.timezone=Asia/Tehran (the panel then labels times UTC+03:30, the longest usual label), once with
@@ -9,13 +12,26 @@
 # Needs: php, node, playwright (NODE_PATH or a global install) with Chromium.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PARTS="desktop-0 desktop-1 phones-0 phones-1"
+PART=""
+case "${1:-}" in
+	"") ;;
+	--list) echo "$PARTS"; exit 0 ;;
+	*) [ "$1" = --part ] && PART="${2:-}"
+		case " $PARTS " in *" ${PART:-?} "*) ;; *) echo "Usage: panel-tables-test.sh [--part NAME], NAME one of: $PARTS" >&2; exit 2 ;; esac ;;
+esac
 PHP_BIN="${GV_PHP:-php}"
-PORT="${TABLES_PORT:-8157}"
+PORT="${TABLES_PORT:-${GV_TEST_PORT:-8157}}"
 for need in "$PHP_BIN" node tar; do
 	command -v "$need" >/dev/null 2>&1 || { echo "ERROR: '$need' is required." >&2; exit 2; }
 done
 node -e "require('playwright')" 2>/dev/null || { echo "SKIP: playwright is not installed (set NODE_PATH or npm i playwright)"; exit 0; }
-REDIS_PORT="${TABLES_REDIS_PORT:-8158}"
+if [ -z "$PART" ]; then
+	rc=0
+	for p in $PARTS; do echo "== $p"; bash "$ROOT/scripts/panel-tables-test.sh" --part "$p" || rc=1; done
+	exit $rc
+fi
+REDIS_PORT="${TABLES_REDIS_PORT:-$((${GV_TEST_PORT:-8148} + 10))}"
 WORK="$(mktemp -d)"
 PID=""
 RPID=""
@@ -40,12 +56,11 @@ export TABLES_REDIS
 PID=$!
 for _ in $(seq 1 50); do curl -s -o /dev/null "http://127.0.0.1:$PORT/panel/index.php" 2>/dev/null && break; sleep 0.1; done
 rc=0
-for capture in 0 1; do
-	"$PHP_BIN" -d date.timezone=Asia/Tehran "$ROOT/scripts/panel-tables-seed.php" "$WORK/bg" "$capture" || exit 2
-	# Traffic's grouped view and the Overview's cases read the log index, so it is built after the seed.
-	(cd "$WORK/bg" && "$PHP_BIN" -d date.timezone=Asia/Tehran scripts/logindex.php backfill >/dev/null 2>&1) || { echo "ERROR: could not index the sample logs" >&2; exit 2; }
-	node "$ROOT/scripts/panel-tables-test.js" "http://127.0.0.1:$PORT" /panel admin layout-pass-12345 "$capture" || rc=1
-done
+capture="${PART#*-}"
+"$PHP_BIN" -d date.timezone=Asia/Tehran "$ROOT/scripts/panel-tables-seed.php" "$WORK/bg" "$capture" || exit 2
+# Traffic's grouped view and the Overview's cases read the log index, so it is built after the seed.
+(cd "$WORK/bg" && "$PHP_BIN" -d date.timezone=Asia/Tehran scripts/logindex.php backfill >/dev/null 2>&1) || { echo "ERROR: could not index the sample logs" >&2; exit 2; }
+TEST_VIEWS="${PART%-*}" node "$ROOT/scripts/panel-tables-test.js" "http://127.0.0.1:$PORT" /panel admin layout-pass-12345 "$capture" || rc=1
 if grep -E 'Warning|Notice|Deprecated|Fatal error|Parse error' "$WORK/php.log" >/dev/null 2>&1; then
 	echo "FAIL  PHP reported problems while the pages were rendered:"; grep -E 'Warning|Notice|Deprecated|Fatal error|Parse error' "$WORK/php.log" | sort | uniq -c | head -10
 	rc=1

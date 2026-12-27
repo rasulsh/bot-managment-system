@@ -5,13 +5,13 @@
 #   bash scripts/redesign-fixture.sh DEST stop | start                 stop or start the server and Redis of DEST
 #   bash scripts/redesign-fixture.sh DEST redis-down | redis-up        the "Redis down" state
 #
-# Redis listens on PORT+1000 (unauthenticated, 127.0.0.1, no persistence). Sign-in: admin / redesign-pass-12345 (admin), viewer / redesign-pass-12345
+# Redis listens on FX_REDIS_PORT, or PORT+1000 (unauthenticated, 127.0.0.1, no persistence). Sign-in: admin / redesign-pass-12345 (admin), viewer / redesign-pass-12345
 # (operator), guest / redesign-pass-12345 (demo). Other states: NO_INDEX=1 leaves the search index unbuilt; OLD_SNAPSHOT=1 writes a snapshot as an older version did;
 # SWITCHES=off leaves Block, Browser check and Rate limit off (the default is all three on).
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEST="${1:?DEST}"; STATE="${2:?state}"; PORT="${3:-$(cat "$DEST/port" 2>/dev/null)}"
-PHP_BIN="${GV_PHP:-php}"; RPORT=$((PORT + 1000))
+PHP_BIN="${GV_PHP:-php}"; RPORT="${FX_REDIS_PORT:-$((PORT + 1000))}"
 PY="$HOME/.cache/bot-guard/venv-py311/bin/python"; [ -x "$PY" ] || PY=python3
 redis_up() { redis-server --port "$RPORT" --bind 127.0.0.1 --save '' --appendonly no --daemonize yes --pidfile "$DEST/redis.pid" --dir "$DEST" >/dev/null; sleep 0.3; decisions; }
 redis_down() { redis-cli -p "$RPORT" shutdown nosave 2>/dev/null; true; }

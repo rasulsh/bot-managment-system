@@ -53,7 +53,9 @@ def main():
     base, log_dir = sys.argv[1].rstrip('/'), sys.argv[2]
     ip = os.environ.get('GV_CLIENT_IP', '127.0.0.1')
     cfg = {'log_dir': log_dir, 'model_path': os.path.join(log_dir, 'model.joblib')}
-    client = redis_io.connect({'redis': {}})
+    if os.environ.get('GV_TEST_REDIS_PORT'):      # scripts/test-all.sh: this suite's own Redis, as in scripts/config.dev.php
+        cfg['redis'] = {'host': '127.0.0.1', 'port': int(os.environ['GV_TEST_REDIS_PORT'])}
+    client = redis_io.connect({'redis': cfg.get('redis', {})})
     if client is None:
         print('FAIL  precondition: Redis is not reachable (start redis-server, or set the analyzer\'s Redis settings); nothing was tested')
         return 2

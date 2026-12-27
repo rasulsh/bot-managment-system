@@ -22,7 +22,10 @@ Claude Code environment, with one command:
 bash scripts/test-all.sh
 ```
 
-`--quick` runs only the fast suites (lint and the unit self-tests); the full run is the default. The run ends with a
+`--quick` runs only the fast suites (lint and the unit self-tests); the full run is the default. The suites run several at a time
+(`--jobs N`, default: the number of cores, at least 2), each in its own copy of the checkout with its own ports, temporary directory and
+Redis; the ones that measure time run alone afterwards. `--jobs 1` runs them one after another in the checkout itself. The table, its
+order and the exit code are the same either way. The run ends with a
 summary table (suite, PASS / FAIL / SKIPPED / WARNING, duration, and the reason for every SKIPPED or WARNING row), also
 written to `test-results/summary.txt` (git-ignored). Each suite's full output is in `test-results/logs/`. Exit code 0 means
 no suite failed; a SKIPPED suite never counts as a pass, and a WARNING never counts as a failure. The only WARNING row is
@@ -55,6 +58,16 @@ Never shorten comments, docs or the CHANGELOG to get under 2 MB.
 
 Code changes also need a `VERSION` bump and a `CHANGELOG.md` entry; the `version-check` suite checks this against
 `origin/master` (run `git fetch origin master` first if the ref is missing or stale).
+
+## Adding or changing a suite
+
+- **Ports.** `test-all.sh` gives every suite a free block of 30 in `GV_TEST_PORT`: web servers from +0, its own Redis from +10, "nothing
+  listens here" from +16. Take the default port from it (`PORT="${X_PORT:-${GV_TEST_PORT:-8151}}"`); never write a second fixed number.
+- **Redis.** A suite whose guard or panel would use the default Redis is registered with `with_redis` (its own instance, in
+  `GV_TEST_REDIS_PORT`). Only the panel and the analyzer self-tests use the shared one on 6379, one at a time (`run_suite -l redis`).
+- **Time.** A suite that asserts on milliseconds or on fixed sleeps is registered with `run_suite -l alone`.
+- **Long suites.** Split them into parts with their own install (`run_suite -p PART`, as in `panel-layout-test.sh --part`): still one row.
+- **Writes.** A suite writes into its temporary directory only. The two "unchanged" rows name the suite that wrote into the checkout.
 
 ## Suites that are SKIPPED in this environment, and why
 

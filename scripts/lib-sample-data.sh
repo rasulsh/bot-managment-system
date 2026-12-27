@@ -12,6 +12,7 @@ mkdir "$dir"
 # shellcheck source=scripts/lib-treecopy.sh
 source "$ROOT/scripts/lib-treecopy.sh"
 copy_tree "$ROOT" "$dir" node_modules/ || { echo "ERROR: could not copy the tree"; return 2; }
+test_redis_port "$dir" || return 2
 (cd "$dir" && printf 'admin\nlayout-pass-12345\nlayout-pass-12345\n' | "$PHP_BIN" panel/setpass.php >/dev/null 2>&1)
 # A Monitoring operator and a Demo user (the page checks per role run at both widths).
 (cd "$dir" && "$PHP_BIN" -r 'define("GP_BOOT",1);define("GV_BOOT",1);define("GV_NO_AUTORUN",1);require "panel/config_io.php";require "panel/auth.php";

@@ -5,7 +5,7 @@
 #   bash scripts/panel-smoke.sh <BASE_URL> <panel-path> <username> <password>   an install that is already served
 #
 # With no arguments it builds the install with the sample data of the browser tests (scripts/lib-sample-data.sh), serves
-# it on port SMOKE_PORT (default 8161) with its own Redis on SMOKE_PORT+1000, and removes it at the end. With a URL, run
+# it on port SMOKE_PORT (default 8161) with its own Redis on SMOKE_REDIS_PORT (default 9161), and removes it at the end. With a URL, run
 # it against a THROWAWAY install: it saves a setting (hard_block_score 61), adds and clears an allow override for a
 # documentation-range address, and toggles the kill switch off and on again. The browser layout test needs an untouched
 # sample install, so it runs only with no arguments (GP_SMOKE_LAYOUT=0 leaves it out); with a URL it is SKIPPED and
@@ -15,7 +15,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK=""; PID=""
 if [ "$#" -eq 0 ]; then
-	PORT="${SMOKE_PORT:-8161}"; RPORT=$((PORT + 1000)); PHP_BIN="${GV_PHP:-php}"
+	PORT="${SMOKE_PORT:-${GV_TEST_PORT:-8161}}"; RPORT="${SMOKE_REDIS_PORT:-$((${GV_TEST_PORT:-9151} + 10))}"; PHP_BIN="${GV_PHP:-php}"
 	for need in "$PHP_BIN" python3 curl tar redis-server redis-cli; do
 		command -v "$need" >/dev/null 2>&1 || { echo "ERROR: '$need' is required (run scripts/setup-dev.sh)." >&2; exit 2; }
 	done

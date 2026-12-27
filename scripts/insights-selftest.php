@@ -16,7 +16,7 @@ define('GV_NO_AUTORUN', 1);
 $ROOT = dirname(__DIR__);
 $dir = sys_get_temp_dir() . '/gp-insights-' . getmypid();
 foreach (array($dir, $dir . '/logs', $dir . '/logs-kala', $dir . '/data', $dir . '/analyzer', $dir . '/geo') as $d) { @mkdir($d); }
-$REDIS_PORT = 63890;
+$REDIS_PORT = (int)(getenv('GV_TEST_PORT') ?: 63880) + 10;      // scripts/test-all.sh gives every suite its own ports
 function cfg_write($file, $logs, $data, $port, $root) {
 	file_put_contents($file, "<?php if (!defined('GV_BOOT')) { exit; }\n\$c = require " . var_export($root . '/scripts/config.dev.php', true) . "; \$c['log_dir'] = "
 		. var_export($logs, true) . "; \$c['log_retention_days'] = 30; \$c['panel_data_dir'] = " . var_export($data, true)

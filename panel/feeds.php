@@ -11,7 +11,8 @@ require_once __DIR__ . '/iplists.php';
 //   destination "bot"    a crawler operator's published range list (OpenAI, Perplexity, Anthropic): written to
 //                        lists/botrange-<hash of the URL>.txt (gv_bot_range_file), which the guard reads to verify the known bots whose
 //                        bot_ranges entry names that URL. It allows nothing by itself: a matching User-Agent is still required. A host
-//                        that cannot reach the operator pastes or uploads the list instead (gp_feed_manual). (2026.12.10)
+//                        that cannot reach the operator pastes or uploads the list instead (gp_feed_manual; an "allow" feed too since
+//                        2026.12.37). (2026.12.10)
 //
 //   lists/feeds.json        the feeds (settings + the state of the last run), written only here (temp file + rename, under a lock)
 //   lists/feed-<id>.txt     a cdn feed's applied entries (an allow feed's entries are its list's source file)
@@ -33,6 +34,8 @@ define('GP_FEED_FORMATS', 'auto,text,google,json');
 define('GP_FEED_BOT_MAX', 2000);            // the most ranges one crawler range list may hold
 define('GP_FEED_BOT_MIN_PREFIX', 16);       // a crawler range wider than /16 is held by the cap (no operator publishes one)
 define('GP_FEED_DESTS', 'allow,cdn,bot');
+define('GP_FEED_SCHEDULES', 'manual,daily,weekly,monthly');
+define('GP_FEED_RETRY', 72000);             // 20 hours: a daily feed, and any feed whose last fetch failed (a little under a day: cron drifts)
 
 // ---------------------------------------------------------------- paths and the presets
 
@@ -52,6 +55,7 @@ define('GP_FEED_PRESET_URLS', array(
 	'uptimerobot'        => 'https://cdn.uptimerobot.com/api/IPv4.txt',
 	'arvancloud'         => 'https://www.arvancloud.ir/en/ips.txt',
 	'cloudflare'         => 'https://www.cloudflare.com/ips-v4',
+	'torob'              => 'https://crawler.torob.com/ips-v4.json',
 	'ai-claude'          => 'https://claude.com/crawling/bots.json',
 	'ai-gptbot'          => 'https://openai.com/gptbot.json',
 	'ai-oai-searchbot'   => 'https://openai.com/searchbot.json',
@@ -60,7 +64,9 @@ define('GP_FEED_PRESET_URLS', array(
 	'ai-perplexity-user' => 'https://www.perplexity.ai/perplexity-user.json',
 ));
 
-// The four example feeds with the destination that is right for each. CDN ranges belong in cdn_ranges, never in an allow list.
+// The five example feeds with the destination that is right for each. CDN ranges belong in cdn_ranges, never in an allow list.
+// Torob (a price comparison site; its JSON is {"ipv4": ["<CIDR>", ...]}) answers only from inside Iran: a server elsewhere pastes or
+// uploads the list (gp_feed_manual). (2026.12.37)
 function gp_feed_presets() {
 	$u = GP_FEED_PRESET_URLS;
 	return array(
@@ -68,6 +74,7 @@ function gp_feed_presets() {
 		'uptimerobot' => array('name' => 'UptimeRobot', 'url' => $u['uptimerobot'], 'format' => 'text', 'dest' => 'allow'),
 		'arvancloud' => array('name' => 'ArvanCloud', 'url' => $u['arvancloud'], 'format' => 'text', 'dest' => 'cdn'),
 		'cloudflare' => array('name' => 'Cloudflare', 'url' => $u['cloudflare'], 'format' => 'text', 'dest' => 'cdn'),
+		'torob' => array('name' => 'Torob', 'url' => $u['torob'], 'format' => 'json', 'dest' => 'allow', 'schedule' => 'weekly'),
 	) + gp_feed_bot_presets();
 }
 
@@ -117,9 +124,9 @@ function gp_feed_blank() {
 function gp_feed_blank_state() {
 	return array('last_run' => 0, 'last_ok' => 0, 'fail_streak' => 0, 'error' => '', 'http' => 0, 'bytes' => 0, 'ms' => 0, 'format' => '', 'found' => 0, 'v6' => 0,
 		'invalid' => 0, 'dropped_all' => 0, 'added' => 0, 'removed' => 0, 'unchanged' => 0, 'applied' => 0, 'held' => '', 'held_n' => 0, 'held_removed' => 0, 'cap_held' => 0, 'cap_samples' => array(), 'redirects' => 0,
-		// Crawler range lists (destination bot, 2026.12.10): where the entries in force came from (download | manual), and the counts of a
-		// pasted / uploaded list waiting for Apply (held 'manual').
-		'src' => '', 'held_added' => 0, 'held_unchanged' => 0, 'held_v6' => 0, 'held_invalid' => 0);
+		// Destinations bot (2026.12.10) and allow (2026.12.37): where the entries in force came from (download | manual), and the counts of a
+		// pasted / uploaded list waiting for Apply (held 'manual'). held_cap: how many of them the compile cap would keep out (allow only).
+		'src' => '', 'held_added' => 0, 'held_unchanged' => 0, 'held_v6' => 0, 'held_invalid' => 0, 'held_cap' => 0);
 }
 
 // The URL of a feed: https only, a host, no credentials, a sane length. Returns '' when fine, else an error code.
@@ -149,7 +156,7 @@ function gp_feed_validate($f) {
 	$mode = isset($f['mode']) && is_string($f['mode']) ? $f['mode'] : 'monitor';
 	if (!in_array($mode, array('enforce', 'monitor'), true)) { $err['mode'] = 'bad_mode'; }
 	$sched = isset($f['schedule']) && is_string($f['schedule']) ? $f['schedule'] : 'manual';
-	if (!in_array($sched, array('manual', 'daily', 'weekly'), true)) { $err['schedule'] = 'bad_schedule'; }
+	if (!in_array($sched, explode(',', GP_FEED_SCHEDULES), true)) { $err['schedule'] = 'bad_schedule'; }
 	$note = isset($f['note']) && is_string($f['note']) ? trim($f['note']) : '';
 	if (gp_ipl_len($note) > 200 || !preg_match('//u', $note) || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $note)) { $err['note'] = 'bad_note'; }
 	if ($err) { return array(false, $err); }
@@ -358,16 +365,40 @@ function gp_feed_fetch($url) {
 
 // ---------------------------------------------------------------- parsing (IPv4 only)
 
-// Every string in a decoded JSON document (depth and count bounded).
-function gp_feed_json_strings($v, array &$out, $depth = 0) {
+// Whether a JSON key says that its value is an address or a list of them ("ip", "ips", "ipv4", "ipv4_prefixes", "ipAddresses" ...).
+function gp_feed_json_addr_key($key) {
+	return preg_match('/^(ip(v?[46])?)?(ips?|address(es)?|prefix(es)?|cidrs?|ranges?)$|^ipv?[46]s?$/', preg_replace('/[^a-z0-9]/', '', strtolower((string)$key))) === 1;
+}
+
+// The address ranges and addresses in a decoded JSON document (depth and count bounded). A CIDR counts wherever it stands. A BARE address
+// (2026.12.37) looks just like a version number ("1.2.3.4"), so it counts only where the document says that it is one:
+//   - its key, or the key of the array it is in, names addresses (gp_feed_json_addr_key);
+//   - it is in an array that holds nothing but addresses and ranges, and that array has no key (the document itself), or, under any
+//     other key, has at least one range or IPv6 address in it, which no version number looks like.
+function gp_feed_json_tokens($v, array &$out, $key = '', $depth = 0) {
 	if ($depth > 12 || count($out) > 400000) { return; }
-	if (is_string($v)) { $out[] = $v; return; }
-	if (is_array($v)) { foreach ($v as $x) { gp_feed_json_strings($x, $out, $depth + 1); } }
+	if (is_string($v)) {
+		if (strlen($v) > 64) { return; }
+		if (preg_match('/^[0-9a-fA-F:.]+\/\d{1,3}$/', $v) || (gp_feed_json_addr_key($key) && filter_var($v, FILTER_VALIDATE_IP) !== false)) { $out[] = $v; }
+		return;
+	}
+	if (!is_array($v)) { return; }
+	$list = $v === array_values($v);
+	if ($list && !gp_feed_json_addr_key($key)) {
+		$only = (bool)$v;
+		$sure = $key === '';
+		foreach ($v as $x) {
+			if (!is_string($x) || gp_ipl_parse_entry($x) === null) { $only = false; break; }
+			if (strpbrk($x, '/:') !== false) { $sure = true; }
+		}
+		if ($only && $sure) { $key = 'ips'; }
+	}
+	foreach ($v as $k => $x) { gp_feed_json_tokens($x, $out, $list ? $key : (string)$k, $depth + 1); }
 }
 
 // A body -> array(ok, format used, entries (canonical IPv4 text, sorted, unique), v6 dropped, invalid, dropped_all (0.0.0.0/0), error).
-// $format: auto | text | google | json. Auto: a document starting with { or [ is JSON (Google's prefixes[] when present, else every
-// string that is an IPv4 CIDR), anything else is plain text, one address or CIDR per line, # comments and blank lines ignored.
+// $format: auto | text | google | json. Auto: a document starting with { or [ is JSON (every string that is an IPv4 CIDR, and a bare
+// address where the document says it is one: gp_feed_json_tokens), anything else is plain text, one address or CIDR per line, # comments and blank lines ignored.
 function gp_feed_parse($body, $format = 'auto') {
 	$r = array('ok' => false, 'format' => '', 'entries' => array(), 'v6' => 0, 'invalid' => 0, 'dropped_all' => 0, 'error' => '');
 	$body = (string)$body;
@@ -387,10 +418,7 @@ function gp_feed_parse($body, $format = 'auto') {
 				if (isset($pf['ipv6Prefix']) && is_string($pf['ipv6Prefix'])) { $tokens[] = $pf['ipv6Prefix']; }
 			}
 		} else {
-			// Generic fallback: every string that is an address range (a bare address is not enough in a free-form document).
-			$all = array();
-			gp_feed_json_strings($doc, $all);
-			foreach ($all as $s) { if (strlen($s) <= 64 && strpos($s, '/') !== false && preg_match('/^[0-9a-fA-F:.]+\/\d{1,3}$/', $s)) { $tokens[] = $s; } }
+			gp_feed_json_tokens($doc, $tokens);
 		}
 	}
 	$seen = array();
@@ -582,7 +610,7 @@ function gp_feed_sync($id, $actor, $ip, array $o = array()) {
 		}
 		@unlink(gp_feed_hold_path($f['id']));
 		$st['src'] = (!empty($o['accept_hold']) && $st['held'] === 'manual') ? 'manual' : 'download';
-		$st['held'] = ''; $st['held_n'] = 0; $st['held_removed'] = 0; $st['held_added'] = 0; $st['held_unchanged'] = 0; $st['held_v6'] = 0; $st['held_invalid'] = 0;
+		$st['held'] = ''; $st['held_n'] = 0; $st['held_removed'] = 0; $st['held_added'] = 0; $st['held_unchanged'] = 0; $st['held_v6'] = 0; $st['held_invalid'] = 0; $st['held_cap'] = 0;
 		$st['error'] = ''; $st['fail_streak'] = 0; $st['last_ok'] = $now; $st['applied'] = count($apply);
 		gp_feeds_update(function ($feeds) use ($f, $st) { foreach ($feeds as $i => $x) { if ($x['id'] === $f['id']) { $feeds[$i]['st'] = $st; } } return $feeds; });
 		gp_feed_audit($actor, $ip, $f['id'], null, array('applied' => count($apply), 'added' => $added, 'removed' => $removed, 'unchanged' => $unchanged, 'cap_held' => $cap_n,
@@ -696,12 +724,20 @@ function gp_feed_discard_hold($id, $actor, $ip) {
 	if ($f === null) { return array(false, 'feed_not_found', ''); }
 	@unlink(gp_feed_hold_path($f['id']));
 	gp_feeds_update(function ($feeds) use ($f) { foreach ($feeds as $i => $x) { if ($x['id'] === $f['id']) { $feeds[$i]['st']['held'] = ''; $feeds[$i]['st']['held_n'] = 0; $feeds[$i]['st']['held_removed'] = 0;
-		$feeds[$i]['st']['held_added'] = 0; $feeds[$i]['st']['held_unchanged'] = 0; $feeds[$i]['st']['held_v6'] = 0; $feeds[$i]['st']['held_invalid'] = 0; } } return $feeds; });
+		$feeds[$i]['st']['held_added'] = 0; $feeds[$i]['st']['held_unchanged'] = 0; $feeds[$i]['st']['held_v6'] = 0; $feeds[$i]['st']['held_invalid'] = 0; $feeds[$i]['st']['held_cap'] = 0; } } return $feeds; });
 	gp_feed_audit($actor, $ip, $f['id'], array('held' => $f['st']['held']), array('held' => ''));
 	return array(true, 'feed_hold_discarded', '');
 }
 
 // ---------------------------------------------------------------- schedule, health, summary
+
+// How long after its last run a feed is due again (0: never on its own), a little under its period: cron drifts. A feed whose last fetch
+// failed is tried again the next day, whatever its period (2026.12.37; a weekly feed used to wait a week).
+function gp_feed_every(array $f) {
+	$every = array('daily' => GP_FEED_RETRY, 'weekly' => 6 * 86400 + GP_FEED_RETRY, 'monthly' => 29 * 86400 + GP_FEED_RETRY);
+	if (!isset($every[$f['schedule']])) { return 0; }
+	return $f['st']['fail_streak'] > 0 ? GP_FEED_RETRY : $every[$f['schedule']];
+}
 
 // The feeds whose schedule is due. A held feed waits for its admin; manual feeds never run on their own.
 function gp_feeds_due($now = null) {
@@ -709,7 +745,7 @@ function gp_feeds_due($now = null) {
 	$out = array();
 	foreach (gp_feeds_state()['feeds'] as $f) {
 		if (!$f['enabled'] || $f['schedule'] === 'manual' || $f['st']['held'] !== '') { continue; }
-		$every = $f['schedule'] === 'weekly' ? 6 * 86400 + 20 * 3600 : 20 * 3600;       // a little under the period: cron drifts
+		$every = gp_feed_every($f);
 		if ($f['st']['last_run'] === 0 || $now - $f['st']['last_run'] >= $every) { $out[] = $f['id']; }
 	}
 	return $out;
@@ -739,18 +775,20 @@ function gp_feeds_health(?array $feeds = null) {
 	return $out;
 }
 
-// ---------------------------------------------------------------- crawler range lists by hand (2026.12.10)
+// ---------------------------------------------------------------- a list by hand (2026.12.10)
 
-// A pasted or uploaded crawler range list, for a host that cannot reach the operator (production: perplexity.ai "could not connect").
+// A pasted or uploaded list for a crawler range feed (bot) or, since 2026.12.37, an allow feed, for a host that cannot reach the operator
+// (production: perplexity.ai "could not connect"; crawler.torob.com answers only from inside Iran).
 // The text is what the operator's URL serves (its JSON, e.g. prefixes[].ipv4Prefix) or plain text, one address or CIDR per line. It is
-// checked exactly like a download (gp_feed_parse: IPv4 only, IPv6 counted and dropped, 0.0.0.0/0 dropped; wider than /16 held by the cap;
-// no IPv4 entry or more than GP_FEED_BOT_MAX is refused) and NOT applied: it is held (lists/.feedhold-<id>.txt, held 'manual') with its
+// checked exactly like a download (gp_feed_parse: IPv4 only, IPv6 counted and dropped, 0.0.0.0/0 dropped; wider than /16 held by the cap,
+// for an allow feed by the compile, as after a download; no IPv4 entry, or more than GP_FEED_BOT_MAX for a crawler list, is refused) and NOT applied: it is held (lists/.feedhold-<id>.txt, held 'manual') with its
 // added / removed / unchanged counts until an admin presses Apply (feed_accept_hold) or Discard. $file: an entry of $_FILES or null (an
 // uploaded file wins over the pasted text). Returns array(ok, lang key, detail).
 function gp_feed_manual($id, $text, $file, $actor, $ip) {
 	$fs = gp_feeds_state();
 	$f = gp_feed_find($fs['feeds'], (string)$id);
-	if ($f === null || $f['dest'] !== 'bot') { return array(false, 'feed_not_found', ''); }
+	if ($f === null || !in_array($f['dest'], array('bot', 'allow'), true)) { return array(false, 'feed_not_found', ''); }
+	$bot = $f['dest'] === 'bot';
 	$body = is_string($text) ? $text : '';
 	$up = is_array($file) && isset($file['error']) ? (int)$file['error'] : UPLOAD_ERR_NO_FILE;
 	if ($up === UPLOAD_ERR_INI_SIZE || $up === UPLOAD_ERR_FORM_SIZE) { return array(false, 'feed_manual_failed', gp_t('feed_err_too_big')); }
@@ -769,20 +807,23 @@ function gp_feed_manual($id, $text, $file, $actor, $ip) {
 	if (!$pr['ok']) { return array(false, 'feed_manual_failed', gp_feed_error_text('parse')); }
 	if (!$pr['entries']) { return array(false, 'feed_manual_failed', gp_feed_error_text('zero')); }
 	$apply = array(); $cap_n = 0; $cap_samples = array();
-	foreach ($pr['entries'] as $e) { if (gp_feed_bot_ok($e)) { $apply[] = $e; } else { $cap_n++; if (count($cap_samples) < GP_IPL_SAMPLES) { $cap_samples[] = $e; } } }
+	$over = function ($e) use ($f) { $en = gp_ipl_parse_entry($e); return $en !== null && gp_ipl_refusal($en, 'allow', array(), $f['force']) !== ''; };
+	if (!$bot) { $apply = $pr['entries']; $cap_n = count(array_filter($apply, $over)); }      // all are kept; the compile drops the wide ones (and says so) unless the feed is forced
+	else { foreach ($pr['entries'] as $e) { if (gp_feed_bot_ok($e)) { $apply[] = $e; } else { $cap_n++; if (count($cap_samples) < GP_IPL_SAMPLES) { $cap_samples[] = $e; } } } }
 	if (!$apply) { return array(false, 'feed_manual_failed', gp_feed_error_text('zero')); }
-	if (count($apply) > GP_FEED_BOT_MAX) { return array(false, 'feed_manual_failed', gp_feed_error_text('bot_too_many: ' . count($apply))); }
-	$cur = array_flip(gp_feed_bot_read($f['url']));
+	if ($bot && count($apply) > GP_FEED_BOT_MAX) { return array(false, 'feed_manual_failed', gp_feed_error_text('bot_too_many: ' . count($apply))); }
+	$cur = array_flip($bot ? gp_feed_bot_read($f['url']) : gp_feed_read_lines(gp_ipl_source_path(gp_feed_list_id($f['id']))));
 	$new = array_flip($apply);
 	$added = count(array_diff_key($new, $cur)); $removed = count(array_diff_key($cur, $new)); $unchanged = count(array_intersect_key($new, $cur));
 	if (!gp_feed_write_text(gp_feed_hold_path($f['id']), $apply)) { return array(false, 'feed_manual_failed', gp_feed_error_text('write_failed')); }
-	$r = gp_feeds_update(function ($feeds) use ($f, $apply, $added, $removed, $unchanged, $pr, $cap_n, $cap_samples) {
+	$r = gp_feeds_update(function ($feeds) use ($f, $bot, $apply, $added, $removed, $unchanged, $pr, $cap_n, $cap_samples) {
 		foreach ($feeds as $i => $x) {
 			if ($x['id'] !== $f['id']) { continue; }
 			$feeds[$i]['st']['held'] = 'manual'; $feeds[$i]['st']['held_n'] = count($apply); $feeds[$i]['st']['held_added'] = $added;
 			$feeds[$i]['st']['held_removed'] = $removed; $feeds[$i]['st']['held_unchanged'] = $unchanged;
 			$feeds[$i]['st']['held_v6'] = $pr['v6']; $feeds[$i]['st']['held_invalid'] = $pr['invalid'];
-			$feeds[$i]['st']['cap_held'] = $cap_n; $feeds[$i]['st']['cap_samples'] = $cap_samples;
+			// cap_held of an allow feed describes the entries in force, so the pasted ones are counted apart until Apply.
+			if ($bot) { $feeds[$i]['st']['cap_held'] = $cap_n; $feeds[$i]['st']['cap_samples'] = $cap_samples; } else { $feeds[$i]['st']['held_cap'] = $cap_n; }
 		}
 		return $feeds;
 	});
@@ -791,6 +832,13 @@ function gp_feed_manual($id, $text, $file, $actor, $ip) {
 		'cap_held' => $cap_n, 'v6_dropped' => $pr['v6'], 'upload' => $up === UPLOAD_ERR_OK));
 	return array(true, 'feed_manual_held', sprintf(gp_t('feed_diff_line'), gp_num($added), gp_num($removed), gp_num($unchanged)));
 }
+
+// Whether a held list would remove more than half of the entries in force (the shrink limit of a download): said before Apply.
+function gp_feed_held_shrinks(array $st) { return $st['held_removed'] > ($st['held_removed'] + $st['held_unchanged']) * GP_FEED_SHRINK; }
+
+// The age at which a crawler range list counts as old (a warning only): 30 days, and a week more for a list that is only due once a month,
+// which would otherwise warn each time before its next update.
+function gp_feed_old_after(array $f) { return GV_BOT_RANGES_WARN_AGE + ($f['schedule'] === 'monthly' ? 7 * 86400 : 0); }
 
 // The age (seconds) of a crawler range list in force, or -1 when there is none. Its file is rewritten by every good update, downloaded
 // or pasted, so this is the time since the last good update.
@@ -802,7 +850,7 @@ function gp_feed_bot_age(array $f, $now = null) {
 // For the Health page: the crawler range lists the known bots need (known_bots with a bot_ranges entry), one entry per URL that is not
 // fine: array(url, bots, state, age). state: nofeed (no enabled auto-updated list with destination "bot" for that URL), missing (never
 // downloaded nor pasted) or invalid (unreadable): those bots get NO pass (fail closed); old (the last good update, downloaded or pasted,
-// is older than 30 days, GV_BOT_RANGES_WARN_AGE): a warning only, the list keeps working. Pure on its inputs (and the range files).
+// is older than 30 days, gp_feed_old_after): a warning only, the list keeps working. Pure on its inputs (and the range files).
 function gp_bot_ranges_health(array $cfg, ?array $feeds = null, $now = null) {
 	$feeds = $feeds === null ? gp_feeds_state()['feeds'] : $feeds;
 	$now = $now === null ? time() : (int)$now;
@@ -814,11 +862,11 @@ function gp_bot_ranges_health(array $cfg, ?array $feeds = null, $now = null) {
 	}
 	$out = array();
 	foreach ($by as $u => $bots) {
-		$has = false;
-		foreach ($feeds as $f) { if ($f['dest'] === 'bot' && $f['enabled'] && $f['url'] === $u) { $has = true; } }
+		$has = null;
+		foreach ($feeds as $f) { if ($f['dest'] === 'bot' && $f['enabled'] && $f['url'] === $u) { $has = $f; } }
 		$l = $has ? gv_bot_range_load($u) : array('nofeed', array(), 0, 0);
 		$age = $l[0] === 'ok' ? max(0, $now - (int)$l[3]) : -1;
-		$state = $l[0] === 'ok' ? ($age > GV_BOT_RANGES_WARN_AGE ? 'old' : 'ok') : $l[0];
+		$state = $l[0] === 'ok' ? ($age > gp_feed_old_after($has) ? 'old' : 'ok') : $l[0];
 		if ($state !== 'ok') { $out[] = array('url' => $u, 'bots' => array_values(array_unique($bots)), 'state' => $state, 'age' => $age); }
 	}
 	return $out;

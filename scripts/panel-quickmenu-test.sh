@@ -7,7 +7,8 @@
 # Works on a throw-away copy of the panel with its own Redis (scripts/redesign-fixture.sh). Needs php, node, playwright, redis-server.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PORT="${QUICKMENU_PORT:-8163}"
+PORT="${QUICKMENU_PORT:-${GV_TEST_PORT:-8163}}"
+[ -z "${GV_TEST_PORT:-}" ] || export FX_REDIS_PORT=$((GV_TEST_PORT + 10))      # scripts/test-all.sh: this suite's own ports
 WORK="$(mktemp -d)"
 cleanup() { bash "$ROOT/scripts/redesign-fixture.sh" "$WORK/fx" stop >/dev/null 2>&1; rm -rf "$WORK"; }
 trap cleanup EXIT

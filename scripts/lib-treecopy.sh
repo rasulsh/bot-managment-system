@@ -6,6 +6,14 @@
 #   source "$ROOT/scripts/lib-treecopy.sh"; copy_tree "$ROOT" "$DEST" [EXCLUDED_PREFIX...]
 # Outside a git checkout (an unpacked release, which carries no ignored files) it copies everything but .git.
 
+# test_redis_port DIR: point the copy's guard/config.php at the Redis that scripts/test-all.sh started for this suite alone
+# (GV_TEST_REDIS_PORT), with a roomier timeout, as other suites run beside it. Without that variable the copy keeps the default (6379).
+test_redis_port() {
+	[ -n "${GV_TEST_REDIS_PORT:-}" ] || return 0
+	sed -i "s/^\(\t\t'port' *=> \)6379,/\1$GV_TEST_REDIS_PORT,/; s/^\(\t\t'timeout' *=> \)0\.05,/\10.5,/" "$1/guard/config.php"
+	grep -q "=> $GV_TEST_REDIS_PORT," "$1/guard/config.php" || { echo "ERROR: could not set the Redis port in $1/guard/config.php" >&2; return 1; }
+}
+
 copy_tree() {
 	local src="$1" dst="$2" prefix
 	shift 2

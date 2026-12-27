@@ -19,7 +19,7 @@
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PHP_BIN="${GV_PHP:-php}"
-PORT="${LOGSEARCH_PORT:-8161}"
+PORT="${LOGSEARCH_PORT:-${GV_TEST_PORT:-8161}}"
 PORT2=$((PORT + 1))
 SHOTS="${1:-}"
 for need in "$PHP_BIN" node python3; do
@@ -34,6 +34,7 @@ mkdir "$WORK/bg"
 # shellcheck source=scripts/lib-treecopy.sh
 source "$ROOT/scripts/lib-treecopy.sh"
 copy_tree "$ROOT" "$WORK/bg" node_modules/ || { echo "ERROR: could not copy the tree"; exit 2; }
+test_redis_port "$WORK/bg" || exit 2
 (cd "$WORK/bg" && printf 'admin\nsearch-pass-12345\nsearch-pass-12345\n' | "$PHP_BIN" panel/setpass.php >/dev/null 2>&1)
 (cd "$WORK/bg" && "$PHP_BIN" -r 'define("GP_BOOT",1);define("GV_BOOT",1);define("GV_NO_AUTORUN",1);require "panel/config_io.php";require "panel/auth.php";
 	$a=gp_users_create("admin","search-op","operator","op-search-pass-12345");$b=gp_users_create("admin","search-demo","demo","demo-search-pass-12345");exit(($a[0]&&$b[0])?0:1);') \

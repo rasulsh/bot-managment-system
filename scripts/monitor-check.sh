@@ -9,7 +9,7 @@
 # matrix against it and fails if any row answers 403, 429, 503 or 204 where the
 # matrix documents a plain 200 for monitor mode.
 set -uo pipefail
-PORT="${1:-8095}"
+PORT="${1:-${GV_TEST_PORT:-8095}}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TMP="$(mktemp -d)"
 cat > "$TMP/config.php" <<CONF

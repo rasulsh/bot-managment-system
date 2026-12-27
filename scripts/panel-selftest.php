@@ -3742,7 +3742,32 @@ $pg = gp_feed_parse($fx_google);
 t_ok('Google JSON (prefixes[].ipv4Prefix): auto-detected, IPv6 counted, 0.0.0.0/0 always dropped', $pg['format'] === 'json' && gp_feed_parse($fx_google, 'google')['format'] === 'google'
 	&& $pg['entries'] === array('66.249.64.0/27', '66.249.64.32/27') && $pg['v6'] === 1 && gp_feed_parse($fx_google, 'google')['v6'] === 1 && gp_feed_parse($fx_google, 'google')['dropped_all'] === 1);
 $pj = gp_feed_parse($fx_json, 'json');
-t_ok('generic JSON: every string that is an IPv4 CIDR, bare addresses and prose ignored, IPv6 counted', $pj['entries'] === array('10.20.30.0/24', '192.0.2.0/24') && $pj['v6'] === 1);
+t_ok('generic JSON: every string that is an IPv4 CIDR, a bare address under an address key ("ipv4_cidrs"), prose ignored, IPv6 counted', $pj['entries'] === array('1.1.1.1', '10.20.30.0/24', '192.0.2.0/24') && $pj['v6'] === 1);
+// 2026.12.37: bare addresses in JSON were dropped ({"ips":["1.2.3.4"]} gave nothing). They count where the document is clearly an address list.
+$pb = function ($doc, $f = 'auto') { return gp_feed_parse(is_string($doc) ? $doc : json_encode($doc), $f)['entries']; };
+$pb_bad = array();
+foreach (array('ip', 'ips', 'ipv4', 'IPv4', 'prefixes', 'ip_addresses', 'ipAddresses', 'addresses', 'ipv4Prefixes', 'cidrs', 'ranges', 'ip_ranges') as $k) { if ($pb(array($k => array('1.2.3.4'))) !== array('1.2.3.4')) { $pb_bad[] = $k; } }
+t_ok('JSON, bare addresses: an array under a key that names addresses (ip, ips, ipv4, prefixes, addresses ...) counts' . ($pb_bad ? ' (not: ' . implode(' ', $pb_bad) . ')' : ''), !$pb_bad);
+t_ok('JSON, bare addresses: an array of addresses, one object per address, nested keys, and an array of both kinds under any key count; IPv6 is dropped and counted',
+	$pb('["1.2.3.4","5.6.7.8"]') === array('1.2.3.4', '5.6.7.8') && $pb('["1.2.3.4","5.6.7.8"]', 'json') === array('1.2.3.4', '5.6.7.8')
+	&& $pb(array(array('ip' => '1.2.3.4', 'version' => '9.9.9.9'), array('ip' => '5.6.7.8'))) === array('1.2.3.4', '5.6.7.8') && $pb(array('ip' => '1.2.3.4')) === array('1.2.3.4')
+	&& $pb(array('data' => array('ipv4' => array('addresses' => array('1.2.3.4'))))) === array('1.2.3.4') && $pb(array('monitors' => array('1.2.3.4', '10.0.0.0/24'))) === array('1.2.3.4', '10.0.0.0/24')
+	&& gp_feed_parse('{"ips":["2001:db8::1","1.2.3.4"]}')['v6'] === 1 && $pb('{"ips":["1.2.3.4","1.2.3.4/32"]}') === array('1.2.3.4'));
+$pb_no = array('{"version":"1.2.3.4"}', '{"versions":["1.2.3.4","1.2.3.5"]}', '{"build":{"number":"10.0.0.1"},"note":"server 1.2.3.4 is new"}', '{"ips":["see 1.2.3.4","1.2.3","1.2.3.4.5","01.2.3.4","300.1.1.1"]}',
+	'{"zip":"1.2.3.4","description":"1.2.3.4","ship":["1.2.3.4"],"ipv4_version":"1.2.3.4"}', '["1.2.3.4","hello"]', '{"1.2.3.4":"x"}', '[{"release":"1.2.3.4"}]');
+$pb_hit = array_values(array_filter($pb_no, function ($d) use ($pb) { return $pb($d) !== array(); }));
+t_ok('JSON, bare addresses: a version number, free text and an array under any other key never count' . ($pb_hit ? ' (taken: ' . implode(' ', $pb_hit) . ')' : ''), !$pb_hit
+	&& $pb('{"version":"9.9.9.9","ips":["1.2.3.4"]}') === array('1.2.3.4'));
+// Torob (2026.12.37): the file as the site serves it, kept byte for byte; the site does not answer from outside Iran.
+$tb_fix = (string)file_get_contents(__DIR__ . '/fixtures/torob-ips-v4.json');
+$tb_p = gp_feed_presets()['torob'];
+t_ok('Torob: its own file gives the nine published ranges, none dropped or invalid, with the preset\'s format and with auto-detect',
+	(function () use ($tb_fix, $tb_p) {
+		$want = array('188.121.119.29', '195.201.30.135', '81.12.31.192/27', '81.12.31.224/28', '81.12.31.240/29', '81.12.31.248/30', '81.12.31.252/31', '81.12.31.254', '91.107.165.81');
+		foreach (array($tb_p['format'], 'auto') as $fm) { $r = gp_feed_parse($tb_fix, $fm); $e = $r['entries']; sort($e, SORT_STRING); sort($want, SORT_STRING); if ($e !== $want || $r['v6'] || $r['invalid'] || $r['dropped_all']) { return false; } }
+		return true; })());
+t_ok('Torob: the preset is crawler.torob.com/ips-v4.json, an allowlist, weekly, and starts in monitor mode', $tb_p['url'] === 'https://crawler.torob.com/ips-v4.json' && $tb_p['dest'] === 'allow' && $tb_p['schedule'] === 'weekly'
+	&& array_merge(gp_feed_blank(), $tb_p)['mode'] === 'monitor');
 t_ok('parse: a wrong format is an error, an unparseable body gives no entries, a BOM and an empty body are handled', gp_feed_parse('<html>', 'google')['ok'] === false && gp_feed_parse('<html>')['entries'] === array()
 	&& gp_feed_parse("\xEF\xBB\xBF1.2.3.0/24\n")['entries'] === array('1.2.3.0/24') && gp_feed_parse('')['entries'] === array());
 t_ok('parse: IPv6 only and 0.0.0.0/0 only leave no entries (the sync treats that as a failure)', gp_feed_parse("2001:db8::/32\n")['entries'] === array() && gp_feed_parse("0.0.0.0/0\n")['entries'] === array() && gp_feed_parse("0.0.0.0/0\n")['dropped_all'] === 1);
@@ -4001,7 +4026,45 @@ t_ok('bot: disabling the list removes its file (nobody is verified by it; the gu
 gp_feed_delete($bid, 'admin', '');
 t_ok('bot: deleting it leaves no file and no record', !is_file(gv_bot_range_file($bot_url)) && gp_feed_find(gp_feeds_state()['feeds'], $bid) === null);
 
-// schedule: manual never, daily after ~20 h, weekly after ~6.8 days; disabled never
+// Paste or upload for an ALLOW feed (2026.12.37): a server that cannot reach the site. Held until Apply, with every limit of a download.
+$GLOBALS['gp_feed_transport'] = function () { return array(0, '', '', 'connect'); };
+gp_feed_save(array('name' => 'Torob', 'url' => GP_FEED_PRESET_URLS['torob'], 'dest' => 'allow', 'format' => 'json', 'schedule' => 'weekly', 'enabled' => '1', 'mode' => 'enforce'), 'admin', '');
+$ta_st = function () { return gp_feed_find(gp_feeds_state()['feeds'], 'torob')['st']; };
+$ta_src = gp_ipl_source_path('feed-torob');
+$ta_live = function () { $s = &gv_geo_state(); $s['open'] = array(); return true; };      // the guard keeps a compiled file open for the length of a request: a new request sees the new one
+$tm = gp_feed_manual('torob', $tb_fix, null, 'admin', '203.0.113.1');
+list($ta_html, $ta_err) = $bot_row();
+t_ok('manual (allow feed): the pasted file is HELD with its counts and nothing is in force yet; the row shows it with Apply, and the form',
+	$tm[0] && $tm[1] === 'feed_manual_held' && $ta_st()['held'] === 'manual' && $ta_st()['held_n'] === 9 && $ta_st()['held_added'] === 9 && $ta_st()['held_removed'] === 0 && gp_feed_read_lines($ta_src) === array()
+	&& !$ta_err && strpos($ta_html, gp_e(sprintf(gp_t('feed_held_manual_allow'), '9', '9', '0', '0', '0', '0'))) !== false && strpos($ta_html, 'value="feed_manual"') !== false && strpos($ta_html, 'data-feed-held-shrink') === false);
+$ta = gp_feed_sync('torob', 'admin', '203.0.113.1', array('accept_hold' => true));
+$ta_good = (string)file_get_contents($ta_src);
+list($ta_html) = $bot_row();
+t_ok('manual (allow feed): Apply puts the nine ranges in the managed allowlist, compiled for the guard, source "manual"', $ta['ok'] && $ta['added'] === 9 && count(gp_feed_read_lines($ta_src)) === 9
+	&& $ta_st()['src'] === 'manual' && $ta_st()['held'] === '' && $ta_st()['applied'] === 9 && strpos($ta_html, 'data-feed-src="manual"') !== false && $ta_live()
+	&& (gp_iplists_test('81.12.31.200')['live']['allow']['id'] ?? '') === 'feed-torob' && !isset(gp_iplists_test('81.12.31.1')['live']['allow']));
+$ta_f = gp_feed_sync('torob', 'admin', '');
+t_ok('manual (allow feed): a later download that fails keeps the pasted entries in force and the source "manual"', !$ta_f['ok'] && file_get_contents($ta_src) === $ta_good && $ta_st()['src'] === 'manual' && $ta_st()['fail_streak'] === 1);
+gp_feed_manual('torob', "81.12.31.192/27\n9.0.0.0/8\n0.0.0.0/0\n2001:db8::/32\njunk\n", null, 'admin', '');
+list($ta_html) = $bot_row();
+t_ok('manual (allow feed): a list that would remove more than half says so before Apply; the /8 is counted as held by the cap, 0.0.0.0/0 dropped, IPv6 and bad lines counted; nothing applied',
+	$ta_st()['held_removed'] === 8 && $ta_st()['held_n'] === 2 && $ta_st()['held_cap'] === 1 && $ta_st()['cap_held'] === 0 && $ta_st()['held_v6'] === 1 && $ta_st()['held_invalid'] === 1 && file_get_contents($ta_src) === $ta_good
+	&& substr_count($ta_html, 'data-feed-held-shrink="1"') === 1 && strpos($ta_html, 'data-feed-held-cap="1"') !== false && strpos($ta_html, gp_t('feed_held_shrinks')) !== false);
+t_ok('manual (allow feed): a held list is not fetched over by the schedule', !in_array('torob', gp_feeds_due(time() + 60 * 86400), true));
+gp_feed_discard_hold('torob', 'admin', '');
+t_ok('manual (allow feed): Discard leaves the entries in force', $ta_st()['held'] === '' && $ta_st()['held_cap'] === 0 && file_get_contents($ta_src) === $ta_good && !is_file(gp_feed_hold_path('torob')));
+gp_feed_manual('torob', "81.12.31.192/27\n9.0.0.0/8\n", null, 'admin', '');
+gp_feed_sync('torob', 'admin', '', array('accept_hold' => true));
+t_ok('manual (allow feed): after Apply the /8 is still kept out of force by the cap, shown like after a download, until an admin accepts it',
+	$ta_st()['cap_held'] === 1 && $ta_st()['cap_samples'] === array('9.0.0.0/8') && $ta_live() && !isset(gp_iplists_test('9.1.2.3')['live']['allow'])
+	&& gp_feed_accept_cap('torob', 'admin', '')[0] && $ta_live() && (gp_iplists_test('9.1.2.3')['live']['allow']['id'] ?? '') === 'feed-torob');
+t_ok('manual (allow feed): empty, broken JSON, no IPv4 entry and a too large text are refused, and a CDN feed takes no pasted list',
+	!gp_feed_manual('torob', ' ', null, 'a', '')[0] && !gp_feed_manual('torob', '{"ipv4": [', null, 'a', '')[0] && !gp_feed_manual('torob', "2001:db8::/32\n", null, 'a', '')[0]
+	&& !gp_feed_manual('torob', str_repeat("1.2.3.4\n", (int)(GP_FEED_MAX_BYTES / 8) + 10), null, 'a', '')[0] && $ta_st()['held'] === ''
+	&& (function () { gp_feed_save(array('name' => 'Edge', 'url' => 'https://good.test/e', 'dest' => 'cdn', 'schedule' => 'manual', 'enabled' => '1'), 'admin', ''); $r = gp_feed_manual('edge', "1.2.3.0/24\n", null, 'a', ''); gp_feed_delete('edge', 'admin', ''); return !$r[0]; })());
+gp_feed_delete('torob', 'admin', '');
+
+// schedule: manual never, daily after ~20 h, weekly after ~6.8 days, monthly after ~29.8 days, the next day after a failure; disabled never
 $sch = array('manual' => 'manual', 'daily' => 'daily', 'weekly' => 'weekly');
 $GLOBALS['gp_feed_transport'] = function () { return array(200, '', "50.0.0.0/24\n", ''); };
 foreach ($sch as $k => $v) { gp_feed_save(array('name' => 'S ' . $k, 'url' => 'https://good.test/' . $k, 'dest' => 'allow', 'schedule' => $v, 'enabled' => '1'), 'admin', ''); }
@@ -4010,6 +4073,34 @@ t_ok('schedule: never-run daily and weekly feeds are due, a manual one never is'
 $run = gp_feeds_run_due('feeds-cron', '', time());
 t_ok('schedule: the cron run fetches what is due and reports one line per feed', $run['ran'] >= 2 && $run['failed'] === 0 && count($run['lines']) === $run['ran'] && gp_feeds_due(time() + 3600) === array()
 	&& in_array('s-daily', gp_feeds_due(time() + 21 * 3600), true) && !in_array('s-weekly', gp_feeds_due(time() + 3 * 86400), true) && in_array('s-weekly', gp_feeds_due(time() + 7 * 86400), true) && !in_array('s-manual', gp_feeds_due(time() + 30 * 86400), true));
+// Monthly (2026.12.37), and a failed fetch is tried again the next day whatever the period.
+gp_feed_save(array('name' => 'S monthly', 'url' => 'https://good.test/monthly', 'dest' => 'allow', 'schedule' => 'monthly', 'enabled' => '1'), 'admin', '');
+$mo_t = time();
+$mo_due = function ($id, $s) use ($mo_t) { return in_array($id, gp_feeds_due($mo_t + (int)$s), true); };
+$mo_run = array('now' => $mo_t);
+$mo_new = $mo_due('s-monthly', 0);
+gp_feed_sync('s-monthly', 'admin', '', $mo_run); gp_feed_sync('s-weekly', 'admin', '', $mo_run);
+t_ok('schedule: a monthly feed is due when it never ran, then not after 7, 21 or 29 days, and again after 30', $mo_new && !$mo_due('s-monthly', 7 * 86400) && !$mo_due('s-monthly', 21 * 86400) && !$mo_due('s-monthly', 29 * 86400) && $mo_due('s-monthly', 30 * 86400));
+$GLOBALS['gp_feed_transport'] = function () { return array(503, '', '', ''); };
+gp_feed_sync('s-monthly', 'admin', '', $mo_run); gp_feed_sync('s-weekly', 'admin', '', $mo_run);
+t_ok('schedule: a failed monthly or weekly fetch is due again the next day (not the same hour, not a period later), and the entries stay', !$mo_due('s-monthly', 3600) && !$mo_due('s-weekly', 3600) && $mo_due('s-monthly', 86400) && $mo_due('s-weekly', 86400)
+	&& gp_feed_read_lines(gp_ipl_source_path('feed-s-monthly')) === array('50.0.0.0/24'));
+$GLOBALS['gp_feed_transport'] = function () { return array(200, '', "50.0.0.0/24\n", ''); };
+gp_feed_sync('s-monthly', 'admin', '', $mo_run); gp_feed_sync('s-weekly', 'admin', '', $mo_run);
+t_ok('schedule: ...and after the next good fetch the period counts again', !$mo_due('s-monthly', 2 * 86400) && !$mo_due('s-weekly', 2 * 86400) && $mo_due('s-weekly', 7 * 86400) && $mo_due('s-monthly', 30 * 86400));
+t_ok('schedule: the form offers the four schedules, each with a name, and Health counts a monthly feed as scheduled', GP_FEED_SCHEDULES === 'manual,daily,weekly,monthly'
+	&& !array_filter(explode(',', GP_FEED_SCHEDULES), function ($s) { return gp_t('feed_sched_' . $s) === 'feed_sched_' . $s; })
+	&& strpos((string)file_get_contents(__DIR__ . '/../panel/views/iplists_feed_edit.php'), 'GP_FEED_SCHEDULES') !== false
+	&& gp_feeds_health(array(gp_feed_find(gp_feeds_state()['feeds'], 's-monthly')))['scheduled'] === 1);
+$mo_bot = array_merge(gp_feed_blank(), array('id' => 'b', 'url' => $bot_url, 'dest' => 'bot', 'schedule' => 'monthly'));
+gp_feed_bot_write($bot_url, array('216.73.216.0/22'), 0);
+$mo_state = function ($days, $sched) use ($bot_url, $bcfg, $mo_bot) {
+	foreach (gp_bot_ranges_health($bcfg, array(array_merge($mo_bot, array('schedule' => $sched))), time() + $days * 86400) as $x) { if ($x['url'] === $bot_url) { return $x['state']; } }
+	return 'ok';
+};
+t_ok('Health: a monthly bot range list is not called old in the days around its next update (31 days: fine, 38: old); a daily one still is at 31', $mo_state(31, 'monthly') === 'ok' && $mo_state(38, 'monthly') === 'old' && $mo_state(31, 'daily') === 'old');
+@unlink(gv_bot_range_file($bot_url));
+gp_feed_delete('s-monthly', 'admin', '');
 // the CLI and the cron wrapper, the cron-check entry, the job definition
 $cli_env = 'GV_LISTS_DIR=' . escapeshellarg($fe_tmp . '/lists') . ' GV_OVERLAY=' . escapeshellarg($fe_tmp . '/config.local.json') . ' GV_AUDIT=' . escapeshellarg($fe_tmp . '/audit.jsonl');
 $cli = shell_exec($cli_env . ' ' . escapeshellarg(PHP_BINARY) . ' -q ' . escapeshellarg(__DIR__ . '/feeds-sync.php') . ' --list 2>&1');
@@ -4028,7 +4119,7 @@ t_ok('feed validation: https only, bounded name / note, unknown format / destina
 	$r = gp_feed_save(array('name' => 'Clash', 'url' => 'https://good.test/c', 'dest' => 'allow'), 'a', '');
 	return gp_feed_validate($b)[0] && $r['ok'] === false && $r['msg'] === 'feed_id_taken';
 })());
-t_ok('presets: the four examples with their destinations (Google and UptimeRobot allow, ArvanCloud and Cloudflare cdn), then the six crawler range lists (bot), all HTTPS', array_map(function ($p) { return $p['dest']; }, gp_feed_presets()) === array('google' => 'allow', 'uptimerobot' => 'allow', 'arvancloud' => 'cdn', 'cloudflare' => 'cdn',
+t_ok('presets: the five examples with their destinations (Google, UptimeRobot and Torob allow, ArvanCloud and Cloudflare cdn), then the six crawler range lists (bot), all HTTPS', array_map(function ($p) { return $p['dest']; }, gp_feed_presets()) === array('google' => 'allow', 'uptimerobot' => 'allow', 'arvancloud' => 'cdn', 'cloudflare' => 'cdn', 'torob' => 'allow',
 		'ai-claude' => 'bot', 'ai-gptbot' => 'bot', 'ai-oai-searchbot' => 'bot', 'ai-chatgpt-user' => 'bot', 'ai-perplexitybot' => 'bot', 'ai-perplexity-user' => 'bot')
 	&& !array_filter(gp_feed_presets(), function ($p) { return gp_feed_url_check($p['url']) !== ''; }) && gp_feed_cdn_host(GP_FEED_PRESET_URLS['cloudflare']) && !gp_feed_cdn_host(GP_FEED_PRESET_URLS['uptimerobot']));
 // 2026.12.14: Google moved its crawler list (the preset's URL answered 404); UptimeRobot publishes its list on cdn.uptimerobot.com. Every
@@ -4040,7 +4131,7 @@ $pu_fn = function ($name) use ($pu_src) {
 	return ($a === false || $b === false) ? '' : substr($pu_src, $a, $b - $a);
 };
 t_ok('presets (2026.12.14): every preset URL is https and comes from the one constant list GP_FEED_PRESET_URLS: one entry per preset, in order, each a different URL, none written into the presets themselves',
-	defined('GP_FEED_PRESET_URLS') && is_array(GP_FEED_PRESET_URLS) && count(GP_FEED_PRESET_URLS) === 10
+	defined('GP_FEED_PRESET_URLS') && is_array(GP_FEED_PRESET_URLS) && count(GP_FEED_PRESET_URLS) === 11
 	&& array_map(function ($p) { return $p['url']; }, gp_feed_presets()) === GP_FEED_PRESET_URLS
 	&& count(array_unique(GP_FEED_PRESET_URLS)) === count(GP_FEED_PRESET_URLS)
 	&& !array_filter(GP_FEED_PRESET_URLS, function ($u) { return !is_string($u) || strncmp($u, 'https://', 8) !== 0 || parse_url($u, PHP_URL_SCHEME) !== 'https' || gp_feed_url_check($u) !== ''; })

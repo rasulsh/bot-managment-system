@@ -51,8 +51,9 @@ $c['captcha'] = array('level' => 1, 'escalate_score' => 80, 'max_attempts' => 3,
 $c['challenge']['pow_bits'] = 20;           // >= 20: the CAPTCHA's proof of work is BOUND to the typed answer and solved at submit
 $c['log_dir'] = '${tmp}/logs2';
 return $c;`);
-  const port = 18000 + Math.floor(Math.random() * 1000);
-  const port2 = port + 1000;
+  const base = parseInt(process.env.GV_TEST_PORT || '0', 10);      // scripts/test-all.sh gives every suite its own ports
+  const port = base || 18000 + Math.floor(Math.random() * 1000);
+  const port2 = base ? base + 1 : port + 1000;
   const php = spawn('php', ['-S', '127.0.0.1:' + port, path.join(repo, 'scripts', 'dev-router.php')],
     { env: Object.assign({}, process.env, { GV_DEV_CONFIG: cfgPath }), stdio: 'ignore' });
   const php2 = spawn('php', ['-S', '127.0.0.1:' + port2, path.join(repo, 'scripts', 'dev-router.php')],

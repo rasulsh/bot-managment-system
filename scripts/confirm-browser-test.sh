@@ -13,9 +13,9 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PHP_BIN="${GV_PHP:-php}"
 BROWSER="${1:-chromium}"
-PORT="${CONFIRMB_PORT:-8163}"
-BPORT="${CONFIRMB_BANK_PORT:-8164}"
-RPORT="${CONFIRMB_REDIS_PORT:-6413}"
+PORT="${CONFIRMB_PORT:-${GV_TEST_PORT:-8163}}"
+BPORT="${CONFIRMB_BANK_PORT:-$((${GV_TEST_PORT:-8163} + 1))}"
+RPORT="${CONFIRMB_REDIS_PORT:-$((${GV_TEST_PORT:-6403} + 10))}"
 
 for need in "$PHP_BIN" redis-server redis-cli node tar curl; do
 	command -v "$need" >/dev/null 2>&1 || { echo "ERROR: '$need' is required." >&2; exit 2; }

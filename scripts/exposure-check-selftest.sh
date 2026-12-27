@@ -4,7 +4,7 @@
 #   bash scripts/exposure-check-selftest.sh
 set -uo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PORT="${EXPOSURE_SELFTEST_PORT:-8197}"
+PORT="${EXPOSURE_SELFTEST_PORT:-${GV_TEST_PORT:-8197}}"
 WORK="$(mktemp -d)"
 PID=""
 cleanup() { [ -n "$PID" ] && kill "$PID" 2>/dev/null; rm -rf "$WORK"; }

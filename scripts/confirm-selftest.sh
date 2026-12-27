@@ -15,8 +15,8 @@ set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PHP_BIN="${GV_PHP:-php}"
-PORT="${CONFIRM_E2E_PORT:-8143}"
-RPORT="${CONFIRM_E2E_REDIS_PORT:-6395}"
+PORT="${CONFIRM_E2E_PORT:-${GV_TEST_PORT:-8143}}"
+RPORT="${CONFIRM_E2E_REDIS_PORT:-$((${GV_TEST_PORT:-6385} + 10))}"
 UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'
 UA2='Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36'
 SECRET='confirm-e2e-secret'

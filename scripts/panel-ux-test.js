@@ -22,6 +22,10 @@ if (!BASE || !USER || !PASS) { console.error('Usage: node panel-ux-test.js BASE_
 const ROOT = BASE.replace(/\/$/, '') + '/' + (PANEL || '/panel').replace(/^\/|\/$/g, '') + '/index.php';
 const ORIGIN = new URL(BASE).origin;
 const VIEWS = [{ name: 'phone390', width: 390, height: 844, phone: true }, { name: 'phone360', width: 360, height: 740, phone: true }, { name: 'desktop', width: 1600, height: 1000, phone: false }];
+// TEST_VIEWS (scripts/panel-layout-test.sh --part): run only these parts, comma separated: phone390, phone360, desktop, p7. Unset: all of them.
+const PARTS = ['phone390', 'phone360', 'desktop', 'p7'];
+const ONLY = process.env.TEST_VIEWS ? process.env.TEST_VIEWS.split(',') : PARTS;
+if (ONLY.some((o) => PARTS.indexOf(o) < 0)) { console.error('TEST_VIEWS: ' + ONLY.join(',') + ' (known: ' + PARTS.join(', ') + ')'); process.exit(2); }
 // The menu (2026.12.22, the redesign; Autopilot 2026.12.36): eleven entries in two groups. A page with more than one tab under it shows the tabs below the header;
 // Live and Look up a visitor are links of the Traffic filter panel. Every page of the 2026.11.50 menu must stay reachable.
 const MENU = ['overview', 'cases', 'autopilot', 'traffic', 'rules', 'iplists', 'decisions', 'learning', 'health', 'settings', 'users'];
@@ -61,7 +65,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 
 (async () => {
 	const browser = await chromium.launch();
-	for (const v of VIEWS) {
+	for (const v of VIEWS.filter((x) => ONLY.includes(x.name))) {
 		const ctx = await browser.newContext({ viewport: { width: v.width, height: v.height }, ignoreHTTPSErrors: true, deviceScaleFactor: 1 });
 		const page = await ctx.newPage();
 		const problems = [];
@@ -985,7 +989,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 	const P7URL = { '/%D8%B3%D9%84%D8%A7%D9%85/x': '/سلام/x', '%2Fp%20q': '/p q', 'a+b%2B': 'a+b+', '%E2%80%AEevil': '%E2%80%AEevil', '%E2%80%8Fx%E2%81%A6': '%E2%80%8Fx%E2%81%A6',
 		'%EF%BB%BF': '%EF%BB%BF', '%D8%9C': '%D8%9C', 'a%00b%0A%7F': 'a%00b%0A%7F', '%C2%85': '%C2%85', '%D8%B3%D9': 'س%D9', '%C0%AF': '%C0%AF', '%ED%A0%80': '%ED%A0%80',
 		'%F4%90%80%80': '%F4%90%80%80', '%ZZ%41': '%ZZA', '%E2%80%8C': '‌', '%F0%9F%98%80': '\u{1F600}', '%3Cb%3E': '<b>', '%': '%', '%4': '%4' };
-	for (const pv of P7) {
+	for (const pv of ONLY.includes('p7') ? P7 : []) {
 		const ctx = await browser.newContext({ viewport: { width: pv.w, height: pv.h }, ignoreHTTPSErrors: true, deviceScaleFactor: 1, colorScheme: pv.s });
 		const page = await ctx.newPage();
 		const problems = [];

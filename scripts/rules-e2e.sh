@@ -29,8 +29,8 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PHP_BIN="${GV_PHP:-php}"
 export PHP_CLI_SERVER_WORKERS="${PHP_CLI_SERVER_WORKERS:-4}"
-PORT="${RULES_E2E_PORT:-8131}"
-RPORT="${RULES_E2E_REDIS_PORT:-6393}"
+PORT="${RULES_E2E_PORT:-${GV_TEST_PORT:-8131}}"
+RPORT="${RULES_E2E_REDIS_PORT:-$((${GV_TEST_PORT:-6383} + 10))}"
 WORK="$(mktemp -d)"
 RULES="$WORK/rules.json"
 UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'

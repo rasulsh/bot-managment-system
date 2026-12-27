@@ -1,7 +1,7 @@
 <?php
 // Fetch the IP range feeds that are due (the cron job behind `analyzer-cron.sh feeds`).
 //
-//   php scripts/feeds-sync.php               every enabled feed whose schedule (daily / weekly) is due
+//   php scripts/feeds-sync.php               every enabled feed whose schedule (daily / weekly / monthly) is due, or whose last fetch failed a day ago
 //   php scripts/feeds-sync.php --id <feed>   that feed now, whatever its schedule
 //   php scripts/feeds-sync.php --list        one line per feed: destination, schedule, last run, state
 //
