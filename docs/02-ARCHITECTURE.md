@@ -350,7 +350,8 @@ with the rule's `pow_bits`.
 * **An outside answer** arrives as a POST with our nonce. Order: signature, binding and age, proof of work, the single-use claim in Redis, the limits; only then one HTTPS call (3 s in all, `captcha.ext_calls`
   at a time over all services). Checked: success without an error, the host name (Turnstile, Google), `cdata` and `action` (Turnstile: bound to our nonce), the time of the solve, and that this answer was not used before.
   The visitor's address is not sent. ARCaptcha returns neither host name nor binding.
-* **Not available:** no answer, a wrong kind of answer, a quota or a key error sets `cxd:<code>` for `captcha.ext_pause` minutes. Visitors get the strong built-in puzzle, whose solve is stamped as a fallback for that type
+* **Not available:** no answer, a quota or a key error sets `cxd:<code>` for `captcha.ext_pause` minutes, and so do unusable replies for three networks. One unusable reply, or no free call, gives
+  that visitor alone the short fallback (`b`), because a bot could provoke it. While the service is paused, visitors get the strong built-in puzzle, whose solve is stamped as a fallback for that type
   (`f`: this server saw it; `b`: the browser said so, short pass). A rule with `captcha_else: later` accepts no fallback stamp and shows "try again later". Without Redis no service is used.
 * **Policy:** only the page with a service has its own `Content-Security-Policy`, which allows that service alone.
 * **Log keys:** `cty` the type, `cfb` `f` or `b`, `tt` the types the pass holds, `cta` the type a temporary override asks for.

@@ -338,6 +338,7 @@ ob_start(); ?>
 			<p class="gp-help"><?= gp_e(gp_t('cap_strong_note')) ?></p>
 		</div>
 		<p class="gp-help"><a class="g-btn g-s" href="index.php?r=captcha" data-set="captcha-types"><?= gp_e(gp_t('nav_captcha')) ?></a> <?= gp_e(sprintf(gp_t('ct_set_now'), implode(', ', array_map('gp_ct_label', array_keys(gp_ct_state()['on']))))) ?></p>
+		<?php if (gp_acl_allows($role ?? 'admin', 'captcha_reach', 'GET')): ?><p class="gp-help"><a class="g-btn g-s" href="index.php?r=captcha_reach" data-set="captcha-reach"><?= gp_e(gp_t('nav_captcha_reach')) ?></a> <?= gp_e(gp_t('ct_r_sub')) ?></p><?php endif; ?>
 		<?php if (gp_acl_allows($role ?? 'admin', 'captcha_try', 'GET')): ?><p class="gp-help"><a class="g-btn g-s" href="index.php?r=captcha_try" data-set="captcha-try"><?= gp_icon('puzzle') ?><?= gp_e(gp_t('try_open')) ?></a> <?= gp_e(gp_t('try_open_help')) ?></p><?php endif; ?>
 		<?php if ($gd_ok && gv_captcha_available()): ?>
 		<div class="g-set-extra" id="cap-preview-box" data-cap="classic"<?= $cap_off('classic') ? ' hidden' : '' ?>>

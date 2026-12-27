@@ -131,7 +131,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				const found = await page.evaluate(() => ({ r: new URLSearchParams(location.search).get('r'), tabs: Array.from(document.querySelectorAll('[data-shell=subtabs] a, #tr-filters a[data-nav], main a.g-live[data-nav]')).map((a) => [a.getAttribute('data-nav'), a.getAttribute('href')]) }));
 				reach.add(found.r);
 				found.tabs.forEach((t) => reach.add(t[0]));
-				const more = await page.evaluate(() => [['account', 'a[href="index.php?r=account"]'], ['config_file', 'main a[href="index.php?r=config_file"]'], ['captcha_try', 'main a[href="index.php?r=captcha_try"]'], ['exempt', 'main a[href="#ipl-never"]']].filter((x) => !!document.querySelector(x[1])).map((x) => x[0]));
+				const more = await page.evaluate(() => [['account', 'a[href="index.php?r=account"]'], ['config_file', 'main a[href="index.php?r=config_file"]'], ['captcha', 'main a[href="index.php?r=captcha"]'], ['captcha_try', 'main a[href="index.php?r=captcha_try"]'], ['captcha_reach', 'main a[href="index.php?r=captcha_reach"]'], ['exempt', 'main a[href="#ipl-never"]']].filter((x) => !!document.querySelector(x[1])).map((x) => x[0]));
 				more.forEach((k) => reach.add(k));
 			}
 			check(T('every page of the menu before the redesign is still reachable from it'), ALL_PAGES.every((k) => reach.has(k)), JSON.stringify(ALL_PAGES.filter((k) => !reach.has(k))));

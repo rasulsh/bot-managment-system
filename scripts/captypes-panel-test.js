@@ -19,7 +19,8 @@ const open = async (browser, w) => {
 	await login(page, USER);
 	return { ctx, page, errs };
 };
-const reached = async (page, ms) => page.waitForFunction(() => !document.getElementById('reach-again').disabled, null, { timeout: ms }).then(() => page.evaluate(() => Array.from(document.querySelectorAll('[data-reach]')).map((e) => [e.dataset.reach, e.querySelector('[data-reach-res]').textContent, e.querySelector('[data-reach-res]').className.indexOf('g-ok') > 0])));
+// The page asks no other site for anything until the button is pressed.
+const reached = async (page, ms) => page.click('#reach-again').then(() => page.waitForFunction(() => !document.getElementById('reach-again').disabled, null, { timeout: ms })).then(() => page.evaluate(() => Array.from(document.querySelectorAll('[data-reach]')).map((e) => [e.dataset.reach, e.querySelector('[data-reach-res]').textContent, e.querySelector('[data-reach-res]').className.indexOf('g-ok') > 0])));
 
 (async () => {
 	const browser = await chromium.launch();
@@ -106,13 +107,14 @@ const reached = async (page, ms) => page.waitForFunction(() => !document.getElem
 	// ---- reachability, one script not loading
 	mode('');
 	await page.goto(ROOT + '?r=captcha_reach');
+	check('reachability: opening the page loads nothing from a service', await page.locator('#reach-frames iframe').count() === 0 && /Not tested/.test(await page.locator('#reach-browser').innerText()));
 	let rr = await reached(page, 30000);
 	check('reachability: every script loads in its frame and is timed', rr.length === 3 && rr.every((x) => x[2] && /ms/.test(x[1])), JSON.stringify(rr));
-	mode('noscript'); await page.click('#reach-again'); rr = await reached(page, 30000);
+	mode('noscript'); rr = await reached(page, 30000);
 	check('...a script that does not load is shown as such', rr.every((x) => !x[2]), JSON.stringify(rr)); mode('');
 	await page.click('button[value=server]'); await page.waitForLoadState('networkidle');
 	check('...from the server too', await page.locator('[data-reach-server] .g-ok').count() === 3, await page.locator('#reach-server').innerText());
-	await reached(page, 30000); await page.goto(ROOT + '?r=captcha_reach'); await reached(page, 30000);
+	await reached(page, 30000); await page.waitForFunction(() => document.getElementById('reach-kept').textContent !== ''); await page.goto(ROOT + '?r=captcha_reach'); await reached(page, 30000);
 	check('...earlier tests are kept', await page.locator('#reach-list tbody tr').count() >= 3);
 	await shot(page, 'reach', 1440);
 	// ---- the settings page points to the types

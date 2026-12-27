@@ -234,7 +234,7 @@ Settings -> **CAPTCHA types** (`?r=captcha`; operators read it, administrators c
   CAPTCHA* opens the rule editor (a group) or the override form (a device or an address), filled in with a type the client has not solved. Nothing is saved before you save it.
 - **The last 7 days:** shown, solved, failed, built-in puzzle instead and the median time, for each type and each rule.
 
-**CAPTCHA reachability** (`?r=captcha_reach`, administrators): loads each script in a frame of its own and times it; every visit is kept with the network it came from. *Test from the server* calls the addresses that check answers.
+**CAPTCHA reachability** (`?r=captcha_reach`, administrators): *Test from this browser* loads each script in a frame of its own and times it (opening the page asks no other site for anything); every visit is kept with the network it came from. *Test from the server* calls the addresses that check answers.
 
 The Rules editor has *CAPTCHA type* and *If it is not available* while the action is CAPTCHA, the Block / allow menu has *CAPTCHA of another type* with a duration. Alerts: a service that does not answer, is over its quota, refuses
 the keys or does not load for many browsers; a rule that names a type not in use.
@@ -716,6 +716,7 @@ Read-only roles can use this form.
 | `identity` | operator | admin (quick block, mark seen) |
 | `overrides`, `rules`, `geo`, `iplists`, `replay`, `models`, `settings`, `jobs`, `audit`, `captcha_preview`, `captcha` | operator (the test and lookup boxes, exports and the CAPTCHA sample are GET reads) | admin |
 | `config_file` | admin (raw overlay editor) | admin |
+| `captcha_reach` | admin | admin |
 | `update` | admin | admin |
 | `users` | admin | admin |
 | `export` | admin (the page; the file carries every setting and report) | admin (the download) |

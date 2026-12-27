@@ -22,6 +22,7 @@ define('GV_CT_EXT_TIME', 600);                   // seconds a service page may s
 define('GV_CT_CALL_MS', 3000);                   // the longest a verification call may take
 define('GV_CT_ANSWER_MAX', 8192);                // bytes of a service's answer
 define('GV_CT_REPLY_MAX', 16384);                // bytes read of a service's reply
+define('GV_CT_ODD_NETS', 3);                      // networks with an unusable reply before the service counts as not working
 define('GV_CT_FLAG_TTL', 120);                   // seconds "this visitor gets the built-in puzzle" is remembered
 
 // type => one-letter code (the pass, the overrides and the log use it).
@@ -347,7 +348,8 @@ function gv_ct_judge($type, array $r, array $k, $bind) {
 	$list = implode(',', array_slice($codes, 0, 4));
 	if (preg_match('/quota|limit|exceed|billing/', $list)) { return array('quota', $list); }
 	if (!$j['success']) {
-		if (preg_match('/secret|site-?key/', $list)) { return array('keys', $list); }
+		// Only what the visitor cannot cause: a reply about the site key can come from an answer made with another site key, and must not pause the service for everybody.
+		if (preg_match('/secret|invalid-keys/', $list) && !preg_match('/site[ _-]?key/', $list)) { return array('keys', $list); }
 		if (preg_match('/internal|unavailable/', $list) || $r[0] >= 500) { return array('down', $list !== '' ? $list : 'http_' . $r[0]); }
 		return array('fail', $list !== '' ? $list : 'not_solved');
 	}
@@ -363,6 +365,9 @@ function gv_ct_judge($type, array $r, array $k, $bind) {
 	}
 	return array('ok', '');
 }
+
+// Whether "down" came as a reply (an error page, garbage), not as silence: a strange answer could be the reason for it. Pure.
+function gv_ct_odd_reply($why) { return !preg_match('/^(timeout|connect|write|read|no_reply|curl_\d+)$/', (string)$why); }
 
 // The host itself or a name below it. Pure.
 function gv_ct_host_match($host, array $hosts) {
@@ -622,10 +627,11 @@ function gv_ct_handshake(array $cfg, array $f, array $st, array $ct, $t0, $log) 
 	// Without a confirmed claim (Redis down) nothing is sent anywhere: the page loads again and gets the built-in puzzle.
 	if ($reads[1] !== 'OK') { $reply(202, 'challenge', 'fb', 'CAPT_FB_DOWN'); }
 	$flag = function ($v) use ($conn, $f, $code) { gv_redis_cmd($conn, array('SET', gv_ct_flag_key($f), $code . $v, 'EX', (string)GV_CT_FLAG_TTL)); };
+	// What one visitor can bring about alone is worth a short pass only, and only so often per address. $n: this address's count so far.
+	$short = function ($n) use ($flag, $cfg, $allowed) { $over = $n > (int)$cfg['captcha']['fallback_max'] && !$allowed; $flag($over ? 'x' : 'b'); return $over; };
 	if ($claim) {
 		// Anybody can say this, so it is worth little: a short pass with few pages, and only so often per address.
-		$over = $counts[2] > (int)$cfg['captcha']['fallback_max'] && !$allowed;
-		$flag($over ? 'x' : 'b');
+		$over = $short($counts[2]);
 		gv_bump($conn, gv_key('cxs:' . $code), 3600);
 		$reply(202, 'challenge', 'fb', $over ? 'CAPT_FB_LIMIT' : 'CAPT_FB_BROWSER');
 	}
@@ -639,7 +645,7 @@ function gv_ct_handshake(array $cfg, array $f, array $st, array $ct, $t0, $log) 
 		array('ZCARD', $slots), array('EXPIRE', $slots, '60')));
 	if (!is_array($r) || !is_int($r[2]) || $r[2] > (int)$cfg['captcha']['ext_calls']) {
 		gv_redis_cmd($conn, array('ZREM', $slots, $id));
-		$flag('f');
+		$short(gv_bump($conn, gv_key('cxb:' . $net), 3600));
 		$reply(202, 'challenge', 'fb', 'CAPT_FB_BUSY');
 	}
 	if (gv_redis_cmd($conn, array('SET', gv_key('cxa:' . substr(hash('sha256', $code . '|' . $answer), 0, 32)), '1', 'EX', '3600', 'NX')) !== 'OK') {
@@ -652,8 +658,16 @@ function gv_ct_handshake(array $cfg, array $f, array $st, array $ct, $t0, $log) 
 		$reply(422, 'nonce_bad', 'wrong', strncmp($why, 'hostname', 8) === 0 ? 'CAPT_HOST' : '');
 	}
 	if ($res !== 'ok') {
-		gv_ct_paused($conn, $type, $res, $why, $cfg);
-		$flag('f');
+		// A reply that cannot be used may be the service's way to refuse one odd answer. It counts as "down" for everybody only when it happens to
+		// GV_CT_ODD_NETS networks within the pause time; until then this visitor alone gets the short fallback.
+		$odd = false;
+		if ($res === 'down' && gv_ct_odd_reply($why)) {
+			$k = gv_key('cxw:' . $code);
+			$r = gv_redis_pipeline($conn, array(array('SADD', $k, $net), array('SCARD', $k), array('EXPIRE', $k, (string)(60 * (int)$cfg['captcha']['ext_pause']))));
+			$odd = is_array($r) && is_int($r[1]) && $r[1] < GV_CT_ODD_NETS;
+		}
+		if ($odd) { $short(gv_bump($conn, gv_key('cxb:' . $net), 3600)); }
+		else { gv_ct_paused($conn, $type, $res, $why, $cfg); $flag('f'); }
 		$reply(202, 'challenge', 'fb', array('down' => 'CAPT_FB_DOWN', 'quota' => 'CAPT_FB_QUOTA', 'keys' => 'CAPT_FB_KEYS')[$res]);
 	}
 	$group = gv_group_id($f);

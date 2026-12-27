@@ -324,7 +324,7 @@ write_config(ALL_ON);
 
 // ------------------------------------------------------------------
 head('A service that does not work');
-foreach (array('garbage' => 'CAPT_FB_DOWN', '500' => 'CAPT_FB_DOWN', 'quota' => 'CAPT_FB_QUOTA', 'quotafail' => 'CAPT_FB_QUOTA', 'keys' => 'CAPT_FB_KEYS') as $how => $code) {
+foreach (array('quota' => 'CAPT_FB_QUOTA', 'quotafail' => 'CAPT_FB_QUOTA', 'keys' => 'CAPT_FB_KEYS') as $how => $code) {
 	flush_redis();
 	list($r, $c) = $one('/gg', $how, '5.4.0.1');
 	ok("Google answers \"$how\": never a pass, the page loads again", $r['status'] === 202 && has_rs($r, $code) && $r['row']['cap'] === 'fb' && !isset($c->jar['_gvp']), why($r));
@@ -335,6 +335,22 @@ foreach (array('garbage' => 'CAPT_FB_DOWN', '500' => 'CAPT_FB_DOWN', 'quota' => 
 	$d = new Client('5.4.0.2');
 	ok("$how: so does everybody else, with no further call", visit($d, '/gg') === 'shapes(recaptchaf) > page' && count(calls()) === $n0);
 }
+$dd = $d;
+$jd = function ($e) { return gv_ct_judge('arcaptcha', array(200, json_encode(array('success' => false, 'error-codes' => array($e))), 10, ''), array('hosts' => array()), null)[0]; };
+ok('"secret key wrong" is about our keys; a reply about the site key can come from a visitor\'s answer and is only a failed answer', $jd('invalid-input-secret') === 'keys' && $jd('sitekey-secret-mismatch') === 'fail' && $jd('invalid site_key') === 'fail');
+foreach (array('garbage', '500') as $how) {
+	flush_redis();
+	list($r, $c) = $one('/gg', $how, '5.4.2.1');
+	ok("Google answers \"$how\" to one visitor: never a pass, and no reason to stop using the service for everybody", $r['status'] === 202 && has_rs($r, 'CAPT_FB_DOWN') && !isset($c->jar['_gvp']) && rget('cxd:g') === null
+		&& shown((new Client('5.4.2.9'))->get('/gg'))[0] === 'recaptcha', why($r));
+	ok("$how: that visitor gets the built-in puzzle with the short pass, once, and is in", visit($c, '/gg') === 'shapes(recaptchab) > page' && visit($c, '/gg') === 'page');
+	$one('/gg', $how, '5.4.2.1');
+	ok("$how: the same address again changes nothing for others", rget('cxd:g') === null);
+	$one('/gg', $how, '5.4.2.2'); $one('/gg', $how, '5.4.2.3');
+	ok("$how: at the third network the service is paused, with an alert", rget('cxd:g') === 'down' && is_array(json_decode((string)rget('cxe:g'), true)) && visit(new Client('5.4.2.8'), '/gg') === 'shapes(recaptchaf) > page');
+}
+flush_redis();
+$one('/gg', 'quota', '5.4.0.1'); $d = $dd; visit($d, '/gg');
 $r = $d->get('/gg');
 ok('the fallback pass is written down as one', $r['row']['tt'] === 'gf', why($r));
 ok('it does not open a rule for another type', shown($d->get('/ts'))[0] === 'turnstile' && shown($d->get('/sh'))[0] === 'shapes' && shown($d->get('/sh'))[1] === '');
@@ -350,7 +366,7 @@ flush_redis();
 for ($i = 0; $i < 5; $i++) { redis_cmd(array('ZADD', gv_key('cxn'), sprintf('%.3f', microtime(true)), 'busy' . $i)); }
 $n0 = count(calls());
 list($r, $c) = $one('/ts', 'ok', '5.4.1.2');
-ok('five calls under way: the sixth visitor gets the built-in puzzle and no call is made', $r['status'] === 202 && has_rs($r, 'CAPT_FB_BUSY') && count(calls()) === $n0 && visit($c, '/ts') === 'shapes(turnstilef) > page', why($r));
+ok('five calls under way: the sixth visitor gets the built-in puzzle (a short pass: a bot can fill the queue) and no call is made', $r['status'] === 202 && has_rs($r, 'CAPT_FB_BUSY') && count(calls()) === $n0 && visit($c, '/ts') === 'shapes(turnstileb) > page', why($r));
 ok('being busy does not pause the service for others', shown((new Client('5.4.1.3'))->get('/ts'))[0] === 'turnstile');
 flush_redis();
 for ($i = 0; $i < 5; $i++) { redis_cmd(array('ZADD', gv_key('cxn'), sprintf('%.3f', microtime(true) - 11), 'gone' . $i)); }

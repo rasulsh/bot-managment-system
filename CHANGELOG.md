@@ -24,6 +24,7 @@ switched on by the update.
 - **When a service does not work** visitors get the strong built-in puzzle, never the classic one, and the service is left alone for 5 minutes. A
   browser that only says "it does not load" gets a short pass (15 minutes, 10 page views, 20 such claims an hour per IP address). A rule can ask to
   *try again later* instead.
+  One odd reply, or a full queue of calls, gives only that visitor the short pass, because a bot could provoke it.
 - **CAPTCHA reachability:** a page to open on each mobile and home network: does each script load, and how fast. It also tests the calls from the server.
 - **"Solved it and carried on like a bot":** who solved a CAPTCHA and then opened far more product pages than your customers do, with the type they
   solved and the button *Give it another CAPTCHA*. It prepares a rule or an override; you save it. From then on a solve of the old type is no sign of a
