@@ -218,6 +218,7 @@ reap_jobs() {
 		elif [ ! -f "$WORK/$j/rc" ]; then echo "ERROR: the suite was killed" >> "$WORK/$j/log"; echo "137 0" > "$WORK/$j/rc"
 		fi
 		wait "$pid" 2>/dev/null
+		kill -TERM -- "-$pid" 2>/dev/null      # a server that the suite left behind (in its process group)
 		finish_row "${JOB_ROW[$j]}"
 	done
 	RUNNING=("${keep[@]+"${keep[@]}"}"); RUNNING_PID=("${keep_pid[@]+"${keep_pid[@]}"}")
