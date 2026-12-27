@@ -34,19 +34,26 @@ What is left: **people behind a data centre address that is already blocked** (a
 has a valid token from elsewhere, the block becomes a CAPTCHA at once.
 
 **2. Suspicious group that gets pages.** The groups of the *Traffic* page that would raise the alert "Suspected scraper": one User-Agent on one network, or in
-one foreign country, that walks the catalogue from 50 addresses or more. It gets a **CAPTCHA rule** for exactly that User-Agent and network or country, for
+one foreign country, that reads clearly more different pages than your other visitors do in as many page views, or whose visitors hardly ever pass the check, from 50 addresses
+or more ([the rule](redesign/IMPLEMENTATION.md#the-scraper-rule)). With too few other visitors to compare with, nothing is done. It gets a **CAPTCHA rule** for exactly that User-Agent and network or country, for
 7 days, renewed while it matches. The rule is placed before your rules that would let the group through and are in monitor mode. When one of your *enforced* rules
 answers these requests first, no rule is made and the alert stays.
 
 **3. Heavy reader that passes the check.** A device that opened far more different product pages than real people do. The limit is **three times** what your
-own busiest people read, for a day and for a week:
+own busiest people read, for a day and for a week. They are measured in two ways:
 
-* from at least 30 confirmed customers ([order confirmation](16-ORDER-CONFIRMATION.md)) of the last 30 days: their 99th percentile;
-* until there are that many: visitors with a valid token who were served the checkout, had a low score and did not flood the basket, and the devices you labelled human: their 95th percentile;
-* with fewer than 30 of those: not known, and this decision does nothing. There is no fixed number behind it.
+* **confirmed customers** ([order confirmation](16-ORDER-CONFIRMATION.md)) of the last 30 days, when there are at least 30: their 99th percentile;
+* **likely people**, when there are at least 30: visitors with a valid token who were served the checkout, had a low score and did not flood the basket, the devices you labelled human, and the confirmed
+  customers: their 95th percentile.
+
+**The higher limit of the two counts until there are 300 confirmed customers** (2026.12.38); from then on they alone give it. Of 30 people the 99th percentile is only the busiest one, so the limit used to
+drop on the day the 30th customer was confirmed. With fewer than 30 of both, the limit is not known and this decision does nothing. There is no fixed number behind it.
+
+**The week's limit is never less than seven of the busiest days** (2026.12.38), so that a customer who comes back every day does not meet it. With 17 products on the busiest day and 22 in the busiest week it is
+51 a day and 119 a week; it was 66 a week, about 9 a day.
 
 The action is a **CAPTCHA only**, on that device, for 7 days. One solve ends it, and the device is left alone for 7 days. The weekly limit is for a slow
-scraper that stays under the day's limit every day.
+scraper that stays under the day's limit every day. One that reads less than seven busy days in a week is not caught by it.
 
 ### When a scraper drops its cookies
 
@@ -72,6 +79,12 @@ What it cannot do:
 
 **It never changes a rule, a list or an override of yours.** Where you have an override, Autopilot sets none. When you edit a rule it made, or change the time of an
 override it made, it is yours from then on: Autopilot leaves it alone, also when you press *Turn off and remove everything*. (Moving rules up and down does not count as an edit.)
+
+## Download CSV
+
+*What it would have done*, *In force now* and *Ended* each have a **Download CSV** button, for administrators only. The file holds every row (the page shows the first 100) and every column, also those the page
+leaves out: the reason in numbers, the percentages behind it, and how many visitors passed a check, used the basket and paid. A text that a spreadsheet would run as a formula (it starts with `=`, `+`, `-` or `@`)
+gets an apostrophe in front.
 
 ## Limits and undoing
 
@@ -112,5 +125,17 @@ Every action is in the audit log with the actor `autopilot`.
 | Heavy reader | 5 | 4 | 1, who really reads that much: one CAPTCHA, then left alone | 0 |
 
 Nobody was touched among twelve customers behind one mobile address, eight people on a VPN exit a bot also uses, 70 heavy shoppers of a sale day, and 97 customers with a payment before. This is a simulation, not your shop: look at Preview first.
+
+How many of that shop's devices each way to set the heavy reader limit meets, in its last week. "Daily customers" are 200 made-up ones who come back on all seven days, each day like the busiest day of somebody
+from the busiest tenth of the shop's people:
+
+| Limit | On an ordinary day: a day / a week | People / bots / daily customers met | After a sale day: a day / a week | People / bots / daily customers met |
+|---|---|---|---|---|
+| Confirmed customers only, week 3 x (until 2026.12.37) | 84 / 165 | 0 / 2 / 30 | 174 / 174 | 0 / 3 / 200 |
+| Likely people only, week 3 x (until 2026.12.37) | 78 / 111 | 0 / 2 / 200 | 159 / 162 | 0 / 3 / 200 |
+| The higher of the two, week 3 x | 84 / 165 | 0 / 2 / 30 | 174 / 174 | 0 / 3 / 200 |
+| **The higher of the two, week 7 x the busiest day** | 84 / 196 | 0 / 1 / 0 | 174 / 406 | 0 / 1 / 0 to 4 |
+
+The bots it no longer meets are slow scrapers that read 200 to 250 pages in the week (over the old weekly limit, under the new one). The numbers move by a few from run to run.
 
 Job time with 2 million requests in the index, 490,000 of them in the last 24 hours (`scripts/autopilot-bench.php`): deciding 4.4 s every 10 minutes, checking 350 actions 0.4 s, the preview 4 to 6 s in each of its first 7 runs.

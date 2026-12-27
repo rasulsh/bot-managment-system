@@ -9,8 +9,9 @@ and that never solved a CAPTCHA. Basket and checkout requests clear nobody (2026
 and lists (SH_RULE:, SH_IPL_) never count. Operator labels win over it (labels.bot_label_source). An identity that matched a
 block and also placed an order (labels.purchased) is evidence both ways: it gets no label (unless it flooded the basket).
 
-The same matches, membership of a suspicious group (one User-Agent on one network or in one foreign country that walks the
-catalogue from many addresses: the Traffic page's rule, panel/insights.php gp_group_sus, counted over the training window) and
+The same matches, membership of a suspicious group (one User-Agent on one network or in one foreign country that opens
+far more different pages than the shop's other visitors do in as many page views, or that hardly ever passes the check: the
+Groups page's rule, panel/insights.php gp_group_sus, counted over the training window) and
 a basket flood (panel/insights.php gp_basket_flood: FLOOD_MINUTE "add to basket" requests within a minute, or FLOOD_TEN_MINUTES
 within ten, from one address and User-Agent) keep an identity from being labelled HUMAN, for a solved JS check and for a
 purchase alike.
@@ -22,8 +23,10 @@ counts.
 
 import ipaddress
 import json
+import math
 import os
 import re
+import zlib
 
 from analyzer import confirm as confirm_mod
 from analyzer import geo as geo_mod
@@ -36,15 +39,25 @@ CAPTCHA_MIN_SHOWN = 20          # fewer clients shown a rule's CAPTCHA: its solv
 AUTOPILOT_RULE = 'rule:ap-'     # panel/autopilot.php gp_ap_rule_make()
 FEED_PREFIX = 'feed-'           # panel/feeds.php gp_feed_list_id()
 
-# panel/insights.php: GP_GROUPS_SUS_ADDRESSES, _SHARE, _NEW and GP_FLOOD_MINUTE, _TEN_MINUTES
+# panel/insights.php: GP_GROUPS_SUS_ADDRESSES, _SHARE, _REPEATS, _CHANCE, _CHANCE_ODD, _PASSED, _FEW, GP_BASE_VISITORS, _VIEWS, _PER_VISITOR
+# and GP_FLOOD_MINUTE, _TEN_MINUTES
 SUS_ADDRESSES = 50
 SUS_SHARE = 0.9
-SUS_NEW = 0.8
+SUS_REPEATS = 0.5
+SUS_CHANCE = 0.001
+SUS_CHANCE_ODD = 0.005
+SUS_PASSED = 0.2
+SUS_FEW = 0.5
+BASE_VISITORS = 50
+BASE_VIEWS = 200
+BASE_PER_VISITOR = 30
+MAX_CLIENTS = 200000            # visitors remembered for the groups
 FLOOD_MINUTE = 15
 FLOOD_TEN_MINUTES = 40
 SET_CAP = 20000
 
 _CART_ADD_ROUTE = re.compile(r'(^|/)(cart|basket)[/.|]add$', re.I)
+_AD = re.compile(r'(^|&)(fbclid|gclid|igshid|igsh|yclid|ttclid|msclkid|utm_[a-z]+)=')      # panel/insights.php GP_V_AD
 _CART_ADD_PATH = re.compile(r'/(cart|basket)/add(/|$)', re.I)
 
 SHOP_ROUTES = ('checkout', 'newcheckout', 'payment')
@@ -127,16 +140,115 @@ def _page(p, q, sections):
     return section, path + ''.join('&%s=%s' % (k, have[k]) for k in ('product_id', 'id', 'page') if k in have)
 
 
+def expected_pages(freq, m):
+    """How many different pages are expected among m page views drawn from these (gp_expected_pages). freq: {times opened: pages}."""
+    n = sum(times * pages for times, pages in freq.items())
+    if m >= n:
+        return float(sum(freq.values()))
+    out = 0.0
+    for times, pages in freq.items():
+        none = 1.0
+        for i in range(times):
+            none *= max(0, n - m - i) / float(n - i)
+            if none <= 1e-12:
+                break
+        out += pages * (1 - none)
+    return out
+
+
+def repeats_chance(r, mean, own):
+    """The chance of at most r repeats where mean are expected; own: the share of the baseline used (gp_repeats_chance)."""
+    if mean <= 0:
+        return 1.0
+    own = max(0.001, own)
+    k = mean / own
+    log = -k * math.log(1 + own)
+    total = math.exp(log)
+    for i in range(1, r + 1):
+        log += math.log((k + i - 1) / i * own / (1 + own))
+        total += math.exp(log)
+    return min(1.0, total)
+
+
+def group_sign(g, base):
+    """Why a group is suspicious: 'walk', 'check' or '' (gp_group_sus, 2026.12.38). g: {'good', 'ips', 'visits' (basket and checkout
+    aside), 'shop', 'passed', 'failed', 'freq'}; base: baseline(), None when too few other visitors are known: then nothing is."""
+    if g['good'] or g['ips'] < SUS_ADDRESSES or g['shop'] < SUS_ADDRESSES or g['shop'] < SUS_SHARE * g['visits']:
+        return ''
+    n = sum(times * pages for times, pages in g['freq'].items())
+    if base is None or n < 1:
+        return ''
+    m = min(n, base['views'] // 2)
+    own = m / float(base['views'])
+    got, usual = expected_pages(g['freq'], m), expected_pages(base['freq'], m)
+    r, mean = m - got, m - usual
+    known = g['passed'] + g['failed']
+    odd = g['shop'] / float(g['ips']) <= base['each'] / 2 or (2 * known >= g['ips'] and 2 * g['passed'] < known)
+    if r <= SUS_REPEATS * mean and repeats_chance(int(math.ceil(r - 1e-6)), mean, own) <= (SUS_CHANCE_ODD if odd else SUS_CHANCE):
+        return 'walk'
+    return 'check' if got > SUS_FEW * usual and 2 * known >= g['ips'] and g['passed'] <= SUS_PASSED * known else ''
+
+
+def _counts(values):
+    out = {}
+    for v in values:
+        out[v] = out.get(v, 0) + 1
+    return out
+
+
+def baseline(people, skip):
+    """How the shop's other visitors read: {'visitors', 'views', 'each', 'freq'}, or None when there are too few (gp_groups_baseline).
+    people: (client, its group keys, its pages) of those who passed the check; skip: the groups that are judged. Nobody of those counts,
+    and of any other group at most SUS_ADDRESSES visitors do, so no group moves the line it is measured by."""
+    visitors, seen, of = 0, {}, {}
+    for client, keys, pages in sorted(people, key=lambda x: (zlib.crc32(x[0].encode('utf-8', 'replace')), x[0])):
+        if any(key in skip for key in keys):
+            continue
+        of[keys[0]] = of.get(keys[0], 0) + 1
+        if of[keys[0]] > SUS_ADDRESSES:
+            continue
+        visitors += 1
+        for page in pages:
+            seen[page] = seen.get(page, 0) + 1
+    views = sum(seen.values())
+    if visitors < BASE_VISITORS or views < BASE_VIEWS:
+        return None
+    return {'visitors': visitors, 'views': views, 'each': views / float(visitors), 'freq': _counts(seen.values())}
+
+
+class _Client(object):
+    """One address and User-Agent over the window: a page it opened is one page view, however often the check or a reload repeats it."""
+    __slots__ = ('uah', 'asn', 'cc', 'passed', 'asked', 'good', 'pages', 'plain')
+
+    def __init__(self, uah):
+        self.uah, self.asn, self.cc = uah, 0, ''
+        self.passed = self.asked = self.good = False
+        self.pages, self.plain = [], []           # crc32 of the product and category pages; plain: not opened from an advertisement
+
+    def add(self, name, page, salt):
+        """A heavy reader counts with BASE_PER_VISITOR pages, chosen by address and page and not by the order they were opened in."""
+        pages = getattr(self, name)
+        if page not in pages:
+            pages.append(page)
+            if len(pages) > 2 * BASE_PER_VISITOR:
+                setattr(self, name, self.some(pages, salt))
+
+    @staticmethod
+    def some(pages, salt):
+        if len(pages) <= BASE_PER_VISITOR:
+            return pages
+        return sorted(pages, key=lambda x: (zlib.crc32(('%s:%d' % (salt, x)).encode('utf-8', 'replace')), x))[:BASE_PER_VISITOR]
+
+    def keys(self):
+        return ([(self.uah, 'n', self.asn)] if self.asn else []) + ([(self.uah, 'c', self.cc)] if self.cc else [])
+
+
 class _Group(object):
-    __slots__ = ('ips', 'visits', 'shop', 'pages', 'good', 'nets')
+    __slots__ = ('ips', 'visits', 'shop', 'good', 'nets', 'passed', 'failed', 'seen')
 
     def __init__(self):
-        self.ips, self.pages, self.nets = set(), set(), {}
-        self.visits = self.shop = self.good = 0
-
-    def suspicious(self):
-        return (self.good == 0 and len(self.ips) >= SUS_ADDRESSES and self.shop >= SUS_ADDRESSES and self.shop >= SUS_SHARE * self.visits
-                and len(self.pages) >= SUS_NEW * min(self.shop, SET_CAP))
+        self.nets, self.seen = {}, {}
+        self.ips = self.visits = self.shop = self.good = self.passed = self.failed = 0
 
 
 def small_network(ip):
@@ -181,7 +293,7 @@ class Facts(object):
         self.solved, self.shown = set(), {}
         self.marks = confirm_mod.Marks()                                   # set_marks(): the shop's verified payments
         self.flooders, self._adds = set(), {}
-        self.groups = {}
+        self.groups, self._clients = {}, {}
         self.low_solve, self.sus_net, self.sus_cc = set(), set(), set()
         self.main_cc, self.main_set = main_country, bool(main_country)     # set in the panel, else chosen by finish()
         self._cc_days = {}                                                 # day -> country -> small networks of served page views
@@ -227,6 +339,10 @@ class Facts(object):
         if row.get('cap') == 'ok' or row.get('tl') == 'c':
             self.solved.add(client)
         basket = uses_basket(row)
+        if row.get('tok') == 'v' or row.get('act') == 'token_issued':       # who passed the check; the answer itself is no page view
+            c = self._client(client, row)
+            if c is not None:
+                c.passed = True
         if cart_add(row) and (client in self._adds or len(self._adds) < SET_CAP):
             times = self._adds.setdefault(client, [])
             if len(times) < SET_CAP:
@@ -249,23 +365,64 @@ class Facts(object):
                 if len(seen) < SET_CAP:
                     seen.add(net)
         section, page = _page(str(row.get('p') or ''), str(row.get('q') or ''), self.sections)
-        keys = ([(uah, 'n', asn)] if asn else []) + ([(uah, 'c', cc)] if cc else [])
-        for key in keys:
+        c = self._client(client, row)
+        if c is not None:
+            c.asn, c.cc = asn or c.asn, cc or c.cc
+            if row.get('act') in ('challenge', 'mint_limited'):
+                c.asked = True
+            if str(row.get('botv') or '') == 'ok' or row.get('act') == 'allow_bot':
+                c.good = True
+            if section:
+                no = zlib.crc32(page.encode('utf-8', 'replace'))
+                c.add('pages', no, client)
+                if not _AD.search(str(row.get('q') or '')):
+                    c.add('plain', no, client)
+        for key in ([(uah, 'n', asn)] if asn else []) + ([(uah, 'c', cc)] if cc else []):
             g = self.groups.get(key)
             if g is None:
                 g = self.groups[key] = _Group()
-            if len(g.ips) < SET_CAP:
-                g.ips.add(ip)
             if section or not basket:       # basket and checkout pages are left out of the share of catalogue pages
                 g.visits += 1
-            if section:
-                g.shop += 1
-                if len(g.pages) < SET_CAP:
-                    g.pages.add(hash(page))
-            if str(row.get('botv') or '') == 'ok' or row.get('act') == 'allow_bot':
-                g.good += 1
             if key[1] == 'c' and asn:
                 g.nets[asn] = g.nets.get(asn, 0) + 1
+            if section:
+                g.shop += 1
+
+    def _client(self, client, row):
+        c = self._clients.get(client)
+        if c is None and len(self._clients) < MAX_CLIENTS:
+            c = self._clients[client] = _Client(str(row.get('uah') or ''))
+        return c
+
+    def _suspicious_groups(self):
+        """(network groups, country groups) that gp_group_sus calls suspicious: every group is counted from its visitors."""
+        people = []
+        for client, c in self._clients.items():
+            keys = c.keys()
+            for key in keys:
+                g = self.groups.get(key)
+                if g is None:
+                    continue
+                g.ips += 1
+                g.good += c.good
+                g.passed += c.passed
+                g.failed += c.asked and not c.passed
+                for page in c.some(c.pages, client):
+                    g.seen[page] = g.seen.get(page, 0) + 1
+            if keys and c.passed and c.plain and not c.good and client not in self.flooders:
+                people.append((client, keys, c.some(c.plain, client)))
+        judged = {}
+        for key, g in self.groups.items():
+            kind, where = key[1:]
+            if kind == 'c' and (where == self.main_cc or len(g.nets) < 2 or max(g.nets.values()) >= SUS_SHARE * sum(g.nets.values())):
+                continue
+            if not g.good and g.ips >= SUS_ADDRESSES and g.shop >= SUS_ADDRESSES and g.shop >= SUS_SHARE * g.visits:
+                judged[key] = g
+        base = baseline(people, judged) if judged else None
+        sus = [key for key, g in judged.items() if group_sign({
+            'good': g.good, 'ips': g.ips, 'visits': g.visits, 'shop': g.shop, 'passed': g.passed, 'failed': g.failed,
+            'freq': _counts(g.seen.values())}, base)]
+        return set((uah, w) for uah, kind, w in sus if kind == 'n'), set((uah, w) for uah, kind, w in sus if kind == 'c')
 
     def finish(self):
         self.marks.finish()
@@ -276,14 +433,8 @@ class Facts(object):
         if not self.main_set:
             self.main_cc = automatic_main_country(self._cc_days)
         self._cc_days = {}
-        for (uah, kind, where), g in self.groups.items():
-            if not g.suspicious():
-                continue
-            if kind == 'n':
-                self.sus_net.add((uah, where))
-            elif where != self.main_cc and len(g.nets) >= 2 and max(g.nets.values()) < SUS_SHARE * sum(g.nets.values()):
-                self.sus_cc.add((uah, where))
-        self.groups = {}
+        self.sus_net, self.sus_cc = self._suspicious_groups()
+        self.groups, self._clients = {}, {}
         return self
 
     # ---------------------------------------------------------------------------------------------------- per identity

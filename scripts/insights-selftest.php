@@ -41,7 +41,7 @@ $LANG = require $ROOT . '/panel/lang.php';
 function gp_t($k) { global $LANG; return isset($LANG[$k]) ? $LANG[$k] : $k; }
 
 $PASS = 0; $FAIL = 0;
-function t_ok($name, $cond) { global $PASS, $FAIL; if ($cond) { $PASS++; echo "PASS  $name\n"; } else { $FAIL++; echo "FAIL  $name\n"; } }
+function t_ok($name, $cond, $detail = '') { global $PASS, $FAIL; if ($cond) { $PASS++; echo "PASS  $name\n"; } else { $FAIL++; echo "FAIL  $name" . ($detail !== '' ? ' (' . $detail . ')' : '') . "\n"; } }
 function cleanup($d) { foreach ((array)glob($d . '/{,.}*', GLOB_BRACE) as $f) { if (is_file($f) || is_link($f)) { @unlink($f); } elseif (is_dir($f) && basename($f) !== '.' && basename($f) !== '..') { cleanup($f); @rmdir($f); } } }
 register_shutdown_function(function () use ($dir) {
 	$pid = (int)@file_get_contents($dir . '/redis.pid');
@@ -76,6 +76,24 @@ function write_days($logs, array $rows) {
 	foreach ($by as $day => $lines) { file_put_contents($logs . '/guard-' . $day . '.jsonl', implode("\n", $lines) . "\n"); }
 }
 
+// The shop's ordinary visitors, whom every group is compared with (2026.12.38): 150 people who passed the check, three product pages each, the
+// popular ones far more often than the others (Zipf, 0.9 on 2,000 products). Five share a User-Agent, so none of them is a listed group.
+function shoppers() {
+	static $sum = null;
+	if ($sum === null) { $sum = array(0.0); for ($i = 1; $i <= 2000; $i++) { $sum[$i] = $sum[$i - 1] + pow($i, -0.9); } }
+	$rows = array();
+	for ($i = 0; $i < 150; $i++) {
+		for ($j = 0, $n = 0, $had = array(); $n < 3; $j++) {
+			$x = hexdec(substr(md5('shopper' . $i . '.' . $j), 0, 8)) / 0xffffffff * $sum[2000];
+			for ($p = 1; $sum[$p] < $x; $p++) { }
+			if (isset($had[$p])) { continue; }
+			$had[$p] = true; $n++;
+			$rows[] = row(40000 - $i * 60 - $j, array('ip' => '5.77.' . $i . '.9', 'ua' => 'Shopper/' . intdiv($i, 5), 'cc' => 'IR', 'asn' => 197207, 'tok' => 'v', 'dev' => 'shopper' . $i, 'p' => '/product/liked-' . $p));
+		}
+	}
+	return $rows;
+}
+
 // Product and category addresses of the shape a shop with non-Latin names has: an ASCII first part, a percent-encoded slug after it.
 $PRODUCT = '/product/sample-game-ps5-%DA%A9%D8%A7%D8%B1%DA%A9%D8%B1%D8%AF%D9%87';
 $CATEGORY = '/category/%D9%85%D8%A7%D9%86%DB%8C%D8%AA%D9%88%D8%B1-%D8%A7%D8%AE%D8%AA%D8%B5%D8%A7%D8%B5%DB%8C';
@@ -108,7 +126,7 @@ $rows[] = row(5000, array('ip' => '203.0.113.40', 'p' => '/cart', 'sc' => 80));
 for ($i = 0; $i < 5; $i++) { $rows[] = row(3800 - $i, array('ip' => '203.0.113.40', 'p' => '/', 'sc' => 80, 'act' => '403', 'rs' => array('RULE:r-high'))); }
 // Visitors who passed the browser check and whose browser a new rule would name.
 for ($i = 0; $i < 3; $i++) { $rows[] = row(3000 - $i, array('ip' => '203.0.113.50', 'ua' => 'Cookie-Holder/2.0', 'tok' => 'v', 'dev' => 'dev-holder')); }
-write_days($dir . '/logs', $rows);
+write_days($dir . '/logs', array_merge($rows, shoppers()));
 
 $st = gp_lx_run(array('budget' => 0));
 $lx = gp_lx_state(true);
@@ -291,7 +309,7 @@ function search_scenario($name, $mode, array $extra = array()) {
 	};
 	$rows = array();
 	for ($i = 0; $i < 60; $i++) { $rows[] = $visit($i, 7000 - $i); }
-	write_days($dir . '/logs-' . $name, $rows);
+	write_days($dir . '/logs-' . $name, array_merge($rows, shoppers()));
 	gp_lx_run(array('budget' => 0));
 	$lx = gp_lx_state(true);
 	$g = gp_groups_compute($lx);
@@ -450,7 +468,7 @@ function home_week() {
 	for ($d = 1; $d <= 6; $d++) {
 		for ($i = 0; $i < 3; $i++) { $rows[] = row($d * 86400 + 600 + $i, array('ip' => '5.200.' . ($d * 4 + $i) . '.1', 'cc' => 'IR', 'asn' => 197207, 'p' => '/', 'ua' => 'HomeBrowser/' . $i)); }
 	}
-	return $rows;
+	return array_merge($rows, shoppers());
 }
 // One visit to a product as the log holds it: the check page, the accepted answer (written before the GeoIP lookup: no cc, no asn), the
 // page, then the two calls the page makes. $aj: false = a log without the AJAX flag.
@@ -516,15 +534,15 @@ t_ok('the request panel counts page visits too, and says nothing about an unknow
 // Visitors of one network at home, each on another product: a walk. Basket requests do not change that: any bot sends them.
 $rows = array();
 for ($i = 0; $i < 80; $i++) { $rows = array_merge($rows, visit(6000 - $i, '5.4.' . $i . '.3', $CHROME, 'IR', 197207, 4000 + $i)); }
-$g = gp_groups_compute(scenario('walk', $rows));
+$g = gp_groups_compute(scenario('walk', array_merge($rows, shoppers())));
 for ($i = 0; $i < 2; $i++) { $rows[] = row(5000 - $i, array('ip' => '5.4.' . $i . '.3', 'ua' => $CHROME, 'cc' => 'IR', 'asn' => 197207, 'p' => '/index.php', 'q' => 'route=checkout/cart', 'tok' => 'v')); }
-$buy = gp_groups_compute(scenario('buyers', $rows));
+$buy = gp_groups_compute(scenario('buyers', array_merge($rows, shoppers())));
 t_ok('a walk on a main-country network stays suspicious when 2 of its addresses use the basket, and the alert says how many did', $g['main'] === 'IR' && $g['groups'][0]['sus']
 	&& $buy['groups'][0]['shoppers'] === 2 && $buy['groups'][0]['sus'] && said(gp_case_group_notes($buy['groups'][0]), '2 of 80 IPs (3%)')
 	&& said(gp_case_group_notes($buy['groups'][0]), 'A bot can send these requests'));
 for ($i = 2; $i < 80; $i++) { $rows[] = row(5000 - $i, array('ip' => '5.4.' . $i . '.3', 'ua' => $CHROME, 'cc' => 'IR', 'asn' => 197207, 'p' => '/index.php', 'q' => 'route=checkout/cart')); }
 for ($i = 0; $i < 80; $i++) { $rows[] = row(4800 - $i, array('ip' => '5.4.' . $i . '.3', 'ua' => $CHROME, 'cc' => 'IR', 'asn' => 197207, 'p' => '/index.php', 'q' => 'route=checkout/checkout')); }
-$all = gp_groups_compute(scenario('allfake', $rows));
+$all = gp_groups_compute(scenario('allfake', array_merge($rows, shoppers())));
 t_ok('... also when every address opens the basket and the checkout', $all['groups'][0]['shoppers'] === 80 && $all['groups'][0]['basket_views'] === 160 && $all['groups'][0]['sus']);
 
 // ---- basket use abroad, and rules that already cover a group
@@ -818,7 +836,7 @@ t_ok('a network group is matched in every country it was seen in', gp_case_rule_
 // Without the AJAX flag (rows indexed before it was kept) the OpenCart route still says what is a call.
 $rows = array();
 for ($i = 0; $i < 60; $i++) { $rows = array_merge($rows, visit(5000 - $i, '72.3.' . $i . '.3', $LINUX, 'US', $ISPS[0], 2000 + $i, false)); }
-$g = gp_groups_compute(scenario('noaj', $rows));
+$g = gp_groups_compute(scenario('noaj', array_merge($rows, shoppers())));
 t_ok('without the AJAX flag: still one visit per product (a method route is a call)', count($g['groups']) === 1 && $g['groups'][0]['n'] === 60 && $g['groups'][0]['sus']);
 t_ok('a call is AJAX, a POST or a method route; a page is not', gp_is_call('GET', 'route=product%2Fproduct%2Freview&product_id=5', null) && gp_is_call('GET', 'route=product/product.review', 0)
 	&& gp_is_call('POST', '', 0) && gp_is_call('GET', '', 1) && !gp_is_call('GET', 'route=product/product&product_id=5', 0) && !gp_is_call('', 'page=2', null));
@@ -838,7 +856,7 @@ for ($i = 0; $i < 60; $i++) {
 	}
 	$rows[] = row(3000 - $i, array('ip' => '198.19.' . $i . '.3', 'ua' => 'Answers/1.0', 'm' => 'POST', 'act' => 'token_issued', 'p' => '/product/item-' . $i));
 }
-$lx = scenario('lookup', $rows);
+$lx = scenario('lookup', array_merge($rows, shoppers()));
 $g = gp_groups_compute($lx);
 $by = array();
 foreach ($g['groups'] as $x) { $by[$x['ua']] = $x; }
@@ -848,7 +866,123 @@ t_ok('still unknown: listed, never suspicious, never called one network', isset(
 	&& gp_group_where($by['Nowhere/1.0']) === gp_t('grp_net_unknown'));
 $texts = array_column(array_filter(gp_cases(array('groups' => $g['groups'], 'role' => 'admin')), function ($c) { return $c['kind'] === 'group'; }), 'text');
 t_ok('... and no scraper case for it', count($texts) === 1 && !preg_grep('/Nowhere|Unknown network/', $texts));
-t_ok('the accepted answers of the browser check are in no group and no page count', !isset($by['Answers/1.0']) && $g['seen']['n'] === 120 && $g['seen']['product'] === 120);
+t_ok('the accepted answers of the browser check are in no group and no page count', !isset($by['Answers/1.0']) && $g['seen']['n'] === 120 + 450 && $g['seen']['product'] === 120 + 450);
+
+// ------------------------------------------------------------------ 2026.12.38: a group is compared with the shop's other visitors
+// The people of a shop: products by popularity (Zipf), three pages each on average, none opened twice by one person.
+function zipf($products, $s) { $t = 0.0; $c = array(); for ($i = 1; $i <= $products; $i++) { $t += pow($i, -$s); $c[] = $t; } return $c; }
+function rnd() { return mt_rand() / mt_getrandmax(); }
+function pick(array $c) { $l = 0; $h = count($c) - 1; $x = rnd() * $c[$h]; while ($l < $h) { $m = ($l + $h) >> 1; if ($c[$m] < $x) { $l = $m + 1; } else { $h = $m; } } return $l; }
+function pages_of(array $c, $n) { $p = array(); while (count($p) < $n) { $p[pick($c)] = true; } return array_keys($p); }
+function base_of(array $c, $visitors) {
+	$p = array();
+	for ($i = 0; $i < $visitors; $i++) { $n = 1; while ($n < 30 && rnd() > 1 / 3) { $n++; } $p[$i . ':1'] = array(array('u' . $i . ':1'), pack('V*', ...pages_of($c, $n))); }
+	return gp_groups_baseline($p, array());
+}
+// A group from its visitors' pages, as gp_groups_compute counts it.
+function group_of(array $visitors, $passed, $failed) {
+	$f = array(); $n = 0;
+	foreach ($visitors as $l) { $n += count($l); foreach ($l as $x) { $f[$x] = ($f[$x] ?? 0) + 1; } }
+	return array('good' => 0, 'ips' => count($visitors), 'n' => $n, 'shop' => $n, 'basket_views' => 0, 'pages' => count($f), 'passed' => $passed, 'failed' => $failed, 'freq' => array_count_values($f));
+}
+// $m page views of shoppers from at least 50 addresses.
+function shopper_group(array $c, $m) {
+	$ips = max(50, (int)round($m / 3)); $left = $m; $v = array();
+	for ($i = 0; $i < $ips; $i++) {
+		$n = 1; while (rnd() > $ips / max($ips, $m) && $n < 30) { $n++; }
+		$n = $i === $ips - 1 ? min($left, 60) : max(1, min($n, $left - ($ips - $i - 1)));
+		$v[] = pages_of($c, $n); $left -= $n;
+	}
+	return group_of($v, (int)round(0.95 * $ips), $ips - (int)round(0.95 * $ips));
+}
+mt_srand(38);
+// The groups of production, 7 days: addresses, page views, different pages, passed the check, the expected answer.
+$real = array('Chrome 151 Android, MCI' => array(67, 222, 179, 65, ''), 'Chrome 138 Android, MCI' => array(55, 183, 154, 54, ''), 'Chrome 138 Android, Irancell' => array(53, 135, 114, 50, ''),
+	'Chrome 159 Android, Netherlands' => array(67, 137, 116, 56, ''), 'Chrome 145 Windows, US' => array(52, 52, 46, 3, 'check'));
+$shop = zipf(6000, 0.8);
+foreach ($real as $name => $x) {
+	$got = array();
+	foreach (array(80, 300, 1500) as $visitors) {
+		// $x[1] page views on $x[2] pages: what is over was opened a second time.
+		$g = array('good' => 0, 'ips' => $x[0], 'n' => $x[1], 'shop' => $x[1], 'pages' => $x[2], 'passed' => $x[3], 'failed' => $x[0] - $x[3], 'freq' => array(1 => 2 * $x[2] - $x[1], 2 => $x[1] - $x[2]));
+		$got[] = gp_group_sus($g, base_of($shop, $visitors));
+	}
+	t_ok("production, $name ($x[0] addresses, $x[1] page views, $x[2] pages, $x[3] passed): " . ($x[4] === '' ? 'not suspicious' : 'suspicious, because hardly anybody passed'), $got === array($x[4], $x[4], $x[4]));
+}
+t_ok('the arithmetic: the same numbers as analyzer/ownerlabels.py gives', abs(gp_expected_pages(array(1 => 3, 2 => 2, 5 => 1), 4) - 3.08080808) < 1e-6 && abs(gp_repeats_chance(3, 10.0, 0.25) - 0.0177638) < 1e-6);
+// Ordinary shoppers: small and large catalogues, flat and steep popularity, 50 to 5,000 page views. At most 1 % may be called suspicious.
+$flagged = 0; $all = 0; $worst = 0.0; $old = 0;
+foreach (array(array(300, 0.6), array(300, 1.0), array(1000, 0.8), array(6000, 0.8), array(50000, 0.6), array(50000, 1.0)) as $x) {
+	$c = zipf($x[0], $x[1]);
+	foreach (array(50 => 400, 135 => 400, 220 => 300, 500 => 150, 1500 => 60, 5000 => 20) as $m => $times) {
+		$bad = 0;
+		for ($i = 0; $i < $times; $i++) {
+			if ($i % 10 === 0) { $base = base_of($c, array(80, 300, 1000)[intdiv($i, 10) % 3]); }
+			$g = shopper_group($c, $m);
+			if (gp_group_sus($g, $base) !== '') { $bad++; }
+			if ($x === array(6000, 0.8) && $m === 220 && $g['pages'] >= 0.8 * $g['shop']) { $old++; }
+		}
+		$flagged += $bad; $all += $times;
+		if ($times >= 300) { $worst = max($worst, $bad / $times); }
+	}
+}
+echo sprintf("      ordinary shoppers: %d of %d groups called suspicious, at most %.2f %% for one shop and size; the rule until 2026.12.37 (80 %% different pages): %d %% at 220 page views\n", $flagged, $all, 100 * $worst, round($old / 3));
+t_ok('ordinary shoppers on 300 to 50,000 products with 50 to 5,000 page views: at most 1 % of the groups are suspicious, for every shop and size', $flagged <= 0.01 * $all && $worst <= 0.01);
+t_ok('... the old rule called most of them suspicious at 220 page views', $old >= 0.8 * 300);
+// Walks: never a page twice, everybody passes the check. From which size on they are caught depends on how often the shop's own visitors meet on a page.
+$from = array();
+foreach (array(array(1000, 0.8), array(6000, 0.8), array(50000, 0.8)) as $x) {
+	$c = zipf($x[0], $x[1]); $bases = array(); for ($i = 0; $i < 10; $i++) { $bases[] = base_of($c, 1000); }
+	foreach (array('one' => 1, 'three' => 3) as $name => $each) {
+		foreach (array(50, 60, 70, 80, 90, 100, 120, 140, 160, 180, 200, 250, 300, 400) as $m) {
+			$v = array(); for ($i = 0; $i < $m; $i++) { $v[$i % max(50, intdiv($m, $each))][] = 1000000 + $i; }
+			if (count(array_filter($bases, function ($b) use ($v) { return gp_group_sus(group_of($v, count($v), 0), $b) === 'walk'; })) >= 9) { break; }
+		}
+		$from[$x[0]][$name] = $m;
+	}
+}
+echo '      a walk where everybody passes the check is caught from (page views; one / three pages per address): ' . json_encode($from) . "\n";
+t_ok('a walk where everybody passes the check is caught as soon as the sample can show it, sooner with one page per address', $from[1000]['one'] <= 70 && $from[6000]['one'] <= 100 && $from[6000]['three'] <= 160
+	&& $from[50000]['three'] <= 300 && $from[6000]['one'] <= $from[6000]['three']);
+// A walk that picks products evenly, not one after another, and a very large group in a small shop.
+$c = zipf(6000, 0.8); $base = base_of($c, 300);
+$v = array(); for ($i = 0; $i < 600; $i++) { $v[$i % 120][] = mt_rand(0, 5999); }
+t_ok('products picked evenly from the whole catalogue, 600 page views, all passed: a walk', gp_group_sus(group_of($v, 120, 0), $base) === 'walk');
+$v = array(); for ($i = 0; $i < 9000; $i++) { $v[$i % 900][] = $i % 6000; }
+t_ok('a group with ten times the page views of all the others is compared at a size both have', gp_group_sus(group_of($v, 900, 0), $base) === 'walk' && gp_group_compare(group_of($v, 900, 0), $base)['m'] === intdiv($base['views'], 2));
+$few = function ($passed, $failed) use ($c) { $v = array(); for ($i = 0; $i < 60; $i++) { $v[] = pages_of($c, 2); } return group_of($v, $passed, $failed); };
+t_ok('hardly anybody passes: suspicious with the pages of shoppers too; never asked is not failed', gp_group_sus($few(5, 55), $base) === 'check' && gp_group_sus($few(0, 0), $base) === '' && gp_group_sus($few(30, 30), $base) === '');
+$ad = array(); for ($i = 0; $i < 70; $i++) { $ad[] = array($i % 3); }
+t_ok('a campaign to 3 pages is no walk, even when nobody passes the check', gp_group_sus(group_of($ad, 0, 70), $base) === '' && gp_group_sus(group_of($ad, 70, 0), $base) === '');
+t_ok('not enough other visitors: nothing is suspicious, not even a perfect walk nobody passes', base_of($c, GP_BASE_VISITORS - 1) === null && gp_group_sus(group_of($v, 0, 900), null) === '');
+// The baseline: visitors of the groups that are judged are not in it, and one busy network brings at most 50.
+$p = array(); $skip = array('9:1' => true);
+for ($i = 0; $i < 100; $i++) { $p['s' . $i] = array(array('s' . $i . ':1'), pack('V*', ...pages_of($c, 3))); }
+$clean = gp_groups_baseline($p, $skip);
+for ($i = 0; $i < 5000; $i++) { $p['w' . $i] = array(array('9:1', '9:US'), pack('V*', 100000 + $i)); }
+for ($i = 0; $i < 400; $i++) { $p['x' . $i] = array(array('8:1'), pack('V*', 1)); }
+$with = gp_groups_baseline($p, $skip);
+t_ok('5,000 visitors of another suspicious group do not move the baseline, and one network adds at most ' . GP_GROUPS_SUS_ADDRESSES, $clean['visitors'] === 100 && $with['visitors'] === 150 && $with['views'] === $clean['views'] + 50);
+
+// From the log to the alert: the same three kinds of group next to the same shoppers.
+$rows = home_week();
+$c = zipf(2000, 0.9);
+for ($i = 0; $i < 70; $i++) { foreach (pages_of($c, 3) as $j => $x) { $rows = array_merge($rows, visit(9000 - $i * 10 - $j, '5.88.' . $i . '.3', $ANDROID, 'IR', 197207, $x + 1)); } }
+for ($i = 0; $i < 52; $i++) {                                       // a browser of which 3 of 52 pass
+	$rows = array_merge($rows, $i < 3 ? visit(7000 - $i, '72.7.' . $i . '.3', $win(145), 'US', $ISPS[$i % 8], 1 + $i)
+		: array(row(7000 - $i, array('ip' => '72.7.' . $i . '.3', 'ua' => $win(145), 'cc' => 'US', 'asn' => $ISPS[$i % 8], 'p' => '/product/item-' . (1 + $i % 46), 'act' => 'challenge', 'tok' => 'm'))));
+}
+foreach ($rows as &$r) { if (strncmp($r['p'], '/product/item-', 14) === 0) { $r['p'] = '/product/liked-' . substr($r['p'], 14); } } unset($r);
+$g = gp_groups_compute(scenario('compare', $rows));
+$people = $only2 = null;
+foreach ($g['groups'] as $x) { if ($x['ua'] === $ANDROID) { $people = $x; } elseif ($x['ua'] === $win(145)) { $only2 = $x; } }
+t_ok('from the log: 70 shoppers of one mobile network (210 page views) are no alert and not marked on the Groups page', $people !== null && $people['ips'] === 70 && $people['shop'] === 210 && $people['passed'] === 70 && !$people['sus']
+	&& !array_filter($group_cases($g), function ($c) use ($ANDROID) { return $c['data']['ua'] === $ANDROID; }) && $g['base']['visitors'] === 150, json_encode(array($people, $g['base'])));
+$x = $group_cases($g);
+t_ok('... 52 US addresses of which 3 pass the check are one, and it says why', count($x) === 1 && $x[0]['data']['ua'] === $win(145) && $only2['sign'] === 'check' && $only2['passed'] === 3 && $only2['failed'] === 49
+	&& gp_group_sign_words($only2) === 'Only 3 of its 52 visitors who were given the JS challenge passed it.', json_encode($only2));
+$g = gp_groups_compute(scenario('nobase', array_values(array_filter($rows, function ($r) { return strncmp($r['ua'], 'Shopper/', 8) !== 0; }))));
+t_ok('... and without other visitors to compare with, neither', $g['base'] === null && !$group_cases($g));
 
 // ------------------------------------------------------------------ who is a likely customer
 $stop = function ($ip, $ago) use ($PRODUCT) { $r = array(); for ($i = 0; $i < 3; $i++) { $r[] = row($ago - $i, array('ip' => $ip, 'p' => $PRODUCT, 'act' => '403', 'rs' => array('RULE:r-b'))); } return $r; };

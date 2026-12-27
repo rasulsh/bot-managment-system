@@ -2,6 +2,17 @@
 
 What changed in each release and what to do about it. Newest first.
 
+## Torob over HTTP/1.1, and an Autopilot that leaves shoppers alone (2026.12.38)
+
+* **The guard does not change**: every decision, status and log line is that of 2026.12.37.
+* **Torob ("HTTP error (426)"):** press *Update now* on the feed after the update. Nothing else to do.
+* **Fewer suspicious groups:** groups are now compared with your other visitors. The groups and the preview are counted again by the next runs of the index job, within minutes. A group alert that was about
+  ordinary shoppers goes away; an alert may also go away on a quiet shop, with fewer than 50 other visitors who passed the check in 24 hours.
+* **Autopilot keeps the mode it has.** While it is in *Preview*, look at the new preview (or its *Download CSV*) before you choose *On*. When it is *On*, actions that are in force stay until they end; press *Undo* for one you do not want.
+* **The heavy reader limits go up**: see the numbers at the top of the Autopilot page.
+* **Upgrade:** Update page, upload the ZIP, *Upload and check*, *Apply update*. No shell step, no new cron job.
+* **Rollback to 2026.12.37:** nothing to undo; the older panel counts its own numbers again, and Torob fails again.
+
 ## IP feeds: Torob, monthly, paste for an allowlist (2026.12.37)
 
 * **The guard does not change**: every decision, status and log line is that of 2026.12.36. Your feeds, their entries and their schedules stay as they are.

@@ -522,6 +522,8 @@ for i in "${!PHP_VERS[@]}"; do
 	run_suite "logs pager self-test (PHP $v)" yes php_selftest "$b" scripts/logpage-selftest.php
 	run_suite -l alone "logs index self-test (PHP $v)" yes php_selftest "$b" scripts/logindex-selftest.php
 	run_suite "export self-test (PHP $v)" yes php_selftest "$b" scripts/export-selftest.php
+	# 2026.12.38: the real download of an IP feed, against a TLS server on this machine (the panel self-test replaces it).
+	run_suite "feed download self-test (PHP $v)" yes php_selftest "$b" scripts/feed-transport-selftest.php
 	# 2026.12.22: cases, product-page detection, rule states and Undo; needs redis-server, like the redis self-test.
 	if have redis-server; then
 		run_suite "insights self-test (PHP $v)" yes php_selftest "$b" scripts/insights-selftest.php

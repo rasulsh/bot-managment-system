@@ -6015,15 +6015,46 @@ try:
     ok('owner rules: a solved JS check labels a person, but not one a rule matched or a suspicious group holds',
        ol_human(None) == 0 and ol_human({'matches': ['rule:blk'], 'owner_bot': False, 'no_human': True}) is None)
 
-    ol_sus = ol_mod.Facts(rule_actions={}, lists_dir=ol_dir, asn_path='/nonexistent', country_path='/nonexistent')
+    # The shop's other visitors, whom a group is compared with (2026.12.38): 200 on their own networks, who passed the check and read three
+    # of 60 products each.
+    def ol_others(facts, n=200):
+        for i in range(n):
+            ip, ua = '10.%d.%d.1' % (20 + i // 200, i % 200), 'person%06d' % i
+            facts.add_row(ol_row(ip, act='challenge', tok='', asn=7000 + i, cc='IR', p='/product/%d' % (i * 7 % 60), uah=ua))
+            facts.add_row(ol_row(ip, act='token_issued', m='POST', aj=1, p='/gv.php', uah=ua))
+            for k in (7, 11, 29):
+                facts.add_row(ol_row(ip, act='allow', tok='v', asn=7000 + i, cc='IR', p='/product/%d' % (i * k % 60), uah=ua))
+        return facts
+
+    ol_sus = ol_others(ol_mod.Facts(rule_actions={}, lists_dir=ol_dir, asn_path='/nonexistent', country_path='/nonexistent'))
+    ol_none = ol_others(ol_mod.Facts(rule_actions={}, lists_dir=ol_dir, asn_path='/nonexistent', country_path='/nonexistent'), 40)
+    ol_crowd = ol_others(ol_mod.Facts(rule_actions={}, lists_dir=ol_dir, asn_path='/nonexistent', country_path='/nonexistent'))
     for ol_i in range(80):
+        ol_none.add_row(ol_row('10.5.%d.1' % ol_i, asn=64999, cc='DE', p='/product/%d' % ol_i, uah='susuasusuasu'))
+        ol_crowd.add_row(ol_row('10.5.%d.1' % ol_i, tok='v', asn=64999, cc='DE', p='/product/%d' % (ol_i * 13 % 60), uah='susuasusuasu'))
         ol_sus.add_row(ol_row('10.5.%d.1' % ol_i, asn=64999, cc='DE', p='/product/%d' % ol_i, uah='susuasusuasu'))
     ol_sus.finish()
     ok('suspicious group: one User-Agent on one network walking many product pages from many addresses is never labelled human',
        ol_sus.about([ol_row('10.5.3.1', asn=64999, cc='DE', uah='susuasusuasu')])['no_human']
-       and not ol_sus.about([ol_row('10.6.0.1', asn=1, cc='DE', uah='susuasusuasu')])['no_human'])
+       and not ol_sus.about([ol_row('10.6.0.1', asn=1, cc='DE', uah='susuasusuasu')])['no_human']
+       and not ol_sus.about([ol_row('10.20.3.1', asn=7003, cc='IR', uah='person000003')])['no_human'])
+    ol_none.finish()
+    ol_crowd.finish()
+    ok('suspicious group (2026.12.38): not without enough other visitors to compare with, and not when it reads the pages they read',
+       not ol_none.sus_net and not ol_none.sus_cc and not ol_crowd.sus_net and not ol_crowd.sus_cc and ol_sus.sus_net == {('susuasusuasu', 64999)})
 
-    ol_fake = ol_mod.Facts(rule_actions={}, lists_dir=ol_dir, asn_path='/nonexistent', country_path='/nonexistent')
+    # The groups of production that scripts/insights-selftest.php judges too: addresses, page views, different pages, passed.
+    ol_base = {'visitors': 300, 'views': 900, 'each': 3.0, 'freq': {1: 428, 2: 110, 3: 40, 4: 15, 5: 8, 8: 4}}
+    def ol_prod(ips, views, pages, passed):
+        return ol_mod.group_sign({'good': 0, 'ips': ips, 'visits': views, 'shop': views, 'passed': passed, 'failed': ips - passed,
+                                  'freq': {1: 2 * pages - views, 2: views - pages}}, ol_base)
+    ok('suspicious group: the five groups of production, as the panel answers: four are people, the one that hardly ever passes is not',
+       [ol_prod(*x) for x in ((67, 222, 179, 65), (55, 183, 154, 54), (53, 135, 114, 50), (67, 137, 116, 56), (52, 52, 46, 3))] == ['', '', '', '', 'check']
+       and ol_prod(67, 222, 222, 65) == 'walk')
+    ok('suspicious group: the same numbers as the panel (gp_expected_pages, gp_repeats_chance)',
+       abs(ol_mod.expected_pages({1: 3, 2: 2, 5: 1}, 4) - 3.08080808) < 1e-6 and abs(ol_mod.repeats_chance(3, 10.0, 0.25) - 0.0177638) < 1e-6)
+
+    ol_fake = ol_others(ol_mod.Facts(rule_actions={}, lists_dir=ol_dir, asn_path='/nonexistent', country_path='/nonexistent'))
     for ol_i in range(80):          # every address also opens the basket page and adds to it
         ol_ip = '10.5.%d.1' % ol_i
         ol_fake.add_row(ol_row(ol_ip, asn=64999, cc='DE', p='/product/%d' % ol_i, uah='susuasusuasu'))

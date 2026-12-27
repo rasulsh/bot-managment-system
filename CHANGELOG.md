@@ -4,6 +4,35 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.38
+
+**The Torob feed works, and Autopilot's preview no longer takes ordinary shoppers for bots.** The guard does not change: every decision, status and
+log line is that of 2026.12.37.
+
+- **IP feeds speak HTTP/1.1** (`Connection: close`). `crawler.torob.com` refuses HTTP/1.0 with *426 Upgrade Required*, so the feed failed. Chunked
+  answers are decoded, with chunk extensions and trailers. An answer that is cut off, malformed or shorter than its `Content-Length` is a failure,
+  never a partial list. All protections stay: the checked address, TLS and host name, the size limit (now for the decoded list and for all that is
+  read), the deadline, the redirect rules, no compression. A 426 is explained in the panel, and so is a damaged answer. A refused certificate is now
+  reported as such, not as "could not connect".
+- **The check for an exposed data directory** was the only other request over HTTP/1.0; it uses HTTP/1.1 too.
+- **Suspicious groups are compared with the shop's other visitors** who passed the check, at the same number of page views, instead of with a fixed
+  80 % of different pages. That share depends on the size of the sample: 95 % of simulated groups of ordinary shoppers with 220 page views on 6,000
+  products were over it. A group is suspicious when it opens clearly more different pages than they do, or when hardly anybody of it passes the
+  check. Pages per address and the share that passed count too; passing alone, the basket and the checkout clear nobody. With too few other visitors
+  to compare with, no group is suspicious. This is one rule for Alerts, Groups, Autopilot and the classifier's labels, and the alert says how the
+  group differs. **No longer caught:** small walks by browsers that pass the check (under about 70 page views on 6,000 products, 140 on 50,000,
+  more on a quiet shop), and any group on a shop with fewer than 50 other visitors who passed the check or 200 page views by them
+  ([the rule](docs/redesign/IMPLEMENTATION.md#the-scraper-rule)).
+- **Autopilot, heavy readers:** the higher limit of the confirmed customers and the likely people counts until there are 300 confirmed customers (it
+  switched to 30 of them, whose 99th percentile is just the busiest one). The weekly limit is at least seven of the busiest days, so a customer who
+  comes back every day does not meet it: 17 products a day and 22 a week give 51 and 119, not 51 and 66. **No longer caught:** a slow scraper between
+  the two weekly limits ([the numbers](docs/17-AUTOPILOT.md#measured)).
+- **Autopilot: Download CSV** for the preview, the actions in force and the ended ones: every row and every column, for administrators only.
+- **Logs, Export CSV:** a logged text with a backslash before a quote could break out of its cell, and a formula after a space or a tab was not
+  neutralised. Both files are now written by the same function.
+- New self-test `scripts/feed-transport-selftest.php`: the real download against a TLS server on this machine (the panel self-test replaces it, so it
+  could not notice the 426).
+
 ## 2026.12.37
 
 **IP feeds: Torob, a monthly schedule, single addresses in JSON, and paste or upload for an allowlist.** The guard does not change: every

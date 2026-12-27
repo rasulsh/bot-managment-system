@@ -510,7 +510,7 @@ function gp_data_probe_fetch($host, $path, $https) {
 	if (!$fp) { return null; }
 	stream_set_timeout($fp, 1);
 	$deadline = microtime(true) + 1.5;
-	fwrite($fp, 'GET ' . $path . " HTTP/1.0\r\nHost: " . $host . "\r\nUser-Agent: bot-guard-panel-selfcheck\r\nConnection: close\r\n\r\n");
+	fwrite($fp, 'GET ' . $path . " HTTP/1.1\r\nHost: " . $host . "\r\nUser-Agent: bot-guard-panel-selfcheck\r\nConnection: close\r\n\r\n");
 	$resp = '';
 	while (!feof($fp) && strlen($resp) < 8192 && microtime(true) < $deadline) {
 		$chunk = fread($fp, 4096);

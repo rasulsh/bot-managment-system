@@ -16,6 +16,8 @@ $who = function (array $a, $from) {
 };
 $what = function (array $a) { $w = gp_ap_what($a); return '<span class="g-bd ' . $w[1] . '">' . gp_e($w[0]) . '</span>'; };
 $th = function (array $keys) { foreach ($keys as $k) { echo '<th scope="col">' . ($k === '' ? '<span class="sr-only">' . gp_e(gp_t('ap_undo')) . '</span>' : gp_e(gp_t($k))) . '</th>'; } };
+// The whole list as a file, for administrators.
+$csv = function ($list) use ($can_edit) { return $can_edit ? '<a class="g-btn g-s" href="index.php?r=autopilot&amp;csv=' . $list . '" title="' . gp_e(gp_t('ap_csv_hint')) . '" data-ap-csv="' . $list . '" download>' . gp_e(gp_t('ap_csv')) . '</a>' : ''; };
 $cell = function ($key, $v, $cls = '') { return '<td' . ($cls !== '' ? ' class="' . $cls . '"' : '') . ' data-l="' . gp_e(gp_t($key)) . '">' . $v . '</td>'; };
 ?>
 <div class="g-title">
@@ -45,7 +47,7 @@ $cell = function ($key, $v, $cls = '') { return '<td' . ($cls !== '' ? ' class="
 		<div class="g-mut" data-ap-facts style="display:grid;gap:6px;margin-block:8px 14px">
 			<?php if ($mode === 'on'): ?><p data-ap-today><?= gp_e(sprintf(gp_t('ap_today'), gp_num($ap['day']['d'] === date('Ymd', $now) ? (int)$ap['day']['n'] : 0), gp_num(GP_AP_DAILY))) ?></p><?php endif; ?>
 			<p data-ap-people="<?= gp_e(is_array($people) ? $people['source'] : '') ?>"><?= gp_e(!is_array($people) ? gp_t('ap_people_later') : ($people['limit'] > 0
-				? sprintf(gp_t('ap_people_' . $people['source']), gp_num($people['n']), gp_num($people['top']), gp_num($people['week_top']), gp_num($people['limit']), gp_num($people['week_limit'])) : sprintf(gp_t('ap_people_few'), gp_num($people['n']), gp_num(GP_AP_PEOPLE_MIN)))) ?></p>
+				? sprintf(gp_t('ap_people_' . $people['source']), gp_num($people['n']), gp_num($people['top']), gp_num($people['week_top']), gp_num($people['limit']), gp_num($people['week_limit']), gp_num($people['n_likely'] ?? 0), gp_num(GP_AP_PEOPLE_SURE)) : sprintf(gp_t('ap_people_few'), gp_num($people['n']), gp_num(GP_AP_PEOPLE_MIN)))) ?></p>
 			<p><?= gp_e(gp_t('ap_never')) ?></p>
 		</div>
 		<?php endif; ?>
@@ -61,7 +63,7 @@ $cell = function ($key, $v, $cls = '') { return '<td' . ($cls !== '' ? ' class="
 	$days = count(array_diff(array_keys($pv['days']), array('now')));
 	$over = array_sum(array_column($pv['days'], 'over')); ?>
 <section class="g-card g-sec" id="ap-preview" data-ap-preview="<?= count($pv['items']) ?>">
-	<div class="g-ch"><h2><?= gp_e(gp_t('ap_pv_t')) ?></h2><span class="g-r g-mut"><?= $pv['at'] ? gp_e(sprintf(gp_t('ap_pv_at'), gp_age($pv['at']))) : '' ?></span></div>
+	<div class="g-ch"><h2><?= gp_e(gp_t('ap_pv_t')) ?></h2><span class="g-r g-mut"><?= $pv['at'] ? gp_e(sprintf(gp_t('ap_pv_at'), gp_age($pv['at']))) : '' ?><?= $pv['items'] ? ' ' . $csv('preview') : '' ?></span></div>
 	<?php if (!$pv['days']): ?>
 	<div class="g-emp"><span class="g-ic g-blu"><?= gp_icon('clock') ?></span><p><?= gp_e(gp_t('ap_pv_first')) ?></p></div>
 	<?php else: ?>
@@ -94,7 +96,7 @@ $cell = function ($key, $v, $cls = '') { return '<td' . ($cls !== '' ? ' class="
 
 <?php if ($mode === 'on' || $active): ?>
 <section class="g-card g-sec" id="ap-active" data-ap-active="<?= count($active) ?>">
-	<div class="g-ch"><h2><?= gp_e(gp_t('ap_now_t')) ?> <span class="g-count"><?= gp_num(count($active)) ?></span></h2></div>
+	<div class="g-ch"><h2><?= gp_e(gp_t('ap_now_t')) ?> <span class="g-count"><?= gp_num(count($active)) ?></span></h2><?php if ($active): ?><span class="g-r"><?= $csv('active') ?></span><?php endif; ?></div>
 	<?php if (!$active): ?>
 	<div class="g-emp"><span class="g-ic g-ok"><?= gp_icon('check') ?></span><p><?= gp_e(gp_t('ap_now_none')) ?></p></div>
 	<?php else: ?>
@@ -117,15 +119,15 @@ $cell = function ($key, $v, $cls = '') { return '<td' . ($cls !== '' ? ' class="
 
 <?php if ($ap['ended']): ?>
 <section class="g-card g-sec" id="ap-ended" data-ap-ended="<?= count($ap['ended']) ?>">
-	<div class="g-ch"><h2><?= gp_e(gp_t('ap_end_t')) ?> <span class="g-count"><?= gp_num(count($ap['ended'])) ?></span></h2></div>
+	<div class="g-ch"><h2><?= gp_e(gp_t('ap_end_t')) ?> <span class="g-count"><?= gp_num(count($ap['ended'])) ?></span></h2><span class="g-r"><?= $csv('ended') ?></span></div>
 	<div class="gp-table-wrap" tabindex="0" role="region" aria-label="<?= gp_e(gp_t('ap_end_t')) ?>"><table class="g-t g-stackt" data-ap-table="ended">
 		<thead><tr><?php $th(array('ap_c_who', 'ap_c_what', 'ap_c_met', 'ap_c_how', 'ap_c_ended')); ?></tr></thead>
-		<tbody><?php foreach (array_slice($ap['ended'], 0, 100) as $a): $k = $a['end'] . ($a['end'] === 'undone' ? '_' . $a['reason'] : ($a['end'] === 'removed' && $a['reason'] !== '' ? '_changed' : '')); ?>
+		<tbody><?php foreach (array_slice($ap['ended'], 0, 100) as $a): ?>
 		<tr data-ap-end="<?= gp_e($a['end']) ?>">
 			<td class="g-main-cell"><?= $who($a, $a['made']) ?></td>
 			<td><?= $what($a) ?></td>
 			<?= $cell('ap_c_met', gp_e(sprintf(gp_t($a['act'] === 'deny' ? 'ap_met_deny' : 'ap_met'), gp_plural($a['hits'], 'request'), gp_plural($a['shown'], 'visitor'), gp_num($a['solved']))), 'g-wrap') ?>
-			<td class="g-wide g-wrap"><?= gp_e(gp_t('ap_end_' . $k)) ?></td>
+			<td class="g-wide g-wrap"><?= gp_e(gp_t(gp_ap_end_key($a))) ?></td>
 			<?= $cell('ap_c_ended', gp_e(date('Y-m-d H:i', $a['ended']))) ?>
 		</tr>
 		<?php endforeach; ?></tbody></table></div>

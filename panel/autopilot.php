@@ -33,6 +33,7 @@ define('GP_AP_STUBBORN_QUIET', 7200);   // nothing for this long: it stopped by 
 define('GP_AP_GOES_ON', 20);            // an action is renewed while it still meets this many requests (6 h for an override, 24 h for a rule)
 // Decision 3. The limit is a multiple of what the shop's own people read in a day; there is no fixed number of pages.
 define('GP_AP_PEOPLE_MIN', 30);         // people needed before anything is said about "more than people do"
+define('GP_AP_PEOPLE_SURE', 300);       // confirmed customers from which their 99th percentile is more than the three busiest of them
 define('GP_AP_PEOPLE_MAX', 3000);       // the newest ones are enough
 define('GP_AP_PEOPLE_TTL', 21600);      // the limit is worked out again after 6 h
 define('GP_AP_FAR_MORE', 3);            // "far more": this many times what they read
@@ -206,30 +207,42 @@ function gp_ap_likely_people($db, $from, $to) {
 	return $out;
 }
 
-// array(at, source 'paid' | 'likely' | '', n (people counted), top (what the busiest of them read in a day: the 99th percentile, 95th for
-// 'likely'), limit (0 = not known: decision 3 does nothing), week_top and week_limit (the same for a week: a slow reader stays under the day's limit)).
-function gp_ap_people($db, array $set, $now, ?array $old = null) {
-	if (is_array($old) && $now - (int)($old['at'] ?? 0) < ($old['limit'] > 0 ? GP_AP_PEOPLE_TTL : 3600)) { return $old; }
-	$from = $now - 30 * 86400;
-	$pick = function (array $devs, $share) use ($db, $from, $now) {
-		$out = array();
-		foreach (gp_ap_day_reads($db, array_slice(array_map('strval', array_keys($devs)), -GP_AP_PEOPLE_MAX), $from, $now) as $n) {
-			$n = array_values(array_filter($n));
-			sort($n);
-			$out[0] = count($n);
-			$out[] = $n ? $n[max(0, (int)ceil($share * count($n)) - 1)] : 0;
-		}
-		return $out;
-	};
-	list($n, $top, $wtop) = $pick($set['devs'], 0.99);
-	$source = 'paid';
-	if ($n < GP_AP_PEOPLE_MIN) {
-		// The confirmed ones are people as well: they count among the likely ones.
-		list($n, $top, $wtop) = $pick(gp_ap_likely_people($db, $now - 7 * 86400, $now) + $set['devs'], 0.95);
-		$source = 'likely';
+// How much people read. Of a group of people: $share of them read at most top a day and week_top a week. The limits: GP_AP_FAR_MORE times that,
+// and for a week never less than top on every one of its seven days, or a customer who comes back every day meets the limit without ever
+// reading more than others do (2026.12.38).
+function gp_ap_limits(array $day, array $week, $share) {
+	$at = function (array $n) use ($share) { $n = array_values(array_filter($n)); sort($n); return $n ? (int)$n[max(0, (int)ceil($share * count($n)) - 1)] : 0; };
+	$top = $at($day); $wtop = $at($week);
+	return array('n' => count(array_filter($day)), 'top' => $top, 'limit' => GP_AP_FAR_MORE * $top, 'week_top' => $wtop, 'week_limit' => max(GP_AP_FAR_MORE * $wtop, 7 * $top));
+}
+
+// The higher of what the confirmed customers (gp_ap_limits, 99th percentile) and the likely people (95th) allow, until there are
+// GP_AP_PEOPLE_SURE confirmed ones: of 30 people the 99th percentile is simply the busiest one. A side with too few people does not count.
+// Returns the day's and the week's numbers, each from the side with the higher limit, with source 'paid' | 'likely' | 'both' | ''.
+function gp_ap_limits_pick(array $paid, array $likely) {
+	$sides = array();
+	foreach (array('paid' => $paid, 'likely' => $paid['n'] >= GP_AP_PEOPLE_SURE ? array('n' => 0) : $likely) as $name => $x) { if ($x['n'] >= GP_AP_PEOPLE_MIN && $x['top'] >= 1) { $sides[$name] = $x; } }
+	if (!$sides) { return array('source' => '', 'n' => max($paid['n'], $likely['n'] ?? 0), 'top' => 0, 'limit' => 0, 'week_top' => 0, 'week_limit' => 0); }
+	$out = reset($sides);
+	foreach ($sides as $x) {
+		if ($x['limit'] > $out['limit']) { $out['limit'] = $x['limit']; $out['top'] = $x['top']; }
+		if ($x['week_limit'] > $out['week_limit']) { $out['week_limit'] = $x['week_limit']; $out['week_top'] = $x['week_top']; }
 	}
-	if ($n < GP_AP_PEOPLE_MIN || $top < 1) { return array('at' => $now, 'source' => '', 'n' => $n, 'top' => 0, 'limit' => 0, 'week_top' => 0, 'week_limit' => 0); }
-	return array('at' => $now, 'source' => $source, 'n' => $n, 'top' => $top, 'limit' => GP_AP_FAR_MORE * $top, 'week_top' => $wtop, 'week_limit' => GP_AP_FAR_MORE * $wtop);
+	return array('source' => count($sides) > 1 ? 'both' : (string)key($sides), 'n' => reset($sides)['n'], 'n_likely' => $sides['likely']['n'] ?? 0) + $out;
+}
+
+// array(at, v, source, n (people counted; of 'both': confirmed customers) , n_likely, top (what the busiest of them read in a day), limit (0 = not
+// known: decision 3 does nothing), week_top and week_limit (the same for a week: a slow reader stays under the day's limit)).
+function gp_ap_people($db, array $set, $now, ?array $old = null) {
+	if (is_array($old) && ($old['v'] ?? 1) === 2 && $now - (int)($old['at'] ?? 0) < ($old['limit'] > 0 ? GP_AP_PEOPLE_TTL : 3600)) { return $old; }
+	$of = function (array $devs, $share) use ($db, $now) {
+		list($day, $week) = gp_ap_day_reads($db, array_slice(array_map('strval', array_keys($devs)), -GP_AP_PEOPLE_MAX), $now - 30 * 86400, $now);
+		return gp_ap_limits($day, $week, $share);
+	};
+	$paid = $of($set['devs'], 0.99);
+	// The confirmed ones are people as well: they count among the likely ones.
+	$likely = $paid['n'] >= GP_AP_PEOPLE_SURE ? array('n' => 0) : $of(gp_ap_likely_people($db, $now - 7 * 86400, $now) + $set['devs'], 0.95);
+	return array('at' => $now, 'v' => 2) + gp_ap_limits_pick($paid, $likely);
 }
 
 // ------------------------------------------------------------------ the decisions
@@ -299,7 +312,8 @@ function gp_ap_decide_groups($db, array $cx, array $groups, $to, array &$out, ca
 		if ($paid) { $leave($who, 'paid', 'group'); continue; }
 		if (gp_case_rule_place($g, $rules, $cx['checks_on'], $cx['now'])['first'] !== null) { $leave($who, 'shadowed', 'group'); continue; }
 		$out['do'][] = array('key' => $key, 'd' => 2, 'kind' => 'group', 'act' => 'rule', 'who' => '', 'g' => $who, 'asn' => (int)$g['asn'], 'cc' => (string)$g['cc'], 'n' => (int)$g['n'],
-			'why' => array('ips' => (int)$g['ips'], 'shop' => (int)$g['shop'], 'pages' => (int)$g['pages'], 'in' => (int)$g['in']), 'mix' => (array)($g['mix'] ?? array()));
+			'why' => array('ips' => (int)$g['ips'], 'shop' => (int)$g['shop'], 'pages' => (int)$g['pages'], 'in' => (int)$g['in'], 'sign' => (string)$g['sign'], 'like' => $g['like'],
+				'passed' => (int)$g['passed'], 'known' => (int)$g['passed'] + (int)$g['failed']), 'mix' => (array)($g['mix'] ?? array()));
 	}
 }
 
@@ -752,7 +766,7 @@ function gp_ap_stats($db, array $it, array $cx, $from, $to) {
 function gp_ap_preview_step(array $lx, array $st, array $groups, $now) {
 	$db = $lx['db'];
 	$p = gp_ap_preview();
-	$key = '1|' . gp_groups_key($lx);
+	$key = '2|' . gp_groups_key($lx);
 	if (($p['key'] ?? '') !== $key) { $p = array('key' => $key, 'days' => array(), 'items' => array(), 'at' => 0); }
 	$today = date('Ymd', $now);
 	$want = array();
@@ -987,7 +1001,7 @@ function gp_ap_why(array $a) {
 	switch ($a['kind']) {
 		case 'stubborn': return sprintf(gp_t($w['uas'] === 1 ? 'ap_why_stubborn_1' : 'ap_why_stubborn'), gp_num($w['checks']), gp_num($w['uas']))
 			. ($a['act'] === 'captcha' ? ' ' . gp_t('ap_why_net_' . (array('mobile' => 'mobile', 'home' => 'home', '' => 'unknown')[$w['net']] ?? 'seen')) : '');
-		case 'group': return sprintf(gp_t('ap_why_group'), gp_num($w['ips']), gp_num($w['shop']), gp_num($w['pages']), gp_num($w['in']));
+		case 'group': return sprintf(gp_t('ap_why_group'), gp_num($w['ips']), gp_num($w['shop']), gp_num($w['pages']), gp_num($w['in'])) . (isset($w['sign']) ? ' ' . gp_group_sign_words($w) : '');
 		case 'dropper': return sprintf(gp_t('ap_why_dropper'), gp_num($w['pages']), gp_num($w['cookies']), gp_num($w['top']));
 	}
 	return sprintf(gp_t('ap_why_reader'), gp_num($w['pages']), gp_t(empty($w['week']) ? 'ap_in_day' : 'ap_in_week'), gp_t($w['source'] === 'paid' ? 'ap_busy_paid' : 'ap_busy_likely'), gp_num($w['top']), gp_num($w['limit']));
@@ -1005,3 +1019,39 @@ function gp_ap_url(array $a, $from) {
 	else { $q['ip'] = $a['who']; }
 	return 'index.php?' . http_build_query($q + array('from' => date('Y-m-d', (int)$from), 'x' => '0'));
 }
+
+// ------------------------------------------------------------------ the CSV files (2026.12.38)
+
+function gp_ap_csv_lists() { return array('preview', 'active', 'ended'); }
+
+// Every row and every column of one list: array(header, row, row ...). Names of columns are fixed words, for scripts; a time is
+// "YYYY-MM-DD HH:MM:SS" in the panel's time zone. What the page shortens (100 rows, the browser's name, the network) is whole here.
+function gp_ap_csv_rows($list, array $ap, array $pv) {
+	$t = function ($ts) { return (int)$ts > 0 ? date('Y-m-d H:i:s', (int)$ts) : ''; };
+	$base = array('decision', 'kind', 'action', 'who', 'user_agent', 'asn', 'network', 'networks', 'country', 'reason');
+	$say = array('checks', 'uas', 'net', 'ips', 'shop', 'pages', 'in', 'sign', 'passed', 'known', 'compared_views', 'compared_pages', 'others_pages', 'limit', 'top', 'source', 'week', 'cookies');
+	$head = array('preview' => array('from', 'to', 'days', 'requests_when_decided', 'requests', 'visitors', 'passed_a_check', 'used_the_basket', 'paid'),
+		'active' => array('made', 'ends', 'renewed', 'softened', 'undo_waiting', 'requests_when_decided', 'requests_met', 'visitors_met', 'solved', 'rule', 'key'),
+		'ended' => array('made', 'planned_end', 'ended', 'how', 'why_ended', 'how_in_words', 'renewed', 'softened', 'requests_when_decided', 'requests_met', 'visitors_met', 'solved', 'rule', 'key'))[$list];
+	$rows = array(array_merge($base, $head, array_map(function ($k) { return 'reason_' . $k; }, $say)));
+	foreach ($list === 'preview' ? $pv['items'] : ($list === 'active' ? array_values($ap['active']) : $ap['ended']) as $a) {
+		$g = is_array($a['g'] ?? null) ? $a['g'] : array();
+		$asn = (int)($g ? $g['asn'] : $a['asn']);
+		$w = (array)$a['why'];
+		if (is_array($w['like'] ?? null)) { $w['compared_views'] = $w['like']['m']; $w['compared_pages'] = $w['like']['different']; $w['others_pages'] = $w['like']['usual']; }
+		$row = array($a['d'], $a['kind'], gp_ap_what($a)[0], (string)$a['who'], (string)($g['ua'] ?? ''), $asn > 0 ? $asn : '', $asn > 0 ? gp_net_name($asn) : '', $g['nets'] ?? '', (string)$a['cc'], gp_ap_why($a));
+		if ($list === 'preview') {
+			$row = array_merge($row, array($t($a['from']), $t($a['to']), $a['days'], $a['n'], $a['stats']['n'], $a['stats']['visitors'], $a['stats']['passed'], $a['stats']['basket'], $a['stats']['paid']));
+		} else {
+			$met = array($a['n'], $a['hits'], $a['shown'], $a['solved'], (string)($a['rule'] ?? ''), $a['key']);
+			$row = $list === 'active' ? array_merge($row, array($t($a['made']), $t($a['until']), $a['renewed'], $t($a['soft'] ?? 0), (string)($a['undo'] ?? '')), $met)
+				: array_merge($row, array($t($a['made']), $t($a['until']), $t($a['ended']), $a['end'], $a['reason'], gp_t(gp_ap_end_key($a)), $a['renewed'], $t($a['soft'] ?? 0)), $met);
+		}
+		foreach ($say as $k) { $row[] = is_bool($w[$k] ?? '') ? (int)$w[$k] : ($w[$k] ?? ''); }
+		$rows[] = $row;
+	}
+	return $rows;
+}
+
+// The words for how an action ended.
+function gp_ap_end_key(array $a) { return 'ap_end_' . $a['end'] . ($a['end'] === 'undone' ? '_' . $a['reason'] : ($a['end'] === 'removed' && $a['reason'] !== '' ? '_changed' : '')); }

@@ -43,6 +43,23 @@ function gp_json($value) {
 		| JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE);
 }
 
+// A cell of a CSV file. Text that starts with = + - @ (also after spaces, or as their full-width forms), a tab or a line break is a formula
+// to a spreadsheet, and User-Agents, paths and network names are whatever somebody sent: it gets an apostrophe in front.
+function gp_csv_cell($v) {
+	if (is_bool($v)) { return (int)$v; }
+	if (!is_string($v)) { return $v; }
+	return preg_match('/^(?:[\t\r\n]|\s*(?:[=+\-@]|\xEF\xBC[\x9D\x8B\x8D\xA0]))/', $v) ? "'" . $v : $v;
+}
+
+// Write rows as CSV to the browser. No escape character: with PHP's default one (a backslash) the text  \",=1+1  ends its cell and starts
+// a new one with a formula.
+function gp_csv_write(array $rows) {
+	$out = fopen('php://output', 'w');
+	fwrite($out, "\xEF\xBB\xBF");                         // so that spreadsheets read it as UTF-8
+	foreach ($rows as $row) { fputcsv($out, array_map('gp_csv_cell', $row), ',', '"', ''); }
+	fclose($out);
+}
+
 // Every number the panel shows uses Latin digits (0-9), whatever the browser's
 // language. gp_num() groups thousands for reading ("12,345"); gp_latin() does
 // not, so the text can be pasted into a shell or a filter.
