@@ -91,6 +91,8 @@ const bank = http.createServer((req, res) => {
 		console.log('\n-- the session flag and the call on the next page; session cookie ' + (samesite ? 'SameSite=' + samesite : 'without SameSite'));
 		set('samesite', samesite);
 		const v = await visitor();
+		r = await pay(v, 'direct', 'post');
+		ok('the call in the callback, for comparison: one mark WITHOUT a device id', r.marks.length === 1 && r.marks[0].who === 'browser' && r.marks[0].dev === '', JSON.stringify(r.marks));
 		r = await pay(v, 'flag', 'post');
 		ok('the callback is the same cross-site POST without the token cookie', r.title === PLACED && r.cb.m === 'POST' && r.cb.gv === false, JSON.stringify(r.cb));
 		if (samesite) { ok('... in a new session: the shop\'s own cookie does not travel either, and the flag still arrives', r.cb.sid !== v.sid, r.cb.sid); }
