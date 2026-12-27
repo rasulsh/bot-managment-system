@@ -557,7 +557,7 @@ run_suite -l alone "job status self-test" yes bash scripts/jobstatus-selftest.sh
 run_suite -l alone "logs index: one writer (concurrent runs)" no bash scripts/logindex-writer-test.sh
 run_suite "logrotate self-test" yes bash scripts/logrotate-selftest.sh
 if have python3; then
-	run_suite -w 25 "test harness self-test" yes bash scripts/harness-selftest.sh
+	run_suite -w 38 "test harness self-test" yes with_redis bash scripts/harness-selftest.sh
 	run_suite "exposure-check self-test" yes bash scripts/exposure-check-selftest.sh
 else
 	skip "test harness self-test" "python3 not installed"
@@ -668,7 +668,12 @@ fi
 run_suite "monitor mode is inert" no with_redis bash scripts/monitor-check.sh
 
 # About how long the parts of the two split browser suites take (seconds): only the order in which they start depends on it.
-part_weight() { case "$1" in *) echo 50 ;; esac; }
+part_weight() {
+	case "$1" in
+		shell) echo 83 ;; desktop-*) echo 65 ;; ux-*) echo 57 ;; layout-roles) echo 17 ;; layout-*) echo 52 ;;
+		phones-*) echo 26 ;; *) echo 10 ;;
+	esac
+}
 
 # ---- real browsers (Playwright). Chromium is required (FAIL when missing); Firefox may be skipped.
 if ! have node; then
@@ -739,7 +744,7 @@ name="Request log search in Chromium (index, AJAX, fallback)"
 if [ -n "$PW_NOTE" ]; then required_missing "$name" no "$PW_NOTE"
 elif ! selected "$name" no; then :
 elif ! browser_ok chromium; then required_missing "$name" no "Playwright Chromium is not installed or does not start"
-else run_suite -w 60 "$name" no with_redis bash scripts/panel-logsearch-test.sh
+else run_suite -w 20 "$name" no with_redis bash scripts/panel-logsearch-test.sh
 fi
 
 # ---- real web servers: .github/ci/webserver-test.sh installs and reconfigures a system web server, so it runs here only
