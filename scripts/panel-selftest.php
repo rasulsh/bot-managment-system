@@ -1478,7 +1478,7 @@ t_ok('every shipped default list is at least 10 entries under its limit (known_b
 $ll_bad = $ll_file; $ll_bad['known_bots'] = $ll_names(65, $ll_ship); $ll_bad['bot_suffixes']['googlebot'] = array_fill(0, 21, '.googlebot.com');
 list($ll_bo, $ll_bt) = $ll_check(array('shipped' => $ll_bad));
 t_ok('...and that check does fail on a default longer than its limit (known_bots of 65, a crawler with 21 suffixes)',
-	count($ll_bo) === 2 && strpos($ll_bo[0], 'known_bots (shipped): 65 of 64') === 0 && strpos($ll_bo[1], 'bot_suffixes (shipped): 9 of 64, 21 of 20 values') === 0 && count($ll_bt) === 2);
+	count($ll_bo) === 2 && strpos($ll_bo[0], 'known_bots (shipped): 65 of 64') === 0 && strpos($ll_bo[1], 'bot_suffixes (shipped): 10 of 64, 21 of 20 values') === 0 && count($ll_bt) === 2);
 t_ok('the copies of a list limit outside the whitelist match it (GP_FEED_CDN_MAX = cdn_ranges_feed, analyzer MAX_PURCHASE_ROUTES = analyzer.purchase_routes)',
 	preg_match("/define\('GP_FEED_CDN_MAX', (\d+)\)/", (string)file_get_contents(__DIR__ . '/../panel/feeds.php'), $ll_m1) === 1
 	&& (int)$ll_m1[1] === gp_overlay_list_max('cdn_ranges_feed')[0]
