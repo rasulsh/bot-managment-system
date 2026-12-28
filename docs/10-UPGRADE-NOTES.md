@@ -5,7 +5,7 @@ What changed in each release and what to do about it. Newest first.
 ## ARCaptcha answers, and the Settings page on a phone (2026.12.41)
 
 * **In the guard only the script on the ARCaptcha page changes.** Every decision, status and log line is made as in 2026.12.40. No setting changes.
-* **If you use or tried ARCaptcha:** 2026.12.39 and 2026.12.40 could send its answer before the puzzle was solved, and ARCaptcha then said "not solved". Press *Test the keys* again after the update. In your ARCaptcha account choose the
+* **If you use or tried ARCaptcha:** 2026.12.39 and 2026.12.40 sent its answer as soon as the puzzle opened, before it was solved, and ARCaptcha then said "not solved". Press *Test the keys* again after the update. In your ARCaptcha account choose the
   mode with the puzzle only.
 * **Upgrade:** Update page, upload the ZIP, *Upload and check*, *Apply update*. No shell step, no new cron job.
 * **Rollback to 2026.12.40:** nothing to undo. ARCaptcha has the old fault again there: switch it off first when it is in use.

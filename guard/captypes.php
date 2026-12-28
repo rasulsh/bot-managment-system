@@ -554,9 +554,9 @@ function gv_ct_widget_js($type, array $o) {
 	$scripts = array_map(function ($s) use ($o) { return str_replace('__HL__', $o['lang'], $s); }, gv_ct_adapter($type)['scripts']);
 	$head = 'function gvService(el, done, gone, shown) {' . "\n\tvar T = " . gv_strong_json(array('t' => $type, 'site' => $o['site'], 'cd' => $o['cdata'], 'lang' => $o['lang'], 'src' => $scripts)) . ";\n";
 	return $head . <<<'JS'
-	var ended = false, at = 0, t0 = Date.now(), poll = null;
-	function end(why) { if (!ended) { ended = true; clearInterval(poll); gone(why); } }
-	function answer(a) { if (!ended && typeof a === 'string' && a) { ended = true; clearInterval(poll); done(a); } }
+	var ended = false, at = 0, t0 = Date.now();
+	function end(why) { if (!ended) { ended = true; gone(why); } }
+	function answer(a) { if (!ended && typeof a === 'string' && a) { ended = true; done(a); } }
 	function api() { return window[{turnstile: 'turnstile', recaptcha: 'grecaptcha', arcaptcha: 'arcaptcha'}[T.t]]; }
 	function draw(w) {
 		var dark = window.matchMedia && matchMedia('(prefers-color-scheme:dark)').matches, th = dark ? 'dark' : 'light';
@@ -566,16 +566,10 @@ function gv_ct_widget_js($type, array $o) {
 			} else if (T.t === 'recaptcha') {
 				w.render(el, {sitekey: T.site, theme: th, callback: answer, 'error-callback': function () { shown('error'); }});
 			} else {
-				w.render('#' + el.id, {'site-key': T.site, site_key: T.site, lang: T.lang, theme: th, callback: answer, error_callback: function () { shown('error'); }, blocked_callback: function () { shown('error'); }});
-				// The callback comes when the puzzle is solved. The hidden field holds the id of the puzzle from the moment it opens (also for a visitor
-				// ARCaptcha blocks), and another id after a wrong try: sent then, the service says "not solved". So the field counts only when the
-				// widget has shown its tick for 3 seconds with the same id, and no callback came.
-				var id = '', n = 0;
-				poll = setInterval(function () {
-					var f = document.querySelector('[name="arcaptcha-token"]'), k = document.getElementById('checked-in-the-box'), v = f && k && k.style.display !== 'none' ? f.value : '';
-					n = v && v === id ? n + 1 : 0; id = v;
-					if (n >= 6) { answer(v); }
-				}, 500);
+				w.render('#' + el.id, {'site-key': T.site, site_key: T.site, lang: T.lang, theme: th, callback: answer, blocked_callback: function () { shown('error'); },
+					error_callback: function (x) { if (!x || +x.code !== 203) { shown('error'); } }});      // 203: a wrong try, the puzzle goes on
+				// Only the callback gives the answer. The hidden field arcaptcha-token holds the id of the puzzle from the moment it opens: sent before
+				// the solve, ARCaptcha says "not solved". It must not be read.
 			}
 			shown('drawn', Date.now() - t0);
 		} catch (x) { end('script'); }

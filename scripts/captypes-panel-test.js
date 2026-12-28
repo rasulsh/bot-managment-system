@@ -164,7 +164,6 @@ const reached = async (page, ms) => page.click('#reach-again').then(() => page.w
 	check('ARCaptcha: the help recommends the puzzle only', /puzzle only: the smart mode can let a client through/.test(await page.locator('#ct-arcaptcha').innerText()));
 	await af.locator('[name=site]').fill('arc-site-panel'); await af.locator('[name=secret]').fill(ASEC); await af.locator('[name=hosts]').fill('shop.test');
 	await af.locator('button[value=keys]').click(); await page.waitForLoadState('networkidle');
-	const posts = []; page.on('request', (r) => { if (r.method() === 'POST' && /captcha_try/.test(r.url())) { posts.push(r.postData()); } });
 	for (const w of [1440, 360]) {
 		mode('nocode'); await page.setViewportSize({ width: w, height: 900 });
 		await page.goto(ROOT + '?r=captcha_try&type=arcaptcha'); await page.click('#standin'); await page.waitForSelector('#gv-reply');
@@ -177,11 +176,24 @@ const reached = async (page, ms) => page.click('#reach-again').then(() => page.w
 	const rep = await page.locator('#gv-reply').innerText();
 	check('the reply is text, not markup, and names neither key nor the answer', rep.includes('<b>refused</b>') && await page.locator('#gv-reply b').count() === 0 && !/arc-site|secret-panel|echo~/.test(rep), rep);
 	await page.goto(ROOT + '?r=captcha'); check('...and is on no other page', !/refused<|refused&lt;|HTTP 200/.test(await page.content()));
-	mode(''); widget('early'); posts.length = 0;
-	await page.goto(ROOT + '?r=captcha_try&type=arcaptcha'); await page.waitForSelector('#standin'); await page.waitForTimeout(4500);
-	check('ARCaptcha: an id in the hidden field before the solve is not sent', posts.length === 0 && await page.inputValue('[name=arcaptcha-token]') !== '', posts.join());
-	await Promise.all([page.waitForURL(/r=captcha#/), page.click('#standin')]); await page.waitForLoadState('networkidle');
-	check('...the solved one is, and the keys pass', posts.length === 1 && /answer=ok~/.test(posts[0]) && await page.locator('#ct-arcaptcha[data-ct-keys=ok]').count() === 1, posts.join());
+	mode(''); widget('puzzle');
+	const STEPS = { 'solved at the first try': [], 'closed and opened again': ['close', 'open'], 'solved wrong first': ['wrong', 'wrong'], 'expired and opened again': ['expire', 'open'] };
+	const tried = await Promise.all(Object.entries(STEPS).map(async ([name, steps]) => {
+		const p = await ctx.newPage(), sent = []; p.setDefaultTimeout(9000);
+		try { const open1 = async () => { await p.click('#standin'); await p.waitForTimeout(1300); };
+		p.on('request', (r) => { if (r.method() === 'POST') { sent.push(r.postData()); } });
+		await p.goto(ROOT + '?r=captcha_try&type=arcaptcha'); await open1();
+		const filled = await p.inputValue('[name=arcaptcha-token]') !== '';
+		for (const s of steps) { if (s === 'open') { await open1(); } else { await p.click('#st-' + s); await p.waitForTimeout(1300); } }
+		const quiet = !await p.locator('#gv-m').isVisible();
+		await p.click('#st-solve'); await p.waitForTimeout(1800);
+		const early = sent.length, here = /captcha_try/.test(p.url());
+		await p.waitForURL(/r=captcha#/); await p.close();
+		return [name, filled && quiet && early === 0 && here && sent.length === 1 && /answer=ok~/.test(sent[0]), JSON.stringify([filled, quiet, early, here, sent])];
+		} catch (e) { return [name, false, sent.join() + ' ' + p.url() + ' ' + e.message.slice(0, 80)]; }
+	}));
+	for (const [name, ok, x] of tried) { check('test the keys, ARCaptcha, ' + name + ': the page stays, nothing is sent before the callback, then one answer', ok, x); }
+	await page.goto(ROOT + '?r=captcha&open=arcaptcha'); check('...and the keys pass', await page.locator('#ct-arcaptcha[data-ct-keys=ok]').count() === 1);
 	widget('');
 	// ---- the settings page points to the types
 	await page.goto(ROOT + '?r=settings#set-captcha'); check('settings: the link opens the CAPTCHA tab', await page.locator('[data-set=captcha-types]').isVisible()); check('settings: a link to the types page and what is in use', await page.locator('[data-set=captcha-types]').count() === 1 && /Cloudflare Turnstile/.test(await page.locator('[data-set=captcha-types]').locator('..').innerText()));

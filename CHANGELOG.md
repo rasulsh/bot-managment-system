@@ -11,7 +11,8 @@ Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTE
 - **Settings, *Set in the panel*:** on a phone the values were missing and left a large blank space, the largest for *Known bots*. Each value is now on one line, shortened when it is long. On a desktop a long value also gets the
   free width (it was cut after a few characters).
 - **ARCaptcha, "not_solved":** its widget keeps the id of the puzzle in a hidden field from the moment the puzzle opens, also for a visitor it blocks. The page read that field twice a second and sent the id before the
-  puzzle was solved, so ARCaptcha refused it. Now the widget's callback gives the answer. The field counts only when the widget has shown its tick for 3 seconds and no callback came.
+  puzzle was solved, so ARCaptcha refused it. Now only the widget's callback gives the answer; the field is not read.
+  This holds for visitors and for *Test the keys*, which went back to the panel as soon as the puzzle appeared.
 - **ARCaptcha blocks a visitor:** the page offers the other way at once (after 8 seconds before).
 - ***Test the keys*, when a service refuses:** the test page shows what the service replied: the HTTP status and the JSON fields, shortened, without the answer, the site key and the secret key. Only an
   administrator sees it, once; it is not stored or logged. When the service gives no reason, the page says what to check: the CAPTCHA mode, the strictness and the domain.

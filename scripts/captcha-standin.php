@@ -5,8 +5,9 @@
 //   GET  /<service>/api.js   a widget with one button that hands out such an answer
 // An answer is <how>~<cdata>~<random>. how: ok | no | host | dup | slow | quota | quotafail | garbage | keys | 500 | old | other (made for another page)
 // | nocode (success:false and nothing else) | code:<error code> | echo (sends our own values back, and more than a page should show).
-// The widget of ARCaptcha also has the real one's hidden field (it holds the id of the puzzle from the moment it opens, before it is solved) and tick.
-// <dir>/widget: early (the field is filled at once) | late (the callback comes 1.5 s after the solve) | nocall (it never comes) | blocked.
+// The widget of ARCaptcha also has the real one's hidden field: it holds the id of the puzzle from the moment it opens, before it is solved.
+// <dir>/widget: puzzle (the button opens a puzzle with buttons to solve it, to fail, to close it and to let it expire; the callback comes 2.5 s
+// after the solve; the id in the field is one the service calls "not solved", so a page that reads the field is caught) | blocked.
 // <dir>/mode, when it is there, takes the place of <how>. Every verification call is one line of <dir>/calls.log.
 if (PHP_SAPI !== 'cli-server') { http_response_code(404); exit; }
 $dir = (string)getenv('GV_STANDIN_DIR');
@@ -23,14 +24,21 @@ if ($what === 'api.js') {
 window.arcaptcha = {render: function (el, o) {
 	el = document.querySelector(el);
 	var f = document.createElement('input'), k = document.createElement('span'), b = document.createElement('button'), id = function (how) { return how + '~~' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2); };
-	f.type = 'hidden'; f.name = f.id = 'arcaptcha-token'; k.id = 'checked-in-the-box'; k.textContent = 'ok'; k.style.display = 'none';
+	f.type = 'hidden'; f.name = f.id = 'arcaptcha-token';
 	b.type = 'button'; b.id = 'standin'; b.style.cssText = 'width:304px;height:70px'; b.textContent = 'arcaptcha (stand-in)';
 	b.setAttribute('data-site', o.site_key || ''); b.setAttribute('data-lang', o.lang || '');
-	if (W === 'early') { f.value = id('nocode'); }
+	k.id = 'st-puzzle'; k.style.display = 'none';
+	function shut() { k.style.display = 'none'; b.disabled = false; }
+	[['solve', function () { setTimeout(function () { shut(); window.stCalled = true; o.callback(id(HOW)); }, 2500); }],
+		['wrong', function () { f.value = id('nocode'); o.error_callback({code: 203, message: 'answer-wrong-error'}); }],
+		['close', function () { f.value = ''; shut(); }], ['expire', function () { f.value = ''; shut(); if (o.chlexpired_callback) { o.chlexpired_callback(); } }]].forEach(function (x) {
+		var y = document.createElement('button'); y.type = 'button'; y.id = 'st-' + x[0]; y.textContent = x[0]; y.onclick = x[1]; k.appendChild(y);
+	});
 	b.onclick = function () {
-		if (W === 'blocked') { f.value = id('nocode'); o.blocked_callback(); return; }
-		var a = id(HOW); f.value = a; k.style.display = '';
-		if (W !== 'nocall') { setTimeout(function () { o.callback(a); }, W === 'late' ? 1500 : 0); }
+		f.value = id('nocode');
+		if (W === 'blocked') { o.blocked_callback(); }
+		else if (W === 'puzzle') { k.style.display = ''; b.disabled = true; }
+		else { o.callback(id(HOW)); }
 	};
 	el.appendChild(b); el.appendChild(f); el.appendChild(k); return 'w1';
 }};
