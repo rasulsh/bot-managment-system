@@ -26,7 +26,7 @@ function gp_nav_model() {
 		'learning'  => array('nav_learning', 'brain', 'manage', array('models' => array('nav_models'), 'replay' => array('nav_replay'), 'labels' => array('nav_labels'))),
 		'health'    => array('nav_health', 'heart-pulse', 'manage', array('jobs' => array('nav_jobs'), 'geo' => array('nav_geo'), 'update' => array('nav_update'),
 			'audit' => array('nav_audit'), 'export' => array('nav_export'))),
-		'settings'  => array('nav_settings', 'settings', 'manage', array('settings' => array('nav_settings'), 'captcha_try' => array('nav_captcha_try'), 'config_file' => array('nav_config_file'),
+		'settings'  => array('nav_settings', 'settings', 'manage', array('settings' => array('nav_settings'), 'captcha' => array('nav_captcha'), 'captcha_try' => array('nav_captcha_try'), 'captcha_reach' => array('nav_captcha_reach'), 'config_file' => array('nav_config_file'),
 			'exempt' => array('nav_exempt', 'index.php?r=settings#set-paths', 'settings'))),
 		'users'     => array('nav_users', 'users', 'manage', array('users' => array('nav_users'), 'account' => array('nav_account'))),
 	);
@@ -155,7 +155,12 @@ function gp_row_signs(array $row) {
 	if ((string)($row['botv'] ?? '') === 'ok') { $signs[] = array('g-blu', gp_t('sign_crawler'), gp_t('why_verified'), '', ''); }
 	// A passed JS challenge is not proof of a person (automated browsers pass it); a solved CAPTCHA is the only sign that is.
 	if ((string)($row['tok'] ?? '') === 'v') { $signs[] = array('', gp_t('sign_weak'), gp_t('sign_cookie'), gp_t('sign_weak_token_x'), ''); }
-	if ((string)($row['cap'] ?? '') === 'ok') { $signs[] = array('g-ok', gp_t('sign_person'), gp_t('sign_captcha'), '', ''); }
+	if ((string)($row['cap'] ?? '') === 'ok') {
+		// Asked for one type by name now (2026.12.39): the one it solved here is the one it had learned.
+		$t = function_exists('gp_ct_asked') ? gp_ct_asked(gp_rules_state()['rules'], (string)($row['dev'] ?? ''), (string)($row['ip'] ?? ''), (string)($row['ua'] ?? ''), (int)($row['asn'] ?? 0), (string)($row['cc'] ?? ''), time()) : '';
+		if ($t !== '' && (string)($row['cty'] ?? '') !== $t) { $signs[] = array('', gp_t('sign_weak'), gp_t('sign_captcha'), sprintf(gp_t('sign_captcha_old'), gp_ct_label($t)), ''); return $signs; }
+		$signs[] = array('g-ok', gp_t('sign_person'), gp_t('sign_captcha'), '', '');
+	}
 	return $signs;
 }
 

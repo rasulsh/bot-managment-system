@@ -5,6 +5,9 @@ guard/config.local.json.lock
 # Staff bypass key (2026.12.05): written by the panel, per install, never committed.
 guard/staff.key.php
 guard/staff.key.php.tmp*
+# Keys of the outside CAPTCHA services (2026.12.39): the same.
+guard/captcha.keys.php
+guard/captcha.keys.php.tmp*
 
 # Phase 2 analyzer artefacts: all derived from real traffic, never committed.
 analyzer/model.joblib

@@ -1,0 +1,159 @@
+#!/usr/bin/env node
+// Run by scripts/captypes-panel-test.sh:  node scripts/captypes-panel-test.js <INDEX_URL> <user> <password> <INSTALL> <STANDIN_DIR> [screenshot-dir] [live]
+const { chromium } = require('playwright');
+const fs = require('fs'), path = require('path');
+const [ROOT, USER, PASS, INSTALL, STANDIN, SHOTS, LIVE] = process.argv.slice(2);
+if (!ROOT || !USER || !PASS || !INSTALL || !STANDIN) { console.error('Usage: see scripts/captypes-panel-test.sh'); process.exit(2); }
+let passed = 0, failed = 0;
+const check = (name, ok, extra) => { if (ok) { passed++; } else { failed++; console.log('FAIL  ' + name + (extra ? ' (' + extra + ')' : '')); } };
+if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); }
+const SECRET = 'secret-panel-turnstile-99';
+const mode = (m) => { const f = path.join(STANDIN, 'mode'); if (m) { fs.writeFileSync(f, m); } else { fs.rmSync(f, { force: true }); } };
+const login = async (page, user) => { await page.goto(ROOT); await page.fill('input[name=username],input[name=user]', user); await page.fill('input[type=password]', PASS); await page.click('button[type=submit]'); await page.waitForLoadState('networkidle'); };
+const wide = (page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+const shot = async (page, name, w, full) => { if (SHOTS) { await page.waitForTimeout(150); await page.screenshot({ path: SHOTS + '/' + name + '-' + w + '.png', fullPage: full !== false }); } };
+const open = async (browser, w) => {
+	const phone = w < 768, ctx = await browser.newContext({ viewport: { width: w, height: 900 }, isMobile: phone, hasTouch: phone, deviceScaleFactor: SHOTS ? 2 : 1 });
+	const page = await ctx.newPage(), errs = [];
+	page.on('pageerror', (e) => errs.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') { errs.push(m.text()); } });
+	await login(page, USER);
+	return { ctx, page, errs };
+};
+// The page asks no other site for anything until the button is pressed.
+const reached = async (page, ms) => page.click('#reach-again').then(() => page.waitForFunction(() => !document.getElementById('reach-again').disabled, null, { timeout: ms })).then(() => page.evaluate(() => Array.from(document.querySelectorAll('[data-reach]')).map((e) => [e.dataset.reach, e.querySelector('[data-reach-res]').textContent, e.querySelector('[data-reach-res]').className.indexOf('g-ok') > 0])));
+
+(async () => {
+	const browser = await chromium.launch();
+	if (LIVE === 'live') {
+		const { page, errs } = await open(browser, 360);
+		await page.goto(ROOT + '?r=captcha_reach');
+		const r = await reached(page, 90000);
+		console.log(JSON.stringify(r)); console.log(errs.slice(0, 8).join('\n'));
+		check('live: the real scripts of Cloudflare and Google load in the frame', r.filter((x) => /^(turnstile|recaptcha)/.test(x[0])).every((x) => x[2]));
+		await shot(page, 'reach-live', 360);
+		await browser.close(); console.log(passed + ' passed, ' + failed + ' failed'); process.exit(failed ? 1 : 0);
+	}
+	const { ctx, page, errs } = await open(browser, 1440);
+	// ---- keys, their test, switching on
+	await page.goto(ROOT + '?r=captcha');
+	const as = await page.evaluate(() => ({ m: document.getElementById('ct-types').dataset.ctMulti, dis: Array.from(document.querySelectorAll('#ct-types input[type=checkbox]')).filter((x) => x.disabled).map((x) => x.value), on: Array.from(document.querySelectorAll('#ct-types input:checked')).map((x) => x.value) }));
+	check('as shipped: one type, no service can be ticked', as.m === '0' && as.dis.join() === 'arcaptcha,turnstile,recaptcha' && as.on.filter((x) => /arc|turn|recap/.test(x)).length === 0, JSON.stringify(as));
+	await page.goto(ROOT + '?r=rules&new=1'); check('one type: the rule editor has no type field', await page.locator('[data-rules=captype]').count() === 0);
+	await page.goto(ROOT + '?r=captcha#ct-turnstile');
+	const f = page.locator('#ct-turnstile form').first();
+	check('a link to one service opens its form', await f.isVisible());
+	await f.locator('[name=site]').fill('site-panel'); await f.locator('[name=secret]').fill(SECRET); await f.locator('[name=hosts]').fill('shop.test');
+	await f.locator('button[value=keys]').click(); await page.waitForLoadState('networkidle');
+	check('saved, not tested', await page.locator('[data-ct-keys=untested]').count() === 1, await page.locator('#ct-keys').innerText());
+	check('the secret is not in the page source', !(await page.content()).includes(SECRET));
+	const run = async () => { await page.click('[data-ct-test=turnstile]'); await page.waitForSelector('#standin'); if (SHOTS) { await shot(page, 'try-turnstile', 1440, false); } const csp = await page.evaluate(async () => (await fetch(location.href)).headers.get('content-security-policy')).catch(() => null); await Promise.all([page.waitForURL(/r=captcha#/), page.click('#standin')]); await page.waitForLoadState('networkidle'); return csp; };
+	mode('host'); await run();
+	check('the test: solved for another host name is refused, with the reason', await page.locator('[data-ct-keys=untested]').count() === 1 && /did not accept/.test(await page.locator('#ct-turnstile').innerText()), await page.locator('#ct-turnstile').innerText());
+	mode(''); await run();
+	check('the test: a right answer marks the keys as tested', await page.locator('[data-ct-keys=ok]').count() === 1 && /works with these keys/.test(await page.locator('#ct-turnstile').innerText()), await page.locator('#ct-turnstile').innerText());
+	await page.check('#ct-types input[type=checkbox][value=turnstile]'); await page.check('#ct-types input[type=checkbox][value=shapes]'); await page.check('#ct-types input[type=checkbox][value=text]');
+	await page.click('#ct-types button[value=types]'); await page.waitForLoadState('networkidle');
+	check('several types are in use', await page.getAttribute('#ct-types', 'data-ct-multi') === '1' && /Saved/.test(await page.locator('main').innerText()));
+	// ---- the counted list and numbers: written as the background job writes them
+	const data = path.join(INSTALL, 'data/panel'), now = Math.floor(Date.now() / 1000), c = (s, o, x, fb, k, sec) => ({ shown: s, solved: o, failed: x, fb: fb, fb_ok: k, sec: sec });
+	const UA = 'Mozilla/5.0 (Windows NT 6.1) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/88.0.4324.96 Safari/537.36';
+	const it = (o) => Object.assign({ g: null, asn: 24940, cc: 'DE', n: 5200, last: now - 900, asked: '', at: now - 600 }, o);
+	fs.writeFileSync(path.join(data, 'captcha-types.json'), JSON.stringify({ at: now - 600, people: { limit: 84, week_limit: 588 }, items: [
+		it({ key: 'dev:0123456789abcdef', kind: 'reader', who: '0123456789abcdef', why: { pages: 1212, devs: 1, limit: 84, week: false }, types: ['shapes'] }),
+		it({ key: 'grp', kind: 'group', who: '', g: { ua: UA, by: 'net', asn: 24940, cc: 'DE', nets: 1 }, why: { pages: 904, devs: 7, limit: 84, week: false }, types: ['shapes'] }),
+		it({ key: 'ip:203.0.113.77', kind: 'dropper', who: '203.0.113.77', why: { pages: 410, devs: 12, limit: 84, week: false }, types: ['shapes', 'text'], asked: 'turnstile' })],
+		stats: { capped: false, types: { classic: c(420, 380, 31, 0, 0, 7), shapes: c(210, 140, 44, 0, 0, 11), turnstile: c(96, 81, 4, 6, 5, 3) }, rules: { '': { classic: c(400, 370, 25, 0, 0, 7) }, 'r-headless': { shapes: c(210, 140, 44, 0, 0, 11) }, override: { turnstile: c(96, 81, 4, 6, 5, 3) } } } }));
+	await page.goto(ROOT + '?r=captcha');
+	const li = await page.evaluate(() => ({ n: document.querySelectorAll('[data-ct-item]').length, give: document.querySelectorAll('[data-ct-give]').length, st: document.querySelectorAll('[data-ct-stat]').length, ru: document.querySelectorAll('[data-ct-rule]').length, given: document.querySelectorAll('[data-ct-given]').length }));
+	check('the list and the numbers are shown', li.n === 3 && li.give >= 2 && li.st === 3 && li.ru === 3 && li.given === 1, JSON.stringify(li));
+	await shot(page, 'types', 1440);
+	// ---- "Give it another CAPTCHA": a rule for the group, an override for the device; the owner confirms
+	const rules = () => JSON.parse(fs.readFileSync(path.join(INSTALL, 'guard/rules.json'), 'utf8')).rules;
+	const before = rules().length;
+	await page.locator('[data-ct-item=group] [data-ct-give]').click(); await page.waitForLoadState('networkidle');
+	const ed = await page.evaluate(() => { const b = document.querySelector('[data-rules=captype]'), f = b && b.closest('form').elements; return b ? { vis: b.checkVisibility(), t: f.captcha_type.value, a: (f.action && f.action.value) || '', opts: Array.from(f.captcha_type.options).map((o) => o.value) } : null; });
+	check('the group: the rule editor opens with the CAPTCHA action and the next type, nothing saved yet', !!ed && ed.vis && ed.t === 'text' && ed.a === 'captcha' && rules().length === before, JSON.stringify(ed));
+	check('...and offers the types in use only', !!ed && ed.opts.join() === ',classic,shapes,text,turnstile', JSON.stringify(ed));
+	await shot(page, 'rule-editor', 1440);
+	await page.goto(ROOT + '?r=rules&new=1&ctg=grp&ctype=turnstile#rule-editor');
+	check('...for an outside service it says what takes its place: a puzzle the group has not solved', await page.inputValue('[name=captcha_else]') === 'text' && await page.locator('[data-rules=capelse]').isVisible());
+	await shot(page, 'rule-editor-else', 1440);
+	await page.selectOption('[name=captcha_else]', 'later');
+	await page.locator('button[type=submit]:visible').filter({ hasText: /^Save/ }).first().click();
+	await page.waitForLoadState('networkidle'); await page.waitForTimeout(300);
+	let sv = rules().find((r) => r.captcha_type === 'turnstile');
+	const warn = sv ? '' : (await page.locator('.gp-flash, .gp-error, .g-note').allInnerTexts()).join(' | '), any = page.locator('button[type=submit]:visible').filter({ hasText: /anyway/ });
+	if (!sv && await any.count()) { const ack = page.locator('input[name=ack]'); await ack.check(); await any.first().click(); await page.waitForLoadState('networkidle'); await page.waitForTimeout(300); sv = rules().find((r) => r.captcha_type === 'turnstile'); }
+	check('saved by the owner: type, "try again later", this browser on this network', !!sv && sv.captcha_else === 'later' && sv.ua.values[0] === UA && sv.asn.values[0] === '24940' && sv.mode === 'enforce', JSON.stringify(sv) + ' ' + page.url() + ' ' + warn);
+	// The fields follow the action.
+	await page.goto(ROOT + '?r=rules&new=1');
+	const act = await page.evaluate(() => { const b = document.querySelector('[data-rules=captype]'), f = b.closest('form'), e = f.querySelectorAll('[name=action]'), out = []; const set = (v) => { e.forEach((x) => { if (x.tagName === 'SELECT') { x.value = v; x.dispatchEvent(new Event('change', { bubbles: true })); } else if (x.value === v) { x.checked = true; x.dispatchEvent(new Event('change', { bubbles: true })); } }); out.push(b.checkVisibility()); }; ['block', 'captcha', 'challenge', 'captcha'].forEach(set); return out; });
+	check('the "CAPTCHA type" field is there only while the action is CAPTCHA', act.join() === 'false,true,false,true', act.join());
+	await page.goto(ROOT + '?r=captcha'); await page.locator('[data-ct-item=reader] [data-ct-give]').click(); await page.waitForLoadState('networkidle');
+	const ov = await page.evaluate(() => { const s = document.querySelector('[data-ovr=ctype] select'); return s ? { t: s.value, id: s.closest('form').querySelector('[name=identity]').value } : null; });
+	check('the device: the override form opens with it and the next type', !!ov && ov.t === 'text' && ov.id === '0123456789abcdef', JSON.stringify(ov));
+	check('...and says what happens when an outside service does not load', /If it does not load, Strong text takes its place/.test(await page.locator('[data-ct-else]').first().innerText()));
+	await shot(page, 'override', 1440, false);
+	await page.locator('[data-ovr=ctype]').evaluate((e) => { e.closest('form').querySelector('button[value=captcha]').click(); }); await page.waitForLoadState('networkidle'); await page.waitForTimeout(300);
+	const mk = page.locator('dialog[open] button[type=submit]').first(); if (await mk.count()) { await mk.click(); await page.waitForLoadState('networkidle'); }
+	check('the override is listed with its type', /Strong text/.test(await page.locator('main').innerText()), page.url());
+	// ---- the Block / allow menu
+	await page.goto(ROOT + '?r=dashboard&view=details');
+	await page.evaluate(() => { let e = document.querySelector('#dash-top'); while (e) { if (e.tagName === 'DETAILS') { e.open = true; } e = e.parentElement; } });
+	await page.locator('#dash-top table[data-top=ips] a[data-qm]').first().click();
+	await page.waitForFunction(() => { const d = document.getElementById('g-qm'); return d.open && d.querySelector('[data-qm-root]') && !d.hasAttribute('aria-busy'); });
+	const more = page.locator('#g-qm .g-qm-more > summary'); if (await more.count()) { await more.first().click(); }
+	await page.locator('#g-qm [data-qm-step=captcha] > summary').click();
+	const qm = await page.evaluate(() => { const d = document.querySelector('#g-qm [data-qm-step=captcha]'); return { t: Array.from(d.querySelectorAll('[name=ctype] option, [name=ctype][type=radio]')).map((x) => x.value), dur: d.querySelectorAll('[name=ttl], [name=n], [name=unit]').length }; });
+	check('the menu: CAPTCHA with a choice of type and duration', qm.t.includes('turnstile') && qm.t.includes('text') && qm.dur > 0, JSON.stringify(qm));
+	check('...and what happens when a service does not load', await page.locator('#g-qm [data-ct-else]').isVisible());
+	await shot(page, 'menu', 1440, false);
+	await page.locator('#g-qm [data-qm-step=captcha] [name=ctype]').selectOption('turnstile'); await page.locator('#g-qm [data-qm-step=captcha] button[value=custom]').click();
+	await page.locator('#g-qm [data-qm-msg]').waitFor();
+	const said = await page.locator('#g-qm [data-qm-msg]').innerText();
+	check('...said again when it is set', /Cloudflare Turnstile/.test(said) && /If it does not load, Strong (text|shapes) takes its place/.test(said), said);
+	await shot(page, 'menu-set', 1440, false);
+	await page.keyboard.press('Escape');
+	// ---- reachability, one script not loading
+	mode('');
+	await page.goto(ROOT + '?r=captcha_reach');
+	check('reachability: opening the page loads nothing from a service', await page.locator('#reach-frames iframe').count() === 0 && /Not tested/.test(await page.locator('#reach-browser').innerText()));
+	let rr = await reached(page, 30000);
+	check('reachability: every script loads in its frame and is timed', rr.length === 3 && rr.every((x) => x[2] && /ms/.test(x[1])), JSON.stringify(rr));
+	mode('noscript'); rr = await reached(page, 30000);
+	check('...a script that does not load is shown as such', rr.every((x) => !x[2]), JSON.stringify(rr)); mode('');
+	await page.click('button[value=server]'); await page.waitForLoadState('networkidle');
+	check('...from the server too', await page.locator('[data-reach-server] .g-ok').count() === 3, await page.locator('#reach-server').innerText());
+	await reached(page, 30000); await page.waitForFunction(() => document.getElementById('reach-kept').textContent !== ''); await page.goto(ROOT + '?r=captcha_reach'); await reached(page, 30000);
+	check('...earlier tests are kept', await page.locator('#reach-list tbody tr').count() >= 3);
+	await shot(page, 'reach', 1440);
+	// ---- the settings page points to the types
+	await page.goto(ROOT + '?r=settings#set-captcha'); check('settings: the link opens the CAPTCHA tab', await page.locator('[data-set=captcha-types]').isVisible()); check('settings: a link to the types page and what is in use', await page.locator('[data-set=captcha-types]').count() === 1 && /Cloudflare Turnstile/.test(await page.locator('[data-set=captcha-types]').locator('..').innerText()));
+	check('no error in the browser', errs.filter((e) => !/503/.test(e)).length === 0, errs.join(' | '));
+	// ---- classic "Try it"
+	await page.goto(ROOT + '?r=captcha_try&type=classic'); check('try it: the classic type has its picture', await page.locator('#try-classic img').count() === 1);
+	// ---- a phone
+	const m = await open(browser, 360);
+	for (const [n, u] of [['types', '?r=captcha'], ['reach', '?r=captcha_reach'], ['rule-editor', '?r=rules&new=1&ctg=grp&ctype=text#rule-editor'], ['override', '?r=overrides&new=0123456789abcdef&ctype=text#override-add'], ['rules', '?r=rules'], ['try-classic', '?r=captcha_try&type=classic']]) {
+		await m.page.goto(ROOT + u); if (n === 'reach') { await reached(m.page, 30000); }
+		check('360 px: ' + n + ' fits', await wide(m.page));
+		await shot(m.page, n, 360);
+	}
+	check('360 px: no error in the browser', m.errs.length === 0, m.errs.join(' | '));
+	await m.ctx.close();
+	// ---- the Monitoring operator reads and changes nothing
+	const o = await browser.newContext(), op = await o.newPage(); await login(op, 'viewer');
+	await op.goto(ROOT + '?r=captcha');
+	check('operator: sees the page, no keys form, no button to save', await op.locator('#ct-types').count() === 1 && await op.locator('#ct-keys form').count() === 0 && await op.locator('#ct-types button').count() === 0 && await op.locator('[data-ct-give]').count() === 0 && !(await op.content()).includes(SECRET));
+	const st = (await op.goto(ROOT + '?r=captcha_reach')).status(); check('operator: no reachability page', st === 403, String(st));
+	await o.close();
+	// ---- switched off while a rule names it
+	await page.goto(ROOT + '?r=captcha'); await page.uncheck('#ct-types input[type=checkbox][value=turnstile]'); await page.click('#ct-types button[value=types]'); await page.waitForLoadState('networkidle');
+	check('switched off while a rule names it: the page says so, and the rule list too', await page.locator('[data-ct-unusable]').count() === 1);
+	await shot(page, 'switched-off', 1440, false);
+	await page.goto(ROOT + '?r=dashboard'); const al = await page.locator('main').innerText();
+	check('...and an alert', /CAPTCHA type/i.test(al), al.slice(0, 400));
+	await ctx.close(); await browser.close();
+	console.log(passed + ' passed, ' + failed + ' failed');
+	process.exit(failed ? 1 : 0);
+})().catch((e) => { console.log('FAIL  ' + e.stack); process.exit(1); });

@@ -330,7 +330,7 @@ def outcome_class(row):
     if act in ('429', 'mint_limited'):
         return 'r'
     if act == 'challenge':
-        return 'p' if str(row.get('cap') or '') in ('show', 'esc') else 'c'
+        return 'p' if str(row.get('cap') or '') in ('show', 'esc', 'fb', 'later') else 'c'
     if act in ('nonce_bad', 'nonce_replay', 'pow_bad'):
         return 'c'
     return 'a'
@@ -616,7 +616,7 @@ FAMILY_IP_CAP = 5000
 # A name not listed here is shown as the User-Agent spells it, or else as logged.
 CRAWLER_NAMES = {'googlebot': 'Googlebot', 'adsbot-google': 'AdsBot-Google', 'mediapartners-google': 'Mediapartners-Google',
                  'google-inspectiontool': 'Google-InspectionTool', 'storebot-google': 'Storebot-Google', 'googleother': 'GoogleOther',
-                 'bingbot': 'bingbot', 'adidxbot': 'adidxbot', 'bingpreview': 'BingPreview',
+                 'bingbot': 'bingbot', 'adidxbot': 'adidxbot', 'bingpreview': 'BingPreview', 'applebot': 'Applebot',
                  # verified by their operator's published IP ranges (guard bot_ranges, 2026.12.10)
                  'claudebot': 'ClaudeBot', 'claude-searchbot': 'Claude-SearchBot', 'claude-user': 'Claude-User',
                  'gptbot': 'GPTBot', 'oai-searchbot': 'OAI-SearchBot', 'chatgpt-user': 'ChatGPT-User',

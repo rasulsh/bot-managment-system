@@ -100,7 +100,7 @@ function gp_audit_match(array $row, array $f) {
 // the events written in the code, so a new event cannot be left out of the list again.
 function gp_audit_events() {
 	return array(
-		'config', 'config_reset', 'config_file', 'killswitch', 'staff_key_created', 'staff_key_rotated',
+		'config', 'config_reset', 'config_file', 'killswitch', 'staff_key_created', 'staff_key_rotated', 'captcha_keys',
 		'override_allow', 'override_deny', 'override_challenge', 'override_captcha', 'override_clear', 'override_retime', 'override_undo',
 		'rule_create', 'rule_update', 'rule_toggle', 'rule_delete', 'rule_duplicate', 'rule_reorder', 'rule_starter', 'rule_discard_invalid', 'iplist', 'label_set', 'label_remove',
 		'autopilot_mode', 'autopilot_undo', 'autopilot_off_all',
@@ -349,7 +349,8 @@ function gp_effective_config() {
 // values like any other default.
 function gp_with_strong_texts(array $cfg) {
 	$s = isset($cfg['strings']) && is_array($cfg['strings']) ? $cfg['strings'] : array();
-	$cfg['strings'] = $s + gv_strong_string_defaults();
+	require_once __DIR__ . '/../guard/captypes.php';
+	$cfg['strings'] = $s + gv_strong_string_defaults() + gv_ct_string_defaults();
 	return $cfg;
 }
 

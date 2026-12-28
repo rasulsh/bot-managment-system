@@ -141,7 +141,7 @@ $does = array('block' => 'g-bad', 'challenge' => 'g-warn', 'captcha' => 'g-warn'
 				</form>
 				<?php else: ?><span class="g-bd <?= $chip === 'active' ? 'g-ok' : ($chip === 'test' ? 'g-pur' : '') ?>" data-mode-pill="<?= gp_e($r['mode']) ?>"><?= gp_e(gp_t('rules_tab_' . $chip)) ?></span><?php endif; ?>
 			</td>
-			<td class="g-does"><span class="g-bd <?= gp_e($does[$r['action']] ?? '') ?>"><?= gp_e(gp_t('rules_does_' . $r['action'])) ?></span></td>
+			<td class="g-does"><span class="g-bd <?= gp_e($does[$r['action']] ?? '') ?>"><?= gp_e(gp_t('rules_does_' . $r['action'])) ?></span><?php if ($r['action'] === 'captcha' && ($r['captcha_type'] ?? '') !== ''): ?><div class="g-mut" data-rule-captype="<?= gp_e($r['captcha_type']) ?>"><?= gp_e(gp_ct_label($r['captcha_type'])) ?><?php if (gp_ct_off($r['captcha_type'])): ?> <span class="g-bd g-org"><?= gp_e(gp_t('ct_off_badge')) ?></span><?php endif; ?></div><?php endif; ?></td>
 			<?php if ($has_hits): $h24 = (int)($h['h24'] ?? 0); ?>
 			<td class="g-h24"><span><b><?= gp_e(gp_num($h24)) ?></b><i class="g-hbar" aria-hidden="true"><i style="width:<?= (int)round(100 * $h24 / $top_h24) ?>%"></i></i></span></td>
 			<td class="g-num g-d7" title="<?= !empty($h['last']) ? gp_e(gp_t('rules_card_last') . ' ' . gp_age((int)$h['last']) . ' ' . gp_t('ago')) : gp_e(gp_t('rules_card_never')) ?>"><?= gp_e(gp_num((int)($h['d7'] ?? 0))) ?></td>
@@ -352,6 +352,26 @@ $does = array('block' => 'g-bad', 'challenge' => 'g-warn', 'captcha' => 'g-warn'
 			<?php endforeach; ?>
 			<?php if ($err_text('action') !== ''): ?><span class="gp-error" role="alert"><?= gp_e($err_text('action')) ?></span><?php endif; ?>
 		</fieldset>
+		<?php // CAPTCHA type (2026.12.39): only for the action CAPTCHA, and only while there is a choice (or the rule names a type already).
+		$cts = gp_ct_choices(); $ct_now = (string)($form['captcha_type'] ?? '');
+		if ($cts || $ct_now !== ''): if ($ct_now !== '' && !isset($cts[$ct_now])) { $cts[$ct_now] = gp_ct_label($ct_now) . ' (' . gp_t('ct_off_badge') . ')'; }
+			$f1 = gp_fid(); $f2 = gp_fid(); $o = '<option value="">' . gp_e(sprintf(gp_t('ct_default_is'), gp_ct_label(gp_ct_state()['default']))) . '</option>';
+			foreach ($cts as $t => $l) { $o .= '<option value="' . gp_e($t) . '"' . ($t === $ct_now ? ' selected' : '') . '>' . gp_e($l) . '</option>'; } ?>
+		<div class="gp-grid-2" data-rules="captype"<?= $form['action'] === 'captcha' ? '' : ' hidden' ?>>
+			<?= gp_field($f1, gp_t('rules_f_captype'), '<select id="' . gp_e($f1) . '" class="gp-input g-inp" name="captcha_type">' . $o . '</select>',
+				array('tip' => 'rule_captype', 'tech' => 'captcha_type', 'help' => gp_t('rules_h_captype'), 'error' => $err_text('captcha_type'))) ?>
+			<div data-rules="capelse"<?= $ct_now !== '' ? '' : ' hidden' ?>><?= gp_field($f2, gp_t('rules_f_capelse'), '<select id="' . gp_e($f2) . '" class="gp-input g-inp" name="captcha_else">' . implode('', array_map(function ($e) use ($form) {
+				return '<option value="' . $e . '"' . (($form['captcha_else'] ?? 'puzzle') === $e ? ' selected' : '') . '>' . gp_e($e === 'shapes' || $e === 'text' ? gp_ct_label($e) : gp_t('rules_capelse_' . $e)) . '</option>'; }, array('puzzle', 'shapes', 'text', 'later'))) . '</select>',
+				array('tip' => 'rule_capelse', 'tech' => 'captcha_else', 'help' => gp_t('rules_h_capelse'), 'error' => $err_text('captcha_else'))) ?></div>
+		</div>
+		<script>
+		(function () {
+			var box = document.querySelector('[data-rules=captype]'), form = box.closest('form'), sel = form.elements.captcha_type;
+			function show() { box.hidden = (form.querySelector('[name=action]:checked') || {}).value !== 'captcha'; box.querySelector('[data-rules=capelse]').hidden = sel.value === ''; }
+			form.addEventListener('change', show); show();
+		})();
+		</script>
+		<?php endif; ?>
 		<fieldset class="gp-choices gp-choices-2">
 			<legend class="gp-label"><?= gp_e(gp_t('rules_ed_mode')) ?><?= gp_tip('rule_mode', 'mode') ?></legend>
 			<?php foreach (array('monitor', 'enforce') as $m): ?>

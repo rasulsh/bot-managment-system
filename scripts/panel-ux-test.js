@@ -30,9 +30,9 @@ if (ONLY.some((o) => PARTS.indexOf(o) < 0)) { console.error('TEST_VIEWS: ' + ONL
 // Live and Look up a visitor are links of the Traffic filter panel. Every page of the 2026.11.50 menu must stay reachable.
 const MENU = ['overview', 'cases', 'autopilot', 'traffic', 'rules', 'iplists', 'decisions', 'learning', 'health', 'settings', 'users'];
 const GROUPS = ['Protect', 'Manage'];
-const ALL_PAGES = ['dashboard', 'live', 'logs', 'identity', 'rules', 'iplists', 'overrides', 'exempt', 'geo', 'autopilot', 'models', 'replay', 'labels', 'settings', 'captcha_try', 'config_file', 'jobs', 'update', 'audit', 'export', 'users', 'account'];
+const ALL_PAGES = ['dashboard', 'live', 'logs', 'identity', 'rules', 'iplists', 'overrides', 'exempt', 'geo', 'autopilot', 'models', 'replay', 'labels', 'settings', 'captcha', 'captcha_try', 'captcha_reach', 'config_file', 'jobs', 'update', 'audit', 'export', 'users', 'account'];
 const BOTTOM = ['index.php?r=dashboard', 'index.php?r=dashboard&view=cases', 'index.php?r=logs', 'index.php?r=rules'];
-const PAGES = ['dashboard', 'logs', 'live&minutes=60', 'identity&id=203.0.113.5', 'overrides', 'rules', 'rules&new=1', 'geo', 'iplists', 'iplists&edit=hosting-ranges', 'iplists&list=hosting-ranges', 'replay', 'autopilot', 'models', 'labels', 'settings', 'captcha_try', 'config_file', 'jobs', 'audit', 'export', 'update', 'users', 'account'];
+const PAGES = ['dashboard', 'logs', 'live&minutes=60', 'identity&id=203.0.113.5', 'overrides', 'rules', 'rules&new=1', 'geo', 'iplists', 'iplists&edit=hosting-ranges', 'iplists&list=hosting-ranges', 'replay', 'autopilot', 'models', 'labels', 'settings', 'captcha', 'captcha_try', 'captcha_reach', 'config_file', 'jobs', 'audit', 'export', 'update', 'users', 'account'];
 let failed = 0;
 // The rows of Traffic (the request table; a message row after an action is not a request).
 const ROWS = '[data-logs=rows] > tr:not(.g-msgrow)';
@@ -131,7 +131,7 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				const found = await page.evaluate(() => ({ r: new URLSearchParams(location.search).get('r'), tabs: Array.from(document.querySelectorAll('[data-shell=subtabs] a, #tr-filters a[data-nav], main a.g-live[data-nav]')).map((a) => [a.getAttribute('data-nav'), a.getAttribute('href')]) }));
 				reach.add(found.r);
 				found.tabs.forEach((t) => reach.add(t[0]));
-				const more = await page.evaluate(() => [['account', 'a[href="index.php?r=account"]'], ['config_file', 'main a[href="index.php?r=config_file"]'], ['captcha_try', 'main a[href="index.php?r=captcha_try"]'], ['exempt', 'main a[href="#ipl-never"]']].filter((x) => !!document.querySelector(x[1])).map((x) => x[0]));
+				const more = await page.evaluate(() => [['account', 'a[href="index.php?r=account"]'], ['config_file', 'main a[href="index.php?r=config_file"]'], ['captcha', 'main a[href="index.php?r=captcha"]'], ['captcha_try', 'main a[href="index.php?r=captcha_try"]'], ['captcha_reach', 'main a[href="index.php?r=captcha_reach"]'], ['exempt', 'main a[href="#ipl-never"]']].filter((x) => !!document.querySelector(x[1])).map((x) => x[0]));
 				more.forEach((k) => reach.add(k));
 			}
 			check(T('every page of the menu before the redesign is still reachable from it'), ALL_PAGES.every((k) => reach.has(k)), JSON.stringify(ALL_PAGES.filter((k) => !reach.has(k))));

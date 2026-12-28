@@ -686,12 +686,18 @@ foreach (array('guard', 'panel') as $dir) {
 		if ($dir === 'panel' && basename($path) === 'feeds.php') { continue; }
 		// panel/health.php's exposure probe asks the panel's OWN web server (127.0.0.1, HTTP over tcp:// or ssl://): checked on its own below.
 		if ($dir === 'panel' && basename($path) === 'health.php') { continue; }
+		// guard/captypes.php asks the outside CAPTCHA services (2026.12.39): checked on its own below.
+		if ($dir === 'guard' && basename($path) === 'captypes.php') { continue; }
 		if (preg_match('/stream_socket_client|pfsockopen|fsockopen|new Redis\b/', file_get_contents($path))) { $conns[] = basename($path); }
 	}
 }
 $hh = file_get_contents(__DIR__ . '/../panel/health.php');
 t_ok('the exposure probe in health.php connects to 127.0.0.1 only (one socket call, tcp:// or ssl://, a loopback address, never a Redis port)',
 	substr_count($hh, 'stream_socket_client(') === 1 && strpos($hh, "127.0.0.1:' . \$port") !== false && preg_match('/\bnew Redis\b|fsockopen|pfsockopen/', $hh) === 0);
+$ch = file_get_contents(__DIR__ . '/../guard/captypes.php');
+t_ok('captypes.php has one socket call, to the host of a service address with the certificate checked, and opens no Redis',
+	substr_count($ch, 'stream_socket_client(') === 1 && strpos($ch, "'tls://' : 'tcp://') . \$u['host']") !== false && strpos($ch, "'verify_peer' => true, 'verify_peer_name' => true") !== false
+	&& preg_match('/\bnew Redis\b|fsockopen|pfsockopen/', $ch) === 0);
 t_ok('nothing opens Redis except the shared connect function' . ($conns ? ' (' . implode(', ', $conns) . ')' : ''), !$conns);
 $fsrc = (string)file_get_contents(__DIR__ . '/../panel/feeds.php');
 t_ok('the IP feed fetcher opens exactly one socket, TLS only (ssl://), and never speaks to Redis', preg_match_all('/stream_socket_client|pfsockopen|fsockopen|new Redis\b/', $fsrc) === 1 && strpos($fsrc, "stream_socket_client('ssl://'") !== false && stripos($fsrc, 'gv_redis') === false);

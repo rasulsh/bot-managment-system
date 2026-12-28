@@ -49,6 +49,7 @@ require_once __DIR__ . '/cases.php';
 require_once __DIR__ . '/autopilot.php';
 require_once __DIR__ . '/quickmenu.php';
 require_once __DIR__ . '/captchatry.php';
+require_once __DIR__ . '/captypes.php';
 
 $GP_LANG = require __DIR__ . '/lang.php';
 
@@ -615,6 +616,7 @@ switch ($gp_route) {
 		gp_render('overrides', array(
 			'new_identity' => preg_match('/^[A-Za-z0-9._:-]*$/', $onew) ? $onew : '',
 			'new_typed' => preg_match('//u', $onew) ? $onew : '',
+			'new_ctype' => is_string($_GET['ctype'] ?? null) ? $_GET['ctype'] : '',
 			'filter'   => $ofilter,
 			'items'    => $oitems = gp_overrides_list(200, $ofilter, $ometa),
 			// The deny-shadow warning is about every deny decision, whatever the filter shows.
@@ -677,6 +679,8 @@ switch ($gp_route) {
 				$tok = gp_ua_token_suggest(substr($_GET['uaft'], 0, 300));
 				$ua_none = ($tok === '');
 				$draft = gp_rule_from_ua_token($tok, ($_GET['uact'] ?? '') === 'challenge' ? 'challenge' : 'block');
+			} elseif (is_string($_GET['ctg'] ?? null) && ($ctd = gp_ct_rule_draft($_GET['ctg'], is_string($_GET['ctype'] ?? null) ? $_GET['ctype'] : '', $rstate['rules'])) !== null) {
+				$draft = $ctd;                                  // "Give it another CAPTCHA" for a group (panel/captypes.php)
 			} else {
 				// "Quick block" from a log row passes the UA: a monitor-mode rule pre-filled from it.
 				$draft = isset($_GET['qua']) && is_string($_GET['qua']) ? gp_rule_from_ua(substr($_GET['qua'], 0, 300)) : gp_rule_blank();
@@ -894,6 +898,42 @@ switch ($gp_route) {
 		// new puzzle and records nothing twice.
 		$tcfg = gp_cfg();
 		$tua = (string)($_SERVER['HTTP_USER_AGENT'] ?? '');
+		// 2026.12.39: one type by name. An outside service is shown on a page of its own, whose policy allows only that service.
+		$ttype = $gp_post ? $_POST['type'] ?? '' : $_GET['type'] ?? '';
+		$ttype = is_string($ttype) && isset(gv_ct_codes()[$ttype]) ? $ttype : '';
+		if (gv_ct_is_ext($ttype)) {
+			$gp_section = 'ct-' . $ttype;
+			if ($gp_post) {
+				$tr = gp_ct_try_check($ttype, is_string($_POST['nonce'] ?? null) ? $_POST['nonce'] : '', $_POST['answer'] ?? null, $tua, $gp_user, $gp_ip);
+				gp_flash($tr[0] ? 'ok' : 'error', $tr[1]);
+				gp_flash_save_to_cookie();
+				gp_hardening_headers();
+				http_response_code(204);
+				exit;
+			}
+			$tk = gv_ct_keys_read()[$ttype] ?? null;
+			if ($tk === null || $tk['secret'] === '') { gp_flash('error', gp_t('ct_err_nokeys')); gp_redirect('captcha'); }
+			list($tcsp, $thtml) = gp_ct_try_page($ttype, $tk, $tua, gp_csrf_token());
+			gp_send_headers();
+			header('Content-Security-Policy: ' . $tcsp);
+			header('Referrer-Policy: strict-origin-when-cross-origin');          // the service checks the site by it
+			echo $thtml;
+			exit;
+		}
+		if ($ttype !== '') { $tcfg = gv_ct_cfg($tcfg, $ttype); }
+		$tback = $ttype !== '' ? array('type' => $ttype) : array();
+		if ($ttype === 'classic') {
+			if ($gp_post) {
+				$tn = is_string($_POST['nonce'] ?? null) ? $_POST['nonce'] : '';
+				$ts = gv_captcha_nonce_state($tn, gp_try_secret($tcfg), $tua, '');
+				$res = $ts === 'exp' ? 'expired' : ($ts !== 'ok' ? 'bad' : (gv_captcha_answer_ok($tn, gp_try_secret($tcfg), is_string($_POST['answer'] ?? null) ? $_POST['answer'] : '') ? 'ok' : 'wrong'));
+				gp_flash($res === 'ok' ? 'ok' : 'error', gp_t('try_res_' . $res));
+				gp_redirect('captcha_try', $tback);
+			}
+			$cp = gv_captcha_params($tcfg);
+			$ca = gv_captcha_answer($cp['length'], $cp['charset']);
+			gp_render('captcha_try', array('classic' => gv_captcha_available() ? array(gv_captcha_nonce_make(gp_try_secret($tcfg), $tua, '', 0, $cp['time'], $ca), 'data:image/png;base64,' . base64_encode(gv_captcha_image($ca, $cp))) : null, 'try_type' => 'classic'));
+		}
 		if ($gp_post) {
 			if (!empty($_POST['clear'])) {
 				gp_try_clear();
@@ -901,11 +941,52 @@ switch ($gp_route) {
 				$res = gp_try_check($tcfg, $tua, is_string($_POST['nonce'] ?? null) ? $_POST['nonce'] : '', is_string($_POST['answer'] ?? null) ? $_POST['answer'] : '');
 				gp_flash($res === 'ok' ? 'ok' : 'error', gp_t('try_res_' . $res));
 			}
-			gp_redirect('captcha_try');
+			gp_redirect('captcha_try', $tback);
 		}
 		$tries = gp_try_list();
 		gp_render('captcha_try', array('shapes' => gp_try_shapes_read(), 'pz' => gp_try_puzzle($tcfg, $tua), 't' => gv_strong_strings($tcfg['strings']), 'tries' => $tries, 'stats' => gp_try_stats($tries),
-			'type' => $tcfg['captcha']['type'], 'mode' => $tcfg['captcha']['mode']));
+			'type' => $tcfg['captcha']['type'], 'mode' => $tcfg['captcha']['mode'], 'try_type' => $ttype));
+
+	case 'captcha':
+		// CAPTCHA types (2026.12.39, panel/captypes.php).
+		if ($gp_post) {
+			$cdo = is_string($_POST['do'] ?? null) ? $_POST['do'] : '';
+			$ctype = is_string($_POST['type'] ?? null) && in_array($_POST['type'], gp_ct_ext(), true) ? $_POST['type'] : '';
+			if ($cdo === 'keys') { $cr = gp_ct_keys_save($ctype, $_POST, $gp_user, $gp_ip); }
+			elseif ($cdo === 'keys_remove') { $cr = gp_ct_keys_remove($ctype, $gp_user, $gp_ip); }
+			else { $cr = gp_ct_save($_POST, $gp_user, $gp_ip); $ctype = ''; }
+			gp_flash($cr[0] ? 'ok' : 'error', $cr[1], $ctype !== '' ? 'ct-' . $ctype : 'captcha');
+			gp_redirect('captcha', $ctype !== '' ? array('open' => $ctype) : array());
+		}
+		$crules = gp_rules_state()['rules'];
+		gp_render('captcha', array('st' => gp_ct_state(), 'counted' => gp_ct_counted(), 'trouble' => gp_ct_trouble(), 'unusable' => gp_ct_unusable($crules), 'rules' => $crules,
+			'open' => is_string($_GET['open'] ?? null) ? $_GET['open'] : ''));
+
+	case 'captcha_reach':
+		if ($gp_post) {
+			if (($_POST['do'] ?? '') === 'server') {
+				$cr = array();
+				foreach (gp_ct_ext() as $ct) { $x = gp_ct_reach_server($ct); $cr[$ct] = array($x['ok'], $x['ms']); if (!$x['ok']) { gp_flash('error', sprintf(gp_t('ct_r_server_no'), gp_ct_label($ct), $x['why']), 'captcha-reach'); } }
+				gp_ct_reach_add('server', $cr, '');
+				gp_redirect('captcha_reach');
+			}
+			$cr = json_decode(is_string($_POST['res'] ?? null) ? substr($_POST['res'], 0, 2000) : '', true);
+			gp_hardening_headers();
+			http_response_code(is_array($cr) && gp_ct_reach_add('browser', $cr, $gp_ip) ? 204 : 400);
+			exit;
+		}
+		if (is_string($_GET['frame'] ?? null)) {
+			$fr = gp_ct_reach_frame($_GET['frame']);
+			gp_send_headers();
+			if ($fr === null) { http_response_code(404); exit; }
+			header('X-Frame-Options: SAMEORIGIN');
+			header('Referrer-Policy: strict-origin-when-cross-origin');
+			header('Content-Security-Policy: ' . $fr[0]);
+			echo $fr[1];
+			exit;
+		}
+		$casn = (int)gv_geo_asn($gp_ip, true);
+		gp_render('captcha_reach', array('list' => gp_ct_reach_list(), 'net' => $casn > 0 ? gp_net_name($casn) . ' (' . $gp_ip . ')' : $gp_ip));
 
 	case 'replay':
 		$params = gp_replay_params_from_request();
@@ -1433,20 +1514,21 @@ function gp_handle_override_post($user, $ip) {
 		}
 		return null;
 	}
-	if (in_array($action, gp_override_kinds(), true)) {
+	$action = gp_override_kind_post($action, $_POST['ctype'] ?? '', $canon);         // a CAPTCHA may name its type (2026.12.39)
+	if ($action !== '') {
 		if ($ttl <= 0) { gp_flash('error', gp_t('ovr_bad_ttl'), $sec); return $keep; }
 		$prev = gp_override_peek($action, gp_identity_canon($identity));
 		if (gp_override_set($action, $identity, $ttl)) {
-			gp_audit_append(array('event' => 'override_' . $action, 'actor' => $user,
+			gp_audit_append(array('event' => 'override_' . gp_override_base($action), 'actor' => $user,
 				'ip' => $ip, 'key' => $identity, 'old' => null,
-				'new' => array('ttl' => $ttl, 'via' => $via)));
+				'new' => array('ttl' => $ttl, 'via' => $via) + (gp_override_type($action) !== '' ? array('captcha' => gp_override_type($action)) : array()) + (gp_override_else($action) !== '' ? array('captcha_else' => gp_override_else($action)) : array())));
 			// Undo puts back what this kind held before; a quick action also returns to the row it was pressed on.
 			$undo = $prev === null ? null : gp_undo('overrides', array('override' => 'undo', 'identity' => gp_identity_canon($identity), 'kind' => $action,
 				'prev_kind' => $prev[0], 'prev_ttl' => $prev[1])
 				+ (($_POST['from'] ?? '') === 'quick' && is_string($_POST['back'] ?? null) && strlen($_POST['back']) <= 300 ? array('from' => 'quick', 'back' => $_POST['back']) : array()));
-			gp_flash('ok', gp_t('ovr_added'), null, $undo);
+			gp_flash('ok', trim(gp_t('ovr_added') . ' ' . gp_override_else_text($action)), null, $undo);
 			// A deny under an ENFORCED allow list does nothing: the allow list is checked first.
-			if ($action === 'deny' || $action === 'challenge' || $action === 'captcha') {
+			if ($action !== 'allow') {
 				$sh = gp_iplists_deny_shadow(array(gp_identity_canon($identity)));
 				if ($sh) { gp_flash('warn', str_replace('%s', (string)reset($sh), gp_t('ovr_deny_shadowed'))); }
 			}

@@ -4,6 +4,40 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.39
+
+**Several CAPTCHA types at the same time, and another type for one bot.** When a bot learns to pass one type, give that bot another one; nobody else
+notices. With only the present setting in use nothing changes: every response, cookie and Redis command is that of 2026.12.38. No outside service is
+switched on by the update.
+
+- **Six types:** classic text, strong shapes and strong text (built in), ARCaptcha, Cloudflare Turnstile and Google reCAPTCHA v2 (outside services). Any
+  number can be in use, one is the default. The new page **Settings -> CAPTCHA types** has the switches, the keys, *Try it* for each type and the numbers.
+- **The most specific choice wins:** a temporary override on one IP address or device, then an access rule (new field *CAPTCHA type*, only for the
+  action CAPTCHA), then the default. A type that is not in use cannot be chosen; when it is switched off later, its rules use the default and the
+  panel says so.
+- **The pass says which type was solved.** A rule or an override that names a type is satisfied by that type only; one without a type by any valid
+  pass, older tokens included. A visitor who needs two types on two pages keeps both. Every pass has the limits of a strong pass: User-Agent, network,
+  time and page views.
+- **Outside services are asked by this server only after our own checks** (signature, binding, proof of work, single use, limits), for 3 seconds at
+  most and five at a time. The answer must be for this site and, with Turnstile, for this very page. Over its quota a service counts as not working,
+  also when it says "success" with an error.
+- **When a service does not work** visitors get the strong built-in puzzle, never the classic one, and the service is left alone for 5 minutes. A
+  browser that only says "it does not load" gets a short pass (15 minutes, 10 page views): one claim gives one pass, and one IP address or device gets
+  20 of them an hour, however often it drops its cookies. A person who reads 60 pages an hour solves 6 puzzles.
+- **What takes the place of a service** is a choice of the rule: the built-in puzzle of the settings, shapes, text, or *try again later*. A client never gets a
+  puzzle it is known to solve: *Give it another CAPTCHA* and an override pick the other one, or *try again later*, and say so.
+  One odd reply, or a full queue of calls, gives only that visitor the short pass, because a bot could provoke it.
+- **CAPTCHA reachability:** a page to open on each mobile and home network: does each script load, and how fast. It also tests the calls from the server.
+- **"Solved it and carried on like a bot":** who solved a CAPTCHA and then opened far more product pages than your customers do, with the type they
+  solved and the button *Give it another CAPTCHA*. It prepares a rule or an override; you save it. From then on a solve of the old type is no sign of a
+  person for that client, for the panel, Autopilot and the bot classifier.
+- **Numbers for each type and each rule:** shown, solved, failed, built-in puzzle instead, median time. CAPTCHA rows of the log carry `cty`, `cfb` and `tt`.
+- **Keys are write-only** and in a file of their own (`guard/captcha.keys.php`), protected from updates, never in a log, an export, the audit log or a page.
+- **Applebot is a verified crawler** in the default configuration (`applebot`, reverse DNS `.applebot.apple.com`). An install with its own list keeps that list:
+  see the upgrade notes.
+- **Without curl** the calls to a CAPTCHA service use HTTP/1.1 and read chunked replies, with the code of the IP feeds (now `guard/httpread.php`).
+- **The Autopilot self-test** no longer depends on the time of day it is started at.
+
 ## 2026.12.38
 
 **The Torob feed works, and Autopilot's preview no longer takes ordinary shoppers for bots.** The guard does not change: every decision, status and

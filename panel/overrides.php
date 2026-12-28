@@ -1,6 +1,8 @@
 <?php
 if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 
+require_once __DIR__ . '/captypes.php';
+
 // Temporary blocks and allows (the Overrides page): the kinds, the time presets, the form pieces shared by the Temporary blocks page,
 // the identity view and the quick actions on a log row, and the warning for an address many people share.
 //
@@ -8,7 +10,47 @@ if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 // pipeline. Plain functions that return HTML or data; every word lives in lang.php.
 
 // The kinds an operator can set. 'challenge' and 'captcha' are stored in ONE key family (chal:<id>), value '1' / 'c'.
+// A CAPTCHA of one type (2026.12.39) is the kind 'captcha:<type>', value 'c:<code>' (guard/captypes.php); of an outside service also
+// 'captcha:<type>:<else>', value 'c:<code>:<s | t | l>': what is shown when the service is not available. Undo, Remove and Change time carry
+// it like any other kind.
 function gp_override_kinds() { return array('allow', 'deny', 'challenge', 'captcha'); }
+function gp_override_base($kind) { return strncmp((string)$kind, 'captcha:', 8) === 0 ? 'captcha' : (string)$kind; }
+function gp_override_type($kind) { return strncmp((string)$kind, 'captcha:', 8) === 0 ? explode(':', (string)$kind)[1] : ''; }
+function gp_override_else($kind) { return gp_override_base($kind) === 'captcha' ? (string)(explode(':', (string)$kind)[2] ?? '') : ''; }      // '' = not said: the puzzle of the settings
+function gp_override_kind_ok($kind) {
+	if (in_array($kind, gp_override_kinds(), true)) { return true; }
+	$t = gp_override_type($kind); $e = gp_override_else($kind);
+	return isset(gv_ct_codes()[$t]) && ($e === '' ? (string)$kind === 'captcha:' . $t : gv_ct_is_ext($t) && in_array($e, array('shapes', 'text', 'later'), true) && (string)$kind === 'captcha:' . $t . ':' . $e);
+}
+// The kind a stored value of chal:<identity> stands for ('' = nothing the guard reads).
+function gp_override_kind_of($v) {
+	if ($v === '1') { return 'challenge'; }
+	if ($v === 'c') { return 'captcha'; }
+	list($t, $e) = gv_ct_override($v, '');
+	return $t !== '' ? 'captcha:' . $t . (is_string($v) && strlen($v) > 3 ? ':' . $e : '') : '';
+}
+function gp_override_kind_label($kind) {
+	$t = gp_override_type($kind);
+	return gp_t('ovr_k_' . gp_override_base($kind)) . ($t !== '' ? ': ' . gp_ct_label($t) : '');
+}
+// What a form asks for: its kind and, for a CAPTCHA, the chosen type. A type that is not usable now cannot be chosen: '' = refused. An
+// outside service gets what takes its place with it: a built-in puzzle this client has not solved, else "try again later".
+function gp_override_kind_post($kind, $type, $identity) {
+	$kind = (string)$kind; $type = is_string($type) ? $type : '';
+	if ($kind !== 'captcha' || $type === '') { return in_array($kind, gp_override_kinds(), true) ? $kind : ''; }
+	if (!isset(gp_ct_choices()[$type])) { return ''; }
+	return 'captcha:' . $type . (gv_ct_is_ext($type) ? ':' . gp_ct_else(gp_ct_solved_types($identity)) : '');
+}
+// "If it does not load: Strong text." for a kind that says so, else ''.
+function gp_override_else_text($kind) { $e = gp_override_else($kind); return $e !== '' ? gp_ct_else_text($e) : ''; }
+// The choice of a type for the forms ('' while only one type is in use: there is nothing to choose).
+function gp_override_type_select($name = 'ctype', $attrs = '', $sel = '') {
+	$c = gp_ct_choices();
+	if (!$c) { return ''; }
+	$h = '<select class="g-inp" name="' . gp_e($name) . '" aria-label="' . gp_e(gp_t('ct_type')) . '"' . $attrs . '><option value="">' . gp_e(gp_t('ct_default_opt')) . '</option>';
+	foreach ($c as $t => $l) { $h .= '<option value="' . gp_e($t) . '"' . ($t === $sel ? ' selected' : '') . '>' . gp_e($l) . '</option>'; }
+	return $h . '</select>';
+}
 
 // Time presets in seconds, shortest first, and the custom limit in minutes (30 days).
 function gp_override_presets() { return array(300, 900, 1800, 3600, 21600, 86400, 604800, 2592000); }
@@ -74,8 +116,9 @@ function gp_override_buttons($small = false) {
 // Colour class and label of a kind (the word is always printed, never colour alone).
 function gp_override_badge($kind) {
 	$cls = array('allow' => 'gp-badge-on', 'deny' => 'gp-badge-bad', 'challenge' => 'gp-badge-warn', 'captcha' => 'gp-badge-info');
-	$k = isset($cls[$kind]) ? $kind : 'deny';
-	return '<span class="gp-badge ' . $cls[$k] . '">' . gp_e(gp_t('ovr_k_' . $k)) . '</span>';
+	$b = gp_override_base($kind);
+	$k = isset($cls[$b]) ? $b : 'deny';
+	return '<span class="gp-badge ' . $cls[$k] . '">' . gp_e(gp_override_kind_label($k === $b ? $kind : $k)) . '</span>';
 }
 
 // "in 14 minutes (2026-11-23 08:12 UTC)" for a time left in seconds; unknown when null.

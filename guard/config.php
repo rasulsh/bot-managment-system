@@ -44,6 +44,7 @@ return array(
 		'bingbot'               => array('.search.msn.com'),
 		'adidxbot'              => array('.search.msn.com'),
 		'bingpreview'           => array('.search.msn.com'),
+		'applebot'              => array('.applebot.apple.com'),
 	),
 	'bot_asns'         => array(              // known bots verified by the network they crawl
 	                                          // from, not reverse DNS: name => AS numbers.
@@ -139,7 +140,7 @@ return array(
 	                                          // its network it is a link preview. Meta's
 	                                          // AI-training crawler meta-externalagent is NOT listed
 		'googlebot', 'adsbot-google', 'mediapartners-google', 'google-inspectiontool',
-		'storebot-google', 'googleother', 'bingbot', 'adidxbot', 'bingpreview',
+		'storebot-google', 'googleother', 'bingbot', 'adidxbot', 'bingpreview', 'applebot',
 		'meta-webindexer', 'facebookexternalhit', 'facebookcatalog', 'meta-externalads',
 	),
 	'preview_bots'     => array(              // link-preview fetchers, lowercase UA substrings.

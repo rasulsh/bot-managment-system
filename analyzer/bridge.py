@@ -21,6 +21,7 @@ import sys
 
 from analyzer import botverify
 from analyzer import jobreport
+from analyzer import wouldact
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DUMP_SCRIPT = os.path.join(REPO_ROOT, 'scripts', 'config-dump.php')
@@ -160,6 +161,8 @@ def dump_config(php='php', script=None, config_path=None, timeout=15, extra=None
     # if a future edit forgets to.
     data.pop('secret', None)
     data.pop('holdout_salt', None)
+    if isinstance(data.get('captcha_types'), list):
+        wouldact.set_types(data['captcha_types'])
     return data
 
 

@@ -1001,7 +1001,7 @@ Key settings (defaults from `gv_cfg_defaults()`; full table with ranges in [docs
 | `captcha.level`, `max_attempts`, `ip_budget` / `ip_window`, `escalate_score`, `device_budget`, `require_pow` | `2`, `3`, `10` / `900`, `0` (off), `false`, `true` | Image CAPTCHA. |
 | `geo.log` | `false` | Write `cc` / `asn` into every row. |
 | `exempt_paths`, `exempt_params`, `exempt_params_paths` | `[]`, `[]`, `['/', '/index.php']` | See [§2.7](#27-application-and-cms-integration). |
-| `known_bots` / `preview_bots` / `bot_suffixes` | Google and Bing families / five link-preview fetchers / reverse-DNS suffixes | `known_bots` and `bot_suffixes` must stay in sync with `analyzer/config.py`. |
+| `known_bots` / `preview_bots` / `bot_suffixes` | Google and Bing families, Applebot / five link-preview fetchers / reverse-DNS suffixes | `known_bots` and `bot_suffixes` must stay in sync with `analyzer/config.py`. |
 | `honeypot_path` | `/old-archive` | Must 404 on your site today. |
 | `cdn_ranges` | `[]` | IPv4 CIDRs of trusted proxies. |
 | `redis.*` | `127.0.0.1:6379`, no auth, db 0, no prefix, `timeout` 0.05 s, `breaker_ttl` 5 s | Shared by guard, panel and analyzer. Use an IP literal or a socket path. |
@@ -1251,6 +1251,7 @@ overrides); `test-all.sh` ends by checking that `git status --porcelain`, the ig
 | `bash scripts/panel-tables-test.sh` | Node, Playwright, Chromium (redis-server for one table) | Every panel table at 1024 to 1920 px: each header fits its column on one line and is aligned like its cells, response logging off and on; phones at 360 and 390 px |
 | `bash scripts/guard-phone-test.sh` | Node, Playwright, Chromium, redis-server | The guard's CAPTCHA, check and block pages on Pixel and iPhone sizes, right-to-left and left-to-right |
 | `php scripts/feed-transport-selftest.php` | PHP with openssl | The real download of an IP feed against a TLS server on this machine that refuses HTTP/1.0: Content-Length, chunked (extensions, trailers), cut off, malformed, too large, endless, wrong certificate |
+| `php scripts/captypes-post-selftest.php` | PHP | The call to an outside CAPTCHA service, with curl and in a PHP without it, against a server on this machine that refuses HTTP/1.0: length, chunks, cut off, malformed, too large, slow |
 | `php scripts/logpage-selftest.php` | PHP | The Logs pager on a multi-megabyte day and a `.gz` day: Older / Newer chains with no gap or repeat, jump, First / Last, page sizes, filters, exclusions |
 | `php scripts/export-selftest.php` | PHP | System -> Export on a test install with planted secrets: valid JSON with every top-level key, no secret value whole or in part, masked file without the install's addresses or device ids (unmasked file with them), masking by field (a User-Agent such as Chrome/130.0.0.1 unchanged, the visitor's address and an address in a rule note masked), the 7-day window, the audit log line, admin-only route |
 | `bash scripts/panel-smoke.sh` (its own sample install) or `… <url> <panel> <user> <password>` (a served throw-away install, no browser part) | `curl`, `redis-server` (and Node + Playwright for the layout part) | Login, settings, overrides, kill switch, **every page per role (admin, operator, demo)**, session end on disable; throw-away install only |

@@ -63,7 +63,11 @@ mt_srand(36);
 $HOUR = 3600;
 $STEP = 3600;                                       // the simulated job runs once an hour here (every minute in production)
 $LIVE_H = 40;
-$END = intdiv(time(), 60) * 60;
+// The simulated shop always ends on the full hour, at one local time of day (AP_HOUR, by the time zone). The days start at local midnight, so
+// where the sale is cut into days, and with it how much the busiest customers read in a day, depended on the minute this test was started at.
+$ap_off = (int)(getenv('AP_HOUR') ?: 20) - (int)gmdate('G'); if ($ap_off > 14) { $ap_off -= 24; } if ($ap_off < -12) { $ap_off += 24; }
+date_default_timezone_set('Etc/GMT' . ($ap_off > 0 ? '-' : '+') . abs($ap_off));
+$END = intdiv(time(), 3600) * 3600;
 $T0 = $END - $LIVE_H * $HOUR;                        // Autopilot is switched on here
 $BEGIN = strtotime('-6 day', strtotime(date('Y-m-d', $T0)));
 $IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';

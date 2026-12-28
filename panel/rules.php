@@ -3,6 +3,7 @@ if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 
 require_once __DIR__ . '/data.php';
 require_once __DIR__ . '/geo.php';
+require_once __DIR__ . '/captypes.php';
 
 // Access rules: reading, writing, form parsing, warnings, the test box and the impact preview.
 //
@@ -164,6 +165,12 @@ function gp_rule_from_post(array $p, ?array $existing = null) {
 	$rule['action'] = isset($p['action']) && is_string($p['action']) ? $p['action'] : '';
 	$pri = isset($p['priority']) && is_string($p['priority']) ? trim($p['priority']) : '';
 	$rule['priority'] = preg_match('/^\d{1,9}$/', $pri) ? (int)$pri : $pri;
+	// The CAPTCHA type (2026.12.39): two keys that a rule has only when it names a type. A page without the field (one type in use) keeps them.
+	if (isset($p['captcha_type']) && is_string($p['captcha_type'])) {
+		unset($rule['captcha_type'], $rule['captcha_else']);
+		if ($p['captcha_type'] !== '') { $rule['captcha_type'] = $p['captcha_type']; if (in_array($p['captcha_else'] ?? '', array('shapes', 'text', 'later'), true)) { $rule['captcha_else'] = $p['captcha_else']; } }
+	}
+	if ($rule['action'] !== 'captcha') { unset($rule['captcha_type'], $rule['captcha_else']); }
 	$bits = isset($p['pow_bits']) && is_string($p['pow_bits']) ? trim($p['pow_bits']) : '0';
 	$rule['pow_bits'] = ($bits === '') ? 0 : (preg_match('/^\d{1,3}$/', $bits) ? (int)$bits : $bits);
 	$rule['note'] = isset($p['note']) && is_string($p['note']) ? trim($p['note']) : '';
@@ -228,6 +235,7 @@ function gp_rule_warnings(array $rule, array $cfg, $geo = null) {
 			}
 		}
 	}
+	if ($rule['action'] === 'captcha' && gp_ct_off((string)($rule['captcha_type'] ?? ''))) { $out[] = array('captype_off', gp_ct_label($rule['captcha_type'])); }
 	if (!empty($rule['ua']) && is_array($rule['ua'])) {
 		$cond = array_merge($rule, array('path' => null));
 		$hit = array();
@@ -424,7 +432,7 @@ function gp_rules_impact_row(array $rule, array $row, array &$out, array &$ips, 
 	// How many of the matched requests would get a CAPTCHA: an HTML request (nav) that needed a token (gate; older rows
 	// without it count as gated), without a CAPTCHA-level token (tl), that was not exempt or let through by an allow
 	// override or list. The rest of the matched requests would keep their normal flow.
-	if (!empty($out['captcha']) && !empty($row['nav']) && (!isset($row['gate']) || !empty($row['gate'])) && (string)($row['tl'] ?? '') !== 'c'
+	if (!empty($out['captcha']) && !empty($row['nav']) && (!isset($row['gate']) || !empty($row['gate'])) && gp_rule_applies(gp_rule_action_word($rule), $row)
 		&& !in_array((string)($row['act'] ?? ''), array('exempt', 'allow_override'), true)) { $out['captcha_would']++; }
 	$p = $f['path'];
 	if (isset($paths[$p]) || count($paths) < 2000) { $paths[$p] = (isset($paths[$p]) ? $paths[$p] : 0) + 1; }
@@ -707,6 +715,7 @@ function gp_rule_sentence(array $rule) {
 	}
 	$visitors = $who ? gp_e(gp_t('rules_s_visitors')) . ' ' . implode(' ' . gp_e(gp_t('rules_s_and')) . ' ', $who) : gp_e(gp_t('rules_s_everyone'));
 	$act = in_array($rule['action'] ?? '', gv_rule_actions(), true) ? $rule['action'] : 'block';
+	if ($act === 'captcha' && ($rule['captcha_type'] ?? '') !== '') { return sprintf(gp_rule_words('rules_s_act_captcha_t'), $visitors, gp_e(gp_ct_label($rule['captcha_type']))) . '.'; }
 	return sprintf(gp_rule_words('rules_s_act_' . $act), $visitors) . '.';
 }
 

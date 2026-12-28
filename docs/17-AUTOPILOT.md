@@ -86,6 +86,8 @@ override it made, it is yours from then on: Autopilot leaves it alone, also when
 leaves out: the reason in numbers, the percentages behind it, and how many visitors passed a check, used the basket and paid. A text that a spreadsheet would run as a formula (it starts with `=`, `+`, `-` or `@`)
 gets an apostrophe in front.
 
+A solved CAPTCHA leaves a client alone. When a rule or a temporary override asks that client for one CAPTCHA type by name (2026.12.39), only a solve of that type counts.
+
 ## Limits and undoing
 
 * **At most 50 new actions a day.** Then it stops for the day and raises one alert.

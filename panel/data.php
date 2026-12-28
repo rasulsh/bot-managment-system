@@ -10,6 +10,7 @@ if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 
 require_once __DIR__ . '/../guard/guard.php';
 require_once __DIR__ . '/config_io.php';
+require_once __DIR__ . '/overrides.php';
 require_once __DIR__ . '/filters.php';
 require_once __DIR__ . '/monitor.php';
 
@@ -697,7 +698,7 @@ function gp_log_match(array $row, array $f) {
 function gp_overrides_filter(array $items, array $f) {
 	$out = array();
 	foreach ($items as $it) {
-		if (isset($f['kind']) && !gp_filter_test('choice', $f['kind'], (string)$it['kind'])) { continue; }
+		if (isset($f['kind']) && !gp_filter_test('choice', $f['kind'], gp_override_base((string)$it['kind']))) { continue; }
 		if (isset($f['identity']) && !gp_filter_test('ident', $f['identity'], (string)$it['identity'])) { continue; }
 		$out[] = $it;
 	}
@@ -1132,7 +1133,7 @@ function gp_redis_up() {
 function gp_identity_verdicts($identity) {
 	$out = array('rep' => null, 'ml' => null, 'clf' => null, 'botok' => false,
 		'botbad' => false, 'honeypot' => false, 'allow_ttl' => null, 'deny_ttl' => null,
-		'challenge_ttl' => null, 'captcha_ttl' => null);
+		'challenge_ttl' => null, 'captcha_ttl' => null, 'captcha_type' => '');
 	$conn = gp_redis();
 	if (!$conn) { return $out; }
 	$rep = gv_r_get($conn, gv_key('rep:' . $identity));
@@ -1153,7 +1154,8 @@ function gp_identity_verdicts($identity) {
 		$out['deny_ttl'] = gp_ttl(gv_key('deny:' . $identity));
 	}
 	$chal = gv_r_get($conn, gv_key('chal:' . $identity));
-	if ($chal === '1' || $chal === 'c') { $out[$chal === 'c' ? 'captcha_ttl' : 'challenge_ttl'] = gp_ttl(gv_key('chal:' . $identity)); }
+	$ck = gp_override_kind_of($chal);
+	if ($ck !== '') { $out[$ck === 'challenge' ? 'challenge_ttl' : 'captcha_ttl'] = gp_ttl(gv_key('chal:' . $identity)); $out['captcha_type'] = gp_override_type($ck); $out['captcha_else'] = gp_override_else($ck); }
 	return $out;
 }
 
@@ -1205,7 +1207,7 @@ function gp_overrides_list($limit = 200, array $filter = array(), &$meta = null)
 				if ($kind === 'chal') {
 					$val = is_array($rep) && isset($rep[$at]) ? $rep[$at] : null;
 					$at++;
-					$name = ($val === 'c') ? 'captcha' : 'challenge';
+					$name = gp_override_kind_of($val) ?: 'challenge';
 				}
 				$ttl = ($ttl === false || $ttl === null) ? null : (int)$ttl;
 				$meta['scanned']++;
@@ -1280,11 +1282,12 @@ function gp_temp_stops_forget() { @unlink(gv_panel_data_path('tempstops.json'));
 
 // The Redis key and value of an override kind for an identity.
 function gp_override_key($kind, $identity) {
-	return array(gv_key(($kind === 'challenge' || $kind === 'captcha' ? 'chal' : $kind) . ':' . $identity), $kind === 'captcha' ? 'c' : '1');
+	$b = gp_override_base($kind); $t = gp_override_type($kind);
+	return array(gv_key(($b === 'challenge' || $b === 'captcha' ? 'chal' : $b) . ':' . $identity), $t !== '' ? 'c:' . gv_ct_codes()[$t] . (gp_override_else($kind) !== '' ? ':' . gp_override_else($kind)[0] : '') : ($b === 'captcha' ? 'c' : '1'));
 }
 
 function gp_override_set($kind, $identity, $ttl) {
-	if (!in_array($kind, array('allow', 'deny', 'challenge', 'captcha'), true)) { return false; }
+	if (!gp_override_kind_ok($kind)) { return false; }
 	$identity = gp_identity_canon(is_string($identity) ? $identity : '');
 	if ($identity === '' || strlen($identity) > 128) { return false; }
 	if (!preg_match('/^[A-Za-z0-9._:-]+$/', $identity)) { return false; }
@@ -1305,23 +1308,23 @@ function gp_override_peek($kind, $identity) {
 	$v = gv_r_get($conn, $kv[0]);
 	if ($v === null || $v === false) { return array('', 0); }
 	$ttl = (int)gv_redis_cmd($conn, array('TTL', $kv[0]));
-	$prev = $kind === 'challenge' || $kind === 'captcha' ? ($v === 'c' ? 'captcha' : 'challenge') : $kind;
+	$b = gp_override_base($kind);
+	$prev = $b === 'challenge' || $b === 'captcha' ? (gp_override_kind_of($v) ?: 'challenge') : $kind;
 	return array($prev, max(0, $ttl));
 }
 
 // Undo of a decision: put back what the key family of $kind held before ($prev_kind '' = nothing, the key is removed). Audit-logged.
 function gp_override_restore($identity, $kind, $prev_kind, $prev_ttl, $actor, $ip) {
 	$identity = gp_identity_canon(is_string($identity) ? $identity : '');
-	$kinds = array('allow', 'deny', 'challenge', 'captcha');
 	$conn = gp_redis();
-	if (!$conn || !in_array($kind, $kinds, true) || $identity === '' || !preg_match('/^[A-Za-z0-9._:-]+$/', $identity)) { return false; }
-	$family = function ($k) { return $k === 'captcha' ? 'challenge' : $k; };
+	if (!$conn || !gp_override_kind_ok($kind) || $identity === '' || !preg_match('/^[A-Za-z0-9._:-]+$/', $identity)) { return false; }
+	$family = function ($k) { $k = gp_override_base($k); return $k === 'captcha' ? 'challenge' : $k; };
 	gp_temp_stops_forget();
 	if ($prev_kind === '' || $prev_ttl < 1) {
 		$kv = gp_override_key($kind, $identity);
 		if (!is_int(gv_redis_cmd($conn, array('DEL', $kv[0])))) { return false; }
 	} else {
-		if (!in_array($prev_kind, $kinds, true) || $family($prev_kind) !== $family($kind)) { return false; }
+		if (!gp_override_kind_ok($prev_kind) || $family($prev_kind) !== $family($kind)) { return false; }
 		$kv = gp_override_key($prev_kind, $identity);
 		if (gv_r_setex($conn, $kv[0], min((int)$prev_ttl, GP_OVERRIDE_MAX_TTL), $kv[1]) !== 'OK') { return false; }
 	}
@@ -1331,7 +1334,7 @@ function gp_override_restore($identity, $kind, $prev_kind, $prev_ttl, $actor, $i
 
 // Change the time left of an override that exists (extend or shorten). Returns true when the key was there and was changed.
 function gp_override_retime($kind, $identity, $ttl) {
-	if (!in_array($kind, array('allow', 'deny', 'challenge', 'captcha'), true)) { return false; }
+	if (!gp_override_kind_ok($kind)) { return false; }
 	$identity = gp_identity_canon(is_string($identity) ? $identity : '');
 	$ttl = (int)$ttl;
 	if ($identity === '' || !preg_match('/^[A-Za-z0-9._:-]+$/', $identity) || $ttl < GP_OVERRIDE_MIN_TTL || $ttl > GP_OVERRIDE_MAX_TTL) { return false; }

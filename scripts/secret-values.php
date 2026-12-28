@@ -14,6 +14,8 @@ try {
 		isset($cfg['redis']['password']) ? $cfg['redis']['password'] : '', gv_staff_key_read()) as $v) {
 		if (is_string($v)) { $out[] = $v; }
 	}
+	require_once __DIR__ . '/../guard/captypes.php';
+	foreach (gv_ct_keys_read() as $k) { if (isset($k['secret']) && is_string($k['secret'])) { $out[] = $k['secret']; } }
 } catch (\Throwable $e) {
 }
 try {

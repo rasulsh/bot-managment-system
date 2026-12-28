@@ -41,6 +41,7 @@ return array(
 		'bingbot'               => array('.search.msn.com'),
 		'adidxbot'              => array('.search.msn.com'),
 		'bingpreview'           => array('.search.msn.com'),
+		'applebot'              => array('.applebot.apple.com'),
 	),
 	'hard_block_score' => 60,
 	'limits'           => array(

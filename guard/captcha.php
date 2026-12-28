@@ -427,7 +427,9 @@ function gv_captcha_count_page(array $cfg, array $f, $log) {
 // Statuses: 204 token issued, 422 wrong answer (attempts left), 410 expired, 403 refused, 429 minting limit.
 // Log rows reuse the handshake actions (token_issued, nonce_bad, pow_bad, nonce_replay) and carry cap =
 // ok | wrong | fail | exp | inv, plus ct (seconds to solve) and the headless score.
-function gv_captcha_handshake(array $cfg, array $f, array $st, $t0, $log) {
+// $ct: gv_ct_state() while several types are in use (guard/captypes.php), else null.
+function gv_captcha_handshake(array $cfg, array $f, array $st, $t0, $log, $ct = null) {
+	$st['cty'] = 'classic';
 	$secret = $cfg['secret'];
 	$bind = !empty($cfg['challenge']['bind_ip']) ? $f['ip'] : '';
 	$sigs = gv_headless_parse($f['xgs']);
@@ -499,6 +501,11 @@ function gv_captcha_handshake(array $cfg, array $f, array $st, $t0, $log) {
 		gv_send_429();
 		exit;
 	}
+	$st['ct'] = max(0, time() - $p[0]);
+	if ($ct !== null) {
+		gv_ct_issue($cfg, $f, $st, 'classic', '', $p[1], $reads[1] === 'OK');
+		$reply(204, 'token_issued', 'ok');
+	}
 	// An observe token's device id is kept, as in the proof-of-work handshake: only when Redis confirmed the single-use claim.
 	$keep = ($reads[1] === 'OK' && gv_observe_on($cfg)) ? gv_tok_observe_dev($f['cookies'], $secret, $cfg['token_ttl']) : '';
 	$token = gv_tok_make($secret, $p[1], 'c', $keep);
@@ -509,6 +516,5 @@ function gv_captcha_handshake(array $cfg, array $f, array $st, $t0, $log) {
 	$st['tok'] = 'v';
 	$st['dev'] = ($parsed === false) ? '' : $parsed[0];
 	$st['tl'] = 'c';
-	$st['ct'] = max(0, time() - $p[0]);
 	$reply(204, 'token_issued', 'ok');
 }

@@ -274,7 +274,7 @@ function gp_live_class(array $row) {
 	if ($shadow && in_array($act, array('403', '429', 'challenge'), true)) { return 'allowed'; }
 	if ($act === '403' || $act === '404_hp') { return 'blocked'; }
 	if ($act === '429' || $act === 'mint_limited') { return 'ratelimited'; }
-	if ($act === 'challenge') { return in_array((string)($row['cap'] ?? ''), array('show', 'esc'), true) ? 'captcha' : 'challenged'; }
+	if ($act === 'challenge') { return in_array((string)($row['cap'] ?? ''), array('show', 'esc', 'fb', 'later'), true) ? 'captcha' : 'challenged'; }
 	if (in_array($act, array('nonce_bad', 'nonce_replay', 'pow_bad'), true)) { return 'challenged'; }
 	return 'allowed';
 }

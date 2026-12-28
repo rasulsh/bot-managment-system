@@ -222,8 +222,15 @@ def get_clf(client, dev):
 # forgotten.
 
 # Temporary challenge overrides live in ONE key family, chal:<identity>; the value says which: '1' = the proof-of-work challenge,
-# 'c' = the CAPTCHA. The guard reads it in its existing pipeline (guard/guard.php gv_override_from).
+# 'c' = the CAPTCHA ('c:<code>' = of one type, 2026.12.39). The guard reads it in its existing pipeline (guard/guard.php gv_override_from).
 CHAL_VALUES = {'challenge': '1', 'captcha': 'c'}
+
+
+def _chal_kind(value):
+    """The kind of a chal: value, or None."""
+    if value == CHAL_VALUES['challenge']:
+        return 'challenge'
+    return 'captcha' if value and (value == 'c' or (len(value) == 3 and value.startswith('c:'))) else None
 
 
 def set_override(client, kind, identity, ttl):
@@ -246,8 +253,8 @@ def get_override(client, identity):
             out[kind] = None
     full = key('chal:%s' % identity)
     value = _get(client, full)
-    for kind, want in CHAL_VALUES.items():
-        out[kind] = ttl_of(client, full) if value == want else None
+    for kind in CHAL_VALUES:
+        out[kind] = ttl_of(client, full) if _chal_kind(value) == kind else None
     return out
 
 
@@ -288,7 +295,7 @@ def list_overrides(client, kind=None, limit=500):
             for full in client.scan_iter(match=head + '*', count=100):
                 name = one
                 if one == 'chal':
-                    name = 'captcha' if _get(client, full) == 'c' else 'challenge'
+                    name = _chal_kind(_get(client, full)) or 'challenge'
                     if kind in CHAL_VALUES and name != kind:
                         continue
                 out.append((name, str(full)[len(head):], ttl_of(client, full)))

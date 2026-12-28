@@ -21,7 +21,8 @@ $groups = array(
 		'strings.noscript', 'strings.failed', 'strings.nocookie', 'strings.retry', 'strings.cap_title', 'strings.cap_sub', 'strings.cap_label', 'strings.cap_submit',
 		'strings.cap_new', 'strings.cap_wrong', 'strings.cap_failed', 'strings.cap_expired',
 		'strings.sc_dir', 'strings.sc_title', 'strings.sc_sub', 'strings.sc_sub_text', 'strings.sc_label', 'strings.sc_order', 'strings.sc_board', 'strings.sc_submit',
-		'strings.sc_undo', 'strings.sc_new', 'strings.sc_keys', 'strings.sc_wait', 'strings.sc_wrong', 'strings.sc_failed', 'strings.sc_expired', 'strings.sc_nocookie', 'strings.sc_help')),
+		'strings.sc_undo', 'strings.sc_new', 'strings.sc_keys', 'strings.sc_wait', 'strings.sc_wrong', 'strings.sc_failed', 'strings.sc_expired', 'strings.sc_nocookie', 'strings.sc_help',
+		'strings.ex_sub', 'strings.ex_loading', 'strings.ex_other', 'strings.ex_switch', 'strings.ex_later_title', 'strings.ex_later', 'strings.ex_retry')),
 	'monitor'  => array('set_group_monitor', 'set_group_monitor_sub', array('monitor.hide_panel', 'monitor.hide_server', 'monitor.server_ips', 'monitor.hide_allow', 'monitor.allow_lists', 'monitor.hide_exempt', 'monitor.hide_crawlers', 'monitor.logs_default', 'panel.product_section', 'panel.category_section')),
 	'staff'    => array('set_group_staff', 'set_group_staff_sub', array('staff.ttl')),
 	'holdout'  => array('set_group_holdout', '', array('holdout_pct', 'capture_outcomes')),
@@ -35,7 +36,9 @@ $groups = array(
 		'captcha.time_limit', 'captcha.max_attempts', 'captcha.ip_budget', 'captcha.ip_window', 'captcha.require_pow', 'captcha.escalate_score', 'captcha.device_budget',
 		'captcha.w_webdriver', 'captcha.w_ua_headless', 'captcha.w_ua_mismatch', 'captcha.w_no_languages', 'captcha.w_no_chrome', 'captcha.w_no_plugins', 'captcha.w_webgl_soft',
 		'captcha.w_screen_zero', 'captcha.w_notification', 'captcha.w_too_fast', 'captcha.w_no_input', 'captcha.w_ua_spoof',
-		'captcha.w_untrusted', 'captcha.w_no_pointer', 'captcha.w_fast_taps', 'captcha.w_too_quick', 'captcha.w_no_signals')),
+		'captcha.w_untrusted', 'captcha.w_no_pointer', 'captcha.w_fast_taps', 'captcha.w_too_quick', 'captcha.w_no_signals',
+		// Which types are in use is on their own page (gp_ct_page_keys, views/captcha.php).
+		'captcha.fallback_ttl', 'captcha.fallback_pages', 'captcha.fallback_max', 'captcha.ext_pause', 'captcha.ext_calls')),
 	'analyzer' => array('set_group_analyzer', 'set_group_analyzer_sub', array('analyzer.window_days', 'analyzer.session_gap_s',
 		'analyzer.rep_ttl', 'analyzer.ml_ttl', 'analyzer.botv_ttl', 'analyzer.botbad_ttl', 'analyzer.dns_canary',
 		'analyzer.ml_min_train', 'analyzer.contamination', 'analyzer.clf_min_positive', 'analyzer.clf_min_requests', 'analyzer.clf_target_precision',
@@ -129,7 +132,12 @@ $hay = function ($key) use ($lbl, $now_text) {
 };
 // Which rows matter for the CAPTCHA mode (captcha.mode): 'classic', 'strong' or '' (both). The others are hidden until the mode is
 // changed; a search shows every match.
-$cap_need = function ($key) {
+// 'ext': only for an outside service (2026.12.39). While several types are in use every row matters.
+$ct_multi = gp_ct_state()['multi'];
+$ct_ext = (bool)array_filter(gp_ct_ext(), function ($t) use ($cfg) { return (gv_ct_keys_read()[$t]['secret'] ?? '') !== '' || !empty($cfg['captcha']['on_' . $t]); });
+$cap_need = function ($key) use ($ct_multi) {
+	if (strncmp($key, 'strings.ex_', 11) === 0 || strncmp($key, 'captcha.fallback_', 17) === 0 || strncmp($key, 'captcha.ext_', 12) === 0) { return 'ext'; }
+	if ($ct_multi) { return ''; }
 	if (strncmp($key, 'strings.sc_', 11) === 0) { return 'strong'; }
 	if (strncmp($key, 'strings.cap_', 12) === 0) { return 'classic'; }
 	// The text puzzle of strong mode has fixed settings: everything that shapes the picture is classic only.
@@ -139,7 +147,8 @@ $cap_need = function ($key) {
 	return '';
 };
 $mode_strong = $text_of('captcha.mode') === 'strong';
-$cap_off = function ($need) use ($mode_strong) {
+$cap_off = function ($need) use ($mode_strong, $ct_ext) {
+	if ($need === 'ext') { return !$ct_ext; }
 	if ($need === 'strong') { return !$mode_strong; }
 	return $need === 'classic' && $mode_strong;
 };
@@ -328,6 +337,8 @@ ob_start(); ?>
 		<div class="g-set-extra" id="cap-strong-box" data-cap="strong"<?= $mode_strong ? '' : ' hidden' ?>>
 			<p class="gp-help"><?= gp_e(gp_t('cap_strong_note')) ?></p>
 		</div>
+		<p class="gp-help"><a class="g-btn g-s" href="index.php?r=captcha" data-set="captcha-types"><?= gp_e(gp_t('nav_captcha')) ?></a> <?= gp_e(sprintf(gp_t('ct_set_now'), implode(', ', array_map('gp_ct_label', array_keys(gp_ct_state()['on']))))) ?></p>
+		<?php if (gp_acl_allows($role ?? 'admin', 'captcha_reach', 'GET')): ?><p class="gp-help"><a class="g-btn g-s" href="index.php?r=captcha_reach" data-set="captcha-reach"><?= gp_e(gp_t('nav_captcha_reach')) ?></a> <?= gp_e(gp_t('ct_r_sub')) ?></p><?php endif; ?>
 		<?php if (gp_acl_allows($role ?? 'admin', 'captcha_try', 'GET')): ?><p class="gp-help"><a class="g-btn g-s" href="index.php?r=captcha_try" data-set="captcha-try"><?= gp_icon('puzzle') ?><?= gp_e(gp_t('try_open')) ?></a> <?= gp_e(gp_t('try_open_help')) ?></p><?php endif; ?>
 		<?php if ($gd_ok && gv_captcha_available()): ?>
 		<div class="g-set-extra" id="cap-preview-box" data-cap="classic"<?= $cap_off('classic') ? ' hidden' : '' ?>>
