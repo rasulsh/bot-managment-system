@@ -92,8 +92,8 @@ type**: the first one in the order of the [CAPTCHA types](09-ADMIN-PANEL.md#capt
 Some price scrapers run on a personal computer with a real browser on home internet, and a person solves the CAPTCHA for them. A harder CAPTCHA does not help. So **a solve buys pages, not days**. It is a
 setting of its own (*Off* / *Preview* / *On*, on the Autopilot page) and starts in Preview. *Turn off and remove everything* covers it.
 
-**What is counted.** DIFFERENT product pages and DIFFERENT listing pages (category, search, brand, special offers) per client and day, as two numbers. Every served GET whose **address** is a full
-product or listing page counts, whatever its headers say: a script reads the same prices with `fetch()`. Requests with an address of their own (`product/product/review`, `product/question/question_list`, `common/cart/info`, autocomplete) never
+**What is counted.** DIFFERENT product pages and DIFFERENT listing pages (category, search, brand, special offers) per client and day, as two numbers. Every served request whose **address** is a full
+product or listing page counts, whatever its headers and (since 2026.12.43) its method say: a script reads the same prices with `fetch()` or a POST. Only HEAD does not count: it has no page. Requests with an address of their own (`product/product/review`, `product/question/question_list`, `common/cart/info`, autocomplete) never
 count, and a page that was already opened today is free, also after the stop. A listing's next page is another page; another order of the same list is not.
 
 | Step | What a client meets |
@@ -104,6 +104,11 @@ count, and a page that was already opened today is free, also after the stop. A 
 
 **A script over the allowance** (`fetch()`, AJAX, any request that does not ask for a page) gets a short refusal without the page: 403 (`READ_ASK` with `CAPT_NEEDED`) while a CAPTCHA would help, 429 after the stop. The next real page view of a new page shows the CAPTCHA.
 If your site itself loads product or listing pages by script (more products, quick view, prefetch), they count too: Preview shows how many there were in the last 7 days, for how many visitors, and the most common addresses. Look there before you choose *On*.
+
+**POST and every other method but HEAD** (2026.12.43): the shop answers them with the page, so on a full product or listing address they are treated like a GET. They need a valid token, they count, and over the allowance they get the short refusal. Without a valid token the answer is the same short 403 (`CAPT_NEEDED`), never the check page, which would lose the body.
+This is so only while the allowance is *On* and only for those addresses. Payment callbacks (also with a product in the address), exempt paths and parameters, "add to basket", reviews, questions, login, the APIs and every other POST stay as they are. Preview shows how many such requests there were in 7 days: methods, visitors, how many without a token, and the most common addresses.
+
+**`/index.php/product/<name>`** (2026.12.43) is the same page as `/product/<name>`. OpenCart 4.0.0.0 to 4.0.2.3 opens the product for it behind nginx with the usual rule: all of the path becomes `_route_`, and those versions pass over a word they do not know. Behind Apache with OpenCart's own `.htaccess` it opens the home page, and OpenCart 2, 3 and 4.1 say "not found"; counting it there does no harm. `/index.php/pay/callback` is not touched.
 
 Home, basket, checkout, payment, account, callbacks, the APIs and the AJAX requests with an address of their own stay open. This stop is the one case in which something is refused for reading alone.
 
@@ -181,7 +186,7 @@ If you do not want that, raise `allowance.buy1` to `buy3`, or press *Undo*.
 
 * **Change its home address together with its cookies** before the free part ends. That is a new client each time.
 * **Make its browser profiles a day before.** At a shared address a device of an earlier day has its own free part: 20 such profiles read 918 products without one solve, 100 would read five times as many. The list of shared addresses shows it (many cookies, hardly a page twice).
-* **Ask with POST.** The guard lets a POST through without a check (payment callbacks depend on it), so one to the address of a product is not counted, with or without a token. Whether the shop answers it with the page depends on the shop; OpenCart normally does. `challenge.gate_post` asks such requests for the browser check, but the allowance does not count them either.
+* **Write a word before the address**, on OpenCart 4.0.0.0 to 4.0.2.3: `/x/product/<name>` opens the product there, on Apache and nginx, because the shop passes over `x`. It is not counted: a rule "product anywhere in the path" would also meet callbacks like `/pay/product/5`. Try one on your shop; when it says "not found", this does not concern you.
 * **Work on a mobile network**: a new cookie is a new free part there. The same with another User-Agent, at any address (each browser on a shared address has a pool of its own).
 * **Solve for each profile**: at one home address 5 profiles with a person who solves 15 CAPTCHAs read 948 products a day, 20 profiles with 20 solves all the 1,296 they wanted. A solve is worth 60 pages, not a day.
 * **Buy something cheap**: a confirmed customer is exempt for 30 days.

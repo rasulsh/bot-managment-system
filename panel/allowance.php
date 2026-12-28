@@ -29,7 +29,7 @@ function gp_al_mode() { return (string)(gp_cfg()['allowance']['mode'] ?? 'previe
 
 function gp_al_blank() {
 	return array('v' => 1, 'at' => 0, 'heavy' => 0, 'seconds' => 0.0, 'error' => '', 'limits' => null, 'people' => null, 'watch' => array(), 'free' => array(), 'shared' => array(), 'active' => array(),
-		'sent' => array('sig' => '', 'at' => 0, 'n' => 0), 'days' => array(), 'scripts' => null);
+		'sent' => array('sig' => '', 'at' => 0, 'n' => 0), 'days' => array(), 'scripts' => null, 'methods' => null);
 }
 function gp_al_state() {
 	$s = gp_derived_read('allowance');
@@ -55,18 +55,19 @@ function gp_al_tx(callable $fn) {
 
 // ------------------------------------------------------------------ the page views of the log
 
-// GETs whose address may be a product or listing page, whatever their headers said, for gp_al_row(): what the guard counts. The sections are asked by the start of the path, so
-// that a day of a busy shop is a few ten thousand rows.
+// Requests whose address may be a product or listing page, whatever their headers and their method said, for gp_al_row(): what the guard counts (another method than GET only
+// with a token: without one it is refused). The sections are asked by the start of the path, so that a day of a busy shop is a few ten thousand rows.
 function gp_al_rows_sql($db) {
 	return 'SELECT r.id AS id, r.ts AS ts, r.dev AS dev, r.ip_id AS ip_id, r.ua_id AS ua_id, r.asn AS asn, r.tok AS tok, r.act AS act, r.sh AS sh, r.rs AS rs, r.botv AS botv, p.p AS p, r.q AS q, r.m AS m, '
 		. (gp_lx_has_aj($db) ? 'r.aj' : 'NULL') . ' AS aj FROM requests r JOIN paths p ON p.path_id = r.path_id';
 }
-function gp_al_rows_where($db) {
-	$w = array("r.q LIKE '%route%product%'");
+function gp_al_rows_where($db) { return "(r.m = 'GET' OR (r.m != 'HEAD' AND r.tok = 'v')) AND " . gp_al_pages_where(); }
+function gp_al_pages_where() {
+	$w = array("r.q LIKE '%route%product%'", "p.p LIKE '/index.php/%'");
 	foreach (array_unique(array_merge(array(gp_product_section(), gp_category_section()), (array)gp_cfg()['allowance']['listing_sections'])) as $s) {
 		if (preg_match('/^[A-Za-z0-9_.-]{1,40}$/', (string)$s)) { $w[] = "p.p LIKE '/" . $s . "%'"; }
 	}
-	return "r.m = 'GET' AND r.act NOT IN ('allow_bot', 'allow_preview', 'exempt', 'allow_override') AND (" . implode(' OR ', $w) . ')';
+	return "r.act NOT IN ('allow_bot', 'allow_preview', 'exempt', 'allow_override') AND (" . implode(' OR ', $w) . ')';
 }
 
 // The page of one row: array('product' | 'listing' | '', key), with the guard's own function. A query cut at 100 characters in the log can
@@ -124,7 +125,7 @@ function gp_al_same_max(array $days) {
 // pages), same (array(top, limit): products the busiest people open on 3 of 7 days, and from how many on a client is a watcher; 0 = not known).
 function gp_al_people($db, array $set, $now, $old, $ap_people = null) {
 	$ttl = is_array($old) && $old['product']['limit'] > 0 && $old['listing']['limit'] > 0 ? GP_AP_PEOPLE_TTL : 3600;
-	$sig = md5(json_encode(array(2, gp_product_section(), gp_category_section(), gp_cfg()['allowance']['listing_sections'])));
+	$sig = md5(json_encode(array(3, gp_product_section(), gp_category_section(), gp_cfg()['allowance']['listing_sections'])));
 	if (is_array($old) && ($old['sig'] ?? '') === $sig && $now - (int)$old['at'] < $ttl) { return $old; }
 	$product = gp_ap_people($db, $set, $now, is_array($ap_people) ? $ap_people : null);
 	$of = function (array $devs, $share) use ($db, $now) {
@@ -150,23 +151,29 @@ function gp_al_back($db, $now) {
 	return $out;
 }
 
-// The product and listing pages that were loaded by a script (AJAX, fetch(): the logged flag aj) in the last seven days, because they count too:
-// the shop's own pages may do that (more products, quick view, prefetch). array(at, n, visitors, busiest (requests of the one with the most),
+// Product and listing pages of the last seven days that nobody opened as a page, because they count too. $what 'scripts': loaded by a script (AJAX,
+// fetch(): the logged flag aj), which the shop's own pages may do (more products, quick view, prefetch). 'methods': answered to another method
+// than GET and HEAD. array(at, n, visitors, busiest (requests of the one with the most), bare (how many had no valid token), methods => name => requests,
 // product and listing => array(requests, different pages), top => list(address, kind, requests, visitors)); null: the log has no such flag yet.
-function gp_al_scripts($db, $now) {
-	if (!gp_lx_has_aj($db)) { return null; }
-	$who = array(); $kinds = array('product' => array(0, array()), 'listing' => array(0, array())); $at = array(); $n = 0;
-	foreach ($db->each(gp_al_rows_sql($db) . ' WHERE r.id >= ? AND r.id < ? AND r.aj = 1 AND ' . gp_al_rows_where($db) . " AND COALESCE(r.botv, '') != 'ok' LIMIT 1000000", array(gp_ap_id($now - GP_AL_DAYS * 86400), gp_ap_id($now + 60))) as $r) {
+function gp_al_calls($db, $now, $what) {
+	if ($what === 'scripts' && !gp_lx_has_aj($db)) { return null; }
+	$which = $what === 'scripts' ? "r.aj = 1 AND r.m = 'GET'" : "r.m NOT IN ('GET', 'HEAD') AND " . gp_served_sql();       // served: not the answers to a check, which are POSTs to the page they are on
+	$who = array(); $kinds = array('product' => array(0, array()), 'listing' => array(0, array())); $at = array(); $n = 0; $bare = 0; $methods = array();
+	foreach ($db->each(gp_al_rows_sql($db) . ' WHERE r.id >= ? AND r.id < ? AND ' . $which . ' AND ' . gp_al_pages_where() . " AND COALESCE(r.botv, '') != 'ok' LIMIT 1000000", array(gp_ap_id($now - GP_AL_DAYS * 86400), gp_ap_id($now + 60))) as $r) {
 		list($kind, $key) = gp_al_row($r);
 		if ($kind === '') { continue; }
 		$w = (string)$r['dev'] !== '' ? (string)$r['dev'] : $r['ip_id'] . ':' . $r['ua_id'];
 		$n++; $who[$w] = ($who[$w] ?? 0) + 1;
+		if ((string)$r['tok'] !== 'v') { $bare++; }
+		$methods[(string)$r['m']] = ($methods[(string)$r['m']] ?? 0) + 1;
 		$kinds[$kind][0]++; $kinds[$kind][1][$key] = true;
 		if (!isset($at[$key])) { if (count($at) >= 100000) { continue; } $at[$key] = array($r['p'] . ((string)$r['q'] !== '' ? '?' . $r['q'] : ''), $kind, 0, array()); }
 		$at[$key][2]++; $at[$key][3][$w] = true;
 	}
 	usort($at, function ($a, $b) { return array(count($b[3]), $b[2]) <=> array(count($a[3]), $a[2]); });
-	return array('at' => $now, 'n' => $n, 'visitors' => count($who), 'busiest' => $who ? max($who) : 0, 'product' => array($kinds['product'][0], count($kinds['product'][1])), 'listing' => array($kinds['listing'][0], count($kinds['listing'][1])),
+	arsort($methods);
+	return array('at' => $now, 'n' => $n, 'visitors' => count($who), 'busiest' => $who ? max($who) : 0, 'bare' => $bare, 'methods' => array_slice($methods, 0, GP_AL_SCRIPTS, true),
+		'product' => array($kinds['product'][0], count($kinds['product'][1])), 'listing' => array($kinds['listing'][0], count($kinds['listing'][1])),
 		'top' => array_map(function ($a) { return array(substr($a[0], 0, 200), $a[1], $a[2], count($a[3])); }, array_slice($at, 0, GP_AL_SCRIPTS)));
 }
 
@@ -462,7 +469,7 @@ function gp_al_run(array $lx, $now = null) {
 			// One that is not seen any more stays a watcher for 30 days: it cannot show itself while it stays away.
 			$new['watch'] = $found + array_filter($st['watch'], function ($w) use ($now) { return $now - (int)$w['last'] < GP_AL_KEEP; });
 			foreach (array_keys($new['watch']) as $id) { if (isset($exempt[$id]) || isset($new['shared'][$id])) { unset($new['watch'][$id]); } }      // a shared address is no watcher
-			if ($mode === 'preview' && $now - (int)($st['scripts']['at'] ?? 0) >= 3600) { $new['scripts'] = gp_al_scripts($db, $now); }
+			if ($mode === 'preview') { foreach (array('scripts', 'methods') as $k) { if ($now - (int)($st[$k]['at'] ?? 0) >= 3600) { $new[$k] = gp_al_calls($db, $now, $k); } } }
 			uasort($new['watch'], function ($a, $b) { return $b['same'] <=> $a['same']; });
 			$new['heavy'] = $now;
 			$new['active'] = $mode === 'on' ? gp_al_active($db, $new + $st, $now) : array();
@@ -497,7 +504,7 @@ function gp_al_run(array $lx, $now = null) {
 function gp_al_preview_step(array $lx, array $s, array $marks, array $set, array $free, $now) {
 	$db = $lx['db'];
 	if (!is_array($s['limits']) || ($s['limits']['product'] <= 0 && $s['limits']['listing'] <= 0)) { return null; }
-	$sig = md5((string)json_encode(array(2, gp_cfg()['allowance'], gp_product_section(), gp_category_section(), array_keys($free))));
+	$sig = md5((string)json_encode(array(3, gp_cfg()['allowance'], gp_product_section(), gp_category_section(), array_keys($free))));
 	$days = array_filter($s['days'], function ($d) use ($sig) { return ($d['sig'] ?? '') === $sig; });
 	$today = date('Ymd', $now);
 	$want = array($today);
@@ -603,7 +610,7 @@ function gp_al_nets(array $s) {
 	return $out;
 }
 
-function gp_al_csv_lists() { return array('allowance', 'watchers', 'addresses', 'scripts'); }
+function gp_al_csv_lists() { return array('allowance', 'watchers', 'addresses', 'scripts', 'methods'); }
 function gp_al_csv_rows($list, array $s) {
 	$days = function ($w) { $o = array(); foreach ($w['days'] ?? array() as $d => $x) { $o[] = gp_al_day_words((string)$d) . ' ' . $x[0] . '/' . $x[1]; } return implode(' ', $o); };
 	if ($list === 'watchers') {
@@ -611,9 +618,9 @@ function gp_al_csv_rows($list, array $s) {
 		foreach ($s['watch'] as $id => $w) { $rows[] = array($id, $w['dev'], $w['ip'], $w['asn'] ?: '', $w['asn'] ? gp_net_name($w['asn']) : '', $w['ua'], $w['same'], $days($w), date('Y-m-d H:i:s', (int)$w['last'])); }
 		return $rows;
 	}
-	if ($list === 'scripts') {
+	if ($list === 'scripts' || $list === 'methods') {
 		$rows = array(array('address', 'kind', 'requests', 'visitors'));
-		foreach ($s['scripts']['top'] ?? array() as $x) { $rows[] = $x; }
+		foreach ($s[$list]['top'] ?? array() as $x) { $rows[] = $x; }
 		return $rows;
 	}
 	if ($list === 'addresses') {

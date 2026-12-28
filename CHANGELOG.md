@@ -4,6 +4,16 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.43
+
+**The reading allowance counts POST and every other method, and its card is readable on a wide screen.** With the allowance Off or in Preview the guard decides as before.
+
+- **POST, PUT, DELETE, PATCH, OPTIONS ... to a full product or listing address** are treated like a GET while the allowance is On: they need a valid token, they count, and over the allowance they get the short refusal. Without a valid token they get a short 403, not a check page that would lose the body. HEAD is as before. Payment callbacks, exempt paths and parameters, "add to basket", reviews, questions, login, the APIs and every other POST stay as they are.
+- **Preview shows them:** how many in 7 days, which methods, from how many visitors, how many without a token, and the most common addresses, with a CSV file.
+- **`/index.php/product/<name>`** counts as `/product/<name>`: OpenCart 4.0 behind nginx answers it with the product page.
+- **The card *Reading allowance*:** on a wide screen its list stood in narrow columns side by side. It is one line under the other again, with shorter texts.
+- **What it does not stop,** new in the list: on OpenCart 4.0 a word before the address (`/x/product/<name>`). docs/17.
+
 ## 2026.12.42
 
 **The reading allowance: a solved CAPTCHA buys pages, not days.** For scrapers with a real browser on home internet and a person who solves the CAPTCHA. It starts in Preview; until you choose *On* the guard decides as before.

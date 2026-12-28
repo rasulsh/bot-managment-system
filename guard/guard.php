@@ -2511,6 +2511,16 @@ function gv_run($t0) {
 	// Whether this request must carry a token. Recorded on every row from here
 	// on, so replay can re-decide from the log alone.
 	$gate = gv_is_gate($f, !empty($cfg['challenge']['trust_headers']));
+	// The reading allowance, only while it is on: which product or listing page the ADDRESS asks for (guard/allowance.php). The shop answers any
+	// method with the page, so there every other method but HEAD is judged like a GET ($as_get): it needs a token and it counts. Its refusals are
+	// short, never a page that would lose the body. Every other address, and the setting off or in preview, is as before.
+	$al_what = array('', 0);
+	if ($cfg['allowance']['mode'] === 'on' && $f['method'] !== 'HEAD') {
+		require_once __DIR__ . '/allowance.php';
+		$al_what = gv_al_page($f['path'], $f['params'], $cfg);
+	}
+	$as_get = ($al_what[0] !== '' && $f['method'] !== 'GET');
+	if ($as_get) { $gate = true; }
 	$st['gate'] = $gate ? 1 : 0;
 
 	// 3a. IP lists, the rest (the lookup ran at step 1b, where an enforced block list already answered).
@@ -2644,7 +2654,7 @@ function gv_run($t0) {
 				foreach (gv_ct_short_keys($f, $cfg, $dev) as $i => $k) { $reads['cxp' . $i] = array('GET', $k); }
 			}
 		}
-		$other = ($sdef && $gate && ($f['method'] === 'GET' || $f['method'] === 'HEAD') && !gv_is_nav($f));
+		$other = ($sdef && $gate && ($f['method'] === 'GET' || $f['method'] === 'HEAD' || $as_get) && !gv_is_nav($f));
 		$esc_read = ((int)$cfg['captcha']['escalate_score'] > 0 && !empty($cfg['enforce']['challenge']) && $gate && $tl !== 'c' && (gv_is_nav($f) || $other));
 		$cap_cand = ($f['capck'] !== '' || ($rule !== null && $rule['action'] === 'captcha') || !empty($cfg['captcha']['device_budget']) || $esc_read);
 		if ($cap_cand) { $reads['capb'] = array('GET', gv_key('cpi:' . gv_mint_net($f, $cfg))); }
@@ -2671,7 +2681,6 @@ function gv_run($t0) {
 		if ($cfg['allowance']['mode'] === 'on' && ($gate || $f['method'] === 'GET')) {
 			require_once __DIR__ . '/allowance.php';
 			$al_nav = gv_is_nav($f);
-			$al_what = $f['method'] === 'GET' ? gv_al_page($f['path'], $f['params'], $cfg) : array('', 0);
 			if ($al_what[0] !== '' && !isset($f['asn']) && is_file(gv_geo_file(GV_GEO_ASN))) { $f['asn'] = gv_geo_asn($f['ip'], true); }
 			$al = gv_al_begin($cfg, $f, $dev, $al_what, !empty($cfg['captcha']['device_budget']), (int)($f['asn'] ?? 0), time());
 			if ($al !== null) {
@@ -2892,7 +2901,7 @@ function gv_run($t0) {
 	// actions: they do not depend on enforce.block / enforce.challenge (the rule's own mode does), and the holdout never
 	// suppresses them. The counters below run as for any request, so a blocked client keeps counting up exactly like
 	// one under an operator deny.
-	$page   = gv_gate_enforced($f, !empty($cfg['challenge']['gate_post']));
+	$page   = $as_get || gv_gate_enforced($f, !empty($cfg['challenge']['gate_post']));
 	// The challenge share (challenge.pct < 100): is this visitor inside it? Asked at most once, and only when a share is set
 	// (one HMAC, no Redis). The visitor is the device id it holds (a real or an observe token), else its address + User-Agent.
 	$share_pct = (int)$cfg['challenge']['pct'];
@@ -3007,7 +3016,7 @@ function gv_run($t0) {
 	$need_def = ($sdef && $tl !== 'c');
 	$need_rule = (($sdef || $rneed !== '') && $rl !== 'c');
 	$need_ovr = (($sdef || $oneed !== '') && $ol !== 'c');
-	if (($need_def || $need_rule || $need_ovr) && $gate && ($f['method'] === 'GET' || $f['method'] === 'HEAD') && !gv_is_nav($f)) {
+	if (($need_def || $need_rule || $need_ovr) && $gate && ($f['method'] === 'GET' || $f['method'] === 'HEAD' || $as_get) && !gv_is_nav($f)) {
 		$why = ($need_rule && $rule !== null && $rule['mode'] === 'enforce' && $rule['action'] === 'captcha');
 		$nask = $why ? array($rneed, $relse) : array('', 'puzzle');
 		if ($need_ovr && $st['ovr'] === 'captcha') { $why = true; $nask = array($oneed, $oelse); $st['rs'][] = 'OVR_CAPTCHA'; }
@@ -3019,7 +3028,7 @@ function gv_run($t0) {
 			if (!empty($cfg['enforce']['challenge']) && $share_in()) { $why = true; $st['rs'][] = 'CHAL_IGNORED'; }
 			else { $st['rs'][] = 'SH_CHAL_IGNORED'; }
 		}
-		$capt_need = gv_captcha_needed(true, $gate, $f['method'], false, '', $why, $why && $drawable($nask[0], $nask[1]));   // without GD the browser check stands
+		$capt_need = gv_captcha_needed(true, $gate, $as_get ? 'GET' : $f['method'], false, '', $why, $why && $drawable($nask[0], $nask[1]));   // without GD the browser check stands
 	}
 	$cap_over = false;                            // the client is over its per-IP CAPTCHA budget
 	$cap_dev = false;                             // CAPTCHA instead of the device-budget 429
@@ -3159,7 +3168,8 @@ function gv_run($t0) {
 	}
 	// Strong mode, step 9b: the short 403 takes the place of an allow or a browser check; a 403 or 429 stays what it is. Logged as a
 	// challenge (it asks for a CAPTCHA, it is not a block).
-	if (($capt_need || $al_need) && gv_captcha_needed_served($served, true) === 'challenge') {
+	// A POST (PUT, ...) to a product or listing page without a token while the reading allowance is on: the same, in place of the check page.
+	if ((($capt_need || $al_need) && gv_captcha_needed_served($served, true) === 'challenge') || ($as_get && ($served === 'challenge' || $served === 'captcha'))) {
 		if ($intended !== 'allow' && $intended !== 'challenge') { $st['rs'][] = 'SH_' . $intended; }
 		$st['rs'][] = 'CAPT_NEEDED';
 		gv_emit($f, $st, 'challenge', 0, $t0, $log);

@@ -122,6 +122,32 @@ ok('a price watcher with fetch(): its two pages, then 429', array_count_values($
 config('on', array('challenge' => array('trust_headers' => true))); $c = array(); for ($i = 0; $i < 9; $i++) { $c[] = ask('GET', item($i), '5.200.41.9', dev('trust'), array('Accept' => '*/*'))['status']; } config('on');
 ok('...also with challenge.trust_headers', array_count_values($c) == array(200 => 5, 403 => 4), json_encode($c));
 
+// ------------------------------------------------------------------ the method does not decide either
+$k = 60; $all = array('POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS', 'PROPFIND');
+foreach ($all as $m) {
+	$k++; $ip2 = "5.200.$k.9"; $d2 = dev("m $m"); $c = array(); $l = array(); $n = array(); $x = null;
+	for ($i = 0; $i < 9; $i++) { $q = ask($m, $i % 2 ? item($i) : "/index.php?route=product/product&product_id=$i", $ip2, $d2); $c[] = $q['status']; if ($q['status'] !== 200) { $x = $q; } }
+	for ($i = 0; $i < 5; $i++) { $l[] = ask($m, '/category/' . $i, $ip2, $d2)['status']; }
+	for ($i = 0; $i < 4; $i++) { $b = ask($m, $i % 2 ? item($i) : "/category/$i", "5.200.$k.7", ''); $n[] = $b['status'] . ' ' . $b['body']; }
+	$v = page(item(50), $ip2, $d2);
+	ok("$m to a product or listing address counts like a GET and is refused in short over the allowance, and at once without a token", array_count_values($c) == array(200 => 5, 403 => 4) && array_count_values($l) == array(200 => 3, 403 => 2) && $x['body'] === "403 Forbidden\n" && has($x, 'READ_ASK') && has($x, 'CAPT_NEEDED')
+		&& array_unique($n) === array("403 403 Forbidden\n") && has($b, 'CAPT_NEEDED') && !has($b, 'READ_ASK') && ($b['row']['cap'] ?? '') === '' && $v['status'] === 503, json_encode(array($c, $l, $n, $b['row']['rs'], $v['status'])));
+}
+$p = ask('POST', item(0), '5.200.61.8', '', array('Cookie' => '_gv=' . dev('x') . '.' . time() . '.' . str_repeat('a', 64)));
+ok('...also with a token that is not signed', $p['status'] === 403 && has($p, 'CAPT_NEEDED'));
+$x = ask('POST', item(888), $ip, $d);
+ok('after the stop a POST gets the 429 in one line', $x['status'] === 429 && has($x, 'READ_STOP') && $x['body'] === "429 Too Many Requests\n");
+ok('a page that is open stays free for a POST, and /index.php/product/x is /product/x', ask('POST', item(200), $ip, $d)['status'] === 200 && ask('POST', '/index.php' . item(200), $ip, $d)['status'] === 200 && ask('POST', '/index.php' . item(887), $ip, $d)['status'] === 429 && page('/index.php' . item(887), $ip, $d)['status'] === 429);
+$same = array('/index.php?route=payment/x/callback&product_id=5', '/callback/product/5', '/index.php/pay/callback', '/index.php/pay/callback?product=5', '/pay/callback/product/5', '/index.php?route=checkout/cart/add', '/index.php?route=product/product/review&product_id=5', '/index.php?route=product/product/write&product_id=5',
+	'/index.php?route=product/question/question_list&product_id=5', '/index.php?route=account/login', '/index.php?route=api/order', '/api/products', '/', '/anything');
+$bad = array(); foreach ($same as $u) { foreach ($all as $m) { foreach (array('', dev('any'), $d) as $who) { $q = ask($m, $u, $ip, $who); if ($q['status'] !== 200) { $bad[] = "$m $u {$q['status']}"; } } } }
+ok('every other address stays as it is for every method, with a token, without one and after the stop: payment callbacks (also with a product in the address), basket, reviews, questions, login, the APIs', $bad === array(), json_encode($bad));
+ok('HEAD is as before: it needs a token and never counts', ask('HEAD', item(886), $ip, $d)['status'] === 200 && ask('HEAD', item(886), $ip, '')['status'] === 503);
+ok('Torob and a confirmed customer: as before', ask('POST', item(1), '5.200.7.9', '', array(), null, 'Torob/1.0 (+https://torob.com)')['status'] === 200 && redis_cmd(array('HSET', gv_key('alc'), dev('cu'), 'x')) >= 0 && !array_filter(range(0, 12), function ($i) { return ask('POST', item($i), '5.200.59.9', dev('cu'))['status'] !== 200; }));
+config('on', array('enforce' => array('challenge' => false)));
+ok('with the browser check switched off nobody needs a token, as for a GET', ask('POST', item(1), '185.1.1.1', '')['status'] === 200 && page(item(1), '185.1.1.1', '')['status'] === 200);
+config('on');
+
 // ------------------------------------------------------------------ one client is
 $r = page(item(3000), $ip, dev('new cookie'));
 ok('new cookies on the same address: stopped as before', $r['status'] === 429 && has($r, 'READ_STOP'), (string)$r['status']);
@@ -232,6 +258,8 @@ function play($port) {
 	$xhr = array('X-Requested-With' => 'XMLHttpRequest', 'Accept' => '*/*');
 	array_push($list, array('GET', item(1), '5.200.20.9', '', array()), array('GET', item(1), '5.200.20.9', dev('q'), $xhr), array('POST', '/index.php?route=payment/x/callback', '185.1.1.1', '', array('User-Agent' => 'bank')), array('GET', '/callback/x', '185.1.1.1', '', array()),
 		array('GET', '/api/products', '185.1.1.1', '', array('User-Agent' => 'curl/8')), array('GET', item(1), '5.200.21.9', '', array('User-Agent' => 'Torob/1.0')), array('GET', '/', '5.200.20.9', dev('q'), array()), array('POST', '/index.php?route=checkout/cart/add', '5.200.20.9', dev('q'), $xhr));
+	foreach (array('POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS', 'PROPFIND', 'HEAD') as $m) { foreach (array('', dev('q')) as $who) { $list[] = array($m, item(2), '5.200.20.9', $who, array()); } }
+	array_push($list, array('POST', '/index.php/pay/callback?product=5', '185.1.1.1', '', array()), array('GET', '/index.php' . item(3), '5.200.20.9', dev('q'), array()));
 	for ($i = 20; $i < 32; $i++) { $list[] = array('GET', item($i), '5.200.20.9', dev('q'), array()); }                     // over the hourly limit of 15: a CAPTCHA
 	foreach ($list as $k => $q) {
 		redis_cmd(array('CONFIG', 'RESETSTAT'));
@@ -245,7 +273,7 @@ function play($port) {
 }
 $dev_budget = array('captcha' => array('device_budget' => true), 'limits' => array('device_hour' => 15));
 config('off', $dev_budget); $off = play($PORT); config('preview', $dev_budget); $pre = play($PORT); config(null, $dev_budget); $none = play($PORT);
-ok('Off, Preview and no setting at all: the same answers, log rows, Redis commands and keys', $off === $pre && $off === $none && count($off) === 32);
+ok('Off, Preview and no setting at all: the same answers, log rows, Redis commands and keys', $off === $pre && $off === $none && count($off) === 48);
 ok('...and the list does reach the CAPTCHA of the hourly limit', in_array(503, array_column($off, 0), true));
 if ($PREV !== '' && is_file($PREV . '/guard/guard.php')) {
 	$new = $ROOT; $ROOT = $PREV; start_server($PORT + 1, array()); $ROOT = $new;

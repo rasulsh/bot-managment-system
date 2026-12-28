@@ -35,13 +35,14 @@ $al_basket = function (array $a) { return $a['basket'] ? sprintf(gp_t($a['added'
 		<p><?= gp_e(gp_t('al_x_' . $al_mode)) ?></p>
 		<?php if ($al['error'] !== ''): ?><p class="g-note g-warn" data-al-error><?= gp_icon('triangle-alert') ?><span><?= gp_e(sprintf(gp_t('ap_error'), $al['error'])) ?></span></p><?php endif; ?>
 		<?php if ($al_mode !== 'off'): ?>
-		<ul class="g-mut" data-al-facts>
-			<li data-al-free="<?= (int)($al['limits']['product'] ?? 0) ?>|<?= (int)($al['limits']['listing'] ?? 0) ?>"><?= gp_e(!is_array($al_pe) ? gp_t('ap_people_later') : implode(' ', array_map(function ($k) use ($al_pe) {
-				return $al_pe[$k]['limit'] > 0 ? sprintf(gp_t('al_free_' . $k), gp_num($al_pe[$k]['limit']), gp_num($al_pe[$k]['top']), gp_num(GP_AP_FAR_MORE)) : gp_t('al_free_few_' . $k); }, array('product', 'listing')))) ?></li>
+		<ul class="g-lines" data-al-facts data-al-free="<?= (int)($al['limits']['product'] ?? 0) ?>|<?= (int)($al['limits']['listing'] ?? 0) ?>">
+			<?php if (!is_array($al_pe)): ?><li><?= gp_e(gp_t('ap_people_later')) ?></li>
+			<?php else: foreach (array('product', 'listing') as $k): ?><li><?= gp_e($al_pe[$k]['limit'] > 0 ? sprintf(gp_t('al_free_' . $k), gp_num($al_pe[$k]['limit']), gp_num($al_pe[$k]['top'])) : gp_t('al_free_few_' . $k)) ?></li><?php endforeach; endif; ?>
 			<li><?= gp_e($al_packs ? sprintf(gp_t('al_buys'), implode(', ', array_map('gp_num', $al_packs))) : gp_t('al_buys_none')) ?></li>
 			<li data-al-same="<?= (int)($al_pe['same']['limit'] ?? 0) ?>"><?= gp_e(is_array($al_pe) && $al_pe['same']['limit'] > 0 ? sprintf(gp_t('al_watch_x'), gp_num($al_pe['same']['limit']), gp_num(GP_AL_SAME_DAYS), gp_num(GP_AL_DAYS), gp_num($al_pe['same']['top']), gp_num($al_c['watcher_products']), gp_num($al_c['watcher_listings'])) : gp_t('al_watch_few')) ?></li>
 			<?php if (isset($al_pe['same']['all'])): $al_b = $al_pe['same']['all']; ?><li data-al-back><?= gp_e(sprintf(gp_t('al_back'), gp_num($al_b[5] ?? 0), gp_num($al_b[10] ?? 0), gp_num($al_b[GP_AL_SAME_MIN] ?? 0), gp_num(GP_AL_SAME_MIN))) ?></li><?php endif; ?>
 			<li><?= gp_e(sprintf(gp_t('al_pool'), gp_num($al_c['pool']))) ?></li>
+			<li><?= gp_e(gp_t('al_counts')) ?></li>
 			<li><?= gp_e(gp_t('al_never')) ?></li>
 			<li><a class="g-lnk" href="index.php?r=settings#set-allowance"><?= gp_e(gp_t('al_settings')) ?></a></li>
 		</ul>
@@ -67,16 +68,18 @@ $al_basket = function (array $a) { return $a['basket'] ? sprintf(gp_t($a['added'
 		<?php endforeach; ?></tbody></table></div>
 	<?php if (count($al_items) > 100): ?><p class="g-card-foot"><?= gp_e(sprintf(gp_t('ap_more'), gp_num(100), gp_num(count($al_items)))) ?></p><?php endif; ?>
 	<?php elseif ($al_mode === 'on'): ?><p class="g-card-foot" data-al-none><?= gp_e(gp_t('al_on_none')) ?></p><?php endif; ?>
-	<?php if ($al_mode === 'preview' && is_array($al['scripts'])): $al_s = $al['scripts']; ?>
-	<div class="g-ch"><h3><?= gp_e(gp_t('al_scr_t')) ?></h3><?php if ($al_s['top']): ?><span class="g-r"><?= $csv('scripts') ?></span><?php endif; ?></div>
-	<div class="g-body" data-al-scripts="<?= (int)$al_s['n'] ?>|<?= (int)$al_s['visitors'] ?>"><p><?= gp_e($al_s['n'] ? sprintf(gp_t('al_scr_x'), gp_num($al_s['n']), gp_num($al_s['visitors']), gp_num($al_s['busiest']), gp_num($al_s['product'][0]), gp_num($al_s['product'][1]), gp_num($al_s['listing'][0]), gp_num($al_s['listing'][1])) : gp_t('al_scr_none')) ?></p></div>
-	<?php if ($al_s['top']): ?><div class="gp-table-wrap" tabindex="0" role="region" aria-label="<?= gp_e(gp_t('al_scr_t')) ?>"><table class="g-t g-stackt" data-al-table="scripts">
+	<?php foreach ($al_mode === 'preview' ? array('scripts' => 'al_scr', 'methods' => 'al_met') : array() as $k => $w): if (!is_array($al[$k])) { continue; } $al_s = $al[$k];
+		$al_m = array(); foreach ($al_s['methods'] ?? array() as $m => $n) { $al_m[] = $m . ' ' . gp_num($n); } ?>
+	<div class="g-ch"><h3><?= gp_e(gp_t($w . '_t')) ?></h3><?php if ($al_s['top']): ?><span class="g-r"><?= $csv($k) ?></span><?php endif; ?></div>
+	<div class="g-body" data-al-<?= $k ?>="<?= (int)$al_s['n'] ?>|<?= (int)$al_s['visitors'] ?>"><p><?= gp_e(!$al_s['n'] ? gp_t($w . '_none') : ($k === 'scripts' ? sprintf(gp_t('al_scr_x'), gp_num($al_s['n']), gp_num($al_s['visitors']), gp_num($al_s['busiest']))
+		: sprintf(gp_t('al_met_x'), gp_num($al_s['n']), implode(', ', $al_m), gp_num($al_s['visitors']), gp_num($al_s['bare'])))) ?></p></div>
+	<?php if ($al_s['top']): ?><div class="gp-table-wrap" tabindex="0" role="region" aria-label="<?= gp_e(gp_t($w . '_t')) ?>"><table class="g-t g-stackt" data-al-table="<?= $k ?>">
 		<thead><tr><?php $th(array('al_c_address', 'al_c_kind', 'al_c_requests', 'al_c_visitors')); ?></tr></thead>
 		<tbody><?php foreach ($al_s['top'] as $x): ?><tr>
 			<td class="g-main-cell"><bdi class="g-ltr" style="overflow-wrap:anywhere"><?= gp_e($x[0]) ?></bdi></td>
 			<?= $cell('al_c_kind', gp_e(gp_t('al_k_' . $x[1]))) . $cell('al_c_requests', gp_num($x[2])) . $cell('al_c_visitors', gp_num($x[3])) ?>
 		</tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
-	<?php endif; ?>
+	<?php endforeach; ?>
 	<?php if ($al_mode === 'preview' && ($al_n = gp_al_nets($al))): ?>
 	<div class="g-ch"><h3><?= gp_e(gp_t('al_net_t')) ?></h3><span class="g-r"><?= $csv('addresses') ?></span></div>
 	<div class="g-body"><p class="g-mut"><?= gp_e(gp_t('al_net_x')) ?></p></div>

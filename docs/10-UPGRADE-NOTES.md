@@ -2,6 +2,14 @@
 
 What changed in each release and what to do about it. Newest first.
 
+## The reading allowance counts every method (2026.12.43)
+
+* **With Off or Preview the guard decides as in 2026.12.42 and sends the same Redis commands.**
+* **Before *On*, look at "Product and listing pages asked with another method than GET" on the card.** While it is On, a POST (PUT, ...) to a full product or listing address needs a valid token and counts. A service that sends POST requests to such an address without a browser gets a 403: put its path on the exempt list first. Callbacks at addresses of their own are not concerned.
+* **The numbers of the preview are counted again** with the new rule (one day a minute).
+* **Upgrade:** Update page, upload the ZIP, *Upload and check*, *Apply update*. No shell step, no new cron job.
+* **Rollback to 2026.12.42:** nothing to undo.
+
 ## The reading allowance (2026.12.42)
 
 * **After the update nobody is asked or stopped by it: it starts in Preview.** Open *Autopilot* after about 10 minutes, look at the card *Reading allowance* and its CSV (the seven days come one per minute), and choose *On* when you agree. Write a phone number or another way to reach you in Settings ->

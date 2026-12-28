@@ -137,11 +137,14 @@ $bot = function ($id, $d0, $base, $days = 99) use ($BEGIN, $ALL) {
 	$n = 0; $gap = 40; $listing = 10;
 	for ($d = $d0; $d < min($ALL, $d0 + $days); $d++) { for ($t = $BEGIN + $d * 86400 + 7 * 3600; $t < $BEGIN + ($d + 1) * 86400 - 3600; $t += $gap) { ev($t + mt_rand(0, 9), $id, 'page', $n % $listing === 0 ? '/category/all?page=' . (2 + intdiv($n, $listing) % 900) : item($base + $n)); $n++; } }
 };
+// Two visitors who ask for products with other methods, on the day before "On"; one of them has no token.
+foreach (array('POST', 'POST', 'POST', 'PUT') as $k => $m) { ev($T0 - 40000 + $k * 60, $k < 3 ? who('meth', false, 'other methods', '31.12.1.9', $CHROME . ' m', HOME, array('method' => $m)) : who('bare', false, 'other methods, no token', '31.12.2.9', $CHROME . ' n', HOME, array('method' => $m, 'bare' => true)), 'page', $k < 3 ? '/product/m' . $k : '/index.php/product/m0'); }
 $bot(who('one', false, 'solves all, one browser', '2.178.1.1', $CHROME . ' b1', HOME), $PRE, 1000000);
 $bot(who('drop', false, 'solves all, new cookies every 40 pages', '2.178.1.2', $CHROME . ' b2', HOME, array('cookies' => 40)), $PRE, 2000000);
 $bot(who('move', false, 'solves all, new cookies and address every 40', '2.178.1.3', $CHROME . ' b3', HOME, array('cookies' => 40, 'addresses' => true)), $PRE, 3000000);
 $bot(who('lazy', false, 'solves all, new cookies and address every 200', '2.178.1.4', $CHROME . ' b4', HOME, array('cookies' => 200, 'addresses' => true)), $PRE, 4000000);
 $bot(who('fetch', false, 'solves all, reads through fetch()', '2.178.1.5', $CHROME . ' b5', HOME, array('fetch' => true)), $PRE, 5000000, 2);
+$bot(who('post', false, 'solves all, asks with POST', '2.178.1.6', $CHROME . ' b6', HOME, array('fetch' => true, 'method' => 'POST')), $PRE, 5500000, 2);
 foreach (array(array(5, false, true), array(20, false, true), array(20, false, false), array(5, true, true), array(20, true, true), array(20, true, false)) as $k => $x) {        // the first day of "On"; kept ones were there the day before
 	$bot(who("prof$k", false, $x[0] . ' profiles at once, ' . ($x[1] ? 'a day old' : 'new') . ', ' . ($x[2] ? 'solves all' : 'solves nothing'), '2.178.2.' . (1 + $k), $CHROME . " p$k", HOME, array('profiles' => $x[0], 'keep' => $x[1], 'solves' => $x[2])), $PRE - ($x[1] ? 1 : 0), 7000000 + 100000 * $k, $x[1] ? 2 : 1);
 }
@@ -167,8 +170,8 @@ function guard($ts, $id, $kind, $x) {
 		if ($w['addresses']) { $w['ip'] = '2.' . (180 + $w['gen'] % 8) . '.' . intdiv($w['gen'], 8) % 250 . '.' . (1 + $w['gen'] % 200); }
 	}
 	$put = function (array $f) use (&$LOG, &$w, $id, $ts, $p, $q, &$SEQ, &$ajax, $kind) {
-		$LOG[] = $f + array('v' => 5, 'rid' => sprintf('%012x', 0xa00000000 + ++$SEQ), 'ts' => round($ts + ($SEQ % 900) / 1000, 3), 'ip' => $w['ip'], 'ua' => $w['ua'], 'uah' => substr(md5($w['ua']), 0, 12), 'm' => $kind === 'add' ? 'POST' : 'GET', 'p' => $p, 'q' => $q,
-			'aj' => $ajax ? 1 : 0, 'nav' => $ajax ? 0 : 1, 'gate' => 1, 'tok' => 'v', 'dev' => dev($id), 'sf' => '', 'al' => 1, 'hc' => 12, 'sc' => 5, 'esc' => 5, 'rs' => array(), 'bot' => '', 'ref' => '', 'botv' => '', 'hold' => 0, 'ovr' => '', 'act' => 'allow', 'sh' => 0,
+		$LOG[] = $f + array('v' => 5, 'rid' => sprintf('%012x', 0xa00000000 + ++$SEQ), 'ts' => round($ts + ($SEQ % 900) / 1000, 3), 'ip' => $w['ip'], 'ua' => $w['ua'], 'uah' => substr(md5($w['ua']), 0, 12), 'm' => $kind === 'add' ? 'POST' : ($w['method'] ?? 'GET'), 'p' => $p, 'q' => $q,
+			'aj' => $ajax ? 1 : 0, 'nav' => $ajax ? 0 : 1, 'gate' => 1, 'tok' => empty($w['bare']) ? 'v' : 'm', 'dev' => empty($w['bare']) ? dev($id) : '', 'sf' => '', 'al' => 1, 'hc' => 12, 'sc' => 5, 'esc' => 5, 'rs' => array(), 'bot' => '', 'ref' => '', 'botv' => '', 'hold' => 0, 'ovr' => '', 'act' => 'allow', 'sh' => 0,
 			'ms' => 1.0, 'cc' => 'IR', 'asn' => $w['asn'], 'tl' => 'p');
 	};
 	$t['n']++;
@@ -241,6 +244,8 @@ $w = $s['watch'][dev('watch200')] ?? array('same' => 0, 'days' => array());
 t_ok('the evidence: how many of the same products, on which days', $w['same'] === 200 && count($w['days']) === 7 && reset($w['days']) === array(200, 200) && strpos(gp_al_same_words($w), '200 products opened on 3 days or more: ' . date('Y-m-d', $T0 - 7 * 86400) . ': 200 of its 200') === 0, gp_al_same_words($w));
 t_ok('Preview: how many product and listing pages scripts loaded, for how many visitors, and which', array($s['scripts']['n'], $s['scripts']['visitors'], $s['scripts']['listing'], $s['scripts']['top'][0] ?? null) === array(20, 20, array(20, 1), array('/category/c1?page=2', 'listing', 20, 20)), json_encode($s['scripts']));
 $nets = gp_al_nets($s); $of = function ($ip) use ($nets) { foreach ($nets as $a) { if ($a['ip'] === $ip) { return $a; } } return null; };
+t_ok('Preview: how many product pages were asked with another method, which methods, from how many visitors, without a token, and which; /index.php/product/x is /product/x', array($s['methods']['n'], $s['methods']['methods'], $s['methods']['visitors'], $s['methods']['bare'], $s['methods']['product'], $s['methods']['top'][0] ?? null)
+	=== array(4, array('POST' => 3, 'PUT' => 1), 2, 1, array(4, 3), array('/product/m0', 'product', 2, 2)) && gp_al_csv_rows('methods', $s)[1] === array('/product/m0', 'product', 2, 2), json_encode($s['methods']));
 t_ok('Preview: the shared and the mobile addresses with the most pages, their cookies, new ones, pages and solves', ($of('5.120.1.1')['net'] ?? '') === 'mobile' && $of('5.120.1.1')['cookies'] >= 90 && ($of('31.9.3.3')['net'] ?? '') === 'shared' && $of('31.9.3.3')['cookies'] === 30 && $of('31.9.3.3')['product'] > 100, json_encode(array($of('5.120.1.1'), $of('31.9.3.3'))));
 t_ok('Preview publishes nothing and counts nothing in Redis', (array)gv_redis_cmd(gp_redis(), array('KEYS', gv_key('al') . '*')) === array());
 $items = array(); foreach ($s['days'] as $d) { $items = array_merge($items, $d['items']); }
@@ -253,7 +258,7 @@ t_ok('the CSV has every line with basket and paid', count($csv) === count($items
 $role = 'admin'; $_SESSION = array('csrf' => 'x');
 $page = function () use ($ROOT) { $role = 'admin'; $ap = gp_ap_state(); $al = gp_al_state(); $pv = gp_ap_preview(); $no_index = false; $now = time(); ob_start(); require $ROOT . '/panel/views/autopilot.php'; return ob_get_clean(); };
 $html = $page();
-t_ok('the page shows the preview and the watchers', strpos($html, 'data-al-table="preview"') !== false && strpos($html, 'data-al-table="watchers"') !== false && strpos($html, 'data-al-mode="preview"') !== false && strpos($html, 'data-al-table="scripts"') !== false && strpos($html, 'data-al-table="addresses"') !== false && !preg_match('/>\s*(al|ap)_[a-z_]+\s*</', $html));
+t_ok('the page shows the preview and the watchers', strpos($html, 'data-al-table="preview"') !== false && strpos($html, 'data-al-table="watchers"') !== false && strpos($html, 'data-al-mode="preview"') !== false && strpos($html, 'data-al-table="scripts"') !== false && strpos($html, 'data-al-table="methods"') !== false && strpos($html, 'data-al-table="addresses"') !== false && !preg_match('/>\s*(al|ap)_[a-z_]+\s*</', $html));
 printf("\nPreview of 7 days: %s\n\n", implode('; ', array_map(function ($k, $v) { return $k . ': ' . json_encode($v); }, array_keys($met), $met)));
 
 // ------------------------------------------------------------------ On
@@ -315,6 +320,7 @@ t_ok('one browser that solves all: the free part and 150 pages a day, three solv
 t_ok('new cookies are no new allowance', $S(1, 'solves all, new cookies every 40 pages')['max'] === $most && $S(1, 'solves all, new cookies every 40 pages')['smax'] >= 3, json_encode($S(1, 'solves all, new cookies every 40 pages')));
 foreach (array(50, 200, 1000) as $m) { $k = $S(1, 'price watcher, ' . number_format($m) . ' products a day'); t_ok("the watcher with $m products gets 10 a day and no solve helps", $k['max'] === 10 && $k['solves'] === 0, json_encode($k)); }
 t_ok('fetch() counts like a page view: the free part and 150 pages, three solves', $S(1, 'solves all, reads through fetch()')['max'] === $most && $S(1, 'solves all, reads through fetch()')['smax'] === 3, json_encode($S(1, 'solves all, reads through fetch()')));
+t_ok('POST counts like a page view too', $S(1, 'solves all, asks with POST')['max'] === $most && $S(1, 'solves all, asks with POST')['smax'] === 3, json_encode($S(1, 'solves all, asks with POST')));
 $pool = 5 * $free;
 $k = $S(1, '20 profiles at once, new, solves nothing');
 t_ok('20 new profiles that solve nothing get the pool and no more', $k['max'] <= $pool && $k['max'] >= $pool - 60, json_encode($k));
@@ -380,6 +386,8 @@ t_ok('which page is which', $k('/product/a')[0] === 'product' && $k('/index.php?
 	&& $k('/')[0] === '' && $k('/index.php?route=checkout/checkout')[0] === '' && $k('/index.php?route=account/login')[0] === '' && $k('/index.php?route=product/product/review&product_id=5')[0] === '');
 t_ok('OpenCart\'s other spellings of the product page are the product page; the requests of a page are not', !array_filter(array('product/product/index', 'product//product', 'product/product!', 'Product/Product', 'product/product.index', '/product/product/', 'product/pro.duct'), function ($r) use ($k) { return $k('/index.php?product_id=5&route=' . rawurlencode($r)) !== $k('/index.php?route=product/product&product_id=5'); })
 	&& !array_filter(array('/product/product/review?product_id=5', '/index.php?route=product/product.review&product_id=5', '/index.php?route=product/question/question_list&product_id=5', '/index.php?route=common/cart/info', '/index.php?route=product/search/autocomplete&q=a'), function ($u) use ($k) { return $k($u)[0] !== ''; }));
+t_ok('a path after index.php is the page the shop opens for it; the payment address there, and a callback with a product in its address, are no product page', $k('/index.php/product/a') === $k('/product/a') && $k('/index.php/index.php//Product/a') === $k('/product/a') && $k('/index.php/product/a?_route_=index.php/product/a') === $k('/product/a')
+	&& $k('/x?_route_=index.php/product/a')[0] === 'product' && $k('/index.php/category/x?page=2') === $k('/category/x?page=2') && !array_filter(array('/index.php/pay/callback', '/index.php/pay/callback?product=5&product_id=5', '/pay/callback/product/5', '/index.php?route=payment/x/callback&product_id=5', '/index.php/', '/index.php/product.php'), function ($u) use ($k) { return $k($u)[0] !== ''; }));
 t_ok('the same page with an advertising parameter or another order is the same page; the next page of a list is another', $k('/product/a?utm_source=x') === $k('/product/a') && $k('/category/x?sort=price&order=ASC') === $k('/category/x') && $k('/category/x?page=1') === $k('/category/x') && $k('/category/x?page=2') !== $k('/category/x')
 	&& $k('/index.php?route=product/product&product_id=5&path=1_2') === $k('/index.php?route=product/product&path=9&product_id=5'));
 echo "\nPASS $PASS  FAIL $FAIL\n";

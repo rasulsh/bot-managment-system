@@ -1525,6 +1525,8 @@ html.g-dw-open { overflow: hidden; }
 .g-new .g-body > .gp-form > input[type="hidden"] + * { margin-top: 0; }
 .g-new .g-body .g-btn.g-formgo { margin-top: 16px; }
 .g-new .g-body > .g-mut { margin: 0 0 8px; display: flex; gap: 6px; align-items: center; }
+.g-new .g-lines { margin: 8px 0; padding-inline-start: 18px; list-style: disc; color: var(--ui-t2); font-size: 13px; line-height: 20px; }
+.g-new .g-lines > li + li { margin-top: 4px; }
 .g-new .g-body > .gp-help { display: block; margin: 12px 0; color: var(--ui-t3); font-size: 13px; }
 .g-new .g-sec-note { margin: 0; padding: 12px 22px; color: var(--ui-t3); font-size: 13px; border-top: 1px solid var(--ui-line2); }
 .g-new .gp-row-manage > summary { list-style: none; }
