@@ -41,6 +41,7 @@ $al_basket = function (array $a) { return $a['basket'] ? sprintf(gp_t($a['added'
 			<li><?= gp_e($al_packs ? sprintf(gp_t('al_buys'), implode(', ', array_map('gp_num', $al_packs))) : gp_t('al_buys_none')) ?></li>
 			<li data-al-same="<?= (int)($al_pe['same']['limit'] ?? 0) ?>"><?= gp_e(is_array($al_pe) && $al_pe['same']['limit'] > 0 ? sprintf(gp_t('al_watch_x'), gp_num($al_pe['same']['limit']), gp_num(GP_AL_SAME_DAYS), gp_num(GP_AL_DAYS), gp_num($al_pe['same']['top']), gp_num($al_c['watcher_products']), gp_num($al_c['watcher_listings'])) : gp_t('al_watch_few')) ?></li>
 			<?php if (isset($al_pe['same']['all'])): $al_b = $al_pe['same']['all']; ?><li data-al-back><?= gp_e(sprintf(gp_t('al_back'), gp_num($al_b[5] ?? 0), gp_num($al_b[10] ?? 0), gp_num($al_b[GP_AL_SAME_MIN] ?? 0), gp_num(GP_AL_SAME_MIN))) ?></li><?php endif; ?>
+			<li><?= gp_e(sprintf(gp_t('al_pool'), gp_num($al_c['pool']))) ?></li>
 			<li><?= gp_e(gp_t('al_never')) ?></li>
 			<li><a class="g-lnk" href="index.php?r=settings#set-allowance"><?= gp_e(gp_t('al_settings')) ?></a></li>
 		</ul>
@@ -54,10 +55,10 @@ $al_basket = function (array $a) { return $a['basket'] ? sprintf(gp_t($a['added'
 	<div class="gp-table-wrap" tabindex="0" role="region" aria-label="<?= gp_e(gp_t($al_day ? 'al_pv_t' : 'al_on_t')) ?>"><table class="g-t g-stackt" data-al-table="<?= $al_day ? 'preview' : 'active' ?>">
 		<thead><tr><?php $th(array_merge($al_day ? array('al_c_day') : array(), array('ap_c_who', 'al_c_result', 'al_c_products', 'al_c_listings', 'al_c_asked', 'al_c_refused', 'al_c_basket'), $al_day ? array('ap_c_paid') : array(), $can_edit ? array('') : array())); ?></tr></thead>
 		<tbody><?php foreach (array_slice($al_items, 0, 100) as $a): ?>
-		<tr data-al-item="<?= $a['watch'] ? 'watch' : ($a['refused'] ? 'stop' : 'ask') ?>">
+		<tr data-al-item="<?= $a['watch'] ? 'watch' : (($a['stop'] ?? $a['refused']) ? 'stop' : 'ask') ?>">
 			<?php if ($al_day) { echo $cell('al_c_day', gp_e(gp_al_day_words($a['day']))); } ?>
 			<td class="g-main-cell"><?= $al_who($a) ?><?= is_array($a['same']) ? '<div class="g-mut g-wrap">' . gp_e(gp_al_same_words($a['same'])) . '</div>' : '' ?></td>
-			<td><span class="g-bd <?= $a['refused'] ? 'g-bad' : 'g-warn' ?>"><?= gp_e(gp_t($a['watch'] ? 'al_r_watch' : ($a['refused'] ? 'al_r_stop' : 'al_r_ask'))) ?></span></td>
+			<td><span class="g-bd <?= ($a['stop'] ?? $a['refused']) ? 'g-bad' : 'g-warn' ?>"><?= gp_e(gp_t($a['watch'] ? 'al_r_watch' : (($a['stop'] ?? $a['refused']) ? 'al_r_stop' : 'al_r_ask'))) ?></span></td>
 			<?php foreach (array('products' => 'product', 'listings' => 'listing', 'asked' => 'asked', 'refused' => 'refused') as $h => $k) { echo $cell('al_c_' . $h, gp_num($a[$k])); }
 			echo $cell('al_c_basket', gp_e($al_basket($a)));
 			if ($al_day) { echo $cell('ap_c_paid', gp_e(gp_t($a['paid'] ? 'yes' : 'no'))); }
@@ -66,6 +67,27 @@ $al_basket = function (array $a) { return $a['basket'] ? sprintf(gp_t($a['added'
 		<?php endforeach; ?></tbody></table></div>
 	<?php if (count($al_items) > 100): ?><p class="g-card-foot"><?= gp_e(sprintf(gp_t('ap_more'), gp_num(100), gp_num(count($al_items)))) ?></p><?php endif; ?>
 	<?php elseif ($al_mode === 'on'): ?><p class="g-card-foot" data-al-none><?= gp_e(gp_t('al_on_none')) ?></p><?php endif; ?>
+	<?php if ($al_mode === 'preview' && is_array($al['scripts'])): $al_s = $al['scripts']; ?>
+	<div class="g-ch"><h3><?= gp_e(gp_t('al_scr_t')) ?></h3><?php if ($al_s['top']): ?><span class="g-r"><?= $csv('scripts') ?></span><?php endif; ?></div>
+	<div class="g-body" data-al-scripts="<?= (int)$al_s['n'] ?>|<?= (int)$al_s['visitors'] ?>"><p><?= gp_e($al_s['n'] ? sprintf(gp_t('al_scr_x'), gp_num($al_s['n']), gp_num($al_s['visitors']), gp_num($al_s['busiest']), gp_num($al_s['product'][0]), gp_num($al_s['product'][1]), gp_num($al_s['listing'][0]), gp_num($al_s['listing'][1])) : gp_t('al_scr_none')) ?></p></div>
+	<?php if ($al_s['top']): ?><div class="gp-table-wrap" tabindex="0" role="region" aria-label="<?= gp_e(gp_t('al_scr_t')) ?>"><table class="g-t g-stackt" data-al-table="scripts">
+		<thead><tr><?php $th(array('al_c_address', 'al_c_kind', 'al_c_requests', 'al_c_visitors')); ?></tr></thead>
+		<tbody><?php foreach ($al_s['top'] as $x): ?><tr>
+			<td class="g-main-cell"><bdi class="g-ltr" style="overflow-wrap:anywhere"><?= gp_e($x[0]) ?></bdi></td>
+			<?= $cell('al_c_kind', gp_e(gp_t('al_k_' . $x[1]))) . $cell('al_c_requests', gp_num($x[2])) . $cell('al_c_visitors', gp_num($x[3])) ?>
+		</tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
+	<?php endif; ?>
+	<?php if ($al_mode === 'preview' && ($al_n = gp_al_nets($al))): ?>
+	<div class="g-ch"><h3><?= gp_e(gp_t('al_net_t')) ?></h3><span class="g-r"><?= $csv('addresses') ?></span></div>
+	<div class="g-body"><p class="g-mut"><?= gp_e(gp_t('al_net_x')) ?></p></div>
+	<div class="gp-table-wrap" tabindex="0" role="region" aria-label="<?= gp_e(gp_t('al_net_t')) ?>"><table class="g-t g-stackt" data-al-table="addresses">
+		<thead><tr><?php $th(array('ap_c_who', 'al_c_day', 'al_c_kind', 'al_c_cookies', 'al_c_products', 'al_c_listings', 'al_c_solved', 'al_c_asked_pv')); ?></tr></thead>
+		<tbody><?php foreach (array_slice($al_n, 0, 20) as $a): ?><tr data-al-net="<?= gp_e($a['net']) ?>">
+			<td class="g-main-cell"><?= $al_who($a) ?></td>
+			<?= $cell('al_c_day', gp_e(gp_al_day_words($a['day']))) . $cell('al_c_kind', gp_e(gp_t('al_k_' . $a['net']))) . $cell('al_c_cookies', gp_e(sprintf(gp_t('al_cookies'), gp_num($a['cookies']), gp_num($a['new']))))
+				. $cell('al_c_products', gp_num($a['product'])) . $cell('al_c_listings', gp_num($a['listing'])) . $cell('al_c_solved', gp_num($a['solved'])) . $cell('al_c_asked_pv', gp_num($a['asked'])) ?>
+		</tr><?php endforeach; ?></tbody></table></div>
+	<?php endif; ?>
 	<?php if ($al_mode !== 'off' && $al['watch']): ?>
 	<div class="g-ch"><h3><?= gp_e(gp_t('al_watch_t')) ?> <span class="g-count"><?= gp_num(count($al['watch'])) ?></span></h3><span class="g-r"><?= $csv('watchers') ?></span></div>
 	<div class="gp-table-wrap" tabindex="0" role="region" aria-label="<?= gp_e(gp_t('al_watch_t')) ?>"><table class="g-t g-stackt" data-al-table="watchers">

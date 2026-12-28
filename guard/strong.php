@@ -585,7 +585,7 @@ function gv_strong_handshake(array $cfg, array $f, array $st, $t0, $log, $ct = n
 		require_once __DIR__ . '/allowance.php';
 		$al_dev = gv_tok_from_cookies($f['cookies'], $cfg['secret'], $cfg['token_ttl'], gv_observe_on($cfg))[1];
 		if ($al_dev === '') { $al_dev = substr(hash_hmac('sha256', 'dev|' . $p[2], $cfg['secret']), 0, 24); }
-		gv_al_solved($conn, $f, $al_dev, time());
+		gv_al_solved($conn, $f, $al_dev, time(), $cfg);
 	}
 	gv_finish($conn, $st);
 

@@ -34,12 +34,13 @@ function config($mode, array $over = array(), array $allow = array()) {
 		'limits' => array('window' => 3600, 'device' => 100000, 'ip_ua' => 100000, 'ip' => 100000, 'device_hour' => 100000, 'device_day' => 100000, 'mint' => 100000, 'preview' => 20, 'bot' => 600, 'bot_unverified' => 300),
 		'known_bots' => array('googlebot', 'torob'), 'preview_bots' => array('telegrambot'), 'exempt_paths' => array('/exempt-me', '/callback', '/api'), 'exempt_params' => array('route' => array('payment/')),
 		'captcha' => array('level' => 3, 'pow_bits' => 8, 'ip_budget' => 1000)), $over);
-	if ($mode !== null) { $c['allowance'] = $allow + array('mode' => $mode, 'buy1' => 6, 'buy2' => 5, 'buy3' => 4, 'watcher_products' => 2, 'watcher_listings' => 1); }
+	if ($mode !== null) { $c['allowance'] = $allow + array('mode' => $mode, 'buy1' => 6, 'buy2' => 5, 'buy3' => 4, 'watcher_products' => 2, 'watcher_listings' => 1, 'pool' => 2); }
 	file_put_contents($WORK . '/config.php', "<?php\nif (!defined('GV_BOOT')) { http_response_code(404); exit; }\nreturn " . var_export($c, true) . ";\n");
 }
 $FAILS = 0; $COUNT = 0;
 function ok($name, $cond, $detail = '') { global $FAILS, $COUNT; $COUNT++; if (!$cond) { $FAILS++; } echo ($cond ? 'PASS  ' : 'FAIL  ') . $name . ($cond || $detail === '' ? '' : "  [$detail]") . "\n"; }
 $TL = 'p';                                     // the level of the token the requests carry
+$AGO = 0;                                      // and how many seconds ago it was issued
 function rows() {
 	global $WORK; $out = array();
 	foreach (glob($WORK . '/logs/*.jsonl') as $f) { foreach (file($f, FILE_IGNORE_NEW_LINES) as $l) { $r = json_decode($l, true); if (is_array($r) && ($r['o'] ?? 0) !== 1) { $out[] = $r; } } unlink($f); }
@@ -47,9 +48,9 @@ function rows() {
 }
 // One request with the token of a device. $x: more headers. Returns status, headers (name => value), body, row.
 function ask($method, $path, $ip, $dev, array $x = array(), $port = null, $ua = UA) {
-	global $PORT, $TL;
+	global $PORT, $TL, $AGO;
 	$h = $x + array('User-Agent' => $ua, 'Accept' => HTML, 'Accept-Language' => 'fa-IR,fa;q=0.9', 'X-Forwarded-For' => $ip);
-	if ($dev !== '') { $h['Cookie'] = '_gv=' . gv_tok_make(SECRET, '', $TL, $dev); }
+	if ($dev !== '') { $p = $dev . '.' . (time() - $AGO) . ($TL === 'c' ? '.c' : ''); $h['Cookie'] = '_gv=' . $p . '.' . hash_hmac('sha256', $p, SECRET); }
 	rows();
 	list($s, $hd, $b) = http($port ?: $PORT, $method, $path, $h);
 	$r = rows(); $o = array(); foreach ($hd as $p) { $o[$p[0]] = isset($o[$p[0]]) ? $o[$p[0]] . "\n" . $p[1] : $p[1]; }
@@ -84,7 +85,7 @@ list($n, $r) = read_on(100, $ip, $d);
 ok('five free product pages, then a CAPTCHA', $n === 5 && $r['status'] === 503 && has($r, 'READ_ASK') && ($r['row']['cap'] ?? '') === 'show', $n . ' ' . $r['status'] . ' ' . json_encode($r['row']['rs'] ?? null));
 ok('a page that is already open is still free, also with an advertising parameter', page(item(100), $ip, $d)['status'] === 200 && page(item(101) . '?utm_source=x', $ip, $d)['status'] === 200);
 ok('listings have their own number', page('/category/a', $ip, $d)['status'] === 200 && page('/category/b', $ip, $d)['status'] === 200 && page('/category/a?page=2', $ip, $d)['status'] === 200 && page('/category/c', $ip, $d)['status'] === 503);
-ok('AJAX, a HEAD and other pages never count and are never asked', (function () use ($ip, $d) { for ($i = 0; $i < 9; $i++) { if (ajax(item(700 + $i), $ip, $d)['status'] !== 200) { return false; } } return ask('HEAD', item(710), $ip, $d)['status'] === 200 && page('/', $ip, $d)['status'] === 200 && page('/index.php?route=checkout/cart', $ip, $d)['status'] === 200; })()
+ok('the requests of a page, a HEAD and other pages never count and are never asked', (function () use ($ip, $d) { foreach (array('product/product/review', 'product/question/question_list', 'common/cart/info', 'product/search/autocomplete') as $i => $q) { if (ajax('/index.php?route=' . $q . '&product_id=' . $i, $ip, $d)['status'] !== 200) { return false; } } return ask('HEAD', item(710), $ip, $d)['status'] === 200 && page('/', $ip, $d)['status'] === 200 && page('/index.php?route=checkout/cart', $ip, $d)['status'] === 200; })()
 	&& redis_cmd(array('SCARD', gv_al_key('p', $d, time()))) === 5);
 $got = array();
 for ($k = 0; $k < 3; $k++) { $d2 = solve($r, item(100 + 900), $ip, $d); if ($k === 0) { ok('the solve keeps the device', $d2 === $d, $d2); } $TL = 'c'; list($n, $r) = read_on(200 + 20 * $k, $ip, $d); $got[] = $n; }          // from here on with the CAPTCHA-level token, as a browser
@@ -103,6 +104,24 @@ $r = page(item(999), $ip, $d);
 ok('the contact text of the settings is shown, as text', strpos($r['body'], '<p>تلفن &lt;b&gt;۰۲۱&lt;/b&gt;</p>') !== false);
 config('on');
 
+// ------------------------------------------------------------------ the headers do not decide
+$ways = array('Accept: */* and Sec-Fetch-Mode: cors' => array('Accept' => '*/*', 'Sec-Fetch-Mode' => 'cors'), 'only X-Requested-With' => array('X-Requested-With' => 'XMLHttpRequest'), 'Accept: application/json' => array('Accept' => 'application/json'));
+$k = 30;
+foreach ($ways as $name => $h) {
+	$k++; $ip2 = "5.200.$k.9"; $d2 = dev($name); $c = array(); $x = null;
+	for ($i = 0; $i < 30; $i++) { $q = ask('GET', item($i), $ip2, $d2, $h); $c[] = $q['status']; $x = $x ?? ($q['status'] === 200 ? null : $q); }
+	for ($i = 0; $i < 10; $i++) { $l[$i] = ask('GET', '/category/' . $i, $ip2, $d2, $h)['status']; }
+	$v = page(item(50), $ip2, $d2);
+	ok("$name: five products and three listings, then a short refusal; the next page view shows the CAPTCHA", array_count_values($c) == array(200 => 5, 403 => 25) && array_count_values($l) == array(200 => 3, 403 => 7) && $x['body'] === "403 Forbidden\n" && has($x, 'READ_ASK') && has($x, 'CAPT_NEEDED') && $x['row']['act'] === 'challenge'
+		&& $v['status'] === 503 && ($v['row']['cap'] ?? '') === 'show', json_encode(array(array_count_values($c), array_count_values($l), $v['status'])));
+}
+$x = ask('GET', item(888), $ip, $d, array('Accept' => '*/*'));
+ok('after the stop: 429 for a fetch() as well, one line, until midnight', $x['status'] === 429 && has($x, 'READ_STOP') && $x['body'] === "429 Too Many Requests\n" && (int)($x['headers']['retry-after'] ?? 0) === max(1, (int)$x['headers']['retry-after']) && abs((int)$x['headers']['retry-after'] - (strtotime('tomorrow') - time())) <= 3, $x['status'] . ' ' . $x['body']);
+redis_cmd(array('HSET', gv_key('alc'), dev('wf'), 'w')); $c = array(); for ($i = 0; $i < 20; $i++) { $c[] = ask('GET', item($i), '5.200.40.9', dev('wf'), array('Accept' => '*/*'))['status']; }
+ok('a price watcher with fetch(): its two pages, then 429', array_count_values($c) == array(200 => 2, 429 => 18), json_encode(array_count_values($c)));
+config('on', array('challenge' => array('trust_headers' => true))); $c = array(); for ($i = 0; $i < 9; $i++) { $c[] = ask('GET', item($i), '5.200.41.9', dev('trust'), array('Accept' => '*/*'))['status']; } config('on');
+ok('...also with challenge.trust_headers', array_count_values($c) == array(200 => 5, 403 => 4), json_encode($c));
+
 // ------------------------------------------------------------------ one client is
 $r = page(item(3000), $ip, dev('new cookie'));
 ok('new cookies on the same address: stopped as before', $r['status'] === 429 && has($r, 'READ_STOP'), (string)$r['status']);
@@ -110,6 +129,25 @@ ok('another browser on that address: its own allowance', ask('GET', item(3000), 
 fresh(array(gv_al_browser('5.200.2.9', UA) => 's'));
 read_on(100, '5.200.2.9', dev('p1'));
 ok('an address with people whose visits overlap: only the device counts', page(item(300), '5.200.2.9', dev('p1'))['status'] === 503 && page(item(300), '5.200.2.9', dev('p2'))['status'] === 200);
+// The pool of the new devices there: twice the free part here.
+$ip = '5.200.50.9'; $s = array(gv_al_browser($ip, UA) => 's'); fresh($s); $c = array(); $first = null;
+for ($i = 0; $i < 70; $i++) { $q = page(item(1000 + $i), $ip, dev('n' . intdiv($i, 4))); $c[] = $q['status']; $first = $first ?? ($q['status'] === 200 ? null : $i); }
+ok('a new cookie every 4 pages, no solve: 10 of 70 pages, twice the free part', array_count_values($c) == array(200 => 10, 503 => 60) && $first === 10, json_encode(array_count_values($c)));
+$late = page(item(2000), $ip, dev('late'));
+$none = page(item(2001), $ip, '');
+ok('then a new device is asked at its first page, with or without a token, and is never stopped', $late['status'] === 503 && has($late, 'READ_ASK') && $none['status'] === 503 && has($none, 'READ_ASK') && ask('GET', item(2002), $ip, dev('late2'), array('Accept' => '*/*'))['status'] === 403);
+solve($late, item(2000), $ip, dev('late')); $TL = 'c'; list($n, $r) = read_on(2100, $ip, dev('late')); $TL = 'p';
+ok('...and its solve buys the first package, all of it', $n === 6 && $r['status'] === 503, "$n {$r['status']}");
+$q = page(item(2200), $ip, dev('n1')); solve($q, item(2200), $ip, dev('n1')); $TL = 'c'; list($n, $r) = read_on(2200, $ip, dev('n1')); $TL = 'p';
+ok('...also for one that had read four pages when the pool ended', $n === 6, "$n {$r['status']}");
+ok('listings have a pool of their own', page('/category/a', $ip, dev('late3'))['status'] === 200);
+$AGO = 172800; list($n, $r) = read_on(3000, $ip, dev('old'));
+ok('a device known from an earlier day keeps its own free part', $n === 5 && $r['status'] === 503, (string)$n);
+solve($r, item(3005), $ip, dev('old')); $AGO = 0; $TL = 'c'; list($n, $r) = read_on(3005, $ip, dev('old')); $TL = 'p';
+ok('...also after a solve, when its token is of today: the packages come on top', $n === 6 && redis_cmd(array('GET', gv_al_key('fl', dev('old'), time()))) === 'k' && page('/category/x1', $ip, dev('old'))['status'] === 200, "$n {$r['status']}");
+$p = dev('fake') . '.' . (time() - 172800); $real = gv_tok_make(SECRET, '', 'p', dev('fake'));
+$forged = $p . '.' . substr($real, -64);
+ok('an older date cannot be written into a token: the signature covers it', ask('GET', item(3200), $ip, '', array('Cookie' => '_gv=' . $forged))['status'] === 503 && ask('GET', item(3201), $ip, '', array('Cookie' => '_gv=' . $forged . '; _gv=' . $real))['status'] === 503);
 read_on(100, '5.120.2.9', dev('m1'));
 ok('a mobile network: the same', page(item(300), '5.120.2.9', dev('m1'))['status'] === 503 && page(item(300), '5.120.2.9', dev('m2'))['status'] === 200);
 

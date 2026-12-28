@@ -153,10 +153,11 @@ function gp_ap_rows_safe($db, $where, array $args) {
 
 // ------------------------------------------------------------------ what people read (the limit of decision 3)
 
-// The different product pages one visitor's rows opened and got. $rows: requests with p, m, q, act, tok, botv, sh, aj.
+// The different product pages one visitor's rows opened and got. A GET for the full address of a product is one, whatever its headers said
+// (2026.12.42, as in the reading allowance): a script that opens some pages and fetches others reads both. $rows: requests with p, m, q, act, tok, botv, sh, aj.
 function gp_ap_products(array $rows, array $sec) {
 	$v = array();
-	foreach ($rows as $r) { gp_visit_add($v, $r, $sec); }
+	foreach ($rows as $r) { if ((int)$r['aj'] === 1 && (string)$r['m'] === 'GET' && gp_al_row($r)[0] === 'product') { $r['aj'] = 0; } gp_visit_add($v, $r, $sec); }
 	$n = array();
 	foreach (gp_visits($v) as $x) { if ($x[0] === 'product' && ($x[2] & GP_V_IN)) { $n[$x[1]] = true; } }
 	return $n;
@@ -243,7 +244,7 @@ function gp_ap_limits_pick(array $paid, array $likely) {
 // array(at, v, source, n (people counted; of 'both': confirmed customers) , n_likely, top (what the busiest of them read in a day), limit (0 = not
 // known: decision 3 does nothing), week_top and week_limit (the same for a week: a slow reader stays under the day's limit)).
 function gp_ap_people($db, array $set, $now, ?array $old = null) {
-	if (is_array($old) && ($old['v'] ?? 1) === 2 && $now - (int)($old['at'] ?? 0) < ($old['limit'] > 0 ? GP_AP_PEOPLE_TTL : 3600)) { return $old; }
+	if (is_array($old) && ($old['v'] ?? 1) === 3 && $now - (int)($old['at'] ?? 0) < ($old['limit'] > 0 ? GP_AP_PEOPLE_TTL : 3600)) { return $old; }
 	$of = function (array $devs, $share) use ($db, $now) {
 		list($day, $week) = gp_ap_day_reads($db, array_slice(array_map('strval', array_keys($devs)), -GP_AP_PEOPLE_MAX), $now - 30 * 86400, $now);
 		return gp_ap_limits($day, $week, $share);
@@ -251,7 +252,7 @@ function gp_ap_people($db, array $set, $now, ?array $old = null) {
 	$paid = $of($set['devs'], 0.99);
 	// The confirmed ones are people as well: they count among the likely ones.
 	$likely = $paid['n'] >= GP_AP_PEOPLE_SURE ? array('n' => 0) : $of(gp_ap_likely_people($db, $now - 7 * 86400, $now) + $set['devs'], 0.95);
-	return array('at' => $now, 'v' => 2) + gp_ap_limits_pick($paid, $likely);
+	return array('at' => $now, 'v' => 3) + gp_ap_limits_pick($paid, $likely);
 }
 
 // ------------------------------------------------------------------ the decisions

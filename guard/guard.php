@@ -167,8 +167,9 @@ function gv_cfg_defaults(array $cfg) {
 	if (!isset($cfg['redis']) || !is_array($cfg['redis'])) { $cfg['redis'] = array(); }
 	$cfg['redis'] = array_merge($redis, $cfg['redis']);
 	// The reading allowance (guard/allowance.php, 2026.12.42). mode: off | preview | on; the guard does something only when it is "on".
-	// allowance.watcher_*: the whole allowance of a price watcher. listing_sections: the first parts of the addresses that are lists of products.
-	$allowance = array('mode' => 'preview', 'buy1' => 60, 'buy2' => 50, 'buy3' => 40, 'watcher_products' => 10, 'watcher_listings' => 10,
+	// allowance.watcher_*: the whole allowance of a price watcher. pool: how many free parts the devices that are new today share at one address
+	// where people's visits overlap. listing_sections: the first parts of the addresses that are lists of products.
+	$allowance = array('mode' => 'preview', 'buy1' => 60, 'buy2' => 50, 'buy3' => 40, 'watcher_products' => 10, 'watcher_listings' => 10, 'pool' => 5,
 		'listing_sections' => array('category', 'categories', 'search', 'manufacturer', 'manufacturers', 'brand', 'brands', 'special', 'specials', 'offers', 'latest', 'tag'));
 	if (!isset($cfg['allowance']) || !is_array($cfg['allowance'])) { $cfg['allowance'] = array(); }
 	foreach ($allowance as $k => $v) {
@@ -572,6 +573,7 @@ function gv_overlay_whitelist() {
 		'allowance.buy3'     => array('int', 0, 10000),
 		'allowance.watcher_products' => array('int', 0, 10000),
 		'allowance.watcher_listings' => array('int', 0, 10000),
+		'allowance.pool'     => array('int', 1, 100),
 		'allowance.listing_sections' => array('names', 40),
 		// The first part of the shop's product and category addresses ('' = the built-in word). The panel's own keys until 2026.12.41.
 		'panel.product_section'  => array('section', 40),
@@ -2665,11 +2667,13 @@ function gv_run($t0) {
 			$reads['capb'] = array('GET', gv_key('cpi:' . gv_mint_net($f, $cfg)));
 		}
 		// The reading allowance (guard/allowance.php): its reads join this pipeline. Not "on": one string comparison and nothing else.
-		if ($cfg['allowance']['mode'] === 'on' && $gate) {
+		// The address says what is counted, not the headers (challenge.trust_headers included).
+		if ($cfg['allowance']['mode'] === 'on' && ($gate || $f['method'] === 'GET')) {
 			require_once __DIR__ . '/allowance.php';
 			$al_nav = gv_is_nav($f);
-			if ($al_nav && !isset($f['asn']) && is_file(gv_geo_file(GV_GEO_ASN))) { $f['asn'] = gv_geo_asn($f['ip'], true); }
-			$al = gv_al_begin($cfg, $f, $dev, $al_nav, !empty($cfg['captcha']['device_budget']), (int)($f['asn'] ?? 0), time());
+			$al_what = $f['method'] === 'GET' ? gv_al_page($f['path'], $f['params'], $cfg) : array('', 0);
+			if ($al_what[0] !== '' && !isset($f['asn']) && is_file(gv_geo_file(GV_GEO_ASN))) { $f['asn'] = gv_geo_asn($f['ip'], true); }
+			$al = gv_al_begin($cfg, $f, $dev, $al_what, !empty($cfg['captcha']['device_budget']), (int)($f['asn'] ?? 0), time());
 			if ($al !== null) {
 				$reads += $al['cmds'];
 				if ($al['kind'] !== '' && !$cap_cand) { $cap_cand = true; $reads['capb'] = array('GET', gv_key('cpi:' . gv_mint_net($f, $cfg))); }
@@ -2974,12 +2978,15 @@ function gv_run($t0) {
 	// 9a. The reading allowance: over it the page is a CAPTCHA (READ_ASK), and when the solves of the day are used up, or for a price watcher,
 	// a polite 429 until the next day (READ_STOP, READ_WATCH). An enforced block and an operator's decision stay above it; a client with an
 	// allow, a verified crawler and staff returned long before. The page is written down only when it is going to be served.
-	$al_add = array();
+	$al_add = array(); $al_mark = array();
 	$al_page = '';                                // which of its two pages answers a 429
+	$al_need = false;                             // over it, and the request cannot be shown a CAPTCHA page: the short refusal of step 9b
 	if ($al !== null && $st['ovr'] !== 'deny' && ($bot === '' || $bot_fake)) {
 		$al_v = gv_al_verdict($al, $rv, $cfg);
 		if ($al_v === 'ask' && !$cap_ok) { $al_v = 'ok'; }                          // no CAPTCHA can be drawn: nobody is stopped for that
-		if ($al_v === 'ask') {
+		if ($al_v === 'ask' && !$al_nav) {
+			if ($ra[1] === '' || $ra[1] === 'challenge') { $al_need = true; $st['rs'][] = 'READ_ASK'; }
+		} elseif ($al_v === 'ask') {
 			if ($ra[1] === '' || $ra[1] === 'challenge') { $ra = array('captcha', 'captcha'); $cap_ask = array('', 'puzzle'); $st['rs'][] = 'READ_ASK'; $al_page = 'wait'; }
 		} elseif ($al_v === 'stop' || $al_v === 'watch') {
 			if ($ra[1] !== '403') { $ra = array('429', '429'); $st['rs'][] = $al_v === 'stop' ? 'READ_STOP' : 'READ_WATCH'; $al_page = 'stop'; }
@@ -2990,6 +2997,7 @@ function gv_run($t0) {
 				|| ($st['tok'] !== 'v' && !empty($cfg['enforce']['challenge']) && $page && $share_in());
 			if (!$al_no) { $al_add = gv_al_add_cmds($al); }
 		}
+		$al_mark = $al['mark'] ?? array();
 	}
 	// 9b. Strong mode: a CAPTCHA that applies to a gated GET that is not an HTML page (XHR, fetch(), an Accept without text/html)
 	// cannot be shown, and without this such a request would pass with any token. It is refused with a short 403 (CAPT_NEEDED)
@@ -3054,7 +3062,7 @@ function gv_run($t0) {
 		if ($stamps && $gate && ($f['method'] === 'GET' || $f['method'] === 'HEAD') && !gv_is_static_path($f['path'])) {
 			foreach ($stamps as $s) { $items[] = array(gv_key((gv_is_nav($f) ? 'pp:' : 'po:') . $s['id']), gv_ct_pass_ttl($cfg, $s['fb'])); }
 		}
-		$counts = gv_bump_many($conn, $items, $al_add);
+		$counts = gv_bump_many($conn, $items, array_merge($al_add, $al_mark));
 		if ($st['dev'] !== '') {
 			$st['cd'] = array_shift($counts);
 			if ($st['cd'] > (int)$cfg['limits']['device']) { $over = true; }
@@ -3104,7 +3112,7 @@ function gv_run($t0) {
 		$cfg['captcha']['score'], $cfg['captcha']['score_mode']) !== '');
 
 	// 11. Act. Every branch logs exactly one line.
-	if ($intended === 'allow' && $ra[0] === '' && !$scs_hit && !$capt_need) {
+	if ($intended === 'allow' && $ra[0] === '' && !$scs_hit && !$capt_need && !$al_need) {
 		gv_emit($f, $st, 'allow', 0, $t0, $log);
 		gv_arm_outcome($cfg, $f, $log);
 		return;                                   // zero bytes of output
@@ -3151,7 +3159,7 @@ function gv_run($t0) {
 	}
 	// Strong mode, step 9b: the short 403 takes the place of an allow or a browser check; a 403 or 429 stays what it is. Logged as a
 	// challenge (it asks for a CAPTCHA, it is not a block).
-	if ($capt_need && gv_captcha_needed_served($served, true) === 'challenge') {
+	if (($capt_need || $al_need) && gv_captcha_needed_served($served, true) === 'challenge') {
 		if ($intended !== 'allow' && $intended !== 'challenge') { $st['rs'][] = 'SH_' . $intended; }
 		$st['rs'][] = 'CAPT_NEEDED';
 		gv_emit($f, $st, 'challenge', 0, $t0, $log);
@@ -3204,7 +3212,7 @@ function gv_run($t0) {
 	gv_emit($f, $st, $served_act, 0, $t0, $log);
 	$intended = $served;
 	if ($intended === '403') { gv_send_403(); exit; }
-	if ($intended === '429' && ($al_page === 'stop' || $al_wait)) { gv_al_send($cfg, $al_page, time()); exit; }
+	if ($intended === '429' && ($al_page === 'stop' || $al_wait)) { gv_al_send($cfg, $al_page, time(), $al_nav); exit; }
 	if ($intended === '429') { gv_send_429(); exit; }
 	if ($served === 'captcha') {
 		// The CAPTCHA instead of a device 429 and the score CAPTCHA are counted here (one extra command, only on those paths); a rule's

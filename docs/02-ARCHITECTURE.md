@@ -293,7 +293,7 @@ with the rule's `pow_bits`.
   (3) **`captcha.device_budget`** (off): a device over its
   hourly / daily budget (and over nothing else) gets a CAPTCHA instead of a 429, and a CAPTCHA-level token is waived from those two
   budgets (while `allowance.mode` is `on`: by one more hour's or day's worth per solve, three a day).
-* **Reading allowance** (`allowance.mode` = `on`, `guard/allowance.php`, 2026.12.42): the reads (`gv:alc`, `gv:als:` solves, `gv:alp:` / `gv:all:` pages per day and client) ride in the read pipeline and the `SADD` in the counter
+* **Reading allowance** (`allowance.mode` = `on`, `guard/allowance.php`, 2026.12.42): the reads (`gv:alc`, `gv:als:` solves, `gv:alp:` / `gv:all:` pages per day and client, `gv:alfp:` / `gv:alfl:` what a new device had read when the pool of its shared address ended) ride in the read pipeline and the `SADD` in the counter
   pipeline, so a page view needs no extra round trip. The verdict comes after the rules and overrides: an enforced block stays above it. Design: [17-AUTOPILOT.md](17-AUTOPILOT.md#the-reading-allowance-20261242).
 * **Redis down: bound proof of work.** The attempt counter lives in Redis, so while it is down a wrong answer cannot be counted. A request that
   SERVES the CAPTCHA while Redis is not alive therefore issues the nonce with `pow_bits = max(configured, 20)` (reason `CAPT_DEGRADED`), and a CAPTCHA

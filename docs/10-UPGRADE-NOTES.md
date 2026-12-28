@@ -7,6 +7,8 @@ What changed in each release and what to do about it. Newest first.
 * **After the update nobody is asked or stopped by it: it starts in Preview.** Open *Autopilot* after about 10 minutes, look at the card *Reading allowance* and its CSV (the seven days come one per minute), and choose *On* when you agree. Write a phone number or another way to reach you in Settings ->
   *Texts* -> *Allowance used up: contact text* first.
 * **With Off or Preview the guard decides as in 2026.12.41 and sends the same Redis commands.** The log has one new field, `bp`: the product number of an "add to basket" request.
+* **Before *On*, look at "Product and listing pages loaded by scripts" on the card.** Such requests count too, and over the allowance they get a short refusal. If your site loads many of them itself (more products, quick view, prefetch), people use up their allowance faster.
+* **Autopilot's heavy readers and "carried on" count product pages loaded by a script together with the opened ones** (before: only the larger of the two numbers). The people it measures are counted in the same way.
 * **`captcha.device_budget` changes only while the allowance is On:** a solve then lifts the hourly and daily limits by one more hour's (day's) worth, three times a day, instead of without end.
 * **When an address of your shop lists products under its own word** (not category, search, brand, special ...), add it in Settings -> *Reading allowance*. The product section must be right too (it is the one of the Overview page).
 * **It needs the order confirmation or enough visitors at the checkout** to know what is normal (30 people). Without that it does nothing.

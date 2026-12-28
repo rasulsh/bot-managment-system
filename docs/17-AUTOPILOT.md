@@ -92,7 +92,8 @@ type**: the first one in the order of the [CAPTCHA types](09-ADMIN-PANEL.md#capt
 Some price scrapers run on a personal computer with a real browser on home internet, and a person solves the CAPTCHA for them. A harder CAPTCHA does not help. So **a solve buys pages, not days**. It is a
 setting of its own (*Off* / *Preview* / *On*, on the Autopilot page) and starts in Preview. *Turn off and remove everything* covers it.
 
-**What is counted.** DIFFERENT product pages and DIFFERENT listing pages (category, search, brand, special offers) per client and day, as two numbers. Only page views that were served. The AJAX requests of a page never
+**What is counted.** DIFFERENT product pages and DIFFERENT listing pages (category, search, brand, special offers) per client and day, as two numbers. Every served GET whose **address** is a full
+product or listing page counts, whatever its headers say: a script reads the same prices with `fetch()`. Requests with an address of their own (`product/product/review`, `product/question/question_list`, `common/cart/info`, autocomplete) never
 count, and a page that was already opened today is free, also after the stop. A listing's next page is another page; another order of the same list is not.
 
 | Step | What a client meets |
@@ -101,10 +102,20 @@ count, and a page that was already opened today is free, also after the stop. A 
 | **Over it** | A CAPTCHA. The first solve of the day buys 60 more product pages and 60 more listing pages, the second 50, the third 40 (settings) |
 | **All solves used** | A polite Persian page (429, `Retry-After` until midnight, your contact text) until the next day, for the kind of page that is used up |
 
-Home, basket, checkout, payment, account, callbacks, the APIs and every AJAX request stay open. This stop is the one case in which something is refused for reading alone.
+**A script over the allowance** (`fetch()`, AJAX, any request that does not ask for a page) gets a short refusal without the page: 403 (`READ_ASK` with `CAPT_NEEDED`) while a CAPTCHA would help, 429 after the stop. The next real page view of a new page shows the CAPTCHA.
+If your site itself loads product or listing pages by script (more products, quick view, prefetch), they count too: Preview shows how many there were in the last 7 days, for how many visitors, and the most common addresses. Look there before you choose *On*.
+
+Home, basket, checkout, payment, account, callbacks, the APIs and the AJAX requests with an address of their own stay open. This stop is the one case in which something is refused for reading alone.
 
 **One client is** the device, and also **one browser on one address**, so new cookies or a private window give no new allowance. The stricter of the two counts. On a mobile network, on a network that is not known, and where the visits of that browser
 overlap on one of the last 7 days (the test of *When a scraper drops its cookies*), only the device counts.
+
+**A shared address** (home or office, where those visits overlap) can also be several browser profiles of one bot. So the devices that are **new today** share a pool there of different pages: 5 times the free part (`allowance.pool`), for product pages and again for listing pages. It
+holds what they read for free, not what a solve bought. When it is used up, a new device has no free part: it gets a CAPTCHA at its first product or listing page, and that solve buys the first package. One that was in the middle of its free part keeps what it read and is asked for the next page. Nobody is stopped because of the pool. A device known from an earlier day keeps its own free part. The pool belongs to one
+browser on that address, like everything counted by address. Mobile networks have none.
+
+**How it knows that a device is new:** the token says when it was issued, and its HMAC signature covers the device id and that date. Issued before today: known. A client cannot write an older date or another id without the secret of your installation; a new cookie is always of today. When a known device solves a CAPTCHA
+its new token is of today, so the guard writes down in the same moment that it was known. A person whose token ended (after 7 days, `token_ttl`) or who cleared the cookies is new. What a client can do is wait: a profile made yesterday is known today (see the limits below). The preview has no tokens; there a device is new when the log has nothing of it before that day.
 
 **A price watcher** opens the same products again on several days without buying: **20 or more of the same products on 3 or more of the last 7 days**, and they are at least half of what it opens on those days. The 20 becomes more when your own people do more:
 it is never under three times what the busiest of them (99 % of the customers, 95 % of the likely people) do, and with fewer than 30 people nobody is called a watcher. The page shows both numbers, and how many of ALL your visitors came back to 5, 10 and 20 of the same products. In the simulation below people come back to 4 to 13, the smallest watcher to 50. "Without buying" means without a confirmed payment. Only a watcher gets the small allowance: 10 product and 10 listing pages a day, and a solve buys it
@@ -117,7 +128,7 @@ you pressed *Undo* for. Using the basket or solving a CAPTCHA is no exemption: b
 
 **Many tabs.** An address is shown at most `captcha.ip_budget` CAPTCHAs in 15 minutes (10). Whoever opens twenty tabs at the moment the free part ends gets ten CAPTCHAs and in the other tabs a page that says: answer in one of them, then open this one again.
 
-**Preview** plays the rules over the page views of the last 7 days, day by day, as if everybody solved every CAPTCHA, and lists whom it would have asked and stopped, with basket and payment, and a CSV.
+**Preview** plays the rules over the page views of the last 7 days, day by day, as if everybody solved every CAPTCHA, and lists whom it would have asked and stopped, with basket and payment, and a CSV. It also lists the shared and mobile addresses with the most different pages in a day: cookies, how many of them new, pages, solves.
 
 **How it works.** The minute job (`panel/allowance.php`) measures, finds the watchers and publishes one Redis hash, `gv:alc` (at most 20,000 clients, about 80 bytes each; it ends by itself after two days). The guard (`guard/allowance.php`, loaded only while the setting is
 On) reads it in the pipeline it sends anyway and writes the page down in its counter pipeline: **no extra round trip** for a page view. A solve costs one, and so does a page that the rate limit refuses. With Redis down, or nothing published, nobody is counted, asked or stopped. The sets
@@ -129,38 +140,50 @@ of a day end one hour after midnight.
 
 | Client | Clients | Product pages a day (most) | Solves a day (most) | Asked | Stopped |
 |---|---|---|---|---|---|
-| Customers who pay, 3 to 17 products a visit | 420 | 8.9 (17) | 0 | 0 | 0 |
-| Customers who read 60 and 170, then pay | 2 | 101 (145) | 1.0 (2) | 1 | 0 |
+| Customers who pay | 420 | 8.9 (17) | 0 | 0 | 0 |
+| Customers who read 60 and 170, then pay | 2 | 101 (145) | 1 (2) | 1 | 0 |
 | Visitors who do not buy | 160 | 7.4 (14) | 0 | 0 | 0 |
-| **Heavy readers who never pay**, 60 to 225 a day | 12 | 128 (201) | 1.9 (3) | **12** | **1** |
-| A family of 5 behind one address, same phones | 5 | 19 (25) | 0 | 0 | 0 |
-| An office of 30 behind one address, same PCs | 30 | 9.2 (15) | 0 | 0 | 0 |
-| 200 people on one mobile address, same browser | 200 | 8.5 (15) | 0 | 0 | 0 |
-| Comes back every day to the same 4 to 13 products | 10 | 8.5 (13) | 0 | 0 | 0 |
-| **The real case**: 100 requests in 6 min 41 s, 29 products | 1 | 29 | 0 | 0 | 0 |
-| **The same for two hours, without paying** | 1 | 201 | 3 | 1 | **1** |
-| The same for two hours, pays after 20 minutes | 1 | 522 | 1 | 1 | 0 |
-| Bot, all CAPTCHAs solved, one browser | 1 | 201 | 3 | 1 | 1 |
-| Bot, the same, new cookies every 40 pages | 1 | 201 | 6 | 1 | 1 |
-| **Bot, new cookies and a new home address every 40 pages** | 1 | **1,296 (all it wanted)** | 0 | 0 | **0** |
-| Bot, new cookies and a new home address every 200 pages | 1 | 1,296 | 21 | 1 | 0 |
-| **Bot that reads through `fetch()`** | 1 | **1,296** | 3 (listings) | 1 | **0** |
-| Price watcher, 50 products a day | 1 | 10 | 0 | 0 | 1 |
-| Price watcher, 200 products a day | 1 | 10 | 0 | 0 | 1 |
-| Price watcher, 1,000 products a day | 1 | 10 | 0 | 0 | 1 |
+| **Heavy readers who never pay** | 12 | 128.1 (201) | 1.9 (3) | 12 | 1 |
+| A family of 5, one address, same phones | 5 | 19.3 (25) | 0 | 0 | 0 |
+| An office of 30, one address, same PCs | 30 | 9.2 (15) | 0 | 0 | 0 |
+| An office of 30, same PCs, all new that day | 30 | 8.2 (15) | 0 | 0 | 0 |
+| **An office of 100, same PCs, all new that day** | 100 | 7.9 (15) | 0.6 (1) | 70 | 0 |
+| 200 people on one mobile address | 200 | 8.7 (15) | 0 | 0 | 0 |
+| Returning, the same 4 to 13 products daily | 10 | 8.5 (13) | 0 | 0 | 0 |
+| **The real case: 100 requests in 6 min 41 s** | 1 | 29 | 0 | 0 | 0 |
+| **The same for two hours, does not pay** | 1 | 201 | 3 | 1 | 1 |
+| The same for two hours, pays after 20 min | 1 | 522 | 1 | 1 | 0 |
+| Bot: solves all, one browser | 1 | 201 | 3 | 1 | 1 |
+| Bot: solves all, new cookies every 40 pages | 1 | 201 | 6 | 1 | 1 |
+| **Bot: solves all, new cookies and address every 40** | 1 | 1,296 | 0 | 0 | 0 |
+| Bot: solves all, new cookies and address every 200 | 1 | 1,296 | 20.8 | 1 | 0 |
+| **Bot: solves all, reads through fetch()** | 1 | 201 | 3 | 1 | 1 |
+| Bot: 5 profiles at once, new, solves all | 1 | 948 | 15 | 1 | 1 |
+| Bot: 20 profiles at once, new, solves all | 1 | 1,296 | 20 | 1 | 0 |
+| **Bot: 20 profiles at once, new, solves nothing** | 1 | 255 | 0 | 1 | 0 |
+| Bot: 5 profiles at once, a day old, solves all | 1 | 948 | 15 | 1 | 1 |
+| Bot: 20 profiles at once, a day old, solves all | 1 | 1,293 | 20 | 1 | 0 |
+| **Bot: 20 profiles at once, a day old, solves nothing** | 1 | 918 | 0 | 1 | 0 |
+| Bot: price watcher, 50 products a day | 1 | 10 | 0 | 0 | 1 |
+| Bot: price watcher, 200 products a day | 1 | 10 | 0 | 0 | 1 |
+| Bot: price watcher, 1,000 products a day | 1 | 10 | 0 | 0 | 1 |
+
+The offices "all new that day" and the bots with several profiles start at an address the logs have never seen, and the job runs every 10 minutes, as in real life. In the office of 100 the pool of 255 products ended during the morning; from then on each newcomer solved one CAPTCHA, 70 of the 100, and nobody two. If you know such an office among
+your customers, raise `allowance.pool` or put its address on an allowlist.
 
 The visitor of the real case for two hours at that speed, without paying: a CAPTCHA after 11, 24 and 38 minutes (51, 111 and 161 products), and the stop after 44 minutes and 201 products. The basket and the checkout stay open, and a payment ends it within about a minute.
 If you do not want that, raise `allowance.buy1` to `buy3`, or press *Undo*.
 
-**Memory:** 380 bytes of Redis for a client with 8 product and 3 listing pages, 1.8 kB at the end of the allowance, and each client is counted twice (device, browser on its address): 7.3 MB for 10,000 clients a day. **Job:** 7 to 9 s every 10 minutes for an index of one million requests
+**Memory:** 370 bytes of Redis for a client with 8 product and 3 listing pages, 1.7 kB at the end of the allowance, and each client is counted twice (device, browser on its address): 7 MB for 10,000 clients a day. **Job:** 7 to 9 s every 10 minutes for an index of one million requests
 (`scripts/autopilot-bench.php`), nearly nothing in the minutes between.
 
 ### What a determined scraper can still do
 
 * **Change its home address together with its cookies** before the free part ends. That is a new client each time.
-* **Read through `fetch()`.** A request that is no page view never counts; the hourly and daily limits (400 and 1,500 requests) still do.
-* **Work on a mobile network**, or behind an address where people's visits overlap: a new cookie is a new free part there. The same with another User-Agent.
-* **Make its own visits overlap** with several cookies at once: the address is then taken for a shared one.
+* **Make its browser profiles a day before.** At a shared address a device of an earlier day has its own free part: 20 such profiles read 918 products without one solve, 100 would read five times as many. The list of shared addresses shows it (many cookies, hardly a page twice).
+* **Ask with POST.** The guard lets a POST through without a check (payment callbacks depend on it), so one to the address of a product is not counted, with or without a token. Whether the shop answers it with the page depends on the shop; OpenCart normally does. `challenge.gate_post` asks such requests for the browser check, but the allowance does not count them either.
+* **Work on a mobile network**: a new cookie is a new free part there. The same with another User-Agent, at any address (each browser on a shared address has a pool of its own).
+* **Solve for each profile**: at one home address 5 profiles with a person who solves 15 CAPTCHAs read 948 products a day, 20 profiles with 20 solves all the 1,296 they wanted. A solve is worth 60 pages, not a day.
 * **Buy something cheap**: a confirmed customer is exempt for 30 days.
 * **Watch prices only on listing pages**, or a different set of products every day: that is no price watcher. The listing number still holds.
 * Product addresses directly under the root, with no section before them, are not recognised as product pages; the page view itself then counts nowhere.

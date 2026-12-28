@@ -59,6 +59,7 @@ See [09-ADMIN-PANEL.md](09-ADMIN-PANEL.md#where-each-setting-lives).
 | `allowance.mode` | 2026.12.42. The [reading allowance](17-AUTOPILOT.md#the-reading-allowance-20261242): `off`, `preview` (default; the guard does nothing, the panel shows what it would do) or `on`. |
 | `allowance.buy1` / `buy2` / `buy3` | Different product pages, and as many listing pages, that the first, second and third solve of a day buy: 60, 50, 40 (0 to 10000). 0 ends the list. |
 | `allowance.watcher_products` / `watcher_listings` | All the product and listing pages a price watcher gets in a day (10, 10). |
+| `allowance.pool` | How many free parts the devices that are new today share at a home or office address where visits overlap (5; 1 to 100). Then a new device starts with a CAPTCHA; nobody is stopped for it. |
 | `allowance.listing_sections` | First parts of the addresses that list products, besides the category section and OpenCart's routes (`category`, `search`, `manufacturer`, `brand`, `special`, `latest` ...; at most 40). |
 | `panel.product_section`, `panel.category_section` | First part of the product and category addresses. Read by the guard too since 2026.12.42, for the reading allowance. |
 | `strings.al_*` | The texts of its two pages: `al_title`, `al_text`, `al_contact` (empty = not shown), `al_home`, `al_wait_title`, `al_wait`, `al_again`. |
