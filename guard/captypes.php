@@ -421,7 +421,7 @@ function gv_ct_post($url, $body, $ctype, $ms = GV_CT_CALL_MS) {
 }
 
 // Ask a service about one answer. $k: its keys. $bind: array(nonce id, issued ms) when the page was ours, null = the panel's test (the
-// reply is still held to the hostname). array(result, detail, milliseconds):
+// reply is still held to the hostname). array(result, detail, milliseconds, the reply as gv_ct_post gave it: for the panel's test only, never logged):
 //   ok     solved, for our hostname (and our nonce, where the service returns it)
 //   fail   not solved, not ours, or used before: the visitor tries again
 //   down   no usable reply     quota   over the service's quota     keys   the service does not accept our keys
@@ -431,7 +431,7 @@ function gv_ct_verify($type, array $k, $answer, $bind = null, $ms = GV_CT_CALL_M
 	if ($type === 'arcaptcha') { $r = gv_ct_post($a['verify'], (string)json_encode(array('challenge_id' => $answer, 'site_key' => $k['site'], 'secret_key' => $k['secret'])), 'application/json', $ms); }
 	else { $r = gv_ct_post($a['verify'], http_build_query(array('secret' => $k['secret'], 'response' => $answer), '', '&'), 'application/x-www-form-urlencoded', $ms); }
 	$x = gv_ct_judge($type, $r, $k, $bind);
-	return array($x[0], $x[1], $r[2]);
+	return array($x[0], $x[1], $r[2], $r);
 }
 
 // The judgement of a reply. Pure.
@@ -554,9 +554,9 @@ function gv_ct_widget_js($type, array $o) {
 	$scripts = array_map(function ($s) use ($o) { return str_replace('__HL__', $o['lang'], $s); }, gv_ct_adapter($type)['scripts']);
 	$head = 'function gvService(el, done, gone, shown) {' . "\n\tvar T = " . gv_strong_json(array('t' => $type, 'site' => $o['site'], 'cd' => $o['cdata'], 'lang' => $o['lang'], 'src' => $scripts)) . ";\n";
 	return $head . <<<'JS'
-	var ended = false, at = 0, t0 = Date.now(), poll = null;
-	function end(why) { if (!ended) { ended = true; clearInterval(poll); gone(why); } }
-	function answer(a) { if (!ended && typeof a === 'string' && a) { ended = true; clearInterval(poll); done(a); } }
+	var ended = false, at = 0, t0 = Date.now();
+	function end(why) { if (!ended) { ended = true; gone(why); } }
+	function answer(a) { if (!ended && typeof a === 'string' && a) { ended = true; done(a); } }
 	function api() { return window[{turnstile: 'turnstile', recaptcha: 'grecaptcha', arcaptcha: 'arcaptcha'}[T.t]]; }
 	function draw(w) {
 		var dark = window.matchMedia && matchMedia('(prefers-color-scheme:dark)').matches, th = dark ? 'dark' : 'light';
@@ -566,9 +566,10 @@ function gv_ct_widget_js($type, array $o) {
 			} else if (T.t === 'recaptcha') {
 				w.render(el, {sitekey: T.site, theme: th, callback: answer, 'error-callback': function () { shown('error'); }});
 			} else {
-				w.render('#' + el.id, {'site-key': T.site, site_key: T.site, lang: T.lang, theme: th, callback: answer, error_callback: function () { shown('error'); }});
-				// The answer is also written to a hidden field, whatever happened to the callback.
-				poll = setInterval(function () { var f = document.querySelector('[name="arcaptcha-token"]'); if (f && f.value) { answer(f.value); } }, 500);
+				w.render('#' + el.id, {'site-key': T.site, site_key: T.site, lang: T.lang, theme: th, callback: answer, blocked_callback: function () { shown('error'); },
+					error_callback: function (x) { if (!x || +x.code !== 203) { shown('error'); } }});      // 203: a wrong try, the puzzle goes on
+				// Only the callback gives the answer. The hidden field arcaptcha-token holds the id of the puzzle from the moment it opens: sent before
+				// the solve, ARCaptcha says "not solved". It must not be read.
 			}
 			shown('drawn', Date.now() - t0);
 		} catch (x) { end('script'); }

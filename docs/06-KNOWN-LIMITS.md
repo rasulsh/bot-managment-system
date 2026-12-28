@@ -267,6 +267,8 @@ to get and worth little; it does not make bots impossible. A person or a paid so
 
 - **ARCaptcha says neither on which site nor for which page an answer was solved.** A solving service can solve it on another page with your site key. Our own nonce, proof of work and single use still
   apply. Google returns the host name but no binding to our page; Turnstile returns both.
+- **ARCaptcha's smart mode can let a client through without a puzzle,** and its reply does not say so. Use the mode with the puzzle only. Its script also tries to send a browser fingerprint to
+  `jaf.rcap.ir:1443`, outside the addresses the page allows; the widget goes on without it. Whether ARCaptcha's score suffers was not tested.
 - **"The script does not load" is a claim of the browser.** A bot can make it and then gets a strong built-in puzzle. One claim gives one pass of 10 page views, and one address or
   device gets 20 an hour: at most 200 pages an hour for a bot that solves the puzzle each time. With N addresses it gets N times that: there is no limit for a whole IPv4 network, because mobile carriers put many customers
   in one. For a bot that already beats a puzzle, name the other one in the rule, or *ask to try again later*. *Give it another CAPTCHA* does this by itself.

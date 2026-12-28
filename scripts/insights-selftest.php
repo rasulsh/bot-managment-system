@@ -70,10 +70,11 @@ function row($ago, array $f) {
 		'gate' => 0, 'tok' => 'm', 'dev' => '', 'sf' => '', 'al' => 0, 'hc' => 9, 'sc' => 5, 'esc' => 5, 'rs' => array(), 'bot' => '', 'ref' => '',
 		'botv' => '', 'hold' => 0, 'ovr' => '', 'act' => 'allow', 'sh' => 0, 'ms' => 1.0, 'cc' => 'DE', 'asn' => 64500);
 }
-function write_days($logs, array $rows) {
+// $append: more lines after those already there. A file the index has read may only grow, as the guard's logs do: the index goes on from its byte offset.
+function write_days($logs, array $rows, $append = false) {
 	$by = array();
 	foreach ($rows as $r) { $by[date('Ymd', (int)$r['ts'])][] = json_encode($r, JSON_UNESCAPED_SLASHES); }
-	foreach ($by as $day => $lines) { file_put_contents($logs . '/guard-' . $day . '.jsonl', implode("\n", $lines) . "\n"); }
+	foreach ($by as $day => $lines) { file_put_contents($logs . '/guard-' . $day . '.jsonl', implode("\n", $lines) . "\n", $append ? FILE_APPEND : 0); }
 }
 
 // The shop's ordinary visitors, whom every group is compared with (2026.12.38): 150 people who passed the check, three product pages each, the
@@ -321,13 +322,14 @@ function search_scenario($name, $mode, array $extra = array()) {
 	gp_case_decide($group, $default, 'admin', 'admin', '127.0.0.1');
 	$rule = gp_rules_state()['rules'][0];
 	$sh = array('SH_RULE:' . $rule['id']);
+	$rows = array();                                 // what arrives after the rule was made
 	for ($i = 60; $i < 100; $i++) {
 		if ($mode === 'off') { $rows[] = $visit($i, 3000 - $i, array('act' => 'challenge', 'sh' => 1, 'rs' => $sh)); continue; }
 		$rows[] = $visit($i, 3000 - $i, array('act' => 'challenge', 'sh' => 0, 'rs' => $sh));
 		if ($mode === 'pass') { $rows[] = $visit($i, 2990 - $i, array('act' => 'allow', 'tok' => 'v', 'dev' => 'd' . $i, 'rs' => $sh)); }
 	}
 	foreach ($extra as $f) { $rows[] = row(2000, $f + array('rs' => $sh, 'ua' => $CHROME, 'asn' => 197207, 'act' => 'allow', 'sh' => 1)); }
-	write_days($dir . '/logs-' . $name, $rows);
+	write_days($dir . '/logs-' . $name, $rows, true);
 	gp_lx_run(array('budget' => 0));
 	$lx = gp_lx_state(true);
 	// The numbers of the snapshot (analyzer/snapshot.py: readiness): matches, and the share that had passed the check.

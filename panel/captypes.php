@@ -195,25 +195,74 @@ function gp_ct_try_page($type, array $k, $ua, $csrf) {
 	$sn = bin2hex(random_bytes(12));
 	$back = 'index.php?r=captcha#ct-' . $type;
 	$js = gv_ct_widget_js($type, array('site' => $k['site'], 'cdata' => explode('.', $nonce)[3], 'lang' => $t['sc_dir'] === 'rtl' ? 'fa' : 'en')) . "\n"
-		. "(function () {\n\tvar P = " . gv_strong_json(array('csrf' => (string)$csrf, 'type' => $type, 'nonce' => $nonce, 'back' => $back, 'gone' => gp_t('ct_try_gone'), 'wait' => $t['sc_wait'], 'load' => $t['ex_loading'], 'err' => gp_t('ct_try_err')))
+		. "(function () {\n\tvar P = " . gv_strong_json(array('csrf' => (string)$csrf, 'type' => $type, 'nonce' => $nonce, 'back' => $back, 'gone' => gp_t('ct_try_gone'), 'wait' => $t['sc_wait'], 'load' => $t['ex_loading'], 'err' => gp_t('ct_try_err'), 'said' => gp_t('ct_try_said'), 'again' => gp_t('ct_try_again')))
 		. ";\n" . <<<'JS'
 	var m = document.getElementById('gv-m');
 	function say(x) { m.textContent = x; m.hidden = false; }
+	// Not accepted: what the service replied, as text, on this page only.
+	function failed(x) {
+		var b = document.getElementById('gv-f'), add = function (tag, t) { var e = document.createElement(tag); e.textContent = t; b.appendChild(e); return e; };
+		m.hidden = true; document.getElementById('gv-w').hidden = true;
+		add('p', x.msg).className = 'e';
+		if (x.hint) { add('p', x.hint).id = 'gv-hint'; }
+		if (x.reply.length) { add('p', P.said); var l = add('pre', x.reply.join('\n')); l.id = 'gv-reply'; l.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere;font-size:.85rem;border:1px solid var(--line);border-radius:8px;padding:.6rem;margin:0 0 1rem'; }
+		add('button', P.again).onclick = function () { location.reload(); };
+		b.hidden = false; b.focus();
+	}
 	say(P.load);
 	gvService(document.getElementById('gv-w'), function (a) {
 		say(P.wait);
 		fetch('index.php?r=captcha_try', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/x-www-form-urlencoded'},
 			body: 'csrf=' + encodeURIComponent(P.csrf) + '&type=' + P.type + '&nonce=' + encodeURIComponent(P.nonce) + '&answer=' + encodeURIComponent(a)})
-			.then(function () { location.href = P.back; }, function () { say(P.gone); });
+			.then(function (r) { if (!/json/.test(r.headers.get('Content-Type') || '')) { location.href = P.back; return; } return r.json().then(failed); }).catch(function () { say(P.gone); });
 	}, function () { say(P.gone); }, function (s) { if (s === 'drawn') { m.hidden = true; } else { say(P.err); } });
 })();
 JS;
-	$body = '<p>' . gp_e($t['ex_sub']) . "</p>\n<div id=\"gv-w\" dir=\"ltr\"></div>\n<p id=\"gv-m\" role=\"status\" aria-live=\"polite\" dir=\"auto\" hidden></p>\n"
+	$body = '<p>' . gp_e($t['ex_sub']) . "</p>\n<div id=\"gv-w\" dir=\"ltr\"></div>\n<p id=\"gv-m\" role=\"status\" aria-live=\"polite\" dir=\"auto\" hidden></p>\n<div id=\"gv-f\" role=\"alert\" tabindex=\"-1\" dir=\"ltr\" style=\"text-align:left;outline:none\" hidden></div>\n"
 		. '<p class="hint" style="display:block" dir="ltr">' . gp_e(sprintf(gp_t('ct_try_note'), gp_ct_label($type))) . ' <a href="' . gp_e($back) . '" style="color:inherit">' . gp_e(gp_t('ct_try_back')) . "</a></p>\n";
 	return array(gv_ct_csp($type, $sn), gv_ct_shell($t, $t['sc_title'], $body, $js, $sn));
 }
 
-// The answer of that page. A pass marks exactly these keys as tested. Returns array(ok, message).
+// Whether a text of the service holds a value we sent (the token, the site key, the secret key), whole or a piece of 8 characters. Pure.
+function gp_ct_holds($text, array $ours) {
+	foreach (array($text, rawurldecode($text)) as $t) {
+		foreach ($ours as $o) {
+			$o = (string)$o; $w = min(8, strlen($o));
+			for ($i = 0; $w > 0 && $i + $w <= strlen($o); $i++) { if (stripos($t, substr($o, $i, $w)) !== false) { return true; } }
+		}
+	}
+	return false;
+}
+
+// What a service replied, for the administrator who tests its keys: the HTTP status and the JSON fields, a line each, shortened, without the
+// values we sent. Never stored: not in a log, a cookie, the audit log or an export. $r: of gv_ct_post(). Plain text; the page escapes it. Pure.
+function gp_ct_reply_lines(array $r, array $ours) {
+	if ($r[3] !== '') { return array(sprintf(gp_t('ct_reply_none'), $r[3])); }
+	$out = array('HTTP ' . (int)$r[0]);
+	$j = json_decode($r[1], true, 16);
+	if (!is_array($j)) { $out[] = sprintf(gp_t('ct_reply_nojson'), gp_num(strlen($r[1]))); return $out; }
+	$clean = function ($s, $max) use ($ours) {
+		$s = (string)preg_replace('/[\xC0-\xFF][\x80-\xBF]*$/', '', substr($s, 0, 2000));      // no half character at the cut
+		if (gp_ct_holds($s, $ours)) { return gp_t('ct_reply_gone'); }
+		return gp_flash_cut(trim((string)preg_replace('/[\p{C}\p{Zl}\p{Zp}]+/u', ' ', $s)), $max);
+	};
+	$walk = function (array $a, $pre, $deep) use (&$walk, &$out, $clean) {
+		foreach ($a as $k => $v) {
+			if (count($out) > 12) { $out[] = '...'; return false; }
+			$name = $pre . $clean((string)$k, 40);
+			if (is_array($v) && $v && $deep < 3) { if (!$walk($v, $name . '.', $deep + 1)) { return false; } continue; }
+			// A field with the name of something we sent is not shown, whatever it holds.
+			if (preg_match('/secret|site[_-]?key|token|challenge_id|^response$/i', (string)$k)) { $v = gp_t('ct_reply_gone'); }
+			else { $v = is_string($v) ? '"' . $clean($v, 120) . '"' : $clean((string)json_encode($v), 120); }
+			$out[] = $name . ': ' . $v;
+		}
+		return true;
+	};
+	$walk($j, '', 0);
+	return $out;
+}
+
+// The answer of that page. A pass marks exactly these keys as tested. Returns array(ok, message[, lines of the reply, what to check]).
 function gp_ct_try_check($type, $nonce, $answer, $ua, $actor, $ip) {
 	$keys = gv_ct_keys_read();
 	$k = $keys[$type] ?? null;
@@ -221,9 +270,13 @@ function gp_ct_try_check($type, $nonce, $answer, $ua, $actor, $ip) {
 	list($state, $nt, $issued, $id) = gv_ct_nonce_check((string)$nonce, gp_try_secret(gp_cfg()), (string)$ua, '');
 	if ($state !== 'ok' || $nt !== $type) { return array(false, gp_t('try_res_expired')); }
 	if (!is_string($answer) || !preg_match('/^[\x21-\x7E]{10,' . GV_CT_ANSWER_MAX . '}$/', $answer)) { return array(false, gp_t('ct_try_err')); }
-	list($res, $why, $ms) = gv_ct_verify($type, $k, $answer, array($id, $issued));
+	list($res, $why, $ms, $reply) = gv_ct_verify($type, $k, $answer, array($id, $issued));
 	$name = gp_ct_label($type);
-	if ($res !== 'ok') { return array(false, sprintf(gp_t('ct_try_' . $res), $name, $why !== '' ? $why : '-')); }
+	if ($res !== 'ok') {
+		$ours = array($answer, $k['site'], $k['secret']);
+		$hint = $why === 'not_solved' ? sprintf(gp_t($type === 'arcaptcha' ? 'ct_try_hint_arc' : 'ct_try_hint'), implode(', ', $k['hosts'])) : '';
+		return array(false, sprintf(gp_t('ct_try_' . $res), $name, $why === '' ? '-' : (gp_ct_holds($why, $ours) ? gp_t('ct_reply_gone') : $why)), gp_ct_reply_lines($reply, $ours), $hint);
+	}
 	$now = time();
 	$ok = gp_ct_keys_change(function (&$keys) use ($type, $k, $now) {
 		if (($keys[$type] ?? null) !== $k) { return false; }              // changed while the test ran

@@ -125,6 +125,36 @@ async function solveShapes(page) {
 		check('and one solve opens the page', await inside(page));
 		await ctx.close();
 	}
+	// ARCaptcha's hidden field (2026.12.41) holds the id of the puzzle before it is solved: nothing may be sent before the callback.
+	const widget = (w) => { if (w) { fs.writeFileSync(WORK + '/standin/widget', w); } else { fs.rmSync(WORK + '/standin/widget', { force: true }); } };
+	mode(''); widget('puzzle');
+	const STEPS = { 'solved at the first try': [], 'closed and opened again': ['close', 'open'], 'solved wrong first': ['wrong', 'wrong'], 'expired and opened again': ['expire', 'open'] };
+	await Promise.all(Object.entries(STEPS).map(async ([name, steps], i) => {
+		const { ctx, page, errors } = await open(browser, i % 2 ? 1440 : 360), posts = [];
+		page.on('request', (r) => { if (r.method() === 'POST') { posts.push(r.postData()); } });
+		await page.goto(BASE + '/arc');
+		await page.click('#standin'); await sleep(1300);
+		const filled = await page.inputValue('[name=arcaptcha-token]') !== '';
+		for (const s of steps) { await page.click(s === 'open' ? '#standin' : '#st-' + s); await sleep(1300); }
+		const again = await page.inputValue('[name=arcaptcha-token]') !== '', load = page.waitForEvent('load', { timeout: 9000 }).catch(() => 0);
+		await page.click('#st-solve'); await sleep(1800);
+		const early = posts.length, open1 = await page.locator('#st-puzzle').isVisible();
+		await load;
+		check('ARCaptcha, ' + name + ': the field is filled, nothing is sent before the callback, then one answer opens the page', filled && again && open1 && early === 0 && posts.length === 1 && /^ok~/.test(posts[0]) && await inside(page), JSON.stringify([filled, again, open1, early, posts]));
+		check('ARCaptcha, ' + name + ': no error in the browser', errors.length === 0, errors.join(' | '));
+		await ctx.close();
+	}));
+	widget('blocked');
+	{
+		const { ctx, page } = await open(browser, 1440), n = calls();
+		await page.goto(BASE + '/arc');
+		await page.click('#standin');
+		await page.locator('#gv-o').waitFor({ state: 'visible', timeout: 3000 });
+		await sleep(1500);
+		check('ARCaptcha blocks the visitor: its id is not sent, and the other way is offered at once', calls() === n);
+		await ctx.close();
+	}
+	widget('');
 	mode('no');
 	{
 		const { ctx, page } = await open(browser, 1440);
