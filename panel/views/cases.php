@@ -122,7 +122,16 @@ if (isset($lx) && is_array($lx)) {
 				$paid ? sprintf(gp_t('case_ev_total_paid'), gp_plural($d['total'], 'request'), gp_num((int)$d['paid_n']))
 					: ($d['visitors'] === 1 && $d['total'] === $d['n'] ? sprintf(gp_t($sure ? 'case_ev_total_one' : 'case_ev_total_maybe_one'), gp_plural($d['total'], 'request'))
 						: sprintf(gp_t($sure ? 'case_ev_total' : 'case_ev_total_maybe'), gp_plural($d['total'], 'request'), gp_num($d['n']))),
-				is_array($d['item'] ?? null) && (string)($d['item']['note'] ?? '') !== '' ? sprintf(gp_t('case_ev_note'), (string)$d['item']['note']) : '')); ?>
+				is_array($d['item'] ?? null) && (string)($d['item']['note'] ?? '') !== '' ? sprintf(gp_t('case_ev_note'), (string)$d['item']['note']) : ''));
+			$rd = $d['reading'] ?? null;             // what they did in the 24 hours (2026.12.42); an older groups.json has none
+			if (is_array($rd)) {
+				$box('', 'eye', gp_t('case_rd_t'), array(
+					sprintf(gp_t('case_rd_req'), gp_num($rd['views'] + $rd['calls']), gp_num($rd['views']), gp_num($rd['calls'])),
+					sprintf(gp_t('case_rd_pages'), gp_num($rd['products']), gp_num($rd['listings'])),
+					$rd['added'] ? sprintf(gp_t($rd['different'] === null ? 'case_rd_bag_x' : 'case_rd_bag'), gp_num($rd['added']), gp_num((int)$rd['different'])) : gp_t('case_rd_bag_0'),
+					$rd['again'] ? sprintf(gp_t('case_rd_again'), gp_num($rd['again']), gp_num($rd['products']), gp_plural($rd['again_days'], 'day'), gp_num(GP_WRONG_READ_DAYS)) : sprintf(gp_t('case_rd_again_0'), gp_num(GP_WRONG_READ_DAYS)),
+					$d['visitors'] > $rd['of'] ? sprintf(gp_t('case_rd_of'), gp_num($rd['of']), gp_num($d['visitors'])) : ''));
+			} ?>
 		</div>
 	</div>
 	<?php $rows_table(array_slice($d['rows'], 0, 2));

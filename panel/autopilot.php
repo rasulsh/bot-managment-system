@@ -2,6 +2,7 @@
 if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 
 require_once __DIR__ . '/captypes.php';
+require_once __DIR__ . '/allowance.php';
 
 // Autopilot (2026.12.36): the system decides, acts, checks itself and undoes its own mistakes. One setting (off | preview | on), one page
 // (views/autopilot.php), run by the Request log index job (scripts/logindex.php) after it has counted the groups. The guard is not
@@ -152,10 +153,11 @@ function gp_ap_rows_safe($db, $where, array $args) {
 
 // ------------------------------------------------------------------ what people read (the limit of decision 3)
 
-// The different product pages one visitor's rows opened and got. $rows: requests with p, m, q, act, tok, botv, sh, aj.
+// The different product pages one visitor's rows opened and got. A GET for the full address of a product is one, whatever its headers said
+// (2026.12.42, as in the reading allowance): a script that opens some pages and fetches others reads both. $rows: requests with p, m, q, act, tok, botv, sh, aj.
 function gp_ap_products(array $rows, array $sec) {
 	$v = array();
-	foreach ($rows as $r) { gp_visit_add($v, $r, $sec); }
+	foreach ($rows as $r) { if ((int)$r['aj'] === 1 && (string)$r['m'] === 'GET' && gp_al_row($r)[0] === 'product') { $r['aj'] = 0; } gp_visit_add($v, $r, $sec); }
 	$n = array();
 	foreach (gp_visits($v) as $x) { if ($x[0] === 'product' && ($x[2] & GP_V_IN)) { $n[$x[1]] = true; } }
 	return $n;
@@ -242,7 +244,7 @@ function gp_ap_limits_pick(array $paid, array $likely) {
 // array(at, v, source, n (people counted; of 'both': confirmed customers) , n_likely, top (what the busiest of them read in a day), limit (0 = not
 // known: decision 3 does nothing), week_top and week_limit (the same for a week: a slow reader stays under the day's limit)).
 function gp_ap_people($db, array $set, $now, ?array $old = null) {
-	if (is_array($old) && ($old['v'] ?? 1) === 2 && $now - (int)($old['at'] ?? 0) < ($old['limit'] > 0 ? GP_AP_PEOPLE_TTL : 3600)) { return $old; }
+	if (is_array($old) && ($old['v'] ?? 1) === 3 && $now - (int)($old['at'] ?? 0) < ($old['limit'] > 0 ? GP_AP_PEOPLE_TTL : 3600)) { return $old; }
 	$of = function (array $devs, $share) use ($db, $now) {
 		list($day, $week) = gp_ap_day_reads($db, array_slice(array_map('strval', array_keys($devs)), -GP_AP_PEOPLE_MAX), $now - 30 * 86400, $now);
 		return gp_ap_limits($day, $week, $share);
@@ -250,7 +252,7 @@ function gp_ap_people($db, array $set, $now, ?array $old = null) {
 	$paid = $of($set['devs'], 0.99);
 	// The confirmed ones are people as well: they count among the likely ones.
 	$likely = $paid['n'] >= GP_AP_PEOPLE_SURE ? array('n' => 0) : $of(gp_ap_likely_people($db, $now - 7 * 86400, $now) + $set['devs'], 0.95);
-	return array('at' => $now, 'v' => 2) + gp_ap_limits_pick($paid, $likely);
+	return array('at' => $now, 'v' => 3) + gp_ap_limits_pick($paid, $likely);
 }
 
 // ------------------------------------------------------------------ the decisions
@@ -307,7 +309,9 @@ function gp_ap_decide($db, array $cx, array $groups, $from, $to, $live = true) {
 // Decision 4. Returns its items, and puts what it handled into $cx['next'] (keys of clients): the other decisions leave those alone.
 function gp_ap_decide_next($db, array &$cx, array $groups, $from, $to, callable $leave) {
 	$do = array();
-	$queue = gp_ct_carried($db, $cx['people'], $cx['set'], $groups, $cx['rules'], $to, $from);
+	// While the reading allowance is on, a solve buys pages: what it bought is not "carried on".
+	$more = gp_al_mode() === 'on' ? array_sum(gv_al_packs(gp_cfg())) : 0;
+	$queue = gp_ct_carried($db, array('limit' => $cx['people']['limit'] + $more, 'week_limit' => $cx['people']['week_limit'] + 7 * $more) + $cx['people'], $cx['set'], $groups, $cx['rules'], $to, $from);
 	while (($it = array_shift($queue)) !== null) {
 		$key = $it['key']; $grp = $it['kind'] === 'group';
 		$who = $grp ? $it['g'] : $it['who'];
@@ -498,10 +502,9 @@ function gp_ap_decide_readers($db, array $cx, $from, $to, $live, array &$out, ca
 		if (count($span) < GP_AP_DROP_COOKIES) { continue; }
 		$n = count(gp_ap_products($rows, $sec));
 		if ($n <= $limit) { continue; }
-		$opened = 0; $over = 0; $until = null;
+		$opened = 0;
 		foreach ($by as $rs) { $opened += count(gp_ap_products($rs, $sec)); }
-		foreach ($span as $s) { if ($until !== null && $s[0] < $until) { $over++; } $until = max((int)$until, $s[1]); }
-		if ($n < GP_AP_DROP_NEW * $opened || $over > GP_AP_DROP_OVERLAP * count($span)) { continue; }
+		if ($n < GP_AP_DROP_NEW * $opened || gp_ap_overlap($span)) { continue; }
 		$ip = (string)$db->val('SELECT ip FROM ips WHERE ip_id = ?', array((int)$c['ip_id']));
 		$key = 'ip:' . $ip;
 		if (isset($cx['active'][$key]) || isset($cx['next'][$key])) { continue; }
@@ -517,6 +520,14 @@ function gp_ap_decide_readers($db, array $cx, $from, $to, $live, array &$out, ca
 			'why' => array('pages' => $n, 'limit' => $limit, 'top' => (int)$cx['people']['top'], 'source' => $cx['people']['source'], 'cookies' => count($span)),
 			'devs' => array_slice(array_map('strval', array_keys($span)), 0, 200));
 	}
+}
+
+// Whether the visits of several cookies of one browser on one address are those of several people: more than GP_AP_DROP_OVERLAP of them were used
+// while another was. $span: array(first, last) per cookie, in the order they were first used. Also asked by the reading allowance. Pure.
+function gp_ap_overlap(array $span) {
+	$over = 0; $until = null;
+	foreach ($span as $s) { if ($until !== null && $s[0] < $until) { $over++; } $until = max((int)$until, $s[1]); }
+	return $over > GP_AP_DROP_OVERLAP * count($span);
 }
 
 // ------------------------------------------------------------------ doing and removing

@@ -579,6 +579,14 @@ function gv_strong_handshake(array $cfg, array $f, array $st, $t0, $log, $ct = n
 		if (gv_ignored_on($cfg)) { gv_redis_cmd($conn, array('DEL', gv_ignored_key($f))); }
 		if (gv_group_over($counts[3] - 1, $cfg)) { gv_redis_cmd($conn, array('SET', gv_key('capscale:' . $group), gv_group_record($f, $counts[3], $cfg), 'EX', '3600')); }
 	}
+	// The reading allowance (guard/allowance.php), only while it is on: as in gv_captcha_handshake.
+	$al_dev = '';
+	if ($cfg['allowance']['mode'] === 'on' && $issue && $reads[1] === 'OK') {
+		require_once __DIR__ . '/allowance.php';
+		$al_dev = gv_tok_from_cookies($f['cookies'], $cfg['secret'], $cfg['token_ttl'], gv_observe_on($cfg))[1];
+		if ($al_dev === '') { $al_dev = substr(hash_hmac('sha256', 'dev|' . $p[2], $cfg['secret']), 0, 24); }
+		gv_al_solved($conn, $f, $al_dev, time(), $cfg);
+	}
 	gv_finish($conn, $st);
 
 	if ($replay) { $reply(403, 'nonce_replay', 'fail'); }
@@ -597,6 +605,7 @@ function gv_strong_handshake(array $cfg, array $f, array $st, $t0, $log, $ct = n
 	}
 	// An observe token's device id is kept, as in the other handshakes: only when Redis confirmed the single-use claim.
 	$keep = ($reads[1] === 'OK' && gv_observe_on($cfg)) ? gv_tok_observe_dev($f['cookies'], $secret, $cfg['token_ttl']) : '';
+	if ($al_dev !== '') { $keep = $al_dev; }
 	$dev = $keep !== '' ? $keep : substr(hash_hmac('sha256', 'dev|' . $p[2], $secret), 0, 24);
 	gv_set_token_cookie($cfg, gv_pass_make($secret, $dev, $f['ua'], $f['ip']), $f['https']);
 	gv_capflag_cookie($cfg, '', time() - 3600, $f['https']);

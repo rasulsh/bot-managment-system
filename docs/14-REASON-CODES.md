@@ -32,6 +32,8 @@ A code that starts with `SH_` (for example `SH_RULE:<id>`, `SH_IPL_BLOCK:<id>`, 
 | `BOT_UNVERIFIED` | Unverified bot over its limit | Bot verification | A bot claim that is not verified used up its shared limit; the request is handled like any other client. |
 | `DEV_DAY` | Device over its daily limit | Rate limit | This device sent more requests in the day than limits.device_day allows. |
 | `DEV_HOUR` | Device over its hourly limit | Rate limit | This device sent more requests in the hour than limits.device_hour allows. |
+| `READ_STOP` | Reading allowance used up | Rate limit | The client solved all the CAPTCHAs that buy pages today and read those pages too. Product and listing pages answer with a polite page until the next day; every other page stays open. |
+| `READ_WATCH` | Price watcher over its allowance | Rate limit | The client opens the same products again on several days without buying, so it has only a small allowance a day (allowance.watcher_products, allowance.watcher_listings), and it used it. |
 | `CANARY` | Outside the challenge share | JS challenge | The guard would have given this visitor a JS challenge, but the visitor is outside the challenge share (challenge.pct), so the request was allowed and only logged. |
 | `CAPT_AUTOMATED` | Rejected as automated | CAPTCHA | Strong CAPTCHA mode: the headless score of the answer reached captcha.reject_score, so it was refused like a wrong answer (Automated browser answers: Refuse). |
 | `CAPT_BUDGET` | CAPTCHA budget exceeded | CAPTCHA | The client is over its per-IP CAPTCHA budget; it gets a 429 instead of another CAPTCHA. |
@@ -48,6 +50,7 @@ A code that starts with `SH_` (for example `SH_RULE:<id>`, `SH_IPL_BLOCK:<id>`, 
 | `CAPT_NEEDED` | CAPTCHA needed, not a page | CAPTCHA | Strong CAPTCHA mode: a CAPTCHA applies, but the request is not an HTML page (XHR, fetch, JSON), so none can be shown and the client holds no valid pass. It gets a short 403. |
 | `CAPT_SCORE` | CAPTCHA for a high score | CAPTCHA | The effective risk score reached captcha.score on a page load that would have been allowed or given the JS challenge, so the client gets a CAPTCHA instead. |
 | `CHAL_IGNORED` | JS challenge ignored | CAPTCHA | This IP address + User-Agent was sent more than challenge.ignored_max page views without a token within challenge.ignored_window and passed no JS challenge, so it gets a CAPTCHA. |
+| `READ_ASK` | Reading allowance: CAPTCHA | CAPTCHA | The client opened as many different product or listing pages today as are free (or as it bought with its last CAPTCHA). A solved CAPTCHA gives it more of them. At a shared IP address it is also asked when it is new today and the new devices there have used up their pool. A request of a script gets a short refusal instead (with CAPT_NEEDED). |
 | `SH_CAPT_AUTOMATED` | Looks automated (not refused) | CAPTCHA | Strong CAPTCHA mode: the headless score of the answer reached captcha.reject_score, but captcha.reject_mode is log, so nothing was refused. |
 | `FEW_HDR` | Very few headers | Score signal | Fewer than five request headers; real browsers send more (+15). |
 | `HP_HIST` | Touched the honeypot before | Score signal | This client requested the honeypot link earlier (+40). |

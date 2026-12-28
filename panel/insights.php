@@ -1,6 +1,7 @@
 <?php
 if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 require_once __DIR__ . '/confirm.php';
+require_once __DIR__ . '/allowance.php';
 
 // What Overview and Traffic's Groups view show (2026.12.22): groups of one browser on one network from the search index, the cases
 // that need a decision, and the hourly series. Counting the groups over a big index takes seconds, so a page never does it (2026.12.24):
@@ -705,7 +706,7 @@ function gp_shop_sql() {
 	return array($basket, $checkout);
 }
 
-// What stopped a request: 'rule:<id>', 'list:<id>', 'limit:minute|hour|day|captcha', 'score', or '' (not stopped, or stopped by a
+// What stopped a request: 'rule:<id>', 'list:<id>', 'limit:minute|hour|day|captcha|pages', 'score', or '' (not stopped, or stopped by a
 // person's own temporary block, which is no mistake of a rule). $rs: the codes as the index stores them, or as a list.
 function gp_blocker($act, $rs) {
 	$act = (string)$act;
@@ -722,7 +723,7 @@ function gp_blocker($act, $rs) {
 	if (isset($has['OVR_DENY'])) { return ''; }
 	if ($list !== '') { return 'list:' . $list; }
 	if ($act === '403') { return $rule !== '' ? 'rule:' . $rule : 'score'; }
-	foreach (array('DEV_DAY' => 'day', 'DEV_HOUR' => 'hour', 'CAPT_BUDGET' => 'captcha') as $code => $k) { if (isset($has[$code])) { return 'limit:' . $k; } }
+	foreach (array('READ_STOP' => 'pages', 'READ_WATCH' => 'pages', 'DEV_DAY' => 'day', 'DEV_HOUR' => 'hour', 'CAPT_BUDGET' => 'captcha') as $code => $k) { if (isset($has[$code])) { return 'limit:' . $k; } }
 	return 'limit:minute';
 }
 
@@ -865,9 +866,52 @@ function gp_wrong_compute(array $lx, array $since = array(), $now = null) {
 			if (count($shown) < 5 && !in_array($row, $shown, true)) { $shown[] = $row; }
 		}
 		$out[$by] = array('n' => $o['n'], 'total' => $o['total'], 'visitors' => count($o['who']), 'confirmed' => $confirmed, 'paid' => count($o['paid']), 'paid_n' => $o['paid_n'],
-			'ips' => array_slice(array_keys($o['paid_ips'] + $o['ips']), 0, 10), 'basket' => $b, 'checkout' => $c, 'cookie' => $tok, 'score' => $sc, 'last' => $o['last'], 'rows' => $shown);
+			'ips' => array_slice(array_keys($o['paid_ips'] + $o['ips']), 0, 10), 'basket' => $b, 'checkout' => $c, 'cookie' => $tok, 'score' => $sc, 'last' => $o['last'], 'rows' => $shown,
+			'reading' => gp_wrong_reading($db, array_slice(array_map('strval', array_keys($o['paid'] + $o['who'])), 0, GP_WRONG_READ), $now));
 	}
 	uasort($out, function ($a, $b) { return array(min(1, $b['paid']), $b['n']) <=> array(min(1, $a['paid']), $a['n']); });
+	return $out;
+}
+
+// What stopped visitors did in the last 24 hours, for the alert (2026.12.42): views (page views) and calls (AJAX and basket requests, all that
+// a page sends by itself), products and listings (different pages opened), added ("add to basket" requests) and different (different products in
+// them, null = not known: the log has the product number since 2026.12.42), again (products of today it also opened in the GP_WRONG_READ_DAYS days
+// before) and again_days (on how many of those days), of (visitors counted). $who: 'ip_id:ua_id' keys. A visitor is its address and browser, and
+// every other address its devices were seen at.
+define('GP_WRONG_READ', 5);
+define('GP_WRONG_READ_DAYS', 6);
+function gp_wrong_reading($db, array $who, $now) {
+	$out = array('of' => count($who), 'views' => 0, 'calls' => 0, 'products' => 0, 'listings' => 0, 'added' => 0, 'different' => 0, 'again' => 0, 'again_days' => 0);
+	$d1 = ($now - 86400) * 1000 * GP_LX_ID_MUL;
+	$bp = gp_lx_has($db, 'bp') ? 'r.bp' : 'NULL';
+	$aj = gp_lx_has_aj($db) ? 'r.aj' : 'NULL';
+	$bag = array(); $unknown = false; $days = array();
+	foreach ($who as $k) {
+		list($ip, $ua) = array_map('intval', explode(':', $k));
+		$devs = array_column($db->all("SELECT DISTINCT dev FROM requests WHERE ip_id = ? AND ua_id = ? AND id >= ? AND dev IS NOT NULL LIMIT 20", array($ip, $ua, $d1)), 'dev');
+		$where = '((r.ip_id = ? AND r.ua_id = ?)' . ($devs ? ' OR r.dev IN (' . implode(',', array_fill(0, count($devs), '?')) . ')' : '') . ')';
+		$args = array_merge(array($ip, $ua), array_map('strval', $devs));
+		$open = array('product' => array(), 'listing' => array());
+		foreach ($db->each("SELECT r.m AS m, r.q AS q, p.p AS p, $aj AS aj, $bp AS bp FROM requests r LEFT JOIN paths p ON p.path_id = r.path_id WHERE $where AND r.id >= ? AND r.act NOT IN (" . GP_CHECK_ACTS . ') LIMIT 50000', array_merge($args, array($d1))) as $r) {
+			if (gp_cart_add($r['p'], $r['q'])) { $out['added']++; if ((string)$r['bp'] !== '') { $bag[$r['bp']] = true; } else { $unknown = true; } }
+			if (gp_is_call((string)$r['m'], (string)$r['q'], $r['aj'])) { $out['calls']++; continue; }
+			$out['views']++;
+			list($kind, $key) = gp_al_row($r);
+			if ($kind !== '') { $open[$kind][$key] = true; }
+		}
+		$out['products'] += count($open['product']);
+		$out['listings'] += count($open['listing']);
+		$again = array();
+		if ($open['product']) {
+			foreach ($db->each(gp_al_rows_sql($db) . " WHERE $where AND r.id >= ? AND r.id < ? AND " . gp_al_rows_where($db) . ' LIMIT 100000', array_merge($args, array($d1 - GP_WRONG_READ_DAYS * 86400000 * GP_LX_ID_MUL, $d1))) as $r) {
+				list($kind, $key) = gp_al_row($r);
+				if ($kind === 'product' && isset($open['product'][$key])) { $again[$key] = true; $days[date('Ymd', intdiv((int)$r['ts'], 1000))] = true; }
+			}
+		}
+		$out['again'] += count($again);
+	}
+	$out['different'] = $unknown ? null : count($bag);
+	$out['again_days'] = count($days);
 	return $out;
 }
 

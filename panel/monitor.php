@@ -75,6 +75,9 @@ function gp_rule_applies($action, array $row) {
 function gp_bot_signal(array $row, ?array $acts = null) {
 	$acts = $acts === null ? gp_rule_actions() : $acts;
 	if (gp_would_act($row, $acts)) { return true; }
+	// The reading allowance (2026.12.42): a client that was asked or stopped for how much it read is no bot for that alone; a price watcher is.
+	$rs = (isset($row['rs']) && is_array($row['rs'])) ? $row['rs'] : array();
+	if (((string)($row['act'] ?? '') === '429' && (in_array('READ_STOP', $rs, true) || (in_array('READ_ASK', $rs, true) && in_array('CAPT_BUDGET', $rs, true)))) || (in_array((string)($row['cap'] ?? ''), array('show', 'later'), true) && in_array('READ_ASK', $rs, true))) { $row['act'] = 'allow'; $row['cap'] = ''; }
 	if (in_array((string)($row['act'] ?? ''), array('403', '404_hp', '429', 'mint_limited', 'nonce_bad', 'nonce_replay', 'pow_bad', 'allow_bot', 'allow_preview'), true)) { return true; }
 	if (in_array((string)($row['cap'] ?? ''), array('show', 'esc', 'wrong', 'fail', 'inv', 'auto', 'exp', 'fb', 'later'), true)) { return true; }
 	if ((int)($row['hp'] ?? 0) === 1 || in_array((string)($row['botv'] ?? ''), array('ok', 'bad'), true)) { return true; }
@@ -89,6 +92,8 @@ function gp_bot_signal(array $row, ?array $acts = null) {
 // 'bot', 'unverified' (no signal, only the guard's own browser check: it holds no valid token) or 'person'. Pure given $acts.
 function gp_traffic_kind(array $row, ?array $acts = null) {
 	if (gp_bot_signal($row, $acts)) { return 'bot'; }
+	// Asked by the reading allowance (2026.12.42) with a valid token: a person as before.
+	if ((string)($row['tok'] ?? '') === 'v' && in_array('READ_ASK', is_array($row['rs'] ?? null) ? $row['rs'] : array(), true)) { return 'person'; }
 	return (string)($row['act'] ?? '') === 'challenge' ? 'unverified' : 'person';
 }
 

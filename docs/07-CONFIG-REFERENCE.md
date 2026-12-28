@@ -56,6 +56,13 @@ See [09-ADMIN-PANEL.md](09-ADMIN-PANEL.md#where-each-setting-lives).
 | `limits.preview` | Requests per `preview_bots` name per window, **site-wide** (default 20). |
 | `limits.bot_unverified` | Requests per `known_bots` name per window, **site-wide**, from addresses the verifier has not confirmed (default 300). Past it an unverified claim is handled like any client. A verified crawler (`botok`) is outside it, so `analyzer-cron.sh verify` must be running. |
 | `challenge.gate_post` | Default false: a token-less POST is served and logged as a shadow challenge (`act=challenge, sh=1, m=POST`). True: it is challenged like a GET. Turn it on once the shadow rows show only endpoints you have exempted. |
+| `allowance.mode` | 2026.12.42. The [reading allowance](17-AUTOPILOT.md#the-reading-allowance-20261242): `off`, `preview` (default; the guard does nothing, the panel shows what it would do) or `on`. |
+| `allowance.buy1` / `buy2` / `buy3` | Different product pages, and as many listing pages, that the first, second and third solve of a day buy: 60, 50, 40 (0 to 10000). 0 ends the list. |
+| `allowance.watcher_products` / `watcher_listings` | All the product and listing pages a price watcher gets in a day (10, 10). |
+| `allowance.pool` | How many free parts the devices that are new today share at a home or office address where visits overlap (5; 1 to 100). Then a new device starts with a CAPTCHA; nobody is stopped for it. |
+| `allowance.listing_sections` | First parts of the addresses that list products, besides the category section and OpenCart's routes (`category`, `search`, `manufacturer`, `brand`, `special`, `latest` ...; at most 40). |
+| `panel.product_section`, `panel.category_section` | First part of the product and category addresses. Read by the guard too since 2026.12.42, for the reading allowance. |
+| `strings.al_*` | The texts of its two pages: `al_title`, `al_text`, `al_contact` (empty = not shown), `al_home`, `al_wait_title`, `al_wait`, `al_again`. |
 | `exempt_params_paths` | The exact paths on which `exempt_params` count (default `/` and `/index.php`). On any other path the parameter is something the client added and exempts nothing. |
 | `honeypot_path` | Hidden path that must 404 today. A hit marks the IP for 7 days. |
 | `exempt_paths` | URI prefixes the guard skips entirely. |
@@ -163,7 +170,7 @@ All keys are panel-tunable (Settings -> CAPTCHA, overlay keys). A level 1-5 pres
 | `captcha.ip_budget` / `ip_window` | 10 / 900 | CAPTCHA pages per address (IPv6 /64, or `limits.v6_mint_prefix`) per window (s). Over it: 429 and no Redis work. |
 | `captcha.require_pow` | true | The proof of work (`challenge.pow_bits`, or the rule's `pow_bits`) is still required with the CAPTCHA. |
 | `captcha.escalate_score` | 0 | 0 = off. A proof of work whose headless score reaches it gets a CAPTCHA instead of a token (only while `enforce.challenge` is on). The client (ip + UA) stays escalated for 10 minutes by a Redis flag AND a cookie. |
-| `captcha.device_budget` | false | CAPTCHA instead of the hourly / daily device 429; a CAPTCHA-level token is waived from those two budgets. |
+| `captcha.device_budget` | false | CAPTCHA instead of the hourly / daily device 429; a CAPTCHA-level token is waived from those two budgets. While the reading allowance is on, each solve lifts them by one more hour's (day's) worth, three times a day. |
 | `captcha.score` / `score_mode` | 0 / log | The score CAPTCHA (2026.12.11): a CAPTCHA for a page navigation whose effective score reaches `score` (0 = off); `log` only marks the rows (`SH_CAPT_SCORE`), `enforce` serves it (`CAPT_SCORE`). Full description in the Enforcement table above. |
 | `captcha.w_webdriver` 40, `w_ua_headless` 40, `w_ua_mismatch` 25, `w_no_languages` 15, `w_no_chrome` 20, `w_no_plugins` 10, `w_webgl_soft` 15, `w_screen_zero` 20, `w_notification` 15, `w_too_fast` 20, `w_no_input` 20, `w_ua_spoof` 25 | | Weight (0-100) of each headless signal; 0 switches it off. |
 | `strings.cap_title`, `cap_sub`, `cap_label`, `cap_submit`, `cap_new`, `cap_wrong`, `cap_failed`, `cap_expired` | English / Persian defaults | The CAPTCHA page texts (escaped, any language, RTL follows `strings.dir`). |

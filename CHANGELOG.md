@@ -4,6 +4,22 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.42
+
+**The reading allowance: a solved CAPTCHA buys pages, not days.** For scrapers with a real browser on home internet and a person who solves the CAPTCHA. It starts in Preview; until you choose *On* the guard decides as before.
+
+- **Counted:** different product pages and different listing pages per client and day, as two numbers. Every request for the full address of such a page counts, whatever its headers say (`fetch()` too); reviews, questions and basket info never. Over the allowance a script gets a short refusal without the page. The free part is measured from your own customers, as Autopilot's limit is; without enough of them nothing is done.
+- **Over it a CAPTCHA**, and each solve of the day buys fewer pages: 60, 50, 40 (settings). **Then a stop until the next day**, only for those pages, with a polite Persian page (429, Retry-After, your contact text). Home, basket, checkout, payment, account and callbacks stay open.
+- **New cookies or a private window are no new allowance:** one browser on one address counts as well. Not on mobile networks. Where people's visits overlap (a family, an office, several profiles of one bot) the devices that are new today share five times the free part (`allowance.pool`); after that a new device starts with a CAPTCHA and is never stopped for it.
+- **Price watchers** (20 or more of the same products on 3 or more of the last 7 days, without buying) get 10 product pages a day. The page shows how many of the same products, on which days.
+- **Exempt:** confirmed customers, staff, verified crawlers, the bypass list, allowlists, allow overrides, and for 30 days whoever you press *Undo* for.
+- **The Autopilot page** has a card for it: Off / Preview / On, whom it asked and stopped (or would have, over 7 days, with basket and payment), and CSV files. Preview also shows the product and listing pages that scripts load, and the shared and mobile addresses with the most pages. *Turn off and remove everything* covers it.
+- **`captcha.device_budget`:** while the allowance is on, a solve lifts the hourly and daily limits by one more hour's or day's worth, three times a day, no longer without end.
+- **The alert "blocks a visitor who may be a customer"** shows how many requests were page views and how many AJAX, how many different products were put in the basket (new log field `bp`), and whether the same products were opened on the days before.
+- **Autopilot:** heavy readers and "carried on" count product pages that a script loaded together with the opened ones (before: the larger of the two numbers).
+- **Cost:** no extra Redis round trip for a page view, about 400 bytes per client and day, twice. With Redis down everybody gets through.
+- **What it does not stop:** a scraper that changes its home address together with its cookies, that uses many browser profiles made a day before, or that asks with POST. A person who reads about 200 products in a day without paying is stopped until the next day. All of it, with numbers: docs/17.
+
 ## 2026.12.41
 
 **ARCaptcha no longer sends its answer before the puzzle is solved, and Settings on a phone shows the values under *Set in the panel* again.** In the guard only the script on the ARCaptcha page changes.

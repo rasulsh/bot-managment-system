@@ -780,6 +780,10 @@ function gv_ct_handshake(array $cfg, array $f, array $st, array $ct, $t0, $log) 
 	if (gv_ignored_on($cfg)) { $del[] = gv_ignored_key($f); }
 	if (isset($del[1])) { gv_redis_cmd($conn, $del); }
 	if (gv_group_over($n[1] - 1, $cfg)) { gv_redis_cmd($conn, array('SET', gv_key('capscale:' . $group), gv_group_record($f, $n[1], $cfg), 'EX', '3600')); }
+	if ($cfg['allowance']['mode'] === 'on') {                              // the reading allowance (guard/allowance.php)
+		require_once __DIR__ . '/allowance.php';
+		gv_al_solved($conn, $f, gv_ct_dev($secret, $dev, $id, true), time(), $cfg);
+	}
 	gv_ct_issue($cfg, $f, $st, $type, '', $id, true);
 	$st['ct'] = max(0, (int)round((gv_strong_now_ms() - $issued) / 1000));
 	$reply(204, 'token_issued', 'ok');

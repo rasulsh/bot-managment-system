@@ -235,9 +235,12 @@ def bot_signal(row, acts=None):
     acts = current() if acts is None else acts
     if would_act(row, acts):
         return True
-    if str(row.get('act') or '') in BOT_ACTS:
+    # The reading allowance (2026.12.42): a client that was asked or stopped for how much it read is no bot for that alone; a price watcher is.
+    read = ((str(row.get('act') or '') == '429' and ('READ_STOP' in _reasons(row) or {'READ_ASK', 'CAPT_BUDGET'} <= set(_reasons(row))))
+            or (str(row.get('cap') or '') in ('show', 'later') and 'READ_ASK' in _reasons(row)))
+    if not read and str(row.get('act') or '') in BOT_ACTS:
         return True
-    if str(row.get('cap') or '') in BOT_CAPS:
+    if not read and str(row.get('cap') or '') in BOT_CAPS:
         return True
     if int(row.get('hp') or 0) == 1 or str(row.get('botv') or '') in ('ok', 'bad'):
         return True
@@ -253,6 +256,9 @@ def traffic_kind(row, acts=None):
     """'bot', 'unverified' (no signal, only the guard's own browser check: it holds no valid token) or 'person'. Pure given `acts`."""
     if bot_signal(row, acts):
         return 'bot'
+    # Asked by the reading allowance (2026.12.42) with a valid token: a person as before.
+    if str(row.get('tok') or '') == 'v' and 'READ_ASK' in _reasons(row):
+        return 'person'
     if str(row.get('act') or '') == 'challenge':
         return 'unverified'
     return 'person'

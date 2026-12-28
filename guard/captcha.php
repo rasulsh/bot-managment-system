@@ -486,6 +486,15 @@ function gv_captcha_handshake(array $cfg, array $f, array $st, $t0, $log, $ct = 
 	if ($correct && !$replay && $tries <= $max && !$mint_refused && gv_ignored_on($cfg) && gv_redis_alive($conn)) {
 		gv_redis_cmd($conn, array('DEL', gv_ignored_key($f)));
 	}
+	// The reading allowance (guard/allowance.php), only while it is on: the solve is written down for this device, which keeps its id, so that
+	// a second solve is the second of the day.
+	$al_dev = '';
+	if ($cfg['allowance']['mode'] === 'on' && $correct && $reads[1] === 'OK' && $tries <= $max && !$mint_refused) {
+		require_once __DIR__ . '/allowance.php';
+		$al_dev = gv_tok_from_cookies($f['cookies'], $secret, $cfg['token_ttl'], gv_observe_on($cfg))[1];
+		if ($al_dev === '') { $al_dev = substr(hash_hmac('sha256', 'dev|' . $p[1], $secret), 0, 24); }
+		gv_al_solved($conn, $f, $al_dev, time(), $cfg);
+	}
 	gv_finish($conn, $st);
 
 	if (!$correct) {
@@ -508,6 +517,7 @@ function gv_captcha_handshake(array $cfg, array $f, array $st, $t0, $log, $ct = 
 	}
 	// An observe token's device id is kept, as in the proof-of-work handshake: only when Redis confirmed the single-use claim.
 	$keep = ($reads[1] === 'OK' && gv_observe_on($cfg)) ? gv_tok_observe_dev($f['cookies'], $secret, $cfg['token_ttl']) : '';
+	if ($al_dev !== '') { $keep = $al_dev; }
 	$token = gv_tok_make($secret, $p[1], 'c', $keep);
 	$parsed = gv_tok_parse($token, $secret, $cfg['token_ttl']);
 	gv_set_token_cookie($cfg, $token, $f['https']);

@@ -1334,14 +1334,23 @@ switch ($gp_route) {
 				http_response_code(403);
 				gp_render('forbidden');
 			}
-			if (in_array($_GET['csv'], gp_ap_csv_lists(), true)) { gp_ap_export_csv($_GET['csv']); }
+			if (in_array($_GET['csv'], array_merge(gp_ap_csv_lists(), gp_al_csv_lists()), true)) { gp_ap_export_csv($_GET['csv']); }
 			gp_redirect('autopilot');
 		}
 		// 2026.12.36: one setting, Undo of one action, and "turn off and remove everything" (panel/autopilot.php; admin only, audit-logged).
 		if ($gp_post) {
 			if (isset($_POST['off_all'])) {
 				list($ok, $n, $wait) = gp_ap_off_all($gp_user, $gp_ip);
-				gp_flash($ok ? ($wait ? 'error' : 'ok') : 'error', $ok ? sprintf(gp_t($wait ? 'ap_off_wait' : 'ap_off_done'), gp_num($n), gp_num($wait)) : gp_t('ap_write_failed'), 'autopilot');
+				list($al_ok, , $al_up) = gp_al_off_all($gp_user, $gp_ip);        // the reading allowance with it (panel/allowance.php)
+				$ok = $ok && $al_ok;
+				gp_flash($ok ? ($wait ? 'error' : 'ok') : 'error', $ok ? sprintf(gp_t($wait ? 'ap_off_wait' : 'ap_off_done'), gp_num($n), gp_num($wait)) . ' ' . gp_t($al_up ? 'al_off_done' : 'al_off_later') : gp_t('ap_write_failed'), 'autopilot');
+			} elseif (isset($_POST['al_undo'])) {
+				$r = gp_al_undo(is_string($_POST['al_undo']) ? $_POST['al_undo'] : '', $gp_user, $gp_ip);
+				gp_flash($r === 'ok' ? 'ok' : 'error', gp_t($r === 'ok' ? 'al_undo_ok' : ($r === 'later' ? 'al_undo_later' : 'ap_undo_' . $r)), 'autopilot');
+			} elseif (isset($_POST['al_mode'])) {
+				$m = is_string($_POST['al_mode']) ? $_POST['al_mode'] : '';
+				$ok = gp_al_set_mode($m, $gp_user, $gp_ip);
+				gp_flash($ok ? 'ok' : 'error', $ok ? sprintf(gp_t('al_mode_set'), gp_t('ap_mode_' . $m)) : gp_t('ap_write_failed'), 'autopilot');
 			} elseif (isset($_POST['undo'])) {
 				$r = gp_ap_undo(is_string($_POST['key'] ?? null) ? $_POST['key'] : '', $gp_user, $gp_ip);
 				gp_flash($r === 'ok' ? 'ok' : 'error', gp_t('ap_undo_' . $r), 'autopilot');
@@ -1353,7 +1362,7 @@ switch ($gp_route) {
 			gp_redirect('autopilot');
 		}
 		$ap_bf = gp_lx_status()['backfill']['state'] ?? '';
-		gp_render('autopilot', array('ap' => gp_ap_state(), 'pv' => gp_ap_preview(), 'no_index' => (gp_lx_state()['mode'] ?? '') !== 'index',
+		gp_render('autopilot', array('ap' => gp_ap_state(), 'al' => gp_al_state(), 'pv' => gp_ap_preview(), 'no_index' => (gp_lx_state()['mode'] ?? '') !== 'index',
 			'indexing' => $ap_bf === 'running' || !empty(gp_lx_request_get()['backfill'])));
 
 	case 'labels':
@@ -1483,7 +1492,7 @@ function gp_ap_export_csv($list) {
 	header('Content-Type: text/csv; charset=utf-8');
 	header('Content-Disposition: attachment; filename="autopilot-' . $list . '-' . date('Ymd-Hi') . '.csv"');
 	gp_hardening_headers();
-	gp_csv_write(gp_ap_csv_rows($list, gp_ap_state(), gp_ap_preview()));
+	gp_csv_write(in_array($list, gp_al_csv_lists(), true) ? gp_al_csv_rows($list, gp_al_state()) : gp_ap_csv_rows($list, gp_ap_state(), gp_ap_preview()));
 	exit;
 }
 

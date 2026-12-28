@@ -10,7 +10,7 @@ write a rule for the common cases. It is one setting and one page: **Autopilot**
 | **On** | Acts on its own |
 
 It runs in the existing search index job (`scripts/logindex-cron.sh`). It uses only what the guard already has: temporary overrides and rules with an
-expiry. The guard itself does not change, and nothing is added to a request.
+expiry. For these four decisions the guard itself does not change, and nothing is added to a request. The [reading allowance](#the-reading-allowance-20261242), on the same page, is a part of the guard.
 
 ## The four decisions
 
@@ -66,7 +66,7 @@ What it cannot do:
 * **On a mobile address nothing is done for this.** Too many people can be behind it. Each cookie there is judged alone, so a scraper that changes it before the
   limit goes on. The page lists the address under *Left alone on purpose*.
 * **A scraper that changes its address with every cookie** is seen only when it is a group (decision 2).
-* **A scraper that solves the CAPTCHA** (a person, a paid service) gets 7 quiet days per solve. With two or more CAPTCHA types in use decision 4 then gives it the next one. If two or more of an address's visitors solve it and they are 20 % or more, Autopilot takes them
+* **A scraper that solves the CAPTCHA** (a person, a paid service) gets 7 quiet days per solve from these decisions. The [reading allowance](#the-reading-allowance-20261242) is the answer to that. With two or more CAPTCHA types in use decision 4 then gives it the next one. If two or more of an address's visitors solve it and they are 20 % or more, Autopilot takes them
   for people, undoes the action and does not repeat it for 30 days. That is on purpose: it would rather miss a bot than keep asking people. You see it in the alert, and can block by hand.
 
 **4. Solved a CAPTCHA and carried on** (2026.12.40). A device, an address or a group that solved a CAPTCHA and then, after that solve, still read more different product pages than the limit of decision 3, on one day or in the week. It gets the **next CAPTCHA
@@ -86,6 +86,108 @@ type**: the first one in the order of the [CAPTCHA types](09-ADMIN-PANEL.md#capt
   customer may have that browser there. Otherwise each device gets its own override. Many devices that only together read a lot are left alone: people do that.
 * An own CAPTCHA of any type that is in force for the same client is replaced. A rule or an override of yours that asks for a type the client has not solved stays, and Autopilot adds nothing.
 * A confirmed customer that meets it undoes it, and it is not repeated for 30 days, like *Undo*. When a real share of an address or a group solves the type, it ends and is not counted as a mistake: that is the scraper that learned this one too, or people. They have 7 quiet days.
+
+## The reading allowance (2026.12.42)
+
+Some price scrapers run on a personal computer with a real browser on home internet, and a person solves the CAPTCHA for them. A harder CAPTCHA does not help. So **a solve buys pages, not days**. It is a
+setting of its own (*Off* / *Preview* / *On*, on the Autopilot page) and starts in Preview. *Turn off and remove everything* covers it.
+
+**What is counted.** DIFFERENT product pages and DIFFERENT listing pages (category, search, brand, special offers) per client and day, as two numbers. Every served GET whose **address** is a full
+product or listing page counts, whatever its headers say: a script reads the same prices with `fetch()`. Requests with an address of their own (`product/product/review`, `product/question/question_list`, `common/cart/info`, autocomplete) never
+count, and a page that was already opened today is free, also after the stop. A listing's next page is another page; another order of the same list is not.
+
+| Step | What a client meets |
+|---|---|
+| **The free part** | Nothing. For product pages it is the day's limit of decision 3; for listing pages it is measured in the same way. With too few people to measure, nothing is done for that kind of page |
+| **Over it** | A CAPTCHA. The first solve of the day buys 60 more product pages and 60 more listing pages, the second 50, the third 40 (settings) |
+| **All solves used** | A polite Persian page (429, `Retry-After` until midnight, your contact text) until the next day, for the kind of page that is used up |
+
+**A script over the allowance** (`fetch()`, AJAX, any request that does not ask for a page) gets a short refusal without the page: 403 (`READ_ASK` with `CAPT_NEEDED`) while a CAPTCHA would help, 429 after the stop. The next real page view of a new page shows the CAPTCHA.
+If your site itself loads product or listing pages by script (more products, quick view, prefetch), they count too: Preview shows how many there were in the last 7 days, for how many visitors, and the most common addresses. Look there before you choose *On*.
+
+Home, basket, checkout, payment, account, callbacks, the APIs and the AJAX requests with an address of their own stay open. This stop is the one case in which something is refused for reading alone.
+
+**One client is** the device, and also **one browser on one address**, so new cookies or a private window give no new allowance. The stricter of the two counts. On a mobile network, on a network that is not known, and where the visits of that browser
+overlap on one of the last 7 days (the test of *When a scraper drops its cookies*), only the device counts.
+
+**A shared address** (home or office, where those visits overlap) can also be several browser profiles of one bot. So the devices that are **new today** share a pool there of different pages: 5 times the free part (`allowance.pool`), for product pages and again for listing pages. It
+holds what they read for free, not what a solve bought. When it is used up, a new device has no free part: it gets a CAPTCHA at its first product or listing page, and that solve buys the first package. One that was in the middle of its free part keeps what it read and is asked for the next page. Nobody is stopped because of the pool. A device known from an earlier day keeps its own free part. The pool belongs to one
+browser on that address, like everything counted by address. Mobile networks have none.
+
+**How it knows that a device is new:** the token says when it was issued, and its HMAC signature covers the device id and that date. Issued before today: known. A client cannot write an older date or another id without the secret of your installation; a new cookie is always of today. When a known device solves a CAPTCHA
+its new token is of today, so the guard writes down in the same moment that it was known. A person whose token ended (after 7 days, `token_ttl`) or who cleared the cookies is new. What a client can do is wait: a profile made yesterday is known today (see the limits below). The preview has no tokens; there a device is new when the log has nothing of it before that day.
+
+**A price watcher** opens the same products again on several days without buying: **20 or more of the same products on 3 or more of the last 7 days**, and they are at least half of what it opens on those days. The 20 becomes more when your own people do more:
+it is never under three times what the busiest of them (99 % of the customers, 95 % of the likely people) do, and with fewer than 30 people nobody is called a watcher. The page shows both numbers, and how many of ALL your visitors came back to 5, 10 and 20 of the same products. In the simulation below people come back to 4 to 13, the smallest watcher to 50. "Without buying" means without a confirmed payment. Only a watcher gets the small allowance: 10 product and 10 listing pages a day, and a solve buys it
+nothing. The page shows the evidence: how many of the same products, on which days. It is forgotten 30 days after it was last seen.
+
+**Exempt:** confirmed customers (from about a minute after the payment, for 30 days; the browser on the address they paid from for 7 days), what you labelled human, staff, verified crawlers, the bypass list, allowlists and allow overrides, and for 30 days a client
+you pressed *Undo* for. Using the basket or solving a CAPTCHA is no exemption: bots do both.
+
+**`captcha.device_budget`:** while the allowance is on, each of the day's three solves lifts the hourly and the daily limit of the device by one more hour's (day's) worth. After that the limit holds. With the allowance Off or in Preview it is as before.
+
+**Many tabs.** An address is shown at most `captcha.ip_budget` CAPTCHAs in 15 minutes (10). Whoever opens twenty tabs at the moment the free part ends gets ten CAPTCHAs and in the other tabs a page that says: answer in one of them, then open this one again.
+
+**Preview** plays the rules over the page views of the last 7 days, day by day, as if everybody solved every CAPTCHA, and lists whom it would have asked and stopped, with basket and payment, and a CSV. It also lists the shared and mobile addresses with the most different pages in a day: cookies, how many of them new, pages, solves.
+
+**How it works.** The minute job (`panel/allowance.php`) measures, finds the watchers and publishes one Redis hash, `gv:alc` (at most 20,000 clients, about 80 bytes each; it ends by itself after two days). The guard (`guard/allowance.php`, loaded only while the setting is
+On) reads it in the pipeline it sends anyway and writes the page down in its counter pipeline: **no extra round trip** for a page view. A solve costs one, and so does a page that the rate limit refuses. With Redis down, or nothing published, nobody is counted, asked or stopped. The sets
+of a day end one hour after midnight.
+
+### What it does to whom
+
+`scripts/allowance-selftest.php` plays 14 days of a made-up shop, the last 4 with the allowance on, with the guard's own functions against a real Redis. Measured there: free 51 product and 21 listing pages.
+
+| Client | Clients | Product pages a day (most) | Solves a day (most) | Asked | Stopped |
+|---|---|---|---|---|---|
+| Customers who pay | 420 | 8.9 (17) | 0 | 0 | 0 |
+| Customers who read 60 and 170, then pay | 2 | 101 (145) | 1 (2) | 1 | 0 |
+| Visitors who do not buy | 160 | 7.4 (14) | 0 | 0 | 0 |
+| **Heavy readers who never pay** | 12 | 128.1 (201) | 1.9 (3) | 12 | 1 |
+| A family of 5, one address, same phones | 5 | 19.3 (25) | 0 | 0 | 0 |
+| An office of 30, one address, same PCs | 30 | 9.2 (15) | 0 | 0 | 0 |
+| An office of 30, same PCs, all new that day | 30 | 8.2 (15) | 0 | 0 | 0 |
+| **An office of 100, same PCs, all new that day** | 100 | 7.9 (15) | 0.6 (1) | 70 | 0 |
+| 200 people on one mobile address | 200 | 8.7 (15) | 0 | 0 | 0 |
+| Returning, the same 4 to 13 products daily | 10 | 8.5 (13) | 0 | 0 | 0 |
+| **The real case: 100 requests in 6 min 41 s** | 1 | 29 | 0 | 0 | 0 |
+| **The same for two hours, does not pay** | 1 | 201 | 3 | 1 | 1 |
+| The same for two hours, pays after 20 min | 1 | 522 | 1 | 1 | 0 |
+| Bot: solves all, one browser | 1 | 201 | 3 | 1 | 1 |
+| Bot: solves all, new cookies every 40 pages | 1 | 201 | 6 | 1 | 1 |
+| **Bot: solves all, new cookies and address every 40** | 1 | 1,296 | 0 | 0 | 0 |
+| Bot: solves all, new cookies and address every 200 | 1 | 1,296 | 20.8 | 1 | 0 |
+| **Bot: solves all, reads through fetch()** | 1 | 201 | 3 | 1 | 1 |
+| Bot: 5 profiles at once, new, solves all | 1 | 948 | 15 | 1 | 1 |
+| Bot: 20 profiles at once, new, solves all | 1 | 1,296 | 20 | 1 | 0 |
+| **Bot: 20 profiles at once, new, solves nothing** | 1 | 255 | 0 | 1 | 0 |
+| Bot: 5 profiles at once, a day old, solves all | 1 | 948 | 15 | 1 | 1 |
+| Bot: 20 profiles at once, a day old, solves all | 1 | 1,293 | 20 | 1 | 0 |
+| **Bot: 20 profiles at once, a day old, solves nothing** | 1 | 918 | 0 | 1 | 0 |
+| Bot: price watcher, 50 products a day | 1 | 10 | 0 | 0 | 1 |
+| Bot: price watcher, 200 products a day | 1 | 10 | 0 | 0 | 1 |
+| Bot: price watcher, 1,000 products a day | 1 | 10 | 0 | 0 | 1 |
+
+The offices "all new that day" and the bots with several profiles start at an address the logs have never seen, and the job runs every 10 minutes, as in real life. In the office of 100 the pool of 255 products ended during the morning; from then on each newcomer solved one CAPTCHA, 70 of the 100, and nobody two. If you know such an office among
+your customers, raise `allowance.pool` or put its address on an allowlist.
+
+The visitor of the real case for two hours at that speed, without paying: a CAPTCHA after 11, 24 and 38 minutes (51, 111 and 161 products), and the stop after 44 minutes and 201 products. The basket and the checkout stay open, and a payment ends it within about a minute.
+If you do not want that, raise `allowance.buy1` to `buy3`, or press *Undo*.
+
+**Memory:** 370 bytes of Redis for a client with 8 product and 3 listing pages, 1.7 kB at the end of the allowance, and each client is counted twice (device, browser on its address): 7 MB for 10,000 clients a day. **Job:** 7 to 9 s every 10 minutes for an index of one million requests
+(`scripts/autopilot-bench.php`), nearly nothing in the minutes between.
+
+### What a determined scraper can still do
+
+* **Change its home address together with its cookies** before the free part ends. That is a new client each time.
+* **Make its browser profiles a day before.** At a shared address a device of an earlier day has its own free part: 20 such profiles read 918 products without one solve, 100 would read five times as many. The list of shared addresses shows it (many cookies, hardly a page twice).
+* **Ask with POST.** The guard lets a POST through without a check (payment callbacks depend on it), so one to the address of a product is not counted, with or without a token. Whether the shop answers it with the page depends on the shop; OpenCart normally does. `challenge.gate_post` asks such requests for the browser check, but the allowance does not count them either.
+* **Work on a mobile network**: a new cookie is a new free part there. The same with another User-Agent, at any address (each browser on a shared address has a pool of its own).
+* **Solve for each profile**: at one home address 5 profiles with a person who solves 15 CAPTCHAs read 948 products a day, 20 profiles with 20 solves all the 1,296 they wanted. A solve is worth 60 pages, not a day.
+* **Buy something cheap**: a confirmed customer is exempt for 30 days.
+* **Watch prices only on listing pages**, or a different set of products every day: that is no price watcher. The listing number still holds.
+* Product addresses directly under the root, with no section before them, are not recognised as product pages; the page view itself then counts nowhere.
+* Two tabs that open in the same instant can both be served when one page is left: the count is read before it is written.
 
 ## Who is never touched
 
@@ -113,7 +215,7 @@ A solved CAPTCHA leaves a client alone, but for decision 4. When a rule or a tem
   visitors of an address or 3 of a rule. An undone action is **not repeated for 30 days**, and there is one alert that names how many were undone.
 * A block that meets a visitor with a valid token becomes a CAPTCHA at once.
 * **Undo** on the page does the same by hand, for one action.
-* **Turn off and remove everything** switches Autopilot off and removes all it made. When Redis does not answer, the rules go at once, and the overrides as soon as it is back; the page says so.
+* **Turn off and remove everything** switches Autopilot and the reading allowance off and removes all they made. When Redis does not answer, the rules go at once, and the overrides as soon as it is back; the page says so.
 * **Redis down:** nothing is forgotten and nothing is taken for removed. After a restart that lost the overrides, Autopilot sets its own again, for the time they had left.
 
 ## Alerts and labels
@@ -131,6 +233,7 @@ pressed *Undo* for, are labelled **human**, and that action's bot labels are tak
 | `autopilot.json` in the panel's data directory | The setting, what is in force, what ended in the last 30 days. Missing means Preview |
 | `autopilot-preview.json` there | The preview, day by day |
 | `analyzer/.autopilot-labels.json` | The labels (at most 5,000, for 60 days) |
+| `allowance.json` in the panel's data directory | The reading allowance: the measured numbers, price watchers, who was set free, the preview |
 
 Every action is in the audit log with the actor `autopilot`.
 

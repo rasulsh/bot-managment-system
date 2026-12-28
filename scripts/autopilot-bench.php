@@ -41,4 +41,11 @@ gp_ap_tx(function (&$s) use ($lx, $now) {
 	}
 });
 $time('On, checking 300 actions (every 2 minutes)', function () use ($lx, $now) { return gp_ap_run($lx, $now + 600); });
+// The reading allowance (panel/allowance.php, 2026.12.42): with the free part of a real shop, so that everything is looked at.
+$time('allowance: what people read (every 6 hours)', function () use ($lx, $now) { $p = gp_al_people($lx['db'], gp_marks_set(array(), $lx['db']), $now, null, null); $p['at'] = $now; $p['product']['limit'] = 51; $p['listing']['limit'] = 21; $p['same']['limit'] = 20;
+	gp_al_tx(function (&$s) use ($p) { $s = gp_al_blank(); $s['people'] = $p; }); return ''; });
+for ($i = 0; $i < 7; $i++) { $time('allowance, Preview, run ' . ($i + 1), function () use ($lx, $now) { return gp_al_run($lx, $now); }); }
+gp_al_set_mode('on', 'bench', '');
+$time('allowance, On (every 10 minutes)', function () use ($lx, $now) { return gp_al_run($lx, $now); });
+$time('allowance, On, only publishing (every minute)', function () use ($lx, $now) { return gp_al_run($lx, $now + 60); });
 printf("peak memory %d MB\n", memory_get_peak_usage(true) / 1048576);
