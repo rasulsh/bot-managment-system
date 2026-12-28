@@ -125,19 +125,39 @@ function gp_al_same_max(array $days) {
 // pages), same (array(top, limit): products the busiest people open on 3 of 7 days, and from how many on a client is a watcher; 0 = not known).
 function gp_al_people($db, array $set, $now, $old, $ap_people = null) {
 	$ttl = is_array($old) && $old['product']['limit'] > 0 && $old['listing']['limit'] > 0 ? GP_AP_PEOPLE_TTL : 3600;
-	$sig = md5(json_encode(array(3, gp_product_section(), gp_category_section(), gp_cfg()['allowance']['listing_sections'])));
+	$sig = md5(json_encode(array(4, gp_product_section(), gp_category_section(), gp_cfg()['allowance']['listing_sections'])));
 	if (is_array($old) && ($old['sig'] ?? '') === $sig && $now - (int)$old['at'] < $ttl) { return $old; }
 	$product = gp_ap_people($db, $set, $now, is_array($ap_people) ? $ap_people : null);
-	$of = function (array $devs, $share) use ($db, $now) {
+	$sides = array();
+	$of = function (array $devs, $share, $name) use ($db, $now, &$sides) {
 		list($day, $week, $same) = gp_al_reads($db, array_slice(array_keys($devs), -GP_AP_PEOPLE_MAX), $now - 30 * 86400, $now);
 		sort($same);
+		$sides[$name] = gp_ap_side($day, $share);
 		return array(gp_ap_limits($day, $week, $share), count($same) >= GP_AP_PEOPLE_MIN ? (int)$same[max(0, (int)ceil($share * count($same)) - 1)] : null);
 	};
-	$paid = $of($set['devs'], 0.99);
-	$likely = $paid[0]['n'] >= GP_AP_PEOPLE_SURE ? array(array('n' => 0), null) : $of(gp_ap_likely_people($db, $now - 7 * 86400, $now) + $set['devs'], 0.95);
+	$paid = $of($set['devs'], 0.99, 'paid');
+	$likely = $paid[0]['n'] >= GP_AP_PEOPLE_SURE ? array(array('n' => 0), null) : $of(gp_ap_likely_people($db, $now - 7 * 86400, $now) + $set['devs'], 0.95, 'likely');
 	$top = $paid[1] === null && $likely[1] === null ? null : max((int)$paid[1], (int)$likely[1]);
-	return array('at' => $now, 'sig' => $sig, 'product' => $product, 'listing' => gp_ap_limits_pick($paid[0], $likely[0]),
+	return array('at' => $now, 'sig' => $sig, 'product' => $product, 'listing' => gp_ap_limits_pick($paid[0], $likely[0]) + array('sides' => $sides),
 		'same' => ($top === null ? array('top' => 0, 'limit' => 0) : array('top' => $top, 'limit' => max(GP_AL_SAME_MIN, GP_AL_SAME_MORE * $top))) + array('all' => gp_al_back($db, $now)));
+}
+
+// The free part of both kinds: what was measured, and the owner's cap when that is smaller (0 = no cap). Too few people: 0, nothing is done.
+function gp_al_limits(array $people) {
+	$c = gp_cfg()['allowance'];
+	return array('product' => (int)gp_ap_capped($people['product'], $c['free_products'])['limit'], 'listing' => (int)gp_ap_capped($people['listing'], $c['free_listings'])['limit']);
+}
+
+// On whom the free part was measured, in words: one line for the confirmed customers and one for the likely people (none = not known: worked out
+// before 2026.12.43). $sides: gp_ap_side() of 'paid' and 'likely'.
+function gp_al_side_words(array $sides, $kind) {
+	$out = array();
+	foreach (array('paid', 'likely') as $k) {
+		if (empty($sides[$k]['n'])) { continue; }
+		$x = $sides[$k];
+		$out[] = sprintf(gp_t('al_side_' . $kind . '_' . $k), gp_num($x['n']), gp_num($x['top']), gp_num($x['more']), gp_num($x['max'])) . (isset($x['was']) ? ' ' . sprintf(gp_t('al_side_was'), gp_num($x['was'])) : '');
+	}
+	return $out;
 }
 
 // How many of ALL visitors (devices) of the last seven days came back to the same products on GP_AL_SAME_DAYS days: 'number of products' =>
@@ -161,21 +181,32 @@ function gp_al_app_browser($ua) {
 // fetch(): the logged flag aj), which the shop's own pages may do (more products, quick view, prefetch). 'methods': answered to another method
 // than GET and HEAD. array(at, n, visitors, busiest (requests of the one with the most), bare (how many had no valid token), methods => name => requests,
 // product and listing => array(requests, different pages), top => list(address, kind, requests, visitors)); null: the log has no such flag yet.
+// Only what was served counts (2026.12.43); 'scripts' returns how many requests did not get the page (blocked, or sent to a check) as 'refused'.
+// Bots are in neither number: verified ones, also in their requests a block or a list answered before the guard verified them (the same address and
+// browser), and whoever uses the name of a crawler the guard can verify and was not found out as fake, as in Autopilot.
 // $since: from when on the guard logs the page views of in-app browsers as page views (2026.12.43). Before, the flag says "script" for them:
 // 'scripts' leaves out the ones that show it in their User-Agent and returns apps => array(requests, visitors) and since.
 function gp_al_calls($db, $now, $what, $since = 0) {
 	if ($what === 'scripts' && !gp_lx_has_aj($db)) { return null; }
+	$args = array(gp_ap_id($now - GP_AL_DAYS * 86400), gp_ap_id($now + 60));
+	$good = array();
+	foreach ($db->each("SELECT DISTINCT ip_id, ua_id FROM requests WHERE id >= ? AND id < ? AND (botv = 'ok' OR act = 'allow_bot')", $args) as $r) { $good[$r['ip_id'] . ':' . $r['ua_id']] = true; }
+	$refused = 0; $uas = array();
+	$ua = function ($u) use ($db, &$uas) {                                                       // array(a crawler's name, the browser inside an app)
+		if (!isset($uas[$u])) { $x = (string)$db->val('SELECT ua FROM ua WHERE ua_id = ?', array($u)); $uas[$u] = array(gp_ap_claims_crawler($x), gp_al_app_browser($x)); }
+		return $uas[$u];
+	};
 	$which = $what === 'scripts' ? "r.aj = 1 AND r.m = 'GET'" : "r.m NOT IN ('GET', 'HEAD') AND " . gp_served_sql();       // served: not the answers to a check, which are POSTs to the page they are on
-	$apps = array(0, array()); $app = array();
+	$apps = array(0, array());
 	$who = array(); $kinds = array('product' => array(0, array()), 'listing' => array(0, array())); $at = array(); $n = 0; $bare = 0; $methods = array();
-	foreach ($db->each(gp_al_rows_sql($db) . ' WHERE r.id >= ? AND r.id < ? AND ' . $which . ' AND ' . gp_al_pages_where() . " AND COALESCE(r.botv, '') != 'ok' LIMIT 1000000", array(gp_ap_id($now - GP_AL_DAYS * 86400), gp_ap_id($now + 60))) as $r) {
+	foreach ($db->each(gp_al_rows_sql($db) . ' WHERE r.id >= ? AND r.id < ? AND ' . $which . ' AND ' . gp_al_pages_where() . " AND COALESCE(r.botv, '') != 'ok' LIMIT 1000000", $args) as $r) {
+		if (isset($good[$r['ip_id'] . ':' . $r['ua_id']]) || ((string)$r['botv'] !== 'bad' && $ua((int)$r['ua_id'])[0])) { continue; }
 		list($kind, $key) = gp_al_row($r);
 		if ($kind === '') { continue; }
 		$w = (string)$r['dev'] !== '' ? (string)$r['dev'] : $r['ip_id'] . ':' . $r['ua_id'];
+		if (!gp_served((string)$r['act'], $r['sh'])) { $refused++; continue; }
 		if ($what === 'scripts' && (int)$r['ts'] < $since * 1000) {
-			$u = (int)$r['ua_id'];
-			if (!isset($app[$u])) { $app[$u] = gp_al_app_browser((string)$db->val('SELECT ua FROM ua WHERE ua_id = ?', array($u))); }
-			if ($app[$u]) { $apps[0]++; $apps[1][$w] = true; continue; }
+			if ($ua((int)$r['ua_id'])[1]) { $apps[0]++; $apps[1][$w] = true; continue; }
 		}
 		$n++; $who[$w] = ($who[$w] ?? 0) + 1;
 		if ((string)$r['tok'] !== 'v') { $bare++; }
@@ -186,7 +217,7 @@ function gp_al_calls($db, $now, $what, $since = 0) {
 	}
 	usort($at, function ($a, $b) { return array(count($b[3]), $b[2]) <=> array(count($a[3]), $a[2]); });
 	arsort($methods);
-	return ($what === 'scripts' ? array('apps' => array($apps[0], count($apps[1])), 'since' => (int)$since) : array()) + array('at' => $now, 'n' => $n, 'visitors' => count($who), 'busiest' => $who ? max($who) : 0, 'bare' => $bare, 'methods' => array_slice($methods, 0, GP_AL_SCRIPTS, true),
+	return ($what === 'scripts' ? array('apps' => array($apps[0], count($apps[1])), 'since' => (int)$since, 'refused' => $refused) : array()) + array('at' => $now, 'n' => $n, 'visitors' => count($who), 'busiest' => $who ? max($who) : 0, 'bare' => $bare, 'methods' => array_slice($methods, 0, GP_AL_SCRIPTS, true),
 		'product' => array($kinds['product'][0], count($kinds['product'][1])), 'listing' => array($kinds['listing'][0], count($kinds['listing'][1])),
 		'top' => array_map(function ($a) { return array(substr($a[0], 0, 200), $a[1], $a[2], count($a[3])); }, array_slice($at, 0, GP_AL_SCRIPTS)));
 }
@@ -476,7 +507,7 @@ function gp_al_run(array $lx, $now = null) {
 		if (!$st['inapp']) { $st['inapp'] = $new['inapp'] = $now; $st['scripts'] = $new['scripts'] = null; }           // the first run of 2026.12.43: the update brought the guard and this file together
 		if ($now - (int)$st['heavy'] >= GP_GROUPS_TTL) {
 			$new['people'] = gp_al_people($db, $set, $now, $st['people'], gp_ap_state()['people']);
-			$new['limits'] = array('product' => (int)$new['people']['product']['limit'], 'listing' => (int)$new['people']['listing']['limit']);
+			$new['limits'] = gp_al_limits($new['people']);
 			$least = max(1, intdiv(min(array_filter($new['limits']) ?: array(2)), 2));
 			$new['shared'] = gp_al_shared($db, $now - GP_AL_DAYS * 86400, $now + 60, $least);
 			$first = strtotime('-' . (GP_AL_DAYS - 1) . ' day', strtotime('today', $now));
@@ -490,6 +521,7 @@ function gp_al_run(array $lx, $now = null) {
 			$new['active'] = $mode === 'on' ? gp_al_active($db, $new + $st, $now) : array();
 			$out['did'][] = count($new['watch']) . ' price watchers';
 		}
+		if (!isset($new['limits']) && is_array($st['people']) && ($l = gp_al_limits($st['people'])) !== $st['limits']) { $new['limits'] = $l; }        // a changed cap counts with the next run
 		if ($mode === 'preview') {
 			$days = gp_al_preview_step($lx, $new + $st, $m['marks'], $set, $free, $now);
 			if ($days !== null) { $new['days'] = $days[1]; $out['did'][] = 'preview: ' . $days[0]; }

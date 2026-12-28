@@ -16,12 +16,12 @@ const one = (n, x) => Object.assign({ id: dev(n), dev: dev(n), ip: '203.0.113.' 
 const seen = { same: 48, days: { [day(3)]: [48, 50], [day(2)]: [48, 50], [day(1)]: [47, 50] } };
 const items = [one(1), one(2, { refused: 0, stop: false, asked: 1 }), one(3, { watch: true, product: 10, asked: 0, basket: 0, added: 0, same: seen })];
 const calls = (n, top, more) => Object.assign({ at: now, n, visitors: 20, busiest: 9, bare: 0, methods: { GET: n }, product: [n, 5], listing: [3, 1], top }, more);
-const base = { v: 1, at: now, heavy: now, limits: { product: 51, listing: 21 }, watch: { [dev(3)]: Object.assign(one(3), seen) }, sent: { sig: '', at: 0, n: 0 },
-	people: { at: now, sig: '', product: { limit: 51, top: 17, n: 60 }, listing: { limit: 21, top: 7, n: 60 }, same: { top: 6, limit: 20, all: { 5: 12, 10: 7, 20: 3 } } } };
+const base = { v: 1, at: now, heavy: now, limits: { product: 60, listing: 135 }, watch: { [dev(3)]: Object.assign(one(3), seen) }, sent: { sig: '', at: 0, n: 0 },
+	people: { at: now, sig: '', product: { limit: 60, measured: 111, week_limit: 420, week_measured: 777, top: 37, n: 60, sides: { paid: { n: 160, top: 37, more: 1, max: 52, was: 17 }, likely: { n: 900, top: 21, more: 45, max: 190, was: 17 } } }, listing: { limit: 135, measured: 135, top: 45, n: 60, sides: { paid: { n: 160, top: 45, more: 1, max: 80, was: null } } }, same: { top: 6, limit: 20, all: { 5: 12, 10: 7, 20: 3 } } } };
 const STATES = {
 	'preview with data': ['preview', Object.assign({}, base, { days: { [day(1)]: { at: now, sig: '', clients: 812, asked: 2, stopped: 2, basket: 1, paid: 0, items: items.map((a) => Object.assign({ day: day(1) }, a)),
 		nets: [{ day: day(1), id: 'b1', dev: '', ip: '198.51.100.7', ua: UA, asn: 58224, net: 'shared', cookies: 20, new: 20, product: 1296, listing: 144, solved: 0, asked: 20 }] } },
-	scripts: calls(412, [['/category/a-long-name-of-a-category-that-goes-on?page=2', 'listing', 300, 18]], { apps: [1840, 655], since: now - 86400 }), methods: calls(83, [['/product/' + 'long-name-'.repeat(9), 'product', 80, 2]], { bare: 40, methods: { POST: 78, PUT: 3, PROPFIND: 2 } }) })],
+	scripts: calls(412, [['/category/a-long-name-of-a-category-that-goes-on?page=2', 'listing', 300, 18]], { apps: [1840, 655], since: now - 86400, refused: 36012 }), methods: calls(83, [['/product/' + 'long-name-'.repeat(9), 'product', 80, 2]], { bare: 40, methods: { POST: 78, PUT: 3, PROPFIND: 2 } }) })],
 	'preview without data': ['preview', {}],
 	on: ['on', Object.assign({}, base, { active: items })],
 };
@@ -54,6 +54,8 @@ const STATES = {
 				check(label + 'the lines of the list are one under the other, over the width of the card', m.mode === mode && m.n >= 6 && m.stacked && m.narrow > 0.7 && m.high <= (width < 500 ? 110 : 45), JSON.stringify(m));
 				check(label + 'nothing is wider than the page', m.over <= 1 && m.out === 0, JSON.stringify(m));
 				if (data.scripts) { check(label + 'the in-app browsers stand apart, with the day', (await page.textContent('[data-al-apps]')).includes('1,840 page views by 655')); }
+				if (data.scripts) { check(label + 'the refused ones are one number apart', (await page.textContent('[data-al-refused]')).includes('36,012 requests')); }
+				if (data.people) { const t = await page.textContent('[data-al-facts]'); check(label + 'the cap, the measured number and on whom it was measured', t.includes('Free: 60 product pages a day, your cap. Measured: 111') && t.includes('160 confirmed customers') && t.includes('900 likely people') && t.includes('Free: 135 listing pages')); }
 				check(label + 'the tables of this state', m.tables === (state === 'on' ? 2 : (data.days ? 5 : 0)), String(m.tables));
 				if (SHOTS) { await (await page.$('#al')).screenshot({ path: SHOTS + '/allowance-' + state.replace(/ /g, '-') + '-' + width + '-' + theme + '.png' }); }
 			}

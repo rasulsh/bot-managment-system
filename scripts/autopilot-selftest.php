@@ -274,7 +274,7 @@ t_ok('Preview: each line links to its requests and says why in one sentence', st
 t_ok('Preview does nothing: no override, no rule, no alert', !array_filter(gp_overrides_list(50)['items'] ?? gp_overrides_list(50), function ($o) { return is_array($o) && ($o['identity'] ?? '') !== '193.5.5.5'; }) && count(gp_rules_state()['rules']) === 1
 	&& gp_ap_cases(gp_ap_state(), $T0) === array());
 $pv_people = $pv['people'];
-t_ok('the limit of a heavy reader comes from the confirmed customers and, while they are fewer than 300, from the likely people too', $pv_people['source'] === 'both' && $pv_people['n'] >= 60 && $pv_people['n_likely'] >= $pv_people['n'] && $pv_people['limit'] === 3 * $pv_people['top']
+t_ok('the limit of a heavy reader comes from the confirmed customers and, while they are fewer than 300, from the likely people too', $pv_people['source'] === 'both' && $pv_people['n'] >= 60 && $pv_people['n_likely'] >= $pv_people['n'] && $pv_people['measured'] === 3 * $pv_people['top'] && $pv_people['limit'] === min(60, $pv_people['measured'])
 	&& $pv_people['week_limit'] >= 7 * $pv_people['top'] && $pv_people['top'] >= 20 && $pv_people['top'] <= 40, json_encode($pv_people));
 
 // ------------------------------------------------------------------ On, 40 hours

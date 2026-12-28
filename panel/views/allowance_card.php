@@ -6,6 +6,7 @@ $al = is_array($al ?? null) ? $al : gp_al_blank();
 $al_mode = gp_al_mode();
 $al_c = gp_cfg()['allowance'];
 $al_pe = $al['people'];
+$al_lim = is_array($al_pe) ? gp_al_limits($al_pe) : array('product' => 0, 'listing' => 0);
 $al_packs = gv_al_packs(gp_cfg());
 $al_items = array();
 if ($al_mode === 'on') { $al_items = $al['active']; }
@@ -35,9 +36,11 @@ $al_basket = function (array $a) { return $a['basket'] ? sprintf(gp_t($a['added'
 		<p><?= gp_e(gp_t('al_x_' . $al_mode)) ?></p>
 		<?php if ($al['error'] !== ''): ?><p class="g-note g-warn" data-al-error><?= gp_icon('triangle-alert') ?><span><?= gp_e(sprintf(gp_t('ap_error'), $al['error'])) ?></span></p><?php endif; ?>
 		<?php if ($al_mode !== 'off'): ?>
-		<ul class="g-lines" data-al-facts data-al-free="<?= (int)($al['limits']['product'] ?? 0) ?>|<?= (int)($al['limits']['listing'] ?? 0) ?>">
+		<ul class="g-lines" data-al-facts data-al-free="<?= $al_lim['product'] ?>|<?= $al_lim['listing'] ?>">
 			<?php if (!is_array($al_pe)): ?><li><?= gp_e(gp_t('ap_people_later')) ?></li>
-			<?php else: foreach (array('product', 'listing') as $k): ?><li><?= gp_e($al_pe[$k]['limit'] > 0 ? sprintf(gp_t('al_free_' . $k), gp_num($al_pe[$k]['limit']), gp_num($al_pe[$k]['top'])) : gp_t('al_free_few_' . $k)) ?></li><?php endforeach; endif; ?>
+			<?php else: foreach (array('product', 'listing') as $k): ?><li><?php $al_m = (int)($al_pe[$k]['measured'] ?? $al_pe[$k]['limit']); $al_l = $al_lim[$k];
+				echo gp_e($al_m <= 0 ? gp_t('al_free_few_' . $k) : ($al_l < $al_m ? sprintf(gp_t('al_free_cap_' . $k), gp_num($al_l), gp_num($al_m), gp_num($al_pe[$k]['top'])) : sprintf(gp_t('al_free_' . $k), gp_num($al_l), gp_num($al_pe[$k]['top'])))); ?></li><?php endforeach;
+			foreach (array('product', 'listing') as $k): foreach (gp_al_side_words($al_pe[$k]['sides'] ?? array(), $k) as $al_x): ?><li data-al-side="<?= $k ?>"><?= gp_e($al_x) ?></li><?php endforeach; endforeach; endif; ?>
 			<li><?= gp_e($al_packs ? sprintf(gp_t('al_buys'), implode(', ', array_map('gp_num', $al_packs))) : gp_t('al_buys_none')) ?></li>
 			<li data-al-same="<?= (int)($al_pe['same']['limit'] ?? 0) ?>"><?= gp_e(is_array($al_pe) && $al_pe['same']['limit'] > 0 ? sprintf(gp_t('al_watch_x'), gp_num($al_pe['same']['limit']), gp_num(GP_AL_SAME_DAYS), gp_num(GP_AL_DAYS), gp_num($al_pe['same']['top']), gp_num($al_c['watcher_products']), gp_num($al_c['watcher_listings'])) : gp_t('al_watch_few')) ?></li>
 			<?php if (isset($al_pe['same']['all'])): $al_b = $al_pe['same']['all']; ?><li data-al-back><?= gp_e(sprintf(gp_t('al_back'), gp_num($al_b[5] ?? 0), gp_num($al_b[10] ?? 0), gp_num($al_b[GP_AL_SAME_MIN] ?? 0), gp_num(GP_AL_SAME_MIN))) ?></li><?php endif; ?>
@@ -73,6 +76,7 @@ $al_basket = function (array $a) { return $a['basket'] ? sprintf(gp_t($a['added'
 	<div class="g-ch"><h3><?= gp_e(gp_t($w . '_t')) ?></h3><?php if ($al_s['top']): ?><span class="g-r"><?= $csv($k) ?></span><?php endif; ?></div>
 	<div class="g-body" data-al-<?= $k ?>="<?= (int)$al_s['n'] ?>|<?= (int)$al_s['visitors'] ?>"><p><?= gp_e(!$al_s['n'] ? gp_t($w . '_none') : ($k === 'scripts' ? sprintf(gp_t('al_scr_x'), gp_num($al_s['n']), gp_num($al_s['visitors']), gp_num($al_s['busiest']))
 		: sprintf(gp_t('al_met_x'), gp_num($al_s['n']), implode(', ', $al_m), gp_num($al_s['visitors']), gp_num($al_s['bare'])))) ?></p>
+		<?php if (!empty($al_s['refused'])): ?><p class="g-mut" data-al-refused="<?= (int)$al_s['refused'] ?>"><?= gp_e(sprintf(gp_t('al_scr_refused'), gp_num($al_s['refused']))) ?></p><?php endif; ?>
 		<?php if (!empty($al_s['apps'][0])): ?><p class="g-mut" data-al-apps="<?= (int)$al_s['apps'][0] ?>|<?= (int)$al_s['apps'][1] ?>"><?= gp_e(sprintf(gp_t('al_scr_apps'), gp_num($al_s['apps'][0]), gp_num($al_s['apps'][1]), date('Y-m-d H:i', (int)$al_s['since']))) ?></p><?php endif; ?></div>
 	<?php if ($al_s['top']): ?><div class="gp-table-wrap" tabindex="0" role="region" aria-label="<?= gp_e(gp_t($w . '_t')) ?>"><table class="g-t g-stackt" data-al-table="<?= $k ?>">
 		<thead><tr><?php $th(array('al_c_address', 'al_c_kind', 'al_c_requests', 'al_c_visitors')); ?></tr></thead>

@@ -167,9 +167,9 @@ function gv_cfg_defaults(array $cfg) {
 	if (!isset($cfg['redis']) || !is_array($cfg['redis'])) { $cfg['redis'] = array(); }
 	$cfg['redis'] = array_merge($redis, $cfg['redis']);
 	// The reading allowance (guard/allowance.php, 2026.12.42). mode: off | preview | on; the guard does something only when it is "on".
-	// allowance.watcher_*: the whole allowance of a price watcher. pool: how many free parts the devices that are new today share at one address
+	// allowance.free_*: the free part at most, whatever was measured (0 = no cap; used by the panel's job). watcher_*: the whole allowance of a price watcher. pool: how many free parts the devices that are new today share at one address
 	// where people's visits overlap. listing_sections: the first parts of the addresses that are lists of products.
-	$allowance = array('mode' => 'preview', 'buy1' => 60, 'buy2' => 50, 'buy3' => 40, 'watcher_products' => 10, 'watcher_listings' => 10, 'pool' => 5,
+	$allowance = array('mode' => 'preview', 'free_products' => 60, 'free_listings' => 0, 'buy1' => 60, 'buy2' => 50, 'buy3' => 40, 'watcher_products' => 10, 'watcher_listings' => 10, 'pool' => 5,
 		'listing_sections' => array('category', 'categories', 'search', 'manufacturer', 'manufacturers', 'brand', 'brands', 'special', 'specials', 'offers', 'latest', 'tag'));
 	if (!isset($cfg['allowance']) || !is_array($cfg['allowance'])) { $cfg['allowance'] = array(); }
 	foreach ($allowance as $k => $v) {
@@ -568,6 +568,8 @@ function gv_overlay_whitelist() {
 		'captcha.score'      => array('int', 0, 100),
 		// The reading allowance (guard/allowance.php).
 		'allowance.mode'     => array('enum', array('off', 'preview', 'on')),
+		'allowance.free_products' => array('int', 0, 10000),
+		'allowance.free_listings' => array('int', 0, 10000),
 		'allowance.buy1'     => array('int', 0, 10000),
 		'allowance.buy2'     => array('int', 0, 10000),
 		'allowance.buy3'     => array('int', 0, 10000),

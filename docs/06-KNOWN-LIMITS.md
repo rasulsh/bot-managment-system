@@ -62,9 +62,9 @@ connection, and then skips Redis for `breaker_ttl` (5 s).
 
 ## Reading allowance (2026.12.42)
 
-The [reading allowance](17-AUTOPILOT.md#the-reading-allowance-20261242) holds a scraper with a real browser and a person who solves the CAPTCHAs to about 200 product pages a day, and a price watcher to 10, also when it reads through `fetch()` or with POST. New browser profiles at one home address share five free parts, then every profile needs a solve. It does **not** hold one that changes its home address together with its
+The [reading allowance](17-AUTOPILOT.md#the-reading-allowance-20261242) holds a scraper with a real browser and a person who solves the CAPTCHAs to about 210 product pages a day (60 free, 150 bought), and a price watcher to 10, also when it reads through `fetch()` or with POST. New browser profiles at one home address share five free parts, then every profile needs a solve. It does **not** hold one that changes its home address together with its
 cookies, that uses many profiles it made on an earlier day (each has a free part of its own), that writes a word before the address on OpenCart 4.0 (`/x/product/<name>`), that works on a mobile network with new cookies, or that buys something cheap. A site that loads product pages by script itself can use up a visitor's allowance with them: Preview shows it. In a big office whose people are all new on one day the later ones get one CAPTCHA each. It stops a person who reads more than that in one day without paying, until the next day. The free part follows your own customers: when more than 1 % of
-the confirmed ones read a lot (or a scraper buys with many devices), it goes up with them. The full list: [what a determined scraper can still do](17-AUTOPILOT.md#what-a-determined-scraper-can-still-do).
+the confirmed ones read a lot (or a scraper buys with many devices), it goes up with them, but not over your cap (60 product pages; listing pages have no cap until you set one). The full list: [what a determined scraper can still do](17-AUTOPILOT.md#what-a-determined-scraper-can-still-do).
 
 ## Autopilot
 
