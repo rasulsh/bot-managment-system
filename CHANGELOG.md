@@ -4,6 +4,24 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.43
+
+**The browser inside an Android app is a browser, and the reading allowance counts POST and every other method.** The first two points apply whatever the allowance is set to. The others change nothing in the guard while it is Off or in Preview.
+
+- **In-app browsers (Instagram, Telegram and others) see the CAPTCHA page.** Android sends the app's package name as `X-Requested-With`, and the guard took every such page view for AJAX: a customer got a bare 403, or the page without the CAPTCHA. Now a GET that accepts `text/html` is a page view unless the header is `XMLHttpRequest` (any case). The logged `nav` and `aj` follow.
+- **Classic mode: a CAPTCHA rule cannot be read past with `fetch()` any more.** Under a CAPTCHA (rule, override, escalation, ignored checks) a request that is no page view gets the short 403 for the full address of a product or listing page, as in strong mode. The site's other AJAX is as before.
+- **Score and models:** what this changes for in-app visitors, and for how long old log rows count: docs/10.
+- **The free part has a cap:** two settings, at most 60 product pages (new default) and listing pages (0 = no cap). The smaller of the measured number and the cap counts. **Autopilot's heavy readers use the product cap too**, also while the allowance is Off: at most 60 a day and 420 a week.
+- **The card says on whom the free part was measured:** confirmed customers and likely people, how many read more, the busiest, and the number as it was counted until 2026.12.41.
+- **"Product and listing pages loaded by scripts" counts only what was served.** Refused requests are one separate number, and verified bots are in neither.
+- **The same list** shows the page views of in-app browsers that older rows call scripts apart, with the day of the change.
+
+- **POST, PUT, DELETE, PATCH, OPTIONS ... to a full product or listing address** are treated like a GET while the allowance is On: they need a valid token, they count, and over the allowance they get the short refusal. Without a valid token they get a short 403, not a check page that would lose the body. HEAD is as before. Payment callbacks, exempt paths and parameters, "add to basket", reviews, questions, login, the APIs and every other POST stay as they are.
+- **Preview shows them:** how many in 7 days, which methods, from how many visitors, how many without a token, and the most common addresses, with a CSV file.
+- **`/index.php/product/<name>`** counts as `/product/<name>`: OpenCart 4.0 behind nginx answers it with the product page.
+- **The card *Reading allowance*:** on a wide screen its list stood in narrow columns side by side. It is one line under the other again, with shorter texts.
+- **What it does not stop,** new in the list: on OpenCart 4.0 a word before the address (`/x/product/<name>`). docs/17.
+
 ## 2026.12.42
 
 **The reading allowance: a solved CAPTCHA buys pages, not days.** For scrapers with a real browser on home internet and a person who solves the CAPTCHA. It starts in Preview; until you choose *On* the guard decides as before.

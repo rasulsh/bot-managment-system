@@ -40,7 +40,7 @@ $groups = array(
 		'captcha.w_untrusted', 'captcha.w_no_pointer', 'captcha.w_fast_taps', 'captcha.w_too_quick', 'captcha.w_no_signals',
 		// Which types are in use is on their own page (gp_ct_page_keys, views/captcha.php).
 		'captcha.fallback_ttl', 'captcha.fallback_pages', 'captcha.fallback_max', 'captcha.ext_pause', 'captcha.ext_calls')),
-	'allowance' => array('set_group_allowance', 'set_group_allowance_sub', array('allowance.mode', 'allowance.buy1', 'allowance.buy2', 'allowance.buy3', 'allowance.watcher_products', 'allowance.watcher_listings', 'allowance.pool', 'allowance.listing_sections')),
+	'allowance' => array('set_group_allowance', 'set_group_allowance_sub', array('allowance.mode', 'allowance.free_products', 'allowance.free_listings', 'allowance.buy1', 'allowance.buy2', 'allowance.buy3', 'allowance.watcher_products', 'allowance.watcher_listings', 'allowance.pool', 'allowance.listing_sections')),
 	'analyzer' => array('set_group_analyzer', 'set_group_analyzer_sub', array('analyzer.window_days', 'analyzer.session_gap_s',
 		'analyzer.rep_ttl', 'analyzer.ml_ttl', 'analyzer.botv_ttl', 'analyzer.botbad_ttl', 'analyzer.dns_canary',
 		'analyzer.ml_min_train', 'analyzer.contamination', 'analyzer.clf_min_positive', 'analyzer.clf_min_requests', 'analyzer.clf_target_precision',

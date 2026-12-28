@@ -155,9 +155,10 @@ function gp_ap_rows_safe($db, $where, array $args) {
 
 // The different product pages one visitor's rows opened and got. A GET for the full address of a product is one, whatever its headers said
 // (2026.12.42, as in the reading allowance): a script that opens some pages and fetches others reads both. $rows: requests with p, m, q, act, tok, botv, sh, aj.
-function gp_ap_products(array $rows, array $sec) {
+// $both false: as until 2026.12.41, only the larger of the two numbers.
+function gp_ap_products(array $rows, array $sec, $both = true) {
 	$v = array();
-	foreach ($rows as $r) { if ((int)$r['aj'] === 1 && (string)$r['m'] === 'GET' && gp_al_row($r)[0] === 'product') { $r['aj'] = 0; } gp_visit_add($v, $r, $sec); }
+	foreach ($rows as $r) { if ($both && (int)$r['aj'] === 1 && (string)$r['m'] === 'GET' && gp_al_row($r)[0] === 'product') { $r['aj'] = 0; } gp_visit_add($v, $r, $sec); }
 	$n = array();
 	foreach (gp_visits($v) as $x) { if ($x[0] === 'product' && ($x[2] & GP_V_IN)) { $n[$x[1]] = true; } }
 	return $n;
@@ -169,16 +170,17 @@ function gp_ap_rows_sql($db) {
 }
 
 // The most different product pages each of these devices opened on one day, and in one week (days and weeks as UTC counts them): array(device =>
-// number, device => number), one per device seen.
+// number, device => number, device => the day's number as it was counted until 2026.12.41), one per device seen.
 function gp_ap_day_reads($db, array $devs, $from, $to) {
 	$sec = array(gp_product_section(), gp_category_section());
-	$day = array(); $week = array();
+	$day = array(); $week = array(); $was = array();
 	foreach (array_chunk($devs, 400) as $chunk) {
 		$cur = null; $rows = array(); $wk = array();
-		$close = function () use (&$cur, &$rows, &$wk, &$day, &$week, $sec) {
+		$close = function () use (&$cur, &$rows, &$wk, &$day, &$week, &$was, $sec) {
 			if ($cur === null) { return; }
 			$n = gp_ap_products($rows, $sec);
 			$day[$cur[0]] = max($day[$cur[0]] ?? 0, count($n));
+			$was[$cur[0]] = max($was[$cur[0]] ?? 0, in_array(1, array_map('intval', array_column($rows, 'aj')), true) ? count(gp_ap_products($rows, $sec, false)) : count($n));
 			$wk = ($wk[0] ?? null) === array($cur[0], intdiv($cur[1], 7)) ? array($wk[0], $wk[1] + $n) : array(array($cur[0], intdiv($cur[1], 7)), $n);
 			$week[$cur[0]] = max($week[$cur[0]] ?? 0, count($wk[1]));
 			$rows = array();
@@ -191,7 +193,7 @@ function gp_ap_day_reads($db, array $devs, $from, $to) {
 		}
 		$close();
 	}
-	return array($day, $week);
+	return array($day, $week, $was);
 }
 
 // The people of a shop with too few confirmed payments: devices with a valid token that were served the checkout, whose score stayed low,
@@ -220,9 +222,9 @@ function gp_ap_likely_people($db, $from, $to) {
 // How much people read. Of a group of people: $share of them read at most top a day and week_top a week. The limits: GP_AP_FAR_MORE times that,
 // and for a week never less than top on every one of its seven days, or a customer who comes back every day meets the limit without ever
 // reading more than others do (2026.12.38).
+function gp_ap_top(array $n, $share) { $n = array_values(array_filter($n)); sort($n); return $n ? (int)$n[max(0, (int)ceil($share * count($n)) - 1)] : 0; }
 function gp_ap_limits(array $day, array $week, $share) {
-	$at = function (array $n) use ($share) { $n = array_values(array_filter($n)); sort($n); return $n ? (int)$n[max(0, (int)ceil($share * count($n)) - 1)] : 0; };
-	$top = $at($day); $wtop = $at($week);
+	$top = gp_ap_top($day, $share); $wtop = gp_ap_top($week, $share);
 	return array('n' => count(array_filter($day)), 'top' => $top, 'limit' => GP_AP_FAR_MORE * $top, 'week_top' => $wtop, 'week_limit' => max(GP_AP_FAR_MORE * $wtop, 7 * $top));
 }
 
@@ -241,18 +243,38 @@ function gp_ap_limits_pick(array $paid, array $likely) {
 	return array('source' => count($sides) > 1 ? 'both' : (string)key($sides), 'n' => reset($sides)['n'], 'n_likely' => $sides['likely']['n'] ?? 0) + $out;
 }
 
+// Where the numbers come from, for the page: 'paid' and 'likely' => array(n (people), top (what $share of them read at most on their busiest day),
+// more (how many of them read more than that), max (the busiest one), was (top as it was counted until 2026.12.41; null = not counted then)). Pure.
+function gp_ap_side(array $day, $share, ?array $was = null) {
+	$n = array_filter($day); $top = gp_ap_top($day, $share);
+	return array('n' => count($n), 'top' => $top, 'more' => count(array_filter($n, function ($x) use ($top) { return $x > $top; })), 'max' => $n ? (int)max($n) : 0, 'was' => $was === null ? null : gp_ap_top($was, $share));
+}
+
+// The owner's cap on the limit (allowance.free_products, 2026.12.43; 0 = none): the smaller of the two for a day, and seven such days for a week.
+// 'measured' and 'week_measured' keep what the people gave, so a changed setting counts at once. Not measured stays not measured. Pure.
+function gp_ap_capped(array $p, $cap) {
+	$p['measured'] = (int)($p['measured'] ?? $p['limit']); $p['week_measured'] = (int)($p['week_measured'] ?? ($p['week_limit'] ?? 0));
+	$c = function ($x, $m) { return $m > 0 && $x > 0 ? min($x, $m) : $x; };
+	$p['limit'] = $c($p['measured'], (int)$cap); $p['week_limit'] = $c($p['week_measured'], 7 * (int)$cap);
+	return $p;
+}
+
 // array(at, v, source, n (people counted; of 'both': confirmed customers) , n_likely, top (what the busiest of them read in a day), limit (0 = not
-// known: decision 3 does nothing), week_top and week_limit (the same for a week: a slow reader stays under the day's limit)).
+// known: decision 3 does nothing), week_top and week_limit (the same for a week: a slow reader stays under the day's limit), measured and
+// week_measured (the limits without the owner's cap), sides (gp_ap_side)).
 function gp_ap_people($db, array $set, $now, ?array $old = null) {
-	if (is_array($old) && ($old['v'] ?? 1) === 3 && $now - (int)($old['at'] ?? 0) < ($old['limit'] > 0 ? GP_AP_PEOPLE_TTL : 3600)) { return $old; }
-	$of = function (array $devs, $share) use ($db, $now) {
-		list($day, $week) = gp_ap_day_reads($db, array_slice(array_map('strval', array_keys($devs)), -GP_AP_PEOPLE_MAX), $now - 30 * 86400, $now);
+	$cap = (int)gp_cfg()['allowance']['free_products'];
+	if (is_array($old) && ($old['v'] ?? 1) === 4 && $now - (int)($old['at'] ?? 0) < ($old['limit'] > 0 ? GP_AP_PEOPLE_TTL : 3600)) { return gp_ap_capped($old, $cap); }
+	$sides = array();
+	$of = function (array $devs, $share, $name) use ($db, $now, &$sides) {
+		list($day, $week, $was) = gp_ap_day_reads($db, array_slice(array_map('strval', array_keys($devs)), -GP_AP_PEOPLE_MAX), $now - 30 * 86400, $now);
+		$sides[$name] = gp_ap_side($day, $share, $was);
 		return gp_ap_limits($day, $week, $share);
 	};
-	$paid = $of($set['devs'], 0.99);
+	$paid = $of($set['devs'], 0.99, 'paid');
 	// The confirmed ones are people as well: they count among the likely ones.
-	$likely = $paid['n'] >= GP_AP_PEOPLE_SURE ? array('n' => 0) : $of(gp_ap_likely_people($db, $now - 7 * 86400, $now) + $set['devs'], 0.95);
-	return array('at' => $now, 'v' => 3) + gp_ap_limits_pick($paid, $likely);
+	$likely = $paid['n'] >= GP_AP_PEOPLE_SURE ? array('n' => 0) : $of(gp_ap_likely_people($db, $now - 7 * 86400, $now) + $set['devs'], 0.95, 'likely');
+	return gp_ap_capped(array('at' => $now, 'v' => 4, 'sides' => $sides) + gp_ap_limits_pick($paid, $likely), $cap);
 }
 
 // ------------------------------------------------------------------ the decisions
@@ -360,7 +382,7 @@ function gp_ap_decide_next($db, array &$cx, array $groups, $from, $to, callable 
 		if ($why !== '') { $leave($who, $why, $it['kind']); continue; }
 		$ext = gv_ct_is_ext($type); $else = $ext ? gp_ct_else($it['types']) : '';
 		$do[] = array('key' => $key, 'd' => 4, 'kind' => $it['kind'], 'act' => $grp ? 'rule' : 'captcha', 'who' => $it['who'], 'g' => $it['g'], 'asn' => (int)$it['asn'], 'cc' => (string)$it['cc'], 'n' => (int)$it['n'],
-			'ctype' => $type, 'celse' => $else, 'why' => $it['why'] + array('top' => intdiv($it['why']['limit'], GP_AP_FAR_MORE), 'source' => $cx['people']['source'], 'solved' => $it['types']))
+			'ctype' => $type, 'celse' => $else, 'why' => $it['why'] + array('top' => (int)$cx['people'][empty($it['why']['week']) ? 'top' : 'week_top'], 'source' => $cx['people']['source'], 'solved' => $it['types']))
 			+ ($grp ? array() : array('okind' => 'captcha:' . $type . ($ext ? ':' . $else : ''))) + array_intersect_key($it, array('ip' => 1, 'ip_id' => 1, 'ua_id' => 1));
 	}
 	return $do;

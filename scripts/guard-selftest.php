@@ -195,6 +195,13 @@ t_ok('clean browser GET is not ajax', gv_is_ajax(t_facts()) === false);
 t_ok('x-requested-with marks ajax', gv_is_ajax(t_facts(array('xrw' => 'XMLHttpRequest'))) === true);
 t_ok('x-requested-with is never a navigation',
 	gv_is_nav(t_facts(array('xrw' => 'XMLHttpRequest'))) === false);
+t_ok('...in any case, and with spaces around it', gv_is_ajax(t_facts(array('xrw' => 'xmlhttprequest'))) && gv_is_ajax(t_facts(array('xrw' => ' XMLHTTPREQUEST '))) && !gv_is_nav(t_facts(array('xrw' => 'xmlhttprequest'))));
+foreach (array('com.instagram.android', 'org.telegram.messenger', 'com.example.app', 'x') as $x) {
+	t_ok("the browser inside an app ($x) opens a page: a navigation, not ajax", gv_is_nav(t_facts(array('xrw' => $x))) === true && gv_is_ajax(t_facts(array('xrw' => $x))) === false);
+	t_ok("...its fetch() ($x, Accept: */*) is ajax and its form POST is what it is in any browser", gv_is_ajax(t_facts(array('xrw' => $x, 'accept' => '*/*'))) === true && gv_is_nav(t_facts(array('xrw' => $x, 'accept' => '*/*'))) === false
+		&& gv_is_ajax(t_facts(array('xrw' => $x, 'method' => 'POST'))) === gv_is_ajax(t_facts(array('method' => 'POST'))) && gv_is_nav(t_facts(array('xrw' => $x, 'method' => 'POST'))) === false);
+}
+t_ok('the score: an in-app page view without Accept-Language gets NO_AL like any browser; a real XHR does not', in_array('NO_AL', gv_score(t_facts(array('xrw' => 'com.instagram.android', 'al' => '')), false)[1], true) && !in_array('NO_AL', gv_score(t_facts(array('xrw' => 'XMLHttpRequest', 'al' => '')), false)[1], true));
 t_ok('json GET is ajax', gv_is_ajax(t_facts(array('accept' => 'application/json'))) === true);
 t_ok('post is never a navigation', gv_is_nav(t_facts(array('method' => 'POST'))) === false);
 

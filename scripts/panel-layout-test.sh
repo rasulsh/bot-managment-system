@@ -20,11 +20,12 @@
 #                                    no outside resource in any page or stylesheet, no CSP violation; a Persian path as its own bidi island
 #   state                            Phase 4 QA: the four protection states, ignored settings, the full view's widths, the Config file
 #                                    question, Reset and focus
+#   allowance                        2026.12.43: the card "Reading allowance" with and without data and On, at four widths, light and dark
 # UX_ONLY=1 runs the ux and export parts only.
 # Needs: php, node, playwright (NODE_PATH or a global install) with Chromium.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PARTS="layout-desktop layout-mobile layout-roles ux-phone390 ux-phone360 ux-desktop ux-p7 export sweep shell state"
+PARTS="layout-desktop layout-mobile layout-roles ux-phone390 ux-phone360 ux-desktop ux-p7 export sweep shell state allowance"
 PART=""
 case "${1:-}" in
 	--list) echo "$PARTS"; exit 0 ;;
@@ -68,6 +69,10 @@ case "$PART" in
 	export) run_js panel-export-test.js "$SHOTS" "${OP[@]}" ;;
 	sweep) run_js panel-sweep-test.js ;;
 	shell) export LAYOUT_LOG_FILE; run_js panel-shell-test.js "${OP[@]}" "${DEMO[@]}" ;;
+	allowance)
+		# On needs a secret of the installation's own; the sample has the placeholder.
+		sed -i "s/CHANGE_ME/$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n')/" "$WORK/bg/guard/config.php"
+		run_js panel-allowance-test.js "$SHOTS" "$WORK/bg" ;;
 	state) run_js panel-state-test.js "$WORK/bg" "${DEMO[@]}" ;;
 esac
 # A PHP warning, notice, deprecation or fatal error on any page is a failure too.

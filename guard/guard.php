@@ -167,9 +167,9 @@ function gv_cfg_defaults(array $cfg) {
 	if (!isset($cfg['redis']) || !is_array($cfg['redis'])) { $cfg['redis'] = array(); }
 	$cfg['redis'] = array_merge($redis, $cfg['redis']);
 	// The reading allowance (guard/allowance.php, 2026.12.42). mode: off | preview | on; the guard does something only when it is "on".
-	// allowance.watcher_*: the whole allowance of a price watcher. pool: how many free parts the devices that are new today share at one address
+	// allowance.free_*: the free part at most, whatever was measured (0 = no cap; used by the panel's job). watcher_*: the whole allowance of a price watcher. pool: how many free parts the devices that are new today share at one address
 	// where people's visits overlap. listing_sections: the first parts of the addresses that are lists of products.
-	$allowance = array('mode' => 'preview', 'buy1' => 60, 'buy2' => 50, 'buy3' => 40, 'watcher_products' => 10, 'watcher_listings' => 10, 'pool' => 5,
+	$allowance = array('mode' => 'preview', 'free_products' => 60, 'free_listings' => 0, 'buy1' => 60, 'buy2' => 50, 'buy3' => 40, 'watcher_products' => 10, 'watcher_listings' => 10, 'pool' => 5,
 		'listing_sections' => array('category', 'categories', 'search', 'manufacturer', 'manufacturers', 'brand', 'brands', 'special', 'specials', 'offers', 'latest', 'tag'));
 	if (!isset($cfg['allowance']) || !is_array($cfg['allowance'])) { $cfg['allowance'] = array(); }
 	foreach ($allowance as $k => $v) {
@@ -568,6 +568,8 @@ function gv_overlay_whitelist() {
 		'captcha.score'      => array('int', 0, 100),
 		// The reading allowance (guard/allowance.php).
 		'allowance.mode'     => array('enum', array('off', 'preview', 'on')),
+		'allowance.free_products' => array('int', 0, 10000),
+		'allowance.free_listings' => array('int', 0, 10000),
 		'allowance.buy1'     => array('int', 0, 10000),
 		'allowance.buy2'     => array('int', 0, 10000),
 		'allowance.buy3'     => array('int', 0, 10000),
@@ -1262,9 +1264,11 @@ function gv_cookie_values($name, array $cookie, $raw) {
 	return $out;
 }
 
-// AJAX: an explicit X-Requested-With, or a GET whose Accept does not ask for HTML.
+// AJAX: X-Requested-With: XMLHttpRequest (any case), or a GET whose Accept does not ask for HTML. Any other X-Requested-With says nothing:
+// the Android WebView puts the package name of its app there on every request, page views included (com.instagram.android), so the browser
+// inside Instagram, Telegram or any other app is judged like any browser (2026.12.43; before, the header alone made it AJAX).
 function gv_is_ajax(array $f) {
-	if ((string)$f['xrw'] !== '') { return true; }
+	if (strcasecmp(trim((string)$f['xrw']), 'XMLHttpRequest') === 0) { return true; }
 	if ((string)$f['method'] === 'GET' && stripos((string)$f['accept'], 'text/html') === false) { return true; }
 	return false;
 }
@@ -2015,8 +2019,9 @@ function gv_served($esc, $over, $gate, $tok, $hard_block_score, $ovr, array $enf
 	return $a;
 }
 
-// captcha.mode = strong: whether a request that cannot be shown a CAPTCHA page (not an HTML navigation) is refused for one
-// that applies to it ($why: an enforced captcha rule, a CAPTCHA override, an escalation or ignored checks). Pure.
+// Whether a request that cannot be shown a CAPTCHA page (not an HTML navigation) is refused for one that applies to it ($why: an enforced
+// captcha rule, a CAPTCHA override, an escalation or ignored checks). $strong: the refusal applies to this request: captcha.mode = strong, a
+// type that is named, or in classic mode the full address of a product or listing page. Pure.
 // analyzer/decision.py captcha_needed() is the same.
 function gv_captcha_needed($strong, $gate, $method, $nav, $tl, $why, $cap_ok) {
 	return $strong && $gate && $tl !== 'c' && ($method === 'GET' || $method === 'HEAD') && !$nav && $why && $cap_ok;
@@ -2078,7 +2083,7 @@ function gv_is_static_path($path) {
 
 // Whether this request gets an observe token (challenge.observe_tokens). Called only on the path where the guard has decided to
 // let the request through without serving anything although it would have challenged it (monitor mode, the share, the
-// holdout). Only a GET page view of a browser that holds no token: Accept asks for HTML, no XHR / fetch (X-Requested-With, or a
+// holdout). Only a GET page view of a browser that holds no token: Accept asks for HTML, no XHR / fetch (X-Requested-With: XMLHttpRequest, or a
 // Sec-Fetch-Mode other than navigate), not a static file, not the holdout (its identity must stay the address), not a client that
 // claims a known crawler or a link-preview fetcher (unless the claim was refuted). Exempt paths, verified crawlers, preview passes,
 // overrides and the honeypot returned long before this point. Never with the secret unconfigured: a token signed with the public
@@ -2511,6 +2516,23 @@ function gv_run($t0) {
 	// Whether this request must carry a token. Recorded on every row from here
 	// on, so replay can re-decide from the log alone.
 	$gate = gv_is_gate($f, !empty($cfg['challenge']['trust_headers']));
+	// The reading allowance, only while it is on: which product or listing page the ADDRESS asks for (guard/allowance.php). The shop answers any
+	// method with the page, so there every other method but HEAD is judged like a GET ($as_get): it needs a token and it counts. Its refusals are
+	// short, never a page that would lose the body. Every other address, and the setting off or in preview, is as before.
+	$al_what = array('', 0);
+	if ($cfg['allowance']['mode'] === 'on' && $f['method'] !== 'HEAD') {
+		require_once __DIR__ . '/allowance.php';
+		$al_what = gv_al_page($f['path'], $f['params'], $cfg);
+	}
+	$as_get = ($al_what[0] !== '' && $f['method'] !== 'GET');
+	if ($as_get) { $gate = true; }
+	// Whether the address is the full one of a product or listing page, the allowance on or not: asked by the refusals of step 9b in classic mode,
+	// and only for a request that is no page view while a CAPTCHA may apply to it. No Redis.
+	$al_addr = null;
+	$full = function () use (&$al_addr, $f, $cfg) {
+		if ($al_addr === null) { require_once __DIR__ . '/allowance.php'; $al_addr = gv_al_page($f['path'], $f['params'], $cfg)[0] !== ''; }
+		return $al_addr;
+	};
 	$st['gate'] = $gate ? 1 : 0;
 
 	// 3a. IP lists, the rest (the lookup ran at step 1b, where an enforced block list already answered).
@@ -2602,6 +2624,7 @@ function gv_run($t0) {
 	$al = null;                                   // the reading allowance, only while it is on (guard/allowance.php)
 	$ign_cand = false;
 	$scs_cand = false;
+	$other = false;                               // no page view, but a CAPTCHA that applies refuses it (9b)
 	if ($bot !== '') {
 		$reads['botbad'] = array('GET', gv_key('botbad:' . $f['ip']));
 		$reads['botok']  = array('GET', gv_key('botok:' . $f['ip']));
@@ -2634,7 +2657,8 @@ function gv_run($t0) {
 		// pays one array test and nothing more.
 		// Escalation enforced: a navigation request without a CAPTCHA-level token also reads the server-side escalation flag of
 		// this ip + UA (a client that dropped the flag cookie is still sent to the CAPTCHA). Only while escalation is configured.
-		// Strong mode asks the same of a gated GET that is not a page (step 9b), so it reads the flag and the counter too.
+		// Strong mode asks the same of a gated GET that is not a page (step 9b), so it reads the flag and the counter too; classic mode does
+		// for the full address of a product or listing page.
 		if ($ct !== null && $gate && ($f['method'] === 'GET' || $f['method'] === 'HEAD')) {
 			// Which outside services are paused. A browser with a ticket for the built-in puzzle: whether it is used up, and the short passes so far.
 			$ext = array_filter(array_keys($ct['on']), 'gv_ct_is_ext');
@@ -2644,7 +2668,8 @@ function gv_run($t0) {
 				foreach (gv_ct_short_keys($f, $cfg, $dev) as $i => $k) { $reads['cxp' . $i] = array('GET', $k); }
 			}
 		}
-		$other = ($sdef && $gate && ($f['method'] === 'GET' || $f['method'] === 'HEAD') && !gv_is_nav($f));
+		$other = ($gate && ($f['method'] === 'GET' || $f['method'] === 'HEAD' || $as_get) && !gv_is_nav($f)
+			&& ($sdef || (((int)$cfg['captcha']['escalate_score'] > 0 || gv_ignored_on($cfg)) && $full())));
 		$esc_read = ((int)$cfg['captcha']['escalate_score'] > 0 && !empty($cfg['enforce']['challenge']) && $gate && $tl !== 'c' && (gv_is_nav($f) || $other));
 		$cap_cand = ($f['capck'] !== '' || ($rule !== null && $rule['action'] === 'captcha') || !empty($cfg['captcha']['device_budget']) || $esc_read);
 		if ($cap_cand) { $reads['capb'] = array('GET', gv_key('cpi:' . gv_mint_net($f, $cfg))); }
@@ -2671,7 +2696,6 @@ function gv_run($t0) {
 		if ($cfg['allowance']['mode'] === 'on' && ($gate || $f['method'] === 'GET')) {
 			require_once __DIR__ . '/allowance.php';
 			$al_nav = gv_is_nav($f);
-			$al_what = $f['method'] === 'GET' ? gv_al_page($f['path'], $f['params'], $cfg) : array('', 0);
 			if ($al_what[0] !== '' && !isset($f['asn']) && is_file(gv_geo_file(GV_GEO_ASN))) { $f['asn'] = gv_geo_asn($f['ip'], true); }
 			$al = gv_al_begin($cfg, $f, $dev, $al_what, !empty($cfg['captcha']['device_budget']), (int)($f['asn'] ?? 0), time());
 			if ($al !== null) {
@@ -2892,7 +2916,7 @@ function gv_run($t0) {
 	// actions: they do not depend on enforce.block / enforce.challenge (the rule's own mode does), and the holdout never
 	// suppresses them. The counters below run as for any request, so a blocked client keeps counting up exactly like
 	// one under an operator deny.
-	$page   = gv_gate_enforced($f, !empty($cfg['challenge']['gate_post']));
+	$page   = $as_get || gv_gate_enforced($f, !empty($cfg['challenge']['gate_post']));
 	// The challenge share (challenge.pct < 100): is this visitor inside it? Asked at most once, and only when a share is set
 	// (one HMAC, no Redis). The visitor is the device id it holds (a real or an observe token), else its address + User-Agent.
 	$share_pct = (int)$cfg['challenge']['pct'];
@@ -3002,15 +3026,18 @@ function gv_run($t0) {
 	// 9b. Strong mode: a CAPTCHA that applies to a gated GET that is not an HTML page (XHR, fetch(), an Accept without text/html)
 	// cannot be shown, and without this such a request would pass with any token. It is refused with a short 403 (CAPT_NEEDED)
 	// until the client holds a valid pass. POST, exempt paths, allow lists and verified crawlers never get here or are unchanged.
+	// Classic mode does the same for the full address of a product or listing page (2026.12.43): there such a request is the page itself, read
+	// without the CAPTCHA. The shop's other AJAX keeps the normal flow.
 	$capt_need = false;
-	// Several types: the same for a rule or an override that names a type, whatever the default is.
-	$need_def = ($sdef && $tl !== 'c');
-	$need_rule = (($sdef || $rneed !== '') && $rl !== 'c');
-	$need_ovr = (($sdef || $oneed !== '') && $ol !== 'c');
-	if (($need_def || $need_rule || $need_ovr) && $gate && ($f['method'] === 'GET' || $f['method'] === 'HEAD') && !gv_is_nav($f)) {
-		$why = ($need_rule && $rule !== null && $rule['mode'] === 'enforce' && $rule['action'] === 'captcha');
+	if ($gate && ($f['method'] === 'GET' || $f['method'] === 'HEAD' || $as_get) && !gv_is_nav($f)) {
+		$by_rule = ($rl !== 'c' && $rule !== null && $rule['mode'] === 'enforce' && $rule['action'] === 'captcha');
+		$by_ovr = ($ol !== 'c' && $st['ovr'] === 'captcha');
+		$strict = $sdef || (($by_rule || $by_ovr || $other || $f['capck'] !== '') && $full());
+		// Several types: the same for a rule or an override that names a type, whatever the default is.
+		$need_def = ($strict && $tl !== 'c');
+		$why = ($by_rule && ($strict || $rneed !== ''));
 		$nask = $why ? array($rneed, $relse) : array('', 'puzzle');
-		if ($need_ovr && $st['ovr'] === 'captcha') { $why = true; $nask = array($oneed, $oelse); $st['rs'][] = 'OVR_CAPTCHA'; }
+		if ($by_ovr && ($strict || $oneed !== '')) { $why = true; $nask = array($oneed, $oelse); $st['rs'][] = 'OVR_CAPTCHA'; }
 		if (!$why && $need_def && ($rv('cesc') === '1' || ($f['capck'] !== '' && gv_capflag_ok($f['capck'], $cfg['secret'])))) {
 			if ($share_in()) { $why = true; $st['rs'][] = 'CAPT_ESC'; }
 			else { $st['rs'][] = 'SH_CAPT_ESC'; $canary_out = true; }
@@ -3019,7 +3046,7 @@ function gv_run($t0) {
 			if (!empty($cfg['enforce']['challenge']) && $share_in()) { $why = true; $st['rs'][] = 'CHAL_IGNORED'; }
 			else { $st['rs'][] = 'SH_CHAL_IGNORED'; }
 		}
-		$capt_need = gv_captcha_needed(true, $gate, $f['method'], false, '', $why, $why && $drawable($nask[0], $nask[1]));   // without GD the browser check stands
+		$capt_need = gv_captcha_needed(true, $gate, $as_get ? 'GET' : $f['method'], false, '', $why, $why && $drawable($nask[0], $nask[1]));   // without GD the browser check stands
 	}
 	$cap_over = false;                            // the client is over its per-IP CAPTCHA budget
 	$cap_dev = false;                             // CAPTCHA instead of the device-budget 429
@@ -3159,7 +3186,8 @@ function gv_run($t0) {
 	}
 	// Strong mode, step 9b: the short 403 takes the place of an allow or a browser check; a 403 or 429 stays what it is. Logged as a
 	// challenge (it asks for a CAPTCHA, it is not a block).
-	if (($capt_need || $al_need) && gv_captcha_needed_served($served, true) === 'challenge') {
+	// A POST (PUT, ...) to a product or listing page without a token while the reading allowance is on: the same, in place of the check page.
+	if ((($capt_need || $al_need) && gv_captcha_needed_served($served, true) === 'challenge') || ($as_get && ($served === 'challenge' || $served === 'captcha'))) {
 		if ($intended !== 'allow' && $intended !== 'challenge') { $st['rs'][] = 'SH_' . $intended; }
 		$st['rs'][] = 'CAPT_NEEDED';
 		gv_emit($f, $st, 'challenge', 0, $t0, $log);

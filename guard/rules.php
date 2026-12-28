@@ -662,7 +662,7 @@ function gv_rule_bot_skip(array $rule, $verdict, $redis_alive) {
 // challenge, exactly like the built-in challenge rule. A client holding a
 // valid token is never challenged again, so a solved challenge cannot loop.
 // `captcha`: the same, but only a CAPTCHA-level token satisfies it, and only an HTML request is asked
-// (any other request keeps the normal flow). Without GD it is the proof-of-work challenge.
+// (any other request keeps the normal flow here; step 9b of the guard refuses some of them). Without GD it is the proof-of-work challenge.
 function gv_rule_act(array $rule, $tok, $gate, $page, $level = '', $nav = true, $cap_ok = true) {
 	if ($rule['mode'] !== 'enforce') { return array('', ''); }
 	if ($rule['action'] === 'block') { return array('403', '403'); }

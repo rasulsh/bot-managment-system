@@ -303,7 +303,8 @@ with the rule's `pow_bits`.
   the whole answer space cost far more CPU than the time limit allows one core. The remaining window is in [06-KNOWN-LIMITS.md](06-KNOWN-LIMITS.md).
 * **Never shown to**: an address in an *enforced* allow list, an operator allow override, a verified crawler (a captcha rule ignores
   `skip_verified_bots`: a verified crawler is skipped regardless; with Redis down a known-bot UA counts as verified), an exempt path,
-  a non-HTML request (`gv_is_nav` false: it keeps the normal flow), or a block-listed address (that is a 403 at step 1b, long before).
+  a non-HTML request (`gv_is_nav` false: it keeps the normal flow; under a named type, in strong mode, and for the full address of a product or
+  listing page it gets the short refusal `CAPT_NEEDED`), or a block-listed address (that is a 403 at step 1b, long before).
   A request that is not gated, and a monitor-mode rule, are never asked either.
 * **Token level.** A token is `device.issued.signature` (level **p**, proof of work: every token issued before this release, and what
   a proof-of-work handshake still issues) or `device.issued.c.signature` (level **c**, a solved CAPTCHA). The signature covers the

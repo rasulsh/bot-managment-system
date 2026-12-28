@@ -58,7 +58,7 @@ function write_type_rules(array $rules) {
 	global $WORK;
 	$list = array();
 	foreach ($rules as $path => $r) {
-		$list[] = array('id' => 'r-' . trim(str_replace('/', '-', $path), '-'), 'name' => $path, 'enabled' => true, 'mode' => 'enforce', 'action' => is_array($r) ? 'captcha' : $r, 'priority' => 10 + count($list),
+		$list[] = array('id' => 'r-' . trim(strtr($path, '/.', '--'), '-'), 'name' => $path, 'enabled' => true, 'mode' => 'enforce', 'action' => is_array($r) ? 'captcha' : $r, 'priority' => 10 + count($list),
 			'skip_verified_bots' => true, 'ua' => null, 'path' => array('op' => 'include', 'type' => 'prefix', 'values' => array($path)), 'country' => null, 'asn' => null, 'expires_at' => 0, 'pow_bits' => 0, 'note' => '',
 			'created_by' => '', 'created_at' => 0, 'updated_at' => 0) + (is_array($r) ? array_filter(array('captcha_type' => $r[0] ?? '', 'captcha_else' => $r[1] ?? '')) : array());
 	}
@@ -116,11 +116,13 @@ function why(array $r) { return $r['status'] . ' ' . json_encode(array_intersect
 // A browser: its cookies, address and User-Agent.
 final class Client {
 	public $jar = array(); public $ip; public $ua; public $port = null;
+	public $app = '';                       // the browser inside an Android app: its package name goes along with every request that has no X-Requested-With of its own
 	function __construct($ip, $ua = UA) { $this->ip = $ip; $this->ua = $ua; }
 	function send($method, $path, array $h = array(), $body = '', $accept = HTML) {
 		$c = array();
 		foreach ($this->jar as $k => $v) { $c[] = $k . '=' . rawurlencode($v); }
 		if ($c) { $h['Cookie'] = implode('; ', $c); }
+		if ($this->app !== '') { $h += array('X-Requested-With' => $this->app); }
 		$r = req($method, $path, $this->ip, $h, $body, $this->ua, $accept, $this->port);
 		preg_match_all('/^Set-Cookie: ([^=]+)=([^;\r\n]*)(.*)$/mi', $r['head'], $m, PREG_SET_ORDER);
 		foreach ($m as $x) { if ($x[2] === '' || $x[2] === 'deleted' || strpos($x[3], 'Max-Age=0') !== false) { unset($this->jar[$x[1]]); } else { $this->jar[$x[1]] = urldecode($x[2]); } }
@@ -666,6 +668,90 @@ if ($PREV !== '' && is_file($PREV . '/guard/guard.php')) {
 	ok('no PHP warning or error in the older release', !preg_match('/PHP (Warning|Notice|Deprecated|Fatal|Parse)|<b>(Warning|Fatal)/', $log), substr($log, -500));
 	@unlink($WORK . '/overlay.json');
 }
+
+// ------------------------------------------------------------------
+// 2026.12.43: Android's WebView sends the package name of its app as X-Requested-With on page views too. They are page views.
+$APPS = array(
+	'Instagram' => array('com.instagram.android', 'Mozilla/5.0 (Linux; Android 14; SM-A546E Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/143.0.7499.34 Mobile Safari/537.36 Instagram 390.0.0.28.85 Android (34/14; 450dpi; 1080x2125; samsung; SM-A546E; a54x; s5e8835; fa_IR; 700000000)'),
+	'Telegram' => array('org.telegram.messenger', 'Mozilla/5.0 (Linux; Android 13; 2201117TG) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36'),
+	'a plain WebView' => array('com.example.app', 'Mozilla/5.0 (Linux; Android 12; Pixel 5 Build/SP2A.220505.002; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/143.0.7499.34 Mobile Safari/537.36'),
+);
+$app = function ($name, $ip) use ($APPS) { $c = new Client($ip, $APPS[$name][1]); $c->app = $APPS[$name][0]; return $c; };
+write_type_rules($RULES + array('/product' => array(), '/category' => array(), '/index.php' => array()));
+$i = 0;
+foreach (array_keys($APPS) as $name) {
+	head("The browser inside an app: $name");
+	flush_redis(); $i++;
+	write_config(array());
+	$c = $app($name, "5.11.$i.1");
+	$r = $c->get('/page');
+	ok('the browser check is shown, and logged as a page view', shown($r)[0] === 'check' && $r['row']['nav'] === 1 && $r['row']['aj'] === 0, why($r));
+	ok('...solved, the page opens', visit($c, '/page') === 'check > page' && $c->get('/page')['row']['tok'] === 'v');
+	$v = array(visit($c, '/any'), visit($c, '/any'), visit($app($name, "5.11.$i.2"), '/product/a'));
+	ok('classic mode, a CAPTCHA rule without a type: the CAPTCHA, solved, the page', $v === array('classic > page', 'page', 'classic > page'), json_encode($v));
+	redis_cmd(array('SET', gv_key("chal:5.11.$i.3"), 'c', 'EX', '600'));
+	$v = visit($c = $app($name, "5.11.$i.3"), '/page');
+	ok('...a CAPTCHA override without a type: the same', $v === 'classic > page' && $c->get('/page')['status'] === 200, $v);
+	write_config(array('mode' => 'strong'));
+	$v = visit($c = $app($name, "5.11.$i.4"), '/any');
+	ok('strong mode: the puzzle, solved, the page', $v === 'shapes > page' && $c->get('/any')['row']['nav'] === 1, $v);
+	write_config(ALL_ON);
+	$v = visit($app($name, "5.11.$i.5"), '/ts') . ' | ' . visit($app($name, "5.11.$i.6"), '/sh') . ' | ' . visit($app($name, "5.11.$i.6"), '/cl');
+	ok('rules that name a type: that CAPTCHA, solved, the page', $v === 'turnstile > page | shapes > page | classic > page', $v);
+	redis_cmd(array('SET', gv_key("chal:5.11.$i.7"), 'c:u', 'EX', '600'));
+	$v = visit($app($name, "5.11.$i.7"), '/page');
+	ok('an override that names a type: the same', $v === 'turnstile > page', $v);
+	foreach (array('classic' => array(), 'strong' => array('mode' => 'strong')) as $m => $cap) {
+		write_config($cap, array('allowance' => array('mode' => 'on', 'buy1' => 3, 'buy2' => 2, 'buy3' => 2, 'watcher_products' => 2, 'watcher_listings' => 1, 'pool' => 5)));
+		write_type_rules($RULES);
+		redis_cmd(array('HSET', gv_key('alc'), '_l', '2|2'));
+		$c = $app($name, "5.11.$i." . ($m === 'classic' ? 8 : 9)); $v = array();
+		foreach (array('a', 'b') as $p) { $v[] = visit($c, '/product/' . $p); }
+		$r = $c->get('/product/c'); $v[] = visit($c, '/product/c'); $v[] = visit($c, '/product/d');
+		ok("over the reading allowance ($m mode): the CAPTCHA page, no short refusal; solved, it reads on", $r['status'] === 503 && has_rs($r, 'READ_ASK') && !has_rs($r, 'CAPT_NEEDED') && $v === array('check > page', 'page', ($m === 'classic' ? 'classic' : 'shapes') . ' > page', 'page'), json_encode($v) . why($r));
+		write_type_rules($RULES + array('/product' => array(), '/category' => array(), '/index.php' => array()));
+	}
+}
+
+// ------------------------------------------------------------------
+head('Classic mode: a request that is no page view, for the full address of a product or listing page');
+flush_redis(); write_config(array());
+$calls = array('XMLHttpRequest' => array('X-Requested-With' => 'XMLHttpRequest'), 'xmlhttprequest' => array('X-Requested-With' => 'xmlhttprequest'), 'XMLHttpRequest, Accept: */*' => array('X-Requested-With' => 'XMLHttpRequest', 'Accept' => '*/*'),
+	'fetch()' => array('Accept' => '*/*', 'Sec-Fetch-Mode' => 'cors'), 'fetch() inside an app' => array('X-Requested-With' => 'com.instagram.android', 'Accept' => '*/*'), 'JSON' => array('Accept' => 'application/json'));
+$FULL = array('/product/a', '/category/b?page=2', '/index.php?route=product/product&product_id=5', '/index.php?route=product/category&path=7');
+$REST = array('/any/ajax', '/any', '/index.php?route=product/product/review&product_id=5', '/index.php?route=common/cart/info', '/index.php?route=product/search/autocomplete&q=a');
+$p = new Client('5.12.0.1'); $p->jar['_gv'] = gv_tok_make(SECRET);
+$get = function (Client $c, $path, array $h, $m = 'GET') { return $c->send($m, $path, $h, '', $h['Accept'] ?? HTML); };
+foreach ($calls as $name => $h) {
+	$bad = array();
+	foreach ($FULL as $u) { $r = $get($p, $u, $h); if ($r['status'] !== 403 || !has_rs($r, 'CAPT_NEEDED') || $r['row']['act'] !== 'challenge' || substr($r['head'] . $r['body'], -14) !== "403 Forbidden\n" || $r['row']['nav'] !== 0 || $r['row']['aj'] !== 1) { $bad[] = $u . ' ' . why($r); } }
+	foreach ($REST as $u) { $r = $get($p, $u, $h); if ($r['status'] !== 200) { $bad[] = $u . ' ' . why($r); } }
+	ok("under a CAPTCHA rule, $name: the short refusal; the shop's other AJAX as before", !$bad, implode("\n", $bad));
+}
+ok('...HEAD as well, as in strong mode', $get($p, '/product/a', array(), 'HEAD')['status'] === 403 && $get($p, '/any', array(), 'HEAD')['status'] === 200);
+ok('...without any token too, and the shop\'s callbacks are never asked', $get(new Client('5.12.0.2'), '/product/a', $calls['fetch()'])['status'] === 403 && $get(new Client('5.12.0.2'), '/shop/callback', $calls['fetch()'])['status'] === 200);
+$v = visit($p, '/product/a'); $bad = array();
+foreach ($calls as $h) { foreach ($FULL as $u) { if ($get($p, $u, $h)['status'] !== 200) { $bad[] = $u; } } }
+ok('...once the CAPTCHA is solved, all of them open', $v === 'classic > page' && !$bad, $v . json_encode($bad));
+write_type_rules($RULES);
+$p = new Client('5.12.0.3'); $p->jar['_gv'] = gv_tok_make(SECRET);
+ok('no CAPTCHA decision: such a request opens as before', $get($p, '/product/a', $calls['fetch()'])['status'] === 200 && $get($p, '/category/b', $calls['XMLHttpRequest'])['status'] === 200);
+redis_cmd(array('SET', gv_key('chal:5.12.0.3'), 'c', 'EX', '600'));
+$r = $get($p, '/product/a', $calls['fetch()']);
+ok('under a CAPTCHA override: the refusal, and other AJAX as before', $r['status'] === 403 && has_rs($r, 'CAPT_NEEDED') && has_rs($r, 'OVR_CAPTCHA') && $get($p, '/page', $calls['fetch()'])['status'] === 200, why($r));
+write_config(array('escalate_score' => 50));
+$p = new Client('5.12.0.4'); $p->jar['_gv'] = gv_tok_make(SECRET); $p->jar['_gvc'] = gv_capflag_make(SECRET, 600);
+$r = $get($p, '/product/a', $calls['fetch()']); $q = $get($p, '/page', $calls['fetch()']);
+ok('after an escalation: the same', $r['status'] === 403 && has_rs($r, 'CAPT_ESC') && $q['status'] === 200, why($r) . why($q));
+write_config(array(), array('challenge' => array('ignored_max' => 2)));
+$p = new Client('5.12.0.5'); for ($k = 0; $k < 3; $k++) { $p->get('/page'); }
+$r = $get($p, '/product/a', $calls['fetch()']); $q = $get($p, '/page', $calls['fetch()']);
+ok('after ignored checks: the same; another address gets the browser check it got before', $r['status'] === 403 && has_rs($r, 'CHAL_IGNORED') && $q['status'] === 503 && !has_rs($q, 'CAPT_NEEDED'), why($r) . why($q));
+write_type_rules(array('/product' => array(), '/sh' => array('shapes'))); write_config(ALL_ON);
+$p = new Client('5.12.0.6'); $p->jar['_gv'] = gv_tok_make(SECRET);
+ok('several types with classic as the default: the same, and a named type refuses every address', $get($p, '/product/a', $calls['fetch()'])['status'] === 403 && $get($p, '/any', $calls['fetch()'])['status'] === 200 && $get($p, '/sh/x', $calls['fetch()'])['status'] === 403);
+write_type_rules($RULES);
+@unlink($WORK . '/overlay.json');
 
 // ------------------------------------------------------------------
 head('Redis down');
