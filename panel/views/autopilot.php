@@ -48,9 +48,14 @@ $cell = function ($key, $v, $cls = '') { return '<td' . ($cls !== '' ? ' class="
 			<?php if ($mode === 'on'): ?><p data-ap-today><?= gp_e(sprintf(gp_t('ap_today'), gp_num($ap['day']['d'] === date('Ymd', $now) ? (int)$ap['day']['n'] : 0), gp_num(GP_AP_DAILY))) ?></p><?php endif; ?>
 			<p data-ap-people="<?= gp_e(is_array($people) ? $people['source'] : '') ?>"><?= gp_e(!is_array($people) ? gp_t('ap_people_later') : ($people['limit'] > 0
 				? sprintf(gp_t('ap_people_' . $people['source']), gp_num($people['n']), gp_num($people['top']), gp_num($people['week_top']), gp_num($people['limit']), gp_num($people['week_limit']), gp_num($people['n_likely'] ?? 0), gp_num(GP_AP_PEOPLE_SURE)) : sprintf(gp_t('ap_people_few'), gp_num($people['n']), gp_num(GP_AP_PEOPLE_MIN)))) ?></p>
+			<p data-ap-types="<?= count($ct_on = gp_ct_choices()) ?>"><?= gp_e(count($ct_on) > 1 ? sprintf(gp_t('ap_types_on'), implode(', ', array_map('gp_ct_label', array_values(array_filter(gp_ct_order(), function ($t) use ($ct_on) { return isset($ct_on[$t]); }))))) : gp_t('ap_types_one')) ?> <a class="g-lnk" href="index.php?r=captcha"><?= gp_e(gp_t('nav_captcha')) ?></a></p>
 			<p><?= gp_e(gp_t('ap_never')) ?></p>
 		</div>
 		<?php endif; ?>
+		<?php // Clients that solved every type in use: said openly, and nothing is done about them.
+		$notype = array_filter($mode === 'preview' ? ($pv['days']['now']['left'] ?? array()) : ($mode === 'on' ? $ap['left'] : array()), function ($l) { return $l['why'] === 'notype'; });
+		if ($notype): ?><p class="g-note g-warn" id="ap-notype" data-ap-notype="<?= count($notype) ?>"><?= gp_icon('puzzle') ?><span><?= gp_e(sprintf(gp_t('ap_notype'), gp_plural(count($notype), 'client'))) ?>
+			<?php foreach (array_slice(array_values($notype), 0, 10) as $i => $l): $grp = is_array($l['who']); $u = gp_ap_url($grp ? array('g' => $l['who'], 'kind' => 'group', 'who' => '') : array('g' => null) + $l, $now - 7 * 86400); ?><?= $i ? ', ' : '' ?><a class="g-lnk" href="<?= gp_e($u) ?>"><bdi class="g-ltr" style="overflow-wrap:anywhere"><?= gp_e($grp ? gp_ua_short($l['who']['ua']) : $l['who']) ?></bdi></a><?php endforeach; ?><?= count($notype) > 10 ? ', &hellip;' : '' ?>.</span></p><?php endif; ?>
 		<?php if ($can_edit): ?>
 		<form method="post" action="index.php?r=autopilot" data-confirm="<?= gp_e(gp_t('ap_all_off_sure')) ?>"><?= $csrf ?>
 			<?= gp_sure('<button class="g-btn" type="submit" name="off_all" value="1" data-ap-off-all>' . gp_e(gp_t('ap_all_off')) . '</button>', gp_t('ap_all_off_sure'), gp_t('ap_all_off'), 'g-btn') ?>
@@ -70,7 +75,7 @@ $cell = function ($key, $v, $cls = '') { return '<td' . ($cls !== '' ? ' class="
 	<div class="g-body">
 		<?php if ($days < GP_AP_PREVIEW_DAYS - 1): ?><p class="g-mut" data-ap-progress><?= gp_e(sprintf(gp_t($indexing ?? false ? 'ap_pv_indexing' : 'ap_pv_days'), gp_num($days + 1), gp_num(GP_AP_PREVIEW_DAYS))) ?></p><?php endif; ?>
 		<ul data-ap-sums>
-		<?php foreach (array(1, 2, 3) as $d):
+		<?php foreach (count(gp_ct_choices()) > 1 ? array(1, 2, 3, 4) : array(1, 2, 3) as $d):
 			$l = array_filter($pv['items'], function ($a) use ($d) { return $a['d'] === $d; });
 			$t = function ($k) use ($l) { $n = 0; foreach ($l as $a) { $n += (int)$a['stats'][$k]; } return gp_num($n); }; ?>
 			<li data-ap-sum="<?= $d ?>"><b><?= gp_e(gp_t('ap_d' . $d)) ?>:</b> <?= gp_e($l ? sprintf(gp_t('ap_pv_sum'), gp_plural(count($l), 'action'), gp_plural((int)str_replace(',', '', $t('visitors')), 'visitor'), $t('passed'), $t('basket'), $t('paid')) : gp_t('ap_pv_nothing')) ?></li>

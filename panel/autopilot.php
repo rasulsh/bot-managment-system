@@ -8,7 +8,7 @@ require_once __DIR__ . '/captypes.php';
 // involved: everything Autopilot does is a temporary override in Redis or an access rule with an expiry, both of which the guard has read
 // for a long time. docs/17-AUTOPILOT.md explains it for the owner.
 //
-// The three decisions (gp_ap_decide):
+// The four decisions (gp_ap_decide):
 //   1 stubborn   an address that keeps opening pages, is shown the check again and again and never passes it, with no visitor who holds a
 //                valid token: a CAPTCHA for 24 h, and a block only on a network known to be a data centre where nobody passed all week
 //   2 group      a suspicious group (gp_group_sus) that gets pages: a CAPTCHA rule for that exact User-Agent on that network or in that
@@ -16,6 +16,9 @@ require_once __DIR__ . '/captypes.php';
 //   3 reader     a device that passed the check and reads far more different product pages than the shop's own people: a CAPTCHA for that
 //                device. A solve always makes a new device id with a CAPTCHA-level token; a device with one is left alone for GP_AP_REST.
 //     dropper    the same reading spread over cookies used one after another by one browser on one address: a CAPTCHA for the address
+//   4 next       a device, address or group that solved a CAPTCHA and still reads far more than people do (gp_ct_carried, the list of the
+//                CAPTCHA types page): the next type it has not solved (gp_ct_next), 2026.12.40. Never two of them within 7 days, never a block;
+//                with no type left it says so and does nothing. Needs two types in use.
 //
 // Files in the panel's data directory: autopilot.json (the setting, what is in force, what ended, what is not to be repeated) and
 // autopilot-preview.json. Every change of autopilot.json happens under autopilot.lock (gp_ap_tx); counting never holds that lock.
@@ -39,6 +42,9 @@ define('GP_AP_PEOPLE_SURE', 300);       // confirmed customers from which their 
 define('GP_AP_PEOPLE_MAX', 3000);       // the newest ones are enough
 define('GP_AP_PEOPLE_TTL', 21600);      // the limit is worked out again after 6 h
 define('GP_AP_FAR_MORE', 3);            // "far more": this many times what they read
+// Decision 4. A CAPTCHA rule for a browser on a network meets everybody who has that browser there: only when the devices that carried on
+// are at least this share of all the devices that hold a token there. Otherwise each of them is asked alone.
+define('GP_AP_NEXT_SHARE', 0.5);
 define('GP_AP_DROP_COOKIES', 3);        // a dropper: at least this many cookies ...
 define('GP_AP_DROP_OVERLAP', 0.1);      // ... at most this share of them used at the same time as another (people overlap, one program does not) ...
 define('GP_AP_DROP_NEW', 0.8);          // ... and this share of the product pages opened were new (people meet on the popular ones)
@@ -56,7 +62,7 @@ function gp_ap_modes() { return array('off', 'preview', 'on'); }
 
 function gp_ap_blank() {
 	return array('v' => 1, 'mode' => 'preview', 'at' => 0, 'groups_at' => 0, 'checked' => 0, 'seconds' => 0.0, 'error' => '', 'redis' => true, 'active' => array(),
-		'ended' => array(), 'no_repeat' => array(), 'day' => array('d' => '', 'n' => 0, 'left' => 0), 'left' => array(), 'people' => null);
+		'ended' => array(), 'no_repeat' => array(), 'day' => array('d' => '', 'n' => 0, 'left' => 0), 'left' => array(), 'people' => null, 'notype' => array());
 }
 
 // The stored state; a missing file (the first run after the update) is Preview with nothing done.
@@ -64,7 +70,7 @@ function gp_ap_state() {
 	$s = gp_derived_read('autopilot');
 	$s = (is_array($s) ? $s : array()) + gp_ap_blank();
 	if (!in_array($s['mode'], gp_ap_modes(), true)) { $s['mode'] = 'preview'; }
-	foreach (array('active', 'ended', 'no_repeat', 'left', 'day') as $k) { if (!is_array($s[$k])) { $s[$k] = gp_ap_blank()[$k]; } }
+	foreach (array('active', 'ended', 'no_repeat', 'left', 'day', 'notype') as $k) { if (!is_array($s[$k])) { $s[$k] = gp_ap_blank()[$k]; } }
 	return $s;
 }
 
@@ -255,23 +261,105 @@ function gp_ap_context($db, array $st, $now) {
 	$set = gp_marks_set($m['marks'], $db);
 	$rested = array();
 	foreach ($st['ended'] as $a) { if ($a['end'] === 'solved' && $now - (int)$a['ended'] < GP_AP_REST) { $rested[$a['key']] = true; } }
-	return array('now' => $now, 'rested' => $rested, 'marks' => $m['marks'], 'set' => $set, 'people' => gp_ap_people($db, $set, $now, $st['people'] ?? null),
+	return array('now' => $now, 'rested' => $rested, 'types_on' => count(gp_ct_choices()) > 1, 'ended' => $st['ended'], 'next' => array(), 'marks' => $m['marks'], 'set' => $set, 'people' => gp_ap_people($db, $set, $now, $st['people'] ?? null),
 		'no_repeat' => $st['no_repeat'], 'active' => $st['active'], 'rules' => gp_rules_state()['rules'], 'checks_on' => !empty(gp_cfg()['enforce']['challenge']));
 }
 
 function gp_ap_group_key(array $g) { return 'grp:' . md5($g['ua'] . '|' . (($g['by'] ?? 'net') === 'cc' ? 'cc:' . $g['cc'] : (int)$g['asn'])); }
 
-// Everything the three decisions would do for the requests of [$from, $to): array('do' => items, 'left' => what was left alone and why).
-// $live: judged now, so an address that has already stopped is not acted on. An item: key, d (1 | 2 | 3), kind (stubborn | group | reader |
-// dropper), act (deny | captcha | rule), who (address or device), g (a group), asn, cc, n (requests or visits), why (numbers for the
+// The full kind of an override Autopilot made: its CAPTCHA type is part of it (decision 4).
+function gp_ap_kind(array $a) { return (string)($a['okind'] ?? $a['act']); }
+
+// Whether an undone action keeps decision 4 away. That real people solved the CAPTCHA of another decision does not: solving one is what
+// decision 4 is about, and it looks at what each of them read.
+function gp_ap_barred(array $s, $key, $now) {
+	if (($s['no_repeat'][$key] ?? 0) <= $now) { return false; }
+	foreach ($s['ended'] as $a) { if ($a['key'] === $key) { return !($a['end'] === 'undone' && $a['reason'] === 'solved'); } }
+	return true;
+}
+
+// The action of decision 4 in force that asks this client for a type already ('' = none): its device, its address, or its browser there.
+function gp_ap_next_covers(array $active, $dev, $ip, $ua, $asn, $cc) {
+	foreach ($active as $key => $a) {
+		if ((int)$a['d'] !== 4) { continue; }
+		if (is_array($a['g'] ?? null)) { if ($a['g']['ua'] === (string)$ua && ($a['g']['by'] === 'cc' ? $a['g']['cc'] === (string)$cc : (int)$a['g']['asn'] === (int)$asn)) { return $key; } }
+		elseif ($a['who'] === (string)$dev || $a['who'] === (string)$ip) { return $key; }
+	}
+	return '';
+}
+
+// Everything the four decisions would do for the requests of [$from, $to): array('do' => items, 'left' => what was left alone and why).
+// $live: judged now, so an address that has already stopped is not acted on. An item: key, d (1 | 2 | 3 | 4), kind (stubborn | group | reader |
+// dropper), act (deny | captcha | rule), of decision 4 also ctype and celse (the type, and what takes its place) and okind (the override), who (address or device), g (a group), asn, cc, n (requests or visits), why (numbers for the
 // sentence), devs (a dropper's cookies).
 function gp_ap_decide($db, array $cx, array $groups, $from, $to, $live = true) {
 	$out = array('do' => array(), 'left' => array());
 	$leave = function ($who, $why, $kind) use (&$out) { if (count($out['left']) < 100) { $out['left'][] = array('who' => $who, 'why' => $why, 'kind' => $kind); } };
+	$next = array();
+	if ($cx['types_on'] && $cx['people']['limit'] > 0) { $next = gp_ap_decide_next($db, $cx, $groups, $from, $to, $leave); }
 	gp_ap_decide_groups($db, $cx, $groups, $to, $out, $leave);
 	gp_ap_decide_stubborn($db, $cx, $from, $to, $live, $out, $leave);
 	if ($cx['people']['limit'] > 0) { gp_ap_decide_readers($db, $cx, $from, $to, $live, $out, $leave); }
+	$out['do'] = array_merge($out['do'], $next);
 	return $out;
+}
+
+// Decision 4. Returns its items, and puts what it handled into $cx['next'] (keys of clients): the other decisions leave those alone.
+function gp_ap_decide_next($db, array &$cx, array $groups, $from, $to, callable $leave) {
+	$do = array();
+	$queue = gp_ct_carried($db, $cx['people'], $cx['set'], $groups, $cx['rules'], $to, $from);
+	while (($it = array_shift($queue)) !== null) {
+		$key = $it['key']; $grp = $it['kind'] === 'group';
+		$who = $grp ? $it['g'] : $it['who'];
+		$members = (array)($it['members'] ?? array());
+		if ($grp) {
+			// Who else has this browser there: a customer, or many who read like people. Then each of the devices is asked alone.
+			$cc = $it['g']['by'] === 'cc'; $wide = false;
+			foreach ($cx['marks'] as $m) {
+				if ($m['who'] !== 'browser' || $m['ua'] !== $it['g']['ua'] || $m['ts'] >= $to) { continue; }
+				$at = gp_ap_where($db, (string)$m['ip']);
+				if ($cc ? $at[1] === $it['g']['cc'] : $at[0] === (int)$it['g']['asn']) { $wide = 'paid'; break; }
+			}
+			// A group whose devices do not each read too much: only when the group reads more different pages than other visitors do in as many
+			// page views (the scraper rule). Together many people read a lot as well.
+			if ($wide === false && $it['sign'] !== 'walk') {
+				$n = $it['sign'] !== 'alone' ? 0 : (int)$db->val("SELECT COUNT(DISTINCT dev) FROM requests WHERE ua_id = (SELECT ua_id FROM ua WHERE ua = ?) AND asn = ? AND id >= ? AND id < ? AND tok = 'v' AND dev IS NOT NULL",
+					array($it['g']['ua'], (int)$it['g']['asn'], gp_ap_id($to - GP_CT_DAYS * 86400), gp_ap_id($to)));
+				if ($n === 0 || $it['why']['devs'] < GP_AP_NEXT_SHARE * $n) { $wide = 'spread'; }
+			}
+			if ($wide === false && $members && $it['second'] > 0 && $to - $it['second'] < GP_AP_REST) { $wide = 'second'; }
+			if ($wide !== false) {
+				if ($members) { $queue = array_merge($members, $queue); } else { $leave($who, $wide, 'group'); }
+				continue;
+			}
+		}
+		$cx['next'][$key] = true;
+		foreach ($members as $m) { $cx['next'][$m['key']] = true; }
+		$a = $cx['active'][$key] ?? null;
+		if ($a !== null && ((int)$a['d'] === 4 || $a['act'] === 'deny')) { continue; }
+		$ua = $grp ? $it['g']['ua'] : (isset($it['ua_id']) ? (string)$db->val('SELECT ua FROM ua WHERE ua_id = ?', array((int)$it['ua_id'])) : '');
+		if (gp_ap_next_covers($cx['active'], $it['who'], $it['ip'] ?? '', $ua, $it['asn'], $it['cc']) !== '') { continue; }
+		$type = gp_ct_next($it['types']);
+		$why = '';
+		if (gp_ap_barred($cx, $key, $cx['now'])) { $why = 'undone'; }
+		if ($why === '' && !$grp) {
+			// The address it was seen on: a payment from there with that browser (a reader), or any payment of the last week (an address).
+			foreach ($cx['marks'] as $m) {
+				if ($m['who'] === 'browser' && $m['ts'] < $to && ($it['kind'] === 'reader' ? $m['ip'] === $it['ip'] && $m['ua'] === $ua : $m['ip'] === $it['who'] && $m['ts'] >= $to - 7 * 86400)) { $why = 'paid'; break; }
+			}
+		}
+		if ($why === '' && $type === '') { $why = 'notype'; }
+		if ($why === '' && $it['second'] > 0 && $to - $it['second'] < GP_AP_REST) { $why = 'second'; }
+		if ($why === '') { foreach ($cx['ended'] as $e) { if ($e['key'] === $key && (int)$e['d'] === 4 && $e['end'] === 'solved' && $cx['now'] - (int)$e['ended'] < GP_AP_REST) { $why = 'second'; break; } } }
+		if ($why === '' && $it['asked'] !== '' && !in_array($it['asked'], $it['types'], true)) { $why = 'asked'; }
+		if ($why === '' && $grp && gp_ct_rule_priority_safe(array_filter($cx['rules'], function ($r) use ($a) { return $a === null || $r['id'] !== ($a['rule'] ?? ''); }), $it['g'], $cx['now']) === 0) { $why = 'shadowed'; }
+		if ($why !== '') { $leave($who, $why, $it['kind']); continue; }
+		$ext = gv_ct_is_ext($type); $else = $ext ? gp_ct_else($it['types']) : '';
+		$do[] = array('key' => $key, 'd' => 4, 'kind' => $it['kind'], 'act' => $grp ? 'rule' : 'captcha', 'who' => $it['who'], 'g' => $it['g'], 'asn' => (int)$it['asn'], 'cc' => (string)$it['cc'], 'n' => (int)$it['n'],
+			'ctype' => $type, 'celse' => $else, 'why' => $it['why'] + array('top' => intdiv($it['why']['limit'], GP_AP_FAR_MORE), 'source' => $cx['people']['source'], 'solved' => $it['types']))
+			+ ($grp ? array() : array('okind' => 'captcha:' . $type . ($ext ? ':' . $else : ''))) + array_intersect_key($it, array('ip' => 1, 'ip_id' => 1, 'ua_id' => 1));
+	}
+	return $do;
 }
 
 // The owner's rules as they count here: one in monitor mode stops nobody, so it neither covers a group nor keeps the new rule behind it.
@@ -301,7 +389,7 @@ function gp_ap_decide_groups($db, array $cx, array $groups, $to, array &$out, ca
 		if (gp_group_rule_of($g, $rules, $cx['now']) !== null) { continue; }
 		$key = gp_ap_group_key($g);
 		$who = array('ua' => $g['ua'], 'by' => $g['by'] ?? 'net', 'asn' => (int)$g['asn'], 'cc' => (string)$g['cc'], 'nets' => (int)($g['nets'] ?? 0));
-		if (isset($cx['active'][$key])) { continue; }
+		if (isset($cx['active'][$key]) || isset($cx['next'][$key])) { continue; }
 		if (($cx['no_repeat'][$key] ?? 0) > $cx['now']) { $leave($who, 'undone', 'group'); continue; }
 		if (gp_ap_claims_crawler($g['ua'])) { $leave($who, 'crawler', 'group'); continue; }
 		// A confirmed customer of the last 30 days with this browser from there: a CAPTCHA would meet people like them.
@@ -330,7 +418,8 @@ function gp_ap_decide_stubborn($db, array $cx, $from, $to, $live, array &$out, c
 		if ((int)$r['ok'] > 0) { continue; }                   // somebody passes the check there: not this decision's case
 		$ip = (string)$db->val('SELECT ip FROM ips WHERE ip_id = ?', array($id));
 		$key = 'ip:' . $ip;
-		if ($ip === '' || isset($cx['active'][$key])) { continue; }
+		if ($ip === '' || isset($cx['active'][$key]) || isset($cx['next'][$key])) { continue; }
+		foreach ($cx['active'] as $x) { if ((int)$x['d'] === 4 && ($x['ip'] ?? '') === $ip) { continue 2; } }          // a device there does not pass the type it was given: no more than that
 		if (($cx['no_repeat'][$key] ?? 0) > $cx['now']) { $leave($ip, 'undone', 'stubborn'); continue; }
 		$why = gp_ap_ip_safe($ip) ?: gp_ap_owner_safe($ip);
 		if ($why === '') { $why = gp_ap_rows_safe($db, 'r.ip_id = ? AND r.id >= ? AND r.id < ?', array($id, $a, $b)); }
@@ -343,6 +432,8 @@ function gp_ap_decide_stubborn($db, array $cx, $from, $to, $live, array &$out, c
 		// A block cannot find out that it is wrong: a new visitor has no token, and a blocked one cannot get one. So it is only for a network known
 		// to be a data centre, where nobody has passed the check all week (a VPN, a company). Everybody else can solve a CAPTCHA.
 		$seen = !in_array($net, array('mobile', 'home'), true) && $db->one("SELECT 1 AS x FROM requests WHERE ip_id = ? AND id >= ? AND id < ? AND tok = 'v' LIMIT 1", array($id, gp_ap_id($to - 7 * 86400), $b)) !== null;
+		// Nor where a CAPTCHA was solved in the last 30 days: carrying on after that gets the next type, never a block (decision 4).
+		$seen = $seen || (gp_lx_has_cty($db) && $db->one("SELECT 1 AS x FROM requests WHERE ip_id = ? AND id >= ? AND id < ? AND cap = 'ok' LIMIT 1", array($id, gp_ap_id($to - GP_CT_KNOWN * 86400), $b)) !== null);
 		$out['do'][] = array('key' => $key, 'd' => 1, 'kind' => 'stubborn', 'act' => $net === 'datacentre' && !$seen ? 'deny' : 'captcha', 'who' => $ip, 'asn' => $asn,
 			'cc' => (string)($r['cc'] ?? '') ?: (string)gv_geo_country($ip, true), 'n' => (int)$r['n'], 'why' => array('checks' => (int)$c['chk'], 'uas' => (int)$r['uas'], 'net' => $seen ? 'seen' : $net));
 	}
@@ -369,11 +460,13 @@ function gp_ap_decide_readers($db, array $cx, $from, $to, $live, array &$out, ca
 		}
 		$readers[$dev] = true;
 		$key = 'dev:' . $dev;
-		if (isset($cx['active'][$key])) { continue; }
+		if (isset($cx['active'][$key]) || isset($cx['next'][$key])) { continue; }
 		if (isset($cx['set']['devs'][$dev])) { $leave($dev, 'paid', 'reader'); continue; }
 		if (($cx['no_repeat'][$key] ?? 0) > $cx['now']) { $leave($dev, 'undone', 'reader'); continue; }
 		$last = end($rows);
 		$ip = (string)$db->val('SELECT ip FROM ips WHERE ip_id = ?', array((int)$last['ip_id']));
+		// Decision 4 asks it for a type of its own now: a CAPTCHA of any type on top would take that one's place.
+		if (gp_ap_next_covers($cx['active'], $dev, $ip, (string)$db->val('SELECT ua FROM ua WHERE ua_id = ?', array((int)$last['ua_id'])), (int)$last['asn'], (string)($last['cc'] ?? '')) !== '') { continue; }
 		// Asked for one type of CAPTCHA by name (2026.12.39): what it solved before then says nothing about it.
 		$asked = gp_ct_asked($cx['rules'], $dev, $ip, function () use ($db, $last) { return $db->val('SELECT ua FROM ua WHERE ua_id = ?', array((int)$last['ua_id'])); }, (int)$last['asn'], (string)($last['cc'] ?? ''), $cx['now']);
 		if ($asked === '' && isset($cx['rested'][$key])) { continue; }                 // it solved it; what is left of it here is its old device id
@@ -411,7 +504,7 @@ function gp_ap_decide_readers($db, array $cx, $from, $to, $live, array &$out, ca
 		if ($n < GP_AP_DROP_NEW * $opened || $over > GP_AP_DROP_OVERLAP * count($span)) { continue; }
 		$ip = (string)$db->val('SELECT ip FROM ips WHERE ip_id = ?', array((int)$c['ip_id']));
 		$key = 'ip:' . $ip;
-		if (isset($cx['active'][$key])) { continue; }
+		if (isset($cx['active'][$key]) || isset($cx['next'][$key])) { continue; }
 		if ($live && intdiv((int)end($rows)['ts'], 1000) < $to - GP_AP_STUBBORN_QUIET) { continue; }
 		$asn = (int)$rows[0]['asn'] ?: (int)gv_geo_asn($ip, true);
 		$why = ($cx['no_repeat'][$key] ?? 0) > $cx['now'] ? 'undone' : (gp_ap_ip_safe($ip) ?: gp_ap_owner_safe($ip));
@@ -434,7 +527,7 @@ function gp_ap_override_put($act, $who, $ttl) {
 	$conn = gp_redis();
 	if (!$conn) { return 'redis'; }
 	$kv = gp_override_key($act, $who);
-	foreach (array('allow', 'deny', 'challenge') as $k) {
+	foreach (array('allow', 'deny', 'challenge') as $k) {                       // 'challenge' also holds the CAPTCHAs, of any type
 		$v = gv_r_get($conn, gp_override_key($k, $who)[0]);
 		if ($v === false) { return 'redis'; }
 		if ($v !== null) { return 'owner'; }
@@ -446,10 +539,10 @@ function gp_ap_override_put($act, $who, $ttl) {
 
 // Whether an override of Autopilot is still there as it was made: 'ours' | 'gone' | 'owner' (another kind, or a longer time than Autopilot gave) | 'redis'.
 function gp_ap_override_state(array $a, $now) {
-	$p = gp_override_peek($a['act'], $a['who']);
+	$p = gp_override_peek(gp_ap_kind($a), $a['who']);
 	if ($p === null || !gv_redis_alive(gp_redis())) { return 'redis'; }
 	if ($p[0] === '') { return 'gone'; }
-	return $p[0] === $a['act'] && $p[1] <= $a['until'] - $now + 300 ? 'ours' : 'owner';
+	return $p[0] === gp_ap_kind($a) && $p[1] <= $a['until'] - $now + 300 ? 'ours' : 'owner';
 }
 
 // The run id of the Redis server: a key that is gone from the same server was removed by somebody; from a restarted one it was lost.
@@ -463,8 +556,8 @@ function gp_ap_redis_run() {
 function gp_ap_rule_sig(array $r) { unset($r['priority'], $r['updated_at']); ksort($r); return md5((string)json_encode($r)); }
 function gp_ap_rule_find($id) { foreach (gp_rules_state()['rules'] as $r) { if ($r['id'] === $id) { return $r; } } return null; }
 
-// Make the rule of decision 2. Returns the stored rule or null.
-function gp_ap_rule_make(array $g, array $mix, $now) {
+// Make the rule of decision 2, or, with a type, the one of decision 4. Returns the stored rule or null.
+function gp_ap_rule_make(array $g, array $mix, $now, $type = '', $else = '') {
 	$st = gp_rules_state();
 	$cc = $g['by'] === 'cc';
 	$where = $cc ? (string)$g['cc'] : 'AS' . (int)$g['asn'];
@@ -473,12 +566,19 @@ function gp_ap_rule_make(array $g, array $mix, $now) {
 		'action' => 'captcha', 'priority' => 100, 'ua' => array('op' => 'include', 'type' => 'exact', 'values' => array((string)$g['ua'])), 'path' => null,
 		'country' => $cc ? array('op' => 'include', 'type' => 'code', 'values' => array((string)$g['cc'])) : null,
 		'asn' => $cc ? null : array('op' => 'include', 'type' => 'number', 'values' => array((string)(int)$g['asn'])), 'expires_at' => $now + GP_AP_RULE_TTL, 'pow_bits' => 0,
-		'note' => 'Made by Autopilot. It expires by itself. Edit it and it is yours: Autopilot leaves it alone from then on.', 'created_by' => 'autopilot', 'created_at' => $now, 'updated_at' => $now);
+		'note' => 'Made by Autopilot. It expires by itself. Edit it and it is yours: Autopilot leaves it alone from then on.', 'created_by' => 'autopilot', 'created_at' => $now, 'updated_at' => $now)
+		+ ($type !== '' ? array('captcha_type' => $type) : array()) + ($else !== '' ? array('captcha_else' => $else) : array());
 	$v = gv_rule_validate($rule, true);
 	if (!$v[0]) { return null; }
 	$rule = $v[1];
 	$checks = !empty(gp_cfg()['enforce']['challenge']);
-	$r = gp_rules_update(function ($rules) use (&$rule, $g, $mix, $checks, $now) {
+	$r = gp_rules_update(function ($rules) use (&$rule, $g, $mix, $checks, $now, $type) {
+		if ($type !== '') {
+			$rule['priority'] = gp_ct_rule_priority_safe($rules, $g, $now);
+			if ($rule['priority'] === 0) { return 'rule_not_found'; }                  // the owner's rules changed while it was counting
+			$rules[] = $rule;
+			return $rules;
+		}
 		$rule['priority'] = gp_case_rule_place($g + array('mix' => $mix), gp_ap_rules_acting($rules), $checks, $now)['priority'];
 		$rules[] = $rule;
 		return $rules;
@@ -511,25 +611,25 @@ function gp_ap_take_back(array $a, $actor, $ip, $now) {
 	$s = gp_ap_override_state($a, $now);
 	if ($s === 'redis') { return $now >= $a['until']; }                            // its key has expired by itself by then
 	if ($s !== 'ours') { return true; }
-	return gp_override_restore($a['who'], $a['act'], '', 0, $actor, $ip);
+	return gp_override_restore($a['who'], gp_ap_kind($a), '', 0, $actor, $ip);
 }
 
 // Do one item. Returns the action to remember, or a word saying why not ('owner', 'redis', 'failed').
 function gp_ap_do(array $it, $now, $run) {
 	$a = array('key' => $it['key'], 'd' => $it['d'], 'kind' => $it['kind'], 'act' => $it['act'], 'who' => $it['who'], 'g' => $it['g'] ?? null, 'asn' => $it['asn'], 'cc' => $it['cc'],
 		'made' => $now, 'until' => 0, 'why' => $it['why'], 'n' => $it['n'], 'run' => $run, 'hits' => 0, 'shown' => 0, 'solved' => 0, 'renewed' => 0, 'last' => $now);
-	foreach (array('ip', 'ip_id', 'ua_id', 'devs') as $k) { if (isset($it[$k])) { $a[$k] = $it[$k]; } }
+	foreach (array('ip', 'ip_id', 'ua_id', 'devs', 'ctype', 'celse', 'okind') as $k) { if (isset($it[$k])) { $a[$k] = $it[$k]; } }
 	if ($it['act'] === 'rule') {
-		$r = gp_ap_rule_make($it['g'], $it['mix'] ?? array(), $now);
+		$r = gp_ap_rule_make($it['g'], $it['mix'] ?? array(), $now, $it['ctype'] ?? '', $it['celse'] ?? '');
 		if ($r === null) { return 'failed'; }
 		$a['rule'] = $r['id']; $a['sig'] = gp_ap_rule_sig($r); $a['until'] = (int)$r['expires_at'];
 		return $a;
 	}
 	$ttl = $it['kind'] === 'reader' ? GP_AP_DEVICE_TTL : GP_AP_BLOCK_TTL;
-	$r = gp_ap_override_put($it['act'], $it['who'], $ttl);
+	$r = gp_ap_override_put(gp_ap_kind($it), $it['who'], $ttl);
 	if ($r !== 'ok') { return $r; }
 	$a['until'] = $now + $ttl;
-	gp_ap_audit('override_' . $it['act'], 'autopilot', '', $it['who'], null, array('ttl' => $ttl, 'why' => $it['kind']));
+	gp_ap_audit('override_' . $it['act'], 'autopilot', '', $it['who'], null, array('ttl' => $ttl, 'why' => $it['kind']) + (isset($it['ctype']) ? array('captcha' => $it['ctype']) : array()) + (($it['celse'] ?? '') !== '' ? array('captcha_else' => $it['celse']) : array()));
 	return $a;
 }
 
@@ -660,7 +760,7 @@ function gp_ap_check($db, array &$st, array $cx, array $effects, $now) {
 		};
 		// 1. A mistake, or an undo that Redis did not answer yet.
 		$why = (string)($a['undo'] ?? '');
-		if ($why === '') { $why = $e['paid'] ? 'paid' : (gp_ap_real_people($a, $e) ? 'solved' : ''); }
+		if ($why === '') { $why = $e['paid'] ? 'paid' : ((int)$a['d'] !== 4 && gp_ap_real_people($a, $e) ? 'solved' : ''); }
 		if ($why !== '') {
 			if (!gp_ap_take_back($a, 'autopilot', '', $now)) { $a['undo'] = $why; unset($a); continue; }
 			if ($why !== 'off') { $put(true); }
@@ -671,7 +771,8 @@ function gp_ap_check($db, array &$st, array $cx, array $effects, $now) {
 			continue;
 		}
 		// 2. A heavy reader that solved its CAPTCHA has a new token and is left alone (gp_ap_decide_readers).
-		if ($a['kind'] === 'reader' && $e['solved'] > 0) {
+		// The same for decision 4 when a real share of an address or a group solved its type: no mistake, but it is over for 7 days.
+		if (($a['kind'] === 'reader' && $e['solved'] > 0) || ((int)$a['d'] === 4 && gp_ap_real_people($a, $e))) {
 			if (gp_ap_take_back($a, 'autopilot', '', $now)) { unset($a); gp_ap_end($st, $key, 'solved', '', $now); }
 			unset($a);
 			continue;
@@ -692,7 +793,7 @@ function gp_ap_check($db, array &$st, array $cx, array $effects, $now) {
 			if ($s === 'redis') { unset($a); continue; }
 			$run = $run ?? gp_ap_redis_run();
 			if ($s === 'gone' && $run !== '' && $run !== $a['run']) {
-				$s = $a['until'] - $now < 60 ? 'gone' : gp_ap_override_put($a['act'], $a['who'], $a['until'] - $now);
+				$s = $a['until'] - $now < 60 ? 'gone' : gp_ap_override_put(gp_ap_kind($a), $a['who'], $a['until'] - $now);
 				if ($s === 'redis') { unset($a); continue; }
 				if ($s === 'ok') { $a['run'] = $run; $s = 'ours'; }
 			}
@@ -714,7 +815,7 @@ function gp_ap_check($db, array &$st, array $cx, array $effects, $now) {
 			if ($a['act'] === 'rule') {
 				$r = gp_ap_rule_change($a['rule'], $a['sig'], function ($x) use ($now) { $x['expires_at'] = $now + GP_AP_RULE_TTL; $x['updated_at'] = $now; return $x; });
 				if (is_array($r)) { $a['sig'] = gp_ap_rule_sig($r); $a['until'] = (int)$r['expires_at']; $a['renewed']++; }
-			} elseif (gp_override_retime($a['act'], $a['who'], GP_AP_BLOCK_TTL)) { $a['until'] = $now + GP_AP_BLOCK_TTL; $a['renewed']++; }
+			} elseif (gp_override_retime(gp_ap_kind($a), $a['who'], GP_AP_BLOCK_TTL)) { $a['until'] = $now + GP_AP_BLOCK_TTL; $a['renewed']++; }
 		}
 		unset($a);
 	}
@@ -787,7 +888,7 @@ function gp_ap_stats($db, array $it, array $cx, $from, $to) {
 function gp_ap_preview_step(array $lx, array $st, array $groups, $now) {
 	$db = $lx['db'];
 	$p = gp_ap_preview();
-	$key = '2|' . gp_groups_key($lx);
+	$key = '3|' . gp_groups_key($lx) . '|' . implode(',', array_keys(gp_ct_choices())) . '|' . implode(',', gp_ct_order());      // other types in use: look again
 	if (($p['key'] ?? '') !== $key) { $p = array('key' => $key, 'days' => array(), 'items' => array(), 'at' => 0); }
 	$today = date('Ymd', $now);
 	$want = array();
@@ -821,10 +922,10 @@ function gp_ap_preview_step(array $lx, array $st, array $groups, $now) {
 	$items = array();
 	foreach ($p['days'] as $d => $day) {
 		foreach ($day['items'] as $it) {
-			$k = $it['key'];
+			$k = $it['key'] . ($it['d'] === 4 ? ' 4' : '');                  // a CAPTCHA first, the next type later: two lines
 			if (!isset($items[$k])) { $items[$k] = $it + array('from' => $day['from'], 'to' => $day['to'], 'days' => 0); }
 			$items[$k]['from'] = min($items[$k]['from'], $day['from']); $items[$k]['to'] = max($items[$k]['to'], $day['to']); $items[$k]['days']++;
-			if ($d !== 'now' && $it['n'] > $items[$k]['n']) { foreach (array('why', 'n', 'act') as $f) { $items[$k][$f] = $it[$f]; } }
+			if ($d !== 'now' && $it['n'] > $items[$k]['n']) { foreach (array('why', 'n', 'act', 'ctype', 'celse', 'okind') as $f) { if (isset($it[$f])) { $items[$k][$f] = $it[$f]; } } }
 		}
 	}
 	foreach ($items as $k => $it) { unset($it['devs'], $it['mix']); $items[$k] = $it + array('stats' => gp_ap_stats($db, $it, $cx, $it['from'], $it['to'])); }
@@ -894,15 +995,28 @@ function gp_ap_apply(array &$s, array $r, array $cx, $groups_at, $now) {
 	$s['redis'] = $run !== '' || gp_redis_up();
 	$n = 0; $left = 0;
 	foreach ($r['do'] as $it) {
-		if (isset($s['active'][$it['key']]) || isset($s['no_repeat'][$it['key']])) { continue; }          // changed while it was counting
+		$old = $s['active'][$it['key']] ?? null;
+		if ($it['d'] === 4 ? ($old !== null && ((int)$old['d'] === 4 || $old['act'] === 'deny')) || gp_ap_barred($s, $it['key'], $now) : $old !== null || isset($s['no_repeat'][$it['key']])) { continue; }          // changed while it was counting
 		if ($s['day']['n'] >= GP_AP_DAILY) { $left++; continue; }
 		if ($it['act'] !== 'rule' && !$s['redis']) { continue; }                    // the next run tries again
+		if ($old !== null) {                                                        // its own CAPTCHA of any type is replaced by one of a named type
+			if (isset($old['undo']) || !gp_ap_take_back($old, 'autopilot', '', $now)) { continue; }
+			gp_ap_end($s, $it['key'], 'next', '', $now);
+		}
 		$a = gp_ap_do($it, $now, $run);
 		if (is_string($a)) { if ($a !== 'redis') { $s['left'][] = array('who' => $it['act'] === 'rule' ? $it['g'] : $it['who'], 'why' => $a, 'kind' => $it['kind']); } continue; }
 		$s['active'][$it['key']] = $a;
 		$s['day']['n']++; $n++;
 	}
 	$s['day']['left'] = $left;
+	// Who solved every type in use: since when, for the one alert about them.
+	foreach ($r['do'] as $it) { unset($s['notype'][$it['g'] ?? null ? $it['key'] : $it['who']]); }          // another type was put in use
+	foreach ($s['left'] as $l) {
+		if ($l['why'] !== 'notype') { continue; }
+		$k = is_array($l['who']) ? gp_ap_group_key($l['who']) : (string)$l['who'];
+		$s['notype'][$k] = array((int)($s['notype'][$k][0] ?? $now), $now);
+	}
+	$s['notype'] = array_slice(array_filter($s['notype'], function ($x) use ($now) { return $now - (int)$x[1] < GP_AP_REST; }), -200, null, true);
 	return $n;
 }
 
@@ -976,6 +1090,11 @@ function gp_ap_cases(array $s, $now) {
 			'text' => sprintf(gp_t(count($undone) === 1 ? 'ap_al_undone_one' : 'ap_al_undone_many'), gp_num(count($undone))) . ' ' . sprintf(gp_t($paid ? 'ap_al_undone_paid' : 'ap_al_undone_solved'), gp_num($paid)),
 			'when' => sprintf(gp_t('case_ago'), gp_age($undone[0]['ended'])), 'href' => 'index.php?r=autopilot#ap-ended', 'data' => $data);
 	}
+	if ($s['mode'] === 'on' && $s['notype'] && count(gp_ct_choices()) > 1) {
+		$out[] = array('id' => 'ap_notype_' . max(array_column($s['notype'], 0)), 'kind' => 'alert', 'icon' => 'puzzle', 'tone' => 'warn', 'title' => gp_t('ap_al_notype_t'),
+			'text' => sprintf(gp_t('ap_al_notype_x'), gp_plural(count($s['notype']), 'client')), 'when' => sprintf(gp_t('case_ago'), gp_age(max(array_column($s['notype'], 0)))), 'href' => 'index.php?r=autopilot#ap-notype',
+			'data' => array('crit' => false, 'buttons' => array(array('link', gp_t('ap_al_open'), 'index.php?r=autopilot#ap-notype'), array('link', gp_t('nav_captcha'), 'index.php?r=captcha'))));
+	}
 	return $out;
 }
 
@@ -1019,6 +1138,10 @@ function gp_ap_who(array $a) {
 // Why, in one sentence.
 function gp_ap_why(array $a) {
 	$w = $a['why'];
+	if ((int)$a['d'] === 4) {
+		$x = array(implode(', ', array_map('gp_ct_label', (array)$w['solved'])), gp_num($w['pages']), gp_t(empty($w['week']) ? 'ap_in_one_day' : 'ap_in_week'), gp_num($w['limit']), gp_num($w['devs']));
+		return vsprintf(gp_t('ap_why_next_' . $a['kind']), $x) . (($a['celse'] ?? '') !== '' ? ' ' . gp_ct_else_text($a['celse']) : '');
+	}
 	switch ($a['kind']) {
 		case 'stubborn': return sprintf(gp_t($w['uas'] === 1 ? 'ap_why_stubborn_1' : 'ap_why_stubborn'), gp_num($w['checks']), gp_num($w['uas']))
 			. ($a['act'] === 'captcha' ? ' ' . gp_t('ap_why_net_' . (array('mobile' => 'mobile', 'home' => 'home', '' => 'unknown')[$w['net']] ?? 'seen')) : '');
@@ -1030,7 +1153,7 @@ function gp_ap_why(array $a) {
 // What was done: array(word, badge class).
 function gp_ap_what(array $a) {
 	if ($a['act'] === 'deny') { return array(gp_t('ap_act_deny'), 'g-bad'); }
-	return array(gp_t($a['act'] === 'rule' ? 'ap_act_rule' : 'ap_act_captcha'), 'g-blu');
+	return array(gp_t($a['act'] === 'rule' ? 'ap_act_rule' : 'ap_act_captcha') . (isset($a['ctype']) ? ': ' . gp_ct_label($a['ctype']) : ''), 'g-blu');
 }
 // Its requests in Traffic, from the day it began.
 function gp_ap_url(array $a, $from) {
@@ -1050,7 +1173,7 @@ function gp_ap_csv_lists() { return array('preview', 'active', 'ended'); }
 function gp_ap_csv_rows($list, array $ap, array $pv) {
 	$t = function ($ts) { return (int)$ts > 0 ? date('Y-m-d H:i:s', (int)$ts) : ''; };
 	$base = array('decision', 'kind', 'action', 'who', 'user_agent', 'asn', 'network', 'networks', 'country', 'reason');
-	$say = array('checks', 'uas', 'net', 'ips', 'shop', 'pages', 'in', 'sign', 'passed', 'known', 'compared_views', 'compared_pages', 'others_pages', 'limit', 'top', 'source', 'week', 'cookies');
+	$say = array('checks', 'uas', 'net', 'ips', 'shop', 'pages', 'in', 'sign', 'passed', 'known', 'compared_views', 'compared_pages', 'others_pages', 'limit', 'top', 'source', 'week', 'cookies', 'devs', 'solved_types', 'next_type', 'instead');
 	$head = array('preview' => array('from', 'to', 'days', 'requests_when_decided', 'requests', 'visitors', 'passed_a_check', 'used_the_basket', 'paid'),
 		'active' => array('made', 'ends', 'renewed', 'softened', 'undo_waiting', 'requests_when_decided', 'requests_met', 'visitors_met', 'solved', 'rule', 'key'),
 		'ended' => array('made', 'planned_end', 'ended', 'how', 'why_ended', 'how_in_words', 'renewed', 'softened', 'requests_when_decided', 'requests_met', 'visitors_met', 'solved', 'rule', 'key'))[$list];
@@ -1060,6 +1183,7 @@ function gp_ap_csv_rows($list, array $ap, array $pv) {
 		$asn = (int)($g ? $g['asn'] : $a['asn']);
 		$w = (array)$a['why'];
 		if (is_array($w['like'] ?? null)) { $w['compared_views'] = $w['like']['m']; $w['compared_pages'] = $w['like']['different']; $w['others_pages'] = $w['like']['usual']; }
+		if ((int)$a['d'] === 4) { $w['solved_types'] = implode(' ', (array)$w['solved']); $w['next_type'] = $a['ctype']; $w['instead'] = $a['celse'] ?? ''; }
 		$row = array($a['d'], $a['kind'], gp_ap_what($a)[0], (string)$a['who'], (string)($g['ua'] ?? ''), $asn > 0 ? $asn : '', $asn > 0 ? gp_net_name($asn) : '', $g['nets'] ?? '', (string)$a['cc'], gp_ap_why($a));
 		if ($list === 'preview') {
 			$row = array_merge($row, array($t($a['from']), $t($a['to']), $a['days'], $a['n'], $a['stats']['n'], $a['stats']['visitors'], $a['stats']['passed'], $a['stats']['basket'], $a['stats']['paid']));

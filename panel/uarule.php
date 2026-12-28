@@ -119,7 +119,7 @@ function gp_ua_preview($token, $now = null, $budget_s = GP_UA_SCAN_SECONDS, $bud
 			if ($ts < $cut7) { continue; }
 			if ($oldest_in_day === 0.0 || $ts < $oldest_in_day) { $oldest_in_day = $ts; }
 			if ((string)($row['botv'] ?? '') === 'ok') { continue; }
-			if (!gv_rule_matches($rule, array('ua' => (string)($row['ua'] ?? ''), 'path' => (string)($row['p'] ?? '/')))) { continue; }
+			if (!gv_rule_matches($rule, array('ua' => (string)($row['ua'] ?? '')) + gp_rule_path_facts((string)($row['p'] ?? '/'), (string)($row['q'] ?? '')))) { continue; }
 			$out['requests7']++;
 			if ($ts >= $cut24) { $out['requests24']++; }
 			$ip = (string)($row['ip'] ?? ''); if ($ip !== '' && (isset($ips[$ip]) || count($ips) < 50000)) { $ips[$ip] = true; }

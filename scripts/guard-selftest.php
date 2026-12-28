@@ -2579,6 +2579,48 @@ t_ok('config.php: any other value is 64', !array_filter(array(47, 52, 63, 65, 0,
 t_ok('overlay: 48, 56 and 64 only', !array_filter(array(48, 56, 64), function ($b) { return gv_overlay_validate('limits.v6_mint_prefix', $b) !== array(true, $b); })
 	&& !array_filter(array(47, 52, 63, 65, '56x', '56', 56.0, true, null), function ($b) { return gv_overlay_validate('limits.v6_mint_prefix', $b)[0] !== false; }));
 
+// ---- path rules: other spellings of one page (2026.12.40). What Apache 2.4 + mod_php + OpenCart's rewrite + MariaDB open as /p was measured; the
+// list is in docs/06-KNOWN-LIMITS.md.
+$pr = function ($op, array $v, $more = array()) { return $more + array('id' => 'r-p', 'enabled' => true, 'mode' => 'enforce', 'action' => 'block', 'priority' => 1, 'skip_verified_bots' => true, 'ua' => null,
+	'path' => array('op' => $op, 'type' => 'prefix', 'values' => $v), 'country' => null, 'asn' => null, 'expires_at' => 0, 'pow_bits' => 0); };
+$pf = function ($uri) { parse_str((string)substr((string)strstr($uri, '?'), 1), $g);
+	return gv_facts(array('REQUEST_URI' => $uri, 'REMOTE_ADDR' => '203.0.113.9'), $g, array(), gv_cfg_defaults(array())); };
+$pm = function ($rule, $uri) use ($pf) { return gv_rules_match($pf($uri), array($rule), 1) !== null; };
+$miss = array_filter(array('/p', '/p/item', '//p', '///p//item', '/P', '/P/ITEM', '/%70', '/%50', '/./p', '/x/../p', '/%2e/p', '/x/%2e%2e/p', '/%E1%B9%95/item', '/x?_route_=p', '/index.php?_route_=P/item', 'http://shop.example/P', '/p:80', '/p?x=1', '/%2Fp', '/x/./../p'),
+	function ($u) use ($pm, $pr) { return !$pm($pr('include', array('/p')), $u); });
+t_ok('path rule on /p: every spelling the server or the shop opens as /p matches', !$miss, implode(' ', $miss));
+$twice = array('_route_' => 'p') ; $f2 = $pf('/%2570'); $f2['params'] = $twice;
+t_ok('... and one that is decoded twice (/%2570, the shop is given _route_=p)', gv_rules_match($f2, array($pr('include', array('/p'))), 1) !== null);
+$wrong = array_filter(array('/', '/x', '/x/p', '/;x/p', '/q', '/x?a=/p', '/x?_route_=q', '/%D9%BE', '/..p', '/.p', '/x/..p', '/index.php?route=p', '/x/p/../y', '/p/../x', '/%5Cp', '/x%2F..%2Fy'), function ($u) use ($pm, $pr) { return $pm($pr('include', array('/p')), $u); });
+t_ok('... other pages do not', !$wrong, implode(' ', $wrong));
+t_ok('every path but /pay: its spellings are left out, a way around it is not', !$pm($pr('exclude', array('/pay')), '/pay/1') && !$pm($pr('exclude', array('/pay')), '//Pay/1') && !$pm($pr('exclude', array('/pay')), '/pay/1?_route_=pay/1')
+	&& $pm($pr('exclude', array('/pay')), '/pay/../p') && $pm($pr('exclude', array('/pay')), '/pay?_route_=p') && $pm($pr('exclude', array('/pay')), '/p') && !$pm($pr('exclude', array('/a+b')), '/a+b?_route_=a%20b'));
+t_ok('a value about a spelling stays about it: /../ , /./ , // , %, /. (dot files)', gv_rule_path_compile(array('/../', '/x/./y', '/a//b', '/%', '/%D9%8', '/.', '/..')) === array(array('/../', true), array('/x/./y', true), array('/a//b', true), array('/%', true), array('/%D9%8', true), array('/.', true), array('/..', true))
+	&& !$pm($pr('include', array('/../')), '/p') && $pm($pr('include', array('/../')), '/../etc') && !$pm($pr('include', array('/.')), '/p') && $pm($pr('include', array('/.')), '/.env') && $pm($pr('include', array('/.git')), '//.GIT/config'));
+t_ok('a rule that only logs is not matched through _route_, so it cannot hide the rule after it', gv_rules_match($pf('/p?_route_=a'), array($pr('include', array('/a'), array('id' => 'r-l', 'action' => 'log')), $pr('include', array('/a'), array('id' => 'r-m', 'mode' => 'monitor')), $pr('include', array('/p'))), 1)['id'] === 'r-p');
+// The same decisions as before for the addresses a shop links to: the old comparison, on every pair.
+$old = function (array $cond, $path) { $hit = false; foreach ($cond['values'] as $v) { if (strncmp($path, $v, strlen($v)) === 0) { $hit = true; break; } } return $cond['op'] === 'include' ? $hit : !$hit; };
+$urls = array('/', '/index.php', '/index.php?route=product/product&product_id=5', '/p', '/p/', '/p/item-1', '/product', '/product/phone_2.html', '/products?page=2', '/checkout', '/checkout/success', '/pay/callback?x=1', '/%D9%85%D8%AD%D8%B5%D9%88%D9%84', '/%d9%85%d8%ad%d8%b5%d9%88%d9%84/1',
+	'/%D9%84%D9%BE%E2%80%8C%D8%AA%D8%A7%D9%BE/%D8%A7%DB%8C%D8%B3%D9%88%D8%B3', '/a-b/c_d~e', '/a%20b/c', '/a+b', '/a&b', '/caf%C3%A9', '/.well-known/x', '/admin/index.php', '/x.jpg', '/feed/rss', '/image/cache/a-300x300.webp', '/en-gb/p', '/p2', '/tag/%23sale', '/100%25', '/a,b;c=1', '/@user', '/p/item?_route_x=1');
+$vals = array('/', '/p', '/p/', '/product', '/prod', '/checkout', '/pay/', '/index.php', '/%D9%85', '/%D9%85%D8%AD%D8%B5%D9%88%D9%84', '/%D9%84%D9%BE%E2%80%8C', '/%D9%8', '/a', '/a%20b', '/a+b', '/a&', '/caf%C3%A9', '/.', '/.well-known', '/admin', '/x.j', '/image/', '/en-gb/', '/tag/%23', '/100%25', '/@', '/nothing');
+$diff = array(); $n = 0;
+foreach ($urls as $u) {
+	foreach (array(false, true) as $rewritten) {                                                                          // as the front controller sees it as well
+		$f = $pf($u); $oldpath = (string)parse_url($u, PHP_URL_PATH);
+		if ($rewritten && strpos($u, 'index.php') === false) { $f['params'] = array('_route_' => substr(str_replace('+', ' ', rawurldecode(strtok($u, '?'))), 1)) + $f['params']; }
+		foreach ($vals as $v) { foreach (array('include', 'exclude') as $op) { $r = $pr($op, array($v)); $n++; if ((gv_rules_match($f, array($r), 1) !== null) !== $old($r['path'], $oldpath)) { $diff[] = $op . ' ' . $v . ' on ' . $u; } } }
+	}
+}
+// The two differences: an escape in small letters is the same page as in capitals, and the shop is given /a+b as "a b" (both measured; missed before).
+$diff = array_values(array_unique(array_filter($diff, function ($d) { return strpos($d, '/%d9') === false && $d !== 'include /a%20b on /a+b'; })));
+t_ok('existing rules decide the same for normal addresses (' . $n . ' pairs of a rule and an address)', !$diff, implode(' | ', array_slice($diff, 0, 8)));
+$src = gv_rules_cache_source(array($pr('include', array('/P/x', '/../')))); $slim = eval(substr($src, strpos($src, 'return ')));
+t_ok('the rules cache carries the prefixes made ready; a cache from the previous version (without them) decides the same', $slim[0]['path']['pre'] === array(array('/p/x', false), array('/../', true)) && $slim[0]['path']['values'] === array('/P/x', '/../') && $pm($slim[0], '//p/X1') && $pm($pr('include', array('/P/x')), '//p/X1'));
+t_ok('gv_uri_path: the path the server opens, also after two slashes', array_map('gv_uri_path', array('//index.php/pay/callback?route=product/product', '//p', '///', '/a:80', '', '*', '/p#x', '/a%20b?c', 'http://h/x?y')) === array('/index.php/pay/callback', '/p', '/', '/a:80', '/', '*', '/p', '/a%20b', '/x'));
+$exc = array('/pay/'); $exp = array('route' => array('payment/')); $exf = array('/', '/index.php');
+t_ok('exempt paths: //index.php/pay/callback opens the shop and is not exempt any more; //index.php?route=payment/... (a gateway with one slash too many) still is',
+	!gv_is_exempt($pf('//index.php/pay/callback?route=product/product'), $exc, $exp, $exf) && gv_is_exempt($pf('//index.php?route=payment/mellat/callback'), $exc, $exp, $exf) && gv_is_exempt($pf('//pay/callback'), $exc, $exp, $exf) && gv_is_exempt($pf('/pay/callback'), $exc, $exp, $exf));
+
 // --------------------------------------------------------------------------
 echo "\n";
 echo "PASS " . $GV_PASS . "  FAIL " . $GV_FAIL . "  SKIP " . $GV_SKIP . "\n";

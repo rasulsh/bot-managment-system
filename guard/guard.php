@@ -1150,12 +1150,18 @@ function gv_header_count(array $server) {
 	return $n;
 }
 
+// The path of a request URI. parse_url() reads "//index.php/pay/callback" as the host "index.php" with the path "/pay/callback", and gives up on
+// "/a:80": the guard then judged another path than the server opened, up to an exempt one (until 2026.12.39). A web server opens "//x" as "/x". Pure.
+function gv_uri_path($uri) {
+	if (strncmp((string)$uri, '/', 1) !== 0) { $path = parse_url((string)$uri, PHP_URL_PATH); return is_string($path) && $path !== '' ? $path : '/'; }
+	return '/' . ltrim(preg_replace('/[\x00-\x1F\x7F]/', '_', substr($uri, 0, strcspn($uri, '?#'))), '/');
+}
+
 // Gather every fact the guard needs from the request. The only caller passes
 // the superglobals; every other function takes this array.
 function gv_facts(array $server, array $get, array $cookie, array $cfg) {
 	$uri  = isset($server['REQUEST_URI']) ? (string)$server['REQUEST_URI'] : '/';
-	$path = parse_url($uri, PHP_URL_PATH);
-	if (!is_string($path) || $path === '') { $path = '/'; }
+	$path = gv_uri_path($uri);
 	$https = false;
 	if (!empty($server['HTTPS']) && strtolower((string)$server['HTTPS']) !== 'off') { $https = true; }
 	// X-Forwarded-Proto is believed only from a proxy / CDN the operator listed (cdn_ranges): any client can send it, and a Secure cookie

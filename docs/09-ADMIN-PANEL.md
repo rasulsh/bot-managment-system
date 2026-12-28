@@ -224,11 +224,20 @@ who steals the session.
 - **Alert *CAPTCHA solved at scale*:** a browser on one network solved more than `captcha.group_solves` CAPTCHAs in an hour. It shows the numbers and
   suggests changing the rule to Block. It never blocks by itself.
 
+## Paths of a rule (2026.12.40)
+
+A path condition matches every spelling that the web server or the shop opens as the same page. A rule on `/p` also takes `//p`, `/P`, `/%70`, `/./p`, `/x/../p`, `/%2570` and, because OpenCart reads the page from it, `?_route_=p`. Write the path as you
+see it in the browser, in any letters. It stays a prefix: `/p` also takes `/product`.
+
+To write a rule about a spelling itself, use the spelling as the value: one with `//`, `/./` or `/../` is compared with the address as it was sent. A rule that only logs, or is in test mode, does not look at `_route_`: a client chooses that parameter and could
+otherwise hide the rule after it. What is not covered: [known limits](06-KNOWN-LIMITS.md#paths-of-a-rule-20261240).
+
 ## CAPTCHA types (2026.12.39)
 
 Settings -> **CAPTCHA types** (`?r=captcha`; operators read it, administrators change it):
 
 - **Types in use:** on or off, the default, and *Try it* for each. An outside service can be ticked only after its keys passed a real test.
+- **Order** (2026.12.40): which type a client that solved one and carried on gets next, from the button below and from [Autopilot](17-AUTOPILOT.md): the first one in this order that is in use and that it has not solved in the last 30 days.
 - **Keys of the outside services:** the secret key is write-only. *Test the keys* shows the service as a visitor sees it; solving it once is the test (success, host name, binding). New keys have to pass again.
 - **Solved it and carried on like a bot:** counted by the index job every half hour over 7 days, with Autopilot's limits. Confirmed customers, verified bots, staff and allowed clients are never in it. *Give it another
   CAPTCHA* opens the rule editor (a group) or the override form (a device or an address), filled in with a type the client has not solved. For an outside service it also says what happens when that does not load: a strong puzzle the client has not solved, or *try again later* when it

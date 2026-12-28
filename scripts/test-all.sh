@@ -538,6 +538,12 @@ for i in "${!PHP_VERS[@]}"; do
 	else
 		required_missing "autopilot self-test (PHP $v)" yes "redis-server not installed"
 	fi
+	# 2026.12.40: the next CAPTCHA type for who solved one and carried on, on 25 days of a shop: how many people see a second one.
+	if have redis-server; then
+		run_suite -w 90 "autopilot next CAPTCHA self-test (PHP $v)" yes php_selftest "$b" scripts/autopilot-next-selftest.php
+	else
+		required_missing "autopilot next CAPTCHA self-test (PHP $v)" yes "redis-server not installed"
+	fi
 	# 2026.12.39: the CAPTCHA types in the panel: keys, numbers, who solved one and carried on, and what an old solve still says.
 	if have redis-server; then
 		run_suite -w 8 "CAPTCHA types panel self-test (PHP $v)" yes php_selftest "$b" scripts/captypes-panel-selftest.php

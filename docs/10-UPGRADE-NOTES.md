@@ -2,6 +2,18 @@
 
 What changed in each release and what to do about it. Newest first.
 
+## Autopilot gives the next CAPTCHA type (2026.12.40)
+
+* **Autopilot keeps the mode it has. If it is On and two or more CAPTCHA types are in use, it starts with the new decision at once.** To see first what it would do, choose *Preview* before the update and look at the line *Solved a CAPTCHA and carried
+  on*. With one type in use this decision does nothing, and the page says so.
+* **An outside service that is in use can now be given by Autopilot too.** To keep it out, put it last in the order on the CAPTCHA types page, or switch it off there. No service is switched on by the update.
+* **Rules on a path match more spellings.** Look once at rules whose path has capital letters or non-English letters that are not percent-encoded: until now they matched nothing, now they do. Regular expressions and User-Agent conditions are unchanged, and so are the
+  bypass paths.
+* **Known bots:** open Settings -> *Bots and verification*. A warning there names every bot that anybody can pretend to be. For `applebot` add the line `applebot: .applebot.apple.com` to *Reverse-DNS suffixes per bot*.
+* **Upgrade:** Update page, upload the ZIP, *Upload and check*, *Apply update*. No shell step, no new cron job.
+* **Rollback to 2026.12.39:** press *Turn off and remove everything* on the Autopilot page first when it is On. Otherwise what the new decision made stays in force there until it ends or you press *Undo*. A saved order
+  of the types is ignored there, and goes with the next save.
+
 ## Several CAPTCHA types (2026.12.39)
 
 * **Nothing changes by itself.** One type stays in use, the one you have. No outside service is switched on, and no request goes to one.

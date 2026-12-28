@@ -16,8 +16,10 @@ define('GP_CT_CARRIED_MAX', 100);
 define('GP_CT_SAME', 3);                 // this many listed devices with one browser on one network are one group
 define('GP_CT_REACH_KEEP', 60);
 
+define('GP_CT_KNOWN', 30);                // a type solved in this many days is not given to that client again (2026.12.40)
+
 // The settings this page owns: the Settings page has no field for them.
-function gp_ct_page_keys() { return array_merge(array('captcha.default'), array_map(function ($t) { return 'captcha.on_' . $t; }, array_keys(gv_ct_codes()))); }
+function gp_ct_page_keys() { return array_merge(array('captcha.default', 'panel.captcha_order'), array_map(function ($t) { return 'captcha.on_' . $t; }, array_keys(gv_ct_codes()))); }
 
 function gp_ct_ext() { return array('arcaptcha', 'turnstile', 'recaptcha'); }
 function gp_ct_label($type) { return gp_t('ct_t_' . $type); }
@@ -34,10 +36,29 @@ function gp_ct_choices($st = null) {
 // Whether something names a type that cannot be used now: visitors then get the default.
 function gp_ct_off($type) { return $type !== '' && !isset(gp_ct_choices()[$type]); }
 
+// The order in which the next type is given, by the button and by Autopilot (2026.12.40, a setting): every type once.
+function gp_ct_order($cfg = null) {
+	$cfg = $cfg === null ? gp_cfg() : $cfg;
+	$v = gp_overlay_validate('panel.captcha_order', $cfg['panel']['captcha_order'] ?? '');
+	return array_values(array_unique(array_merge($v[0] && $v[1] !== '' ? explode(',', $v[1]) : array(), gp_ct_order_builtin())));
+}
+// The order posted with the types table (ord[type] = a place); a place given twice keeps the present order of the two.
+function gp_ct_order_post($ord) {
+	$now = array_flip(gp_ct_order());
+	$l = array_keys($now);
+	if (is_array($ord)) {
+		usort($l, function ($a, $b) use ($ord, $now) {
+			$p = function ($t) use ($ord, $now) { return is_string($ord[$t] ?? null) && ctype_digit($ord[$t]) ? (int)$ord[$t] : $now[$t] + 1; };
+			return array($p($a), $now[$a]) <=> array($p($b), $now[$b]);
+		});
+	}
+	return $l === gp_ct_order_builtin() ? '' : implode(',', $l);
+}
+
 // The type to give a client that solved these ones: the first usable one it has not solved ('' = there is none).
 function gp_ct_next(array $solved, $st = null) {
 	$c = gp_ct_choices($st);
-	foreach (array('shapes', 'text', 'turnstile', 'arcaptcha', 'recaptcha', 'classic') as $t) { if (isset($c[$t]) && !in_array($t, $solved, true)) { return $t; } }
+	foreach (gp_ct_order() as $t) { if (isset($c[$t]) && !in_array($t, $solved, true)) { return $t; } }
 	return '';
 }
 
@@ -69,7 +90,7 @@ function gp_ct_solved_types($identity, $now = null) {
 			$ip = filter_var($identity, FILTER_VALIDATE_IP) !== false;
 			$id = $ip ? $lx['db']->val('SELECT ip_id FROM ips WHERE ip = ?', array($identity)) : $identity;
 			if ($id !== null && $id !== false && gp_lx_has_cty($lx['db'])) {
-				$from = (($now === null ? time() : (int)$now) - GP_CT_DAYS * 86400) * 1000;
+				$from = (($now === null ? time() : (int)$now) - GP_CT_KNOWN * 86400) * 1000;
 				foreach ($lx['db']->all('SELECT DISTINCT cty, cfb FROM requests WHERE ' . ($ip ? 'ip_id' : 'dev') . " = ? AND ts >= ? AND cap = 'ok' AND cty IS NOT NULL", array($ip ? (int)$id : $id, $from)) as $r) { $out[gp_ct_solved_kind($r['cty'], $r['cfb'])] = true; }
 			}
 		} catch (\Throwable $e) { gv_errlog('captcha_solved', $e->getMessage()); }
@@ -92,6 +113,7 @@ function gp_ct_save(array $post, $actor, $ip) {
 	if (gv_ct_is_ext($def)) { $new = array('captcha.default' => $def); }
 	else { $new = array('captcha.default' => '', 'captcha.mode' => $def === 'classic' ? 'classic' : 'strong') + ($def === 'classic' ? array() : array('captcha.type' => $def)); }
 	foreach ($codes as $t => $_) { $new['captcha.on_' . $t] = isset($on[$t]); }
+	if (isset($post['ord'])) { $new['panel.captcha_order'] = gp_ct_order_post($post['ord']); }
 	$r = gp_config_save($new, $actor, $ip);
 	if (!$r['ok']) { return array(false, gp_t('err_generic') . ' ' . implode(', ', array_map(function ($k, $c) { return $k . ' (' . $c . ')'; }, array_keys($r['errors']), $r['errors']))); }
 	return array(true, gp_t($r['applied'] ? 'ct_saved' : 'ct_same'));
@@ -342,22 +364,53 @@ function gp_ct_solved_tt($asked, $tt) { $c = gv_ct_codes()[$asked]; return (bool
 
 // Clients and groups that solved a type in the last days and then opened far more different product pages than people do (Autopilot's own
 // limits, gp_ap_people). $people: that limit; $set: confirmed customers (gp_marks_set). Items have the shape of Autopilot's.
-function gp_ct_carried($db, array $people, array $set, array $groups, array $rules, $now) {
+// 2026.12.40: what counts is what they read after they first solved the newest of the types they solved, on one day or in the week;
+// 'types' covers GP_CT_KNOWN days, and 'second' is the time that newest type was first solved when there are two or more (0 = one type), by
+// any device it is about. $since: only who was over the limit since then (Autopilot); 'members' are then the devices of a group, one item each.
+function gp_ct_carried($db, array $people, array $set, array $groups, array $rules, $now, $since = 0) {
 	$out = array();
 	$limit = (int)$people['limit']; $week = (int)$people['week_limit'];
 	if ($limit <= 0 || !gp_lx_has_cty($db)) { return $out; }
 	$st = gp_ct_state();
 	$sec = array(gp_product_section(), gp_category_section());
 	$from = ($now - GP_CT_DAYS * 86400) * 1000;
-	$solvers = array();
-	foreach ($db->each("SELECT dev, ip_id, ua_id, asn, cc, cty, cfb, id FROM requests WHERE cty IS NOT NULL AND ts >= ? AND cap = 'ok' AND dev IS NOT NULL ORDER BY ts LIMIT 100000", array($from)) as $r) {
-		$d = (string)$r['dev'];
-		if (!isset($solvers[$d])) { $solvers[$d] = array('ip_id' => (int)$r['ip_id'], 'ua_id' => (int)$r['ua_id'], 'asn' => (int)$r['asn'], 'cc' => (string)$r['cc'], 'first' => (int)$r['id'], 'types' => array()); }
-		$solvers[$d]['types'][gp_ct_solved_kind($r['cty'], $r['cfb'])] = true;
+	$to = ($now + ($since ? 0 : 86400)) * 1000;
+	// When each device, address and browser on a network first solved each type, and with which request.
+	$hist = array('dev' => array(), 'ip' => array(), 'net' => array(), 'cc' => array());
+	foreach ($db->each("SELECT dev, ip_id, ua_id, asn, cc, cty, cfb, MIN(ts) AS t, MIN(id) AS i FROM requests WHERE cty IS NOT NULL AND ts >= ? AND ts < ? AND cap = 'ok' AND dev IS NOT NULL GROUP BY dev, ip_id, ua_id, asn, cc, cty, cfb",
+		array(($now - GP_CT_KNOWN * 86400) * 1000, $to)) as $r) {
+		$t = gp_ct_solved_kind($r['cty'], $r['cfb']);
+		if (!isset(gv_ct_codes()[$t])) { continue; }
+		$d = (string)$r['dev']; $x = array(intdiv((int)$r['t'], 1000), (int)$r['i']);
+		$hist['dev'][$d][$t] = min($hist['dev'][$d][$t] ?? $x, $x);
+		foreach (array('ip' => $r['ip_id'], 'net' => $r['ua_id'] . ':' . (int)$r['asn'], 'cc' => $r['ua_id'] . ':' . $r['cc']) as $k => $v) { $hist[$k][$v][$d] = true; }
 	}
+	$second = function (array $devs) use ($hist) {
+		$s = 0;
+		foreach ($devs as $d) { $h = $hist['dev'][(string)$d] ?? array(); if (count($h) > 1) { $s = max($s, max(array_column($h, 0))); } }
+		return $s;
+	};
+	$hold = function (array $types, array $devs) use ($hist, $second) {              // the same for several devices taken as one
+		$h = array();
+		foreach ($devs as $d) { foreach ($hist['dev'][(string)$d] ?? array() as $t => $x) { $h[$t] = min($h[$t] ?? $x[0], $x[0]); } }
+		return max($second($devs), count($types) > 1 && $h ? max($h) : 0);
+	};
+	// More than people read, on one day or in the week: array(pages, week (bool)) or null. $days: day => pages.
+	$much = function (array $days, $last) use ($limit, $week, $since) {
+		$top = 0; $all = array();
+		foreach ($days as $day => $p) { if ($day >= intdiv((int)$since, 86400)) { $top = max($top, count($p)); } $all += $p; }
+		if ($last < $since) { return null; }
+		return $top > $limit ? array($top, false) : (count($all) > $week ? array(count($all), true) : null);
+	};
+	$solvers = array();
+	foreach ($db->each("SELECT dev, ip_id, ua_id, asn, cc, cty, cfb, id FROM requests WHERE cty IS NOT NULL AND ts >= ? AND ts < ? AND cap = 'ok' AND dev IS NOT NULL ORDER BY ts LIMIT 100000", array($from, $to)) as $r) {
+		$d = (string)$r['dev'];
+		if (!isset($solvers[$d])) { $solvers[$d] = array('ip_id' => (int)$r['ip_id'], 'ua_id' => (int)$r['ua_id'], 'asn' => (int)$r['asn'], 'cc' => (string)$r['cc'], 'first' => (int)$r['id'], 'types' => array_fill_keys(array_keys($hist['dev'][$d] ?? array()), true)); }
+	}
+	foreach ($solvers as $d => $s) { $solvers[$d]['first'] = max(array_merge(array($s['first']), array_column($hist['dev'][$d] ?? array(), 1))); }
 	$ip_of = function ($id) use ($db) { return (string)$db->val('SELECT ip FROM ips WHERE ip_id = ?', array((int)$id)); };
 	$ua_of = function ($id) use ($db) { return (string)$db->val('SELECT ua FROM ua WHERE ua_id = ?', array((int)$id)); };
-	$sql = gp_ap_rows_sql($db) . " WHERE r.dev = ? AND r.id > ? AND r.tok = 'v' ORDER BY r.id LIMIT 100000";
+	$sql = gp_ap_rows_sql($db) . " WHERE r.dev = ? AND r.id > ? AND r.id < " . gp_ap_id(intdiv($to, 1000)) . " AND r.tok = 'v' ORDER BY r.id LIMIT 100000";
 	$read = array();                                          // device => array(product pages by day)
 	$get = function ($d) use (&$read, $solvers, $db, $sql, $sec) {
 		if (!isset($read[$d])) {
@@ -369,7 +422,7 @@ function gp_ct_carried($db, array $people, array $set, array $groups, array $rul
 	};
 	$busy = array();                                          // devices with enough requests to matter at all
 	foreach (array_chunk(array_map('strval', array_keys($solvers)), 400) as $chunk) {
-		foreach ($db->all('SELECT dev, COUNT(*) AS n, MAX(ts) AS last FROM requests WHERE dev IN (' . implode(',', array_fill(0, count($chunk), '?')) . ") AND ts >= ? AND tok = 'v' GROUP BY dev", array_merge($chunk, array($from))) as $r) {
+		foreach ($db->all('SELECT dev, COUNT(*) AS n, MAX(ts) AS last FROM requests WHERE dev IN (' . implode(',', array_fill(0, count($chunk), '?')) . ") AND ts >= ? AND ts < ? AND tok = 'v' GROUP BY dev", array_merge($chunk, array($from, $to))) as $r) {
 			$busy[(string)$r['dev']] = array((int)$r['n'], intdiv((int)$r['last'], 1000));
 		}
 	}
@@ -377,22 +430,21 @@ function gp_ct_carried($db, array $people, array $set, array $groups, array $rul
 		foreach ($who as $w) { if (gp_ap_owner_safe($w) !== '') { return true; } }
 		return gp_ap_rows_safe($db, $where, $args) !== '';
 	};
-	$put = function (array $it, array $types, $asked) use (&$out, $now) {
+	$item = function (array $it, array $types, $asked) use ($now) {
 		$types = array_values(array_filter(array_map('strval', array_keys($types)), function ($t) { return isset(gv_ct_codes()[$t]); }));
-		$out[$it['key']] = $it + array('types' => $types, 'asked' => $asked, 'at' => $now);
+		return $it + array('types' => $types, 'asked' => $asked, 'at' => $now);
 	};
+	$put = function (array $it, array $types, $asked) use (&$out, $item) { $out[$it['key']] = $item($it, $types, $asked); };
 	// 1. One device.
 	$alone = array();
 	foreach ($solvers as $d => $s) {
 		$d = (string)$d;
 		if (($busy[$d][0] ?? 0) <= min($limit, intdiv($week, 7)) || isset($set['devs'][$d])) { continue; }
-		$days = $get($d)[0];
-		$top = 0; $all = array();
-		foreach ($days as $p) { $top = max($top, count($p)); $all += $p; }
-		if ($top <= $limit && count($all) <= $week) { continue; }
+		$x = $much($get($d)[0], $busy[$d][1]);
+		if ($x === null) { continue; }
 		$ip = $ip_of($s['ip_id']);
 		if (gp_ap_ip_safe($ip) !== '' || $safe('r.dev = ? AND r.ts >= ?', array($d, $from), array($d, $ip))) { continue; }
-		$alone[$s['ua_id'] . ':' . $s['asn']][$d] = array('pages' => $top > $limit ? $top : count($all), 'week' => $top <= $limit, 'ip' => $ip);
+		$alone[$s['ua_id'] . ':' . $s['asn']][$d] = array('pages' => $x[0], 'week' => $x[1], 'ip' => $ip);
 	}
 	foreach ($alone as $k => $devs) {
 		list($ua_id, $asn) = array_map('intval', explode(':', $k));
@@ -400,37 +452,42 @@ function gp_ct_carried($db, array $people, array $set, array $groups, array $rul
 		$types = array(); $n = 0; $last = 0; $pages = 0;
 		foreach ($devs as $d => $x) { $types += $solvers[$d]['types']; $n += $busy[$d][0]; $last = max($last, $busy[$d][1]); $pages += $x['pages']; }
 		$cc = $solvers[array_key_first($devs)]['cc'];
+		$one = array();
+		foreach ($devs as $d => $x) {
+			$one[] = $item(array('key' => 'dev:' . $d, 'kind' => 'reader', 'who' => (string)$d, 'g' => null, 'ip' => $x['ip'], 'ip_id' => $solvers[$d]['ip_id'], 'ua_id' => $ua_id, 'asn' => $asn, 'cc' => $cc, 'n' => $busy[$d][0], 'last' => $busy[$d][1],
+				'second' => $second(array($d)), 'why' => array('pages' => $x['pages'], 'devs' => 1, 'limit' => $x['week'] ? $week : $limit, 'week' => $x['week'])), $solvers[$d]['types'], gp_ct_asked($rules, (string)$d, $x['ip'], $ua, $asn, $cc, $now, $st));
+		}
 		if (count($devs) >= GP_CT_SAME && $asn > 0 && $ua !== '') {
 			$g = array('ua' => $ua, 'by' => 'net', 'asn' => $asn, 'cc' => $cc, 'nets' => 1);
-			$put(array('key' => gp_ap_group_key($g), 'kind' => 'group', 'who' => '', 'g' => $g, 'asn' => $asn, 'cc' => $cc, 'n' => $n, 'last' => $last, 'why' => array('pages' => $pages, 'devs' => count($devs), 'limit' => $limit, 'week' => false)),
+			$put(array('key' => gp_ap_group_key($g), 'kind' => 'group', 'who' => '', 'g' => $g, 'asn' => $asn, 'cc' => $cc, 'n' => $n, 'last' => $last, 'second' => max($hold($types, array_keys($devs)), $second(array_keys($hist['net'][$k] ?? array()))),
+				'sign' => 'alone') + ($since ? array('members' => $one) : array()) + array('why' => array('pages' => $pages, 'devs' => count($devs), 'limit' => $limit, 'week' => false)),
 				$types, gp_ct_asked($rules, '', '', $ua, $asn, $cc, $now, $st));
 			continue;
 		}
-		foreach ($devs as $d => $x) {
-			$put(array('key' => 'dev:' . $d, 'kind' => 'reader', 'who' => (string)$d, 'g' => null, 'asn' => $asn, 'cc' => $cc, 'n' => $busy[$d][0], 'last' => $busy[$d][1],
-				'why' => array('pages' => $x['pages'], 'devs' => 1, 'limit' => $x['week'] ? $week : $limit, 'week' => $x['week'])), $solvers[$d]['types'], gp_ct_asked($rules, (string)$d, $x['ip'], $ua, $asn, $cc, $now, $st));
-		}
+		foreach ($one as $it) { $out[$it['key']] = $it; }
 	}
 	// 2. One address that solves again and again with new cookies: the cookies do not overlap and hardly any page comes twice.
 	$by = array();
 	foreach ($solvers as $d => $s) { if (!isset($out['dev:' . $d]) && !isset($set['devs'][(string)$d]) && isset($busy[(string)$d])) { $by[$s['ip_id'] . ':' . $s['ua_id']][] = (string)$d; } }
 	foreach ($by as $k => $devs) {
 		if (count($devs) < GP_AP_DROP_COOKIES || array_sum(array_map(function ($d) use ($busy) { return $busy[$d][0]; }, $devs)) <= $limit) { continue; }
-		$all = array(); $opened = 0; $spans = array(); $types = array(); $n = 0; $last = 0;
+		$all = array(); $opened = 0; $spans = array(); $types = array(); $n = 0; $last = 0; $by_day = array();
 		foreach (array_slice($devs, 0, 500) as $d) {
 			list($days, $span) = $get($d);
-			$p = array(); foreach ($days as $x) { $p += $x; }
+			$p = array(); foreach ($days as $day => $x) { $p += $x; $by_day[$day] = ($by_day[$day] ?? array()) + $x; }
 			if (!$p) { continue; }
 			$all += $p; $opened += count($p); $spans[] = $span; $types += $solvers[$d]['types']; $n += $busy[$d][0]; $last = max($last, $busy[$d][1]);
 		}
 		usort($spans, function ($a, $b) { return $a[0] <=> $b[0]; });
 		$until = 0; $over = 0;
 		foreach ($spans as $s) { if ($s[0] < $until) { $over++; } $until = max($until, $s[1]); }
-		if (count($spans) < GP_AP_DROP_COOKIES || count($all) <= $limit || count($all) < GP_AP_DROP_NEW * $opened || $over > GP_AP_DROP_OVERLAP * count($spans)) { continue; }
+		$x = $much($by_day, $last);
+		if (count($spans) < GP_AP_DROP_COOKIES || $x === null || count($all) < GP_AP_DROP_NEW * $opened || $over > GP_AP_DROP_OVERLAP * count($spans)) { continue; }
 		$s = $solvers[$devs[0]];
 		$ip = $ip_of($s['ip_id']);
 		if (gp_ap_ip_safe($ip) !== '' || gp_ap_net_kind($s['asn'], $ip) === 'mobile' || $safe('r.ip_id = ? AND r.ts >= ?', array($s['ip_id'], $from), array($ip))) { continue; }
-		$put(array('key' => 'ip:' . $ip, 'kind' => 'dropper', 'who' => $ip, 'g' => null, 'asn' => $s['asn'], 'cc' => $s['cc'], 'n' => $n, 'last' => $last, 'why' => array('pages' => count($all), 'devs' => count($spans), 'limit' => $limit, 'week' => false)),
+		$put(array('key' => 'ip:' . $ip, 'kind' => 'dropper', 'who' => $ip, 'g' => null, 'asn' => $s['asn'], 'cc' => $s['cc'], 'n' => $n, 'last' => $last, 'second' => $hold($types, array_keys($hist['ip'][$s['ip_id']] ?? array())),
+			'why' => array('pages' => $x[0], 'devs' => count($spans), 'limit' => $x[1] ? $week : $limit, 'week' => $x[1])),
 			$types, gp_ct_asked($rules, '', $ip, $ua_of($s['ua_id']), $s['asn'], $s['cc'], $now, $st));
 	}
 	// 3. A group the panel already calls suspicious, whose members solved it and together read that much.
@@ -440,17 +497,21 @@ function gp_ct_carried($db, array $people, array $set, array $groups, array $rul
 		$cc = ($g['by'] ?? 'net') === 'cc';
 		if (isset($out[$key]) || ($cc ? (string)$g['cc'] === '' : (int)$g['asn'] <= 0)) { continue; }
 		$ua_id = (int)$db->val('SELECT ua_id FROM ua WHERE ua = ?', array((string)$g['ua']));
-		$all = array(); $types = array(); $n = 0; $last = 0; $in = 0; $paid = false;
+		$by_day = array(); $types = array(); $n = 0; $last = 0; $in = 0; $paid = false; $devs = array();
 		foreach ($solvers as $d => $s) {
 			if ($s['ua_id'] !== $ua_id || ($cc ? $s['cc'] !== (string)$g['cc'] : $s['asn'] !== (int)$g['asn']) || !isset($busy[(string)$d])) { continue; }
 			$paid = $paid || isset($set['devs'][(string)$d]);
 			if (++$in > 2000) { break; }
-			foreach ($get((string)$d)[0] as $p) { $all += $p; }
+			$devs[] = (string)$d;
+			foreach ($get((string)$d)[0] as $day => $p) { $by_day[$day] = ($by_day[$day] ?? array()) + $p; }
 			$types += $s['types']; $n += $busy[(string)$d][0]; $last = max($last, $busy[(string)$d][1]);
 		}
-		if ($paid || count($all) <= $limit) { continue; }
+		$x = $paid ? null : $much($by_day, $last);
+		if ($x === null) { continue; }
 		$who = array('ua' => $g['ua'], 'by' => $g['by'] ?? 'net', 'asn' => (int)$g['asn'], 'cc' => (string)$g['cc'], 'nets' => (int)($g['nets'] ?? 0));
-		$put(array('key' => $key, 'kind' => 'group', 'who' => '', 'g' => $who, 'asn' => (int)$g['asn'], 'cc' => (string)$g['cc'], 'n' => $n, 'last' => $last, 'why' => array('pages' => count($all), 'devs' => $in, 'limit' => $limit, 'week' => false)),
+		$put(array('key' => $key, 'kind' => 'group', 'who' => '', 'g' => $who, 'asn' => (int)$g['asn'], 'cc' => (string)$g['cc'], 'n' => $n, 'last' => $last,
+			'second' => max($hold($types, $devs), $second(array_keys($hist[$cc ? 'cc' : 'net'][$ua_id . ':' . ($cc ? $g['cc'] : (int)$g['asn'])] ?? array()))), 'sign' => (string)($g['sign'] ?? ''),
+			'why' => array('pages' => $x[0], 'devs' => $in, 'limit' => $x[1] ? $week : $limit, 'week' => $x[1])),
 			$types, gp_ct_asked($rules, '', '', $g['ua'], (int)$g['asn'], (string)$g['cc'], $now, $st));
 	}
 	usort($out, function ($a, $b) { return array($a['asked'] !== '', $b['why']['pages']) <=> array($b['asked'] !== '', $a['why']['pages']); });
@@ -485,6 +546,25 @@ function gp_ct_give_url(array $it, $st = null) {
 	return 'index.php?' . http_build_query(array('r' => 'overrides', 'new' => $it['who'], 'ctype' => $next)) . '#override-add';
 }
 
+// Where a rule for a group goes that has to come before the CAPTCHA, browser-check and log rules which act on some of it now.
+function gp_ct_rule_priority(array $rules, array $g, $now) {
+	$p = 100;
+	foreach ($rules as $r) {
+		if (gv_rule_live($r, $now) && in_array($r['action'], array('captcha', 'challenge', 'log'), true) && gp_group_some_match($r, $g)) { $p = min($p, max(1, (int)$r['priority'] - 1)); }
+	}
+	return $p;
+}
+// The same for a rule nobody looks at before it is saved (Autopilot), 0 = not possible: a rule that already has priority 1 comes first, or
+// the new rule would come before a block rule and give a CAPTCHA to a client that is blocked now.
+function gp_ct_rule_priority_safe(array $rules, array $g, $now) {
+	$p = gp_ct_rule_priority($rules, $g, $now);
+	foreach ($rules as $r) {
+		if (!gv_rule_live($r, $now) || !gp_group_some_match($r, $g)) { continue; }
+		if ($r['action'] === 'block' && ($r['mode'] ?? '') === 'enforce' ? (int)$r['priority'] > $p : (int)$r['priority'] <= $p && $r['action'] !== 'block') { return 0; }
+	}
+	return $p;
+}
+
 // The rule prepared for a group of the list: this browser on this network (or in this country), a CAPTCHA of the given type, ahead of the
 // rules that act on it now. Nothing is saved before the owner presses Save.
 function gp_ct_rule_draft($key, $type, array $rules) {
@@ -493,10 +573,7 @@ function gp_ct_rule_draft($key, $type, array $rules) {
 	if ($it === null) { return null; }
 	$g = $it['g'];
 	$cc = $g['by'] === 'cc';
-	$p = 100;
-	foreach ($rules as $r) {
-		if (gv_rule_live($r, time()) && in_array($r['action'], array('captcha', 'challenge', 'log'), true) && gp_group_some_match($r, $g)) { $p = min($p, max(1, (int)$r['priority'] - 1)); }
-	}
+	$p = gp_ct_rule_priority($rules, $g, time());
 	return array('name' => gv_cut(sprintf(gp_t('ct_rule_name'), gp_ua_short($g['ua']), $cc ? $g['cc'] : 'AS' . $g['asn']), 80), 'mode' => 'enforce', 'action' => 'captcha', 'priority' => $p,
 		'ua' => array('op' => 'include', 'type' => 'exact', 'values' => array((string)$g['ua'])), 'country' => $cc ? array('op' => 'include', 'type' => 'code', 'values' => array((string)$g['cc'])) : null,
 		'asn' => $cc ? null : array('op' => 'include', 'type' => 'number', 'values' => array((string)(int)$g['asn'])), 'captcha_type' => isset(gp_ct_choices()[$type]) ? $type : '')

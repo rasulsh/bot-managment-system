@@ -420,6 +420,10 @@ const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } e
 				ship.length > 20 && /Settings saved/.test(kbMsg) && kbA.err === '' && JSON.stringify(kbA.box) === JSON.stringify(ship) && /at most 64/.test(kbMeta), JSON.stringify([kbA.box.length, kbA.err, kbMeta]));
 			await page.fill('#f-known_bots', fill(64).join('\n'));
 			await save(page);
+			// 2026.12.40: nothing verifies the made-up names, so the first Save asks and keeps the box; the second one saves.
+			const kbAsk = await kbState();
+			check(T('Settings: known_bots nothing verifies are named before they are saved, and the box keeps them (2026.12.40)'), /^Not saved yet: nothing would verify testcrawler00/.test(kbAsk.err) && kbAsk.box.length === 64 && !/Settings saved/.test(kbAsk.main), JSON.stringify([kbAsk.err, kbAsk.box.length]));
+			await save(page);
 			const kb64msg = await page.locator('main').innerText();
 			await page.goto(ROOT + '?r=settings&kb=2#set-bots');
 			const kb64 = await kbState();

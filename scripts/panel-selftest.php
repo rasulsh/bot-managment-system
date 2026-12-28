@@ -1289,6 +1289,14 @@ t_ok('Settings: a box with such a line is refused (not saved in part), the other
 t_ok('Settings: the message names the line', strpos(gp_settings_bad_lines_text($pp_r['bad_lines']['bot_suffixes']), ': bingbot .search.msn.com') !== false
 	&& strpos(gp_overlay_msg(array('bad_lines', 'line 2: x'), 'bot_suffixes'), 'line 2: x') !== false);
 
+// 2026.12.40: a known bot nothing can verify stays "unknown", and an unknown one gets the pass of a bot.
+$ub = array('known_bots' => array('googlebot', 'NewBot', 'metabot', 'rangebot', 'badsuffix', 'emptybot', 'sharedbot'), 'bot_suffixes' => array('googlebot' => array('.googlebot.com'), 'badsuffix' => array('nodot.example'), 'emptybot' => array()),
+	'bot_asns' => array('metabot' => array(32934), 'sharedbot' => array(13335)), 'bot_ranges' => array('rangebot' => 'https://example.org/r.json'));
+t_ok('Settings: the known bots that nothing can verify are named, those with a suffix, a network or a range list are not', gp_bots_unverified($ub) === array('newbot', 'badsuffix', 'emptybot', 'sharedbot'), json_encode(gp_bots_unverified($ub)));
+t_ok('...as shipped there is none', gp_bots_unverified(gv_cfg_defaults(array())) === array());
+t_ok('...before saving, only what the save would open is asked about', gp_bots_opened(array('known_bots' => array('googlebot', 'newbot', 'applebot2')) + $ub, $ub) === array('applebot2') && gp_bots_opened($ub, $ub) === array() && gp_bots_opened(array('bot_suffixes' => array()) + $ub, $ub) === array('googlebot'));
+t_ok('...both fields in one save open nothing', gp_bots_opened(array('known_bots' => array('googlebot', 'applebot'), 'bot_suffixes' => array('googlebot' => array('.googlebot.com'), 'applebot' => array('.applebot.apple.com'))), array('known_bots' => array('googlebot'), 'bot_suffixes' => array('googlebot' => array('.googlebot.com')))) === array());
+
 $sv = gp_config_save(array('token_ttl' => 7200, 'challenge.bind_ip' => true, 'analyzer.window_days' => 7), 'tester', '127.0.0.1');
 $sv_file = json_decode(file_get_contents(gv_overlay_path()), true);
 t_ok('a save writes only what differs from the value in force (bind_ip true and window_days 7 are defaults)',
@@ -1805,8 +1813,12 @@ t_ok('a path rule that overlaps an exempt path warns', in_array('exempt', array_
 $exact = array_merge(gp_rule_blank(), array('id' => 'r-x4', 'name' => 'x', 'ua' => array('op' => 'include', 'type' => 'exact', 'values' => array('weird-client/1'))));
 t_ok('a precise pattern warns about nothing', gp_rule_warnings($exact, $ar_cfg) === array());
 $fa_path = array_merge($pathrule, array('path' => array('op' => 'include', 'type' => 'prefix', 'values' => array('/محصول', '/%D9%85'))));
-t_ok('a path with letters a browser sends encoded warns, and names the encoded form',
-	in_array(array('path_encoded', '/%D9%85%D8%AD%D8%B5%D9%88%D9%84'), gp_rule_warnings($fa_path, $ar_cfg), true));
+t_ok('a path with letters a browser sends encoded matches them: nothing to warn about', !in_array('path_encoded', array_column(gp_rule_warnings($fa_path, $ar_cfg), 0), true)
+	&& gv_rule_matches($fa_path, array('path' => '/%D9%85%D8%AD%D8%B5%D9%88%D9%84/1')));
+$sp_rule = array_merge($pathrule, array('mode' => 'enforce', 'action' => 'block', 'path' => array('op' => 'include', 'type' => 'prefix', 'values' => array('/p/'))));
+$sp_test = function ($url) use ($sp_rule, $ar_cfg) { return count(gp_rules_test(array($sp_rule), 'x', $url, false, $ar_cfg, time())['matches']); };
+t_ok('the test box and the look at the log know the other spellings of a page, and _route_', $sp_test('//p/1') === 1 && $sp_test('/%50/1?a=b') === 1 && $sp_test('/x?_route_=p/1') === 1 && $sp_test('/x?a=/p/1') === 0
+	&& gp_rules_impact_fold($sp_rule, array(array('ua' => 'x', 'p' => '/x', 'q' => '_route_=p%2F1'), array('ua' => 'x', 'p' => '/./P/1'), array('ua' => 'x', 'p' => '/x', 'q' => 'b=1')))['requests'] === 2);
 t_ok('every browser sample is a Mozilla UA string', count(gp_rules_browser_samples()) >= 8);
 
 // Edit, toggle, duplicate, move, delete: each audited.

@@ -637,9 +637,12 @@ if ($PREV !== '' && is_file($PREV . '/guard/guard.php')) {
 	ok('a customer who solved two types here', $v === 'turnstile > page | shapes > page' && isset($c->jar['_gvp']), $v);
 	redis_cmd(array('SET', gv_key('chal:5.9.1.2'), 'c:u', 'EX', '600'));
 	$c->port = $PORT + 2;
+	// A release from 2026.12.39 on knows the types: it takes the pass with both as it is. One before that asks once with its own CAPTCHA.
+	$knows = is_file($PREV . '/guard/captypes.php');
 	$codes = array(); foreach (array('/page', '/ts', '/sh', '/any', '/chk') as $p) { $x = $c->get($p); $codes[$p] = $x['status'] . (strpos($x['head'], 'Set-Cookie: _gvp') !== false ? '!' : ''); }
 	ok('after the rollback the customer keeps the token: ordinary pages and a browser check rule open at once', $codes['/page'] === '200' && $codes['/chk'] === '200', json_encode($codes));
-	ok('...a CAPTCHA rule asks once, with the CAPTCHA that release has (classic mode), and then every one of them is open: no loop, nobody locked out', $codes['/ts'] === '503' && visit($c, '/ts') === 'classic > page' && $c->get('/sh')['status'] === 200 && $c->get('/any')['status'] === 200 && $c->get('/page')['status'] === 200, json_encode($codes));
+	if ($knows) { ok('...every CAPTCHA rule is open too, for the types solved here: nothing is asked again', $codes === array('/page' => '200', '/ts' => '200', '/sh' => '200', '/any' => '200', '/chk' => '200'), json_encode($codes)); }
+	else { ok('...a CAPTCHA rule asks once, with the CAPTCHA that release has (classic mode), and then every one of them is open: no loop, nobody locked out', $codes['/ts'] === '503' && visit($c, '/ts') === 'classic > page' && $c->get('/sh')['status'] === 200 && $c->get('/any')['status'] === 200 && $c->get('/page')['status'] === 200, json_encode($codes)); }
 	$d = new Client('5.9.1.3'); $d->port = $PORT + 2;
 	$r = $d->get('/ts');
 	ok('a rule with a type still works there, with the CAPTCHA that release has', shown($r)[0] === 'classic' && has_rs($r, 'RULE:r-ts'), why($r));
@@ -650,7 +653,7 @@ if ($PREV !== '' && is_file($PREV . '/guard/guard.php')) {
 	$d->port = null; $c->port = null;
 	ok('and forward again: the token of the older release opens what names no type, and a rule of one type asks for it', $d->get('/cl')['status'] !== 0 && visit($d, '/chk') === 'page' && visit($d, '/ts') === 'turnstile > page' && $d->get('/ts')['status'] === 200);
 	$v = visit($c, '/ts') . ' | ' . visit($c, '/ts');
-	ok('...the customer who solved one there (a new device token) solves the named type once more, and no loop', $v === 'turnstile > page | page', $v);
+	ok($knows ? '...the customer keeps both types all the way' : '...the customer who solved one there (a new device token) solves the named type once more, and no loop', $v === ($knows ? 'page | page' : 'turnstile > page | page'), $v);
 	write_config(array('mode' => 'strong'));
 	$g = new Client('5.9.1.4'); $v = visit($g, '/ts'); $g->port = $PORT + 2;
 	ok('with strong mode as the built-in setting the older release takes the pass as its own: nothing is asked again', $v === 'turnstile > page' && $g->get('/ts')['status'] === 200 && $g->get('/any')['status'] === 200, $v . ' ' . why($g->get('/ts')));

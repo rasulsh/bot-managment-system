@@ -189,6 +189,29 @@ check "delete removes the rule" "$(grep -q 'Smoke rule' <<<"$rp" && echo 0 || ec
 code="$(curl -sk -o /dev/null -w '%{http_code}' -c "$JAR" -b "$JAR" -d 'do=starter' "$URL?r=rules")"
 check "a POST without the CSRF token changes nothing (no 303 redirect)" "$([ "$code" != 303 ] && echo 1 || echo 0)"
 
+# 2026.12.40: a known bot that nothing verifies is said before it is saved, in Settings and in the config file editor.
+st="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=settings")"; tok="$(printf '%s' "$st" | csrf)"
+bots=$'googlebot\nsmokebot'
+resp="$(curl -sk -c "$JAR" -b "$JAR" --data-urlencode "csrf=$tok" -d 'action=save' --data-urlencode "f[known_bots]=$bots" "$URL?r=settings")"
+st="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=settings")"
+check "a known bot nothing verifies: not saved at once, named, and the typed value is kept" "$(grep -q 'Not saved yet: nothing would verify smokebot' <<<"$resp" && grep -q 'name="bots_sure" value="smokebot"' <<<"$resp" && grep -q '^smokebot' <<<"$resp" && ! grep -q 'smokebot' <<<"$st" && echo 1 || echo 0)"
+code="$(curl -sk -o /dev/null -w '%{http_code}' -c "$JAR" -b "$JAR" --data-urlencode "csrf=$tok" -d 'action=save' --data-urlencode "f[known_bots]=$bots" --data-urlencode $'f[bot_suffixes]=googlebot: .googlebot.com\nsmokebot: .smoke.example.com' "$URL?r=settings")"
+check "...with its suffix in the same save it is saved at once" "$([ "$code" = 303 ] && echo 1 || echo 0)"
+curl -sk -o /dev/null -c "$JAR" -b "$JAR" --data-urlencode "csrf=$tok" -d 'action=reset' -d 'key=bot_suffixes' "$URL?r=settings"
+st="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=settings")"
+check "...without it Settings warns next to Known bots and names it" "$(grep -q 'data-bots-open="smokebot"' <<<"$st" && grep -q 'Anybody can pass as these bots: smokebot' <<<"$st" && echo 1 || echo 0)"
+curl -sk -o /dev/null -c "$JAR" -b "$JAR" --data-urlencode "csrf=$tok" -d 'action=reset' -d 'key=known_bots' "$URL?r=settings"
+code="$(curl -sk -o /dev/null -w '%{http_code}' -c "$JAR" -b "$JAR" --data-urlencode "csrf=$tok" -d 'action=save' -d 'bots_sure=smokebot' --data-urlencode "f[known_bots]=$bots" "$URL?r=settings")"
+check "...Save again saves it" "$([ "$code" = 303 ] && echo 1 || echo 0)"
+curl -sk -o /dev/null -c "$JAR" -b "$JAR" --data-urlencode "csrf=$tok" -d 'action=reset' -d 'key=known_bots' "$URL?r=settings"
+cf="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=config_file")"
+hash="$(grep -o 'name="base_hash" value="[0-9a-f]*"' <<<"$cf" | sed 's/.*value="//; s/"$//')"
+body='{"known_bots": ["googlebot", "smokebot"]}'
+resp="$(curl -sk -c "$JAR" -b "$JAR" --data-urlencode "csrf=$tok" -d 'action=check_file' --data-urlencode "base_hash=$hash" --data-urlencode "content=$body" "$URL?r=config_file")"
+check "...the config file editor names it in its question" "$(grep -q '"bots":"smokebot"' <<<"$resp" && grep -q 'Anybody can pass' <<<"$resp" && echo 1 || echo 0)"
+resp="$(curl -sk -c "$JAR" -b "$JAR" --data-urlencode "csrf=$tok" -d 'action=save_file' --data-urlencode "base_hash=$hash" --data-urlencode "content=$body" "$URL?r=config_file")"
+check "...and does not save it without a yes" "$(grep -q 'nothing would verify smokebot' <<<"$resp" && grep -q 'name="bots_sure" value="smokebot"' <<<"$resp" && echo 1 || echo 0)"
+
 # CAPTCHA: the Settings tab (GD status, preview), a setting saved and reset, the preview route, the rule action.
 st="$(curl -sk -c "$JAR" -b "$JAR" "$URL?r=settings")"
 check "Settings has a CAPTCHA tab with the level, the weights and a GD status line" "$(grep -q 'data-panel="captcha"' <<<"$st" && grep -q 'name="f\[captcha.level\]"' <<<"$st" && grep -q 'name="f\[captcha.w_webdriver\]"' <<<"$st" && grep -q 'id="cap-gd"' <<<"$st" && echo 1 || echo 0)"

@@ -249,6 +249,20 @@ to get and worth little; it does not make bots impossible. A person or a paid so
   the classic page. No error page and no loop. The `captcha.mode` and other new keys stay in `guard/config.local.json`; 2026.12.28 ignores them and
   its dashboard says that part of the file is ignored until you remove them.
 
+## Paths of a rule (2026.12.40)
+
+- **Measured on Apache 2.4 with `mod_php`, OpenCart's rewrite rule and MariaDB 10.11.** The same page as `/p`, and matched: `//p`, `///p`, `/P`, `/%70`, `/%50`, `/./p`, `/x/../p`, `/%2e/p`, `/%2570`, accented Latin letters (`/%E1%B9%95`), `/x?_route_=p`. Not the same page there,
+  and still another path: `/p;x`, `/p.`, a space after it, Arabic ي for Persian ی. `/p%2Fitem` is matched as `/p/item`, although Apache answers it with 404. **OpenLiteSpeed and nginx were not measured.**
+- **A page has other addresses that are not a spelling of its path**: `index.php?route=product/product&product_id=1` opens the product of `/p/item`. A rule on a path does not take it.
+- **A rule cannot tell `/Files/a` from `/files/a`.** On a case-sensitive disk these are two files; the shop's own addresses are not case-sensitive.
+
+## Autopilot and the next CAPTCHA type (2026.12.40)
+
+- **A person who reads far more than your customers and never paid sees a second type, and after 7 days or more perhaps a third.** That is one more CAPTCHA a week at most, and it ends when the types are used up.
+- **A program that solves every type is not stopped by this.** Autopilot says so and leaves the decision to you.
+- **One that drops its cookies on a mobile address** is not touched as an address, like in the decision about heavy readers.
+- The preview looks at each past day alone: it cannot show the 7 quiet days that follow a solve of the type it would have given.
+
 ## Several CAPTCHA types and outside services (2026.12.39)
 
 - **ARCaptcha says neither on which site nor for which page an answer was solved.** A solving service can solve it on another page with your site key. Our own nonce, proof of work and single use still

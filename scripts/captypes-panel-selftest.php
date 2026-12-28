@@ -161,10 +161,12 @@ gp_derive($lx, $NOW + 1801); gp_ct_run($lx, $NOW + 1801); $c2 = gp_ct_counted();
 t_ok('the list shows what each is asked for now', $asked === array('turnstile', 'turnstile') && substr_count($page($c2), 'data-ct-given') === 2, json_encode($asked));
 // Autopilot, with the group's members one by one: heavy readers that hold a pass of the old type.
 $items = function () use ($lx, $NOW, $dir) { @unlink($dir . '/data/autopilot.json'); foreach ((array)glob($dir . '/data/*autopilot*') as $f) { @unlink($f); } for ($i = 0; $i < 9; $i++) { gp_ap_run($lx, $NOW + $i * 60); } return array_column(gp_ap_preview()['items'], 'who'); };
-$with = $items();
+$with = $items(); $wl = array_merge(...array_column(array_values(gp_ap_preview()['days']), 'left'));
 gp_rules_update(function ($r) { return array_values(array_filter($r, function ($x) { return $x['id'] !== 'r-draft'; })); }, 'rule_delete', 'owner', '');
-$without = $items();
-t_ok('Autopilot: a reader that solved the old type is judged again once a rule asks it for another one, and left alone without that rule', in_array($grp[0]['dev'], $with, true) && !in_array($grp[0]['dev'], $without, true), json_encode(array($with, $without)));
+$items(); $wi = gp_ap_preview()['items'];
+t_ok('Autopilot: a group that a rule of the owner already asks for another type is left to that rule, and gets no CAPTCHA of any type that would take its place', !array_filter($with), json_encode(array($with, $wl)));
+t_ok('...and the list says so', in_array('asked', array_column($wl, 'why'), true), json_encode($wl));
+t_ok('...without that rule Autopilot would give it the type the button gives, with what takes its place (2026.12.40)', count($wi) === 1 && $wi[0]['d'] === 4 && $wi[0]['g']['ua'] === $GRP && $wi[0]['ctype'] === 'turnstile' && $wi[0]['celse'] === 'text', json_encode($wi));
 gp_ap_set_mode('on', 'owner', ''); for ($i = 0; $i < 3; $i++) { gp_ap_run($lx, $NOW + 600 + 60 * $i); }
 t_ok('Autopilot on: the owner\'s own override of one type stays as it is, and the customer that solved once is never in its list', gv_r_get(gp_redis(), gv_key('chal:' . $bot['dev'])) === 'c:u' && !isset(gp_ap_state()['active']['dev:' . $bot['dev']]) && !in_array($once['dev'], $with, true), json_encode(gp_ap_state()['active']));
 gp_ap_set_mode('off', 'owner', '');
