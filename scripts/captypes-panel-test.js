@@ -75,7 +75,10 @@ const reached = async (page, ms) => page.click('#reach-again').then(() => page.w
 	check('the group: the rule editor opens with the CAPTCHA action and the next type, nothing saved yet', !!ed && ed.vis && ed.t === 'text' && ed.a === 'captcha' && rules().length === before, JSON.stringify(ed));
 	check('...and offers the types in use only', !!ed && ed.opts.join() === ',classic,shapes,text,turnstile', JSON.stringify(ed));
 	await shot(page, 'rule-editor', 1440);
-	await page.selectOption('[name=captcha_type]', 'turnstile'); await page.selectOption('[name=captcha_else]', 'later');
+	await page.goto(ROOT + '?r=rules&new=1&ctg=grp&ctype=turnstile#rule-editor');
+	check('...for an outside service it says what takes its place: a puzzle the group has not solved', await page.inputValue('[name=captcha_else]') === 'text' && await page.locator('[data-rules=capelse]').isVisible());
+	await shot(page, 'rule-editor-else', 1440);
+	await page.selectOption('[name=captcha_else]', 'later');
 	await page.locator('button[type=submit]:visible').filter({ hasText: /^Save/ }).first().click();
 	await page.waitForLoadState('networkidle'); await page.waitForTimeout(300);
 	let sv = rules().find((r) => r.captcha_type === 'turnstile');
@@ -89,6 +92,7 @@ const reached = async (page, ms) => page.click('#reach-again').then(() => page.w
 	await page.goto(ROOT + '?r=captcha'); await page.locator('[data-ct-item=reader] [data-ct-give]').click(); await page.waitForLoadState('networkidle');
 	const ov = await page.evaluate(() => { const s = document.querySelector('[data-ovr=ctype] select'); return s ? { t: s.value, id: s.closest('form').querySelector('[name=identity]').value } : null; });
 	check('the device: the override form opens with it and the next type', !!ov && ov.t === 'text' && ov.id === '0123456789abcdef', JSON.stringify(ov));
+	check('...and says what happens when an outside service does not load', /If it does not load, Strong text takes its place/.test(await page.locator('[data-ct-else]').first().innerText()));
 	await shot(page, 'override', 1440, false);
 	await page.locator('[data-ovr=ctype]').evaluate((e) => { e.closest('form').querySelector('button[value=captcha]').click(); }); await page.waitForLoadState('networkidle'); await page.waitForTimeout(300);
 	const mk = page.locator('dialog[open] button[type=submit]').first(); if (await mk.count()) { await mk.click(); await page.waitForLoadState('networkidle'); }
@@ -102,7 +106,13 @@ const reached = async (page, ms) => page.click('#reach-again').then(() => page.w
 	await page.locator('#g-qm [data-qm-step=captcha] > summary').click();
 	const qm = await page.evaluate(() => { const d = document.querySelector('#g-qm [data-qm-step=captcha]'); return { t: Array.from(d.querySelectorAll('[name=ctype] option, [name=ctype][type=radio]')).map((x) => x.value), dur: d.querySelectorAll('[name=ttl], [name=n], [name=unit]').length }; });
 	check('the menu: CAPTCHA with a choice of type and duration', qm.t.includes('turnstile') && qm.t.includes('text') && qm.dur > 0, JSON.stringify(qm));
+	check('...and what happens when a service does not load', await page.locator('#g-qm [data-ct-else]').isVisible());
 	await shot(page, 'menu', 1440, false);
+	await page.locator('#g-qm [data-qm-step=captcha] [name=ctype]').selectOption('turnstile'); await page.locator('#g-qm [data-qm-step=captcha] button[value=custom]').click();
+	await page.locator('#g-qm [data-qm-msg]').waitFor();
+	const said = await page.locator('#g-qm [data-qm-msg]').innerText();
+	check('...said again when it is set', /Cloudflare Turnstile/.test(said) && /If it does not load, Strong (text|shapes) takes its place/.test(said), said);
+	await shot(page, 'menu-set', 1440, false);
 	await page.keyboard.press('Escape');
 	// ---- reachability, one script not loading
 	mode('');

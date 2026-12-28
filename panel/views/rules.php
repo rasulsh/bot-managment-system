@@ -360,8 +360,8 @@ $does = array('block' => 'g-bad', 'challenge' => 'g-warn', 'captcha' => 'g-warn'
 		<div class="gp-grid-2" data-rules="captype"<?= $form['action'] === 'captcha' ? '' : ' hidden' ?>>
 			<?= gp_field($f1, gp_t('rules_f_captype'), '<select id="' . gp_e($f1) . '" class="gp-input g-inp" name="captcha_type">' . $o . '</select>',
 				array('tip' => 'rule_captype', 'tech' => 'captcha_type', 'help' => gp_t('rules_h_captype'), 'error' => $err_text('captcha_type'))) ?>
-			<div data-rules="capelse"<?= $ct_now !== '' ? '' : ' hidden' ?>><?= gp_field($f2, gp_t('rules_f_capelse'), '<select id="' . gp_e($f2) . '" class="gp-input g-inp" name="captcha_else"><option value="puzzle">' . gp_e(gp_t('rules_capelse_puzzle')) . '</option><option value="later"'
-				. (($form['captcha_else'] ?? '') === 'later' ? ' selected' : '') . '>' . gp_e(gp_t('rules_capelse_later')) . '</option></select>',
+			<div data-rules="capelse"<?= $ct_now !== '' ? '' : ' hidden' ?>><?= gp_field($f2, gp_t('rules_f_capelse'), '<select id="' . gp_e($f2) . '" class="gp-input g-inp" name="captcha_else">' . implode('', array_map(function ($e) use ($form) {
+				return '<option value="' . $e . '"' . (($form['captcha_else'] ?? 'puzzle') === $e ? ' selected' : '') . '>' . gp_e($e === 'shapes' || $e === 'text' ? gp_ct_label($e) : gp_t('rules_capelse_' . $e)) . '</option>'; }, array('puzzle', 'shapes', 'text', 'later'))) . '</select>',
 				array('tip' => 'rule_capelse', 'tech' => 'captcha_else', 'help' => gp_t('rules_h_capelse'), 'error' => $err_text('captcha_else'))) ?></div>
 		</div>
 		<script>

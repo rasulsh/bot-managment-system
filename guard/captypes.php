@@ -15,15 +15,19 @@ if (!defined('GV_BOOT')) { http_response_code(404); exit; }
 //   Outside     the answer is checked on this server: our signed nonce, its binding, the proof of work, ONE Redis round trip (single
 //   services    use of the nonce and of the answer, counters, limits), a free slot, and only then the call (3 s at most).
 //   Fallback    a service that does not work, or a browser that says it cannot load it, gets the strong built-in puzzle. That solve is
-//               stored as "fallback for <type>" and satisfies the rule that asked for the type, so nobody goes round in circles. A
-//               rule with captcha_else = later shows "try again later" instead and never accepts a fallback.
+//               stored as "fallback for <type>, by <puzzle>" and satisfies the rule that asked for the type, so nobody goes round in circles.
+//               A rule can name the puzzle (captcha_else = shapes | text: only that one counts) or say later ("try again later", no puzzle).
+//   Claims      what a browser can bring about alone ("it does not load") is worth ONE short pass: the claim gives this browser a signed
+//               ticket (<cookie_name>f), the puzzle is shown to its holder only, and a solve uses it up. The passes given that way are
+//               counted per address and per device; over captcha.fallback_max an hour the answer is "try again later".
 
 define('GV_CT_EXT_TIME', 600);                   // seconds a service page may stay open before its nonce is too old
 define('GV_CT_CALL_MS', 3000);                   // the longest a verification call may take
 define('GV_CT_ANSWER_MAX', 8192);                // bytes of a service's answer
 define('GV_CT_REPLY_MAX', 16384);                // bytes read of a service's reply
 define('GV_CT_ODD_NETS', 3);                      // networks with an unusable reply before the service counts as not working
-define('GV_CT_FLAG_TTL', 120);                   // seconds "this visitor gets the built-in puzzle" is remembered
+define('GV_CT_TICKET_TTL', 600);                  // seconds a "does not load" claim is good for one puzzle
+define('GV_CT_LATER_TTL', 300);                   // seconds a browser over the limit is asked to try again later (the page's Retry-After)
 
 // type => one-letter code (the pass, the overrides and the log use it).
 function gv_ct_codes() { return array('classic' => 'c', 'shapes' => 's', 'text' => 't', 'arcaptcha' => 'a', 'turnstile' => 'u', 'recaptcha' => 'g'); }
@@ -102,25 +106,41 @@ function gv_ct_state(array $cfg, $keys = null) {
 // The type a rule or an override asks for, '' = none in particular (also when the type it names cannot be used any more). Pure.
 function gv_ct_named(array $ct, $type) { return is_string($type) && $type !== '' && isset($ct['on'][$type]) ? $type : ''; }
 
-// The type named by a temporary override: the device's own value first, then the address's. $dev, $ip: the values of chal:<identity>. Pure.
-function gv_ct_override_type($dev, $ip) {
+// What a temporary override asks for: array(type, else). The device's own value first, then the address's. $dev, $ip: the values of
+// chal:<identity>, c:<code> or c:<code>:<s | t | l> (what to show when an outside service is not available: shapes, text or later). Pure.
+function gv_ct_override($dev, $ip) {
 	foreach (array($dev, $ip) as $v) {
-		if (is_string($v) && $v !== '' && $v[0] === 'c') { return preg_match('/^c:([a-z])$/', $v, $m) ? gv_ct_name($m[1]) : ''; }
+		if (!is_string($v) || $v === '' || $v[0] !== 'c') { continue; }
+		if (!preg_match('/^c:([a-z])(?::([stl]))?$/D', $v, $m)) { return array('', 'puzzle'); }
+		return array(gv_ct_name($m[1]), array('s' => 'shapes', 't' => 'text', 'l' => 'later')[$m[2] ?? ''] ?? 'puzzle');
 	}
+	return array('', 'puzzle');
+}
+function gv_ct_override_type($dev, $ip) { return gv_ct_override($dev, $ip)[0]; }
+
+// The built-in puzzle in place of a service, '' = none ("try again later"). $else: puzzle (the one of the settings), shapes, text or later.
+// Never one that this browser has solved for real in the time of its pass: with "puzzle" the other one takes its place. Pure.
+function gv_ct_instead(array $cfg, $else, array $stamps) {
+	if ($else === 'later') { return ''; }
+	$beaten = array();
+	foreach ($stamps as $s) { if ($s['fb'] === '') { $beaten[gv_ct_name($s['c'])] = true; } }
+	$usual = $cfg['captcha']['type'];
+	foreach ($else === 'shapes' || $else === 'text' ? array($else) : array($usual, $usual === 'shapes' ? 'text' : 'shapes') as $t) { if (!isset($beaten[$t])) { return $t; } }
 	return '';
 }
 
 // What is shown for a type: array(what, fallback). what = a built-in type, an outside service, or 'later'. fallback '' (the type itself),
 // 'f' (the service does not work, as this server saw) or 'b' (this visitor's browser said it cannot load it).
-//   $later   the rule says "ask to try again later"      $alive  Redis answers (an outside service is never used without it)
-//   $down    the service is paused after a failure        $flag   what was remembered for this visitor: '', 'f', 'b' or 'x' (over the limit). Pure.
-function gv_ct_plan(array $cfg, $type, $later, $alive, $down, $flag) {
+//   $instead the puzzle in its place (gv_ct_instead)      $alive  Redis answers (an outside service is never used without it)
+//   $down    the service is paused after a failure        $flag   this browser's ticket: '', 'b' or 'x' (over the limit). Pure.
+function gv_ct_plan($type, $instead, $alive, $down, $flag) {
 	if (!gv_ct_is_ext($type)) { return array($type, ''); }
-	$fb = (!$alive || $down || $flag === 'f') ? 'f' : ($flag === 'b' || $flag === 'x' ? 'b' : '');
+	$fb = (!$alive || $down) ? 'f' : ($flag !== '' ? 'b' : '');
 	if ($fb === '') { return array($type, ''); }
-	if ($later || ($flag === 'x' && $fb === 'b')) { return array('later', $fb); }
-	return array($cfg['captcha']['type'], $fb);
+	return array($instead === '' || ($fb === 'b' && $flag === 'x') ? 'later' : $instead, $fb);
 }
+// The log and pass form of a fallback: f or b, and the puzzle, s or t ('' = the type itself; "later" has no puzzle). Pure.
+function gv_ct_fb_word(array $plan) { return $plan[1] === '' ? '' : $plan[1] . ($plan[0] === 'shapes' ? 's' : ($plan[0] === 'text' ? 't' : '')); }
 
 function gv_ct_drawable(array $cfg, $what) {
 	return $what === 'later' || gv_ct_is_ext($what) || gv_cap_drawable(gv_ct_cfg($cfg, $what));
@@ -128,7 +148,7 @@ function gv_ct_drawable(array $cfg, $what) {
 
 // --------------------------------------------------------------------------
 // The pass with the solved types: <cookie_name>p = 1.dev.ua.net.stamps.signature
-// stamps: <code><flag>-<time>-<id>, joined with _ . flag 0 = the type itself, f / b = a fallback for it. id: the id of the nonce it was
+// stamps: <code><flag>-<time>-<id>, joined with _ . flag 0 = the type itself, fs ft bs bt = a fallback for it and the puzzle solved. id: the id of the nonce it was
 // solved with, so one solved picture is one page budget however often its answer is sent.
 // --------------------------------------------------------------------------
 
@@ -140,8 +160,8 @@ function gv_ct_pass_make($secret, $dev, $ua, $ip, array $stamps) {
 	return $p . '.' . hash_hmac('sha256', 'types|' . $p, $secret);
 }
 
-function gv_ct_pass_ttl(array $cfg, $fb) { return $fb === 'b' ? min((int)$cfg['captcha']['fallback_ttl'], (int)$cfg['captcha']['pass_ttl']) : (int)$cfg['captcha']['pass_ttl']; }
-function gv_ct_pass_pages(array $cfg, $fb) { return $fb === 'b' ? min((int)$cfg['captcha']['fallback_pages'], (int)$cfg['captcha']['pass_pages']) : (int)$cfg['captcha']['pass_pages']; }
+function gv_ct_pass_ttl(array $cfg, $fb) { return $fb !== '' && $fb[0] === 'b' ? min((int)$cfg['captcha']['fallback_ttl'], (int)$cfg['captcha']['pass_ttl']) : (int)$cfg['captcha']['pass_ttl']; }
+function gv_ct_pass_pages(array $cfg, $fb) { return $fb !== '' && $fb[0] === 'b' ? min((int)$cfg['captcha']['fallback_pages'], (int)$cfg['captcha']['pass_pages']) : (int)$cfg['captcha']['pass_pages']; }
 
 // The stamps that are valid for THIS request: signed, made for this device, User-Agent and network, young enough. $dev '' = none.
 function gv_ct_pass_read(array $f, array $cfg, $dev, $now = null) {
@@ -158,7 +178,7 @@ function gv_ct_pass_read(array $f, array $cfg, $dev, $now = null) {
 	$now = $now === null ? time() : (int)$now;
 	$out = array();
 	foreach (explode('_', $x[4]) as $s) {
-		if (!preg_match('/^([a-z])([0fb])-(\d{9,12})-([0-9a-f]{16})$/', $s, $m) || gv_ct_name($m[1]) === '') { continue; }
+		if (!preg_match('/^([a-z])(0|[fb][st])-(\d{9,12})-([0-9a-f]{16})$/', $s, $m) || gv_ct_name($m[1]) === '') { continue; }
 		$fb = $m[2] === '0' ? '' : $m[2];
 		$age = $now - (int)$m[3];
 		if ($age < -30 || $age >= gv_ct_pass_ttl($cfg, $fb)) { continue; }
@@ -179,16 +199,18 @@ function gv_ct_stamp_spent(array $s, $pages, $other, array $cfg) {
 	return (is_numeric($pages) && (int)$pages >= $max) || (is_numeric($other) && (int)$other >= $max * GV_STRONG_OTHER_FACTOR);
 }
 
-// Whether these stamps satisfy a request for a type. '' = any stamp does. $later: the rule accepts no fallback. Pure.
+// Whether these stamps satisfy a request for a type. '' = any stamp does. $else (gv_ct_instead): with "puzzle" either puzzle in its place
+// does, with shapes or text that one only, with later none. Pure.
 // analyzer/decision.py captcha_type_ok() and panel/monitor.php use the same rule on the logged codes (tt).
-function gv_ct_satisfied(array $stamps, $type, $later) {
+function gv_ct_satisfied(array $stamps, $type, $else = 'puzzle') {
 	if ($type === '') { return (bool)$stamps; }
 	$code = gv_ct_codes()[$type];
-	foreach ($stamps as $s) { if ($s['c'] === $code && ($s['fb'] === '' || !$later)) { return true; } }
+	foreach ($stamps as $s) { if ($s['c'] === $code && ($s['fb'] === '' || gv_ct_else_takes($else, $s['fb']))) { return true; } }
 	return false;
 }
+function gv_ct_else_takes($else, $fb) { return $else !== 'later' && ($else !== 'shapes' || $fb[1] === 's') && ($else !== 'text' || $fb[1] === 't'); }
 
-// The log form of the stamps: the codes, a fallback as the code and its flag ("s,u,uf"). Pure.
+// The log form of the stamps: the codes, a fallback as the code, its flag and the puzzle ("s,u,ufs"). Pure.
 function gv_ct_log_codes(array $stamps) {
 	$o = array();
 	foreach ($stamps as $s) { $o[$s['c'] . $s['fb']] = true; }
@@ -211,10 +233,10 @@ function gv_ct_cookie(array $cfg, $value, $https) {
 function gv_ct_issue(array $cfg, array $f, array &$st, $type, $fb, $nonce_id, $claimed) {
 	$secret = $cfg['secret'];
 	list($tok, $have, $tl) = gv_tok_from_cookies($f['cookies'], $secret, $cfg['token_ttl'], gv_observe_on($cfg));
-	$dev = $claimed && $have !== '' ? $have : substr(hash_hmac('sha256', 'dev|' . $nonce_id, $secret), 0, 24);
+	$dev = gv_ct_dev($secret, $have, $nonce_id, $claimed);
 	$stamps = gv_ct_pass_add(gv_ct_pass_read($f, $cfg, $have), gv_ct_codes()[$type], $fb, $nonce_id, time());
 	$classic = $cfg['captcha']['mode'] !== 'strong';
-	if ($fb === 'b') {
+	if ($fb !== '' && $fb[0] === 'b') {
 		if ($tok !== 'v' || $dev !== $have) { gv_set_token_cookie($cfg, gv_tok_make($secret, '', 'p', $dev), $f['https']); }
 	} elseif ($classic && ($type === 'classic' || ($tok === 'v' && $tl === 'c'))) {
 		gv_set_token_cookie($cfg, gv_tok_make($secret, '', 'c', $dev), $f['https']);
@@ -224,6 +246,7 @@ function gv_ct_issue(array $cfg, array $f, array &$st, $type, $fb, $nonce_id, $c
 	gv_ct_cookie($cfg, gv_ct_pass_make($secret, $dev, $f['ua'], $f['ip'], $stamps), $f['https']);
 	gv_capflag_cookie($cfg, '', time() - 3600, $f['https']);
 	if ($f['testck'] !== '') { gv_test_cookie($cfg, '', time() - 3600, $f['https']); }
+	if ($f['tickck'] !== '') { gv_ct_ticket_cookie($cfg, '', 0, $f['https']); }
 	$st['tok'] = 'v';
 	$st['dev'] = $dev;
 	$st['tl'] = 'c';
@@ -244,6 +267,69 @@ function gv_ct_fallback_parse($n) {
 	$t = gv_ct_name($m[1]);
 	return gv_ct_is_ext($t) ? array($t, $m[2], $m[3]) : null;
 }
+
+// --------------------------------------------------------------------------
+// The ticket of a claim: <cookie_name>f = 1.<code><flag>.<id>.<time>.<ua>.<net>.<signature>. flag b = good for one puzzle and one short pass,
+// x = over the limit ("try again later"). id: the id of the service page the claim was made on, which is accepted once. Without the cookie
+// a browser gets the service again; a copy of it is the same ticket.
+// --------------------------------------------------------------------------
+
+function gv_ct_ticket_make($secret, $code, $flag, $id, $ua, $ip, $now = null) {
+	$net = gv_pass_net($ip);
+	$p = '1.' . $code . $flag . '.' . $id . '.' . ($now === null ? time() : (int)$now) . '.' . gv_pass_hash($secret, 'claim-ua', $ua) . '.' . $net[0] . gv_pass_hash($secret, 'claim-net', $net[1]);
+	return $p . '.' . hash_hmac('sha256', 'claim|' . $p, $secret);
+}
+// array(type, flag, id) of a ticket that is valid for THIS request, else null.
+function gv_ct_ticket_read(array $f, array $cfg, $now = null) {
+	if ($f['tickck'] === '' || !preg_match('/^(1\.([a-z])([bx])\.([0-9a-f]{16})\.(\d{9,12})\.([^.]+)\.([ap])([^.]+))\.([0-9a-f]{64})$/D', $f['tickck'], $m)) { return null; }
+	$secret = $cfg['secret'];
+	$net = gv_pass_net($f['ip'], $m[7]);
+	$age = ($now === null ? time() : (int)$now) - (int)$m[5];
+	$type = gv_ct_name($m[2]);
+	if (!hash_equals(hash_hmac('sha256', 'claim|' . $m[1], $secret), $m[9]) || !gv_ct_is_ext($type) || $age < -30 || $age >= ($m[3] === 'b' ? GV_CT_TICKET_TTL : GV_CT_LATER_TTL)
+		|| !hash_equals(gv_pass_hash($secret, 'claim-ua', $f['ua']), $m[6]) || $net[1] === '' || !hash_equals(gv_pass_hash($secret, 'claim-net', $net[1]), $m[8])) { return null; }
+	return array($type, $m[3], $m[4]);
+}
+function gv_ct_ticket_cookie(array $cfg, $value, $ttl, $https) {
+	if (headers_sent()) { return; }
+	setcookie((string)$cfg['cookie_name'] . 'f', (string)$value, array('expires' => $value === '' ? time() - 3600 : time() + (int)$ttl, 'path' => '/', 'secure' => (bool)$https, 'httponly' => true, 'samesite' => 'Lax'));
+}
+function gv_ct_ticket_key($id) { return gv_key('cxk:' . $id); }
+
+// The short passes given in this hour: the counters of this address (IPv6: its network) and of this device. $dev '' = none.
+function gv_ct_short_keys(array $f, array $cfg, $dev) {
+	$k = array(gv_key('cxp:' . gv_mint_net($f, $cfg)));
+	if ($dev !== '') { $k[] = gv_key('cxpd:' . $dev); }
+	return $k;
+}
+function gv_ct_short_over(array $cfg, array $counts) {
+	foreach ($counts as $n) { if (is_numeric($n) && (int)$n >= (int)$cfg['captcha']['fallback_max']) { return true; } }
+	return false;
+}
+
+// The flag of a ticket for one type, as a page load sees it: '' (none, for another service, or used up), 'b' or 'x'. $used: its key's
+// value; $counts: the values of gv_ct_short_keys. Pure.
+function gv_ct_ticket_flag($ticket, $type, $used, array $counts, array $cfg) {
+	if ($ticket === null || $ticket[0] !== $type || is_string($used)) { return ''; }
+	return $ticket[1] === 'x' || gv_ct_short_over($cfg, $counts) ? 'x' : 'b';
+}
+
+// A puzzle served on a claim was solved: use up its ticket and count the pass, both in Redis. Returns '' (go on), 'CAPT_FB_USED' (no
+// ticket, or it gave its pass already; also without Redis, which cannot tell) or 'CAPT_FB_LIMIT'. $dev: the device the pass is for.
+function gv_ct_short_take($conn, array $cfg, array $f, $type, $dev, $allowed) {
+	$t = gv_ct_ticket_read($f, $cfg);
+	if ($t === null || $t[0] !== $type || $t[1] !== 'b' || !gv_redis_alive($conn)) { return 'CAPT_FB_USED'; }
+	if (gv_redis_cmd($conn, array('SET', gv_ct_ticket_key($t[2]), '1', 'EX', (string)(GV_CT_TICKET_TTL + 60), 'NX')) !== 'OK') { return 'CAPT_FB_USED'; }
+	$keys = gv_ct_short_keys($f, $cfg, $dev);
+	$n = gv_bump_many($conn, array_map(function ($k) { return array($k, 3600); }, $keys));
+	if (max($n) <= (int)$cfg['captcha']['fallback_max'] || $allowed) { return ''; }
+	foreach ($keys as $k) { gv_redis_cmd($conn, array('DECR', $k)); }
+	// Other tickets of this address were solved first: the page says "try again later" at once.
+	gv_ct_ticket_cookie($cfg, gv_ct_ticket_make($cfg['secret'], gv_ct_codes()[$type], 'x', bin2hex(random_bytes(8)), $f['ua'], $f['ip']), GV_CT_LATER_TTL, $f['https']);
+	return 'CAPT_FB_LIMIT';
+}
+// The device id a solve is issued to: the one the browser has, else a new one made from the nonce (which was claimed).
+function gv_ct_dev($secret, $have, $nonce_id, $claimed) { return $claimed && $have !== '' ? $have : substr(hash_hmac('sha256', 'dev|' . $nonce_id, $secret), 0, 24); }
 
 // --------------------------------------------------------------------------
 // The services. One entry each: what the page loads, what the page may contact, how an answer is checked. No SDK.
@@ -291,36 +377,47 @@ function gv_ct_post($url, $body, $ctype, $ms = GV_CT_CALL_MS) {
 	$u = parse_url($url);
 	$tls = ($u['scheme'] ?? '') === 'https';
 	$port = isset($u['port']) ? (int)$u['port'] : ($tls ? 443 : 80);
-	$end = $t0 + $ms / 1000;
+	$end_at = $t0 + $ms / 1000;
 	$s = @stream_socket_client(($tls ? 'tls://' : 'tcp://') . $u['host'] . ':' . $port, $en, $es, min(2.0, $ms / 1000), STREAM_CLIENT_CONNECT,
 		stream_context_create(array('ssl' => array('verify_peer' => true, 'verify_peer_name' => true, 'peer_name' => $u['host'], 'SNI_enabled' => true))));
-	if (!$s) { return array(0, '', $took(), microtime(true) >= $end - 0.05 ? 'timeout' : 'connect'); }
+	if (!$s) { return array(0, '', $took(), microtime(true) >= $end_at - 0.05 ? 'timeout' : 'connect'); }
 	stream_set_blocking($s, false);
-	$out = 'POST ' . ($u['path'] ?? '/') . (isset($u['query']) ? '?' . $u['query'] : '') . " HTTP/1.0\r\nHost: " . $u['host'] . "\r\nUser-Agent: bot-guard\r\nAccept: application/json\r\nContent-Type: "
-		. $ctype . "\r\nContent-Length: " . strlen($body) . "\r\nConnection: close\r\n\r\n" . $body;
-	$raw = '';
-	$err = '';
-	while (true) {
-		$left = $end - microtime(true);
-		if ($left <= 0) { $err = 'timeout'; break; }
+	// HTTP/1.1, as a server may refuse 1.0 with 426; one request per connection, no compression.
+	$out = 'POST ' . ($u['path'] ?? '/') . (isset($u['query']) ? '?' . $u['query'] : '') . " HTTP/1.1\r\nHost: " . $u['host'] . (isset($u['port']) ? ':' . $port : '') . "\r\nUser-Agent: bot-guard\r\nAccept: application/json\r\n"
+		. "Accept-Encoding: identity\r\nContent-Type: " . $ctype . "\r\nContent-Length: " . strlen($body) . "\r\nConnection: close\r\n\r\n" . $body;
+	require_once __DIR__ . '/httpread.php';
+	$head = ''; $status = 0; $b = null; $end = ''; $read = 0;
+	while ($end === '') {
+		$left = $end_at - microtime(true);
+		if ($left <= 0) { $end = 'timeout'; break; }
 		if ($out !== '') {
 			$n = @fwrite($s, $out);
-			if ($n === false) { $err = 'write'; break; }
+			if ($n === false) { $end = 'write'; break; }
 			$out = (string)substr($out, $n);
 			if ($out !== '') { usleep(2000); }
 			continue;
 		}
 		$r = array($s); $w = null; $x = null;
-		if (@stream_select($r, $w, $x, 0, (int)min(200000, $left * 1000000)) === false) { $err = 'read'; break; }
+		if (@stream_select($r, $w, $x, 0, (int)min(200000, $left * 1000000)) === false) { $end = 'read'; break; }
 		$d = @fread($s, 8192);
-		if (is_string($d)) { $raw .= $d; }
-		if (strlen($raw) > GV_CT_REPLY_MAX + 8192) { $err = 'too_big'; break; }
-		if (feof($s)) { break; }
+		if (!is_string($d) || $d === '') {
+			// The connection is closed: the end of a body only when the headers gave no other sign of it.
+			if (feof($s)) { $end = $b === null ? 'no_reply' : ($b['mode'] === 'close' ? 'done' : 'broken'); }
+			continue;
+		}
+		$read += strlen($d);
+		if ($read > 2 * GV_CT_REPLY_MAX + 8192) { $end = 'too_big'; break; }
+		if ($b === null) {
+			list($status, $d, $end) = gv_http_head($head, $d);
+			if ($end !== '') { $end = $end === 'too_big' ? $end : 'no_reply'; break; }
+			if ($status === 0) { continue; }
+			$b = gv_http_body_start($head);
+			if ($b === null) { $end = 'broken'; break; }
+		}
+		$end = gv_http_body_add($b, $d, GV_CT_REPLY_MAX);
 	}
 	fclose($s);
-	list($head, $b) = array_pad(explode("\r\n\r\n", $raw, 2), 2, '');
-	if ($err === '' && !preg_match('#^HTTP/\d\.\d (\d{3})#', $head, $m)) { $err = 'no_reply'; }
-	return $err !== '' ? array(0, '', $took(), $err) : array((int)$m[1], $b, $took(), '');
+	return $end === 'done' ? array($status, $b['body'], $took(), '') : array(0, '', $took(), $end);
 }
 
 // Ask a service about one answer. $k: its keys. $bind: array(nonce id, issued ms) when the page was ours, null = the panel's test (the
@@ -367,7 +464,7 @@ function gv_ct_judge($type, array $r, array $k, $bind) {
 }
 
 // Whether "down" came as a reply (an error page, garbage), not as silence: a strange answer could be the reason for it. Pure.
-function gv_ct_odd_reply($why) { return !preg_match('/^(timeout|connect|write|read|no_reply|curl_\d+)$/', (string)$why); }
+function gv_ct_odd_reply($why) { return !preg_match('/^(timeout|connect|write|read|no_reply|broken|curl_\d+)$/', (string)$why); }
 
 // The host itself or a name below it. Pure.
 function gv_ct_host_match($host, array $hosts) {
@@ -488,7 +585,7 @@ function gv_ct_widget_js($type, array $o) {
 		s.src = T.src[at++]; s.async = true;
 		s.onload = function () { if (!over) { over = true; wait(0); } };
 		s.onerror = next;
-		setTimeout(next, 10000);
+		setTimeout(next, window.gvSlow || 10000);
 		document.head.appendChild(s);
 	}
 	load();
@@ -533,12 +630,15 @@ function send() {
 		else { say(r.status === 422 ? M.wrong : (r.status === 410 ? M.expired : M.failed), true); again(); }
 	}).catch(function () { say(M.failed, true); again(); });
 }
-function cannot(why) { if (ans === null && claim === '') { claim = why; say(M.swap, false); send(); } }
+function cannot(why) { if (ans === null && claim === '') { claim = why; if (why === 'script') { slow(true); } say(M.swap, false); send(); } }
 other.onclick = function () { cannot('other'); };
 setTimeout(function () { if (ans === null && claim === '') { other.hidden = false; } }, 8000);
+// A network that blocks the service blocks it on the next page too: for an hour the wait before the other way is 3 seconds, not 10.
+function slow(v) { try { if (v) { localStorage.setItem('gv_sx', String(Date.now())); } else { localStorage.removeItem('gv_sx'); } } catch (e) {} }
+try { if (Date.now() - (+localStorage.getItem('gv_sx') || 0) < 3600000) { window.gvSlow = 3000; } } catch (e) {}
 say(M.load, false);
 gvService(document.getElementById('gv-w'), function (a) { ans = a; say(M.wait, false); send(); }, cannot, function (s) {
-	if (s === 'drawn') { msg.hidden = true; } else if (ans === null) { other.hidden = false; }
+	if (s === 'drawn') { msg.hidden = true; slow(false); } else if (ans === null) { other.hidden = false; }
 });
 if (B > 0) { work(N + ':', function (c) { pc = c; send(); }); }
 })();
@@ -576,12 +676,6 @@ function gv_ct_serve(array $cfg, array $f, $log, array $ct, $asked, array $plan,
 // The answer of a service page
 // --------------------------------------------------------------------------
 
-// The visitor's own key for "gets the built-in puzzle now".
-function gv_ct_flag_key(array $f) { return gv_key('cxf:' . md5($f['ipn'] . '|' . substr(md5((string)$f['ua']), 0, 12))); }
-
-// The remembered flag as it counts for a type: '', 'f', 'b' or 'x'. Pure.
-function gv_ct_flag_for($v, $type) { return is_string($v) && strlen($v) === 2 && $v[0] === (gv_ct_codes()[$type] ?? '') ? $v[1] : ''; }
-
 // Always ends the request. The order: signature, binding and age of our nonce; proof of work; ONE Redis round trip (single use of the
 // nonce, counters); the limits; a free slot and the single use of the answer; only then the call. Statuses: 204 solved, 202 the page loads again and shows the
 // built-in puzzle (or "later"), 422 not accepted, 410 expired, 403 refused, 429 too many.
@@ -613,8 +707,10 @@ function gv_ct_handshake(array $cfg, array $f, array $st, array $ct, $t0, $log) 
 	$code = gv_ct_codes()[$type];
 	$window = $cfg['limits']['window'];
 	$net = gv_mint_net($f, $cfg);
+	$dev = gv_tok_from_cookies($f['cookies'], $secret, $cfg['token_ttl'], gv_observe_on($cfg))[1];
 	$conn = gv_redis_connect($cfg['redis'], $log);
 	$extra = array(array('GET', gv_key('allow:' . $f['ip'])), array('SET', gv_key('nonce:' . $id), '1', 'EX', (string)(GV_CT_EXT_TIME + 60), 'NX'), array('GET', gv_key('cxd:' . $code)));
+	foreach (gv_ct_short_keys($f, $cfg, $dev) as $k) { $extra[] = array('GET', $k); }
 	$counts = gv_bump_many($conn, array(
 		array(gv_key('riu:' . md5($f['ipn'] . '|' . substr(md5((string)$f['ua']), 0, 12))), $window),
 		array(gv_key('ri:' . $f['ipn']), $window),
@@ -626,17 +722,19 @@ function gv_ct_handshake(array $cfg, array $f, array $st, array $ct, $t0, $log) 
 	if ($reads[1] === null) { $reply(403, 'nonce_replay', 'fail'); }
 	// Without a confirmed claim (Redis down) nothing is sent anywhere: the page loads again and gets the built-in puzzle.
 	if ($reads[1] !== 'OK') { $reply(202, 'challenge', 'fb', 'CAPT_FB_DOWN'); }
-	$flag = function ($v) use ($conn, $f, $code) { gv_redis_cmd($conn, array('SET', gv_ct_flag_key($f), $code . $v, 'EX', (string)GV_CT_FLAG_TTL)); };
-	// What one visitor can bring about alone is worth a short pass only, and only so often per address. $n: this address's count so far.
-	$short = function ($n) use ($flag, $cfg, $allowed) { $over = $n > (int)$cfg['captcha']['fallback_max'] && !$allowed; $flag($over ? 'x' : 'b'); return $over; };
-	if ($claim) {
-		// Anybody can say this, so it is worth little: a short pass with few pages, and only so often per address.
-		$over = $short($counts[2]);
-		gv_bump($conn, gv_key('cxs:' . $code), 3600);
-		$reply(202, 'challenge', 'fb', $over ? 'CAPT_FB_LIMIT' : 'CAPT_FB_BROWSER');
+	// What one visitor can bring about alone is worth one short pass: its browser gets a ticket for one puzzle. Over the limit of short
+	// passes of this address or device the ticket says "try again later".
+	$short = function () use ($cfg, $f, $secret, $code, $id, $allowed, $reads) {
+		$over = !$allowed && gv_ct_short_over($cfg, array_slice($reads, 3));
+		gv_ct_ticket_cookie($cfg, gv_ct_ticket_make($secret, $code, $over ? 'x' : 'b', $id, $f['ua'], $f['ip']), $over ? GV_CT_LATER_TTL : GV_CT_TICKET_TTL, $f['https']);
+		return $over ? 'CAPT_FB_LIMIT' : '';
+	};
+	if ($claim) {                                 // anybody can say this
+		if ($counts[2] <= (int)$cfg['captcha']['fallback_max']) { gv_bump($conn, gv_key('cxs:' . $code), 3600); }      // for the panel's alert: no single address fills it
+		$reply(202, 'challenge', 'fb', $short() ?: 'CAPT_FB_BROWSER');
 	}
 	if ($counts[2] > (int)$cfg['captcha']['ip_budget'] && !$allowed) { $reply(429, '429', 'fail', 'CAPT_BUDGET'); }
-	if (!isset($ct['on'][$type]) || is_string($reads[2])) { $flag('f'); $reply(202, 'challenge', 'fb', 'CAPT_FB_DOWN'); }
+	if (!isset($ct['on'][$type]) || is_string($reads[2])) { $reply(202, 'challenge', 'fb', 'CAPT_FB_DOWN'); }
 	// A free slot among the calls under way (all services and all workers together); one older than ten seconds was left behind. And the
 	// answer itself: once, whatever nonce it comes with.
 	$slots = gv_key('cxn');
@@ -645,8 +743,7 @@ function gv_ct_handshake(array $cfg, array $f, array $st, array $ct, $t0, $log) 
 		array('ZCARD', $slots), array('EXPIRE', $slots, '60')));
 	if (!is_array($r) || !is_int($r[2]) || $r[2] > (int)$cfg['captcha']['ext_calls']) {
 		gv_redis_cmd($conn, array('ZREM', $slots, $id));
-		$short(gv_bump($conn, gv_key('cxb:' . $net), 3600));
-		$reply(202, 'challenge', 'fb', 'CAPT_FB_BUSY');
+		$reply(202, 'challenge', 'fb', $short() ?: 'CAPT_FB_BUSY');
 	}
 	if (gv_redis_cmd($conn, array('SET', gv_key('cxa:' . substr(hash('sha256', $code . '|' . $answer), 0, 32)), '1', 'EX', '3600', 'NX')) !== 'OK') {
 		gv_redis_cmd($conn, array('ZREM', $slots, $id));
@@ -666,9 +763,10 @@ function gv_ct_handshake(array $cfg, array $f, array $st, array $ct, $t0, $log) 
 			$r = gv_redis_pipeline($conn, array(array('SADD', $k, $net), array('SCARD', $k), array('EXPIRE', $k, (string)(60 * (int)$cfg['captcha']['ext_pause']))));
 			$odd = is_array($r) && is_int($r[1]) && $r[1] < GV_CT_ODD_NETS;
 		}
-		if ($odd) { $short(gv_bump($conn, gv_key('cxb:' . $net), 3600)); }
-		else { gv_ct_paused($conn, $type, $res, $why, $cfg); $flag('f'); }
-		$reply(202, 'challenge', 'fb', array('down' => 'CAPT_FB_DOWN', 'quota' => 'CAPT_FB_QUOTA', 'keys' => 'CAPT_FB_KEYS')[$res]);
+		$limit = '';
+		if ($odd) { $limit = $short(); }
+		else { gv_ct_paused($conn, $type, $res, $why, $cfg); }
+		$reply(202, 'challenge', 'fb', $limit ?: array('down' => 'CAPT_FB_DOWN', 'quota' => 'CAPT_FB_QUOTA', 'keys' => 'CAPT_FB_KEYS')[$res]);
 	}
 	$group = gv_group_id($f);
 	$n = gv_bump_many($conn, array(array(gv_key('mint:' . $net), $window), array(gv_key('cs:' . $group), 3600)));
@@ -676,10 +774,10 @@ function gv_ct_handshake(array $cfg, array $f, array $st, array $ct, $t0, $log) 
 		gv_redis_cmd($conn, array('DECR', gv_key('mint:' . $net)));
 		$reply(429, 'mint_limited', 'ok');
 	}
-	$del = array('DEL', gv_ct_flag_key($f));
+	$del = array('DEL');
 	if ((int)$cfg['captcha']['escalate_score'] > 0) { $del[] = gv_cesc_key($f); }
 	if (gv_ignored_on($cfg)) { $del[] = gv_ignored_key($f); }
-	gv_redis_cmd($conn, $del);
+	if (isset($del[1])) { gv_redis_cmd($conn, $del); }
 	if (gv_group_over($n[1] - 1, $cfg)) { gv_redis_cmd($conn, array('SET', gv_key('capscale:' . $group), gv_group_record($f, $n[1], $cfg), 'EX', '3600')); }
 	gv_ct_issue($cfg, $f, $st, $type, '', $id, true);
 	$st['ct'] = max(0, (int)round((gv_strong_now_ms() - $issued) / 1000));

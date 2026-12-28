@@ -174,7 +174,7 @@ function visit(Client $c, $path, $max = 5) {
 	$seen = array();
 	for ($i = 0; $i < $max; $i++) {
 		$s = shown($c->get($path));
-		$seen[] = $s[0] . ($s[1] !== '' ? '(' . $s[1] . $s[2] . ')' : '');
+		$seen[] = $s[0] . ($s[1] !== '' ? '(' . $s[1] . $s[2] . $s[0][0] . ')' : '');
 		if ($s[0] === 'page' || $s[0] === 'later' || strncmp($s[0], 'http', 4) === 0) { break; }
 		if ($s[0] === 'check') { $c->send('POST', $path, array('X-GV' => $s[3], 'X-GV-P' => pow_of($s[3], (int)explode('.', $s[3])[2]))); }
 		elseif ($s[0] === 'classic') { classic_solve($c, $path); }
@@ -186,7 +186,8 @@ function visit(Client $c, $path, $max = 5) {
 function flush_redis() { redis_cmd(array('FLUSHALL')); }
 function rget($k) { return redis_cmd(array('GET', gv_key($k))); }
 
-write_type_rules(array('/ts' => array('turnstile'), '/gg' => array('recaptcha'), '/arc' => array('arcaptcha'), '/sh' => array('shapes'), '/cl' => array('classic'), '/later' => array('turnstile', 'later'), '/any' => array(), '/chk' => 'challenge', '/blk' => 'block'));
+$RULES = array('/ts' => array('turnstile'), '/gg' => array('recaptcha'), '/arc' => array('arcaptcha'), '/sh' => array('shapes'), '/cl' => array('classic'), '/later' => array('turnstile', 'later'), '/any' => array(), '/chk' => 'challenge', '/blk' => 'block');
+write_type_rules($RULES);
 write_config(ALL_ON);
 write_keys();
 $ENV_EXT = array('GV_CAPTCHA_KEYS' => $WORK . '/keys.php', 'GV_CAPTCHA_VERIFY_BASE' => 'http://127.0.0.1:' . $SPORT, 'GV_CAPTCHA_SCRIPT_BASE' => 'http://127.0.0.1:' . $SPORT);
@@ -275,8 +276,8 @@ $b = new Client('5.2.2.2');
 $b->jar = array('_gv' => $dv, '_gvp' => $old(3500)); $in = $b->get('/ts')['status'];
 $b->jar['_gvp'] = $old(3700);
 ok('each type has its own time', $in === 200 && shown($b->get('/ts'))[0] === 'turnstile');
-$b->jar['_gvp'] = $old(800, 'b'); $in = $b->get('/ts')['status'];
-$b->jar['_gvp'] = $old(1000, 'b');
+$b->jar['_gvp'] = $old(800, 'bs'); $in = $b->get('/ts')['status'];
+$b->jar['_gvp'] = $old(1000, 'bs');
 ok('a fallback the browser asked for ends after minutes', $in === 200 && shown($b->get('/ts'))[0] === 'turnstile');
 write_config(ALL_ON);
 
@@ -336,9 +337,9 @@ foreach (array('quota' => 'CAPT_FB_QUOTA', 'quotafail' => 'CAPT_FB_QUOTA', 'keys
 	$alert = json_decode((string)rget('cxe:g'), true);
 	ok("$how: an alert is raised and the service is paused for some minutes", isset($alert['r'], $alert['why'], $alert['t']) && redis_cmd(array('TTL', gv_key('cxd:g'))) > 200);
 	$n0 = count(calls());
-	ok("$how: the visitor gets the strong built-in puzzle, solves it once and is in", visit($c, '/gg') === 'shapes(recaptchaf) > page' && visit($c, '/gg') === 'page');
+	ok("$how: the visitor gets the strong built-in puzzle, solves it once and is in", visit($c, '/gg') === 'shapes(recaptchafs) > page' && visit($c, '/gg') === 'page');
 	$d = new Client('5.4.0.2');
-	ok("$how: so does everybody else, with no further call", visit($d, '/gg') === 'shapes(recaptchaf) > page' && count(calls()) === $n0);
+	ok("$how: so does everybody else, with no further call", visit($d, '/gg') === 'shapes(recaptchafs) > page' && count(calls()) === $n0);
 }
 $dd = $d;
 $jd = function ($e) { return gv_ct_judge('arcaptcha', array(200, json_encode(array('success' => false, 'error-codes' => array($e))), 10, ''), array('hosts' => array()), null)[0]; };
@@ -348,20 +349,20 @@ foreach (array('garbage', '500') as $how) {
 	list($r, $c) = $one('/gg', $how, '5.4.2.1');
 	ok("Google answers \"$how\" to one visitor: never a pass, and no reason to stop using the service for everybody", $r['status'] === 202 && has_rs($r, 'CAPT_FB_DOWN') && !isset($c->jar['_gvp']) && rget('cxd:g') === null
 		&& shown((new Client('5.4.2.9'))->get('/gg'))[0] === 'recaptcha', why($r));
-	ok("$how: that visitor gets the built-in puzzle with the short pass, once, and is in", visit($c, '/gg') === 'shapes(recaptchab) > page' && visit($c, '/gg') === 'page');
+	ok("$how: that visitor gets the built-in puzzle with the short pass, once, and is in", visit($c, '/gg') === 'shapes(recaptchabs) > page' && visit($c, '/gg') === 'page');
 	// That address is shown the puzzle now; a bot that kept service pages from before can still send their answers.
 	$again = array();
 	for ($i = 0; $i < 3; $i++) { $n = gv_ct_nonce_make(SECRET, 'recaptcha', UA, '5.4.2.1', 4); $again[] = ext_post(new Client('5.4.2.1'), '/gg', $n, ext_answer($n, $how))['status']; }
 	ok("$how: the same address again and again changes nothing for others", $again === array(202, 202, 202) && rget('cxd:g') === null, json_encode($again));
 	$one('/gg', $how, '5.4.2.2'); $one('/gg', $how, '5.4.2.3');
-	ok("$how: at the third network the service is paused, with an alert", rget('cxd:g') === 'down' && is_array(json_decode((string)rget('cxe:g'), true)) && visit(new Client('5.4.2.8'), '/gg') === 'shapes(recaptchaf) > page');
+	ok("$how: at the third network the service is paused, with an alert", rget('cxd:g') === 'down' && is_array(json_decode((string)rget('cxe:g'), true)) && visit(new Client('5.4.2.8'), '/gg') === 'shapes(recaptchafs) > page');
 }
 flush_redis();
 $one('/gg', 'quota', '5.4.0.1'); $d = $dd; visit($d, '/gg');
 $r = $d->get('/gg');
-ok('the fallback pass is written down as one', $r['row']['tt'] === 'gf', why($r));
+ok('the fallback pass is written down as one', $r['row']['tt'] === 'gfs', why($r));
 ok('it does not open a rule for another type', shown($d->get('/ts'))[0] === 'turnstile' && shown($d->get('/sh'))[0] === 'shapes' && shown($d->get('/sh'))[1] === '');
-redis_cmd(array('DEL', gv_key('cxd:g'), gv_ct_flag_key(array('ipn' => '5.4.0.3', 'ua' => UA))));
+redis_cmd(array('DEL', gv_key('cxd:g')));
 ok('after the pause the service is used again', shown((new Client('5.4.0.3'))->get('/gg'))[0] === 'recaptcha');
 flush_redis();
 $t0 = microtime(true);
@@ -373,7 +374,7 @@ flush_redis();
 for ($i = 0; $i < 5; $i++) { redis_cmd(array('ZADD', gv_key('cxn'), sprintf('%.3f', microtime(true)), 'busy' . $i)); }
 $n0 = count(calls());
 list($r, $c) = $one('/ts', 'ok', '5.4.1.2');
-ok('five calls under way: the sixth visitor gets the built-in puzzle (a short pass: a bot can fill the queue) and no call is made', $r['status'] === 202 && has_rs($r, 'CAPT_FB_BUSY') && count(calls()) === $n0 && visit($c, '/ts') === 'shapes(turnstileb) > page', why($r));
+ok('five calls under way: the sixth visitor gets the built-in puzzle (a short pass: a bot can fill the queue) and no call is made', $r['status'] === 202 && has_rs($r, 'CAPT_FB_BUSY') && count(calls()) === $n0 && visit($c, '/ts') === 'shapes(turnstilebs) > page', why($r));
 ok('being busy does not pause the service for others', shown((new Client('5.4.1.3'))->get('/ts'))[0] === 'turnstile');
 flush_redis();
 for ($i = 0; $i < 5; $i++) { redis_cmd(array('ZADD', gv_key('cxn'), sprintf('%.3f', microtime(true) - 11), 'gone' . $i)); }
@@ -397,9 +398,9 @@ $c = new Client('5.5.0.1');
 $n0 = count(calls());
 $r = $claim($c, '/ts');
 ok('it is told to load again', $r['status'] === 202 && has_rs($r, 'CAPT_FB_BROWSER') && $r['row']['cap'] === 'fb' && count(calls()) === $n0, why($r));
-ok('it gets the strong puzzle, never the classic one, and is in after one solve', visit($c, '/ts') === 'shapes(turnstileb) > page');
+ok('it gets the strong puzzle, never the classic one, and is in after one solve', visit($c, '/ts') === 'shapes(turnstilebs) > page');
 $r = $c->get('/ts');
-ok('the pass is marked as claimed by the browser', $r['row']['tt'] === 'ub', why($r));
+ok('the pass is marked as claimed by the browser', $r['row']['tt'] === 'ubs', why($r));
 $n = 2; while ($n < 40 && $c->get('/ts')['status'] === 200) { $n++; }
 ok('it lasts few pages', $n === 10, (string)$n);
 ok('others still get the service', shown((new Client('5.5.0.2'))->get('/ts'))[0] === 'turnstile');
@@ -407,11 +408,139 @@ ok('the token it gives is not CAPTCHA level', strpos($c->jar['_gv'], '.c.') === 
 $c = new Client('5.5.0.3'); $c->jar['_gv'] = gv_tok_make(SECRET, '', 'c'); $was = $c->jar['_gv'];
 $claim($c, '/ts'); visit($c, '/ts');
 ok('a better token is left as it is', $c->jar['_gv'] === $was);
-write_config(ALL_ON + array('fallback_max' => 3));
+
+// One claim is one short pass, whatever is copied where.
 flush_redis();
-$got = array();
-for ($i = 0; $i < 5; $i++) { $c = new Client('5.5.1.1'); $r = $claim($c, '/ts'); $got[] = shown($c->get('/ts'))[0]; redis_cmd(array('DEL', gv_ct_flag_key(array('ipn' => '5.5.1.1', 'ua' => UA)))); }
-ok('only so often per address, then "later"', $got === array('shapes', 'shapes', 'shapes', 'later', 'later') && has_rs($r, 'CAPT_FB_LIMIT'), json_encode($got));
+$c = new Client('5.5.1.1'); $claim($c, '/ts');
+$copy = clone $c;
+$p1 = shown($c->get('/ts')); $p2 = shown($copy->get('/ts'));
+ok('two tabs of one claim: both show the puzzle', $p1[2] . $p2[2] === 'bb');
+$new = new Client('5.5.1.1');
+ok('a new cookie jar gets the service again, not the puzzle', shown($new->get('/ts'))[0] === 'turnstile');
+$r = answer_builtin($new, '/ts', $p2[3]);
+ok('a puzzle solved without the ticket gives nothing', $r['status'] === 409 && has_rs($r, 'CAPT_FB_USED') && !isset($new->jar['_gvp']) && !isset($new->jar['_gv']), why($r));
+$p2 = shown($copy->get('/ts'));
+ok('a wrong answer does not use the ticket up', answer_builtin($c, '/ts', $p1[3], '1,1;2,2;3,3')['status'] === 422 && shown($c->get('/ts'))[2] === 'b');
+ok('the first solve gives the pass', answer_builtin($c, '/ts', shown($c->get('/ts'))[3])['status'] === 204 && !isset($c->jar['_gvf']) && $c->get('/ts')['status'] === 200);
+$r = answer_builtin($copy, '/ts', $p2[3]);
+ok('the second one, with the same ticket, does not; that browser sees the service again', $r['status'] === 409 && has_rs($r, 'CAPT_FB_USED') && !isset($copy->jar['_gvp']) && shown($copy->get('/ts'))[0] === 'turnstile', why($r));
+$tk = function ($ip, $ua, $age = 0, $code = 'u') { return gv_ct_ticket_make(SECRET, $code, 'b', bin2hex(random_bytes(8)), $ua, $ip, time() - $age); };
+$see = function ($ticket, $ip = '5.5.1.2', $path = '/ts') { $x = new Client($ip); $x->jar['_gvf'] = $ticket; return shown($x->get($path))[0]; };
+ok('a ticket is bound: this browser, this network, this service, ten minutes, our signature', $see($tk('5.5.1.2', UA)) === 'shapes' && $see($tk('5.5.1.2', UA2)) === 'turnstile' && $see($tk('77.5.1.2', UA)) === 'turnstile'
+	&& $see($tk('5.5.1.2', UA), '5.5.1.2', '/gg') === 'recaptcha' && $see($tk('5.5.1.2', UA, 601)) === 'turnstile' && $see(substr($tk('5.5.1.2', UA), 0, -1) . 'x') === 'turnstile' && $see('1.ub.x') === 'turnstile');
+
+// The three ways of the review: a program that solves the shapes, says "it does not load" whenever it sees the service, and throws its
+// cookies away each time. Every CAPTCHA page limit is out of the way, so only the limit on short passes stops it.
+write_config(ALL_ON + array('ip_budget' => 100000));
+$abuse = function ($path, callable $ip, array $o = array()) {
+	$s = array('claims' => 0, 'passes' => 0, 'pages' => 0, 'last' => '', 'puzzle' => array());
+	for ($i = 0; $i < ($o['rounds'] ?? 60); $i++) {
+		$c = new Client($ip($i)); $c->jar = $o['jar'] ?? array();
+		$p = shown($c->get($path));
+		if (gv_ct_is_ext($p[0]) && $s['claims'] < ($o['claims'] ?? 1e9)) { $s['claims']++; ext_post($c, $path, $p[3], '', array('X-GV-A' => 'script')); if (isset($c->jar['_gvf'])) { $s['ticket'] = $c->jar['_gvf']; } $p = shown($c->get($path)); }
+		elseif (isset($s['ticket'])) { $c->jar['_gvf'] = $s['ticket']; $p = shown($c->get($path)); }
+		$s['last'] = $p[0];
+		if (!in_array($p[0], array('shapes', 'text'), true)) { continue; }
+		$s['puzzle'][$p[0]] = true;
+		if (answer_builtin($c, $path, $p[3])['status'] !== 204) { $s['last'] = 'refused'; continue; }
+		$s['passes']++;
+		for ($k = 0; $k < 12 && $c->get($path)['status'] === 200; $k++) { $s['pages']++; }
+	}
+	$s['puzzle'] = implode(',', array_keys($s['puzzle']));
+	return $s;
+};
+$say = function ($name, array $s) { printf("      %-62s %3d claims  %3d puzzles  %4d pages  then: %s\n", $name, $s['claims'], $s['passes'], $s['pages'], $s['last']); };
+$one_ip = function () { return '5.20.0.1'; };
+$ways = array();
+$ways['rule'] = array('/ts', array());
+$ways['override on the address'] = array('/home', array(), 'chal:5.20.0.1');
+$ways['override on the device'] = array('/home', array('jar' => true));
+foreach ($ways as $name => $w) {
+	foreach (array('claims once, its ticket copied to every new jar' => 1, 'claims every time' => 1e9) as $how => $claims) {
+		flush_redis();
+		$o = $w[1] + array('claims' => $claims);
+		if (isset($o['jar'])) { $f = new Client('5.20.0.1'); visit($f, '/any'); $o['jar'] = array('_gv' => $f->jar['_gv']); $w[2] = 'chal:' . $f->get('/any')['row']['dev']; }
+		if (isset($w[2])) { redis_cmd(array('SET', gv_key($w[2]), 'c:u', 'EX', '600')); }
+		$s = $abuse($w[0], $one_ip, $o); $say("$name, $how", $s);
+		ok("$name, $how: " . ($claims === 1 ? 'one pass of ten pages' : '20 passes, 200 pages, then "try again later"'), $claims === 1 ? $s['passes'] === 1 && $s['pages'] === 10 && $s['last'] !== 'later' : $s['passes'] === 20 && $s['pages'] === 200 && $s['last'] === 'later', json_encode($s));
+	}
+}
+$c = new Client('5.20.0.1'); $r = $claim($c, '/ts');
+ok('over the limit the claim says so, and the browser is asked to come back in five minutes', has_rs($r, 'CAPT_FB_LIMIT') && ($r = $c->get('/ts'))['status'] === 503 && preg_match('/^Retry-After: 300/mi', $r['head']) && $r['row']['cap'] === 'later', why($r));
+ok('the service itself still opens it, also at once', visit(new Client('5.20.0.1'), '/ts') === 'turnstile > page' && (function () use ($c) { $n = gv_ct_nonce_make(SECRET, 'turnstile', UA, '5.20.0.1', 4); return ext_post($c, '/ts', $n, ext_answer($n))['status'] === 204 && $c->get('/ts')['status'] === 200; })());
+flush_redis();
+$s = $abuse('/later', $one_ip, array('rounds' => 5));
+ok('"try again later": no puzzle and no page', $s['passes'] === 0 && $s['pages'] === 0 && $s['last'] === 'later', json_encode($s));
+$s = $abuse('/ts', function ($i) { return '5.21.0.' . (1 + $i % 4); }, array('rounds' => 120)); $say('rule, four addresses of one network, claims every time', $s);
+ok('four addresses of one IPv4 network: each its own 20, no more', $s['passes'] === 80 && $s['pages'] === 800, json_encode($s));
+$s = $abuse('/ts', function ($i) { return '2a01:5ec0:1:2::' . dechex($i + 1); }); $say('rule, sixty addresses of one IPv6 /64, claims every time', $s);
+ok('sixty addresses of one IPv6 /64 count as one', $s['passes'] === 20 && $s['pages'] === 200, json_encode($s));
+$f = new Client('5.22.0.1'); visit($f, '/any');
+$s = $abuse('/ts', function ($i) { return '5.22.0.' . ($i + 1); }, array('jar' => array('_gv' => $f->jar['_gv']))); $say('rule, one device on sixty addresses, claims every time', $s);
+ok('one device on sixty addresses of its network: 20, by the device', $s['passes'] === 20 && $s['last'] === 'later', json_encode($s));
+// Tickets collected first and solved later, or at the same moment: the count is taken when the pass is given.
+write_config(ALL_ON + array('ip_budget' => 100000, 'fallback_max' => 3));
+flush_redis();
+$cs = array(); for ($i = 0; $i < 6; $i++) { $c = new Client('5.23.0.1'); $claim($c, '/ts'); $cs[] = array($c, shown($c->get('/ts'))); }
+$got = array(); foreach ($cs as $x) { $got[] = answer_builtin($x[0], '/ts', $x[1][3])['status']; }
+ok('six tickets kept from before the limit: three passes', $got === array(204, 204, 204, 409, 409, 409) && shown($cs[4][0]->get('/ts'))[0] === 'later' && (int)rget('cxp:5.23.0.1') === 3, json_encode($got));
+flush_redis(); redis_cmd(array('SET', gv_key('allow:5.23.0.2'), '1', 'EX', '600')); redis_cmd(array('SET', gv_key('cxp:5.23.0.2'), '50', 'EX', '600'));
+$n = gv_ct_nonce_make(SECRET, 'turnstile', UA, '5.23.0.2', 4); $r = ext_post(new Client('5.23.0.2'), '/ts', $n, '', array('X-GV-A' => 'script'));
+ok('an address the owner allowed has no limit', has_rs($r, 'CAPT_FB_BROWSER'), why($r));
+
+// Which puzzle takes the place of the service.
+write_config(ALL_ON);
+flush_redis();
+write_type_rules($RULES + array('/e-s' => array('turnstile', 'shapes'), '/e-t' => array('turnstile', 'text')));
+$c = new Client('5.24.0.1'); visit($c, '/sh'); $claim($c, '/ts');
+ok('a browser that solved the shapes before gets the text instead', ($p = shown($c->get('/ts')))[0] === 'text' && $p[1] === 'turnstile');
+$cf = array('captcha' => array('type' => 'shapes')); $solved = function (...$codes) { return array_map(function ($c) { return array('c' => $c[0], 'fb' => (string)substr($c, 1)); }, $codes); };
+ok('with both solved, or the one that a rule names, there is none: later; a solve in place of a service is not one of them', gv_ct_instead($cf, 'puzzle', $solved('s')) === 'text' && gv_ct_instead($cf, 'puzzle', $solved('s', 't')) === '' && gv_ct_instead($cf, 'shapes', $solved('s')) === ''
+	&& gv_ct_instead($cf, 'text', $solved('s')) === 'text' && gv_ct_instead($cf, 'puzzle', $solved('ubs', 'ufs', 'c')) === 'shapes' && gv_ct_instead($cf, 'later', array()) === '');
+$c = new Client('5.24.0.2'); $claim($c, '/e-t');
+$see2 = shown($c->get('/e-t'));
+ok('a rule that names the text shows the text', $see2[0] === 'text' && $see2[1] === 'turnstile');
+$c = new Client('5.24.0.3'); $claim($c, '/e-s'); $v = visit($c, '/e-s');
+ok('a solve of the shapes in its place opens that rule and the ones that take either, not the one that names the text', $v === 'shapes(turnstilebs) > page' && $c->get('/ts')['status'] === 200 && shown($c->get('/e-t'))[0] === 'turnstile', $v);
+foreach (array('s' => 'shapes', 't' => 'text', 'l' => 'later') as $k => $want) {
+	redis_cmd(array('SET', gv_key('chal:5.24.1.1'), 'c:u:' . $k, 'EX', '600'));
+	$c = new Client('5.24.1.1'); $claim($c, '/home'); $p = shown($c->get('/home'));
+	ok("an override that says \"$want\" when the service is not available", $p[0] === $want, json_encode($p));
+}
+redis_cmd(array('SET', gv_key('chal:5.24.1.1'), 'c:u:q', 'EX', '600'));
+ok('a value nobody writes is an override without a type', shown((new Client('5.24.1.1'))->get('/home'))[0] !== 'turnstile');
+write_type_rules($RULES);
+
+// A person whose network blocks the service, with the limits of a new install. Time is played: a pass is dropped after 15 minutes of reading
+// and the 15-minute counter of CAPTCHA pages starts again; everything else is the real flow.
+write_config(ALL_ON + array('ip_budget' => 10));
+echo "      A person whose network blocks the service (one address, one hour):\n";
+$person = function ($per_hour, $people = 1) {
+	flush_redis();
+	$cs = array(); for ($i = 0; $i < $people; $i++) { $cs[] = array(new Client('5.25.0.1', UA . ' p' . $i), 0); }
+	$s = array('pages' => 0, 'puzzles' => 0, 'missed' => 0); $w = 0;
+	for ($i = 0; $i < $per_hour; $i++) {
+		$t = $i * 3600 / $per_hour;
+		if (intdiv((int)$t, 900) > $w) { $w = intdiv((int)$t, 900); redis_cmd(array('DEL', gv_key('cpi:5.25.0.1'), gv_key('cxt:5.25.0.1'))); }
+		foreach ($cs as &$x) {
+			if ($t - $x[1] >= 900) { unset($x[0]->jar['_gvp']); }
+			$r = $x[0]->get('/ts');
+			if ($r['status'] !== 200) {
+				$p = shown($r);
+				if ($p[0] === 'turnstile') { ext_post($x[0], '/ts', $p[3], '', array('X-GV-A' => 'script')); $p = shown($x[0]->get('/ts')); }
+				if (in_array($p[0], array('shapes', 'text'), true) && answer_builtin($x[0], '/ts', $p[3])['status'] === 204) { $s['puzzles']++; $x[1] = $t; $r = $x[0]->get('/ts'); }
+			}
+			$s[$r['status'] === 200 ? 'pages' : 'missed']++;
+		}
+		unset($x);
+	}
+	printf("      %3d page views an hour%s: %3d pages, %2d puzzles, %3d not shown\n", $per_hour, $people > 1 ? " each, $people people" : '', $s['pages'], $s['puzzles'], $s['missed']);
+	return $s;
+};
+$h = array(); foreach (array(10, 30, 60, 120, 200) as $n) { $h[$n] = $person($n); }
+$h3 = $person(30, 3);
+ok('a real person gets in: every page up to 200 an hour, one puzzle for ten pages or 15 minutes', array_sum(array_column($h, 'missed')) === 0 && $h[30]['puzzles'] === 4 && $h[60]['puzzles'] <= 8 && $h[200]['puzzles'] === 20, json_encode($h));
+ok('three people behind one address at 30 pages an hour each: nobody is refused', $h3['missed'] === 0 && $h3['puzzles'] === 12, json_encode($h3));
 write_config(ALL_ON);
 $c = new Client('5.5.1.2');
 $claim($c, '/later');
@@ -456,7 +585,7 @@ ok('a rule without a type shows it', visit($c, '/any') === 'turnstile > page' &&
 $d = new Client('5.7.0.2'); $d->jar['_gv'] = gv_tok_make(SECRET, '', 'p');
 ok('a browser check alone does not open it, for calls either', shown($d->get('/any'))[0] === 'turnstile' && $d->xhr('/any')['status'] === 403);
 $claim($d, '/any');
-ok('the fallback opens the rule that asked for it', visit($d, '/any') === 'shapes(turnstileb) > page');
+ok('the fallback opens the rule that asked for it', visit($d, '/any') === 'shapes(turnstilebs) > page');
 write_config(array('default' => 'turnstile', 'mode' => 'strong', 'score' => 1, 'score_mode' => 'enforce'));
 $d = new Client('5.7.0.3');
 $r = $d->send('GET', '/home', array('Accept-Language' => ''));

@@ -41,6 +41,42 @@ function gp_ct_next(array $solved, $st = null) {
 	return '';
 }
 
+// What takes the place of an outside service for a client that solved these types: a built-in puzzle it has not solved, first the one that
+// this site does not usually show, else 'later' (try again later). Never one it can already solve.
+function gp_ct_else(array $solved) {
+	$usual = (string)(gp_cfg()['captcha']['type'] ?? 'shapes');
+	foreach ($usual === 'text' ? array('shapes', 'text') : array('text', 'shapes') as $t) { if (!in_array($t, $solved, true)) { return $t; } }
+	return 'later';
+}
+function gp_ct_else_text($else) { return $else === 'later' ? gp_t('ct_else_later') : sprintf(gp_t('ct_else_puzzle'), gp_ct_label($else)); }
+// The line under a choice of types for one client: what happens when an outside service does not load for it ('' while none is in use).
+function gp_ct_else_note($identity) {
+	return array_filter(array_keys(gp_ct_choices()), 'gv_ct_is_ext') ? '<p class="gp-help" data-ct-else>' . gp_e(gp_t('ct_else_of') . ' ' . gp_ct_else_text(gp_ct_else(gp_ct_solved_types($identity)))) . '</p>' : '';
+}
+
+// What a row of a solved CAPTCHA proves: its type, or the built-in puzzle that took the place of a service. Pure.
+function gp_ct_solved_kind($cty, $cfb) { $p = substr((string)$cfb, 1, 1); return $p === 's' ? 'shapes' : ($p === 't' ? 'text' : (string)$cty); }
+
+// The types that this device or address solved in the last days, from the search index and the counted list (none known without them).
+function gp_ct_solved_types($identity, $now = null) {
+	$identity = (string)$identity;
+	if ($identity === '') { return array(); }
+	$out = array();
+	foreach (gp_ct_counted()['items'] ?? array() as $it) { if ((string)$it['who'] === $identity) { $out = array_fill_keys($it['types'], true); } }
+	$lx = gp_lx_state();
+	if (($lx['mode'] ?? '') === 'index') {
+		try {
+			$ip = filter_var($identity, FILTER_VALIDATE_IP) !== false;
+			$id = $ip ? $lx['db']->val('SELECT ip_id FROM ips WHERE ip = ?', array($identity)) : $identity;
+			if ($id !== null && $id !== false && gp_lx_has_cty($lx['db'])) {
+				$from = (($now === null ? time() : (int)$now) - GP_CT_DAYS * 86400) * 1000;
+				foreach ($lx['db']->all('SELECT DISTINCT cty, cfb FROM requests WHERE ' . ($ip ? 'ip_id' : 'dev') . " = ? AND ts >= ? AND cap = 'ok' AND cty IS NOT NULL", array($ip ? (int)$id : $id, $from)) as $r) { $out[gp_ct_solved_kind($r['cty'], $r['cfb'])] = true; }
+			}
+		} catch (\Throwable $e) { gv_errlog('captcha_solved', $e->getMessage()); }
+	}
+	return array_map('strval', array_keys($out));
+}
+
 // ------------------------------------------------------------------ switching types on and off
 
 // $_POST of the types table: default, on[] . Returns array(ok, message). An outside service needs keys that passed the test.
@@ -298,9 +334,9 @@ function gp_ct_asked(array $rules, $dev, $ip, $ua, $asn, $cc, $now, $st = null) 
 function gp_ct_solved_sql($asked) {
 	if ($asked === '') { return "COALESCE(r.tl, '') = 'c'"; }
 	$c = gv_ct_codes()[$asked];
-	return "((',' || COALESCE(r.tt, '') || ',') LIKE '%,$c,%' OR (',' || COALESCE(r.tt, '') || ',') LIKE '%,{$c}f,%')";
+	return "((',' || COALESCE(r.tt, '') || ',') LIKE '%,$c,%' OR (',' || COALESCE(r.tt, '') || ',') LIKE '%,{$c}f%')";
 }
-function gp_ct_solved_tt($asked, $tt) { $c = gv_ct_codes()[$asked]; return (bool)array_intersect(array($c, $c . 'f'), explode(',', (string)$tt)); }
+function gp_ct_solved_tt($asked, $tt) { $c = gv_ct_codes()[$asked]; return (bool)array_intersect(array($c, $c . 'fs', $c . 'ft'), explode(',', (string)$tt)); }
 
 // ------------------------------------------------------------------ solved it and carried on like a bot
 
@@ -314,10 +350,10 @@ function gp_ct_carried($db, array $people, array $set, array $groups, array $rul
 	$sec = array(gp_product_section(), gp_category_section());
 	$from = ($now - GP_CT_DAYS * 86400) * 1000;
 	$solvers = array();
-	foreach ($db->each("SELECT dev, ip_id, ua_id, asn, cc, cty, id FROM requests WHERE cty IS NOT NULL AND ts >= ? AND cap = 'ok' AND dev IS NOT NULL ORDER BY ts LIMIT 100000", array($from)) as $r) {
+	foreach ($db->each("SELECT dev, ip_id, ua_id, asn, cc, cty, cfb, id FROM requests WHERE cty IS NOT NULL AND ts >= ? AND cap = 'ok' AND dev IS NOT NULL ORDER BY ts LIMIT 100000", array($from)) as $r) {
 		$d = (string)$r['dev'];
 		if (!isset($solvers[$d])) { $solvers[$d] = array('ip_id' => (int)$r['ip_id'], 'ua_id' => (int)$r['ua_id'], 'asn' => (int)$r['asn'], 'cc' => (string)$r['cc'], 'first' => (int)$r['id'], 'types' => array()); }
-		$solvers[$d]['types'][(string)$r['cty']] = true;
+		$solvers[$d]['types'][gp_ct_solved_kind($r['cty'], $r['cfb'])] = true;
 	}
 	$ip_of = function ($id) use ($db) { return (string)$db->val('SELECT ip FROM ips WHERE ip_id = ?', array((int)$id)); };
 	$ua_of = function ($id) use ($db) { return (string)$db->val('SELECT ua FROM ua WHERE ua_id = ?', array((int)$id)); };
@@ -463,7 +499,8 @@ function gp_ct_rule_draft($key, $type, array $rules) {
 	}
 	return array('name' => gv_cut(sprintf(gp_t('ct_rule_name'), gp_ua_short($g['ua']), $cc ? $g['cc'] : 'AS' . $g['asn']), 80), 'mode' => 'enforce', 'action' => 'captcha', 'priority' => $p,
 		'ua' => array('op' => 'include', 'type' => 'exact', 'values' => array((string)$g['ua'])), 'country' => $cc ? array('op' => 'include', 'type' => 'code', 'values' => array((string)$g['cc'])) : null,
-		'asn' => $cc ? null : array('op' => 'include', 'type' => 'number', 'values' => array((string)(int)$g['asn'])), 'captcha_type' => isset(gp_ct_choices()[$type]) ? $type : '') + gp_rule_blank();
+		'asn' => $cc ? null : array('op' => 'include', 'type' => 'number', 'values' => array((string)(int)$g['asn'])), 'captcha_type' => isset(gp_ct_choices()[$type]) ? $type : '')
+		+ (gv_ct_is_ext($type) && isset(gp_ct_choices()[$type]) ? array('captcha_else' => gp_ct_else($it['types'])) : array()) + gp_rule_blank();
 }
 
 // ------------------------------------------------------------------ alerts

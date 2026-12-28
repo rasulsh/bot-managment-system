@@ -1155,7 +1155,7 @@ function gp_identity_verdicts($identity) {
 	}
 	$chal = gv_r_get($conn, gv_key('chal:' . $identity));
 	$ck = gp_override_kind_of($chal);
-	if ($ck !== '') { $out[$ck === 'challenge' ? 'challenge_ttl' : 'captcha_ttl'] = gp_ttl(gv_key('chal:' . $identity)); $out['captcha_type'] = gp_override_type($ck); }
+	if ($ck !== '') { $out[$ck === 'challenge' ? 'challenge_ttl' : 'captcha_ttl'] = gp_ttl(gv_key('chal:' . $identity)); $out['captcha_type'] = gp_override_type($ck); $out['captcha_else'] = gp_override_else($ck); }
 	return $out;
 }
 
@@ -1283,7 +1283,7 @@ function gp_temp_stops_forget() { @unlink(gv_panel_data_path('tempstops.json'));
 // The Redis key and value of an override kind for an identity.
 function gp_override_key($kind, $identity) {
 	$b = gp_override_base($kind); $t = gp_override_type($kind);
-	return array(gv_key(($b === 'challenge' || $b === 'captcha' ? 'chal' : $b) . ':' . $identity), $t !== '' ? 'c:' . gv_ct_codes()[$t] : ($b === 'captcha' ? 'c' : '1'));
+	return array(gv_key(($b === 'challenge' || $b === 'captcha' ? 'chal' : $b) . ':' . $identity), $t !== '' ? 'c:' . gv_ct_codes()[$t] . (gp_override_else($kind) !== '' ? ':' . gp_override_else($kind)[0] : '') : ($b === 'captcha' ? 'c' : '1'));
 }
 
 function gp_override_set($kind, $identity, $ttl) {

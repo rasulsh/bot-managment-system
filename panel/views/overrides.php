@@ -28,7 +28,7 @@ $ovr_can = gp_acl_allows($role ?? 'admin', 'overrides', 'POST');     // a read-o
 			<?php $gp_ctl = ob_get_clean(); ?><?= gp_field($gp_fid, gp_t('ovr_identity'), $gp_ctl, array('tip' => 'ovr_identity')) ?>
 			<div class="gp-field"><?= gp_override_ttl_fields(3600) ?></div>
 			<?php $ct_sel = gp_override_type_select('ctype', '', isset($new_ctype) ? (string)$new_ctype : '');
-			if ($ct_sel !== ''): ?><div class="gp-field" data-ovr="ctype"><label class="gp-label"><?= gp_e(gp_t('ct_type')) ?><?= $ct_sel ?></label><span class="gp-help"><?= gp_e(gp_t('ct_ovr_help')) ?></span></div><?php endif; ?>
+			if ($ct_sel !== ''): ?><div class="gp-field" data-ovr="ctype"><label class="gp-label"><?= gp_e(gp_t('ct_type')) ?><?= $ct_sel ?></label><span class="gp-help"><?= gp_e(gp_t('ct_ovr_help')) ?></span><?= (string)$new_identity !== '' ? gp_ct_else_note(gp_identity_canon((string)$new_identity)) : '' ?></div><?php endif; ?>
 		</div>
 		<div class="gp-row-head gp-ovr-btns"><?= gp_override_buttons() ?></div>
 	</form>

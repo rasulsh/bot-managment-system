@@ -168,7 +168,7 @@ function gp_rule_from_post(array $p, ?array $existing = null) {
 	// The CAPTCHA type (2026.12.39): two keys that a rule has only when it names a type. A page without the field (one type in use) keeps them.
 	if (isset($p['captcha_type']) && is_string($p['captcha_type'])) {
 		unset($rule['captcha_type'], $rule['captcha_else']);
-		if ($p['captcha_type'] !== '') { $rule['captcha_type'] = $p['captcha_type']; if (($p['captcha_else'] ?? '') === 'later') { $rule['captcha_else'] = 'later'; } }
+		if ($p['captcha_type'] !== '') { $rule['captcha_type'] = $p['captcha_type']; if (in_array($p['captcha_else'] ?? '', array('shapes', 'text', 'later'), true)) { $rule['captcha_else'] = $p['captcha_else']; } }
 	}
 	if ($rule['action'] !== 'captcha') { unset($rule['captcha_type'], $rule['captcha_else']); }
 	$bits = isset($p['pow_bits']) && is_string($p['pow_bits']) ? trim($p['pow_bits']) : '0';

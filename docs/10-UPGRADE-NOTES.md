@@ -10,6 +10,9 @@ What changed in each release and what to do about it. Newest first.
 * **To use an outside service:** make the keys at the service, enter them with the host name of your site, press *Test the keys* and solve it once. Before that it cannot
   be switched on. Open *CAPTCHA reachability* on Irancell, MCI and home internet first: a service that does not load there gives its visitors the built-in puzzle.
 * **Your server must be able to reach the service** (`challenges.cloudflare.com`, `www.google.com` or `api.arcaptcha.co`, HTTPS). A test says whether it can.
+* **Applebot: one thing to do by hand.** It is now a verified crawler in a new install. Your install keeps its own lists (`guard/config.php` is never overwritten, nor what you saved in the panel), so add it: Settings -> *Bots and verification*,
+  `applebot` to *Known bots* and the line `applebot: .applebot.apple.com` to *Reverse-DNS suffixes per bot*. After that Apple's crawler is checked by reverse DNS like Googlebot, and Autopilot leaves it alone. Before that Autopilot's preview may
+  want to give it a CAPTCHA.
 * **Upgrade:** Update page, upload the ZIP, *Upload and check*, *Apply update*. No shell step, no new cron job.
 * **Rollback to 2026.12.38:** nothing to undo. The older version ignores the new settings, the second cookie and the type of a rule: such a rule shows its own CAPTCHA. A
   customer with a pass keeps the token; in classic mode a CAPTCHA rule can ask once more. An override of one type is ignored there. Saving such a rule in the older panel drops its type.

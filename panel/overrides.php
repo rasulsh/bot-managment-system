@@ -10,29 +10,39 @@ require_once __DIR__ . '/captypes.php';
 // pipeline. Plain functions that return HTML or data; every word lives in lang.php.
 
 // The kinds an operator can set. 'challenge' and 'captcha' are stored in ONE key family (chal:<id>), value '1' / 'c'.
-// A CAPTCHA of one type (2026.12.39) is the kind 'captcha:<type>', value 'c:<code>' (guard/captypes.php); Undo, Remove and Change time carry it
-// like any other kind.
+// A CAPTCHA of one type (2026.12.39) is the kind 'captcha:<type>', value 'c:<code>' (guard/captypes.php); of an outside service also
+// 'captcha:<type>:<else>', value 'c:<code>:<s | t | l>': what is shown when the service is not available. Undo, Remove and Change time carry
+// it like any other kind.
 function gp_override_kinds() { return array('allow', 'deny', 'challenge', 'captcha'); }
 function gp_override_base($kind) { return strncmp((string)$kind, 'captcha:', 8) === 0 ? 'captcha' : (string)$kind; }
-function gp_override_type($kind) { return strncmp((string)$kind, 'captcha:', 8) === 0 ? substr((string)$kind, 8) : ''; }
-function gp_override_kind_ok($kind) { return in_array($kind, gp_override_kinds(), true) || isset(gv_ct_codes()[gp_override_type($kind)]); }
+function gp_override_type($kind) { return strncmp((string)$kind, 'captcha:', 8) === 0 ? explode(':', (string)$kind)[1] : ''; }
+function gp_override_else($kind) { return gp_override_base($kind) === 'captcha' ? (string)(explode(':', (string)$kind)[2] ?? '') : ''; }      // '' = not said: the puzzle of the settings
+function gp_override_kind_ok($kind) {
+	if (in_array($kind, gp_override_kinds(), true)) { return true; }
+	$t = gp_override_type($kind); $e = gp_override_else($kind);
+	return isset(gv_ct_codes()[$t]) && ($e === '' ? (string)$kind === 'captcha:' . $t : gv_ct_is_ext($t) && in_array($e, array('shapes', 'text', 'later'), true) && (string)$kind === 'captcha:' . $t . ':' . $e);
+}
 // The kind a stored value of chal:<identity> stands for ('' = nothing the guard reads).
 function gp_override_kind_of($v) {
 	if ($v === '1') { return 'challenge'; }
 	if ($v === 'c') { return 'captcha'; }
-	$t = gv_ct_override_type($v, '');
-	return $t !== '' ? 'captcha:' . $t : '';
+	list($t, $e) = gv_ct_override($v, '');
+	return $t !== '' ? 'captcha:' . $t . (is_string($v) && strlen($v) > 3 ? ':' . $e : '') : '';
 }
 function gp_override_kind_label($kind) {
 	$t = gp_override_type($kind);
 	return gp_t('ovr_k_' . gp_override_base($kind)) . ($t !== '' ? ': ' . gp_ct_label($t) : '');
 }
-// What a form asks for: its kind and, for a CAPTCHA, the chosen type. A type that is not usable now cannot be chosen: '' = refused.
-function gp_override_kind_post($kind, $type) {
+// What a form asks for: its kind and, for a CAPTCHA, the chosen type. A type that is not usable now cannot be chosen: '' = refused. An
+// outside service gets what takes its place with it: a built-in puzzle this client has not solved, else "try again later".
+function gp_override_kind_post($kind, $type, $identity) {
 	$kind = (string)$kind; $type = is_string($type) ? $type : '';
 	if ($kind !== 'captcha' || $type === '') { return in_array($kind, gp_override_kinds(), true) ? $kind : ''; }
-	return isset(gp_ct_choices()[$type]) ? 'captcha:' . $type : '';
+	if (!isset(gp_ct_choices()[$type])) { return ''; }
+	return 'captcha:' . $type . (gv_ct_is_ext($type) ? ':' . gp_ct_else(gp_ct_solved_types($identity)) : '');
 }
+// "If it does not load: Strong text." for a kind that says so, else ''.
+function gp_override_else_text($kind) { $e = gp_override_else($kind); return $e !== '' ? gp_ct_else_text($e) : ''; }
 // The choice of a type for the forms ('' while only one type is in use: there is nothing to choose).
 function gp_override_type_select($name = 'ctype', $attrs = '', $sel = '') {
 	$c = gp_ct_choices();

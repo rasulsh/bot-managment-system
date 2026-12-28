@@ -113,13 +113,15 @@ def captcha_needed_served(served_act, needed):
     return 'challenge' if needed and served_act in ('allow', 'challenge') else served_act
 
 
-def captcha_type_ok(codes, code, later):
-    """Mirror of gv_ct_satisfied (several CAPTCHA types, 2026.12.39) on the logged codes (tt, 's,uf'): whether the solved types satisfy a
-    request for one (code '' = any). uf / ub = the built-in puzzle in place of u; later: the rule takes no such puzzle."""
+def captcha_type_ok(codes, code, other='puzzle'):
+    """Mirror of gv_ct_satisfied (several CAPTCHA types, 2026.12.39) on the logged codes (tt, 's,ufs'): whether the solved types satisfy a
+    request for one (code '' = any). ufs / ubt = a built-in puzzle (s, t) in place of u; other: the puzzle that counts for it (the rule's
+    captcha_else): puzzle (either), shapes, text or later (none)."""
     have = [c for c in str(codes or '').split(',') if c]
     if code == '':
         return bool(have)
-    return code in have or (not later and (code + 'f' in have or code + 'b' in have))
+    takes = {'later': '', 'shapes': 's', 'text': 't'}.get(other, 'st')
+    return any(c == code or (len(c) == 3 and c[0] == code and c[2] in takes) for c in have)
 
 
 def share_ident(dev, ip, uah):

@@ -230,13 +230,14 @@ function gv_rule_validate($rule, $deep = false) {
 	$out['pow_bits'] = $bits;
 
 	// The CAPTCHA type (2026.12.39): only with the action captcha, and only written when set, so a rule without one is the text it always was.
-	// captcha_else: what to show when that type is not available: puzzle (the default, not written) or later. An older release ignores both.
+	// captcha_else: what to show when that type is not available: puzzle (the one of the settings; the default, not written), shapes or text (that
+	// one, and only its solve counts) or later. An older release ignores both.
 	if ($action === 'captcha' && isset($rule['captcha_type']) && $rule['captcha_type'] !== '') {
 		if (!in_array($rule['captcha_type'], gv_rule_captcha_types(), true)) { $err['captcha_type'] = 'not_allowed'; }
 		else { $out['captcha_type'] = $rule['captcha_type']; }
 		$else = $rule['captcha_else'] ?? 'puzzle';
-		if ($else !== 'puzzle' && $else !== 'later') { $err['captcha_else'] = 'not_allowed'; }
-		elseif ($else === 'later') { $out['captcha_else'] = 'later'; }
+		if (!in_array($else, array('puzzle', 'shapes', 'text', 'later'), true)) { $err['captcha_else'] = 'not_allowed'; }
+		elseif ($else !== 'puzzle') { $out['captcha_else'] = $else; }
 	}
 
 	foreach (array('note' => 300, 'created_by' => 64) as $k => $max) {

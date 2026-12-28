@@ -7,7 +7,7 @@ require_once __DIR__ . '/../guard/captypes.php';
 // exclusions (what the operator chose not to look at). The analyzer has the same definition for the dashboard numbers
 // (analyzer/wouldact.py): both are tested against the same rows.
 
-// {rule id: action} from rules.json; a CAPTCHA rule that names a type in use is "captcha:<type>", with ":later" when it never takes a fallback, read once per request ({} when missing or invalid: nothing is known about a rule then).
+// {rule id: action} from rules.json; a CAPTCHA rule that names a type in use is "captcha:<type>", with ":<captcha_else>" when that says something else than "puzzle", read once per request ({} when missing or invalid: nothing is known about a rule then).
 function gp_rule_actions($reset = false) {
 	static $acts = null;
 	if ($reset) { $acts = null; }
@@ -22,7 +22,7 @@ function gp_rule_actions($reset = false) {
 function gp_rule_action_word(array $r) {
 	$t = (string)($r['captcha_type'] ?? '');
 	if ((string)$r['action'] !== 'captcha' || $t === '' || (function_exists('gp_ct_off') && gp_ct_off($t))) { return (string)$r['action']; }
-	return 'captcha:' . $t . (($r['captcha_else'] ?? '') === 'later' ? ':later' : '');
+	return 'captcha:' . $t . (in_array($r['captcha_else'] ?? '', array('shapes', 'text', 'later'), true) ? ':' . $r['captcha_else'] : '');
 }
 
 // Whether something that is switched off (a monitored block list or rule, the rate limit, the score block) would have blocked,
@@ -61,7 +61,7 @@ function gp_rule_applies($action, array $row) {
 	if (strncmp((string)$action, 'captcha:', 8) === 0) {
 		$x = explode(':', $action); $tt = (string)($row['tt'] ?? ''); $c = gv_ct_codes()[$x[1]] ?? '?';
 		if ($tok !== 'v' || (string)($row['tl'] ?? '') !== 'c') { return true; }
-		return $tt !== '' && !array_intersect(isset($x[2]) ? array($c) : array($c, $c . 'f', $c . 'b'), explode(',', $tt));
+		return $tt !== '' && !array_filter(explode(',', $tt), function ($s) use ($c, $x) { return $s === $c || (strlen($s) === 3 && $s[0] === $c && gv_ct_else_takes($x[2] ?? 'puzzle', substr($s, 1))); });
 	}
 	return false;
 }

@@ -342,7 +342,7 @@ with the rule's `pow_bits`.
 `guard/captypes.php`, loaded for CAPTCHA work only. It is active while more than one type is usable or the default is an outside service; otherwise none of it runs. Codes: `c` classic,
 `s` shapes, `t` text, `a` ARCaptcha, `u` Turnstile, `g` reCAPTCHA.
 
-* **Which type:** override (`chal:<device>` before `chal:<ip>`, value `c:<code>`), then the rule (`captcha_type`), then `captcha.default` or the built-in default (`captcha.mode` + `captcha.type`).
+* **Which type:** override (`chal:<device>` before `chal:<ip>`, value `c:<code>`, for a service `c:<code>:<s, t or l>`: what is shown when it is not available), then the rule (`captcha_type`), then `captcha.default` or the built-in default (`captcha.mode` + `captcha.type`).
   A name that is not usable now means the default. Score, escalation and device-budget CAPTCHAs use the default and accept any pass.
 * **The pass:** the second cookie `_gvp` holds one stamp per solved type: its code, whether it was a fallback, the time and an id, signed and bound to the device id, the User-Agent and the network. Each
   stamp has its own page budget (`pp:<id>` / `po:<id>`), and a page view counts against all of them. The device id stays when a type is added, so types add up and no page asks in a loop. The token cookie
@@ -352,9 +352,14 @@ with the rule's `pow_bits`.
   The visitor's address is not sent. ARCaptcha returns neither host name nor binding.
 * **Not available:** no answer, a quota or a key error sets `cxd:<code>` for `captcha.ext_pause` minutes, and so do unusable replies for three networks. One unusable reply, or no free call, gives
   that visitor alone the short fallback (`b`), because a bot could provoke it. While the service is paused, visitors get the strong built-in puzzle, whose solve is stamped as a fallback for that type
-  (`f`: this server saw it; `b`: the browser said so, short pass). A rule with `captcha_else: later` accepts no fallback stamp and shows "try again later". Without Redis no service is used.
+  (`f`: this server saw it; `b`: the browser said so, short pass). Without Redis no service is used.
+* **A claim is worth one short pass:** "it does not load" gives this browser a signed ticket (cookie `_gvf`, 10 minutes, bound to the User-Agent and the network), and only its holder sees the puzzle. The first solve uses the
+  ticket up in Redis (`cxk:<id>`, `SET NX`) and counts the pass for the address (IPv6: the /64, `cxp:<net>`) and the device (`cxpd:<device>`), one hour. Over `captcha.fallback_max` no pass is given and the browser is asked to try
+  again later. A used, foreign or missing ticket gives nothing (409, `CAPT_FB_USED`), and without Redis neither does a valid one.
+* **Which puzzle takes the place:** `captcha_else` of the rule, or the value of the override: `puzzle` (the one of `captcha.type`, or the other one when this browser holds a solve of it), `shapes`, `text`, or `later`. With `shapes` or
+  `text` only a solve of that puzzle satisfies the rule. Never the classic one, never one the browser holds a solve of: then "try again later".
 * **Policy:** only the page with a service has its own `Content-Security-Policy`, which allows that service alone.
-* **Log keys:** `cty` the type, `cfb` `f` or `b`, `tt` the types the pass holds, `cta` the type a temporary override asks for.
+* **Log keys:** `cty` the type, `cfb` `f` or `b` and the puzzle, `s` or `t`; `tt` the types the pass holds (`ubs`: the shapes in place of Turnstile, claimed by the browser), `cta` the type a temporary override asks for.
 
 ### Redis contract (request path)
 

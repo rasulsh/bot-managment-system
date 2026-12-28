@@ -1514,19 +1514,19 @@ function gp_handle_override_post($user, $ip) {
 		}
 		return null;
 	}
-	$action = gp_override_kind_post($action, $_POST['ctype'] ?? '');         // a CAPTCHA may name its type (2026.12.39)
+	$action = gp_override_kind_post($action, $_POST['ctype'] ?? '', $canon);         // a CAPTCHA may name its type (2026.12.39)
 	if ($action !== '') {
 		if ($ttl <= 0) { gp_flash('error', gp_t('ovr_bad_ttl'), $sec); return $keep; }
 		$prev = gp_override_peek($action, gp_identity_canon($identity));
 		if (gp_override_set($action, $identity, $ttl)) {
 			gp_audit_append(array('event' => 'override_' . gp_override_base($action), 'actor' => $user,
 				'ip' => $ip, 'key' => $identity, 'old' => null,
-				'new' => array('ttl' => $ttl, 'via' => $via) + (gp_override_type($action) !== '' ? array('captcha' => gp_override_type($action)) : array())));
+				'new' => array('ttl' => $ttl, 'via' => $via) + (gp_override_type($action) !== '' ? array('captcha' => gp_override_type($action)) : array()) + (gp_override_else($action) !== '' ? array('captcha_else' => gp_override_else($action)) : array())));
 			// Undo puts back what this kind held before; a quick action also returns to the row it was pressed on.
 			$undo = $prev === null ? null : gp_undo('overrides', array('override' => 'undo', 'identity' => gp_identity_canon($identity), 'kind' => $action,
 				'prev_kind' => $prev[0], 'prev_ttl' => $prev[1])
 				+ (($_POST['from'] ?? '') === 'quick' && is_string($_POST['back'] ?? null) && strlen($_POST['back']) <= 300 ? array('from' => 'quick', 'back' => $_POST['back']) : array()));
-			gp_flash('ok', gp_t('ovr_added'), null, $undo);
+			gp_flash('ok', trim(gp_t('ovr_added') . ' ' . gp_override_else_text($action)), null, $undo);
 			// A deny under an ENFORCED allow list does nothing: the allow list is checked first.
 			if ($action !== 'allow') {
 				$sh = gp_iplists_deny_shadow(array(gp_identity_canon($identity)));

@@ -85,9 +85,9 @@ def client_of(row):
 
 def solved_codes(row):
     """The codes of the CAPTCHA types a row proves solved: what its pass holds (tt), and the type just solved. 'u' also for the built-in
-    puzzle that this server gave in place of u ('uf'), not for one the browser asked for ('ub')."""
-    out = set(c[0] for c in str(row.get('tt') or '').split(',') if len(c) == 1 or c[1:] == 'f')
-    if row.get('cap') == 'ok' and row.get('cfb') != 'b' and row.get('cty') in wouldact_mod.CAPTCHA_CODES:
+    puzzle that this server gave in place of u ('ufs'), not for one the browser asked for ('ubs')."""
+    out = set(c[0] for c in str(row.get('tt') or '').split(',') if len(c) == 1 or c[1:2] == 'f')
+    if row.get('cap') == 'ok' and not str(row.get('cfb') or '').startswith('b') and row.get('cty') in wouldact_mod.CAPTCHA_CODES:
         out.add(wouldact_mod.CAPTCHA_CODES[row['cty']])
     return out
 

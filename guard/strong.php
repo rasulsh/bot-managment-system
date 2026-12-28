@@ -468,6 +468,7 @@ function send() {
 	try { h['X-GV-S'] = sig(true) + '.' + P.signals(); } catch (e) {}
 	fetch(location.href, {method: 'POST', headers: h, credentials: 'same-origin'}).then(function (r) {
 		if (r.status === 204) { mark(); location.reload(); }
+		else if (r.status === 409) { location.reload(); }
 		else if (r.status === 422) { say(M.wrong, true); setTimeout(function () { location.reload(); }, 1600); }
 		else { say(r.status === 410 ? M.expired : M.failed, true); }
 	}).catch(function () { say(M.failed, true); });
@@ -508,7 +509,7 @@ JS;
 // The answer POST of a strong-mode page. Always ends the request. The order is that of gv_captcha_handshake (stateless checks
 // first, then ONE pipeline); the differences: every answer claims the nonce (one attempt), an automated browser is refused
 // like a wrong answer when captcha.reject_mode is enforce, and success issues a pass instead of a level-c token.
-// Statuses: 204 pass issued, 422 wrong (or refused as automated), 410 expired, 403 refused, 429 minting limit.
+// Statuses: 204 pass issued, 422 wrong (or refused as automated), 410 expired, 403 refused, 409 no short pass for this puzzle (load again), 429 minting limit.
 // Log: cap = ok | wrong | auto | fail | exp | inv.
 // $ct: gv_ct_state() while several types are in use (guard/captypes.php): the solve is then written down with its type, and the nonce may be
 // that of a puzzle served in place of an outside service.
@@ -527,7 +528,7 @@ function gv_strong_handshake(array $cfg, array $f, array $st, $t0, $log, $ct = n
 	$p = gv_strong_nonce_parse($nonce);
 	if ($state !== 'bad') {
 		$st['cty'] = $fb !== null ? $fb[0] : ($p[0] === 't' ? 'text' : 'shapes');
-		if ($fb !== null) { $st['cfb'] = $fb[1]; }
+		if ($fb !== null) { $st['cfb'] = $fb[1] . $p[0]; }
 	}
 	if ($state === 'bad') { $reply(403, 'nonce_bad', 'inv'); }
 	if ($state === 'exp') { $reply(410, 'nonce_bad', 'exp'); }
@@ -563,6 +564,16 @@ function gv_strong_handshake(array $cfg, array $f, array $st, $t0, $log, $ct = n
 		gv_redis_cmd($conn, array('DECR', gv_key('cs:' . $group)));
 	}
 	$issue = $pass && !$replay && !$mint_refused;
+	// A puzzle served because the browser said "it does not load": its ticket gives one short pass, and only so many an hour (guard/captypes.php).
+	$short = '';
+	if ($issue && $fb !== null && $fb[1] === 'b') {
+		$have = gv_tok_from_cookies($f['cookies'], $cfg['secret'], $cfg['token_ttl'], gv_observe_on($cfg))[1];
+		$short = gv_ct_short_take($conn, $cfg, $f, $fb[0], gv_ct_dev($cfg['secret'], $have, $p[2], $reads[1] === 'OK'), $allowed_ip);
+		if ($short !== '') {
+			$issue = false;
+			if (gv_redis_alive($conn)) { gv_redis_cmd($conn, array('DECR', gv_key('mint:' . gv_mint_net($f, $cfg)))); gv_redis_cmd($conn, array('DECR', gv_key('cs:' . $group))); }
+		}
+	}
 	if ($issue && gv_redis_alive($conn)) {
 		if ((int)$cfg['captcha']['escalate_score'] > 0) { gv_redis_cmd($conn, array('DEL', gv_cesc_key($f))); }
 		if (gv_ignored_on($cfg)) { gv_redis_cmd($conn, array('DEL', gv_ignored_key($f))); }
@@ -578,9 +589,10 @@ function gv_strong_handshake(array $cfg, array $f, array $st, $t0, $log, $ct = n
 		gv_send_429();
 		exit;
 	}
+	if ($short !== '') { $st['rs'][] = $short; $reply(409, 'nonce_replay', 'fail'); }          // the page loads again: this browser may have its pass from another tab
 	$st['ct'] = max(0, (int)round((gv_strong_now_ms() - $p[1]) / 1000));
 	if ($ct !== null) {
-		gv_ct_issue($cfg, $f, $st, $st['cty'], $fb === null ? '' : $fb[1], $p[2], $reads[1] === 'OK');
+		gv_ct_issue($cfg, $f, $st, $st['cty'], $fb === null ? '' : $fb[1] . $p[0], $p[2], $reads[1] === 'OK');
 		$reply(204, 'token_issued', 'ok');
 	}
 	// An observe token's device id is kept, as in the other handshakes: only when Redis confirmed the single-use claim.

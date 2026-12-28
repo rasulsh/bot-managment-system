@@ -231,7 +231,8 @@ Settings -> **CAPTCHA types** (`?r=captcha`; operators read it, administrators c
 - **Types in use:** on or off, the default, and *Try it* for each. An outside service can be ticked only after its keys passed a real test.
 - **Keys of the outside services:** the secret key is write-only. *Test the keys* shows the service as a visitor sees it; solving it once is the test (success, host name, binding). New keys have to pass again.
 - **Solved it and carried on like a bot:** counted by the index job every half hour over 7 days, with Autopilot's limits. Confirmed customers, verified bots, staff and allowed clients are never in it. *Give it another
-  CAPTCHA* opens the rule editor (a group) or the override form (a device or an address), filled in with a type the client has not solved. Nothing is saved before you save it.
+  CAPTCHA* opens the rule editor (a group) or the override form (a device or an address), filled in with a type the client has not solved. For an outside service it also says what happens when that does not load: a strong puzzle the client has not solved, or *try again later* when it
+  solved both. A client with no known solve gets the puzzle this site does not usually show. Nothing is saved before you save it.
 - **The last 7 days:** shown, solved, failed, built-in puzzle instead and the median time, for each type and each rule.
 
 **CAPTCHA reachability** (`?r=captcha_reach`, administrators): *Test from this browser* loads each script in a frame of its own and times it (opening the page asks no other site for anything); every visit is kept with the network it came from. *Test from the server* calls the addresses that check answers.

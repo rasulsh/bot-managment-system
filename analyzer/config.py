@@ -56,7 +56,7 @@ DEFAULTS = {
     # verifies those in the request path, so they are deliberately absent here and get no reverse-DNS lookup.
     'known_bots': ['googlebot', 'adsbot-google', 'mediapartners-google',
                    'google-inspectiontool', 'storebot-google', 'googleother',
-                   'bingbot', 'adidxbot', 'bingpreview'],
+                   'bingbot', 'adidxbot', 'bingpreview', 'applebot'],
     'bot_suffixes': {
         'googlebot': ['.googlebot.com', '.google.com'],
         'adsbot-google': ['.googlebot.com', '.google.com'],
@@ -67,6 +67,7 @@ DEFAULTS = {
         'bingbot': ['.search.msn.com'],
         'adidxbot': ['.search.msn.com'],
         'bingpreview': ['.search.msn.com'],
+        'applebot': ['.applebot.apple.com'],
     },
     # Operator-supplied regexes identifying listing and detail pages. Empty by
     # default: nothing here knows anything about any particular platform.

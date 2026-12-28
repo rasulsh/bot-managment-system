@@ -51,12 +51,12 @@ def set_types(types):
 
 
 def rule_action_word(rule):
-    """The action of a rule. A CAPTCHA rule that names a type in use (2026.12.39) is 'captcha:<type>', with ':later' when it never takes a
-    fallback; the same words as panel/monitor.php gp_rule_action_word()."""
+    """The action of a rule. A CAPTCHA rule that names a type in use (2026.12.39) is 'captcha:<type>', with ':<captcha_else>' when that
+    is not 'puzzle'; the same words as panel/monitor.php gp_rule_action_word()."""
     kind = rule.get('captcha_type')
     if rule['action'] != 'captcha' or not kind or kind not in CAPTCHA_CODES or (_TYPES is not None and kind not in _TYPES):
         return rule['action']
-    return 'captcha:' + kind + (':later' if rule.get('captcha_else') == 'later' else '')
+    return 'captcha:' + kind + (':' + rule['captcha_else'] if rule.get('captcha_else') in ('shapes', 'text', 'later') else '')
 
 
 def load_rule_actions(path=None):
@@ -226,7 +226,7 @@ def rule_applies(action, row):
         if tok != 'v' or str(row.get('tl') or '') != 'c':
             return True
         part = action.split(':')
-        return bool(row.get('tt')) and not decision.captcha_type_ok(str(row['tt']), CAPTCHA_CODES.get(part[1], '?'), len(part) > 2)
+        return bool(row.get('tt')) and not decision.captcha_type_ok(str(row['tt']), CAPTCHA_CODES.get(part[1], '?'), part[2] if len(part) > 2 else 'puzzle')
     return False
 
 

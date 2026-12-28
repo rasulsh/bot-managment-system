@@ -2,6 +2,7 @@
 if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 
 require_once __DIR__ . '/iplists.php';
+require_once __DIR__ . '/../guard/httpread.php';
 
 // IP range feeds: a provider's list of IPv4 ranges, fetched from an HTTPS URL, kept in step with ONE destination.
 //
@@ -274,64 +275,6 @@ function gp_feed_resolve($host) {
 	return array_values(array_unique($out));
 }
 
-// The body of an HTTP/1.1 answer, read piece by piece. $s: array(mode ('chunked' | 'length' | 'close'), left (bytes still to come of the chunk or
-// of the whole body), buf (raw bytes not used yet), body, step (chunked: 'size' | 'data' | 'crlf' | 'trailer')). Returns '' (more is needed), 'done', 'broken'
-// (not what the standard allows: RFC 9112, section 7.1) or 'too_big' (the decoded body is over $max bytes).
-function gp_feed_body_add(array &$s, $raw, $max) {
-	if ($s['mode'] !== 'chunked') {
-		$s['body'] .= $s['mode'] === 'length' ? substr($raw, 0, max(0, $s['left'] - strlen($s['body']))) : $raw;
-		if (strlen($s['body']) > $max) { return 'too_big'; }
-		return $s['mode'] === 'length' && strlen($s['body']) >= $s['left'] ? 'done' : '';
-	}
-	$s['buf'] .= $raw;
-	$at = 0;                                          // how much of buf is used up
-	$end = '';
-	while ($end === '') {
-		if ($s['step'] === 'data') {
-			$part = substr($s['buf'], $at, $s['left']);
-			$at += strlen($part); $s['left'] -= strlen($part); $s['body'] .= $part;
-			if ($s['left'] > 0) { break; }
-			$s['step'] = 'crlf';
-		}
-		if ($s['step'] === 'crlf') {
-			if (strlen($s['buf']) - $at < 2) { break; }
-			if (substr($s['buf'], $at, 2) !== "\r\n") { $end = 'broken'; break; }
-			$at += 2; $s['step'] = 'size';
-		}
-		$eol = strpos($s['buf'], "\r\n", $at);
-		if ($eol === false) { if (strlen($s['buf']) - $at > 8192) { $end = 'broken'; } break; }
-		$line = substr($s['buf'], $at, $eol - $at);
-		$at = $eol + 2;
-		if ($s['step'] === 'trailer') {                   // header lines after the last chunk; they are read and not used
-			if ($line === '') { $end = 'done'; } elseif (!preg_match('/^[!#$%&\'*+.^_`|~0-9A-Za-z-]+:/', $line)) { $end = 'broken'; }
-			continue;
-		}
-		if (!preg_match('/^([0-9A-Fa-f]+)[ \t]*(;.*)?$/D', $line, $m)) { $end = 'broken'; break; }      // ";name=value": a chunk extension, ignored
-		$hex = ltrim($m[1], '0');
-		if ($hex === '') { $s['step'] = 'trailer'; continue; }
-		if (strlen($hex) > 7 || strlen($s['body']) + hexdec($hex) > $max) { $end = 'too_big'; break; }
-		$s['left'] = (int)hexdec($hex); $s['step'] = 'data';
-	}
-	$s['buf'] = (string)substr($s['buf'], $at);
-	return $end;
-}
-
-// How the body of an answer is delimited, from its header lines: the state gp_feed_body_add starts with, or null when the headers contradict
-// themselves or name a coding that was not asked for.
-function gp_feed_body_start($head) {
-	$s = array('mode' => 'close', 'left' => 0, 'buf' => '', 'body' => '', 'step' => 'size');
-	$of = function ($name) use ($head) { return preg_match_all('/^' . $name . ':[ \t]*(.*?)[ \t]*\r?$/mi', $head, $m) ? strtolower(implode(',', $m[1])) : null; };
-	if (!in_array((string)$of('Content-Encoding'), array('', 'identity'), true)) { return null; }
-	$te = $of('Transfer-Encoding');
-	if ($te !== null) { $s['mode'] = 'chunked'; return $te === 'chunked' ? $s : null; }
-	$len = $of('Content-Length');
-	if ($len === null) { return $s; }
-	$len = array_values(array_unique(array_map('trim', explode(',', $len))));
-	if (count($len) !== 1 || !preg_match('/^\d{1,18}$/D', $len[0])) { return null; }
-	$s['mode'] = 'length'; $s['left'] = (int)$len[0];
-	return $s;
-}
-
 // One HTTPS GET to a pinned address (the address that passed the check is the one connected to: no second DNS lookup to rebind), over
 // HTTP/1.1 (2026.12.38: a server may refuse HTTP/1.0 with 426, crawler.torob.com does), one request per connection, no compression. Returns
 // array(status, location, body, error). The body is given only when all of it is there: a chunked body without its end, one shorter than its
@@ -368,21 +311,16 @@ function gp_feed_transport($ip, $port, $host, $path, $max, $deadline) {
 		$read += strlen($chunk);
 		if ($read > $max + GP_FEED_OVERHEAD) { $end = 'too_big'; break; }
 		if ($body === null) {
-			$head .= $chunk;
-			while (($cut = strpos($head, "\r\n\r\n")) !== false) {
-				if (!preg_match('#^HTTP/1\.\d (\d{3})(?: |\r|$)#', $head, $m)) { $end = 'connect'; break; }
-				$chunk = substr($head, $cut + 4); $head = substr($head, 0, $cut);
-				if ($m[1][0] !== '1' || $m[1] === '101') { $status = (int)$m[1]; break; }
-				$head = $chunk;                               // 100 Continue, 103 Early Hints: the answer itself is still to come
-			}
-			if ($status === 0) { if ($end === '' && strlen($head) > 16384) { $end = 'too_big'; } continue; }
+			list($status, $chunk, $bad) = gv_http_head($head, $chunk);
+			if ($bad !== '') { $end = $bad === 'too_big' ? $bad : 'connect'; break; }
+			if ($status === 0) { continue; }
 			$loc = preg_match('/^Location:\s*(\S+)/mi', $head, $lm) ? $lm[1] : '';
 			if ($status !== 200) { $end = 'done'; break; }        // a redirect or an error: its body says nothing
-			$body = gp_feed_body_start($head);
+			$body = gv_http_body_start($head);
 			if ($body === null) { $end = 'broken'; break; }
 			if ($body['mode'] === 'length' && $body['left'] > $max) { $end = 'too_big'; break; }
 		}
-		$end = gp_feed_body_add($body, $chunk, $max);
+		$end = gv_http_body_add($body, $chunk, $max);
 	}
 	fclose($fp);
 	return $end === 'done' ? array($status, $loc, $body === null ? '' : $body['body'], '') : array($status, $loc, '', $end);

@@ -22,8 +22,10 @@ switched on by the update.
   most and five at a time. The answer must be for this site and, with Turnstile, for this very page. Over its quota a service counts as not working,
   also when it says "success" with an error.
 - **When a service does not work** visitors get the strong built-in puzzle, never the classic one, and the service is left alone for 5 minutes. A
-  browser that only says "it does not load" gets a short pass (15 minutes, 10 page views, 20 such claims an hour per IP address). A rule can ask to
-  *try again later* instead.
+  browser that only says "it does not load" gets a short pass (15 minutes, 10 page views): one claim gives one pass, and one IP address or device gets
+  20 of them an hour, however often it drops its cookies. A person who reads 60 pages an hour solves 6 puzzles.
+- **What takes the place of a service** is a choice of the rule: the built-in puzzle of the settings, shapes, text, or *try again later*. A client never gets a
+  puzzle it is known to solve: *Give it another CAPTCHA* and an override pick the other one, or *try again later*, and say so.
   One odd reply, or a full queue of calls, gives only that visitor the short pass, because a bot could provoke it.
 - **CAPTCHA reachability:** a page to open on each mobile and home network: does each script load, and how fast. It also tests the calls from the server.
 - **"Solved it and carried on like a bot":** who solved a CAPTCHA and then opened far more product pages than your customers do, with the type they
@@ -31,6 +33,9 @@ switched on by the update.
   person for that client, for the panel, Autopilot and the bot classifier.
 - **Numbers for each type and each rule:** shown, solved, failed, built-in puzzle instead, median time. CAPTCHA rows of the log carry `cty`, `cfb` and `tt`.
 - **Keys are write-only** and in a file of their own (`guard/captcha.keys.php`), protected from updates, never in a log, an export, the audit log or a page.
+- **Applebot is a verified crawler** in the default configuration (`applebot`, reverse DNS `.applebot.apple.com`). An install with its own list keeps that list:
+  see the upgrade notes.
+- **Without curl** the calls to a CAPTCHA service use HTTP/1.1 and read chunked replies, with the code of the IP feeds (now `guard/httpread.php`).
 - **The Autopilot self-test** no longer depends on the time of day it is started at.
 
 ## 2026.12.38

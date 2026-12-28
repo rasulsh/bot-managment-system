@@ -98,6 +98,11 @@ async function solveShapes(page) {
 		await shot(page, `captcha-fallback-${width}`);
 		await solveShapes(page);
 		check(`script blocked at ${width} px: solved once, the page opens`, await inside(page));
+		// The pass is used up: this browser knows that the service does not load here, so the other way comes after 3 seconds.
+		await ctx.clearCookies(); const t0 = Date.now();
+		await page.goto(BASE + '/ts');
+		await page.locator('#gv-b').waitFor({ timeout: 15000 });
+		check(`script blocked at ${width} px: the next time it does not wait long`, /^Fub\./.test(await nonce(page)) && Date.now() - t0 < 8000, String(Date.now() - t0));
 		await ctx.close();
 	}
 	{

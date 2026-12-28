@@ -53,9 +53,9 @@ if ($gv_emit_strong) {
 	} }
 	// Several types (2026.12.39): every set of up to three stamps against every type, with and without fallbacks accepted.
 	require_once __DIR__ . '/../guard/captypes.php';
-	$sts = array(); foreach (array('s', 'u', 'g') as $c) { foreach (array('', 'f', 'b') as $fb) { $sts[] = array('c' => $c, 'fb' => $fb, 't' => 1, 'id' => 'x'); } }
+	$sts = array(); foreach (array('s', 'u', 'g') as $c) { foreach (array('', 'fs', 'bt') as $fb) { $sts[] = array('c' => $c, 'fb' => $fb, 't' => 1, 'id' => 'x'); } }
 	$sets = array(array()); foreach ($sts as $i => $a) { $sets[] = array($a); foreach ($sts as $j => $b) { if ($j > $i) { $sets[] = array($a, $b); } } }
-	foreach ($sets as $s) { foreach (array('', 'shapes', 'turnstile', 'text') as $t) { foreach (array(false, true) as $l) {
+	foreach ($sets as $s) { foreach (array('', 'shapes', 'turnstile', 'text') as $t) { foreach (array('puzzle', 'shapes', 'text', 'later') as $l) {
 		$out['types'][] = array('tt' => gv_ct_log_codes($s), 'code' => $t === '' ? '' : gv_ct_codes()[$t], 'later' => $l, 'r' => gv_ct_satisfied($s, $t, $l));
 	} } }
 	echo json_encode($out) . "\n";

@@ -253,7 +253,10 @@ to get and worth little; it does not make bots impossible. A person or a paid so
 
 - **ARCaptcha says neither on which site nor for which page an answer was solved.** A solving service can solve it on another page with your site key. Our own nonce, proof of work and single use still
   apply. Google returns the host name but no binding to our page; Turnstile returns both.
-- **"The script does not load" is a claim of the browser.** A bot can make it and then gets the strong built-in puzzle. For a bot that already beats that puzzle, choose *ask to try again later* in the rule.
+- **"The script does not load" is a claim of the browser.** A bot can make it and then gets a strong built-in puzzle. One claim gives one pass of 10 page views, and one address or
+  device gets 20 an hour: at most 200 pages an hour for a bot that solves the puzzle each time. With N addresses it gets N times that: there is no limit for a whole IPv4 network, because mobile carriers put many customers
+  in one. For a bot that already beats a puzzle, name the other one in the rule, or *ask to try again later*. *Give it another CAPTCHA* does this by itself.
+- **People share those 20 passes** when they share an address and their network blocks the service. A person who reads 60 pages an hour needs 6. Raise `captcha.fallback_max` if the log shows `CAPT_FB_LIMIT` for real visitors.
 - **"Try again later" also stops people** while the service is down or blocked in their network. Use it for a rule about one bot, not for a page everybody opens.
 - **A rule for one browser on one network meets everybody with that browser there.** Look at the impact preview before you save.
 - **Turnstile and reCAPTCHA see your visitors:** the script comes from Cloudflare or Google, which get their address and browser. This server does not send the address.

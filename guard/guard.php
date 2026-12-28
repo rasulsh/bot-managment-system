@@ -98,6 +98,7 @@ function gv_cfg_defaults(array $cfg) {
 			'bingbot'               => array('.search.msn.com'),
 			'adidxbot'              => array('.search.msn.com'),
 			'bingpreview'           => array('.search.msn.com'),
+			'applebot'              => array('.applebot.apple.com'),
 		),
 		// Known bots verified by the network they crawl from instead of reverse DNS (2026.12.07): name => list of AS numbers. Meta's
 		// crawlers publish no PTR names to check; they crawl from AS32934 only. Read in the request path from geo/asn.bin (gv_bot_asn_verdict).
@@ -1189,6 +1190,7 @@ function gv_facts(array $server, array $get, array $cookie, array $cfg) {
 		'testck'  => (isset($cookie[$name . 't']) && is_string($cookie[$name . 't'])) ? $cookie[$name . 't'] : '',
 		'capck'   => (isset($cookie[$name . 'c']) && is_string($cookie[$name . 'c'])) ? $cookie[$name . 'c'] : '',
 		'typeck'  => (isset($cookie[$name . 'p']) && is_string($cookie[$name . 'p'])) ? $cookie[$name . 'p'] : '',      // the solved CAPTCHA types (guard/captypes.php)
+		'tickck'  => (isset($cookie[$name . 'f']) && is_string($cookie[$name . 'f'])) ? $cookie[$name . 'f'] : '',      // the ticket of a "does not load" claim
 		'staffck' => (isset($cookie['_gvs']) && is_string($cookie['_gvs'])) ? $cookie['_gvs'] : '',   // staff bypass (2026.12.05)
 	);
 }
@@ -1680,7 +1682,7 @@ function gv_log_row(array $f, array $st, $act, $sh, $t0) {
 	// score and hf = the letters of the signals that fired (never a raw value).
 	if (!empty($st['cap'])) { $row['cap'] = (string)$st['cap']; }
 	// cty = the CAPTCHA type of a CAPTCHA row (the one asked for), cfb = f | b when the built-in puzzle took its place (the service does not work |
-	// the browser said so), tt = the solved types this request holds (guard/captypes.php gv_ct_log_codes).
+	// the browser said so) and s | t, the puzzle, tt = the solved types this request holds (guard/captypes.php gv_ct_log_codes).
 	if (!empty($st['cap']) && !empty($st['cty'])) { $row['cty'] = (string)$st['cty']; }
 	if (!empty($st['cap']) && !empty($st['cfb'])) { $row['cfb'] = (string)$st['cfb']; }
 	if (isset($st['ct'])) { $row['ct'] = (int)$st['ct']; }
@@ -2522,6 +2524,7 @@ function gv_run($t0) {
 	// from another browser or network or past its time, is worth a browser check. The page budget is checked after the reads.
 	$pass = null;
 	$stamps = array();                            // the solved types this request holds (several types only)
+	$ticket = null;                               // the ticket of a "this service does not load" claim (guard/captypes.php)
 	if ($strong || $ct !== null) {
 		if ($strong) { $tl = ''; }
 		$pass = gv_pass_read($f, $cfg);
@@ -2577,10 +2580,13 @@ function gv_run($t0) {
 		// this ip + UA (a client that dropped the flag cookie is still sent to the CAPTCHA). Only while escalation is configured.
 		// Strong mode asks the same of a gated GET that is not a page (step 9b), so it reads the flag and the counter too.
 		if ($ct !== null && $gate && ($f['method'] === 'GET' || $f['method'] === 'HEAD')) {
-			// Which outside services are paused, and whether this visitor was sent to the built-in puzzle a moment ago.
+			// Which outside services are paused. A browser with a ticket for the built-in puzzle: whether it is used up, and the short passes so far.
 			$ext = array_filter(array_keys($ct['on']), 'gv_ct_is_ext');
 			foreach ($ext as $x) { $reads['cxd_' . $x] = array('GET', gv_key('cxd:' . gv_ct_codes()[$x])); }
-			if ($ext) { $reads['cxf'] = array('GET', gv_ct_flag_key($f)); }
+			if ($ext && ($ticket = gv_ct_ticket_read($f, $cfg)) !== null) {
+				$reads['cxk'] = array('GET', gv_ct_ticket_key($ticket[2]));
+				foreach (gv_ct_short_keys($f, $cfg, $dev) as $i => $k) { $reads['cxp' . $i] = array('GET', $k); }
+			}
 		}
 		$other = ($sdef && $gate && ($f['method'] === 'GET' || $f['method'] === 'HEAD') && !gv_is_nav($f));
 		$esc_read = ((int)$cfg['captcha']['escalate_score'] > 0 && !empty($cfg['enforce']['challenge']) && $gate && $tl !== 'c' && (gv_is_nav($f) || $other));
@@ -2834,35 +2840,35 @@ function gv_run($t0) {
 	$cap_ok = true;                               // only asked when a CAPTCHA could be needed
 	// Several types: what the rule and the override ask for, whether this request holds exactly that ($rl, $ol), and what would be shown.
 	// With one type all of them are the values above.
-	$rneed = ''; $oneed = ''; $rlater = false;
+	$rneed = ''; $oneed = ''; $relse = 'puzzle'; $oelse = 'puzzle';
 	$rl = $tl; $ol = $tl;
 	$ct_plan = null;
 	if ($ct !== null) {
 		$ct_alive = gv_redis_alive($conn);          // now: the connection is closed before the page is served
-		$ct_plan = function ($type, $later) use ($cfg, $ct, $ct_alive, $rv) {
+		$ct_plan = function ($type, $else) use ($cfg, $ct, $ct_alive, $rv, $stamps, $ticket) {
 			$type = $type === '' ? $ct['default'] : $type;
-			return gv_ct_plan($cfg, $type, $later, $ct_alive, is_string($rv('cxd_' . $type)), gv_ct_flag_for($rv('cxf'), $type));
+			return gv_ct_plan($type, gv_ct_instead($cfg, $else, $stamps), $ct_alive, is_string($rv('cxd_' . $type)), gv_ct_ticket_flag($ticket, $type, $rv('cxk'), array($rv('cxp0'), $rv('cxp1')), $cfg));
 		};
-		if ($st['ovr'] === 'captcha') { $oneed = gv_ct_named($ct, gv_ct_override_type($st['dev'] !== '' ? $rv('chal_dev') : null, $rv('chal_ip'))); if ($oneed !== '') { $st['cta'] = gv_ct_codes()[$oneed]; } }
+		if ($st['ovr'] === 'captcha') { list($oneed, $oelse) = gv_ct_override($st['dev'] !== '' ? $rv('chal_dev') : null, $rv('chal_ip')); $oneed = gv_ct_named($ct, $oneed); if ($oneed !== '') { $st['cta'] = gv_ct_codes()[$oneed]; } }
 		if ($rule !== null && $rule['action'] === 'captcha') {
 			$rneed = gv_ct_named($ct, $rule['captcha_type'] ?? '');
-			$rlater = ($rneed !== '' && ($rule['captcha_else'] ?? '') === 'later');
-			if ($oneed !== '') { $rneed = $oneed; $rlater = false; }                // the override is the more specific one
+			$relse = $rneed !== '' ? (string)($rule['captcha_else'] ?? 'puzzle') : 'puzzle';
+			if ($oneed !== '') { $rneed = $oneed; $relse = $oelse; }                // the override is the more specific one
 		}
-		if ($rneed !== '') { $rl = gv_ct_satisfied($stamps, $rneed, $rlater) ? 'c' : ''; }
-		if ($oneed !== '') { $ol = gv_ct_satisfied($stamps, $oneed, false) ? 'c' : ''; }
+		if ($rneed !== '') { $rl = gv_ct_satisfied($stamps, $rneed, $relse) ? 'c' : ''; }
+		if ($oneed !== '') { $ol = gv_ct_satisfied($stamps, $oneed, $oelse) ? 'c' : ''; }
 	}
-	$drawable = function ($type, $later) use ($cfg, $ct_plan) { return $ct_plan === null ? gv_cap_drawable($cfg) : gv_ct_drawable($cfg, $ct_plan($type, $later)[0]); };
-	if ($cap_cand || $scs_cand) { $cap_ok = $drawable('', false); }
-	$ra = ($rule !== null) ? gv_rule_act($rule, $st['tok'], $gate, $page, $rl, $is_nav, $rneed === '' ? $cap_ok : $drawable($rneed, $rlater)) : array('', '');
-	$cap_ask = array($rneed, $rlater);            // the type of the CAPTCHA to serve, when $ra asks for one
+	$drawable = function ($type, $else) use ($cfg, $ct_plan) { return $ct_plan === null ? gv_cap_drawable($cfg) : gv_ct_drawable($cfg, $ct_plan($type, $else)[0]); };
+	if ($cap_cand || $scs_cand) { $cap_ok = $drawable('', 'puzzle'); }
+	$ra = ($rule !== null) ? gv_rule_act($rule, $st['tok'], $gate, $page, $rl, $is_nav, $rneed === '' ? $cap_ok : $drawable($rneed, $relse)) : array('', '');
+	$cap_ask = array($rneed, $relse);            // the type of the CAPTCHA to serve, when $ra asks for one
 	// An escalation flag (a proof of work that looked headless): the next HTML page is a CAPTCHA, never for an
 	// exempt path or an allowed client (they returned long before this point).
 	if ($ra[1] === '' && $gate && $page && $is_nav && $tl !== 'c' && $cap_ok
 		&& ($rv('cesc') === '1' || ($f['capck'] !== '' && gv_capflag_ok($f['capck'], $cfg['secret'])))) {
 		if ($share_in()) {
 			$ra = array('captcha', 'captcha');
-			$cap_ask = array('', false);
+			$cap_ask = array('', 'puzzle');
 			$st['rs'][] = 'CAPT_ESC';
 		} else {
 			// Outside the challenge share: the escalation is the guard's own challenge, so it is only logged.
@@ -2879,7 +2885,7 @@ function gv_run($t0) {
 		if (is_numeric($chi) && (int)$chi >= (int)$cfg['challenge']['ignored_max']) {
 			if (!empty($cfg['enforce']['challenge']) && $cap_ok && $share_in()) {
 				$ra = array('captcha', 'captcha');
-				$cap_ask = array('', false);
+				$cap_ask = array('', 'puzzle');
 				$st['rs'][] = 'CHAL_IGNORED';
 			} else {
 				$st['rs'][] = 'SH_CHAL_IGNORED';
@@ -2890,11 +2896,11 @@ function gv_run($t0) {
 	// enforced rule of that action; a rule that asks for more (a block, or a CAPTCHA over a challenge) keeps priority.
 	$capb_x = false;                              // the CAPTCHA budget, read on its own only for an override (no rule or flag read it)
 	if ($st['ovr'] === 'challenge' || $st['ovr'] === 'captcha') {
-		if ($st['ovr'] === 'captcha' && !$cap_cand) { $is_nav = gv_is_nav($f); $cap_ok = $drawable('', false); }
-		$oa = gv_override_act($st['ovr'], $st['tok'], $gate, $page, $ol, $is_nav, $oneed === '' ? $cap_ok : $drawable($oneed, false));
+		if ($st['ovr'] === 'captcha' && !$cap_cand) { $is_nav = gv_is_nav($f); $cap_ok = $drawable('', 'puzzle'); }
+		$oa = gv_override_act($st['ovr'], $st['tok'], $gate, $page, $ol, $is_nav, $oneed === '' ? $cap_ok : $drawable($oneed, $oelse));
 		if ($oa[0] !== '') {
 			$st['rs'][] = ($st['ovr'] === 'captcha' ? 'OVR_CAPTCHA' : 'OVR_CHALLENGE');
-			if ($ra[0] === '' || ($ra[1] === 'challenge' && $oa[1] === 'captcha')) { $ra = $oa; $cap_ask = array($oneed, false); }
+			if ($ra[0] === '' || ($ra[1] === 'challenge' && $oa[1] === 'captcha')) { $ra = $oa; $cap_ask = array($oneed, $oelse); }
 			if ($ra[1] === 'captcha' && !$cap_cand && gv_redis_alive($conn)) {
 				$capb_x = gv_redis_cmd($conn, array('GET', gv_key('cpi:' . gv_mint_net($f, $cfg))));
 			}
@@ -2910,8 +2916,8 @@ function gv_run($t0) {
 	$need_ovr = (($sdef || $oneed !== '') && $ol !== 'c');
 	if (($need_def || $need_rule || $need_ovr) && $gate && ($f['method'] === 'GET' || $f['method'] === 'HEAD') && !gv_is_nav($f)) {
 		$why = ($need_rule && $rule !== null && $rule['mode'] === 'enforce' && $rule['action'] === 'captcha');
-		$nask = $why ? array($rneed, $rlater) : array('', false);
-		if ($need_ovr && $st['ovr'] === 'captcha') { $why = true; $nask = array($oneed, false); $st['rs'][] = 'OVR_CAPTCHA'; }
+		$nask = $why ? array($rneed, $relse) : array('', 'puzzle');
+		if ($need_ovr && $st['ovr'] === 'captcha') { $why = true; $nask = array($oneed, $oelse); $st['rs'][] = 'OVR_CAPTCHA'; }
 		if (!$why && $need_def && ($rv('cesc') === '1' || ($f['capck'] !== '' && gv_capflag_ok($f['capck'], $cfg['secret'])))) {
 			if ($share_in()) { $why = true; $st['rs'][] = 'CAPT_ESC'; }
 			else { $st['rs'][] = 'SH_CAPT_ESC'; $canary_out = true; }
@@ -3068,10 +3074,10 @@ function gv_run($t0) {
 		$st['cap'] = 'show';
 		$st['cty'] = $strong ? $cfg['captcha']['type'] : 'classic';
 		if ($ct !== null) {
-			if ($ra[1] !== 'captcha') { $cap_ask = array('', false); }                 // the score CAPTCHA, or the one instead of a device 429
+			if ($ra[1] !== 'captcha') { $cap_ask = array('', 'puzzle'); }                 // the score CAPTCHA, or the one instead of a device 429
 			$st['cty'] = $cap_ask[0] === '' ? $ct['default'] : $cap_ask[0];
 			$cap_plan = $ct_plan($cap_ask[0], $cap_ask[1]);
-			$st['cfb'] = $cap_plan[1];
+			$st['cfb'] = gv_ct_fb_word($cap_plan);
 			if ($cap_plan[0] === 'later') { $st['cap'] = 'later'; $st['rs'][] = 'CAPT_LATER'; }
 		}
 		// Redis is not alive: the attempt counter cannot count, so this CAPTCHA is issued with a proof of work of at least 20 bits
