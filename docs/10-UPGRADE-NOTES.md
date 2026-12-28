@@ -2,9 +2,17 @@
 
 What changed in each release and what to do about it. Newest first.
 
-## The reading allowance counts every method (2026.12.43)
+## In-app browsers are browsers; the reading allowance counts every method (2026.12.43)
 
-* **With Off or Preview the guard decides as in 2026.12.42 and sends the same Redis commands.**
+* **Page views from the browser inside an Android app count as page views at once**, whatever the allowance is set to. Android sends the app's package name as `X-Requested-With` (`com.instagram.android`), and until now that made them AJAX. Such a visitor now gets the CAPTCHA page wherever any browser does: rules, overrides, escalation,
+  ignored checks, `captcha.score`, the allowance. In classic mode a rule without a type let them through without a CAPTCHA, so expect more CAPTCHAs shown there.
+* **The score:** a page view without `Accept-Language` gets `NO_AL` (+15) here too; nothing else in the score changes, and real app browsers send that header. A CAPTCHA pass in strong mode counts their pages as pages (`captcha.pass_pages`), not as other requests. They can get an observe token, and with `challenge.trust_headers` the browser check.
+* **The models:** the analyzer reads the logged `nav` and `aj` and never works them out itself, so nothing is to be set. For in-app visitors `nav_ratio` rises and `resp_ajax_ratio` falls; their page views now count as requests of their own (the classifier left them out, and with fewer than 5 left it did not judge the visitor at all); and a customer
+  who pays inside an app now gives a "human" label. Old rows keep the old flags. For the length of `analyzer.window_days` (7) the numbers are a mixture, and a model trained before the update knows such visitors only the old way until the next training. The same week applies to the Insights, Cases and Autopilot counts of page views.
+* **Classic mode refuses scripts that read whole product or listing pages under a CAPTCHA:** 403 (`CAPT_NEEDED`) until the client solved it on a page. If your site loads full product or listing addresses by script (more products, quick view) and a CAPTCHA rule covers them, that part stays empty until the visitor opens a page there and solves it. HEAD is refused
+  as well; POST is not, as in strong mode (while the allowance is On it is). With escalation or ignored checks switched on, such a request reads two or three more keys in the pipeline it sends anyway.
+* **The allowance itself changes nothing in the guard while it is Off or in Preview.** All other requests are decided as in 2026.12.42, with the same Redis commands.
+* **"Product and listing pages loaded by scripts":** older rows call the page views of in-app browsers scripts. The card takes out the ones that show it in their User-Agent (Android with `; wv)`, `Version/4.0 Chrome/` or the name of an app) and says how many. An app that calls itself plain Chrome cannot be told apart; the numbers are exact 7 days after the day shown.
 * **Before *On*, look at "Product and listing pages asked with another method than GET" on the card.** While it is On, a POST (PUT, ...) to a full product or listing address needs a valid token and counts. A service that sends POST requests to such an address without a browser gets a 403: put its path on the exempt list first. Callbacks at addresses of their own are not concerned.
 * **The numbers of the preview are counted again** with the new rule (one day a minute).
 * **Upgrade:** Update page, upload the ZIP, *Upload and check*, *Apply update*. No shell step, no new cron job.

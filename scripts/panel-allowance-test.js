@@ -21,7 +21,7 @@ const base = { v: 1, at: now, heavy: now, limits: { product: 51, listing: 21 }, 
 const STATES = {
 	'preview with data': ['preview', Object.assign({}, base, { days: { [day(1)]: { at: now, sig: '', clients: 812, asked: 2, stopped: 2, basket: 1, paid: 0, items: items.map((a) => Object.assign({ day: day(1) }, a)),
 		nets: [{ day: day(1), id: 'b1', dev: '', ip: '198.51.100.7', ua: UA, asn: 58224, net: 'shared', cookies: 20, new: 20, product: 1296, listing: 144, solved: 0, asked: 20 }] } },
-	scripts: calls(412, [['/category/a-long-name-of-a-category-that-goes-on?page=2', 'listing', 300, 18]]), methods: calls(83, [['/product/' + 'long-name-'.repeat(9), 'product', 80, 2]], { bare: 40, methods: { POST: 78, PUT: 3, PROPFIND: 2 } }) })],
+	scripts: calls(412, [['/category/a-long-name-of-a-category-that-goes-on?page=2', 'listing', 300, 18]], { apps: [1840, 655], since: now - 86400 }), methods: calls(83, [['/product/' + 'long-name-'.repeat(9), 'product', 80, 2]], { bare: 40, methods: { POST: 78, PUT: 3, PROPFIND: 2 } }) })],
 	'preview without data': ['preview', {}],
 	on: ['on', Object.assign({}, base, { active: items })],
 };
@@ -53,6 +53,7 @@ const STATES = {
 				const label = state + ' at ' + width + ' px, ' + theme + ': ';
 				check(label + 'the lines of the list are one under the other, over the width of the card', m.mode === mode && m.n >= 6 && m.stacked && m.narrow > 0.7 && m.high <= (width < 500 ? 110 : 45), JSON.stringify(m));
 				check(label + 'nothing is wider than the page', m.over <= 1 && m.out === 0, JSON.stringify(m));
+				if (data.scripts) { check(label + 'the in-app browsers stand apart, with the day', (await page.textContent('[data-al-apps]')).includes('1,840 page views by 655')); }
 				check(label + 'the tables of this state', m.tables === (state === 'on' ? 2 : (data.days ? 5 : 0)), String(m.tables));
 				if (SHOTS) { await (await page.$('#al')).screenshot({ path: SHOTS + '/allowance-' + state.replace(/ /g, '-') + '-' + width + '-' + theme + '.png' }); }
 			}

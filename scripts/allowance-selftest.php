@@ -109,6 +109,9 @@ for ($i = 0; $i < 30; $i++) { $id = who('off' . $i, true, 'an office of 30, one 
 // ---- everybody new on the first day of "On", at an address the logs do not know.
 foreach (array(30, 100) as $many) { for ($i = 0; $i < $many; $i++) { visit(who('new' . $many . '-' . $i, true, 'an office of ' . $many . ', same PCs, all new that day', '31.9.4.' . $many, $CHROME, HOME), $at($PRE, 9, 11), mt_rand(3, 15), 2); } }
 for ($i = 0; $i < 20; $i++) { ev($at($PRE - 2 + $i % 2), 'vis' . $i, 'ajax', '/category/c1?page=2'); }      // the shop's own "more products" button
+// Page views in the browser of an Android app, as the log had them before 2026.12.43: flagged as AJAX.
+foreach (array('Mozilla/5.0 (Linux; Android 14; SM-A546E; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/143.0.7499.34 Mobile Safari/537.36 Instagram 390.0.0.28.85 Android',
+	'Mozilla/5.0 (Linux; Android 12; Pixel 5; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/143.0.7499.34 Mobile Safari/537.36') as $i => $u) { $id = who('app' . $i, true, 'the browser inside an app', '31.11.' . $i . '.9', $u, HOME); for ($k = 0; $k < 2 + $i; $k++) { ev($at($PRE - 1), $id, 'ajax', '/product/app' . $k); } }
 for ($i = 0; $i < 200; $i++) { $id = who('mob' . $i, true, '200 people on one mobile address', '5.120.1.1', $ANDROID, MOBILE); for ($d = $PRE - 2 + $i % 2; $d < $ALL; $d += 2) { visit($id, $at($d), mt_rand(2, 15), 2); } }
 for ($i = 0; $i < 10; $i++) {                       // the same 4 to 13 products every day, twice, never buys
 	$id = who('ret' . $i, true, 'returning, the same 4 to 13 products daily', '31.10.' . $i . '.9', $i % 2 ? $IPHONE : $CHROME, HOME);
@@ -243,6 +246,11 @@ t_ok('the three price watchers are found, by device and by address, and nobody e
 $w = $s['watch'][dev('watch200')] ?? array('same' => 0, 'days' => array());
 t_ok('the evidence: how many of the same products, on which days', $w['same'] === 200 && count($w['days']) === 7 && reset($w['days']) === array(200, 200) && strpos(gp_al_same_words($w), '200 products opened on 3 days or more: ' . date('Y-m-d', $T0 - 7 * 86400) . ': 200 of its 200') === 0, gp_al_same_words($w));
 t_ok('Preview: how many product and listing pages scripts loaded, for how many visitors, and which', array($s['scripts']['n'], $s['scripts']['visitors'], $s['scripts']['listing'], $s['scripts']['top'][0] ?? null) === array(20, 20, array(20, 1), array('/category/c1?page=2', 'listing', 20, 20)), json_encode($s['scripts']));
+t_ok('Preview: page views of in-app browsers that older rows call scripts stand apart, with the day of the change', $s['scripts']['apps'] === array(5, 2) && $s['scripts']['since'] === $s['inapp'] && $s['inapp'] === $T0 - 1800, json_encode($s['scripts']));
+$late = gp_al_calls(gp_lx_state(true)['db'], $T0, 'scripts', $T0 - 5 * 86400);
+t_ok('...rows from after the change are what their flag says, whatever the User-Agent claims', $late['apps'] === array(0, 0) && $late['n'] === 25, json_encode($late));
+t_ok('which User-Agents are the browser of an Android app', !array_filter(array($ANDROID => false, $IPHONE => false, $CHROME => false, 'Mozilla/5.0 (Linux; Android 12; x; wv) Chrome/143.0' => true, 'Mozilla/5.0 (Linux; Android 12) Version/4.0 Chrome/143.0 Mobile' => true,
+	'Mozilla/5.0 (iPhone) Mobile/15E148 Instagram 390.0' => false, 'Mozilla/5.0 (Linux; Android 14) Chrome/141 Mobile [FB_IAB/FB4A;FBAV/500.0]' => true), function ($want, $ua) { return gp_al_app_browser($ua) !== $want; }, ARRAY_FILTER_USE_BOTH));
 $nets = gp_al_nets($s); $of = function ($ip) use ($nets) { foreach ($nets as $a) { if ($a['ip'] === $ip) { return $a; } } return null; };
 t_ok('Preview: how many product pages were asked with another method, which methods, from how many visitors, without a token, and which; /index.php/product/x is /product/x', array($s['methods']['n'], $s['methods']['methods'], $s['methods']['visitors'], $s['methods']['bare'], $s['methods']['product'], $s['methods']['top'][0] ?? null)
 	=== array(4, array('POST' => 3, 'PUT' => 1), 2, 1, array(4, 3), array('/product/m0', 'product', 2, 2)) && gp_al_csv_rows('methods', $s)[1] === array('/product/m0', 'product', 2, 2), json_encode($s['methods']));
@@ -258,7 +266,7 @@ t_ok('the CSV has every line with basket and paid', count($csv) === count($items
 $role = 'admin'; $_SESSION = array('csrf' => 'x');
 $page = function () use ($ROOT) { $role = 'admin'; $ap = gp_ap_state(); $al = gp_al_state(); $pv = gp_ap_preview(); $no_index = false; $now = time(); ob_start(); require $ROOT . '/panel/views/autopilot.php'; return ob_get_clean(); };
 $html = $page();
-t_ok('the page shows the preview and the watchers', strpos($html, 'data-al-table="preview"') !== false && strpos($html, 'data-al-table="watchers"') !== false && strpos($html, 'data-al-mode="preview"') !== false && strpos($html, 'data-al-table="scripts"') !== false && strpos($html, 'data-al-table="methods"') !== false && strpos($html, 'data-al-table="addresses"') !== false && !preg_match('/>\s*(al|ap)_[a-z_]+\s*</', $html));
+t_ok('the page shows the preview and the watchers', strpos($html, 'data-al-table="preview"') !== false && strpos($html, 'data-al-table="watchers"') !== false && strpos($html, 'data-al-mode="preview"') !== false && strpos($html, 'data-al-table="scripts"') !== false && strpos($html, 'data-al-apps="5|2"') !== false && strpos($html, 'data-al-table="methods"') !== false && strpos($html, 'data-al-table="addresses"') !== false && !preg_match('/>\s*(al|ap)_[a-z_]+\s*</', $html));
 printf("\nPreview of 7 days: %s\n\n", implode('; ', array_map(function ($k, $v) { return $k . ': ' . json_encode($v); }, array_keys($met), $met)));
 
 // ------------------------------------------------------------------ On

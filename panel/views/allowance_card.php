@@ -72,7 +72,8 @@ $al_basket = function (array $a) { return $a['basket'] ? sprintf(gp_t($a['added'
 		$al_m = array(); foreach ($al_s['methods'] ?? array() as $m => $n) { $al_m[] = $m . ' ' . gp_num($n); } ?>
 	<div class="g-ch"><h3><?= gp_e(gp_t($w . '_t')) ?></h3><?php if ($al_s['top']): ?><span class="g-r"><?= $csv($k) ?></span><?php endif; ?></div>
 	<div class="g-body" data-al-<?= $k ?>="<?= (int)$al_s['n'] ?>|<?= (int)$al_s['visitors'] ?>"><p><?= gp_e(!$al_s['n'] ? gp_t($w . '_none') : ($k === 'scripts' ? sprintf(gp_t('al_scr_x'), gp_num($al_s['n']), gp_num($al_s['visitors']), gp_num($al_s['busiest']))
-		: sprintf(gp_t('al_met_x'), gp_num($al_s['n']), implode(', ', $al_m), gp_num($al_s['visitors']), gp_num($al_s['bare'])))) ?></p></div>
+		: sprintf(gp_t('al_met_x'), gp_num($al_s['n']), implode(', ', $al_m), gp_num($al_s['visitors']), gp_num($al_s['bare'])))) ?></p>
+		<?php if (!empty($al_s['apps'][0])): ?><p class="g-mut" data-al-apps="<?= (int)$al_s['apps'][0] ?>|<?= (int)$al_s['apps'][1] ?>"><?= gp_e(sprintf(gp_t('al_scr_apps'), gp_num($al_s['apps'][0]), gp_num($al_s['apps'][1]), date('Y-m-d H:i', (int)$al_s['since']))) ?></p><?php endif; ?></div>
 	<?php if ($al_s['top']): ?><div class="gp-table-wrap" tabindex="0" role="region" aria-label="<?= gp_e(gp_t($w . '_t')) ?>"><table class="g-t g-stackt" data-al-table="<?= $k ?>">
 		<thead><tr><?php $th(array('al_c_address', 'al_c_kind', 'al_c_requests', 'al_c_visitors')); ?></tr></thead>
 		<tbody><?php foreach ($al_s['top'] as $x): ?><tr>

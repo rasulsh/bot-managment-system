@@ -29,7 +29,7 @@ function gp_al_mode() { return (string)(gp_cfg()['allowance']['mode'] ?? 'previe
 
 function gp_al_blank() {
 	return array('v' => 1, 'at' => 0, 'heavy' => 0, 'seconds' => 0.0, 'error' => '', 'limits' => null, 'people' => null, 'watch' => array(), 'free' => array(), 'shared' => array(), 'active' => array(),
-		'sent' => array('sig' => '', 'at' => 0, 'n' => 0), 'days' => array(), 'scripts' => null, 'methods' => null);
+		'sent' => array('sig' => '', 'at' => 0, 'n' => 0), 'days' => array(), 'scripts' => null, 'methods' => null, 'inapp' => 0);
 }
 function gp_al_state() {
 	$s = gp_derived_read('allowance');
@@ -151,18 +151,32 @@ function gp_al_back($db, $now) {
 	return $out;
 }
 
+// Whether a User-Agent is the browser inside an Android app: the one that sends the app's package name as X-Requested-With. The WebView says
+// "; wv)" or "Version/4.0 Chrome/"; an app that calls itself plain Chrome cannot be told from Chrome. Pure.
+function gp_al_app_browser($ua) {
+	return strpos((string)$ua, 'Android') !== false && (strpos((string)$ua, '; wv)') !== false || preg_match('~\bVersion/\d+\.\d+ Chrome/~', (string)$ua) || gp_ua_inapp($ua) !== '');
+}
+
 // Product and listing pages of the last seven days that nobody opened as a page, because they count too. $what 'scripts': loaded by a script (AJAX,
 // fetch(): the logged flag aj), which the shop's own pages may do (more products, quick view, prefetch). 'methods': answered to another method
 // than GET and HEAD. array(at, n, visitors, busiest (requests of the one with the most), bare (how many had no valid token), methods => name => requests,
 // product and listing => array(requests, different pages), top => list(address, kind, requests, visitors)); null: the log has no such flag yet.
-function gp_al_calls($db, $now, $what) {
+// $since: from when on the guard logs the page views of in-app browsers as page views (2026.12.43). Before, the flag says "script" for them:
+// 'scripts' leaves out the ones that show it in their User-Agent and returns apps => array(requests, visitors) and since.
+function gp_al_calls($db, $now, $what, $since = 0) {
 	if ($what === 'scripts' && !gp_lx_has_aj($db)) { return null; }
 	$which = $what === 'scripts' ? "r.aj = 1 AND r.m = 'GET'" : "r.m NOT IN ('GET', 'HEAD') AND " . gp_served_sql();       // served: not the answers to a check, which are POSTs to the page they are on
+	$apps = array(0, array()); $app = array();
 	$who = array(); $kinds = array('product' => array(0, array()), 'listing' => array(0, array())); $at = array(); $n = 0; $bare = 0; $methods = array();
 	foreach ($db->each(gp_al_rows_sql($db) . ' WHERE r.id >= ? AND r.id < ? AND ' . $which . ' AND ' . gp_al_pages_where() . " AND COALESCE(r.botv, '') != 'ok' LIMIT 1000000", array(gp_ap_id($now - GP_AL_DAYS * 86400), gp_ap_id($now + 60))) as $r) {
 		list($kind, $key) = gp_al_row($r);
 		if ($kind === '') { continue; }
 		$w = (string)$r['dev'] !== '' ? (string)$r['dev'] : $r['ip_id'] . ':' . $r['ua_id'];
+		if ($what === 'scripts' && (int)$r['ts'] < $since * 1000) {
+			$u = (int)$r['ua_id'];
+			if (!isset($app[$u])) { $app[$u] = gp_al_app_browser((string)$db->val('SELECT ua FROM ua WHERE ua_id = ?', array($u))); }
+			if ($app[$u]) { $apps[0]++; $apps[1][$w] = true; continue; }
+		}
 		$n++; $who[$w] = ($who[$w] ?? 0) + 1;
 		if ((string)$r['tok'] !== 'v') { $bare++; }
 		$methods[(string)$r['m']] = ($methods[(string)$r['m']] ?? 0) + 1;
@@ -172,7 +186,7 @@ function gp_al_calls($db, $now, $what) {
 	}
 	usort($at, function ($a, $b) { return array(count($b[3]), $b[2]) <=> array(count($a[3]), $a[2]); });
 	arsort($methods);
-	return array('at' => $now, 'n' => $n, 'visitors' => count($who), 'busiest' => $who ? max($who) : 0, 'bare' => $bare, 'methods' => array_slice($methods, 0, GP_AL_SCRIPTS, true),
+	return ($what === 'scripts' ? array('apps' => array($apps[0], count($apps[1])), 'since' => (int)$since) : array()) + array('at' => $now, 'n' => $n, 'visitors' => count($who), 'busiest' => $who ? max($who) : 0, 'bare' => $bare, 'methods' => array_slice($methods, 0, GP_AL_SCRIPTS, true),
 		'product' => array($kinds['product'][0], count($kinds['product'][1])), 'listing' => array($kinds['listing'][0], count($kinds['listing'][1])),
 		'top' => array_map(function ($a) { return array(substr($a[0], 0, 200), $a[1], $a[2], count($a[3])); }, array_slice($at, 0, GP_AL_SCRIPTS)));
 }
@@ -459,6 +473,7 @@ function gp_al_run(array $lx, $now = null) {
 		$free = array_filter($st['free'], function ($x) use ($now) { return (int)$x['until'] > $now; });
 		$exempt = gp_al_exempt($db, $m['marks'], $set, $free, $now);
 		$new = array();
+		if (!$st['inapp']) { $st['inapp'] = $new['inapp'] = $now; $st['scripts'] = $new['scripts'] = null; }           // the first run of 2026.12.43: the update brought the guard and this file together
 		if ($now - (int)$st['heavy'] >= GP_GROUPS_TTL) {
 			$new['people'] = gp_al_people($db, $set, $now, $st['people'], gp_ap_state()['people']);
 			$new['limits'] = array('product' => (int)$new['people']['product']['limit'], 'listing' => (int)$new['people']['listing']['limit']);
@@ -469,7 +484,7 @@ function gp_al_run(array $lx, $now = null) {
 			// One that is not seen any more stays a watcher for 30 days: it cannot show itself while it stays away.
 			$new['watch'] = $found + array_filter($st['watch'], function ($w) use ($now) { return $now - (int)$w['last'] < GP_AL_KEEP; });
 			foreach (array_keys($new['watch']) as $id) { if (isset($exempt[$id]) || isset($new['shared'][$id])) { unset($new['watch'][$id]); } }      // a shared address is no watcher
-			if ($mode === 'preview') { foreach (array('scripts', 'methods') as $k) { if ($now - (int)($st[$k]['at'] ?? 0) >= 3600) { $new[$k] = gp_al_calls($db, $now, $k); } } }
+			if ($mode === 'preview') { foreach (array('scripts', 'methods') as $k) { if ($now - (int)($st[$k]['at'] ?? 0) >= 3600) { $new[$k] = gp_al_calls($db, $now, $k, (int)$st['inapp']); } } }
 			uasort($new['watch'], function ($a, $b) { return $b['same'] <=> $a['same']; });
 			$new['heavy'] = $now;
 			$new['active'] = $mode === 'on' ? gp_al_active($db, $new + $st, $now) : array();

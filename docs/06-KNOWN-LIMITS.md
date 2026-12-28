@@ -200,7 +200,10 @@ Without 30 confirmed or likely customers it does not judge heavy readers at all.
   service) while the reading allowance is Off or in Preview. While it is On, a solve lifts them by one more hour's (day's) worth, three times a day. It is off by default; the per-IP budget still caps the number of images.
 - **Classic mode** (the default): a request that is not an HTML page (an XMLHttpRequest, `Accept: application/json`, an image) is never shown a
   CAPTCHA and keeps the normal flow: a scraper that asks for JSON is not stopped by a `captcha` rule (the proof-of-work challenge and the rate limits
-  still apply to it). Strong mode closes this (below).
+  still apply to it). The exception (2026.12.43): the full address of a product or listing page gets the short 403 (`CAPT_NEEDED`), as in strong mode,
+  but not for a POST while the reading allowance is not On. Strong mode closes this for every address (below).
+- **`X-Requested-With` with anything but `XMLHttpRequest` makes no request AJAX** (2026.12.43): Android's in-app browsers put their package name there.
+  A client that writes such a name itself gains nothing: it is judged like a browser and gets the CAPTCHA page.
 - The tokens of this release are not valid for older guard code: rolling back leaves visitors with a CAPTCHA-level cookie that the old code
   treats as invalid (they get the challenge once and a normal token).
 

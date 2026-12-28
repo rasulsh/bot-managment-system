@@ -6,7 +6,12 @@ Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTE
 
 ## 2026.12.43
 
-**The reading allowance counts POST and every other method, and its card is readable on a wide screen.** With the allowance Off or in Preview the guard decides as before.
+**The browser inside an Android app is a browser, and the reading allowance counts POST and every other method.** The first two points apply whatever the allowance is set to. The others change nothing in the guard while it is Off or in Preview.
+
+- **In-app browsers (Instagram, Telegram and others) see the CAPTCHA page.** Android sends the app's package name as `X-Requested-With`, and the guard took every such page view for AJAX: a customer got a bare 403, or the page without the CAPTCHA. Now a GET that accepts `text/html` is a page view unless the header is `XMLHttpRequest` (any case). The logged `nav` and `aj` follow.
+- **Classic mode: a CAPTCHA rule cannot be read past with `fetch()` any more.** Under a CAPTCHA (rule, override, escalation, ignored checks) a request that is no page view gets the short 403 for the full address of a product or listing page, as in strong mode. The site's other AJAX is as before.
+- **Score and models:** what this changes for in-app visitors, and for how long old log rows count: docs/10.
+- **"Product and listing pages loaded by scripts"** shows the page views of in-app browsers that older rows call scripts apart, with the day of the change.
 
 - **POST, PUT, DELETE, PATCH, OPTIONS ... to a full product or listing address** are treated like a GET while the allowance is On: they need a valid token, they count, and over the allowance they get the short refusal. Without a valid token they get a short 403, not a check page that would lose the body. HEAD is as before. Payment callbacks, exempt paths and parameters, "add to basket", reviews, questions, login, the APIs and every other POST stay as they are.
 - **Preview shows them:** how many in 7 days, which methods, from how many visitors, how many without a token, and the most common addresses, with a CSV file.

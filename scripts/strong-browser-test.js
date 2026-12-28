@@ -205,6 +205,33 @@ async function layoutOk(page) {
 		await ctx.close();
 	}
 
+	// The browser inside an Android app: the WebView adds the app's package name as X-Requested-With to every request that has none of its own, page
+	// views included. The browser check and the CAPTCHA, as a customer meets them; then the site's own AJAX and fetch().
+	const WV = 'Mozilla/5.0 (Linux; Android 14; SM-A546E; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/143.0.7499.34 Mobile Safari/537.36';
+	for (const [name, pkg, ua] of [['Instagram', 'com.instagram.android', WV + ' Instagram 390.0.0.28.85 Android (34/14; 450dpi; 1080x2125; samsung; SM-A546E; a54x; s5e8835; fa_IR; 700000000)'],
+		['Telegram', 'org.telegram.messenger', UA_PHONE], ['a plain WebView', 'com.example.app', WV]]) {
+		const { ctx, page, errors } = await open(browser, VIEWS[1], 'light', ip(), { userAgent: ua });
+		const sent = [];
+		await ctx.route('**/*', (r) => { const h = r.request().headers(); sent.push(r.request().resourceType() + ':' + (h['x-requested-with'] || pkg)); return r.continue({ headers: Object.assign({ 'x-requested-with': pkg }, h) }); });
+		const check1 = await page.goto(BASE + '/check');
+		await page.waitForFunction(() => !/var N = /.test(document.documentElement.innerHTML), null, { timeout: 30000 }).catch(() => {});
+		const opened = await page.goto(BASE + '/check');
+		check('inside ' + name + ': the browser check is shown and passed', check1.status() === 503 && opened.status() === 200, check1.status() + ' ' + opened.status());
+		const first = await page.goto(BASE + '/shop');
+		const puzzle = first.status() === 503 && await isPuzzle(page);
+		check('inside ' + name + ': a page under a CAPTCHA rule is the CAPTCHA, not a short 403', puzzle, 'status ' + first.status());
+		if (puzzle) {
+			const own = () => page.evaluate(async () => [(await fetch('/shop/ajax', { headers: { 'X-Requested-With': 'XMLHttpRequest' } })).status, (await fetch('/shop/ajax')).status].join());
+			const before = await own();
+			await answer(page, 'touch', solve(await nonceOf(page)));
+			await submit(page, 'touch');
+			const again = await page.goto(BASE + '/shop');
+			check('inside ' + name + ': solved, the page opens; AJAX and fetch() are refused before and pass after', before === '403,403' && again.status() === 200 && !(await isPuzzle(page)) && await own() === '200,200', before + ' ' + again.status());
+		}
+		check('inside ' + name + ': every page view carried the package name, no script errors', sent.filter((x) => x === 'document:' + pkg).length >= 3 && errors.length === 0, sent.join(' ').slice(0, 200) + errors.join(' | '));
+		await ctx.close();
+	}
+
 	// How long the proof of work takes with the default captcha.pow_bits (19): the time from pressing Continue at once to the answer
 	// being sent. In the worker as it runs; then on a slow phone: a 6x slower processor, with the same code on the page's thread
 	// (the browser does not slow a worker down for a test).

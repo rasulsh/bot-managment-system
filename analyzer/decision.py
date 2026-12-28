@@ -101,9 +101,11 @@ def score_captcha(esc, served_act, nav, tl, cap_ok, hold, crawler, threshold, mo
 
 
 def captcha_needed(strong, gate, method, nav, tl, why, cap_ok):
-    """Mirror of gv_captcha_needed (captcha.mode = strong, 2026.12.29): whether a request that cannot be shown a CAPTCHA page
-    (not an HTML navigation) is refused for one that applies to it (why: an enforced captcha rule, a CAPTCHA override, an
-    escalation or ignored checks). tl 'c' = a valid CAPTCHA pass."""
+    """Mirror of gv_captcha_needed (2026.12.29): whether a request that cannot be shown a CAPTCHA page (not an HTML navigation) is
+    refused for one that applies to it (why: an enforced captcha rule, a CAPTCHA override, an escalation or ignored checks).
+    strong: the refusal applies to this request: captcha.mode = strong, a type that is named, or in classic mode (2026.12.43) the
+    full address of a product or listing page. nav is the guard's gv_is_nav, read from the log and never worked out again here.
+    tl 'c' = a valid CAPTCHA pass."""
     return bool(strong and gate and tl != 'c' and method in ('GET', 'HEAD') and not nav and why and cap_ok)
 
 
