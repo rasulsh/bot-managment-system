@@ -1,6 +1,7 @@
 <?php
 if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 require_once __DIR__ . '/confirm.php';
+require_once __DIR__ . '/allowance.php';
 
 // What Overview and Traffic's Groups view show (2026.12.22): groups of one browser on one network from the search index, the cases
 // that need a decision, and the hourly series. Counting the groups over a big index takes seconds, so a page never does it (2026.12.24):

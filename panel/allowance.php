@@ -135,7 +135,18 @@ function gp_al_people($db, array $set, $now, $old, $ap_people = null) {
 	$likely = $paid[0]['n'] >= GP_AP_PEOPLE_SURE ? array(array('n' => 0), null) : $of(gp_ap_likely_people($db, $now - 7 * 86400, $now) + $set['devs'], 0.95);
 	$top = $paid[1] === null && $likely[1] === null ? null : max((int)$paid[1], (int)$likely[1]);
 	return array('at' => $now, 'sig' => $sig, 'product' => $product, 'listing' => gp_ap_limits_pick($paid[0], $likely[0]),
-		'same' => $top === null ? array('top' => 0, 'limit' => 0) : array('top' => $top, 'limit' => max(GP_AL_SAME_MIN, GP_AL_SAME_MORE * $top)));
+		'same' => ($top === null ? array('top' => 0, 'limit' => 0) : array('top' => $top, 'limit' => max(GP_AL_SAME_MIN, GP_AL_SAME_MORE * $top))) + array('all' => gp_al_back($db, $now)));
+}
+
+// How many of ALL visitors (devices) of the last seven days came back to the same products on GP_AL_SAME_DAYS days: 'number of products' =>
+// devices, for the owner to see where people end and watchers begin. It decides nothing. The 5,000 devices with the most page views at most.
+function gp_al_back($db, $now) {
+	$devs = $db->all('SELECT r.dev AS dev FROM requests r JOIN paths p ON p.path_id = r.path_id WHERE r.id >= ? AND r.id < ? AND r.dev IS NOT NULL AND ' . gp_al_rows_where($db)
+		. ' GROUP BY r.dev HAVING COUNT(*) >= ? AND COUNT(DISTINCT r.ts / 86400000) >= ' . (GP_AL_SAME_DAYS - 1) . ' ORDER BY COUNT(*) DESC LIMIT 5000', array(gp_ap_id($now - GP_AL_DAYS * 86400), gp_ap_id($now + 60), 5 * GP_AL_SAME_DAYS));
+	$same = gp_al_reads($db, array_column($devs, 'dev'), $now - GP_AL_DAYS * 86400, $now + 60)[2];
+	$out = array();
+	foreach (array(5, 10, GP_AL_SAME_MIN) as $n) { $out[$n] = count(array_filter($same, function ($x) use ($n) { return $x >= $n; })); }
+	return $out;
 }
 
 // ------------------------------------------------------------------ price watchers

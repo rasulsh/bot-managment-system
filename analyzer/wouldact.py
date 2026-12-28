@@ -256,6 +256,9 @@ def traffic_kind(row, acts=None):
     """'bot', 'unverified' (no signal, only the guard's own browser check: it holds no valid token) or 'person'. Pure given `acts`."""
     if bot_signal(row, acts):
         return 'bot'
+    # Asked by the reading allowance (2026.12.42) with a valid token: a person as before.
+    if str(row.get('tok') or '') == 'v' and 'READ_ASK' in _reasons(row):
+        return 'person'
     if str(row.get('act') or '') == 'challenge':
         return 'unverified'
     return 'person'

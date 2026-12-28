@@ -40,6 +40,7 @@ $al_basket = function (array $a) { return $a['basket'] ? sprintf(gp_t($a['added'
 				return $al_pe[$k]['limit'] > 0 ? sprintf(gp_t('al_free_' . $k), gp_num($al_pe[$k]['limit']), gp_num($al_pe[$k]['top']), gp_num(GP_AP_FAR_MORE)) : gp_t('al_free_few_' . $k); }, array('product', 'listing')))) ?></li>
 			<li><?= gp_e($al_packs ? sprintf(gp_t('al_buys'), implode(', ', array_map('gp_num', $al_packs))) : gp_t('al_buys_none')) ?></li>
 			<li data-al-same="<?= (int)($al_pe['same']['limit'] ?? 0) ?>"><?= gp_e(is_array($al_pe) && $al_pe['same']['limit'] > 0 ? sprintf(gp_t('al_watch_x'), gp_num($al_pe['same']['limit']), gp_num(GP_AL_SAME_DAYS), gp_num(GP_AL_DAYS), gp_num($al_pe['same']['top']), gp_num($al_c['watcher_products']), gp_num($al_c['watcher_listings'])) : gp_t('al_watch_few')) ?></li>
+			<?php if (isset($al_pe['same']['all'])): $al_b = $al_pe['same']['all']; ?><li data-al-back><?= gp_e(sprintf(gp_t('al_back'), gp_num($al_b[5] ?? 0), gp_num($al_b[10] ?? 0), gp_num($al_b[GP_AL_SAME_MIN] ?? 0), gp_num(GP_AL_SAME_MIN))) ?></li><?php endif; ?>
 			<li><?= gp_e(gp_t('al_never')) ?></li>
 			<li><a class="g-lnk" href="index.php?r=settings#set-allowance"><?= gp_e(gp_t('al_settings')) ?></a></li>
 		</ul>

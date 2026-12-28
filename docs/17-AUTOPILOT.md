@@ -107,7 +107,7 @@ Home, basket, checkout, payment, account, callbacks, the APIs and every AJAX req
 overlap on one of the last 7 days (the test of *When a scraper drops its cookies*), only the device counts.
 
 **A price watcher** opens the same products again on several days without buying: **20 or more of the same products on 3 or more of the last 7 days**, and they are at least half of what it opens on those days. The 20 becomes more when your own people do more:
-it is never under three times what the busiest of them (99 % of the customers, 95 % of the likely people) do, and with fewer than 30 people nobody is called a watcher. The page shows both numbers. Only a watcher gets the small allowance: 10 product and 10 listing pages a day, and a solve buys it
+it is never under three times what the busiest of them (99 % of the customers, 95 % of the likely people) do, and with fewer than 30 people nobody is called a watcher. The page shows both numbers, and how many of ALL your visitors came back to 5, 10 and 20 of the same products. In the simulation below people come back to 4 to 13, the smallest watcher to 50. "Without buying" means without a confirmed payment. Only a watcher gets the small allowance: 10 product and 10 listing pages a day, and a solve buys it
 nothing. The page shows the evidence: how many of the same products, on which days. It is forgotten 30 days after it was last seen.
 
 **Exempt:** confirmed customers (from about a minute after the payment, for 30 days; the browser on the address they paid from for 7 days), what you labelled human, staff, verified crawlers, the bypass list, allowlists and allow overrides, and for 30 days a client

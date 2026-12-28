@@ -92,6 +92,8 @@ function gp_bot_signal(array $row, ?array $acts = null) {
 // 'bot', 'unverified' (no signal, only the guard's own browser check: it holds no valid token) or 'person'. Pure given $acts.
 function gp_traffic_kind(array $row, ?array $acts = null) {
 	if (gp_bot_signal($row, $acts)) { return 'bot'; }
+	// Asked by the reading allowance (2026.12.42) with a valid token: a person as before.
+	if ((string)($row['tok'] ?? '') === 'v' && in_array('READ_ASK', is_array($row['rs'] ?? null) ? $row['rs'] : array(), true)) { return 'person'; }
 	return (string)($row['act'] ?? '') === 'challenge' ? 'unverified' : 'person';
 }
 

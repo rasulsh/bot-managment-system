@@ -216,6 +216,8 @@ $s = gp_al_state(); $pe = $s['people'];
 t_ok('Preview is the setting a new installation has', gp_al_mode() === 'preview');
 t_ok('the free part is measured from the people: three times what the busiest open', $s['limits']['product'] >= 45 && $s['limits']['product'] <= 60 && $s['limits']['listing'] >= 15 && $s['limits']['listing'] <= 30, json_encode($s['limits']));
 t_ok('from how many same products on a client is a watcher: at least 20, and three times what people do', $pe['same']['limit'] === max(20, 3 * $pe['same']['top']) && $pe['same']['top'] < 20, json_encode($pe['same']));
+t_ok('how often all visitors come back to the same products is shown: 9 people with 5 or more, 4 of them with 10 or more, and the three watchers', $pe['same']['all'] == array(5 => 12, 10 => 7, 20 => 3), json_encode($pe['same']['all']));
+printf("      the same products on 3 of 7 days: 5 or more %d visitors, 10 or more %d, 20 or more %d\n", $pe['same']['all'][5], $pe['same']['all'][10], $pe['same']['all'][20]);
 t_ok('the three price watchers are found, by device and by address, and nobody else', array_diff(array(dev('watch50'), dev('watch200'), dev('watch1000')), array_keys($s['watch'])) === array() && !array_filter($s['watch'], function ($w) { return strncmp($w['ip'], '2.179.1.', 8) !== 0; }),
 	json_encode(array_map(function ($w) { return array($w['ip'], $w['same']); }, $s['watch'])));
 $w = $s['watch'][dev('watch200')] ?? array('same' => 0, 'days' => array());
