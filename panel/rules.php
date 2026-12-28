@@ -263,9 +263,6 @@ function gp_rule_warnings(array $rule, array $cfg, $geo = null) {
 		}
 		if ($over) { $out[] = array('exempt', implode(', ', array_unique($over))); }
 	}
-	// The guard compares the address as it arrives, and browsers send non-English letters percent-encoded (2026.12.25).
-	$raw = empty($rule['path']['values']) ? array() : gp_paths_unencoded((array)$rule['path']['values']);
-	if ($raw) { $out[] = array('path_encoded', implode(', ', array_slice($raw, 0, 4))); }
 	if ($rule['action'] === 'captcha' && !gv_captcha_available()) { $out[] = array('captcha_gd', ''); }
 	if (!empty($rule['path']) && is_array($rule['path']) && $rule['path']['op'] === 'exclude' && $rule['mode'] === 'enforce' && $rule['action'] !== 'log') {
 		$out[] = array('wide', '');
@@ -273,10 +270,17 @@ function gp_rule_warnings(array $rule, array $cfg, $geo = null) {
 	return $out;
 }
 
+// What the path conditions look at (gv_rule_path_forms), from a logged path and query. The query is only read when it holds _route_.
+function gp_rule_path_facts($path, $query) {
+	$get = array();
+	if (strpos((string)$query, '_route_') !== false) { parse_str(ltrim((string)$query, '?'), $get); }
+	return array('path' => (string)$path, 'params' => $get);
+}
+
 // The test box: which rules would match this client, and what happens.
 // Pure. $verified = the client is a known bot with a verified 'ok' verdict.
 function gp_rules_test(array $rules, $ua, $path, $verified, array $cfg, $now, $ip = '') {
-	$f = array('ua' => (string)$ua, 'path' => (string)$path === '' ? '/' : (string)$path);
+	$f = array('ua' => (string)$ua) + gp_rule_path_facts(gv_uri_path((string)$path === '' ? '/' : (string)$path), (string)strstr((string)$path, '?'));
 	// With an address the country and ASN come from the compiled databases; without
 	// one they are unknown, and an unknown value never matches a geo condition.
 	$ip = gp_geo_clean_ip($ip);
@@ -408,7 +412,7 @@ function gp_rules_impact_row(array $rule, array $row, array &$out, array &$ips, 
 	$out['scanned']++;
 	// A captcha rule never asks a verified crawler, whatever skip_verified_bots says.
 	if ((!empty($rule['skip_verified_bots']) || (isset($rule['action']) && $rule['action'] === 'captcha')) && (string)($row['botv'] ?? '') === 'ok') { return; }
-	$f = array('ua' => (string)($row['ua'] ?? ''), 'path' => (string)($row['p'] ?? '/'));
+	$f = array('ua' => (string)($row['ua'] ?? '')) + gp_rule_path_facts((string)($row['p'] ?? '/'), (string)($row['q'] ?? ''));
 	if ($out['geo']) {
 		// The value logged with the row wins; a row from before geo logging was on is
 		// resolved from the current database by its address; with neither it is unknown.
@@ -751,7 +755,7 @@ function gp_rules_catch(array $rule, $now = null, $budget_s = null, $budget_b = 
 			$ts = (float)($row['ts'] ?? 0);
 			if ($ts < $cut7) { continue; }
 			if ($skip_bots && (string)($row['botv'] ?? '') === 'ok') { continue; }
-			$fv = array('ua' => (string)($row['ua'] ?? ''), 'path' => (string)($row['p'] ?? '/'));
+			$fv = array('ua' => (string)($row['ua'] ?? '')) + gp_rule_path_facts((string)($row['p'] ?? '/'), (string)($row['q'] ?? ''));
 			if ($geo) {
 				$fv['cc'] = isset($row['cc']) && is_string($row['cc']) ? $row['cc'] : '';
 				$fv['asn'] = isset($row['asn']) && is_int($row['asn']) ? $row['asn'] : 0;

@@ -4,6 +4,27 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.40
+
+**Autopilot gives the next CAPTCHA type by itself, a rule on a path holds for every spelling of it, and a warning for bots nobody can verify.**
+
+- **Autopilot, fourth decision: solved a CAPTCHA and carried on.** A device, an address or a group that solved one type and still reads far more product pages than people do gets the next type it has not
+  solved. It is the choice of the button *Give it another CAPTCHA*, with what takes the place of a service that does not load. Off, Preview, On, the 50 actions a day, *Undo* and the self-check are those of the other
+  decisions. It needs two types in use.
+- **What it never does:** touch a confirmed customer; give two more types within 7 days; block for this. An address where a CAPTCHA was solved in the last 30 days is not blocked by the stubborn address decision either.
+- **No type left:** the page names those clients, one alert says so, and nothing more is done.
+- **A group gets a rule only when it is a group of its own:** its devices that carried on are at least half of the devices with that browser there, or it reads more different pages than your other visitors do
+  (the scraper rule), and no customer has that browser there. Otherwise each device is asked alone.
+- **The order of the types is a setting** on the CAPTCHA types page, for the button and for Autopilot.
+- **"Solved it and carried on like a bot"** counts more fairly: a type solved in the last 30 days (was 7) is not given again; what a client read before it solved its newest type no longer counts; and cookies used one after another, or a
+  group, are measured by the day and by the week like a device (all 7 days were compared with the limit of one day).
+- **Rules on a path** also match the other spellings that open the same page: with a rule on `/p`, `//p`, `/P`, `/%70`, `/./p`, `/x/../p`, `/%2570` and the address behind OpenCart's `_route_` parameter. Different
+  pages stay different. The spellings were measured on Apache with OpenCart's rewrite rule and MariaDB. For addresses as browsers send them, a rule decides as before, with one exception: a rule written with capital letters or with
+  unencoded non-English letters used to match nothing and now matches.
+- **`//index.php/pay/callback?route=...` no longer reads as the exempt path `/pay/callback`.** The guard now reads the path of such an address as the web server does.
+- **Known bots that nothing can verify:** a name without a reverse-DNS suffix, a network or an IP range list stays "unknown", and an unknown bot gets the pass: whoever writes the name gets in. Settings names these bots next to *Known bots* and
+  asks before it saves one, and so does the config file editor. **How the guard treats them is unchanged.**
+
 ## 2026.12.39
 
 **Several CAPTCHA types at the same time, and another type for one bot.** When a bot learns to pass one type, give that bot another one; nobody else

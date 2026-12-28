@@ -950,6 +950,29 @@ function gp_config_risk_info(array $cfg, $row) {
 	return $h;
 }
 
+// ---- known bots that nothing verifies (2026.12.40)
+
+// The names in known_bots that no check can judge: no reverse-DNS suffix the verifier accepts (analyzer/botverify.py), no network of its own
+// (bot_asns), no published range list (bot_ranges). Their verdict stays unknown for ever, and the guard gives an unknown one the pass of a
+// bot: whoever writes the name gets it. Pure.
+function gp_bots_unverified(array $cfg) {
+	$suf = array();
+	foreach ((array)($cfg['bot_suffixes'] ?? array()) as $n => $l) {
+		foreach ((array)$l as $x) { if (is_string($x) && preg_match('/^\.[a-z0-9-]+(\.[a-z0-9-]+)+$/D', strtolower(trim($x)))) { $suf[strtolower((string)$n)] = true; } }
+	}
+	$out = array();
+	foreach ((array)($cfg['known_bots'] ?? array()) as $b) {
+		$b = strtolower((string)$b);
+		if ($b !== '' && !isset($suf[$b]) && !gv_bot_asns($cfg, $b) && gv_bot_range_url($cfg, $b) === '') { $out[$b] = true; }
+	}
+	return array_map('strval', array_keys($out));
+}
+// The names that $new leaves without a check and the config in force does not: what saving it would open.
+function gp_bots_opened(array $new, ?array $now = null) {
+	return array_values(array_diff(gp_bots_unverified($new), gp_bots_unverified($now === null ? gp_effective_config() : $now)));
+}
+function gp_bots_words(array $names) { return implode(', ', array_slice($names, 0, 12)) . (count($names) > 12 ? ', …' : ''); }
+
 // The overlay types that hold a list (one entry per line in Settings), and those that hold a map of lists ("name: value, value").
 function gp_overlay_list_types() {
 	return array('paths', 'exactpaths', 'bots', 'cidrs4', 'routes', 'regexes', 'ips', 'names', 'params', 'suffixes');

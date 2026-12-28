@@ -133,7 +133,9 @@ return array(
 	                                          // the parameter is just something the client added
 	'known_bots'       => array(              // lowercase UA substrings. Each one needs a
 	                                          // bot_suffixes entry (the pass is revoked for
-	                                          // an address that fails reverse-DNS verification)
+	                                          // an address that fails reverse-DNS verification;
+	                                          // with no way to verify a name, anybody who
+	                                          // writes it keeps the pass)
 	                                          // or a bot_asns entry (the address must be in
 	                                          // one of its AS numbers). A name also in
 	                                          // preview_bots is never a fake claim: outside

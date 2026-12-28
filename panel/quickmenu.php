@@ -113,7 +113,7 @@ function gp_quick_state($identity) {
 		$p = gp_override_peek($fam, $id);
 		if (is_array($p) && $p[0] !== '') {
 			$mine = false;
-			foreach ($ap as $a) { if (($a['act'] ?? '') === $p[0] && ($a['who'] ?? '') === $id) { $mine = true; } }
+			foreach ($ap as $a) { if (gp_ap_kind($a + array('act' => '')) === $p[0] && ($a['who'] ?? '') === $id) { $mine = true; } }
 			$out[] = array('k' => 'ovr', 'kind' => $p[0], 'ttl' => $p[1], 'autopilot' => $mine);
 		}
 	}

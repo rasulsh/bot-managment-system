@@ -5,6 +5,7 @@
 $can = gp_acl_allows($role ?? '', 'captcha', 'POST');
 $csrf = '<input type="hidden" name="csrf" value="' . gp_e(gp_csrf_token()) . '">';
 $cfg = gp_cfg(); $keys = $st['keys'];
+$ord = gp_ct_order();
 $ready = function ($t) use ($keys) { return !gv_ct_is_ext($t) || (isset($keys[$t]) && gv_ct_keys_ready($keys[$t])); };
 $cell = function ($key, $v, $cls = '') { return '<td' . ($cls !== '' ? ' class="' . $cls . '"' : '') . ' data-l="' . gp_e(gp_t($key)) . '">' . $v . '</td>'; };
 $th = function (array $ks) { foreach ($ks as $k) { echo '<th scope="col">' . ($k === '' ? '<span class="sr-only">' . gp_e(gp_t('ct_c_do')) . '</span>' : gp_e(gp_t($k))) . '</th>'; } };
@@ -29,18 +30,20 @@ $rname = array(); foreach ($rules as $r) { $rname[$r['id']] = $r['name']; }
 	<div class="g-ch"><h2><?= gp_e(gp_t('ct_types_t')) ?></h2></div>
 	<form method="post" action="index.php?r=captcha"><?= $csrf ?>
 	<div class="gp-table-wrap" tabindex="0" role="region" aria-label="<?= gp_e(gp_t('ct_types_t')) ?>"><table class="g-t g-stackt">
-		<thead><tr><?php $th(array('ct_type', 'ct_c_on', 'ct_c_default', 'ct_c_note', '')); ?></tr></thead>
+		<thead><tr><?php $th(array('ct_type', 'ct_c_on', 'ct_c_default', 'ct_c_ord', 'ct_c_note', '')); ?></tr></thead>
 		<tbody><?php foreach (gv_ct_codes() as $t => $_): $ok = $ready($t); $on = isset($st['on'][$t]); $dis = $can && $ok ? '' : ' disabled'; ?>
 		<tr data-ct-type="<?= gp_e($t) ?>">
 			<td class="g-main-cell"><b><?= gp_e(gp_ct_label($t)) ?></b><div class="g-mut"><?= gp_e(gp_t(gv_ct_is_ext($t) ? 'ct_ext' : 'ct_built')) ?></div></td>
 			<?= $cell('ct_c_on', '<input type="checkbox" name="on[]" value="' . gp_e($t) . '"' . ($on ? ' checked' : '') . $dis . ' aria-label="' . gp_e(sprintf(gp_t('ct_use'), gp_ct_label($t))) . '">') ?>
 			<?= $cell('ct_c_default', '<input type="radio" name="default" value="' . gp_e($t) . '"' . ($st['default'] === $t ? ' checked' : '') . $dis . ' aria-label="' . gp_e(sprintf(gp_t('ct_use_default'), gp_ct_label($t))) . '">') ?>
+			<?= $cell('ct_c_ord', '<input class="g-inp" type="number" min="1" max="' . count($ord) . '" name="ord[' . gp_e($t) . ']" value="' . (array_search($t, $ord, true) + 1) . '"' . ($can ? '' : ' disabled') . ' style="width:72px" aria-label="' . gp_e(sprintf(gp_t('ct_ord_of'), gp_ct_label($t))) . '">') ?>
 			<?= $cell('ct_c_note', gp_e(gp_t('ct_x_' . $t)) . ($ok ? '' : ' <a class="g-lnk" href="#ct-' . gp_e($t) . '">' . gp_e(gp_t(isset($keys[$t]) && $keys[$t]['secret'] !== '' ? 'ct_need_test' : 'ct_need_keys')) . '</a>'), 'g-wide g-wrap') ?>
 			<td class="g-act"><?php if (gp_acl_allows($role ?? '', 'captcha_try', 'GET') && (!gv_ct_is_ext($t) || ($keys[$t]['secret'] ?? '') !== '')): ?><a class="g-btn g-s" data-ct-try="<?= gp_e($t) ?>" href="index.php?r=captcha_try&amp;type=<?= gp_e($t) ?>" aria-label="<?= gp_e(gp_t('try_open') . ': ' . gp_ct_label($t)) ?>"><?= gp_e(gp_t('try_open')) ?></a><?php endif; ?></td>
 		</tr>
 		<?php endforeach; ?></tbody></table></div>
 	<div class="g-body" style="padding-top:14px">
 		<p class="g-mut"><?= gp_e(gp_t('ct_choice')) ?></p>
+		<p class="g-mut"><?= gp_e(gp_t('ct_ord_x')) ?></p>
 		<p class="g-mut"><?= gp_e(sprintf(gp_t('ct_fallback'), gp_ct_label($cfg['captcha']['type']))) ?></p>
 		<?php if ($can): ?><button class="g-btn g-p g-formgo" type="submit" name="do" value="types"><?= gp_e(gp_t('save')) ?></button><?php endif; ?>
 		<a class="g-lnk" style="margin-inline-start:10px" href="index.php?r=settings#set-captcha"><?= gp_e(gp_t('ct_more_settings')) ?></a>
@@ -84,7 +87,7 @@ $rname = array(); foreach ($rules as $r) { $rname[$r['id']] = $r['name']; }
 	<?php elseif (is_array($pp) && $pp['limit'] <= 0): ?><div class="g-emp"><span class="g-ic g-blu"><?= gp_icon('clock') ?></span><p><?= gp_e(gp_t('ct_car_few')) ?></p></div>
 	<?php elseif (!$counted['items']): ?><div class="g-emp"><span class="g-ic g-ok"><?= gp_icon('check') ?></span><p><?= gp_e(gp_t('ct_car_none')) ?></p></div>
 	<?php else: ?>
-	<p class="g-body g-mut"><?= gp_e(sprintf(gp_t('ct_car_x'), gp_num($pp['limit']), gp_num($pp['week_limit']))) ?></p>
+	<p class="g-body g-mut"><?= gp_e(sprintf(gp_t('ct_car_x'), gp_num($pp['limit']), gp_num($pp['week_limit']))) ?> <span data-ct-ap="<?= gp_e($apm = gp_ap_state()['mode']) ?>"><?= gp_e(gp_t('ct_car_ap_' . $apm)) ?></span></p>
 	<div class="gp-table-wrap" tabindex="0" role="region" aria-label="<?= gp_e(gp_t('ct_car_t')) ?>"><table class="g-t g-stackt">
 		<thead><tr><?php $th($can ? array('ap_c_who', 'ct_c_solved_t', 'ap_c_why', 'ct_c_last', '') : array('ap_c_who', 'ct_c_solved_t', 'ap_c_why', 'ct_c_last')); ?></tr></thead>
 		<tbody><?php foreach ($counted['items'] as $it): list($name, $sub) = gp_ap_who($it); $w = $it['why'];

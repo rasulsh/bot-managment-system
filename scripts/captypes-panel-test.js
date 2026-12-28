@@ -67,6 +67,36 @@ const reached = async (page, ms) => page.click('#reach-again').then(() => page.w
 	const li = await page.evaluate(() => ({ n: document.querySelectorAll('[data-ct-item]').length, give: document.querySelectorAll('[data-ct-give]').length, st: document.querySelectorAll('[data-ct-stat]').length, ru: document.querySelectorAll('[data-ct-rule]').length, given: document.querySelectorAll('[data-ct-given]').length }));
 	check('the list and the numbers are shown', li.n === 3 && li.give >= 2 && li.st === 3 && li.ru === 3 && li.given === 1, JSON.stringify(li));
 	await shot(page, 'types', 1440);
+	// ---- the order of the types (2026.12.40): two places changed, saved, shown again; a place twice is still an order
+	const order = () => page.evaluate(() => Array.from(document.querySelectorAll('#ct-types input[name^="ord["]')).map((x) => [x.name.slice(4, -1), +x.value]).sort((a, b) => a[1] - b[1]).map((x) => x[0]).join());
+	check('the order as shipped', await order() === 'shapes,text,turnstile,arcaptcha,recaptcha,classic', await order());
+	await page.fill('#ct-types input[name="ord[text]"]', '1'); await page.fill('#ct-types input[name="ord[shapes]"]', '2');
+	await page.click('#ct-types button[value=types]'); await page.waitForLoadState('networkidle');
+	check('the order is saved', await order() === 'text,shapes,turnstile,arcaptcha,recaptcha,classic', await order());
+	await page.fill('#ct-types input[name="ord[text]"]', '2'); await page.fill('#ct-types input[name="ord[shapes]"]', '1');
+	await page.click('#ct-types button[value=types]'); await page.waitForLoadState('networkidle');
+	// ---- Autopilot's fourth decision, with files as its job writes them
+	const grp = { ua: UA, by: 'net', asn: 24940, cc: 'DE', nets: 1 }, met = { n: 1680, visitors: 6, passed: 6, basket: 0, paid: 0 };
+	const why = (o) => Object.assign({ pages: 875, devs: 6, limit: 84, week: false, top: 28, source: 'paid', solved: ['shapes'] }, o), ap = (o) => Object.assign({ d: 4, who: '', g: null, asn: 24940, cc: 'DE', n: 1831, celse: '', from: now - 86400, to: now - 900, days: 2, stats: met }, o);
+	const items = [ap({ key: 'grp:x', kind: 'group', act: 'rule', g: grp, ctype: 'text', why: why({}) }), ap({ key: 'dev:0123456789abcdef', kind: 'reader', act: 'captcha', who: '0123456789abcdef', ctype: 'turnstile', celse: 'later', why: why({ devs: 1, solved: ['shapes', 'text'] }) })];
+	const left = [{ who: 'fedcba9876543210', why: 'notype', kind: 'reader' }, { who: grp, why: 'notype', kind: 'group' }, { who: '00112233445566aa', why: 'second', kind: 'reader' }];
+	fs.writeFileSync(path.join(data, 'autopilot-preview.json'), JSON.stringify({ key: '', days: { now: { items: items, left: left, day: '' } }, items: items, at: now - 60, people: { limit: 84, week_limit: 197, source: 'paid', n: 400, top: 28, week_top: 66 } }));
+	await page.goto(ROOT + '?r=autopilot');
+	const pa = await page.evaluate(() => ({ types: document.querySelector('[data-ap-types]').innerText, sum: (document.querySelector('[data-ap-sum="4"]') || {}).innerText || '', no: (document.getElementById('ap-notype') || {}).innerText || '', t: (document.querySelector('[data-ap-table=preview]') || {}).innerText || '' }));
+	check('Autopilot: the order of the types, the line of the decision, each action with its types, and who has solved them all', /shapes.*text.*Turnstile/is.test(pa.types) && /2 actions/.test(pa.sum) && /Turnstile/.test(pa.t) && /fedcba/.test(pa.no), JSON.stringify(pa));
+	check('Autopilot: fits', await wide(page));
+	await shot(page, 'autopilot', 1440);
+	// ---- a known bot nothing verifies (2026.12.40)
+	await page.goto(ROOT + '?r=settings#set-bots');
+	const kb = page.locator('[name="f[known_bots]"]'), saveBots = async () => { await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle' }), kb.evaluate((e) => e.form.requestSubmit())]); };
+	await kb.evaluate((e) => { e.value = e.value.trim() + '\nshopbot'; e.dispatchEvent(new Event('input', { bubbles: true })); }); await saveBots();
+	check('settings: a bot nothing verifies is asked about before it is saved', /Not saved yet: nothing would verify shopbot/.test(await page.locator('main').innerText()) && /shopbot/.test(await kb.inputValue()), (await page.locator('main').innerText()).slice(0, 500));
+	await shot(page, 'bots-ask', 1440, false);
+	await saveBots(); await page.goto(ROOT + '?r=settings#set-bots');
+	check('settings: saved the second time, and the warning stays next to Known bots', await page.locator('[data-bots-open="shopbot"]').count() === 1);
+	if (await page.locator('[data-bots-open]').isVisible()) { await page.locator('[data-bots-open]').scrollIntoViewIfNeeded(); }
+	await shot(page, 'bots-open', 1440, false);
+	await page.goto(ROOT + '?r=captcha');
 	// ---- "Give it another CAPTCHA": a rule for the group, an override for the device; the owner confirms
 	const rules = () => JSON.parse(fs.readFileSync(path.join(INSTALL, 'guard/rules.json'), 'utf8')).rules;
 	const before = rules().length;
@@ -134,7 +164,7 @@ const reached = async (page, ms) => page.click('#reach-again').then(() => page.w
 	await page.goto(ROOT + '?r=captcha_try&type=classic'); check('try it: the classic type has its picture', await page.locator('#try-classic img').count() === 1);
 	// ---- a phone
 	const m = await open(browser, 360);
-	for (const [n, u] of [['types', '?r=captcha'], ['reach', '?r=captcha_reach'], ['rule-editor', '?r=rules&new=1&ctg=grp&ctype=text#rule-editor'], ['override', '?r=overrides&new=0123456789abcdef&ctype=text#override-add'], ['rules', '?r=rules'], ['try-classic', '?r=captcha_try&type=classic']]) {
+	for (const [n, u] of [['types', '?r=captcha'], ['autopilot', '?r=autopilot'], ['bots-open', '?r=settings#set-bots'], ['reach', '?r=captcha_reach'], ['rule-editor', '?r=rules&new=1&ctg=grp&ctype=text#rule-editor'], ['override', '?r=overrides&new=0123456789abcdef&ctype=text#override-add'], ['rules', '?r=rules'], ['try-classic', '?r=captcha_try&type=classic']]) {
 		await m.page.goto(ROOT + u); if (n === 'reach') { await reached(m.page, 30000); }
 		check('360 px: ' + n + ' fits', await wide(m.page));
 		await shot(m.page, n, 360);

@@ -12,7 +12,7 @@ write a rule for the common cases. It is one setting and one page: **Autopilot**
 It runs in the existing search index job (`scripts/logindex-cron.sh`). It uses only what the guard already has: temporary overrides and rules with an
 expiry. The guard itself does not change, and nothing is added to a request.
 
-## The three decisions
+## The four decisions
 
 They are made about every 10 minutes, over the last 24 hours, with the numbers at the top of `panel/autopilot.php`.
 
@@ -66,8 +66,26 @@ What it cannot do:
 * **On a mobile address nothing is done for this.** Too many people can be behind it. Each cookie there is judged alone, so a scraper that changes it before the
   limit goes on. The page lists the address under *Left alone on purpose*.
 * **A scraper that changes its address with every cookie** is seen only when it is a group (decision 2).
-* **A scraper that solves the CAPTCHA** (a person, a paid service) gets 7 quiet days per solve. If two or more of an address's visitors solve it and they are 20 % or more, Autopilot takes them
+* **A scraper that solves the CAPTCHA** (a person, a paid service) gets 7 quiet days per solve. With two or more CAPTCHA types in use decision 4 then gives it the next one. If two or more of an address's visitors solve it and they are 20 % or more, Autopilot takes them
   for people, undoes the action and does not repeat it for 30 days. That is on purpose: it would rather miss a bot than keep asking people. You see it in the alert, and can block by hand.
+
+**4. Solved a CAPTCHA and carried on** (2026.12.40). A device, an address or a group that solved a CAPTCHA and then, after that solve, still read more different product pages than the limit of decision 3, on one day or in the week. It gets the **next CAPTCHA
+type**: the first one in the order of the [CAPTCHA types](09-ADMIN-PANEL.md#captcha-types-20261239) page that is in use and that it has not solved in the last 30 days. For an outside service it also gets what takes its place when that does not load: a strong puzzle it has not solved, or
+*try again later*. That is the choice of the button *Give it another CAPTCHA*.
+
+| Who | What it gets | For how long |
+|---|---|---|
+| A device | A temporary override | 7 days, or until it solves the type |
+| One browser on an address that drops its cookies (never on a mobile address) | An override for the address | 24 hours, renewed while it goes on |
+| A group: one browser on one network or in one country | A rule, before your CAPTCHA, browser check and log rules that act on it, never before a block rule | 7 days, renewed while it goes on |
+
+* **It needs two types in use.** With one, the page says so and nothing is done.
+* **Who solves the second type is left alone for 7 days**, whatever they read. Only then can a third one follow: never two more within 7 days for one device.
+* **No type left:** the page names the client under the setting, one alert says so, and nothing more is done. **It is never blocked for this**, and the first decision does not block an address where a CAPTCHA was solved in the last 30 days.
+* **A group gets a rule only when the rule does not meet others.** Its devices that carried on are at least half of all the devices with that browser on that network, or it is a suspicious group that reads clearly more different pages than your other visitors do. No confirmed
+  customer may have that browser there. Otherwise each device gets its own override. Many devices that only together read a lot are left alone: people do that.
+* An own CAPTCHA of any type that is in force for the same client is replaced. A rule or an override of yours that asks for a type the client has not solved stays, and Autopilot adds nothing.
+* A confirmed customer that meets it undoes it, and it is not repeated for 30 days, like *Undo*. When a real share of an address or a group solves the type, it ends and is not counted as a mistake: that is the scraper that learned this one too, or people. They have 7 quiet days.
 
 ## Who is never touched
 
@@ -86,7 +104,7 @@ override it made, it is yours from then on: Autopilot leaves it alone, also when
 leaves out: the reason in numbers, the percentages behind it, and how many visitors passed a check, used the basket and paid. A text that a spreadsheet would run as a formula (it starts with `=`, `+`, `-` or `@`)
 gets an apostrophe in front.
 
-A solved CAPTCHA leaves a client alone. When a rule or a temporary override asks that client for one CAPTCHA type by name (2026.12.39), only a solve of that type counts.
+A solved CAPTCHA leaves a client alone, but for decision 4. When a rule or a temporary override asks that client for one CAPTCHA type by name (2026.12.39), only a solve of that type counts.
 
 ## Limits and undoing
 
@@ -139,5 +157,30 @@ from the busiest tenth of the shop's people:
 | **The higher of the two, week 7 x the busiest day** | 84 / 196 | 0 / 1 / 0 | 174 / 406 | 0 / 1 / 0 to 4 |
 
 The bots it no longer meets are slow scrapers that read 200 to 250 pages in the week (over the old weekly limit, under the new one). The numbers move by a few from run to run.
+
+### Who sees a second CAPTCHA (2026.12.40)
+
+`scripts/autopilot-next-selftest.php` plays 25 days of a shop with three types in use (shapes, text, Turnstile), 18 of them with Autopilot on. **Everybody** is asked for the shapes on product pages, so everybody has solved one: the hardest case for people. 187,000 requests, limit 87 pages a day and 203 a week:
+
+| Who | How many | Saw a second type | Saw a third, 7.1 days later or more |
+|---|---|---|---|
+| Customers who paid | 400 | 0 | 0 |
+| Customers who paid and then read 100 to 180 pages a day | 3 | 0 | 0 |
+| Visitors who never paid, 1 to 14 pages a visit | 160 | 0 | 0 |
+| One person with a new cookie on each of 25 visits | 25 devices | 0 | 0 |
+| Family behind one address | 6 | 0 | 0 |
+| **Heavy readers who never paid**, 110 to 215 pages a day | 11 | **11** | **10** |
+
+So 11 of 605 people (1.8 %) saw a second type, all of them made to read more than any customer day after day. All 11 solved it and went on. After the third type they are left alone, because none is left.
+
+| Scraper | Pages it still got on the last day |
+|---|---|
+| Solves one type (a device; a group of 6) | 0; 0 |
+| Solves two types (a device; a group of 6) | 0; 0 |
+| Solves all three (a device; a group of 6) | 432; 868: all it asked for. Named on the page, not blocked |
+| Solves one type and drops its cookies, on a home address | 58 of about 450 |
+| The same on a mobile address | 452: not touched |
+
+This is a simulation, not your shop, and Turnstile was simulated too: look at Preview first.
 
 Job time with 2 million requests in the index, 490,000 of them in the last 24 hours (`scripts/autopilot-bench.php`): deciding 4.4 s every 10 minutes, checking 350 actions 0.4 s, the preview 4 to 6 s in each of its first 7 runs.

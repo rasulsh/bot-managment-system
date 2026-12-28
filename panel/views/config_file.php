@@ -34,6 +34,7 @@ $rules = gp_overlay_whitelist();
 	<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 	<input type="hidden" name="action" value="save_file">
 	<input type="hidden" name="base_hash" value="<?= gp_e($base_hash) ?>">
+	<input type="hidden" name="bots_sure" value="<?= gp_e($bots_sure ?? '') ?>">
 	<div class="g-ch">
 		<a class="g-btn g-s" href="index.php?r=settings"><?= gp_icon('arrow-left') ?><?= gp_e(gp_t('nav_settings')) ?></a>
 		<h1><?= gp_e(gp_t('cf_title')) ?></h1>
@@ -177,6 +178,7 @@ $rules = gp_overlay_whitelist();
 	// made, the question is asked as before.
 	var form = input.form;
 	if (!form || !window.fetch || !window.FormData || !form.requestSubmit) { return; }
+	var ask = form.getAttribute('data-confirm');
 	var send = function (ask, button) {
 		if (ask) { form.gpChecked = true; form.requestSubmit(button || undefined); return; }
 		form.gpSure = true;
@@ -195,7 +197,13 @@ $rules = gp_overlay_whitelist();
 		body.set('action', 'check_file');
 		fetch(form.getAttribute('action'), { method: 'POST', body: new URLSearchParams(body), credentials: 'same-origin' })
 			.then(function (r) { if (!r.ok) { throw new Error(); } return r.json(); })
-			.then(function (j) { form.gpChecking = false; send(j.ok === true && j.changed === true, button); })
+			.then(function (j) { 
+				form.gpChecking = false;
+				// A known bot nothing verifies: named in the same question, and the yes to it is sent along.
+				form.setAttribute('data-confirm', (j.warn ? j.warn + ' ' : '') + ask);
+				form.elements.bots_sure.value = j.bots || '';
+				send(j.ok === true && j.changed === true, button);
+			})
 			.catch(function () { form.gpChecking = false; send(true, button); });
 	});
 })();

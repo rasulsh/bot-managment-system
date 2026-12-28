@@ -60,7 +60,7 @@ function gv_rule_cond_validate($cond, array $types, $deep) {
 	return array(true, array('op' => $op, 'type' => $type, 'values' => $out));
 }
 
-// A path condition: prefixes of the raw path, each starting with a slash.
+// A path condition: prefixes, each starting with a slash, of the page that is opened (gv_path_canon).
 function gv_rule_path_validate($cond, $deep) {
 	$r = gv_rule_cond_validate($cond, array('prefix'), $deep);
 	if (!$r[0]) { return $r; }
@@ -334,7 +334,7 @@ function gv_rules_read($path = null) {
 // guard/rules.json stays the source of truth. On every save the panel also
 // writes guard/rules.cache.php, generated ONLY by var_export() from the
 // validated list: enabled rules only, already sorted, each UA condition with its
-// compiled pattern and blank flag, each country / ASN condition with its lookup set. It is a plain PHP array literal, so OPcache
+// compiled pattern and blank flag, each path condition with its prefixes made ready, each country / ASN condition with its lookup set. It is a plain PHP array literal, so OPcache
 // keeps it in shared memory and a request pays no file read, no JSON decode, no
 // validation and no pattern building. With no enabled rule it returns an empty
 // array and the guard does nothing more.
@@ -359,6 +359,7 @@ function gv_rules_cache_source(array $rules) {
 		foreach (array('country', 'asn') as $g) {
 			if (is_array($slim[$g])) { $slim[$g]['set'] = gv_rule_geo_set($slim[$g]); }
 		}
+		if (is_array($slim['path'])) { $slim['path']['pre'] = gv_rule_path_compile($slim['path']['values']); }
 		if (is_array($slim['ua'])) {
 			$c = gv_rule_ua_compile($slim['ua']);
 			$slim['ua']['pat'] = $c[0];
@@ -436,13 +437,121 @@ function gv_rule_ua_eval(array $cond, $ua) {
 	return ($cond['op'] === 'include') ? $hit : !$hit;
 }
 
-function gv_rule_path_eval(array $cond, $path) {
+// ---- one page, many spellings (2026.12.40)
+//
+// A path condition is compared with the page the web server and the shop open, not with the letters of the request. Measured on Apache 2.4
+// with OpenCart's rewrite rule and MariaDB: //p, /./p, /x/../p, /%70, /P and /p are one page (the server decodes once, joins slashes and
+// resolves dot segments; the shop finds its keywords in a column that knows no upper case and takes an accented Latin letter for the plain one).
+// It also reads its page from the parameter _route_, which the server fills from the path and a client can write itself (/x?_route_=p) or
+// have decoded twice (/%2570): gv_rule_path_forms() looks at both.
+
+// The spelling all of them share. $decode: percent escapes are decoded, once. A path that needs nothing comes back as it is. Pure.
+function gv_path_canon($path, $decode = true) {
 	$path = (string)$path;
-	$hit = false;
-	foreach ($cond['values'] as $v) {
-		if (strncmp($path, $v, strlen($v)) === 0) { $hit = true; break; }
+	if (!preg_match('~[%A-Z]|//|/\.|[\xC3-\xC9]|\xE1[\xB8-\xBB]~', $path)) { return $path; }
+	if ($decode) { $path = rawurldecode($path); }
+	$path = strtr($path, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz');
+	if (preg_match('~[\xC3-\xC9]|\xE1[\xB8-\xBB]~', $path)) { $path = strtr($path, gv_path_letters()); }
+	if (strpos($path, '//') !== false) { $path = preg_replace('~/{2,}~', '/', $path); }
+	if (strpos($path, '/.') === false || !preg_match('~/\.\.?(?:/|$)~D', $path)) { return $path; }
+	$out = array();
+	$seg = explode('/', substr($path, 1));
+	$last = count($seg) - 1;
+	foreach ($seg as $i => $s) {
+		if ($s === '..') { array_pop($out); }
+		if ($s !== '.' && $s !== '..') { $out[] = $s; } elseif ($i === $last) { $out[] = ''; }
 	}
-	return ($cond['op'] === 'include') ? $hit : !$hit;
+	return '/' . implode('/', $out);
+}
+
+// Latin letters with a mark => the plain letter, as MySQL's utf8_general_ci and utf8mb4_general_ci compare them (read from MariaDB 10.11).
+function gv_path_letters() {
+	static $map = null;
+	if ($map !== null) { return $map; }
+	$map = array();
+	foreach (array(
+		'a' => 'ÀÁÂÃÄÅàáâãäåĀāĂăĄąǍǎǞǟǠǡǺǻȀȁȂȃȦȧḀḁẠạẢảẤấẦầẨẩẪẫẬậẮắẰằẲẳẴẵẶặ',
+		'b' => 'ḂḃḄḅḆḇ',
+		'c' => 'ÇçĆćĈĉĊċČčḈḉ',
+		'd' => 'ĎďḊḋḌḍḎḏḐḑḒḓ',
+		'e' => 'ÈÉÊËèéêëĒēĔĕĖėĘęĚěȄȅȆȇȨȩḔḕḖḗḘḙḚḛḜḝẸẹẺẻẼẽẾếỀềỂểỄễỆệ',
+		'f' => 'Ḟḟ',
+		'g' => 'ĜĝĞğĠġĢģǦǧǴǵḠḡ',
+		'h' => 'ĤĥȞȟḢḣḤḥḦḧḨḩḪḫẖ',
+		'i' => 'ÌÍÎÏìíîïĨĩĪīĬĭĮįİıǏǐȈȉȊȋḬḭḮḯỈỉỊị',
+		'j' => 'Ĵĵǰ',
+		'k' => 'ĶķǨǩḰḱḲḳḴḵ',
+		'l' => 'ĹĺĻļĽľḶḷḸḹḺḻḼḽ',
+		'm' => 'ḾḿṀṁṂṃ',
+		'n' => 'ÑñŃńŅņŇňǸǹṄṅṆṇṈṉṊṋ',
+		'o' => 'ÒÓÔÕÖòóôõöŌōŎŏŐőƠơǑǒǪǫǬǭȌȍȎȏȪȫȬȭȮȯȰȱṌṍṎṏṐṑṒṓỌọỎỏỐốỒồỔổỖỗỘộỚớỜờỞởỠỡỢợ',
+		'p' => 'ṔṕṖṗ',
+		'r' => 'ŔŕŖŗŘřȐȑȒȓṘṙṚṛṜṝṞṟ',
+		's' => 'ßŚśŜŝŞşŠšſȘșṠṡṢṣṤṥṦṧṨṩẛ',
+		't' => 'ŢţŤťȚțṪṫṬṭṮṯṰṱẗ',
+		'u' => 'ÙÚÛÜùúûüŨũŪūŬŭŮůŰűŲųƯưǓǔǕǖǗǘǙǚǛǜȔȕȖȗṲṳṴṵṶṷṸṹṺṻỤụỦủỨứỪừỬửỮữỰự',
+		'v' => 'ṼṽṾṿ',
+		'w' => 'ŴŵẀẁẂẃẄẅẆẇẈẉẘ',
+		'x' => 'ẊẋẌẍ',
+		'y' => 'ÝýÿŶŷŸȲȳẎẏẙỲỳỴỵỶỷỸỹ',
+		'z' => 'ŹźŻżŽžẐẑẒẓẔẕ',
+	) as $to => $from) { foreach (preg_split('//u', $from, -1, PREG_SPLIT_NO_EMPTY) as $c) { $map[$c] = $to; } }
+	return $map;
+}
+
+// The values of a path condition made ready: a list of array(text, raw). raw: the value is about a spelling itself (a dot segment, "//", an
+// unfinished escape), so it is compared with the path as the client wrote it. "/." stays "every path that begins with a dot". Pure.
+function gv_rule_path_compile(array $values) {
+	$out = array();
+	foreach ($values as $v) {
+		$v = (string)$v;
+		$d = rawurldecode($v);
+		$own = '~//|/\.\.?(?:/|$)|%(?![0-9A-Fa-f]{2})~D';
+		$raw = preg_match($own, $v) === 1 || preg_match($own, $d) === 1;
+		$out[] = array($raw ? $v : gv_path_canon($v), $raw);
+	}
+	return $out;
+}
+
+function gv_rule_path_acts(array $rule) { return ($rule['mode'] ?? 'enforce') === 'enforce' && ($rule['action'] ?? '') !== 'log'; }
+
+// What the values of a request are compared with: array(the path as sent, its common spelling, the common spelling of _route_ or null when it
+// says the same as the path).
+function gv_rule_path_forms(array $f) {
+	static $key = null, $val = null;
+	$raw = isset($f['path']) ? (string)$f['path'] : '';
+	$r = isset($f['params']['_route_']) && is_string($f['params']['_route_']) ? $f['params']['_route_'] : '';
+	$k = $raw . "\n" . $r;
+	if ($k === $key) { return $val; }
+	$u = gv_path_canon($raw);
+	$route = $r === '' ? $u : gv_path_canon('/' . $r, false);
+	$key = $k;
+	return $val = array($raw, $u, $route === $u ? null : $route);
+}
+
+// Whether a path condition holds. $route = false leaves _route_ out: a rule that only writes a line must not be able to hide the
+// rule after it, because a client chooses that parameter.
+function gv_rule_path_eval(array $cond, array $f, $route = true) {
+	static $memo = array();
+	if (isset($cond['pre'])) { $pre = $cond['pre']; }                    // made by gv_rules_cache_source
+	else {
+		$k = implode("\n", $cond['values']);
+		if (!isset($memo[$k])) { if (count($memo) > 500) { $memo = array(); } $memo[$k] = gv_rule_path_compile($cond['values']); }
+		$pre = $memo[$k];
+	}
+	list($raw, $u, $r) = gv_rule_path_forms($f);
+	$hit = false; $rhit = false;
+	foreach ($pre as $v) {
+		$n = strlen($v[0]);
+		if (strncmp($v[1] ? $raw : $u, $v[0], $n) === 0) { $hit = true; break; }
+		if ($r !== null && $route && !$v[1] && strncmp($r, $v[0], $n) === 0) { $rhit = true; }
+	}
+	if ($cond['op'] === 'include') { return $hit || $rhit; }
+	// "Every path but these": also when the path is one of these and _route_ opens another page. A "+" that the rewrite made a space is no other page.
+	if (!$hit) { return true; }
+	if ($r === null || !$route || $r === strtr($u, '+', ' ')) { return false; }
+	foreach ($pre as $v) { if (!$v[1] && strncmp($r, $v[0], strlen($v[0])) === 0) { return false; } }
+	return true;
 }
 
 // The values of a country / ASN condition as a lookup set (value => true). A
@@ -476,7 +585,7 @@ function gv_rule_matches(array $rule, array $f) {
 		if (gv_rule_ua_eval($rule['ua'], isset($f['ua']) ? $f['ua'] : '') !== true) { return false; }
 	}
 	if (isset($rule['path']) && is_array($rule['path'])) {
-		if (gv_rule_path_eval($rule['path'], isset($f['path']) ? $f['path'] : '') !== true) { return false; }
+		if (!gv_rule_path_eval($rule['path'], $f, gv_rule_path_acts($rule))) { return false; }
 	}
 	if (isset($rule['country']) && is_array($rule['country']) && gv_rule_geo_eval($rule['country'], 'cc', $f) !== true) { return false; }
 	if (isset($rule['asn']) && is_array($rule['asn']) && gv_rule_geo_eval($rule['asn'], 'asn', $f) !== true) { return false; }
@@ -498,7 +607,7 @@ function gv_rules_match(array $f, array $rules, $now) {
 		// Cheapest first: a path prefix, then the country / ASN set (one isset() after the
 		// request's single file search), and the pattern match on the UA last. A rule that
 		// combines them skips its regex for every client from another country.
-		if (isset($rule['path']) && gv_rule_path_eval($rule['path'], isset($f['path']) ? $f['path'] : '') !== true) { continue; }
+		if (isset($rule['path']) && !gv_rule_path_eval($rule['path'], $f, gv_rule_path_acts($rule))) { continue; }
 		if (isset($rule['country']) && gv_rule_geo_eval($rule['country'], 'cc', $f) !== true) { continue; }
 		if (isset($rule['asn']) && gv_rule_geo_eval($rule['asn'], 'asn', $f) !== true) { continue; }
 		if (isset($rule['ua']) && gv_rule_ua_eval($rule['ua'], $ua) !== true) { continue; }

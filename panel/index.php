@@ -1058,6 +1058,10 @@ switch ($gp_route) {
 					$chk = gp_overlay_validate($chg['key'], $chg['new']);
 					if (!$chk[0]) { $set_errors[$chg['key']] = $chk[1]; }
 				}
+			} elseif (($set_open = implode(',', gp_bots_opened(gv_overlay_apply(gp_effective_config(), array_diff_key($form['values'], $set_conflicts))))) !== '' && ($_POST['bots_sure'] ?? '') !== $set_open) {
+				// 2026.12.40: a known bot nothing verifies is a free pass for whoever writes its name. Said before saving; Save again saves it.
+				$save = array('ok' => false, 'errors' => array(), 'applied' => array());
+				$set_errors['known_bots'] = array('bots_unverified', gp_bots_words(explode(',', $set_open)));
 			} else {
 				$save = gp_config_save(array_diff_key($form['values'], $set_conflicts), $gp_user, $gp_ip);
 				$set_errors = $save['errors'];
@@ -1113,6 +1117,7 @@ switch ($gp_route) {
 			'errors'    => $set_errors,
 			'conflicts' => $set_conflicts,
 			'posted'    => $set_posted,
+			'bots_sure' => isset($set_errors['known_bots']) ? ($set_open ?? '') : '',
 		));
 
 	case 'config_file':
@@ -1123,12 +1128,18 @@ switch ($gp_route) {
 			$cf_check = gp_overlay_file_precheck(is_string($_POST['content'] ?? null) ? $_POST['content'] : '', (string)($_POST['base_hash'] ?? ''));
 			gp_send_headers();
 			header('Content-Type: application/json; charset=utf-8');
-			echo json_encode(array('ok' => $cf_check['ok'], 'changed' => $cf_check['changed']));
+			$cf_open = $cf_check['ok'] ? gp_bots_opened(gv_overlay_apply(gp_file_config(), $cf_check['values'])) : array();
+			echo json_encode(array('ok' => $cf_check['ok'], 'changed' => $cf_check['changed'], 'bots' => implode(',', $cf_open), 'warn' => $cf_open ? sprintf(gp_t('bots_open'), gp_bots_words($cf_open)) : ''));
 			exit;
 		}
 		if ($gp_post && ($_POST['action'] ?? '') === 'save_file') {
 			$cf_text = is_string($_POST['content'] ?? null) ? $_POST['content'] : '';
-			$cf_check = gp_overlay_file_save($cf_text, (string)($_POST['base_hash'] ?? ''), $gp_user, $gp_ip);
+			$cf_check = gp_overlay_file_precheck($cf_text, (string)($_POST['base_hash'] ?? ''));
+			$cf_open = $cf_check['ok'] ? implode(',', gp_bots_opened(gv_overlay_apply(gp_file_config(), $cf_check['values']))) : '';
+			if ($cf_open !== '' && ($_POST['bots_sure'] ?? '') !== $cf_open) {
+				$cf_check['ok'] = false;
+				$cf_check['errors'][] = array('line' => 1, 'column' => 1, 'key' => 'known_bots', 'message' => gp_overlay_msg(array('bots_unverified', gp_bots_words(explode(',', $cf_open)))));
+			} else { $cf_open = ''; $cf_check = gp_overlay_file_save($cf_text, (string)($_POST['base_hash'] ?? ''), $gp_user, $gp_ip); }
 			if ($cf_check['ok']) {
 				gp_flash('ok', $cf_check['changed'] ? gp_t('cf_saved') : gp_t('set_nochange'));
 				gp_redirect('config_file');
@@ -1147,6 +1158,7 @@ switch ($gp_route) {
 			'base_hash'   => $cf_check !== null && isset($_POST['base_hash']) && is_string($_POST['base_hash'])
 				? $_POST['base_hash'] : hash('sha256', $cf_current),
 			'check'       => $cf_check,
+			'bots_sure'   => $cf_open ?? '',
 			'from_backup' => $cf_from_backup ? $cf_backup : '',
 			'backups'     => gp_overlay_backups(),
 			'path'        => gv_overlay_path(),

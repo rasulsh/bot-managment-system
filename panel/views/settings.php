@@ -111,12 +111,16 @@ $short = function ($key, $text) use ($rules) {
 };
 // What Reset asks (2026.12.25, SET-21): the value that goes, the one that comes back, and for a switch of protection what changes for visitors.
 $file_cfg = $overlay ? gp_file_config() : array();
-$reset_ask = function ($key) use ($file_cfg, $now_text, $short, $lbl, $rules) {
+$reset_ask = function ($key) use ($cfg, $file_cfg, $now_text, $short, $lbl, $rules) {
 	if (!isset($rules[$key])) { return array(sprintf(gp_t('set_reset_ask'), $lbl($key)), false); }
 	$now = $now_text($key);
 	$then = gp_settings_field_text($key, gp_effective_value($file_cfg, $key));
 	if ($now === $then) { return array(sprintf(gp_t('set_reset_ask_same'), $lbl($key), $short($key, $then)), false); }
 	$msg = sprintf(gp_t('set_reset_ask_change'), $lbl($key), $short($key, $then), $short($key, $now));
+	if ($key === 'known_bots' || $key === 'bot_suffixes') {
+		$open = gp_bots_opened(gv_overlay_apply($cfg, array($key => gp_effective_value($file_cfg, $key))), $cfg);
+		if ($open) { return array($msg . ' ' . sprintf(gp_t('bots_open'), gp_bots_words($open)), true); }
+	}
 	$u = str_replace('.', '_', $key);
 	$switch = strncmp($key, 'enforce.', 8) === 0 || $key === 'captcha.score_mode';
 	if (!$switch) { return array($msg, false); }
@@ -187,6 +191,7 @@ $field = function ($key) use ($rules, $overlay, $errors, $text_of, $orig_of, $lb
 			<?php endif; ?>
 			<?php if ($key === 'exempt_paths' && ($raw = gp_paths_unencoded(gp_lines_to_list((string)$orig_of($key))))): ?><p class="g-note g-warn" data-never="unencoded"><?= gp_e(sprintf(gp_t('nv_path_encoded'), implode(', ', array_slice($raw, 0, 4)))) ?></p><?php endif; ?>
 			<?php if (in_array($key, array('cdn_ranges', 'cdn_ranges_feed', 'exempt_params', 'exempt_paths'), true)) { echo gp_config_risk_notes($key, gp_effective_value($cfg, $key)); }
+			if ($key === 'known_bots' && ($open = gp_bots_unverified($cfg))) { echo '<div data-bots-open="' . gp_e(implode(',', $open)) . '">' . gp_alert('warn', sprintf(gp_t('bots_open'), gp_bots_words($open))) . '</div>'; }
 			echo gp_config_risk_info($cfg, $id); ?>
 			<div class="gp-set-meta">
 				<details class="g-set-more"><summary><?= gp_e(gp_t('set_more')) ?></summary><div class="g-set-full">
@@ -303,6 +308,7 @@ ob_start(); ?>
 	'empty' => gp_t('set_empty_value'), 'change' => gp_t('set_effect_change'), 'one' => gp_t('set_dirty_one'), 'many' => gp_t('set_dirty_many'), 'more' => gp_t('set_dirty_more')))) ?>">
 	<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 	<input type="hidden" name="action" value="save">
+	<?php if (($bots_sure ?? '') !== ''): ?><input type="hidden" name="bots_sure" value="<?= gp_e($bots_sure) ?>"><?php endif; ?>
 
 	<?php
 	// One tab per group; a rejected save opens the tab holding the first error and badges every tab that has any. Without the script all

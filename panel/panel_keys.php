@@ -15,6 +15,7 @@ if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 //
 // 'int' and 'float' follow the guard's own semantics (gv_overlay_validate): out of range is refused, never clamped. 'section' (2026.12.24)
 // is the first part of a shop's page addresses (panel/insights.php), a plain word or '' for the built-in one; only the panel reads it.
+// 'types' (2026.12.40) is an order of CAPTCHA types, names with commas between them, each once ('' = the built-in order, gp_ct_order).
 
 function gp_overlay_panel_keys() {
 	return array(
@@ -27,6 +28,7 @@ function gp_overlay_panel_keys() {
 		'analyzer.clf_replay_min_added'     => array('int', 1, 100000),
 		'panel.product_section'             => array('section', 40),
 		'panel.category_section'            => array('section', 40),
+		'panel.captcha_order'               => array('types'),
 	);
 }
 
@@ -55,8 +57,15 @@ function gp_overlay_validate($key, $value) {
 	if ($spec[0] === 'section') {
 		return is_string($value) && preg_match('/^[A-Za-z0-9_-]{0,' . (int)$spec[1] . '}$/D', $value) === 1 ? array(true, $value) : array(false, 'bad_section');
 	}
+	if ($spec[0] === 'types') {
+		$l = $value === '' ? array() : (is_string($value) ? explode(',', $value) : null);
+		return $l !== null && count(array_unique($l)) === count($l) && !array_diff($l, gp_ct_order_builtin()) ? array(true, $value) : array(false, 'bad_types');
+	}
 	return array(false, 'unknown_key');
 }
+
+// The built-in order in which a client that beat one CAPTCHA type gets the next one (panel/captypes.php).
+function gp_ct_order_builtin() { return array('shapes', 'text', 'turnstile', 'arcaptcha', 'recaptcha', 'classic'); }
 
 // The panel's own keys from an overlay file, validated: the same reading rules as gv_overlay_read() (size limit, a JSON object, one
 // bad key is dropped, not the file).
