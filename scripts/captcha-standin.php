@@ -3,7 +3,10 @@
 //   GV_STANDIN_DIR=<dir> PHP_CLI_SERVER_WORKERS=8 php -S 127.0.0.1:<port> scripts/captcha-standin.php
 //   POST /<service>/verify   answers like the real API of that service; the first word of the visitor's answer says how
 //   GET  /<service>/api.js   a widget with one button that hands out such an answer
-// An answer is <how>~<cdata>~<random>. how: ok | no | host | dup | slow | quota | quotafail | garbage | keys | 500 | old | other (made for another page).
+// An answer is <how>~<cdata>~<random>. how: ok | no | host | dup | slow | quota | quotafail | garbage | keys | 500 | old | other (made for another page)
+// | nocode (success:false and nothing else) | code:<error code> | echo (sends our own values back, and more than a page should show).
+// The widget of ARCaptcha also has the real one's hidden field (it holds the id of the puzzle from the moment it opens, before it is solved) and tick.
+// <dir>/widget: early (the field is filled at once) | late (the callback comes 1.5 s after the solve) | nocall (it never comes) | blocked.
 // <dir>/mode, when it is there, takes the place of <how>. Every verification call is one line of <dir>/calls.log.
 if (PHP_SAPI !== 'cli-server') { http_response_code(404); exit; }
 $dir = (string)getenv('GV_STANDIN_DIR');
@@ -15,10 +18,29 @@ $forced = is_file($dir . '/mode') ? trim((string)file_get_contents($dir . '/mode
 if ($what === 'api.js') {
 	if ($forced === 'noscript') { http_response_code(503); exit; }
 	header('Content-Type: text/javascript');
-	$api = array('turnstile' => 'turnstile', 'recaptcha' => 'grecaptcha', 'arcaptcha' => 'arcaptcha')[$svc];
+	if ($svc === 'arcaptcha') {
+		echo 'var HOW = ' . json_encode($forced !== '' ? $forced : 'ok') . ', W = ' . json_encode(is_file($dir . '/widget') ? trim((string)file_get_contents($dir . '/widget')) : '') . ";\n" . <<<'JS'
+window.arcaptcha = {render: function (el, o) {
+	el = document.querySelector(el);
+	var f = document.createElement('input'), k = document.createElement('span'), b = document.createElement('button'), id = function (how) { return how + '~~' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2); };
+	f.type = 'hidden'; f.name = f.id = 'arcaptcha-token'; k.id = 'checked-in-the-box'; k.textContent = 'ok'; k.style.display = 'none';
+	b.type = 'button'; b.id = 'standin'; b.style.cssText = 'width:304px;height:70px'; b.textContent = 'arcaptcha (stand-in)';
+	b.setAttribute('data-site', o.site_key || ''); b.setAttribute('data-lang', o.lang || '');
+	if (W === 'early') { f.value = id('nocode'); }
+	b.onclick = function () {
+		if (W === 'blocked') { f.value = id('nocode'); o.blocked_callback(); return; }
+		var a = id(HOW); f.value = a; k.style.display = '';
+		if (W !== 'nocall') { setTimeout(function () { o.callback(a); }, W === 'late' ? 1500 : 0); }
+	};
+	el.appendChild(b); el.appendChild(f); el.appendChild(k); return 'w1';
+}};
+JS;
+		return;
+	}
+	$api = array('turnstile' => 'turnstile', 'recaptcha' => 'grecaptcha')[$svc];
 	echo "window.$api = {render: function (el, o) { if (typeof el === 'string') { el = document.querySelector(el); }\n"
 		. "var b = document.createElement('button'); b.type = 'button'; b.id = 'standin'; b.style.cssText = 'width:304px;height:70px'; b.textContent = '$svc (stand-in)';\n"
-		. "b.setAttribute('data-site', o.sitekey || o['site-key'] || ''); b.setAttribute('data-lang', o.language || o.lang || '');\n"
+		. "b.setAttribute('data-site', o.sitekey || ''); b.setAttribute('data-lang', o.language || o.lang || '');\n"
 		. "b.onclick = function () { o.callback(" . json_encode($forced !== '' ? $forced : 'ok') . " + '~' + (o.cData || '') + '~' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)); };\n"
 		. "el.appendChild(b); return 'w1'; }};\n";
 	return;
@@ -45,6 +67,13 @@ if ($how === '500') { http_response_code(502); echo 'upstream error'; return; }
 if ($how === 'keys' || substr($secret, 0, 6) !== 'secret') { $reply(false, array('invalid-input-secret')); return; }
 if ($how === 'quota') { $reply(true, array('over-free-quota'), array('hostname' => 'shop.test')); return; }
 if ($how === 'quotafail') { $reply(false, array('Over free quota.')); return; }
+if ($how === 'nocode') { $reply(false, array()); return; }
+if (strncmp($how, 'code:', 5) === 0) { $reply(false, array(substr($how, 5))); return; }
+if ($how === 'echo') {
+	header('Content-Type: application/json');
+	echo json_encode(array('success' => false, 'message' => '<b>refused</b>', 'note' => 'for ' . $ans, 'why' => 'bad key ' . substr($secret, 0, 12) . '...', 'site_key' => 'x', 'long' => str_repeat('y', 500), 'data' => array('score' => 0.2, 'for' => rawurlencode((string)($in['site_key'] ?? $secret)))));
+	return;
+}
 if ($how === 'no' || $ans === '') { $reply(false, array('invalid-input-response')); return; }
 // Each answer once, as the real services do.
 $used = $dir . '/used-' . md5($svc . $ans);

@@ -238,7 +238,7 @@ Settings -> **CAPTCHA types** (`?r=captcha`; operators read it, administrators c
 
 - **Types in use:** on or off, the default, and *Try it* for each. An outside service can be ticked only after its keys passed a real test.
 - **Order** (2026.12.40): which type a client that solved one and carried on gets next, from the button below and from [Autopilot](17-AUTOPILOT.md): the first one in this order that is in use and that it has not solved in the last 30 days.
-- **Keys of the outside services:** the secret key is write-only. *Test the keys* shows the service as a visitor sees it; solving it once is the test (success, host name, binding). New keys have to pass again.
+- **Keys of the outside services:** the secret key is write-only. *Test the keys* shows the service as a visitor sees it; solving it once is the test (success, host name, binding). New keys have to pass again. When the service refuses, the test page shows its reply (HTTP status and JSON fields, shortened, without the answer and the keys), to the administrator who tests and nowhere else.
 - **Solved it and carried on like a bot:** counted by the index job every half hour over 7 days, with Autopilot's limits. Confirmed customers, verified bots, staff and allowed clients are never in it. *Give it another
   CAPTCHA* opens the rule editor (a group) or the override form (a device or an address), filled in with a type the client has not solved. For an outside service it also says what happens when that does not load: a strong puzzle the client has not solved, or *try again later* when it
   solved both. A client with no known solve gets the puzzle this site does not usually show. Nothing is saved before you save it.

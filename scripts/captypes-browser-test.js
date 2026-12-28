@@ -125,6 +125,33 @@ async function solveShapes(page) {
 		check('and one solve opens the page', await inside(page));
 		await ctx.close();
 	}
+	// ARCaptcha's hidden field (2026.12.41): it holds the id of the puzzle before it is solved.
+	const widget = (w) => { if (w) { fs.writeFileSync(WORK + '/standin/widget', w); } else { fs.rmSync(WORK + '/standin/widget', { force: true }); } };
+	mode('');
+	for (const [w, from, to] of [['early', 0, 1500], ['late', 1400, 2900], ['nocall', 2900, 6000]]) {
+		widget(w);
+		const { ctx, page, errors } = await open(browser, 1440), n = calls();
+		await page.goto(BASE + '/arc');
+		await page.locator('#standin').waitFor();
+		if (w === 'early') { await sleep(4500); check('ARCaptcha, the field filled before the solve: nothing is sent', calls() === n && await page.locator('#standin').isVisible() && await page.inputValue('[name=arcaptcha-token]') !== ''); }
+		const t0 = Date.now();
+		await Promise.all([page.waitForEvent('load', { timeout: 15000 }), page.click('#standin')]);
+		const ms = Date.now() - t0;
+		check('ARCaptcha, ' + { early: '...and the solve opens the page', late: 'a callback that comes late: waited for, one answer sent', nocall: 'no callback at all: the field counts after the tick has stood for 3 seconds' }[w], await inside(page) && calls() === n + 1 && ms >= from && ms < to + 2000, ms + ' ms, calls ' + (calls() - n));
+		check('ARCaptcha, ' + w + ': no error in the browser', errors.length === 0, errors.join(' | '));
+		await ctx.close();
+	}
+	widget('blocked');
+	{
+		const { ctx, page } = await open(browser, 1440), n = calls();
+		await page.goto(BASE + '/arc');
+		await page.click('#standin');
+		await page.locator('#gv-o').waitFor({ state: 'visible', timeout: 3000 });
+		await sleep(4500);
+		check('ARCaptcha blocks the visitor: its id is not sent, and the other way is offered at once', calls() === n);
+		await ctx.close();
+	}
+	widget('');
 	mode('no');
 	{
 		const { ctx, page } = await open(browser, 1440);

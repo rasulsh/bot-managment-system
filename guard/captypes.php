@@ -421,7 +421,7 @@ function gv_ct_post($url, $body, $ctype, $ms = GV_CT_CALL_MS) {
 }
 
 // Ask a service about one answer. $k: its keys. $bind: array(nonce id, issued ms) when the page was ours, null = the panel's test (the
-// reply is still held to the hostname). array(result, detail, milliseconds):
+// reply is still held to the hostname). array(result, detail, milliseconds, the reply as gv_ct_post gave it: for the panel's test only, never logged):
 //   ok     solved, for our hostname (and our nonce, where the service returns it)
 //   fail   not solved, not ours, or used before: the visitor tries again
 //   down   no usable reply     quota   over the service's quota     keys   the service does not accept our keys
@@ -431,7 +431,7 @@ function gv_ct_verify($type, array $k, $answer, $bind = null, $ms = GV_CT_CALL_M
 	if ($type === 'arcaptcha') { $r = gv_ct_post($a['verify'], (string)json_encode(array('challenge_id' => $answer, 'site_key' => $k['site'], 'secret_key' => $k['secret'])), 'application/json', $ms); }
 	else { $r = gv_ct_post($a['verify'], http_build_query(array('secret' => $k['secret'], 'response' => $answer), '', '&'), 'application/x-www-form-urlencoded', $ms); }
 	$x = gv_ct_judge($type, $r, $k, $bind);
-	return array($x[0], $x[1], $r[2]);
+	return array($x[0], $x[1], $r[2], $r);
 }
 
 // The judgement of a reply. Pure.
@@ -566,9 +566,16 @@ function gv_ct_widget_js($type, array $o) {
 			} else if (T.t === 'recaptcha') {
 				w.render(el, {sitekey: T.site, theme: th, callback: answer, 'error-callback': function () { shown('error'); }});
 			} else {
-				w.render('#' + el.id, {'site-key': T.site, site_key: T.site, lang: T.lang, theme: th, callback: answer, error_callback: function () { shown('error'); }});
-				// The answer is also written to a hidden field, whatever happened to the callback.
-				poll = setInterval(function () { var f = document.querySelector('[name="arcaptcha-token"]'); if (f && f.value) { answer(f.value); } }, 500);
+				w.render('#' + el.id, {'site-key': T.site, site_key: T.site, lang: T.lang, theme: th, callback: answer, error_callback: function () { shown('error'); }, blocked_callback: function () { shown('error'); }});
+				// The callback comes when the puzzle is solved. The hidden field holds the id of the puzzle from the moment it opens (also for a visitor
+				// ARCaptcha blocks), and another id after a wrong try: sent then, the service says "not solved". So the field counts only when the
+				// widget has shown its tick for 3 seconds with the same id, and no callback came.
+				var id = '', n = 0;
+				poll = setInterval(function () {
+					var f = document.querySelector('[name="arcaptcha-token"]'), k = document.getElementById('checked-in-the-box'), v = f && k && k.style.display !== 'none' ? f.value : '';
+					n = v && v === id ? n + 1 : 0; id = v;
+					if (n >= 6) { answer(v); }
+				}, 500);
 			}
 			shown('drawn', Date.now() - t0);
 		} catch (x) { end('script'); }

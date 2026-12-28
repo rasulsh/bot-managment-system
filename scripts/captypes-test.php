@@ -344,6 +344,8 @@ foreach (array('quota' => 'CAPT_FB_QUOTA', 'quotafail' => 'CAPT_FB_QUOTA', 'keys
 $dd = $d;
 $jd = function ($e) { return gv_ct_judge('arcaptcha', array(200, json_encode(array('success' => false, 'error-codes' => array($e))), 10, ''), array('hosts' => array()), null)[0]; };
 ok('"secret key wrong" is about our keys; a reply about the site key can come from a visitor\'s answer and is only a failed answer', $jd('invalid-input-secret') === 'keys' && $jd('sitekey-secret-mismatch') === 'fail' && $jd('invalid site_key') === 'fail');
+ok('every error code ARCaptcha documents, and none at all: never a pass, and only the two about the secret key pause the service', array_map($jd, array('missing-input-sitekey', 'missing-input-secret', 'missing-input-response', 'bad-request', 'invalid-input-sitekey', 'invalid-input-secret', 'invalid-input-response', 'timeout-or-duplicate', ''))
+	=== array('fail', 'keys', 'fail', 'fail', 'fail', 'keys', 'fail', 'fail', 'fail'));
 foreach (array('garbage', '500') as $how) {
 	flush_redis();
 	list($r, $c) = $one('/gg', $how, '5.4.2.1');

@@ -63,6 +63,25 @@ $res = array(); foreach (array('no', 'host', 'other', 'garbage', 'quota', 'keys'
 t_ok('the test: a refused answer, another host name, another page, garbage, over quota, wrong keys and an error of the service leave the keys untested', !array_filter($res) && gv_ct_keys_read()['turnstile']['ok'] === 0, json_encode($res));
 $r = $try('ok');
 t_ok('the test: a right answer marks the keys as tested, and only now can the service be switched on', $r[0] && gv_ct_keys_read()['turnstile']['ok'] > 0 && gp_ct_save(array('on' => array('classic', 'shapes', 'turnstile'), 'default' => 'classic'), 'owner', '')[0] && array_keys(gp_ct_choices()) === array('classic', 'shapes', 'turnstile'), json_encode($r));
+// ---- a refused test says what the service replied (2026.12.41)
+$ARC = array('site' => 'arc-site-key-77aa', 'secret' => 'secret-arc-99zz88yy', 'hosts' => 'shop.test');
+gp_ct_keys_save('arcaptcha', $ARC, 'owner', '');
+$files = function () use ($dir) { $o = array(); foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS)) as $f) { if (!preg_match('/calls\.log|used-|out\.log/', (string)$f)) { $o[(string)$f] = md5((string)@file_get_contents((string)$f)); } } ksort($o); return $o; };
+$f0 = $files();
+$r = $try('nocode', 'arcaptcha');
+t_ok('the test: "success": false without a code: the reply is shown, and what to check in plain words', !$r[0] && $r[2] === array('HTTP 200', 'success: false') && preg_match('/mode.*puzzle only.*strictness.*domain.*shop\.test/', $r[3]) === 1, json_encode($r));
+$codes = array('missing-input-sitekey', 'missing-input-secret', 'missing-input-response', 'bad-request', 'invalid-input-sitekey', 'invalid-input-secret', 'invalid-input-response', 'timeout-or-duplicate');
+$miss = array(); foreach ($codes as $c) { file_put_contents($dir . '/mode', 'code:' . $c); $r = $try('ok', 'arcaptcha'); if ($r[0] || strpos($r[1], $c) === false || $r[2] !== array('HTTP 200', 'success: false', 'error-codes.0: "' . $c . '"') || $r[3] !== '') { $miss[] = $r; } }
+@unlink($dir . '/mode');
+t_ok('the test: each error code ARCaptcha documents is named, shown in the reply, and needs no guess', $miss === array(), json_encode($miss));
+$r = $try('echo', 'arcaptcha'); $all = implode("\n", $r[2]);
+t_ok('the reply: without the answer, the site key and the secret key, not even a piece of them or encoded; long values shortened', !$r[0] && !gp_ct_holds($all, array($ARC['site'], $ARC['secret'])) && strpos($all, 'echo~') === false && in_array('note: "(left out)"', $r[2], true) && in_array('why: "(left out)"', $r[2], true)
+	&& in_array('site_key: (left out)', $r[2], true) && in_array('data.for: "(left out)"', $r[2], true) && in_array('data.score: 0.2', $r[2], true) && in_array('message: "<b>refused</b>"', $r[2], true) && max(array_map('strlen', $r[2])) < 140, $all);
+$L = function ($body, $err = '', $st = 200) { return gp_ct_reply_lines(array($st, $body, 5, $err), array('0123456789')); };
+t_ok('the reply: no answer, no JSON, too many fields, odd characters', $L('', 'timeout', 0) === array('No reply (timeout)') && $L('<html>', '', 502) === array('HTTP 502', 'The reply is not JSON (6 bytes)') && count($L(json_encode(range(1, 90)))) === 14
+	&& $L("{\"a\":\"x\\n\\u202ey\"}") === array('HTTP 200', 'a: "x y"') && $L(json_encode(array('a' => 'k ' . rawurlencode('0123456789'), 'b' => str_repeat('ب', 1500))))[1] === 'a: "(left out)"', json_encode($L("{\"a\":\"x\\n\\u202ey\"}")));
+t_ok('...and nothing of it is written anywhere', $files() === $f0, json_encode(array_diff_assoc($files(), $f0)));
+gp_ct_keys_remove('arcaptcha', 'owner', '');
 $audit = (string)file_get_contents($dir . '/data/audit.jsonl');
 $export = gp_export_secret_values();
 t_ok('the secret key is nowhere: not in the audit log, the settings file or the logs; the export and the job log know it as a value to remove', strpos($audit, 'captcha_keys') !== false && strpos($audit, $SECRET) === false && strpos((string)file_get_contents($dir . '/ov.json'), $SECRET) === false

@@ -46,9 +46,10 @@ const reached = async (page, ms) => page.click('#reach-again').then(() => page.w
 	await f.locator('button[value=keys]').click(); await page.waitForLoadState('networkidle');
 	check('saved, not tested', await page.locator('[data-ct-keys=untested]').count() === 1, await page.locator('#ct-keys').innerText());
 	check('the secret is not in the page source', !(await page.content()).includes(SECRET));
-	const run = async () => { await page.click('[data-ct-test=turnstile]'); await page.waitForSelector('#standin'); if (SHOTS) { await shot(page, 'try-turnstile', 1440, false); } const csp = await page.evaluate(async () => (await fetch(location.href)).headers.get('content-security-policy')).catch(() => null); await Promise.all([page.waitForURL(/r=captcha#/), page.click('#standin')]); await page.waitForLoadState('networkidle'); return csp; };
+	const run = async () => { await page.click('[data-ct-test=turnstile]'); await page.waitForSelector('#standin'); if (SHOTS) { await shot(page, 'try-turnstile', 1440, false); } const csp = await page.evaluate(async () => (await fetch(location.href)).headers.get('content-security-policy')).catch(() => null); await page.click('#standin'); await Promise.race([page.waitForURL(/r=captcha#/), page.waitForSelector('#gv-f:not([hidden])')]); if (/r=captcha#/.test(page.url())) { await page.waitForLoadState('networkidle'); } return csp; };
 	mode('host'); await run();
-	check('the test: solved for another host name is refused, with the reason', await page.locator('[data-ct-keys=untested]').count() === 1 && /did not accept/.test(await page.locator('#ct-turnstile').innerText()), await page.locator('#ct-turnstile').innerText());
+	check('the test: solved for another host name is refused, with the reason', /did not accept the answer \(hostname evil/.test(await page.locator('#gv-f').innerText()) && /HTTP 200[\s\S]*hostname: "evil\.example"/.test(await page.locator('#gv-reply').innerText()), await page.locator('main').innerText());
+	await page.goto(ROOT + '?r=captcha&open=turnstile'); check('...the keys stay untested, and the reply is not on another page', await page.locator('[data-ct-keys=untested]').count() === 1 && !/evil/.test(await page.content()));
 	mode(''); await run();
 	check('the test: a right answer marks the keys as tested', await page.locator('[data-ct-keys=ok]').count() === 1 && /works with these keys/.test(await page.locator('#ct-turnstile').innerText()), await page.locator('#ct-turnstile').innerText());
 	await page.check('#ct-types input[type=checkbox][value=turnstile]'); await page.check('#ct-types input[type=checkbox][value=shapes]'); await page.check('#ct-types input[type=checkbox][value=text]');
@@ -157,6 +158,31 @@ const reached = async (page, ms) => page.click('#reach-again').then(() => page.w
 	await reached(page, 30000); await page.waitForFunction(() => document.getElementById('reach-kept').textContent !== ''); await page.goto(ROOT + '?r=captcha_reach'); await reached(page, 30000);
 	check('...earlier tests are kept', await page.locator('#reach-list tbody tr').count() >= 3);
 	await shot(page, 'reach', 1440);
+	// ---- ARCaptcha (2026.12.41): its hidden field is filled before the solve; a refused test shows the reply on its own page
+	const ASEC = 'secret-panel-arc-77', widget = (w) => { const f = path.join(STANDIN, 'widget'); if (w) { fs.writeFileSync(f, w); } else { fs.rmSync(f, { force: true }); } };
+	await page.goto(ROOT + '?r=captcha#ct-arcaptcha'); const af = page.locator('#ct-arcaptcha form').first();
+	check('ARCaptcha: the help recommends the puzzle only', /puzzle only: the smart mode can let a client through/.test(await page.locator('#ct-arcaptcha').innerText()));
+	await af.locator('[name=site]').fill('arc-site-panel'); await af.locator('[name=secret]').fill(ASEC); await af.locator('[name=hosts]').fill('shop.test');
+	await af.locator('button[value=keys]').click(); await page.waitForLoadState('networkidle');
+	const posts = []; page.on('request', (r) => { if (r.method() === 'POST' && /captcha_try/.test(r.url())) { posts.push(r.postData()); } });
+	for (const w of [1440, 360]) {
+		mode('nocode'); await page.setViewportSize({ width: w, height: 900 });
+		await page.goto(ROOT + '?r=captcha_try&type=arcaptcha'); await page.click('#standin'); await page.waitForSelector('#gv-reply');
+		const t = await page.locator('main').innerText();
+		check(w + ' px: success:false without a code: the reply, and what to check', /HTTP 200\s+success: false/.test(t) && /mode \(choose the puzzle only\)/.test(t) && /strictness/.test(t) && /domain of the site: shop\.test/.test(t) && await wide(page), t);
+		await shot(page, 'try-refused', w);
+	}
+	await page.setViewportSize({ width: 1440, height: 900 });
+	mode('echo'); await page.goto(ROOT + '?r=captcha_try&type=arcaptcha'); await page.click('#standin'); await page.waitForSelector('#gv-reply');
+	const rep = await page.locator('#gv-reply').innerText();
+	check('the reply is text, not markup, and names neither key nor the answer', rep.includes('<b>refused</b>') && await page.locator('#gv-reply b').count() === 0 && !/arc-site|secret-panel|echo~/.test(rep), rep);
+	await page.goto(ROOT + '?r=captcha'); check('...and is on no other page', !/refused<|refused&lt;|HTTP 200/.test(await page.content()));
+	mode(''); widget('early'); posts.length = 0;
+	await page.goto(ROOT + '?r=captcha_try&type=arcaptcha'); await page.waitForSelector('#standin'); await page.waitForTimeout(4500);
+	check('ARCaptcha: an id in the hidden field before the solve is not sent', posts.length === 0 && await page.inputValue('[name=arcaptcha-token]') !== '', posts.join());
+	await Promise.all([page.waitForURL(/r=captcha#/), page.click('#standin')]); await page.waitForLoadState('networkidle');
+	check('...the solved one is, and the keys pass', posts.length === 1 && /answer=ok~/.test(posts[0]) && await page.locator('#ct-arcaptcha[data-ct-keys=ok]').count() === 1, posts.join());
+	widget('');
 	// ---- the settings page points to the types
 	await page.goto(ROOT + '?r=settings#set-captcha'); check('settings: the link opens the CAPTCHA tab', await page.locator('[data-set=captcha-types]').isVisible()); check('settings: a link to the types page and what is in use', await page.locator('[data-set=captcha-types]').count() === 1 && /Cloudflare Turnstile/.test(await page.locator('[data-set=captcha-types]').locator('..').innerText()));
 	check('no error in the browser', errs.filter((e) => !/503/.test(e)).length === 0, errs.join(' | '));

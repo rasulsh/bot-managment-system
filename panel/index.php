@@ -905,9 +905,15 @@ switch ($gp_route) {
 			$gp_section = 'ct-' . $ttype;
 			if ($gp_post) {
 				$tr = gp_ct_try_check($ttype, is_string($_POST['nonce'] ?? null) ? $_POST['nonce'] : '', $_POST['answer'] ?? null, $tua, $gp_user, $gp_ip);
+				gp_hardening_headers();
+				// Refused: the reply of the service goes to this page only, in the body of this answer. No cookie, no log.
+				if (isset($tr[2])) {
+					header('Content-Type: application/json; charset=utf-8');
+					echo gv_strong_json(array('msg' => $tr[1], 'reply' => $tr[2], 'hint' => $tr[3]));
+					exit;
+				}
 				gp_flash($tr[0] ? 'ok' : 'error', $tr[1]);
 				gp_flash_save_to_cookie();
-				gp_hardening_headers();
 				http_response_code(204);
 				exit;
 			}
