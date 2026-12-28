@@ -8,6 +8,7 @@
 //   * the four protection states (paused, monitor mode, partially active, active): the side menu, Overview, its full view, Cases and the
 //     demo view say the same, each with its own light;
 //   * a line of guard/config.local.json that the guard ignores is named on Settings, on Health and jobs and in Cases;
+//   * the table "Set in the panel" on Settings shows each value at 360, 390 and 1440 px, light and dark;
 //   * the full view fits: no table scrolls sideways and no Details button is cut off on a desktop;
 //   * the Config file is validated before the question; a refused or unchanged file is not asked about;
 //   * resetting a setting that switches protection asks and names the effect;
@@ -21,6 +22,7 @@ const [BASE, PANEL, USER, PASS, DIR, DMUSER, DMPASS] = process.argv.slice(2);
 if (!BASE || !USER || !PASS || !DIR || !DMUSER || !DMPASS) { console.error('Usage: node panel-state-test.js BASE_URL PANEL_PATH USER PASSWORD INSTALL_DIR DEMO_USER DEMO_PASSWORD'); process.exit(2); }
 const ROOT = BASE.replace(/\/$/, '') + '/' + (PANEL || '/panel').replace(/^\/|\/$/g, '') + '/index.php';
 const PHP = process.env.GV_PHP || 'php';
+const SHOTS = process.env.STATE_SHOTS || '';           // a directory: screenshots of the "Set in the panel" table
 let failed = 0;
 const check = (name, ok, extra) => { if (ok) { console.log('PASS  ' + name); } else { failed++; console.log('FAIL  ' + name + (extra ? ' (' + extra + ')' : '')); } };
 
@@ -110,6 +112,28 @@ const login = async (browser, user, pass, width) => {
 		switches(true);
 		await admin.goto(ROOT + '?r=settings');
 		check('a clean settings file draws no such note', (await admin.locator('[data-overlay-ignored]').count()) === 0);
+		// ---- "Set in the panel": every value can be read, a long one shortened to one line, also where the table is a stack of blocks
+		overlay({ 'enforce.block': true, token_ttl: 7200, known_bots: JSON.parse(php('$c = require "guard/config.php"; echo json_encode($c["known_bots"]);')) });
+		for (const scheme of ['light', 'dark']) {
+			await admin.emulateMedia({ colorScheme: scheme });
+			for (const width of [360, 390, 1440]) {
+				await admin.setViewportSize({ width, height: 900 });
+				await admin.goto(ROOT + '?r=settings');
+				await admin.evaluate(() => document.fonts.ready);
+				const vals = await admin.evaluate(() => [...document.querySelectorAll('section[aria-labelledby=set-over-h] tbody tr')].map((tr) => {
+					const td = tr.querySelector('td.g-el'), code = td.querySelector('code'), box = td.getBoundingClientRect(), parts = [...code.getClientRects()];
+					const left = Math.min(...parts.map((q) => q.left)), right = Math.max(...parts.map((q) => q.right));
+					return { text: code.textContent.slice(0, 20), shown: Math.round(Math.min(box.right, right) - left), full: Math.round(right - left), high: Math.round(box.height),
+						inside: box.right <= document.documentElement.clientWidth };
+				}));
+				check('Settings, "Set in the panel" at ' + width + ' px, ' + scheme + ': each value is shown on one line, the long one shortened',
+					vals.length === 3 && vals.every((v) => v.high <= 60 && v.inside && v.shown >= Math.min(v.full, 200)), JSON.stringify(vals));
+				if (SHOTS) { await admin.locator('section[aria-labelledby=set-over-h]').screenshot({ path: path.join(SHOTS, 'settings-over-' + width + '-' + scheme + '.png') }); }
+			}
+		}
+		await admin.emulateMedia({ colorScheme: null });
+		await admin.setViewportSize({ width: 1440, height: 900 });
+		switches(true);
 		// ---- the full view fits
 		for (const width of [1440, 1366, 1280, 1024]) {
 			await admin.setViewportSize({ width, height: 900 });

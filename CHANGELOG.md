@@ -4,6 +4,14 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.41
+
+**Settings on a phone shows the values under *Set in the panel* again.** The guard does not change.
+
+- **Settings, *Set in the panel*:** on a phone the values were missing and left a large blank space, the largest for *Known bots*. Each value is now on one line, shortened when it is long. On a desktop a long value also gets the
+  free width (it was cut after a few characters).
+- **The self-test of the insights** no longer depends on the time of day. It wrote a log file again with other content after the index had read it; the guard's logs only grow, and now the test's do too. The index is unchanged.
+
 ## 2026.12.40
 
 **Autopilot gives the next CAPTCHA type by itself, a rule on a path holds for every spelling of it, and a warning for bots nobody can verify.**

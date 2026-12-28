@@ -283,6 +283,7 @@ svg.g-i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColo
 .g-t td b, .g-new .g-t td a.g-rb { font-weight: 500; color: var(--ui-t1); }
 .g-t tbody:last-child tr:last-child td { border-bottom: 0; }
 .g-t td.g-el { max-width: 0; }
+.g-t td.g-el.g-wide { width: 60%; }   /* with the 0 above, a cell that is not given a width gets next to none */
 .g-t td.g-hn { max-width: 195px; overflow: hidden; text-overflow: ellipsis; }
 /* A long network name must not push Page and Why out of the table. */
 .g-t td.g-hm { max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
@@ -959,6 +960,7 @@ html.g-dw-open { overflow: hidden; }
   .g-stackt tr { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 11px 16px; border-top: 1px solid var(--ui-line2); }
   .g-t.g-stackt td { display: block; height: auto; padding: 0; border: 0; text-align: left; background: none; min-width: 0; white-space: normal; }
   .g-t.g-stackt td.g-main-cell, .g-t.g-stackt td.g-wide { flex: 1 1 100%; padding: 0; }
+  .g-t.g-stackt td.g-el { max-width: 100%; white-space: nowrap; }   /* the 0 of a table cell would leave a block no width at all */
   .g-t.g-stackt td[data-l]:not([data-l=""])::before { content: attr(data-l) " "; color: var(--ui-t3); font-size: 12.5px; }
   .g-t.g-stackt td.g-act { margin-left: auto; }
   .g-stackt tr.g-on { background: var(--ui-brand-s); }

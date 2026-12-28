@@ -2,6 +2,12 @@
 
 What changed in each release and what to do about it. Newest first.
 
+## Values on the Settings page on a phone (2026.12.41)
+
+* **The guard does not change**: every decision, status and log line is that of 2026.12.40. No setting changes and there is nothing to do.
+* **Upgrade:** Update page, upload the ZIP, *Upload and check*, *Apply update*. No shell step, no new cron job.
+* **Rollback to 2026.12.40:** nothing to undo.
+
 ## Autopilot gives the next CAPTCHA type (2026.12.40)
 
 * **Autopilot keeps the mode it has. If it is On and two or more CAPTCHA types are in use, it starts with the new decision at once.** To see first what it would do, choose *Preview* before the update and look at the line *Solved a CAPTCHA and carried
