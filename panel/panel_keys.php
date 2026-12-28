@@ -26,8 +26,6 @@ function gp_overlay_panel_keys() {
 		'analyzer.clf_test_min_recall'      => array('float', 0.01, 1.0),
 		'analyzer.clf_replay_max_human_ids' => array('int', 0, 1000),
 		'analyzer.clf_replay_min_added'     => array('int', 1, 100000),
-		'panel.product_section'             => array('section', 40),
-		'panel.category_section'            => array('section', 40),
 		'panel.captcha_order'               => array('types'),
 	);
 }

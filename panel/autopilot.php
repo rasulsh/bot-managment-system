@@ -2,6 +2,7 @@
 if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 
 require_once __DIR__ . '/captypes.php';
+require_once __DIR__ . '/allowance.php';
 
 // Autopilot (2026.12.36): the system decides, acts, checks itself and undoes its own mistakes. One setting (off | preview | on), one page
 // (views/autopilot.php), run by the Request log index job (scripts/logindex.php) after it has counted the groups. The guard is not
@@ -307,7 +308,9 @@ function gp_ap_decide($db, array $cx, array $groups, $from, $to, $live = true) {
 // Decision 4. Returns its items, and puts what it handled into $cx['next'] (keys of clients): the other decisions leave those alone.
 function gp_ap_decide_next($db, array &$cx, array $groups, $from, $to, callable $leave) {
 	$do = array();
-	$queue = gp_ct_carried($db, $cx['people'], $cx['set'], $groups, $cx['rules'], $to, $from);
+	// While the reading allowance is on, a solve buys pages: what it bought is not "carried on".
+	$more = gp_al_mode() === 'on' ? array_sum(gv_al_packs(gp_cfg())) : 0;
+	$queue = gp_ct_carried($db, array('limit' => $cx['people']['limit'] + $more, 'week_limit' => $cx['people']['week_limit'] + 7 * $more) + $cx['people'], $cx['set'], $groups, $cx['rules'], $to, $from);
 	while (($it = array_shift($queue)) !== null) {
 		$key = $it['key']; $grp = $it['kind'] === 'group';
 		$who = $grp ? $it['g'] : $it['who'];
@@ -498,10 +501,9 @@ function gp_ap_decide_readers($db, array $cx, $from, $to, $live, array &$out, ca
 		if (count($span) < GP_AP_DROP_COOKIES) { continue; }
 		$n = count(gp_ap_products($rows, $sec));
 		if ($n <= $limit) { continue; }
-		$opened = 0; $over = 0; $until = null;
+		$opened = 0;
 		foreach ($by as $rs) { $opened += count(gp_ap_products($rs, $sec)); }
-		foreach ($span as $s) { if ($until !== null && $s[0] < $until) { $over++; } $until = max((int)$until, $s[1]); }
-		if ($n < GP_AP_DROP_NEW * $opened || $over > GP_AP_DROP_OVERLAP * count($span)) { continue; }
+		if ($n < GP_AP_DROP_NEW * $opened || gp_ap_overlap($span)) { continue; }
 		$ip = (string)$db->val('SELECT ip FROM ips WHERE ip_id = ?', array((int)$c['ip_id']));
 		$key = 'ip:' . $ip;
 		if (isset($cx['active'][$key]) || isset($cx['next'][$key])) { continue; }
@@ -517,6 +519,14 @@ function gp_ap_decide_readers($db, array $cx, $from, $to, $live, array &$out, ca
 			'why' => array('pages' => $n, 'limit' => $limit, 'top' => (int)$cx['people']['top'], 'source' => $cx['people']['source'], 'cookies' => count($span)),
 			'devs' => array_slice(array_map('strval', array_keys($span)), 0, 200));
 	}
+}
+
+// Whether the visits of several cookies of one browser on one address are those of several people: more than GP_AP_DROP_OVERLAP of them were used
+// while another was. $span: array(first, last) per cookie, in the order they were first used. Also asked by the reading allowance. Pure.
+function gp_ap_overlap(array $span) {
+	$over = 0; $until = null;
+	foreach ($span as $s) { if ($until !== null && $s[0] < $until) { $over++; } $until = max((int)$until, $s[1]); }
+	return $over > GP_AP_DROP_OVERLAP * count($span);
 }
 
 // ------------------------------------------------------------------ doing and removing

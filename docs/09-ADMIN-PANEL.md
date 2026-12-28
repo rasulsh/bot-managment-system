@@ -587,6 +587,12 @@ One setting (*Off* / *Preview* / *On*) and one page, `?r=autopilot`. It lists wh
 to the requests. The Monitoring operator sees the page and changes nothing. The logic is in `panel/autopilot.php`, run by the search index job after the groups are counted. Everything else:
 [17-AUTOPILOT.md](17-AUTOPILOT.md).
 
+**Reading allowance** (2026.12.42), a card on the same page: its own *Off* / *Preview* / *On*, the measured free part, whom it asked or stopped (in Preview: would have), the price watchers with how many of the same products on which days, *Undo* per client and two CSV files. The numbers and
+texts are in Settings -> *Reading allowance* and *Texts*. `panel/allowance.php`, `panel/views/allowance_card.php`.
+
+**The alert that a limit blocks a visitor who may be a customer** shows under *Why* what these visitors did in 24 hours: page views and AJAX requests apart, different product and listing pages, how many different products they put in the basket (known for requests since 2026.12.42: the log field `bp`),
+and whether they opened the same products on the 6 days before.
+
 ## Order confirmation (2026.12.33)
 
 The shop's PHP can mark a payment it has verified with `gv_confirm_customer()` ([16-ORDER-CONFIRMATION.md](16-ORDER-CONFIRMATION.md)). The

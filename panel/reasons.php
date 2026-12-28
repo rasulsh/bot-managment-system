@@ -49,6 +49,9 @@ function gp_reason_registry() {
 		'CAPT_SCORE'         => 'captcha',     // CAPT_SCORE / SH_CAPT_SCORE (captcha.score, 2026.12.11)
 		'CAPT_BUDGET'        => 'captcha',
 		'CAPT_NEEDED'        => 'captcha',     // captcha.mode = strong (2026.12.29)
+		'READ_ASK'           => 'captcha',     // the reading allowance (guard/allowance.php, 2026.12.42)
+		'READ_STOP'          => 'ratelimit',
+		'READ_WATCH'         => 'ratelimit',
 		'CAPT_AUTOMATED'     => 'captcha',
 		'SH_CAPT_AUTOMATED'  => 'captcha',
 		'CAPT_DEGRADED'      => 'degraded',

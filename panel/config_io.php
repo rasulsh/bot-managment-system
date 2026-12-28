@@ -103,7 +103,7 @@ function gp_audit_events() {
 		'config', 'config_reset', 'config_file', 'killswitch', 'staff_key_created', 'staff_key_rotated', 'captcha_keys',
 		'override_allow', 'override_deny', 'override_challenge', 'override_captcha', 'override_clear', 'override_retime', 'override_undo',
 		'rule_create', 'rule_update', 'rule_toggle', 'rule_delete', 'rule_duplicate', 'rule_reorder', 'rule_starter', 'rule_discard_invalid', 'iplist', 'label_set', 'label_remove',
-		'autopilot_mode', 'autopilot_undo', 'autopilot_off_all',
+		'autopilot_mode', 'autopilot_undo', 'autopilot_off_all', 'allowance_undo',
 		'geo_upload', 'geo_delete', 'geo_rollback',
 		'job', 'job_error_seen', 'cron_check_refresh', 'perm_check_refresh',
 		'logindex_backfill', 'logindex_rebuild', 'logindex_cancel', 'logindex_off', 'logindex_on',
@@ -350,7 +350,8 @@ function gp_effective_config() {
 function gp_with_strong_texts(array $cfg) {
 	$s = isset($cfg['strings']) && is_array($cfg['strings']) ? $cfg['strings'] : array();
 	require_once __DIR__ . '/../guard/captypes.php';
-	$cfg['strings'] = $s + gv_strong_string_defaults() + gv_ct_string_defaults();
+	require_once __DIR__ . '/../guard/allowance.php';
+	$cfg['strings'] = $s + gv_strong_string_defaults() + gv_ct_string_defaults() + gv_al_string_defaults();
 	return $cfg;
 }
 

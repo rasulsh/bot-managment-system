@@ -288,7 +288,7 @@ function gp_lx_schema_sql() {
 		'CREATE TABLE requests (id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, file_id INTEGER NOT NULL, off INTEGER NOT NULL, rid TEXT,'
 			. ' ip_id INTEGER NOT NULL, dev TEXT, ua_id INTEGER NOT NULL, path_id INTEGER NOT NULL, m TEXT, q TEXT, act TEXT NOT NULL, rs TEXT,'
 			. ' sc INTEGER NOT NULL DEFAULT 0, esc INTEGER NOT NULL DEFAULT 0, st INTEGER, cc TEXT, asn INTEGER, tok TEXT NOT NULL DEFAULT \'\','
-			. ' botv TEXT, ovr TEXT NOT NULL DEFAULT \'\', sh INTEGER, hold INTEGER, tl TEXT, aj INTEGER, cap TEXT, cty TEXT, cfb TEXT, ct INTEGER, tt TEXT)',
+			. ' botv TEXT, ovr TEXT NOT NULL DEFAULT \'\', sh INTEGER, hold INTEGER, tl TEXT, aj INTEGER, cap TEXT, cty TEXT, cfb TEXT, ct INTEGER, tt TEXT, bp TEXT)',
 		'CREATE INDEX ix_r_ip ON requests(ip_id)',
 		'CREATE INDEX ix_r_dev ON requests(dev) WHERE dev IS NOT NULL',
 		'CREATE INDEX ix_r_ua ON requests(ua_id)',
@@ -346,6 +346,8 @@ function gp_lx_open_writer($path) {
 	// 2026.12.39: what happened with a CAPTCHA (cap), of which type (cty), in place of a service (cfb), the seconds a solve took (ct) and the types
 	// the visitor's pass holds (tt). Added the same way.
 	if (!gp_lx_has_cty($db)) { foreach (array('cap TEXT', 'cty TEXT', 'cfb TEXT', 'ct INTEGER', 'tt TEXT') as $c) { if (!gp_lx_has($db, strtok($c, ' '))) { $db->sql('ALTER TABLE requests ADD COLUMN ' . $c); } } }
+	// 2026.12.42: the product number an "add to basket" request sent.
+	if (!gp_lx_has($db, 'bp')) { $db->sql('ALTER TABLE requests ADD COLUMN bp TEXT'); }
 	$db->sql('CREATE INDEX IF NOT EXISTS ix_r_cty ON requests(ts) WHERE cty IS NOT NULL');
 	return $db;
 }
@@ -585,6 +587,7 @@ function gp_lx_row_values(array $r) {
 		'tl' => $str('tl') !== '' ? $str('tl') : null, 'aj' => isset($r['aj']) ? (int)!empty($r['aj']) : null,
 		'cap' => $str('cap') !== '' ? substr($str('cap'), 0, 8) : null, 'cty' => $str('cty') !== '' ? substr($str('cty'), 0, 16) : null, 'cfb' => $str('cfb') !== '' ? substr($str('cfb'), 0, 2) : null,
 		'ct' => isset($r['ct']) && is_numeric($r['ct']) ? (int)$r['ct'] : null, 'tt' => $str('tt') !== '' ? substr($str('tt'), 0, 60) : null,
+		'bp' => $str('bp') !== '' ? substr($str('bp'), 0, 12) : null,
 	);
 }
 
@@ -595,9 +598,9 @@ function gp_lx_insert(array &$cx, array $v, $file_id, $off) {
 	$id = isset($cx['idnext'][$v['ts']]) ? $cx['idnext'][$v['ts']] : $base;
 	$vals = array(0, $v['ts'], (int)$file_id, (int)$off, $v['rid'], gp_lx_dict($cx, 'ip', $v['ip']), $v['dev'], gp_lx_dict($cx, 'ua', $v['ua']),
 		gp_lx_dict($cx, 'p', $v['p']), $v['m'], $v['q'], $v['act'], $v['rs'], $v['sc'], $v['esc'], $v['st'], $v['cc'], $v['asn'], $v['tok'],
-		$v['botv'], $v['ovr'], $v['sh'], $v['hold'], $v['tl'], $v['aj'], $v['cap'], $v['cty'], $v['cfb'], $v['ct'], $v['tt']);
-	$sql = 'INSERT OR IGNORE INTO requests (id, ts, file_id, off, rid, ip_id, dev, ua_id, path_id, m, q, act, rs, sc, esc, st, cc, asn, tok, botv, ovr, sh, hold, tl, aj, cap, cty, cfb, ct, tt)'
-		. ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
+		$v['botv'], $v['ovr'], $v['sh'], $v['hold'], $v['tl'], $v['aj'], $v['cap'], $v['cty'], $v['cfb'], $v['ct'], $v['tt'], $v['bp']);
+	$sql = 'INSERT OR IGNORE INTO requests (id, ts, file_id, off, rid, ip_id, dev, ua_id, path_id, m, q, act, rs, sc, esc, st, cc, asn, tok, botv, ovr, sh, hold, tl, aj, cap, cty, cfb, ct, tt, bp)'
+		. ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
 	for ($try = 0; $try < 4; $try++) {
 		$vals[0] = $id;
 		if ($db->run($sql, $vals) === 1) {

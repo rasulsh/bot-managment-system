@@ -166,6 +166,17 @@ function gv_cfg_defaults(array $cfg) {
 		'timeout' => 0.05, 'breaker_ttl' => 5);
 	if (!isset($cfg['redis']) || !is_array($cfg['redis'])) { $cfg['redis'] = array(); }
 	$cfg['redis'] = array_merge($redis, $cfg['redis']);
+	// The reading allowance (guard/allowance.php, 2026.12.42). mode: off | preview | on; the guard does something only when it is "on".
+	// allowance.watcher_*: the whole allowance of a price watcher. listing_sections: the first parts of the addresses that are lists of products.
+	$allowance = array('mode' => 'preview', 'buy1' => 60, 'buy2' => 50, 'buy3' => 40, 'watcher_products' => 10, 'watcher_listings' => 10,
+		'listing_sections' => array('category', 'categories', 'search', 'manufacturer', 'manufacturers', 'brand', 'brands', 'special', 'specials', 'offers', 'latest', 'tag'));
+	if (!isset($cfg['allowance']) || !is_array($cfg['allowance'])) { $cfg['allowance'] = array(); }
+	foreach ($allowance as $k => $v) {
+		$cur = $cfg['allowance'][$k] ?? null;
+		if (is_int($v)) { $ok = (is_int($cur) || (is_string($cur) && ctype_digit($cur))) && (int)$cur <= 10000 && (int)$cur >= 0; $cfg['allowance'][$k] = $ok ? (int)$cur : $v; }
+		elseif (is_array($v)) { $cfg['allowance'][$k] = is_array($cur) ? array_values(array_map('strtolower', array_filter($cur, 'is_string'))) : $v; }
+		else { $cfg['allowance'][$k] = in_array($cur, array('off', 'preview', 'on'), true) ? $cur : $v; }
+	}
 	$strings = array(
 		'lang'     => 'en',
 		'dir'      => 'ltr',
@@ -554,6 +565,17 @@ function gv_overlay_whitelist() {
 		'captcha.escalate_score' => array('int', 0, 200),
 		'captcha.device_budget' => array('bool'),
 		'captcha.score'      => array('int', 0, 100),
+		// The reading allowance (guard/allowance.php).
+		'allowance.mode'     => array('enum', array('off', 'preview', 'on')),
+		'allowance.buy1'     => array('int', 0, 10000),
+		'allowance.buy2'     => array('int', 0, 10000),
+		'allowance.buy3'     => array('int', 0, 10000),
+		'allowance.watcher_products' => array('int', 0, 10000),
+		'allowance.watcher_listings' => array('int', 0, 10000),
+		'allowance.listing_sections' => array('names', 40),
+		// The first part of the shop's product and category addresses ('' = the built-in word). The panel's own keys until 2026.12.41.
+		'panel.product_section'  => array('section', 40),
+		'panel.category_section' => array('section', 40),
 		'captcha.score_mode' => array('enum', array('log', 'enforce')),
 		// Several types at once (guard/captypes.php). The keys of the outside services are not here: guard/captcha.keys.php.
 		'captcha.default'    => array('enum', array('', 'arcaptcha', 'turnstile', 'recaptcha')),
@@ -623,6 +645,14 @@ function gv_overlay_whitelist() {
 		'strings.ex_later_title' => array('text', 200),
 		'strings.ex_later'   => array('text', 500),
 		'strings.ex_retry'   => array('text', 60),
+		// The pages of the reading allowance (guard/allowance.php gv_al_string_defaults).
+		'strings.al_title'   => array('text', 200),
+		'strings.al_text'    => array('text', 500),
+		'strings.al_contact' => array('text', 500),
+		'strings.al_home'    => array('text', 60),
+		'strings.al_wait_title' => array('text', 200),
+		'strings.al_wait'    => array('text', 500),
+		'strings.al_again'   => array('text', 60),
 		// Analyzer operation. The guard never reads these; the analyzer picks
 		// them up through scripts/config-dump.php (analyzer/config.py load()).
 		'analyzer.window_days'      => array('int', 1, 60),
@@ -773,6 +803,9 @@ function gv_overlay_validate($key, $value) {
 			if (preg_match('/[\s\x00-\x1F]/', $entry)) { return array(false, 'control_chars'); }
 		}
 		return array(true, array_values($value));
+	}
+	if ($type === 'section') {
+		return is_string($value) && preg_match('/^[A-Za-z0-9_-]{0,' . (int)$spec[1] . '}$/D', $value) === 1 ? array(true, $value) : array(false, 'bad_section');
 	}
 	if ($type === 'names') {
 		if (!is_array($value) || gv_is_assoc($value)) { return array(false, 'not_list'); }
@@ -1039,6 +1072,7 @@ function gv_cfg_load() {
 		$cfg['enforce']['ratelimit'] = false;
 		$cfg['captcha']['score_mode'] = 'log';          // captcha.score: logged, never served, like the three switches above
 		$cfg['captcha']['mode'] = 'classic';            // a strong-mode pass signed with a public key would be no pass
+		if ($cfg['allowance']['mode'] === 'on') { $cfg['allowance']['mode'] = 'preview'; }
 	}
 	return $cfg;
 }
@@ -1632,6 +1666,17 @@ function gv_redact_query($query, array $names) {
 }
 
 // Build the log row in the documented key order. Pure.
+// The product_id an "add to basket" POST sends (OpenCart's checkout/cart/add, or an address ending in /cart/add or /basket/add; the panel's
+// gp_cart_add() knows the same ones), '' for anything else. A number only; nothing else of the body is ever logged.
+function gv_basket_product(array $f) {
+	$id = $_POST['product_id'] ?? null;
+	if (!is_string($id) || strlen($id) > 12 || !ctype_digit($id)) { return ''; }
+	foreach (array('route', '_route_') as $k) {
+		if (isset($f['params'][$k]) && is_string($f['params'][$k]) && preg_match('~(^|/)(cart|basket)[/.|]add$~i', trim($f['params'][$k], '/'))) { return $id; }
+	}
+	return preg_match('~/(cart|basket)/add(/|$)~i', rawurldecode((string)$f['path'])) ? $id : '';
+}
+
 function gv_log_row(array $f, array $st, $act, $sh, $t0) {
 	$ua  = (string)$f['ua'];
 	$ref = '';
@@ -1699,6 +1744,8 @@ function gv_log_row(array $f, array $st, $act, $sh, $t0) {
 	// CAME with (tok m or b); the visitor's next requests carry tok o and the new device id.
 	if (!empty($st['ot'])) { $row['ot'] = 1; }
 	if (isset($st['hs'])) { $row['hs'] = (int)$st['hs']; $row['hf'] = (string)($st['hf'] ?? ''); }
+	// bp = the product number a request puts in the basket (2026.12.42): an alert can then say how many DIFFERENT products a visitor added.
+	if ($f['method'] === 'POST' && ($bp = gv_basket_product($f)) !== '') { $row['bp'] = $bp; }
 	return $row;
 }
 
@@ -2550,6 +2597,7 @@ function gv_run($t0) {
 
 	$reads = array();
 	$cap_cand = false;
+	$al = null;                                   // the reading allowance, only while it is on (guard/allowance.php)
 	$ign_cand = false;
 	$scs_cand = false;
 	if ($bot !== '') {
@@ -2615,6 +2663,17 @@ function gv_run($t0) {
 		if ($scs_cand && !$cap_cand && $cfg['captcha']['score_mode'] === 'enforce') {
 			$cap_cand = true;
 			$reads['capb'] = array('GET', gv_key('cpi:' . gv_mint_net($f, $cfg)));
+		}
+		// The reading allowance (guard/allowance.php): its reads join this pipeline. Not "on": one string comparison and nothing else.
+		if ($cfg['allowance']['mode'] === 'on' && $gate) {
+			require_once __DIR__ . '/allowance.php';
+			$al_nav = gv_is_nav($f);
+			if ($al_nav && !isset($f['asn']) && is_file(gv_geo_file(GV_GEO_ASN))) { $f['asn'] = gv_geo_asn($f['ip'], true); }
+			$al = gv_al_begin($cfg, $f, $dev, $al_nav, !empty($cfg['captcha']['device_budget']), (int)($f['asn'] ?? 0), time());
+			if ($al !== null) {
+				$reads += $al['cmds'];
+				if ($al['kind'] !== '' && !$cap_cand) { $cap_cand = true; $reads['capb'] = array('GET', gv_key('cpi:' . gv_mint_net($f, $cfg))); }
+			}
 		}
 	}
 	$val = array();                               // label => reply; empty = no signal
@@ -2912,6 +2971,26 @@ function gv_run($t0) {
 			}
 		}
 	}
+	// 9a. The reading allowance: over it the page is a CAPTCHA (READ_ASK), and when the solves of the day are used up, or for a price watcher,
+	// a polite 429 until the next day (READ_STOP, READ_WATCH). An enforced block and an operator's decision stay above it; a client with an
+	// allow, a verified crawler and staff returned long before. The page is written down only when it is going to be served.
+	$al_add = array();
+	$al_page = '';                                // which of its two pages answers a 429
+	if ($al !== null && $st['ovr'] !== 'deny' && ($bot === '' || $bot_fake)) {
+		$al_v = gv_al_verdict($al, $rv, $cfg);
+		if ($al_v === 'ask' && !$cap_ok) { $al_v = 'ok'; }                          // no CAPTCHA can be drawn: nobody is stopped for that
+		if ($al_v === 'ask') {
+			if ($ra[1] === '' || $ra[1] === 'challenge') { $ra = array('captcha', 'captcha'); $cap_ask = array('', 'puzzle'); $st['rs'][] = 'READ_ASK'; $al_page = 'wait'; }
+		} elseif ($al_v === 'stop' || $al_v === 'watch') {
+			if ($ra[1] !== '403') { $ra = array('429', '429'); $st['rs'][] = $al_v === 'stop' ? 'READ_STOP' : 'READ_WATCH'; $al_page = 'stop'; }
+		} elseif ($al_v === 'ok' && $ra[1] === '') {
+			$al_esc = gv_effective_score($st['sc'], $st['rep'], $st['ml'], $st['clf'], $cfg);
+			$al_no = (!empty($cfg['enforce']['block']) && $al_esc >= (int)$cfg['hard_block_score'])
+				|| ($scs_cand && $cfg['captcha']['score_mode'] === 'enforce' && $cap_ok && $al_esc >= (int)$cfg['captcha']['score'])
+				|| ($st['tok'] !== 'v' && !empty($cfg['enforce']['challenge']) && $page && $share_in());
+			if (!$al_no) { $al_add = gv_al_add_cmds($al); }
+		}
+	}
 	// 9b. Strong mode: a CAPTCHA that applies to a gated GET that is not an HTML page (XHR, fetch(), an Accept without text/html)
 	// cannot be shown, and without this such a request would pass with any token. It is refused with a short 403 (CAPT_NEEDED)
 	// until the client holds a valid pass. POST, exempt paths, allow lists and verified crawlers never get here or are unchanged.
@@ -2975,7 +3054,7 @@ function gv_run($t0) {
 		if ($stamps && $gate && ($f['method'] === 'GET' || $f['method'] === 'HEAD') && !gv_is_static_path($f['path'])) {
 			foreach ($stamps as $s) { $items[] = array(gv_key((gv_is_nav($f) ? 'pp:' : 'po:') . $s['id']), gv_ct_pass_ttl($cfg, $s['fb'])); }
 		}
-		$counts = gv_bump_many($conn, $items);
+		$counts = gv_bump_many($conn, $items, $al_add);
 		if ($st['dev'] !== '') {
 			$st['cd'] = array_shift($counts);
 			if ($st['cd'] > (int)$cfg['limits']['device']) { $over = true; }
@@ -2989,19 +3068,24 @@ function gv_run($t0) {
 		$st['ci'] = $counts[1];
 		if ($st['ci'] > (int)$cfg['limits']['ip']) { $over = true; }
 	}
-	gv_finish($conn, $st);
 	// CAPTCHA instead of the hourly / daily device 429 (captcha.device_budget, default off): a client holding a
 	// CAPTCHA-level token is waived from those two budgets; one without gets a CAPTCHA, not a 429, when the device
 	// budgets are the ONLY thing it is over and the request asks for an HTML page.
+	// While the reading allowance is on, a solve does not waive them without end: each of the three solves of the day lifts them by one more
+	// hour's (day's) worth, and over that there is a CAPTCHA while a solve is left, then the 429 (gv_al_lift). A confirmed customer keeps the waiver.
 	if ($over_long && !empty($cfg['captcha']['device_budget'])) {
 		$over_other = ($st['cd'] > (int)$cfg['limits']['device']) || $bot_over || ($st['ciu'] > (int)$cfg['limits']['ip_ua']) || ($st['ci'] > (int)$cfg['limits']['ip']);
-		if ($tl === 'c') { $over = $over_other; }
-		elseif (!$over_other && $gate && $page && $is_nav && $cap_ok) {
+		$lift = ($al !== null && isset($al['exempt']) && !$al['exempt']) ? gv_al_lift($st['cdh'], $st['cdd'], $al['solves'], $cfg) : array(true, true);
+		if ($tl === 'c' && $lift[0]) { $over = $over_other; }
+		elseif (!$over_other && $gate && $page && $is_nav && $cap_ok && $lift[1]) {
 			$cb = $rv('capb');
 			$cap_dev = true;
 			if (is_numeric($cb) && (int)$cb >= (int)$cfg['captcha']['ip_budget']) { $cap_over = true; }
 		}
 	}
+	// A page the rate limit refuses was not read: it is taken off the allowance again (one round trip, only for such a request).
+	if ($al_add && $over && !empty($cfg['enforce']['ratelimit']) && gv_redis_alive($conn)) { gv_redis_pipeline($conn, gv_al_undo_cmds($al)); }
+	gv_finish($conn, $st);
 
 	// 10. Decision, now judging the effective score.
 	$st['esc'] = gv_effective_score($st['sc'], $st['rep'], $st['ml'], $st['clf'], $cfg);
@@ -3051,6 +3135,7 @@ function gv_run($t0) {
 	if ($ra[1] === '403') { $served = '403'; }
 	elseif ($ra[1] === 'challenge' && $served === 'allow') { $served = 'challenge'; }
 	elseif ($ra[1] === 'captcha' && ($served === 'allow' || $served === 'challenge')) { $served = 'captcha'; }
+	elseif ($ra[1] === '429' && $served !== '403') { $served = '429'; }              // the reading allowance
 	elseif ($cap_dev && $served === '429') { $served = 'captcha'; }
 	// The score CAPTCHA (captcha.score): only on top of an allow or a browser check, so a 403, a 429 or a CAPTCHA already decided
 	// above stays as it is. In enforce mode (outside the holdout) the page is a CAPTCHA (CAPT_SCORE) and counts against the per-IP
@@ -3074,6 +3159,7 @@ function gv_run($t0) {
 		exit;
 	}
 	// A CAPTCHA for a client over its per-IP CAPTCHA budget is a 429, decided here with NO Redis work at all.
+	$al_wait = ($al_page === 'wait' && $served === 'captcha' && $cap_over);          // many tabs waiting for one CAPTCHA: say so
 	if ($served === 'captcha' && $cap_over) { $served = '429'; $st['rs'][] = 'CAPT_BUDGET'; }
 	$served_act = ($served === 'captcha') ? 'challenge' : $served;
 	if ($served === 'captcha') {
@@ -3118,6 +3204,7 @@ function gv_run($t0) {
 	gv_emit($f, $st, $served_act, 0, $t0, $log);
 	$intended = $served;
 	if ($intended === '403') { gv_send_403(); exit; }
+	if ($intended === '429' && ($al_page === 'stop' || $al_wait)) { gv_al_send($cfg, $al_page, time()); exit; }
 	if ($intended === '429') { gv_send_429(); exit; }
 	if ($served === 'captcha') {
 		// The CAPTCHA instead of a device 429 and the score CAPTCHA are counted here (one extra command, only on those paths); a rule's

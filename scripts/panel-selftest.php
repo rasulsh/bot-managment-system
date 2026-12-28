@@ -8369,6 +8369,11 @@ $bd_cases = array(   // the same table as analyzer/selftest.py (traffic_kind): o
 	array(array('act' => 'allow', 'sh' => 0, 'tok' => 'v', 'esc' => 45, 'rs' => array('SH_CAPT_SCORE')), 'bot'),
 	array(array('act' => 'challenge', 'sh' => 0, 'tok' => 'm', 'esc' => 45, 'rs' => array('SH_CAPT_SCORE')), 'bot'),
 	array(array('act' => 'allow', 'sh' => 0, 'tok' => 'v', 'hold' => 1, 'esc' => 45, 'rs' => array('SH_CAPT_SCORE')), 'bot'),
+	array(array('act' => 'challenge', 'sh' => 0, 'tok' => 'v', 'cap' => 'show', 'rs' => array('READ_ASK')), 'person'),      // the reading allowance (2026.12.42)
+	array(array('act' => '429', 'sh' => 0, 'tok' => 'v', 'rs' => array('READ_STOP')), 'person'),
+	array(array('act' => '429', 'sh' => 0, 'tok' => 'v', 'rs' => array('READ_ASK', 'CAPT_BUDGET')), 'person'),
+	array(array('act' => '429', 'sh' => 0, 'tok' => 'v', 'rs' => array('READ_ASK', 'DEV_HOUR')), 'bot'),
+	array(array('act' => '429', 'sh' => 0, 'tok' => 'v', 'rs' => array('READ_WATCH')), 'bot'),
 	array(array('act' => 'allow_bot', 'sh' => 0, 'botv' => 'ok'), 'bot'),
 	array(array('act' => 'allow_preview', 'sh' => 0, 'tok' => 'm', 'bot' => 'facebookexternalhit'), 'bot'),   // a link-preview pass (2026.12.15)
 	array(array('act' => '404_hp', 'sh' => 0, 'hp' => 1), 'bot'),

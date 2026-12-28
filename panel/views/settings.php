@@ -22,7 +22,8 @@ $groups = array(
 		'strings.cap_new', 'strings.cap_wrong', 'strings.cap_failed', 'strings.cap_expired',
 		'strings.sc_dir', 'strings.sc_title', 'strings.sc_sub', 'strings.sc_sub_text', 'strings.sc_label', 'strings.sc_order', 'strings.sc_board', 'strings.sc_submit',
 		'strings.sc_undo', 'strings.sc_new', 'strings.sc_keys', 'strings.sc_wait', 'strings.sc_wrong', 'strings.sc_failed', 'strings.sc_expired', 'strings.sc_nocookie', 'strings.sc_help',
-		'strings.ex_sub', 'strings.ex_loading', 'strings.ex_other', 'strings.ex_switch', 'strings.ex_later_title', 'strings.ex_later', 'strings.ex_retry')),
+		'strings.ex_sub', 'strings.ex_loading', 'strings.ex_other', 'strings.ex_switch', 'strings.ex_later_title', 'strings.ex_later', 'strings.ex_retry',
+		'strings.al_title', 'strings.al_text', 'strings.al_contact', 'strings.al_home', 'strings.al_wait_title', 'strings.al_wait', 'strings.al_again')),
 	'monitor'  => array('set_group_monitor', 'set_group_monitor_sub', array('monitor.hide_panel', 'monitor.hide_server', 'monitor.server_ips', 'monitor.hide_allow', 'monitor.allow_lists', 'monitor.hide_exempt', 'monitor.hide_crawlers', 'monitor.logs_default', 'panel.product_section', 'panel.category_section')),
 	'staff'    => array('set_group_staff', 'set_group_staff_sub', array('staff.ttl')),
 	'holdout'  => array('set_group_holdout', '', array('holdout_pct', 'capture_outcomes')),
@@ -39,6 +40,7 @@ $groups = array(
 		'captcha.w_untrusted', 'captcha.w_no_pointer', 'captcha.w_fast_taps', 'captcha.w_too_quick', 'captcha.w_no_signals',
 		// Which types are in use is on their own page (gp_ct_page_keys, views/captcha.php).
 		'captcha.fallback_ttl', 'captcha.fallback_pages', 'captcha.fallback_max', 'captcha.ext_pause', 'captcha.ext_calls')),
+	'allowance' => array('set_group_allowance', 'set_group_allowance_sub', array('allowance.mode', 'allowance.buy1', 'allowance.buy2', 'allowance.buy3', 'allowance.watcher_products', 'allowance.watcher_listings', 'allowance.listing_sections')),
 	'analyzer' => array('set_group_analyzer', 'set_group_analyzer_sub', array('analyzer.window_days', 'analyzer.session_gap_s',
 		'analyzer.rep_ttl', 'analyzer.ml_ttl', 'analyzer.botv_ttl', 'analyzer.botbad_ttl', 'analyzer.dns_canary',
 		'analyzer.ml_min_train', 'analyzer.contamination', 'analyzer.clf_min_positive', 'analyzer.clf_min_requests', 'analyzer.clf_target_precision',
@@ -52,7 +54,7 @@ $groups = array(
 // The order the sections are shown in, under four headings (the same as before, ui-audit NAV-3).
 $sides = array(
 	'set_sub_protection' => array('enforce', 'limits', 'paths', 'network', 'bots', 'staff'),
-	'set_sub_checks'     => array('tokens', 'strings', 'captcha'),
+	'set_sub_checks'     => array('tokens', 'strings', 'captcha', 'allowance'),
 	'set_sub_scoring'    => array('signals', 'holdout', 'analyzer'),
 	'set_sub_monitoring' => array('monitor', 'logs', 'geo'),
 );

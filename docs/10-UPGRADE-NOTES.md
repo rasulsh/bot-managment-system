@@ -2,6 +2,17 @@
 
 What changed in each release and what to do about it. Newest first.
 
+## The reading allowance (2026.12.42)
+
+* **After the update nobody is asked or stopped by it: it starts in Preview.** Open *Autopilot* after about 10 minutes, look at the card *Reading allowance* and its CSV (the seven days come one per minute), and choose *On* when you agree. Write a phone number or another way to reach you in Settings ->
+  *Texts* -> *Allowance used up: contact text* first.
+* **With Off or Preview the guard decides as in 2026.12.41 and sends the same Redis commands.** The log has one new field, `bp`: the product number of an "add to basket" request.
+* **`captcha.device_budget` changes only while the allowance is On:** a solve then lifts the hourly and daily limits by one more hour's (day's) worth, three times a day, instead of without end.
+* **When an address of your shop lists products under its own word** (not category, search, brand, special ...), add it in Settings -> *Reading allowance*. The product section must be right too (it is the one of the Overview page).
+* **It needs the order confirmation or enough visitors at the checkout** to know what is normal (30 people). Without that it does nothing.
+* **Upgrade:** Update page, upload the ZIP, *Upload and check*, *Apply update*. No shell step, no new cron job. The log index gets one column by itself.
+* **Rollback to 2026.12.41:** nothing to undo; the older guard does not read the keys, and they end by themselves within two days.
+
 ## ARCaptcha answers, and the Settings page on a phone (2026.12.41)
 
 * **In the guard only the script on the ARCaptcha page changes.** Every decision, status and log line is made as in 2026.12.40. No setting changes.

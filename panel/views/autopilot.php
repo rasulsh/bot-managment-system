@@ -64,6 +64,8 @@ $cell = function ($key, $v, $cls = '') { return '<td' . ($cls !== '' ? ' class="
 	</div>
 </section>
 
+<?php include __DIR__ . '/allowance_card.php'; ?>
+
 <?php if ($mode === 'preview'):
 	$days = count(array_diff(array_keys($pv['days']), array('now')));
 	$over = array_sum(array_column($pv['days'], 'over')); ?>

@@ -60,6 +60,12 @@ reason at most once a minute per reason. Watch that file.
 The breaker arms after two timeouts within ten seconds, or one refused
 connection, and then skips Redis for `breaker_ttl` (5 s).
 
+## Reading allowance (2026.12.42)
+
+The [reading allowance](17-AUTOPILOT.md#the-reading-allowance-20261242) holds a scraper with a real browser and a person who solves the CAPTCHAs to about 200 product pages a day, and a price watcher to 10. It does **not** hold one that changes its home address together with its
+cookies, that reads through `fetch()`, that works on a mobile network with new cookies, or that buys something cheap. It stops a person who reads more than that in one day without paying, until the next day. The free part follows your own customers: when more than 1 % of
+the confirmed ones read a lot (or a scraper buys with many devices), it goes up with them. The full list: [what a determined scraper can still do](17-AUTOPILOT.md#what-a-determined-scraper-can-still-do).
+
 ## Autopilot
 
 [Autopilot](17-AUTOPILOT.md#when-a-scraper-drops-its-cookies) does not act on a scraper that drops its cookies behind a **mobile** address, or that changes its address with every cookie and is no group. A scraper that solves CAPTCHAs is taken for a person.
@@ -191,7 +197,7 @@ Without 30 confirmed or likely customers it does not judge heavy readers at all.
   per-client counters. With Redis down the flag cannot be written or read: only the cookie signal works then. The flag is cleared when a level-c
   token is issued; an operator can also `DEL gv:cesc:<md5>`.
 - **`captcha.device_budget` is a bypass of the hourly / daily device budgets for anyone who can solve an image** (including a solving
-  service). It is off by default; the per-IP budget still caps the number of images.
+  service) while the reading allowance is Off or in Preview. While it is On, a solve lifts them by one more hour's (day's) worth, three times a day. It is off by default; the per-IP budget still caps the number of images.
 - **Classic mode** (the default): a request that is not an HTML page (an XMLHttpRequest, `Accept: application/json`, an image) is never shown a
   CAPTCHA and keeps the normal flow: a scraper that asks for JSON is not stopped by a `captcha` rule (the proof-of-work challenge and the rate limits
   still apply to it). Strong mode closes this (below).
