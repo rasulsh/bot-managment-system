@@ -1058,8 +1058,9 @@ switch ($gp_route) {
 					$chk = gp_overlay_validate($chg['key'], $chg['new']);
 					if (!$chk[0]) { $set_errors[$chg['key']] = $chk[1]; }
 				}
-			} elseif (($set_open = implode(',', gp_bots_opened(gv_overlay_apply(gp_effective_config(), array_diff_key($form['values'], $set_conflicts))))) !== '' && ($_POST['bots_sure'] ?? '') !== $set_open) {
-				// 2026.12.40: a known bot nothing verifies is a free pass for whoever writes its name. Said before saving; Save again saves it.
+			} elseif (!array_filter(gp_overlay_diff($set_new = array_diff_key($form['values'], $set_conflicts)), function ($chg) { return !gp_overlay_validate($chg['key'], $chg['new'])[0]; })
+				&& ($set_open = implode(',', gp_bots_opened(gv_overlay_apply(gp_effective_config(), $set_new)))) !== '' && ($_POST['bots_sure'] ?? '') !== $set_open) {
+				// 2026.12.40: a known bot nothing verifies is a free pass for whoever writes its name. Said before saving (after any real error); Save again saves it.
 				$save = array('ok' => false, 'errors' => array(), 'applied' => array());
 				$set_errors['known_bots'] = array('bots_unverified', gp_bots_words(explode(',', $set_open)));
 			} else {
