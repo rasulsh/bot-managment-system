@@ -144,6 +144,7 @@ $ct_ext = (bool)array_filter(gp_ct_ext(), function ($t) use ($cfg) { return (gv_
 $cap_need = function ($key) use ($ct_multi) {
 	if (strncmp($key, 'strings.ex_', 11) === 0 || strncmp($key, 'captcha.fallback_', 17) === 0 || strncmp($key, 'captcha.ext_', 12) === 0) { return 'ext'; }
 	if ($ct_multi) { return ''; }
+	if ($key === 'strings.sc_help') { return ''; }                 // on every CAPTCHA page since 2026.12.46
 	if (strncmp($key, 'strings.sc_', 11) === 0) { return 'strong'; }
 	if (strncmp($key, 'strings.cap_', 12) === 0) { return 'classic'; }
 	// The text puzzle of strong mode has fixed settings: everything that shapes the picture is classic only.

@@ -41,12 +41,15 @@ async function visit(browser, app, { onError = null, js = true, cookies = true, 
 	const end = Date.now() + ms;
 	let ok = false;
 	while (Date.now() < end) { if (js && count(logOf(ip), 'token_issued') > 0 && await open()) { ok = true; break; } await sleep(100); }
+	// An app that loads again does so until busy is false. The page that is open then is left alone, and its script finishes within the 300 ms
+	// below: a pass that belongs to no reload. So what the reloads did is read before they stop.
+	const before = !ok && onError ? logOf(ip) : null;
 	busy = false;
 	await sleep(300);
 	const text = js ? await page.evaluate(() => document.body.innerText).catch(() => '') : '';
 	let second = 0;
 	if (ok && page2) { const r = await page.goto(BASE + '/product/b'); second = await open() ? r.status() : -1; }
-	const rows = logOf(ip); await ctx.close();
+	const rows = before || logOf(ip); await ctx.close();
 	return { ok, pages, text, second, asked: rows.filter((r) => r.act === 'challenge').length, passed: count(rows, 'token_issued'), js: count(rows, 'app_js'), nojs: count(rows, 'app_nojs'), rows };
 }
 const say = (r) => JSON.stringify(Object.assign({}, r, { rows: undefined, text: r.text.slice(0, 80) }));

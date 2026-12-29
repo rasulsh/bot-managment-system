@@ -1,7 +1,7 @@
 <?php if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 // CAPTCHA types (2026.12.39, panel/captypes.php): which types are in use and which one is the default, the keys of the outside services with
 // their real test, how each type and each rule does, and who solved one and carried on like a bot. The Monitoring operator sees everything
-// but the keys form and changes nothing. In: $st (gp_ct_state), $counted (gp_ct_counted), $apps (gp_ac_counted), $trouble (gp_ct_trouble), $unusable, $rules.
+// but the keys form and changes nothing. In: $st (gp_ct_state), $counted (gp_ct_counted), $apps (gp_ac_counted), $stuck (gp_cs_counted), $trouble (gp_ct_trouble), $unusable, $rules.
 $can = gp_acl_allows($role ?? '', 'captcha', 'POST');
 $csrf = '<input type="hidden" name="csrf" value="' . gp_e(gp_csrf_token()) . '">';
 $cfg = gp_cfg(); $keys = $st['keys'];
@@ -102,6 +102,45 @@ $rname = array(); foreach ($rules as $r) { $rname[$r['id']] = $r['name']; }
 				<?php elseif ($it['asked'] === ''): ?><a class="g-lnk" href="#ct-types"><?= gp_e(gp_t('ct_give_none')) ?></a><?php endif; ?></td><?php endif; ?>
 		</tr>
 		<?php endforeach; ?></tbody></table></div>
+	<?php endif; ?>
+</section>
+
+<?php // Who tried and could not solve it (2026.12.46, panel/captchastuck.php).
+$cs = $stuck ?? null; $csi = $cs ? gp_cs_live($cs['items']) : array(); ?>
+<section class="g-card g-sec" id="ct-stuck" data-cs-n="<?= (int)($cs['n'] ?? 0) ?>" data-cs-possible="<?= (int)($cs['possible'] ?? 0) ?>">
+	<div class="g-ch"><h2><?= gp_e(gp_t('cs_t')) ?><?php if (!empty($cs['n'])): ?> <span class="g-count"><?= gp_num($cs['n']) ?></span><?php endif; ?></h2>
+		<span class="g-r g-mut"><?= $cs ? gp_e(sprintf(gp_t('ap_pv_at'), gp_age($cs['at']))) : '' ?></span></div>
+	<?= gp_msg('ct-stuck') ?>
+	<p class="g-body g-mut"><?= gp_e(sprintf(gp_t('cs_x'), gp_num(GP_CS_MIN), gp_num(GP_CS_DAYS))) ?> <?= gp_e(gp_t('cs_join')) ?></p>
+	<?php if (!$cs): ?><div class="g-emp"><span class="g-ic g-blu"><?= gp_icon('clock') ?></span><p><?= gp_e(gp_t('ct_car_wait')) ?></p></div>
+	<?php elseif (!$csi): ?><div class="g-emp"><span class="g-ic g-ok"><?= gp_icon('check') ?></span><p><?= gp_e(gp_t('cs_none')) ?></p></div>
+	<?php else: ?>
+	<div class="gp-table-wrap" tabindex="0" role="region" aria-label="<?= gp_e(gp_t('cs_t')) ?>"><style>@media (min-width:1024px){#ct-stuck .g-t th:not(:first-child),#ct-stuck .g-t td:not(:first-child){padding-inline:8px}#ct-stuck .g-t td{vertical-align:middle}}</style><table class="g-t g-stackt" data-cs-table>
+		<thead><tr><?php $th(array_merge(array('cs_c_dev', 'logs_ip', 'tr_network', 'tr_browser', 'cs_c_type', 'cs_c_tries', 'cs_c_when', 'al_c_products', 'cs_c_basket', 'ct_c_rule'), $can ? array('') : array())); ?></tr></thead>
+		<tbody><?php foreach ($csi as $it): $day = date('Y-m-d', $it['from']);
+			$link = function (array $q, $text) use ($day) { return '<a class="g-lnk" href="' . gp_e('index.php?' . http_build_query(array('r' => 'logs') + $q + array('from' => $day, 'x' => '0'))) . '"><bdi class="g-ltr" style="overflow-wrap:anywhere">' . gp_e($text) . '</bdi></a>'; };
+			$by = $it['auto'] !== null ? gp_t('cs_by_auto') : ($it['by'] === 'rule' ? ($rname[$it['rule']] ?? gp_t('ct_r_gone')) : sprintf(gp_t('cs_by_' . $it['by']), gp_num($it['score']))); ?>
+		<tr data-cs-item="<?= gp_e($it['id']) ?>" data-cs-by="<?= gp_e($it['auto'] !== null ? 'autopilot' : $it['by']) ?>" data-cs-possible="<?= gp_e($it['possible']) ?>">
+			<td class="g-main-cell"><?= $it['dev'] !== '' ? $link(array('dev' => $it['dev']), $it['dev']) : gp_e($it['devs'] > 1 ? sprintf(gp_t('cs_devs'), gp_num($it['devs'])) : gp_t('cs_dev_none')) ?>
+				<?php if ($it['possible'] !== ''): ?><div><span class="g-bd g-org"><?= gp_e(gp_t('cs_possible')) ?></span> <span class="g-mut"><?= gp_e(gp_t('cs_why_' . $it['possible'])) ?></span></div><?php endif; ?></td>
+			<?= $cell('logs_ip', str_replace('overflow-wrap:anywhere', '', preg_replace_callback('~(?<=>)[0-9a-f:.]+(?=</bdi>)~i', function ($m) { return str_replace(':', ':<wbr>', $m[0]); }, $link(array('ip' => $it['ip']), $it['ip']))), 'g-wrap') ?>
+			<?= $cell('tr_network', gp_e(gp_net_name($it['asn'])), 'g-wrap') ?>
+			<?= $cell('tr_browser', '<span title="' . gp_e($it['ua']) . '">' . gp_e(gp_ua_short($it['ua'])) . '</span>', 'g-wrap') ?>
+			<?= $cell('cs_c_type', gp_e(gp_ct_label($it['type'])), 'g-wrap') ?>
+			<?= $cell('cs_c_tries', gp_num($it['n'])) ?>
+			<?= $cell('cs_c_when', '<span style="white-space:nowrap">' . gp_e(date('m-d H:i', $it['from'])) . '&nbsp;&ndash;</span> <span style="white-space:nowrap">' . gp_e(date('m-d H:i', $it['to'])) . '</span>', 'g-wrap') ?>
+			<?= $cell('al_c_products', $n($it['products'])) ?>
+			<?= $cell('cs_c_basket', gp_e(sprintf(gp_t('cs_b_' . $it['basket']), gp_num($it['adds'])))) ?>
+			<?= $cell('ct_c_rule', $it['auto'] === null && $it['by'] === 'rule' && isset($rname[$it['rule']]) ? '<a class="g-lnk" href="index.php?r=rules&amp;edit=' . gp_u($it['rule']) . '#rule-editor">' . gp_e($by) . '</a>'
+				: (($it['auto'] !== null || $it['by'] === 'allowance') && gp_acl_allows($role ?? '', 'autopilot', 'GET') ? '<a class="g-lnk" href="index.php?r=autopilot">' . gp_e($by) . '</a>' : gp_e($by)), 'g-wrap') ?>
+			<?php if ($can): ?><td class="g-act g-wrap"><?php if ($it['done'] !== ''): ?><span class="g-bd g-ok" data-cs-done="<?= gp_e($it['done']) ?>"><?= gp_e(gp_t('cs_done_' . $it['done'])) ?></span><?php endif; ?>
+				<?php if ($it['do'] !== null): $w = $it['do'][0]; $lab = gp_t($w === 'allow' ? 'cs_allow' : 'undo'); $who = $it['dev'] !== '' ? $it['dev'] : $it['ip'];
+					$b = '<button class="g-btn g-s" type="submit" name="what" value="' . gp_e($w) . '" data-cs-do="' . gp_e($w) . '" aria-label="' . gp_e($lab . ': ' . $who) . '">' . gp_e($lab) . '</button>'; ?>
+				<form method="post" action="index.php?r=captcha"<?= $w === 'group' ? ' data-confirm="' . gp_e(gp_t('cs_group_sure')) . '"' : '' ?>><?= $csrf ?><input type="hidden" name="do" value="stuck"><input type="hidden" name="id" value="<?= gp_e($it['id']) ?>"><?= $w === 'group' ? gp_sure($b, gp_t('cs_group_sure'), $lab) : $b ?></form>
+				<?php elseif ($it['no'] !== ''): ?><span class="g-mut" data-cs-no="<?= gp_e($it['no']) ?>"><?= gp_e(gp_t('cs_no_' . $it['no'])) ?></span><?php endif; ?></td><?php endif; ?>
+		</tr>
+		<?php endforeach; ?></tbody></table></div>
+	<p class="g-card-foot"><?= gp_e(sprintf(gp_t('cs_sum'), gp_num($cs['n']), gp_num($cs['possible']))) ?><?= $cs['n'] > count($csi) ? ' ' . gp_e(sprintf(gp_t('cs_more'), gp_num(count($csi)))) : '' ?><?= $cs['n'] > $cs['looked'] ? ' ' . gp_e(sprintf(gp_t('cs_looked'), gp_num($cs['looked']))) : '' ?><?= $cs['capped'] ? ' ' . gp_e(sprintf(gp_t('ct_st_capped'), gp_num(GP_CT_ROWS))) : '' ?></p>
 	<?php endif; ?>
 </section>
 

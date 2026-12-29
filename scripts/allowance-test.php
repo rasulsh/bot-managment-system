@@ -224,7 +224,7 @@ ok('strong mode: a valid pass is asked after five pages all the same, and the so
 // ------------------------------------------------------------------ many tabs at once
 config('on', array('captcha' => array('ip_budget' => 3))); fresh();
 read_on(100, '5.200.10.9', dev('tabs')); $c = array(); for ($i = 0; $i < 6; $i++) { $r = page(item(400 + $i), '5.200.10.9', dev('tabs')); $c[] = $r['status']; }
-ok('more tabs than CAPTCHAs an address may see: a page that says so, to try again in a minute', array_count_values($c) == array(503 => 2, 429 => 4) && strpos($r['body'], 'لطفاً کمی صبر کنید') !== false && ($r['headers']['retry-after'] ?? '') === '60', json_encode($c));
+ok('more tabs than CAPTCHAs an address may see: a page that says so, how long it takes, and what to do', array_count_values($c) == array(503 => 2, 429 => 4) && strpos($r['body'], 'لطفاً کمی صبر کنید') !== false && (int)($r['headers']['retry-after'] ?? 0) > 890 && (int)$r['headers']['retry-after'] <= 900 && strpos($r['body'], '۱۵ دقیقه') !== false, json_encode($c) . ($r['headers']['retry-after'] ?? ''));
 
 // ------------------------------------------------------------------ the real case, as it was
 config('on', array('limits' => array('device_hour' => 400, 'device_day' => 1500)), array('buy1' => 60)); fresh(array('_l' => '51|21'));

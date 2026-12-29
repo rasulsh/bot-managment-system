@@ -30,7 +30,7 @@ $digits = gv_strong_digits($t); ?>
 			<div class="gvp" dir="<?= gp_e($t['sc_dir']) ?>" lang="<?= $t['sc_dir'] === 'rtl' ? 'fa' : 'en' ?>">
 				<p><?= gp_e($pz['kind'] === 's' ? $t['sc_sub'] : $t['sc_sub_text']) ?></p>
 				<?= gv_strong_widget($pz, $t) ?>
-				<?php if ($t['sc_help'] !== ''): ?><p class="hint" style="display:block"><?= gp_e($t['sc_help']) ?></p><?php endif; ?>
+				<?php if ($t['sc_help'] !== ''): ?><p class="hint" style="display:block"><?= gv_captcha_help_text($t['sc_help']) ?></p><?php endif; ?>
 			</div>
 			<form method="post" action="index.php?r=captcha_try" id="try-form" data-allow>
 				<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">

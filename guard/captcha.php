@@ -382,8 +382,93 @@ function gv_captcha_render($nonce, array $strings, $bits, $png, array $params) {
 		. ($numeric ? 'inputmode="numeric" ' : '') . 'required><br>'
 		. '<button id="gv-cs" type="submit">' . $e($t['cap_submit']) . '</button><button id="gv-cn" type="button">' . $e($t['cap_new']) . "</button></form>\n"
 		. '<p id="gv-ce" class="e" role="alert" hidden></p>' . "\n"
+		. gv_captcha_help_html($strings)
 		. '<noscript><p class="n">' . $e(isset($strings['noscript']) ? $strings['noscript'] : '') . "</p></noscript>\n</div>\n<script>\n"
 		. gv_captcha_js($nonce, $bits, array('wrong' => $t['cap_wrong'], 'failed' => $t['cap_failed'], 'expired' => $t['cap_expired'])) . "\n</script>\n</body>\n</html>\n";
+}
+
+// The support message (strings.sc_help) as every CAPTCHA page shows it; '' when it is not set. Until 2026.12.46 the classic page had none.
+function gv_captcha_help($strings) { return isset($strings['sc_help']) && is_string($strings['sc_help']) ? trim($strings['sc_help']) : ''; }
+// As HTML. After Persian letters a browser shows "021-1234" as "1234-021", so a number written in groups keeps its own direction.
+function gv_captcha_help_text($h) {
+	$out = '';
+	foreach (preg_split('/(\+?[0-9\x{06F0}-\x{06F9}]+(?:[ ()\-]+[0-9\x{06F0}-\x{06F9}]+)+|\+[0-9\x{06F0}-\x{06F9}]+)/u', (string)$h, -1, PREG_SPLIT_DELIM_CAPTURE) ?: array((string)$h) as $i => $s) {
+		$s = htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
+		$out .= $i % 2 ? '<bdi dir="ltr">' . $s . '</bdi>' : $s;
+	}
+	return $out;
+}
+function gv_captcha_help_html($strings) {
+	$h = gv_captcha_help($strings);
+	return $h === '' ? '' : '<p dir="auto" style="margin-top:1rem">' . gv_captcha_help_text($h) . "</p>\n";
+}
+
+// ------------------------------------------------------------------
+// Over captcha.ip_budget (CAPT_BUDGET): the page that says so (2026.12.46). A person who opens ten tabs of a category page uses the budget
+// up in a minute; the bare "429 Too Many Requests" they got told them neither why nor for how long. No image, no script, no CAPTCHA.
+
+// Does this request get the page? A page view does. A script, an image, a POST, HEAD, or a fetch() that asks for HTML gets the short text.
+function gv_captcha_budget_page(array $f) { return gv_is_nav($f) && ($f['sf'] === '' || strcasecmp($f['sf'], 'navigate') === 0); }
+
+// Seconds until the budget starts again. $ms: Redis' PTTL of the counter. The counter may end between the two reads (-2): then the next try
+// works. When the time is not known the whole window is said, never less than the real time.
+function gv_captcha_budget_left($ms, array $cfg) {
+	$win = max(1, (int)$cfg['captcha']['ip_window']);
+	if (!is_numeric($ms) || (int)$ms === -1) { return $win; }
+	return max(1, min($win, (int)ceil((int)$ms / 1000)));
+}
+
+// 'fa' or 'en' for this visitor. $site: the language of the site's CAPTCHA pages. It is used when the browser names it at all (many people
+// in Iran use an English phone and list Persian second) or names neither; otherwise the one the browser names. Pure.
+function gv_captcha_budget_lang($accept, $site) {
+	$has = array();
+	foreach (explode(',', strtolower(substr((string)$accept, 0, 300))) as $p) {
+		$q = explode(';', $p);
+		$l = substr(trim($q[0]), 0, 2);
+		if (($l === 'fa' || $l === 'en') && !preg_match('/q=0(\.0*)?$/', trim($q[1] ?? ''))) { $has[$l] = true; }
+	}
+	return (isset($has[$site]) || !$has) ? $site : key($has);
+}
+
+// "Please wait N minutes" in one of the two languages; rounded up, so nobody is sent back too early. Persian digits as escapes. Pure.
+function gv_captcha_wait_words($seconds, $lang) {
+	$m = max(1, (int)ceil($seconds / 60));
+	if ($lang !== 'fa') { return 'Please wait ' . $m . ($m === 1 ? ' minute' : ' minutes') . ' and then try again.'; }
+	$n = preg_replace_callback('/\d/', function ($d) { return "\xDB" . chr(0xB0 + (int)$d[0]); }, (string)$m);
+	return 'لطفاً ' . $n . ' دقیقه صبر کنید و بعد دوباره امتحان کنید.';
+}
+
+// The page itself. Pure.
+function gv_captcha_budget_html($lang, $seconds, $help) {
+	$e = function ($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); };
+	$t = $lang === 'fa'
+		? array('تعداد تلاش‌ها بیش از حد شد', 'در مدت کوتاهی، صفحهٔ «ربات نیستم» بارها از اینترنت شما باز شده است؛ شاید در چند زبانهٔ مرورگر.', 'دوباره امتحان کنید')
+		: array('Too many attempts', 'The security check was opened many times in a short time from your internet connection, perhaps in several tabs.', 'Try again');
+	return "<!doctype html>\n<html lang=\"" . $lang . '" dir="' . ($lang === 'fa' ? 'rtl' : 'ltr') . "\">\n<head>\n<meta charset=\"utf-8\">\n"
+		. "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<meta name=\"robots\" content=\"noindex,nofollow\">\n<meta name=\"color-scheme\" content=\"light dark\">\n"
+		. '<title>' . $e($t[0]) . "</title>\n<style>\nbody{margin:0;background:#f6f7f9;color:#1c1e21;font:16px/1.9 system-ui,-apple-system,Segoe UI,Tahoma,Arial,sans-serif}\n"
+		. "main{max-width:32rem;margin:0 auto;padding:3rem 16px;overflow-wrap:anywhere}h1{font-size:1.3rem;margin:0 0 .6rem}p{margin:0 0 1rem}a{color:#1a56db;display:inline-block;padding:.5rem 0}\n"
+		. "@media (prefers-color-scheme:dark){body{background:#15171a;color:#e8eaed}a{color:#8ab4ff}}\n</style>\n</head>\n<body>\n<main>\n<h1>" . $e($t[0]) . "</h1>\n"
+		. '<p>' . $e($t[1]) . "</p>\n<p><strong>" . $e(gv_captcha_wait_words($seconds, $lang)) . "</strong></p>\n"
+		. ($help !== '' ? '<p dir="auto">' . gv_captcha_help_text($help) . "</p>\n" : '')
+		. '<p><a href="">' . $e($t[2]) . "</a></p>\n</main>\n</body>\n</html>\n";
+}
+
+// Send it. $strong: the site's CAPTCHA is a strong type or one of several (their pages follow strings.sc_dir, the classic one strings.dir).
+// Always 429, inside an Android app too: gv_page_status() is for the check pages only. Does not exit.
+function gv_captcha_budget_send(array $cfg, array $f, $seconds, $strong) {
+	$s = $cfg['strings'];
+	$site = ($strong ? ($s['sc_dir'] ?? 'rtl') !== 'ltr' : ($s['dir'] ?? 'ltr') === 'rtl') ? 'fa' : 'en';
+	if (!headers_sent()) {
+		http_response_code(429);
+		header('X-LiteSpeed-Cache-Control: no-cache');
+		header('Retry-After: ' . $seconds);
+		header('Content-Type: text/html; charset=utf-8');
+		header('Cache-Control: no-store');
+		header('X-Robots-Tag: noindex');
+		header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'");
+	}
+	echo gv_captcha_budget_html(gv_captcha_budget_lang($f['al'], $site), $seconds, gv_captcha_help($s));
 }
 
 // Serve a CAPTCHA page for this request. $bits: the proof-of-work difficulty that rides with it (0 = none).

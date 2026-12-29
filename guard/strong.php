@@ -498,7 +498,7 @@ JS;
 		. "@media (prefers-color-scheme:dark){body{background:#15171a;color:#e8eaed}.gvp{--fg:#e8eaed;--mut:#a9b0b8;--line:#3a3f46;--card:#202327;--acc:#3b74e8;--err:#ff8a80}.gvp button.alt{color:#8ab4ff;border-color:#8ab4ff}}\n"
 		. "</style>\n</head>\n<body>\n" . gv_app_marks() . "<main class=\"gvp\">\n<h1>" . $e($t['sc_title']) . "</h1>\n<p>" . $e($pz['kind'] === 's' ? $t['sc_sub'] : $t['sc_sub_text']) . "</p>\n"
 		. gv_strong_widget($pz, $t)
-		. ($t['sc_help'] !== '' ? '<p class="hint" style="display:block">' . $e($t['sc_help']) . "</p>\n" : '')
+		. ($t['sc_help'] !== '' ? '<p class="hint" style="display:block">' . gv_captcha_help_text($t['sc_help']) . "</p>\n" : '')
 		. '<noscript><p class="e">' . $e($t['noscript']) . "</p></noscript>\n</main>\n<script>\n" . gv_strong_board_js() . "\n" . $js . "\n</script>\n</body>\n</html>\n";
 }
 

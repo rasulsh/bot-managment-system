@@ -2,6 +2,13 @@
 
 What changed in each release and what to do about it. Newest first.
 
+## When a customer cannot solve the CAPTCHA (2026.12.46)
+
+* **Fill in the support message now:** Settings -> *CAPTCHA pages: support message* (`strings.sc_help`), for example a telephone number. It is empty by default. It is now on every CAPTCHA page, also in classic mode, and on the page "too many attempts". If you wrote one while the site was in classic mode, visitors see it from the update on.
+* **The page over `captcha.ip_budget`** replaces the bare "429 Too Many Requests" for page views. The status is still 429; `Retry-After` is now the real time left (up to `captcha.ip_window`) in place of 60. Scripts and POSTs get the short text and 60 as before. The limits did not change.
+* **Look at the new list:** *CAPTCHA types* -> *Tried the CAPTCHA and could not solve it*. It fills with the next run of the index job, for the last 7 days, from the rows you already have.
+* **Rollback to 2026.12.45:** nothing to undo. The older version leaves `captcha-stuck.json` in the panel's data directory alone; an *Allow for 7 days* stays in force until it ends or you remove it under Overrides.
+
 ## The browser check inside Android apps (2026.12.45)
 
 * **A test starts with the update.** Page views from inside an Android app (`X-Requested-With` with a package name) that get the browser check or a CAPTCHA page get it with HTTP 200 for half of the visitors and 503 for the other half. To keep the old behaviour, choose *503 for all of them* in Settings -> *JS challenge inside Android apps: HTTP status*,

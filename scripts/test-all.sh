@@ -648,6 +648,11 @@ for suite in "classic CAPTCHA golden (2026.12.28):scripts/classic-golden.sh" "st
 	if have redis-server && [ "$HAVE_PHP8" = 1 ]; then run_suite "${suite%%:*}" no bash "${suite#*:}"
 	else required_missing "${suite%%:*}" no "needs PHP 8.x and redis-server"; fi
 done
+# 2026.12.46: the page over the CAPTCHA budget and the support message; who could not solve the CAPTCHA (panel, index, update and rollback).
+for suite in "CAPTCHA budget page, support message:budget" "CAPTCHA not solved: the list, update, rollback:list"; do
+	if have redis-server && [ "$HAVE_PHP8" = 1 ]; then run_suite "${suite%:*}" no bash scripts/captcha-help-test.sh "${suite##*:}"
+	else required_missing "${suite%:*}" no "needs PHP 8.x and redis-server"; fi
+done
 run_suite "data migration end to end" no with_redis bash scripts/data-migration-e2e.sh
 run_suite -w 10 "in-panel updater end to end" no with_redis bash scripts/update-e2e.sh
 # The HTTP smoke test on its own sample install. Its browser part is left out here: the "panel layout" suite runs that test.
@@ -721,13 +726,14 @@ elif ! have redis-server; then required_missing "$name" no "redis-server not ins
 elif ! browser_ok chromium; then required_missing "$name" no "Playwright Chromium is not installed or does not start"
 else run_suite -w 85 "$name" no bash scripts/strong-browser-test.sh; fi
 # 2026.12.39: several types at once, with stand-ins for ARCaptcha, Turnstile and reCAPTCHA: the visitor's pages, and the panel's.
-for suite in "CAPTCHA types in the browser (chromium):scripts/captypes-browser-test.sh" "CAPTCHA types in the panel (chromium, 1440 / 360 px):scripts/captypes-panel-test.sh" "check inside Android apps, simulated WebView (chromium):scripts/appcheck-browser-test.sh"; do
+for suite in "CAPTCHA types in the browser (chromium):scripts/captypes-browser-test.sh" "CAPTCHA types in the panel (chromium, 1440 / 360 px):scripts/captypes-panel-test.sh" "check inside Android apps, simulated WebView (chromium):scripts/appcheck-browser-test.sh" \
+	"CAPTCHA budget page (chromium, 1440 / 360 px):scripts/captcha-help-test.sh browser"; do
 	name="${suite%:*}"
 	if [ -n "$PW_NOTE" ]; then required_missing "$name" no "$PW_NOTE"
 	elif ! selected "$name" no; then :
 	elif ! have redis-server; then required_missing "$name" no "redis-server not installed"
 	elif ! browser_ok chromium; then required_missing "$name" no "Playwright Chromium is not installed or does not start"
-	else run_suite -w 45 "$name" no bash "${suite##*:}"; fi
+	else run_suite -w 45 "$name" no bash ${suite##*:}; fi   # unquoted: a script and its argument
 done
 # The bank page on another site: a cross-site POST without the token cookie, and the session flag of docs/16-ORDER-CONFIRMATION.md.
 name="order confirmation in the browser (chromium)"

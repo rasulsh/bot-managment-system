@@ -71,6 +71,9 @@ $share = $all_n > 0 ? $in_n / $all_n : null;
 		<span><p><?= gp_e($n[2]) ?></p><b><?= gp_e($n[3]) ?></b></span><?= $n[4] ?></a>
 	<?php endforeach; ?>
 </div>
+<?php if (!empty($stuck)): // 2026.12.46, panel/captchastuck.php ?>
+<p class="g-note g-warn" data-ov="stuck" data-n="<?= (int)$stuck ?>"><?= gp_icon('puzzle') ?><span><?= gp_e(sprintf(gp_t($stuck === 1 ? 'ov_stuck_1' : 'ov_stuck'), gp_num($stuck))) ?><?php if (gp_acl_allows($role ?? '', 'captcha', 'GET')): ?> <a class="g-lnk" href="index.php?r=captcha#ct-stuck"><?= gp_e(gp_t('ov_stuck_go')) ?></a><?php endif; ?></span></p>
+<?php endif; ?>
 
 <div class="g-grid g-o2">
 	<section class="g-card g-pad g-chart" data-ov="chart">
