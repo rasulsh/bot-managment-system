@@ -1,5 +1,5 @@
 <?php
-// Self-test of System -> Export -> Queries (panel/queries.php, scripts/queries.php, scripts/queries-cron.sh, scripts/daily-report.sql).
+// Self-test of System -> Export -> Queries (panel/queries.php, scripts/queries.php, scripts/queries-cron.sh, scripts/daily-report.sql.txt).
 //   php scripts/queries-selftest.php
 // The text is split as pasted; every statement that is not one SELECT is refused and changes nothing (tried a second time without the check of
 // the text, so that SQLite's authorizer is tested alone); a driver without an authorizer refuses the run; a real run by queries-cron.sh stops a

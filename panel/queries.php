@@ -207,12 +207,12 @@ function gp_q_hide($s) {
 	$s = (string)preg_replace('/((?:token|key|authority|secret|passwd|password|signature|session(?:id)?)(?:\]|%5D)?(?:=|%3D))(?!\[redacted\]|%[\'"])(?:(?!%26)[^&\s"\'#)])+/iu', '$1' . GP_EXPORT_REDACTED, $s);
 	$s = (string)preg_replace('/("(?:token|authority|secret|password|api_?key|access_?token)"\s*:\s*")(?!\[redacted\])[^"]+/iu', '$1' . GP_EXPORT_REDACTED, $s);
 	$s = (string)preg_replace('/\bA0{6,}[0-9A-Za-z]{20,}\b/', GP_EXPORT_REDACTED, $s);                     // a Zarinpal Authority on its own
-	$d = '(?:[0-9۰-۹٠-٩]|%DB%B[0-9]|%D9%A[0-9])';
-	$nine = '(?:[9۹٩]|%DB%B9|%D9%A9)'; $eight = '(?:[8۸٨]|%DB%B8|%D9%A8)'; $zero = '(?:[0۰٠]|%DB%B0|%D9%A0)';
+	$d = '(?:[0-9\x{06F0}-\x{06F9}\x{0660}-\x{0669}]|%DB%B[0-9]|%D9%A[0-9])';
+	$nine = '(?:[9\x{06F9}\x{0669}]|%DB%B9|%D9%A9)'; $eight = '(?:[8\x{06F8}\x{0668}]|%DB%B8|%D9%A8)'; $zero = '(?:[0\x{06F0}\x{0660}]|%DB%B0|%D9%A0)';
 	$sep = '(?:[ +-]|%20)?';
-	return (string)preg_replace('/(?<![0-9a-z])[0-9a-f]{20,}(?![0-9a-z])(*SKIP)(*F)|(?:(?<=%[0-9A-F]{2})|(?<![0-9۰-۹٠-٩])(?<![0-9]\.))'
+	return (string)preg_replace('/(?<![0-9a-z])[0-9a-f]{20,}(?![0-9a-z])(*SKIP)(*F)|(?:(?<=%[0-9A-F]{2})|(?<![0-9\x{06F0}-\x{06F9}\x{0660}-\x{0669}])(?<![0-9]\.))'
 		. '(?:(?:(?:\+|%2B|' . $zero . $zero . ')?' . $nine . $eight . $sep . '|' . $zero . $sep . ')' . $zero . '?' . $nine . $d . '{2}' . $sep . $d . '{3}' . $sep . $d . '{2}' . $sep . $d . '{2}|' . $nine . $d . '{9})'
-		. '(?![0-9۰-۹٠-٩]|%DB%B[0-9]|%D9%A[0-9])/iu', '[phone]', $s);
+		. '(?![0-9\x{06F0}-\x{06F9}\x{0660}-\x{0669}]|%DB%B[0-9]|%D9%A[0-9])/iu', '[phone]', $s);
 }
 function gp_q_hide_doc($v) {
 	if (is_string($v)) { return gp_q_hide($v); }
@@ -385,7 +385,7 @@ function gp_q_state() {
 	return array($r['state'], $r);
 }
 
-function gp_q_daily() { return (string)@file_get_contents(dirname(__DIR__) . '/scripts/daily-report.sql'); }
+function gp_q_daily() { return (string)@file_get_contents(dirname(__DIR__) . '/scripts/daily-report.sql.txt'); }
 
 // The POST handler of the section (index.php has checked the role and the CSRF token). Returns array(ok, message), or sends the file.
 function gp_q_post(array $post, $actor, $ip) {

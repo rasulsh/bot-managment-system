@@ -913,7 +913,7 @@ A second section of the same page, administrators only: paste the text with SQL 
 
 * **The text:** a line `-- name: <title>` before each query, one `SELECT` (or `WITH`, `VALUES`) per query. **Copy the schema** gives the
   reviewer the version, the days in the index, every table and column with its meaning, the row counts and the functions.
-* **Daily report** runs `scripts/daily-report.sql` instead of the text: Autopilot in force and ended, the reading allowance (asked, stopped,
+* **Daily report** runs `scripts/daily-report.sql.txt` instead of the text: Autopilot in force and ended, the reading allowance (asked, stopped,
   price watchers), CAPTCHAs by type and result, what blocked possible customers, the busiest devices and addresses, new groups, failed jobs.
 * **The data:** the search index, the view `log` (requests, addresses, User-Agents and paths joined) and the table `panel` (name, JSON), which
   holds what the panel has stored: Autopilot, allowance, price watchers, groups, cases, rules, lists, feeds, settings, jobs, health, CAPTCHA
