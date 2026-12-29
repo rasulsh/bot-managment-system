@@ -184,12 +184,23 @@ foreach ($drivers as $drv) {
 	check("$drv: masked: no address and no device id, in any column, and the User-Agent is whole", strpos($txt, $IP) === false && strpos($txt, $DEV) === false && strpos($txt, 'cb00714d') === false && strpos($txt, '203.0.113.x') !== false && strpos($txt, 'Chrome/130.0.0.1') !== false, substr($txt, 0, 900));
 
 	// the daily report
+	gp_derived_write('autopilot', array('mode' => 'on', 'at' => time(), 'day' => array('d' => date('Ymd'), 'n' => 3, 'left' => 0),
+		'active' => array('k1' => array('d' => 'group', 'kind' => 'heavy', 'act' => 'device', 'who' => $DEV, 'g' => array('ua' => 'BotUA', 'asn' => 64500, 'cc' => 'IR'), 'why' => 'read much', 'made' => time() - 60, 'until' => time() + 600, 'hits' => 12)),
+		'ended' => array(array('end' => 'undo', 'reason' => 'by hand', 'kind' => 'heavy', 'who' => $DEV, 'made' => time() - 900, 'ended' => time() - 300), array('end' => 'time', 'kind' => 'old', 'made' => 1, 'ended' => time() - 9 * 86400))));
+	gp_derived_write('allowance', array('days' => array(date('Ymd') => array('clients' => 9, 'asked' => 4, 'stopped' => 2, 'basket' => 1, 'paid' => 0, 'items' => array())), 'active' => array(array('id' => 'c1', 'dev' => $DEV, 'ip' => $IP, 'asked' => 5, 'stop' => true, 'last' => time())),
+		'watch' => array('w1' => array('same' => 23, 'days' => array(date('Ymd') => array(23, 30)), 'ip' => $IP, 'last' => time()))) + gp_al_blank());
 	$r = $go('', array('do' => 'daily'), $env);
 	$bad = array_filter(array_column($r['results'], 'error'));
 	check("$drv: the daily report: " . $r['n'] . ' queries, no error', $r['state'] === 'done' && $r['n'] >= 12 && count($r['results']) === $r['n'] && !$bad, json_encode($bad));
 	$by = array(); foreach (gp_q_split($r['text']) as $k => $q) { $by[$q['title']] = $r['results'][$k + 1]['rows']; }
+	$f = $by['Autopilot: in force'][0] ?? array(); $e = $by['Autopilot: ended in the last 7 days']; $w = $by['Price watchers'][0] ?? array(); $al = array();
+	foreach ($by as $t => $q) { if (strpos($t, 'Reading allowance') === 0) { $al[] = $q[0] ?? array(); } }
+	check("$drv: the daily report shows Autopilot's actions, the allowance and the price watchers", $f && $f[0] === 'heavy' && $f[4] === 'BotUA' && in_array('12', $f, true) && count($e) === 1 && $e[0][0] === 'undo' && $e[0][8] === date('Y-m-d H:i:s', strtotime($e[0][8]))
+		&& $w[0] === 'w1' && $w[1] === '23' && $al[0][0] === $DEV && $al[0][6] === '5' && $al[0][8] === '1' && array_slice($al[1], 1, 6) === array(date('Ymd'), '9', '4', '2', '1', '0'), json_encode(array($f, $e, $w, $al)));
 	check("$drv: the daily report counts the busiest device and address", $by['Busiest devices, 24 hours'][0][0] === $DEV && $by['Busiest addresses, 24 hours'][0][0] === $IP && count($by['Requests of the last 7 days by day']) >= 2, json_encode($by));
 }
+
+check('the daily report needs no newer SQLite than 3.25 (no ->>, no unixepoch)', !preg_match('/->|unixepoch\\(|\bIIF\\(/i', (string)preg_replace('/^--.*$/m', '', gp_q_daily())));
 
 // ---------------------------------------------------------------- refused as a whole
 $r = $go('SELECT 1', array(), 'GV_LOGINDEX_DRIVER=none');
