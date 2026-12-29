@@ -135,7 +135,8 @@ foreach ($APPS as $name => $a) {
 	}
 	ok('the check page; the row has "app" and the status that was sent; a visitor stays in one half', !$bad, implode("\n", array_slice($bad, 0, 3)));
 	ok('about half of 240 visitors get 200, the others 503', $by[200] >= 85 && $by[503] >= 85, json_encode($by));
-	$m = function ($r) { return mask(json_encode($r['h'])) . preg_replace('/\?gv_m=[a-z0-9.]+/', '?gv_m=', mask($r['b'])); };
+	$m = function ($r) { return mask(json_encode(array_values(array_filter($r['h'], function ($x) { return $x[0] !== 'date'; })))) .   // the test server's clock
+		 preg_replace('/\?gv_m=[a-z0-9.]+/', '?gv_m=', mask($r['b'])); };
 	ok('200 and 503: the same page and the same headers, no-store among them', $m($ref[200]) === $m($ref[503]) && stripos(hget($ref[200], 'cache-control'), 'no-store') !== false, hget($ref[200], 'cache-control'));
 	$plain = req('/page', '5.21.9.' . $i, $a[1]);
 	$strip = function ($b) { return preg_replace(array("~<script>\(function\(\)\{try\{var u='\?gv_m=.*?</script>\n~s", '~<noscript><img src="\?gv_m=.*?</noscript>\n~s'), '', $b); };
