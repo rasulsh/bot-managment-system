@@ -3,6 +3,7 @@
 #
 #   bash scripts/update-prev-e2e.sh
 #   bash scripts/update-prev-e2e.sh --print-prev   # only print "<version> <commit>" of the previous release (scripts/test-all.sh)
+#   bash scripts/update-prev-e2e.sh --print-prev 2026.12.45   # the release before that version: for a test of what one release changed
 #
 # Why: the updater that is already running on a server is the one that judges the next ZIP. 2026.11.39 added a data/ folder that only
 # its own updater knew; the 2026.11.38 updater on production refused the ZIP ("a file outside the expected project folders:
@@ -21,6 +22,7 @@ PORT="${UPDATE_PREV_E2E_PORT:-${GV_TEST_PORT:-8156}}"
 command -v git >/dev/null 2>&1 || { echo "ERROR: 'git' is required." >&2; exit 2; }
 cd "$ROOT" || exit 2
 NEW_VERSION="$(tr -d '[:space:]' < VERSION)"
+if [ "${1:-}" = --print-prev ] && [ -n "${2:-}" ]; then NEW_VERSION="$2"; fi
 if [ -n "${ZIP_REF:-}" ]; then NEW_VERSION="$(git show "$ZIP_REF:VERSION" | tr -d '[:space:]')"; fi
 
 # The previous release: the newest commit (before the ZIP's) whose VERSION is LOWER than the ZIP's (sort -V), not merely different. A

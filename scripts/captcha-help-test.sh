@@ -37,7 +37,8 @@ for _ in $(seq 1 50); do if redis-cli -p "$RPORT" ping >/dev/null 2>&1; then up=
 [ "$up" = 1 ] || { echo "ERROR: the test Redis did not start on port $RPORT" >&2; exit 2; }
 
 # The release before this one, for the comparison, the update and the rollback (left out with a note in a shallow clone).
-PREV="$(bash "$ROOT/scripts/update-prev-e2e.sh" --print-prev 2>/dev/null | cut -d' ' -f2)"
+# The release before 2026.12.46, not simply the last one: the test is about what 2026.12.46 changed.
+PREV="$(bash "$ROOT/scripts/update-prev-e2e.sh" --print-prev 2026.12.46 2>/dev/null | cut -d' ' -f2)"
 if [ -n "$PREV" ]; then mkdir -p "$WORK/prev"; git -C "$ROOT" archive "$PREV" | tar -xf - -C "$WORK/prev"; else echo "note  no previous release in the git history: the comparison, the update and the rollback are left out"; fi
 
 "$PHP_BIN" "$ROOT/scripts/$SCRIPT" --root "$WORK/tree" --work "$WORK/run" --redis-port "$RPORT" --http-port "$PORT" --prev "$WORK/prev" --part "$PART" --shots "${2:-}"

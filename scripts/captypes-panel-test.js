@@ -112,7 +112,7 @@ const reached = async (page, ms) => page.click('#reach-again').then(() => page.w
 	} }
 	check('not solved: fits at 1440 and 360 px, light and dark', looks.every((x) => x[2] === 0 && !x[3]), JSON.stringify(looks)); await m0.ctx.close();
 	await page.goto(ROOT + '?r=captcha'); await page.click('[data-cs-item^=bbbb] [data-cs-do=allow]'); await page.waitForLoadState('networkidle');
-	const done = await page.locator('#ct-stuck').innerText(); check('"Allow for 7 days": done, said beside the list, with an Undo', /let in without any check for 7 days/.test(done) && await page.locator('[data-cs-item^=bbbb] [data-cs-done=allowed]').count() === 1 && await page.locator('#ct-stuck [data-undo]').count() === 1, done.slice(0, 300));
+	const done = await page.locator('#ct-stuck').innerText(); check('"Allow for 7 days": done, said beside the list, with an Undo', /is allowed without any check for 7 days/.test(done) && await page.locator('[data-cs-item^=bbbb] [data-cs-done=allowed]').count() === 1 && await page.locator('#ct-stuck [data-undo]').count() === 1, done.slice(0, 300));
 	check('...and the Overview counts one less', /^2 possible customers/.test((await dash()).trim()));
 	await page.goto(ROOT + '?r=overrides'); check('...it is a temporary override like any other', /2001:db8:1234:5678:9abc:def0:1234:5678/.test(await page.locator('main').innerText()));
 	await page.goto(ROOT + '?r=settings#set-captcha'); check('settings: the support message can be set whatever the CAPTCHA mode is', await page.locator('[name="strings.sc_help"], #f-strings-sc_help').count() > 0);
