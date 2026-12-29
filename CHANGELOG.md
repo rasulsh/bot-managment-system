@@ -4,6 +4,17 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.44
+
+**Queries on the Export page:** paste the SQL queries your reviewer sent, press *Run*, send back one file. Nothing changes for visitors.
+
+- **One text box**, queries separated by `-- name: <title>`. *Run* shows the result on the page, *Download* gives one `.txt`, *Copy the schema* gives the reviewer the tables, columns, days and row counts. *Daily report* runs a ready set of queries.
+- **The data:** the search index, a view `log`, and a table `panel` with what the panel knows (Autopilot, reading allowance, groups, cases, rules, settings, jobs, health, audit entries).
+- **Read only:** administrators only, one audit entry per run, one `SELECT` per query, checked by SQLite itself. Without a driver that can do this check nothing runs.
+- **No web request runs a query.** The worker's cron line starts them within a minute, each in a process that is stopped after 60 seconds. A run takes 5 minutes at most.
+- **Limits:** 300 rows per query (setting *Rows per query*), 900 KB per file. What was cut is written there.
+- **Always hidden:** secrets, Iranian mobile numbers, and token, key and authority parameters. IP addresses and device ids are shown unless you tick the box. A query can still cut a log value into pieces that no rule recognises: run only queries from somebody you trust (docs/09).
+
 ## 2026.12.43
 
 **The browser inside an Android app is a browser, and the reading allowance counts POST and every other method.** The first two points apply whatever the allowance is set to. The others change nothing in the guard while it is Off or in Preview.

@@ -27,6 +27,7 @@ function gp_overlay_panel_keys() {
 		'analyzer.clf_replay_max_human_ids' => array('int', 0, 1000),
 		'analyzer.clf_replay_min_added'     => array('int', 1, 100000),
 		'panel.captcha_order'               => array('types'),
+		'panel.query_rows'                  => array('int', 10, 5000),      // Export -> Queries (panel/queries.php)
 	);
 }
 

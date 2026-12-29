@@ -2,6 +2,13 @@
 
 What changed in each release and what to do about it. Newest first.
 
+## Queries on the Export page (2026.12.44)
+
+* **New section on System -> Export**, for administrators: run SQL queries from a reviewer and download one file. Nothing changes for visitors, and the guard is untouched.
+* **It uses the worker's cron line you already have.** No new line, no `proc_open`. The PHP of the cron job needs the extension `sqlite3` (or PHP 8.5 with `pdo_sqlite`) and the server the command `timeout`; without one of them the page says what is missing.
+* **The file shows IP addresses and device ids** unless you tick the box. docs/09, "Queries", says what is always hidden and what cannot be.
+* **Rollback to 2026.12.43:** nothing to undo. If you changed *Rows per query*, that setting is unknown there and ignored.
+
 ## In-app browsers are browsers; the reading allowance counts every method (2026.12.43)
 
 * **Page views from the browser inside an Android app count as page views at once**, whatever the allowance is set to. Android sends the app's package name as `X-Requested-With` (`com.instagram.android`), and until now that made them AJAX. Such a visitor now gets the CAPTCHA page wherever any browser does: rules, overrides, escalation,

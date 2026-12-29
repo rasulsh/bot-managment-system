@@ -183,6 +183,7 @@ Several types (2026.12.39; the first two rows are set on the page *CAPTCHA types
 | `captcha.on_classic`, `on_shapes`, `on_text`, `on_arcaptcha`, `on_turnstile`, `on_recaptcha` | false | Types in use besides the default. A service counts only when its keys passed the test. |
 | `captcha.default` | empty | An outside service as the default; empty = the built-in type of `captcha.mode` and `captcha.type`. |
 | `panel.captcha_order` | empty | The order in which a client that solved a type and carried on gets the next one (2026.12.40): type names with commas. Empty = `shapes,text,turnstile,arcaptcha,recaptcha,classic`. Read by the panel only. |
+| `panel.query_rows` | 300 | Rows kept of each query under System -> Export -> Queries (10 to 5000; docs/09). Read by the panel only. |
 | `captcha.fallback_ttl` / `fallback_pages` / `fallback_max` | 900 / 10 / 20 | The pass of a browser that says a service does not load: seconds, page views, and how many such passes one address, and one device, gets in an hour. |
 | `captcha.ext_pause` | 5 | Minutes a service that does not work is left alone. |
 | `captcha.ext_calls` | 5 | Calls to outside services at the same time. |

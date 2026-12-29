@@ -8,6 +8,19 @@ if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 define('GP_CASE_ALLOW_TTL', 86400);      // "let them in for 24 hours"
 define('GP_CASE_ALLOW_MAX', 10);         // addresses one decision lets in
 
+// The cases as they are now, for the Cases page and a decision on one of them. $lx: the index state, filled for the caller.
+function gp_cases_now($role, &$lx = null, &$at = null) {
+	$hin = gp_health_inputs();
+	$lx = gp_lx_state();
+	$gl = gp_groups($lx);
+	$ready = gp_ready_evidence($lx);
+	$at = gp_derived_at($gl, $ready);
+	return gp_cases(array('snapshot' => $hin['snapshot'], 'alerts' => gp_health_alerts($hin), 'groups' => is_array($gl) ? $gl['groups'] : null,
+		'seen' => is_array($gl) ? ($gl['seen'] ?? null) : null, 'main' => is_array($gl) ? (string)($gl['main'] ?? '') : '', 'main_set' => !empty($gl['main_set']), 'wrong' => is_array($gl) ? ($gl['wrong'] ?? null) : null,
+		'ready' => $ready, 'rules' => gp_rules_state()['rules'], 'lists' => gp_iplists_state()['lists'], 'role' => $role, 'done' => gp_cases_done(),
+		'scale' => $hin['captcha_scale'] ?? array(), 'autopilot' => gp_ap_state()));
+}
+
 // The choices of one case, the recommended one first: value => array(label, one line, the button's words). Empty: nothing to decide here.
 function gp_case_choices(array $case, $role) {
 	$out = array();

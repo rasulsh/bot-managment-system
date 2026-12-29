@@ -50,6 +50,7 @@ require_once __DIR__ . '/autopilot.php';
 require_once __DIR__ . '/quickmenu.php';
 require_once __DIR__ . '/captchatry.php';
 require_once __DIR__ . '/captypes.php';
+require_once __DIR__ . '/queries.php';
 
 $GP_LANG = require __DIR__ . '/lang.php';
 
@@ -144,19 +145,6 @@ function gp_flash($kind, $message, $section = null, $undo = null) {
 	if ($sec !== '') { $e['section'] = $sec; }
 	if ($undo !== null) { $e['undo'] = $undo; }
 	$gp_flash[] = $e;
-}
-
-// The cases as they are now, for the Cases page and a decision on one of them. $lx: the index state, filled for the caller.
-function gp_cases_now($role, &$lx = null, &$at = null) {
-	$hin = gp_health_inputs();
-	$lx = gp_lx_state();
-	$gl = gp_groups($lx);
-	$ready = gp_ready_evidence($lx);
-	$at = gp_derived_at($gl, $ready);
-	return gp_cases(array('snapshot' => $hin['snapshot'], 'alerts' => gp_health_alerts($hin), 'groups' => is_array($gl) ? $gl['groups'] : null,
-		'seen' => is_array($gl) ? ($gl['seen'] ?? null) : null, 'main' => is_array($gl) ? (string)($gl['main'] ?? '') : '', 'main_set' => !empty($gl['main_set']), 'wrong' => is_array($gl) ? ($gl['wrong'] ?? null) : null,
-		'ready' => $ready, 'rules' => gp_rules_state()['rules'], 'lists' => gp_iplists_state()['lists'], 'role' => $role, 'done' => gp_cases_done(),
-		'scale' => $hin['captcha_scale'] ?? array(), 'autopilot' => gp_ap_state()));
 }
 
 // Persist any pending flashes into a short-lived signed cookie (gp_flash_encode
@@ -1393,6 +1381,13 @@ switch ($gp_route) {
 		// System -> Export (2026.12.16): admin only (acl.php). The POST builds the file in this request, writes one Change history line and
 		// sends it as a download (gp_export_send ends the request); nothing is kept on the server. A POST without a valid CSRF token never
 		// gets here as a POST: the check above turns it into a GET with the error flash, so the page is shown again and no file is made.
+		// 2026.12.44: the section Queries on the same page (panel/queries.php): it leaves a request for the worker, or sends the last result.
+		if ($gp_post && isset($_POST['q_do'])) {
+			list($ok, $msg) = gp_q_post($_POST, $gp_user, $gp_ip);
+			gp_flash($ok ? 'ok' : 'error', $msg);
+			if (!$ok && is_string($_POST['q_text'] ?? null)) { gp_render('export', array('windows' => gp_export_windows(), 'q_text' => $_POST['q_text'])); }      // what was typed stays
+			gp_redirect('export');
+		}
 		if ($gp_post) { gp_export_send($_POST, $gp_user, $gp_ip, $gp_role); }
 		gp_render('export', array('windows' => gp_export_windows()));
 

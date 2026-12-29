@@ -522,6 +522,8 @@ for i in "${!PHP_VERS[@]}"; do
 	run_suite "logs pager self-test (PHP $v)" yes php_selftest "$b" scripts/logpage-selftest.php
 	run_suite -l alone "logs index self-test (PHP $v)" yes php_selftest "$b" scripts/logindex-selftest.php
 	run_suite "export self-test (PHP $v)" yes php_selftest "$b" scripts/export-selftest.php
+	# 2026.12.44: the queries of the Export page; kills a query after 2 seconds, so it is on its own.
+	run_suite -l alone "export queries self-test (PHP $v)" yes php_selftest "$b" scripts/queries-selftest.php
 	# 2026.12.38: the real download of an IP feed, against a TLS server on this machine (the panel self-test replaces it).
 	run_suite "feed download self-test (PHP $v)" yes php_selftest "$b" scripts/feed-transport-selftest.php
 	# 2026.12.39: the call to an outside CAPTCHA service, with curl and without, against a server that refuses HTTP/1.0.

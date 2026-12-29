@@ -25,7 +25,7 @@
 # Needs: php, node, playwright (NODE_PATH or a global install) with Chromium.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PARTS="layout-desktop layout-mobile layout-roles ux-phone390 ux-phone360 ux-desktop ux-p7 export sweep shell state allowance"
+PARTS="layout-desktop layout-mobile layout-roles ux-phone390 ux-phone360 ux-desktop ux-p7 export queries sweep shell state allowance"
 PART=""
 case "${1:-}" in
 	--list) echo "$PARTS"; exit 0 ;;
@@ -67,6 +67,10 @@ case "$PART" in
 	layout-*) export LAYOUT_LOG_FILE; TEST_VIEWS="${PART#layout-}" run_js panel-layout-test.js "$SHOTS" "${OP[@]}" "${DEMO[@]}" ;;
 	ux-*) TEST_VIEWS="${PART#ux-}" run_js panel-ux-test.js "$SHOTS" "${OP[@]}" ;;
 	export) run_js panel-export-test.js "$SHOTS" "${OP[@]}" ;;
+	queries)
+		# The background job reads the search index, as in production (scripts/queries-cron.sh, started by the test).
+		(cd "$WORK/bg" && "$PHP_BIN" scripts/logindex.php backfill >/dev/null 2>&1) || { echo "FAIL  could not index the sample logs"; rc=1; }
+		run_js panel-queries-test.js "$SHOTS" "$WORK/bg" "${OP[@]}" ;;
 	sweep) run_js panel-sweep-test.js ;;
 	shell) export LAYOUT_LOG_FILE; run_js panel-shell-test.js "${OP[@]}" "${DEMO[@]}" ;;
 	allowance)

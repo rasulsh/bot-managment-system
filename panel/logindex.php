@@ -194,6 +194,26 @@ final class GpLxDb {
 		try { return $fn($this); } finally { $this->sql('PRAGMA query_only=1'); }
 	}
 
+	// The statement of an operator (panel/queries.php): $fn gets each row as a list and says whether to go on; returns the names of the columns.
+	// Not cached, no parameters. Only what is fetched is computed, as far as SQLite can.
+	public function read_only_rows($sql, callable $fn) {
+		$s = $this->h->prepare($sql);
+		$cols = array();
+		if ($this->kind === 'pdo') {
+			$s->execute();
+			for ($i = 0, $n = $s->columnCount(); $i < $n; $i++) { $cols[] = (string)($s->getColumnMeta($i)['name'] ?? ''); }
+			while (($r = $s->fetch(PDO::FETCH_NUM)) !== false) { if (!$fn($r)) { break; } }
+			$s->closeCursor();
+			return $cols;
+		}
+		if (!$s->readOnly()) { throw new RuntimeException('not a read-only statement'); }
+		$res = $s->execute();
+		for ($i = 0, $n = $res->numColumns(); $i < $n; $i++) { $cols[] = (string)$res->columnName($i); }
+		while (($r = $res->fetchArray(SQLITE3_NUM)) !== false) { if (!$fn($r)) { break; } }
+		$res->finalize();
+		return $cols;
+	}
+
 	public function lastId() { return (int)($this->kind === 'pdo' ? $this->h->lastInsertId() : $this->h->lastInsertRowID()); }
 	public function version() { return (string)$this->val('SELECT sqlite_version()'); }
 	public function close() { $this->st = array(); if ($this->kind === 'sqlite3' && $this->h) { $this->h->close(); } $this->h = null; }

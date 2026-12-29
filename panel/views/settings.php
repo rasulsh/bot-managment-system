@@ -24,7 +24,7 @@ $groups = array(
 		'strings.sc_undo', 'strings.sc_new', 'strings.sc_keys', 'strings.sc_wait', 'strings.sc_wrong', 'strings.sc_failed', 'strings.sc_expired', 'strings.sc_nocookie', 'strings.sc_help',
 		'strings.ex_sub', 'strings.ex_loading', 'strings.ex_other', 'strings.ex_switch', 'strings.ex_later_title', 'strings.ex_later', 'strings.ex_retry',
 		'strings.al_title', 'strings.al_text', 'strings.al_contact', 'strings.al_home', 'strings.al_wait_title', 'strings.al_wait', 'strings.al_again')),
-	'monitor'  => array('set_group_monitor', 'set_group_monitor_sub', array('monitor.hide_panel', 'monitor.hide_server', 'monitor.server_ips', 'monitor.hide_allow', 'monitor.allow_lists', 'monitor.hide_exempt', 'monitor.hide_crawlers', 'monitor.logs_default', 'panel.product_section', 'panel.category_section')),
+	'monitor'  => array('set_group_monitor', 'set_group_monitor_sub', array('monitor.hide_panel', 'monitor.hide_server', 'monitor.server_ips', 'monitor.hide_allow', 'monitor.allow_lists', 'monitor.hide_exempt', 'monitor.hide_crawlers', 'monitor.logs_default', 'panel.product_section', 'panel.category_section', 'panel.query_rows')),
 	'staff'    => array('set_group_staff', 'set_group_staff_sub', array('staff.ttl')),
 	'holdout'  => array('set_group_holdout', '', array('holdout_pct', 'capture_outcomes')),
 	'paths'    => array('set_group_paths', '', array('exempt_paths', 'exempt_params', 'exempt_params_paths', 'honeypot_path', 'honeypot_ip_ttl')),
