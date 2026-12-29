@@ -819,7 +819,7 @@ eq "M75 a CAPTCHA-level token is waived from the hourly and daily device budgets
 get3() { local ua="$1" path="$2"; shift 2; curl -s -H "User-Agent: $ua" -H 'Accept: text/html' -H 'Accept-Language: en-US,en;q=0.9' -H 'Sec-Fetch-Mode: navigate' -H 'Sec-Fetch-Site: none' "$@" "http://127.0.0.1:$PORT3$path"; }
 write_rules "$(rule r-cap Cap enforce captcha '["capbot"]')"
 page=$(get3 'x capbot' /m80)
-ok "M80 GD missing: the captcha rule falls back to the proof-of-work challenge (no image)" "$(printf '%s' "$page" | grep -q "var N = '" && ! grep -q 'data:image' <<<"$page" && echo 1 || echo 0)"
+ok "M80 GD missing: the captcha rule falls back to the proof-of-work challenge (no image)" "$(grep -q "var N = '" <<<"$page" && ! grep -q 'data:image' <<<"$page" && echo 1 || echo 0)"
 NG=$(printf '%s' "$page" | nonce_of)
 ok "M81 ...with a normal four-part nonce" "$([ "$(printf '%s' "$NG" | tr -cd '.' | wc -c | tr -d ' ')" = 3 ] && echo 1 || echo 0)"
 R flushall
@@ -865,7 +865,7 @@ echo "== K2. CAPTCHA with Redis down: attempts are not counted, so every guess m
 write_rules "$(rule r-cap Cap enforce captcha '["capbot"]')" "$(SKIP=false PRI=50 rule r-gcap GCap enforce captcha '["googlebot"]')"
 page=$(body 'x capbot' /k20 -b "$WORK/k2.jar" -c "$WORK/k2.jar"); NK=$(printf '%s' "$page" | nonce_of)
 ok "K20 Redis down: the CAPTCHA page is still served (no budget can be read)" "$(grep -q 'data:image/png;base64,' <<<"$page" && echo 1 || echo 0)"
-has 'CAPT_DEGRADED'; ok "K20b ...logged with CAPT_DEGRADED, the page carries a proof of work of 20 bits (a six-part nonce) and the answer has 6 digits, not the 4 of level 1" "$([ $? -eq 0 ] && printf '%s' "$page" | grep -q "B = 20," && [ "$(printf '%s' "$NK" | tr -cd '.' | wc -c | tr -d ' ')" = 5 ] && echo 1 || echo 0)"
+has 'CAPT_DEGRADED'; ok "K20b ...logged with CAPT_DEGRADED, the page carries a proof of work of 20 bits (a six-part nonce) and the answer has 6 digits, not the 4 of level 1" "$([ $? -eq 0 ] && grep -q "B = 20," <<<"$page" && [ "$(printf '%s' "$NK" | tr -cd '.' | wc -c | tr -d ' ')" = 5 ] && echo 1 || echo 0)"
 AK=$("$PHP_BIN" "$ROOT/scripts/captcha-solve.php" "$NK" 6 2>/dev/null)
 eq "K20c ...the answer of the degraded CAPTCHA is 6 digits (a 4-digit search finds nothing)" "$("$PHP_BIN" "$ROOT/scripts/captcha-solve.php" "$NK" 4 2>/dev/null | wc -c | tr -d ' ').${#AK}" "0.6"
 P1=$("$PHP_BIN" "$ROOT/scripts/pow-solve.php" "$NK" 1111x); P2=$("$PHP_BIN" "$ROOT/scripts/pow-solve.php" "$NK" 2222x); PK=$("$PHP_BIN" "$ROOT/scripts/pow-solve.php" "$NK" "$AK")
@@ -874,7 +874,7 @@ eq "K21b Redis down: each wrong guess WITH its own proof is a plain 422 (no coun
 eq "K22 Redis down: the right answer with its own proof still gives a CAPTCHA-level token" "$(cpost "$NK" "$AK" "$PK" "$WORK/k2.jar")" 204
 eq "K23 Redis down: a bad proof of work is refused" "$(cpost "$NK" "$AK" 1 "$WORK/k2.jar")" 403
 page=$(body2 'x escbot' /k23 -b "$WORK/e8.jar")
-ok "K23b Redis down: an escalated client whose cookie is the only signal still gets the CAPTCHA (and the degraded proof)" "$(printf '%s' "$page" | grep -q "B = 20," && echo 1 || echo 0)"
+ok "K23b Redis down: an escalated client whose cookie is the only signal still gets the CAPTCHA (and the degraded proof)" "$(grep -q "B = 20," <<<"$page" && echo 1 || echo 0)"
 eq "K24 Redis down: a known-bot UA keeps its pass; a captcha rule never asks a crawler (RULE_SKIP_DEGRADED)" "$(get "$GBOT" /k24)" 200
 has '"RULE_SKIP_DEGRADED"'; ok "K25 ...with the reason on the row" "$([ $? -eq 0 ] && echo 1 || echo 0)"
 write_rules
