@@ -31,7 +31,7 @@ define('GP_BOOT', 1);
 $root = dirname(__DIR__);
 require_once $root . '/guard/guard.php';
 foreach (array('config_io', 'auth', 'data', 'filters', 'ui', 'shell', 'monitor', 'logpage', 'logindex', 'logsearch', 'insights', 'ready', 'rules', 'overrides', 'labels', 'iplists', 'feeds', 'geo', 'dash', 'cases', 'confirm',
-	'autopilot', 'captypes', 'allowance', 'appcheck') as $lib) { require_once $root . '/panel/' . $lib . '.php'; }
+	'autopilot', 'captypes', 'allowance', 'appcheck', 'captchastuck') as $lib) { require_once $root . '/panel/' . $lib . '.php'; }
 $GP_LANG = require $root . '/panel/lang.php';
 if (!function_exists('gp_t')) {
 	function gp_t($key) { global $GP_LANG; return isset($GP_LANG[$key]) ? $GP_LANG[$key] : $key; }
@@ -85,6 +85,9 @@ $derive = function () {
 	// 2026.12.45: how the browser check does inside Android apps (panel/appcheck.php).
 	try { $c = gp_ac_run(gp_lx_state(true)); if ($c !== '') { echo 'Check in apps: ' . $c . "\n"; } }
 	catch (\Throwable $e) { echo 'GV_JOB_WARN: check in apps: ' . substr(get_class($e) . ': ' . $e->getMessage(), 0, 300) . "\n"; }
+	// 2026.12.46: who tried the CAPTCHA and could not solve it (panel/captchastuck.php).
+	try { $c = gp_cs_run(gp_lx_state(true)); if ($c !== '') { echo 'CAPTCHA not solved: ' . $c . "\n"; } }
+	catch (\Throwable $e) { echo 'GV_JOB_WARN: CAPTCHA not solved: ' . substr(get_class($e) . ': ' . $e->getMessage(), 0, 300) . "\n"; }
 };
 
 switch ($cmd) {

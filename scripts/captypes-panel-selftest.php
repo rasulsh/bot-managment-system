@@ -22,7 +22,7 @@ foreach (array('GV_CONFIG' => 'cfg.php', 'GV_OVERLAY' => 'ov.json', 'GV_PANEL_DA
 putenv('GV_LOGINDEX_DRIVER'); putenv('GV_GROUND_TRUTH');
 putenv('GV_CAPTCHA_VERIFY_BASE=http://127.0.0.1:' . $SPORT);
 foreach (array('config_io', 'auth', 'acl', 'data', 'jobs', 'filters', 'ui', 'reasons', 'live', 'logpage', 'monitor', 'flags', 'logindex', 'logsearch', 'dash', 'health', 'geo', 'rules', 'overrides', 'labels', 'iplists', 'feeds', 'shell',
-	'insights', 'cases', 'autopilot', 'captchatry', 'export', 'captypes') as $f) { require_once $ROOT . '/panel/' . $f . '.php'; }
+	'insights', 'cases', 'autopilot', 'captchatry', 'export', 'captypes', 'appcheck', 'captchastuck') as $f) { require_once $ROOT . '/panel/' . $f . '.php'; }
 $LANG = require $ROOT . '/panel/lang.php';
 function gp_t($k) { global $LANG; return isset($LANG[$k]) ? $LANG[$k] : $k; }
 

@@ -96,7 +96,7 @@ enforcement is forced off, so a half-finished install cannot affect your site.
 | **Nothing** | Almost always | Normal visitors, search-engine crawlers that were verified, and anyone in monitor mode. |
 | **A short "please wait" check page** | Only once the *challenge* is enforced, on a visitor's first page (then a cookie lasts 7 days by default) | The page runs a small test in the browser and reloads by itself. It is sent with HTTP status 503. A browser with JavaScript and cookies passes in about a second; a simple script does not. |
 | **An image CAPTCHA** (type the characters shown) | Only when a rule with the action *Image CAPTCHA* matches, or an optional escalation or budget feature is on | Needs the PHP GD extension. Without it, visitors get the short check page instead. |
-| **"429 Too Many Requests"** | Only once rate limiting is enforced and a client sends far too many requests | A plain text page; it asks the client to retry after 60 seconds. |
+| **"429 Too Many Requests"** | Only once rate limiting is enforced and a client sends far too many requests | A plain text page; it asks the client to retry after 60 seconds. Who opened too many CAPTCHA pages (`captcha.ip_budget`) gets a page in their language with the minutes to wait and your support message. |
 | **"403 Forbidden"** (access denied) | A block rule, an enforced blocklist or a very high risk score (only when the matching feature is enforced), or an operator *deny* (always, also in monitor mode) | A plain text page. |
 
 > **The check page ships in Persian.** The sample file `guard/config.php` contains

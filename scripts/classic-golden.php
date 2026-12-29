@@ -415,6 +415,10 @@ foreach ($want['steps'] as $name => $w) {
 		}
 		if (($g[$k] ?? null) !== $v) { $diff[] = "$k\n      was: " . json_encode($v, JSON_UNESCAPED_SLASHES) . "\n      now: " . json_encode($g[$k] ?? null, JSON_UNESCAPED_SLASHES); }
 	}
+	// 2026.12.46: a page view over the CAPTCHA budget gets a small page with the time left in place of the bare text (scripts/captcha-help-test.sh
+	// looks at the page itself). Only the headers and the page may differ here, and one read (PTTL) in the same round trip, and only like that: the status and the log row are the ones of 2026.12.28.
+	if (preg_match('/^budget image (11|12)$/D', $name) && $g['status'] === 429 && count($diff) === 3 && ($g['redis']['pttl'] ?? 0) === 1 && array_diff_key($g['redis'], array('pttl' => 1)) === $w['redis'] && strncmp($diff[0], "headers\n", 8) === 0 && preg_match('/"retry-after: (\d+)","content-type: text\/html; charset=utf-8"/', (string)json_encode($g['headers'], JSON_UNESCAPED_SLASHES), $ra)
+		&& (int)$ra[1] > 800 && (int)$ra[1] <= 900 && strncmp((string)$PAGES[$g['page']], '<!doctype html>', 15) === 0) { $diff = array(); }
 	if ($diff) { echo "FAIL  $name\n    " . implode("\n    ", $diff) . "\n"; $fail++; }
 	else { echo "PASS  $name (status {$g['status']}" . (isset($g['log'][0]['act']) ? ', act ' . $g['log'][0]['act'] : '') . ")\n"; }
 }

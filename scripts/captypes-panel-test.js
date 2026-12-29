@@ -86,6 +86,36 @@ const reached = async (page, ms) => page.click('#reach-again').then(() => page.w
 	check('apps: the link opens the setting, with three choices in words', await sel.isVisible() && await sel.inputValue() === 'test' && await sel.locator('option').count() === 3 && /503 for all/.test(await sel.textContent()));
 	await sel.selectOption('200'); await Promise.all([page.waitForNavigation(), page.click('form[action="index.php?r=settings"] .gp-savebar button[type=submit]')]);
 	check('apps: saved, the page shows it', await (await part('[data-ac-set]')).getAttribute('data-ac-set') === '200');
+	// 2026.12.46: who tried the CAPTCHA and could not solve it, as panel/captchastuck.php counts it, at 1440 and 360 px, light and dark
+	const IOS = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
+	const cs = (id, o) => Object.assign({ id: id.repeat(16), ip: '5.112.0.1', ua: IOS, asn: 197207, dev: '', devs: 0, type: 'shapes', n: 3, from: now - 33000, to: now - 600, by: 'settings', rule: '', score: 0, possible: '', products: 0, basket: 0, adds: 0 }, o);
+	const stuck = (o) => fs.writeFileSync(path.join(data, 'captcha-stuck.json'), JSON.stringify(Object.assign({ at: now - 600, n: 131, possible: 3, looked: 131, capped: false, items: [
+		cs('a', { dev: 'abcdefabcdef01234567abcd', devs: 1, n: 14, by: 'allowance', possible: 'session', products: 11 }), cs('b', { ip: '2001:db8:1234:5678:9abc:def0:1234:5678', ua: UA, asn: 58224, n: 4, by: 'rule', rule: 'r-headless', possible: 'basket', products: 7, basket: 2, adds: 2 }),
+		cs('c', { devs: 2, by: 'override', possible: 'basket', basket: 1 }), cs('d', { ip: '10.3.0.1', ua: '<b>bot</b>', asn: 24940, n: 1240, by: 'score', score: 55 }), cs('e', { by: 'rule', rule: 'no-such-rule' })] }, o)));
+	const dash = async () => { await page.goto(ROOT + '?r=dashboard'); return (await page.locator('[data-ov=stuck]').count()) ? page.locator('[data-ov=stuck]').innerText() : ''; };
+	fs.rmSync(path.join(data, 'captcha-stuck.json'), { force: true });
+	check('not solved: not counted yet is said, nothing on the Overview', /Not counted yet/.test(await (await part('#ct-stuck')).innerText()) && await dash() === '');
+	stuck({ n: 0, possible: 0, looked: 0, items: [] }); check('not solved: nobody', /Nobody\. Every visitor/.test(await (await part('#ct-stuck')).innerText()) && await dash() === '');
+	stuck({ n: 2, possible: 0, items: [cs('d', {})] }); check('not solved: only bots: nothing on the Overview', await dash() === '');
+	stuck({}); const ovl = await dash(); check('not solved: one line on the Overview with the possible customers, and a link', /^3 possible customers tried the CAPTCHA in the last 7 days and could not solve it\. See who$/.test(ovl.trim()), ovl);
+	if (SHOTS) { await page.locator('[data-ov=stuck]').screenshot({ path: SHOTS + '/overview-line.png' }); }
+	await page.click('[data-ov=stuck] a'); await page.waitForLoadState('networkidle'); check('...that opens the list', /#ct-stuck$/.test(page.url()) && await page.locator('#ct-stuck').isVisible());
+	const sk = await page.evaluate(() => { const t = (x) => x.innerText.replace(/\s+/g, ' ').trim(), all = (q) => Array.from(document.querySelectorAll('#ct-stuck ' + q)); return { h: all('th').map(t).join('|'), r: all('[data-cs-item]').map(t), by: all('[data-cs-item]').map((x) => x.dataset.csBy).join(), b: all('[data-cs-item]').map((x) => (x.querySelector('[data-cs-do],[data-cs-no]') || { dataset: {} }).dataset).map((d) => d.csDo || d.csNo || '').join(), x: t(document.querySelector('#ct-stuck')), html: all('b').length }; });
+	check('not solved: every column that was asked for', /^Device\|IP address\|Network\|Browser\|Type\|Tries\|First and last\|Product pages\|Basket\|Asked by/i.test(sk.h), sk.h);
+	check('...the rows, their cause and their buttons', sk.r.length === 5 && /Possible customer Normal browser session/.test(sk.r[0]) && / 14 /.test(sk.r[0]) && /Reading allowance/.test(sk.r[0]) && /Has a basket/.test(sk.r[1]) && /2 added/.test(sk.r[1]) && /2 devices/.test(sk.r[2]) && /Opened/.test(sk.r[2]) && /1,240/.test(sk.r[3]) && /\(55\)/.test(sk.r[3]) && !/Possible/.test(sk.r[3]) && /deleted rule/i.test(sk.r[4]) && sk.b === 'allow,allow,devices,allow,shared' && sk.html === 0, JSON.stringify(sk));
+	check('...the joining by address and browser, that nothing is decided from it, and the sums are said', /joined by IP address and User-Agent/.test(sk.x) && /nothing is decided from it/.test(sk.x) && /131 visitors, 3 of them possible customers\. Shown: 5/.test(sk.x), sk.x);
+	const m0 = await open(browser, 360); const looks = [];
+	for (const [w, p] of [[1440, page], [360, m0.page]]) { for (const mode of ['light', 'dark']) {
+		await p.goto(ROOT + '?r=captcha#ct-stuck'); await p.evaluate((m) => { document.documentElement.dataset.mode = m; }, mode);
+		const s = await p.evaluate(() => { const c = document.querySelector('#ct-stuck').getBoundingClientRect(), off = Array.from(document.querySelectorAll('#ct-stuck button, #ct-stuck h2')).filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < c.left - 1 || (innerWidth < 500 && r.right > innerWidth + 1)); }).length; const t = document.querySelector('#ct-stuck .gp-table-wrap'); return { off, cut: t.scrollWidth > t.clientWidth + 1, wide: document.documentElement.scrollWidth > innerWidth }; });
+		looks.push([w, mode, s.off, s.wide || s.cut]); if (SHOTS) { await p.locator('#ct-stuck').screenshot({ path: `${SHOTS}/stuck-${w}-${mode}.png` }); }
+	} }
+	check('not solved: fits at 1440 and 360 px, light and dark', looks.every((x) => x[2] === 0 && !x[3]), JSON.stringify(looks)); await m0.ctx.close();
+	await page.goto(ROOT + '?r=captcha'); await page.click('[data-cs-item^=bbbb] [data-cs-do=allow]'); await page.waitForLoadState('networkidle');
+	const done = await page.locator('#ct-stuck').innerText(); check('"Allow for 7 days": done, said beside the list, with an Undo', /let in without any check for 7 days/.test(done) && await page.locator('[data-cs-item^=bbbb] [data-cs-done=allowed]').count() === 1 && await page.locator('#ct-stuck [data-undo]').count() === 1, done.slice(0, 300));
+	check('...and the Overview counts one less', /^2 possible customers/.test((await dash()).trim()));
+	await page.goto(ROOT + '?r=overrides'); check('...it is a temporary override like any other', /2001:db8:1234:5678:9abc:def0:1234:5678/.test(await page.locator('main').innerText()));
+	await page.goto(ROOT + '?r=settings#set-captcha'); check('settings: the support message can be set whatever the CAPTCHA mode is', await page.locator('[name="strings.sc_help"], #f-strings-sc_help').count() > 0);
 	await page.goto(ROOT + '?r=captcha');
 	const li = await page.evaluate(() => ({ n: document.querySelectorAll('[data-ct-item]').length, give: document.querySelectorAll('[data-ct-give]').length, st: document.querySelectorAll('[data-ct-stat]').length, ru: document.querySelectorAll('[data-ct-rule]').length, given: document.querySelectorAll('[data-ct-given]').length }));
 	check('the list and the numbers are shown', li.n === 3 && li.give >= 2 && li.st === 3 && li.ru === 3 && li.given === 1, JSON.stringify(li));
@@ -235,6 +265,7 @@ const reached = async (page, ms) => page.click('#reach-again').then(() => page.w
 	// ---- the Monitoring operator reads and changes nothing
 	const o = await browser.newContext(), op = await o.newPage(); await login(op, 'viewer');
 	await op.goto(ROOT + '?r=captcha');
+	check('operator: sees who could not solve it, and has no button for them', await op.locator('[data-cs-item]').count() === 5 && await op.locator('#ct-stuck button').count() === 0);
 	check('operator: sees the page, no keys form, no button to save', await op.locator('#ct-types').count() === 1 && await op.locator('#ct-keys form').count() === 0 && await op.locator('#ct-types button').count() === 0 && await op.locator('[data-ct-give]').count() === 0 && !(await op.content()).includes(SECRET));
 	const st = (await op.goto(ROOT + '?r=captcha_reach')).status(); check('operator: no reachability page', st === 403, String(st));
 	await o.close();

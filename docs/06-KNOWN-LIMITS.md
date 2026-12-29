@@ -254,7 +254,9 @@ to get and worth little; it does not make bots impossible. A person or a paid so
   the pass cookie. A GET callback of a third party on such a path must be in the bypass list or the payment callbacks. POST requests, the bypass
   list, allowlists, verified bots and payment callbacks behave as before; so does the score CAPTCHA (`captcha.score`), which only applies to page loads.
 - **Accessibility.** The shape puzzle needs sight. It works by touch, mouse or keyboard (arrow keys and Enter), not with a screen reader, and there
-  is no audio alternative. Put a way to reach you in the support message (`strings.sc_help`). `captcha.type = text` has the same limits as classic.
+  is no audio alternative. Put a way to reach you in the support message (`strings.sc_help`); it is on every CAPTCHA page and on the "too many attempts" page. `captcha.type = text` has the same limits as classic.
+- **"Tried the CAPTCHA and could not solve it"** (2026.12.46): answers are logged without a device, so the list joins them by IP address and User-Agent. Behind a shared address two people with the same browser are one entry, a solve by one of them removes both, and somebody
+  whose address changes between two answers is counted in parts. A bot with a text reader is in it too. It is for reading, never for deciding.
 - **Cookies blocked:** the page says so and stops asking; no loop.
 - **GD missing:** the proof-of-work challenge, as in classic mode; requests that are not pages are not refused.
 - **Rollback to 2026.12.28:** that release does not read a strong-mode pass cookie, so a visitor gets one browser check (or, under a CAPTCHA rule,

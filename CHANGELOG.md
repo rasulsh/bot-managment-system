@@ -4,6 +4,16 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.46
+
+**When a customer cannot solve the CAPTCHA:** a page they can read, a way to reach you, and a list that shows you who they are. Requests that never meet a CAPTCHA get the same answer and the same log row as before.
+
+- **Too many CAPTCHA pages (`captcha.ip_budget`):** a page view gets a small page in the visitor's language in place of "429 Too Many Requests": too many attempts, how many minutes to wait, and your support message. The status stays 429, `Retry-After` is the real time left. Scripts and POSTs keep the short text. No image and no key written; the time left is one more read in the round trip that was already made.
+- **The support message** (`strings.sc_help`) is on every CAPTCHA page, classic and the outside services included, and can be set in either mode. A telephone number keeps its order inside a Persian sentence.
+- **Too many tabs under the reading allowance:** that page has the time left and the support message too.
+- **CAPTCHA types page, new list** *Tried the CAPTCHA and could not solve it*: 7 days, at least 3 wrong or failed answers and no solve afterwards, with what asked for the CAPTCHA and an *Undo* or *Allow for 7 days* button where one exists. Those with a basket, or with a normal browser session before their first CAPTCHA, are marked as possible customers and counted in one line on the Overview. Answers are logged without a device, so they are joined by IP address and User-Agent. Nothing is decided from the list: a bot with a text reader gives wrong answers too.
+- **Test:** the simulated app that loads the page again on an HTTP error is counted before it stops reloading; the check failed by chance.
+
 ## 2026.12.45
 
 **The browser check inside Android apps: find out why so many visitors there never pass it.** For page views that carry an app's package name (`X-Requested-With`). Every other request gets the same answer and the same log row as before.

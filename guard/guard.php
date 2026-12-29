@@ -3065,6 +3065,7 @@ function gv_run($t0) {
 	$cap_over = false;                            // the client is over its per-IP CAPTCHA budget
 	$cap_dev = false;                             // CAPTCHA instead of the device-budget 429
 	$cap_count = ($ra[1] === 'captcha') ? 'pipe' : '';
+	$cap_left = false;                            // ms until that budget starts again, for the page that says how long to wait
 
 	// 9. Rate counters, all in one round trip. Skipped entirely in degraded
 	// mode; values stay 0.
@@ -3103,7 +3104,14 @@ function gv_run($t0) {
 		if ($stamps && $gate && ($f['method'] === 'GET' || $f['method'] === 'HEAD') && !gv_is_static_path($f['path'])) {
 			foreach ($stamps as $s) { $items[] = array(gv_key((gv_is_nav($f) ? 'pp:' : 'po:') . $s['id']), gv_ct_pass_ttl($cfg, $s['fb'])); }
 		}
-		$counts = gv_bump_many($conn, $items, array_merge($al_add, $al_mark));
+		// A page view already over that budget may get the page that says how long to wait: the time left is asked in this same round trip
+		// (one read, nothing written). A pass that opens the page needs no answer to it.
+		$cb = $rv('capb');
+		if ($cb === false) { $cb = $capb_x; }
+		$ask_left = (is_numeric($cb) && (int)$cb >= (int)$cfg['captcha']['ip_budget'] && ($cap_count === 'pipe' || $tl !== 'c') && gv_is_nav($f))
+			? array(array('PTTL', gv_key('cpi:' . gv_mint_net($f, $cfg)))) : array();
+		$counts = gv_bump_many($conn, $items, array_merge($al_add, $al_mark, $ask_left), $extra_out);
+		if ($ask_left) { $cap_left = end($extra_out); }
 		if ($st['dev'] !== '') {
 			$st['cd'] = array_shift($counts);
 			if ($st['cd'] > (int)$cfg['limits']['device']) { $over = true; }
@@ -3208,9 +3216,11 @@ function gv_run($t0) {
 		gv_send_403();
 		exit;
 	}
-	// A CAPTCHA for a client over its per-IP CAPTCHA budget is a 429, decided here with NO Redis work at all.
+	// A CAPTCHA for a client over its per-IP CAPTCHA budget is a 429, decided here with NO Redis work at all. A page view gets a small page
+	// that says how long to wait (2026.12.46, gv_captcha_budget_send), everything else the short text.
 	$al_wait = ($al_page === 'wait' && $served === 'captcha' && $cap_over);          // many tabs waiting for one CAPTCHA: say so
-	if ($served === 'captcha' && $cap_over) { $served = '429'; $st['rs'][] = 'CAPT_BUDGET'; }
+	$cap_wait = false;
+	if ($served === 'captcha' && $cap_over) { $served = '429'; $st['rs'][] = 'CAPT_BUDGET'; $cap_wait = gv_captcha_budget_page($f); }
 	$served_act = ($served === 'captcha') ? 'challenge' : $served;
 	if ($served === 'captcha') {
 		$st['cap'] = 'show';
@@ -3255,7 +3265,8 @@ function gv_run($t0) {
 	gv_emit($f, $st, $served_act, 0, $t0, $log);
 	$intended = $served;
 	if ($intended === '403') { gv_send_403(); exit; }
-	if ($intended === '429' && ($al_page === 'stop' || $al_wait)) { gv_al_send($cfg, $al_page, time(), $al_nav); exit; }
+	if ($intended === '429' && ($al_page === 'stop' || $al_wait)) { gv_al_send($cfg, $al_page, time(), $al_nav, gv_captcha_budget_left($cap_left, $cfg)); exit; }
+	if ($intended === '429' && $cap_wait) { gv_captcha_budget_send($cfg, $f, gv_captcha_budget_left($cap_left, $cfg), $strong || $ct !== null); exit; }
 	if ($intended === '429') { gv_send_429(); exit; }
 	if ($served === 'captcha') {
 		// The CAPTCHA instead of a device 429 and the score CAPTCHA are counted here (one extra command, only on those paths); a rule's

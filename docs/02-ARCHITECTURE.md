@@ -324,7 +324,9 @@ with the rule's `pow_bits`.
 * **The per-IP CAPTCHA budget** (`captcha.ip_budget` pages per `captcha.ip_window` s, per address / IPv6 /64 or `limits.v6_mint_prefix`, key `cpi:<ip net>`) is *read*
   in the single pipeline of GETs (only for a request that may need a CAPTCHA) and *counted* in the single pipeline of counters, in the
   same round trip as the other counters. A client already over its budget gets a **429 with no Redis work for the CAPTCHA at all**: no
-  page, no nonce, no key, the counter does not move (`CAPT_BUDGET` on the row). A reload or the "New image" button is just another page
+  page, no nonce, no key, the counter does not move (`CAPT_BUDGET` on the row). A page view gets a small page with the time left and
+  `strings.sc_help` (2026.12.46, `gv_captcha_budget_page`), everything else the short text. The time left is one `PTTL` in the pipeline of counters
+  that this request sends anyway: a read, no extra round trip, and only for a page view that is over the budget. A reload or the "New image" button is just another page
   and counts. The CAPTCHA instead of a device 429 counts its page with one extra command, on that path only.
 * **Headless signals.** The challenge script collects a small fixed set of yes / no answers and one number and sends it in `X-GV-S`
   (`w1.h0.m0.l0.c0.p0.g0.s0.n0.t412.i1`): `w` navigator.webdriver, `h` HeadlessChrome in navigator.userAgent, `m` userAgentData

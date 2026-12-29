@@ -51,6 +51,7 @@ require_once __DIR__ . '/quickmenu.php';
 require_once __DIR__ . '/captchatry.php';
 require_once __DIR__ . '/captypes.php';
 require_once __DIR__ . '/appcheck.php';
+require_once __DIR__ . '/captchastuck.php';
 require_once __DIR__ . '/queries.php';
 
 $GP_LANG = require __DIR__ . '/lang.php';
@@ -363,6 +364,7 @@ switch ($gp_route) {
 				'groups_pending' => is_array($gl) && $gl['groups'] === null,
 				'kill' => gp_killswitch_on(), 'kill_confirm' => (($_GET['kill_confirm'] ?? '') === '1'),
 				'pipeline' => gp_pipeline_status(), 'span' => (($_GET['span'] ?? '') === '7d') ? '7d' : '24h',
+				'stuck' => gp_cs_open(gp_cs_counted()),
 			));
 		}
 		gp_render('dashboard', array(
@@ -946,6 +948,12 @@ switch ($gp_route) {
 		// CAPTCHA types (2026.12.39, panel/captypes.php).
 		if ($gp_post) {
 			$cdo = is_string($_POST['do'] ?? null) ? $_POST['do'] : '';
+			// "Tried the CAPTCHA and could not solve it": the button of one row (2026.12.46, panel/captchastuck.php).
+			if ($cdo === 'stuck') {
+				$cr = gp_cs_do(is_string($_POST['id'] ?? null) ? $_POST['id'] : '', is_string($_POST['what'] ?? null) ? $_POST['what'] : '', $gp_user, $gp_ip);
+				gp_flash($cr[0] ? 'ok' : 'error', $cr[1], 'ct-stuck', $cr[2]);
+				gp_redirect('captcha');
+			}
 			$ctype = is_string($_POST['type'] ?? null) && in_array($_POST['type'], gp_ct_ext(), true) ? $_POST['type'] : '';
 			if ($cdo === 'keys') { $cr = gp_ct_keys_save($ctype, $_POST, $gp_user, $gp_ip); }
 			elseif ($cdo === 'keys_remove') { $cr = gp_ct_keys_remove($ctype, $gp_user, $gp_ip); }
@@ -954,7 +962,7 @@ switch ($gp_route) {
 			gp_redirect('captcha', $ctype !== '' ? array('open' => $ctype) : array());
 		}
 		$crules = gp_rules_state()['rules'];
-		gp_render('captcha', array('st' => gp_ct_state(), 'counted' => gp_ct_counted(), 'apps' => gp_ac_counted(), 'trouble' => gp_ct_trouble(), 'unusable' => gp_ct_unusable($crules), 'rules' => $crules,
+		gp_render('captcha', array('st' => gp_ct_state(), 'counted' => gp_ct_counted(), 'apps' => gp_ac_counted(), 'stuck' => gp_cs_counted(), 'trouble' => gp_ct_trouble(), 'unusable' => gp_ct_unusable($crules), 'rules' => $crules,
 			'open' => is_string($_GET['open'] ?? null) ? $_GET['open'] : ''));
 
 	case 'captcha_reach':

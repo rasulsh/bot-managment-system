@@ -545,7 +545,7 @@ function gv_ct_shell(array $t, $title, $body, $script = '', $script_nonce = '') 
 function gv_ct_later_page(array $t) {
 	$e = function ($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); };
 	return gv_ct_shell($t, $t['ex_later_title'], '<p>' . $e($t['ex_later']) . "</p>\n<div class=\"btns\"><button type=\"button\" id=\"gv-r\">" . $e($t['ex_retry']) . "</button></div>\n"
-		. ($t['sc_help'] !== '' ? '<p class="hint" style="display:block">' . $e($t['sc_help']) . "</p>\n" : ''), "document.getElementById('gv-r').onclick = function () { location.reload(); };");
+		. ($t['sc_help'] !== '' ? '<p class="hint" style="display:block">' . gv_captcha_help_text($t['sc_help']) . "</p>\n" : ''), "document.getElementById('gv-r').onclick = function () { location.reload(); };");
 }
 
 // The script that loads one service, draws its widget and calls done(answer) or gone(why). Shared with the panel's "Try it" and its
@@ -650,7 +650,7 @@ JS;
 			'expired' => $t['sc_expired'], 'nocookie' => $t['sc_nocookie'])), $tail);
 	return gv_ct_shell($t, $t['sc_title'], '<p>' . $e($t['ex_sub']) . "</p>\n<div id=\"gv-w\" dir=\"ltr\"></div>\n<p id=\"gv-m\" role=\"status\" aria-live=\"polite\" hidden></p>\n"
 		. '<div class="btns"><button type="button" class="alt" id="gv-o" hidden>' . $e($t['ex_other']) . '</button><button type="button" id="gv-n" hidden>' . $e($t['ex_retry']) . "</button></div>\n"
-		. ($t['sc_help'] !== '' ? '<p class="hint" style="display:block">' . $e($t['sc_help']) . "</p>\n" : ''), $js, $script_nonce);
+		. ($t['sc_help'] !== '' ? '<p class="hint" style="display:block">' . gv_captcha_help_text($t['sc_help']) . "</p>\n" : ''), $js, $script_nonce);
 }
 
 // Serve what gv_ct_plan decided. $asked: the type asked for. $rule_bits: the matched rule's own proof-of-work difficulty.

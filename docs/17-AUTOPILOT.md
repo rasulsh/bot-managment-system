@@ -138,7 +138,7 @@ you pressed *Undo* for. Using the basket or solving a CAPTCHA is no exemption: b
 
 **`captcha.device_budget`:** while the allowance is on, each of the day's three solves lifts the hourly and the daily limit of the device by one more hour's (day's) worth. After that the limit holds. With the allowance Off or in Preview it is as before.
 
-**Many tabs.** An address is shown at most `captcha.ip_budget` CAPTCHAs in 15 minutes (10). Whoever opens twenty tabs at the moment the free part ends gets ten CAPTCHAs and in the other tabs a page that says: answer in one of them, then open this one again.
+**Many tabs.** An address is shown at most `captcha.ip_budget` CAPTCHAs in 15 minutes (10). Whoever opens twenty tabs at the moment the free part ends gets ten CAPTCHAs and in the other tabs a page that says: answer in one of them, then open this one again. Since 2026.12.46 it also says how long to wait and shows the support message (`strings.sc_help`).
 
 **Preview** plays the rules over the page views of the last 7 days, day by day, as if everybody solved every CAPTCHA, and lists whom it would have asked and stopped, with basket and payment, and a CSV. It also lists the shared and mobile addresses with the most different pages in a day: cookies, how many of them new, pages, solves.
 

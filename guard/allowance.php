@@ -268,7 +268,8 @@ function gv_al_strings(array $s) {
 }
 
 // 'stop': until tomorrow. 'wait': a CAPTCHA is due, but this address was shown as many as it may see for now (captcha.ip_budget).
-function gv_al_page_html(array $t, $what) {
+// $wait: seconds until the CAPTCHA budget starts again ('wait' only; 0 = not said). $help: strings.sc_help.
+function gv_al_page_html(array $t, $what, $wait = 0, $help = '') {
 	$e = function ($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); };
 	$title = $what === 'stop' ? $t['al_title'] : $t['al_wait_title'];
 	return "<!doctype html>\n<html lang=\"" . ($t['dir'] === 'rtl' ? 'fa' : 'en') . '" dir="' . $t['dir'] . "\">\n<head>\n<meta charset=\"utf-8\">\n"
@@ -277,20 +278,23 @@ function gv_al_page_html(array $t, $what) {
 		. "main{max-width:32rem;margin:0 auto;padding:3rem 16px}h1{font-size:1.3rem;margin:0 0 .6rem}p{margin:0 0 1rem}a{color:#1a56db}\n"
 		. "@media (prefers-color-scheme:dark){body{background:#15171a;color:#e8eaed}a{color:#8ab4ff}}\n</style>\n</head>\n<body>\n<main>\n<h1>" . $e($title) . "</h1>\n"
 		. '<p>' . $e($what === 'stop' ? $t['al_text'] : $t['al_wait']) . "</p>\n"
-		. ($t['al_contact'] !== '' ? '<p>' . $e($t['al_contact']) . "</p>\n" : '')
+		. ($what === 'wait' && $wait > 0 ? '<p><strong>' . $e(gv_captcha_wait_words($wait, $t['dir'] === 'rtl' ? 'fa' : 'en')) . "</strong></p>\n" : '')
+		. ($t['al_contact'] !== '' ? '<p>' . gv_captcha_help_text($t['al_contact']) . "</p>\n" : '')
+		. ($what === 'wait' && $help !== '' && $help !== $t['al_contact'] ? '<p dir="auto">' . gv_captcha_help_text($help) . "</p>\n" : '')
 		. ($what === 'stop' ? '<p><a href="/">' . $e($t['al_home']) . '</a></p>' : '<p><a href="">' . $e($t['al_again']) . '</a></p>') . "\n</main>\n</body>\n</html>\n";
 }
 
 // $page: the request asks for a page. Anything else (fetch(), an image, JSON) gets the same answer in one line, without the page.
-function gv_al_send(array $cfg, $what, $now, $page = true) {
+// $wait: seconds until the CAPTCHA budget starts again, said on the 'wait' page and in its Retry-After (2026.12.46).
+function gv_al_send(array $cfg, $what, $now, $page = true, $wait = 0) {
 	if (!headers_sent()) {
 		http_response_code(429);
 		header('X-LiteSpeed-Cache-Control: no-cache');
-		header('Retry-After: ' . ($what === 'stop' ? max(1, gv_al_midnight($now) - $now) : 60));
+		header('Retry-After: ' . ($what === 'stop' ? max(1, gv_al_midnight($now) - $now) : ($page && $wait > 0 ? $wait : 60)));
 		header('Content-Type: text/' . ($page ? 'html' : 'plain') . '; charset=utf-8');
 		header('Cache-Control: no-store');
 		header('X-Robots-Tag: noindex');
 		header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'");
 	}
-	echo !$page ? "429 Too Many Requests\n" : gv_al_page_html(gv_al_strings($cfg['strings']), $what);
+	echo !$page ? "429 Too Many Requests\n" : gv_al_page_html(gv_al_strings($cfg['strings']), $what, $wait, gv_captcha_help($cfg['strings']));
 }
