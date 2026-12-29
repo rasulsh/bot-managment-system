@@ -537,7 +537,7 @@ function gv_ct_shell(array $t, $title, $body, $script = '', $script_nonce = '') 
 		. "body{background:#f6f7f9;color:#1c1e21;font:16px/1.7 system-ui,-apple-system,Segoe UI,Tahoma,Arial,sans-serif}\nmain{padding:1rem 10px 2rem}h1{margin:0 0 .3rem;font-size:1.15rem;font-weight:600}\n"
 		. gv_strong_css() . "#gv-w{min-height:78px;margin:1rem 0;display:flex;justify-content:center}\n"
 		. "@media (prefers-color-scheme:dark){body{background:#15171a;color:#e8eaed}.gvp{--fg:#e8eaed;--mut:#a9b0b8;--line:#3a3f46;--card:#202327;--acc:#3b74e8;--err:#ff8a80}.gvp button.alt{color:#8ab4ff;border-color:#8ab4ff}}\n"
-		. "</style>\n</head>\n<body>\n<main class=\"gvp\">\n<h1>" . $e($title) . "</h1>\n" . $body . '<noscript><p class="e">' . $e($t['noscript']) . "</p></noscript>\n</main>\n"
+		. "</style>\n</head>\n<body>\n" . gv_app_marks($script_nonce) . "<main class=\"gvp\">\n<h1>" . $e($title) . "</h1>\n" . $body . '<noscript><p class="e">' . $e($t['noscript']) . "</p></noscript>\n</main>\n"
 		. ($script !== '' ? '<script nonce="' . $script_nonce . "\">\n" . $script . "\n</script>\n" : '') . "</body>\n</html>\n";
 }
 
@@ -656,7 +656,7 @@ JS;
 // Serve what gv_ct_plan decided. $asked: the type asked for. $rule_bits: the matched rule's own proof-of-work difficulty.
 function gv_ct_serve(array $cfg, array $f, $log, array $ct, $asked, array $plan, $rule_bits, $degraded) {
 	list($what, $fb) = $plan;
-	if ($what === 'later') { gv_ct_headers(503); echo gv_ct_later_page(gv_ct_strings($cfg['strings'])); return; }
+	if ($what === 'later') { gv_ct_headers(gv_page_status()); echo gv_ct_later_page(gv_ct_strings($cfg['strings'])); return; }
 	if ($what === 'classic') {
 		$pb = (int)$rule_bits > 0 ? (int)$rule_bits : max(0, min(24, (int)$cfg['challenge']['pow_bits']));
 		gv_captcha_serve(gv_ct_cfg($cfg, 'classic'), $f, gv_captcha_pow_bits($cfg, $pb, $degraded), $degraded);
@@ -669,7 +669,9 @@ function gv_ct_serve(array $cfg, array $f, $log, array $ct, $asked, array $plan,
 	$bits = max(0, min(24, (int)$rule_bits > 0 ? (int)$rule_bits : (int)$cfg['captcha']['pow_bits']));
 	$nonce = gv_ct_nonce_make($cfg['secret'], $what, $f['ua'], !empty($cfg['challenge']['bind_ip']) ? $f['ip'] : '', $bits);
 	$sn = bin2hex(random_bytes(12));
-	gv_ct_headers(503, gv_ct_csp($what, $sn));
+	$csp = gv_ct_csp($what, $sn);
+	if (gv_app_marks() !== '') { $csp = str_replace('img-src data:', "img-src 'self' data:", $csp); }      // the mark of <noscript>; the one of the script is connect-src 'self'
+	gv_ct_headers(gv_page_status(), $csp);
 	echo gv_ct_ext_page($what, $nonce, $bits, explode('.', $nonce)[3], $ct['keys'][$what]['site'], gv_ct_strings($cfg['strings']), $sn);
 }
 

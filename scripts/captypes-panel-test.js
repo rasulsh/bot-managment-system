@@ -64,6 +64,28 @@ const reached = async (page, ms) => page.click('#reach-again').then(() => page.w
 		it({ key: 'grp', kind: 'group', who: '', g: { ua: UA, by: 'net', asn: 24940, cc: 'DE', nets: 1 }, why: { pages: 904, devs: 7, limit: 84, week: false }, types: ['shapes'] }),
 		it({ key: 'ip:203.0.113.77', kind: 'dropper', who: '203.0.113.77', why: { pages: 410, devs: 12, limit: 84, week: false }, types: ['shapes', 'text'], asked: 'turnstile' })],
 		stats: { capped: false, types: { classic: c(420, 380, 31, 0, 0, 7), shapes: c(210, 140, 44, 0, 0, 11), turnstile: c(96, 81, 4, 6, 5, 3) }, rules: { '': { classic: c(400, 370, 25, 0, 0, 7) }, 'r-headless': { shapes: c(210, 140, 44, 0, 0, 11) }, override: { turnstile: c(96, 81, 4, 6, 5, 3) } } } }));
+	// 2026.12.45: the browser check inside Android apps, as panel/appcheck.php counts it
+	const app = (n, a, j, no, p) => ({ app: n, asked: a, js: j, nojs: no, passed: p, never: a - p }), arms = (a, p, b, q) => ({ 200: { asked: a, passed: p }, 503: { asked: b, passed: q } });
+	const apps = (o) => fs.writeFileSync(path.join(data, 'app-check.json'), JSON.stringify(Object.assign({ at: now - 600, apps: [app('com.instagram.android', 640, 630, 2, 601), app('ir.example.shop.webview', 410, 212, 61, 118), Object.assign(app('', 37, 20, 3, 14), { more: 9 })],
+		total: app('', 1087, 862, 66, 733), arms: arms(540, 431, 545, 302), scanners: 212, mixed: 2, capped: false }, o)));
+	const part = async (sel) => (await page.goto(ROOT + '?r=captcha')) && page.locator(sel);
+	fs.rmSync(path.join(data, 'app-check.json'), { force: true });
+	check('apps: not counted yet', /Not counted yet/.test(await (await part('#ct-apps')).innerText()));
+	apps({ apps: [], total: app('', 0, 0, 0, 0), arms: arms(0, 0, 0, 0), scanners: 3 });
+	check('apps: nobody asked, the scanners are named', /No visitor inside an app/.test(await (await part('#ct-apps')).innerText()) && await page.getAttribute('[data-ac-scanners]', 'data-ac-scanners') === '3');
+	apps({ arms: arms(99, 80, 545, 302) });
+	check('apps: too few visitors to compare is said', /at least 100/.test(await (await part('[data-ac-res=few]')).innerText()));
+	apps({}); await part('#ct-apps');
+	const at = await page.evaluate(() => { const t = (x) => x.textContent.replace(/\s+/g, ' ').trim(), all = (q) => Array.from(document.querySelectorAll(q)).map(t);
+		return { h: all('[data-ac-table=apps] th').join('|'), r: all('[data-ac-app]'), s: all('[data-ac-status]'), res: document.querySelector('[data-ac-res]').dataset.acRes, f: t(document.querySelector('#ct-apps .g-card-foot')), set: document.querySelector('[data-ac-set]').dataset.acSet }; });
+	check('apps: the table, the rest as one row, the sum, both statuses with their rates and the result', at.h === 'App|Asked|Script started|No JavaScript|Passed|Never passed' && at.r.length === 4 && /^9 other apps/.test(at.r[2]) && /^All apps ?1,087 ?862 \(79 %\) ?66 \(6 %\) ?733 \(67 %\) ?354 \(33 %\)$/.test(at.r[3])
+		&& /^200 ?540 ?431 \(80 %\)$/.test(at.s[0]) && /^503 ?545 ?302 \(55 %\)$/.test(at.s[1]) && at.res === '200' && /212 visitors/.test(at.f) && /2 visitors got both/.test(at.f) && at.set === 'test', JSON.stringify(at));
+	if (SHOTS) { await page.locator('#ct-apps').screenshot({ path: SHOTS + '/apps-1440.png' }); }
+	await page.click('[data-ac-set]'); await page.waitForLoadState('networkidle');
+	const sel = page.locator('#f-challenge-app_status');
+	check('apps: the link opens the setting, with three choices in words', await sel.isVisible() && await sel.inputValue() === 'test' && await sel.locator('option').count() === 3 && /503 for all/.test(await sel.textContent()));
+	await sel.selectOption('200'); await Promise.all([page.waitForNavigation(), page.click('form[action="index.php?r=settings"] .gp-savebar button[type=submit]')]);
+	check('apps: saved, the page shows it', await (await part('[data-ac-set]')).getAttribute('data-ac-set') === '200');
 	await page.goto(ROOT + '?r=captcha');
 	const li = await page.evaluate(() => ({ n: document.querySelectorAll('[data-ct-item]').length, give: document.querySelectorAll('[data-ct-give]').length, st: document.querySelectorAll('[data-ct-stat]').length, ru: document.querySelectorAll('[data-ct-rule]').length, given: document.querySelectorAll('[data-ct-given]').length }));
 	check('the list and the numbers are shown', li.n === 3 && li.give >= 2 && li.st === 3 && li.ru === 3 && li.given === 1, JSON.stringify(li));
@@ -205,6 +227,7 @@ const reached = async (page, ms) => page.click('#reach-again').then(() => page.w
 	for (const [n, u] of [['types', '?r=captcha'], ['autopilot', '?r=autopilot'], ['bots-open', '?r=settings#set-bots'], ['reach', '?r=captcha_reach'], ['rule-editor', '?r=rules&new=1&ctg=grp&ctype=text#rule-editor'], ['override', '?r=overrides&new=0123456789abcdef&ctype=text#override-add'], ['rules', '?r=rules'], ['try-classic', '?r=captcha_try&type=classic']]) {
 		await m.page.goto(ROOT + u); if (n === 'reach') { await reached(m.page, 30000); }
 		check('360 px: ' + n + ' fits', await wide(m.page));
+		if (SHOTS && n === 'types') { await m.page.locator('#ct-apps').screenshot({ path: SHOTS + '/apps-360.png' }); }
 		await shot(m.page, n, 360);
 	}
 	check('360 px: no error in the browser', m.errs.length === 0, m.errs.join(' | '));

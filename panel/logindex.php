@@ -308,16 +308,21 @@ function gp_lx_schema_sql() {
 		'CREATE TABLE requests (id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, file_id INTEGER NOT NULL, off INTEGER NOT NULL, rid TEXT,'
 			. ' ip_id INTEGER NOT NULL, dev TEXT, ua_id INTEGER NOT NULL, path_id INTEGER NOT NULL, m TEXT, q TEXT, act TEXT NOT NULL, rs TEXT,'
 			. ' sc INTEGER NOT NULL DEFAULT 0, esc INTEGER NOT NULL DEFAULT 0, st INTEGER, cc TEXT, asn INTEGER, tok TEXT NOT NULL DEFAULT \'\','
-			. ' botv TEXT, ovr TEXT NOT NULL DEFAULT \'\', sh INTEGER, hold INTEGER, tl TEXT, aj INTEGER, cap TEXT, cty TEXT, cfb TEXT, ct INTEGER, tt TEXT, bp TEXT)',
+			. ' botv TEXT, ovr TEXT NOT NULL DEFAULT \'\', sh INTEGER, hold INTEGER, tl TEXT, aj INTEGER, cap TEXT, cty TEXT, cfb TEXT, ct INTEGER, tt TEXT, bp TEXT, app TEXT, hst INTEGER)',
 		'CREATE INDEX ix_r_ip ON requests(ip_id)',
 		'CREATE INDEX ix_r_dev ON requests(dev) WHERE dev IS NOT NULL',
 		'CREATE INDEX ix_r_ua ON requests(ua_id)',
 		'CREATE INDEX ix_r_path ON requests(path_id)',
 		'CREATE INDEX ix_r_act ON requests(act) WHERE act <> \'allow\'',
+		gp_lx_marks_sql(),
 		// Decision rows whose outcome line (o = 1, the HTTP status) has not been read yet.
 		'CREATE TABLE pending (rid TEXT PRIMARY KEY, id INTEGER NOT NULL, file_id INTEGER NOT NULL)',
 	);
 }
+
+// How far the check page got inside an app (2026.12.45, guard/challenge.php gv_app_mark_take): act = app_js or app_nojs, of = the rid of the page's
+// row in requests. A table of its own, because these are no requests of a visitor: nothing that counts requests can count them.
+function gp_lx_marks_sql() { return 'CREATE TABLE IF NOT EXISTS app_marks (file_id INTEGER NOT NULL, off INTEGER NOT NULL, ts INTEGER NOT NULL, act TEXT NOT NULL, of TEXT NOT NULL, app TEXT, PRIMARY KEY (file_id, off)) WITHOUT ROWID'; }
 
 // Create the file 0600 (the -wal and -shm files SQLite makes next to it take the same mode).
 function gp_lx_prepare_file($path) {
@@ -368,6 +373,10 @@ function gp_lx_open_writer($path) {
 	if (!gp_lx_has_cty($db)) { foreach (array('cap TEXT', 'cty TEXT', 'cfb TEXT', 'ct INTEGER', 'tt TEXT') as $c) { if (!gp_lx_has($db, strtok($c, ' '))) { $db->sql('ALTER TABLE requests ADD COLUMN ' . $c); } } }
 	// 2026.12.42: the product number an "add to basket" request sent.
 	if (!gp_lx_has($db, 'bp')) { $db->sql('ALTER TABLE requests ADD COLUMN bp TEXT'); }
+	// 2026.12.45: the app a visitor came with, the status its check page was sent with, and the marks of these pages.
+	foreach (array('app TEXT', 'hst INTEGER') as $c) { if (!gp_lx_has($db, strtok($c, ' '))) { $db->sql('ALTER TABLE requests ADD COLUMN ' . $c); } }
+	$db->sql(gp_lx_marks_sql());
+	$db->sql('CREATE INDEX IF NOT EXISTS ix_r_hst ON requests(id) WHERE hst IS NOT NULL');
 	$db->sql('CREATE INDEX IF NOT EXISTS ix_r_cty ON requests(ts) WHERE cty IS NOT NULL');
 	return $db;
 }
@@ -608,6 +617,7 @@ function gp_lx_row_values(array $r) {
 		'cap' => $str('cap') !== '' ? substr($str('cap'), 0, 8) : null, 'cty' => $str('cty') !== '' ? substr($str('cty'), 0, 16) : null, 'cfb' => $str('cfb') !== '' ? substr($str('cfb'), 0, 2) : null,
 		'ct' => isset($r['ct']) && is_numeric($r['ct']) ? (int)$r['ct'] : null, 'tt' => $str('tt') !== '' ? substr($str('tt'), 0, 60) : null,
 		'bp' => $str('bp') !== '' ? substr($str('bp'), 0, 12) : null,
+		'app' => $str('app') !== '' ? substr($str('app'), 0, 64) : null, 'hst' => isset($r['hst']) && is_numeric($r['hst']) ? (int)$r['hst'] : null,
 	);
 }
 
@@ -618,9 +628,9 @@ function gp_lx_insert(array &$cx, array $v, $file_id, $off) {
 	$id = isset($cx['idnext'][$v['ts']]) ? $cx['idnext'][$v['ts']] : $base;
 	$vals = array(0, $v['ts'], (int)$file_id, (int)$off, $v['rid'], gp_lx_dict($cx, 'ip', $v['ip']), $v['dev'], gp_lx_dict($cx, 'ua', $v['ua']),
 		gp_lx_dict($cx, 'p', $v['p']), $v['m'], $v['q'], $v['act'], $v['rs'], $v['sc'], $v['esc'], $v['st'], $v['cc'], $v['asn'], $v['tok'],
-		$v['botv'], $v['ovr'], $v['sh'], $v['hold'], $v['tl'], $v['aj'], $v['cap'], $v['cty'], $v['cfb'], $v['ct'], $v['tt'], $v['bp']);
-	$sql = 'INSERT OR IGNORE INTO requests (id, ts, file_id, off, rid, ip_id, dev, ua_id, path_id, m, q, act, rs, sc, esc, st, cc, asn, tok, botv, ovr, sh, hold, tl, aj, cap, cty, cfb, ct, tt, bp)'
-		. ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
+		$v['botv'], $v['ovr'], $v['sh'], $v['hold'], $v['tl'], $v['aj'], $v['cap'], $v['cty'], $v['cfb'], $v['ct'], $v['tt'], $v['bp'], $v['app'], $v['hst']);
+	$sql = 'INSERT OR IGNORE INTO requests (id, ts, file_id, off, rid, ip_id, dev, ua_id, path_id, m, q, act, rs, sc, esc, st, cc, asn, tok, botv, ovr, sh, hold, tl, aj, cap, cty, cfb, ct, tt, bp, app, hst)'
+		. ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
 	for ($try = 0; $try < 4; $try++) {
 		$vals[0] = $id;
 		if ($db->run($sql, $vals) === 1) {
@@ -687,6 +697,7 @@ function gp_lx_delete_day(array &$cx, array $f, $forget = true) {
 		}
 	}
 	$db->run('DELETE FROM pending WHERE file_id = ?', array((int)$f['file_id']));
+	$db->run('DELETE FROM app_marks WHERE file_id = ?', array((int)$f['file_id']));
 	if ($forget) { $db->run('DELETE FROM files WHERE file_id = ?', array((int)$f['file_id'])); }
 	else { $db->run('UPDATE files SET off = 0, rows = 0, bad = 0, min_id = NULL, max_id = NULL, done = 0, head = \'\' WHERE file_id = ?', array((int)$f['file_id'])); }
 }
@@ -735,7 +746,8 @@ function gp_lx_ingest_day(array &$cx, $day) {
 	$off = (int)$f['off'];
 	$stats = array('rows' => (int)$f['rows'], 'bad' => (int)$f['bad'], 'min_id' => $f['min_id'] !== null ? (int)$f['min_id'] : null, 'max_id' => $f['max_id'] !== null ? (int)$f['max_id'] : null);
 	$finished = $day < $cx['today'];
-	$commit = function ($upto, array $buf, array $outs, $complete) use (&$cx, $db, $fid, &$stats, $fp, $head, $name, $day) {
+	$marks = array();                              // the marks of check pages inside an app, written with the batch they were read in
+	$commit = function ($upto, array $buf, array $outs, $complete) use (&$cx, $db, $fid, &$stats, $fp, $head, $name, $day, &$marks) {
 		$db->sql('BEGIN IMMEDIATE');
 		try {
 			foreach ($buf as $b) {
@@ -745,6 +757,7 @@ function gp_lx_ingest_day(array &$cx, $day) {
 				$stats['max_id'] = $stats['max_id'] === null ? $id : max($stats['max_id'], $id);
 				if ($b['v']['st'] === null && $b['v']['rid'] !== null) { $db->run('INSERT OR REPLACE INTO pending (rid, id, file_id) VALUES (?, ?, ?)', array($b['v']['rid'], $id, $fid)); }
 			}
+			foreach ($marks as $m) { $db->run('INSERT OR REPLACE INTO app_marks (file_id, off, ts, act, of, app) VALUES (?, ?, ?, ?, ?, ?)', array_merge(array($fid), $m)); }
 			foreach ($outs as $rid => $st) {             // outcomes of rows written by an earlier batch
 				$pid = $db->val('SELECT id FROM pending WHERE rid = ?', array((string)$rid));
 				if ($pid !== null) {
@@ -759,6 +772,7 @@ function gp_lx_ingest_day(array &$cx, $day) {
 					$complete ? 1 : 0, time(), $fid));
 			if ($complete && $day < $cx['today']) { $db->run('DELETE FROM pending WHERE file_id = ?', array($fid)); }
 			$db->sql('COMMIT');
+			$marks = array();
 		} catch (\Throwable $e) {
 			try { $db->sql('ROLLBACK'); } catch (\Throwable $e2) { /* already rolled back */ }
 			$cx['dict'] = array('ua' => array(), 'p' => array(), 'ip' => array());
@@ -775,6 +789,9 @@ function gp_lx_ingest_day(array &$cx, $day) {
 		$r = $line === '' ? null : json_decode($line, true);
 		if (!is_array($r)) { if (trim($line) !== '') { $stats['bad']++; $cx['bad']++; } }
 		elseif (isset($r['o']) && $r['o'] === 1) {
+			if (in_array($r['act'] ?? null, array('app_js', 'app_nojs'), true) && is_string($r['of'] ?? null) && is_numeric($r['ts'] ?? null)) {
+				$marks[] = array($l[0], (int)round((float)$r['ts'] * 1000), $r['act'], substr($r['of'], 0, 64), is_string($r['app'] ?? null) ? substr($r['app'], 0, 64) : null);
+			}
 			$rid = isset($r['rid']) && is_scalar($r['rid']) ? (string)$r['rid'] : '';
 			$st = isset($r['st']) && is_numeric($r['st']) ? (int)$r['st'] : null;
 			if ($rid !== '' && $st !== null) {
@@ -849,6 +866,7 @@ function gp_lx_retention(array &$cx) {
 			if (gp_lx_over($cx)) { return array('dropped' => $dropped, 'complete' => false); }
 		}
 	}
+	$db->run('DELETE FROM app_marks WHERE file_id NOT IN (SELECT file_id FROM files)');       // of a day that an older version deleted (after a rollback)
 	$gc = 0;
 	foreach (array(array('ua', 'ua_id', 'ix_r_ua'), array('paths', 'path_id', 'ix_r_path'), array('ips', 'ip_id', 'ix_r_ip')) as $t) {
 		$max = (int)$db->val('SELECT max(' . $t[1] . ') FROM ' . $t[0]);

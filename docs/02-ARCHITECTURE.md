@@ -381,7 +381,9 @@ for `redis.breaker_ttl` seconds later requests skip Redis (`rd=1`). Failures go 
 
 `guard/challenge.php` issues stateless, HMAC-signed tokens and nonces: they carry their own
 timestamp and signature, so the handshake works identically with or without Redis. The check
-page is a single inline HTML document with no external assets, served with HTTP status `503`.
+page is a single inline HTML document with no external assets, served with HTTP status `503`. The one exception (2026.12.45): a page view inside an
+Android app, where `challenge.app_status` decides between `200` and `503`; that page also carries two marks (`?gv_m=<signed>`), answered in step 1c with
+an empty 204, before the handshake, the counters and the application.
 Its script solves a **proof of work** (`challenge.pow_bits`, default 16: about 65,000 SHA-256
 attempts, well under a second in a current browser; 0 disables it), collects a few
 client-reported headless signals (`X-GV-S`, hints only), `fetch()`es a `POST` back to the same URL

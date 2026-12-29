@@ -21,7 +21,7 @@ if ($cmd === 'pending') {
 	exit(is_file(gv_panel_data_path('queries-request.json')) || $age > 86400 || ($age > 120 && strpos((string)file_get_contents($res, false, null, 0, 40), '"running"') !== false) ? 0 : 1);
 }
 foreach (array('config_io', 'auth', 'acl', 'data', 'jobs', 'update', 'replay', 'filters', 'ui', 'reasons', 'overrides', 'labels', 'uarule', 'live', 'flags', 'logpage', 'logindex', 'logsearch', 'dash', 'health', 'geo',
-	'rules', 'iplists', 'feeds', 'staff', 'export', 'shell', 'monitor', 'insights', 'ready', 'confirm', 'cases', 'autopilot', 'quickmenu', 'captypes', 'allowance', 'queries') as $lib) { require_once $root . '/panel/' . $lib . '.php'; }
+	'rules', 'iplists', 'feeds', 'staff', 'export', 'shell', 'monitor', 'insights', 'ready', 'confirm', 'cases', 'autopilot', 'quickmenu', 'captypes', 'appcheck', 'allowance', 'queries') as $lib) { require_once $root . '/panel/' . $lib . '.php'; }
 $GP_LANG = require $root . '/panel/lang.php';
 function gp_t($key) { global $GP_LANG; return isset($GP_LANG[$key]) ? $GP_LANG[$key] : $key; }
 

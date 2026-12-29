@@ -302,7 +302,7 @@ function gv_strong_serve(array $cfg, array $f, $log, $rule_bits = 0, $degraded =
 		return;
 	}
 	if (!headers_sent()) {
-		http_response_code(503);
+		http_response_code(gv_page_status());
 		header('X-LiteSpeed-Cache-Control: no-cache');
 		header('Retry-After: 30');
 		header('Content-Type: text/html; charset=utf-8');
@@ -496,7 +496,7 @@ JS;
 		. "main{padding:1rem 10px 2rem}h1{margin:0 0 .3rem;font-size:1.15rem;font-weight:600}\n"
 		. gv_strong_css()
 		. "@media (prefers-color-scheme:dark){body{background:#15171a;color:#e8eaed}.gvp{--fg:#e8eaed;--mut:#a9b0b8;--line:#3a3f46;--card:#202327;--acc:#3b74e8;--err:#ff8a80}.gvp button.alt{color:#8ab4ff;border-color:#8ab4ff}}\n"
-		. "</style>\n</head>\n<body>\n<main class=\"gvp\">\n<h1>" . $e($t['sc_title']) . "</h1>\n<p>" . $e($pz['kind'] === 's' ? $t['sc_sub'] : $t['sc_sub_text']) . "</p>\n"
+		. "</style>\n</head>\n<body>\n" . gv_app_marks() . "<main class=\"gvp\">\n<h1>" . $e($t['sc_title']) . "</h1>\n<p>" . $e($pz['kind'] === 's' ? $t['sc_sub'] : $t['sc_sub_text']) . "</p>\n"
 		. gv_strong_widget($pz, $t)
 		. ($t['sc_help'] !== '' ? '<p class="hint" style="display:block">' . $e($t['sc_help']) . "</p>\n" : '')
 		. '<noscript><p class="e">' . $e($t['noscript']) . "</p></noscript>\n</main>\n<script>\n" . gv_strong_board_js() . "\n" . $js . "\n</script>\n</body>\n</html>\n";

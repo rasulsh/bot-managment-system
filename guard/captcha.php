@@ -345,7 +345,7 @@ function gv_captcha_page_strings(array $s) {
 	return $out;
 }
 
-// Send the CAPTCHA page (503, like the challenge page: nothing may cache it). $png: image bytes. Does not exit.
+// Send the CAPTCHA page (503, like the challenge page: nothing may cache it; inside an app gv_page_status()). $png: image bytes. Does not exit.
 function gv_captcha_render($nonce, array $strings, $bits, $png, array $params) {
 	$e = function ($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); };
 	$nonce = preg_replace('/[^0-9a-f.]/', '', (string)$nonce);
@@ -355,7 +355,7 @@ function gv_captcha_render($nonce, array $strings, $bits, $png, array $params) {
 	$dir = $e(isset($strings['dir']) ? $strings['dir'] : 'ltr');
 	$numeric = ($params['charset'] === 'digits');
 	if (!headers_sent()) {
-		http_response_code(503);
+		http_response_code(gv_page_status());
 		header('X-LiteSpeed-Cache-Control: no-cache');
 		header('Retry-After: 30');
 		header('Content-Type: text/html; charset=utf-8');
@@ -374,7 +374,7 @@ function gv_captcha_render($nonce, array $strings, $bits, $png, array $params) {
 		. ".gv p{margin:.25rem 0;color:#5a5f66}.gv img{max-width:100%;height:auto;border:1px solid #d5d8dd;border-radius:6px;background:#fff;margin:.75rem 0}\n"
 		. ".gv input{font:inherit;font-size:1.3rem;letter-spacing:.2em;text-align:center;width:11rem;max-width:80%;padding:.4rem;border:1px solid #b6bbc2;border-radius:6px;direction:ltr}\n"
 		. ".gv button{font:inherit;margin:.6rem .25rem 0;padding:.45rem 1.1rem;border:0;border-radius:6px;background:#1a56db;color:#fff;cursor:pointer}.gv button[disabled]{opacity:.6}\n"
-		. ".gv a{color:#1a56db}.gv .e{color:#b42318}.gv .n{margin-top:1rem;font-size:.9rem;color:#8a8f96}\n</style>\n</head>\n<body>\n<div class=\"gv\">\n"
+		. ".gv a{color:#1a56db}.gv .e{color:#b42318}.gv .n{margin-top:1rem;font-size:.9rem;color:#8a8f96}\n</style>\n</head>\n<body>\n" . gv_app_marks() . "<div class=\"gv\">\n"
 		. '<h1>' . $e($t['cap_title']) . "</h1>\n<p>" . $e($t['cap_sub']) . "</p>\n"
 		. '<img alt="" width="' . $iw . '" height="' . $ih . '" src="data:image/png;base64,' . base64_encode($png) . "\">\n"
 		. '<form id="gv-cform" autocomplete="off"><label for="gv-ca" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap">' . $e($t['cap_label']) . '</label>'

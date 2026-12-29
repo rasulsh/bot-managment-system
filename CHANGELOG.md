@@ -4,6 +4,16 @@ Newest first. Each entry is one version, written as `## <version>` (the same str
 The Update page of the panel shows the entries between the installed version and the one in the ZIP.
 Older history and upgrade steps: [docs/10-UPGRADE-NOTES.md](docs/10-UPGRADE-NOTES.md).
 
+## 2026.12.45
+
+**The browser check inside Android apps: find out why so many visitors there never pass it.** For page views that carry an app's package name (`X-Requested-With`). Every other request gets the same answer and the same log row as before.
+
+- **The log names the app:** `app` in the row, in the search index, in the view `log` and in the schema of the Queries section. Information only: nothing decides on it.
+- **A measured test of the status code.** The suspicion: an app shows an error page of its own, or loads the page again, when a page comes with HTTP 503, and the check never finishes. A simulated WebView behaves exactly like that; real visitors have to show it. New setting *JS challenge inside Android apps: HTTP status* (`challenge.app_status`): **`test`** (default) sends the check page with 200 to half of these visitors and with 503 to the other half; `200` and `503` fix it. A visitor stays in one half. The page, its checks and its no-store headers are the same, and the CAPTCHA page follows the setting. Everybody else and all crawlers keep 503.
+- **How far the check got:** the page sends one mark when its script starts and one from `<noscript>`. At most one of each per page and 30 per visitor in ten minutes, as lines of their own act. They give no token, do not load the shop, and count in no limit, score, model or visitor number.
+- **CAPTCHA types page, new table** *JS challenge inside Android apps*: app, asked, script started, no JavaScript, passed, never passed, and the pass rate with 200 and with 503. Visitors that also asked for addresses only scanners try are left out and counted. Under 100 visitors in a half it says there are too few to compare.
+- **What it cannot do:** a WebView with JavaScript switched off cannot pass a JavaScript check with any status. The table shows how many there are.
+
 ## 2026.12.44
 
 **Queries on the Export page:** paste the SQL queries your reviewer sent, press *Run*, send back one file. Nothing changes for visitors.

@@ -1,7 +1,7 @@
 <?php if (!defined('GP_BOOT')) { http_response_code(404); exit; }
 // CAPTCHA types (2026.12.39, panel/captypes.php): which types are in use and which one is the default, the keys of the outside services with
 // their real test, how each type and each rule does, and who solved one and carried on like a bot. The Monitoring operator sees everything
-// but the keys form and changes nothing. In: $st (gp_ct_state), $counted (gp_ct_counted), $trouble (gp_ct_trouble), $unusable, $rules.
+// but the keys form and changes nothing. In: $st (gp_ct_state), $counted (gp_ct_counted), $apps (gp_ac_counted), $trouble (gp_ct_trouble), $unusable, $rules.
 $can = gp_acl_allows($role ?? '', 'captcha', 'POST');
 $csrf = '<input type="hidden" name="csrf" value="' . gp_e(gp_csrf_token()) . '">';
 $cfg = gp_cfg(); $keys = $st['keys'];
@@ -126,6 +126,36 @@ $rname = array(); foreach ($rules as $r) { $rname[$r['id']] = $r['name']; }
 		<?php endforeach; endforeach; ?></tbody></table></div>
 	<p class="g-card-foot"><?= gp_e(gp_t('ct_st_x')) ?><?= $stats['capped'] ? ' ' . gp_e(sprintf(gp_t('ct_st_capped'), gp_num(GP_CT_ROWS))) : '' ?></p>
 	<?php endif; ?>
+</section>
+
+<?php // The browser check inside Android apps (2026.12.45, panel/appcheck.php).
+$pct = function ($k, $of) { return $of > 0 ? ' <span class="g-mut">(' . gp_e(gp_num(100 * $k / $of, 0)) . ' %)</span>' : ''; };
+$ac = $apps ?? null; $acs = (string)$cfg['challenge']['app_status']; ?>
+<section class="g-card g-sec" id="ct-apps">
+	<div class="g-ch"><h2><?= gp_e(gp_t('ac_t')) ?></h2><span class="g-r g-mut"><?= $ac ? gp_e(sprintf(gp_t('ap_pv_at'), gp_age($ac['at']))) : '' ?></span></div>
+	<p class="g-body g-mut"><?= gp_e(gp_t('ac_x')) ?></p>
+	<?php if (!$ac): ?><div class="g-emp"><span class="g-ic g-blu"><?= gp_icon('clock') ?></span><p><?= gp_e(gp_t('ct_car_wait')) ?></p></div>
+	<?php elseif (!$ac['apps']): ?><div class="g-emp"><p><?= gp_e(gp_t('ac_none')) ?></p></div>
+	<?php else: ?>
+	<div class="gp-table-wrap" tabindex="0" role="region" aria-label="<?= gp_e(gp_t('ac_t')) ?>"><table class="g-t g-stackt" data-ac-table="apps">
+		<thead><tr><?php $th(array('ac_c_app', 'ac_c_asked', 'ac_c_js', 'ac_c_nojs', 'ac_c_passed', 'ac_c_never')); ?></tr></thead>
+		<tbody><?php foreach (array_merge($ac['apps'], count($ac['apps']) > 1 ? array($ac['total'] + array('sum' => 1)) : array()) as $a): $all = !empty($a['sum']); ?>
+		<tr data-ac-app="<?= $all ? '*' : gp_e($a['app']) ?>"><td class="g-main-cell"><?php if ($all): ?><b><?= gp_e(gp_t('ac_all')) ?></b><?php elseif (isset($a['more'])): ?><?= gp_e(sprintf(gp_t('ac_more'), gp_num($a['more']))) ?><?php else: ?><bdi class="g-ltr" style="overflow-wrap:anywhere"><?= gp_e($a['app']) ?></bdi><?php endif; ?></td>
+			<?= $cell('ac_c_asked', $n($a['asked'])) ?><?php foreach (array('js', 'nojs', 'passed', 'never') as $c) { echo $cell('ac_c_' . $c, $n($a[$c]) . ($a[$c] ? $pct($a[$c], $a['asked']) : '')); } ?></tr>
+		<?php endforeach; ?></tbody></table></div>
+	<h3 class="g-body" style="margin:18px 0 6px;font-size:15px"><?= gp_e(gp_t('ac_st_t')) ?></h3>
+	<div class="gp-table-wrap" tabindex="0" role="region" aria-label="<?= gp_e(gp_t('ac_st_t')) ?>"><table class="g-t g-stackt" data-ac-table="status">
+		<thead><tr><?php $th(array('ac_c_status', 'ac_c_asked', 'ac_c_passed')); ?></tr></thead>
+		<tbody><?php foreach (array(200, 503) as $s): $a = $ac['arms'][$s]; ?>
+		<tr data-ac-status="<?= $s ?>"><td class="g-main-cell"><b><?= $s ?></b></td><?= $cell('ac_c_asked', $n($a['asked'])) ?><?= $cell('ac_c_passed', $n($a['passed']) . $pct($a['passed'], $a['asked'])) ?></tr>
+		<?php endforeach; ?></tbody></table></div>
+	<?php $x = gp_ac_compare($ac['arms']); $pt = function ($v) { return ($v > 0 ? '+' : ($v < 0 ? '-' : '')) . gp_num(abs($v), 0); }; ?>
+	<p class="g-body" data-ac-res="<?= gp_e($x['res']) ?>"><b><?= gp_e($x['res'] === 'few' ? sprintf(gp_t('ac_res_few'), gp_num(GP_AC_MIN)) : gp_t('ac_res_' . $x['res'])) ?></b>
+		<?= $x['res'] === 'few' ? '' : gp_e(sprintf(gp_t('ac_range'), $pt($x['diff']), $pt($x['lo']), $pt($x['hi']))) ?></p>
+	<?php endif; ?>
+	<p class="g-card-foot"><?php if ($ac): ?><span data-ac-scanners="<?= (int)$ac['scanners'] ?>"><?= gp_e(sprintf(gp_t('ac_scanners'), gp_num($ac['scanners']))) ?></span>
+		<?= $ac['mixed'] ? gp_e(sprintf(gp_t('ac_mixed'), gp_num($ac['mixed']))) : '' ?> <?= $ac['capped'] ? gp_e(sprintf(gp_t('ct_st_capped'), gp_num(GP_AC_ROWS))) : '' ?> <?php endif; ?><?= gp_e(gp_t('ac_foot')) ?>
+		<?= gp_e(gp_t('lbl_challenge_app_status')) ?>: <a class="g-lnk" data-ac-set="<?= gp_e($acs) ?>" href="index.php?r=settings#f-challenge-app_status"><?= gp_e(gp_t('opt_challenge_app_status_' . $acs)) ?></a></p>
 </section>
 </div>
 <script>

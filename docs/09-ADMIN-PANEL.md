@@ -243,6 +243,9 @@ Settings -> **CAPTCHA types** (`?r=captcha`; operators read it, administrators c
   CAPTCHA* opens the rule editor (a group) or the override form (a device or an address), filled in with a type the client has not solved. For an outside service it also says what happens when that does not load: a strong puzzle the client has not solved, or *try again later* when it
   solved both. A client with no known solve gets the puzzle this site does not usually show. Nothing is saved before you save it.
 - **The last 7 days:** shown, solved, failed, built-in puzzle instead and the median time, for each type and each rule.
+- **JS challenge inside Android apps** (2026.12.45, `panel/appcheck.php`, counted by the index job every half hour over 7 days): for each app the visitors (address + User-Agent) that got the browser check on a page view, whose script started, who have no JavaScript (only the `<noscript>` mark),
+  who got a token afterwards and who never did; then asked and passed for the visitors that got the page with 200 and with 503, and the difference with its 95 % range (Agresti-Caffo). Under 100 visitors in a half it says so instead. Left out: visitors that also asked for an address only scanners try (`/wp-login.php`,
+  `/administrator`, `/.env` ...; not under `exempt_paths`), with their number; and whoever was asked in the last 5 minutes. Not counted: CAPTCHA pages, monitor mode and the test page. The setting is `challenge.app_status`.
 
 **CAPTCHA reachability** (`?r=captcha_reach`, administrators): *Test from this browser* loads each script in a frame of its own and times it (opening the page asks no other site for anything); every visit is kept with the network it came from. *Test from the server* calls the addresses that check answers.
 

@@ -1000,6 +1000,7 @@ Key settings (defaults from `gv_cfg_defaults()`; full table with ranges in [docs
 | `limits.mint` / `preview` / `bot_unverified` | `300` / `20` / `300` | Tokens per address, preview fetcher budget, unverified crawler budget. |
 | `challenge.pow_bits` | `16` | Proof-of-work bits (the guard clamps to 0–24; the overlay and rule field accept up to 22; rule field is 0 or 12–22). |
 | `challenge.bind_ip` / `gate_post` / `trust_headers` / `test_key` | `true` / `false` / `false` / `''` | See [§2.12](#212-security-model). |
+| `challenge.app_status` | `test` | Status of the check page and the CAPTCHA page inside an Android app: `test` (half 200, half 503), `200`, `503`. Everybody else: 503. |
 | `token_ttl` / `nonce_ttl` | `604800` / `120` | Seconds. |
 | `captcha.level`, `max_attempts`, `ip_budget` / `ip_window`, `escalate_score`, `device_budget`, `require_pow` | `2`, `3`, `10` / `900`, `0` (off), `false`, `true` | Image CAPTCHA. |
 | `geo.log` | `false` | Write `cc` / `asn` into every row. |
@@ -1025,6 +1026,7 @@ Key settings (defaults from `gv_cfg_defaults()`; full table with ranges in [docs
 | `rd:`, `rdh:`, `rdd:<dev>`; `riu:<md5 of ip net + UA hash>`, `ri:<ip net>`; `rb:<ip net>`; `rbu:<bot>`, `rp:<preview name>`; `mint:<ip net>` | counters | `limits.window`; hour; day |
 | `nonce:<id>` | single-use claim | `nonce_ttl` + 60 s |
 | `cpi:<ip net>`, `ca:<nonce id>`, `cesc:<md5>` | CAPTCHA pages per IP, attempts, escalation flag | `captcha.ip_window`; time limit + 60 s; 600 s |
+| `am:<kind>:<rid>`, `amc:<md5>` | marks of check pages inside an app: written already, how many | 12 min; 10 min |
 | `gp:jobs` (list), `gp:job:<id>`, `gp:login:<bucket>` | panel job queue, job status, login limiter | 24 h; 24 h; window |
 
 An IPv6 client is keyed by its `/64`.
@@ -1043,8 +1045,10 @@ An IPv6 client is keyed by its `/64`.
 | `hold` | in the holdout | `ovr` | `allow` / `deny` override |
 | `act` | `allow`, `allow_bot`, `allow_preview`, `allow_override`, `exempt`, `challenge`, `403`, `429`, `404_hp`, `token_issued`, `nonce_bad`, `nonce_replay`, `pow_bad`, `mint_limited` | `sh` | 1 = shadow (logged only) |
 | `cc`, `asn` | country, AS (only when a lookup ran) | `cap`, `ct`, `tl`, `hs`, `hf` | CAPTCHA state, solve seconds, level `c`, headless score and letters (only when they apply) |
+| `app` | package name an Android app sent (information only) | `hst` | status of its check page: 200 or 503 |
 
 Outcome rows (`capture_outcomes`): `{"o":1,"rid":...,"st":<status>,"by":<declared length>,"dur":...,"ts":...}`.
+Marks of a check page inside an app: `{"o":1,"act":"app_js"|"app_nojs","of":<rid of the page>,...}` (no request; every reader passes over them).
 Full field notes: [docs/08-ANALYZER-PHASES.md](docs/08-ANALYZER-PHASES.md).
 
 **Token levels.** The `_gv` cookie is `device.issued.signature` (**level `p`**, from the proof-of-work check) or `device.issued.c.signature` (**level `c`**, from a solved CAPTCHA); the signature is HMAC-SHA256 over the preceding parts. A nonce is `time.random.bits.signature` (HMAC over the nonce and a hash of UA and, with `bind_ip`, IP). A CAPTCHA nonce has six dot-separated parts.

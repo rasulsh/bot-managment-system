@@ -537,7 +537,7 @@ capget() { body "$1" "$2" "${@:3}"; }
 page=$(capget 'x capbot' /m1 -b "$CJ" -c "$CJ")
 N=$(printf '%s' "$page" | nonce_of)
 eq "M1 an enforced captcha rule: a token-less HTML GET gets the CAPTCHA page (503)" "$(get 'x capbot' /m1b -b "$WORK/m2.jar" -c "$WORK/m2.jar")" 503
-ok "M2 the page carries the image as a data URI, a text box, the nonce and NO answer" "$(printf '%s' "$page" | grep -q 'data:image/png;base64,' && printf '%s' "$page" | grep -q 'id="gv-ca"' && [ -n "$N" ] && echo 1 || echo 0)"
+ok "M2 the page carries the image as a data URI, a text box, the nonce and NO answer" "$(grep -q 'data:image/png;base64,' <<<"$page" && grep -q 'id="gv-ca"' <<<"$page" && [ -n "$N" ] && echo 1 || echo 0)"
 has '"cap":"show"'; ok "M3 the row: act challenge, cap show, RULE:r-cap, one row" "$([ $? -eq 0 ] && has '"act":"challenge"' && has '"RULE:r-cap"' && echo 1 || echo 0)"
 ok "M4 the nonce is a six-part CAPTCHA nonce, not the PoW one" "$([ "$(printf '%s' "$N" | tr -cd '.' | wc -c | tr -d ' ')" = 5 ] && echo 1 || echo 0)"
 ANS=$("$PHP_BIN" "$ROOT/scripts/captcha-solve.php" "$N" 4 2>/dev/null)
@@ -640,7 +640,7 @@ ok "M61 ...a signed flag cookie is set, and no token cookie" "$(grep -q '_gvc' "
 has2() { tail -1 "$WORK"/logs/guard-*.jsonl | grep -q "$1"; }
 has2 '"cap":"esc"'; ok "M62 ...logged as a challenge with CAPT_ESC" "$([ $? -eq 0 ] && has2 'CAPT_ESC' && echo 1 || echo 0)"
 page=$(body2 'x escbot' /m63 -b "$WORK/e3.jar" -c "$WORK/e3.jar")
-ok "M63 the next page load is the CAPTCHA, not the PoW challenge" "$(printf '%s' "$page" | grep -q 'data:image/png;base64,' && echo 1 || echo 0)"
+ok "M63 the next page load is the CAPTCHA, not the PoW challenge" "$(grep -q 'data:image/png;base64,' <<<"$page" && echo 1 || echo 0)"
 NE3=$(printf '%s' "$page" | nonce_of); AE3=$("$PHP_BIN" "$ROOT/scripts/captcha-solve.php" "$NE3" 4 2>/dev/null); PE3=$("$PHP_BIN" "$ROOT/scripts/pow-solve.php" "$NE3")
 eq "M64 solving it gives a CAPTCHA-level token" "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'User-Agent: x escbot' -H "X-GV: $NE3" -H "X-GV-A: $AE3" -H "X-GV-P: $PE3" -b "$WORK/e3.jar" -c "$WORK/e3.jar" "http://127.0.0.1:$PORT2/")" 204
 ok "M64b ...and the flag is removed from Redis when the CAPTCHA-level token is issued" "$([ "$(redis-cli -p "$RPORT" --scan --pattern 'gv:cesc:*' | wc -l | tr -d ' ')" = 0 ] && echo 1 || echo 0)"
@@ -667,7 +667,7 @@ code5=$(hpost "$PORT2" "$NE5" "$CE5" 'w0.h0.l0.t900' "$WORK/e5.jar")
 eq "M70 the same ip + UA with ANOTHER cookie jar (cookie dropped) and clean signals: 202, no token (the flag, not the cookie, decides)" "$code5" 202
 ok "M71 ...no token cookie is set" "$(! grep -qi 'set-cookie: _gv=' "$WORK/hdr.txt" && echo 1 || echo 0)"
 page=$(body2 'x escbot' /m72)
-ok "M72 a page load with NO cookie at all gets the CAPTCHA" "$(printf '%s' "$page" | grep -q 'data:image/png;base64,' && echo 1 || echo 0)"
+ok "M72 a page load with NO cookie at all gets the CAPTCHA" "$(grep -q 'data:image/png;base64,' <<<"$page" && echo 1 || echo 0)"
 ok "M73 ...and another UA from the same address is not affected (its own flag key)" "$([ "$(get2 'x cleanbot' /m73 -b "$WORK/e6.jar")" = 200 ] && echo 1 || echo 0)"
 ca=$(conns); get2 'x freshbot' /m72b >/dev/null; cb=$(conns)
 eq "M72b the request path reads the flag in its ONE pipeline: a token-less page load opens one connection (no extra round trip)" "$(( cb - ca - 1 ))" 1
@@ -694,7 +694,7 @@ eq "O8 removing the override: a token-less request is served again" "$(get 'x ov
 echo "-- O: CAPTCHA override"
 R set "gv:chal:127.0.0.1" c EX 60
 page=$(body 'x ovrcap' /o10 -b "$WORK/o2.jar" -c "$WORK/o2.jar")
-ok "O10 a CAPTCHA override: the next page load is the image CAPTCHA" "$(printf '%s' "$page" | grep -q 'data:image/png;base64,' && echo 1 || echo 0)"
+ok "O10 a CAPTCHA override: the next page load is the image CAPTCHA" "$(grep -q 'data:image/png;base64,' <<<"$page" && echo 1 || echo 0)"
 has '"ovr":"captcha"'; ok "O11 ...logged with OVR_CAPTCHA and cap show" "$([ $? -eq 0 ] && has 'OVR_CAPTCHA' && has '"cap":"show"' && echo 1 || echo 0)"
 ok "O12 ...counted against the per-IP CAPTCHA budget (read in its own GET: no rule or flag read it)" "$([ "$(redis-cli -p "$RPORT" get gv:cpi:127.0.0.1 | tr -d '\r')" -ge 1 ] && echo 1 || echo 0)"
 page=$(body 'x ovrpow' /o12 -b "$WORK/o3.jar" -c "$WORK/o3.jar")
@@ -725,7 +725,7 @@ write_rules "$(rule r-chl Chl enforce challenge '["ovrbot"]')"
 eq "O24 a challenge rule and a challenge override together: one check page" "$(get 'x ovrbot' /o24)" 503
 R set "gv:chal:127.0.0.1" c EX 60
 page=$(body 'x ovrbot' /o25)
-ok "O25 a CAPTCHA override upgrades a rule's plain challenge to the CAPTCHA" "$(printf '%s' "$page" | grep -q 'data:image/png;base64,' && echo 1 || echo 0)"
+ok "O25 a CAPTCHA override upgrades a rule's plain challenge to the CAPTCHA" "$(grep -q 'data:image/png;base64,' <<<"$page" && echo 1 || echo 0)"
 write_rules
 R set "gv:chal:127.0.0.1" 1 EX 60
 R set "gv:botok:127.0.0.1" 1 EX 60
@@ -803,14 +803,14 @@ R del "gv:chal:127.0.0.1"
 code8=$(hpost "$PORT2" "$NE8" "$CE8" 'w1.h1.t900' "$WORK/e8.jar"); R flushall
 eq "M77 e8 escalates (202) and its Redis flag is removed again (flushall)" "$code8.$(nkeys)" "202.0"
 page=$(body2 'x escbot' /m78 -b "$WORK/e8.jar")
-ok "M78 ...the cookie alone still sends it to the CAPTCHA (Redis has no flag)" "$(printf '%s' "$page" | grep -q 'data:image/png;base64,' && echo 1 || echo 0)"
+ok "M78 ...the cookie alone still sends it to the CAPTCHA (Redis has no flag)" "$(grep -q 'data:image/png;base64,' <<<"$page" && echo 1 || echo 0)"
 # the device budget: a PoW-level token over device_hour (3) gets a CAPTCHA instead of a 429
 page=$(body2 'x devbot' /m70 -b "$WORK/d1.jar" -c "$WORK/d1.jar"); ND=$(printf '%s' "$page" | nonce_of); CD=$("$PHP_BIN" "$ROOT/scripts/pow-solve.php" "$ND")
 curl -s -o /dev/null -X POST -H 'User-Agent: x devbot' -H "X-GV: $ND" -H "X-GV-P: $CD" -b "$WORK/d1.jar" -c "$WORK/d1.jar" "http://127.0.0.1:$PORT2/"
 codes=""; for i in 1 2 3; do codes="$codes$(get2 'x devbot' "/m7$i" -b "$WORK/d1.jar")"; done
 eq "M71 three requests inside the hourly device budget" "$codes" 200200200
 page=$(body2 'x devbot' /m74 -b "$WORK/d1.jar")
-ok "M72 the 4th (over device_hour) is a CAPTCHA page, not a 429" "$(printf '%s' "$page" | grep -q 'data:image/png;base64,' && echo 1 || echo 0)"
+ok "M72 the 4th (over device_hour) is a CAPTCHA page, not a 429" "$(grep -q 'data:image/png;base64,' <<<"$page" && echo 1 || echo 0)"
 has2 'DEV_HOUR'; ok "M73 ...logged with DEV_HOUR as a challenge with cap show" "$([ $? -eq 0 ] && has2 '"cap":"show"' && echo 1 || echo 0)"
 ND4=$(printf '%s' "$page" | nonce_of); AD4=$("$PHP_BIN" "$ROOT/scripts/captcha-solve.php" "$ND4" 4 2>/dev/null); PD4=$("$PHP_BIN" "$ROOT/scripts/pow-solve.php" "$ND4")
 eq "M74 solved: a CAPTCHA-level token" "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'User-Agent: x devbot' -H "X-GV: $ND4" -H "X-GV-A: $AD4" -H "X-GV-P: $PD4" -b "$WORK/d1.jar" -c "$WORK/d1.jar" "http://127.0.0.1:$PORT2/")" 204
@@ -819,7 +819,7 @@ eq "M75 a CAPTCHA-level token is waived from the hourly and daily device budgets
 get3() { local ua="$1" path="$2"; shift 2; curl -s -H "User-Agent: $ua" -H 'Accept: text/html' -H 'Accept-Language: en-US,en;q=0.9' -H 'Sec-Fetch-Mode: navigate' -H 'Sec-Fetch-Site: none' "$@" "http://127.0.0.1:$PORT3$path"; }
 write_rules "$(rule r-cap Cap enforce captcha '["capbot"]')"
 page=$(get3 'x capbot' /m80)
-ok "M80 GD missing: the captcha rule falls back to the proof-of-work challenge (no image)" "$(printf '%s' "$page" | grep -q "var N = '" && ! printf '%s' "$page" | grep -q 'data:image' && echo 1 || echo 0)"
+ok "M80 GD missing: the captcha rule falls back to the proof-of-work challenge (no image)" "$(printf '%s' "$page" | grep -q "var N = '" && ! grep -q 'data:image' <<<"$page" && echo 1 || echo 0)"
 NG=$(printf '%s' "$page" | nonce_of)
 ok "M81 ...with a normal four-part nonce" "$([ "$(printf '%s' "$NG" | tr -cd '.' | wc -c | tr -d ' ')" = 3 ] && echo 1 || echo 0)"
 R flushall
@@ -864,7 +864,7 @@ eq "K7 a fake crawler UA that is not in known_bots is still blocked" "$(get 'Moz
 echo "== K2. CAPTCHA with Redis down: attempts are not counted, so every guess must cost CPU (a proof of work of >= 20 bits BOUND to the typed answer, and an answer of at least 6 characters)"
 write_rules "$(rule r-cap Cap enforce captcha '["capbot"]')" "$(SKIP=false PRI=50 rule r-gcap GCap enforce captcha '["googlebot"]')"
 page=$(body 'x capbot' /k20 -b "$WORK/k2.jar" -c "$WORK/k2.jar"); NK=$(printf '%s' "$page" | nonce_of)
-ok "K20 Redis down: the CAPTCHA page is still served (no budget can be read)" "$(printf '%s' "$page" | grep -q 'data:image/png;base64,' && echo 1 || echo 0)"
+ok "K20 Redis down: the CAPTCHA page is still served (no budget can be read)" "$(grep -q 'data:image/png;base64,' <<<"$page" && echo 1 || echo 0)"
 has 'CAPT_DEGRADED'; ok "K20b ...logged with CAPT_DEGRADED, the page carries a proof of work of 20 bits (a six-part nonce) and the answer has 6 digits, not the 4 of level 1" "$([ $? -eq 0 ] && printf '%s' "$page" | grep -q "B = 20," && [ "$(printf '%s' "$NK" | tr -cd '.' | wc -c | tr -d ' ')" = 5 ] && echo 1 || echo 0)"
 AK=$("$PHP_BIN" "$ROOT/scripts/captcha-solve.php" "$NK" 6 2>/dev/null)
 eq "K20c ...the answer of the degraded CAPTCHA is 6 digits (a 4-digit search finds nothing)" "$("$PHP_BIN" "$ROOT/scripts/captcha-solve.php" "$NK" 4 2>/dev/null | wc -c | tr -d ' ').${#AK}" "0.6"

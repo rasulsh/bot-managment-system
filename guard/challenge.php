@@ -448,6 +448,102 @@ JS;
 	return str_replace(array('__N__', '__B__', '__M__'), array($nonce, (string)(int)$bits, json_encode($msgs, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)), $core . $tail);
 }
 
+// --------------------------------------------------------------------------
+// The check page inside an Android app (2026.12.45)
+// --------------------------------------------------------------------------
+//
+// Android's WebView tells an app about every main page answered with 400 or more (onReceivedHttpError), and an app can then load the page again
+// or show its own error page: the script of a 503 check page never gets to its end. How many visitors that costs is not known. So for a page view that names an app the status is
+// a setting, by default a measured test, and the page says how far it got. The name comes from the client: it changes the status of the
+// check page and nothing else. No score, counter, limit, token or decision reads it.
+
+// The app of an X-Requested-With header: letters, digits, dot and underscore, 64 at most; '' for none and for XMLHttpRequest. Pure.
+function gv_app_name($xrw) {
+	if (!is_string($xrw) || strcasecmp(trim($xrw), 'XMLHttpRequest') === 0) { return ''; }
+	$n = substr((string)preg_replace('/[^A-Za-z0-9._]+/', '', substr($xrw, 0, 1024)), 0, 64);
+	return strcasecmp($n, 'XMLHttpRequest') === 0 ? '' : $n;
+}
+
+// The status of a check page or CAPTCHA page for this request: 200 or 503 for a page view inside an app, 0 = not one (it gets 503, and nothing
+// is logged). Whoever uses the name of a crawler or a link-preview fetcher is not one, verified or not. The halves of the test: a keyed hash
+// of the address (IPv6: its /64) and the User-Agent, so a visitor stays in one half and nobody can work out which. Pure.
+function gv_app_status(array $cfg, array $f) {
+	if (empty($f['app']) || !gv_is_nav($f)) { return 0; }
+	if (gv_match_bot($f['ua'], (array)$cfg['known_bots']) !== '' || gv_match_bot($f['ua'], (array)$cfg['preview_bots']) !== '') { return 0; }
+	if ($cfg['challenge']['app_status'] !== 'test') { return (int)$cfg['challenge']['app_status']; }
+	return hexdec(substr(hash_hmac('sha256', 'app-status|' . $f['ipn'] . '|' . md5((string)$f['ua']), (string)$cfg['secret']), 0, 7)) % 2 ? 200 : 503;
+}
+
+// What the page being rendered carries besides its own text: the status and the marks. Every page renderer asks here; the default (503, no marks)
+// is the page of everybody else and of the panel.
+function gv_page_extra($set = null) {
+	static $x = array('status' => 503, 'rid' => '', 'secret' => '');
+	if ($set !== null) { $x = $set; }
+	return $x;
+}
+function gv_page_status() { return gv_page_extra()['status']; }
+
+// Called once, right before the log line of a check page or CAPTCHA page. Returns the status to log, 0 for a request that is no page view in an app.
+function gv_app_page(array $cfg, array $f) {
+	$s = gv_app_status($cfg, $f);
+	// A request that is left out of the log (log_skip_*) gets no marks: there would be no page to count them for.
+	if ($s > 0) { gv_page_extra(array('status' => $s, 'rid' => empty(gv_log_policy()['skip']) ? (string)$f['rid'] : '', 'secret' => (string)$cfg['secret'])); }
+	return $s;
+}
+
+// The two marks, first thing in the page: a script of its own (it runs even when the page's script cannot), and <noscript>. '' for everybody else.
+// keepalive: the request survives the page being replaced a moment later. $script_nonce: of a page with a Content-Security-Policy.
+function gv_app_marks($script_nonce = '') {
+	$x = gv_page_extra();
+	if ($x['rid'] === '') { return ''; }
+	return '<script' . ($script_nonce !== '' ? ' nonce="' . $script_nonce . '"' : '') . ">(function(){try{var u='?gv_m=" . gv_app_mark_make($x['secret'], 'js', $x['rid'])
+		. "',x;if(window.fetch){fetch(u,{keepalive:true}).then(null,function(){});}else{x=new XMLHttpRequest();x.open('GET',u);x.send();}}catch(e){}})();</script>\n"
+		. '<noscript><img src="?gv_m=' . gv_app_mark_make($x['secret'], 'nojs', $x['rid']) . "\" alt=\"\" width=\"1\" height=\"1\" style=\"position:absolute\"></noscript>\n";
+}
+
+define('GV_APP_MARK_TTL', 600);
+define('GV_APP_MARK_MAX', 30);                // marks written for one address + User-Agent in GV_APP_MARK_TTL seconds
+
+function gv_app_mark_make($secret, $kind, $rid, $now = null) {
+	$p = $kind . '.' . $rid . '.' . ($now === null ? time() : (int)$now);
+	return $p . '.' . substr(hash_hmac('sha256', 'app-mark|' . $p, (string)$secret), 0, 32);
+}
+
+// array(kind, id of the page's request, still in time) of a mark this guard signed, else null. Pure apart from the clock.
+function gv_app_mark_read($v, $secret, $now = null) {
+	if (!is_string($v) || !preg_match('/^((js|nojs)\.([0-9a-f]{12})\.(\d{10}))\.([0-9a-f]{32})\z/', $v, $m)) { return null; }
+	if (!hash_equals(substr(hash_hmac('sha256', 'app-mark|' . $m[1], (string)$secret), 0, 32), $m[5])) { return null; }
+	$age = ($now === null ? time() : (int)$now) - (int)$m[4];
+	return array($m[2], $m[3], $age >= -60 && $age <= GV_APP_MARK_TTL);
+}
+
+// Answer a mark. False: not one of ours, the request goes on like any other. The line is {"o":1,"act":"app_js"|"app_nojs",...}: "o":1 is no decision
+// line, so every reader of every version passes over it (guard/confirm.php), and no visitor, score or model counts it. "of" is the page's
+// request. At most one line per page and kind, and GV_APP_MARK_MAX per address and browser; without Redis neither can be known: no line.
+function gv_app_mark_take(array $cfg, array $f, $log) {
+	if ($cfg['secret'] === 'CHANGE_ME') { return false; }
+	$m = gv_app_mark_read($f['params']['gv_m'], $cfg['secret']);
+	if ($m === null) { return false; }
+	if ($m[2]) {
+		$conn = gv_redis_connect($cfg['redis'], $log);
+		$uah = substr(md5((string)$f['ua']), 0, 12);
+		if (gv_redis_alive($conn)) {
+			$first = gv_redis_cmd($conn, array('SET', gv_key('am:' . $m[0] . ':' . $m[1]), '1', 'EX', (string)(GV_APP_MARK_TTL + 120), 'NX')) === 'OK';
+			$n = $first ? gv_bump($conn, gv_key('amc:' . md5($f['ipn'] . '|' . $uah)), GV_APP_MARK_TTL) : 0;
+			if ($n >= 1 && $n <= GV_APP_MARK_MAX) {
+				gv_log(array('o' => 1, 'act' => 'app_' . $m[0], 'ts' => round(microtime(true), 3), 'of' => $m[1], 'ip' => (string)$f['ip'], 'uah' => $uah) + ($f['app'] !== '' ? array('app' => $f['app']) : array()), $log);
+			}
+		}
+		gv_redis_close($conn);
+	}
+	if (!headers_sent()) {
+		http_response_code(204);
+		header('Cache-Control: no-store');
+		header('X-LiteSpeed-Cache-Control: no-cache');
+	}
+	return true;
+}
+
 // Render the interstitial. Single inline document, no external assets.
 function gv_challenge_render($nonce, array $strings, $bits = 0) {
 	$nonce = preg_replace('/[^0-9a-f.]/', '', (string)$nonce);   // defensive
@@ -462,7 +558,7 @@ function gv_challenge_render($nonce, array $strings, $bits = 0) {
 	$retry = htmlspecialchars(isset($strings['retry']) ? (string)$strings['retry'] : '', ENT_QUOTES, 'UTF-8');
 
 	if (!headers_sent()) {
-		http_response_code(503);
+		http_response_code(gv_page_status());
 		header('X-LiteSpeed-Cache-Control: no-cache');
 		header('Retry-After: 3');
 		header('Content-Type: text/html; charset=utf-8');
@@ -489,7 +585,7 @@ function gv_challenge_render($nonce, array $strings, $bits = 0) {
 	echo ".gv a{color:#1a56db}\n";
 	echo "</style>\n";
 	echo "</head>\n";
-	echo "<body>\n";
+	echo "<body>\n" . gv_app_marks();
 	echo "<div class=\"gv\">\n";
 	echo '<h1>' . $title . "</h1>\n";
 	echo '<p id="gv-wait">' . $sub . "</p>\n";

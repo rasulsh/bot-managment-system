@@ -139,7 +139,7 @@ function pow_of($s, $bits) {
 
 // Which page is this? array(type shown, fallback for, flag, nonce)
 function shown(array $r) {
-	if ($r['status'] === 200) { return array('page', '', '', ''); }
+	if ($r['status'] === 200 && empty($r['row']['hst'])) { return array('page', '', '', ''); }         // hst: a check page sent with 200 (inside an app)
 	if (strpos($r['body'], gv_ct_string_defaults()['ex_later_title']) !== false) { return array('later', '', '', ''); }
 	if (!preg_match("/var N = '([^']+)'/", $r['body'], $m)) { return array('http' . $r['status'], '', '', ''); }
 	$n = $m[1];
@@ -708,7 +708,7 @@ foreach (array_keys($APPS) as $name) {
 		$c = $app($name, "5.11.$i." . ($m === 'classic' ? 8 : 9)); $v = array();
 		foreach (array('a', 'b') as $p) { $v[] = visit($c, '/product/' . $p); }
 		$r = $c->get('/product/c'); $v[] = visit($c, '/product/c'); $v[] = visit($c, '/product/d');
-		ok("over the reading allowance ($m mode): the CAPTCHA page, no short refusal; solved, it reads on", $r['status'] === 503 && has_rs($r, 'READ_ASK') && !has_rs($r, 'CAPT_NEEDED') && $v === array('check > page', 'page', ($m === 'classic' ? 'classic' : 'shapes') . ' > page', 'page'), json_encode($v) . why($r));
+		ok("over the reading allowance ($m mode): the CAPTCHA page, no short refusal; solved, it reads on", in_array($r['status'], array(200, 503), true) && $r['row']['hst'] === $r['status'] && has_rs($r, 'READ_ASK') && !has_rs($r, 'CAPT_NEEDED') && $v === array('check > page', 'page', ($m === 'classic' ? 'classic' : 'shapes') . ' > page', 'page'), json_encode($v) . why($r));
 		write_type_rules($RULES + array('/product' => array(), '/category' => array(), '/index.php' => array()));
 	}
 }

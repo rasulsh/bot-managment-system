@@ -216,9 +216,9 @@ async function layoutOk(page) {
 		const check1 = await page.goto(BASE + '/check');
 		await page.waitForFunction(() => !/var N = /.test(document.documentElement.innerHTML), null, { timeout: 30000 }).catch(() => {});
 		const opened = await page.goto(BASE + '/check');
-		check('inside ' + name + ': the browser check is shown and passed', check1.status() === 503 && opened.status() === 200, check1.status() + ' ' + opened.status());
+		check('inside ' + name + ': the browser check is shown and passed', [200, 503].includes(check1.status()) && opened.status() === 200 && !/var N = /.test(await page.content()), check1.status() + ' ' + opened.status());
 		const first = await page.goto(BASE + '/shop');
-		const puzzle = first.status() === 503 && await isPuzzle(page);
+		const puzzle = [200, 503].includes(first.status()) && await isPuzzle(page);        // challenge.app_status: test
 		check('inside ' + name + ': a page under a CAPTCHA rule is the CAPTCHA, not a short 403', puzzle, 'status ' + first.status());
 		if (puzzle) {
 			const own = () => page.evaluate(async () => [(await fetch('/shop/ajax', { headers: { 'X-Requested-With': 'XMLHttpRequest' } })).status, (await fetch('/shop/ajax')).status].join());

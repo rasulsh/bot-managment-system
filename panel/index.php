@@ -50,6 +50,7 @@ require_once __DIR__ . '/autopilot.php';
 require_once __DIR__ . '/quickmenu.php';
 require_once __DIR__ . '/captchatry.php';
 require_once __DIR__ . '/captypes.php';
+require_once __DIR__ . '/appcheck.php';
 require_once __DIR__ . '/queries.php';
 
 $GP_LANG = require __DIR__ . '/lang.php';
@@ -953,7 +954,7 @@ switch ($gp_route) {
 			gp_redirect('captcha', $ctype !== '' ? array('open' => $ctype) : array());
 		}
 		$crules = gp_rules_state()['rules'];
-		gp_render('captcha', array('st' => gp_ct_state(), 'counted' => gp_ct_counted(), 'trouble' => gp_ct_trouble(), 'unusable' => gp_ct_unusable($crules), 'rules' => $crules,
+		gp_render('captcha', array('st' => gp_ct_state(), 'counted' => gp_ct_counted(), 'apps' => gp_ac_counted(), 'trouble' => gp_ct_trouble(), 'unusable' => gp_ct_unusable($crules), 'rules' => $crules,
 			'open' => is_string($_GET['open'] ?? null) ? $_GET['open'] : ''));
 
 	case 'captcha_reach':
