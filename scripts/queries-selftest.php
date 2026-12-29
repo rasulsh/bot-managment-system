@@ -33,7 +33,7 @@ putenv('GV_LOGINDEX_DRIVER');
 $GLOBALS['gp_test_panel_cfg'] = array('username' => 'admin', 'password_hash' => password_hash('panel-pass', PASSWORD_DEFAULT), 'session_secret' => 'qry-session-secret-Zx9Cv8Bn7Mq6Lp');
 
 foreach (array('config_io', 'auth', 'acl', 'demo', 'data', 'jobs', 'update', 'replay', 'filters', 'savedfilters', 'ui', 'reasons', 'overrides', 'labels', 'uarule', 'live', 'flags', 'logpage', 'logindex', 'logsearch', 'dash', 'health',
-	'geo', 'rules', 'iplists', 'feeds', 'staff', 'export', 'shell', 'monitor', 'insights', 'ready', 'confirm', 'cases', 'autopilot', 'quickmenu', 'captypes', 'allowance', 'queries') as $f) { require_once $ROOT . '/panel/' . $f . '.php'; }
+	'geo', 'rules', 'iplists', 'feeds', 'staff', 'export', 'shell', 'monitor', 'insights', 'ready', 'confirm', 'cases', 'autopilot', 'quickmenu', 'captypes', 'appcheck', 'allowance', 'queries') as $f) { require_once $ROOT . '/panel/' . $f . '.php'; }
 $GP_LANG = require $ROOT . '/panel/lang.php';
 function gp_t($key) { global $GP_LANG; return isset($GP_LANG[$key]) ? $GP_LANG[$key] : $key; }
 

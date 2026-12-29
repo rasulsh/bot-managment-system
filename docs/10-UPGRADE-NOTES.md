@@ -2,6 +2,17 @@
 
 What changed in each release and what to do about it. Newest first.
 
+## The browser check inside Android apps (2026.12.45)
+
+* **A test starts with the update.** Page views from inside an Android app (`X-Requested-With` with a package name) that get the browser check or a CAPTCHA page get it with HTTP 200 for half of the visitors and 503 for the other half. To keep the old behaviour, choose *503 for all of them* in Settings -> *JS challenge inside Android apps: HTTP status*,
+  or set `'app_status' => '503'` in the section `challenge` of `guard/config.php` before the update. All other visitors and all crawlers get 503 as before.
+* **Look at the table after a few days:** *CAPTCHA types* -> *JS challenge inside Android apps*. When it says that one status does better, choose that one. "Too few visitors to compare" means fewer than 100 in a half.
+* **How to read it.** Script started but never passed: the app loads the page again or leaves it. No JavaScript: this visitor cannot pass the check with any status. Neither: the app replaced the page before anything in it loaded, or it is a program that only reads the text.
+* **If you count 503 answers in your web server's log** (or alert on them), part of the check pages are now 200. The guard's log has the status in `hst`.
+* **Search index:** the job adds two columns and a small table by itself. Rows written before the update have no app; the table fills from the update on.
+* **Models and scores:** unchanged. No feature uses the new fields.
+* **Rollback to 2026.12.44:** nothing to undo. The setting is unknown there and ignored, every check page is 503 again, the older version goes on with the same index, and the marks in the log are skipped as outcome lines.
+
 ## Queries on the Export page (2026.12.44)
 
 * **New section on System -> Export**, for administrators: run SQL queries from a reviewer and download one file. Nothing changes for visitors, and the guard is untouched.

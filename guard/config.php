@@ -123,6 +123,10 @@ return array(
 		                                      // solved in between (CHAL_IGNORED). 0 = off;
 		                                      // 30 is a good start. See docs/07
 		'ignored_window' => 3600,             // seconds the unsolved checks are counted
+		'app_status' => 'test',               // HTTP status of the check page inside an Android
+		                                      // app: 'test' = 200 for half of these visitors and
+		                                      // 503 for the other half, or '200', or '503'.
+		                                      // Everybody else gets 503. See docs/07
 	),
 	'honeypot_path'    => '/old-archive',     // change per site; must 404 today
 	'exempt_paths'     => array(),            // URI prefixes, e.g. '/wp-cron.php', '/wp-json/'

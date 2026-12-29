@@ -64,7 +64,7 @@ function gp_q_refuse($sql) {
 
 // ------------------------------------------------------------------ the database a query sees
 
-function gp_q_tables() { return array('requests', 'ips', 'ua', 'paths', 'files', 'meta', 'pending', 'log', 'panel', 'json_each', 'json_tree', 'sqlite_master', 'sqlite_schema'); }
+function gp_q_tables() { return array('requests', 'ips', 'ua', 'paths', 'files', 'meta', 'pending', 'app_marks', 'log', 'panel', 'json_each', 'json_tree', 'sqlite_master', 'sqlite_schema'); }
 // Not here: load_extension, randomblob and zeroblob, and hex, unhex, char and unicode, which would show a hidden value in another spelling.
 function gp_q_functions() {
 	return array_flip(explode(' ', 'since at day page_kind page_key net abs avg ceil ceiling coalesce concat concat_ws count cume_dist date datetime dense_rank exp first_value floor format glob'
@@ -85,7 +85,7 @@ function gp_q_driver() {
 // The columns of requests that an index of an older version may not have yet.
 function gp_q_log_sql($db) {
 	$c = array();
-	foreach (array('aj', 'cap', 'cty', 'cfb', 'ct', 'tt', 'bp') as $k) { $c[] = (gp_lx_has($db, $k) ? 'r.' : 'NULL AS ') . $k; }
+	foreach (array('aj', 'cap', 'cty', 'cfb', 'ct', 'tt', 'bp', 'app', 'hst') as $k) { $c[] = (gp_lx_has($db, $k) ? 'r.' : 'NULL AS ') . $k; }
 	return "CREATE TEMP VIEW log AS SELECT r.id, r.ts, i.ip, r.dev, u.ua, r.m, p.p, r.q, r.act, trim(replace(r.rs, CAST(x'1f' AS TEXT), ' ')) AS rs, r.sc, r.esc, r.st, r.cc, r.asn, r.tok, r.botv, r.ovr, r.sh, r.hold, r.tl, "
 		. implode(', ', $c) . ', r.rid, r.ip_id, r.ua_id, r.path_id FROM requests r LEFT JOIN ips i ON i.ip_id = r.ip_id LEFT JOIN ua u ON u.ua_id = r.ua_id LEFT JOIN paths p ON p.path_id = r.path_id';
 }
@@ -175,6 +175,7 @@ function gp_q_panel_defs() {
 		'jobs' => array('Background job => state, last_success, last_failure, failures, last_error', function () use ($system) { return $system()['jobs']; }),
 		'health' => array('Queue, Redis, guard errors, log storage, GeoIP, permissions, PHP, alerts', function () use ($system) { return array_diff_key($system(), array('jobs' => 1)); }),
 		'captcha' => array('CAPTCHA types over 7 days: stats.types (type => shown, solved, failed, fb, fb_ok, sec), stats.rules, items (solved one and carried on)', function () { return (array)gp_ct_counted(); }),
+		'app_check' => array('The JS challenge inside Android apps, 7 days: apps (app, asked, js (script started), nojs, passed, never), total, arms (200 and 503 => asked, passed), scanners (left out), mixed', function () { return (array)gp_ac_counted(); }),
 		'payment_marks' => array('Confirmed payments of 30 days, without the order: ts, who (browser, server, staff), ip, ua, dev', function () {
 			$out = array();
 			foreach ((array)(gp_derived_read('marks')['files'] ?? array()) as $f) { foreach ((array)($f['marks'] ?? array()) as $m) { $out[] = array_intersect_key((array)$m, array_flip(array('ts', 'who', 'ip', 'ua', 'dev'))); } }
@@ -423,7 +424,7 @@ function gp_q_schema() {
 		$db = $lx['db'];
 		$f = $db->one('SELECT MIN(day) AS a, MAX(day) AS b, SUM(rows) AS n FROM files WHERE rows > 0');
 		$n = array('requests' => (int)$f['n'], 'log' => (int)$f['n'], 'panel' => count(gp_q_panel_defs()));
-		foreach (array('ips', 'ua', 'paths', 'files', 'meta', 'pending') as $t) { $n[$t] = (int)$db->val('SELECT COUNT(*) FROM ' . $t); }
+		foreach (array_merge(array('ips', 'ua', 'paths', 'files', 'meta', 'pending'), gp_ac_ready($db) ? array('app_marks') : array()) as $t) { $n[$t] = (int)$db->val('SELECT COUNT(*) FROM ' . $t); }
 		$l[] = 'Days: ' . $f['a'] . ' to ' . $f['b'] . ' (time zone ' . date_default_timezone_get() . ', ' . date('P') . ')';
 	} else { $l[] = gp_t('q_no_index'); }
 	$t = function ($name) use ($n) { return $name . (isset($n[$name]) ? ' (' . number_format($n[$name]) . ' rows)' : ''); };
@@ -436,10 +437,12 @@ function gp_q_schema() {
 		'  rs = reason codes with spaces between them (RULE:<id>, IPL_BLOCK:<id>, READ_ASK, READ_STOP, DEV_DAY ...); sc = risk score 0-100; esc = score after escalation; st = HTTP status',
 		'  cc = country; asn = network; tok = token: v valid, m missing, others not valid; tl = c: the token came from a CAPTCHA; botv = crawler: ok, bad, unknown; ovr = override; hold = holdout group',
 		'  aj = 1: loaded by a script; bp = product number put in the basket',
+		'  app = the Android app the page was opened in (X-Requested-With, anybody can send any name); hst = HTTP status of the JS challenge or CAPTCHA page sent to a page view in an app: 200 or 503',
 		'  cap = CAPTCHA: show, esc, later, ok, wrong, fail, inv; cty = its type; cfb = shown in its place; ct = seconds to solve; tt = types the pass holds; ip_id, ua_id, path_id',
 		$t('requests') . ': the same rows with ip_id, ua_id, path_id instead of the texts, and file_id, off (place in the day file)',
 		$t('ips') . ': ip_id, ip, ipx (hex, for ranges); ' . $t('ua') . ': ua_id, ua; ' . $t('paths') . ': path_id, p',
 		$t('files') . ': file_id, day (Ymd), name, rows, bad, min_id, max_id, done; ' . $t('meta') . ': k, v; ' . $t('pending') . ': rid, id, file_id (no HTTP status yet)',
+		$t('app_marks') . ': how far such a page got, no requests: act = app_js (its script started) or app_nojs (<noscript> was used), of = the rid of the page in log, ts, app, file_id, off',
 		$t('panel') . ': name, json: one row per name. Read it with json_extract(json, \'$.x\') and json_each(panel.json, \'$.x\'):');
 	foreach (gp_q_panel_defs() as $name => $d) { $l[] = '  ' . $name . ': ' . $d[0]; }
 	array_push($l, '', 'FUNCTIONS (and the usual ones of SQLite, window and JSON functions; not hex, char, unicode)',

@@ -149,9 +149,11 @@ function gv_cfg_defaults(array $cfg) {
 	// ignored_max / ignored_window (2026.12.04): more than ignored_max token-less page navigations from one address + User-Agent
 	// within ignored_window seconds, none of them followed by a solved check, send that client to a CAPTCHA (CHAL_IGNORED; only
 	// logged as SH_CHAL_IGNORED outside the challenge share or in monitor mode). 0 = off: no counter, no read, no reason.
+	// app_status (2026.12.45): the HTTP status of the check page and the CAPTCHA page for a page view inside an Android app (gv_app_status):
+	// 'test' = 200 for one half of these visitors and 503 for the other, '200', '503'. Everybody else always gets 503.
 	$challenge = array('pow_bits' => 16, 'bind_ip' => true, 'trust_headers' => false,
 		'gate_post' => false, 'test_key' => '', 'observe_tokens' => false, 'pct' => 100,
-		'ignored_max' => 0, 'ignored_window' => 3600);
+		'ignored_max' => 0, 'ignored_window' => 3600, 'app_status' => 'test');
 	if (!isset($cfg['challenge']) || !is_array($cfg['challenge'])) { $cfg['challenge'] = array(); }
 	$cfg['challenge'] = array_merge($challenge, $cfg['challenge']);
 	if (!is_bool($cfg['challenge']['observe_tokens'])) { $cfg['challenge']['observe_tokens'] = (bool)filter_var($cfg['challenge']['observe_tokens'], FILTER_VALIDATE_BOOLEAN); }
@@ -161,6 +163,8 @@ function gv_cfg_defaults(array $cfg) {
 	$cfg['challenge']['ignored_max'] = ((is_int($cim) || (is_string($cim) && ctype_digit($cim))) && (int)$cim >= 0 && (int)$cim <= 100000) ? (int)$cim : 0;
 	$ciw = $cfg['challenge']['ignored_window'];
 	$cfg['challenge']['ignored_window'] = ((is_int($ciw) || (is_string($ciw) && ctype_digit($ciw))) && (int)$ciw >= 60 && (int)$ciw <= 86400) ? (int)$ciw : 3600;
+	$cas = $cfg['challenge']['app_status'];
+	$cfg['challenge']['app_status'] = (is_scalar($cas) && in_array((string)$cas, array('test', '200', '503'), true)) ? (string)$cas : 'test';
 	$redis = array('host' => '127.0.0.1', 'port' => 6379, 'socket' => '',
 		'username' => '', 'password' => '', 'db' => 0, 'prefix' => '',
 		'timeout' => 0.05, 'breaker_ttl' => 5);
@@ -485,6 +489,7 @@ function gv_overlay_whitelist() {
 		'challenge.pct'      => array('int', 0, 100),
 		'challenge.ignored_max'    => array('int', 0, 100000),
 		'challenge.ignored_window' => array('int', 60, 86400),
+		'challenge.app_status' => array('enum', array('test', '200', '503')),
 		'challenge.pow_bits' => array('int', 0, 22),
 		'holdout_pct'        => array('int', 0, 5),
 		'capture_outcomes'   => array('bool'),
@@ -1222,6 +1227,7 @@ function gv_facts(array $server, array $get, array $cookie, array $cfg) {
 		'al'      => isset($server['HTTP_ACCEPT_LANGUAGE']) ? (string)$server['HTTP_ACCEPT_LANGUAGE'] : '',
 		'sf'      => isset($server['HTTP_SEC_FETCH_MODE']) ? (string)$server['HTTP_SEC_FETCH_MODE'] : '',
 		'xrw'     => isset($server['HTTP_X_REQUESTED_WITH']) ? (string)$server['HTTP_X_REQUESTED_WITH'] : '',
+		'app'     => isset($server['HTTP_X_REQUESTED_WITH']) ? gv_app_name($server['HTTP_X_REQUESTED_WITH']) : '',
 		'xgv'     => isset($server['HTTP_X_GV']) ? (string)$server['HTTP_X_GV'] : '',
 		'xgvp'    => isset($server['HTTP_X_GV_P']) ? (string)$server['HTTP_X_GV_P'] : '',
 		'xga'     => isset($server['HTTP_X_GV_A']) ? (string)$server['HTTP_X_GV_A'] : '',
@@ -1752,6 +1758,9 @@ function gv_log_row(array $f, array $st, $act, $sh, $t0) {
 	if (isset($st['hs'])) { $row['hs'] = (int)$st['hs']; $row['hf'] = (string)($st['hf'] ?? ''); }
 	// bp = the product number a request puts in the basket (2026.12.42): an alert can then say how many DIFFERENT products a visitor added.
 	if ($f['method'] === 'POST' && ($bp = gv_basket_product($f)) !== '') { $row['bp'] = $bp; }
+	// app = the package name an Android app sent (2026.12.45), information only: nothing decides on it. hst = the status its check page was sent with.
+	if (!empty($f['app'])) { $row['app'] = (string)$f['app']; }
+	if (!empty($st['hst'])) { $row['hst'] = (int)$st['hst']; }
 	return $row;
 }
 
@@ -2285,6 +2294,10 @@ function gv_run($t0) {
 		exit;
 	}
 
+	// 1c. The marks of a check page inside an app (gv_app_marks): how far the page got. Answered here with an empty 204, so the shop does not run,
+	// no token is given and none of the counters below sees it. Only an address this guard signed; anything else is an ordinary request.
+	if ($f['method'] === 'GET' && isset($f['params']['gv_m']) && gv_app_mark_take($cfg, $f, $log)) { exit; }
+
 	// 2. Verify handshake intercept. Runs before exemptions so the challenge
 	// page can always complete its own POST back to the same URL.
 	//
@@ -2493,6 +2506,7 @@ function gv_run($t0) {
 		}
 		if ($f['testck'] !== '' && gv_test_ok($f['testck'], $cfg['secret'])) {
 			$st['rs'][] = 'TEST';
+			$st['hst'] = gv_app_page($cfg, $f);
 			gv_emit($f, $st, 'challenge', 0, $t0, $log);
 			$bits  = max(0, min(24, (int)$cfg['challenge']['pow_bits']));
 			$nonce = gv_nonce_make($cfg['secret'], $f['ua'], !empty($cfg['challenge']['bind_ip']) ? $f['ip'] : '', $bits);
@@ -3237,6 +3251,7 @@ function gv_run($t0) {
 		// shadowed rule in rs so the would-be action is not lost.
 		$st['rs'][] = 'SH_' . $intended;
 	}
+	if ($served_act === 'challenge') { $st['hst'] = gv_app_page($cfg, $f); }          // 0 (not logged) for everybody but a page view inside an app
 	gv_emit($f, $st, $served_act, 0, $t0, $log);
 	$intended = $served;
 	if ($intended === '403') { gv_send_403(); exit; }

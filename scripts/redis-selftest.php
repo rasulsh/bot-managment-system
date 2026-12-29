@@ -1392,9 +1392,9 @@ $p = t_probe($cfgC, array('REQUEST_METHOD' => 'POST', 'HTTP_USER_AGENT' => 'x', 
 t_ok('with the challenge enforced a bad nonce is still a 403', $p['code'] === 403 && t_lastrow($cfgC)['sh'] === 0);
 
 // Guard answers must not be cacheable by LiteSpeed.
-t_ok('403, 429 and the challenge page send X-LiteSpeed-Cache-Control: no-cache (and the response that sets an observe token, twice: set + header callback)',
+t_ok('403, 429, the challenge page and the answer to a mark of that page send X-LiteSpeed-Cache-Control: no-cache (and the response that sets an observe token, twice: set + header callback)',
 	substr_count(file_get_contents(__DIR__ . '/../guard/guard.php'), "header('X-LiteSpeed-Cache-Control: no-cache')") === 4
-	&& substr_count(file_get_contents(__DIR__ . '/../guard/challenge.php'), "header('X-LiteSpeed-Cache-Control: no-cache')") === 1);
+	&& substr_count(file_get_contents(__DIR__ . '/../guard/challenge.php'), "header('X-LiteSpeed-Cache-Control: no-cache')") === 2);
 
 // --------------------------------------------------------------------------
 t_section('Review hardening: a Redis that answers but will not count');

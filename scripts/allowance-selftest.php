@@ -256,7 +256,10 @@ t_ok('the free part is the smaller of the measured limit and the cap; 0 is no ca
 $x = $pe['product']['sides'];
 t_ok('on whom it was measured is kept: confirmed and likely people, how many read more, the busiest, and the number as counted before', $x['paid']['n'] >= 200 && $x['paid']['top'] === 37 && $x['paid']['more'] === 0 && $x['paid']['max'] === 37 && $x['paid']['was'] === 37 && isset($pe['listing']['sides']['paid']), json_encode($x));
 t_ok('from how many same products on a client is a watcher: at least 20, and three times what people do', $pe['same']['limit'] === max(20, 3 * $pe['same']['top']) && $pe['same']['top'] < 20, json_encode($pe['same']));
-t_ok('how often all visitors come back to the same products is shown: 9 people with 5 or more, 4 of them with 10 or more, and the three watchers', $pe['same']['all'] == array(5 => 12, 10 => 7, 20 => 3), json_encode($pe['same']['all']));
+// Days are UTC days. This test chooses its time zone by the hour it runs in; when UTC midnight then falls into the visiting hours (9 to 21), one visiting day is
+// two days, and a heavy customer of two days (heavy10) can have come back on "three": one more with 5 or more, never one more with 10 or 20.
+$split = ($off + 24) % 24 >= 9 && ($off + 24) % 24 <= 21;
+t_ok('how often all visitors come back to the same products is shown: 9 people with 5 or more, 4 of them with 10 or more, and the three watchers', ($pe['same']['all'] == array(5 => 12, 10 => 7, 20 => 3) || ($split && $pe['same']['all'] == array(5 => 13, 10 => 7, 20 => 3))), json_encode($pe['same']['all']));
 printf("      the same products on 3 of 7 days: 5 or more %d visitors, 10 or more %d, 20 or more %d\n", $pe['same']['all'][5], $pe['same']['all'][10], $pe['same']['all'][20]);
 t_ok('the three price watchers are found, by device and by address, and nobody else', array_diff(array(dev('watch50'), dev('watch200'), dev('watch1000')), array_keys($s['watch'])) === array() && !array_filter($s['watch'], function ($w) { return strncmp($w['ip'], '2.179.1.', 8) !== 0; }),
 	json_encode(array_map(function ($w) { return array($w['ip'], $w['same']); }, $s['watch'])));

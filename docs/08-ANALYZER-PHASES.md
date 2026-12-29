@@ -423,6 +423,9 @@ The outcome line is separate and deliberately tiny:
 | `dur` | total request milliseconds |
 | `ts` | shutdown timestamp |
 
+A mark of a check page inside an Android app (2026.12.45: `act` `app_js` or `app_nojs`, `of` = the page's `rid`) also has `"o":1` and no `rid`:
+every reader passes over it, so it is no request and no feature.
+
 Roughly +40% lines but only a few percent of bytes. The existing rotation
 handles it; there is no sampling.
 

@@ -204,6 +204,10 @@ Without 30 confirmed or likely customers it does not judge heavy readers at all.
   but not for a POST while the reading allowance is not On. Strong mode closes this for every address (below).
 - **`X-Requested-With` with anything but `XMLHttpRequest` makes no request AJAX** (2026.12.43): Android's in-app browsers put their package name there.
   A client that writes such a name itself gains nothing: it is judged like a browser and gets the CAPTCHA page.
+- **The browser check inside an app** (2026.12.45): a WebView has JavaScript switched off unless its app switches it on, and then no check in
+  JavaScript can be passed, with any status. One that drops cookies gets its token and loses it: it counts as *passed* in the table and is asked
+  again on every page. An app that opens its page by a POST, or that does not send its name (`X-Requested-With` can be switched off in newer
+  WebViews), is not in the test and gets 503. A client that sends a made-up app name may get its check page with 200; it is the same page.
 - The tokens of this release are not valid for older guard code: rolling back leaves visitors with a CAPTCHA-level cookie that the old code
   treats as invalid (they get the challenge once and a normal token).
 

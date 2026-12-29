@@ -12,7 +12,7 @@ $find = (isset($_GET['find']) && is_string($_GET['find'])) ? trim(substr($_GET['
 $only_changed = ($_GET['changed'] ?? '') === '1';
 
 $groups = array(
-	'enforce'  => array('set_group_enforce', '', array('enforce.block', 'enforce.challenge', 'challenge.pct', 'challenge.ignored_max', 'challenge.ignored_window', 'captcha.score', 'captcha.score_mode', 'enforce.ratelimit', 'challenge.gate_post')),
+	'enforce'  => array('set_group_enforce', '', array('enforce.block', 'enforce.challenge', 'challenge.pct', 'challenge.ignored_max', 'challenge.ignored_window', 'captcha.score', 'captcha.score_mode', 'enforce.ratelimit', 'challenge.gate_post', 'challenge.app_status')),
 	'signals'  => array('set_group_signals', '', array('signals.reputation', 'signals.ml', 'signals.clf', 'hard_block_score', 'ml_weight', 'clf_weight')),
 	'limits'   => array('set_group_limits', '', array('limits.window', 'limits.device', 'limits.ip_ua', 'limits.ip', 'limits.bot',
 		'limits.mint', 'limits.v6_mint_prefix', 'limits.device_hour', 'limits.device_day', 'limits.preview', 'limits.bot_unverified')),
