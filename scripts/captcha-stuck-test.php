@@ -85,6 +85,8 @@ $cron = function ($root, $cmd = 'cron') { exec(escapeshellarg(PHP_BINARY) . ' ' 
 $file = $WORK . '/data/captcha-stuck.json';
 $rows = function () use ($WORK) { $db = gp_lx_open_reader($WORK . '/data/logindex.sqlite'); $n = (int)$db->val('SELECT count(*) FROM requests'); $db->close(); return $n; };
 
+$rows2 = function () use ($WORK) { $db = gp_lx_open_reader($WORK . '/data2/logindex.sqlite'); $n = (int)$db->val('SELECT count(*) FROM requests'); $db->close(); return $n; };
+
 head('Update and rollback');
 if ($PREV !== '') {
 	list($rc, $o) = $cron($PREV, 'backfill'); ok('the previous release builds the index of every day and knows no list', $rc === 0 && $rows() === $seq && !is_file($file), $o);
@@ -150,6 +152,53 @@ foreach (array(array('0000000000000000', 'allow'), array($id('5.112.5.1 iPhone')
 ok('an entry that is gone, has no button or changed since the page was opened: nothing is done', !$bad && $a === (string)file_get_contents($WORK . '/data/audit.jsonl'), json_encode($bad));
 $dec = array(); foreach (array('guard', 'panel', 'scripts', 'analyzer') as $d) { foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($ROOT . '/' . $d, FilesystemIterator::SKIP_DOTS)) as $f) { if (preg_match('/\.(php|py)$/', (string)$f) && preg_match('/captcha-stuck\b|gp_cs_/', (string)file_get_contents((string)$f))) { $dec[] = substr((string)$f, strlen($ROOT) + 1); } } } sort($dec);
 ok('it only informs: nothing but the job, the page and the Overview knows the list', $dec === array('panel/captchastuck.php', 'panel/index.php', 'panel/views/captcha.php', 'scripts/captcha-stuck-test.php', 'scripts/logindex.php'), json_encode($dec));
+
+head('Many product pages: the busiest day, who asked, price watchers');
+// A log, an index and a panel directory of their own, so that the cases above stay as they are.
+$day = array(); foreach (array('logs2', 'data2') as $d) { @mkdir($WORK . '/' . $d, 0777, true); }
+$noon = function ($back) use ($now) { return strtotime('-' . $back . ' day 12:00', $now); };
+$reads = function ($t, $n, $ip, $ua, $dev, $from = 0) use ($ok) { for ($i = 0; $i < $n; $i++) { $ok($t + $i * 10, $ip, $ua, $dev, '/product/n' . ($from + $i), array('asn' => 197207)); } };
+$C = $now - 7200;                                                             // the CAPTCHA, after all of the reading
+$case = function ($k, $rs, $n = 3, $ua = IPHONE) use ($ask, $answer, $C, $D) { $ask($C, "5.113.0.$k", $ua, $D("m$k"), $rs, array('asn' => 197207)); $answer($n, $C + 10, "5.113.0.$k", $ua, array('asn' => 197207)); };
+$many = array(
+	1 => array('63 products, 14 failed, asked by Autopilot\'s reader decision', 'session'), 2 => array('53 products, 7 failed', 'session'), 3 => array('82 products with 74 basket adds, 3 failed', 'basket'), 4 => array('63 products, asked by the allowance', 'session'),
+	5 => array('25 products a day on 6 days, a rule', 'session'), 6 => array('300 products on one day, the allowance', ''), 7 => array('a price watcher, 28 products on 3 days, the allowance', ''),
+	8 => array('63 products on one day, a rule: as before', ''), 9 => array('63 products, the owner\'s own override', ''), 10 => array('63 products, Autopilot\'s other decision', ''), 11 => array('210 products, the allowance', 'session'), 12 => array('211 products, the allowance', ''),
+	13 => array('60 products, a rule', 'session'), 14 => array('61 products, a rule', ''), 15 => array('63 products, the reader decision ended while it tried', 'session'), 16 => array('63 products, a reader decision that ended before', ''), 17 => array('300 products on one day, the reader decision', ''),
+	18 => array('a price watcher with a basket', ''), 19 => array('a price watcher known by address and browser', ''), 20 => array('a watcher not seen for 31 days is forgotten', 'session'), 21 => array('two devices, the allowance, and a rule asks last', 'session'), 22 => array('a watcher without a device on the CAPTCHA page', ''));
+foreach (array(1 => 63, 2 => 53, 3 => 82, 4 => 63, 6 => 300, 8 => 63, 9 => 63, 10 => 63, 11 => 210, 12 => 211, 13 => 60, 14 => 61, 15 => 63, 16 => 63, 17 => 300, 21 => 63) as $k => $n) { $reads($noon(1), $n, "5.113.0.$k", IPHONE, $D("m$k")); }
+for ($b = 1; $b <= 6; $b++) { $reads($noon($b), 25, '5.113.0.5', IPHONE, $D('m5'), $b * 25); }
+foreach (array(7, 18, 19, 20, 22) as $k) { for ($b = 1; $b <= 3; $b++) { $reads($noon($b), 28, "5.113.0.$k", IPHONE, $D("m$k")); } }
+foreach (array(3 => 74, 18 => 1) as $k => $n) { for ($i = 0; $i < $n; $i++) { $row($noon(1) + 1000 + $i * 60, "5.113.0.$k", IPHONE, 'allow', array('asn' => 197207, 'dev' => $D("m$k"), 'tok' => 'v', 'm' => 'POST', 'aj' => 1, 'q' => 'route=checkout/cart/add', 'p' => '/index.php')); } }
+foreach (array(1 => 14, 9 => 3, 10 => 3, 15 => 3, 16 => 3, 17 => 3) as $k => $n) { $case($k, array('OVR_CAPTCHA'), $n); }
+foreach (array(2 => 7, 5 => 3, 8 => 3, 13 => 3, 14 => 3) as $k => $n) { $case($k, array('RULE:r1'), $n); }
+foreach (array(3, 4, 6, 7, 11, 12, 18, 19, 20) as $k) { $case($k, array('READ_ASK')); }
+$ask($C - 5, '5.113.0.21', IPHONE, $D('m21'), array('READ_ASK'), array('asn' => 197207)); $ask($C, '5.113.0.21', IPHONE, $D('m21b'), array('RULE:r1'), array('asn' => 197207)); $answer(3, $C + 10, '5.113.0.21', IPHONE, array('asn' => 197207));
+$ask($C, '5.113.0.22', IPHONE, '', array('RULE:r1'), array('asn' => 197207)); $answer(3, $C + 10, '5.113.0.22', IPHONE, array('asn' => 197207));
+// 40 products at 02:00 and 40 others at 04:00 in Tehran: one day there, two days in UTC.
+$t = (new DateTimeImmutable('@' . ($now - 2 * 86400)))->setTimezone(new DateTimeZone('Asia/Tehran'))->setTime(2, 0)->getTimestamp();
+$reads($t, 40, '5.113.1.1', IPHONE, $D('tz')); $reads($t + 7200, 40, '5.113.1.1', IPHONE, $D('tz'), 40); $ask($C, '5.113.1.1', IPHONE, $D('tz'), array('RULE:r1')); $answer(3, $C + 10, '5.113.1.1', IPHONE);
+foreach ($day as $d => $l) { usort($l, function ($a, $b) { return $a[0] <=> $b[0]; }); file_put_contents("$WORK/logs2/guard-$d.jsonl", implode("\n", array_column($l, 1)) . "\n"); }
+$config(array('log_dir' => $WORK . '/logs2', 'panel_data_dir' => $WORK . '/data2')); putenv('GV_PANEL_DATA=' . $WORK . '/data2'); putenv('GV_LOGINDEX_DB=' . $WORK . '/data2/logindex.sqlite');
+$act = function ($k, array $x = array()) use ($base, $D) { return array('key' => 'dev:' . $D("m$k"), 'kind' => 'reader', 'act' => 'captcha', 'who' => $D("m$k")) + $x + $base; };
+$states = function () use ($act, $D, $C, $now, $WORK) {
+	gp_derived_write('autopilot', array('mode' => 'on', 'at' => $now, 'people' => array('limit' => 60), 'active' => array('a' => $act(1), 'b' => $act(10, array('d' => 4)), 'c' => $act(17)),
+		'ended' => array($act(15, array('made' => $C - 100, 'ended' => $C + 20, 'end' => 'undone_owner')), $act(16, array('made' => $C - 9000, 'ended' => $C - 5000, 'end' => 'solved')))) + gp_ap_blank());
+	$w = array('same' => 28, 'days' => array(), 'dev' => '', 'ip' => '', 'ua' => '', 'asn' => 0, 'last' => $now - 86400);
+	gp_derived_write('allowance', array('limits' => array('product' => 60, 'listing' => 60), 'watch' => array($D('m7') => $w, $D('m18') => $w, $D('m22') => $w, gv_al_browser('5.113.0.19', IPHONE) => $w, $D('m20') => array('last' => $now - 31 * 86400) + $w)) + gp_al_blank());
+};
+list($rc, $o) = $cron($ROOT, 'backfill'); $n = array_sum(array_map('count', $day)); ok('the index of these days', $rc === 0 && $rows2() === $n, $o);
+$states(); @unlink($WORK . '/data2/captcha-stuck.json');
+$db = gp_lx_open_reader($WORK . '/data2/logindex.sqlite'); $words = gp_cs_run(array('mode' => 'index', 'db' => $db), $now); $x = gp_cs_counted(); $got = array(); foreach ($x['items'] ?? array() as $it) { $got[$it['ip']] = $it; }
+foreach ($many as $k => $m) { $it = $got["5.113.0.$k"] ?? array(); ok($m[0] . ': ' . ($m[1] === '' ? 'no possible customer' : 'possible customer, ' . $m[1]), ($it['possible'] ?? null) === $m[1], json_encode($it)); }
+$it = $got['5.113.0.1'] ?? array(); ok('...the iPhone as it is listed: 63 product pages, 14 tries, an override', ($it['products'] ?? 0) === 63 && $it['n'] === 14 && $it['by'] === 'override', json_encode($it));
+ok('...the 6 days: all 150 are still shown as its product pages', ($got['5.113.0.5']['products'] ?? 0) === 150);
+$yes = count(array_filter($many, function ($m) { return $m[1] !== ''; })); ok('the Overview counts them, the iPhone among them; not the one whose CAPTCHA the owner has already undone', $x['possible'] === $yes + ($got['5.113.1.1']['possible'] !== '' ? 1 : 0) && gp_cs_open($x) === $x['possible'] - 1, $words . ' open ' . gp_cs_open($x));
+$tz = date_default_timezone_get(); $by = array(); foreach (array('Asia/Tehran', 'UTC') as $z) { date_default_timezone_set($z); foreach (gp_cs_count($db, $now, array(), 60)['items'] as $it) { if ($it['ip'] === '5.113.1.1') { $by[$z] = $it['possible']; } } } date_default_timezone_set($tz);
+ok('a day is a day of the site\'s time zone: 80 products in one night in Tehran, 40 and 40 in UTC', $by === array('Asia/Tehran' => '', 'UTC' => 'session'), json_encode($by));
+ok('the numbers come from the settings: 60 + 60 + 50 + 40, a measured or capped free part, fewer packages, too few people', gp_cs_limits(60, array(60, 50, 40)) === array(60, 210) && gp_cs_limits(100, array(60, 50, 40)) === array(100, 250) && gp_cs_limits(30, array(60, 50, 40)) === array(60, 180)
+	&& gp_cs_limits(60, array(20)) === array(60, 80) && gp_cs_limits(0, array(60, 50, 40)) === array(60, 210) && gp_cs_limits(30, array()) === array(60, 60) && gv_al_packs(gp_cfg()) === array(60, 50, 40));
+$db->close();
 
 echo "\n$COUNT checks, $FAILS failed\n";
 exit($FAILS ? 1 : 0);

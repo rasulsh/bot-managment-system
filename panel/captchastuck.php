@@ -14,7 +14,7 @@ define('GP_CS_MIN', 3);                         // wrong or failed answers since
 define('GP_CS_LOOK', 1000);                     // visitors looked at closely (the newest)
 define('GP_CS_SHOW', 100);                      // rows of the list
 define('GP_CS_ROWS', 5000);                     // requests of one visitor read
-define('GP_CS_READS', 60);                      // product pages before the CAPTCHA that are still a person's, until the limit is measured (panel/autopilot.php)
+define('GP_CS_READS', 60);                      // product pages a day before the CAPTCHA that are still a person's, until the limit is measured (panel/autopilot.php)
 define('GP_CS_ALLOW', 604800);
 
 // What one CAPTCHA row says: 'ask' (a CAPTCHA was asked for), 'fail' (a wrong, late or refused answer, or a right one that got no token because of
@@ -39,7 +39,8 @@ function gp_cs_cause($rs) {
 }
 
 // Everybody with enough failed answers since their last solve: 'ip_id:ua_id' => n, from (first failure), to (last), start (the first CAPTCHA of
-// this run), type, rs and esc of the last CAPTCHA page, devs. Newest first.
+// this run), type, rs and esc of the last CAPTCHA page, devs, and who asked for its amount of reading: read (the reading allowance did), ovr (the
+// devices an override asked: gp_cs_reader says whether that was Autopilot's reader decision). Newest first.
 function gp_cs_visitors($db, $now, &$capped = false) {
 	$from = ($now - GP_CS_DAYS * 86400) * 1000;
 	$old = $db->val('SELECT ts FROM requests WHERE cty IS NOT NULL AND ts >= ? ORDER BY ts DESC LIMIT 1 OFFSET ' . GP_CT_ROWS, array($from));
@@ -49,7 +50,7 @@ function gp_cs_visitors($db, $now, &$capped = false) {
 	foreach ($db->each("SELECT ip_id, ua_id FROM requests WHERE cty IS NOT NULL AND ts >= ? AND (cap IN ('wrong', 'fail', 'exp', 'auto', 'inv') OR (act = 'mint_limited' AND cap = 'ok'))"
 		. ' GROUP BY ip_id, ua_id HAVING COUNT(*) >= ' . GP_CS_MIN, array($from)) as $r) { $who[$r['ip_id'] . ':' . $r['ua_id']] = null; }
 	if (!$who) { return array(); }
-	$new = array('n' => 0, 'from' => 0, 'to' => 0, 'start' => 0, 'type' => '', 'rs' => '', 'esc' => 0, 'devs' => array());
+	$new = array('n' => 0, 'from' => 0, 'to' => 0, 'start' => 0, 'type' => '', 'rs' => '', 'esc' => 0, 'devs' => array(), 'read' => false, 'ovr' => array());
 	foreach ($db->each('SELECT id, ts, ip_id, ua_id, dev, act, rs, esc, cap, cty, cfb FROM requests WHERE cty IS NOT NULL AND ts >= ? ORDER BY ts, id', array($from)) as $r) {
 		$k = $r['ip_id'] . ':' . $r['ua_id'];
 		if (!array_key_exists($k, $who)) { continue; }
@@ -62,6 +63,8 @@ function gp_cs_visitors($db, $now, &$capped = false) {
 		if ($kind === 'ask') {
 			$w['rs'] = (string)$r['rs']; $w['esc'] = (int)$r['esc'];
 			if ((string)$r['dev'] !== '') { $w['devs'][(string)$r['dev']] = true; }
+			$by = gp_cs_cause($w['rs'])[0];
+			if ($by === 'allowance') { $w['read'] = true; } elseif ($by === 'override' && (string)$r['dev'] !== '') { $w['ovr'][(string)$r['dev']] = true; }
 		} else {
 			$w['n']++; $w['to'] = $t;
 			if ($w['from'] === 0) { $w['from'] = $t; }
@@ -75,11 +78,13 @@ function gp_cs_visitors($db, $now, &$capped = false) {
 }
 
 // What this visitor did in the shop: products (different ones opened), basket (0 no, 1 the basket or the checkout opened, 2 something added), adds,
-// session (a normal browser session before the first CAPTCHA of this run). $limit: product pages in that session a person still reads.
+// session (a normal browser session before the first CAPTCHA of this run). $limit: different product pages a person still reads on ONE day of that
+// time, the busiest one (the time zone of date(), as the allowance and Autopilot count): somebody who comes every day is no program.
+// early: the devices whose pages were served in that time.
 // With one known device its requests from other addresses count as well.
 function gp_cs_shop($db, array $w, $ip_id, $ua_id, $ua, $now, $limit, array $exempt) {
 	$aj = gp_lx_has_aj($db) ? 'r.aj' : 'NULL';
-	$sql = "SELECT r.id AS id, r.ts AS ts, r.m AS m, p.p AS p, r.q AS q, r.act AS act, r.sh AS sh, r.sc AS sc, r.tok AS tok, r.cap AS cap, $aj AS aj FROM requests r LEFT JOIN paths p ON p.path_id = r.path_id WHERE ";
+	$sql = "SELECT r.id AS id, r.ts AS ts, r.m AS m, p.p AS p, r.q AS q, r.act AS act, r.sh AS sh, r.sc AS sc, r.tok AS tok, r.cap AS cap, r.dev AS dev, $aj AS aj FROM requests r LEFT JOIN paths p ON p.path_id = r.path_id WHERE ";
 	$from = gp_ap_id($now - GP_CS_DAYS * 86400);
 	$rows = array();
 	foreach ($db->each($sql . 'r.ip_id = ? AND r.ua_id = ? AND r.id >= ? ORDER BY r.id DESC LIMIT ' . GP_CS_ROWS, array((int)$ip_id, (int)$ua_id, $from)) as $r) { $rows[(string)$r['id']] = $r; }
@@ -87,7 +92,7 @@ function gp_cs_shop($db, array $w, $ip_id, $ua_id, $ua, $now, $limit, array $exe
 		foreach ($db->each($sql . 'r.dev = ? AND r.id >= ? ORDER BY r.id DESC LIMIT ' . GP_CS_ROWS, array((string)key($w['devs']), $from)) as $r) { $rows[(string)$r['id']] = $r; }
 	}
 	usort($rows, function ($a, $b) { return $a['ts'] <=> $b['ts']; });
-	$seen = array(); $before = array(); $adds = array(); $open = 0; $pages = 0; $js = false; $bad = gp_ap_claims_crawler($ua);
+	$seen = array(); $before = array(); $early_devs = array(); $adds = array(); $open = 0; $pages = 0; $js = false; $bad = gp_ap_claims_crawler($ua);
 	foreach ($rows as $r) {
 		$p = (string)$r['p']; $q = (string)$r['q']; $early = intdiv((int)$r['ts'], 1000) < $w['start'];
 		if (gp_ac_scan_path($p, $exempt)) { $bad = true; }
@@ -96,14 +101,39 @@ function gp_cs_shop($db, array $w, $ip_id, $ua_id, $ua, $now, $limit, array $exe
 		if (!gp_served($r['act'], $r['sh'])) { continue; }
 		if (gp_cart_add($p, $q)) { $adds[] = (int)$r['ts'] / 1000; continue; }
 		if (gp_is_call((string)$r['m'], $q, $r['aj'])) { if ($early && (int)$r['aj'] === 1) { $js = true; } continue; }
-		if ($early) { $pages++; }
+		if ($early) { $pages++; if ((string)$r['dev'] !== '') { $early_devs[(string)$r['dev']] = true; } }
 		if ($r['tok'] === 'v' && gp_shop_page($p, $q) !== '') { $open = 1; }
 		$a = gp_al_row(array('p' => $p, 'q' => $q));
-		if ($a[0] === 'product') { $seen[$a[1]] = true; if ($early) { $before[$a[1]] = true; } }
+		if ($a[0] === 'product') { $seen[$a[1]] = true; if ($early) { $before[date('Ymd', intdiv((int)$r['ts'], 1000))][$a[1]] = true; } }
 	}
 	$flood = gp_basket_flood($adds);
 	return array('products' => count($seen), 'adds' => count($adds), 'basket' => $bad || $flood ? 0 : ($adds ? 2 : $open),
-		'session' => !$bad && !$flood && $js && $pages > 0 && count($before) <= $limit);
+		'session' => !$bad && !$flood && $js && $pages > 0 && max(array_map('count', $before) ?: array(0)) <= $limit, 'early' => $early_devs);
+}
+
+// Whether Autopilot's decision 3 asked this visitor: a device that read more than the shop's people do. $ap: gp_ap_state(). Pure.
+function gp_cs_reader(array $w, array $ap) {
+	foreach (array(array($ap['active'], true), array($ap['ended'], false)) as $l) {
+		foreach ($l[0] as $a) {
+			if ((int)($a['d'] ?? 0) === 3 && ($a['kind'] ?? '') === 'reader' && isset($w['ovr'][(string)$a['who']])
+				&& ($l[1] || ((int)$a['made'] <= $w['to'] && (int)($a['ended'] ?? 0) >= $w['start']))) { return true; }
+		}
+	}
+	return false;
+}
+
+// Product pages a day before the CAPTCHA that are still a person's: array(for most causes, when the reading allowance or Autopilot's decision 3
+// asked). Those two ask because somebody read more than the free part, so everybody they ask is over the first number; the second is
+// all a client may read on a day: the free part and the pages of every solve. $measured: 0 = too few people so far. Pure.
+function gp_cs_limits($measured, array $packs) {
+	$base = max((int)$measured, GP_CS_READS);
+	return array($base, max($base, ((int)$measured > 0 ? (int)$measured : GP_CS_READS) + array_sum($packs)));
+}
+
+// Whether this visitor is on the reading allowance's list of price watchers: the device it was asked on, or its browser on this address; without a
+// device on a CAPTCHA page, a device whose pages would speak for it.
+function gp_cs_watcher(array $w, array $early, $ip, $ua, array $watch) {
+	return isset($watch[gv_al_browser(gv_ip_net($ip), $ua)]) || array_intersect_key($watch, $w['devs'] ?: $early) !== array();
 }
 
 // The whole count. items: at most GP_CS_SHOW, possible customers first; n and possible: all that were found.
@@ -112,12 +142,14 @@ function gp_cs_count($db, $now, array $exempt = array(), $limit = 0) {
 	if (!gp_lx_has_cty($db)) { return $out; }
 	$who = gp_cs_visitors($db, $now, $out['capped']);
 	$out['n'] = count($who);
+	$limits = gp_cs_limits($limit, gv_al_packs(gp_cfg())); $ap = gp_ap_state();
+	$watch = array_filter(gp_al_state()['watch'], function ($x) use ($now) { return $now - (int)($x['last'] ?? 0) < GP_AL_KEEP; });
 	foreach (array_slice($who, 0, GP_CS_LOOK, true) as $k => $w) {
 		list($ip_id, $ua_id) = array_map('intval', explode(':', $k));
 		$ip = (string)$db->val('SELECT ip FROM ips WHERE ip_id = ?', array($ip_id)); $ua = (string)$db->val('SELECT ua FROM ua WHERE ua_id = ?', array($ua_id));
-		$s = gp_cs_shop($db, $w, $ip_id, $ua_id, $ua, $now, max((int)$limit, GP_CS_READS), $exempt);
+		$s = gp_cs_shop($db, $w, $ip_id, $ua_id, $ua, $now, $limits[$w['read'] || gp_cs_reader($w, $ap) ? 1 : 0], $exempt);
 		list($by, $rule) = gp_cs_cause($w['rs']);
-		$possible = $s['basket'] > 0 ? 'basket' : ($s['session'] ? 'session' : '');
+		$possible = gp_cs_watcher($w, $s['early'], $ip, $ua, $watch) ? '' : ($s['basket'] > 0 ? 'basket' : ($s['session'] ? 'session' : ''));
 		if ($possible !== '') { $out['possible']++; }
 		$asn = (int)$db->val('SELECT asn FROM requests WHERE ip_id = ? AND ua_id = ? AND asn IS NOT NULL ORDER BY id DESC LIMIT 1', array($ip_id, $ua_id));
 		$out['items'][] = array('id' => substr(sha1($ip . "\0" . $ua), 0, 16), 'ip' => $ip, 'ua' => substr($ua, 0, 512), 'asn' => $asn, 'dev' => count($w['devs']) === 1 ? (string)key($w['devs']) : '', 'devs' => count($w['devs']),
