@@ -111,7 +111,7 @@ function gp_audit_events() {
 		'user_create', 'user_role', 'user_enable', 'user_disable', 'user_password_reset', 'user_password_change', 'user_delete', 'user_cli_admin',
 		'update_upload', 'update_refused', 'update_apply', 'update_failed', 'update_rollback', 'update_verified', 'update_verify_panel', 'update_pip_queue',
 		'filter_save', 'filter_update', 'filter_rename', 'filter_delete',
-		'export_downloaded',
+		'export_downloaded', 'queries_run',
 	);
 }
 
@@ -341,6 +341,7 @@ function gp_effective_config() {
 	$cfg = gp_cfg();
 	$cfg['analyzer'] = array_merge(gp_analyzer_defaults(),
 		isset($cfg['analyzer']) && is_array($cfg['analyzer']) ? $cfg['analyzer'] : array());
+	$cfg['panel'] = (isset($cfg['panel']) && is_array($cfg['panel']) ? $cfg['panel'] : array()) + array('query_rows' => 300);      // Export -> Queries
 	$cfg['monitor'] = gv_monitor_cfg($cfg);                    // the monitoring exclusions: defaults under what the overlay sets
 	return gp_with_strong_texts($cfg);
 }

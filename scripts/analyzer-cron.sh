@@ -120,6 +120,11 @@ if [ "$MODE" = worker ] && [ "${GV_LOGINDEX:-}" != off ] && [ -f "$ROOT/scripts/
 	bash "$ROOT/scripts/logindex-cron.sh" </dev/null >/dev/null 2>&1 &
 fi
 
+# The queries of the Export page (panel/queries.php) ride on it the same way: a run nobody asked for ends after one look at a file.
+if [ "$MODE" = worker ] && [ -f "$ROOT/scripts/queries-cron.sh" ]; then
+	bash "$ROOT/scripts/queries-cron.sh" </dev/null >/dev/null 2>&1 &
+fi
+
 # Preflight: a Python that cannot import the packages used to make every job "succeed" while storing
 # nothing. Now it is a recorded failure with the fix in the message.
 if ! js_preflight "$PYTHON" "$MODE"; then

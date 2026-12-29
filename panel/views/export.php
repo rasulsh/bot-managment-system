@@ -36,4 +36,5 @@ $windows = isset($windows) && is_array($windows) ? $windows : gp_export_windows(
 	</details>
 	</div>
 </section>
+<?php require __DIR__ . '/queries.php'; ?>
 </div>

@@ -65,6 +65,7 @@ function gp_post_section($route, array $post) {
 	switch ((string)$route) {
 		case 'dashboard': return 'killswitch';
 		case 'autopilot': return 'autopilot';
+		case 'export': return isset($post['q_do']) ? 'queries' : '';
 		case 'identity': return 'identity-override';
 		case 'overrides': return $s('from') === 'quick' ? '' : ($s('override') === 'clear' ? 'override-list' : ($s('from') === 'list' ? 'ovr-' . gp_row_key($s('identity')) : 'override-add'));
 		case 'rules': return in_array($s('do'), array('save', 'preview'), true) ? 'rule-editor' : ($s('do') === 'discard_invalid' ? 'rules-file' : 'rules-list');

@@ -358,13 +358,14 @@ $idx = (string)file_get_contents($ROOT . '/panel/index.php');
 t_ok('index.php: the POST is handled only after the global CSRF check and the ACL check (both come before the route switch)',
 	strpos($idx, "case 'export':") !== false && strpos($idx, 'gp_export_send($_POST') > strpos($idx, "gp_t('err_csrf')") && strpos($idx, 'gp_export_send($_POST') > strpos($idx, 'gp_acl_allows($gp_role, $gp_route'));
 require_once $ROOT . '/panel/shell.php';     // 2026.12.22: the menu model
+require_once $ROOT . '/panel/queries.php';
 $nm = array_keys(gp_nav_model()['health'][3]);
 t_ok('the menu has Export under Health, after Change history', in_array('audit', $nm, true) && array_search('export', $nm, true) === array_search('audit', $nm, true) + 1
 	&& gp_t('nav_export') === 'Export');
 ob_start();
 $windows = gp_export_windows();
 require $ROOT . '/panel/views/export.php';
-$html = ob_get_clean();
+$html = explode('id="queries"', (string)ob_get_clean())[0];      // the section Queries below it: scripts/queries-selftest.php, panel-queries-test.js
 t_ok('the page: 4 lines of description, the window choice (24 h checked), the mask box checked by default after a hidden 0, one Export button, CSRF, no lock',
 	substr_count($html, '<li>') === 4 && preg_match('~<input type="radio" name="window" value="24h" checked>~', $html) === 1 && strpos($html, 'value="7d">') !== false
 	&& preg_match('~<input type="hidden" name="mask" value="0">\s*<label class="gp-check"><input type="checkbox" name="mask" value="1" checked~', $html) === 1

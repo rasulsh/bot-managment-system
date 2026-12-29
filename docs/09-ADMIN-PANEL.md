@@ -905,6 +905,42 @@ windows; the audit log line; admin only. `scripts/panel-export-test.js` (run by 
 Chromium and reads the downloaded file (masked 24 h, then unmasked 7 d, with the same User-Agents), posts without a CSRF token and with a
 wrong one (refused, no file), checks the operator gets 403 for the page and for the POST, and finds both exports in the audit log.
 
+### Queries (2026.12.44)
+
+A second section of the same page, administrators only: paste the text with SQL queries that a reviewer sent, press **Run**, press
+**Download** and send back one `.txt` file. Code: `panel/queries.php`, `panel/views/queries.php`, `scripts/queries-cron.sh`,
+`scripts/queries.php`.
+
+* **The text:** a line `-- name: <title>` before each query, one `SELECT` (or `WITH`, `VALUES`) per query. **Copy the schema** gives the
+  reviewer the version, the days in the index, every table and column with its meaning, the row counts and the functions.
+* **Daily report** runs `scripts/daily-report.sql.txt` instead of the text: Autopilot in force and ended, the reading allowance (asked, stopped,
+  price watchers), CAPTCHAs by type and result, what blocked possible customers, the busiest devices and addresses, new groups, failed jobs.
+* **The data:** the search index, the view `log` (requests, addresses, User-Agents and paths joined) and the table `panel` (name, JSON), which
+  holds what the panel has stored: Autopilot, allowance, price watchers, groups, cases, rules, lists, feeds, settings, jobs, health, CAPTCHA
+  numbers, payment marks without the order, 500 audit entries. Read it with `json_each(panel.json, '$.x')`: write `panel.json`, not `json`.
+* **How it runs.** No web request runs a query. The page leaves a request in the panel's data directory; the worker's cron line, which looks every
+  minute, starts `scripts/queries-cron.sh`, and that runs each query in a PHP process of its own under `timeout`, at idle priority. No new
+  cron line, and no `proc_open`. So a run starts up to a minute after the click; the page shows the result by itself. The result (mode 0600)
+  is deleted after a day.
+* **Limits:** 60 s per query, 5 minutes per run, 50 queries and 100 KB of text, 300 rows per query (`panel.query_rows`), 900 KB per file (a query that is
+  not the last may use half of what is left), 20,000 characters per cell, 256 MB of SQLite memory and of temporary file. What was cut or stopped is said at the query and at the top
+  of the file. An error in one query does not stop the others.
+* **Read only:** the file is opened read only, `query_only` is set, and an SQLite authorizer allows only `SELECT`, reading the tables of the
+  schema, recursion and a list of functions. Not `ATTACH`, `PRAGMA`, `EXPLAIN`, extensions, `hex()`, `char()`, `unicode()`. It needs the PHP extension
+  `sqlite3` for the cron job's PHP, or PHP 8.5 with `pdo_sqlite`; otherwise nothing runs and the page says so. It also needs the command `timeout`.
+* **Privacy:** the secret check of the export on every cell, title and column name; Iranian mobile numbers become `[phone]`; the values of parameters whose name
+  ends in token, key, authority, secret, password, signature or session become `[redacted]`. **Mask IP addresses and device ids** is off here.
+  **What this cannot stop:** the rules look at the finished text, so a query that cuts a log value into pieces (`substr`) can still show the pieces. Run only
+  queries from somebody you trust with your log. (The table `panel` is cleaned before a query sees it, so this does not apply there.) A bare ten-digit number that begins with 9 is taken for a phone number.
+* **Audit log:** one `queries_run` line per run, with the titles, the masking and the SHA-1 of the text. A download writes none.
+
+**What a run costs** (measured: an index of 3.6 million rows, 964 MB; the guard's web server with Redis, the index job and a query that never ends all on **one** CPU core for
+60 s; about 400 new log rows a second for the index job). A guard request: median 0.6 ms and 95 % under 0.8 ms, as without the query; 99 % under 4.4 ms instead of
+0.9 ms. The index job: 0.42 s instead of 0.28 s per 1,000 rows. The index's `-wal` file grows while a query reads (134 MB in that minute) and is
+used again after it. A minute without a request costs one PHP start, about 20 ms. The daily report took 2.7 s.
+
+Tests: `scripts/queries-selftest.php`, `scripts/panel-queries-test.js`.
+
 ## Request log search index (2026.12.18)
 
 The Requests page searches **every retained day at once**, newest first, through a SQLite index of the JSONL log. Before, it searched one
@@ -1109,6 +1145,7 @@ virtual SSD). The traffic is synthetic: 240 000 requests a day for 30 days, 400 
 
 ```bash
 php scripts/panel-selftest.php     # exit 0 on success
+php scripts/queries-selftest.php   # System -> Export -> Queries (forbidden statements, limits, privacy)
 php scripts/export-selftest.php    # System -> Export (secrets, masking, sections)
 php scripts/logindex-selftest.php  # the Request log index: ingest, search, fallback (needs pdo_sqlite or sqlite3)
 bash scripts/panel-logsearch-test.sh   # the Request log search in Chromium
