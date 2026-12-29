@@ -159,9 +159,9 @@ function gp_q_panel_defs() {
 		'allowance' => array('Reading allowance: mode, limits, people, active (clients asked or stopped in 24 h: dev, ip, ua, asn, product, listing, asked, solved, stop, watch), days (Ymd => preview of that day: items ...), scripts, methods, free',
 			function () { $s = gp_al_state(); unset($s['watch']); return array('mode' => gp_al_mode()) + $s; }),
 		'price_watchers' => array('Client id => same (products opened again), days (Ymd => [same, all]), dev, ip, ua, asn, last', function () { return gp_al_state()['watch']; }),
-		'groups' => array('One browser on one network in 24 h: at, groups (list: ua, asn, cc, n (page visits), ips, sus (suspicious), days (visits a day before), growth ...)', function () { $g = (array)gp_derived_read('groups'); unset($g['wrong']); return $g; }),
+		'groups' => array('One browser on one network in 24 h: at, groups (list: ua, asn, cc, n (page views), ips, sus (suspicious), days (page views a day before), growth ...)', function () { $g = (array)gp_derived_read('groups'); unset($g['wrong']); return $g; }),
 		'blocked_customers' => array('What stopped possible customers in 24 h: rule:<id>, list:<id>, limit:<name> or score => n, visitors, confirmed, paid, ips, basket, checkout, rows', function () { return (array)(gp_derived_read('groups')['wrong'] ?? array()); }),
-		'cases' => array('The open cases of the Overview: id, kind, tone, title, text, when', function () {
+		'cases' => array('The open alerts of the Overview: id, kind, tone, title, text, when', function () {
 			return array_map(function ($c) { return array_intersect_key($c, array_flip(array('id', 'kind', 'tone', 'title', 'text', 'when'))); }, array_values(gp_cases_now('admin')));
 		}),
 		'rules' => array('rules: the access rules with their hits', function () use ($h) { return gp_export_rules((array)$h()['snapshot']); }),
@@ -170,7 +170,7 @@ function gp_q_panel_defs() {
 			foreach ($l['lists'] as $k => $x) { unset($l['lists'][$k]['entries'], $l['lists'][$k]['entries_note']); }
 			return $l;
 		}),
-		'feeds' => array('The auto-updated lists: schedule, last run, result', function () { return gp_export_feeds(); }),
+		'feeds' => array('The IP list feeds: schedule, last run, result', function () { return gp_export_feeds(); }),
 		'settings' => array('Setting name => value, source (default, config_file, panel)', function () { return gp_export_settings_values(); }),
 		'jobs' => array('Background job => state, last_success, last_failure, failures, last_error', function () use ($system) { return $system()['jobs']; }),
 		'health' => array('Queue, Redis, guard errors, log storage, GeoIP, permissions, PHP, alerts', function () use ($system) { return array_diff_key($system(), array('jobs' => 1)); }),
@@ -433,7 +433,7 @@ function gp_q_schema() {
 		$t('log') . ': one row per request: the view to use. It joins requests, ips, ua and paths.',
 		'  id = time in ms * 1024 + n (primary key); ts = time in ms; ip, dev (device id from the cookie), ua, m (method), p (path), q (query string, cut), rid (request id)',
 		'  act = what the guard did: allow, allow_bot, allow_preview, allow_override, exempt, challenge, 403, 429, token_issued, nonce_bad ...; sh = 1: only logged, not done (monitor mode)',
-		'  rs = reason codes with spaces between them (RULE:<id>, IPL_BLOCK:<id>, READ_ASK, READ_STOP, DEV_DAY ...); sc = suspicion score 0-100; esc = score after escalation; st = HTTP status',
+		'  rs = reason codes with spaces between them (RULE:<id>, IPL_BLOCK:<id>, READ_ASK, READ_STOP, DEV_DAY ...); sc = risk score 0-100; esc = score after escalation; st = HTTP status',
 		'  cc = country; asn = network; tok = token: v valid, m missing, others not valid; tl = c: the token came from a CAPTCHA; botv = crawler: ok, bad, unknown; ovr = override; hold = holdout group',
 		'  aj = 1: loaded by a script; bp = product number put in the basket',
 		'  cap = CAPTCHA: show, esc, later, ok, wrong, fail, inv; cty = its type; cfb = shown in its place; ct = seconds to solve; tt = types the pass holds; ip_id, ua_id, path_id',
@@ -445,6 +445,6 @@ function gp_q_schema() {
 	array_push($l, '', 'FUNCTIONS (and the usual ones of SQLite, window and JSON functions; not hex, char, unicode)',
 		'  since(days): the smallest id of the last <days> days, for id >= since(7)', '  at(t), day(t): "2026-12-29 14:05:00", "2026-12-29" from an id, ms or seconds, in the time zone above',
 		'  page_kind(p, q): product, listing or NULL; page_key(p, q): a number, the same for every spelling of one page', '  net(asn): the name of the network',
-		'', 'EXAMPLE', '-- name: Busiest addresses of today', 'SELECT ip, net(asn) AS network, count(*) AS n FROM log WHERE id >= since(1) GROUP BY ip ORDER BY n DESC LIMIT 20;');
+		'', 'EXAMPLE', '-- name: Busiest IP addresses of today', 'SELECT ip, net(asn) AS network, count(*) AS n FROM log WHERE id >= since(1) GROUP BY ip ORDER BY n DESC LIMIT 20;');
 	return implode("\n", $l) . "\n";
 }

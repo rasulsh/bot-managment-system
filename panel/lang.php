@@ -3657,7 +3657,7 @@ return array(
 	'help_panel_product_section' => 'The first part of a product page URL path, for example product in /product/123. Empty: product.',
 	'tip_set_panel_product_section' => 'What it does: tells the panel which pages are product pages, for the groups, the scraper alert and the warning that none are recognised. Safe value: the word your store uses. Risk: a wrong word means a scraper of product pages is not marked. It changes nothing for visitors.',
 	'lbl_panel_query_rows' => 'Rows per query',
-	'help_panel_query_rows' => 'How many rows of one query are kept under Export, Queries (10 to 5,000). The file ends at 900 KB in any case.',
+	'help_panel_query_rows' => 'How many rows of one query are kept under Export, Queries (10 to 5,000). The file never holds more than 900 KB.',
 	'tip_set_panel_query_rows' => 'What it does: limits the rows of each query on the Export page. Safe value: 300. Risk: with more, a few queries can fill the file and the others are cut. It changes nothing for visitors.',
 	'lbl_panel_category_section' => 'Category page URLs start with',
 	'help_panel_category_section' => 'The first part of a category page URL path, for example category in /category/12. Empty: category.',

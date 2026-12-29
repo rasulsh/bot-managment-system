@@ -14,7 +14,7 @@ $q_schema = gp_q_schema();
 		<input type="hidden" name="csrf" value="<?= gp_e(gp_csrf_token()) ?>">
 		<div class="gp-field">
 			<label class="gp-label" for="q-text"><?= gp_e(gp_t('q_text')) ?></label>
-			<textarea class="gp-input g-mono" id="q-text" name="q_text" rows="8" dir="ltr" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="q-text-help" placeholder="-- name: Busiest addresses of today&#10;SELECT ip, count(*) AS n FROM log WHERE id &gt;= since(1) GROUP BY ip ORDER BY n DESC;"><?= gp_e($q_typed) ?></textarea>
+			<textarea class="gp-input g-mono" id="q-text" name="q_text" rows="8" dir="ltr" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="q-text-help" placeholder="-- name: Busiest IP addresses of today&#10;SELECT ip, count(*) AS n FROM log WHERE id &gt;= since(1) GROUP BY ip ORDER BY n DESC;"><?= gp_e($q_typed) ?></textarea>
 			<span class="gp-help" id="q-text-help"><?= gp_e(gp_t('q_text_help')) ?></span>
 		</div>
 		<div class="gp-field">
